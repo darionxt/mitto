@@ -4,8 +4,10 @@
 
 #include "mitto/layout/constraint_space.h"
 
+#include <utility>
 #include <variant>
 
+#include "base/check.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/values_equivalent.h"
 
@@ -19,6 +21,16 @@ template <typename Data>
 bool MaySkipLayoutFor(const Data* data, const Data* other) {
   const Data initial;
   return (data ? *data : initial).MaySkipLayout(other ? *other : initial);
+}
+
+// The same for the rows and sections of tables, which have no initial data: a
+// space with it is like none without it.
+template <typename Data>
+bool MaySkipTableLayoutFor(const Data* data, const Data* other) {
+  if (!data || !other) {
+    return !data && !other;
+  }
+  return data->MaySkipLayout(*other);
 }
 
 }  // namespace
@@ -77,6 +89,21 @@ ConstraintSpace ConstraintSpace::CloneWithoutFragmentation() const {
   return space;
 }
 
+void ConstraintSpace::ReplaceTableRowData(
+    const TableConstraintSpaceData& table_data,
+    size_t row_index) {
+  const auto* const old_row = rare_data_->Get<RareData::TableRowData>();
+  DCHECK(old_row);
+  DCHECK(table_data.IsTableSpecificDataEqual(*old_row->table_data));
+  DCHECK(table_data.MaySkipRowLayout(*old_row->table_data, row_index,
+                                     old_row->row_index));
+  auto rare_data = base::MakeRefCounted<SharedRareData>(*rare_data_);
+  auto& row = rare_data->Ensure<RareData::TableRowData>();
+  row.table_data = &table_data;
+  row.row_index = row_index;
+  rare_data_ = std::move(rare_data);
+}
+
 bool ConstraintSpace::RareData::MaySkipLayout(const RareData& other) const {
   return replaced_child_percentage_resolution_block_size ==
              other.replaced_child_percentage_resolution_block_size &&
@@ -116,7 +143,11 @@ bool ConstraintSpace::RareData::MaySkipLayout(const RareData& other) const {
          MaySkipLayoutFor(Get<BlockData>(), other.Get<BlockData>()) &&
          MaySkipLayoutFor(Get<TableCellData>(), other.Get<TableCellData>()) &&
          std::holds_alternative<TableCellData>(data) ==
-             std::holds_alternative<TableCellData>(other.data);
+             std::holds_alternative<TableCellData>(other.data) &&
+         MaySkipTableLayoutFor(Get<TableRowData>(),
+                               other.Get<TableRowData>()) &&
+         MaySkipTableLayoutFor(Get<TableSectionData>(),
+                               other.Get<TableSectionData>());
 }
 
 }  // namespace mitto

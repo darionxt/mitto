@@ -37,27 +37,68 @@
 
 #include <stddef.h>
 
+#include <optional>
 #include <vector>
 
 #include "base/memory/scoped_refptr.h"
 #include "mitto/dom/heap_value_vector.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/layout/block_node.h"
+#include "mitto/layout/geometry/box_strut.h"
 #include "mitto/layout/geometry/logical_size.h"
 #include "mitto/layout/min_max_sizes.h"
 #include "mitto/layout/table/table_layout_algorithm_types.h"
+#include "mitto/style/writing_direction_mode.h"
 
 namespace mitto {
 
+class BoxFragmentBuilder;
 class ComputedStyle;
+class ConstraintSpaceBuilder;
+class LogicalBoxFragment;
 class TableBorders;
 class TableNode;
+enum class BlockContentAlignment;
+enum class LayoutResultCacheSlot;
+struct TableColumnLocation;
 
 // The space between the cells of a table and around them, which collapsed
 // borders leave none of.
 LogicalSize TableBorderSpacing(const ComputedStyle& table_style);
 
 // Table size distribution algorithms.
+
+// Computes a cell's block-size, and if its initial block-size should be
+// considered indefinite.
+struct CellBlockSizeData {
+  LayoutUnit block_size;
+  bool is_initial_block_size_indefinite;
+};
+CellBlockSizeData ComputeCellBlockSize(
+    const TableTypes::CellBlockConstraint& cell_block_constraint,
+    const TableTypes::Rows& rows,
+    size_t row_index,
+    const LogicalSize& border_spacing,
+    bool is_table_block_size_specified);
+
+// Sets up a constraint space builder for a table-cell.
+//
+// In order to make the cache as effective as possible, we try and keep
+// creating the constraint-space for table-cells as consistent as possible.
+void SetupTableCellConstraintSpaceBuilder(
+    WritingDirectionMode table_writing_direction,
+    const BlockNode& cell,
+    const BoxStrut& cell_borders,
+    const std::vector<TableColumnLocation>& column_locations,
+    LayoutUnit cell_block_size,
+    LayoutUnit percentage_inline_size,
+    std::optional<LayoutUnit> alignment_baseline,
+    size_t start_column,
+    bool is_initial_block_size_indefinite,
+    bool is_table_block_size_specified,
+    bool has_collapsed_borders,
+    LayoutResultCacheSlot cache_slot,
+    ConstraintSpaceBuilder* builder);
 
 size_t ComputeMaximumNonMergeableColumnCount(
     const HeapValueVector<BlockNode>& columns,
@@ -67,6 +108,23 @@ scoped_refptr<TableTypes::Columns> ComputeColumnConstraints(
     const BlockNode& table,
     const TableGroupedChildren& grouped_children,
     const TableBorders& table_borders);
+
+void ComputeSectionMinimumRowBlockSizes(
+    const BlockNode& section,
+    LayoutUnit cell_percentage_inline_size,
+    bool is_table_block_size_specified,
+    const std::vector<TableColumnLocation>& column_locations,
+    const TableBorders& table_borders,
+    LayoutUnit block_border_spacing,
+    size_t section_index,
+    bool treat_section_as_tbody,
+    TableTypes::Sections* sections,
+    TableTypes::Rows* rows,
+    TableTypes::CellBlockConstraints* cell_block_constraints);
+
+// Performs any final adjustments for table-cells at the end of layout.
+void FinalizeTableCellLayout(LayoutUnit unconstrained_intrinsic_block_size,
+                             BoxFragmentBuilder* builder);
 
 // ColspanCellTabulator keeps track of columns occupied by colspanned cells
 // when traversing rows in a section. It is used to compute cell's actual
@@ -104,6 +162,35 @@ class ColspanCellTabulator {
 
   size_t current_column_ = 0;
   std::vector<Cell> colspanned_cells_;
+};
+
+// RowBaselineTabulator computes baseline information for row.
+// Standard: https://www.w3.org/TR/css-tables-3/#row-layout
+// Baseline is either max-baseline of baseline-aligned cells,
+// or bottom content edge of non-baseline-aligned cells.
+class RowBaselineTabulator {
+ public:
+  void ProcessCell(const LogicalBoxFragment& fragment,
+                   BlockContentAlignment align,
+                   bool is_rowspanned,
+                   bool descendant_depends_on_percentage_block_size);
+
+  LayoutUnit ComputeRowBlockSize(LayoutUnit max_cell_block_size) const;
+
+  LayoutUnit ComputeBaseline(LayoutUnit row_block_size) const;
+
+  bool BaselineDependsOnPercentageBlockDescendant() const;
+
+ private:
+  // Cell baseline is computed from baseline-aligned cells.
+  std::optional<LayoutUnit> max_cell_ascent_;
+  std::optional<LayoutUnit> max_cell_descent_;
+  bool max_cell_baseline_depends_on_percentage_block_descendant_ = false;
+
+  // Non-baseline aligned cells are used to compute baseline if baseline
+  // cells are not available.
+  std::optional<LayoutUnit> fallback_cell_descent_;
+  bool fallback_cell_depends_on_percentage_block_descendant_ = false;
 };
 
 // Compute maximum number of table columns that can deduced from single cell

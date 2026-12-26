@@ -410,3 +410,34 @@ def test_a_link_preload_measures_by_fixed_sizes_of_the_font(session: mitto.Sessi
     # Another query goes by the font itself, whose capitals, letters and lines are of other sizes.
     matching = next(path for path in paths if path.startswith("/matching?")).partition("?")[2].split(",")
     assert not {"ex", "cap", "lh"} & set(matching)
+
+
+def test_a_load_event_that_drops_the_other_preloads_of_an_image_leaves_the_page_alive(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    server.image("/shared.png", png(1, 1))
+    url = server.page("/", "<body>")
+
+    # Forty links wait for one image. The first to hear of it takes them all out of the document, and creates so many
+    # elements that the collector runs before the image has told the others.
+    with _open_page(session, url) as page:
+        left = page.evaluate(
+            "new Promise((resolve) => {"
+            "  for (let i = 0; i < 40; ++i) {"
+            "    const link = document.createElement('link');"
+            "    link.rel = 'preload'; link.as = 'image'; link.href = 'shared.png';"
+            "    link.onload = () => {"
+            "      if (globalThis.kept) return;"
+            "      document.head.replaceChildren();"
+            "      globalThis.kept = [];"
+            "      for (let i = 0; i < 300000; ++i) kept.push(document.createElement('b'));"
+            "      setTimeout(() => resolve([document.head.childElementCount, kept.length]));"
+            "    };"
+            "    document.head.append(link);"
+            "  }"
+            "})",
+            timeout=TIMEOUT_SECONDS,
+        )
+
+    assert left == [0, 300000]
+    assert server.paths().count("/shared.png") == 1

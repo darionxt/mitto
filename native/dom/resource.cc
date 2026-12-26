@@ -245,7 +245,7 @@ void Resource::RemoveClient(ResourceClient* client) {
 }
 
 bool Resource::HasClients() const {
-  return std::ranges::any_of(clients_.ToVector(),
+  return std::ranges::any_of(clients_.ToStdVector(),
                              [](ResourceClient* client) { return client; });
 }
 

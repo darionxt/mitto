@@ -339,6 +339,19 @@ TEST(BoxTreeTest, GeneratedText) {
   EXPECT_FALSE(document.ById(u"p").GetPseudoElement(kPseudoIdAfter));
 }
 
+// The box of a pseudo-element has its node, which is none of the document's.
+TEST(BoxTreeTest, NonPseudoNodes) {
+  const BoxedDocument document(
+      u"<style>p::before { content: 'x' }</style><body><p id=p>1</p>");
+  document.Update();
+  const Element& p = document.ById(u"p");
+  EXPECT_EQ(p.GetLayoutObject()->NonPseudoNode(), &p);
+  const LayoutObject& before = *p.GetLayoutObject()->SlowFirstChild();
+  EXPECT_EQ(before.GetNode(), p.GetPseudoElement(kPseudoIdBefore));
+  EXPECT_FALSE(before.NonPseudoNode());
+  EXPECT_EQ(before.NextSibling()->NonPseudoNode(), p.FirstChild());
+}
+
 TEST(BoxTreeTest, GeneratedTextChanges) {
   const BoxedDocument document(
       u"<style>p::before { content: 'a' } .b::before { content: 'b' }</style>"

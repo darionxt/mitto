@@ -212,6 +212,10 @@ FontBuilder::Family ConvertFontFamily(const CssValue& value);
 std::vector<StyleFontDescription::Setting<int>> ConvertFontFeatureSettings(
     StyleResolverState& state,
     const CssValue& value);
+// Of a descriptor of @font-face, which has no style around it.
+std::vector<StyleFontDescription::Setting<int>> ConvertFontFeatureSettings(
+    const CssLengthResolver& resolver,
+    const CssValue& value);
 StyleFontDescription::Kerning ConvertFontKerning(StyleResolverState& state,
                                                  const CssValue& value);
 std::u16string ConvertFontLanguageOverride(StyleResolverState& state,
@@ -254,6 +258,10 @@ StyleFontDescription::ComputedValue ConvertFontPalette(
     const CssValue& value);
 std::vector<StyleFontDescription::Setting<float>> ConvertFontVariationSettings(
     StyleResolverState& state,
+    const CssValue& value);
+// Of a descriptor of @font-face, which has no style around it.
+std::vector<StyleFontDescription::Setting<float>> ConvertFontVariationSettings(
+    const CssLengthResolver& resolver,
     const CssValue& value);
 FontSelectionValue ConvertFontWeight(StyleResolverState& state,
                                      const CssValue& value);

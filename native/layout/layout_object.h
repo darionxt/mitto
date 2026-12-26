@@ -297,8 +297,7 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // Null for an anonymous one.
   Node* GetNode() const { return is_anonymous_ ? nullptr : node_.Get(); }
   // Returns the DOM node, or nullptr if it's anonymous or a pseudo element.
-  // The Runtime has no pseudo elements yet.
-  Node* NonPseudoNode() const { return GetNode(); }
+  Node* NonPseudoNode() const;
   // True if style makes it rather than a node: it is anonymous, or of a
   // pseudo element.
   bool IsStyleGenerated() const;
@@ -488,6 +487,10 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool NeedsCollectInlines() const { return needs_collect_inlines_; }
   void SetNeedsCollectInlines();
   void SetChildNeedsCollectInlines();
+
+  // InvalidateSubtreeLayoutForFontUpdates() for one box: marks it for layout
+  // unless its font has been in use since the page's faces last changed.
+  void InvalidateLayoutForFontUpdates();
   void ClearNeedsCollectInlines() { needs_collect_inlines_ = false; }
 
   // Whether the lines of a block hold it, as the last layout of them left it.

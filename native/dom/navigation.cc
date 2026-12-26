@@ -368,7 +368,7 @@ std::vector<NavigationHistoryEntry*> Navigation::Entries() {
   if (HasEntriesAndEventsDisabled()) {
     return entries;
   }
-  return entries_.ToVector();
+  return entries_.ToStdVector();
 }
 
 int64_t Navigation::GetIndexFor(const NavigationHistoryEntry* entry) const {

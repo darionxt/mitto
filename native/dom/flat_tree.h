@@ -77,8 +77,18 @@ class FlatTreeTraversal {
   // The index of `node` among its siblings.
   static uint32_t Index(const Node& node);
   static Node* NextSkippingChildren(const Node& node);
+  // The nodes after and before `node` in the order of the tree, or null. Next()
+  // stays in `stay_within`, if that is not null.
+  static Node* Next(const Node& node, const Node* stay_within = nullptr);
+  static Node* Previous(const Node& node, const Node* stay_within = nullptr);
   // Whether `node` is `container` or in it.
   static bool Contains(const Node& container, const Node& node);
+  // Whether `node` is in `ancestor`, and not `ancestor` itself.
+  static bool IsDescendantOf(const Node& node, const Node& ancestor) {
+    return &node != &ancestor && Contains(ancestor, node);
+  }
+  // The innermost node that both are in or are, or null.
+  static Node* CommonAncestor(const Node& a, const Node& b);
 };
 
 }  // namespace mitto

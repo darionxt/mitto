@@ -9,6 +9,7 @@
 #include <string>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
@@ -26,6 +27,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/form_data.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/navigation.h"
 #include "mitto/dom/navigation_destination.h"
 #include "mitto/dom/navigation_precommit_controller.h"
@@ -51,6 +53,20 @@ std::string Elided(const std::string& spec) {
   }
   return base::StrCat({std::string_view(spec).substr(0, 511), "...",
                        std::string_view(spec).substr(spec.size() - 510)});
+}
+
+// Takes the handlers out of `list`, as calling one may change it. The caller's
+// handle scope holds each until all have been called.
+std::vector<v8::Local<v8::Function>> TakeHandlers(
+    v8::Isolate* isolate,
+    HeapValueVector<v8::TracedReference<v8::Function>>& list) {
+  std::vector<v8::Local<v8::Function>> handlers;
+  handlers.reserve(list.size());
+  for (const v8::TracedReference<v8::Function>& handler : list) {
+    handlers.push_back(handler.Get(isolate));
+  }
+  list.clear();
+  return handlers;
 }
 
 // What a callback that gives a Promise<undefined> gives: a promise that
@@ -291,15 +307,9 @@ void NavigateEvent::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(info_);
   visitor->Trace(controller_);
   visitor->Trace(signal_);
-  for (const v8::TracedReference<v8::Function>& handler : handlers_) {
-    visitor->Trace(handler);
-  }
-  for (const v8::TracedReference<v8::Function>& handler : precommit_handlers_) {
-    visitor->Trace(handler);
-  }
-  for (const v8::TracedReference<v8::Value>& result : handler_results_) {
-    visitor->Trace(result);
-  }
+  visitor->Trace(handlers_);
+  visitor->Trace(precommit_handlers_);
+  visitor->Trace(handler_results_);
 }
 
 v8::Local<v8::Value> NavigateEvent::Info() const {
@@ -444,14 +454,14 @@ void NavigateEvent::MaybeCommitImmediately() {
   // The frame's progress starts for the precommit handlers.
   window_->Navigation()->StartProgress();
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  std::vector<v8::TracedReference<v8::Function>> handlers;
-  handlers.swap(precommit_handlers_);
+  const std::vector<v8::Local<v8::Function>> handlers =
+      TakeHandlers(isolate, precommit_handlers_);
   NavigationPrecommitController* const controller =
       NavigationPrecommitController::Create(this);
   v8::Local<v8::Value> argument = bindings::ToV8(isolate, controller);
   std::vector<v8::Local<v8::Value>> results;
-  for (const v8::TracedReference<v8::Function>& handler : handlers) {
-    results.push_back(Invoke(isolate, handler.Get(isolate), 1, &argument));
+  for (const v8::Local<v8::Function> handler : handlers) {
+    results.push_back(Invoke(isolate, handler, 1, &argument));
   }
   // Weak, as a promise that never settles would keep the event, and its
   // window, alive: the window's Navigation keeps the event while the
@@ -495,11 +505,10 @@ void NavigateEvent::CommitNow() {
 
 void NavigateEvent::FinalizeNavigationActionPromisesList() {
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  std::vector<v8::TracedReference<v8::Function>> handlers;
-  handlers.swap(handlers_);
-  for (const v8::TracedReference<v8::Function>& handler : handlers) {
-    handler_results_.emplace_back(
-        isolate, Invoke(isolate, handler.Get(isolate), 0, nullptr));
+  for (const v8::Local<v8::Function> handler :
+       TakeHandlers(isolate, handlers_)) {
+    handler_results_.emplace_back(isolate,
+                                  Invoke(isolate, handler, 0, nullptr));
   }
 }
 

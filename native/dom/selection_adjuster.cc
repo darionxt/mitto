@@ -30,10 +30,14 @@
 
 #include "base/check.h"
 #include "mitto/dom/compare_positions.h"
+#include "mitto/dom/editing_strategy.h"
 #include "mitto/dom/editing_utilities.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/flat_tree.h"
+#include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/position.h"
-#include "mitto/dom/selection_in_dom_tree.h"
+#include "mitto/dom/selection_template.h"
 #include "mitto/dom/tree_scope.h"
 #include "mitto/dom/visible_units.h"
 
@@ -42,16 +46,19 @@ namespace mitto {
 namespace {
 
 // `range` as a selection that runs the way that `selection` does.
-SelectionInDomTree ComputeAdjustedSelection(const SelectionInDomTree& selection,
-                                            const EphemeralRange& range) {
-  const Position& start = range.StartPosition();
-  const Position& end = range.EndPosition();
+template <typename Strategy>
+SelectionTemplate<Strategy> ComputeAdjustedSelection(
+    const SelectionTemplate<Strategy>& selection,
+    const EphemeralRangeTemplate<Strategy>& range) {
+  const PositionTemplate<Strategy>& start = range.StartPosition();
+  const PositionTemplate<Strategy>& end = range.EndPosition();
   const bool is_anchor_first = selection.IsAnchorFirst();
   if (ComparePositions(start, end) == 0) {
-    return SelectionInDomTree::Collapsed(is_anchor_first ? start : end);
+    return SelectionTemplate<Strategy>::Collapsed(is_anchor_first ? start
+                                                                  : end);
   }
-  return is_anchor_first ? SelectionInDomTree{start, end}
-                         : SelectionInDomTree{end, start};
+  return is_anchor_first ? SelectionTemplate<Strategy>{start, end}
+                         : SelectionTemplate<Strategy>{end, start};
 }
 
 // The end of a range in the tree scope of its start's container, and the start
@@ -90,10 +97,169 @@ Position AdjustPositionForStart(const Position& current_position,
   return Position();
 }
 
+// Whether the ends of `range` are in two tree scopes.
+// TODO(hajimehoshi): Checking the tree scope is wrong when a node is
+// distributed, but we leave it as it is for backward compatibility.
+bool IsCrossingShadowBoundaries(const EphemeralRange& range) {
+  return &TreeScopeOf(*range.StartPosition().AnchorNode()) !=
+         &TreeScopeOf(*range.EndPosition().AnchorNode());
+}
+
+Position AdjustStartToAvoidCrossingShadowBoundaries(
+    const EphemeralRange& range) {
+  return IsCrossingShadowBoundaries(range)
+             ? AdjustPositionForStart(
+                   range.StartPosition(),
+                   *range.EndPosition().ComputeContainerNode())
+             : range.StartPosition();
+}
+
+Position AdjustEndToAvoidCrossingShadowBoundaries(const EphemeralRange& range) {
+  return IsCrossingShadowBoundaries(range)
+             ? AdjustPositionForEnd(
+                   range.EndPosition(),
+                   *range.StartPosition().ComputeContainerNode())
+             : range.EndPosition();
+}
+
+// In the flat tree a selection crosses shadow boundaries freely, but for those
+// of the elements that keep a selection to themselves (IsUserSelectContain()).
+
+bool IsEnclosedBy(const PositionInFlatTree& position, const Node& node) {
+  const Node& anchor_node = *position.AnchorNode();
+  if (&anchor_node == &node) {
+    return !position.IsAfterAnchor() && !position.IsBeforeAnchor();
+  }
+  return FlatTreeTraversal::IsDescendantOf(anchor_node, node);
+}
+
+// The shadow host around `position` that keeps a selection to itself, or null.
+// `node` is the first or last node of the range that `position` ends.
+const Node* EnclosingContainingHost(const PositionInFlatTree& position,
+                                    const Node* node) {
+  while (node && !(node->IsElementNode() &&
+                   static_cast<const Element*>(node)->GetShadowRoot())) {
+    node = FlatTreeTraversal::Parent(*node);
+  }
+  return node && IsEnclosedBy(position, *node) && IsUserSelectContain(*node)
+             ? node
+             : nullptr;
+}
+
+const Node* HostOfStart(const EphemeralRangeInFlatTree& range) {
+  const PositionInFlatTree& start = range.StartPosition();
+  return EnclosingContainingHost(start, start.NodeAsRangeFirstNode());
+}
+
+const Node* HostOfEnd(const EphemeralRangeInFlatTree& range) {
+  const PositionInFlatTree& end = range.EndPosition();
+  return EnclosingContainingHost(end, end.NodeAsRangeLastNode());
+}
+
+PositionInFlatTree AdjustStartToAvoidCrossingShadowBoundaries(
+    const EphemeralRangeInFlatTree& range) {
+  const PositionInFlatTree& start = range.StartPosition();
+  const Node* const start_host = HostOfStart(range);
+  const Node* const end_host = HostOfEnd(range);
+  if (start_host == end_host) {
+    return start;
+  }
+  const Node& host = end_host ? *end_host : *start_host;
+  if (IsEnclosedBy(start, host)) {
+    return start.IsBeforeChildren() ? PositionInFlatTree::BeforeNode(host)
+                                    : PositionInFlatTree::AfterNode(host);
+  }
+  // We use the first child's before instead of before all children for backward
+  // compatibility. The positions are same but the anchors would be different,
+  // and selection painting uses anchor nodes.
+  const Node* const first_child = FlatTreeTraversal::FirstChild(host);
+  return first_child ? PositionInFlatTree::BeforeNode(*first_child)
+                     : PositionInFlatTree();
+}
+
+PositionInFlatTree AdjustEndToAvoidCrossingShadowBoundaries(
+    const EphemeralRangeInFlatTree& range) {
+  const PositionInFlatTree& end = range.EndPosition();
+  const Node* const start_host = HostOfStart(range);
+  const Node* const end_host = HostOfEnd(range);
+  if (start_host == end_host) {
+    return end;
+  }
+  const Node& host = start_host ? *start_host : *end_host;
+  if (IsEnclosedBy(end, host)) {
+    return end.IsAfterChildren() ? PositionInFlatTree::AfterNode(host)
+                                 : PositionInFlatTree::BeforeNode(host);
+  }
+  const Node* const last_child = FlatTreeTraversal::LastChild(host);
+  return last_child ? PositionInFlatTree::AfterNode(*last_child)
+                    : PositionInFlatTree();
+}
+
+template <typename Strategy>
+SelectionTemplate<Strategy> AdjustSelectionToShadowBoundaries(
+    const SelectionTemplate<Strategy>& selection) {
+  if (!selection.IsRange()) {
+    return selection;
+  }
+
+  const EphemeralRangeTemplate<Strategy> range = selection.ComputeRange();
+  const PositionTemplate<Strategy>& start = range.StartPosition();
+  const PositionTemplate<Strategy>& end = range.EndPosition();
+  if (selection.IsAnchorFirst()) {
+    const PositionTemplate<Strategy> adjusted_end =
+        AdjustEndToAvoidCrossingShadowBoundaries(range);
+    return ComputeAdjustedSelection(
+        selection, EphemeralRangeTemplate<Strategy>(
+                       start, adjusted_end.IsNull() ? start : adjusted_end));
+  }
+  const PositionTemplate<Strategy> adjusted_start =
+      AdjustStartToAvoidCrossingShadowBoundaries(range);
+  return ComputeAdjustedSelection(
+      selection, EphemeralRangeTemplate<Strategy>(
+                     adjusted_start.IsNull() ? end : adjusted_start, end));
+}
+
+// Whether a selection crosses an editing boundary where it goes from `node`, a
+// child of `ancestor`, to `ancestor`.
+template <typename Strategy>
+bool IsEditingBoundary(const Node& ancestor,
+                       const Node& node,
+                       bool is_node_editable);
+
+template <>
+bool IsEditingBoundary<EditingStrategy>(const Node& ancestor,
+                                        const Node& node,
+                                        bool is_node_editable) {
+  return IsEditable(ancestor) != is_node_editable;
+}
+
+template <>
+bool IsEditingBoundary<EditingInFlatTreeStrategy>(const Node& ancestor,
+                                                  const Node& node,
+                                                  bool is_node_editable) {
+  const bool is_child_in_dom_tree = node.ParentNode() == &ancestor;
+  // SelectionEditingBoundarySlottedContent: a slot only carries the nodes that
+  // it takes, which are not its children in the DOM's tree. Entering the slot
+  // from one of them doesn't change the editing host.
+  if (!is_child_in_dom_tree && IsHTMLElementNamed(ancestor, u"slot")) {
+    return false;
+  }
+  // We want to treat a shadow host as not editable if `node` is in its shadow
+  // tree. But the nodes that a slot takes belong to the host's editing host, so
+  // leaving the slot up into the host is not a boundary.
+  if (!is_child_in_dom_tree && is_node_editable &&
+      !(IsHTMLElementNamed(node, u"slot") &&
+        !static_cast<const HTMLSlotElement&>(node).AssignedNodes().empty())) {
+    return true;
+  }
+  return IsEditable(ancestor) != is_node_editable;
+}
+
 // Returns the highest ancestor of `start` along the parent chain, so that
 // all node in between them including the ancestor have the same
 // IsEditable() bit with `start`. Note that it only consider the <body>
 // subtree.
+template <typename Strategy>
 const Node& RootBoundaryElementOf(const Node& start) {
   if (IsHTMLElementNamed(start, u"body")) {
     return start;
@@ -101,9 +267,9 @@ const Node& RootBoundaryElementOf(const Node& start) {
 
   const bool is_editable = IsEditable(start);
   const Node* result = &start;
-  for (const Node* ancestor = start.ParentNode(); ancestor;
-       ancestor = ancestor->ParentNode()) {
-    if (IsEditable(*ancestor) != is_editable) {
+  for (const Node* ancestor = Strategy::Parent(start); ancestor;
+       ancestor = Strategy::Parent(*ancestor)) {
+    if (IsEditingBoundary<Strategy>(*ancestor, *result, is_editable)) {
       break;
     }
     result = ancestor;
@@ -116,7 +282,9 @@ const Node& RootBoundaryElementOf(const Node& start) {
 }
 
 // The focus of `selection`, moved out of what it may not be in.
-Position AdjustFocus(const SelectionInDomTree& selection) {
+template <typename Strategy>
+PositionTemplate<Strategy> AdjustFocus(
+    const SelectionTemplate<Strategy>& selection) {
   const Node* const anchor_node = selection.anchor.ComputeContainerNode();
   const Node* const focus_node = selection.focus.ComputeContainerNode();
 
@@ -125,8 +293,8 @@ Position AdjustFocus(const SelectionInDomTree& selection) {
     return selection.focus;
   }
 
-  const Node& anchor_rbe = RootBoundaryElementOf(*anchor_node);
-  const Node& focus_rbe = RootBoundaryElementOf(*focus_node);
+  const Node& anchor_rbe = RootBoundaryElementOf<Strategy>(*anchor_node);
+  const Node& focus_rbe = RootBoundaryElementOf<Strategy>(*focus_node);
 
   // In the same RBE, no need to adjust.
   if (&anchor_rbe == &focus_rbe) {
@@ -135,10 +303,10 @@ Position AdjustFocus(const SelectionInDomTree& selection) {
 
   // `focus_rbe` is not in `anchor_rbe` subtree, in this case, the result
   // should be the first/last position in the `anchor_rbe` subtree.
-  if (!anchor_rbe.IsInclusiveAncestorOf(focus_rbe)) {
+  if (!Strategy::IsDescendantOf(focus_rbe, anchor_rbe)) {
     return selection.IsAnchorFirst()
-               ? Position::LastPositionInNode(anchor_rbe)
-               : Position::FirstPositionInNode(anchor_rbe);
+               ? PositionTemplate<Strategy>::LastPositionInNode(anchor_rbe)
+               : PositionTemplate<Strategy>::FirstPositionInNode(anchor_rbe);
   }
 
   // `focus_rbe` is in `anchor_rbe` subtree. We want to find the last boundary
@@ -147,73 +315,40 @@ Position AdjustFocus(const SelectionInDomTree& selection) {
   const Node* boundary = &focus_rbe;
   const Node* previous_ancestor = &focus_rbe;
   bool previous_editable = IsEditable(focus_rbe);
-  for (const Node* ancestor = focus_rbe.ParentNode(); ancestor;
-       ancestor = ancestor->ParentNode()) {
-    const bool is_editable = IsEditable(*ancestor);
-    if (is_editable != previous_editable) {
+  for (const Node* ancestor = Strategy::Parent(focus_rbe); ancestor;
+       ancestor = Strategy::Parent(*ancestor)) {
+    if (IsEditingBoundary<Strategy>(*ancestor, *previous_ancestor,
+                                    previous_editable)) {
       boundary = previous_ancestor;
     }
 
     if (ancestor == &anchor_rbe || IsHTMLElementNamed(*ancestor, u"body")) {
       break;
     }
-    previous_editable = is_editable;
+    previous_editable = IsEditable(*ancestor);
     previous_ancestor = ancestor;
   }
 
-  return selection.IsAnchorFirst() ? Position::BeforeNode(*boundary)
-                                   : Position::AfterNode(*boundary);
+  return selection.IsAnchorFirst()
+             ? PositionTemplate<Strategy>::BeforeNode(*boundary)
+             : PositionTemplate<Strategy>::AfterNode(*boundary);
 }
 
-}  // namespace
-
-SelectionInDomTree AdjustSelectionToAvoidCrossingShadowBoundaries(
-    const SelectionInDomTree& selection) {
-  if (!selection.IsRange()) {
-    return selection;
-  }
-
-  const EphemeralRange range = selection.ComputeRange();
-  const Position& start = range.StartPosition();
-  const Position& end = range.EndPosition();
-  // TODO(hajimehoshi): Checking the tree scope is wrong when a node is
-  // distributed, but we leave it as it is for backward compatibility.
-  if (&TreeScopeOf(*start.AnchorNode()) == &TreeScopeOf(*end.AnchorNode())) {
-    return ComputeAdjustedSelection(selection, range);
-  }
-
-  if (selection.IsAnchorFirst()) {
-    const Position adjusted_end =
-        AdjustPositionForEnd(end, *start.ComputeContainerNode());
-    return ComputeAdjustedSelection(
-        selection,
-        EphemeralRange(start, adjusted_end.IsNull() ? start : adjusted_end));
-  }
-  const Position adjusted_start =
-      AdjustPositionForStart(start, *end.ComputeContainerNode());
-  return ComputeAdjustedSelection(
-      selection,
-      EphemeralRange(adjusted_start.IsNull() ? end : adjusted_start, end));
-}
-
-SelectionInDomTree AdjustSelectionToAvoidCrossingEditingBoundaries(
-    const SelectionInDomTree& selection) {
-  DCHECK(!selection.IsNone());
-  return {selection.anchor, AdjustFocus(selection)};
-}
-
-SelectionInDomTree AdjustSelectionType(const SelectionInDomTree& selection) {
+template <typename Strategy>
+SelectionTemplate<Strategy> AdjustType(
+    const SelectionTemplate<Strategy>& selection) {
   if (selection.IsNone()) {
     return selection;
   }
-  const EphemeralRange range = selection.ComputeRange();
-  const Position& start = range.StartPosition();
-  const Position& end = range.EndPosition();
-  Position backward_end_position = MostBackwardCaretPosition(end);
+  const EphemeralRangeTemplate<Strategy> range = selection.ComputeRange();
+  const PositionTemplate<Strategy>& start = range.StartPosition();
+  const PositionTemplate<Strategy>& end = range.EndPosition();
+  PositionTemplate<Strategy> backward_end_position =
+      MostBackwardCaretPosition(end);
   if (range.IsCollapsed() ||
       // TODO(editing-dev): Consider this canonicalization is really needed.
       MostBackwardCaretPosition(start) == backward_end_position) {
-    return SelectionInDomTree::Collapsed(start);
+    return SelectionTemplate<Strategy>::Collapsed(start);
   }
   // "Constrain" the selection to be the smallest equivalent range of
   // nodes. This is a somewhat arbitrary choice, but experience shows that
@@ -222,7 +357,8 @@ SelectionInDomTree AdjustSelectionType(const SelectionInDomTree& selection) {
   // to do this operation, since all selection changes that result in a
   // RANGE come through here before anyone uses it.
   // TODO(editing-dev): Consider this canonicalization is really needed.
-  Position forward_start_position = MostForwardCaretPosition(start);
+  PositionTemplate<Strategy> forward_start_position =
+      MostForwardCaretPosition(start);
   // When the start and end of `range` have different editability, and the
   // return value of `CanonicalPositionOf` is null, `VisiblePosition` of
   // `selection` will be a caret. For example, `EndPosition().AnchorNode()` is
@@ -245,12 +381,44 @@ SelectionInDomTree AdjustSelectionType(const SelectionInDomTree& selection) {
     forward_start_position = start;
     backward_end_position = end;
   }
-  const EphemeralRange minimal_range(forward_start_position,
-                                     backward_end_position);
+  const EphemeralRangeTemplate<Strategy> minimal_range(forward_start_position,
+                                                       backward_end_position);
   if (minimal_range.IsCollapsed() || selection.IsAnchorFirst()) {
     return {minimal_range.StartPosition(), minimal_range.EndPosition()};
   }
   return {minimal_range.EndPosition(), minimal_range.StartPosition()};
+}
+
+}  // namespace
+
+SelectionInDomTree AdjustSelectionToAvoidCrossingShadowBoundaries(
+    const SelectionInDomTree& selection) {
+  return AdjustSelectionToShadowBoundaries(selection);
+}
+
+SelectionInFlatTree AdjustSelectionToAvoidCrossingShadowBoundaries(
+    const SelectionInFlatTree& selection) {
+  return AdjustSelectionToShadowBoundaries(selection);
+}
+
+SelectionInDomTree AdjustSelectionToAvoidCrossingEditingBoundaries(
+    const SelectionInDomTree& selection) {
+  DCHECK(!selection.IsNone());
+  return {selection.anchor, AdjustFocus(selection)};
+}
+
+SelectionInFlatTree AdjustSelectionToAvoidCrossingEditingBoundaries(
+    const SelectionInFlatTree& selection) {
+  DCHECK(!selection.IsNone());
+  return {selection.anchor, AdjustFocus(selection)};
+}
+
+SelectionInDomTree AdjustSelectionType(const SelectionInDomTree& selection) {
+  return AdjustType(selection);
+}
+
+SelectionInFlatTree AdjustSelectionType(const SelectionInFlatTree& selection) {
+  return AdjustType(selection);
 }
 
 }  // namespace mitto

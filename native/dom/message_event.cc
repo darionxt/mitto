@@ -152,7 +152,7 @@ v8::Local<v8::Value> MessageEvent::Data() {
   if (serialized_data_ && !data_read_) {
     data_read_ = true;
     data_.Reset(isolate,
-                serialized_data_->Deserialize(isolate, ports_.ToVector()));
+                serialized_data_->Deserialize(isolate, ports_.ToStdVector()));
   }
   if (data_.IsEmpty()) {
     return v8::Null(isolate);

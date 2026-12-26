@@ -26,6 +26,7 @@
 #include "mitto/dom/visible_selection.h"
 
 #include "mitto/dom/compare_positions.h"
+#include "mitto/dom/editing_strategy.h"
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/selection_adjuster.h"
@@ -41,70 +42,81 @@ namespace {
 // Blink's CreateVisiblePosition() goes on from the canonical position: where
 // it is on the line before the one of the position it was asked for, it takes
 // the start of the latter line, a Known Gap until lines are known here.
-SelectionInDomTree CanonicalizeSelection(const SelectionInDomTree& selection) {
+template <typename Strategy>
+SelectionTemplate<Strategy> CanonicalizeSelection(
+    const SelectionTemplate<Strategy>& selection) {
   if (selection.IsNone()) {
-    return SelectionInDomTree();
+    return SelectionTemplate<Strategy>();
   }
-  const Position anchor = CanonicalPositionOf(selection.anchor);
+  const PositionTemplate<Strategy> anchor =
+      CanonicalPositionOf(selection.anchor);
   if (selection.IsCaret()) {
-    return SelectionInDomTree::Collapsed(anchor);
+    return SelectionTemplate<Strategy>::Collapsed(anchor);
   }
-  return SelectionInDomTree::FromBaseAndExtent(
+  return SelectionTemplate<Strategy>::FromBaseAndExtent(
       anchor, CanonicalPositionOf(selection.focus));
 }
 
-SelectionInDomTree ComputeVisibleSelection(
-    const SelectionInDomTree& passed_selection) {
-  const SelectionInDomTree canonicalized_selection =
+template <typename Strategy>
+SelectionTemplate<Strategy> ComputeVisibleSelection(
+    const SelectionTemplate<Strategy>& passed_selection) {
+  const SelectionTemplate<Strategy> canonicalized_selection =
       CanonicalizeSelection(passed_selection);
   if (canonicalized_selection.IsNone()) {
-    return SelectionInDomTree();
+    return SelectionTemplate<Strategy>();
   }
   // Blink's step for the granularity leaves one of characters as it is, but
   // collapses a range whose ends are the same point of the tree.
-  const SelectionInDomTree granularity_adjusted_selection =
+  const SelectionTemplate<Strategy> granularity_adjusted_selection =
       ComparePositions(canonicalized_selection.anchor,
                        canonicalized_selection.focus) == 0
-          ? SelectionInDomTree::Collapsed(canonicalized_selection.anchor)
+          ? SelectionTemplate<Strategy>::Collapsed(
+                canonicalized_selection.anchor)
           : canonicalized_selection;
   return AdjustSelectionType(AdjustSelectionToAvoidCrossingEditingBoundaries(
       AdjustSelectionToAvoidCrossingShadowBoundaries(
           granularity_adjusted_selection)));
 }
 
-EphemeralRange NormalizeRange(const EphemeralRange& range) {
+template <typename Strategy>
+EphemeralRangeTemplate<Strategy> NormalizeRange(
+    const EphemeralRangeTemplate<Strategy>& range) {
   // TODO(yosin) We should not call `ParentAnchoredEquivalent()`, it is
   // redundant.
-  const Position normalized_start =
+  const PositionTemplate<Strategy> normalized_start =
       MostForwardCaretPosition(range.StartPosition())
           .ParentAnchoredEquivalent();
-  const Position normalized_end =
+  const PositionTemplate<Strategy> normalized_end =
       MostBackwardCaretPosition(range.EndPosition()).ParentAnchoredEquivalent();
   // The order of the positions of `start` and `end` can be swapped after
   // upstream/downstream. e.g. editing/pasteboard/copy-display-none.html
   if (ComparePositions(normalized_start, normalized_end) > 0) {
-    return EphemeralRange(normalized_end, normalized_start);
+    return EphemeralRangeTemplate<Strategy>(normalized_end, normalized_start);
   }
-  return EphemeralRange(normalized_start, normalized_end);
+  return EphemeralRangeTemplate<Strategy>(normalized_start, normalized_end);
 }
 
 }  // namespace
 
-VisibleSelection::VisibleSelection(const SelectionInDomTree& selection)
+template <typename Strategy>
+VisibleSelectionTemplate<Strategy>::VisibleSelectionTemplate(
+    const SelectionTemplate<Strategy>& selection)
     : selection_(ComputeVisibleSelection(selection)),
       anchor_is_first_(selection_.IsAnchorFirst()) {}
 
-EphemeralRange VisibleSelection::ToNormalizedEphemeralRange() const {
+template <typename Strategy>
+EphemeralRangeTemplate<Strategy>
+VisibleSelectionTemplate<Strategy>::ToNormalizedEphemeralRange() const {
   if (IsNone()) {
-    return EphemeralRange();
+    return EphemeralRangeTemplate<Strategy>();
   }
   if (IsCaret()) {
     // If the selection is a caret, move the range start upstream. This
     // helps us match the conventions of text editors tested, which make
     // style determinations based on the character before the caret, if any.
-    const Position start =
+    const PositionTemplate<Strategy> start =
         MostBackwardCaretPosition(Start()).ParentAnchoredEquivalent();
-    return EphemeralRange(start, start);
+    return EphemeralRangeTemplate<Strategy>(start, start);
   }
   // If the selection is a range, select the minimum range that encompasses
   // the selection. Again, this is to match the conventions of text editors
@@ -120,7 +132,8 @@ EphemeralRange VisibleSelection::ToNormalizedEphemeralRange() const {
   return NormalizeRange(selection_.ComputeRange());
 }
 
-const Element* VisibleSelection::RootEditableElement() const {
+template <typename Strategy>
+const Element* VisibleSelectionTemplate<Strategy>::RootEditableElement() const {
   return RootEditableElementOf(Start());
 }
 
@@ -131,5 +144,8 @@ EphemeralRange FirstEphemeralRangeOf(const VisibleSelection& selection) {
   return EphemeralRange(selection.Start().ParentAnchoredEquivalent(),
                         selection.End().ParentAnchoredEquivalent());
 }
+
+template class VisibleSelectionTemplate<EditingStrategy>;
+template class VisibleSelectionTemplate<EditingInFlatTreeStrategy>;
 
 }  // namespace mitto

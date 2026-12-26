@@ -369,6 +369,7 @@ void BoxTree::Layout(const PhysicalSize& size) {
   if (!view_->NeedsLayout()) {
     return;
   }
+  are_fonts_marked_ = false;
   // LocalFrameView::PerformLayout().
   if (is_first_layout_with_body_ && document_->Body()) {
     is_first_layout_with_body_ = false;
@@ -423,7 +424,7 @@ void BoxTree::UpdateForSizeContainer(Element& container,
       known.is_outdated ||
       (has_other_size &&
        (known.is_referenced_by_unit ||
-        ContainerQueryEvaluator::HasOtherResults(container, *style_engine_)));
+        ContainerQueryEvaluator::UpdateResults(container, *style_engine_)));
   if (style_images_) {
     sized_container_ = &container;
     style_images_->DidSizeContainer(container, has_other_styles);
@@ -591,6 +592,19 @@ void BoxTree::LoadImages() {
   sized_container_ = nullptr;
   if (StyleImages* const images = std::exchange(style_images_, nullptr)) {
     images->Load();
+  }
+}
+
+void BoxTree::FontsDidChange(fonts::FontInvalidationReason reason) {
+  if (are_fonts_marked_) {
+    return;
+  }
+  // No box keeps its fonts then, and one that comes later is to be laid out
+  // anyway.
+  are_fonts_marked_ =
+      reason == fonts::FontInvalidationReason::kGeneralInvalidation;
+  for (LayoutObject* box = view_; box; box = box->NextInPreOrder()) {
+    box->InvalidateLayoutForFontUpdates();
   }
 }
 
@@ -860,7 +874,7 @@ void BoxTree::DetachFormerChildren(Element& element,
       static_cast<HTMLSlotElement&>(element).SupportsAssignment()) {
     HeapVector<Node>& list =
         static_cast<HTMLSlotElement&>(element).BoxChildren();
-    if (list.ToVector() == children) {
+    if (list.ToStdVector() == children) {
       return;
     }
     // HTMLSlotElement::NotifySlottedNodesOfFlatTreeChange(). Where some change

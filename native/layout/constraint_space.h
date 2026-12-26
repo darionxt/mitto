@@ -30,6 +30,7 @@
 #include "mitto/layout/geometry/box_strut.h"
 #include "mitto/layout/geometry/logical_size.h"
 #include "mitto/layout/geometry/margin_strut.h"
+#include "mitto/layout/table/table_constraint_space_data.h"
 #include "mitto/style/writing_direction_mode.h"
 
 namespace mitto {
@@ -205,6 +206,26 @@ class ConstraintSpace final {
   size_t TableCellColumnIndex() const {
     const RareData::TableCellData* const data = GetTableCellData();
     return data ? data->table_cell_column_index.value_or(0) : 0;
+  }
+
+  // What the table gives its sections and rows, for the layout of either.
+  const TableConstraintSpaceData* TableData() const {
+    if (!rare_data_) {
+      return nullptr;
+    }
+    if (const auto* const row = rare_data_->Get<RareData::TableRowData>()) {
+      return row->table_data.get();
+    }
+    const auto* const section = rare_data_->Get<RareData::TableSectionData>();
+    return section ? section->table_data.get() : nullptr;
+  }
+  // The row's index in it. Only for the space of a row.
+  size_t TableRowIndex() const {
+    return rare_data_->Get<RareData::TableRowData>()->row_index;
+  }
+  // The section's index in it. Only for the space of a section.
+  size_t TableSectionIndex() const {
+    return rare_data_->Get<RareData::TableSectionData>()->section_index;
   }
 
   // Return the baseline offset which the table-cell children should align
@@ -396,6 +417,13 @@ class ConstraintSpace final {
   }
 
   bool IsPaintedAtomically() const { return bitfields_.is_painted_atomically; }
+
+  // Whether the fragment is not painted and adds nothing to the overflow of its
+  // container, though it keeps its size and place, as a cell in a collapsed
+  // column does.
+  bool IsHiddenDueToLayout() const {
+    return bitfields_.is_hidden_due_to_layout;
+  }
 
   // If specified a layout should produce a Fragment which fragments at the
   // blockSize if possible.
@@ -705,6 +733,11 @@ class ConstraintSpace final {
            percentage_size_ == other.percentage_size_;
   }
 
+  // Gives the space of a row, which a cached result keeps, the data of the
+  // table's new layout, where the row may have another index.
+  void ReplaceTableRowData(const TableConstraintSpaceData& table_data,
+                           size_t row_index);
+
  private:
   friend class ConstraintSpaceBuilder;
 
@@ -750,6 +783,30 @@ class ConstraintSpace final {
       bool has_collapsed_borders = false;
     };
 
+    // A table-row (display: table-row).
+    struct TableRowData {
+      bool MaySkipLayout(const TableRowData& other) const {
+        return table_data->IsTableSpecificDataEqual(*other.table_data) &&
+               table_data->MaySkipRowLayout(*other.table_data, row_index,
+                                            other.row_index);
+      }
+
+      scoped_refptr<const TableConstraintSpaceData> table_data;
+      size_t row_index = 0;
+    };
+
+    // A table-section (display: table-row-group and its kin).
+    struct TableSectionData {
+      bool MaySkipLayout(const TableSectionData& other) const {
+        return table_data->IsTableSpecificDataEqual(*other.table_data) &&
+               table_data->MaySkipSectionLayout(
+                   *other.table_data, section_index, other.section_index);
+      }
+
+      scoped_refptr<const TableConstraintSpaceData> table_data;
+      size_t section_index = 0;
+    };
+
     // Whether what `other` has that a box may depend on is the same. Offsets
     // and block sizes are for the caller to look at.
     bool MaySkipLayout(const RareData& other) const;
@@ -770,7 +827,12 @@ class ConstraintSpace final {
       return std::get_if<Data>(&data);
     }
 
-    std::variant<std::monostate, BlockData, TableCellData> data;
+    std::variant<std::monostate,
+                 BlockData,
+                 TableCellData,
+                 TableRowData,
+                 TableSectionData>
+        data;
 
     LayoutUnit block_start_annotation_space;
     LayoutUnit replaced_child_percentage_resolution_block_size =
@@ -835,6 +897,7 @@ class ConstraintSpace final {
              is_orthogonal_writing_mode_root ==
                  other.is_orthogonal_writing_mode_root &&
              is_painted_atomically == other.is_painted_atomically &&
+             is_hidden_due_to_layout == other.is_hidden_due_to_layout &&
              use_first_line_style == other.use_first_line_style &&
              ancestor_has_clearance_past_adjoining_floats ==
                  other.ancestor_has_clearance_past_adjoining_floats &&
@@ -874,6 +937,7 @@ class ConstraintSpace final {
     unsigned is_orthogonal_writing_mode_root : 1 = false;
 
     unsigned is_painted_atomically : 1 = false;
+    unsigned is_hidden_due_to_layout : 1 = false;
     unsigned use_first_line_style : 1 = false;
     unsigned ancestor_has_clearance_past_adjoining_floats : 1 = false;
 

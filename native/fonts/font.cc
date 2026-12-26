@@ -49,6 +49,10 @@ FontFallbackList& Font::EnsureFontFallbackList() const {
   return *fallback_list_;
 }
 
+bool Font::HasValidFallbackList() const {
+  return fallback_list_ && fallback_list_->IsValid();
+}
+
 const SimpleFontData& Font::PrimaryFont() const {
   return EnsureFontFallbackList().PrimaryFontWithSpace();
 }

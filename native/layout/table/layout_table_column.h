@@ -14,6 +14,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <optional>
+
+#include "mitto/geometry/physical_offset.h"
+#include "mitto/geometry/physical_size.h"
+#include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object_child_list.h"
 
@@ -39,8 +44,22 @@ class LayoutTableColumn final : public LayoutBox {
   // Called as an attribute of the element changes it.
   void UpdateSpanFromElement();
 
+  // Where its geometry is among those of the table. The layout of the table
+  // sets it, so it is out of date for one that the table has no column for any
+  // more.
+  size_t ColumnIndex() const { return column_index_; }
+  void SetColumnIndex(size_t column_index) { column_index_ = column_index; }
+
   // The columns in it, which have no layout of their own, need none now.
   void ClearNeedsLayoutForChildren() const;
+
+  // It has no fragment, so these say where the fragment of the table has its
+  // cells. All are zero where the table has no column for it.
+  PhysicalSize StitchedSize() const override;
+  PhysicalOffset PhysicalLocation() const override;
+  // Its size from the first section to the end of the last one, which
+  // StitchedSize() does not go by.
+  PhysicalSize SizeAlongSections() const;
 
   bool CanHaveChildren() const override;
   bool IsChildAllowed(LayoutObject* child,
@@ -53,10 +72,14 @@ class LayoutTableColumn final : public LayoutBox {
   void WillBeRemovedFromTree() override;
 
  private:
+  // In the group that it is in, or in the table.
+  std::optional<PhysicalRect> RectInParent() const;
+
   LayoutObjectChildList* VirtualChildren() override;
   const LayoutObjectChildList* VirtualChildren() const override;
 
   uint32_t span_ = 1;
+  size_t column_index_ = 0;
   LayoutObjectChildList children_;
 };
 

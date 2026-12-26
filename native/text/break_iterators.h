@@ -85,8 +85,10 @@ PooledLineBreakIterator AcquireLineBreakIterator(std::u16string_view text,
 PooledCharacterBreakIterator AcquireCharacterBreakIterator(
     std::u16string_view text);
 
-// The thread's one iterator over words, good until the next call.
+// The thread's one iterator over words and its one over sentences, each good
+// until the next call.
 icu::BreakIterator* WordBreakIterator(std::u16string_view text);
+icu::BreakIterator* SentenceBreakIterator(std::u16string_view text);
 
 }  // namespace mitto::text
 

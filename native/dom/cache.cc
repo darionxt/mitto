@@ -421,13 +421,14 @@ v8::Local<v8::Promise> Cache::Add(const bindings::RequestOrUSVString& request,
 v8::Local<v8::Promise> Cache::AddAll(
     const std::vector<bindings::RequestOrUSVString>& requests,
     bindings::ExceptionState& exception_state) {
-  std::vector<Request*> request_objects;
+  // Those made for a string are held by nothing else while the next is made.
+  std::vector<cppgc::Persistent<Request>> request_objects;
   for (const bindings::RequestOrUSVString& request : requests) {
     Request* const request_object = RequestOf(request, exception_state);
     if (!request_object) {
       return {};
     }
-    request_objects.push_back(request_object);
+    request_objects.emplace_back(request_object);
   }
   return AddAllImpl("Cache.addAll()", std::move(request_objects),
                     exception_state);
@@ -435,7 +436,7 @@ v8::Local<v8::Promise> Cache::AddAll(
 
 v8::Local<v8::Promise> Cache::AddAllImpl(
     std::string method_name,
-    std::vector<Request*> requests,
+    std::vector<cppgc::Persistent<Request>> requests,
     bindings::ExceptionState& exception_state) {
   v8::Isolate* const isolate = exception_state.GetIsolate();
   if (requests.empty()) {
@@ -466,7 +467,7 @@ v8::Local<v8::Promise> Cache::AddAllImpl(
           {state->abort_controller->Signal(), requests[i]->Signal()});
     }
     const v8::Local<v8::Promise> fetch_promise = execution_context->Fetch(
-        bindings::RequestOrUSVString(requests[i]), init, exception_state);
+        bindings::RequestOrUSVString(requests[i].Get()), init, exception_state);
     if (exception_state.HadException() || fetch_promise.IsEmpty()) {
       barriers_.erase(barrier);
       return {};
@@ -538,7 +539,7 @@ void Cache::FetchSettled(const v8::FunctionCallbackInfo<v8::Value>& info,
 uint64_t Cache::StartBarrier(v8::Local<v8::Context> context,
                              v8::Local<v8::Promise::Resolver> resolver,
                              std::string method_name,
-                             std::vector<Request*> requests) {
+                             std::vector<cppgc::Persistent<Request>> requests) {
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const uint64_t id = next_barrier_++;
   PutBarrier& barrier = barriers_[id];
@@ -547,12 +548,10 @@ uint64_t Cache::StartBarrier(v8::Local<v8::Context> context,
   // "Cache.put()" is the member "put".
   barrier.member = method_name.substr(6, method_name.size() - 8);
   barrier.method_name = std::move(method_name);
-  for (Request* const request : requests) {
-    barrier.requests.emplace_back(request);
-  }
-  barrier.responses.resize(requests.size());
-  barrier.bodies.resize(requests.size());
-  if (requests.size() > 1) {
+  barrier.requests = std::move(requests);
+  barrier.responses.resize(barrier.requests.size());
+  barrier.bodies.resize(barrier.requests.size());
+  if (barrier.requests.size() > 1) {
     barrier.abort_controller = AbortController::Create();
   }
   return id;

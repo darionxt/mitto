@@ -242,7 +242,7 @@ std::vector<Node*> HTMLSlotElement::FlattenedAssignedNodes() const {
 }
 
 std::vector<Node*> HTMLSlotElement::ManuallyAssignedNodes() const {
-  std::vector<Node*> nodes = manually_assigned_nodes_.ToVector();
+  std::vector<Node*> nodes = manually_assigned_nodes_.ToStdVector();
   std::erase(nodes, nullptr);
   return nodes;
 }

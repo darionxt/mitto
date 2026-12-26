@@ -55,6 +55,9 @@ int16_t ComparePositionsInDomTree(const Node& container_a,
 // Positions of no common tree scope are 0.
 int16_t ComparePositions(const Position& position_a,
                          const Position& position_b);
+// The same in the flat tree, which has no scopes.
+int16_t ComparePositions(const PositionInFlatTree& position_a,
+                         const PositionInFlatTree& position_b);
 
 }  // namespace mitto
 

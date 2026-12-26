@@ -35,6 +35,7 @@
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/replaced_size_utils.h"
 #include "mitto/layout/space_utils.h"
+#include "mitto/layout/table/table_node.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/length.h"
 #include "mitto/style/writing_direction_mode.h"
@@ -920,6 +921,8 @@ void FlexLayoutAlgorithm::ConstructAndAppendFlexItems(
           });
     };
 
+    // Negative if the margins of a table's captions are, and are larger.
+    LayoutUnit captions_block_size;
     const LayoutUnit base_border_size = ([&]() -> LayoutUnit {
       std::optional<Length> auto_flex_basis_length;
 
@@ -944,19 +947,35 @@ void FlexLayoutAlgorithm::ConstructAndAppendFlexItems(
         auto_flex_basis_length = Length::Fixed(auto_flex_basis_size.ToDouble());
       }
 
-      // Blink adds the block size of a table's captions here to a block size
-      // that is not based on the content, as the block size of a table is
-      // that of its rows alone. No table is laid out as one yet, so this has
-      // none.
-      return resolve_main_length(flex_basis,
-                                 base::OptionalToPtr(auto_flex_basis_length));
+      LayoutUnit main_size = resolve_main_length(
+          flex_basis, base::OptionalToPtr(auto_flex_basis_length));
+
+      // Add the caption block-size only to sizes that are not content-based.
+      if (!is_main_axis_inline_axis && !is_used_flex_basis_indefinite) {
+        // 1. A table interprets forced block-size as the block-size of its
+        //    captions and rows.
+        // 2. The specified block-size of a table only applies to its rows.
+        // 3. If the block-size resolved, add the caption block-size so that
+        //    the forced block-size works correctly.
+        if (const auto* const table_child = DynamicTo<TableNode>(&child)) {
+          captions_block_size =
+              table_child->ComputeCaptionBlockSize(flex_basis_space);
+          main_size += captions_block_size;
+        }
+      }
+
+      return main_size;
     })();
 
     // Spec calls this "flex base size"
     // https://www.w3.org/TR/css-flexbox-1/#algo-main-item
     // Blink's FlexibleBoxAlgorithm expects it to be content + scrollbar widths,
     // but no padding or border.
-    DCHECK_GE(base_border_size, main_axis_border_padding);
+    // Blink checks this for every item. Captions that take away from the size
+    // of their table break it, and Chrome's release builds, which have no such
+    // checks, go on with the smaller size.
+    DCHECK(base_border_size >= main_axis_border_padding ||
+           captions_block_size < LayoutUnit());
     const LayoutUnit base_content_size =
         base_border_size - main_axis_border_padding;
 

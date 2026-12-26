@@ -558,6 +558,40 @@ def test_a_commit_just_before_close_is_kept(server_origin: str, tmp_path: Path) 
     assert outcome == [1000, 999]
 
 
+# Forty requests behind a createIndex() that two equal values fail, so that the upgrade aborts. The first to hear of it
+# creates so many elements that the collector runs before the others do.
+_ABORTED_REQUESTS = """
+new Promise((resolve) => {
+  const heard = [];
+  const open = indexedDB.open('aborted-requests', 1);
+  open.onupgradeneeded = () => {
+    const store = open.result.createObjectStore('s', {autoIncrement: true});
+    store.put({k: 1});
+    store.put({k: 1});
+    store.createIndex('i', 'k', {unique: true});
+    for (let n = 0; n < 40; ++n) {
+      store.get(n).onerror = (event) => {
+        heard.push(event.target.error.name);
+        if (heard.length === 1) {
+          globalThis.kept = [];
+          for (let i = 0; i < 300000; ++i) kept.push(document.createElement('b'));
+        }
+      };
+    }
+  };
+  open.onerror = () => resolve([heard, open.error.name]);
+})
+"""
+
+
+@pytest.mark.usefixtures("page_program")
+def test_every_request_of_an_aborted_upgrade_hears_of_it_while_the_collector_runs(server_origin: str) -> None:
+    with mitto.Session() as session, session._open_page(f"{server_origin}/", timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        outcome = page.evaluate(_ABORTED_REQUESTS, timeout=_TIMEOUT_SECONDS)
+
+    assert outcome == [["AbortError"] * 40, "AbortError"]
+
+
 @pytest.mark.usefixtures("page_program")
 def test_an_aborted_transaction_leaves_nothing_in_the_storage_directory(server_origin: str, tmp_path: Path) -> None:
     storage = tmp_path / "storage"

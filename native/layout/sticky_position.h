@@ -1,4 +1,5 @@
 // Copyright 2016 The Chromium Authors
+// Copyright 2020 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -83,6 +84,8 @@
 // Upstream: third_party/blink/renderer/core/layout/layout_box.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_box_model_object.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_object.cc
+// Upstream: third_party/blink/renderer/core/layout/table/layout_table_cell.cc
+// Upstream: third_party/blink/renderer/core/layout/table/layout_table_row.cc
 // Upstream: third_party/blink/renderer/core/paint/paint_layer_scrollable_area.cc
 
 #ifndef MITTO_LAYOUT_STICKY_POSITION_H_
@@ -110,8 +113,9 @@ class StickyPosition {
     std::optional<LayoutUnit> max_inset;
     LayoutUnit offset;
     // That, and how far the sticky boxes between it and its containing block
-    // move it, which are inline ones. It counts for a sticky box in the same
-    // containing block.
+    // move it, which are inline ones, or the row of a cell, whose containing
+    // block is the table. It counts for a sticky box in the same containing
+    // block.
     LayoutUnit total_sticky_box_offset;
     // That, and how far those around the containing block move both. It counts
     // for a sticky box whose containing block is in this one.
