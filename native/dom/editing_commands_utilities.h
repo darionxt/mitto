@@ -39,6 +39,7 @@
 
 #include "mitto/dom/input_event.h"
 #include "mitto/dom/position.h"
+#include "mitto/dom/visible_units.h"
 
 namespace mitto {
 
@@ -55,6 +56,57 @@ Node* HighestNodeToRemoveInPruning(Node* node, const Node* exclude_node);
 // Whether a line breaks at `position`: it is at a `<br>`, or before a line feed
 // that shows.
 bool LineBreakExistsAtPosition(const Position& position);
+
+bool LineBreakExistsAtVisiblePosition(const PositionWithAffinity& position);
+
+// Whether `node` is a table's cell by its box, or by its name if it has none,
+// and whether its box is a part of a table that an edit empties and leaves.
+bool IsTableCell(const Node& node);
+bool IsTableStructureNode(const Node& node);
+// The table right after `position`, or null.
+Element* TableElementJustAfter(const Position& position);
+
+// The nearest node from the anchor of `position` up of which `is_of_type` is
+// true, or null. By the rule, one that is editable and in the outermost editing
+// host around an editable position, or any.
+Node* EnclosingNodeOfType(const Position& position,
+                          bool (*is_of_type)(const Node&),
+                          EditingBoundaryCrossingRule rule =
+                              EditingBoundaryCrossingRule::kCannotCross);
+
+// Whether `node` is a `<blockquote type="cite">`, as a mail quotes another, and
+// how many are around `position`.
+bool IsMailHtmlBlockquoteElement(const Node& node);
+size_t NumEnclosingMailBlockquotes(const Position& position);
+
+// Whether a caret at `position` is at an end of the block that it is in.
+bool IsStartOfBlock(const PositionWithAffinity& position);
+bool IsEndOfBlock(const PositionWithAffinity& position);
+
+// Before the outermost link, table or float that a caret at `position` is at
+// the start of, or after the one that it is at the end of, in one editing host,
+// which `special_element` becomes, or else `position` itself.
+Position PositionBeforeContainingSpecialElement(const Position& position,
+                                                Element*& special_element);
+Position PositionAfterContainingSpecialElement(const Position& position,
+                                               Element*& special_element);
+
+// Whether two lists of one kind can become one: an edit may change both, in
+// one editing host, and nothing shows between them.
+bool CanMergeLists(const Element& first_list, const Element& second_list);
+
+// The place of the space or line feed right before `position`, which is
+// editable, in its block, if its style lets it collapse, or `position` if one
+// is right after it, or null.
+Position LeadingCollapsibleWhitespacePosition(const Position& position,
+                                              TextAffinity affinity);
+Position TrailingWhitespacePosition(const Position& position);
+
+// Whether the character at `position`, an offset in a text, shows.
+bool IsRenderedCharacter(const Position& position);
+// Whether carets at the two are drawn at different places.
+bool RendersInDifferentPosition(const Position& position1,
+                                const Position& position2);
 
 // Fires the input event of an edit at the editing hosts that the selection was
 // in before and after it, or once if they are the same. Null for none.
