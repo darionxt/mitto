@@ -146,7 +146,9 @@ bool IsOverImage(const HitTestResult& result) {
     // Its box is one of an image once that has loaded, which is asked below.
     loader = static_cast<const HTMLImageElement*>(node)->GetImageLoader();
   } else if (IsHTMLElementNamed(*node, u"input")) {
-    loader = static_cast<const HTMLInputElement*>(node)->GetImageLoader();
+    const auto& input = static_cast<const HTMLInputElement&>(*node);
+    // One that was an image before keeps its loader.
+    loader = input.Type() == u"image" ? input.GetImageLoader() : nullptr;
   }
   const Resource* const image = loader ? loader->GetContent() : nullptr;
   return image && !image->ErrorOccurred() && image->HasImage();
