@@ -253,7 +253,7 @@ class BoxFragmentPainter {
                          const PhysicalOffset& offset) const;
     // Same as |AddNodeToResult|, except that |offset| is in the content
     // coordinate system rather than the container coordinate system. They
-    // differ when |container| is a scroll container, which nothing is yet.
+    // differ when |container| is a scroll container.
     bool AddNodeToResultWithContentOffset(Node* node,
                                           const PhysicalBoxFragment& container,
                                           const PhysicalRect& bounds_rect,
@@ -313,6 +313,8 @@ class BoxFragmentPainter {
   // The view hits the document element where no box of the document is.
   bool UpdateHitTestResultForView(const PhysicalRect& bounds_rect,
                                   const HitTestContext& hit_test) const;
+  // How far the box has scrolled what is in it.
+  PhysicalOffset PixelSnappedScrollOffset() const;
 
   const PhysicalBoxFragment& box_fragment_;
   // The items of the lines of the fragment, or null if it holds no lines.

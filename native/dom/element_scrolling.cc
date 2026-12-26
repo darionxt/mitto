@@ -1,0 +1,460 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Peter Kelly (pmk@post.com)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+//           (C) 2007 David Smith (catfish.man@gmail.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013 Apple Inc.
+// All rights reserved.
+//           (C) 2007 Eric Seidel (eric@webkit.org)
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright (C) 2006, 2007, 2008, 2010 Apple Inc. All rights reserved.
+// Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2026 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (c) 2010, Google Inc. All rights reserved.
+// Copyright (C) 2008, 2011 Apple Inc. All Rights Reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright (C) 2008, 2011 Apple Inc. All Rights Reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// CSSOM View's members that scroll, and that say how far something has
+// scrolled: Element's and Window's. A read or a scroll brings the document's
+// style and layout up to date first, as Blink's members do.
+//
+// While nothing in a document has scrolled, every offset is 0, whatever the
+// layout, so a read then costs no layout. Many pages read scrollY as they load.
+//
+// Upstream: third_party/blink/renderer/core/dom/element.cc
+// Upstream: third_party/blink/renderer/core/frame/local_dom_window.cc
+// Upstream: third_party/blink/renderer/core/scroll/scroll_promise_resolver.cc
+// Upstream: third_party/blink/renderer/core/scroll/scrollable_area.cc
+// Upstream: third_party/blink/renderer/core/scroll/scrollable_area.h
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include <tuple>
+
+#include "base/functional/bind.h"
+#include "base/numerics/safe_conversions.h"
+#include "mitto/bindings/dictionaries.h"
+#include "mitto/bindings/script_promise.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/frame_scrolling.h"
+#include "mitto/dom/html_input_element.h"
+#include "mitto/dom/input_type.h"
+#include "mitto/dom/style_engine.h"
+#include "mitto/dom/window.h"
+#include "mitto/dom/window_tasks.h"
+#include "mitto/layout/adjust_for_absolute_zoom.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_view.h"
+#include "mitto/layout/scrollable_area.h"
+#include "mitto/style/computed_style.h"
+#include "ui/gfx/geometry/vector2d_conversions.h"
+#include "ui/gfx/geometry/vector2d_f.h"
+#include "v8/include/cppgc/persistent.h"
+#include "v8/include/v8-context.h"
+#include "v8/include/v8-isolate.h"
+#include "v8/include/v8-object.h"
+#include "v8/include/v8-primitive.h"
+#include "v8/include/v8-promise.h"
+
+namespace mitto {
+
+namespace {
+
+// ScrollToOptions, in floats of CSS pixels.
+struct ScrollRequest {
+  std::optional<float> left;
+  std::optional<float> top;
+  ScrollBehavior behavior = ScrollBehavior::kAuto;
+};
+
+// ScrollableArea::NormalizeNonFiniteScroll(): 0 for a number that is not
+// finite as a float.
+float ToFiniteFloat(double value) {
+  return base::IsValueInRangeForNumericType<float>(value)
+             ? static_cast<float>(value)
+             : 0.f;
+}
+
+// ScrollableArea::V8EnumToScrollBehavior().
+ScrollBehavior ToScrollBehavior(std::u16string_view behavior) {
+  if (behavior == u"smooth") {
+    return ScrollBehavior::kSmooth;
+  }
+  return behavior == u"instant" ? ScrollBehavior::kInstant
+                                : ScrollBehavior::kAuto;
+}
+
+ScrollRequest ToRequest(const bindings::ScrollToOptions& options) {
+  return {.left = options.left.transform(ToFiniteFloat),
+          .top = options.top.transform(ToFiniteFloat),
+          .behavior = ToScrollBehavior(options.behavior)};
+}
+
+bindings::ScrollToOptions OptionsOf(double x, double y) {
+  bindings::ScrollToOptions options;
+  options.left = x;
+  options.top = y;
+  return options;
+}
+
+// ScrollPromiseResolver, for a scroll that is over by now: a promise of the
+// receiver's realm that a task of its window resolves, which makes the result
+// in that realm too.
+v8::Local<v8::Promise> PromiseOfFinishedScroll() {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  auto* const resolver =
+      bindings::MakeGarbageCollected<bindings::ScriptPromiseResolver>(isolate);
+  if (WindowTasks* const tasks = Window::OfReceiver().GetTasks()) {
+    tasks->PostTask(
+        TaskType::kDOMManipulation,
+        base::BindOnce(
+            [](const cppgc::Persistent<bindings::ScriptPromiseResolver>&
+                   resolver) {
+              v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+              // ScrollResult.
+              const v8::Local<v8::Object> result = v8::Object::New(isolate);
+              std::ignore = result->CreateDataProperty(
+                  isolate->GetCurrentContext(),
+                  v8::String::NewFromUtf8Literal(isolate, "interrupted"),
+                  v8::False(isolate));
+              resolver->Resolve(isolate, result);
+            },
+            cppgc::Persistent<bindings::ScriptPromiseResolver>(resolver)));
+  }
+  return resolver->Promise(isolate);
+}
+
+// Whether something in `document` may be scrolled. If so, its layout is up to
+// date. If not, the boxes that it may have are, since a style that a script
+// changes starts its transitions at such a read.
+bool UpdateIfScrolled(Document& document) {
+  const FrameScrolling* const frame_scrolling =
+      document.ExistingFrameScrolling();
+  if (frame_scrolling && frame_scrolling->HasScrolled()) {
+    document.UpdateStyleAndLayout();
+    return true;
+  }
+  if (document.GetLayoutView()) {
+    document.UpdateStyleAndLayoutTree();
+  }
+  return false;
+}
+
+// How far the viewport of `document` has scrolled, in CSS pixels.
+gfx::Vector2dF ViewportScrollOffset(const Document& document) {
+  const LayoutView* const view = document.GetLayoutView();
+  const ScrollableArea* const area = view ? view->GetScrollableArea() : nullptr;
+  if (!area) {
+    return gfx::Vector2dF();
+  }
+  const float zoom = AdjustForAbsoluteZoom::GetAbsoluteZoom(*view);
+  const ScrollOffset& offset = area->GetScrollOffset();
+  return gfx::Vector2dF(AdjustForAbsoluteZoom::AdjustScroll(offset.x(), zoom),
+                        AdjustForAbsoluteZoom::AdjustScroll(offset.y(), zoom));
+}
+
+// The same of what `element` scrolls.
+gfx::Vector2dF ScrollOffsetOf(const Element& element) {
+  const Document& document = element.GetDocument();
+  if (document.ScrollingElementNoLayout() == &element) {
+    return ViewportScrollOffset(document);
+  }
+  const LayoutBox* const box = element.GetLayoutBoxForScrolling();
+  const ScrollableArea* const area = box ? box->GetScrollableArea() : nullptr;
+  if (!area) {
+    return gfx::Vector2dF();
+  }
+  const float zoom = box->Style().EffectiveZoom();
+  const ScrollOffset& offset = area->GetScrollOffset();
+  return gfx::Vector2dF(AdjustForAbsoluteZoom::AdjustScroll(offset.x(), zoom),
+                        AdjustForAbsoluteZoom::AdjustScroll(offset.y(), zoom));
+}
+
+// Element::ScrollLayoutBoxTo(), and ScrollFrameTo() for the viewport's box: to
+// the offset that `request` gives, and along an axis that it does not name to
+// where the box is.
+void ScrollBoxTo(LayoutBox& box, float zoom, const ScrollRequest& request) {
+  ScrollableArea& area = box.EnsureScrollableArea();
+  ScrollOffset offset = area.GetScrollOffset();
+  if (request.left) {
+    offset.set_x(*request.left * zoom);
+  }
+  if (request.top) {
+    offset.set_y(*request.top * zoom);
+  }
+  // SnapScrollOffsetToPhysicalPixels().
+  area.SetProgrammaticScrollOffset(ScrollOffset(gfx::ToRoundedVector2d(offset)),
+                                   request.behavior);
+}
+
+// The same for ScrollLayoutBoxBy() and ScrollFrameBy().
+void ScrollBoxBy(LayoutBox& box, float zoom, const ScrollRequest& request) {
+  ScrollableArea& area = box.EnsureScrollableArea();
+  gfx::Vector2dF displacement(request.left.value_or(0),
+                              request.top.value_or(0));
+  displacement.Scale(zoom);
+  area.SetProgrammaticScrollOffset(area.GetScrollOffset() + displacement,
+                                   request.behavior);
+}
+
+using ScrollBox = void(LayoutBox& box,
+                       float zoom,
+                       const ScrollRequest& request);
+
+// Reports the call named `member` if what it scrolls may not reach as far as
+// in Chrome.
+void ReportIfKnownGapOfLayout(const Document& document,
+                              std::string_view member) {
+  const LayoutView* const view = document.GetLayoutView();
+  if (view && view->HasStandInLayout()) {
+    FrameScrolling::ReportKnownGap(member);
+  }
+}
+
+// The viewport of `document`, which nothing scrolls while it has no box.
+void ScrollViewport(const Document& document,
+                    ScrollBox& scroll,
+                    const ScrollRequest& request) {
+  if (LayoutView* const view = document.GetLayoutView()) {
+    scroll(*view, AdjustForAbsoluteZoom::GetAbsoluteZoom(*view), request);
+  }
+}
+
+// Element::InActiveDocument().
+bool InActiveDocument(const Element& element) {
+  return element.IsConnected() &&
+         element.GetDocument().IsCurrentDocumentOfItsWindow();
+}
+
+bool IsTextField(const Element& element) {
+  return element.HasHTMLTagName(u"input") &&
+         static_cast<const HTMLInputElement&>(element)
+             .GetInputType()
+             .IsTextFieldInputType();
+}
+
+// What scrolls for `element`: the viewport or its box, for the call named
+// `member`.
+void ScrollElement(Element& element,
+                   ScrollBox& scroll,
+                   const ScrollRequest& request,
+                   std::string_view member) {
+  Document& document = element.GetDocument();
+  document.UpdateStyleAndLayout();
+  ReportIfKnownGapOfLayout(document, member);
+  if (document.ScrollingElementNoLayout() == &element) {
+    ScrollViewport(document, scroll, request);
+  } else if (LayoutBox* const box = element.GetLayoutBoxForScrolling()) {
+    scroll(*box, box->Style().EffectiveZoom(), request);
+  } else if (IsTextField(element) &&
+             static_cast<const HTMLInputElement&>(element)
+                     .InnerEditorValueLength() != 0) {
+    // Its value may not fit.
+    FrameScrolling::ReportKnownGap(member);
+  }
+}
+
+}  // namespace
+
+LayoutBox* Element::GetLayoutBoxForScrolling() const {
+  // TextControlElement's takes the box of the inner editor for a text field,
+  // which a Page does not build.
+  LayoutBox* const box = DynamicTo<LayoutBox>(GetLayoutObject());
+  return box && box->IsScrollContainer() && !IsTextField(*this) ? box : nullptr;
+}
+
+double Element::ScrollLeft() {
+  return InActiveDocument(*this) && UpdateIfScrolled(GetDocument())
+             ? ScrollOffsetOf(*this).x()
+             : 0;
+}
+
+double Element::ScrollTop() {
+  return InActiveDocument(*this) && UpdateIfScrolled(GetDocument())
+             ? ScrollOffsetOf(*this).y()
+             : 0;
+}
+
+void Element::SetScrollLeft(double left) {
+  if (InActiveDocument(*this)) {
+    ScrollElement(*this, ScrollBoxTo, {.left = ToFiniteFloat(left)},
+                  "Element.prototype.scrollLeft");
+  }
+}
+
+void Element::SetScrollTop(double top) {
+  if (InActiveDocument(*this)) {
+    ScrollElement(*this, ScrollBoxTo, {.top = ToFiniteFloat(top)},
+                  "Element.prototype.scrollTop");
+  }
+}
+
+v8::Local<v8::Promise> Element::ScrollTo(double x, double y) {
+  return ScrollTo(OptionsOf(x, y));
+}
+
+v8::Local<v8::Promise> Element::ScrollTo(
+    const bindings::ScrollToOptions& options) {
+  if (InActiveDocument(*this)) {
+    ScrollElement(*this, ScrollBoxTo, ToRequest(options),
+                  "Element.prototype.scrollTo");
+  }
+  return PromiseOfFinishedScroll();
+}
+
+v8::Local<v8::Promise> Element::ScrollBy(double x, double y) {
+  return ScrollBy(OptionsOf(x, y));
+}
+
+v8::Local<v8::Promise> Element::ScrollBy(
+    const bindings::ScrollToOptions& options) {
+  if (InActiveDocument(*this)) {
+    ScrollElement(*this, ScrollBoxBy, ToRequest(options),
+                  "Element.prototype.scrollBy");
+  }
+  return PromiseOfFinishedScroll();
+}
+
+double Window::ScrollX() {
+  return !LostFrame() && UpdateIfScrolled(*Document())
+             ? ViewportScrollOffset(*Document()).x()
+             : 0;
+}
+
+double Window::ScrollY() {
+  return !LostFrame() && UpdateIfScrolled(*Document())
+             ? ViewportScrollOffset(*Document()).y()
+             : 0;
+}
+
+v8::Local<v8::Promise> Window::ScrollTo(double x, double y) {
+  return ScrollTo(OptionsOf(x, y));
+}
+
+v8::Local<v8::Promise> Window::ScrollTo(
+    const bindings::ScrollToOptions& options) {
+  if (!LostFrame()) {
+    mitto::Document& document = *Document();
+    // It is only necessary to have an up-to-date layout if the position may be
+    // clamped, which is never the case for (0, 0). There it stays while
+    // nothing has scrolled.
+    const FrameScrolling* const frame_scrolling =
+        document.ExistingFrameScrolling();
+    const bool may_be_clamped = options.left != 0 || options.top != 0;
+    if (may_be_clamped) {
+      document.UpdateStyleAndLayout();
+      ReportIfKnownGapOfLayout(document, "Window.prototype.scrollTo");
+    }
+    if (may_be_clamped || (frame_scrolling && frame_scrolling->HasScrolled())) {
+      ScrollViewport(document, ScrollBoxTo, ToRequest(options));
+    }
+  }
+  return PromiseOfFinishedScroll();
+}
+
+v8::Local<v8::Promise> Window::ScrollBy(double x, double y) {
+  return ScrollBy(OptionsOf(x, y));
+}
+
+v8::Local<v8::Promise> Window::ScrollBy(
+    const bindings::ScrollToOptions& options) {
+  if (!LostFrame()) {
+    Document()->UpdateStyleAndLayout();
+    ReportIfKnownGapOfLayout(*Document(), "Window.prototype.scrollBy");
+    ScrollViewport(*Document(), ScrollBoxBy, ToRequest(options));
+  }
+  return PromiseOfFinishedScroll();
+}
+
+}  // namespace mitto

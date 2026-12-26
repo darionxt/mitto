@@ -748,8 +748,7 @@ void UpdateHitTestResult(const LayoutObject& object,
     return;
   }
 
-  // LayoutView::UpdateHitTestResult(). Nothing scrolls yet, so the view's
-  // scroll offset is 0.
+  // LayoutView::UpdateHitTestResult().
   Node* const node = object.GetDocument().DocumentElement();
   if (!node) {
     return;
@@ -757,6 +756,9 @@ void UpdateHitTestResult(const LayoutObject& object,
   PhysicalOffset adjusted_point = point;
   if (const auto* layout_box = DynamicTo<LayoutBox>(node->GetLayoutObject())) {
     adjusted_point -= layout_box->PhysicalLocation();
+  }
+  if (object.IsScrollContainer()) {
+    adjusted_point += ScrolledContentOffset(To<LayoutBox>(object));
   }
   result.SetNodeAndPosition(node, adjusted_point);
 }
@@ -860,8 +862,10 @@ bool BoxFragmentPainter::HitTestContext::AddNodeToResultWithContentOffset(
     const PhysicalBoxFragment& container,
     const PhysicalRect& bounds_rect,
     PhysicalOffset offset) const {
-  // A scroll container would add its scroll offset, which is 0, as nothing
-  // scrolls yet.
+  if (container.IsScrollContainer()) {
+    offset +=
+        ScrolledContentOffset(To<LayoutBox>(*container.GetLayoutObject()));
+  }
   return AddNodeToResult(node, &container, bounds_rect, offset);
 }
 
@@ -935,10 +939,20 @@ bool BoxFragmentPainter::NodeAtPoint(const HitTestContext& hit_test,
     }
   }
 
-  // Nothing scrolls yet, so what is in a scroll container is where it would be
-  // in another box.
-  if (!skip_children && HitTestChildren(hit_test, physical_offset)) {
-    return true;
+  if (!skip_children) {
+    if (!box_fragment_.IsScrollContainer()) {
+      if (HitTestChildren(hit_test, physical_offset)) {
+        return true;
+      }
+    } else {
+      const PhysicalOffset scrolled_offset =
+          physical_offset - PixelSnappedScrollOffset();
+      const HitTestContext adjusted_hit_test{hit_test.phase, hit_test.location,
+                                             scrolled_offset, hit_test.result};
+      if (HitTestChildren(adjusted_hit_test, scrolled_offset)) {
+        return true;
+      }
+    }
   }
 
   if (!hit_test.result->GetHitTestRequest().IsHitTestVisualOverflow()) {
@@ -1031,10 +1045,8 @@ bool BoxFragmentPainter::UpdateHitTestResultForView(
   if (it == children.end()) {
     return false;
   }
-  // Nothing scrolls yet, so the offset of what is in the document element is
-  // that of its box.
-  return hit_test.AddNodeToResult(element, To<PhysicalBoxFragment>(it->get()),
-                                  bounds_rect, it->Offset());
+  return hit_test.AddNodeToResultWithContentOffset(
+      element, To<PhysicalBoxFragment>(*it->get()), bounds_rect, it->Offset());
 }
 
 bool BoxFragmentPainter::HitTestAllPhases(
@@ -1152,9 +1164,9 @@ bool BoxFragmentPainter::HitTestLineBoxFragment(
         DynamicTo<LayoutBox>(box_fragment_.GetLayoutObject());
     if (layout_box && ShouldClipOverflowAlongEitherAxis(*layout_box)) {
       // PaintLayer doesn't apply our own overflow clip in the background phase.
-      // Nothing scrolls yet, so the inline root is where the box is.
+      // Undo the scroll, since `inline_root_offset` is scrolled.
       PhysicalRect clip_rect = OverflowClipRect(*layout_box);
-      clip_rect.Move(hit_test.inline_root_offset);
+      clip_rect.Move(hit_test.inline_root_offset + PixelSnappedScrollOffset());
       if (!hit_test.location.Intersects(clip_rect)) {
         return false;
       }
@@ -1509,9 +1521,11 @@ bool BoxFragmentPainter::HitTestBlockChildren(
       return true;
     }
 
-    // Nothing scrolls yet, so the scroll offset is 0.
+    // `accumulated_offset` includes the container's scroll offset, which
+    // NodeAtPoint() added. See http://crbug.com/1268782
     result.SetNodeAndPosition(node, &box_fragment_,
-                              hit_test_location.Point() - accumulated_offset);
+                              hit_test_location.Point() - accumulated_offset -
+                                  PixelSnappedScrollOffset());
     return true;
   }
 
@@ -1592,6 +1606,14 @@ bool BoxFragmentPainter::HitTestClippedOutByBorder(
   rect.Move(border_box_location);
   return !hit_test_location.Intersects(PixelSnappedContouredBorder(
       style, rect, box_fragment_.SidesToInclude()));
+}
+
+PhysicalOffset BoxFragmentPainter::PixelSnappedScrollOffset() const {
+  if (box_fragment_.IsScrollContainer()) {
+    return ScrolledContentOffset(
+        To<LayoutBox>(*box_fragment_.GetLayoutObject()));
+  }
+  return PhysicalOffset();
 }
 
 }  // namespace mitto
