@@ -450,9 +450,13 @@ SVGRect* SVGGraphicsElement::GetBBoxFromJavascript() {
 
 void SVGGraphicsElement::SvgAttributeChanged(const QualifiedName& name) {
   // Reattach so the IsValid() check will be run again as the boxes are made.
+  // As in Node::SetForceReattachLayoutTree(), one without a style is passed
+  // over. SetNeedsNewBoxes() would give it one, as it renews every style.
   if (!name.namespace_uri && (name.local_name == u"requiredExtensions" ||
                               name.local_name == u"systemLanguage")) {
-    SetNeedsNewBoxes();
+    if (BoxStyle()) {
+      BoxState().needs_reattach = true;
+    }
     return;
   }
   SVGElement::SvgAttributeChanged(name);
