@@ -80,6 +80,7 @@
 // Upstream: third_party/blink/renderer/core/dom/focusgroup_flags.h
 // Upstream: third_party/blink/renderer/core/dom/focusgroup_flags.cc
 // Upstream: third_party/blink/renderer/core/page/focusgroup_controller_utils.h
+// Upstream: third_party/blink/renderer/core/page/focusgroup_controller.cc
 // Upstream: third_party/blink/renderer/core/page/focusgroup_controller_utils.cc
 // Upstream: third_party/blink/renderer/core/dom/focusgroup_dom_token_list.cc
 // Upstream: third_party/blink/renderer/core/dom/document.cc
@@ -94,7 +95,9 @@
 #include "mitto/dom/focusgroup.h"
 
 #include <algorithm>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -104,17 +107,21 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/flat_tree.h"
+#include "mitto/dom/focus_params.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/input_type.h"
+#include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/reading_flow.h"
 #include "mitto/dom/window.h"
 #include "mitto/page_messages.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/writing_direction_mode.h"
 
 namespace mitto::focusgroup {
 
@@ -839,6 +846,225 @@ void UpdateLastFocused(Element& focused_element) {
       !(owner->GetFocusgroupData().flags & FocusgroupFlags::kNoMemory)) {
     owner->SetFocusgroupLastFocused(focused_element);
   }
+}
+
+namespace {
+
+// Which way an arrow key moves, in the writing mode of the element that has the
+// focus.
+struct FocusgroupDirection {
+  bool is_inline;
+  bool is_forward;
+};
+
+// FocusgroupControllerUtils::FocusgroupDirectionForEvent(): none for another
+// key.
+std::optional<FocusgroupDirection> FocusgroupDirectionForKey(
+    std::u16string_view key,
+    const Element& focused_element) {
+  // This means arrow keys follow the element's local writing direction (e.g.,
+  // an RTL item inside an LTR focusgroup uses RTL key mappings).
+  const ComputedStyle* const style = focused_element.GetComputedStyle();
+  if (!style) {
+    return std::nullopt;
+  }
+  const WritingDirectionMode writing_direction = style->GetWritingDirection();
+  LogicalDirection logical_direction;
+  if (key == u"ArrowDown") {
+    logical_direction = writing_direction.Bottom();
+  } else if (key == u"ArrowRight") {
+    logical_direction = writing_direction.Right();
+  } else if (key == u"ArrowUp") {
+    logical_direction = writing_direction.Top();
+  } else if (key == u"ArrowLeft") {
+    logical_direction = writing_direction.Left();
+  } else {
+    return std::nullopt;
+  }
+
+  switch (logical_direction) {
+    case LogicalDirection::kInlineStart:
+      return FocusgroupDirection{.is_inline = true, .is_forward = false};
+    case LogicalDirection::kInlineEnd:
+      return FocusgroupDirection{.is_inline = true, .is_forward = true};
+    case LogicalDirection::kBlockStart:
+      return FocusgroupDirection{.is_inline = false, .is_forward = false};
+    case LogicalDirection::kBlockEnd:
+      return FocusgroupDirection{.is_inline = false, .is_forward = true};
+  }
+}
+
+// The next item of `owner`'s group after `current_item`, or before it. Nested
+// focusgroup subtrees are skipped entirely.
+Element* NextFocusgroupItemInDirection(const Element& owner,
+                                       const Element& current_item,
+                                       bool forward) {
+  FocusgroupVisualOrderTraversalContext traversal_context;
+  Element* next_element = traversal_context.NextInDirection(
+      current_item, forward, /*skip_subtree=*/false);
+  while (next_element && IsFlatTreeDescendantOf(*next_element, owner)) {
+    // Handle opted-out subtrees and top-layer elements: skip entirely.
+    // Top-layer elements are excluded from ancestor focusgroups regardless of
+    // whether they define their own focusgroup; they are never entry elements
+    // for the ancestor.
+    if (HasExplicitOptOut(next_element) ||
+        pseudo_class_state::IsInTopLayer(*next_element)) {
+      next_element = traversal_context.NextInDirection(*next_element, forward,
+                                                       /*skip_subtree=*/true);
+      continue;
+    }
+
+    // Handle nested focusgroups: they can participate as items in the parent
+    // focusgroup if they are keyboard focusable. After checking, we always
+    // skip their subtree since their contents belong to the nested focusgroup.
+    const bool is_nested =
+        IsActualFocusgroup(next_element->GetFocusgroupData());
+    if ((is_nested || GetFocusgroupOwnerOfItem(next_element) == &owner) &&
+        next_element->IsKeyboardFocusable()) {
+      return next_element;
+    }
+    next_element = traversal_context.NextInDirection(
+        *next_element, forward, /*skip_subtree=*/is_nested);
+  }
+  return nullptr;
+}
+
+// Finds the first or last focusgroup item within `owner`'s scope.
+Element* FocusgroupItemWithin(const Element& owner, ItemPosition position) {
+  FocusgroupVisualOrderTraversalContext traversal_context;
+  Element* result = nullptr;
+  Element* element = traversal_context.NextInDirection(owner, /*forward=*/true,
+                                                       /*skip_subtree=*/false);
+  while (element && IsFlatTreeDescendantOf(*element, owner)) {
+    // Skip opted-out subtree entirely.
+    bool skip_subtree = HasExplicitOptOut(element) ||
+                        pseudo_class_state::IsInTopLayer(*element);
+    if (!skip_subtree) {
+      // Nested focusgroup: check if the owner itself is a focusgroup item, but
+      // skip its subtree as its contents belong to the nested focusgroup.
+      skip_subtree = IsActualFocusgroup(element->GetFocusgroupData());
+      if ((skip_subtree || GetFocusgroupOwnerOfItem(element) == &owner) &&
+          element->IsKeyboardFocusable()) {
+        if (position == ItemPosition::kFirst) {
+          return element;
+        }
+        result = element;
+      }
+    }
+    element = traversal_context.NextInDirection(*element, /*forward=*/true,
+                                                skip_subtree);
+  }
+  return result;
+}
+
+void FocusItem(Element& element, bool forward) {
+  element.Focus(
+      FocusParams(SelectionBehaviorOnFocus::kReset,
+                  forward ? FocusType::kForward : FocusType::kBackward));
+}
+
+// FocusgroupController::HandleArrowKeyboardEvent().
+bool HandleArrowKey(std::u16string_view key, Element& focused) {
+  const std::optional<FocusgroupDirection> direction =
+      FocusgroupDirectionForKey(key, focused);
+  if (!direction) {
+    return false;
+  }
+
+  // Only allow linear focusgroup navigation when the focus is on a focusgroup
+  // item.
+  Element* const owner = GetFocusgroupOwnerOfItem(&focused);
+  if (!owner) {
+    return false;
+  }
+  const FocusgroupFlags flags = owner->GetFocusgroupData().flags;
+  const FocusgroupFlags axis =
+      direction->is_inline ? FocusgroupFlags::kInline : FocusgroupFlags::kBlock;
+  if (!(flags & axis)) {
+    // Axis not supported; no navigation allowed.
+    return false;
+  }
+
+  // If the currently focused element is (or is within) an arrow key handler
+  // for its focusgroup owner on the navigation axis, do not run focusgroup
+  // arrow navigation. The interactive control's native arrow-key behavior
+  // should take precedence. Note: Unlike some controls (e.g., text inputs),
+  // scroll containers don't consume arrow key events; they scroll but allow
+  // the event to propagate. This check is necessary to prevent focusgroup
+  // navigation from interfering with native scrolling.
+  if (FindDirectionalKeyHandlerRootForAxes(&focused, owner, axis)) {
+    return false;
+  }
+
+  // Attempt to find next candidate in chosen direction.
+  Element* candidate =
+      NextFocusgroupItemInDirection(*owner, focused, direction->is_forward);
+  if (!candidate) {
+    // No candidate found - wrap if allowed for the given direction.
+    if (!(flags & (direction->is_inline ? FocusgroupFlags::kWrapInline
+                                        : FocusgroupFlags::kWrapBlock))) {
+      return false;
+    }
+    candidate = FocusgroupItemWithin(*owner, direction->is_forward
+                                                 ? ItemPosition::kFirst
+                                                 : ItemPosition::kLast);
+    if (!candidate || candidate == &focused) {
+      return false;
+    }
+  }
+  FocusItem(*candidate, direction->is_forward);
+  return true;
+}
+
+// FocusgroupController::HandleHomeEndKeyboardEvent().
+bool HandleHomeOrEndKey(bool is_home, Element& focused) {
+  Element* const owner = GetFocusgroupOwnerOfItem(&focused);
+  // Do not intercept Home/End for editable elements or controls with native
+  // directional-key behavior.
+  if (!owner || IsEditable(focused) ||
+      FindDirectionalKeyHandlerRootForAxes(
+          &focused, owner,
+          FocusgroupFlags::kInline | FocusgroupFlags::kBlock)) {
+    return false;
+  }
+
+  Element* const target = FocusgroupItemWithin(
+      *owner, is_home ? ItemPosition::kFirst : ItemPosition::kLast);
+  if (!target || target == &focused) {
+    return false;
+  }
+  FocusItem(*target, /*forward=*/!is_home);
+  return true;
+}
+
+}  // namespace
+
+bool HandleKeyboardEvent(const KeyboardEvent& event, Document& document) {
+  const std::u16string key = event.Key();
+  const bool is_home_or_end = key == u"Home" || key == u"End";
+  if (!is_home_or_end && !key.starts_with(u"Arrow")) {
+    return false;
+  }
+  // Home/End with modifier keys should not trigger focusgroup navigation
+  // (e.g., Ctrl+Home scrolls to the document start).
+  if (!event.IsTrusted() || event.CtrlKey() || event.MetaKey() ||
+      event.ShiftKey() || event.AltKey()) {
+    return false;
+  }
+  Element* const focused = document.FocusedElement();
+  if (!focused || focused != event.Target()) {
+    // The FocusgroupController shouldn't handle this arrow key event when the
+    // focus already moved to a different element than where it came from. The
+    // webpage likely had a key-handler that moved the focus.
+    return false;
+  }
+  if (!FindFocusgroupOwner(focused)) {
+    return false;
+  }
+  // A keydown listener can change editable style before default handling.
+  document.UpdateStyleAndLayoutTree();
+  return is_home_or_end ? HandleHomeOrEndKey(key == u"Home", *focused)
+                        : HandleArrowKey(key, *focused);
 }
 
 }  // namespace mitto::focusgroup

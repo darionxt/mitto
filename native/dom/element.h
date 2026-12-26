@@ -93,6 +93,7 @@ class CustomElementRegistry;
 class InlineCSSStyleDeclaration;
 class ComputedStyleMaps;
 class InlineStylePropertyMap;
+class InputDeviceCapabilities;
 class LayoutBox;
 class NamedNodeMap;
 class PseudoElement;
@@ -441,6 +442,10 @@ class Element : public Node {
   // The element gets the focus or loses it, as `focus_type` moved it, and so
   // does the host of each shadow tree that it is in.
   virtual void SetFocused(bool now_focused, FocusType focus_type);
+  // Whether the user holds the element down, as Space does a button: what
+  // :active matches.
+  bool IsActive() const { return is_active_; }
+  void SetActive(bool active);
   // Element::FocusStateChanged(): :focus, :focus-visible and :focus-within may
   // match the element now where they did not, or the other way round, as it or
   // its frame got the focus or lost it.
@@ -509,18 +514,26 @@ class Element : public Node {
   // Whether the element takes text input from a keyboard on screen, which
   // :focus-visible reads after a click.
   virtual bool MayTriggerVirtualKeyboard() const;
+  // What its access key does once the element has the focus, if it can.
+  virtual void AccessKeyAction() {}
 
   // The focus and blur events at the element, and the focusin, focusout,
   // DOMFocusIn and DOMFocusOut events that bubble from it, which say which
   // element had the focus or gets it. A class adds what it does as it gets
   // the focus or loses it.
-  virtual void DispatchFocusEvent(Element* old_focused_element, FocusType type);
-  virtual void DispatchBlurEvent(Element* new_focused_element, FocusType type);
+  virtual void DispatchFocusEvent(Element* old_focused_element,
+                                  FocusType type,
+                                  InputDeviceCapabilities* source_capabilities);
+  virtual void DispatchBlurEvent(Element* new_focused_element,
+                                 FocusType type,
+                                 InputDeviceCapabilities* source_capabilities);
   void DispatchFocusInEvent(const std::u16string& event_type,
                             Element* old_focused_element,
-                            FocusType type);
+                            FocusType type,
+                            InputDeviceCapabilities* source_capabilities);
   void DispatchFocusOutEvent(const std::u16string& event_type,
-                             Element* new_focused_element);
+                             Element* new_focused_element,
+                             InputDeviceCapabilities* source_capabilities);
   // What the element does with the selection once it has the focus: an
   // editing host collapses the document's selection at its start, a text
   // control selects its text or puts back its selection, and an element with
@@ -1278,6 +1291,7 @@ class Element : public Node {
   // Those of Blink's UserActionElementSet.
   bool is_focused_ = false;
   bool has_focus_within_ = false;
+  bool is_active_ = false;
   FocusgroupData focusgroup_data_;
   cppgc::WeakMember<Element> focusgroup_last_focused_;
   // The nodes of the attributes that a page has asked for, as Blink's

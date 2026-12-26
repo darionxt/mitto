@@ -43,6 +43,7 @@
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_html_element.h"
 #include "mitto/css/css_selector.h"
+#include "mitto/dom/close_watcher.h"
 #include "mitto/dom/command_event.h"
 #include "mitto/dom/custom_element.h"
 #include "mitto/dom/custom_element_definition.h"
@@ -51,6 +52,7 @@
 #include "mitto/dom/element_inner_text.h"
 #include "mitto/dom/element_internals.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/event_dispatcher.h"
 #include "mitto/dom/event_handler_attributes.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/focus_params.h"
@@ -59,10 +61,12 @@
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
+#include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/node_lists_node_data.h"
 #include "mitto/dom/toggle_event.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-isolate.h"
@@ -110,6 +114,10 @@ ElementInternals& HTMLElement::EnsureElementInternals() {
     internals_ = bindings::MakeGarbageCollected<ElementInternals>(*this);
   }
   return *internals_;
+}
+
+void HTMLElement::AccessKeyAction() {
+  EventDispatcher::DispatchSimulatedClickFromUserAgent(*this);
 }
 
 bool HTMLElement::IsFormControlElement() const {
@@ -428,6 +436,45 @@ void HTMLElement::RunActivationBehavior(Event& event,
   event.SetDefaultHandled();
 }
 
+void HTMLElement::DefaultEventHandler(Event& event) {
+  if (IsMainSummary() && HandleKeyboardActivation(event)) {
+    return;
+  }
+  Element::DefaultEventHandler(event);
+}
+
+bool HTMLElement::HandleKeyboardActivation(Event& event) {
+  if (!event.IsKeyboardEvent()) {
+    return false;
+  }
+  const auto& keyboard_event = static_cast<const KeyboardEvent&>(event);
+  if (event.Type() == u"keydown" && keyboard_event.Key() == u" ") {
+    SetActive(true);
+    // No SetDefaultHandled() - IE dispatches a keypress in this case.
+    return true;
+  }
+  if (event.Type() == u"keypress") {
+    switch (keyboard_event.CharCode()) {
+      case '\r':
+        DispatchSimulatedClick(event);
+        event.SetDefaultHandled();
+        return true;
+      case ' ':
+        // Prevent scrolling down the page.
+        event.SetDefaultHandled();
+        return true;
+    }
+  }
+  if (event.Type() == u"keyup" && keyboard_event.Key() == u" ") {
+    if (IsActive()) {
+      DispatchSimulatedClick(event);
+    }
+    event.SetDefaultHandled();
+    return true;
+  }
+  return false;
+}
+
 bool HTMLElement::IsMainSummary() const {
   if (!HasHTMLTagName(u"summary")) {
     return false;
@@ -714,6 +761,33 @@ class ScopedPopoverShowing {
  private:
   const raw_ref<Document> document_;
   const bool was_being_shown_;
+};
+
+// Hides the popover as its close watcher closes. It does nothing in response to
+// the watcher's cancel event, as per the HTML spec.
+class PopoverCloseWatcherEventListener final : public NativeEventListener {
+ public:
+  explicit PopoverCloseWatcherEventListener(HTMLElement* popover)
+      : popover_(popover) {}
+
+  void Invoke(ExecutionContext* target_context, Event* event) override {
+    if (popover_) {
+      popover_->HidePopoverInternal(
+          /*invoker=*/nullptr,
+          HTMLElement::HidePopoverFocusBehavior::kFocusPreviousElement,
+          HTMLElement::HidePopoverTransitionBehavior::
+              kFireEventsAndWaitForTransitions,
+          /*exception_state=*/nullptr);
+    }
+  }
+
+  void Trace(cppgc::Visitor* visitor) const override {
+    visitor->Trace(popover_);
+    NativeEventListener::Trace(visitor);
+  }
+
+ private:
+  const cppgc::WeakMember<HTMLElement> popover_;
 };
 
 // Blink's ScopedPopoverHiding: the document is hiding one more popover, and
@@ -1073,6 +1147,19 @@ void HTMLElement::ShowPopoverInternal(
                            original_document.PopoverAutoStack().empty();
     // Add this popover to the appropriate popover stack.
     append_to_stack->push_back(this);
+
+    CloseWatcher* close_watcher = nullptr;
+    if (Window* const window = GetDocument().DefaultView()) {
+      close_watcher = CloseWatcher::Create(*window);
+    }
+    if (close_watcher) {
+      close_watcher->AddNativeEventListener(
+          u"close",
+          bindings::MakeGarbageCollected<PopoverCloseWatcherEventListener>(
+              this),
+          /*capture=*/false, /*passive=*/std::nullopt, /*signal=*/nullptr);
+    }
+    popover_data_->set_close_watcher(close_watcher);
   }
 
   popover_data_->set_previously_focused_element(nullptr);
@@ -1218,16 +1305,24 @@ void HTMLElement::HidePopoverInternal(
   // no interest invokers, whose next focus Blink would suppress.
   const cppgc::Persistent<Element> previously_focused_element(
       popover_data_->previously_focused_element());
-  if (!previously_focused_element) {
-    return;
+  if (previously_focused_element) {
+    popover_data_->set_previously_focused_element(nullptr);
+    if (focus_behavior == HidePopoverFocusBehavior::kFocusPreviousElement &&
+        Contains(document.AdjustedFocusedElementIn(document))) {
+      bindings::FocusOptions options;
+      options.prevent_scroll = true;
+      previously_focused_element->Focus(FocusParams(
+          SelectionBehaviorOnFocus::kRestore, FocusType::kScript, options));
+    }
   }
-  popover_data_->set_previously_focused_element(nullptr);
-  if (focus_behavior == HidePopoverFocusBehavior::kFocusPreviousElement &&
-      Contains(document.AdjustedFocusedElementIn(document))) {
-    bindings::FocusOptions options;
-    options.prevent_scroll = true;
-    previously_focused_element->Focus(FocusParams(
-        SelectionBehaviorOnFocus::kRestore, FocusType::kScript, options));
+
+  // The focus's listeners may have removed the popover attribute from this
+  // element, and its data with it.
+  if (popover_data_) {
+    if (CloseWatcher* const close_watcher = popover_data_->close_watcher()) {
+      close_watcher->Destroy();
+      popover_data_->set_close_watcher(nullptr);
+    }
   }
 }
 

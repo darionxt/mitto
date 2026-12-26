@@ -10,7 +10,7 @@
 // itself, the events, :focus and :focus-visible and contenteditable are the
 // Page tests', and so are popovers, which open only in a window. The orders of
 // shadow trees and focusgroups are those of web-platform-tests that Chrome
-// passes, which press Tab and wait for input (roadmap, M9).
+// passes, which press Tab through testdriver.js.
 //
 // Upstream: third_party/blink/renderer/core/dom/element_test.cc
 // Upstream: third_party/blink/renderer/core/page/focus_controller_test.cc

@@ -49,6 +49,8 @@ class HTMLOptGroupElement final : public HTMLElement {
   ~HTMLOptGroupElement() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  // Element: that of its select, unless that has the focus.
+  void AccessKeyAction() override;
   void Trace(cppgc::Visitor* visitor) const override;
 
   // Node: its disabled attribute.

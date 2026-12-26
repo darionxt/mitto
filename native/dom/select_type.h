@@ -29,17 +29,21 @@
 // Boston, MA 02110-1301, USA.
 //
 // What a select does as a menu list or as a list box when an option is
-// selected, as Blink's SelectType, MenuListSelectType and ListBoxSelectType
-// have it: a menu list keeps the option as the one of its last change, which
-// the select's selection algorithm reads. The rest of Blink's SelectType is
-// the select's popup, its rendering and the user's input, which a Page does
-// not have: a list box's active selection, which only keys and the mouse
-// read, is not kept either.
+// selected and when the user presses a key in it, as Blink's SelectType,
+// MenuListSelectType and ListBoxSelectType have it: a menu list keeps the
+// option as the one of its last change, which the select's selection algorithm
+// reads, and a list box its active selection, from the option where it began
+// to the one where it ends. The rest of Blink's SelectType is the select's
+// popup, its rendering, the mouse and the base appearance, which a Page does
+// not have. A list box does not scroll to its selection either.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/select_type.cc
+// Upstream: third_party/blink/renderer/core/html/forms/select_type.h
 
 #ifndef MITTO_DOM_SELECT_TYPE_H_
 #define MITTO_DOM_SELECT_TYPE_H_
+
+#include <stdint.h>
 
 #include "mitto/dom/html_select_element.h"
 #include "v8/include/cppgc/garbage-collected.h"
@@ -48,6 +52,7 @@
 
 namespace mitto {
 
+class Event;
 class HTMLOptionElement;
 
 class SelectType : public cppgc::GarbageCollected<SelectType> {
@@ -62,9 +67,47 @@ class SelectType : public cppgc::GarbageCollected<SelectType> {
   // SelectOption() selected `element`, or none, with `flags`.
   virtual void DidSelectOption(HTMLOptionElement* element,
                                HTMLSelectElement::SelectOptionFlags flags) = 0;
+  // `event` is at the select, whose boxes are up to date. Whether it is
+  // handled.
+  virtual bool DefaultEventHandler(Event& event) = 0;
+  // `option` left the select.
+  virtual void OptionRemoved(HTMLOptionElement& option) {}
+  // The select loses the focus.
+  virtual void DidBlur() = 0;
+  // Keeps what is selected, so that a change after it is told by.
+  virtual void SaveLastSelection() = 0;
+
+  // Those of a list box, which a menu list does nothing for: the options that
+  // were selected before the user went on, which the next choice may give
+  // back, the change and input events of what changed since
+  // SaveLastSelection(), and `option` as the active selection.
+  virtual void SaveListboxActiveSelection() {}
+  virtual void ListBoxOnChange() {}
+  virtual void ClearLastOnChangeSelection() {}
+  virtual void SetListBoxActiveSelection(HTMLOptionElement* option) {}
+  // The user selects every option, if the select is multiple.
+  virtual void SelectAll() {}
 
  protected:
+  enum SkipDirection { kSkipBackwards = -1, kSkipForwards = 1 };
+
   explicit SelectType(HTMLSelectElement& select);
+
+  // Returns the 1st valid OPTION `skip` items from `list_index` in direction
+  // `direction` if there is one.
+  // Otherwise, it returns the valid OPTION closest to that boundary which is
+  // past `list_index` if there is one.
+  // Otherwise, it returns nullptr.
+  // Valid means that it is enabled and visible.
+  HTMLOptionElement* NextValidOption(int32_t list_index,
+                                     SkipDirection direction,
+                                     int32_t skip) const;
+  HTMLOptionElement* NextSelectableOption(
+      HTMLOptionElement* start_option) const;
+  HTMLOptionElement* PreviousSelectableOption(
+      HTMLOptionElement* start_option) const;
+  HTMLOptionElement* FirstSelectableOption() const;
+  HTMLOptionElement* LastSelectableOption() const;
 
   cppgc::Member<HTMLSelectElement> select_;
 };

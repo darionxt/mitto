@@ -70,11 +70,13 @@
 #include <string_view>
 #include <vector>
 
+#include "base/functional/bind.h"
 #include "base/notreached.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/per_isolate_data.h"
@@ -86,6 +88,7 @@
 #include "mitto/dom/email_input_type.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_dispatcher.h"
+#include "mitto/dom/event_loop.h"
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/frame.h"
@@ -96,12 +99,14 @@
 #include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/image_loader.h"
 #include "mitto/dom/input_type.h"
+#include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/listed_element.h"
 #include "mitto/dom/mouse_event.h"
 #include "mitto/dom/shadow_element_utils.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/dom/window.h"
+#include "mitto/dom/window_tasks.h"
 #include "mitto/string_hasher.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
@@ -140,19 +145,6 @@ class ClickHandlingState final : public EventDispatchHandlingState {
   cppgc::Member<HTMLInputElement> checked_radio_button;
 };
 
-// Fires a trusted event that bubbles, as Blink's Event::CreateBubble() and
-// DispatchScopedEvent() do.
-void FireBubblingEvent(Node& target,
-                       const std::u16string& type,
-                       bool composed) {
-  bindings::EventInit init;
-  init.bubbles = true;
-  init.composed = composed;
-  const cppgc::Persistent<Event> event(Event::Create(type, init));
-  event->SetTrusted(true);
-  target.DispatchEvent(event.Get());
-}
-
 // Blink's GetName(): the name attribute of no namespace, or none.
 std::optional<std::u16string_view> NameOf(const Element& element) {
   const std::u16string* const name = element.FindAttribute(u"name");
@@ -172,6 +164,15 @@ HTMLInputElement::HTMLInputElement(Document& document)
 
 const bindings::WrapperTypeInfo* HTMLInputElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLInputElement::kWrapperTypeInfo;
+}
+
+void HTMLInputElement::AccessKeyAction() {
+  if (input_type_->IsHiddenInputType()) {
+    return;
+  }
+  Focus(FocusParams(SelectionBehaviorOnFocus::kReset, FocusType::kNone, {},
+                    FocusTrigger::kUserGesture));
+  TextControlElement::AccessKeyAction();
 }
 
 void HTMLInputElement::Trace(cppgc::Visitor* visitor) const {
@@ -1450,6 +1451,13 @@ bool HTMLInputElement::IsKeyboardFocusable() const {
 
 void HTMLInputElement::SetFocused(bool now_focused, FocusType focus_type) {
   TextControlElement::SetFocused(now_focused, focus_type);
+  // Start matching :user-valid/:user-invalid as soon as possible, especially to
+  // support the case where the user types something, then deletes it, then
+  // blurs the input. Blink leaves out an input of several fields, as of a date,
+  // which gets the focus once for each field, and which has none in a Page.
+  if (!now_focused && UserHasEditedTheField()) {
+    SetUserHasEditedTheFieldAndBlurred();
+  }
   // RadioButtonGroup::UpdateLastFocusedState(), of a named group.
   const std::optional<std::u16string_view> name = NameOf(*this);
   if (IsFocused() && in_radio_button_group_ && name && !name->empty() &&
@@ -1526,14 +1534,100 @@ void HTMLInputElement::RunActivationBehavior(
   TextControlElement::RunActivationBehavior(event, state);
 }
 
+void HTMLInputElement::DispatchBlurEvent(
+    Element* new_focused_element,
+    FocusType type,
+    InputDeviceCapabilities* source_capabilities) {
+  input_type_->HandleBlurEvent();
+  TextControlElement::DispatchBlurEvent(new_focused_element, type,
+                                        source_capabilities);
+}
+
 void HTMLInputElement::DefaultEventHandler(Event& event) {
+  if (IsDisabledFormControl()) {
+    return;
+  }
+
   if (!CleanUpActivationBehaviorEnabled() && event.Type() == u"DOMActivate") {
     input_type_->HandleDOMActivateEvent(event);
     if (event.DefaultHandled()) {
       return;
     }
   }
-  TextControlElement::DefaultEventHandler(event);
+
+  KeyboardEvent* const keyboard_event =
+      event.IsKeyboardEvent() ? static_cast<KeyboardEvent*>(&event) : nullptr;
+  const bool is_keydown = keyboard_event && event.Type() == u"keydown";
+  const bool is_keypress = keyboard_event && event.Type() == u"keypress";
+  if (is_keydown) {
+    input_type_->HandleKeydownEvent(*keyboard_event);
+    if (event.DefaultHandled()) {
+      return;
+    }
+  }
+
+  // Call the base event handler before any of our own event handling for almost
+  // all events in text fields. Makes editing keyboard handling take precedence
+  // over the keydown and keypress handling in this function.
+  const bool call_base_class_early =
+      input_type_->IsTextFieldInputType() && (is_keydown || is_keypress);
+  if (call_base_class_early) {
+    TextControlElement::DefaultEventHandler(event);
+    if (event.DefaultHandled()) {
+      return;
+    }
+  }
+
+  // Use key press event here since sending simulated mouse events
+  // on key down blocks the proper sending of the key press event.
+  if (is_keypress) {
+    input_type_->HandleKeypressEvent(*keyboard_event);
+    if (event.DefaultHandled()) {
+      return;
+    }
+  }
+  if (keyboard_event && event.Type() == u"keyup") {
+    input_type_->HandleKeyupEvent(*keyboard_event);
+    if (event.DefaultHandled()) {
+      return;
+    }
+  }
+
+  if (input_type_->ShouldSubmitImplicitly(event)) {
+    if (input_type_->FormControlTypeAsString() == u"search") {
+      if (WindowTasks* const tasks = GetDocument().GetTasks()) {
+        tasks->PostTask(
+            TaskType::kUserInteraction,
+            base::BindOnce(&HTMLInputElement::OnSearch,
+                           cppgc::Persistent<HTMLInputElement>(this)));
+      }
+    }
+    if (HTMLFormElement* const form = Form()) {
+      form->SubmitImplicitly(event, CanTriggerImplicitSubmission());
+    }
+    event.SetDefaultHandled();
+    return;
+  }
+
+  if (!call_base_class_early && !event.DefaultHandled()) {
+    TextControlElement::DefaultEventHandler(event);
+  }
+}
+
+void HTMLInputElement::OnSearch() {
+  // The type may have changed since the key went down.
+  if (input_type_->FormControlTypeAsString() != u"search") {
+    return;
+  }
+  bindings::EventInit init;
+  init.bubbles = true;
+  const cppgc::Persistent<Event> event(Event::Create(u"search", init));
+  event->SetTrusted(true);
+  DispatchEvent(event.Get());
+}
+
+bool HTMLInputElement::CanTriggerImplicitSubmission() const {
+  return input_type_->IsTextFieldInputType();
 }
 
 bool HTMLInputElement::IsInteractiveContent() const {
@@ -1595,6 +1689,10 @@ void HTMLInputElement::RunActivationBehaviorBeforeDOMActivate(
         SetIndeterminate(state.indeterminate);
         SetChecked(state.checked);
       } else {
+        if (event.IsTrusted()) {
+          // This is needed in order to match :user-valid/:user-invalid
+          SetUserHasEditedTheField();
+        }
         DispatchInputAndChangeEventIfNeeded();
       }
       break;
@@ -1609,6 +1707,11 @@ void HTMLInputElement::RunActivationBehaviorBeforeDOMActivate(
           checked->SetChecked(true);
         }
       } else if (state.checked != Checked()) {
+        // https://crbug.com/488305665
+        if (event.IsTrusted()) {
+          // This is needed in order to match :user-valid/:user-invalid
+          SetUserHasEditedTheField();
+        }
         DispatchInputAndChangeEventIfNeeded();
       }
       break;
@@ -1628,8 +1731,8 @@ void HTMLInputElement::DispatchInputAndChangeEventIfNeeded() {
     return;
   }
   const cppgc::Persistent<HTMLInputElement> self(this);
-  FireBubblingEvent(*this, u"input", /*composed=*/true);
-  FireBubblingEvent(*this, u"change", /*composed=*/false);
+  DispatchInputEvent();
+  DispatchChangeEvent();
 }
 
 namespace {
