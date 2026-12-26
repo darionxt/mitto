@@ -329,11 +329,14 @@ bool IsDisclosureMarker(std::u16string_view counter_style) {
          counter_style == u"disclosure-closed";
 }
 
-// ListMarker::InlineMarginsForInside(), of a marker without `content`, which no
-// style holds yet. `list_item_style` is the marker's parent's.
+// ListMarker::InlineMarginsForInside(). `list_item_style` is the marker's
+// parent's.
 void SetMarginsOfInsideMarker(Document& document,
                               const ComputedStyle& list_item_style,
                               ComputedStyleBuilder& builder) {
+  if (builder.Content()) {
+    return;
+  }
   const ListStyleTypeData* const type = list_item_style.ListStyleType();
   const bool is_image = list_marker::GeneratesImage(list_item_style, document);
   if (!is_image && (!type || !type->IsCounterStyle())) {

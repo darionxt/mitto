@@ -58,10 +58,12 @@ class LayoutImage : public LayoutReplaced {
   bool IsGeneratedContent() const { return is_generated_content_; }
   void SetIsGeneratedContent() { is_generated_content_ = true; }
 
-  // One over the density that `srcset` gave the image.
+  // One over the density that `srcset` gave the image of the element's own
+  // loader. The image of a style has a resolution of its own.
   void SetImageDevicePixelRatio(float ratio) {
     image_device_pixel_ratio_ = ratio;
   }
+  float ImageDevicePixelRatio() const { return image_device_pixel_ratio_; }
 
   // The image has another state or another size.
   virtual void ImageChanged();

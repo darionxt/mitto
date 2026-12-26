@@ -166,6 +166,16 @@
     return `${before} ${size()}`;
   });
 
+  await run("video: a source for a lazy video that waits with its poster", async () => {
+    await build("<video id=a loading=lazy></video>");
+    $("a").poster = large;
+    await settle();
+    const before = size();
+    $("a").append(document.createElement("source"));
+    await settle();
+    return `${before} ${size()}`;
+  });
+
   await sizes("frames and objects", {
     "iframe": "<iframe id=a></iframe>",
     "iframe without a border": "<iframe id=a frameborder=0></iframe>",
@@ -190,6 +200,16 @@
       "<style>#a::before { content: linear-gradient(red, blue); display: block; width: 40px; height: 20px }</style>" +
       "<div id=a style='width: max-content'></div>",
   });
+  await run("image of content: on an image that gets a density", async () => {
+    await build(`<img id=a src="${small}" style="content: url(${large})">`);
+    const before = size();
+    $("a").srcset = `${small} 2x`;
+    await settle();
+    const after = size();
+    $("a").style.content = "";
+    await settle();
+    return `${before} ${after} ${size()}`;
+  });
   // The line that holds an image is as high as its font says, so only widths are read.
   for (const [name, image] of Object.entries({
     "url()": `url(${large})`,
@@ -209,6 +229,16 @@
       return number(range.getBoundingClientRect().left - $("a").getBoundingClientRect().left);
     });
   }
+  await run("image of a marker: inside, with a content of its own", async () => {
+    await build(`<style>.m::marker { content: "" }</style>` +
+      `<ul style="margin: 0; padding: 0; list-style: inside url(${large})"><li id=a>x<li id=b class=m>x</ul>`);
+    const start = (id) => {
+      const range = new Range();
+      range.selectNodeContents($(id));
+      return number(range.getBoundingClientRect().left - $(id).getBoundingClientRect().left);
+    };
+    return `${start("a")} ${start("b")}`;
+  });
   // Blink's image of a cross-fade tells only the first of the boxes that show it that its images are there.
   const fade = `-webkit-cross-fade(url(${large}), url(${small}), 50%)`;
   const turn = async () => {
