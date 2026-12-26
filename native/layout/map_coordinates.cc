@@ -445,8 +445,8 @@ CssValueId CoordBoxOf(const CssValueList& offset_path) {
 gfx::RectF GetReferenceBox(const LayoutBox* box, CssValueId coord_box) {
   if (box) {
     if (const LayoutBox* containing_block = box->ContainingBlock()) {
-      // In SVG contexts, all values behave as view-box, which is not here as
-      // SVG has no boxes.
+      // In SVG contexts, all values behave as view-box, which is not here: only
+      // the boxes of a <text> and a <foreignObject> are boxes of CSS there.
       // https://drafts.csswg.org/css-box-4/#typedef-coord-box
       switch (coord_box) {
         case CssValueId::kFillBox:

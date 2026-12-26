@@ -185,6 +185,26 @@ TEST(SvgBoxesTest, HtmlInSvgHasNoBox) {
   EXPECT_EQ(document.BoxOf(u"div"), "none");
 }
 
+// An <svg> in an element of HTML that has no box of its own is an outermost
+// one, which nothing of SVG takes as a child, a <switch> no more than a <g>.
+TEST(SvgBoxesTest, OutermostSvgInSvgHasNoBox) {
+  for (const std::u16string_view parent : {u"g", u"switch"}) {
+    const SvgDocument document(
+        u"<svg><" + std::u16string(parent) + u" id='parent'></" +
+        std::u16string(parent) +
+        u"></svg><div id='div' style='display: contents'><svg id='svg'></svg>"
+        u"</div>");
+    document.Layout();
+    EXPECT_EQ(document.BoxOf(u"svg"), "SVGRoot");
+    bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+    document.ById(u"parent").AppendChild(&document.ById(u"div"),
+                                         exception_state);
+    document.Layout();
+    EXPECT_EQ(document.BoxOf(u"parent"), "SVGTransformableContainer");
+    EXPECT_EQ(document.BoxOf(u"svg"), "none");
+  }
+}
+
 // A sheet of symbols, as pages have for their icons: neither it nor anything in
 // it has a box, a <g> and a <marker> included, which have one elsewhere.
 TEST(SvgBoxesTest, SheetThatIsNotDisplayed) {

@@ -63,11 +63,12 @@ bool LayoutSVGTransformableContainer::IsChildAllowed(
   if (IsSVGElementNamed(GetElement(), u"switch")) {
     // Reject non-SVG/non-valid elements, and this child if it isn't the first
     // valid node.
-    return IsSVGElement(child_node) &&
-           static_cast<SVGElement*>(child_node)->IsValid() &&
-           !HasValidPredecessor(*child_node);
-  }
-  if (IsSVGElementNamed(GetElement(), u"a")) {
+    if (!IsSVGElement(child_node) ||
+        !static_cast<SVGElement*>(child_node)->IsValid() ||
+        HasValidPredecessor(*child_node)) {
+      return false;
+    }
+  } else if (IsSVGElementNamed(GetElement(), u"a")) {
     // http://www.w3.org/2003/01/REC-SVG11-20030114-errata#linking-text-environment
     // The 'a' element may contain any element that its parent may contain,
     // except itself.
