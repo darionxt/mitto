@@ -46,6 +46,7 @@
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/font_size_style.h"
 #include "mitto/style/style_anchor_types.h"
+#include "mitto/style/style_tree_id.h"
 #include "ui/gfx/geometry/size.h"
 
 namespace mitto {
@@ -149,6 +150,8 @@ class CssToLengthConversionData final : public CssLengthResolver {
     // `value_tree` is that of the sheet, or null for a value from none.
     virtual double SiblingIndex(const Node* value_tree) const = 0;
     virtual double SiblingCount(const Node* value_tree) const = 0;
+    // Null for null.
+    virtual StyleTreeId TreeIdOf(const Node* value_tree) const = 0;
     // The same each time that a key is asked for, from 0 up to 1.
     virtual double RandomBaseValue(const CssRandomKey& key) const = 0;
 

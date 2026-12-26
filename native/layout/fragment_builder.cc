@@ -374,23 +374,26 @@ void FragmentBuilder::PropagateChildAnchors(
     TransformState transform_state(
         TransformState::kApplyTransformDirection,
         gfx::QuadF(gfx::RectF(gfx::SizeF(child.Size()))));
-    UpdateTransformState(child, offset, container_object, physical_container_size,
-                         transform_state);
+    UpdateTransformState(child, offset, container_object,
+                         physical_container_size, transform_state);
     if (child.IsExplicitAnchor()) {
-      for (const std::u16string& name : child.Style().AnchorName()->Names()) {
-        anchor_map.Set(AnchorKey::ForName(name, *layout_object),
-                         *layout_object, transform_state, options);
+      const StyleNameList& names = *child.Style().AnchorName();
+      for (const std::u16string& name : names.Names()) {
+        anchor_map.Set(AnchorKey::ForName(
+                           ScopedCssName{.name = name, .tree = names.Tree()},
+                           *layout_object),
+                       *layout_object, transform_state, options);
       }
     }
     if (child.IsImplicitAnchor()) {
       anchor_map.Set(AnchorKey::ForImplicitAnchor(
-                           *static_cast<const Element*>(child.GetNode())),
-                       *layout_object, transform_state, options);
+                         *static_cast<const Element*>(child.GetNode())),
+                     *layout_object, transform_state, options);
     }
   }
   if (child.GetAnchorMap()) {
-    anchor_map.SetFromChild(child, offset, container_object, physical_container_size,
-                              options);
+    anchor_map.SetFromChild(child, offset, container_object,
+                            physical_container_size, options);
   }
 }
 
