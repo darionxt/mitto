@@ -132,6 +132,7 @@ class Element;
 class Event;
 class FetchLaterResult;
 class Frame;
+class HTMLFrameOwnerElement;
 class HighlightRegistry;
 class History;
 class IDBFactory;

@@ -126,7 +126,7 @@ class AnimationFrameController {
   // The window goes on with another document. In Blink each document has a
   // controller of its own, so the events that the old one's wait with never
   // fire.
-  void DropEvents() { events_.clear(); }
+  void DropEvents();
 
   // ScriptedAnimationController::EnqueueTask(), as Document's
   // EnqueueAnimationFrameTask() asks it: `task` runs in the next frame, after

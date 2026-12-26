@@ -213,6 +213,10 @@ void AnimationFrameController::EnqueuePerFrameEvent(EventTarget& target,
   }
 }
 
+void AnimationFrameController::DropEvents() {
+  events_.clear();
+}
+
 void AnimationFrameController::EnqueueTask(base::OnceClosure task) {
   tasks_.push_back(std::move(task));
   ScheduleAnimationIfNeeded();
