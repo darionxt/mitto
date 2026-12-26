@@ -52,8 +52,14 @@ void SearchInputType::CreateShadowSubtree(ShadowRoot& root) {
       HTMLDivElement::Create(GetElement().GetDocument());
   cancel_button->SetShadowPseudoId(u"-webkit-search-cancel-button");
   cancel_button->SetAttributeWithoutValidation(u"id", kIdSearchClearButton);
-  // It is the last one, after the box of the inner editor.
-  root.GetElementById(kIdTextFieldContainer)->ParserAppendChild(cancel_button);
+  // It is after the box of the inner editor, before the arrow of a list.
+  Element& container = *root.GetElementById(kIdTextFieldContainer);
+  if (Node* const next =
+          root.GetElementById(kIdEditingViewPort)->NextSibling()) {
+    container.ParserInsertBefore(cancel_button, *next);
+  } else {
+    container.ParserAppendChild(cancel_button);
+  }
 }
 
 void SearchInputType::UpdateView() {

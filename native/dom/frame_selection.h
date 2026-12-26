@@ -105,10 +105,10 @@
 #include "mitto/dom/position.h"
 #include "mitto/dom/selection_modifier.h"
 #include "mitto/dom/selection_template.h"
+#include "mitto/dom/stored_position.h"
 #include "mitto/dom/visible_selection.h"
 #include "mitto/geometry/layout_unit.h"
 #include "v8/include/cppgc/garbage-collected.h"
-#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -116,6 +116,7 @@ namespace mitto {
 
 class CharacterData;
 class Document;
+class Element;
 class Node;
 class Range;
 class Text;
@@ -191,6 +192,11 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   // selection is in, or the document, or the options of a list box that has the
   // focus. The document's layout is up to date.
   void SelectAllByUser();
+  // From `offset` characters after the start of `element` to `length` more, as
+  // a caret goes over them. The document's layout is up to date.
+  void SelectSubString(const Element& element,
+                       uint32_t offset,
+                       uint32_t length);
   // No selection.
   void Clear();
   // SelectionEditor::ContextDestroyed(): its window's context has gone, and
@@ -221,25 +227,6 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   void DidSplitTextNode(Text& old_node);
 
  private:
-  // A Position off the stack.
-  class End {
-    CPPGC_DISALLOW_NEW();
-
-   public:
-    End() = default;
-    explicit End(const Position& position);
-
-    // The position, whose offset may be past what its node has left while the
-    // DOM changes.
-    Position ToPosition() const;
-    void Trace(cppgc::Visitor* visitor) const;
-
-   private:
-    cppgc::Member<Node> anchor_node_;
-    uint32_t offset_ = 0;
-    PositionAnchorType anchor_type_ = PositionAnchorType::kOffsetInAnchor;
-  };
-
   // The element that a user edits by the selection has the focus, or if it
   // can't have it, the nearest one around it that can.
   void SetFocusedNodeIfNeeded();
@@ -253,8 +240,8 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   void DidFinishTextChange(const Position& anchor, const Position& focus);
 
   cppgc::Member<Document> document_;
-  End anchor_;
-  End focus_;
+  StoredPosition anchor_;
+  StoredPosition focus_;
   TextAffinity affinity_ = TextAffinity::kDefault;
   // The column that changes by line or paragraph have kept to since the
   // selection was set otherwise.

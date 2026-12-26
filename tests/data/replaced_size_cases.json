@@ -81,6 +81,16 @@
   "image of a marker: inside": "47",
   "image of a marker: outside": "0",
   "image of a marker: inside, with a content of its own": "47 0",
+  "content of another kind: a gradient": "0x0 300x150",
+  "content of another kind: a gradient of an image-set()": "0x0 300x150",
+  "content of another kind: a cross-fade of an image-set()": "0x0 0x0",
+  "content of another kind: a cross-fade of gradients of an image-set()": "0x0 0x0",
+  "content of another kind: a paint() of an image-set()": "0x0 0x0",
+  "content of another kind: a cross-fade of none": "300x150 300x150",
+  "content of another kind: a cross-fade of a paint()": "300x150 300x150",
+  "content of another kind: a gradient, and another srcset": "0x0 0x0 300x150",
+  "embed of about:blank that becomes an image": "300x150 300x150 40x30",
+  "embed of data:text/html,x that becomes an image": "300x150 300x150 300x150",
   "cross-fade: two elements of one rule": "0x0 30x20 30x20 30x20",
   "cross-fade: two elements of rules of their own": "30x20 30x20",
   "cross-fade: a pseudo-element with a text before it": "30",
@@ -102,6 +112,8 @@
   "object-view-box: a canvas": "30x10",
   "image map: shapes": "rect circle a poly a a | rect circle default poly default default",
   "image map: names": "first first a a second a",
-  "video: a positioned box before one with controls": "over a a"
+  "video: a positioned box before one with controls": "over a a",
+  "video: a z-index in a grid with controls": "over",
+  "video: a z-index in a grid without controls": "a"
  }
 }

@@ -490,6 +490,110 @@
     return results.join("|");
   });
 
+  // The arrow of a field with a list of options, by where text at the end of the field begins.
+  const lists = "<datalist id=l><option>123</datalist><datalist id=e></datalist><datalist id=d><option disabled>123</datalist>" +
+    '<datalist id=v><option value="">123</datalist><datalist id=n><div><option>123</option></div></datalist>';
+  const start = () => {
+    const a = $("a");
+    return number(a.createValueRange(0, 1).getBoundingClientRect().left - a.getBoundingClientRect().left);
+  };
+  run("list: fields and lists", () =>
+    ["", "list=l", "list=l type=search", "list=l type=url", "list=l readonly", "list=l disabled", "list=none", "list=e", "list=d", "list=v", "list=n"]
+      .map((attributes) => {
+        build(`<input id=a value=123 style="width: 300px; text-align: end" ${attributes}>${lists}`);
+        return start();
+      })
+      .join(" "),
+  );
+  run("list: directions", () =>
+    ["direction: rtl", "writing-mode: vertical-rl", "writing-mode: sideways-lr", "direction: rtl; writing-mode: vertical-lr"]
+      .map((style) => {
+        build(`<input id=a value=123 list=l style="inline-size: 300px; text-align: end; ${style}">${lists}`);
+        return `${size($("a"))} ${text($("a"), 0, 3)}`;
+      })
+      .join("|"),
+  );
+  run("list: sizes", () =>
+    sizes(["size=10", "size=10 type=search", 'style="field-sizing: content"', 'type=number style="field-sizing: content"']
+      .map((attributes) => `<input value=123 list=l ${attributes}>${lists}`)),
+  );
+  run("list: styles of the arrow", () =>
+    ["display: none", "display: none !important", "inline-size: 40px; padding: 0", "margin-left: 5px", "font-size: 10px"]
+      .map((style) => {
+        build(`<style>#a::-webkit-calendar-picker-indicator { ${style} }</style>` +
+          `<input id=a value=123 list=l style="width: 300px; text-align: end">${lists}`);
+        return start();
+      })
+      .join(" "),
+  );
+  run("list: changes", () => {
+    build('<input id=a value=123 style="width: 300px; text-align: end"><datalist id=l><option>123</datalist>');
+    const [a, list] = [$("a"), $("l")];
+    const [option, second, div] = ["option", "option", "div"].map((name) => document.createElement(name));
+    second.textContent = "456";
+    const results = [start()];
+    for (const change of [
+      () => a.setAttribute("list", "l"),
+      () => (list.firstChild.textContent = ""),
+      () => list.firstChild.setAttribute("value", "x"),
+      // Nothing tells the field of these two until something else does.
+      () => (list.firstChild.disabled = true),
+      () => list.firstChild.setAttribute("value", "y"),
+      () => (list.firstChild.disabled = false),
+      () => list.append(second),
+      () => (list.id = "other"),
+      () => a.setAttribute("list", "other"),
+      () => list.remove(),
+      () => work.append(list),
+      () => (list.innerHTML = ""),
+      () => {
+        div.innerHTML = "<option>1</option>";
+        list.append(div);
+      },
+      // Nor of an option that goes with the children of another element.
+      () => (div.textContent = ""),
+      () => list.append("x"),
+      () => {
+        option.textContent = "1";
+        list.append(option);
+      },
+      () => (a.type = "search"),
+      () => (a.type = "url"),
+      () => {
+        a.remove();
+        option.remove();
+        work.append(a);
+      },
+      () => (list.innerHTML = "<option>1</option>"),
+      () => a.removeAttribute("list"),
+    ]) {
+      change();
+      results.push(start());
+    }
+    return results.join(" ");
+  });
+  run("list: the text's place and the selection", () => {
+    build(`<input id=a size=10 value="${letters}">${lists}`);
+    const a = $("a");
+    a.scrollLeft = 100;
+    const results = [scrolls(a)];
+    a.setAttribute("list", "l");
+    results.push(scrolls(a));
+    a.removeAttribute("list");
+    results.push(scrolls(a));
+    a.type = "tel";
+    a.focus();
+    a.setSelectionRange(2, 4);
+    a.setAttribute("list", "l");
+    results.push(`${document.activeElement.id} ${a.selectionStart} ${a.selectionEnd} ${getSelection().type} ${getSelection()}`);
+    return results.join("|");
+  });
+  run("list: a hit of the arrow", () => {
+    build(`<input id=a value=123 list=l style="width: 300px">${lists}`);
+    const rect = $("a").getBoundingClientRect();
+    return Array.from(document.elementsFromPoint(rect.left + 290, rect.top + 10), (element) => element.id || element.nodeName).join(" ");
+  });
+
   // Placeholders have no part in the size and the baseline of a field.
   run("placeholder: another size", () => {
     build("<style>.x::placeholder { font-size: 40px; line-height: 50px }</style><input id=a class=x placeholder=abc>" +

@@ -31,9 +31,13 @@
 
 #include "mitto/dom/text_field_input_type.h"
 
+#include "mitto/bindings/dictionaries.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/focus_params.h"
 #include "mitto/dom/html_div_element.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/node.h"
 #include "mitto/dom/shadow_element_utils.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/text_control_inner_elements.h"
@@ -44,6 +48,21 @@ namespace {
 
 bool IsASCIILineBreak(char16_t c) {
   return c == '\r' || c == '\n';
+}
+
+// DataListIndicatorElement: the arrow that offers the options of the field's
+// <datalist>. The list that a press of it opens is no part of the document.
+HTMLDivElement* CreateDataListIndicator(Document& document) {
+  HTMLDivElement* const indicator = HTMLDivElement::Create(document);
+  // InitializeInShadowTree().
+  indicator->SetShadowPseudoId(u"-webkit-calendar-picker-indicator");
+  indicator->SetAttributeWithoutValidation(u"id", kIdPickerIndicator);
+  indicator->SetInlineStyleProperties(
+      u"display: list-item; list-style: disclosure-open inside; "
+      u"counter-increment: list-item 0; block-size: 1em");
+  // Do not expose list-item role.
+  indicator->SetAttributeWithoutValidation(u"aria-hidden", u"true");
+  return indicator;
 }
 
 }  // namespace
@@ -105,11 +124,13 @@ void TextFieldInputType::SetValue(const std::u16string& sanitized_value,
 }
 
 void TextFieldInputType::CreateShadowSubtree(ShadowRoot& root) {
-  // Blink also has a button for the options of a <datalist> here.
   const bool should_have_spin_button = IsSteppable();
+  const bool should_have_data_list_indicator =
+      GetElement().HasValidDataListOptions();
   TextControlInnerEditorElement& inner_editor =
       GetElement().CreateInnerEditorElement();
-  if (!should_have_spin_button && !NeedsContainer()) {
+  if (!should_have_spin_button && !should_have_data_list_indicator &&
+      !NeedsContainer()) {
     root.ParserAppendChild(&inner_editor);
     return;
   }
@@ -126,12 +147,68 @@ void TextFieldInputType::CreateShadowSubtree(ShadowRoot& root) {
   editing_view_port->ParserAppendChild(&inner_editor);
   container->ParserAppendChild(editing_view_port);
 
+  if (should_have_data_list_indicator) {
+    container->ParserAppendChild(CreateDataListIndicator(document));
+  }
+  // Because of a special handling for a spin button in
+  // LayoutTextControlSingleLine, we need to put it to the last position.
   if (should_have_spin_button) {
     // What presses of it do comes with input (roadmap, M9).
     HTMLDivElement* const spin_button = HTMLDivElement::Create(document);
     spin_button->SetShadowPseudoId(u"-webkit-inner-spin-button");
     spin_button->SetAttributeWithoutValidation(u"id", kIdSpinButton);
     container->ParserAppendChild(spin_button);
+  }
+
+  // See ListAttributeTargetChanged() too.
+}
+
+void TextFieldInputType::ListAttributeTargetChanged() {
+  // HasCreatedShadowSubtree().
+  Element* const inner_editor = GetElement().InnerEditorElement();
+  if (!inner_editor) {
+    return;
+  }
+  ShadowRoot& root = *GetElement().UserAgentShadowRoot();
+  Element* const picker = root.GetElementById(kIdPickerIndicator);
+  const bool did_have_picker_indicator = picker != nullptr;
+  const bool will_have_picker_indicator =
+      GetElement().HasValidDataListOptions();
+  if (did_have_picker_indicator == will_have_picker_indicator) {
+    return;
+  }
+  if (!will_have_picker_indicator) {
+    picker->ParentNode()->ParserRemoveChild(*picker);
+    return;
+  }
+
+  Document& document = GetElement().GetDocument();
+  if (Element* const container = root.GetElementById(kIdTextFieldContainer)) {
+    HTMLDivElement* const data_list = CreateDataListIndicator(document);
+    if (Element* const spin_button = root.GetElementById(kIdSpinButton)) {
+      container->ParserInsertBefore(data_list, *spin_button);
+    } else {
+      container->ParserAppendChild(data_list);
+    }
+    return;
+  }
+
+  // The following code is similar to CreateShadowSubtree(), but they are
+  // different.
+  HTMLDivElement* const rp_container = HTMLDivElement::Create(document);
+  rp_container->SetAttributeWithoutValidation(u"id", kIdTextFieldContainer);
+  rp_container->SetShadowPseudoId(u"-webkit-textfield-decoration-container");
+  Node& parent = *inner_editor->ParentNode();
+  parent.ParserInsertBefore(rp_container, *inner_editor);
+  parent.ParserRemoveChild(*inner_editor);
+  EditingViewPortElement* const editing_view_port =
+      EditingViewPortElement::Create(document);
+  editing_view_port->ParserAppendChild(inner_editor);
+  rp_container->ParserAppendChild(editing_view_port);
+  rp_container->ParserAppendChild(CreateDataListIndicator(document));
+  if (document.FocusedElement() == &GetElement()) {
+    GetElement().UpdateSelectionOnFocus(SelectionBehaviorOnFocus::kRestore,
+                                        bindings::FocusOptions());
   }
 }
 

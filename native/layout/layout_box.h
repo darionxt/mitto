@@ -317,13 +317,12 @@ class LayoutBox : public LayoutBoxModelObject {
                       const ComputedStyle& new_style) override;
   void UpdateFromStyle() override;
   void WillBeDestroyed() override;
+  virtual bool ShouldBeHandledAsFloating(const ComputedStyle& style) const;
 
  private:
   friend class LayoutView;
 
   bool IsMonolithicInBlink() const;
-
-  bool ShouldBeHandledAsFloating(const ComputedStyle& style) const;
 
   // Whether it would be a column spanner in an ancestry that allows one: a
   // block-level box in the flow with `column-span: all`.
