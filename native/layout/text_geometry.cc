@@ -164,8 +164,19 @@ void AbsoluteQuadsForRange(const LayoutText& text,
       }
       rect = item.LocalRect();
     }
-    rect.Move(cursor.CurrentOffsetInFirstContainerFragment());
-    const gfx::QuadF quad = LocalRectToAbsoluteQuad(text, rect);
+    gfx::QuadF quad;
+    if (const SvgFragmentData* const svg_data = item.GetSvgFragmentData()) {
+      gfx::RectF scaled_rect(rect);
+      scaled_rect.Offset(svg_data->rect.OffsetFromOrigin());
+      quad = item.BuildSvgTransformForBoundingBox().MapQuad(
+          gfx::QuadF(scaled_rect));
+      const float scaling_factor = item.SvgScalingFactor();
+      quad.Scale(1 / scaling_factor, 1 / scaling_factor);
+      quad = LocalToAbsoluteQuad(text, quad);
+    } else {
+      rect.Move(cursor.CurrentOffsetInFirstContainerFragment());
+      quad = LocalRectToAbsoluteQuad(text, rect);
+    }
     if (!is_collapsed) {
       quads.push_back(quad);
       found_non_collapsed_quad = true;
