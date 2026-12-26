@@ -97,7 +97,7 @@ _BIDI = '<p id="p">abc \u05d0\u05d1\u05d2 def</p>'
 
 CASES: Mapping[str, Case] = {
     "a click": Case(_TWO, ["at p 2", "+left", "look", "-left"], ["p/2 p/2"] * 2, [*_DOWN, *_UP]),
-    "a click behind the text": Case(_TWO, ["at p 16", *_CLICK], ["p/16 p/16"], [*_DOWN, *_UP]),
+    "a click behind the text": Case(_TWO, ["at p 16", *_CLICK], ["p/16 p/16"], ["mousedown p", "selectstart p", *_UP]),
     # On Windows the word has the space behind it, but not the one before.
     "a double click": Case(
         _TWO,
@@ -209,7 +209,7 @@ CASES: Mapping[str, Case] = {
     "what user-select selects as a whole": Case(
         '<p id="p">alpha <b id="b" style="user-select: all">beta</b> gamma</p>',
         ["at b 2", *_CLICK],
-        ["p/6 b/4"],
+        ["b/0 b/4"],
         ["mousedown b", "selectstart #text", "mouseup b", "click b"],
     ),
     "a triple click beside what user-select excludes": Case(
@@ -222,20 +222,26 @@ CASES: Mapping[str, Case] = {
     "a link that is not draggable": Case(
         '<a id="a" href="#x" draggable="false">alpha beta</a>',
         ["at a 2", "+left", "at a 8", "-left"],
-        ["a/2 a/8"],
-        ["mousedown a", "selectstart #text", "mouseup a", "click a"],
+        ["None"],
+        ["mousedown a", "mouseup a", "click a"],
     ),
     "the text of ::before": Case(
-        '<style>p::before { content: "XXX"; }</style>' + _TWO, [(20, 20), *_CLICK], ["p/0 p/0"], [*_DOWN, *_UP]
+        '<style>p::before { content: "XXX"; }</style>' + _TWO,
+        [(20, 20), *_CLICK],
+        ["p/0 p/0"],
+        ["mousedown p", "selectstart p", *_UP],
     ),
     "the text of ::after": Case(
-        '<style>p::after { content: "XXX"; }</style>' + _TWO, ["at p 16", *_CLICK], ["p/16 p/16"], [*_DOWN, *_UP]
+        '<style>p::after { content: "XXX"; }</style>' + _TWO,
+        ["at p 16", *_CLICK],
+        ["p/16 p/16"],
+        ["mousedown p", "selectstart p", *_UP],
     ),
     "the text of a marker": Case(
         '<ul style="padding-left: 300px; list-style: outside \'XXXXXX\'"><li id="p">alpha beta</li></ul>',
         [(280, 20), *_CLICK],
         ["p/0 p/0"],
-        [*_DOWN, *_UP],
+        ["mousedown p", "selectstart p", *_UP],
     ),
     "a click in a field": Case(_FIELD, ["at field 2", *_CLICK], ["2-2 forward"], _FIELD_CLICK),
     "a double click in a field": Case(

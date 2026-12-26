@@ -1,4 +1,7 @@
 // Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
+// Copyright (C) 2004, 2006, 2007 Apple Inc. All rights reserved.
+// Copyright (C) 2007 Alp Toker <alp@atoker.com>
+// Copyright (C) 2010 Torch Mobile (Beijing) Co. Ltd. All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
@@ -55,6 +58,19 @@
 // Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
 // Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
 // (http://www.torchmobile.com/)
+// Copyright (C) 2003, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+// reserved.
+//           (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+//           (C) 2000 Stefan Schimanski (1Stein@gmx.de)
+// Copyright (C) 2004, 2005, 2006 Apple Computer, Inc.
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2007 Samuel Weinig (sam@webkit.org)
+// Copyright (C) 2008 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2012 Samsung Electronics. All rights reserved.
+// Copyright (C) 2004, 2005, 2008 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2007 Rob Buis <buis@kde.org>
+// Copyright (C) 2007 Eric Seidel <eric@webkit.org>
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -131,16 +147,21 @@
 // Upstream: third_party/blink/renderer/core/dom/element.h
 // Upstream: third_party/blink/renderer/core/dom/pseudo_element.h
 // Upstream: third_party/blink/renderer/core/dom/text.h
+// Upstream: third_party/blink/renderer/core/html/html_anchor_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_br_element.h
+// Upstream: third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_frame_element_base.h
 // Upstream: third_party/blink/renderer/core/html/html_hr_element.h
 // Upstream: third_party/blink/renderer/core/html/html_image_element.h
 // Upstream: third_party/blink/renderer/core/html/html_meter_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_object_element.h
+// Upstream: third_party/blink/renderer/core/html/html_plugin_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_plugin_element.h
 // Upstream: third_party/blink/renderer/core/html/html_progress_element.h
 // Upstream: third_party/blink/renderer/core/html/forms/html_form_control_element_with_state.h
+// Upstream: third_party/blink/renderer/core/html/forms/html_input_element.cc
 // Upstream: third_party/blink/renderer/core/html/forms/html_output_element.h
+// Upstream: third_party/blink/renderer/core/svg/svg_a_element.cc
 
 #include "mitto/dom/editing_utilities.h"
 
@@ -161,6 +182,7 @@
 #include "mitto/dom/node_traversal.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/position_iterator.h"
+#include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/tree_scope.h"
@@ -225,6 +247,21 @@ bool IsBlockFlowElement(const Node& node) {
 // The node that says whether a position in `node` is editable.
 const Node* NodeForEditability(const Node* node) {
   return IsDisplayInsideTable(node) ? node->ParentNode() : node;
+}
+
+// Whether no selection starts on `element` or in it by what the element is, as
+// the CanStartSelection() of Blink's elements has it: a link, which is dragged
+// in its place, an input that is no text field, and a canvas and a plugin that
+// show none of their content.
+bool NeverStartsSelection(const Element& element) {
+  if (element.HasHTMLTagName(u"input")) {
+    return !pseudo_class_state::IsTextField(element);
+  }
+  if (element.HasHTMLTagName(u"canvas") || element.HasHTMLTagName(u"object") ||
+      element.HasHTMLTagName(u"embed")) {
+    return !HTMLPlugInElement::LaysOutChildren(element);
+  }
+  return pseudo_class_state::IsLink(element) && !element.HasHTMLTagName(u"img");
 }
 
 }  // namespace
@@ -448,6 +485,10 @@ bool CanStartSelection(const Node& node) {
        current = FlatTreeTraversal::Parent(*current)) {
     if (IsEditable(*current)) {
       return true;
+    }
+    if (current->IsElementNode() &&
+        NeverStartsSelection(static_cast<const Element&>(*current))) {
+      return false;
     }
     const LayoutObject* const layout_object = current->GetLayoutObject();
     if (!layout_object) {
