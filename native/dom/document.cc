@@ -2124,9 +2124,14 @@ bool Document::NeedsLayoutFor(LayoutReason reason) const {
     case LayoutReason::kPositionFallbacks:
       return true;
     case LayoutReason::kFontFaces:
-      return style_engine_ && style_engine_->MayLoadFonts();
+      return NeedsLayoutForFonts();
   }
   NOTREACHED();
+}
+
+bool Document::NeedsLayoutForFonts() const {
+  return style_engine_ && (style_engine_->MayLoadFonts() ||
+                           (fonts_ && fonts_->HasLoadingFaceOfAnotherWindow()));
 }
 
 void Document::DidNameFontSource() {

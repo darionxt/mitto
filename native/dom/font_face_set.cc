@@ -441,7 +441,7 @@ std::optional<fonts::FontDescription> FontFaceSet::ResolveFont(
 void FontFaceSet::UpdateLayoutForLoads(StyleEngine& engine) {
   engine.UpdateVersion();
   Document& document = engine.GetDocument();
-  if (engine.MayLoadFonts() && !document.IsInFrameWithoutBox()) {
+  if (document.NeedsLayoutForFonts() && !document.IsInFrameWithoutBox()) {
     document.UpdateStyleAndLayout();
   }
 }
@@ -454,6 +454,17 @@ void FontFaceSet::DidLayout() {
   if (ShouldSignalReady()) {
     HandlePendingEventsAndPromisesSoon();
   }
+}
+
+bool FontFaceSet::HasLoadingFaceOfAnotherWindow() const {
+  for (size_t i = 0; i < font_faces_.size(); ++i) {
+    const FontFace& font_face = *font_faces_[i];
+    if (font_face.GetLoadStatus() == LoadStatus::kLoading &&
+        font_face.GetDocument() != document_) {
+      return true;
+    }
+  }
+  return false;
 }
 
 void FontFaceSet::NotifyLoaded(FontFace& font_face) {

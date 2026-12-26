@@ -659,6 +659,9 @@ class Document : public Node {
   base::RepeatingClosure FontSourceCallback();
   // Whether there was one yet.
   bool NamesFontSources() const { return names_font_sources_; }
+  // Whether a layout may begin the load of a font now, or give text one that
+  // stands in for a font and stays.
+  bool NeedsLayoutForFonts() const;
   // Whether BeginLifecycleUpdatesIfRenderingReady() has let the window render.
   bool RenderingHasBegun() const { return rendering_has_begun_; }
   // Those images.

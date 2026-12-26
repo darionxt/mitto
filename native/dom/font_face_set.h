@@ -105,6 +105,10 @@ class FontFaceSet final : public EventTarget,
   void BeginFontLoading(FontFace& font_face);
   // The document, whose load event has finished, has its boxes up to date.
   void DidLayout();
+  // Whether a face of a script in another window loads just now. The end of its
+  // load reaches the document of that window alone, so text that is laid out
+  // here before then keeps the next font of its style, as in Blink.
+  bool HasLoadingFaceOfAnotherWindow() const;
 
   // FontFace::LoadFontCallback:
   void NotifyLoaded(FontFace& font_face) override;
