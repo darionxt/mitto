@@ -41,6 +41,7 @@ class InterpolableColor final : public InterpolableValue {
   Color Resolve() const;
 
   // InterpolableValue:
+  std::unique_ptr<InterpolableValue> Clone() const override;
   std::unique_ptr<InterpolableValue> Interpolate(
       const InterpolableValue& to,
       double progress) const override;

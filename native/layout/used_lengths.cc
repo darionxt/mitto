@@ -46,7 +46,6 @@
 
 #include <algorithm>
 #include <utility>
-#include <variant>
 
 #include "base/no_destructor.h"
 #include "base/notreached.h"
@@ -80,13 +79,13 @@
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/computed_value.h"
 #include "mitto/style/computed_value_conversion.h"
+#include "mitto/style/computed_value_paint.h"
 #include "mitto/style/length.h"
 #include "mitto/style/length_functions.h"
 #include "mitto/style/logical_property.h"
 #include "mitto/style/style_grid_types.h"
 #include "mitto/style/style_paint_types.h"
 #include "mitto/style/transform_operations.h"
-#include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/transform.h"
 
 namespace mitto {
@@ -103,15 +102,6 @@ bool IsPadding(CssPropertyId property) {
          property == CssPropertyId::kPaddingRight ||
          property == CssPropertyId::kPaddingBottom ||
          property == CssPropertyId::kPaddingLeft;
-}
-
-// TransformOperation::BoxSizeDependencies(): only translations go by the
-// size of the box, with their percentages.
-bool DependsOnBoxSize(const TransformOperation& operation) {
-  const auto* const translation =
-      std::get_if<TransformOperation::Translate>(&operation.parts);
-  return translation &&
-         (translation->x.HasPercent() || translation->y.HasPercent());
 }
 
 // Whether a relative inset of `style` needs the size of its containing block:
@@ -369,13 +359,14 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
     // computed one.
     case CssPropertyId::kTranslate:
       return false;
-    // By the border box, whose size may not be Chrome's yet. A transform
-    // without percentages goes by no box.
+    // By the border box, whose size may not be Chrome's yet. Not every
+    // transform goes by that.
     case CssPropertyId::kTransform:
     case CssPropertyId::kTransformOrigin:
     case CssPropertyId::kPerspectiveOrigin: {
       if (property_id == CssPropertyId::kTransform &&
-          !std::ranges::any_of(style.Transform(), DependsOnBoxSize)) {
+          !std::ranges::any_of(style.Transform(),
+                               &TransformOperation::DependsOnBoxSize)) {
         return false;
       }
       if (layout_object_.View()->HasStandInLayout()) {
@@ -446,12 +437,8 @@ scoped_refptr<const CssValue> BoxUsedLengths::TransformValueOf(
   using computed_value_conversion::PixelValue;
   using computed_value_conversion::SpaceSeparated;
 
-  // ComputedStyleUtils::ReferenceBoxForTransform(): the border box of a box,
-  // and nothing of another object, which SVG's would have otherwise.
   const auto* const layout_box = DynamicTo<LayoutBox>(layout_object_);
-  const gfx::RectF reference_box =
-      layout_box ? gfx::RectF(PhysicalBorderBoxRect(*layout_box))
-                 : gfx::RectF();
+  const gfx::RectF reference_box = ReferenceBoxForTransform();
   switch (longhand) {
     case CssPropertyId::kTransform: {
       // ComputedStyleUtils::ResolvedTransform().
@@ -498,6 +485,17 @@ scoped_refptr<const CssValue> BoxUsedLengths::TransformValueOf(
     default:
       return nullptr;
   }
+}
+
+scoped_refptr<const CssValue> BoxUsedLengths::ComputedTransformList(
+    const ComputedStyle& style) const {
+  return computed_value_conversion::ComputedTransformList(
+      style, ReferenceBoxForTransform().size());
+}
+
+gfx::RectF BoxUsedLengths::ReferenceBoxForTransform() const {
+  const auto* const box = DynamicTo<LayoutBox>(layout_object_);
+  return box ? gfx::RectF(PhysicalBorderBoxRect(*box)) : gfx::RectF();
 }
 
 std::optional<float> BoxUsedLengths::LengthOf(CssPropertyId longhand) const {

@@ -70,6 +70,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <optional>
@@ -202,39 +203,6 @@ bool IsResolvableAtParseTime(const CssValueList& list) {
     }
   }
   return true;
-}
-
-// TransformOperation::Is3DOperation(): by the function alone, even where its
-// values keep to the plane.
-bool Is3DOperation(const TransformOperation& operation) {
-  switch (operation.function) {
-    case CssValueId::kScaleZ:
-    case CssValueId::kScale3d:
-    case CssValueId::kTranslateZ:
-    case CssValueId::kTranslate3d:
-    case CssValueId::kRotateX:
-    case CssValueId::kRotateY:
-    case CssValueId::kRotate3d:
-    case CssValueId::kMatrix3d:
-    case CssValueId::kPerspective:
-      return true;
-    default:
-      return false;
-  }
-}
-
-// TransformOperations::BoxSizeDependencies(): whether a translation is a
-// percentage of the box.
-bool DependsOnBoxSize(const TransformOperations& operations) {
-  for (const TransformOperation& operation : operations) {
-    if (const auto* const translate =
-            std::get_if<TransformOperation::Translate>(&operation.parts)) {
-      if (translate->x.HasPercent() || translate->y.HasPercent()) {
-        return true;
-      }
-    }
-  }
-  return false;
 }
 
 // StrictCSSParserContext(): the standard mode, secure as the context is.
@@ -651,19 +619,14 @@ void DOMMatrixReadOnly::SetMatrixValueFromString(
       /*element=*/nullptr);
   const TransformOperations operations =
       CreateTransformOperations(*value, conversion_data);
-  if (DependsOnBoxSize(operations)) {
+  if (std::ranges::any_of(operations, &TransformOperation::DependsOnBoxSize)) {
     exception_state.ThrowDOMException(
         "SyntaxError", "Lengths must be absolute, not depend on the box size");
     return;
   }
 
   matrix_ = TransformOf(operations, gfx::SizeF(0, 0));
-  is2d_ = true;
-  for (const TransformOperation& operation : operations) {
-    if (Is3DOperation(operation)) {
-      is2d_ = false;
-    }
-  }
+  is2d_ = std::ranges::none_of(operations, &TransformOperation::Is3dFunction);
 }
 
 }  // namespace mitto
