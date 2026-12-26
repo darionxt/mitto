@@ -35,6 +35,9 @@ _PAGE_PATH = "/page.html?q=1"
 # The last request of each case, which the test makes.
 _END_PATH = "/end"
 RELEASE_PATH = "/release"
+# Once a script has the answer of the first, the server holds back the held path's next answers until the second.
+_HOLD_PATH = "/hold"
+_RELEASE_AGAIN_PATH = "/release-again"
 
 # What a case's texts name. At 20px, an A of a font is 20 pixels wide, but for these, whose name tells: half-*.ttf has one
 # of 10 and fifth-*.ttf one of 4 pixels, broken-*.ttf is no font, empty-*.ttf has nothing in it, and missing-*.ttf is not
@@ -640,20 +643,21 @@ def _when_cases() -> Iterator[Case]:
     )
     optional = (
         "const f = new FontFace('x', 'url(half-held.ttf)', { display: 'optional' }); document.fonts.add(f);"
-        f" {{}} e.className = 'a'; await frames2(); await frames2(); {release}; await landed();"
+        " {} e.className = 'a'; await frames2(); await frames2(); {release}; await landed();"
         " const after = [f.status, fontOf(e) === 'half']; e.textContent = 'AAAA'; return [after, fontOf(e) === 'half'];"
     )
     other = "const other = new FontFace('y', 'url(half-held.ttf)'); document.fonts.add(other); other.load(); await frames2();"
-    for name, first, then in (
-        ("a-script-loads", "", "f.load(); await frames2();"),
-        ("a-preload-loads", preload, ""),
-        ("another-face-loads", other, ""),
-        ("a-preload-has-loaded", f"{preload} {release}; await ended;", ""),
-        ("another-face-has-loaded", f"{other} {release}; await other.loaded;", ""),
+    loaded_and_held = f"{other} {release}; await other.loaded; await fetch('{_HOLD_PATH}');"
+    release_again = f"fetch('{_RELEASE_AGAIN_PATH}')"
+    for name, first, then, last in (
+        ("a-script-loads", "", "f.load(); await frames2();", release),
+        ("a-preload-loads", preload, "", release),
+        ("another-face-loads", other, "", release),
+        ("a-preload-has-loaded", f"{preload} {release}; await ended;", "", release),
+        ("another-face-has-loaded", loaded_and_held, "", release_again),
     ):
-        yield Case(
-            f"when-optional-and-{name}", unnamed, first + optional.replace("{}", then), held_path="/half-held.ttf"
-        )
+        script = first + optional.replace("{}", then).replace("{release}", last)
+        yield Case(f"when-optional-and-{name}", unnamed, script, held_path="/half-held.ttf")
     data_url = "data:font/ttf;base64," + base64.b64encode(_FONTS["half"]).decode()
     yield Case(
         "when-optional-of-a-data-url",
@@ -714,11 +718,14 @@ def run_case(
             server.route(f"/{name}", _FONTS.get(kind, _WHOLE), "font/ttf", headers)
     for path, text in case.sheets.items():
         server.route(path, fill(text).encode(), "text/css", list(case.sheet_headers))
-    for path in (RELEASE_PATH, "/own", _END_PATH):
+    for path in (RELEASE_PATH, _RELEASE_AGAIN_PATH, _HOLD_PATH, "/own", _END_PATH):
         server.route(path, b"x", "text/plain")
     if case.held_path is not None:
         server.routes[case.held_path].hold = release = threading.Event()
         threading.Thread(target=_release, args=(server, release), daemon=True).start()
+        if _HOLD_PATH in case.script:
+            server.routes[_HOLD_PATH].hold = held = threading.Event()
+            threading.Thread(target=_hold_again, args=(server, release, held), daemon=True).start()
     markup = f"<!doctype html><link rel=icon href='data:,'><script>{_HELPERS}</script>{fill(case.markup)}"
 
     open_page(server.page(_PAGE_PATH, markup, list(case.headers)))
@@ -752,6 +759,14 @@ def font_messages(server: RecordingServer, messages: Iterable[tuple[str, str]]) 
 
 def _release(server: RecordingServer, release: threading.Event) -> None:
     server.wait_for_path(RELEASE_PATH)
+    release.set()
+
+
+def _hold_again(server: RecordingServer, release: threading.Event, held: threading.Event) -> None:
+    server.wait_for_path(_HOLD_PATH)
+    release.clear()
+    held.set()
+    server.wait_for_path(_RELEASE_AGAIN_PATH)
     release.set()
 
 
