@@ -206,6 +206,21 @@
     };
     return during(box, new MouseEvent("mousedown", {clientX: 50, clientY: 60}), [box, window], move);
   }));
+  run("the place in a scrolled document", () => holding(
+    BOX + "<div style='position: absolute; left: 0; top: 0; width: 4000px; height: 4000px'></div>", ($) => {
+      const box = $("box");
+      const places = (event) => [read(event, PLACES), during(box, event, [box], (e) => read(e, PLACES))];
+      try {
+        scrollTo(20, 35);
+        const events = [{view: window}, {}].map((init) =>
+          new MouseEvent("mousedown", {clientX: 50, clientY: 60, ...init}));
+        const before = events.map(places);
+        scrollTo(0, 5);
+        return [...before, ...events.map(places)];
+      } finally {
+        scrollTo(0, 0);
+      }
+    }));
   run("the place at a target that is no node", () => {
     const target = new EventTarget();
     return during(target, new MouseEvent("mousedown", {clientX: 5.5}), [target], (e) => read(e, PLACES));

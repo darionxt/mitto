@@ -31,15 +31,21 @@
 #include <optional>
 
 #include "ui/gfx/geometry/point_f.h"
+#include "ui/gfx/geometry/vector2d_f.h"
 
 namespace mitto {
 
+class Document;
 class Node;
 class Window;
 
 // The zoom between CSS pixels and layout's units in `window`'s frame, which is
 // 1 for a window without one or for none.
 float LayoutZoomFactor(const Window* window);
+
+// How far the layout viewport of `document` has scrolled, in layout's units, as
+// its last layout left it: Blink asks for none here either.
+gfx::Vector2dF LayoutViewportScrollOffset(const Document& document);
 
 // The point at `absolute_location`, in layout's units of the viewport, from
 // the padding box of `target`'s box, divided by `zoom_factor` and not yet
@@ -50,14 +56,14 @@ std::optional<gfx::PointF> MouseEventOffsetInTarget(
     const gfx::PointF& absolute_location,
     float zoom_factor);
 
-// The point at `client_point`, in CSS pixels of the viewport, from the corner
+// The point at `page_point`, in CSS pixels of the document, from the corner
 // of the layer that paints `target`, or else its nearest ancestor with a box,
 // in CSS pixels too, as layerX() and layerY() floor it; null where
 // none has a box, for which they are the event's page coordinates too. Layout
 // is as MouseEventOffsetInTarget() left it.
 std::optional<gfx::PointF> MouseEventLocationInLayer(
     Node& target,
-    const gfx::PointF& client_point,
+    const gfx::PointF& page_point,
     float zoom_factor);
 
 }  // namespace mitto

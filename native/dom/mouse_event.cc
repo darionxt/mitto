@@ -39,6 +39,8 @@
 #include "mitto/dom/mouse_event_geometry.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/window.h"
+#include "ui/gfx/geometry/vector2d.h"
+#include "ui/gfx/geometry/vector2d_conversions.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -246,14 +248,21 @@ void MouseEvent::InitCoordinates(double client_x,
                                  const Window* fallback_window) {
   client_x_ = client_x;
   client_y_ = client_y;
-  // Blink adds the scroll offset of the view's layout viewport, which is 0 as
-  // nothing scrolls yet.
   page_x_ = client_x;
   page_y_ = client_y;
 
+  const float zoom_factor = LayoutZoomFactor(View() ? View() : fallback_window);
+  if (const Window* const view = View(); view && view->GetFrame()) {
+    // Adjust page_x_ and page_y_ by layout viewport scroll offset.
+    const gfx::Vector2d scroll_offset =
+        gfx::ToRoundedVector2d(LayoutViewportScrollOffset(*view->Document()));
+    page_x_ += scroll_offset.x() / zoom_factor;
+    page_y_ += scroll_offset.y() / zoom_factor;
+  }
+
   // It is not an API value. It's in layout space.
   absolute_location_ = gfx::PointF(client_x, client_y);
-  absolute_location_.Scale(LayoutZoomFactor(View() ? View() : fallback_window));
+  absolute_location_.Scale(zoom_factor);
 
   // Correct values of the following are computed lazily, see
   // EnsureRelativePosition().
@@ -378,10 +387,10 @@ void MouseEvent::EnsureRelativePosition() const {
       MouseEventOffsetInTarget(*target_node, absolute_location_, zoom_factor);
   offset_x_ = offset ? offset->x() : page_x_;
   offset_y_ = offset ? offset->y() : page_y_;
+  const gfx::PointF page_point(page_x_, page_y_);
   layer_location_ =
-      MouseEventLocationInLayer(*target_node, gfx::PointF(client_x_, client_y_),
-                                zoom_factor)
-          .value_or(gfx::PointF(page_x_, page_y_));
+      MouseEventLocationInLayer(*target_node, page_point, zoom_factor)
+          .value_or(page_point);
   has_cached_relative_position_ = true;
 }
 

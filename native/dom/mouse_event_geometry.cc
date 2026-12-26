@@ -27,8 +27,10 @@
 #include "mitto/dom/window.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/paint_layer.h"
+#include "mitto/layout/scrollable_area.h"
 #include "mitto/style/computed_style.h"
 #include "ui/gfx/geometry/vector2d_f.h"
 
@@ -72,6 +74,12 @@ float LayoutZoomFactor(const Window* window) {
              : 1;
 }
 
+gfx::Vector2dF LayoutViewportScrollOffset(const Document& document) {
+  const LayoutView* const view = document.GetLayoutView();
+  const ScrollableArea* const area = view ? view->GetScrollableArea() : nullptr;
+  return area ? area->GetScrollOffset() : gfx::Vector2dF();
+}
+
 std::optional<gfx::PointF> MouseEventOffsetInTarget(
     Node& target,
     const gfx::PointF& absolute_location,
@@ -113,7 +121,7 @@ std::optional<gfx::PointF> MouseEventOffsetInTarget(
 
 std::optional<gfx::PointF> MouseEventLocationInLayer(
     Node& target,
-    const gfx::PointF& client_point,
+    const gfx::PointF& page_point,
     float zoom_factor) {
   // Adjust layerLocation to be relative to the layer.
   // FIXME: event.layerX and event.layerY are poorly defined,
@@ -134,9 +142,10 @@ std::optional<gfx::PointF> MouseEventLocationInLayer(
     layer_object = layer_object->Parent();
   }
 
-  // DocumentToFrame() turns Blink's page coordinates into the viewport's.
-  gfx::PointF layer_location = client_point;
+  gfx::PointF layer_location = page_point;
   layer_location.Scale(zoom_factor);
+  // LocalFrameView::DocumentToFrame().
+  layer_location -= LayoutViewportScrollOffset(node->GetDocument());
   layer_location -=
       gfx::Vector2dF(LocalToAbsolutePoint(*layer_object, PhysicalOffset()));
   layer_location.Scale(1 / zoom_factor);
