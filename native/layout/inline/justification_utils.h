@@ -21,9 +21,10 @@ namespace mitto {
 class LineInfo;
 struct LogicalLineItem;
 
-// Blink also justifies SVG text, which comes with it.
 enum class JustificationTarget {
   kNormal,
+  // Blink only allows word spacing anywhere in it, which it has already.
+  kSvgText,
   kRubyBase,
   kRubyText,
 };
