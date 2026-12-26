@@ -92,7 +92,7 @@ class CssFontFace final : public cppgc::GarbageCollected<CssFontFace> {
   // Of a face that did not begin yet.
   void Load();
   // Whether text that uses the face changes its status, if only as it takes a
-  // font of the Machine.
+  // font of the Machine, or what the face does once it has loaded.
   bool MayLoad() const;
   // CssFontFaceSource::DidPaint() of its sources.
   void DidPaint();

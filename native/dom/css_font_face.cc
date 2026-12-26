@@ -223,7 +223,8 @@ bool CssFontFace::MaybeLoadFont(std::u16string_view text) {
 }
 
 bool CssFontFace::MayLoad() const {
-  return font_face_->GetLoadStatus() == LoadStatus::kUnloaded;
+  return font_face_->GetLoadStatus() == LoadStatus::kUnloaded ||
+         (!sources_.empty() && sources_[0]->AwaitsFallback());
 }
 
 void CssFontFace::DidPaint() {

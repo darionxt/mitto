@@ -42,6 +42,7 @@
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_property_parser.h"
 #include "mitto/css/css_property_value.h"
+#include "mitto/dom/css_font_face.h"
 #include "mitto/dom/css_segmented_font_face.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_exception.h"
@@ -249,6 +250,10 @@ void FontFaceSet::AddForBinding(FontFace* font_face,
   engine->GetFontFaceCache().AddFontFace(*font_face, /*css_connected=*/false);
   if (font_face->GetLoadStatus() == LoadStatus::kLoading) {
     AddToLoadingFonts(*font_face);
+  }
+  // A face of another window's told only the document of that.
+  if (font_face->GetCssFontFace().MayLoad()) {
+    document_->DidNameFontSource();
   }
   engine->FontsNeedUpdate(fonts::FontInvalidationReason::kGeneralInvalidation);
 }

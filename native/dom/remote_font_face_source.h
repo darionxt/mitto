@@ -47,6 +47,7 @@ class RemoteFontFaceSource final : public CssFontFaceSource,
   void BeginLoadIfNeeded() override;
   void SetDisplay(FontDisplay display) override;
   bool IsInFailurePeriod() const override;
+  bool AwaitsFallback() const override;
   void DidPaint() override;
 
   // ResourceClient:
@@ -86,12 +87,11 @@ class RemoteFontFaceSource final : public CssFontFaceSource,
 
   FontDisplay display_;
   Phase phase_ = Phase::kNoLimitExceeded;
-  bool has_started_load_ = false;
   // Whether text had a font that stands in, and whether a frame showed it.
   bool has_fallback_ = false;
   bool was_painted_while_pending_ = false;
   bool has_finished_before_rendering_began_ = false;
-  // Whether another face or a preload had loaded it already.
+  // Whether another face or a preload had loaded it before this one asked.
   bool has_finished_from_memory_cache_ = false;
   // Goes by all of these.
   DisplayPeriod period_;

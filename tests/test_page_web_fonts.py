@@ -317,6 +317,19 @@ def _which_cases() -> Iterator[Case]:
     )
 
 
+def _frame_cases() -> Iterator[Case]:
+    """Which document's text a face of another window's is for."""
+    text = "<span id=e style='font: 20px x, monospace; display: inline-block'>AAAA</span>"
+    yield Case(
+        "frames-with-a-face-of-the-page",
+        f'<iframe id=frame srcdoc="{text}"></iframe>',
+        "const doc = frame.contentDocument; const f = new FontFace('x', 'url(x.ttf)'); doc.fonts.add(f); await frames2();"
+        "for (let i = 0; i < 100 && f.status === 'unloaded'; ++i) await sleep(10); const asked = f.status !== 'unloaded';"
+        "await landed(doc); const e = doc.getElementById('e'); const seen = [asked, f.status, fontOf(e), statuses()];"
+        "e.textContent = 'AAAA'; return [...seen, fontOf(e), statuses(doc)];",
+    )
+
+
 def _source_cases() -> Iterator[Case]:
     """Which of a face's sources load."""
     sources = {
@@ -505,6 +518,13 @@ def _url_cases() -> Iterator[Case]:
             headers=((header, "font-src 'none'"),),
         )
     preload = "<link rel=preload as=font href=x.ttf{}>"
+    yield Case(
+        "urls-of-a-page-that-goes-on",
+        page_with(face_rule("x", "x.ttf"), "<div id=e>AAAA</div>"),
+        "await frames2(); history.replaceState(null, '', '/other.html?q=2'); e.className = 'a'; await landed();"
+        "document.fonts.add(new FontFace('y', 'url(y.ttf)')); e.style.fontFamily = 'y'; await landed();"
+        "return [fontOf(e), statuses()];",
+    )
     yield Case("urls-preloaded", preload.format(" crossorigin") + page_with(face_rule("x", "x.ttf")))
     yield Case("urls-preloaded-without-cors", preload.format("") + page_with(face_rule("x", "x.ttf")))
     yield Case("urls-preloaded-in-vain", preload.format(" crossorigin") + page_with(face_rule("x", "x.ttf"), ""))
@@ -610,9 +630,48 @@ def _when_cases() -> Iterator[Case]:
                 "e.textContent = 'AAAA'; return [before, after, fontOf(e) === 'half'];",
                 held_path="/half-held.ttf",
             )
+    unnamed = page_with("", "<div id=e>AAAA</div>")
+    # A frame that showed text before the font came keeps it from the text for good. Only a font that was there when the
+    # face was made is in time, as a preload's is. That of another face is asked for again after the load event.
+    preload = (
+        "const link = document.createElement('link'); link.rel = 'preload'; link.as = 'font'; link.crossOrigin = '';"
+        "const ended = new Promise((resolve) => { link.onload = resolve; }); link.href = 'half-held.ttf';"
+        "document.head.append(link); await frames2();"
+    )
+    optional = (
+        "const f = new FontFace('x', 'url(half-held.ttf)', { display: 'optional' }); document.fonts.add(f);"
+        f" {{}} e.className = 'a'; await frames2(); await frames2(); {release}; await landed();"
+        " const after = [f.status, fontOf(e) === 'half']; e.textContent = 'AAAA'; return [after, fontOf(e) === 'half'];"
+    )
+    other = "const other = new FontFace('y', 'url(half-held.ttf)'); document.fonts.add(other); other.load(); await frames2();"
+    for name, first, then in (
+        ("a-script-loads", "", "f.load(); await frames2();"),
+        ("a-preload-loads", preload, ""),
+        ("another-face-loads", other, ""),
+        ("a-preload-has-loaded", f"{preload} {release}; await ended;", ""),
+        ("another-face-has-loaded", f"{other} {release}; await other.loaded;", ""),
+    ):
+        yield Case(
+            f"when-optional-and-{name}", unnamed, first + optional.replace("{}", then), held_path="/half-held.ttf"
+        )
+    data_url = "data:font/ttf;base64," + base64.b64encode(_FONTS["half"]).decode()
+    yield Case(
+        "when-optional-of-a-data-url",
+        unnamed,
+        f"const f = new FontFace('x', 'url({data_url})', {{ display: 'optional' }}); document.fonts.add(f);"
+        "e.className = 'a'; await frames2(); await landed(); e.textContent = 'AAAA'; return [f.status, fontOf(e)];",
+    )
 
 
-CASES = [*_which_cases(), *_container_cases(), *_fallback_cases(), *_source_cases(), *_url_cases(), *_when_cases()]
+CASES = [
+    *_which_cases(),
+    *_container_cases(),
+    *_fallback_cases(),
+    *_frame_cases(),
+    *_source_cases(),
+    *_url_cases(),
+    *_when_cases(),
+]
 
 # What a Page does otherwise than Chrome, each a Known Gap that docs/runtime.md names.
 _KNOWN_GAPS = {

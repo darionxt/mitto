@@ -893,14 +893,29 @@ Resource* ResourceFetcher::RequestUpgradedResource(
   if (params.url.SchemeIsBlob()) {
     resources_.EraseIf([](Resource* cached) { return IsRevokedBlob(*cached); });
   }
+  // A font of the URL that has loaded is of no more use, as the new one hides
+  // it from every request. The faces that have it keep it themselves.
+  if (params.type == ResourceType::kFont) {
+    resources_.EraseIf([key = WithoutFragment(params.url)](Resource* cached) {
+      return cached->GetType() == ResourceType::kFont && cached->IsLoaded() &&
+             !cached->IsUnusedPreload() && !cached->HasClients() &&
+             WithoutFragment(cached->Url()) == key;
+    });
+  }
   resources_.push_back(resource);
   if (is_deferred) {
+    FetchRequestData request = MakeRequest(*resource, params);
+    // PrepareResourceRequest() names the referrer now, which a script may
+    // change until the load begins.
+    if (request.referrer == kClientReferrer) {
+      request.referrer = document->OutgoingReferrer();
+    }
     resource->DeferLoad(base::BindOnce(
         [](FetchParameters params, FetchRequestData request,
            ResourceFetcher& fetcher, Resource& resource) {
           fetcher.StartLoad(resource, params, std::move(request));
         },
-        params, MakeRequest(*resource, params)));
+        params, std::move(request)));
   } else if (params.url.SchemeIs(url::kDataScheme)) {
     // CreateResourceForStaticData(): parsed and loaded now, with no
     // request. One that does not parse fails, as its loader would.

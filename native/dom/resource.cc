@@ -573,8 +573,9 @@ void Resource::StartLoadIfNeeded() {
 }
 
 void Resource::NotifyFinished() {
-  // Blink tells them at once, and has its style engine and its layout put off
-  // what a font changes. Here none hears of an end while either runs.
+  // A load that ends as it starts, such as that of a data: URL, tells them from
+  // a task, as ResourceLoader::RequestAsynchronously() has it. So none hears of
+  // an end while the style engine or layout runs, which start fonts' loads.
   if (is_starting_load_) {
     if (ResourceFetcher* const fetcher = fetcher_.Get()) {
       has_untold_end_ = true;

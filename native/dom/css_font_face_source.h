@@ -60,6 +60,9 @@ class CssFontFaceSource : public cppgc::GarbageCollected<CssFontFaceSource> {
   // https://drafts.csswg.org/css-fonts-4/#font-display-timeline
   virtual bool IsInFailurePeriod() const;
   virtual void SetDisplay(FontDisplay display) {}
+  // Whether it goes by what a frame shows before it has loaded, and no text has
+  // a font that stands in for it yet.
+  virtual bool AwaitsFallback() const;
   // A frame has shown the text that has a font of it.
   virtual void DidPaint() {}
 

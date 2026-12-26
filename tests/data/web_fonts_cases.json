@@ -1087,6 +1087,36 @@
     ]
    ]
   },
+  "frames-with-a-face-of-the-page": {
+   "requests": [
+    [
+     "/x.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/x.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    true,
+    "loaded",
+    "another",
+    [],
+    "another",
+    [
+     "x loaded"
+    ]
+   ]
+  },
   "source-formats": {
    "requests": [
     [
@@ -2512,6 +2542,47 @@
     ]
    ]
   },
+  "urls-of-a-page-that-goes-on": {
+   "requests": [
+    [
+     "/x.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/y.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/other.html?q=2"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/x.ttf",
+     "css"
+    ],
+    [
+     "{A}/y.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    "whole",
+    [
+     "x loaded",
+     "y loaded"
+    ]
+   ]
+  },
   "urls-preloaded": {
    "requests": [
     [
@@ -3361,6 +3432,163 @@
      false
     ],
     false
+   ]
+  },
+  "when-optional-and-a-script-loads": {
+   "requests": [
+    [
+     "/half-held.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/half-held.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    [
+     "loaded",
+     false
+    ],
+    false
+   ]
+  },
+  "when-optional-and-a-preload-loads": {
+   "requests": [
+    [
+     "/half-held.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/half-held.ttf",
+     "link"
+    ]
+   ],
+   "value": [
+    [
+     "loaded",
+     false
+    ],
+    false
+   ]
+  },
+  "when-optional-and-another-face-loads": {
+   "requests": [
+    [
+     "/half-held.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/half-held.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    [
+     "loaded",
+     false
+    ],
+    false
+   ]
+  },
+  "when-optional-and-a-preload-has-loaded": {
+   "requests": [
+    [
+     "/half-held.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/half-held.ttf",
+     "link"
+    ]
+   ],
+   "value": [
+    [
+     "loaded",
+     true
+    ],
+    true
+   ]
+  },
+  "when-optional-and-another-face-has-loaded": {
+   "requests": [
+    [
+     "/half-held.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/half-held.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/half-held.ttf",
+     "css"
+    ],
+    [
+     "{A}/half-held.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    [
+     "loaded",
+     false
+    ],
+    false
+   ]
+  },
+  "when-optional-of-a-data-url": {
+   "requests": [],
+   "entries": [],
+   "value": [
+    "loaded",
+    "another"
    ]
   }
  },

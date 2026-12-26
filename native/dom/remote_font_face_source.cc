@@ -96,6 +96,9 @@ void RemoteFontFaceSource::Trace(cppgc::Visitor* visitor) const {
 void RemoteFontFaceSource::SetResource(Resource& resource) {
   DCHECK(!resource_ && !font_);
   resource_ = &resource;
+  // Resource::DidAddClient(). A load that still runs is not of the memory
+  // cache, whoever began it.
+  has_finished_from_memory_cache_ = resource.IsLoaded();
   resource.AddClient(this);
 }
 
@@ -124,10 +127,7 @@ void RemoteFontFaceSource::BeginLoadIfNeeded() {
   if (IsLoaded() || !window) {
     return;
   }
-  if (resource_->StillNeedsLoad()) {
-    has_started_load_ = true;
-    resource_->StartLoadIfNeeded();
-  }
+  resource_->StartLoadIfNeeded();
   // A link preload may have begun the load without them.
   resource_->StartLoadLimitTimersIfNecessary(*window);
   font_face_->DidBeginLoad();
@@ -139,6 +139,10 @@ void RemoteFontFaceSource::SetDisplay(FontDisplay display) {
   }
   display_ = display;
   UpdatePeriod();
+}
+
+bool RemoteFontFaceSource::AwaitsFallback() const {
+  return display_ == FontDisplay::kOptional && !IsLoaded() && !has_fallback_;
 }
 
 void RemoteFontFaceSource::DidPaint() {
@@ -188,8 +192,6 @@ void RemoteFontFaceSource::NotifyFinished(Resource& resource) {
   ClearTable();
 
   has_finished_before_rendering_began_ = !document_->RenderingHasBegun();
-  has_finished_from_memory_cache_ =
-      !has_started_load_ && phase_ != Phase::kLongLimitExceeded;
   if (has_finished_from_memory_cache_) {
     period_ = DisplayPeriod::kNotApplicable;
   } else {
