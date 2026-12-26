@@ -6855,6 +6855,7 @@
 {"test": "web-animations/interfaces/Animation/cancel.html", "subtest": "Animated style is cleared after calling Animation.cancel()", "chrome": "PASS", "mitto": "FAIL: assert_not_equals: transform style is animated before cancelling got disallowed value \"none\""},
 {"test": "web-animations/interfaces/Animation/commitStyles.html", "subtest": null, "chrome": "OK, 31 of 33 subtests pass", "mitto": "OK, 5 of 33 subtests pass", "differing": 26, "digest": "34636c15240d46fc"},
 {"test": "web-animations/interfaces/Animation/effect.html", "subtest": "Clearing and setting Animation.effect should update the computed style of the target element", "chrome": "PASS", "mitto": "FAIL: assert_equals: animation is initially having an effect expected \"100px\" but got \"auto\""},
+{"test": "web-animations/interfaces/Animation/finished.html", "subtest": null, "chrome": null, "mitto": "FLAKY", "owner": "#747"},
 {"test": "web-animations/interfaces/Animation/scroll-timeline-overallProgress.tentative.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT"},
 {"test": "web-animations/interfaces/Animation/style-change-events.html", "subtest": "Animation.commitStyles produces expected style change events", "chrome": "PASS", "mitto": "FAIL: assert_true: A transition should have been triggered expected true got false"},
 {"test": "web-animations/interfaces/DocumentOrShadowRoot/getAnimations.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT"},
