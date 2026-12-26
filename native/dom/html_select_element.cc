@@ -33,6 +33,7 @@
 #include <variant>
 #include <vector>
 
+#include "base/check.h"
 #include "base/check_op.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
@@ -42,6 +43,7 @@
 #include "mitto/bindings/v8_html_select_element.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/event.h"
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/form_data.h"
@@ -53,10 +55,12 @@
 #include "mitto/dom/html_options_collection.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_selected_content_element.h"
+#include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/miscellaneous_operations.h"
 #include "mitto/dom/platform_locale.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/select_type.h"
+#include "mitto/dom/type_ahead.h"
 #include "mitto/dom/window.h"
 #include "mitto/layout/layout_object.h"
 #include "v8/include/cppgc/persistent.h"
@@ -71,6 +75,10 @@ namespace {
 
 // https://html.spec.whatwg.org/#dom-htmloptionscollection-length
 constexpr uint32_t kMaxListItems = 100000;
+
+// Default size when the multiple attribute is present but size attribute is
+// absent.
+constexpr uint32_t kDefaultListBoxSize = 4;
 
 // ElementTraversal::Next() and NextSkippingChildren() within `root`.
 Element* NextElement(const Node& node, const Node& root, bool skip_children) {
@@ -353,6 +361,7 @@ void HTMLSelectElement::ParseAttribute(const QualifiedName& name,
       if (FirstChild()) {
         ResetToDefaultSelection();
       }
+      select_type_->SaveListboxActiveSelection();
     }
   } else if (name.local_name == u"multiple") {
     ParseMultipleAttribute(new_value);
@@ -672,6 +681,7 @@ void HTMLSelectElement::OptionInserted(HTMLOptionElement& option,
       ResetToDefaultSelection(kResetReasonOptionInsertedOrRemoved);
     }
   }
+  select_type_->ClearLastOnChangeSelection();
 }
 
 void HTMLSelectElement::OptionRemoved(HTMLOptionElement& option) {
@@ -698,19 +708,167 @@ void HTMLSelectElement::OptionRemoved(HTMLOptionElement& option) {
   if (last_on_change_option_ == &option) {
     last_on_change_option_ = nullptr;
   }
+  select_type_->OptionRemoved(option);
+  select_type_->ClearLastOnChangeSelection();
 }
 
 void HTMLSelectElement::OptGroupInsertedOrRemoved(
     HTMLOptGroupElement& optgroup) {
   SetRecalcListItems();
+  select_type_->ClearLastOnChangeSelection();
 }
 
 void HTMLSelectElement::HrInsertedOrRemoved(HTMLHRElement& hr) {
   SetRecalcListItems();
+  select_type_->ClearLastOnChangeSelection();
 }
 
 // TODO(tkent): This function is not efficient.  It contains multiple O(N)
 // operations. crbug.com/577989.
+HTMLOptionElement* HTMLSelectElement::LastSelectedOption() const {
+  const HeapVector<HTMLElement>& items = GetListItems();
+  for (size_t i = items.size(); i;) {
+    HTMLOptionElement* const option =
+        OptionAtListIndex(static_cast<int32_t>(--i));
+    if (option && option->Selected()) {
+      return option;
+    }
+  }
+  return nullptr;
+}
+
+uint32_t HTMLSelectElement::ListBoxSize() const {
+  DCHECK(!UsesMenuList());
+  return size_ >= 1 ? size_ : kDefaultListBoxSize;
+}
+
+int32_t HTMLSelectElement::IndexOfSelectedOption() const {
+  const int32_t count = OptionCount();
+  for (int32_t index = 0; index < count; ++index) {
+    const HTMLOptionElement* const option = OptionAtListIndex(index);
+    if (option && option->Selected()) {
+      return index;
+    }
+  }
+  return -1;
+}
+
+int32_t HTMLSelectElement::OptionCount() const {
+  return static_cast<int32_t>(GetListItems().size());
+}
+
+std::u16string HTMLSelectElement::OptionAtIndex(int32_t index) const {
+  const HTMLOptionElement* const option = OptionAtListIndex(index);
+  return option && !option->IsDisabledFormControl() ? option->DisplayLabel()
+                                                    : std::u16string();
+}
+
+void HTMLSelectElement::DispatchFocusEvent(
+    Element* old_focused_element,
+    FocusType type,
+    InputDeviceCapabilities* source_capabilities) {
+  // Save the selection so it can be compared to the new selection when
+  // dispatching change events during blur event dispatch.
+  if (UsesMenuList()) {
+    select_type_->SaveLastSelection();
+  }
+  HTMLFormControlElement::DispatchFocusEvent(old_focused_element, type,
+                                             source_capabilities);
+}
+
+void HTMLSelectElement::DispatchBlurEvent(
+    Element* new_focused_element,
+    FocusType type,
+    InputDeviceCapabilities* source_capabilities) {
+  type_ahead_.ResetSession();
+  // The events of the change may give the select another type.
+  const cppgc::Persistent<SelectType> select_type(select_type_.Get());
+  select_type->DidBlur();
+  HTMLFormControlElement::DispatchBlurEvent(new_focused_element, type,
+                                            source_capabilities);
+}
+
+void HTMLSelectElement::DefaultEventHandler(Event& event) {
+  KeyboardEvent* const keyboard_event =
+      event.IsKeyboardEvent() ? static_cast<KeyboardEvent*>(&event) : nullptr;
+  // An author event handler may have set display to some element to none.
+  // Blink has the boxes of its last frame here, where a Page may have none.
+  if (keyboard_event) {
+    GetDocument().UpdateStyleAndLayoutTree();
+  }
+  if (!GetLayoutObject()) {
+    return;
+  }
+
+  if (event.Type() == u"click" || event.Type() == u"change" ||
+      event.Type() == u"keydown") {
+    SetUserHasEditedTheField();
+  }
+
+  if (IsDisabledFormControl()) {
+    HTMLFormControlElement::DefaultEventHandler(event);
+    return;
+  }
+
+  // The events of a change may give the select another type.
+  const cppgc::Persistent<SelectType> select_type(select_type_.Get());
+  if (select_type->DefaultEventHandler(event)) {
+    event.SetDefaultHandled();
+    return;
+  }
+
+  if (keyboard_event && TypeAhead::ShouldHandleKeyboardEvent(*keyboard_event)) {
+    TypeAheadFind(*keyboard_event);
+    event.SetDefaultHandled();
+    return;
+  }
+  HTMLFormControlElement::DefaultEventHandler(event);
+}
+
+void HTMLSelectElement::TypeAheadFind(const KeyboardEvent& event) {
+  const int32_t index = type_ahead_.HandleEvent(event, *this);
+  if (index < 0) {
+    return;
+  }
+  SelectOption(OptionAtListIndex(index), kDeselectOtherOptionsFlag |
+                                             kMakeOptionDirtyFlag |
+                                             kDispatchInputAndChangeEventFlag);
+  const cppgc::Persistent<SelectType> select_type(select_type_.Get());
+  select_type->ListBoxOnChange();
+}
+
+void HTMLSelectElement::SelectOptionByAccessKey(HTMLOptionElement* option) {
+  // First bring into focus the list box.
+  if (!IsFocused()) {
+    AccessKeyAction();
+  }
+
+  if (!option || option->OwnerSelectElement() != this) {
+    return;
+  }
+  // Blink's EventQueueScope holds the events back until the option is dirty,
+  // which nothing before them reads.
+  option->SetDirty(true);
+  // If this index is already selected, unselect. otherwise update the
+  // selected index.
+  const SelectOptionFlags flags =
+      kDispatchInputAndChangeEventFlag |
+      (IsMultiple() ? 0 : kDeselectOtherOptionsFlag);
+  if (option->Selected()) {
+    if (UsesMenuList()) {
+      SelectOption(nullptr, flags);
+    } else {
+      option->SetSelectedState(false);
+    }
+  } else {
+    SelectOption(option, flags);
+  }
+
+  const cppgc::Persistent<SelectType> select_type(select_type_.Get());
+  select_type->SetListBoxActiveSelection(option);
+  select_type->ListBoxOnChange();
+}
+
 void HTMLSelectElement::SelectOption(HTMLOptionElement* element,
                                      SelectOptionFlags flags) {
   if (element) {

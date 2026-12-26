@@ -1254,6 +1254,8 @@ source_set("dom") {
     "trusted_type_policy_factory.h",
     "trusted_types_util.cc",
     "trusted_types_util.h",
+    "type_ahead.cc",
+    "type_ahead.h",
     "ui_event.cc",
     "ui_event.h",
     "ui_event_with_key_state.cc",

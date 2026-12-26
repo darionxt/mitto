@@ -51,6 +51,7 @@
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/option_list.h"
+#include "mitto/dom/type_ahead.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -59,12 +60,15 @@ namespace mitto {
 class FormData;
 
 class Element;
+class Event;
 class HTMLCollection;
 class HTMLHRElement;
 class HTMLOptGroupElement;
 class HTMLOptionElement;
 class HTMLOptionsCollection;
 class HTMLSelectedContentElement;
+class InputDeviceCapabilities;
+class KeyboardEvent;
 class SelectType;
 
 namespace bindings {
@@ -75,6 +79,7 @@ class HTMLSelectElement final : public HTMLFormControlElement {
  public:
   enum SelectOptionFlag {
     kDeselectOtherOptionsFlag = 1 << 0,
+    kDispatchInputAndChangeEventFlag = 1 << 1,
     kMakeOptionDirtyFlag = 1 << 2,
     // Leaves the select's selectedcontent elements as they are.
     kDontUpdateSelectedcontentFlag = 1 << 3,
@@ -140,6 +145,15 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   const HeapVector<HTMLElement>& GetListItems() const;
   int32_t ListIndexForOption(const HTMLOptionElement& option) const;
   HTMLOptionElement* SelectedOption() const;
+  HTMLOptionElement* LastSelectedOption() const;
+  // How many rows a list box shows.
+  uint32_t ListBoxSize() const;
+  // Its list items as what the user types is looked for in them: the place of
+  // the first that is selected, or -1, how many there are, and what the one at
+  // `index` shows, which is nothing for one that can't be selected.
+  int32_t IndexOfSelectedOption() const;
+  int32_t OptionCount() const;
+  std::u16string OptionAtIndex(int32_t index) const;
   // ListedElement: whether it is required and nothing but a placeholder
   // label option is selected, as Blink's ValueMissing() says, and the
   // message of that.
@@ -153,6 +167,10 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   void SetOption(uint32_t index,
                  HTMLOptionElement* option,
                  bindings::ExceptionState& exception_state);
+
+  // An option's access key: it gives the select the focus and selects
+  // `option`, or deselects it if it is selected.
+  void SelectOptionByAccessKey(HTMLOptionElement* option);
 
   // What its options, optgroups and hr elements tell it.
   void OptionSelectionStateChanged(HTMLOptionElement* option,
@@ -214,12 +232,22 @@ class HTMLSelectElement final : public HTMLFormControlElement {
                         const std::u16string* old_value,
                         const std::u16string* new_value) override;
   void DidCloneAttributes() override;
+  void DispatchFocusEvent(
+      Element* old_focused_element,
+      FocusType type,
+      InputDeviceCapabilities* source_capabilities) override;
+  void DispatchBlurEvent(Element* new_focused_element,
+                         FocusType type,
+                         InputDeviceCapabilities* source_capabilities) override;
+  // Node: the keys that select an option, by its place or by its text.
+  void DefaultEventHandler(Event& event) override;
   // HTMLFormControlElement: each option's selected attribute as its
   // selectedness, none dirty, then the select's reset of its selection, as
   // Blink's ResetImpl().
   void ResetImpl() override;
 
  private:
+  friend class ListBoxSelectType;
   friend class MenuListSelectType;
 
   enum ResetReason {
@@ -235,7 +263,9 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   void ResetToDefaultSelection(ResetReason reason = kResetReasonOthers);
   void SelectOption(HTMLOptionElement* element, SelectOptionFlags flags);
   // Whether any option's selectedness changed.
-  bool DeselectItemsWithoutValidation(HTMLOptionElement* exclude_element);
+  bool DeselectItemsWithoutValidation(
+      HTMLOptionElement* exclude_element = nullptr);
+  void TypeAheadFind(const KeyboardEvent& event);
   void ParseMultipleAttribute(const std::u16string* value);
   void UpdateUsesMenuList();
   void ChangeRendering();
@@ -252,6 +282,7 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   // The option of a menu list's last change, as MenuListSelectType sets it.
   cppgc::Member<HTMLOptionElement> last_on_change_option_;
   cppgc::Member<SelectType> select_type_;
+  TypeAhead type_ahead_;
   cppgc::Member<HTMLOptionsCollection> options_;
   cppgc::Member<HTMLCollection> selected_options_;
   uint32_t size_ = 0;

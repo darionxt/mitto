@@ -138,19 +138,6 @@ class ClickHandlingState final : public EventDispatchHandlingState {
   cppgc::Member<HTMLInputElement> checked_radio_button;
 };
 
-// Fires a trusted event that bubbles, as Blink's Event::CreateBubble() and
-// DispatchScopedEvent() do.
-void FireBubblingEvent(Node& target,
-                       const std::u16string& type,
-                       bool composed) {
-  bindings::EventInit init;
-  init.bubbles = true;
-  init.composed = composed;
-  const cppgc::Persistent<Event> event(Event::Create(type, init));
-  event->SetTrusted(true);
-  target.DispatchEvent(event.Get());
-}
-
 // Blink's GetName(): the name attribute of no namespace, or none.
 std::optional<std::u16string_view> NameOf(const Element& element) {
   const std::u16string* const name = element.FindAttribute(u"name");
@@ -1301,6 +1288,13 @@ bool HTMLInputElement::IsKeyboardFocusable() const {
 
 void HTMLInputElement::SetFocused(bool now_focused, FocusType focus_type) {
   TextControlElement::SetFocused(now_focused, focus_type);
+  // Start matching :user-valid/:user-invalid as soon as possible, especially to
+  // support the case where the user types something, then deletes it, then
+  // blurs the input. Blink leaves out an input of several fields, as of a date,
+  // which gets the focus once for each field, and which has none in a Page.
+  if (!now_focused && UserHasEditedTheField()) {
+    SetUserHasEditedTheFieldAndBlurred();
+  }
   // RadioButtonGroup::UpdateLastFocusedState(), of a named group.
   const std::optional<std::u16string_view> name = NameOf(*this);
   if (IsFocused() && in_radio_button_group_ && name && !name->empty() &&
@@ -1378,6 +1372,10 @@ void HTMLInputElement::RunActivationBehavior(
 }
 
 void HTMLInputElement::DefaultEventHandler(Event& event) {
+  if (IsDisabledFormControl()) {
+    return;
+  }
+
   if (!CleanUpActivationBehaviorEnabled() && event.Type() == u"DOMActivate") {
     input_type_->HandleDOMActivateEvent(event);
     if (event.DefaultHandled()) {
@@ -1499,6 +1497,10 @@ void HTMLInputElement::RunActivationBehaviorBeforeDOMActivate(
         SetIndeterminate(state.indeterminate);
         SetChecked(state.checked);
       } else {
+        if (event.IsTrusted()) {
+          // This is needed in order to match :user-valid/:user-invalid
+          SetUserHasEditedTheField();
+        }
         DispatchInputAndChangeEventIfNeeded();
       }
       break;
@@ -1513,6 +1515,11 @@ void HTMLInputElement::RunActivationBehaviorBeforeDOMActivate(
           checked->SetChecked(true);
         }
       } else if (state.checked != Checked()) {
+        // https://crbug.com/488305665
+        if (event.IsTrusted()) {
+          // This is needed in order to match :user-valid/:user-invalid
+          SetUserHasEditedTheField();
+        }
         DispatchInputAndChangeEventIfNeeded();
       }
       break;
@@ -1532,8 +1539,8 @@ void HTMLInputElement::DispatchInputAndChangeEventIfNeeded() {
     return;
   }
   const cppgc::Persistent<HTMLInputElement> self(this);
-  FireBubblingEvent(*this, u"input", /*composed=*/true);
-  FireBubblingEvent(*this, u"change", /*composed=*/false);
+  DispatchInputEvent();
+  DispatchChangeEvent();
 }
 
 namespace {

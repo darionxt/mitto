@@ -51,6 +51,7 @@
 #include "mitto/dom/frame.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/html_option_element.h"
 #include "mitto/dom/html_select_element.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/node.h"
@@ -1347,6 +1348,10 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
       return element.HasFocusWithin();
     case Pseudo::kActive:
       return element.IsActive() && ShouldMatchHoverOrActive(selector, context);
+    case Pseudo::kMultiSelectFocus:
+      return element.HasHTMLTagName(u"option") &&
+             static_cast<const HTMLOptionElement&>(element)
+                 .IsMultiSelectFocused();
     default:
       // What needs input, style, layout, media, a fullscreen element, a view
       // transition or autofill, none of which a Page has: :hover,
