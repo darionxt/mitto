@@ -1,6 +1,21 @@
 // Copyright (C) 2004, 2005, 2006, 2008 Nikolas Zimmermann <zimmermann@kde.org>
 // Copyright (C) 2004, 2005, 2006 Rob Buis <buis@kde.org>
 // Copyright (C) 2009, 2014 Apple Inc. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2009 Dirk Schulze <krit@webkit.org>
+// Copyright (C) 2004, 2005, 2007, 2008 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Nikolas Zimmermann
+// <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007 Rob Buis <buis@kde.org>
+// Copyright (C) Research In Motion Limited 2009-2010. All rights reserved.
+// Copyright (C) 2004, 2005, 2006 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Rob Buis <buis@kde.org>
+// Copyright (C) 2007 Apple Inc. All rights reserved.
+// Copyright (C) 2014 Google, Inc.
+// Copyright (C) 2007 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2010 Rob Buis <rwlbuis@gmail.com>
+// Copyright (C) 2004, 2005, 2007 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2010 Rob Buis <buis@kde.org>
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -50,6 +65,12 @@
 // keeps the animated values that a page asked for of its attributes.
 //
 // Upstream: third_party/blink/renderer/core/svg/svg_element.h
+// Upstream: third_party/blink/renderer/core/svg/svg_filter_primitive_standard_attributes.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_g_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_marker_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_svg_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_text_path_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_tspan_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_unknown_element.h
 
 #ifndef MITTO_DOM_SVG_ELEMENT_H_
@@ -61,6 +82,7 @@
 #include <string>
 #include <string_view>
 
+#include "mitto/css/computed_style_base_constants.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/svg_animated_values.h"
@@ -118,6 +140,11 @@ class SVGElement : public Element {
   void SendSVGLoadEventToSelfAndAncestorChainIfPossible();
   // Whether the resources of the element and of its SVG children have come.
   virtual bool HaveLoadedRequiredResources();
+
+  // Whether Blink gives the element a layout object while its display is
+  // `display`, as its class says there, but whatever requiredExtensions and
+  // systemLanguage say.
+  bool LayoutObjectIsNeeded(EDisplay display) const;
 
   // Writes back the value that a page set of an animated value, which the
   // value keeps rather than reading again.
@@ -186,6 +213,8 @@ class SVGElement : public Element {
   bool synchronizing_ = false;
 };
 
+// Whether `node`, which may be null, is an element of SVG.
+bool IsSVGElement(const Node* node);
 // Blink's IsOutermostSVGSVGElement(), with no use shadow trees: an svg with no
 // parent, or a parent that is a foreignObject or no SVG element.
 bool IsOutermostSVGSVGElement(const SVGElement& element);

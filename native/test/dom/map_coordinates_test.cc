@@ -1154,12 +1154,61 @@ TEST(MapCoordinatesTest, MouseEventOffsetFromThePaddingBox) {
     <span id='none' style='display:none'></span>
   )HTML");
 
-  const std::optional<gfx::PointF> offset =
-      MouseEventOffsetInTarget(document.ById(u"target"), gfx::PointF(20, 20));
+  const std::optional<gfx::PointF> offset = MouseEventOffsetInTarget(
+      document.ById(u"target"), gfx::PointF(20, 20), 1);
   ASSERT_TRUE(offset);
   EXPECT_EQ(offset->ToString(), "6,6");
   EXPECT_FALSE(
-      MouseEventOffsetInTarget(document.ById(u"none"), gfx::PointF(20, 20)));
+      MouseEventOffsetInTarget(document.ById(u"none"), gfx::PointF(20, 20), 1));
+}
+
+TEST(MapCoordinatesTest, MouseEventOffsetFromASharedBorder) {
+  // Half of the border that a cell without one shares with its neighbour.
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <body style='margin:0'>
+    <table style='border-collapse:collapse'><tr>
+    <td style='border:8px solid; padding:0; width:40px; height:40px'></td>
+    <td id='target' style='padding:0; width:40px; height:40px'></td>
+    </tr></table>
+  )HTML");
+
+  // The table's half of the border, the first cell's 48 and the target's own
+  // half are 56.
+  const std::optional<gfx::PointF> offset = MouseEventOffsetInTarget(
+      document.ById(u"target"), gfx::PointF(60, 20), 1);
+  ASSERT_TRUE(offset);
+  EXPECT_EQ(offset->x(), 4);
+}
+
+TEST(MapCoordinatesTest, MouseEventOffsetInAnSvg) {
+  // A shape's offsets are those of its outermost svg.
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <body style='margin:0'>
+    <svg width='100' height='100' style='display:block; margin:10px;
+    border:4px solid'>
+      <g><svg><rect id='shape' x='30' width='10' height='10'></rect></svg></g>
+      <g style='display:none'><rect id='in-hidden-g'></rect></g>
+      <svg style='display:none'><rect id='in-hidden-svg'></rect></svg>
+      <title id='title'></title>
+      <tspan id='tspan'></tspan>
+      <text><tspan id='tspan-in-text'></tspan></text>
+    </svg>
+  )HTML");
+
+  const auto offset_in = [&document](const char16_t* id) {
+    const std::optional<gfx::PointF> offset =
+        MouseEventOffsetInTarget(document.ById(id), gfx::PointF(20, 30), 1);
+    return offset ? offset->ToString() : "none";
+  };
+  EXPECT_EQ(offset_in(u"shape"), "6,16");
+  EXPECT_EQ(offset_in(u"tspan-in-text"), "6,16");
+  // A g has a layout object whatever its display is.
+  EXPECT_EQ(offset_in(u"in-hidden-g"), "6,16");
+  EXPECT_EQ(offset_in(u"in-hidden-svg"), "none");
+  EXPECT_EQ(offset_in(u"title"), "none");
+  EXPECT_EQ(offset_in(u"tspan"), "none");
 }
 
 TEST(MapCoordinatesTest, Transforms) {
