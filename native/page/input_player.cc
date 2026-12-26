@@ -21,11 +21,6 @@ constexpr base::TimeDelta kTimerSlack = base::Milliseconds(20);
 // which leaves Windows' timer as it is for most of it.
 constexpr base::TimeDelta kLongWait = base::Milliseconds(200);
 
-bool IsKey(const InputSample& sample) {
-  return sample.kind == InputSampleKind::kKeyDown ||
-         sample.kind == InputSampleKind::kKeyUp;
-}
-
 }  // namespace
 
 InputStep::InputStep() = default;
@@ -42,6 +37,8 @@ struct InputPlayer::Playing {
   InputSampleReader reader;
   // The sample whose wait hasn't passed.
   std::optional<InputSample> next;
+  // The keys that it has pressed and not let go.
+  std::set<uint32_t> down;
   // Whether the main thread is asked about a kFocus.
   bool needs_answer = false;
   const PreciseTimers precise_timers;
@@ -58,6 +55,10 @@ void InputPlayer::Start() {
 }
 
 void InputPlayer::Play(PageInput input) {
+  if (closed_windows_.contains(input.window)) {
+    PostEnd(input);
+    return;
+  }
   if (!playing_ && (!input.after || last_.is_null())) {
     last_ = base::TimeTicks::Now();
   }
@@ -82,15 +83,21 @@ void InputPlayer::Stop(uint64_t call) {
   if (!playing_ || playing_->input.call != call) {
     return;
   }
-  timer_.Stop();
   Skip();
   Run();
 }
 
 void InputPlayer::OnWindowClosed(uint64_t window) {
   closed_windows_.insert(window);
+  // Those that wait for a call to another window end too.
+  std::erase_if(waiting_, [&](const PageInput& input) {
+    if (input.window != window) {
+      return false;
+    }
+    PostEnd(input);
+    return true;
+  });
   if (playing_ && playing_->input.window == window) {
-    timer_.Stop();
     Skip();
     Run();
   }
@@ -104,10 +111,6 @@ void InputPlayer::Run() {
       }
       playing_ = std::make_unique<Playing>(std::move(waiting_.front()));
       waiting_.pop_front();
-      if (closed_windows_.contains(playing_->input.window)) {
-        Skip();
-        continue;
-      }
     }
     if (!playing_->next) {
       if (playing_->reader.done()) {
@@ -144,6 +147,11 @@ bool InputPlayer::PlaySample(const InputSample& sample) {
       return true;
     case InputSampleKind::kKeyDown:
     case InputSampleKind::kKeyUp:
+      if (sample.kind == InputSampleKind::kKeyDown) {
+        playing_->down.insert(sample.key);
+      } else {
+        playing_->down.erase(sample.key);
+      }
       for (WebKeyboardEvent& event : PlayKey(sample)) {
         PendingUserInput::OnEnqueue(playing_->input.window);
         Post(std::move(event));
@@ -177,12 +185,10 @@ void InputPlayer::Post(decltype(InputStep::what) what) {
 }
 
 void InputPlayer::Skip() {
-  // Nobody types what was for an element without the focus.
-  bool moves_keys = !playing_->needs_answer;
+  timer_.Stop();
   const auto skip = [&](const InputSample& sample) {
-    if (sample.kind == InputSampleKind::kFocus) {
-      moves_keys = false;
-    } else if (moves_keys && IsKey(sample)) {
+    if (sample.kind == InputSampleKind::kKeyUp &&
+        playing_->down.erase(sample.key)) {
       PlayKey(sample);
     }
   };
@@ -195,12 +201,22 @@ void InputPlayer::Skip() {
     CHECK(sample.has_value());
     skip(*sample);
   }
+  // What comes next waits from now, not from this call's last sample.
+  last_ = base::TimeTicks::Now();
   End();
 }
 
 void InputPlayer::End() {
-  Post(InputStep::End());
+  PostEnd(playing_->input);
   playing_.reset();
+}
+
+void InputPlayer::PostEnd(const PageInput& input) {
+  InputStep step;
+  step.call = input.call;
+  step.window = input.window;
+  step.what = InputStep::End();
+  post_.Run(std::move(step));
 }
 
 }  // namespace mitto

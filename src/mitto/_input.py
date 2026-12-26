@@ -490,7 +490,7 @@ class Typist:
         # The last tick ends with its longest pause.
         samples.append(_Sample(at, _PAUSE))
         packed = _packed(samples)
-        self._pressed = pressed
+        self._pressed = {source: held for source, held in pressed.items() if held}
         return packed
 
     def _strokes(
