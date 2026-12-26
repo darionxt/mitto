@@ -81,8 +81,8 @@ NavigationPolicy NavigationPolicyFromEvent(const Event* event,
                                            const Window& window) {
   const NavigationPolicy event_policy = NavigationPolicyFromEventInternal(
       event, window.Start().navigator.platform == "MacIntel");
-  // NavigationPolicyFromCurrentEvent() is the current tab, as no person's
-  // input event is being handled.
+  // NavigationPolicyFromCurrentEvent() is always the current tab here: what a
+  // person's own event adds comes with the mouse (roadmap, M9).
   switch (event_policy) {
     // No downloads from synthesized events without user intention.
     case NavigationPolicy::kDownload:

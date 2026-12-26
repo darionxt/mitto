@@ -190,8 +190,8 @@ class HTMLElement : public Element {
       Element& top_layer_element);
   // Blink's InvokePopover(): shows the popover for `invoker`, or makes
   // `invoker` the element that showed it if it shows already. A Page has no
-  // interest invokers, which need hover and focus (roadmap, M9), so a
-  // command's invoker always takes over, as it does in Blink.
+  // interest invokers, which need hover (roadmap, M9), so a command's invoker
+  // always takes over, as it does in Blink.
   void InvokePopover(Element& invoker);
 
   // Commands, as Blink's HTMLElement has them.

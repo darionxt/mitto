@@ -31,9 +31,9 @@
 // and change, and as its multiple and size attributes change, a menu list's
 // or a list box's (select_type.h), and the members of the interface that
 // read and change them: options, selectedOptions, selectedIndex, value,
-// length, add(), remove() and the indexed setter. Its popup, rendering,
-// the user's input and its form state are not a Page's; its constraint
-// validation, reset and entries come with forms (roadmap, M8).
+// length, add(), remove() and the indexed setter, and what the keys do that a
+// person presses (select_type.h). Its popup, its rendering and its form state
+// are not a Page's.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/html_select_element.cc
 

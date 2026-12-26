@@ -59,9 +59,10 @@
 // number, and its part in constraint validation: which constraints apply to
 // it, whether its value suffers from each, and Chrome's message for the
 // first. The element keeps one object of a subclass for its type, and a new
-// one when its type attribute names another. Blink's InputTypeView, the half
-// that draws the control and handles typing, has no counterpart, as nothing
-// draws or types in a Page.
+// one when its type attribute names another. Of Blink's InputTypeView, the
+// half that draws the control and handles its events, the same object has the
+// default actions of the keys that type nothing; typing comes later (roadmap,
+// M9), and nothing draws in a Page.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/input_type.h
 // Upstream: third_party/blink/renderer/core/html/forms/input_type.cc
@@ -299,7 +300,7 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   virtual void SetValueAsDecimal(const Decimal& value) const;
   // stepUp(n) and, with -n, stepDown(n), as Blink's StepUp() runs them for a
   // script, which fires no event: the stepping that keys and the mouse do
-  // comes with input (roadmap, M9).
+  // comes with typing (roadmap, M9).
   void StepUp(double n, bindings::ExceptionState& exception_state);
   // Whether the type has an allowed value step, and that step, as Blink's
   // GetAllowedValueStep() gives them.
@@ -323,7 +324,7 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   virtual bool ValueMissing(std::u16string_view value) const;
   virtual bool PatternMismatch(std::u16string_view value) const;
   // tooLong and tooShort, which Blink sets only for a value the user edited:
-  // never in a Page, which takes no input (roadmap, M9).
+  // never in a Page until a person types in one (roadmap, M9).
   bool TooLong() const { return false; }
   bool TooShort() const { return false; }
   bool RangeUnderflow(std::u16string_view value) const;
