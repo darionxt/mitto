@@ -15,6 +15,7 @@
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/window.h"
 #include "third_party/icu/source/common/unicode/udata.h"
+#include "third_party/icu/source/common/unicode/uloc.h"
 #include "third_party/icu/source/common/unicode/utypes.h"
 #include "v8/include/libplatform/libplatform.h"
 #include "v8/include/v8-array-buffer.h"
@@ -38,6 +39,10 @@ v8::Platform& Platform() {
   static v8::Platform* const platform = [] {
     UErrorCode status = U_ZERO_ERROR;
     udata_setCommonData(mitto_icu_data, &status);
+    CHECK(U_SUCCESS(status));
+    // As the Page program sets its Persona's: that of a Host without one,
+    // en_US_POSIX, tells an upper case letter from a lower case one.
+    uloc_setDefault("en_US", &status);
     CHECK(U_SUCCESS(status));
     static v8::StartupData snapshot = {
         mitto_v8_snapshot, base::checked_cast<int>(mitto_v8_snapshot_size)};

@@ -3,6 +3,9 @@
 //           (C) 2001 Dirk Mueller (mueller@kde.org)
 // Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
 //           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+// reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -28,6 +31,8 @@
 // in their classes.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/html_form_control_element.cc
+// Upstream: third_party/blink/renderer/core/html/forms/html_form_control_element_with_state.cc
+// Upstream: third_party/blink/renderer/core/html/forms/html_form_control_element_with_state.h
 
 #ifndef MITTO_DOM_HTML_FORM_CONTROL_ELEMENT_H_
 #define MITTO_DOM_HTML_FORM_CONTROL_ELEMENT_H_
@@ -71,15 +76,24 @@ class HTMLFormControlElement : public HTMLElement, public ListedElement {
 
   // The user validity of an input, a select and a textarea, Blink's
   // HTMLFormControlElementWithState: from a form's submission attempt on
-  // (ForceUserValid()), :user-valid and :user-invalid match as its validity
-  // says, as they do in Chrome once a person has edited it and left it,
-  // which comes with input (roadmap, M9), until a reset
-  // (ClearUserHasEditedTheField()).
+  // (ForceUserValid()), or once the user has edited it and left it or
+  // changed it, :user-valid and :user-invalid match as its validity says,
+  // until a reset (ClearUserHasEditedTheField()).
   bool IsFormControlElementWithState() const;
-  void ForceUserValid() { SetForceUserValid(true); }
-  void ClearUserHasEditedTheField() { SetForceUserValid(false); }
+  void ForceUserValid();
+  bool UserHasEditedTheField() const {
+    return interacted_state_ >= InteractedState::kInteractedAndStillFocused;
+  }
+  void SetUserHasEditedTheField();
+  void ClearUserHasEditedTheField();
+  void SetUserHasEditedTheFieldAndBlurred();
   bool MatchesUserInvalidPseudo() const;
   bool MatchesUserValidPseudo() const;
+
+  // Fire the trusted input and change events of what the user did to an
+  // input, a select or a textarea.
+  void DispatchInputEvent();
+  void DispatchChangeEvent();
 
   // The HTML Standard's reset algorithm, which its form's reset() runs, as
   // Blink's Reset() runs its subclass's ResetImpl(): nothing, but for a
@@ -95,6 +109,8 @@ class HTMLFormControlElement : public HTMLElement, public ListedElement {
   virtual void SetActivatedSubmit(bool flag);
   // Blink's IsSuccessfulSubmitButton(): one that is not disabled.
   bool IsSuccessfulSubmitButton() const;
+  // Whether Enter in it submits a form that has no submit button.
+  virtual bool CanTriggerImplicitSubmission() const;
   // Blink's ResultForDialogSubmit(): what a dialog submission by it gives its
   // dialog, its value attribute, or none.
   virtual std::optional<std::u16string> ResultForDialogSubmit() const;
@@ -138,8 +154,37 @@ class HTMLFormControlElement : public HTMLElement, public ListedElement {
   virtual void ResetImpl() {}
 
  private:
-  void SetForceUserValid(bool force);
+  // State machine that denotes whether the user made some manual modifications
+  // to the field since page load or form reset. Used for
+  // :user-valid/:user-invalid. The order of this enum matters:
+  // kInteractedAndBlurred implies kInteractedAndStillFocused.
+  enum class InteractedState {
+    // kNotInteracted means that the user has not interacted with this element
+    // since page load or since the owner form was reset.
+    kNotInteracted = 0,
+    // kInteractedAndStillFocused means that the user has interacted with this
+    // element, but has not blurred the element yet. In this state,
+    // :user-valid and :user-invalid should not match yet.
+    kInteractedAndStillFocused = 1,
+    // kInteractedAndBlurred is intended to signal that this element should be
+    // eligible to match :user-valid/:user-invalid, and corresponds to "user
+    // interacted" in HTML:
+    // https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#user-interacted
+    // This is set when the user edits an input and then blurs by focusing
+    // something else, which may fire a change event, or when form submission
+    // occurs.
+    kInteractedAndBlurred = 2,
+  };
 
+  bool CanMatchUserValidity() const {
+    return interacted_state_ == InteractedState::kInteractedAndBlurred ||
+           force_user_valid_;
+  }
+  void UserValidityChanged();
+
+  InteractedState interacted_state_ = InteractedState::kNotInteracted;
+  // Flag that is set by form submission to force :user-valid/:user-invalid to
+  // start applying regardless of the InteractedState.
   bool force_user_valid_ = false;
 
   // The popover target and what the popovertargetaction attribute asks of

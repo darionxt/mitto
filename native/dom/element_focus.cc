@@ -166,18 +166,20 @@ const Element* CanvasOf(const Element& element) {
 // FocusEvent::Create() for a FocusEvent that `target` dispatches: one that
 // is composed and can't be canceled, whose view is the document's window,
 // whose detail is 0 and whose relatedTarget is `related_target`, fired
-// trusted. Its sourceCapabilities is null, as for a script's focus() in
-// Chrome.
+// trusted. Its sourceCapabilities is that of the input that moved the focus,
+// or null for a script's focus().
 void DispatchFocusEventOfType(Element& target,
                               const std::u16string& type,
                               bool bubbles,
-                              Element* related_target) {
+                              Element* related_target,
+                              InputDeviceCapabilities* source_capabilities) {
   bindings::FocusEventInit init;
   init.bubbles = bubbles;
   init.cancelable = false;
   init.composed = true;
   init.view = target.GetDocument().DefaultView();
   init.related_target = related_target;
+  init.source_capabilities = source_capabilities;
   FocusEvent* const event = FocusEvent::Create(type, init);
   event->SetTrusted(true);
   target.DispatchEvent(event);
@@ -229,7 +231,9 @@ void Element::Focus(const FocusParams& params) {
   // A script's focus() needs no user activation in a frame of no fenced
   // frame's tree, which every frame of a Page is.
   const FocusParams params_to_use(params.selection_behavior, params.type,
-                                  params.options, params.focus_trigger);
+                                  params.options, params.focus_trigger,
+                                  /*initiator_frame=*/nullptr,
+                                  params.source_capabilities);
   document.UpdateStyleAndLayoutTreeForElement(*this);
   if (!IsFocusable()) {
     // The focusing steps run again for the focusable area, with the caller's
@@ -237,7 +241,8 @@ void Element::Focus(const FocusParams& params) {
     if (Element* const new_focus_target = GetFocusableArea()) {
       new_focus_target->Focus(
           FocusParams(SelectionBehaviorOnFocus::kReset, params_to_use.type,
-                      params_to_use.options, params_to_use.focus_trigger));
+                      params_to_use.options, params_to_use.focus_trigger,
+                      /*initiator_frame=*/nullptr, params.source_capabilities));
     }
     return;
   }
@@ -272,6 +277,14 @@ void Element::SetFocused(bool now_focused, FocusType focus_type) {
   }
   is_focused_ = now_focused;
   FocusStateChanged();
+}
+
+void Element::SetActive(bool active) {
+  if (is_active_ == active) {
+    return;
+  }
+  is_active_ = active;
+  PseudoStateChanged(CssPseudoType::kActive);
 }
 
 void Element::FocusStateChanged() {
@@ -635,27 +648,35 @@ bool Element::MayTriggerVirtualKeyboard() const {
   return IsEditable(*this);
 }
 
-void Element::DispatchFocusEvent(Element* old_focused_element, FocusType type) {
+void Element::DispatchFocusEvent(Element* old_focused_element,
+                                 FocusType type,
+                                 InputDeviceCapabilities* source_capabilities) {
   DispatchFocusEventOfType(*this, u"focus", /*bubbles=*/false,
-                           old_focused_element);
+                           old_focused_element, source_capabilities);
 }
 
-void Element::DispatchBlurEvent(Element* new_focused_element, FocusType type) {
+void Element::DispatchBlurEvent(Element* new_focused_element,
+                                FocusType type,
+                                InputDeviceCapabilities* source_capabilities) {
   DispatchFocusEventOfType(*this, u"blur", /*bubbles=*/false,
-                           new_focused_element);
+                           new_focused_element, source_capabilities);
 }
 
-void Element::DispatchFocusInEvent(const std::u16string& event_type,
-                                   Element* old_focused_element,
-                                   FocusType type) {
+void Element::DispatchFocusInEvent(
+    const std::u16string& event_type,
+    Element* old_focused_element,
+    FocusType type,
+    InputDeviceCapabilities* source_capabilities) {
   DispatchFocusEventOfType(*this, event_type, /*bubbles=*/true,
-                           old_focused_element);
+                           old_focused_element, source_capabilities);
 }
 
-void Element::DispatchFocusOutEvent(const std::u16string& event_type,
-                                    Element* new_focused_element) {
+void Element::DispatchFocusOutEvent(
+    const std::u16string& event_type,
+    Element* new_focused_element,
+    InputDeviceCapabilities* source_capabilities) {
   DispatchFocusEventOfType(*this, event_type, /*bubbles=*/true,
-                           new_focused_element);
+                           new_focused_element, source_capabilities);
 }
 
 void Element::UpdateSelectionOnFocus(SelectionBehaviorOnFocus behavior,
