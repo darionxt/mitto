@@ -40,9 +40,6 @@
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_string_value.h"
 #include "mitto/css/css_value_id.h"
-#include "mitto/css/media_values.h"
-#include "mitto/dom/animation/animation_time_delta.h"
-#include "mitto/style/css_length_conversion.h"
 
 namespace mitto {
 
@@ -51,11 +48,6 @@ namespace {
 CssValueId KeywordOf(const CssValue& value) {
   const auto* const keyword = DynamicTo<CssIdentifierValue>(&value);
   return keyword ? keyword->value_id() : CssValueId::kInvalid;
-}
-
-AnimationTimeDelta ToTime(const CssValue& value) {
-  return AnimationTimeDelta::FromSeconds(
-      To<CssNumericLiteralValue>(value).DoubleValue());
 }
 
 Timing::PlaybackDirection ToDirection(const CssValue& value) {
@@ -91,7 +83,7 @@ Timing::FillMode ToFillMode(const CssValue& value) {
 }  // namespace
 
 CssAnimationData::CssAnimationData(const StyleAnimationData* data)
-    : data_(data) {}
+    : CssTimingData(data) {}
 
 CssAnimationData::CssAnimationData(const CssAnimationData&) = default;
 
@@ -101,7 +93,7 @@ CssAnimationData& CssAnimationData::operator=(const CssAnimationData&) =
 CssAnimationData::~CssAnimationData() = default;
 
 size_t CssAnimationData::Count() const {
-  return AnimationParts(data_.get()).Count(Part::kName);
+  return CountOf(Part::kName);
 }
 
 std::optional<std::u16string> CssAnimationData::Name(size_t index) const {
@@ -121,11 +113,9 @@ bool CssAnimationData::HasStringForName(size_t index) const {
 
 Timing CssAnimationData::ConvertToTiming(size_t index) const {
   Timing timing;
-  timing.start_delay = ToTime(*Item(Part::kDelayStart, index));
-  if (const scoped_refptr<const CssValue> duration =
-          Item(Part::kDuration, index);
-      CssNumericLiteralValue::Is(*duration)) {
-    timing.iteration_duration = ToTime(*duration);
+  timing.start_delay = TimeAt(Part::kDelayStart, index);
+  if (CssNumericLiteralValue::Is(*Item(Part::kDuration, index))) {
+    timing.iteration_duration = TimeAt(Part::kDuration, index);
   }
   timing.timing_function = Easing(index);
   const scoped_refptr<const CssValue> iteration_count =
@@ -157,19 +147,6 @@ CssAnimationData::TimelineKind CssAnimationData::Timeline(size_t index) const {
 
 CompositeOperation CssAnimationData::Composition(size_t index) const {
   return ToCompositeOperation(*Item(Part::kComposition, index));
-}
-
-scoped_refptr<const TimingFunction> CssAnimationData::Easing(
-    size_t index) const {
-  // The computed value has no relative lengths left.
-  return TimingFunction::FromCssValue(
-      CssFixedLengthResolver(MediaValues().LengthSizes()),
-      *Item(Part::kTimingFunction, index));
-}
-
-scoped_refptr<const CssValue> CssAnimationData::Item(Part part,
-                                                     size_t index) const {
-  return AnimationParts(data_.get()).Item(part, index);
 }
 
 CompositeOperation ToCompositeOperation(const CssValue& value) {

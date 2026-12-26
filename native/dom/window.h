@@ -642,6 +642,7 @@ class Window final : public WindowProperties, public ExecutionContext {
   // Document::BeginLifecycleUpdatesIfRenderingReady().
   void DeferLifecycleUpdates();
   void BeginLifecycleUpdates();
+  bool LifecycleUpdatesDeferred() const;
   // How many scheduler.postTask() callbacks and scheduler.yield()
   // continuations wait.
   size_t ScheduledTaskCount() const;

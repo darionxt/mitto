@@ -29,7 +29,6 @@
 #include "mitto/dom/animation/element_animations.h"
 
 #include <algorithm>
-#include <vector>
 
 #include "base/check.h"
 #include "base/check_op.h"
@@ -38,7 +37,7 @@
 #include "mitto/css/css_property_value.h"
 #include "mitto/dom/animation/animation.h"
 #include "mitto/dom/animation/css_animations.h"
-#include "mitto/dom/animation/keyframe_effect.h"
+#include "mitto/dom/animation/css_transitions.h"
 #include "mitto/dom/animation/keyframe_effect_model.h"
 #include "mitto/dom/animation/timing.h"
 #include "mitto/dom/element.h"
@@ -135,20 +134,29 @@ void ElementAnimations::SetWritingDirection(
   }
 }
 
-ActiveInterpolations ElementAnimations::ActiveInterpolationsOf(
+std::vector<KeyframeEffect*> ElementAnimations::SortedEffects(
     PseudoId pseudo_id,
-    const KeyframeEffect* last,
+    KeyframeEffect::Priority priority,
     const CssAnimations* css_animations) const {
   std::vector<KeyframeEffect*> effects = effects_.ToStdVector();
   std::erase_if(effects, [&](const KeyframeEffect* effect) {
     return effect->TargetPseudoId() != pseudo_id ||
+           effect->GetPriority() != priority ||
            (css_animations &&
             !css_animations->IsKeptInUpdate(*effect->GetAnimation()));
   });
   std::ranges::sort(effects, &Animation::HasLowerCompositeOrdering,
                     &KeyframeEffect::GetAnimation);
+  return effects;
+}
+
+ActiveInterpolations ElementAnimations::ActiveInterpolationsOf(
+    PseudoId pseudo_id,
+    const KeyframeEffect* last,
+    const CssAnimations* css_animations) const {
   ActiveInterpolations result;
-  for (const KeyframeEffect* const effect : effects) {
+  for (const KeyframeEffect* const effect : SortedEffects(
+           pseudo_id, KeyframeEffect::Priority::kDefault, css_animations)) {
     for (const Interpolation& interpolation : effect->Interpolations()) {
       result.Add(interpolation);
     }
@@ -164,13 +172,37 @@ ActiveInterpolations ElementAnimations::ActiveInterpolationsOf(
     for (const std::vector<CssAnimationUpdate::Entry>* const entries :
          {&update.added, &update.updated}) {
       for (const CssAnimationUpdate::Entry& entry : *entries) {
-        for (const Interpolation& interpolation : entry.interpolations) {
+        for (const Interpolation& interpolation : entry.sample.interpolations) {
           result.Add(interpolation);
         }
       }
     }
   }
   return result;
+}
+
+void ElementAnimations::AddTransitionsTo(
+    PseudoId pseudo_id,
+    const CssAnimations* css_animations,
+    ActiveInterpolations& interpolations) const {
+  interpolations.BeginTransitions();
+  for (const KeyframeEffect* const effect : SortedEffects(
+           pseudo_id, KeyframeEffect::Priority::kTransition, css_animations)) {
+    for (const Interpolation& interpolation : effect->Interpolations()) {
+      interpolations.Add(interpolation);
+    }
+  }
+  const CssTransitionUpdate* const update =
+      css_animations ? css_animations->Transitions().PendingUpdate() : nullptr;
+  if (!update) {
+    return;
+  }
+  for (const auto* const entry : update->added.InOrder()) {
+    for (const Interpolation& interpolation :
+         entry->value.sample.interpolations) {
+      interpolations.Add(interpolation);
+    }
+  }
 }
 
 void ElementAnimations::SetAnimationFlags(PseudoId pseudo_id,
@@ -181,9 +213,18 @@ void ElementAnimations::SetAnimationFlags(PseudoId pseudo_id,
     for (const std::vector<CssAnimationUpdate::Entry>* const entries :
          {&update.added, &update.updated}) {
       for (const CssAnimationUpdate::Entry& entry : *entries) {
-        if (entry.is_current) {
+        if (entry.sample.is_current) {
           SetAnimationFlagsOf(*entry.model, builder);
         }
+      }
+    }
+  }
+  if (const CssTransitionUpdate* const update =
+          css_animations ? css_animations->Transitions().PendingUpdate()
+                         : nullptr) {
+    for (const auto* const entry : update->added.InOrder()) {
+      if (entry->value.sample.is_current) {
+        SetAnimationFlagsOf(*entry->value.model, builder);
       }
     }
   }

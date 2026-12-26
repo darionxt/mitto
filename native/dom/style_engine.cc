@@ -1119,6 +1119,7 @@ scoped_refptr<const ComputedStyle> StyleEngine::RecalcStyle(
   if (style->GetPositionTryFallbacks() || style->HasAnchorFunctions()) {
     SetStyleAffectedByLayout();
   }
+  KeepOldStyle(element, kPseudoIdNone);
   return style;
 }
 
@@ -1250,12 +1251,15 @@ void StyleEngine::ApplyAnimationUpdates() {
 void StyleEngine::EndAnimationUpdate() {
   DCHECK(animation_updates_.empty()) << "Missing Apply()";
   is_in_animation_update_ = false;
+  old_styles_.clear();
 }
 
 void StyleEngine::AddAnimationUpdate(CssAnimations& animations) {
   DCHECK(is_in_animation_update_);
   DCHECK(!is_applying_animations_);
-  animation_updates_.push_back(&animations);
+  if (animations.WaitToApply()) {
+    animation_updates_.push_back(&animations);
+  }
 }
 
 void StyleEngine::DidMissAnimationUpdate(Element& element) {
@@ -1267,7 +1271,11 @@ void StyleEngine::CancelCssAnimations(Element& element, PseudoId pseudo_id) {
   ElementAnimations* const of_element = element.GetElementAnimations();
   CssAnimations* const animations =
       of_element ? of_element->GetCssAnimations(pseudo_id) : nullptr;
-  if (!animations || animations->IsEmpty()) {
+  if (!animations) {
+    return;
+  }
+  animations->SetStyleWithoutBox(nullptr);
+  if (animations->IsEmpty()) {
     return;
   }
   if (is_in_animation_update_) {
@@ -1308,6 +1316,162 @@ scoped_refptr<const CssValue> StyleEngine::ComputeValue(
   return mitto::ComputeValue(element, pseudo_id,
                              FindAnimationParents(element, pseudo_id),
                              base_style, property, *this);
+}
+
+InterpolationWay StyleEngine::FindInterpolationWay(
+    Element& element,
+    PseudoId pseudo_id,
+    const CssPropertyName& property,
+    const KeyframeValue& start,
+    const KeyframeValue& end) {
+  return mitto::FindInterpolationWay(element, pseudo_id,
+                                     FindAnimationParents(element, pseudo_id),
+                                     property, start, end, *this);
+}
+
+scoped_refptr<const ComputedStyle> StyleEngine::StyleWithTransitions(
+    Element& element,
+    PseudoId pseudo_id,
+    const ComputedStyle& base_style,
+    const ActiveInterpolations& interpolations) {
+  return mitto::StyleWithTransitions(element, pseudo_id,
+                                     FindAnimationParents(element, pseudo_id),
+                                     base_style, interpolations, *this);
+}
+
+scoped_refptr<const ComputedStyle> StyleEngine::StyleWithoutAnimationsAround(
+    Element& element,
+    PseudoId pseudo_id,
+    Element& root,
+    bool with_starting_style) {
+  // From the element outwards, or from what is around it.
+  std::vector<Element*> around;
+  for (Element* ancestor = pseudo_id == kPseudoIdNone
+                               ? element.FlatTreeParentElement()
+                               : &element;
+       ; ancestor = ancestor->FlatTreeParentElement()) {
+    around.push_back(ancestor);
+    if (ancestor == &root) {
+      break;
+    }
+  }
+
+  scoped_refptr<const ComputedStyle> parent;
+  scoped_refptr<const ComputedStyle> layout_parent;
+  const auto resolve = [&](Element& styled, PseudoId styled_pseudo_id,
+                           ElementRuleCollector::StartingStyle starting_style) {
+    // One in a part of the user agent's goes by that, whose style has what is
+    // animated around it.
+    Element* const flat_parent = styled_pseudo_id == kPseudoIdNone
+                                     ? styled.FlatTreeParentElement()
+                                     : nullptr;
+    const bool is_in_part =
+        flat_parent &&
+        (UserAgentPartAround(*flat_parent, styled) != kPseudoIdNone ||
+         IsInPlainUserAgentSlot(*flat_parent, styled));
+    if (!parent || is_in_part) {
+      return ResolveBaseStyle(styled, styled_pseudo_id,
+                              FindAnimationParents(styled, styled_pseudo_id),
+                              starting_style, *this);
+    }
+    return ResolveBaseStyle(
+        styled, styled_pseudo_id,
+        {.parent = *parent,
+         .layout_parent = *layout_parent,
+         .root = document_->DocumentElement()->ComputedStyleOf(version_)},
+        starting_style, *this);
+  };
+  for (Element* const ancestor : base::Reversed(around)) {
+    if (!parent) {
+      layout_parent = base::WrapRefCounted(
+          &FindAnimationParents(*ancestor, kPseudoIdNone).layout_parent);
+    }
+    // @starting-style never counts for these.
+    parent = resolve(*ancestor, kPseudoIdNone,
+                     ElementRuleCollector::StartingStyle::kIgnored);
+    if (parent->Display() != EDisplay::kContents) {
+      layout_parent = parent;
+    }
+  }
+  return resolve(element, pseudo_id,
+                 with_starting_style
+                     ? ElementRuleCollector::StartingStyle::kApplied
+                     : ElementRuleCollector::StartingStyle::kIgnored);
+}
+
+const std::vector<CssPropertyId>& StyleEngine::PropertiesForTransitionAll(
+    bool with_discrete) {
+  std::vector<CssPropertyId>& properties =
+      properties_for_transition_all_[with_discrete];
+  if (!properties.empty()) {
+    return properties;
+  }
+  for (int i = kFirstCssPropertyId; i <= kLastCssPropertyId; ++i) {
+    const CssPropertyId id = static_cast<CssPropertyId>(i);
+    switch (id) {
+      case CssPropertyId::kAll:
+      // No other transition is to overlap those of perspective-origin and
+      // transform-origin.
+      case CssPropertyId::kWebkitPerspectiveOriginX:
+      case CssPropertyId::kWebkitPerspectiveOriginY:
+      case CssPropertyId::kWebkitTransformOriginX:
+      case CssPropertyId::kWebkitTransformOriginY:
+      case CssPropertyId::kWebkitTransformOriginZ:
+        continue;
+      default:
+        break;
+    }
+    const CssProperty& property = CssProperty::Get(id);
+    if (property.IsProperty() && !property.IsShorthand() &&
+        !property.IsAnimationAffecting() &&
+        (with_discrete || property.Has(CssProperty::kInterpolable)) &&
+        property.IsWebExposed(features_)) {
+      properties.push_back(id);
+    }
+  }
+  return properties;
+}
+
+bool StyleEngine::IsInherited(const CssPropertyName& property) const {
+  if (!property.IsCustomProperty()) {
+    return CssProperty::Get(property.id()).IsInherited();
+  }
+  const PropertyRegistry* const registry = document_->GetPropertyRegistry();
+  const PropertyRegistration* const registration =
+      registry ? registry->Registration(property.custom_property_name())
+               : nullptr;
+  return !registration || registration->Inherits();
+}
+
+scoped_refptr<const ComputedStyle> StyleEngine::OldStyleOf(Element& element,
+                                                           PseudoId pseudo_id) {
+  DCHECK(is_in_animation_update_);
+  const std::pair<const Element*, PseudoId> key(&element, pseudo_id);
+  if (const auto it = old_styles_.find(key); it != old_styles_.end()) {
+    return it->second;
+  }
+  const Element* const styled = pseudo_id == kPseudoIdNone
+                                    ? &element
+                                    : element.GetPseudoElement(pseudo_id);
+  const ComputedStyle* style = styled ? styled->BoxStyle() : nullptr;
+  if (!style) {
+    const ElementAnimations* const of_element = element.GetElementAnimations();
+    const CssAnimations* const animations =
+        of_element ? of_element->GetCssAnimations(pseudo_id) : nullptr;
+    style = animations ? animations->StyleWithoutBox() : nullptr;
+  }
+  const scoped_refptr<const ComputedStyle> old_style(style);
+  if (StyleAffectedByLayout()) {
+    old_styles_.emplace(key, old_style);
+  }
+  return old_style;
+}
+
+void StyleEngine::KeepOldStyle(Element& element, PseudoId pseudo_id) {
+  if (is_in_animation_update_ && StyleAffectedByLayout() &&
+      document_->MayAnimateStyles() && CssAnimations::Supports(pseudo_id)) {
+    OldStyleOf(element, pseudo_id);
+  }
 }
 
 StyleParents StyleEngine::FindAnimationParents(Element& element,
@@ -1419,6 +1583,7 @@ const ComputedStyle& StyleEngine::RecalcPseudoElementStyle(
   if (result->GetPositionTryFallbacks() || result->HasAnchorFunctions()) {
     SetStyleAffectedByLayout();
   }
+  KeepOldStyle(element, pseudo_id);
   scoped_refptr<const ComputedStyle>& cached =
       element
           .EnsurePseudoElementStyles()[{pseudo_id, std::u16string(argument)}];

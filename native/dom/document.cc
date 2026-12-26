@@ -2016,7 +2016,7 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
   }
   has_new_font_sources_ = false;
   PostStyleUpdateScope animation_update(*style_engine_);
-  box_tree_->Update();
+  const bool did_update = box_tree_->Update();
   const bool goes_by_layout = style_engine_->StyleAffectedByLayout() &&
                               (!is_for_one_element || MayAnimateStyles() ||
                                box_tree_->HasImagesThatWait());
@@ -2026,6 +2026,10 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
     did_first_layout_ = true;
   }
   animation_update.Apply();
+  if (did_update) {
+    rendering_had_begun_for_last_style_update_ =
+        !window_->LifecycleUpdatesDeferred();
+  }
   box_tree_->LoadImages();
   if (goes_by_layout) {
     ClearFocusedElementIfNeeded();
@@ -2267,6 +2271,14 @@ void Document::AddListenerTypeIfNeeded(std::u16string_view type) {
     }
   } else if (type == u"animationcancel") {
     animation_listeners_.Put(AnimationListener::kAnimationCancel);
+  } else if (type == u"transitionrun") {
+    animation_listeners_.Put(AnimationListener::kTransitionRun);
+  } else if (type == u"transitionstart") {
+    animation_listeners_.Put(AnimationListener::kTransitionStart);
+  } else if (type == u"webkitTransitionEnd" || type == u"transitionend") {
+    animation_listeners_.Put(AnimationListener::kTransitionEnd);
+  } else if (type == u"transitioncancel") {
+    animation_listeners_.Put(AnimationListener::kTransitionCancel);
   }
 }
 

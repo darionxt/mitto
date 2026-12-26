@@ -4,41 +4,17 @@
 
 #include "mitto/dom/animation/css_animation.h"
 
+#include <compare>
 #include <utility>
 
 #include "base/check.h"
-#include "base/notreached.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/v8_css_animation.h"
 #include "mitto/dom/animation/css_animations.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
-#include "mitto/dom/node.h"
 
 namespace mitto {
-
-namespace {
-
-// The place of an element's own animations and of those of its pseudo-elements.
-int PseudoPriority(PseudoId pseudo_id) {
-  switch (pseudo_id) {
-    case kPseudoIdNone:
-      return 0;
-    case kPseudoIdMarker:
-      return 1;
-    case kPseudoIdBefore:
-      return 2;
-    case kPseudoIdBackdrop:
-      return 3;
-    case kPseudoIdAfter:
-      return 4;
-    default:
-      // CssAnimations::Supports() has no others.
-      NOTREACHED();
-  }
-}
-
-}  // namespace
 
 CSSAnimation::CSSAnimation(Document& document,
                            AnimationTimeline* timeline,
@@ -127,14 +103,10 @@ bool CSSAnimation::HasLowerCompositeOrdering(const CSSAnimation& left,
   Element* const left_element = left.owning_element_.Get();
   Element* const right_element = right.owning_element_.Get();
   DCHECK(left_element && right_element);
-  if (left_element != right_element) {
-    return left_element->CompareDocumentPosition(right_element) &
-           Node::kDocumentPositionFollowing;
-  }
-  if (left.pseudo_id_ != right.pseudo_id_) {
-    return PseudoPriority(left.pseudo_id_) < PseudoPriority(right.pseudo_id_);
-  }
-  return left.index_ < right.index_;
+  const std::weak_ordering owners = CompareOwners(
+      *left_element, left.pseudo_id_, *right_element, right.pseudo_id_);
+  return owners == std::weak_ordering::equivalent ? left.index_ < right.index_
+                                                  : owners < 0;
 }
 
 const CSSAnimation* CSSAnimation::AsCssAnimation() const {

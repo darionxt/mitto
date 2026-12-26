@@ -180,9 +180,11 @@ KeyframeEffect* KeyframeEffect::CreateForStyle(
     Element& target,
     PseudoId pseudo_id,
     std::unique_ptr<KeyframeEffectModel> model,
-    const Timing& timing) {
+    const Timing& timing,
+    Priority priority) {
   auto* const effect = bindings::MakeGarbageCollected<KeyframeEffect>(
       &target, std::move(model), timing);
+  effect->priority_ = priority;
   if (pseudo_id != kPseudoIdNone) {
     effect->pseudo_element_ = std::u16string(PseudoElementTagName(pseudo_id));
     effect->pseudo_id_ = pseudo_id;
@@ -266,7 +268,7 @@ std::vector<v8::Local<v8::Value>> KeyframeEffect::GetKeyframes() {
   for (const std::unique_ptr<Keyframe>& keyframe :
        is_css ? css_keyframes : model_->Frames()) {
     Keyframe::ScriptMembers members;
-    keyframe->AddScriptMembers(isolate, members);
+    keyframe->AddScriptMembers(isolate, target_.Get(), members);
     members.emplace_back("computedOffset",
                          v8::Number::New(isolate, keyframe->ComputedOffset()));
     keyframes.push_back(PlainObject(isolate, {members.begin(), members.end()}));

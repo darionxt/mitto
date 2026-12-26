@@ -4,6 +4,8 @@
 
 #include "mitto/style/interpolation/active_interpolations.h"
 
+#include "base/check.h"
+#include "mitto/css/css_property.h"
 #include "mitto/style/interpolation/interpolation.h"
 
 namespace mitto {
@@ -18,11 +20,13 @@ ActiveInterpolations& ActiveInterpolations::operator=(ActiveInterpolations&&) =
 ActiveInterpolations::~ActiveInterpolations() = default;
 
 void ActiveInterpolations::Add(const Interpolation& interpolation) {
-  const CssPropertyName& property = interpolation.property;
-  const auto [place, is_new] = places_.try_emplace(
-      Property(property.id(), property.custom_property_name()), stacks_.size());
+  const auto [place, is_new] =
+      places_.try_emplace(KeyOf(interpolation.property), stacks_.size());
   if (is_new) {
     stacks_.push_back({&interpolation});
+    return;
+  }
+  if (first_transition_ && place->second < *first_transition_) {
     return;
   }
   Stack& stack = stacks_[place->second];
@@ -30,6 +34,21 @@ void ActiveInterpolations::Add(const Interpolation& interpolation) {
     stack.clear();
   }
   stack.push_back(&interpolation);
+}
+
+void ActiveInterpolations::BeginTransitions() {
+  DCHECK(!first_transition_);
+  first_transition_ = stacks_.size();
+}
+
+bool ActiveInterpolations::Contains(const CssPropertyName& property) const {
+  return places_.contains(KeyOf(property));
+}
+
+// static
+ActiveInterpolations::Property ActiveInterpolations::KeyOf(
+    const CssPropertyName& property) {
+  return Property(property.id(), property.custom_property_name());
 }
 
 }  // namespace mitto

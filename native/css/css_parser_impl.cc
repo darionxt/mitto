@@ -1124,6 +1124,7 @@ scoped_refptr<const StyleRuleBase> CssParserImpl::ConsumeStartingStyleRule(
     return nullptr;
   }
   const CssTokenStream::BlockGuard guard(stream);
+  context_->DidUseAnimation();
   return base::MakeRefCounted<StyleRuleStartingStyle>(
       ConsumeGroupRuleContents(stream, nesting));
 }

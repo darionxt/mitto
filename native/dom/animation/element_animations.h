@@ -39,6 +39,9 @@
 
 #include <stddef.h>
 
+#include <vector>
+
+#include "mitto/dom/animation/keyframe_effect.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/interpolation/active_interpolations.h"
@@ -51,7 +54,6 @@ namespace mitto {
 class ComputedStyleBuilder;
 class CssAnimations;
 class Element;
-class KeyframeEffect;
 
 // The animations of an element. A pseudo-element that is an element here has
 // one of its own, as in Blink, and the others, such as `::placeholder`, share
@@ -86,15 +88,19 @@ class ElementAnimations final
   void SetWritingDirection(PseudoId pseudo_id,
                            WritingDirectionMode writing_direction);
 
-  // EffectStack::ActiveInterpolations(): what the effects do to the element, or
-  // to its pseudo-element `pseudo_id` that is not kPseudoIdNone. With `last`,
-  // those above that one do not count. With `css_animations`, whose update is
-  // pending, they do so once that is applied. It holds until an effect or the
-  // update changes.
+  // EffectStack::ActiveInterpolations(): what the effects but for those of
+  // transitions do to the element, or to its pseudo-element `pseudo_id` that is
+  // not kPseudoIdNone. With `last`, those above that one do not count. With
+  // `css_animations`, whose update is pending, they do so once that is applied.
+  // It holds until an effect or the update changes.
   ActiveInterpolations ActiveInterpolationsOf(
       PseudoId pseudo_id,
       const KeyframeEffect* last = nullptr,
       const CssAnimations* css_animations = nullptr) const;
+  // Adds what the transitions do, in the same way.
+  void AddTransitionsTo(PseudoId pseudo_id,
+                        const CssAnimations* css_animations,
+                        ActiveInterpolations& interpolations) const;
 
   // CSSAnimations::UpdateAnimationFlags(): has `builder`, the style of those,
   // say which properties an animation has that is under way or about to be, as
@@ -110,6 +116,14 @@ class ElementAnimations final
   CssAnimations& EnsureCssAnimations(Element& element, PseudoId pseudo_id);
 
  private:
+  // Those of `effects_` on `pseudo_id` that the pending update of
+  // `css_animations`, which may be null, leaves as they are, from the lowest
+  // one up.
+  std::vector<KeyframeEffect*> SortedEffects(
+      PseudoId pseudo_id,
+      KeyframeEffect::Priority priority,
+      const CssAnimations* css_animations) const;
+
   HeapVector<KeyframeEffect> effects_;
   WeakHeapVector<KeyframeEffect> attached_effects_;
   size_t attached_effect_count_ = 0;

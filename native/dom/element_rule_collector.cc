@@ -303,6 +303,9 @@ void ElementRuleCollector::DidMatchRule(
   }
   const CssPropertyValueSet& properties = rule.Rule().Properties();
   if (match.dynamic_pseudo == kPseudoIdNone) {
+    if (rule.IsStartingStyle()) {
+      result_.SetAffectedByStartingStyle();
+    }
     matched_rules_.push_back(
         {.properties = &properties,
          .layer_order = matcher.LayerOrder(rule),

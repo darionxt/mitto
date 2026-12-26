@@ -107,6 +107,10 @@ class MatchResult {
     pseudo_element_styles_.Set(pseudo);
   }
 
+  // A rule in @starting-style is among them.
+  void SetAffectedByStartingStyle() { affected_by_starting_style_ = true; }
+  bool AffectedByStartingStyle() const { return affected_by_starting_style_; }
+
   const std::vector<MatchedProperties>& GetMatchedProperties() const {
     return matched_properties_;
   }
@@ -124,6 +128,7 @@ class MatchResult {
   std::vector<const Node*> tree_roots_;
   uint16_t current_tree_order_ = 0;
   PseudoIdFlags pseudo_element_styles_;
+  bool affected_by_starting_style_ = false;
 };
 
 }  // namespace mitto

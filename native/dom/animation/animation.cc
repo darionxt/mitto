@@ -30,6 +30,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <compare>
 #include <string_view>
 #include <utility>
 #include <variant>
@@ -55,6 +56,7 @@
 #include "mitto/dom/animation/animation_timeline.h"
 #include "mitto/dom/animation/animation_utils.h"
 #include "mitto/dom/animation/css_animation.h"
+#include "mitto/dom/animation/css_transition.h"
 #include "mitto/dom/animation/document_animations.h"
 #include "mitto/dom/animation/document_timeline.h"
 #include "mitto/dom/animation/keyframe_effect.h"
@@ -66,6 +68,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/miscellaneous_operations.h"
+#include "mitto/dom/node.h"
 #include "mitto/dom/script_forbidden_scope.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
@@ -79,6 +82,25 @@
 namespace mitto {
 
 namespace {
+
+// The place of an element's own animations and of those of its pseudo-elements.
+int PseudoPriority(PseudoId pseudo_id) {
+  switch (pseudo_id) {
+    case kPseudoIdNone:
+      return 0;
+    case kPseudoIdMarker:
+      return 1;
+    case kPseudoIdBefore:
+      return 2;
+    case kPseudoIdBackdrop:
+      return 3;
+    case kPseudoIdAfter:
+      return 4;
+    default:
+      // CssAnimations::Supports() has no others.
+      NOTREACHED();
+  }
+}
 
 constexpr double kTimeToleranceMs = 0.001;
 
@@ -258,15 +280,42 @@ KeyframeEffect* Animation::GetKeyframeEffect() const {
 // static
 bool Animation::HasLowerCompositeOrdering(const Animation* left,
                                           const Animation* right) {
-  const bool left_is_owned = left->OwningElement();
-  if (left_is_owned != !!right->OwningElement()) {
-    return left_is_owned;
+  // AnimationClassPriority
+  enum class Class { kTransition, kCssAnimation, kDefault };
+  const auto class_of = [](const Animation& animation) {
+    return !animation.OwningElement()    ? Class::kDefault
+           : animation.AsCssTransition() ? Class::kTransition
+                                         : Class::kCssAnimation;
+  };
+  const Class left_class = class_of(*left);
+  if (const Class right_class = class_of(*right); left_class != right_class) {
+    return left_class < right_class;
   }
-  if (left_is_owned) {
-    return CSSAnimation::HasLowerCompositeOrdering(*left->AsCssAnimation(),
-                                                   *right->AsCssAnimation());
+  switch (left_class) {
+    case Class::kTransition:
+      return CSSTransition::HasLowerCompositeOrdering(
+          *left->AsCssTransition(), *right->AsCssTransition());
+    case Class::kCssAnimation:
+      return CSSAnimation::HasLowerCompositeOrdering(*left->AsCssAnimation(),
+                                                     *right->AsCssAnimation());
+    case Class::kDefault:
+      return left->sequence_number_ < right->sequence_number_;
   }
-  return left->sequence_number_ < right->sequence_number_;
+  NOTREACHED();
+}
+
+// static
+std::weak_ordering Animation::CompareOwners(Element& left,
+                                            PseudoId left_pseudo_id,
+                                            Element& right,
+                                            PseudoId right_pseudo_id) {
+  if (&left != &right) {
+    return left.CompareDocumentPosition(&right) &
+                   Node::kDocumentPositionFollowing
+               ? std::weak_ordering::less
+               : std::weak_ordering::greater;
+  }
+  return PseudoPriority(left_pseudo_id) <=> PseudoPriority(right_pseudo_id);
 }
 
 AnimationTimeDelta Animation::EffectEnd() const {
@@ -558,6 +607,10 @@ void Animation::SetEffect(AnimationEffect* effect) {
 }
 
 const CSSAnimation* Animation::AsCssAnimation() const {
+  return nullptr;
+}
+
+const CSSTransition* Animation::AsCssTransition() const {
   return nullptr;
 }
 

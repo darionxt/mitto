@@ -56,6 +56,8 @@
 #include "base/memory/raw_ref.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/css_property.h"
+#include "mitto/css/css_property_id.h"
 #include "mitto/css/css_token.h"
 #include "mitto/css/media_query_evaluator.h"
 #include "mitto/css/media_values.h"
@@ -69,6 +71,7 @@
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/css_to_length_conversion_data.h"
 #include "mitto/style/default_style_sheets.h"
+#include "mitto/style/interpolation/interpolation.h"
 #include "mitto/style/rule_features.h"
 #include "mitto/style/rule_set.h"
 #include "mitto/style/style_initial_data.h"
@@ -246,11 +249,49 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
                                              const ComputedStyle& base_style,
                                              const CssPropertyValue& property);
 
+  // For CssTransitions, while the style of the element is made.
+  //
+  // How a transition of `property` gets from `start` to `end`, which are both
+  // of a style.
+  InterpolationWay FindInterpolationWay(Element& element,
+                                        PseudoId pseudo_id,
+                                        const CssPropertyName& property,
+                                        const KeyframeValue& start,
+                                        const KeyframeValue& end);
+  // `base_style` with `interpolations` on top.
+  scoped_refptr<const ComputedStyle> StyleWithTransitions(
+      Element& element,
+      PseudoId pseudo_id,
+      const ComputedStyle& base_style,
+      const ActiveInterpolations& interpolations);
+  // CSSAnimations::EnsureAfterChangeStyle(): the style without any animation of
+  // its own or of what it is in up to `root`, an ancestor or the element of the
+  // pseudo-element.
+  scoped_refptr<const ComputedStyle> StyleWithoutAnimationsAround(
+      Element& element,
+      PseudoId pseudo_id,
+      Element& root,
+      bool with_starting_style);
+  // The longhands that `transition: all` stands for, by their IDs. The value of
+  // some goes over into no other, which those of `with_discrete` do too.
+  const std::vector<CssPropertyId>& PropertiesForTransitionAll(
+      bool with_discrete);
+  // Whether the property inherits in the document.
+  bool IsInherited(const CssPropertyName& property) const;
+
+  // PostStyleUpdateScope::GetOldStyle(): the style that the element, or its
+  // pseudo-element that is not kPseudoIdNone, had when the scope began, and
+  // null for one that had no box and was hidden by nothing of its own. A style
+  // may be made more than once in a scope.
+  scoped_refptr<const ComputedStyle> OldStyleOf(Element& element,
+                                                PseudoId pseudo_id);
+
   // For PostStyleUpdateScope. Returns false in one that is in another.
   bool BeginAnimationUpdate();
   void ApplyAnimationUpdates();
   void EndAnimationUpdate();
-  // Whether a style that is made now can start or change CSS animations.
+  // Whether a style that is made now can start or change CSS animations and
+  // transitions.
   bool IsInAnimationUpdate() const { return is_in_animation_update_; }
   // These have an update that waits for the end of the scope. The next style of
   // the element may drop it again.
@@ -403,6 +444,9 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   Element* ParentOfHighlight(const Element& element,
                              PseudoId pseudo_id,
                              std::u16string_view argument);
+  // Has OldStyleOf() stay the same once the box tree has the new style, where
+  // layout may go on to make that again.
+  void KeepOldStyle(Element& element, PseudoId pseudo_id);
   // Element::EnsureOwnComputedStyle(), where `parent` is that of the highlight
   // or of the pseudo-element around this one, and null for none.
   const ComputedStyle& RecalcPseudoElementStyle(
@@ -475,6 +519,14 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   bool is_applying_animations_ = false;
   // AddAnimationUpdate()'s, in the order of their styles.
   HeapVector<CssAnimations> animation_updates_;
+  // OldStyleOf()'s of the styles that may be made again. No script runs in a
+  // scope, so that the elements stay in the tree, which keeps them alive.
+  std::map<std::pair<const Element*, PseudoId>,
+           scoped_refptr<const ComputedStyle>>
+      old_styles_;
+  // PropertiesForTransitionAll()'s, empty until they are asked for: without
+  // those that are discrete, and with them.
+  std::array<std::vector<CssPropertyId>, 2> properties_for_transition_all_;
   WeakHeapVector<Element> missed_animation_updates_;
 
   // What containers answered to features while the outermost question of

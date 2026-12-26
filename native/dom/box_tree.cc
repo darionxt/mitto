@@ -370,13 +370,13 @@ void BoxTree::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(positioned_element_);
 }
 
-void BoxTree::Update() {
+bool BoxTree::Update() {
   if (document_->NamesStyleImages()) {
     style_images_ = &document_->EnsureStyleImages();
   }
   const uint64_t version = style_engine_->UpdateVersion();
   if (version_ == version) {
-    return;
+    return false;
   }
   version_ = version;
   if (!view_->HasStyle()) {
@@ -417,6 +417,7 @@ void BoxTree::Update() {
   if (style_engine_->StyleAffectedByLayout()) {
     LoadFontsIn(*view_);
   }
+  return true;
 }
 
 void BoxTree::InvalidatePositionTry() {
@@ -814,6 +815,8 @@ void BoxTree::UpdatePseudoElement(Element& element,
       if (!stays || !HasPseudoElementAnimations(element, pseudo_id)) {
         element.SetPseudoElement(pseudo_id, nullptr);
         style_engine_->CancelCssAnimations(element, pseudo_id);
+      } else {
+        SetStyleWithoutBox(element, pseudo_id, pseudo_style);
       }
     }
     return;
@@ -855,6 +858,20 @@ void BoxTree::DidLoseStyle(Element& element) {
   } else if (animations) {
     style_engine_->CancelCssAnimationsOf(
         element, /*pseudo_elements_only=*/keeps_animations);
+  }
+  if (keeps_animations) {
+    SetStyleWithoutBox(element, kPseudoIdNone,
+                       element.LastComputedStyle().get());
+  }
+}
+
+void BoxTree::SetStyleWithoutBox(const Element& element,
+                                 PseudoId pseudo_id,
+                                 const ComputedStyle* style) {
+  const ElementAnimations* const animations = element.GetElementAnimations();
+  if (CssAnimations* const css_animations =
+          animations ? animations->GetCssAnimations(pseudo_id) : nullptr) {
+    css_animations->SetStyleWithoutBox(base::WrapRefCounted(style));
   }
 }
 

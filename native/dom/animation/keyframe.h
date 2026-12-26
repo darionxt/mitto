@@ -31,6 +31,9 @@
 
 namespace mitto {
 
+class ComputedStyle;
+class Element;
+
 // A keyframe's offset in a named range of a view timeline, such as
 // `entry 50%`. As mitto has no such timelines, no keyframe with one is ever
 // reached.
@@ -85,6 +88,8 @@ class Keyframe {
   // whose text runs as SetLogicalPropertyResolutionContext() says. A change of
   // the keyframe ends the span.
   virtual base::span<const CssPropertyValue> PropertyValues() const = 0;
+  // The style that has them, for a keyframe of a transition, or null.
+  virtual scoped_refptr<const ComputedStyle> StyleOfValues() const;
 
   // Whether it was given a property that goes by how the text of the element
   // runs, such as margin-inline-start.
@@ -97,8 +102,10 @@ class Keyframe {
 
   virtual std::unique_ptr<Keyframe> Clone() const = 0;
 
-  // Adds what getKeyframes() says of it, but for its computed offset.
+  // Adds what getKeyframes() says of it, but for its computed offset. `target`
+  // is that of its effect, or null.
   virtual void AddScriptMembers(v8::Isolate* isolate,
+                                const Element* target,
                                 ScriptMembers& members) const;
 
  protected:

@@ -73,7 +73,7 @@ class CssImageNames : public base::RefCounted<CssImageNames> {
   bool is_paused_ = false;
 };
 
-// Hears whether the CSS of a document may start an animation.
+// Hears whether the CSS of a document may start an animation or a transition.
 class CssAnimationUse : public base::RefCounted<CssAnimationUse> {
  public:
   // `on_use` runs the first time.
@@ -156,7 +156,8 @@ class CssParserContext : public base::RefCounted<CssParserContext> {
   void DidNameImage() const;
   // The text names a font by a url() or local() of an @font-face rule.
   void DidNameFontSource() const;
-  // The text names an animation, or may do so in the same way.
+  // The text names an animation, gives transitions a time, or has a style that
+  // they start from, or may do so in the same way.
   void DidUseAnimation() const;
 
   // `url` resolved against the base URL. See ResolveCssUrl().

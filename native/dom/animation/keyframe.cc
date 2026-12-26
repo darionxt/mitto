@@ -11,6 +11,7 @@
 #include "mitto/css/css_token.h"
 #include "mitto/dom/cssom/css_unit_value.h"
 #include "mitto/dom/script_values.h"
+#include "mitto/style/computed_style.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-object.h"
 #include "v8/include/v8-primitive.h"
@@ -25,7 +26,12 @@ Keyframe::Keyframe(const Keyframe&) = default;
 
 Keyframe::~Keyframe() = default;
 
+scoped_refptr<const ComputedStyle> Keyframe::StyleOfValues() const {
+  return nullptr;
+}
+
 void Keyframe::AddScriptMembers(v8::Isolate* isolate,
+                                const Element* target,
                                 ScriptMembers& members) const {
   if (timeline_offset_) {
     members.emplace_back(

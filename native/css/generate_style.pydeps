@@ -12,6 +12,7 @@ style_generator/listing.py
 style_generator/main.py
 style_generator/model.py
 style_generator/parse_writer.py
+style_generator/property_equality_writer.py
 style_generator/property_writer.py
 style_generator/shared_parsers.py
 style_generator/shorthand_writer.py

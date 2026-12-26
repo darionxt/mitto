@@ -48,7 +48,6 @@
 #include "mitto/dom/animation/document_animations.h"
 #include "mitto/dom/animation/document_timeline.h"
 #include "mitto/dom/animation/keyframe_effect.h"
-#include "mitto/dom/animation/timing_calculations.h"
 #include "mitto/dom/animation_event.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
@@ -56,6 +55,8 @@
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/window.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/interpolation/active_interpolations.h"
+#include "mitto/style/interpolation/interpolation.h"
 #include "mitto/style/timing_function.h"
 
 namespace mitto {
@@ -306,20 +307,6 @@ CssAnimationUpdate::Entry& CssAnimationUpdate::Entry::operator=(Entry&&) =
 
 CssAnimationUpdate::Entry::~Entry() = default;
 
-void CssAnimationUpdate::Entry::Sample(std::optional<AnimationTimeDelta> time,
-                                       double playback_rate) {
-  const Timing::CalculatedTiming calculated = effect_timing.CalculateTimings(
-      time, effect_timing.Normalize(), playback_rate,
-      /*is_endpoint_inclusive=*/false);
-  is_current = calculated.is_current;
-  if (calculated.is_in_effect) {
-    interpolations = model->Sample(
-        *calculated.progress,
-        LimitDirectionForPhase(calculated.phase,
-                               calculated.is_current_direction_forward));
-  }
-}
-
 CssAnimationUpdate::CssAnimationUpdate() = default;
 
 CssAnimationUpdate::~CssAnimationUpdate() = default;
@@ -329,7 +316,9 @@ bool CssAnimationUpdate::IsEmpty() const {
 }
 
 CssAnimations::CssAnimations(Element& element, PseudoId pseudo_id)
-    : element_(&element), pseudo_id_(pseudo_id) {
+    : element_(&element),
+      pseudo_id_(pseudo_id),
+      transitions_(element, pseudo_id) {
   DCHECK(Supports(pseudo_id));
 }
 
@@ -339,6 +328,7 @@ void CssAnimations::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(element_);
   visitor->Trace(pseudo_element_);
   running_.Trace(visitor);
+  transitions_.Trace(visitor);
 }
 
 // static
@@ -348,14 +338,7 @@ bool CssAnimations::Supports(PseudoId pseudo_id) {
 }
 
 bool CssAnimations::IsEmpty() const {
-  return running_.empty() && !pending_update_;
-}
-
-const ComputedStyle* CssAnimations::OldStyle() const {
-  const Element* const styled = pseudo_id_ == kPseudoIdNone
-                                    ? element_.Get()
-                                    : element_->GetPseudoElement(pseudo_id_);
-  return styled ? styled->BoxStyle() : nullptr;
+  return running_.empty() && !pending_update_ && transitions_.IsEmpty();
 }
 
 void CssAnimations::CalculateUpdate(const ComputedStyle& base_style,
@@ -364,7 +347,9 @@ void CssAnimations::CalculateUpdate(const ComputedStyle& base_style,
   pending_update_ = std::make_unique<CssAnimationUpdate>();
   is_shown_ = base_style.Display() != EDisplay::kNone;
   std::vector<bool> is_cancelled(running_.size(), true);
-  const ComputedStyle* const old_style = OldStyle();
+  const scoped_refptr<const ComputedStyle> old_style =
+      element_->GetDocument().GetStyleEngine()->OldStyleOf(*element_,
+                                                           pseudo_id_);
   if (base_style.Animations() &&
       (is_shown_ || (old_style && old_style->Display() != EDisplay::kNone))) {
     AddOrUpdate(base_style, parent_style, name_tree, is_cancelled);
@@ -430,9 +415,10 @@ void CssAnimations::AddOrUpdate(const ComputedStyle& base_style,
         });
     if (existing == running.end()) {
       entry.model = make_model();
-      entry.Sample(
-          InheritedTime(/*animation=*/nullptr, entry.timeline, entry.is_paused),
-          /*playback_rate=*/1);
+      entry.sample =
+          InertSample(*entry.model, entry.effect_timing,
+                      InheritedTime(/*animation=*/nullptr, entry.timeline,
+                                    entry.is_paused));
       pending_update_->added.push_back(std::move(entry));
       continue;
     }
@@ -470,8 +456,10 @@ void CssAnimations::AddOrUpdate(const ComputedStyle& base_style,
         entry.is_paused != was_paused ||
         writing_direction != old.writing_direction || entry.sets_timeline) {
       entry.model = make_model();
-      entry.Sample(InheritedTime(&animation, entry.timeline, !will_be_playing),
-                   animation.PlaybackRate());
+      entry.sample = InertSample(
+          *entry.model, entry.effect_timing,
+          InheritedTime(&animation, entry.timeline, !will_be_playing),
+          animation.PlaybackRate());
       pending_update_->updated.push_back(std::move(entry));
     }
   }
@@ -480,9 +468,15 @@ void CssAnimations::AddOrUpdate(const ComputedStyle& base_style,
 void CssAnimations::CancelInUpdate() {
   pending_update_ = std::make_unique<CssAnimationUpdate>();
   pending_update_->cancels_all = true;
+  transitions_.DropUpdate();
+  animated_.clear();
+  transitioned_.clear();
 }
 
 bool CssAnimations::IsKeptInUpdate(const Animation& animation) const {
+  if (transitions_.IsCancelledInUpdate(animation)) {
+    return false;
+  }
   if (!pending_update_) {
     return true;
   }
@@ -495,26 +489,64 @@ bool CssAnimations::IsKeptInUpdate(const Animation& animation) const {
         return false;
       }
     }
-    return true;
+    return !transitions_.Has(animation);
   }
   return std::ranges::none_of(pending_update_->cancelled, is_at) &&
          std::ranges::none_of(pending_update_->updated, is_at,
                               &CssAnimationUpdate::Entry::running_index);
 }
 
+void CssAnimations::SetActiveProperties(
+    const ActiveInterpolations& interpolations) {
+  animated_.clear();
+  transitioned_.clear();
+  const std::vector<ActiveInterpolations::Stack>& stacks =
+      interpolations.Stacks();
+  for (size_t i = 0; i < stacks.size(); ++i) {
+    (interpolations.IsTransition(i) ? transitioned_ : animated_)
+        .push_back(stacks[i].front()->property);
+  }
+}
+
+bool CssAnimations::IsActiveProperty(const CssPropertyName& property) const {
+  return std::ranges::contains(animated_, property) ||
+         std::ranges::contains(transitioned_, property);
+}
+
+void CssAnimations::SetStyleWithoutBox(
+    scoped_refptr<const ComputedStyle> style) {
+  style_without_box_ = std::move(style);
+}
+
+bool CssAnimations::NeedsToApply() const {
+  return pending_update_ || transitions_.PendingUpdate() ||
+         HasActiveProperties() || !previously_animated_.empty();
+}
+
 void CssAnimations::ApplyPendingUpdate() {
-  if (!pending_update_) {
+  if (!std::exchange(is_waiting_, false)) {
+    return;
+  }
+  previously_animated_ = std::exchange(animated_, {});
+  transitioned_.clear();
+  if (!pending_update_ && !transitions_.PendingUpdate()) {
     return;
   }
   const bool is_missing =
       pseudo_id_ != kPseudoIdNone && !element_->GetPseudoElement(pseudo_id_);
-  if (pending_update_->cancels_all || is_missing) {
+  if (IsCancelledInUpdate() || is_missing) {
     Cancel();
     return;
   }
-  const std::unique_ptr<CssAnimationUpdate> update = std::move(pending_update_);
+  if (const std::unique_ptr<CssAnimationUpdate> update =
+          std::move(pending_update_)) {
+    ApplyUpdate(*update);
+  }
+  transitions_.ApplyPendingUpdate();
+}
 
-  for (const CssAnimationUpdate::Entry& entry : update->updated) {
+void CssAnimations::ApplyUpdate(CssAnimationUpdate& update) {
+  for (const CssAnimationUpdate::Entry& entry : update.updated) {
     if (!entry.toggles_pause) {
       continue;
     }
@@ -528,17 +560,17 @@ void CssAnimations::ApplyPendingUpdate() {
       animation.Update(TimingUpdateReason::kOnDemand);
     }
   }
-  for (CssAnimationUpdate::Entry& entry : update->updated) {
+  for (CssAnimationUpdate::Entry& entry : update.updated) {
     Update(entry);
   }
-  for (const size_t index : std::views::reverse(update->cancelled)) {
+  for (const size_t index : std::views::reverse(update.cancelled)) {
     CSSAnimation& animation = *running_[index]->animation;
     animation.ClearOwningElement();
     animation.Cancel();
     running_.erase(index);
   }
   pseudo_element_ = element_->GetPseudoElement(pseudo_id_);
-  for (CssAnimationUpdate::Entry& entry : update->added) {
+  for (CssAnimationUpdate::Entry& entry : update.added) {
     Start(entry);
   }
 }
@@ -585,6 +617,8 @@ void CssAnimations::Cancel() {
     running_[i]->animation->Cancel();
   }
   running_.clear();
+  transitions_.Cancel();
+  style_without_box_ = nullptr;
 }
 
 AnimationEffect::EventDelegate* CreateCssAnimationEventDelegate(

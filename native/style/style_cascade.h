@@ -38,6 +38,7 @@
 #include "mitto/style/cascade_resolver.h"
 #include "mitto/style/css_property_ref.h"
 #include "mitto/style/css_token_sequence.h"
+#include "mitto/style/interpolation/interpolation.h"
 #include "mitto/style/match_result.h"
 #include "mitto/style/style_resolver_state.h"
 
@@ -72,6 +73,12 @@ class StyleCascade {
   // The properties that make animations are left as they are.
   void ApplyInterpolations(const ComputedStyle& base_style,
                            const ActiveInterpolations& interpolations);
+  // mitto::FindInterpolationWay() for `property` on an element that has
+  // `base_style`, which that of the state is made from.
+  InterpolationWay FindInterpolationWay(const CssPropertyRef& property,
+                                        const KeyframeValue& start,
+                                        const KeyframeValue& end,
+                                        const ComputedStyle& base_style);
 
   // What `value` of a keyframe for `property` comes to, for
   // InterpolationEnvironment::Resolve().

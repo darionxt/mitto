@@ -44,6 +44,7 @@
 #include "mitto/dom/message_event.h"
 #include "mitto/dom/objects_behind.h"
 #include "mitto/dom/storage_event.h"
+#include "mitto/dom/transition_event.h"
 
 namespace mitto {
 
@@ -85,6 +86,10 @@ Event* CreateBeforeUnloadEvent() {
       u"", bindings::EventInit());
 }
 
+Event* CreateTransitionEvent() {
+  return TransitionEvent::Create(u"", bindings::TransitionEventInit());
+}
+
 // The names of make_event_factory.py's four lists that name an event
 // interface of core or modules, or an alias of event_interface_aliases.json5,
 // with RemoveNonAllowlistedCreateEvent stable in the Engine Release, which
@@ -121,8 +126,7 @@ constexpr EventInterfaceName kEventInterfaceNames[] = {
     {u"TextEvent", nullptr, &bindings::V8TextEvent::kWrapperTypeInfo},
     // create_event_deprecated()
     {u"KeyboardEvents", nullptr, &bindings::V8KeyboardEvent::kWrapperTypeInfo},
-    {u"TransitionEvent", nullptr,
-     &bindings::V8TransitionEvent::kWrapperTypeInfo},
+    {u"TransitionEvent", &CreateTransitionEvent, nullptr},
 };
 
 }  // namespace

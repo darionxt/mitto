@@ -24,6 +24,7 @@
 
 namespace mitto {
 
+class ComputedStyle;
 class CssValue;
 class InterpolationEnvironment;
 
@@ -31,7 +32,8 @@ class InterpolationEnvironment;
 struct KeyframeValue {
   KeyframeValue();
   KeyframeValue(scoped_refptr<const CssValue> value,
-                CompositeOperation composite);
+                CompositeOperation composite,
+                scoped_refptr<const ComputedStyle> style = nullptr);
   KeyframeValue(const KeyframeValue&);
   KeyframeValue(KeyframeValue&&);
   KeyframeValue& operator=(const KeyframeValue&);
@@ -49,6 +51,9 @@ struct KeyframeValue {
 
   // Null for a neutral keyframe.
   scoped_refptr<const CssValue> value;
+  // The style that has the value, for a keyframe of a transition. It says more
+  // than `value` where a declaration could not give the same.
+  scoped_refptr<const ComputedStyle> style;
   CompositeOperation composite = CompositeOperation::kAdd;
 };
 
@@ -75,6 +80,18 @@ struct Interpolation {
   // How far the property is on the way to `end`, by the keyframe's easing.
   double fraction;
 };
+
+// How a transition gets from one value to another.
+enum class InterpolationWay {
+  // One value gives way to the other halfway, as no type takes both in.
+  kNone,
+  // A type does, but for all else it counts as that: `display` and its like.
+  kDiscrete,
+  kSmooth,
+};
+InterpolationWay FindInterpolationWay(const KeyframeValue& start,
+                                      const KeyframeValue& end,
+                                      InterpolationEnvironment& environment);
 
 // Gives the property of `environment` what `stack` comes to, which is not
 // empty: its interpolations from the lowest one up, of which only the first may

@@ -85,6 +85,7 @@ action_with_pydeps("style_tables") {
     "$target_gen_dir/computed_value_functions.h",
     "$target_gen_dir/computed_value_table.cc",
     "$target_gen_dir/css_properties_listing.txt",
+    "$target_gen_dir/css_property_equality_table.cc",
     "$target_gen_dir/css_property_id.h",
     "$target_gen_dir/css_property_parsers.h",
     "$target_gen_dir/css_property_parsing_table.cc",
@@ -137,6 +138,7 @@ source_set("parser") {
                              "*.txt",
                              "*/computed_style_*",
                              "*/computed_value_*",
+                             "*/css_property_equality_*",
                              "*/style_builder_*",
                            ])
   sources += [

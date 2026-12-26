@@ -224,15 +224,19 @@ enum class LayoutReason {
   kMaxValue = kAnimations,
 };
 
-// The types of the events of CSS animations that some node listens to, or did
-// once. No others are made.
+// The types of the events of CSS animations and transitions that some node
+// listens to, or did once. No others are made.
 enum class AnimationListener {
   kAnimationStart,
   kAnimationEnd,
   kAnimationIteration,
   kAnimationCancel,
+  kTransitionRun,
+  kTransitionStart,
+  kTransitionEnd,
+  kTransitionCancel,
   kMinValue = kAnimationStart,
-  kMaxValue = kAnimationCancel,
+  kMaxValue = kTransitionCancel,
 };
 
 class Document : public Node {
@@ -701,6 +705,11 @@ class Document : public Node {
   // date, and does reading one style bring all of them up to date, as Blink
   // does in every document.
   bool MayAnimateStyles() const;
+  // Whether nothing held rendering back any more when the styles last changed.
+  // No transition starts from a style that no frame could have shown.
+  bool RenderingHadBegunForLastStyleUpdate() const {
+    return rendering_had_begun_for_last_style_update_;
+  }
   // Document::AddListenerTypeIfNeeded(): a listener for events of `type` was
   // added in the document.
   void AddListenerTypeIfNeeded(std::u16string_view type);
@@ -1914,6 +1923,7 @@ class Document : public Node {
   cppgc::Member<DocumentAnimations> document_animations_;
   bool did_first_layout_ = false;
   bool has_had_layout_view_ = false;
+  bool rendering_had_begun_for_last_style_update_ = false;
   TextLinkColors text_link_colors_;
   bool may_have_color_scheme_meta_ = false;
   bool is_json_document_ = false;

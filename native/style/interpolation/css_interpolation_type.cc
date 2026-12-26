@@ -90,6 +90,9 @@ InterpolationValue CssInterpolationType::MaybeConvertKeyframe(
   if (keyframe.IsNeutral()) {
     return MaybeConvertNeutral(underlying);
   }
+  if (keyframe.style) {
+    return MaybeConvertStyle(*keyframe.style, environment);
+  }
   const scoped_refptr<const CssValue> value =
       environment.Resolve(*keyframe.value);
   DCHECK(value);

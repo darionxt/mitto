@@ -16656,6 +16656,10 @@ Files:
   native/dom/animation/css_animations.h
   native/dom/animation/css_keyframes.cc
   native/dom/animation/css_keyframes.h
+  native/dom/animation/css_transition.cc
+  native/dom/animation/css_transition.h
+  native/dom/animation/css_transitions.cc
+  native/dom/animation/css_transitions.h
   native/dom/animation/document_animations.cc
   native/dom/animation/document_animations.h
   native/dom/animation/document_timeline.cc
@@ -16666,6 +16670,8 @@ Files:
   native/dom/animation/effect_model.h
   native/dom/animation/element_animations.cc
   native/dom/animation/element_animations.h
+  native/dom/animation/inert_effect.cc
+  native/dom/animation/inert_effect.h
   native/dom/animation/keyframe_effect.cc
   native/dom/animation/keyframe_effect.h
   native/dom/animation/keyframe_effect_model.cc
@@ -17799,6 +17805,8 @@ Files:
   native/dom/svg_transforms.h
   native/dom/text_iterator.cc
   native/dom/text_iterator.h
+  native/dom/transition_event.cc
+  native/dom/transition_event.h
   native/dom/visible_position.cc
   native/dom/visible_position.h
   native/dom/visible_selection.cc
@@ -17961,6 +17969,7 @@ Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012 Apple Inc. All
     rights reserved.
 Copyright (C) 2005 Alexey Proskuryakov.
 Copyright (C) 2004, 2006, 2009 Apple Inc. All rights reserved.
+Copyright (C) 2013 Intel Corporation. All rights reserved.
 Portions Copyright (c) 2011 Motorola Mobility, Inc.  All rights reserved.
 Copyright (C) 2004, 2005, 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2006, 2007, 2009, 2010 Apple Inc. All rights reserved.
@@ -17986,7 +17995,6 @@ Copyright (C) 2007-2008 Torch Mobile, Inc.
 Copyright (C) 2003, 2006 Apple Computer, Inc.  All rights reserved.
     2006 Rob Buis <buis@kde.org>
 Copyright (C) 2007 Eric Seidel <eric@webkit.org>
-Copyright (C) 2013 Intel Corporation. All rights reserved.
 Copyright (C) 2003, 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2009, 2012 Google Inc. All rights reserved.
 Copyright (C) 2006 Apple Computer, Inc.  All rights reserved.
@@ -19126,6 +19134,8 @@ Files:
   native/css/svg_path.h
   native/dom/animation/css_animation_data.cc
   native/dom/animation/css_animation_data.h
+  native/dom/animation/property_map.cc
+  native/dom/animation/property_map.h
   native/dom/animation/string_keyframe.cc
   native/dom/animation/string_keyframe.h
   native/dom/attached_traversals.cc
@@ -22972,6 +22982,8 @@ Files of mitto:
   native/css/svg_path.h
   native/dom/animation/css_animation_data.cc
   native/dom/animation/css_animation_data.h
+  native/dom/animation/property_map.cc
+  native/dom/animation/property_map.h
   native/dom/animation/string_keyframe.cc
   native/dom/animation/string_keyframe.h
   native/dom/attached_traversals.cc

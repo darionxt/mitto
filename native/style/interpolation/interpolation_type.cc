@@ -29,6 +29,10 @@ PairwiseInterpolationValue InterpolationType::MaybeConvertPairwise(
   return MaybeMergeSingles(std::move(start_value), std::move(end_value));
 }
 
+bool InterpolationType::IsDiscrete() const {
+  return false;
+}
+
 void InterpolationType::Composite(InterpolationValue& underlying,
                                   double underlying_fraction,
                                   InterpolationValue value,

@@ -32,13 +32,16 @@
 #include "base/containers/span.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/stack_allocated.h"
+#include "mitto/css/css_property.h"
 #include "mitto/css/css_property_value.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/media_query.h"
+#include "mitto/dom/element_rule_collector.h"
 #include "mitto/fonts/font_description.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/css_to_length_conversion_data.h"
+#include "mitto/style/interpolation/interpolation.h"
 
 namespace mitto {
 
@@ -117,6 +120,35 @@ scoped_refptr<const ComputedStyle> StyleForInterpolations(
     const StyleParents& parents,
     const ActiveInterpolations& interpolations,
     StyleEngine& engine);
+
+// StyleResolver::ResolveBaseStyle(): the same style without any animation, and
+// with what the rules in @starting-style give it for StartingStyle::kApplied.
+scoped_refptr<const ComputedStyle> ResolveBaseStyle(
+    Element& element,
+    PseudoId pseudo_id,
+    const StyleParents& parents,
+    ElementRuleCollector::StartingStyle starting_style,
+    StyleEngine& engine);
+
+// StyleResolver::BeforeChangeStyleForTransitionUpdate(): `base_style` of the
+// element, or of its pseudo-element, with `interpolations` on top.
+scoped_refptr<const ComputedStyle> StyleWithTransitions(
+    Element& element,
+    PseudoId pseudo_id,
+    const StyleParents& parents,
+    const ComputedStyle& base_style,
+    const ActiveInterpolations& interpolations,
+    StyleEngine& engine);
+
+// How a transition of `property` there gets from `start` to `end`, both of a
+// style.
+InterpolationWay FindInterpolationWay(Element& element,
+                                      PseudoId pseudo_id,
+                                      const StyleParents& parents,
+                                      const CssPropertyName& property,
+                                      const KeyframeValue& start,
+                                      const KeyframeValue& end,
+                                      StyleEngine& engine);
 
 // StyleResolver::ComputeValue(): the computed value of `property`, which is no
 // custom property, on an element or a pseudo-element of it whose style is

@@ -11,6 +11,7 @@
 #include "base/memory/stack_allocated.h"
 #include "base/no_destructor.h"
 #include "mitto/css/css_value.h"
+#include "mitto/style/computed_style.h"
 #include "mitto/style/interpolation/interpolable_value.h"
 #include "mitto/style/interpolation/interpolation_environment.h"
 #include "mitto/style/interpolation/interpolation_type.h"
@@ -114,8 +115,9 @@ InterpolatedValue Interpolate(const Interpolation& interpolation,
 KeyframeValue::KeyframeValue() = default;
 
 KeyframeValue::KeyframeValue(scoped_refptr<const CssValue> value,
-                             CompositeOperation composite)
-    : value(std::move(value)), composite(composite) {
+                             CompositeOperation composite,
+                             scoped_refptr<const ComputedStyle> style)
+    : value(std::move(value)), style(std::move(style)), composite(composite) {
   DCHECK(this->value);
 }
 
@@ -147,6 +149,20 @@ Interpolation& Interpolation::operator=(const Interpolation&) = default;
 Interpolation& Interpolation::operator=(Interpolation&&) = default;
 
 Interpolation::~Interpolation() = default;
+
+InterpolationWay FindInterpolationWay(const KeyframeValue& start,
+                                      const KeyframeValue& end,
+                                      InterpolationEnvironment& environment) {
+  for (const InterpolationType* const type :
+       InterpolationTypesOf(environment.property().id())) {
+    if (type->MaybeConvertPairwise(start, end, /*underlying=*/{},
+                                   environment)) {
+      return type->IsDiscrete() ? InterpolationWay::kDiscrete
+                                : InterpolationWay::kSmooth;
+    }
+  }
+  return InterpolationWay::kNone;
+}
 
 void ApplyInterpolationStack(base::span<const Interpolation* const> stack,
                              InterpolationEnvironment& environment) {

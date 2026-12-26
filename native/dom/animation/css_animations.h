@@ -50,19 +50,21 @@
 
 #include <array>
 #include <memory>
-#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "base/memory/scoped_refptr.h"
+#include "mitto/css/css_property.h"
 #include "mitto/dom/animation/animation_effect.h"
-#include "mitto/dom/animation/animation_time_delta.h"
 #include "mitto/dom/animation/css_animation_data.h"
+#include "mitto/dom/animation/css_transitions.h"
+#include "mitto/dom/animation/inert_effect.h"
 #include "mitto/dom/animation/keyframe_effect_model.h"
 #include "mitto/dom/animation/timing.h"
 #include "mitto/dom/heap_vector.h"
+#include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
-#include "mitto/style/interpolation/interpolation.h"
 #include "mitto/style/style_animation_data.h"
 #include "mitto/style/writing_direction_mode.h"
 #include "v8/include/cppgc/garbage-collected.h"
@@ -71,8 +73,8 @@
 
 namespace mitto {
 
+class ActiveInterpolations;
 class Animation;
-class ComputedStyle;
 class Element;
 class PseudoElement;
 class RunningCssAnimation;
@@ -89,10 +91,6 @@ struct CssAnimationUpdate {
     Entry(Entry&&);
     Entry& operator=(Entry&&);
     ~Entry();
-
-    // CSSAnimationProxy and InertEffect: works out what the animation will do
-    // at `time`, which it has once this is done.
-    void Sample(std::optional<AnimationTimeDelta> time, double playback_rate);
 
     std::u16string name;
     // Which of those with that name it is, and its place among all.
@@ -120,9 +118,8 @@ struct CssAnimationUpdate {
     CssAnimationData::TimelineKind timeline =
         CssAnimationData::TimelineKind::kNone;
 
-    // What it does until then, and whether it is current.
-    std::vector<Interpolation> interpolations;
-    bool is_current = false;
+    // What it does until then.
+    InertSample sample;
   };
 
   CssAnimationUpdate();
@@ -157,8 +154,13 @@ class CssAnimations final : public cppgc::GarbageCollected<CssAnimations> {
   static bool Supports(PseudoId pseudo_id);
 
   PseudoId GetPseudoId() const { return pseudo_id_; }
-  // Whether none runs or is about to.
+  // Whether none runs or is about to, and no transition either.
   bool IsEmpty() const;
+
+  // The transitions of the same. An update of theirs comes after that of the
+  // animations.
+  CssTransitions& Transitions() { return transitions_; }
+  const CssTransitions& Transitions() const { return transitions_; }
 
   // CalculateAnimationUpdate(): finds out what changes, by `base_style`, what
   // the style is without any animation, and `parent_style`, which it inherits
@@ -173,17 +175,42 @@ class CssAnimations final : public cppgc::GarbageCollected<CssAnimations> {
   const CssAnimationUpdate* PendingUpdate() const {
     return pending_update_.get();
   }
-  // Whether that cancels them all.
+  // Whether that cancels them all, and the transitions with them.
   bool IsCancelledInUpdate() const {
     return pending_update_ && pending_update_->cancels_all;
   }
-  // Whether the pending update leaves `animation`, one of any kind, as it is.
+  // Whether the pending updates leave `animation`, one of any kind, as it is.
   bool IsKeptInUpdate(const Animation& animation) const;
 
-  // MaybeApplyPendingUpdate()
+  // Which properties the new style has from animations of any kind.
+  void SetActiveProperties(const ActiveInterpolations& interpolations);
+  // Until ApplyPendingUpdate(), whether there is any, and whether `property` is
+  // one of them. What is in the element goes by it.
+  bool HasActiveProperties() const {
+    return !animated_.empty() || !transitioned_.empty();
+  }
+  bool IsActiveProperty(const CssPropertyName& property) const;
+  // Those that the style before had from animations but for transitions.
+  const std::vector<CssPropertyName>& PreviouslyAnimated() const {
+    return previously_animated_;
+  }
+
+  // Whether ApplyPendingUpdate() has something to do.
+  bool NeedsToApply() const;
+  // Says that it is to come, and returns false if that was so already.
+  bool WaitToApply() { return !std::exchange(is_waiting_, true); }
+  // MaybeApplyPendingUpdate(), also for the transitions. It does nothing unless
+  // it is waited for.
   void ApplyPendingUpdate();
-  // Cancels them all, and drops the update.
+  // Cancels them all and the transitions, and drops the updates.
   void Cancel();
+
+  // The last style of what this is for while an animation of its own hides it.
+  // Null for none.
+  const ComputedStyle* StyleWithoutBox() const {
+    return style_without_box_.get();
+  }
+  void SetStyleWithoutBox(scoped_refptr<const ComputedStyle> style);
 
   // Whether a style that shows the element, or its pseudo-element, was the last
   // one without what its animations do. One with `display: none` of theirs does
@@ -191,12 +218,11 @@ class CssAnimations final : public cppgc::GarbageCollected<CssAnimations> {
   bool IsShownWithoutAnimations() const { return is_shown_; }
 
  private:
-  // The old style of what this is for, or null if it had no box.
-  const ComputedStyle* OldStyle() const;
   void AddOrUpdate(const ComputedStyle& base_style,
                    const ComputedStyle& parent_style,
                    const Node* name_tree,
                    std::vector<bool>& is_cancelled);
+  void ApplyUpdate(CssAnimationUpdate& update);
   void Update(CssAnimationUpdate::Entry& entry);
   void Start(CssAnimationUpdate::Entry& entry);
 
@@ -207,6 +233,12 @@ class CssAnimations final : public cppgc::GarbageCollected<CssAnimations> {
   // may have been taken away and made again since.
   cppgc::WeakMember<PseudoElement> pseudo_element_;
   std::unique_ptr<CssAnimationUpdate> pending_update_;
+  CssTransitions transitions_;
+  std::vector<CssPropertyName> animated_;
+  std::vector<CssPropertyName> transitioned_;
+  std::vector<CssPropertyName> previously_animated_;
+  scoped_refptr<const ComputedStyle> style_without_box_;
+  bool is_waiting_ = false;
   bool is_shown_ = false;
 };
 

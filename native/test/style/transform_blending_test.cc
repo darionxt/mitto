@@ -195,6 +195,27 @@ TEST(TransformBlendingTest, MatricesThatCannotBeTakenApart) {
   EXPECT_TRUE(AccumulateTransforms(flat, plain) == plain);
 }
 
+TEST(TransformBlendingTest, ListsThatBlendWithoutAJump) {
+  const TransformOperations flat = {Matrix(0, 0, 0, 0, 10, 0)};
+  const TransformOperations plain = {Matrix(1, 0, 0, 1, 20, 0)};
+  EXPECT_TRUE(CanSmoothlyBlendTransforms({}, plain));
+  EXPECT_TRUE(CanSmoothlyBlendTransforms({Rotate(90)}, plain));
+  EXPECT_FALSE(CanSmoothlyBlendTransforms(flat, plain));
+  EXPECT_FALSE(CanSmoothlyBlendTransforms({}, flat));
+  // Functions that match need no matrix, but others make one.
+  EXPECT_TRUE(CanSmoothlyBlendTransforms({Scale(0)}, {Scale(2)}));
+  EXPECT_FALSE(CanSmoothlyBlendTransforms({Scale(0)}, {Rotate(90)}));
+}
+
+TEST(TransformBlendingTest, ZoomedLengths) {
+  EXPECT_TRUE(
+      ZoomTransforms({Translate(Length::Fixed(10), Length::Percent(5)),
+                      Rotate(90), Matrix(1, 0, 0, 1, 20, 0)},
+                     2) ==
+      TransformOperations({Translate(Length::Fixed(20), Length::Percent(5)),
+                           Rotate(90), Matrix(1, 0, 0, 1, 40, 0)}));
+}
+
 TEST(TransformBlendingTest, VeryLargeMatrixShouldNotCrash) {
   BlendTransforms({Matrix(1.8e+300, 1.8e+300, 0, -1, 0, -1)}, {}, 0.5);
 }

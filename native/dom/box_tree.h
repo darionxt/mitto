@@ -202,7 +202,8 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   LayoutView& View() const { return *view_; }
 
   // Document::UpdateStyleAndLayoutTree(): brings styles and boxes up to date.
-  void Update();
+  // Returns false if they were.
+  bool Update();
   // LocalFrameView::UpdateLayout(), after Update(). The viewport has `size`, in
   // layout's pixels.
   void Layout(const PhysicalSize& size);
@@ -261,6 +262,11 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   // Takes `style` for `element`, and gives it to its box unless that has to be
   // another one, which this returns.
   bool UpdateOwnStyle(Element& element, const ComputedStyle& style);
+  // Keeps the style of what an animation of its own hides for the next one,
+  // whose transitions start from it. `style` may be null.
+  void SetStyleWithoutBox(const Element& element,
+                          PseudoId pseudo_id,
+                          const ComputedStyle* style);
   // Element::UpdatePseudoElement(): makes the pseudo-element, updates it or
   // takes it away. `is_shown` is false where the element's content is hidden,
   // and `reattach` tells that the element gets other boxes.

@@ -27,9 +27,7 @@
 //
 // Upstream: third_party/blink/renderer/core/animation/string_keyframe.h
 // Upstream: third_party/blink/renderer/core/animation/string_keyframe.cc
-// Upstream: third_party/blink/renderer/core/animation/property_handle.cc
 // Upstream: third_party/blink/renderer/core/css/css_keyframe_shorthand_value.cc
-// Upstream: third_party/blink/renderer/platform/wtf/hash_table.h
 
 #ifndef MITTO_DOM_ANIMATION_STRING_KEYFRAME_H_
 #define MITTO_DOM_ANIMATION_STRING_KEYFRAME_H_
@@ -51,6 +49,7 @@
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_value.h"
 #include "mitto/dom/animation/keyframe.h"
+#include "mitto/dom/animation/property_map.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/writing_direction_mode.h"
 
@@ -83,6 +82,7 @@ class StringKeyframe final : public Keyframe {
       WritingDirectionMode writing_direction) override;
   std::unique_ptr<Keyframe> Clone() const override;
   void AddScriptMembers(v8::Isolate* isolate,
+                        const Element* target,
                         ScriptMembers& members) const override;
 
  private:
@@ -106,42 +106,6 @@ class StringKeyframe final : public Keyframe {
     bool is_logical = false;
   };
 
-  // The properties in the order that a WTF HashMap keeps them in, by their
-  // PropertyHandles, as getKeyframes() lists them.
-  class InputMap {
-   public:
-    InputMap();
-    InputMap(const InputMap&);
-    InputMap& operator=(const InputMap&) = delete;
-    ~InputMap();
-
-    void Set(Input input);
-    void Erase(const CssPropertyName& name);
-    std::vector<const Input*> InOrder() const;
-
-   private:
-    struct Bucket {
-      Bucket();
-      Bucket(const Bucket&);
-      Bucket(Bucket&&);
-      Bucket& operator=(Bucket&&);
-      ~Bucket();
-
-      std::optional<Input> input;
-      // Whether it had one, which a search for another name goes on past.
-      bool was_erased = false;
-    };
-
-    // The one that has `name`, or else that it goes in.
-    Bucket& BucketFor(const CssPropertyName& name);
-    void Rehash(size_t bucket_count);
-
-    // Of a power of two.
-    std::vector<Bucket> buckets_;
-    size_t size_ = 0;
-    size_t erased_count_ = 0;
-  };
-
   StringKeyframe(const StringKeyframe&);
 
   // Whether `a` gives way to `b` where both set the same longhand.
@@ -150,7 +114,8 @@ class StringKeyframe final : public Keyframe {
   // Every longhand that the keyframe sets, by its physical name.
   const CssPropertyValueSet& EnsurePropertyValues() const;
 
-  InputMap inputs_;
+  // As getKeyframes() lists them.
+  PropertyMap<Input> inputs_;
   WritingDirectionMode writing_direction_{WritingMode::kHorizontalTb,
                                           TextDirection::kLtr};
   // Null until EnsurePropertyValues() makes it.

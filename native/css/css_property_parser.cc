@@ -167,6 +167,9 @@ bool ParseWithReferences(CssPropertyId property_id,
   }
   if (property_id == CssPropertyId::kAnimation ||
       property_id == CssPropertyId::kAnimationName ||
+      property_id == CssPropertyId::kTransition ||
+      property_id == CssPropertyId::kTransitionDelay ||
+      property_id == CssPropertyId::kTransitionDuration ||
       property_id == CssPropertyId::kAll) {
     context.DidUseAnimation();
   }

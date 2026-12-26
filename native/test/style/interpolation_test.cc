@@ -52,6 +52,9 @@ class TestAnimations {
     active_.Add(*interpolations_.back());
   }
 
+  // Those of the element's transitions are next.
+  void BeginTransitions() { active_.BeginTransitions(); }
+
   // What the element's `property` comes to, where its rules have
   // `declarations`.
   std::string Apply(std::string_view declarations,
@@ -1083,6 +1086,18 @@ TEST(InterpolationTest, KeywordsGoOverHalfway) {
   EXPECT_EQ(Between("position", "static", "relative", 2), "relative");
 }
 
+TEST(InterpolationTest, WhatIsShownOnTheWayIsShownAllTheWay) {
+  EXPECT_EQ(Between("display", "none", "block", 0), "none");
+  EXPECT_EQ(Between("display", "none", "block", 0.1), "block");
+  EXPECT_EQ(Between("display", "block", "none", 0.9), "block");
+  EXPECT_EQ(Between("display", "block", "none", 1), "none");
+  EXPECT_EQ(Between("display", "block", "flex", 0.4), "block");
+  EXPECT_EQ(Between("display", "block", "flex", 0.5), "flex");
+  EXPECT_EQ(Between("content-visibility", "visible", "hidden", 0.9), "visible");
+  EXPECT_EQ(Between("content-visibility", "hidden", "auto", 0.1), "auto");
+  EXPECT_EQ(Between("content-visibility", "visible", "auto", 0.4), "visible");
+}
+
 TEST(InterpolationTest, NumberAndKeywordGoOverHalfway) {
   // It takes two numbers to go by numbers.
   EXPECT_EQ(Between("column-count", "auto", "4", 0.4), "auto");
@@ -1212,6 +1227,26 @@ TEST(InterpolationTest, ImportantRuleGoesBackToTheRuleBefore) {
   cascade.Add("order:revert-rule !important");
   cascade.ApplyWith(animations.active());
   EXPECT_EQ(cascade.ComputedValue("order"), "5");
+}
+
+TEST(InterpolationTest, TransitionsWinOverImportantRules) {
+  TestAnimations animations;
+  animations.BeginTransitions();
+  animations.Add("order", {"1"}, {"1"}, 0);
+  EXPECT_EQ(animations.Apply("order:10 !important", "order"), "1");
+}
+
+TEST(InterpolationTest, TransitionsGiveWayToAnimations) {
+  TestAnimations animations;
+  animations.Add("order", {"1"}, {"1"}, 0);
+  animations.BeginTransitions();
+  animations.Add("order", {"2"}, {"2"}, 0);
+  animations.Add("orphans", {"3"}, {"3"}, 0);
+  EXPECT_EQ(animations.Apply("", "order"), "1");
+  EXPECT_EQ(animations.Apply("", "orphans"), "3");
+  EXPECT_EQ(animations.active().Stacks().size(), 2u);
+  EXPECT_FALSE(animations.active().IsTransition(0));
+  EXPECT_TRUE(animations.active().IsTransition(1));
 }
 
 TEST(InterpolationTest, OthersGoByTheAnimatedValue) {

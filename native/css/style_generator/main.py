@@ -13,6 +13,7 @@ from style_generator import (
     keyword_writer,
     listing,
     parse_writer,
+    property_equality_writer,
     property_writer,
     shorthand_writer,
     style_builder_writer,
@@ -43,6 +44,7 @@ WRITERS: tuple[Writer, ...] = (
     computed_style_keyword_writer,
     style_builder_writer,
     computed_value_writer,
+    property_equality_writer,
     typed_om_writer,
 )
 

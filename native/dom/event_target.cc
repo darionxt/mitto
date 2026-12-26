@@ -126,6 +126,9 @@ std::u16string_view LegacyTypeOf(const Event& event) {
   if (type == u"animationiteration") {
     return u"webkitAnimationIteration";
   }
+  if (type == u"transitionend") {
+    return u"webkitTransitionEnd";
+  }
   return {};
 }
 

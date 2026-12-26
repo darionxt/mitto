@@ -589,6 +589,10 @@ void Window::BeginLifecycleUpdates() {
   }
 }
 
+bool Window::LifecycleUpdatesDeferred() const {
+  return animation_frames_ && animation_frames_->LifecycleUpdatesDeferred();
+}
+
 size_t Window::ScheduledTaskCount() const {
   return scheduler_ ? scheduler_->pending_tasks() : 0;
 }
