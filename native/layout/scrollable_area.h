@@ -163,6 +163,7 @@
 // top it goes below 0. Blink keeps it in whole pixels while its fractional
 // scroll offsets are off.
 //
+// Upstream: third_party/blink/renderer/core/frame/root_frame_viewport.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_box.cc
 // Upstream: third_party/blink/renderer/core/paint/paint_layer_scrollable_area.cc
 // Upstream: third_party/blink/renderer/core/paint/paint_layer_scrollable_area.h
@@ -178,7 +179,10 @@
 
 #include "base/functional/callback.h"
 #include "base/time/time.h"
+#include "mitto/geometry/physical_offset.h"
 #include "mitto/layout/geometry/axis.h"
+#include "mitto/layout/geometry/box_strut.h"
+#include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/style/computed_style_constants.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/point_f.h"
@@ -196,6 +200,7 @@ class LayoutBox;
 class LayoutView;
 class Node;
 class ProgrammaticScrollAnimator;
+struct ScrollIntoViewParams;
 
 using ScrollOffset = gfx::Vector2dF;
 
@@ -281,6 +286,21 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
                                    ScrollBehavior behavior,
                                    ScrollCallback on_finish = ScrollCallback());
 
+  // Scrolls so that `absolute_rect`, which is in the coordinates of the box's
+  // frame, shows where `params` have it. Returns the rect as it then is, or
+  // will be: what of it shows in the box, or all of it if nothing does. That of
+  // the top-level viewport comes back as it was, as nothing is around it.
+  PhysicalRect ScrollIntoView(const PhysicalRect& absolute_rect,
+                              const PhysicalBoxStrut& scroll_margin,
+                              const ScrollIntoViewParams& params,
+                              ScrollCallback on_finish);
+
+  // How far the scroll origin is from what the box's coordinates count from.
+  PhysicalOffset LocalToScrollOriginOffset() const;
+  // What shows of the content within the scroll padding, from the scroll
+  // origin.
+  PhysicalRect VisibleScrollSnapportRect() const;
+
   // Once a layout is done, of the whole document rather than of the box alone,
   // as DelayScrollOffsetClampScope has it: goes back to where the content still
   // reaches.
@@ -316,6 +336,10 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   // How much further than what shows of it the content goes.
   gfx::Vector2d ComputeScrollableSize() const;
   gfx::Vector2d ClampNonScrollableAxesOffsets(gfx::Vector2d offset) const;
+
+  // Whether the box is the viewport of the top-level frame, which Blink scrolls
+  // together with a pinch zoom, in its RootFrameViewport.
+  bool IsRootFrameViewport() const;
 
   // Whether a scroll to `offset` would leave the content where it is.
   bool ScrollOffsetIsNoop(const ScrollOffset& offset) const;
