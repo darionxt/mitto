@@ -24,7 +24,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/svg_element.h"
-#include "mitto/layout/adjust_for_absolute_zoom.h"
+#include "mitto/dom/window.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/map_coordinates.h"
@@ -38,7 +38,8 @@ namespace {
 // FindTargetLayoutObject(): an element of SVG goes to its outermost svg, which
 // is its closest ancestor with a CSS box. The elements in an svg have no
 // layout object here, so the walk is up the tree, and ends at one that has
-// none in Blink either.
+// none in Blink either, but for a switch, whose other children than the one
+// that it chooses pass as well.
 const LayoutObject* FindTargetLayoutObject(Node& target) {
   const LayoutObject* const layout_object = target.GetLayoutObject();
   if (layout_object) {
@@ -63,9 +64,18 @@ const LayoutObject* FindTargetLayoutObject(Node& target) {
 
 }  // namespace
 
+float LayoutZoomFactor(const Window* window) {
+  if (!window || !window->GetFrame()) {
+    return 1;
+  }
+  const StyleEngine* const engine = window->GetDocument().GetStyleEngine();
+  return engine ? engine->InitialZoom() : 1;
+}
+
 std::optional<gfx::PointF> MouseEventOffsetInTarget(
     Node& target,
-    const gfx::PointF& client_point) {
+    const gfx::PointF& absolute_location,
+    float zoom_factor) {
   // Must have an updated layout tree for this math to work correctly.
   // Document::UpdateStyleAndLayoutForNode() skips a node outside the document.
   if (target.IsConnected()) {
@@ -76,12 +86,6 @@ std::optional<gfx::PointF> MouseEventOffsetInTarget(
   if (!layout_object) {
     return std::nullopt;
   }
-
-  // InitCoordinates() keeps the point in layout's units.
-  const float zoom_factor =
-      AdjustForAbsoluteZoom::GetAbsoluteZoom(*layout_object);
-  gfx::PointF absolute_location = client_point;
-  absolute_location.Scale(zoom_factor);
 
   // Adjust offsetLocation to be relative to the target's padding box.
   gfx::PointF local_pos =
@@ -109,7 +113,8 @@ std::optional<gfx::PointF> MouseEventOffsetInTarget(
 
 std::optional<gfx::PointF> MouseEventLocationInLayer(
     Node& target,
-    const gfx::PointF& client_point) {
+    const gfx::PointF& client_point,
+    float zoom_factor) {
   // Adjust layerLocation to be relative to the layer.
   // FIXME: event.layerX and event.layerY are poorly defined,
   // and probably don't always correspond to PaintLayer offsets.
@@ -130,8 +135,6 @@ std::optional<gfx::PointF> MouseEventLocationInLayer(
   }
 
   // DocumentToFrame() turns Blink's page coordinates into the viewport's.
-  const float zoom_factor =
-      AdjustForAbsoluteZoom::GetAbsoluteZoom(*layer_object);
   gfx::PointF layer_location = client_point;
   layer_location.Scale(zoom_factor);
   layer_location -=

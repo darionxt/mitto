@@ -1,6 +1,21 @@
 // Copyright (C) 2004, 2005, 2006, 2008 Nikolas Zimmermann <zimmermann@kde.org>
 // Copyright (C) 2004, 2005, 2006 Rob Buis <buis@kde.org>
 // Copyright (C) 2009, 2014 Apple Inc. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2009 Dirk Schulze <krit@webkit.org>
+// Copyright (C) 2004, 2005, 2007, 2008 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Nikolas Zimmermann
+// <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007 Rob Buis <buis@kde.org>
+// Copyright (C) Research In Motion Limited 2009-2010. All rights reserved.
+// Copyright (C) 2004, 2005, 2006 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Rob Buis <buis@kde.org>
+// Copyright (C) 2007 Apple Inc. All rights reserved.
+// Copyright (C) 2014 Google, Inc.
+// Copyright (C) 2007 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2010 Rob Buis <rwlbuis@gmail.com>
+// Copyright (C) 2004, 2005, 2007 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2010 Rob Buis <buis@kde.org>
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -50,6 +65,12 @@
 // keeps the animated values that a page asked for of its attributes.
 //
 // Upstream: third_party/blink/renderer/core/svg/svg_element.h
+// Upstream: third_party/blink/renderer/core/svg/svg_filter_primitive_standard_attributes.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_g_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_marker_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_svg_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_text_path_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_tspan_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_unknown_element.h
 
 #ifndef MITTO_DOM_SVG_ELEMENT_H_
