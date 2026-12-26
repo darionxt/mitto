@@ -116,6 +116,17 @@ CASES: Mapping[str, Case] = {
         [(50, 50), *_CLICK, *_CLICK],
         [*_click("a"), *_click("a", count=2), "dblclick a 0,0,2"],
     ),
+    "four clicks": Case(
+        _TWO,
+        [(50, 50), *_CLICK, *_CLICK, *_CLICK, *_CLICK],
+        [
+            *_click("a"),
+            *_click("a", count=2),
+            "dblclick a 0,0,2",
+            *_click("a", count=3),
+            *_click("a", count=4),
+        ],
+    ),
     "clicks at two places": Case(_TWO, [(50, 50), *_CLICK, (250, 50), *_CLICK], [*_click("a"), *_click("b")]),
     # The second button to go down and the first to come up are moves to a pointer.
     "two buttons at once": Case(
