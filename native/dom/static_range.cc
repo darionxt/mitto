@@ -9,6 +9,7 @@
 #include "mitto/bindings/v8_static_range.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/range.h"
 #include "mitto/dom/window.h"
 
 namespace mitto {
@@ -53,6 +54,16 @@ StaticRange::~StaticRange() = default;
 
 const bindings::WrapperTypeInfo* StaticRange::GetWrapperTypeInfo() const {
   return &bindings::V8StaticRange::kWrapperTypeInfo;
+}
+
+Range* StaticRange::ToRange(bindings::ExceptionState& exception_state) const {
+  Range* const range = Range::Create(StartContainer()->GetDocument());
+  range->SetStart(StartContainer(), StartOffset(), exception_state);
+  if (exception_state.HadException()) {
+    return nullptr;
+  }
+  range->SetEnd(EndContainer(), EndOffset(), exception_state);
+  return exception_state.HadException() ? nullptr : range;
 }
 
 }  // namespace mitto

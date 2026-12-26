@@ -132,6 +132,7 @@ class HighlightRegistry;
 class History;
 class IDBFactory;
 class IdleTaskController;
+class InputDeviceCapabilitiesConstants;
 class Location;
 class LockManager;
 class MediaQueryList;
@@ -390,6 +391,10 @@ class Window final : public WindowProperties, public ExecutionContext {
   // HighlightRegistry::From() makes the window's supplement, also for a window
   // that its frame no longer shows.
   HighlightRegistry* Highlights();
+  // What the events of the window's input say of their device, as Blink's
+  // LocalDOMWindow::GetInputDeviceCapabilities() keeps it. No page sees it but
+  // through UIEvent's sourceCapabilities.
+  InputDeviceCapabilitiesConstants* GetInputDeviceCapabilities();
   // CSS.paintWorklet: its PaintWorklet, made the first time, as Blink's
   // PaintWorklet::From() makes the window's supplement, or null for a window
   // whose context has gone without one.
@@ -695,6 +700,7 @@ class Window final : public WindowProperties, public ExecutionContext {
   cppgc::Member<Modulator> modulator_;
   cppgc::Member<CustomElementRegistry> custom_elements_;
   cppgc::Member<HighlightRegistry> highlights_;
+  cppgc::Member<InputDeviceCapabilitiesConstants> input_capabilities_;
   cppgc::Member<mitto::PaintWorklet> paint_worklet_;
   raw_ptr<WorkletScopeFactory> worklet_scope_factory_ = nullptr;
   cppgc::Member<mitto::Crypto> crypto_;

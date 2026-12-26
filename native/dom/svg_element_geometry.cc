@@ -9,6 +9,10 @@
 // Copyright (C) 2004, 2005, 2006 Nikolas Zimmermann <zimmermann@kde.org>
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Rob Buis <buis@kde.org>
 // Copyright (C) 2007 Apple Inc. All rights reserved.
+// Copyright (C) 2007 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2010 Rob Buis <rwlbuis@gmail.com>
+// Copyright (C) 2004, 2005, 2007 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2010 Rob Buis <buis@kde.org>
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -73,6 +77,8 @@
 // Upstream: third_party/blink/renderer/core/svg/svg_rect_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_svg_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_tests.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_text_path_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_tspan_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_viewport_container_element.cc
 
 #include <algorithm>
@@ -86,6 +92,7 @@
 #include "base/check.h"
 #include "base/strings/string_util.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/css/computed_style_base_constants.h"
 #include "mitto/css/css_shape_values.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/svg_path.h"
@@ -262,6 +269,21 @@ bool LacksBox(const Node* node) {
          IsSVGElementNamed(node, u"image") || IsSVGElementNamed(node, u"use");
 }
 
+// Whether `element` can be a part of a <text>, whose box in Chrome is in that
+// of the <text>: SVGTSpanElement and SVGTextPathElement::LayoutObjectIsNeeded()
+// go by the parent.
+bool IsForText(const Element& element) {
+  const std::u16string_view name = element.LocalName();
+  const Node* const parent = element.ParentNode();
+  if (name == u"tspan" || name == u"textPath") {
+    return IsSVGElementNamed(parent, u"a") ||
+           IsSVGElementNamed(parent, u"text") ||
+           (name == u"tspan" && (IsSVGElementNamed(parent, u"textPath") ||
+                                 IsSVGElementNamed(parent, u"tspan")));
+  }
+  return name == u"a";
+}
+
 // Reports `member` where the transform of an element without its box is missing
 // from the CTM of `element`.
 void ReportIfKnownGapOfCTM(const Element& element, std::string_view member) {
@@ -297,6 +319,26 @@ bool HoldsSVGElementWithoutBox(const Element& element) {
     }
   }
   return false;
+}
+
+const LayoutObject* BoxAroundElementWithoutBox(SVGElement& element) {
+  for (Node* node = &element; IsSVGElement(node); node = node->ParentNode()) {
+    auto& current = static_cast<SVGElement&>(*node);
+    const ComputedStyle* const style = current.BoxStyle();
+    if (current.GetLayoutObject() || !style ||
+        style->Display() == EDisplay::kNone ||
+        style->Display() == EDisplay::kContents || !current.IsValid()) {
+      return nullptr;
+    }
+    if (LacksBox(node)) {
+      const Node* const parent = node->ParentNode();
+      return IsSVGElement(parent) ? parent->GetLayoutObject() : nullptr;
+    }
+    if (!IsForText(current)) {
+      return nullptr;
+    }
+  }
+  return nullptr;
 }
 
 // SVGElement.
@@ -450,9 +492,13 @@ SVGRect* SVGGraphicsElement::GetBBoxFromJavascript() {
 
 void SVGGraphicsElement::SvgAttributeChanged(const QualifiedName& name) {
   // Reattach so the IsValid() check will be run again as the boxes are made.
+  // As in Node::SetForceReattachLayoutTree(), one without a style is passed
+  // over. SetNeedsNewBoxes() would give it one, as it renews every style.
   if (!name.namespace_uri && (name.local_name == u"requiredExtensions" ||
                               name.local_name == u"systemLanguage")) {
-    SetNeedsNewBoxes();
+    if (BoxStyle()) {
+      BoxState().needs_reattach = true;
+    }
     return;
   }
   SVGElement::SvgAttributeChanged(name);

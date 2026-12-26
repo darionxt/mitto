@@ -61,6 +61,9 @@ class LineBoxFragmentBuilder final : public FragmentBuilder {
     line_box_type_ = PhysicalLineBoxFragment::kEmptyLineBox;
   }
 
+  // See PhysicalLineBoxFragment::IsLineForParallelFlow().
+  void SetIsLineForParallelFlow() { is_line_for_parallel_flow_ = true; }
+
   const std::optional<LayoutUnit>& LineBoxBfcBlockOffset() const {
     return line_box_bfc_block_offset_;
   }
@@ -82,6 +85,9 @@ class LineBoxFragmentBuilder final : public FragmentBuilder {
   bool IsBlockEndTrimmableLine() const { return is_block_end_trimmable_line_; }
   void SetIsBlockEndTrimmableLine() { is_block_end_trimmable_line_ = true; }
 
+  void SetAnnotationBlockOffsetAdjustment(LayoutUnit adjustment) {
+    annotation_block_offset_adjustment_ = adjustment;
+  }
   // See LayoutResult::AnnotationOverflow().
   void SetAnnotationOverflow(LayoutUnit overflow) {
     annotation_overflow_ = overflow;
@@ -120,11 +126,13 @@ class LineBoxFragmentBuilder final : public FragmentBuilder {
   std::optional<LayoutUnit> clearance_after_line_;
   FontHeight metrics_ = FontHeight::Empty();
   LayoutUnit hang_inline_size_;
+  LayoutUnit annotation_block_offset_adjustment_;
   LayoutUnit annotation_overflow_;
   PhysicalLineBoxFragment::LineBoxType line_box_type_ =
       PhysicalLineBoxFragment::kNormalLineBox;
   TextDirection base_direction_ = TextDirection::kLtr;
   bool is_block_end_trimmable_line_ = false;
+  bool is_line_for_parallel_flow_ = false;
 
   friend class LayoutResult;
   friend class PhysicalLineBoxFragment;

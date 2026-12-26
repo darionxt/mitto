@@ -24,8 +24,11 @@ _VIEWPORT = "756x413"
 _SCRIPT = (_TESTS / "svg_cases.js").read_text(encoding="utf-8")
 _CASES: dict[str, Any] = json.loads((_TESTS / "data" / "svg_cases.json").read_text(encoding="utf-8"))["cases"]
 
-# What a Page gives in place of Chrome's values: a <use> has no box yet.
-_KNOWN_GAPS: dict[str, dict[str, str]] = {"sprites without a box": {"use": "0x0"}}
+# What a Page gives in place of Chrome's values: these elements have no box yet.
+_KNOWN_GAPS: dict[str, dict[str, str | bool]] = {
+    "sprites without a box": {"use": "0x0"},
+    "focus in an icon": dict.fromkeys(("text", "tspan", "image", "use", "foreign"), False),
+}
 
 
 @pytest.fixture(scope="module")

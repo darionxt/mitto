@@ -355,12 +355,39 @@ PositionWithAffinity PositionForPointIfOutsideAtomicInlineLevel(
                 : LastPositionInOrAfterThis(block);
 }
 
-// LayoutBox::PositionForPointInFragments(). A box has one fragment until
-// boxes break across fragmentainers.
+// LayoutBox::PositionForPointInFragments().
 PositionWithAffinity PositionForPointInFragments(const LayoutBox& box,
                                                  const PhysicalOffset& target) {
   DCHECK_GT(box.PhysicalFragmentCount(), 0u);
-  return PositionForPoint(*box.GetPhysicalFragment(0), target);
+  if (box.PhysicalFragmentCount() == 1) {
+    return PositionForPoint(*box.GetPhysicalFragment(0), target);
+  }
+
+  // When |box| is block fragmented, find the closest fragment.
+  const PhysicalBoxFragment* closest_fragment = nullptr;
+  PhysicalOffset closest_fragment_offset;
+  LayoutUnit shortest_square_distance = LayoutUnit::Max();
+  for (size_t i = 0; i < box.PhysicalFragmentCount(); ++i) {
+    const PhysicalBoxFragment& fragment = *box.GetPhysicalFragment(i);
+    // If |fragment| contains |target|, call its |PositionForPoint|.
+    const PhysicalOffset fragment_offset = fragment.OffsetFromOwnerLayoutBox();
+    const PhysicalSize distance =
+        PhysicalRect(fragment_offset, fragment.Size()).DistanceAsSize(target);
+    if (distance.IsZero()) {
+      return PositionForPoint(fragment, target - fragment_offset);
+    }
+
+    // Otherwise find the closest fragment.
+    const LayoutUnit square_distance =
+        distance.width * distance.width + distance.height * distance.height;
+    if (square_distance < shortest_square_distance || !closest_fragment) {
+      shortest_square_distance = square_distance;
+      closest_fragment = &fragment;
+      closest_fragment_offset = fragment_offset;
+    }
+  }
+  DCHECK(closest_fragment);
+  return PositionForPoint(*closest_fragment, target - closest_fragment_offset);
 }
 
 // LayoutBlock::PositionForPoint().
@@ -503,8 +530,8 @@ PositionWithAffinity PositionForPointInText(const LayoutText& text,
     DCHECK(&cursor.ContainerFragment());
     if (container_fragment != &cursor.ContainerFragment()) {
       container_fragment = &cursor.ContainerFragment();
-      // A block has one fragment, which is where the block is.
-      point_in_container_fragment = point_in_contents;
+      point_in_container_fragment =
+          point_in_contents - container_fragment->OffsetFromOwnerLayoutBox();
     }
     if (!ToEnclosingRect(cursor.Current().RectInContainerFragment())
              .Contains(ToFlooredPoint(point_in_container_fragment))) {
@@ -633,7 +660,7 @@ PositionWithAffinity PositionForPointRespectingEditingBoundaries(
 
   // First make sure that the editability of the parent and child agree.
   // TODO(layout-dev): Could we just walk the DOM tree instead here?
-  const LayoutObject* ancestor = fragment.GetLayoutObject();
+  const LayoutObject* ancestor = fragment.GetSelfOrContainerLayoutObject();
   while (ancestor && !NonPseudoNode(*ancestor)) {
     ancestor = ancestor->Parent();
   }
@@ -727,7 +754,8 @@ PositionWithAffinity PositionForPointByClosestChild(
   }
 
   if (!closest_child) {
-    return FirstPositionInOrBeforeThis(*fragment.GetLayoutObject());
+    return FirstPositionInOrBeforeThis(
+        *fragment.GetSelfOrContainerLayoutObject());
   }
   return PositionForPoint(To<PhysicalBoxFragment>(*closest_child->fragment),
                           point_in_contents - closest_child->offset);
@@ -738,9 +766,9 @@ PositionWithAffinity PositionForPointInBlockFlowDirection(
     PhysicalOffset point_in_contents) {
   // Note: Children of <table> and "columns" are not laid out in block flow
   // direction.
-  DCHECK(!fragment.GetLayoutObject()->IsTable());
+  DCHECK(!fragment.GetSelfOrContainerLayoutObject()->IsTable());
   DCHECK(ShouldUsePositionForPointInBlockFlowDirection(
-      *fragment.GetLayoutObject()));
+      *fragment.GetSelfOrContainerLayoutObject()));
 
   const bool blocks_are_flipped =
       IsFlippedBlocksWritingMode(fragment.Style().GetWritingMode());
@@ -789,7 +817,8 @@ PositionWithAffinity PositionForPointInBlockFlowDirection(
 PositionWithAffinity PositionForPointInTable(
     const PhysicalBoxFragment& fragment,
     PhysicalOffset point_in_contents) {
-  const LayoutObject& layout_object = *fragment.GetLayoutObject();
+  const LayoutObject& layout_object =
+      *fragment.GetSelfOrContainerLayoutObject();
   DCHECK(layout_object.IsTable());
   if (!NonPseudoNode(layout_object)) {
     return PositionForPointByClosestChild(fragment, point_in_contents);
@@ -836,7 +865,7 @@ bool ShouldIgnoreForPositionForPoint(const FragmentItem& item) {
       return true;
     case FragmentItem::kText:
       // Returns true when |item.GetLayoutObject().IsStyleGenerated()|.
-      return !NonPseudoNode(*item.GetLayoutObject());
+      return item.IsGeneratedText();
     case FragmentItem::kLine:
       return true;
     case FragmentItem::kInvalid:
@@ -919,7 +948,8 @@ PositionWithAffinity PositionForPoint(const LayoutObject& object,
 
 PositionWithAffinity PositionForPoint(const PhysicalBoxFragment& fragment,
                                       PhysicalOffset point) {
-  const LayoutObject& layout_object = *fragment.GetLayoutObject();
+  const LayoutObject& layout_object =
+      *fragment.GetSelfOrContainerLayoutObject();
   if (layout_object.IsLayoutReplaced()) {
     // TODO(layout-dev): Would be better if the fragment code could handle this.
     return PositionForPoint(layout_object, point);
@@ -1308,8 +1338,7 @@ PositionWithAffinity PositionForPointInText(const FragmentItem& item,
                                             const InlineCursor& cursor) {
   DCHECK_EQ(item.Type(), FragmentItem::kText);
   DCHECK_EQ(cursor.CurrentItem(), &item);
-  // FragmentItem::IsGeneratedText(): the text of a pseudo-element.
-  if (!NonPseudoNode(*item.GetLayoutObject())) {
+  if (item.IsGeneratedText()) {
     return PositionWithAffinity();
   }
   return PositionForPointInText(

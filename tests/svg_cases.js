@@ -254,5 +254,66 @@
      </svg>`,
     (e) => `${matrix(e.getCTM())} | ${rect(e.getBoundingClientRect())}`,
   );
+  // Where a mouse event is over each element: in the padding box of the outermost svg, and in the layer.
+  const place = (e) => {
+    let value;
+    const read = (event) => (value = `${near(event.offsetX)},${near(event.offsetY)} | ${near(event.layerX)},${near(event.layerY)}`);
+    e.addEventListener("mousedown", read);
+    e.dispatchEvent(new MouseEvent("mousedown", { clientX: 40, clientY: 50 }));
+    return value;
+  };
+  markup(
+    "places over an icon",
+    `<svg id=svg width=48 height=48 ${square} style="display: block; margin: 5px; border: 2px solid; padding: 3px">
+       <title id=title></title><rect id=rect x=1 y=2 width=3 height=4 />
+       <g id=group transform="translate(5 6) scale(2)"><rect id=inner width=2 height=2 /></g>
+       <svg id=nested x=2 y=3 width=10 height=10 viewBox="0 0 5 5"><rect id=in_nested width=5 height=5 /></svg>
+       <defs id=defs><rect id=in_defs width=5 height=5 /></defs>
+       <linearGradient id=gradient><stop id=stop /></linearGradient>
+       <switch id=switch><rect id=chosen width=5 height=5 /><rect id=passed width=5 height=5 /></switch>
+       <rect id=none width=5 height=5 style="display: none" /><rect id=unmatched width=5 height=5 requiredExtensions=x />
+       <text id=text><tspan id=tspan></tspan></text><image id=image width=5 height=5 /><use id=use />
+       <foreignObject id=foreign width=5 height=5></foreignObject>
+     </svg>`,
+    place,
+  );
+  markup(
+    "places over a scaled icon",
+    `<svg id=svg width=24 height=24 style="display: block; transform: scale(2); transform-origin: 0 0">
+       <g id=group transform="rotate(90)"><rect id=inner width=5 height=5 /></g><text id=text></text>
+     </svg>`,
+    place,
+  );
+  markup(
+    "places over a zoomed icon",
+    `<svg id=svg width=24 height=24 style="display: block; zoom: 2; border: 1px solid"><rect id=rect width=5 height=5 /><text id=text></text></svg>`,
+    place,
+  );
+  markup(
+    "focus in an icon",
+    `<svg id=svg width=48 height=48 ${square}>
+       <rect id=plain width=5 height=5 /><rect id=tabindex width=5 height=5 tabindex=0 />
+       <rect id=negative width=5 height=5 tabindex=-1 /><rect id=listener width=5 height=5 onfocus="0" />
+       <rect id=invisible width=5 height=5 tabindex=0 visibility=hidden />
+       <rect id=none width=5 height=5 tabindex=0 style="display: none" />
+       <g id=group tabindex=0><circle id=circle r=2 tabindex=0 /></g>
+       <g id=no_group tabindex=0 style="display: none"><circle id=in_no_group r=2 tabindex=0 /></g>
+       <svg id=nested tabindex=0 width=5 height=5></svg>
+       <a id=link href="#x"><rect width=5 height=5 /></a><a id=no_link><rect width=5 height=5 /></a>
+       <a id=old_link xlink:href="#x"></a>
+       <defs id=defs tabindex=0><rect id=in_defs width=5 height=5 tabindex=0 /><a id=link_in_defs href="#x"></a></defs>
+       <symbol id=symbol tabindex=0></symbol><clipPath id=clip tabindex=0></clipPath><mask id=mask tabindex=0></mask>
+       <linearGradient id=gradient tabindex=0><stop id=stop tabindex=0 /></linearGradient>
+       <switch id=switch tabindex=0><rect id=chosen tabindex=0 /><rect id=passed tabindex=0 /></switch>
+       <text id=text tabindex=0><tspan id=tspan tabindex=0></tspan></text><image id=image tabindex=0 />
+       <use id=use tabindex=0 /><foreignObject id=foreign tabindex=0></foreignObject>
+     </svg>`,
+    (e) => {
+      e.focus();
+      const has_focus = document.activeElement === e;
+      e.blur();
+      return has_focus;
+    },
+  );
   return JSON.stringify(cases);
 })();

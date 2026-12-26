@@ -156,6 +156,7 @@
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/style_rule.h"
+#include "mitto/dom/animation/element_animations.h"
 #include "mitto/dom/container_query_evaluator.h"
 #include "mitto/dom/counter_directives.h"
 #include "mitto/dom/counters_attachment_context.h"
@@ -201,7 +202,9 @@
 #include "mitto/style/computed_value_layout.h"
 #include "mitto/style/content_data.h"
 #include "mitto/style/counter_style_map.h"
+#include "mitto/style/list_style_type_data.h"
 #include "mitto/style/style_anchor_types.h"
+#include "mitto/style/style_tree_id.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 
 namespace mitto {
@@ -350,13 +353,6 @@ EOverflow OverflowOfViewport(EOverflow overflow) {
   }
 }
 
-// The root of the tree that names in the element's style are of.
-const Node& TreeRootOf(const Element& element) {
-  return element.GetPseudoId() == kPseudoIdNone
-             ? element.TreeRoot()
-             : traversal::ParentElement(element)->TreeRoot();
-}
-
 }  // namespace
 
 BoxTree::BoxTree(Document& document, StyleEngine& style_engine)
@@ -439,7 +435,7 @@ void BoxTree::InvalidatePositionTry() {
     if (fallbacks &&
         std::ranges::any_of(fallbacks->Fallbacks(),
                             [](const PositionTryFallback& fallback) {
-                              return !fallback.rule_name.empty();
+                              return !fallback.rule_name.name.empty();
                             })) {
       object->SetNeedsLayout();
     }
@@ -533,10 +529,9 @@ bool BoxTree::UpdateForOutOfFlow(Element& element,
               computed_value_conversion::ValueOf(fallback->position_area,
                                                  *element.BoxStyle()))},
           CssParserMode::kHtmlStandardMode);
-    } else if (!fallback->rule_name.empty()) {
+    } else if (!fallback->rule_name.name.empty()) {
       const StyleRulePositionTry* const rule =
-          style_engine_->FindPositionTryRule(fallback->rule_name,
-                                             &TreeRootOf(element));
+          style_engine_->FindPositionTryRule(fallback->rule_name, element);
       if (!rule) {
         return false;
       }
@@ -595,10 +590,9 @@ std::vector<scoped_refptr<const CssPropertyValueSet>> BoxTree::FindTrySets(
   std::vector<scoped_refptr<const CssPropertyValueSet>> try_sets;
   for (const PositionTryFallback& fallback : fallbacks.Fallbacks()) {
     const StyleRulePositionTry* const rule =
-        fallback.rule_name.empty()
+        fallback.rule_name.name.empty()
             ? nullptr
-            : style_engine_->FindPositionTryRule(fallback.rule_name,
-                                                 &TreeRootOf(element));
+            : style_engine_->FindPositionTryRule(fallback.rule_name, element);
     try_sets.push_back(rule ? base::WrapRefCounted(&rule->Properties())
                             : nullptr);
   }
@@ -733,6 +727,15 @@ void BoxTree::DidUpdateStyle(Element& element,
       UpdatePseudoElement(element, style, pseudo_id, !hides_content, reattach);
     }
   }
+  // Element::RecalcStyle() comes to UpdateFirstLetterPseudoElement() once the
+  // children have their styles, by the boxes that they have. Here that is in
+  // the rebuild of the boxes, which this asks for, as the ::first-letter's
+  // style comes from the box around its text.
+  if (!reattach && (element.GetPseudoElement(kPseudoIdFirstLetter) ||
+                    style.HasPseudoElementStyle(kPseudoIdFirstLetter))) {
+    element.BoxState().child_needs_reattach = true;
+    MarkAncestorsWithChildNeedsReattachLayoutTree(element);
+  }
   if (LayoutObject* const box = element.GetLayoutObject();
       box && !reattach && box->WhitespaceChildrenMayChange()) {
     if (children.empty() && !traversal::FirstChild(element)) {
@@ -820,8 +823,15 @@ void BoxTree::UpdatePseudoElement(Element& element,
       (pseudo_id == kPseudoIdMarker &&
        !HasMarkerContent(style, *pseudo_style))) {
     if (pseudo_element) {
-      DetachLayoutTree(*pseudo_element);
-      element.SetPseudoElement(pseudo_id, nullptr);
+      DidLoseStyle(*pseudo_element);
+      // One that its own animation hides stays: the animation would not be of
+      // the one that comes in its place.
+      const ElementAnimations* const animations =
+          pseudo_element->GetElementAnimations();
+      if (!pseudo_style || !pseudo_element->StaysWithoutBox() || !animations ||
+          animations->IsEmpty()) {
+        element.SetPseudoElement(pseudo_id, nullptr);
+      }
     }
     return;
   }
@@ -830,6 +840,8 @@ void BoxTree::UpdatePseudoElement(Element& element,
         bindings::MakeGarbageCollected<PseudoElement>(element, pseudo_id);
     element.SetPseudoElement(pseudo_id, pseudo_element);
   }
+  // One that stayed without its box lost this along with it.
+  pseudo_element->BoxState().parent = &element;
   if (reattach) {
     pseudo_element->BoxState().needs_reattach = true;
   }
@@ -1260,9 +1272,11 @@ void BoxTree::UpdateListMarkers(Element& element,
     const int number = numbering.Number(element);
     if (LayoutObject* const marker =
             list_marker::MarkerOf(*element.GetLayoutObject())) {
+      const ListStyleTypeData* const type = element.BoxStyle()->ListStyleType();
       list_marker::UpdateContent(
           *marker, number,
-          *style_engine_->CounterStylesOf(TreeRootOf(element)));
+          *style_engine_->CounterStylesFor(type ? type->Tree() : StyleTreeId(),
+                                           element));
     }
   }
   for (Node* const child : traversal::Children(element)) {
@@ -1393,7 +1407,8 @@ void BoxTree::UpdateCounters(Element& element,
           counter->UpdateCounter(
               context.GetCounterValues(element, content.Identifier().Value(),
                                        /*only_last=*/!content.Separator()),
-              *style_engine_->CounterStylesOf(TreeRootOf(element)));
+              *style_engine_->CounterStylesFor(
+                  element.BoxStyle()->Content()->Tree(), element));
         }
       }
     }

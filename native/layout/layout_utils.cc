@@ -223,6 +223,17 @@ LayoutCacheStatus CalculateSizeBasedLayoutCacheStatusWithGeometry(
         return kIndefiniteSize;
       }
 
+      if (physical_fragment.IsFragmentationContextRoot() &&
+          style.LogicalMaxHeight().HasPercentOrStretch() &&
+          style.LogicalHeight().HasAuto()) {
+        // If this is a multicol container, and `block-size` is auto,
+        // `max-block-size:stretch` (or a percentage value) may have caused the
+        // block-size of the multicol container to shrink. This affects the
+        // so-called "intrinsic" block-size, so that it's unusable for cache
+        // hitting in this case.
+        return kIndefiniteSize;
+      }
+
       // Grid/flex can have their children calculate their
       // size based on their parent's final block-size. E.g.
       //

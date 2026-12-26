@@ -54,7 +54,7 @@
 // Every layout starts at the view, and takes over what it finds unmarked.
 //
 // In contrast to Blink's, it knows nothing of paint, layers, scrolling,
-// selection, hit tests or accessibility. Columns are missing too.
+// selection, hit tests or accessibility.
 //
 // Upstream: third_party/blink/renderer/core/layout/layout_object.h
 // Upstream: third_party/blink/renderer/core/layout/layout_object.cc
@@ -214,6 +214,8 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool IsTable() const { return HasType(kTable); }
   // Whether its element is a button, or an input that looks like one.
   bool IsButtonOrInputButton() const;
+  // A drop-down `select`.
+  bool IsMenuList() const;
   bool IsTableCaption() const { return HasType(kTableCaption); }
   bool IsTableCell() const { return HasType(kTableCell); }
   bool IsLayoutTableCol() const { return HasType(kTableCol); }
@@ -348,7 +350,7 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // Returns the DOM node, or nullptr if it's anonymous or a pseudo element.
   Node* NonPseudoNode() const;
   // True if style makes it rather than a node: it is anonymous, or of a
-  // pseudo element.
+  // pseudo element. The first letter of a text node is of that node.
   bool IsStyleGenerated() const;
   // The node as an element: null for an anonymous one, a text and the view.
   Element* GetElement() const;
@@ -365,6 +367,9 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   const ComputedStyle& Style(bool first_line) const {
     return first_line ? FirstLineStyleRef() : Style();
   }
+  // Whether it has a first formatted line, which ::first-line and
+  // ::first-letter style: only block containers do.
+  bool CanHaveFirstLineOrLetter() const;
 
   // Gives it `new_style`, and marks it for layout where the two differ. In
   // contrast to Blink, which tells the properties that move a box from those
@@ -437,6 +442,8 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // inline box. Null for the view, and in a tree that has none. `skip_info`
   // learns whether the walk went past its ancestor.
   LayoutObject* Container(AncestorSkipInfo* skip_info = nullptr) const;
+  // Whether `object` is the object itself or on the way up by Container().
+  bool IsContainedBy(const LayoutObject* object) const;
   // The box that Container() is or is in.
   LayoutBox* ContainingBlock() const;
   // The block whose fragment items hold this object's: the block of the
@@ -450,6 +457,9 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   LayoutBox* ContainingBlockForFixedPosition() const;
   // Itself where it is a box, else its ContainingBlock().
   LayoutBox* InclusiveContainingBlock();
+  // The multicol container that breaks this into columns, or null. A box that
+  // spans all the columns of one is broken by the next one around it.
+  LayoutBox* ContainingFragmentationContextRoot() const;
   // The nearest box around it, itself included.
   LayoutBox* EnclosingBox() const;
 
@@ -465,6 +475,28 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   }
   bool CanContainFixedPositionObjects() const {
     return can_contain_fixed_position_objects_;
+  }
+
+  // The columns.
+
+  // Whether it lays its content out in columns.
+  bool IsMulticolContainer() const { return is_multicol_container_; }
+  // Whether a multicol container is among its ancestors. It need not take part
+  // in the columns: it may be in a positioned box that the multicol container
+  // does not contain, or in one that does not break.
+  bool IsInsideMulticol() const { return is_inside_multicol_; }
+  // For a box that is to go into a parent, as its first style already asks.
+  void SetIsInsideMulticol(bool is_inside_multicol) {
+    is_inside_multicol_ = is_inside_multicol;
+  }
+  void SetIsInsideMulticolIncludingDescendants(bool inside_multicol);
+  // Whether it is treated as a column spanner. `column-span: all` does not make
+  // it one alone: it has to be a block-level box in the flow of the block
+  // formatting context that the columns establish.
+  virtual bool IsValidColumnSpannerInTree() const;
+  bool IsColumnSpanAll() const {
+    return Style().GetColumnSpan() == EColumnSpan::kAll &&
+           IsValidColumnSpannerInTree();
   }
 
   // The marks.
@@ -491,7 +523,8 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   void MarkContainerChainForLayout();
   // Marks every box between a positioned one and its containing block, as
   // their last results may hold the place that it would have had in the flow.
-  void MarkParentForOutOfFlowPositionedChange();
+  // The same for a column spanner, which their results hold as well.
+  void MarkParentForSpannerOrOutOfFlowPositionedChange();
 
   bool IntrinsicLogicalWidthsDirty() const {
     return intrinsic_logical_widths_dirty_;
@@ -696,17 +729,22 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   void SetCanContainFixedPositionObjects(bool can_contain) {
     can_contain_fixed_position_objects_ = can_contain;
   }
+  void SetIsMulticolContainer(bool is_multicol_container) {
+    is_multicol_container_ = is_multicol_container;
+  }
 
  private:
   friend class LayoutObjectChildList;
 
-  void SetParent(LayoutObject* parent) { parent_ = parent; }
+  void SetParent(LayoutObject* parent);
   void SetPreviousSibling(LayoutObject* previous) { previous_ = previous; }
   void SetNextSibling(LayoutObject* next) { next_ = next; }
 
   LayoutObject* ContainerForAbsolutePosition(
       AncestorSkipInfo* skip_info = nullptr) const;
   LayoutObject* ContainerForFixedPosition(
+      AncestorSkipInfo* skip_info = nullptr) const;
+  LayoutObject* ContainerForColumnSpanner(
       AncestorSkipInfo* skip_info = nullptr) const;
 
   void InvalidateContainerIntrinsicLogicalWidths();
@@ -734,6 +772,8 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool has_non_visible_overflow_ : 1 = false;
   bool can_contain_absolute_position_objects_ : 1 = false;
   bool can_contain_fixed_position_objects_ : 1 = false;
+  bool is_multicol_container_ : 1 = false;
+  bool is_inside_multicol_ : 1 = false;
 
   bool self_needs_full_layout_ : 1 = false;
   bool child_needs_full_layout_ : 1 = false;

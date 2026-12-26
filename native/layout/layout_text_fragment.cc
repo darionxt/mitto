@@ -30,9 +30,12 @@
 #include <algorithm>
 #include <utility>
 
+#include "base/check.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/first_letter_pseudo_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/text.h"
+#include "mitto/style/computed_style_constants.h"
 #include "third_party/icu/source/common/unicode/utf16.h"
 
 namespace mitto {
@@ -88,6 +91,19 @@ LayoutTextFragment* LayoutTextFragment::CreateAnonymous(
   return CreateAnonymous(document, text, 0, static_cast<uint32_t>(text.size()));
 }
 
+void LayoutTextFragment::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(first_letter_pseudo_element_);
+  LayoutText::Trace(visitor);
+}
+
+void LayoutTextFragment::WillBeDestroyed() {
+  if (is_remaining_text_layout_object_ && first_letter_pseudo_element_) {
+    first_letter_pseudo_element_->ClearRemainingTextLayoutObject();
+  }
+  first_letter_pseudo_element_ = nullptr;
+  LayoutText::WillBeDestroyed();
+}
+
 const char* LayoutTextFragment::GetName() const {
   return "LayoutTextFragment";
 }
@@ -110,8 +126,14 @@ void LayoutTextFragment::TextDidChange() {
   LayoutText::TextDidChange();
   start_ = 0;
   fragment_length_ = static_cast<uint32_t>(TransformedText().size());
-  // Blink's rest of a text then has its pseudo-element cut the text again, so
-  // that the first letter is the new one's.
+
+  // If we're the remaining text from a first letter then we have to tell the
+  // first letter pseudo-element to reattach itself so it can re-calculate the
+  // correct first-letter settings.
+  if (IsRemainingTextLayoutObject()) {
+    DCHECK(GetFirstLetterPseudoElement());
+    GetFirstLetterPseudoElement()->UpdateTextFragments();
+  }
 }
 
 void LayoutTextFragment::SetTextFragment(std::u16string text,
@@ -143,15 +165,43 @@ UChar32 LayoutTextFragment::PreviousCharacter() const {
   return LayoutText::PreviousCharacter();
 }
 
-const Text* LayoutTextFragment::AssociatedTextNode() const {
-  // Blink looks at the ::first-letter pseudo-element first. The first letter's
-  // part, which has no node, takes the text node of the rest after it, and
-  // the pseudo-element is not here yet.
-  const Node* const node = GetNode();
-  if (!node || !node->IsTextNode()) {
+// If this is the layoutObject for a first-letter pseudoNode then we have to
+// look at the node for the remaining text to find our content.
+const LayoutText* LayoutTextFragment::GetFirstLetterPart() const {
+  if (!is_remaining_text_layout_object_) {
     return nullptr;
   }
-  return static_cast<const Text*>(node);
+  const LayoutObject* const first_letter_container =
+      GetFirstLetterPseudoElement()->GetLayoutObject();
+  const LayoutObject* const child = first_letter_container->SlowFirstChild();
+  DCHECK_EQ(child, first_letter_container->SlowLastChild());
+  return To<LayoutTextFragment>(child);
+}
+
+const Text* LayoutTextFragment::AssociatedTextNode() const {
+  const Node* node = GetFirstLetterPseudoElement();
+  if (is_remaining_text_layout_object_ || !node) {
+    // If we don't have a node, then we aren't part of a first-letter pseudo-
+    // element, so use the actual node. Likewise, if we have a node, but
+    // we're the remainingTextLayoutObject for a pseudo-element use the real
+    // text node.
+    node = GetNode();
+  }
+
+  if (!node) {
+    return nullptr;
+  }
+
+  if (node->GetPseudoId() == kPseudoIdFirstLetter) {
+    const LayoutObject* const next_layout_object =
+        FirstLetterPseudoElement::FirstLetterTextLayoutObject(
+            static_cast<const FirstLetterPseudoElement&>(*node));
+    if (!next_layout_object) {
+      return nullptr;
+    }
+    node = next_layout_object->GetNode();
+  }
+  return node && node->IsTextNode() ? static_cast<const Text*>(node) : nullptr;
 }
 
 const Node* LayoutTextFragment::NodeOfText() const {
@@ -176,8 +226,7 @@ const LayoutObject* AssociatedLayoutObjectOf(const Node& node,
       return fragment;
     }
   }
-  // Blink's GetFirstLetterPart(), which nothing makes yet.
-  return nullptr;
+  return fragment->GetFirstLetterPart();
 }
 
 }  // namespace mitto

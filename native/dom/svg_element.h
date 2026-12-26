@@ -216,6 +216,10 @@ bool IsOutermostSVGSVGElement(const SVGElement& element);
 // Whether `element` is an element of SVG that has a box in Chrome and none here
 // yet, such as a <text>, or holds one, so that its extent is not Chrome's.
 bool HoldsSVGElementWithoutBox(const Element& element);
+// The box that such an element would be in, or what is in a <text>, or null for
+// any other element and for one that has no box in Chrome either. It does not
+// tell the children that a <switch> passes over.
+const LayoutObject* BoxAroundElementWithoutBox(SVGElement& element);
 
 }  // namespace mitto
 

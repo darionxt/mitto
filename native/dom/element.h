@@ -86,6 +86,7 @@ class CssPropertyValueSet;
 class DOMRect;
 class DOMRectList;
 class DOMStringMap;
+class ElementAnimations;
 class Element;
 class CustomElementRegistry;
 class InlineCSSStyleDeclaration;
@@ -688,11 +689,15 @@ class Element : public Node {
   const ComputedStyle* GetComputedStyle() const;
   // The same, also of an element in `display: none` whose style was asked for.
   const ComputedStyle* GetComputedStyleOrEnsured() const;
+  // Whether that style has rules for a ::first-letter, which has a box if the
+  // element's text has a letter for it.
+  bool HasStyleOfFirstLetter() const;
   // Element::EnsureComputedStyle(): brings the style up to date and gives it
   // whether there is a box or not. Null out of the flat tree of a document that
   // its window shows.
   // For a `pseudo_id` it is that of a pseudo-element, as
-  // StyleEngine::EnsurePseudoElementStyle() has it.
+  // StyleEngine::EnsurePseudoElementStyle() has it, or of the box of a
+  // ::first-letter.
   const ComputedStyle* EnsureComputedStyle(
       PseudoId pseudo_id = kPseudoIdNone,
       std::u16string_view argument = std::u16string_view());
@@ -744,11 +749,18 @@ class Element : public Node {
   // nowhere.
   const ComputedStyle* BoxStyle() const { return box_style_.get(); }
   void SetBoxStyle(scoped_refptr<const ComputedStyle> style);
-  // Its pseudo-element that has a box, as the last update left them, or null.
+  // Its pseudo-element that has a box, or that has lost it but is animated, as
+  // the last update left them, or null.
   PseudoElement* GetPseudoElement(PseudoId pseudo_id) const;
   bool HasPseudoElements() const { return pseudo_elements_; }
   void SetPseudoElement(PseudoId pseudo_id, PseudoElement* pseudo_element);
   void ClearPseudoElements() { pseudo_elements_ = nullptr; }
+  // The effects that animate it, and its pseudo-elements that are no elements
+  // here, or null if there never was one.
+  ElementAnimations* GetElementAnimations() const {
+    return element_animations_.Get();
+  }
+  ElementAnimations& EnsureElementAnimations();
   // Its size as @container sees it, which its layout tells, or null.
   ContainerSize* GetContainerSize() const { return container_size_.get(); }
   ContainerSize& EnsureContainerSize();
@@ -791,6 +803,8 @@ class Element : public Node {
   // that script has read takes the text of a later style attribute as
   // `cssText` does, and not as the parser does.
   const CssPropertyValueSet& InlineStyleForScript();
+  // Whether it can have an inline style.
+  bool IsStyledElement() const;
   // The declarations to change. DidChangeInlineStyle() follows a change.
   MutableCssPropertyValueSet& InlineStyleToChange();
   void DidChangeInlineStyle();
@@ -1179,8 +1193,6 @@ class Element : public Node {
   // SynchronizeContentAttributeAndElementReference(): forgets the elements
   // set for `name` if IsElementReflectionAttribute() lists it.
   void ForgetExplicitlySetElements(const QualifiedName& name);
-  // Whether it can have an inline style.
-  bool IsStyledElement() const;
   // Blink's StyleAttributeChanged() for a style attribute of no namespace that
   // the parser or a script changes from `old_value` to `value`, each null for
   // none: the element's inline style becomes the value's, unless a policy of
@@ -1271,6 +1283,7 @@ class Element : public Node {
   std::unique_ptr<PseudoElementStyles> pseudo_element_styles_;
   scoped_refptr<const ComputedStyle> box_style_;
   cppgc::Member<PseudoElementData> pseudo_elements_;
+  cppgc::Member<ElementAnimations> element_animations_;
   std::unique_ptr<ContainerSize> container_size_;
   std::unique_ptr<OutOfFlowData> out_of_flow_data_;
   gfx::Vector2dF saved_layer_scroll_offset_;

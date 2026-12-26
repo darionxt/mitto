@@ -75,6 +75,7 @@ struct LineBreakResults {
     for (;;) {
       LineBreaker line_breaker(node_, LineBreakerMode::kContent, space_,
                                line_opportunity, leading_floats, break_token_,
+                               /* column_spanner_path */ nullptr,
                                &exclusion_space);
       line_breaker.NextLine(&line_info);
       // Bisecting can't find the desired value if the paragraph has forced line

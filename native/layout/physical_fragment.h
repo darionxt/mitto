@@ -35,6 +35,7 @@ namespace mitto {
 class AnchorMap;
 class ComputedStyle;
 class FragmentBuilder;
+class FragmentedOofData;
 class Node;
 
 // The PhysicalFragment contains the output geometry from layout. The
@@ -74,7 +75,6 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
     kMinimumFormattingContextRoot = kAtomicInline
   };
 
-  PhysicalFragment(const PhysicalFragment&) = delete;
   PhysicalFragment& operator=(const PhysicalFragment&) = delete;
 
   FragmentType Type() const { return static_cast<FragmentType>(type_); }
@@ -117,6 +117,10 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
   // True if this box is a block-in-inline, or if this line contains a
   // block-in-inline.
   bool IsBlockInInline() const { return is_block_in_inline_; }
+
+  // Whether no fragmentainer can end inside it: a line, or a box that does not
+  // break. A line that is only there for the block in it breaks as the block.
+  bool IsMonolithic() const;
   // This fragment is opaque for layout and paint, as if it does not exist and
   // does not paint its backgrounds and borders, but it can have regular
   // children and paint properties such as filters can apply.
@@ -313,12 +317,40 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
     return oof_positioned_descendants_.AsSpan();
   }
 
+  // The positioned boxes that wait for the root of the fragmentation context
+  // that the fragment is in, and the multicol containers in it that have such
+  // boxes. Null for none of both.
+  const FragmentedOofData* GetFragmentedOofData() const {
+    return fragmented_oof_data_.Get();
+  }
+  bool HasNestedMulticolsWithOOFs() const;
+
+  // Whether the container has to take over positioned boxes or anchors.
+  bool NeedsOOFPositionedInfoPropagation() const {
+    return HasOutOfFlowPositionedDescendants() || GetAnchorMap() ||
+           GetFragmentedOofData();
+  }
+
+  // Whether a positioned box is a child of the fragment, which then is a
+  // fragmentainer.
+  bool HasOutOfFlowFragmentChild() const {
+    return has_out_of_flow_fragment_child_;
+  }
+
+  // Whether there are positioned boxes in it that their fragmentation context
+  // root lays out. False for a fragmentainer.
+  bool HasOutOfFlowInFragmentainerSubtree() const {
+    return has_out_of_flow_in_fragmentainer_subtree_;
+  }
+
   virtual void Trace(cppgc::Visitor* visitor) const;
 
  protected:
   PhysicalFragment(FragmentBuilder* builder,
                    FragmentType type,
                    unsigned sub_type);
+  // For content that repeats.
+  PhysicalFragment(const PhysicalFragment& other);
   // Not virtual, as the heap destroys an object as the class it was made as.
   ~PhysicalFragment() = default;
 
@@ -341,10 +373,13 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
   const bool is_hidden_due_to_layout_ : 1;
   const bool may_have_descendant_above_block_start_ : 1;
   bool is_table_part_ : 1 = false;
+  bool has_out_of_flow_fragment_child_ : 1;
+  const bool has_out_of_flow_in_fragmentainer_subtree_ : 1;
 
   cppgc::Member<const BreakToken> break_token_;
   cppgc::Member<const AnchorMap> anchor_map_;
   HeapValueVector<PhysicalOofPositionedNode> oof_positioned_descendants_;
+  cppgc::Member<const FragmentedOofData> fragmented_oof_data_;
 };
 
 }  // namespace mitto

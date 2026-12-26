@@ -119,8 +119,10 @@
 #include "mitto/layout/box_fragment_painter.h"
 
 #include <algorithm>
+#include <array>
 #include <optional>
 #include <ranges>
+#include <string_view>
 #include <vector>
 
 #include "base/check.h"
@@ -128,6 +130,7 @@
 #include "base/notreached.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
@@ -170,10 +173,14 @@ bool VisibleToHitTestRequest(const LayoutObject& object,
           object.Style().UsedPointerEvents() != EPointerEvents::kNone);
 }
 
-// Nothing here lays out text-overflow or line-clamp, which would hide boxes
-// that a line has no room for.
+// Layout hides the cells of a collapsed column, empty ones by `empty-cells`,
+// and boxes that a line with an ellipsis has no room for. What is in such a
+// cell can be hit all the same, as in Blink.
 bool IsVisibleToPaint(const PhysicalFragment& fragment,
                       const ComputedStyle& style) {
+  if (fragment.IsHiddenDueToLayout()) {
+    return false;
+  }
   if (style.Visibility() != EVisibility::kVisible) {
     auto display = style.Display();
     // Hidden section/row backgrounds still paint into cells.
@@ -181,6 +188,22 @@ bool IsVisibleToPaint(const PhysicalFragment& fragment,
         display != EDisplay::kTableColumn &&
         display != EDisplay::kTableColumnGroup) {
       return false;
+    }
+  }
+
+  // When |LineTruncator| sets |IsHiddenDueToLayout|, it sets to the fragment in
+  // the line. However, when it has self-painting layer, the fragment stored in
+  // |LayoutBlockFlow| will be painted. Check |IsHiddenDueToLayout| of the
+  // fragment in the inline formatting context.
+  if (fragment.IsAtomicInline()) [[unlikely]] {
+    const LayoutObject* const layout_object = fragment.GetLayoutObject();
+    if (HasSelfPaintingLayer(*layout_object) &&
+        layout_object->IsInInlineFormattingContext()) {
+      InlineCursor cursor;
+      cursor.MoveTo(*layout_object);
+      if (cursor && cursor.Current().IsHiddenDueToLayout()) {
+        return false;
+      }
     }
   }
   return true;
@@ -470,15 +493,50 @@ bool HasSelfPaintingLayer(const FragmentItem& item) {
          HasSelfPaintingLayer(*box_fragment->GetLayoutObject());
 }
 
+// The HTML element that the box is of, or null if it is of something else.
+const HTMLElement* HtmlElementOf(const LayoutBox& box) {
+  const Node* const node = box.GetNode();
+  return node && node->IsElementNode() &&
+                 static_cast<const Element*>(node)->IsHTMLElement()
+             ? static_cast<const HTMLElement*>(node)
+             : nullptr;
+}
+
+// Whether a replaced box is of an image or of the root of an SVG image, rather
+// than of a media element, a canvas, a frame or a plugin, which is not told
+// apart from an image here.
+bool IsImageOrSvgRoot(const LayoutBox& box) {
+  const HTMLElement* const element = HtmlElementOf(box);
+  return !element ||
+         std::ranges::none_of(
+             std::to_array<std::u16string_view>(
+                 {u"audio", u"canvas", u"embed", u"fencedframe", u"frame",
+                  u"frameset", u"iframe", u"object", u"video"}),
+             [element](std::u16string_view name) {
+               return element->LocalName() == name;
+             });
+}
+
 // CanPaintMultipleFragments(): the fragments of an inline box are its parts on
-// each line. A box would need the rules of block fragmentation, which no box
-// has here, so it has one fragment.
+// each line. A box that never breaks has several only in a table's header or
+// footer that is repeated, and only some kinds of them are painted again.
 bool CanPaintMultipleFragments(const PhysicalBoxFragment& fragment) {
   if (!fragment.IsCSSBox()) {
     return true;
   }
   DCHECK(fragment.GetLayoutObject());
-  return !IsA<LayoutBox>(fragment.GetLayoutObject());
+  const auto* const box = DynamicTo<LayoutBox>(fragment.GetLayoutObject());
+  if (!box || !box->IsMonolithic()) {
+    return true;
+  }
+  if (box->IsScrollContainer()) {
+    return false;
+  }
+  if (box->IsLayoutReplaced()) {
+    return IsImageOrSvgRoot(*box);
+  }
+  const HTMLElement* const element = HtmlElementOf(*box);
+  return !element || !element->IsFormControlElement();
 }
 
 // Whether a line box of `container`, whose layer is `layer` when the layer's
@@ -792,6 +850,7 @@ bool HitTestOverflowControl(const LayoutBox& box,
 }
 
 bool NodeAtPoint(const LayoutInline& inline_box,
+                 size_t container_fragment_index,
                  HitTestResult& result,
                  const HitTestLocation& hit_test_location,
                  const PhysicalOffset& accumulated_offset,
@@ -805,9 +864,13 @@ bool NodeAtPoint(const LayoutInline& inline_box,
   if (!cursor) {
     return false;
   }
-  // No box is in more than one fragmentainer here, and no inline box is in the
-  // children of a canvas that draws them.
+  // No inline box is in the children of a canvas that draws them.
   for (; cursor; cursor.MoveToNextForSameLayoutObject()) {
+    // Block fragmentation requires us to know which fragmentainer to hit test,
+    // as each fragment of the block has an offset of its own.
+    if (cursor.ContainerFragmentIndex() != container_fragment_index) {
+      continue;
+    }
     DCHECK(cursor.Current().Item());
     const FragmentItem& item = *cursor.Current().Item();
     const PhysicalBoxFragment* box_fragment = item.BoxFragment();

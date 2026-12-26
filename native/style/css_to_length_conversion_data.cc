@@ -186,6 +186,7 @@ CssToLengthConversionData CssToLengthConversionData::CopyWithAdjustedZoom(
     float new_zoom) const {
   CssToLengthConversionData copy(writing_mode_, font_sizes_, line_heights_,
                                  viewport_size_, new_zoom, *flags_, element_);
+  copy.anchor_data_ = anchor_data_;
   copy.SetValueTree(value_tree_);
   return copy;
 }
@@ -221,7 +222,8 @@ std::optional<double> CssToLengthConversionData::EvaluateAnchor(
     return std::nullopt;
   }
   const std::optional<LayoutUnit> length = anchor_data_->evaluator->Evaluate(
-      query, percentage, anchor_data_->default_anchor, anchor_data_->area);
+      query, element_ ? element_->TreeIdOf(value_tree_) : StyleTreeId(),
+      percentage, anchor_data_->default_anchor, anchor_data_->area);
   return length ? std::optional(length->ToDouble()) : std::nullopt;
 }
 

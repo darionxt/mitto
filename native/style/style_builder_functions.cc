@@ -653,7 +653,8 @@ void ApplyValueListStyleType(StyleResolverState& state, const CssValue& value) {
   } else if (const auto* const symbols = DynamicTo<CssSymbolsValue>(&value)) {
     type = ListStyleTypeData::CreateSymbols(base::WrapRefCounted(symbols));
   } else if (const auto* const name = DynamicTo<CssCustomIdentValue>(&value)) {
-    type = ListStyleTypeData::CreateCounterStyle(name->Value());
+    type = ListStyleTypeData::CreateCounterStyle(name->Value(),
+                                                 state.ValueTreeId());
   } else {
     DCHECK(To<CssIdentifierValue>(value).value_id() == CssValueId::kNone);
   }

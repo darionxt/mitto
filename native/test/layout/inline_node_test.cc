@@ -468,26 +468,20 @@ TEST(InlineNodeTest, StandInLayoutOfRestyledText) {
   EXPECT_TRUE(node.HasStandInLayout());
 }
 
-// ::first-line, ::first-letter and text-box-trim count from the block and from
-// any box above the lines, when asked.
+// ::first-line and text-box-trim count from the block and from any box above
+// the lines, when asked.
 TEST(InlineNodeTest, StandInLayoutOfTheBlockAndAbove) {
-  const auto pseudo = [](PseudoId pseudo_id) {
-    PseudoIdFlags flags;
-    flags.Set(pseudo_id);
-    return flags.bits();
-  };
-  for (const uint32_t bits :
-       {pseudo(kPseudoIdFirstLine), pseudo(kPseudoIdFirstLetter)}) {
-    for (const bool on_block : {true, false}) {
-      const InlineTreeForTest tree(u"<div>a</div>");
-      const InlineNode node(&tree.Block());
-      tree.Update();
-      Restyle(on_block ? tree.Block() : *tree.Block().Parent(),
-              [bits](ComputedStyleBuilder& builder) {
-                builder.SetPseudoElementStyles(bits);
-              });
-      EXPECT_TRUE(node.HasStandInLayout());
-    }
+  PseudoIdFlags first_line;
+  first_line.Set(kPseudoIdFirstLine);
+  for (const bool on_block : {true, false}) {
+    const InlineTreeForTest tree(u"<div>a</div>");
+    const InlineNode node(&tree.Block());
+    tree.Update();
+    Restyle(on_block ? tree.Block() : *tree.Block().Parent(),
+            [&first_line](ComputedStyleBuilder& builder) {
+              builder.SetPseudoElementStyles(first_line.bits());
+            });
+    EXPECT_TRUE(node.HasStandInLayout());
   }
   const InlineTreeForTest tree(u"<div>a</div>");
   tree.Update();

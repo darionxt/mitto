@@ -148,7 +148,8 @@
 // space of one transform, from the layer whose transform the hit test went
 // through last, boxes are only moved against each other, never transformed,
 // so a layer's offset and the clips above it are those of its box there.
-// A box has one fragment, as nothing breaks across columns or pages yet.
+// Where Blink reads which fragment of a box above a layer holds one of the
+// layer's, a hit test asks for the one in the same column.
 //
 // Upstream: third_party/blink/renderer/core/paint/paint_layer.h
 // Upstream: third_party/blink/renderer/core/paint/paint_layer.cc
@@ -177,6 +178,7 @@
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/hit_test_location.h"
 #include "mitto/layout/hit_test_phase.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
 #include "ui/gfx/geometry/transform.h"
 #include "v8/include/cppgc/macros.h"
 
@@ -250,9 +252,10 @@ class ClipRect {
   bool is_infinite_ = true;
 };
 
-// What the hit test of a layer reads of its one fragment: its offset from the
-// layer whose space the location is in, the clips above it, and those with
-// its own overflow clip, which its contents are in.
+// What the hit test of a layer reads of one of its fragments: its offset from
+// the layer whose space the location is in, the clips above it, and those with
+// its own overflow clip, which its contents are in. The layer of an inline box
+// has one for each fragment of the block that holds its lines.
 struct PaintLayerFragment {
   CPPGC_STACK_ALLOCATED();
 
@@ -260,10 +263,36 @@ struct PaintLayerFragment {
   PhysicalOffset layer_offset;
   ClipRect background_rect;
   ClipRect foreground_rect;
+  // Null in the layer of an inline box.
   const PhysicalBoxFragment* physical_fragment = nullptr;
+  size_t index = 0;
 };
 
 class PaintLayerTree;
+
+// Which fragments of boxes are in which columns, for one hit test. Blink asks
+// its property trees instead. The columns of a box are listed the first time
+// that it is asked for, as many layers, and each fragment of one, ask for the
+// same boxes.
+class FragmentsByColumn {
+  CPPGC_STACK_ALLOCATED();
+
+ public:
+  FragmentsByColumn();
+  FragmentsByColumn(const FragmentsByColumn&) = delete;
+  FragmentsByColumn& operator=(const FragmentsByColumn&) = delete;
+  ~FragmentsByColumn();
+
+  // Which fragment of the box is in `column` or in a column that this is in, or
+  // nothing if none is.
+  std::optional<size_t> Around(const LayoutBox& box,
+                               const PhysicalBoxFragment* column);
+
+ private:
+  absl::flat_hash_map<const LayoutBox*,
+                      absl::flat_hash_map<const PhysicalBoxFragment*, size_t>>
+      boxes_;
+};
 
 // A layer of a box. It lives in the PaintLayerTree that made it, which a
 // hit test keeps on the stack, and so it points at the box plainly, which
@@ -272,7 +301,9 @@ class PaintLayer {
   CPPGC_STACK_ALLOCATED();
 
  public:
-  PaintLayer(const LayoutBoxModelObject& layout_object, PaintLayer* parent);
+  PaintLayer(const LayoutBoxModelObject& layout_object,
+             PaintLayer* parent,
+             FragmentsByColumn& fragments_by_column);
   PaintLayer(const PaintLayer&) = delete;
   PaintLayer& operator=(const PaintLayer&) = delete;
   ~PaintLayer();
@@ -373,14 +404,18 @@ class PaintLayer {
   std::vector<PaintLayer*> ChildrenInReversePaintOrder(
       PaintLayerIteration children_to_visit) const;
 
+  // `container_fragment` is the fragment of `transform_container` whose space
+  // the location is in, or null where that has only one.
   PaintLayer* HitTestLayer(const PaintLayer& transform_container,
+                           const PaintLayerFragment* container_fragment,
                            HitTestResult& result,
                            const HitTestRecursionData& recursion_data,
                            bool applied_transform = false,
                            HitTestingTransformState* transform_state = nullptr,
                            double* z_offset = nullptr);
-  PaintLayer* HitTestTransformedLayer(
+  PaintLayer* HitTestTransformedLayerInFragments(
       const PaintLayer& transform_container,
+      const PaintLayerFragment* container_fragment,
       HitTestResult& result,
       const HitTestRecursionData& recursion_data,
       HitTestingTransformState* container_transform_state,
@@ -388,6 +423,8 @@ class PaintLayer {
       ShouldRespectOverflowClipType clip_behavior);
   PaintLayer* HitTestLayerByApplyingTransform(
       const PaintLayer& transform_container,
+      const PaintLayerFragment* container_fragment,
+      const PaintLayerFragment& local_fragment,
       HitTestResult& result,
       const HitTestRecursionData& recursion_data,
       HitTestingTransformState* root_transform_state,
@@ -395,23 +432,30 @@ class PaintLayer {
   PaintLayer* HitTestChildren(
       PaintLayerIteration children_to_visit,
       const PaintLayer& transform_container,
+      const PaintLayerFragment* container_fragment,
       HitTestResult& result,
       const HitTestRecursionData& recursion_data,
       HitTestingTransformState* container_transform_state,
       double* z_offset_for_descendants,
       double* z_offset,
       bool depth_sort_descendants);
-  bool HitTestForegroundForFragment(const PaintLayer& transform_container,
-                                    const PaintLayerFragment& fragment,
-                                    HitTestResult& result,
-                                    const HitTestLocation& hit_test_location,
-                                    bool& inside_clip_rect) const;
-  bool HitTestFragmentWithPhase(const PaintLayer& transform_container,
-                                const PaintLayerFragment& fragment,
+  bool HitTestForegroundForFragments(
+      const PaintLayer& transform_container,
+      const std::vector<PaintLayerFragment>& layer_fragments,
+      HitTestResult& result,
+      const HitTestLocation& hit_test_location,
+      bool& inside_clip_rect) const;
+  bool HitTestFragmentsWithPhase(
+      const PaintLayer& transform_container,
+      const std::vector<PaintLayerFragment>& layer_fragments,
+      HitTestResult& result,
+      const HitTestLocation& hit_test_location,
+      HitTestPhase phase,
+      bool& inside_clip_rect) const;
+  bool HitTestFragmentWithPhase(const PaintLayerFragment& fragment,
                                 HitTestResult& result,
                                 const HitTestLocation& hit_test_location,
-                                HitTestPhase phase,
-                                bool& inside_clip_rect) const;
+                                HitTestPhase phase) const;
   // Whether a box with rounded corners that clips this layer's leaves out
   // `hit_test_location`, which is relative to `transform_container`.
   bool HitTestClippedOutByBorderRadius(
@@ -423,26 +467,38 @@ class PaintLayer {
       const HitTestLocation& hit_test_location) const;
   HitTestingTransformState CreateLocalTransformState(
       const PaintLayer& transform_container,
+      const PaintLayerFragment& local_fragment,
       const HitTestRecursionData& recursion_data,
       const HitTestingTransformState* container_transform_state) const;
 
-  // PaintLayer::AppendSingleFragmentForHitTesting() and CollectFragments(),
-  // with PaintLayerClipper::CalculateRects(): the layer's one fragment as
-  // the hit test reads it in the space of `root_layer`.
-  PaintLayerFragment CollectFragment(
+  // The box whose fragments the layer has: its own, or the block that holds the
+  // lines of an inline box, or null for one without lines.
+  const LayoutBox* GetLayoutBoxWithFragments() const;
+  // Which fragments of the layer are in `root_fragment`, one of `root_layer`'s,
+  // or all if that is null: their places among them, and where they are in the
+  // space of `root_layer`, without their clips.
+  std::vector<PaintLayerFragment> FragmentsIn(
       const PaintLayer& root_layer,
+      const PaintLayerFragment* root_fragment) const;
+  // PaintLayer::AppendSingleFragmentForHitTesting() and CollectFragments(),
+  // with PaintLayerClipper::CalculateRects(): the same with their clips.
+  std::vector<PaintLayerFragment> CollectFragments(
+      const PaintLayer& root_layer,
+      const PaintLayerFragment* root_fragment,
       ShouldRespectOverflowClipType respect_overflow_clip) const;
   // PaintLayerClipper::CalculateBackgroundClipRectInternal(): the clips of
   // the boxes that contain this layer's, from it up to `root_layer`, whose
   // own clips count with kRespectOverflowClip, in the space of `root_layer`.
-  // `layer_offset` is this layer's offset from it.
+  // `fragment` is the one of this layer's that they are for.
   ClipRect BackgroundClipRect(
       const PaintLayer& root_layer,
-      const PhysicalOffset& layer_offset,
+      const PaintLayerFragment* root_fragment,
+      const PaintLayerFragment& fragment,
       ShouldRespectOverflowClipType respect_overflow_clip) const;
 
   const LayoutBoxModelObject* const layout_object_;
   PaintLayer* const parent_;
+  FragmentsByColumn* const fragments_by_column_;
   PaintLayer* first_ = nullptr;
   PaintLayer* last_ = nullptr;
   PaintLayer* next_ = nullptr;
@@ -481,6 +537,7 @@ class PaintLayerTree {
   PaintLayer& RootLayer() { return layers_.front(); }
 
  private:
+  FragmentsByColumn fragments_by_column_;
   // Where each layer stays put as the others are made.
   std::deque<PaintLayer> layers_;
 };

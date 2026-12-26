@@ -478,6 +478,26 @@ TEST(CountersTest, ShadowTrees) {
             "a(D) b(DD) c(SSSOOO) e(DDDD) d(SSSSSOOOOO) f(DDDDDD)");
 }
 
+// The name of a counter style is one of the tree whose sheet has it.
+TEST(CountersTest, StylesOfOtherTrees) {
+  EXPECT_EQ(Texts(uR"HTML(
+    <style>
+      @counter-style own { symbols: D }
+      #h::part(p)::before { content: counter(c, own) }
+    </style>
+    <body>
+    <div id=h><template shadowrootmode=open><style>
+      @counter-style own { symbols: S }
+      :host { counter-reset: c 1 }
+      :host::before, ::slotted(*)::before, #b::before {
+        content: counter(c, own)
+      }
+    </style><p id=a part=p></p><p id=b></p><slot></slot></template><p id=c></p>
+    </div>
+  )HTML"),
+            "h(S) a(D) b(S) c(S)");
+}
+
 TEST(CountersTest, SlottedItems) {
   EXPECT_EQ(Texts(uR"HTML(
     <style>[id]::before { content: counters(list-item, ".") }</style>
