@@ -503,8 +503,10 @@ void ModuleScriptLoader::FetchThroughResponsesMap(
       .parser_disposition = options_.parser_state};
   GURL url = url_;
   ExecutionContext::CheckCSPForRequest(&csp, request_context, url, csp_options);
-  const bool upgrade_if_insecure = MixedContentChecker::UpgradeInsecureRequest(
-      window, request_context, url, /*outside_settings=*/false);
+  CHECK(request.worklet_settings);
+  const bool upgrade_if_insecure =
+      MixedContentChecker::UpgradeInsecureRequestOfWorklet(
+          request.worklet_settings->insecure_request_policy, url);
   const bool displayable =
       CanDisplaySubresource(window.GetSecurityOrigin(), url);
   if (!displayable) {
@@ -514,14 +516,12 @@ void ModuleScriptLoader::FetchThroughResponsesMap(
         base::StrCat({"Not allowed to load local resource: ",
                       url.possibly_invalid_spec()}));
   }
-  refused_access_ = !displayable ||
-                    !ExecutionContext::AllowedByEnforcedCSP(
-                        &csp, request_context, url, csp_options) ||
-                    MixedContentChecker::ShouldBlockFetch(
-                        window, request_context, url, url,
-                        ContentSecurityPolicy::ReportingDisposition::kReport,
-                        /*outside_settings=*/false) ||
-                    ExecutionContext::BlocksDanglingMarkup(url);
+  refused_access_ =
+      !displayable ||
+      !ExecutionContext::AllowedByEnforcedCSP(&csp, request_context, url,
+                                              csp_options) ||
+      MixedContentChecker::ShouldBlockFetchOfWorklet(window, csp, url, url) ||
+      ExecutionContext::BlocksDanglingMarkup(url);
   // A data: URL is answered in the Page, with no request, from a task.
   if (!refused_access_ &&
       (url.SchemeIs(url::kDataScheme) || url.SchemeIsBlob())) {
@@ -538,7 +538,8 @@ void ModuleScriptLoader::FetchThroughResponsesMap(
               : LocalSchemeFetch::AnswerRefusedBlobUrl();
     }
     LocalSchemeFetch::Start(std::move(answer),
-                            std::make_unique<FetchClient>(*this), window);
+                            std::make_unique<FetchClient>(*this), window,
+                            /*of_worklet=*/true);
     return;
   }
   Fetcher* const fetcher = window.GetFetcher();
@@ -559,7 +560,7 @@ void ModuleScriptLoader::FetchThroughResponsesMap(
   data.expected_public_keys = ExpectedPublicKeysOf(options_.integrity_metadata);
   data.referrer_policy = request.options.referrer_policy;
   if (data.referrer_policy == FetchReferrerPolicy::kDefault) {
-    data.referrer_policy = window.GetReferrerPolicy();
+    data.referrer_policy = request.worklet_settings->referrer_policy;
   }
   data.referrer = ReferrerOf(request, window, *fetcher);
   data.priority =

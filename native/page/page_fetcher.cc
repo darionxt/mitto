@@ -244,6 +244,9 @@ class PageFetcher::Request final : public PageRequests::Client,
     redirect_checks_ = std::move(checks);
     context_ = context;
   }
+  // Whether it is of a worklet's module, whose fetcher is not the document's
+  // in Blink.
+  bool of_worklet() const { return !!redirect_checks_.csp_of_worklet; }
   // For a request that allows a stale response: the copy of it that its stale
   // revalidation sends, and whether Blink sees that finish.
   void set_stale_revalidation(PageRequest request, bool finishes) {
@@ -566,7 +569,9 @@ std::vector<uint64_t> PageFetcher::OpenRequests() const {
   std::vector<uint64_t> numbers;
   numbers.reserve(open_.size());
   for (const auto& [number, request] : open_) {
-    numbers.push_back(number);
+    if (!request->of_worklet()) {
+      numbers.push_back(number);
+    }
   }
   return numbers;
 }

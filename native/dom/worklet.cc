@@ -20,6 +20,7 @@
 #include "mitto/bindings/script_promise.h"
 #include "mitto/bindings/v8_worklet.h"
 #include "mitto/dom/dom_exception.h"
+#include "mitto/dom/modulator.h"
 #include "mitto/dom/serialized_script_value.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
@@ -205,6 +206,10 @@ void Worklet::FetchAndInvokeScript(const GURL& module_url,
   if (!factory || !IsPending(pending_tasks)) {
     return;
   }
+  // Step 7: "Let outsideSettings be the relevant settings object of this."
+  const WorkletOutsideSettings outside_settings{
+      .referrer_policy = window_->GetReferrerPolicy(),
+      .insecure_request_policy = window_->InsecureRequestPolicy()};
   // Step 10: "If the worklet's WorkletGlobalScopes is empty, run the following
   // steps:"
   while (NeedsToCreateGlobalScope(global_scopes_.size())) {
@@ -218,7 +223,8 @@ void Worklet::FetchAndInvokeScript(const GURL& module_url,
   // invoke a worklet script", which Blink runs here at once.
   for (WorkletGlobalScope* const scope : global_scopes_.ToVector()) {
     RunInContext(scope, [&] {
-      scope->FetchAndInvokeScript(module_url, credentials_mode, pending_tasks);
+      scope->FetchAndInvokeScript(module_url, credentials_mode,
+                                  outside_settings, pending_tasks);
     });
   }
 }
@@ -234,6 +240,8 @@ void Worklet::ContextDestroyed() {
   if (WorkletScopeFactory* const factory = window_->GetWorkletScopeFactory()) {
     factory->TerminateGlobalScopes();
   }
+  // A script of another window can keep this object, but not the scopes.
+  global_scopes_.clear();
 }
 
 bool Worklet::IsPending(const WorkletPendingTasks& pending_tasks) const {

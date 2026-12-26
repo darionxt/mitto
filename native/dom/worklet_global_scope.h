@@ -28,6 +28,7 @@ class Modulator;
 class Window;
 class WorkletModuleResponsesMap;
 class WorkletPendingTasks;
+struct WorkletOutsideSettings;
 
 // The global object of a worklet that runs on the main thread, in the isolate
 // of the window that made it, as Blink's paint worklet does. Its origin is an
@@ -86,6 +87,7 @@ class WorkletGlobalScope : public bindings::ScriptWrappable,
   // https://drafts.css-houdini.org/worklets/#fetch-and-invoke-a-worklet-script
   void FetchAndInvokeScript(const GURL& module_url,
                             FetchCredentialsMode credentials_mode,
+                            const WorkletOutsideSettings& outside_settings,
                             WorkletPendingTasks& pending_tasks);
 
  protected:

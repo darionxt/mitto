@@ -477,6 +477,23 @@ def _request_cases() -> Iterator[Case]:
         return [await first, await add('a/m.js')];""",
         modules,
     )
+    # A graph keeps the policy that it started with, whatever the page has by the time that an import is fetched.
+    yield Case(
+        "referrer-meta-during",
+        """
+        const first = add('a/held.js'); await fetch('/asked'); const meta = document.createElement('meta');
+        meta.name = 'referrer'; meta.content = 'no-referrer'; document.head.append(meta); await fetch('/release');
+        return [await first, await add('a/after.js')];""",
+        {
+            "/a/held.js": Module("import './held-2.js';", released_by="/release"),
+            "/a/held-2.js": "import './held-3.js';",
+            "/a/held-3.js": "",
+            "/a/after.js": "import './after-2.js';",
+            "/a/after-2.js": "",
+            "/asked": Module("", "text/plain", released_by="/a/held.js"),
+            "/release": Module("", "text/plain"),
+        },
+    )
     yield Case(
         "base-later",
         """
@@ -558,6 +575,23 @@ def _order_cases() -> Iterator[Case]:
         "keeps-going-after-navigation-of-hash",
         "const all = add('a.js'); location.hash = 'x'; return await all;",
         {"/a.js": ""},
+    )
+    # window.stop() ends the page's own requests, not those of a worklet's modules.
+    yield Case(
+        "keeps-going-after-stop",
+        """
+        const added = add('held.js');
+        const fetched = fetch('/held.txt').then((response) => response.status, (e) => [e.name, e.message]);
+        await Promise.all([fetch('/asked-module'), fetch('/asked-text')]); window.stop();
+        const stopped = await fetched; await fetch('/release'); return [stopped, await added];""",
+        {
+            "/held.js": Module("import './next.js'; console.log('ran held');", released_by="/release"),
+            "/next.js": "console.log('ran next');",
+            "/held.txt": Module("", "text/plain", released_by="/release"),
+            "/asked-module": Module("", "text/plain", released_by="/held.js"),
+            "/asked-text": Module("", "text/plain", released_by="/held.txt"),
+            "/release": Module("", "text/plain"),
+        },
     )
     yield Case(
         "paint-value",

@@ -150,17 +150,17 @@ void WorkletGlobalScope::InitContentSecurityPolicy(
 void WorkletGlobalScope::FetchAndInvokeScript(
     const GURL& module_url,
     FetchCredentialsMode credentials_mode,
+    const WorkletOutsideSettings& outside_settings,
     WorkletPendingTasks& pending_tasks) {
   // Step 2: "Let script by the result of fetch a worklet script".
   // WorkerOrWorkletGlobalScope::FetchModuleScript(): options that name nothing
   // but the credentials mode.
   ScriptFetchOptions options;
   options.credentials_mode = credentials_mode;
-  GetModulator()->FetchTree(
-      module_url, ModuleType::kJavaScriptOrWasm, options,
+  GetModulator()->FetchWorkletScriptTree(
+      module_url, options, outside_settings,
       bindings::MakeGarbageCollected<WorkletModuleTreeClient>(*this, module_url,
-                                                              pending_tasks),
-      kClientReferrer, FetchDestination::kPaintWorklet);
+                                                              pending_tasks));
 }
 
 }  // namespace mitto

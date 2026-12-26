@@ -4312,6 +4312,112 @@
    "console": [],
    "uncaught": []
   },
+  "referrer-meta-during": {
+   "requests": [
+    [
+     "/a/after-2.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ],
+    [
+     "/a/after.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ],
+    [
+     "/a/held-2.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/a/held.js"
+     }
+    ],
+    [
+     "/a/held-3.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/a/held-2.js"
+     }
+    ],
+    [
+     "/a/held.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/asked",
+     {
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "empty",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/release",
+     {
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "empty"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/a/after.js",
+     "script"
+    ],
+    [
+     "{A}/a/held.js",
+     "script"
+    ],
+    [
+     "{A}/asked",
+     "fetch"
+    ],
+    [
+     "{A}/release",
+     "fetch"
+    ]
+   ],
+   "value": [
+    [
+     "resolved",
+     "undefined"
+    ],
+    [
+     "resolved",
+     "undefined"
+    ]
+   ],
+   "console": [],
+   "uncaught": []
+  },
   "base-later": {
    "requests": [
     [
@@ -6098,6 +6204,123 @@
     "undefined"
    ],
    "console": [],
+   "uncaught": []
+  },
+  "keeps-going-after-stop": {
+   "requests": [
+    [
+     "/asked-module",
+     {
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "empty",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/asked-text",
+     {
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "empty",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/held.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/held.txt",
+     {
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "empty",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/next.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/held.js"
+     }
+    ],
+    [
+     "/release",
+     {
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "empty",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/asked-module",
+     "fetch"
+    ],
+    [
+     "{A}/asked-text",
+     "fetch"
+    ],
+    [
+     "{A}/held.js",
+     "script"
+    ],
+    [
+     "{A}/held.txt",
+     "fetch"
+    ],
+    [
+     "{A}/release",
+     "fetch"
+    ]
+   ],
+   "value": [
+    [
+     "TypeError",
+     "Failed to fetch"
+    ],
+    [
+     "resolved",
+     "undefined"
+    ]
+   ],
+   "console": [
+    [
+     "log",
+     "ran held"
+    ],
+    [
+     "log",
+     "ran held"
+    ],
+    [
+     "log",
+     "ran next"
+    ],
+    [
+     "log",
+     "ran next"
+    ]
+   ],
    "uncaught": []
   },
   "paint-value": {

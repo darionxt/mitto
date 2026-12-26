@@ -95,6 +95,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/mixed_content_checker.h"
+#include "mitto/dom/window.h"
 #include "mitto/dom/worker_global_scope.h"
 #include "mitto/header_rules.h"
 #include "mitto/url_user_info.h"
@@ -394,6 +395,12 @@ bool AllowsRedirect(ExecutionContext& context,
     } else {
       credentialed = context.BlocksCredentialedSubresource(new_url);
     }
+  }
+  if (checks.csp_of_worklet && context.IsWindow()) {
+    return credentialed ||
+           !MixedContentChecker::ShouldBlockFetchOfWorklet(
+               static_cast<Window&>(context), *checks.csp_of_worklet,
+               checks.url_before_redirects, new_url);
   }
   return credentialed ||
          !MixedContentChecker::ShouldBlockFetch(

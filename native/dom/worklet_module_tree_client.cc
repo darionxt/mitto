@@ -141,7 +141,10 @@ void WorkletModuleTreeClient::NotifyModuleTreeLoadFinished(
                        global_scope_->GetModuleResponsesMap()->GetEntryError(
                            module_url_, ModuleType::kJavaScriptOrWasm)),
         u"AbortError");
-    PostAbort(SerializeAndSwallowExceptions(isolate, exception->ToV8(isolate)));
+    const v8::Local<v8::Value> error = exception->ToV8(isolate);
+    const v8::MicrotasksScope microtasks_scope(
+        context, v8::MicrotasksScope::kDoNotRunMicrotasks);
+    PostAbort(SerializeAndSwallowExceptions(isolate, error));
     return;
   }
   // Step 4: "If script's error to rethrow is not null, then queue a task on
