@@ -81,6 +81,9 @@ class LayoutEmbeddedObject final : public LayoutEmbeddedContent {
   explicit LayoutEmbeddedObject(Element* element);
 
   const char* GetName() const override;
+
+ protected:
+  bool ShouldApplyObjectViewBox() const override;
 };
 
 }  // namespace mitto

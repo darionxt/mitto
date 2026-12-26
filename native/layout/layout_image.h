@@ -49,6 +49,7 @@ class LayoutImage : public LayoutReplaced {
 
   const char* GetName() const override;
   bool IsLayoutImage() const final;
+  bool IsImage() const override;
 
   void SetImageResource(LayoutImageResource* image_resource);
   LayoutImageResource* ImageResource() const { return image_resource_.Get(); }

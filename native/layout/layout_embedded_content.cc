@@ -78,4 +78,8 @@ const char* LayoutEmbeddedObject::GetName() const {
   return "LayoutEmbeddedObject";
 }
 
+bool LayoutEmbeddedObject::ShouldApplyObjectViewBox() const {
+  return false;
+}
+
 }  // namespace mitto

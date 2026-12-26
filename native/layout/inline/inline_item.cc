@@ -9,7 +9,6 @@
 #include "mitto/dom/document.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_inline.h"
-#include "mitto/layout/layout_replaced.h"
 #include "mitto/style/computed_style.h"
 
 namespace mitto {
@@ -152,7 +151,7 @@ bool InlineItem::ShouldCreateBoxFragment() const {
 
 bool InlineItem::IsImage() const {
   const LayoutObject* const object = GetLayoutObject();
-  return object && mitto::IsImage(*object);
+  return object && object->IsLayoutImage();
 }
 
 void InlineItem::UpdateIndex(InlineItems& items) {

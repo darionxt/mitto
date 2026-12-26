@@ -44,6 +44,7 @@ class LayoutMedia : public LayoutImage {
   explicit LayoutMedia(HTMLMediaElement* element);
 
   const char* GetName() const override;
+  bool IsImage() const final;
 };
 
 // The box of a <video>, whose natural size is its poster's, for as long as it

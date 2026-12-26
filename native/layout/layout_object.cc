@@ -625,6 +625,10 @@ bool LayoutObject::IsLayoutImage() const {
   return false;
 }
 
+bool LayoutObject::IsImage() const {
+  return false;
+}
+
 bool LayoutObject::IsCanvas() const {
   return false;
 }

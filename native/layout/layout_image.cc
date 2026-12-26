@@ -66,6 +66,10 @@ bool LayoutImage::IsLayoutImage() const {
   return true;
 }
 
+bool LayoutImage::IsImage() const {
+  return true;
+}
+
 void LayoutImage::SetImageResource(LayoutImageResource* image_resource) {
   DCHECK(!image_resource_);
   image_resource_ = image_resource;

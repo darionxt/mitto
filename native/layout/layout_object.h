@@ -193,6 +193,8 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // Few ask about these, so they take no bit. A <video> and an <audio> have a
   // LayoutImage too.
   virtual bool IsLayoutImage() const;
+  // Whether it is a LayoutImage of neither of those two.
+  virtual bool IsImage() const;
   virtual bool IsCanvas() const;
   virtual bool IsVideo() const;
   // Whether it is a replaced box of the normal flow that starts a stacking

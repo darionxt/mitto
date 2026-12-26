@@ -246,6 +246,51 @@ TEST(ReplacedSizesTest, Canvas) {
   EXPECT_EQ(SizeOf(document, u"c"), "20x0");
 }
 
+TEST(ReplacedSizesTest, ObjectViewBox) {
+  static constexpr struct {
+    std::u16string_view style;
+    const char* size;
+  } kCases[] = {
+      {u"object-view-box: inset(5px 10px)", "20x10"},
+      {u"object-view-box: inset(5px 10px); width: 100px", "100x50"},
+      {u"object-view-box: inset(0 0 10px); width: 100px", "100x25"},
+      {u"object-view-box: inset(25%)", "20x10"},
+      {u"object-view-box: inset(-10px)", "60x40"},
+      {u"object-view-box: xywh(5px 5px 10px 10px)", "10x10"},
+      {u"object-view-box: rect(0 30px 10px 10px)", "20x10"},
+      // Its lengths are zoomed as the image is.
+      {u"object-view-box: inset(5px 10px); zoom: 2", "40x20"},
+      // One without an area counts for nothing.
+      {u"object-view-box: inset(10px 0)", "40x20"},
+      {u"object-view-box: inset(0 30px)", "40x20"},
+  };
+  const BoxedDocument document(
+      u"<!DOCTYPE html><body><div style='width: 400px'><img id=i>"
+      u"<canvas id=c width=100 height=100></canvas>"
+      u"<svg id=s width=40 height=20></svg></div>");
+  LayoutImageResource& image = *ImageOf(document, u"i").ImageResource();
+  image.SetImageResource(LoadedGif(40, 20));
+  for (const auto& test : kCases) {
+    SCOPED_TRACE(test.size);
+    document.SetStyle(u"i", test.style);
+    EXPECT_EQ(SizeOf(document, u"i"), test.size);
+  }
+
+  // It takes a content with both sizes, and a ratio is none.
+  image.SetImageResource(LoadedSvg("viewBox='0 0 2 1'"));
+  document.SetStyle(u"i", u"object-view-box: inset(10px)");
+  EXPECT_EQ(SizeOf(document, u"i"), "400x200");
+  // An <svg> in the document has its own viewBox.
+  document.SetStyle(u"s", u"object-view-box: inset(5px 10px)");
+  EXPECT_EQ(SizeOf(document, u"s"), "40x20");
+
+  // A new one lays the box out again.
+  document.SetStyle(u"c", u"width: 100px");
+  EXPECT_EQ(SizeOf(document, u"c"), "100x100");
+  document.SetStyle(u"c", u"width: 100px; object-view-box: inset(0 0 50px)");
+  EXPECT_EQ(SizeOf(document, u"c"), "100x50");
+}
+
 TEST(ReplacedSizesTest, VideoAndEmbed) {
   const BoxedDocument document(
       u"<!DOCTYPE html><body><video id=v></video>"
@@ -320,6 +365,7 @@ TEST(ReplacedSizesTest, GeneratedImagesOfContent) {
   EXPECT_EQ(SizeOf(document, u"v"), "0x0");
   EXPECT_TRUE(ImageOf(document, u"v").IsGeneratedContent());
   EXPECT_FALSE(ImageOf(document, u"v").IsVideo());
+  EXPECT_TRUE(ImageOf(document, u"v").IsImage());
   // A zoom alone lets it have the default size.
   document.SetStyle(u"b", u"zoom: 2");
   EXPECT_EQ(SizeOf(document, u"b"), "600x300");
@@ -332,6 +378,7 @@ TEST(ReplacedSizesTest, GeneratedImagesOfContent) {
   EXPECT_EQ(SizeOf(document, u"i"), "0x0");
   document.SetStyle(u"v", u"content: normal");
   EXPECT_TRUE(ImageOf(document, u"v").IsVideo());
+  EXPECT_FALSE(ImageOf(document, u"v").IsImage());
   EXPECT_EQ(SizeOf(document, u"v"), "300x150");
 }
 

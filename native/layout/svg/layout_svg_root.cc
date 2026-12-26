@@ -116,6 +116,10 @@ void LayoutSVGRoot::LayoutRoot(const PhysicalRect& content_rect) {
            SelfNeedsFullLayout() || old_content_size != content_rect.size});
 }
 
+bool LayoutSVGRoot::ShouldApplyObjectViewBox() const {
+  return false;
+}
+
 void LayoutSVGRoot::IntrinsicSizingInfoChanged() {
   SetIntrinsicLogicalWidthsDirty();
 }

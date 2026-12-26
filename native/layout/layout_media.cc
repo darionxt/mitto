@@ -43,6 +43,10 @@ const char* LayoutMedia::GetName() const {
   return "LayoutMedia";
 }
 
+bool LayoutMedia::IsImage() const {
+  return false;
+}
+
 LayoutVideo::LayoutVideo(HTMLVideoElement* element) : LayoutMedia(element) {}
 
 const char* LayoutVideo::GetName() const {
