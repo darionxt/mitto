@@ -6,6 +6,7 @@
 #include "mitto/layout/inline/inline_node.h"
 
 #include <algorithm>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -15,12 +16,12 @@
 
 #include "base/check.h"
 #include "base/check_op.h"
+#include "base/containers/span.h"
 #include "base/dcheck_is_on.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
-#include "base/memory/values_equivalent.h"
 #include "base/numerics/safe_conversions.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
@@ -58,6 +59,8 @@
 #include "mitto/layout/layout_text_combine.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/length_utils.h"
+#include "mitto/layout/svg/svg_inline_node_data.h"
+#include "mitto/layout/svg/svg_text_layout_attributes_builder.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/style_font.h"
 #include "mitto/style/style_text_types.h"
@@ -108,9 +111,15 @@ float CalculateWidthForTextCombine(const InlineItemsData& data) {
 // that have different shaping properties need to break shaping.
 bool ShouldBreakShapingBeforeText(const InlineItem& item,
                                   const InlineItem& start_item) {
-  return item.Direction() != start_item.Direction() ||
-         !base::ValuesEquivalent(item.Style().GetFont(),
-                                 start_item.Style().GetFont());
+  if (item.Direction() != start_item.Direction()) {
+    return true;
+  }
+  if (&item.Style() == &start_item.Style()) {
+    return false;
+  }
+  // As in Blink, a text in SVG of another element breaks it if its size on the
+  // screen is not the one of its style, whatever its font is.
+  return *item.Style().GetFont() != start_item.FontWithSvgScaling();
 }
 
 // Returns whether the start or the end of this box should break shaping.
@@ -168,6 +177,35 @@ size_t FindShapingEnd(const InlineItemsData& data, size_t start) {
     }
   }
   return end;
+}
+
+// Finds where in each text of a <text> a chunk of its characters starts, but
+// for the first one of all. `mapping` is that of the items that
+// `svg_attributes` read.
+void FindSvgTextChunks(const SvgTextLayoutAttributesBuilder& svg_attributes,
+                       const OffsetMapping& mapping,
+                       SvgInlineNodeData& svg_data) {
+  const base::span<const OffsetMappingUnit> units = mapping.GetUnits();
+  for (size_t i = 0; i < svg_data.character_data_list.size(); ++i) {
+    const auto& [addressable_offset, data] = svg_data.character_data_list[i];
+    if (!data.anchored_chunk || !addressable_offset) {
+      continue;
+    }
+    const uint32_t text_content_offset =
+        svg_attributes.IfcTextContentOffsetAt(i);
+    // OffsetMapping::GetLastMappingUnit().
+    const auto next = std::ranges::upper_bound(
+        units, text_content_offset, {}, &OffsetMappingUnit::TextContentStart);
+    CHECK(next != units.begin());
+    const OffsetMappingUnit& unit = *std::prev(next);
+    const auto* const text = To<LayoutText>(&unit.GetLayoutObject());
+    HeapValueVector<SvgTextChunkOffsets>& chunks = svg_data.chunk_offsets;
+    if (chunks.empty() || chunks.back().layout_text != text) {
+      chunks.emplace_back(text);
+    }
+    chunks.back().offsets.push_back(
+        unit.ConvertTextContentToFirstDOMOffset(text_content_offset));
+  }
 }
 
 // The width of a text rounded up to layout units, as Blink's
@@ -598,7 +636,10 @@ LayoutUnit ComputeContentSize(InlineNode node,
 
   if (mode == LineBreakerMode::kMinContent &&
       can_compute_max_size_from_min_size) {
-    // Blink gives SVG <text> the min size here, which the Runtime has none of.
+    if (node.IsSvgText()) {
+      *max_size_out = result;
+      return result;
+    }
     *max_size_out = max_size_from_min_size.Finish();
 
 #if EXPENSIVE_DCHECKS_ARE_ON()
@@ -831,8 +872,7 @@ const InlineNodeData& InlineNode::EnsureData() const {
   if (data && !block->NeedsCollectInlines()) {
     return *data;
   }
-  data = bindings::MakeGarbageCollected<InlineNodeData>();
-  CollectInlines(*data);
+  data = CollectInlines();
   data->has_stand_in_items = HasStandInItems(*data);
   SegmentBidiRuns(*data);
   // Blink keeps text whose characters all are of Latin-1 in one byte each, and
@@ -889,9 +929,42 @@ void InlineNode::PrepareLayoutIfNeeded() const {
   EnsureData();
 }
 
-void InlineNode::CollectInlines(InlineNodeData& data) const {
+const SvgInlineNodeData& InlineNode::SvgNodeData() const {
+  return *EnsureData().svg_node_data;
+}
+
+InlineNodeData* InlineNode::CollectInlines() const {
+  auto* const data = bindings::MakeGarbageCollected<InlineNodeData>();
+  if (!IsSvgText()) {
+    InlineItemsBuilder builder(data->items, IsTextCombine());
+    CollectInlines(builder, *data);
+    return data;
+  }
+
+  {
+    InlineItemsBuilder builder(data->items, /*svg_chunk_offsets=*/nullptr);
+    CollectInlines(builder, *data);
+  }
+  SvgTextLayoutAttributesBuilder svg_attributes(*GetLayoutBlockFlow());
+  svg_attributes.Build(data->text_content, data->items);
+  SvgInlineNodeData* const svg_data = svg_attributes.CreateSvgInlineNodeData();
+  data->svg_node_data = svg_data;
+  FindSvgTextChunks(svg_attributes, *data->offset_mapping, *svg_data);
+  if (svg_data->chunk_offsets.empty()) {
+    return data;
+  }
+
+  // The characters that set the chunks apart make other items of the same text.
+  auto* const data_of_chunks = bindings::MakeGarbageCollected<InlineNodeData>();
+  InlineItemsBuilder builder(data_of_chunks->items, &svg_data->chunk_offsets);
+  CollectInlines(builder, *data_of_chunks);
+  data_of_chunks->svg_node_data = svg_data;
+  return data_of_chunks;
+}
+
+void InlineNode::CollectInlines(InlineItemsBuilder& builder,
+                                InlineNodeData& data) const {
   LayoutBlockFlow* const block = GetLayoutBlockFlow();
-  InlineItemsBuilder builder(data.items, IsTextCombine());
   builder.EnterBlock(block->Style());
   LayoutObject* object = block->FirstChild();
   while (object) {
@@ -1040,7 +1113,8 @@ void InlineNode::ShapeText(InlineNodeData& data,
                            const Font* override_font) const {
   const std::u16string& text_content = data.text_content;
   const InlineItems& items = data.items;
-  const bool allow_word_spacing_anywhere = Style().ShouldPreserveWhiteSpaces();
+  const bool allow_word_spacing_anywhere =
+      IsSvgText() || Style().ShouldPreserveWhiteSpaces();
   TextAutoSpace auto_space(data);
   bool is_start_of_paragraph = true;
   for (size_t index = 0; index < items.size();) {
@@ -1054,8 +1128,9 @@ void InlineNode::ShapeText(InlineNodeData& data,
     }
 
     // Shape the items with the full context of the entire node.
-    const Font& font = override_font ? *override_font
-                                     : start_item.Style().GetFont()->GetFont();
+    const Font& font = override_font
+                           ? *override_font
+                           : start_item.FontWithSvgScaling().GetFont();
 #if DCHECK_IS_ON()
     if (!IsTextCombine()) {
       DCHECK(!override_font);

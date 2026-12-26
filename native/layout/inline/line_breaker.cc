@@ -17,6 +17,7 @@
 #include "base/notreached.h"
 #include "base/numerics/safe_conversions.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/svg_elements.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/harfbuzz_shaper.h"
 #include "mitto/fonts/shape_result_spacing.h"
@@ -46,6 +47,8 @@
 #include "mitto/layout/logical_fragment.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/positioned_float.h"
+#include "mitto/layout/svg/svg_character_data.h"
+#include "mitto/layout/svg/svg_inline_node_data.h"
 #include "mitto/layout/unpositioned_float.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/length_functions.h"
@@ -53,6 +56,7 @@
 #include "mitto/text/bidi_paragraph.h"
 #include "mitto/text/hyphenation.h"
 #include "third_party/icu/source/common/unicode/uchar.h"
+#include "third_party/icu/source/common/unicode/utf16.h"
 
 namespace mitto {
 
@@ -448,6 +452,7 @@ LineBreaker::LineBreaker(InlineNode node,
       node_(node),
       mode_(mode),
       is_text_combine_(node.IsTextCombine()),
+      is_svg_text_(node.IsSvgText()),
       is_first_formatted_line_(
           (!break_token || !break_token->IsPastFirstFormattedLine()) &&
           node.CanContainFirstFormattedLine()),
@@ -473,8 +478,20 @@ LineBreaker::LineBreaker(InlineNode node,
       base_direction_(node_.BaseDirection()) {
   UpdateAvailableWidth();
 
-  // The texts of `text-combine-upright` are laid out in one line.
-  disallow_auto_wrap_ = is_text_combine_;
+  if (is_svg_text_) {
+    const SvgInlineNodeData& svg_data = node_.SvgNodeData();
+    const SvgCharacterDataList& characters = svg_data.character_data_list;
+    needs_svg_segmentation_ =
+        !svg_data.text_length_range_list.empty() || characters.size() > 1 ||
+        (!characters.empty() && characters.front().first != 0);
+    if (needs_svg_segmentation_) {
+      svg_resolved_iterator_.emplace(characters);
+    }
+  }
+
+  // The texts of `text-combine-upright` are laid out in one line, as are those
+  // of a <text>.
+  disallow_auto_wrap_ = is_svg_text_ || is_text_combine_;
 
   if (!break_token) {
     return;
@@ -670,7 +687,8 @@ void LineBreaker::RecalcClonedBoxDecorations() {
       disable_score_line_break_ = true;
       ++cloned_box_decorations_count_;
       InlineItemResult item_result;
-      ComputeOpenTagResult(*item, *constraint_space_, &item_result);
+      ComputeOpenTagResult(*item, *constraint_space_, is_svg_text_,
+                           &item_result);
       cloned_box_decorations_initial_size_ += item_result.inline_size;
       cloned_box_decorations_end_size_ += item_result.margins.inline_end +
                                           item_result.borders.inline_end +
@@ -1312,6 +1330,12 @@ void LineBreaker::HandleText(const InlineItem& item,
     position_ -= CommitPendingEndOverhang(item, shape_result->data, line_info);
   }
 
+  if (is_svg_text_) {
+    DCHECK(!auto_wrap_);
+    SplitTextIntoSegments(item, shape_result, line_info);
+    return;
+  }
+
   InlineItemResult* item_result = AddItem(item, line_info);
   item_result->should_create_line_box = true;
 
@@ -1421,6 +1445,98 @@ void LineBreaker::HandleText(const InlineItem& item,
   trailing_whitespace_ = WhitespaceState::kUnknown;
   position_ += item_result->inline_size;
   MoveToNextOf(item);
+}
+
+// In SVG <text>, we produce InlineItemResult split into segments partitioned
+// by x/y/dx/dy/rotate attributes.
+//
+// Split in PrepareLayout() or after producing FragmentItem would need
+// additional memory overhead. So we split in LineBreaker while it converts
+// InlineItems to InlineItemResults.
+void LineBreaker::SplitTextIntoSegments(
+    const InlineItem& item,
+    const fonts::SharedShapeResult& shape_result,
+    LineInfo* line_info) {
+  DCHECK(is_svg_text_);
+  DCHECK_EQ(current_.text_offset, item.StartOffset());
+
+  // Adds what comes before `end`.
+  //
+  // For general CSS text, we apply SnappedWidth().ClampNegativeToZero().
+  // However we need to remove ClampNegativeToZero() for SVG <text> in order
+  // to get similar character positioning.
+  //
+  // For general CSS text, a negative word-spacing value decreases
+  // inline_size of an InlineItemResult consisting of multiple characters,
+  // and the inline_size rarely becomes negative.  However, for SVG <text>,
+  // it decreases inline_size of an InlineItemResult consisting of only a
+  // space character, and the inline_size becomes negative easily.
+  //
+  // See svg/W3C-SVG-1.1/text-spacing-01-b.svg.
+  const auto add_segment = [&](uint32_t end) {
+    InlineItemResult* const result = AddItem(item, end, line_info);
+    result->should_create_line_box = true;
+    result->shape_result = View(shape_result, current_.text_offset, end);
+    result->inline_size = SnappedWidth(result->shape_result->data);
+    current_.text_offset = end;
+    position_ += result->inline_size;
+  };
+
+  // The index of the first character of each glyph, in the order of the text.
+  std::vector<uint32_t> index_list;
+  const fonts::ShapeResult& shape = shape_result->data;
+  for (const fonts::ShapedRun& run : shape.runs()) {
+    for (const fonts::ShapedGlyph& glyph : run.glyphs) {
+      index_list.push_back(run.start + glyph.character_index);
+    }
+  }
+  if (shape.IsRtl()) {
+    std::ranges::reverse(index_list);
+  }
+
+  if (index_list.empty() || !needs_svg_segmentation_) {
+    add_segment(item.EndOffset());
+  } else {
+    const std::u16string& text = Text();
+    uint32_t glyph_start = current_.text_offset;
+    for (size_t i = 0; i < index_list.size(); ++i) {
+      // The first glyph index can be greater than StartIndex() if the leading
+      // part of the string was not mapped to any glyphs.
+      DCHECK(i ? glyph_start == index_list[i] : glyph_start <= index_list[0]);
+      const bool is_last = i + 1 == index_list.size();
+      const uint32_t glyph_end = is_last ? shape.EndIndex() : index_list[i + 1];
+      bool should_split = is_last;
+      while (glyph_start < glyph_end) {
+        U16_FWD_1(text, glyph_start, text.size());
+        ++svg_addressable_offset_;
+        should_split = should_split || ShouldCreateNewSvgSegment();
+      }
+      if (should_split) {
+        add_segment(glyph_end);
+      }
+    }
+  }
+  trailing_whitespace_ = WhitespaceState::kUnknown;
+  MoveToNextOf(item);
+}
+
+bool LineBreaker::ShouldCreateNewSvgSegment() {
+  DCHECK(is_svg_text_);
+  for (const SvgTextContentRange& range :
+       node_.SvgNodeData().text_length_range_list) {
+    if (static_cast<SVGTextContentElement&>(*range.layout_object->GetNode())
+            .AdjustsLengthOfGlyphs()) {
+      continue;
+    }
+    if (range.start_index <= svg_addressable_offset_ &&
+        svg_addressable_offset_ <= range.end_index) {
+      return true;
+    }
+  }
+  const SvgCharacterData& data =
+      svg_resolved_iterator_->AdvanceTo(svg_addressable_offset_);
+  return data.HasRotate() || data.HasX() || data.HasY() || data.HasDx() ||
+         data.HasDy();
 }
 
 LineBreaker::BreakResult LineBreaker::BreakText(
@@ -3655,10 +3771,11 @@ void LineBreaker::HandleOutOfFlowPositioned(const InlineItem& item,
 
 bool LineBreaker::ComputeOpenTagResult(const InlineItem& item,
                                        const ConstraintSpace& constraint_space,
+                                       bool is_in_svg_text,
                                        InlineItemResult* item_result) {
   DCHECK_EQ(item.Type(), InlineItem::kOpenTag);
   const ComputedStyle& style = item.Style();
-  if (item.ShouldCreateBoxFragment() &&
+  if (!is_in_svg_text && item.ShouldCreateBoxFragment() &&
       (style.HasBorder() || style.MayHavePadding() || style.MayHaveMargin())) {
     item_result->borders = ComputeLineBorders(style);
     item_result->padding = ComputeLinePadding(constraint_space, style);
@@ -3676,7 +3793,8 @@ void LineBreaker::HandleOpenTag(const InlineItem& item, LineInfo* line_info) {
 
   InlineItemResult* item_result = AddItem(item, line_info);
   const ComputedStyle& style = item.Style();
-  if (ComputeOpenTagResult(item, *constraint_space_, item_result)) {
+  if (ComputeOpenTagResult(item, *constraint_space_, is_svg_text_,
+                           item_result)) {
     // Negative margins on open tags may bring the position back. Update
     // |state_| if that happens.
     if (item_result->inline_size < 0 && state_ == LineBreakState::kTrailing)
@@ -3727,20 +3845,23 @@ void LineBreaker::HandleOpenTag(const InlineItem& item, LineInfo* line_info) {
 void LineBreaker::HandleCloseTag(const InlineItem& item, LineInfo* line_info) {
   InlineItemResult* item_result = AddItem(item, line_info);
 
-  const ComputedStyle& style = item.Style();
-  item_result->inline_size = ComputeInlineEndSize(*constraint_space_, style);
-  position_ += item_result->inline_size;
+  if (!is_svg_text_) {
+    const ComputedStyle& style = item.Style();
+    item_result->inline_size = ComputeInlineEndSize(*constraint_space_, style);
+    position_ += item_result->inline_size;
 
-  if (!item_result->should_create_line_box && !item.IsEmptyItem()) {
-    item_result->should_create_line_box = true;
-  }
+    if (!item_result->should_create_line_box && !item.IsEmptyItem()) {
+      item_result->should_create_line_box = true;
+    }
 
-  if (style.BoxDecorationBreak() == EBoxDecorationBreak::kClone) [[unlikely]] {
-    DCHECK_GT(cloned_box_decorations_count_, 0u);
-    --cloned_box_decorations_count_;
-    DCHECK_GE(cloned_box_decorations_end_size_, item_result->inline_size);
-    cloned_box_decorations_end_size_ -= item_result->inline_size;
-    UpdateAvailableWidthFromBaseAvailableWidth();
+    if (style.BoxDecorationBreak() == EBoxDecorationBreak::kClone)
+        [[unlikely]] {
+      DCHECK_GT(cloned_box_decorations_count_, 0u);
+      --cloned_box_decorations_count_;
+      DCHECK_GE(cloned_box_decorations_end_size_, item_result->inline_size);
+      cloned_box_decorations_end_size_ -= item_result->inline_size;
+      UpdateAvailableWidthFromBaseAvailableWidth();
+    }
   }
   DCHECK(item.GetLayoutObject() && item.GetLayoutObject()->Parent());
   const bool was_auto_wrap = auto_wrap_;
@@ -4262,7 +4383,8 @@ void LineBreaker::SetCurrentStyleForce(const ComputedStyle& style) {
   const fonts::FontDescription& font_description =
       style.GetFont()->GetFont().description();
   spacing_.reset();
-  spacing_.emplace(Text(), font_description);
+  spacing_.emplace(Text(), font_description,
+                   /*allow_word_spacing_anywhere=*/is_svg_text_);
 
   auto_wrap_ = ShouldAutoWrap(style);
   if (auto_wrap_) {

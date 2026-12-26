@@ -9,11 +9,11 @@
 #include "mitto/layout/geometry/logical_size.h"
 #include "mitto/layout/geometry/writing_mode_converter.h"
 #include "mitto/layout/inline/fragment_items.h"
-#include "mitto/layout/inline/inline_node.h"
 #include "mitto/layout/inline/inline_node_data.h"
 #include "mitto/layout/inline/logical_line_item.h"
 #include "mitto/layout/inline/physical_line_box_fragment.h"
 #include "mitto/layout/physical_box_fragment.h"
+#include "mitto/layout/svg/svg_text_layout_algorithm.h"
 
 namespace mitto {
 
@@ -33,6 +33,7 @@ FragmentItemsBuilder::FragmentItemsBuilder(
     WritingDirectionMode writing_direction)
     : line_container_pool_(
           bindings::MakeGarbageCollected<LogicalLineContainer>()),
+      node_(nullptr),
       writing_direction_(writing_direction) {}
 
 FragmentItemsBuilder::FragmentItemsBuilder(
@@ -40,6 +41,7 @@ FragmentItemsBuilder::FragmentItemsBuilder(
     WritingDirectionMode writing_direction,
     bool is_block_fragmented)
     : FragmentItemsBuilder(writing_direction) {
+  node_ = node;
   const InlineItemsData& items_data = node.ItemsData(false);
   text_content_ = items_data.text_content;
   const InlineItemsData& first_line = node.ItemsData(true);
@@ -336,9 +338,12 @@ void FragmentItemsBuilder::MoveChildrenInDirection(LayoutUnit offset,
   }
 }
 
-const FragmentItems* FragmentItemsBuilder::ToFragmentItems(
-    const PhysicalSize& outer_size) {
-  ConvertToPhysical(outer_size);
+const FragmentItems* FragmentItemsBuilder::ToFragmentItems(PhysicalSize& size) {
+  ConvertToPhysical(size);
+  if (node_ && node_.IsSvgText()) {
+    size =
+        SvgTextLayoutAlgorithm(node_, GetWritingMode()).Layout(*this, items_);
+  }
   return bindings::MakeGarbageCollected<FragmentItems>(this);
 }
 

@@ -318,6 +318,23 @@ TEST(ShapeResultViewTest, EmptyGlyphRangePreservesRun) {
   EXPECT_EQ(view.runs()[0].font.get(), &font.PrimaryFont());
 }
 
+// Not one of Blink's tests: the character at a place is a ligature's first one,
+// also once a caret was asked for, which goes between the letters.
+TEST(ShapeResultTest, CharacterOfLigature) {
+  const Font font(TestFontCache(), TestFontDescription());
+  ShapeResultBuilder builder(0, 3, TextDirection::kLtr);
+  builder.InsertRun({.font = base::WrapRefCounted(&font.PrimaryFont()),
+                     .length = 3,
+                     .glyphs = {{.glyph = 1, .advance = 3 << 16}}},
+                    {}, {});
+  const ShapeResult result = std::move(builder).Build();
+  EXPECT_EQ(result.OffsetForPosition(2.5f), 0u);
+  EXPECT_EQ(result.CaretPositionForOffset(1, u"ffi"), 1.0f);
+  EXPECT_EQ(result.CaretOffsetForHitTest(2.25f, u"ffi"), 2u);
+  EXPECT_EQ(result.OffsetForPosition(2.5f), 0u);
+  EXPECT_EQ(result.OffsetForPosition(3.0f), 3u);
+}
+
 TEST(HarfBuzzShaperTest, ShapeTabulationCharacters) {
   const Font font(TestFontCache(), TestFontDescription());
   // More than one of Blink's runs can hold.
