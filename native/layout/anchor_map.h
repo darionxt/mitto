@@ -13,7 +13,6 @@
 #include <stdint.h>
 
 #include <optional>
-#include <string>
 #include <unordered_map>
 
 #include "mitto/dom/heap_value_vector.h"
@@ -21,6 +20,7 @@
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/geometry/transform_state.h"
+#include "mitto/style/style_anchor_types.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
@@ -33,9 +33,9 @@ class LayoutBox;
 class LayoutObject;
 class PhysicalFragment;
 
-// What an anchor is found by: a name, which `anchor-scope` can keep to the
-// subtree of an element, or the element itself, where it is the implicit anchor
-// of some box.
+// What an anchor is found by: a name of a tree's style sheets, which
+// `anchor-scope` can keep to the subtree of an element, or the element itself,
+// where it is the implicit anchor of some box.
 class AnchorKey {
   CPPGC_DISALLOW_NEW();
 
@@ -43,8 +43,7 @@ class AnchorKey {
   AnchorKey() = default;
   // `name` where `user` gives it or asks for it, which is the box of an
   // element.
-  static AnchorKey ForName(const std::u16string& name,
-                           const LayoutObject& user);
+  static AnchorKey ForName(const ScopedCssName& name, const LayoutObject& user);
   static AnchorKey ForImplicitAnchor(const Element& anchor);
 
   bool operator==(const AnchorKey& other) const;
@@ -54,7 +53,7 @@ class AnchorKey {
 
  private:
   // Empty for an implicit anchor.
-  std::u16string name_;
+  ScopedCssName name_;
   // The anchor, or the element that keeps the name to its subtree, or null.
   cppgc::Member<const Element> element_;
 };

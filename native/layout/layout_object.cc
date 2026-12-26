@@ -60,6 +60,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/html_select_element.h"
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/node.h"
 #include "mitto/fonts/font.h"
@@ -68,6 +69,7 @@
 #include "mitto/layout/layout_box_model_object.h"
 #include "mitto/layout/layout_object_child_list.h"
 #include "mitto/layout/layout_text.h"
+#include "mitto/layout/layout_text_fragment.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/table/layout_table.h"
 
@@ -407,6 +409,31 @@ bool LayoutObject::IsButtonOrInputButton() const {
   return element->LocalName() == u"button";
 }
 
+bool LayoutObject::IsMenuList() const {
+  const Element* const element = GetElement();
+  return element && element->HasHTMLTagName(u"select") &&
+         static_cast<const HTMLSelectElement*>(element)->UsesMenuList();
+}
+
+bool LayoutObject::CanHaveFirstLineOrLetter() const {
+  // Only block containers have a first formatted line.
+  if (!IsLayoutBlockFlow() || !Style().IsDisplayBlockContainer()) {
+    return false;
+  }
+  // https://github.com/w3c/csswg-drafts/issues/13926
+  // FirstLineAndLetterExcludeInputTextarea, which 157 has on: a
+  // TextControlElement.
+  const Node* const node = GetNode();
+  if (node && node->IsElementNode()) {
+    const auto& element = static_cast<const Element&>(*node);
+    if (element.HasHTMLTagName(u"input") ||
+        element.HasHTMLTagName(u"textarea")) {
+      return false;
+    }
+  }
+  return true;
+}
+
 bool LayoutObject::IsInTopLayer() const {
   // The boxes in the top layer are children of the view, and beside them only
   // the document element's is.
@@ -577,7 +604,10 @@ Node* LayoutObject::NonPseudoNode() const {
 }
 
 bool LayoutObject::IsStyleGenerated() const {
-  return !GetNode();
+  if (const auto* const fragment = DynamicTo<LayoutTextFragment>(this)) {
+    return !fragment->AssociatedTextNode();
+  }
+  return !NonPseudoNode();
 }
 
 LayoutBox* LayoutObject::EnclosingBox() const {

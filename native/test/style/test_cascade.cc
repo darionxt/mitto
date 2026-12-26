@@ -159,6 +159,10 @@ double TestElement::SiblingCount(const Node* value_tree) const {
   return 5;
 }
 
+StyleTreeId TestElement::TreeIdOf(const Node* value_tree) const {
+  return StyleTreeId();
+}
+
 double TestElement::RandomBaseValue(const CssRandomKey& key) const {
   random_keys_.push_back(base::UTF16ToUTF8(key.ua_ident()));
   return 0.5;

@@ -26,6 +26,7 @@
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_value.h"
@@ -36,6 +37,8 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/mouse_event_geometry.h"
+#include "mitto/dom/node.h"
+#include "mitto/dom/range.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_offset.h"
@@ -58,6 +61,7 @@
 #include "ui/gfx/geometry/rect_f.h"
 #include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/persistent.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 
@@ -72,6 +76,11 @@ class LaidOutDocument {
       : document_(markup, options),
         tree_(bindings::MakeGarbageCollected<BoxTree>(*document_,
                                                       document_.Engine())) {
+    UpdateLayout();
+  }
+
+  // Lays out what a test has changed, which no window does for the document.
+  void UpdateLayout() const {
     tree_->Update();
     tree_->Layout(document_.Engine().InitialContainingBlockSize());
   }
@@ -742,6 +751,86 @@ TEST(MapCoordinatesTest, QuadsOfARangeThatAnEllipsisCuts) {
   ASSERT_EQ(range.size(), 2u);
   EXPECT_EQ(ToText(range[0].BoundingBox()), ToText(all[0].BoundingBox()));
   EXPECT_EQ(ToText(range[1].BoundingBox()), ToText(all[1].BoundingBox()));
+}
+
+// A range of a text whose first letter has a box of its own takes the rects of
+// the letter and of the rest, each by its part of the range, also where the
+// letter floats, away from the lines of the rest.
+TEST(MapCoordinatesTest, RectsOfARangeOverAFirstLetter) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <style>
+      body { margin: 0 }
+      div::first-letter { padding-right: 10px }
+      #floating::first-letter { float: left }
+    </style>
+    <div id='inline'>Abcd</div>
+    <div id='floating'>Abcd</div>
+  )HTML");
+
+  for (const std::u16string_view id : {u"inline", u"floating"}) {
+    Node& text = *document.ById(id).FirstChild();
+    const auto rects = [&](uint32_t start, uint32_t end) {
+      Range& range = *text.GetDocument().CreateRange();
+      bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+      range.SetStart(&text, start, exception_state);
+      range.SetEnd(&text, end, exception_state);
+      const DOMRectList& list = *range.GetClientRects();
+      std::vector<gfx::RectF> result;
+      for (uint32_t i = 0; i < list.Length(); ++i) {
+        const DOMRect& rect = *list.Item(i);
+        result.emplace_back(rect.X(), rect.Y(), rect.Width(), rect.Height());
+      }
+      return result;
+    };
+
+    const std::vector<gfx::RectF> all = rects(0, 4);
+    ASSERT_EQ(all.size(), 2u);
+    EXPECT_EQ(all[0].x(), 0);
+    EXPECT_TRUE(all[0].width() > 0);
+    EXPECT_EQ(all[1].x(), all[0].right() + 10);
+
+    ASSERT_EQ(rects(0, 1).size(), 1u);
+    EXPECT_EQ(ToText(rects(0, 1)[0]), ToText(all[0]));
+    ASSERT_EQ(rects(1, 4).size(), 1u);
+    EXPECT_EQ(ToText(rects(1, 4)[0]), ToText(all[1]));
+
+    // A caret after the letter is at the letter's end, not at the rest's start.
+    // It is rounded down, and the width of the letter up.
+    ASSERT_EQ(rects(1, 1).size(), 1u);
+    const float end_of_letter = all[0].right();
+    EXPECT_TRUE(rects(1, 1)[0].x() <= end_of_letter);
+    EXPECT_TRUE(rects(1, 1)[0].x() >= end_of_letter - LayoutUnit::Epsilon());
+    EXPECT_EQ(rects(1, 1)[0].width(), 0);
+
+    ASSERT_EQ(rects(2, 3).size(), 1u);
+    EXPECT_TRUE(rects(2, 3)[0].x() > all[1].x());
+    EXPECT_TRUE(rects(2, 3)[0].right() < all[1].right());
+  }
+}
+
+// A text whose first letter has become another text's gives its rects twice, as
+// in Chrome 157: once as the letter and once as the rest.
+TEST(MapCoordinatesTest, RectsOfARangeOverAFormerFirstLetter) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <style>div::first-letter { padding-right: 10px }</style>
+    <div id='block'>Abcd<b id='other'>X</b></div>
+  )HTML");
+
+  Element& block = document.ById(u"block");
+  Node& text = *block.FirstChild();
+  bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+  block.InsertBefore(&document.ById(u"other"), &text, exception_state);
+  document.UpdateLayout();
+  Range& range = *text.GetDocument().CreateRange();
+  range.SetStart(&text, 0, exception_state);
+  range.SetEnd(&text, 4, exception_state);
+  const DOMRectList& rects = *range.GetClientRects();
+  ASSERT_EQ(rects.Length(), 2u);
+  EXPECT_TRUE(rects.Item(0)->Width() > 0);
+  EXPECT_EQ(rects.Item(0)->X(), rects.Item(1)->X());
+  EXPECT_EQ(rects.Item(0)->Width(), rects.Item(1)->Width());
 }
 
 // A ruby that is culled leaves out the quads of its annotations, which an
