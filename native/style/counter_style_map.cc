@@ -7,8 +7,10 @@
 
 #include "mitto/style/counter_style_map.h"
 
+#include <algorithm>
 #include <optional>
 #include <set>
+#include <string_view>
 #include <utility>
 
 #include "base/check.h"
@@ -21,6 +23,14 @@
 #include "mitto/style/ua_counter_styles.h"
 
 namespace mitto {
+
+namespace {
+
+// IsPredefinedSymbolMarkerName().
+constexpr std::string_view kPredefinedSymbolMarkers[] = {
+    "disc", "square", "circle", "disclosure-open", "disclosure-closed"};
+
+}  // namespace
 
 CounterStyleMap::CounterStyleMap(const bindings::RuntimeFeatureSet& features)
     : features_(features) {}
@@ -90,6 +100,9 @@ CounterStyle* CounterStyleMap::CreateUaCounterStyle(
            .emplace(name,
                     std::make_unique<CounterStyle>(base::WrapRefCounted(&rule)))
            .first->second;
+  if (std::ranges::contains(kPredefinedSymbolMarkers, ascii_name)) {
+    counter_style.SetIsPredefinedSymbolMarker();
+  }
   if (counter_style.HasUnresolvedExtends()) {
     ResolveExtendsFor(counter_style);
   }

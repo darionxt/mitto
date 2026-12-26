@@ -39,8 +39,8 @@ class LineInfo;
 class LogicalLineItems;
 struct LogicalRubyColumn;
 
-// Blink's builder also places the initial letter box, the ellipsis of a clamped
-// line and the list marker of the quirks mode, which no item here is yet.
+// Blink's builder also places the initial letter box and the ellipsis of a
+// clamped line, which no item here is yet.
 class LogicalLineBuilder {
   CPPGC_STACK_ALLOCATED();
 
@@ -93,6 +93,7 @@ class LogicalLineBuilder {
                         InlineItemResult*,
                         LogicalLineItems* line_box,
                         InlineBoxState*);
+  void PlaceListMarker(const InlineItem&);
   void PlaceHyphen(const InlineItemResult&,
                    LayoutUnit hyphen_inline_size,
                    LogicalLineItems* line_box,

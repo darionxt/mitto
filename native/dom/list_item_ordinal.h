@@ -13,6 +13,9 @@
 
 #include <optional>
 
+#include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
+#include "v8/include/cppgc/macros.h"
+
 namespace mitto {
 
 class Element;
@@ -36,6 +39,24 @@ std::optional<int> ExplicitValue(const Element& item);
 // nothing else. A reversed list counts its items, of which it has none yet
 // while it `is_attaching`.
 int InitialCounter(const HTMLOListElement& list, bool is_attaching = false);
+
+// ListItemOrdinal::Value(): numbers the list items of a document, all of them
+// in the order of the flat tree with its pseudo-elements.
+class Numbering {
+  CPPGC_STACK_ALLOCATED();
+
+ public:
+  Numbering();
+  Numbering(const Numbering&) = delete;
+  Numbering& operator=(const Numbering&) = delete;
+  ~Numbering();
+
+  int Number(const Element& item);
+
+ private:
+  // The number of the last item so far of each list.
+  absl::flat_hash_map<const Node*, int> last_numbers_;
+};
 
 }  // namespace list_item_ordinal
 

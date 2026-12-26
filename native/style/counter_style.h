@@ -78,6 +78,13 @@ class CounterStyle {
   // rule does not say.
   void ResolveExtends(const CounterStyle& extended);
 
+  // One of the predefined styles that a marker shows as a symbol: disc,
+  // circle, square, disclosure-open and disclosure-closed.
+  void SetIsPredefinedSymbolMarker() { is_predefined_symbol_marker_ = true; }
+  // Whether it is one, or extends a disclosure one, which a marker shows the
+  // same for every number.
+  bool RendersAsSymbolMarker() const;
+
   const std::u16string& FallbackName() const { return fallback_name_; }
   // `fallback` writes the numbers that it cannot, and lives as long. Without
   // one `decimal` does.
@@ -85,6 +92,8 @@ class CounterStyle {
 
   // https://drafts.csswg.org/css-counter-styles/#generate-a-counter
   std::u16string GenerateRepresentation(int value) const;
+  // The same as a marker has it.
+  std::u16string GenerateRepresentationWithPrefixAndSuffix(int value) const;
 
  private:
   enum class System : uint8_t {
@@ -133,12 +142,17 @@ class CounterStyle {
   std::u16string extends_name_;
   std::u16string fallback_name_ = u"decimal";
   raw_ptr<const CounterStyle> fallback_ = nullptr;
+  // The style that it extends, once resolved.
+  raw_ptr<const CounterStyle> extended_style_ = nullptr;
+  bool is_predefined_symbol_marker_ = false;
 
   // Of `symbols`, or of `additive-symbols` with their weights.
   std::vector<std::u16string> symbols_;
   std::vector<unsigned> additive_weights_;
   // None for `auto`.
   std::vector<std::pair<int, int>> range_;
+  std::u16string prefix_;
+  std::u16string suffix_ = u". ";
   std::u16string negative_prefix_ = u"-";
   std::u16string negative_suffix_;
   std::u16string pad_symbol_;

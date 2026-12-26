@@ -97,12 +97,37 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
+// Copyright (C) 2012 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 // Upstream: third_party/blink/renderer/core/css/container_query_evaluator.cc
 // Upstream: third_party/blink/renderer/core/css/ordered_scope_tree.h
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
 // Upstream: third_party/blink/renderer/core/css/style_containment_scope.cc
 // Upstream: third_party/blink/renderer/core/css/style_engine.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
+// Upstream: third_party/blink/renderer/core/dom/pseudo_element.cc
 // Upstream: third_party/blink/renderer/core/dom/text.cc
 // Upstream: third_party/blink/renderer/core/frame/local_frame_view.cc
 // Upstream: third_party/blink/renderer/core/html/html_html_element.cc
@@ -132,6 +157,7 @@
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/style_rule.h"
 #include "mitto/dom/container_query_evaluator.h"
+#include "mitto/dom/counter_directives.h"
 #include "mitto/dom/counters_attachment_context.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
@@ -140,6 +166,7 @@
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/layout_tree_builder.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
+#include "mitto/dom/list_item_ordinal.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/out_of_flow_data.h"
 #include "mitto/dom/pseudo_class_state.h"
@@ -163,6 +190,7 @@
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_quote.h"
 #include "mitto/layout/layout_view.h"
+#include "mitto/layout/list/list_marker.h"
 #include "mitto/layout/scrollbars.h"
 #include "mitto/style/anchor_evaluator.h"
 #include "mitto/style/computed_style.h"
@@ -272,6 +300,21 @@ bool CountersMayChange(const ComputedStyle* old_style,
          old_style->ContainsStyle() != style.ContainsStyle();
 }
 
+// ComputedStyle::CanGeneratePseudoElement().
+bool CanGeneratePseudoElement(const ComputedStyle& style, PseudoId pseudo_id) {
+  return pseudo_id == kPseudoIdMarker ? style.IsDisplayListItem()
+                                      : style.HasPseudoElementStyle(pseudo_id);
+}
+
+// The rest of PseudoElementLayoutObjectIsNeeded(), which
+// StyleEngine::EnsurePseudoElementStyle() does not say: whether a marker of
+// `marker_style` has something to show in the item of `style`.
+bool HasMarkerContent(const ComputedStyle& style,
+                      const ComputedStyle& marker_style) {
+  return marker_style.Content() || style.ListStyleType() ||
+         style.ListStyleImage();
+}
+
 // Whether `content` has an item of the type, a quote or a counter.
 template <typename Item>
 bool HasItem(const ContentData* content) {
@@ -339,6 +382,7 @@ void BoxTree::Update() {
     view_->SetStyle(StyleForViewport(*style_engine_));
   }
 
+  has_list_items_ = false;
   has_quotes_ = false;
   if (Element* const root = document_->DocumentElement()) {
     root->BoxState().parent = document_;
@@ -355,6 +399,10 @@ void BoxTree::Update() {
     // element can take other boxes for the texts in it.
     PropagateWritingModeAndDirectionToRoot();
     Rebuild();
+    if (has_list_items_) {
+      list_item_ordinal::Numbering numbering;
+      UpdateListMarkers(*root, numbering);
+    }
     if (has_quotes_) {
       UpdateQuotes(*root, /*depth=*/0);
     }
@@ -508,6 +556,10 @@ bool BoxTree::UpdateForOutOfFlow(Element& element,
 void BoxTree::DidUpdateStylesInLayout(const Element& element) {
   Rebuild();
   Element& root = *document_->DocumentElement();
+  if (has_list_items_) {
+    list_item_ordinal::Numbering numbering;
+    UpdateListMarkers(root, numbering);
+  }
   if (has_quotes_) {
     UpdateQuotes(root, /*depth=*/0);
   }
@@ -631,7 +683,7 @@ void BoxTree::DidUpdateStyle(Element& element,
       AddImages(element, kPseudoIdNone, style);
     }
     if (!hides_content) {
-      AddImagesOfOtherPseudoElements(element, style);
+      AddImagesOfBackdrop(element, style);
     }
   }
   const bool reattach = UpdateOwnStyle(element, style);
@@ -677,6 +729,7 @@ bool BoxTree::UpdateOwnStyle(Element& element, const ComputedStyle& style) {
   const bool reattach =
       element.BoxState().needs_reattach ||
       NeedsReattachLayoutTree(element, old_style.get(), style);
+  has_list_items_ |= style.IsDisplayListItem();
   if (CountersMayChange(old_style.get(), style)) {
     counters_changed_ = true;
   }
@@ -712,7 +765,7 @@ void BoxTree::UpdatePseudoElement(Element& element,
   PseudoElement* pseudo_element = element.GetPseudoElement(pseudo_id);
   // Null or marked so without a rule, a box or `content`.
   const ComputedStyle* const pseudo_style =
-      is_shown && style.HasPseudoElementStyle(pseudo_id)
+      is_shown && CanGeneratePseudoElement(style, pseudo_id)
           ? style_engine_->EnsurePseudoElementStyle(element, pseudo_id,
                                                     /*argument=*/{})
           : nullptr;
@@ -723,7 +776,9 @@ void BoxTree::UpdatePseudoElement(Element& element,
       (!pseudo_element || pseudo_element->BoxStyle() != pseudo_style)) {
     AddImages(element, pseudo_id, *pseudo_style);
   }
-  if (!pseudo_style || pseudo_style->IsEnsuredInDisplayNone()) {
+  if (!pseudo_style || pseudo_style->IsEnsuredInDisplayNone() ||
+      (pseudo_id == kPseudoIdMarker &&
+       !HasMarkerContent(style, *pseudo_style))) {
     if (pseudo_element) {
       DetachLayoutTree(*pseudo_element);
       element.SetPseudoElement(pseudo_id, nullptr);
@@ -798,22 +853,17 @@ void BoxTree::AddImages(Element& element,
   }
 }
 
-void BoxTree::AddImagesOfOtherPseudoElements(Element& element,
-                                             const ComputedStyle& style) {
-  // In the order of Element::RecalcStyle().
-  for (const PseudoId pseudo_id : {kPseudoIdBackdrop, kPseudoIdMarker}) {
-    if (!style.HasPseudoElementStyle(pseudo_id) ||
-        !(pseudo_id == kPseudoIdMarker
-              ? style.IsDisplayListItem()
-              : pseudo_class_state::IsInTopLayer(element))) {
-      continue;
-    }
-    const ComputedStyle* const pseudo_style =
-        style_engine_->EnsurePseudoElementStyle(element, pseudo_id,
-                                                /*argument=*/{});
-    if (pseudo_style && pseudo_style->Display() != EDisplay::kNone) {
-      AddImages(element, pseudo_id, *pseudo_style);
-    }
+void BoxTree::AddImagesOfBackdrop(Element& element,
+                                  const ComputedStyle& style) {
+  if (!style.HasPseudoElementStyle(kPseudoIdBackdrop) ||
+      !pseudo_class_state::IsInTopLayer(element)) {
+    return;
+  }
+  const ComputedStyle* const backdrop_style =
+      style_engine_->EnsurePseudoElementStyle(element, kPseudoIdBackdrop,
+                                              /*argument=*/{});
+  if (backdrop_style && backdrop_style->Display() != EDisplay::kNone) {
+    AddImages(element, kPseudoIdBackdrop, *backdrop_style);
   }
 }
 
@@ -1137,6 +1187,24 @@ void BoxTree::Rebuild() {
   Element& root = *document_->DocumentElement();
   if (NeedsRebuildLayoutTree(root, whitespace_attacher)) {
     RebuildLayoutTree(root, whitespace_attacher);
+  }
+}
+
+void BoxTree::UpdateListMarkers(Element& element,
+                                list_item_ordinal::Numbering& numbering) {
+  if (list_item_ordinal::IsListItem(element)) {
+    const int number = numbering.Number(element);
+    if (LayoutObject* const marker =
+            list_marker::MarkerOf(*element.GetLayoutObject())) {
+      list_marker::UpdateText(
+          *marker, number,
+          *style_engine_->CounterStylesOf(TreeRootOf(element)));
+    }
+  }
+  for (Node* const child : traversal::Children(element)) {
+    if (child->IsElementNode()) {
+      UpdateListMarkers(static_cast<Element&>(*child), numbering);
+    }
   }
 }
 

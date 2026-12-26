@@ -1,7 +1,8 @@
 """The sizes that layout gives the boxes of a page, as getComputedStyle() has them, against Chrome 157.
 
-tests/layout_cases.js, tests/anchor_cases.js and tests/inline_cases.js run in the Page program, and what each gives is
-compared with what Chrome gave for the same script, which the files of the same names in tests/data hold.
+tests/layout_cases.js, tests/anchor_cases.js, tests/inline_cases.js and tests/list_cases.js run in the Page program, and
+what each gives is compared with what Chrome gave for the same script, which the files of the same names in tests/data
+hold.
 
 The recordings come from Chrome for Testing 157.0.8103.79 on macOS, headless, twice with the same result.
 docs/runtime.md, "Layout", says how a Page lays a document out and what it cannot lay out yet.
@@ -22,7 +23,7 @@ _TESTS = Path(__file__).resolve().parent
 _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
 # That of the window in which Chrome ran the script.
 _VIEWPORT = "756x413"
-_RECORDINGS = ("layout", "anchor", "inline")
+_RECORDINGS = ("layout", "anchor", "inline", "list")
 _CASES: dict[str, dict[str, Any]] = {
     recording: json.loads((_TESTS / "data" / f"{recording}_cases.json").read_text(encoding="utf-8"))["cases"]
     for recording in _RECORDINGS

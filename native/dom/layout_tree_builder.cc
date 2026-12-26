@@ -91,7 +91,7 @@
 #include "base/memory/scoped_refptr.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/box_tree.h"
-#include "mitto/dom/counters_attachment_context.h"
+#include "mitto/dom/counter_directives.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_slot_element.h"
@@ -204,6 +204,10 @@ void CreateLayoutObjectFor(Element& element,
       is_in_top_layer ? *context.parent->View() : *context.parent;
   if (!parent.CanHaveChildren() || (element.GetPseudoId() != kPseudoIdNone &&
                                     !CanHaveGeneratedChildren(parent))) {
+    return;
+  }
+  // A control or a replaced element is no list item, whatever its `display`.
+  if (element.GetPseudoId() == kPseudoIdMarker && !parent.IsListItem()) {
     return;
   }
   // If we are in the top layer and the parent layout object without top layer

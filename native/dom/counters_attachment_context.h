@@ -44,7 +44,6 @@
 
 namespace mitto {
 
-class ComputedStyle;
 class Element;
 
 // The walk goes through the elements that have a box in the order of the flat
@@ -108,12 +107,6 @@ class CountersAttachmentContext {
   const bool is_attaching_;
   std::map<std::u16string, CounterStack, std::less<>> counters_;
 };
-
-// Whether the style resets, increments or sets a counter.
-bool HasCounterDirectives(const ComputedStyle& style);
-// ComputedStyle::CounterDirectivesEqual(). Two counters of the computed values
-// are equal only if they are the same object, as in Blink.
-bool CounterDirectivesAreEqual(const ComputedStyle& a, const ComputedStyle& b);
 
 }  // namespace mitto
 

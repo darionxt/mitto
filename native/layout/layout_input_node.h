@@ -25,6 +25,7 @@
 
 namespace mitto {
 
+class BlockNode;
 class ComputedStyle;
 class Document;
 class Node;
@@ -101,6 +102,15 @@ class LayoutInputNode {
   bool IsFlexItem() const { return IsBlock() && box_->IsFlexItem(); }
   bool IsFlexibleBox() const { return IsBlock() && box_->IsFlexibleBox(); }
   bool IsGrid() const { return IsBlock() && box_->IsLayoutGrid(); }
+
+  bool IsListItem() const { return IsBlock() && box_->IsLayoutListItem(); }
+  // Returns the list marker if |this.IsListItem()| with an outside list marker
+  // that layout gets to. Otherwise a null block node.
+  BlockNode ListMarkerBlockNodeIfListItem() const;
+  bool IsListMarker() const {
+    return IsBlock() && box_->IsLayoutOutsideListMarker();
+  }
+  bool ListMarkerOccupiesWholeLine() const;
 
   bool IsTable() const { return IsBlock() && box_->IsTable(); }
   bool IsTableCaption() const { return IsBlock() && box_->IsTableCaption(); }

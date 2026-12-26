@@ -329,7 +329,7 @@ bool FragmentItem::IsGeneratedText() const {
 }
 
 bool FragmentItem::IsListMarker() const {
-  return false;
+  return layout_object_ && layout_object_->IsLayoutOutsideListMarker();
 }
 
 LayoutObject& FragmentItem::BlockInInline() const {

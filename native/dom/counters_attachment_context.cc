@@ -35,13 +35,8 @@
 
 #include "base/check.h"
 #include "base/numerics/checked_math.h"
-#include "base/numerics/clamped_math.h"
 #include "base/numerics/safe_conversions.h"
-#include "mitto/css/css_custom_ident_value.h"
-#include "mitto/css/css_primitive_value.h"
-#include "mitto/css/css_text_values.h"
-#include "mitto/css/css_value.h"
-#include "mitto/css/css_value_list.h"
+#include "mitto/dom/counter_directives.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_olist_element.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
@@ -56,67 +51,6 @@ namespace mitto {
 namespace {
 
 namespace traversal = layout_tree_builder_traversal;
-
-constexpr std::u16string_view kListItem = u"list-item";
-
-// What `counter-reset`, `counter-increment` and `counter-set` of an element
-// say about one counter.
-struct CounterDirectives {
-  friend bool operator==(const CounterDirectives&,
-                         const CounterDirectives&) = default;
-
-  bool HasSetOrReset() const { return set || reset; }
-
-  int CombinedValue() const {
-    // If there is a counter-set, it overrides over values.
-    // https://drafts.csswg.org/css-lists-3/#auto-numbering
-    if (set) {
-      return *set;
-    }
-    return base::saturated_cast<int>(int64_t{reset.value_or(0)} +
-                                     increment.value_or(0));
-  }
-
-  std::optional<int> reset;
-  std::optional<int> increment;
-  std::optional<int> set;
-};
-
-using CounterDirectiveMap =
-    std::map<std::u16string, CounterDirectives, std::less<>>;
-
-// Calls `callback` with the name and the number of each counter in the computed
-// value of one of the three properties, which is null for `none`.
-template <typename Callback>
-void ForEachCounter(const CssValue* list, Callback callback) {
-  if (!list) {
-    return;
-  }
-  for (const scoped_refptr<const CssValue>& item : To<CssValueList>(*list)) {
-    const auto& counter = To<CssCounterValue>(*item);
-    const std::optional<double> value = counter.Value().GetValueIfKnown();
-    CHECK(value);
-    callback(counter.Identifier().Value(), base::saturated_cast<int>(*value));
-  }
-}
-
-CounterDirectiveMap DirectivesOf(const ComputedStyle& style) {
-  CounterDirectiveMap directives;
-  ForEachCounter(style.CounterResetList(),
-                 [&](const std::u16string& name, int value) {
-                   directives[name].reset = value;
-                 });
-  ForEachCounter(style.CounterIncrementList(),
-                 [&](const std::u16string& name, int value) {
-                   std::optional<int>& sum = directives[name].increment;
-                   sum = base::ClampAdd(sum.value_or(0), value);
-                 });
-  ForEachCounter(style.CounterSetList(),
-                 [&](const std::u16string& name, int value) {
-                   directives[name].set = value;
-                 });
-  return directives;
-}
 
 // Counters are forbidden from all other pseudo elements.
 bool IsForbiddenForCounter(PseudoId style_type) {
@@ -144,7 +78,7 @@ CounterDirectiveMap DirectivesOf(const Element& element) {
   return (box.IsText() && !box.IsBR()) ||
                  IsForbiddenForCounter(box.Style().StyleType())
              ? CounterDirectiveMap()
-             : DirectivesOf(box.Style());
+             : CounterDirectivesOf(box.Style());
 }
 
 bool ElementGeneratesListItemCounter(const Element& element) {
@@ -196,7 +130,7 @@ void CountersAttachmentContext::EnterElement(const Element& element) {
   // If there were no explicit counter related property set for `list-item`
   // counter, maybe we need to create implicit one.
   if (ElementGeneratesListItemCounter(element) &&
-      !directive_map.contains(kListItem)) {
+      !directive_map.contains(kListItemCounter)) {
     MaybeCreateListItemCounter(element);
   }
 
@@ -227,24 +161,24 @@ void CountersAttachmentContext::LeaveElement(const Element& element) {
   // If there were no explicit counter related property set for `list-item`
   // counter, maybe we need to remove implicit one.
   if (ElementGeneratesListItemCounter(element) &&
-      !directive_map.contains(kListItem)) {
-    RemoveCounterIfAncestorExists(element, kListItem);
+      !directive_map.contains(kListItemCounter)) {
+    RemoveCounterIfAncestorExists(element, kListItemCounter);
   }
 }
 
 // Check if we need to create implicit list-item counter.
 void CountersAttachmentContext::MaybeCreateListItemCounter(
     const Element& element) {
-  RemoveStaleCounters(element, kListItem);
+  RemoveStaleCounters(element, kListItemCounter);
   if (list_item_ordinal::IsListItem(element)) {
     if (const std::optional<int> explicit_value =
             is_attaching_ ? std::nullopt
                           : list_item_ordinal::ExplicitValue(element)) {
-      CreateCounter(element, kListItem, *explicit_value);
+      CreateCounter(element, kListItemCounter, *explicit_value);
       return;
     }
     UpdateCounterValue(
-        element, kListItem,
+        element, kListItemCounter,
         {.value =
              list_item_ordinal::IsInReversedOrderedList(element) ? -1 : 1});
     return;
@@ -252,13 +186,13 @@ void CountersAttachmentContext::MaybeCreateListItemCounter(
   if (element.HasHTMLTagName(u"ol")) {
     const auto& list = static_cast<const HTMLOListElement&>(element);
     CreateCounter(
-        element, kListItem,
+        element, kListItemCounter,
         base::ClampAdd(list_item_ordinal::InitialCounter(list, is_attaching_),
                        list.FindAttribute(u"reversed") ? 1 : -1));
     return;
   }
   if (!element.HasHTMLTagName(u"li")) {
-    CreateCounter(element, kListItem, 0);
+    CreateCounter(element, kListItemCounter, 0);
   }
 }
 
@@ -418,15 +352,6 @@ void CountersAttachmentContext::LeaveStyleContainmentScope() {
       stack.pop_back();
     }
   }
-}
-
-bool HasCounterDirectives(const ComputedStyle& style) {
-  return style.CounterResetList() || style.CounterIncrementList() ||
-         style.CounterSetList();
-}
-
-bool CounterDirectivesAreEqual(const ComputedStyle& a, const ComputedStyle& b) {
-  return DirectivesOf(a) == DirectivesOf(b);
 }
 
 }  // namespace mitto

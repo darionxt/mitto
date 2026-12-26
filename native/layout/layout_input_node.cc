@@ -12,6 +12,8 @@
 #include "mitto/dom/input_type.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/layout_view.h"
+#include "mitto/layout/list/layout_list_item.h"
+#include "mitto/layout/list/layout_outside_list_marker.h"
 #include "mitto/layout/table/layout_table_cell.h"
 #include "mitto/layout/table/layout_table_column.h"
 #include "mitto/layout/table/layout_table_section.h"
@@ -21,6 +23,19 @@ namespace mitto {
 LayoutInputNode LayoutInputNode::NextSibling() const {
   return IsInline() ? LayoutInputNode(nullptr)
                     : To<BlockNode>(*this).NextSibling();
+}
+
+BlockNode LayoutInputNode::ListMarkerBlockNodeIfListItem() const {
+  const auto* const list_item = DynamicTo<LayoutListItem>(box_.Get());
+  if (!list_item || ChildLayoutBlockedByDisplayLock()) {
+    return BlockNode(nullptr);
+  }
+  return BlockNode(DynamicTo<LayoutOutsideListMarker>(list_item->Marker()));
+}
+
+bool LayoutInputNode::ListMarkerOccupiesWholeLine() const {
+  DCHECK(IsListMarker());
+  return To<LayoutOutsideListMarker>(*box_).NeedsOccupyWholeLine();
 }
 
 bool LayoutInputNode::IsQuirkyContainer() const {

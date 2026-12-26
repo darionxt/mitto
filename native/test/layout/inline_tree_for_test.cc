@@ -99,6 +99,8 @@ std::string_view ToString(InlineItem::InlineItemType type) {
       return "float";
     case InlineItem::kOutOfFlowPositioned:
       return "positioned";
+    case InlineItem::kListMarker:
+      return "marker";
     case InlineItem::kBidiControl:
       return "bidi";
     case InlineItem::kOpenRubyColumn:

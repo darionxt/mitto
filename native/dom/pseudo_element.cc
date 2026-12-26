@@ -171,6 +171,9 @@ void PseudoElement::AttachContent() {
   LayoutObject& box = *GetLayoutObject();
   const ComputedStyle& style = box.Style();
   const ContentData* const content = style.Content();
+  if (pseudo_id_ == kPseudoIdMarker && !content) {
+    return;
+  }
   DCHECK(content);
   DCHECK(!content->IsNone());
   for (const ContentData::Item& item : content->GetItems()) {

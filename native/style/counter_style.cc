@@ -708,6 +708,11 @@ std::unique_ptr<const CounterStyle> CounterStyle::CreateAnonymous(
       base::MakeRefCounted<CssIdentifierValue>(symbols.System()));
   descriptors.emplace_back(CssPropertyName(CssPropertyId::kSymbols),
                            base::WrapRefCounted(&symbols.Symbols()));
+  // Unlike an @counter-style rule (whose `suffix` descriptor is author-settable
+  // and defaults to ". "), symbols() has no suffix descriptor, so per spec its
+  // suffix is always a single space.
+  descriptors.emplace_back(CssPropertyName(CssPropertyId::kSuffix),
+                           base::MakeRefCounted<CssStringValue>(u" "));
   auto rule = base::MakeRefCounted<StyleRuleCounterStyle>(
       std::u16string(),
       base::MakeRefCounted<CssPropertyValueSet>(
@@ -756,6 +761,12 @@ CounterStyle::CounterStyle(scoped_refptr<const StyleRuleCounterStyle> rule)
       negative_prefix_ = SymbolToString(*negative);
     }
   }
+  if (const CssValue* const prefix = Descriptor(CssPropertyId::kPrefix)) {
+    prefix_ = SymbolToString(*prefix);
+  }
+  if (const CssValue* const suffix = Descriptor(CssPropertyId::kSuffix)) {
+    suffix_ = SymbolToString(*suffix);
+  }
   if (const CssValue* const pad = Descriptor(CssPropertyId::kPad)) {
     const auto& pair = To<CssValuePair>(*pad);
     pad_length_ = IntegerOf(pair.First());
@@ -781,6 +792,7 @@ const CssValue* CounterStyle::Descriptor(CssPropertyId id) const {
 
 void CounterStyle::ResolveExtends(const CounterStyle& extended) {
   DCHECK(!extended.HasUnresolvedExtends());
+  extended_style_ = &extended;
   system_ = extended.system_;
   first_symbol_value_ = extended.first_symbol_value_;
   if (!Descriptor(CssPropertyId::kFallback)) {
@@ -792,6 +804,12 @@ void CounterStyle::ResolveExtends(const CounterStyle& extended) {
     negative_prefix_ = extended.negative_prefix_;
     negative_suffix_ = extended.negative_suffix_;
   }
+  if (!Descriptor(CssPropertyId::kPrefix)) {
+    prefix_ = extended.prefix_;
+  }
+  if (!Descriptor(CssPropertyId::kSuffix)) {
+    suffix_ = extended.suffix_;
+  }
   if (!Descriptor(CssPropertyId::kPad)) {
     pad_length_ = extended.pad_length_;
     pad_symbol_ = extended.pad_symbol_;
@@ -799,6 +817,22 @@ void CounterStyle::ResolveExtends(const CounterStyle& extended) {
   if (!Descriptor(CssPropertyId::kRange)) {
     range_ = extended.range_;
   }
+}
+
+bool CounterStyle::RendersAsSymbolMarker() const {
+  if (is_predefined_symbol_marker_) {
+    return true;
+  }
+  // IsDisclosureMarker(): the predefined symbol marker that the `extends` chain
+  // reaches.
+  for (const CounterStyle* style = extended_style_; style;
+       style = style->extended_style_) {
+    if (style->is_predefined_symbol_marker_) {
+      return style->Name() == u"disclosure-open" ||
+             style->Name() == u"disclosure-closed";
+    }
+  }
+  return false;
 }
 
 bool CounterStyle::RangeContains(int value) const {
@@ -852,6 +886,11 @@ std::u16string CounterStyle::GenerateRepresentation(int value) const {
   }
   // `decimal`, as for a cycle of fallbacks.
   return base::NumberToString16(value);
+}
+
+std::u16string CounterStyle::GenerateRepresentationWithPrefixAndSuffix(
+    int value) const {
+  return base::StrCat({prefix_, GenerateRepresentation(value), suffix_});
 }
 
 std::optional<std::u16string> CounterStyle::GenerateOwnRepresentation(

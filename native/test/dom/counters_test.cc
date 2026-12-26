@@ -44,7 +44,7 @@ void AppendTexts(const Element& element, std::string& texts) {
     const auto& child = static_cast<const Element&>(*node);
     if (child.GetPseudoId() == kPseudoIdNone) {
       AppendTexts(child, texts);
-    } else if (id) {
+    } else if (id && child.GetPseudoId() != kPseudoIdMarker) {
       base::StrAppend(
           &texts, {texts.empty() ? "" : " ", base::UTF16ToUTF8(*id),
                    child.GetPseudoId() == kPseudoIdBefore ? "(" : "::after(",

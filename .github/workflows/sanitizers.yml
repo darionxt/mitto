@@ -83,6 +83,7 @@ on:
       - tests/data/label_activation_cases.json
       - tests/data/label_activation_page.html
       - tests/data/layout_cases.json
+      - tests/data/list_cases.json
       - tests/data/page_cases.json
       - tests/data/paint_worklet_cases.json
       - tests/data/parse_html_cases.json
@@ -130,6 +131,7 @@ on:
       - tests/input_value_warnings_cases.js
       - tests/label_activation_cases.js
       - tests/layout_cases.js
+      - tests/list_cases.js
       - tests/page_cases.js
       - tests/paint_worklet_cases.js
       - tests/parse_html_cases.js

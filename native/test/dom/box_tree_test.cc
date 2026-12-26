@@ -567,11 +567,12 @@ TEST(BoxTreeTest, HiddenShadowTree) {
 TEST(BoxTreeTest, Details) {
   const BoxedDocument document(
       u"<body><details id=d><summary>s</summary>x<b>y</b></details>");
-  EXPECT_EQ(document.Boxes(), "details#d(summary('s'))");
+  EXPECT_EQ(document.Boxes(), "details#d(summary(::marker('\u25b8 ') 's'))");
   document.ById(u"d").SetAttributeWithoutValidation(u"open", u"");
-  EXPECT_EQ(document.Boxes(), "details#d(summary('s') *('x' b('y')))");
+  EXPECT_EQ(document.Boxes(),
+            "details#d(summary(::marker('\u25be ') 's') *('x' b('y')))");
   document.ById(u"d").RemoveAttribute(u"open");
-  EXPECT_EQ(document.Boxes(), "details#d(summary('s'))");
+  EXPECT_EQ(document.Boxes(), "details#d(summary(::marker('\u25b8 ') 's'))");
 }
 
 TEST(BoxTreeTest, InHiddenContent) {
