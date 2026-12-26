@@ -104,6 +104,9 @@ class PositionTemplate {
   bool IsBeforeAnchor() const {
     return anchor_type_ == PositionAnchorType::kBeforeAnchor;
   }
+  // Whether it is before the first child of its container, or at the start of
+  // its anchor.
+  bool IsBeforeChildren() const;
   bool IsOffsetInAnchor() const {
     return anchor_type_ == PositionAnchorType::kOffsetInAnchor;
   }
@@ -129,6 +132,8 @@ class PositionTemplate {
   // the last of one that ends at it, in the order of the tree.
   Node* NodeAsRangeFirstNode() const;
   Node* NodeAsRangePastLastNode() const;
+  // The last node of a range that ends at the position.
+  Node* NodeAsRangeLastNode() const;
 
   // The offset of a position known to be anchored in its node.
   uint32_t OffsetInContainerNode() const {
@@ -147,6 +152,9 @@ class PositionTemplate {
 
   // Whether both are the same point.
   bool IsEquivalent(const PositionTemplate& other) const;
+
+  // Whether nothing of the tree comes before it, or it is null.
+  bool AtStartOfTree() const;
 
   bool AtFirstEditingPositionForNode() const;
   bool AtLastEditingPositionForNode() const;

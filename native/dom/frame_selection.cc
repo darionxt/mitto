@@ -78,6 +78,7 @@
 #include "mitto/dom/frame_selection.h"
 
 #include <algorithm>
+#include <optional>
 
 #include "base/notreached.h"
 #include "mitto/dom/character_data.h"
@@ -264,6 +265,15 @@ void FrameSelection::SetSelection(const SelectionInDomTree& selection,
                                   SelectionFocus focus) {
   if (SetSelectionDeprecated(selection)) {
     DidSetSelectionDeprecated(selection, focus);
+  }
+}
+
+void FrameSelection::Modify(SelectionModifyAlteration alter,
+                            SelectionModifyDirection direction,
+                            TextGranularity granularity) {
+  if (const std::optional<SelectionInDomTree> selection = ModifySelection(
+          GetSelectionInDomTree(), alter, direction, granularity)) {
+    SetSelection(*selection, SelectionFocus::kSet);
   }
 }
 

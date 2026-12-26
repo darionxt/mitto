@@ -57,6 +57,20 @@ uint32_t NodeTraversal::Index(const Node& node) {
   return index;
 }
 
+Node* NodeTraversal::Previous(const Node& node, const Node* stay_within) {
+  if (&node == stay_within) {
+    return nullptr;
+  }
+  Node* previous = node.PreviousSibling();
+  if (!previous) {
+    return node.ParentNode();
+  }
+  while (Node* const child = previous->LastChild()) {
+    previous = child;
+  }
+  return previous;
+}
+
 Node* NodeTraversal::CommonAncestor(const Node& a, const Node& b) {
   if (&a == &b) {
     return const_cast<Node*>(&a);

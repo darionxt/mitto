@@ -473,6 +473,11 @@ LayoutBox* LayoutObject::InclusiveContainingBlock() {
   return box ? box : ContainingBlock();
 }
 
+Node* LayoutObject::NonPseudoNode() const {
+  Node* const node = GetNode();
+  return node && node->GetPseudoId() == kPseudoIdNone ? node : nullptr;
+}
+
 bool LayoutObject::IsStyleGenerated() const {
   return !GetNode();
 }

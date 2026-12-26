@@ -33,10 +33,8 @@
 // else changes the selection.
 //
 // Without such a Range, it reads the selection as the page shows it
-// (visible_selection.h), as Blink does. toString() gives the data of the Text
-// nodes in the selection, as Range's toString() does, where Chrome gives the
-// text that layout renders, a Known Gap that it reports (roadmap, M9).
-// modify() stays a Known Gap.
+// (visible_selection.h), as Blink does, and toString() gives the text that a
+// user sees selected (text_iterator.h).
 //
 // Upstream: third_party/blink/renderer/core/editing/dom_selection.cc
 
@@ -61,14 +59,11 @@ struct GetComposedRangesOptions;
 }  // namespace bindings
 
 class Document;
-class EphemeralRange;
 class FrameSelection;
 class Node;
 class Range;
 class StaticRange;
-class VisibleSelection;
 class Window;
-struct SelectionInDomTree;
 
 class Selection final : public bindings::ScriptWrappable {
  public:
@@ -127,6 +122,11 @@ class Selection final : public bindings::ScriptWrappable {
   uint32_t BaseOffset() const { return AnchorOffset(); }
   Node* ExtentNode() const { return FocusNode(); }
   uint32_t ExtentOffset() const { return FocusOffset(); }
+  // Does nothing for a word that it does not know, or for a unit of lines or
+  // paragraphs, which selection_modifier.h leaves out.
+  void Modify(const std::u16string& alter,
+              const std::u16string& direction,
+              const std::u16string& granularity) const;
 
  private:
   // The selection of the window's frame while the window has a context and

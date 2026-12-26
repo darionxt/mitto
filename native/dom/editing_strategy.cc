@@ -7,9 +7,31 @@
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/node.h"
+#include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_text.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 
 namespace mitto {
+
+namespace {
+
+// Whether UsedValueOfUserSelect() is `all`. A text control and what is editable
+// count as `text`.
+bool IsSelectedAsAWhole(const Node& node) {
+  if (IsTextControl(node)) {
+    return false;
+  }
+  const LayoutObject* const layout_object = node.GetLayoutObject();
+  if (!layout_object) {
+    return false;
+  }
+  const ComputedStyle& style = layout_object->Style();
+  return !style.IsInert() && style.UserModify() == EUserModify::kReadOnly &&
+         style.UserSelect() == EUserSelect::kAll;
+}
+
+}  // namespace
 
 template <typename Traversal>
 uint32_t EditingAlgorithm<Traversal>::CaretMaxOffset(const Node& node) {
@@ -49,6 +71,26 @@ uint32_t EditingAlgorithm<Traversal>::LastOffsetForEditing(const Node& node) {
   // understand why this function returns 1 even when the node doesn't have
   // children.
   return 1;
+}
+
+template <typename Traversal>
+const Node* EditingAlgorithm<Traversal>::RootUserSelectAllForNode(
+    const Node* node) {
+  if (!node || !IsSelectedAsAWhole(*node)) {
+    return nullptr;
+  }
+  const Node* candidate_root = node;
+  for (const Node* parent = Traversal::Parent(*node); parent;
+       parent = Traversal::Parent(*parent)) {
+    if (!parent->GetLayoutObject()) {
+      continue;
+    }
+    if (!IsSelectedAsAWhole(*parent)) {
+      break;
+    }
+    candidate_root = parent;
+  }
+  return candidate_root;
 }
 
 template class EditingAlgorithm<NodeTraversal>;
