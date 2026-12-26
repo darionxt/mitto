@@ -1430,7 +1430,7 @@ void PageFrame::CommitReplacement(std::u16string source,
   document->SetCanNavigateTop(can_navigate_top);
   document->InheritPermissionsPolicyFrom(*old_document);
   // DocumentLoader::CreateWebNavigationParamsToCloneDocument().
-  ResetUserActivation(/*keeps_sticky=*/parent_);
+  ResetUserActivation(/*keeps_sticky=*/parent_ != nullptr);
   DidShowDocument(*window_);
   document->SetReferrer(referrer);
   document->SetReferrerPolicy(referrer_policy);
