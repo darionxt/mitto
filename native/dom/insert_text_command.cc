@@ -65,7 +65,8 @@ Position InsertTextCommand::PositionInsideTextNode(
     return position;
   }
   // It may be necessary to insert a text node to receive characters.
-  Text* const text_node = Text::Create(GetDocument(), std::u16string());
+  Text* const text_node =
+      Text::CreateEditingText(GetDocument(), std::u16string());
   if (is_in_tab_span) {
     InsertNodeAtTabSpanPosition(*text_node, position, editing_state);
   } else {

@@ -1124,8 +1124,8 @@ bool SelectorChecker::ShouldMatchHoverOrActive(
       pseudo_class_state::IsLink(*context.element)) {
     return true;
   }
-  // Blink looks only at the simple selectors after this one, so a type selector
-  // before it does not count.
+  // One that stands behind another simple selector, which has matched, may. The
+  // first of its compound may only if one other than these two follows it.
   const base::span<const CssSimpleSelector> simples =
       base::span(context.complex->compounds[context.index].simples)
           .first(context.end);
@@ -1134,6 +1134,9 @@ bool SelectorChecker::ShouldMatchHoverOrActive(
       [](const CssSimpleSelector& simple) { return &simple; });
   if (self == simples.end()) {
     return false;
+  }
+  if (self != simples.begin()) {
+    return true;
   }
   return std::any_of(
       self + 1, simples.end(), [](const CssSimpleSelector& simple) {
