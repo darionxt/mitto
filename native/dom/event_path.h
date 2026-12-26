@@ -241,6 +241,10 @@ class EventPath final : public cppgc::GarbageCollected<EventPath> {
   // the target.
   void AdjustForReferenceTarget(Node& target, EventTarget* source);
 
+  // Blink's AdjustForDisabledFormControl(), for the buttons of a mouse that a
+  // person pressed: the path stops at the first form control that is disabled.
+  void AdjustForDisabledFormControl();
+
   // Blink's TreeScope::Retarget(): `target` as the tree of `context_root`
   // sees it, the host of the outermost shadow tree that holds it and that
   // the context's tree is not in, or `target` itself.

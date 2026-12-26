@@ -99,17 +99,17 @@ class PerIsolateData {
       base::RepeatingCallback<void(std::string_view message)>;
 
   // How the bindings make an object of an interface without a C++ class whose
-  // nearest ancestor with a class is EventTarget or Event: an object of that
-  // class whose wrapper is of `info`, which the DOM makes, since the bindings
-  // cannot see its classes.
+  // nearest ancestor with a class is EventTarget, Event or UIEvent: an object
+  // of that class whose wrapper is of `info`, which the DOM makes, since the
+  // bindings cannot see its classes. An event takes its class's members of
+  // `init`, the converted init dictionary of its constructor, which is empty
+  // for one that no constructor makes.
   struct ObjectHooks {
     ScriptWrappable* (*create_event_target)(const WrapperTypeInfo& info) =
         nullptr;
     ScriptWrappable* (*create_event)(const WrapperTypeInfo& info,
                                      const std::u16string& type,
-                                     bool bubbles,
-                                     bool cancelable,
-                                     bool composed) = nullptr;
+                                     v8::Local<v8::Object> init) = nullptr;
     // The handler of the event handler attribute for `type` of `receiver`,
     // into `handler`, null for none. Returns false for a receiver that has no
     // EventTarget behind it.

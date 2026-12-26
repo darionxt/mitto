@@ -76,7 +76,6 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
-#include "mitto/bindings/known_gap.h"
 #include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
@@ -97,6 +96,7 @@
 #include "mitto/dom/image_loader.h"
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/listed_element.h"
+#include "mitto/dom/mouse_event.h"
 #include "mitto/dom/window.h"
 #include "mitto/string_hasher.h"
 #include "v8/include/cppgc/member.h"
@@ -1313,13 +1313,8 @@ bool HTMLInputElement::HasActivationBehavior() const {
 EventDispatchHandlingState* HTMLInputElement::LegacyPreActivationBehavior(
     Event& event) {
   // Blink's: only for a click of a MouseEvent with the primary button.
-  if (event.Type() != u"click" || !event.IsMouseEvent()) {
-    return nullptr;
-  }
-  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  const v8::Local<v8::Value> button =
-      bindings::EventOfInterfaceAttribute(isolate, event, "button");
-  if (!button->IsNumber() || button.As<v8::Number>()->Value() != 0) {
+  if (event.Type() != u"click" || !event.IsMouseEvent() ||
+      !static_cast<const MouseEvent&>(event).IsLeftButton()) {
     return nullptr;
   }
   switch (GetCheckableType()) {

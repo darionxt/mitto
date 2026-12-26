@@ -610,6 +610,10 @@
 "third_party/blink/public/common/indexeddb":{
 "indexeddb_key_path.h":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
 },
+"third_party/blink/public/common/input":{
+"web_input_event.h":[["62026297","Copyright (C) 2009 Google Inc. All rights reserved."]],
+"web_pointer_properties.h":[["0a940c1a","Copyright 2015 The Chromium Authors"]]
+},
 "third_party/blink/public/common/notifications":{
 "notification_constants.h":[["0a940c1a","Copyright 2019 The Chromium Authors"]]
 },
@@ -1793,18 +1797,35 @@
 "before_unload_event.h":[["874c456c","Copyright (C) 2001 Peter Kelly (pmk@post.com)","Copyright (C) 2001 Tobias Anton (anton@stud.fbi.fh-darmstadt.de)","Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)","Copyright (C) 2003, 2004, 2005, 2006 Apple Computer, Inc.","Copyright (C) 2013 Samsung Electronics."]],
 "command_event.cc":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
 "command_event.h":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
+"composition_event.cc":[["69563e15","Copyright (C) 2009 Apple Inc. All rights reserved."]],
+"composition_event.h":[["69563e15","Copyright (C) 2009 Apple Inc. All rights reserved."]],
+"drag_event.cc":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
+"drag_event.h":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
 "error_event.cc":[["62026297","Copyright (C) 2009 Google Inc. All rights reserved."]],
 "error_event.h":[["62026297","Copyright (C) 2009 Google Inc. All rights reserved."]],
 "event_interface_aliases.json5":[],
 "event_type_names.json5":[],
+"focus_event.cc":[["c35b3934","Copyright (C) 2013 Google Inc. All rights reserved."]],
+"focus_event.h":[["c35b3934","Copyright (C) 2013 Google Inc. All rights reserved."]],
 "hash_change_event.h":[["874c456c","Copyright (C) 2010 Apple Inc. All rights reserved."]],
+"input_event.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"input_event.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "interest_event.cc":[["0a940c1a","Copyright 2024 The Chromium Authors"]],
 "interest_event.h":[["0a940c1a","Copyright 2024 The Chromium Authors"]],
+"keyboard_event.cc":[["874c456c","Copyright (C) 2001 Peter Kelly (pmk@post.com)","Copyright (C) 2001 Tobias Anton (anton@stud.fbi.fh-darmstadt.de)","Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)","Copyright (C) 2003, 2005, 2006, 2007 Apple Inc. All rights reserved."]],
+"keyboard_event.h":[["874c456c","Copyright (C) 2001 Peter Kelly (pmk@post.com)","Copyright (C) 2001 Tobias Anton (anton@stud.fbi.fh-darmstadt.de)","Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)","Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights","reserved."]],
 "message_event.cc":[["69563e15","Copyright (C) 2007 Henry Mason (hmason@mac.com)","Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved."]],
 "message_event.h":[["69563e15","Copyright (C) 2007 Henry Mason (hmason@mac.com)","Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights","reserved."]],
 "mouse_event.cc":[["874c456c","Copyright (C) 2001 Peter Kelly (pmk@post.com)","Copyright (C) 2001 Tobias Anton (anton@stud.fbi.fh-darmstadt.de)","Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)","Copyright (C) 2003, 2005, 2006, 2008 Apple Inc. All rights reserved."]],
+"mouse_event.h":[["874c456c","Copyright (C) 2001 Peter Kelly (pmk@post.com)","Copyright (C) 2001 Tobias Anton (anton@stud.fbi.fh-darmstadt.de)","Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)","Copyright (C) 2003, 2004, 2005, 2006, 2008 Apple Inc. All rights reserved."]],
+"mouse_event_test.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "page_transition_event.cc":[["490846d7","Copyright (C) 2009 Apple Inc. All rights reserved."]],
 "page_transition_event.h":[["490846d7","Copyright (C) 2009 Apple Inc. All rights reserved."]],
+"pointer_event.cc":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
+"pointer_event.h":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
+"pointer_event_util.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"pointer_event_util.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"pointer_event_util_test.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "pop_state_event.cc":[["a1138ab7","Copyright (C) 2009 Apple Inc. All Rights Reserved."]],
 "pop_state_event.h":[["a1138ab7","Copyright (C) 2009 Apple Inc. All Rights Reserved."]],
 "progress_event.cc":[["69563e15","Copyright (C) 2007, 2008 Apple Inc. All rights reserved."]],
@@ -1814,8 +1835,16 @@
 "security_policy_violation_event.cc":[["b3df45ca","Copyright (C) 2016 Google Inc. All rights reserved."]],
 "security_policy_violation_event.h":[["c35b3934","Copyright (C) 2013 Google Inc. All rights reserved."]],
 "simulated_event_util.cc":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
+"text_event.cc":[["69563e15","Copyright (C) 2007 Apple Inc. All rights reserved."]],
+"text_event.h":[["69563e15","Copyright (C) 2007, 2008 Apple Inc. All rights reserved."]],
 "toggle_event.cc":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
-"toggle_event.h":[["0a940c1a","Copyright 2022 The Chromium Authors"]]
+"toggle_event.h":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
+"ui_event.cc":[["874c456c","Copyright (C) 2001 Peter Kelly (pmk@post.com)","Copyright (C) 2001 Tobias Anton (anton@stud.fbi.fh-darmstadt.de)","Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)","Copyright (C) 2003, 2005, 2006, 2008 Apple Inc. All rights reserved."]],
+"ui_event.h":[["874c456c","Copyright (C) 2001 Peter Kelly (pmk@post.com)","Copyright (C) 2001 Tobias Anton (anton@stud.fbi.fh-darmstadt.de)","Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)","Copyright (C) 2003, 2004, 2005, 2006, 2008 Apple Inc. All rights reserved."]],
+"ui_event_with_key_state.cc":[["874c456c","Copyright (C) 2006 Apple Computer, Inc."]],
+"ui_event_with_key_state.h":[["874c456c","Copyright (C) 2001 Peter Kelly (pmk@post.com)","Copyright (C) 2001 Tobias Anton (anton@stud.fbi.fh-darmstadt.de)","Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)","Copyright (C) 2003, 2004, 2005, 2006, 2008 Apple Inc. All rights reserved."]],
+"wheel_event.cc":[["874c456c","Copyright (C) 2001 Peter Kelly (pmk@post.com)","Copyright (C) 2001 Tobias Anton (anton@stud.fbi.fh-darmstadt.de)","Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)","Copyright (C) 2003, 2005, 2006, 2008, 2010 Apple Inc. All rights reserved.","Copyright (C) 2013 Samsung Electronics. All rights reserved."]],
+"wheel_event.h":[["874c456c","Copyright (C) 2001 Peter Kelly (pmk@post.com)","Copyright (C) 2001 Tobias Anton (anton@stud.fbi.fh-darmstadt.de)","Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)","Copyright (C) 2003, 2004, 2005, 2006, 2008, 2010 Apple Inc. All rights","reserved.","Copyright (C) 2013 Samsung Electronics. All rights reserved."]]
 },
 "third_party/blink/renderer/core/execution_context":{
 "agent_cluster_key.h":[["0a940c1a","Copyright 2025 The Chromium Authors"]],
@@ -2239,6 +2268,10 @@
 "third_party/blink/renderer/core/html/shadow":{
 "shadow_element_names.json5":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "shadow_element_utils.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]]
+},
+"third_party/blink/renderer/core/input":{
+"input_device_capabilities.cc":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
+"input_device_capabilities.h":[["0a940c1a","Copyright 2015 The Chromium Authors"]]
 },
 "third_party/blink/renderer/core/layout":{
 "absolute_utils.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
@@ -2998,7 +3031,9 @@
 "svg_enumeration.cc":[["62026297","Copyright (C) 2014 Google Inc. All rights reserved."]],
 "svg_fe_image_element.cc":[["874c456c","Copyright (C) 2004, 2005, 2007 Nikolas Zimmermann <zimmermann@kde.org>","Copyright (C) 2004, 2005 Rob Buis <buis@kde.org>","Copyright (C) 2010 Dirk Schulze <krit@webkit.org>"]],
 "svg_fe_image_element.h":[["874c456c","Copyright (C) 2004, 2005, 2007 Nikolas Zimmermann <zimmermann@kde.org>","Copyright (C) 2004, 2005 Rob Buis <buis@kde.org>"]],
+"svg_filter_primitive_standard_attributes.cc":[["874c456c","Copyright (C) 2004, 2005, 2006, 2007 Nikolas Zimmermann <zimmermann@kde.org>","Copyright (C) 2004, 2005, 2006 Rob Buis <buis@kde.org>","Copyright (C) 2009 Dirk Schulze <krit@webkit.org>"]],
 "svg_foreign_object_element.cc":[["874c456c","Copyright (C) 2006 Apple Inc. All rights reserved.","Copyright (C) 2008 Nikolas Zimmermann <zimmermann@kde.org>"]],
+"svg_g_element.cc":[["874c456c","Copyright (C) 2004, 2005, 2007, 2008 Nikolas Zimmermann <zimmermann@kde.org>","Copyright (C) 2004, 2005, 2006 Rob Buis <buis@kde.org>"]],
 "svg_image_element.cc":[["874c456c","Copyright (C) 2004, 2005, 2006, 2008 Nikolas Zimmermann <zimmermann@kde.org>","Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Rob Buis <buis@kde.org>","Copyright (C) 2006 Alexander Kellett <lypanov@kde.org>"]],
 "svg_image_element.h":[["874c456c","Copyright (C) 2004, 2005, 2006, 2008 Nikolas Zimmermann <zimmermann@kde.org>","Copyright (C) 2004, 2005, 2006 Rob Buis <buis@kde.org>"]],
 "svg_image_loader.cc":[["874c456c","Copyright (C) 2005, 2005 Alexander Kellett <lypanov@kde.org>","Copyright (C) 2008 Rob Buis <buis@kde.org>"]],
@@ -3008,6 +3043,7 @@
 "svg_length_context.cc":[["874c456c","Copyright (C) 2004, 2005, 2006 Nikolas Zimmermann <zimmermann@kde.org>","Copyright (C) 2004, 2005, 2006, 2007 Rob Buis <buis@kde.org>","Copyright (C) 2007 Apple Inc. All rights reserved.","Copyright (C) Research In Motion Limited 2011. All rights reserved."]],
 "svg_length_list.cc":[["874c456c","Copyright (C) 2004, 2005, 2008 Nikolas Zimmermann <zimmermann@kde.org>","Copyright (C) 2004, 2005, 2006 Rob Buis <buis@kde.org>"]],
 "svg_length_tear_off.cc":[["62026297","Copyright (C) 2014 Google Inc. All rights reserved."]],
+"svg_marker_element.cc":[["874c456c","Copyright (C) 2004, 2005, 2006, 2007, 2008 Nikolas Zimmermann","<zimmermann@kde.org>","Copyright (C) 2004, 2005, 2006, 2007 Rob Buis <buis@kde.org>","Copyright (C) Research In Motion Limited 2009-2010. All rights reserved."]],
 "svg_mask_element.cc":[["874c456c","Copyright (C) 2004, 2005, 2006, 2008 Nikolas Zimmermann <zimmermann@kde.org>","Copyright (C) 2004, 2005, 2006, 2007 Rob Buis <buis@kde.org>","Copyright (C) 2005 Alexander Kellett <lypanov@kde.org>","Copyright (C) 2009 Dirk Schulze <krit@webkit.org>","Copyright (C) Research In Motion Limited 2009-2010. All rights reserved."]],
 "svg_matrix_tear_off.cc":[["62026297","Copyright (C) 2014 Google Inc. All rights reserved."]],
 "svg_number.cc":[["62026297","Copyright (C) 2014 Google Inc. All rights reserved."]],
@@ -3042,10 +3078,12 @@
 "svg_svg_element.cc":[["874c456c","Copyright (C) 2004, 2005, 2006 Nikolas Zimmermann <zimmermann@kde.org>","Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Rob Buis <buis@kde.org>","Copyright (C) 2007 Apple Inc. All rights reserved.","Copyright (C) 2014 Google, Inc."]],
 "svg_tag_names.json5":[],
 "svg_text_content_element.cc":[["874c456c","Copyright (C) 2004, 2005, 2007, 2008 Nikolas Zimmermann <zimmermann@kde.org>","Copyright (C) 2004, 2005, 2006, 2007, 2008 Rob Buis <buis@kde.org>"]],
+"svg_text_path_element.cc":[["874c456c","Copyright (C) 2007 Nikolas Zimmermann <zimmermann@kde.org>","Copyright (C) 2010 Rob Buis <rwlbuis@gmail.com>"]],
 "svg_transform.cc":[["874c456c","Copyright (C) 2004, 2005 Nikolas Zimmermann <zimmermann@kde.org>","Copyright (C) 2004, 2005 Rob Buis <buis@kde.org>"]],
 "svg_transform_list.cc":[["874c456c","Copyright (C) 2004, 2005, 2008 Nikolas Zimmermann <zimmermann@kde.org>","Copyright (C) 2004, 2005, 2006, 2007 Rob Buis <buis@kde.org>","Copyright (C) 2007 Eric Seidel <eric@webkit.org>","Copyright (C) 2008 Apple Inc. All rights reserved.","Copyright (C) Research In Motion Limited 2012. All rights reserved."]],
 "svg_transform_list_tear_off.cc":[["62026297","Copyright (C) 2014 Google Inc. All rights reserved."]],
 "svg_transform_tear_off.cc":[["62026297","Copyright (C) 2014 Google Inc. All rights reserved."]],
+"svg_tspan_element.cc":[["874c456c","Copyright (C) 2004, 2005, 2007 Nikolas Zimmermann <zimmermann@kde.org>","Copyright (C) 2004, 2005, 2006, 2010 Rob Buis <buis@kde.org>"]],
 "svg_unknown_element.h":[["62026297","Copyright (C) 2013 Samsung Electronics. All rights reserved."]],
 "svg_uri_reference.cc":[["874c456c","Copyright (C) 2004, 2005, 2008 Nikolas Zimmermann <zimmermann@kde.org>","Copyright (C) 2004, 2005, 2006 Rob Buis <buis@kde.org>"]],
 "svg_uri_reference.h":[["874c456c","Copyright (C) 2004, 2005, 2008, 2009 Nikolas Zimmermann <zimmermann@kde.org>","Copyright (C) 2004, 2005 Rob Buis <buis@kde.org>"]],

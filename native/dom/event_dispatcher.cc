@@ -31,28 +31,29 @@
 
 #include "mitto/dom/event_dispatcher.h"
 
+#include <stdint.h>
+
 #include <algorithm>
-#include <cmath>
 #include <vector>
 
-#include "base/check.h"
 #include "base/no_destructor.h"
-#include "mitto/bindings/interfaces_without_class.h"
-#include "mitto/bindings/known_gap.h"
+#include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
-#include "mitto/bindings/v8_conversions.h"
+#include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_path.h"
+#include "mitto/dom/input_device_capabilities.h"
+#include "mitto/dom/mouse_event.h"
 #include "mitto/dom/node.h"
-#include "mitto/dom/objects_behind.h"
+#include "mitto/dom/pointer_event.h"
+#include "mitto/dom/ui_event_with_key_state.h"
+#include "mitto/dom/web_input_event.h"
 #include "mitto/dom/window.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
-#include "v8/include/v8-object.h"
-#include "v8/include/v8-primitive.h"
 
 namespace mitto {
 
@@ -91,138 +92,67 @@ std::vector<const Node*>& NodesDispatchingSimulatedClicks() {
   return *nodes;
 }
 
-// Whether `event` is of the interface `info` or one that inherits from it.
-bool IsEventOf(const Event& event, const bindings::WrapperTypeInfo& info) {
-  for (const bindings::WrapperTypeInfo* type = event.GetWrapperTypeInfo(); type;
-       type = type->parent) {
-    if (type == &info) {
-      return true;
-    }
-  }
-  return false;
-}
-
-// Blink's FindEventWithKeyState(): `event` or the nearest event that it stands
-// for, as its underlying event, that has the state of the modifier keys, a
-// KeyboardEvent or a MouseEvent, or null.
-Event* FindEventWithKeyState(Event* event) {
-  // The chain keeps its events const, though reading their attributes may
-  // make their wrappers.
-  for (Event* e = event; e; e = const_cast<Event*>(e->UnderlyingEvent())) {
-    if (IsEventOf(*e, bindings::V8KeyboardEvent::kWrapperTypeInfo) ||
-        IsEventOf(*e, bindings::V8MouseEvent::kWrapperTypeInfo)) {
-      return e;
-    }
-  }
-  return nullptr;
-}
+// The pointer ID that Blink reserves for an event of no pointer, its
+// PointerEventFactory::kReservedNonPointerId.
+constexpr int32_t kReservedNonPointerId = -1;
 
 // Blink's SimulatedEventUtil::CreateEvent() for a click: a PointerEvent
 // "click" that bubbles, can be canceled and is composed, whose view is the
-// window, with the pointer ID that Blink reserves for an event of no pointer,
-// -1. Script's click() has no underlying event, no button or key down, and no
-// person started it. One that the user agent fires for `underlying_event`, as
-// a label does at its control, takes from it what Blink's
-// PopulateSimulatedMouseEventInit() and CreateMouseOrPointerEvent() take: the
-// modifier keys, and a mouse event's buttons, of the nearest event of the chain
-// that has them, a mouse event's place, a pointer event's pointer and detail,
-// its time stamp, and whether a person started it. Its sourceCapabilities stays
-// null, as no InputDeviceCapabilities can be made yet.
-Event* CreateSimulatedClick(Node& node, Event* underlying_event) {
-  bindings::EventInit init;
+// window. Script's click() has no underlying event, no button or key down and
+// no place, and no person started it. One that the user agent fires for
+// `underlying_event`, as a label does at its control, takes from it what
+// Blink's PopulateSimulatedMouseEventInit() and CreateMouseOrPointerEvent()
+// take: the modifier keys, and a mouse event's buttons, of the nearest event
+// of the chain that has them, a mouse event's place, a pointer event's pointer
+// and detail, its time stamp, and whether a person started it.
+PointerEvent* CreateSimulatedClick(Node& node, const Event* underlying_event) {
+  uint32_t modifiers = WebInputEvent::kNoModifiers;
+  if (const UIEventWithKeyState* const key_state =
+          FindEventWithKeyState(underlying_event)) {
+    modifiers = key_state->GetModifiers();
+  }
+
+  bindings::PointerEventInit init;
+  Window* const window = node.GetDocument().DefaultView();
+  const MouseEvent* const mouse_event =
+      underlying_event && underlying_event->IsMouseEvent()
+          ? static_cast<const MouseEvent*>(underlying_event)
+          : nullptr;
+  if (mouse_event) {
+    init.screen_x = mouse_event->ScreenX();
+    init.screen_y = mouse_event->ScreenY();
+    init.source_capabilities =
+        window ? window->GetInputDeviceCapabilities()->FiresTouchEvents(false)
+               : nullptr;
+  }
   init.bubbles = true;
   init.cancelable = true;
+  init.view = window;
   init.composed = true;
-  Event* const event = CreateEventOfInterface(
-      bindings::V8PointerEvent::kWrapperTypeInfo, u"click", init);
-  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  const v8::Local<v8::Context> context = isolate->GetCurrentContext();
-  // The attributes that PointerEvent's constructor would set from this
-  // PointerEventInit, which are its own Known Gaps, read as what it set. Its
-  // prototype is null, so that no page's Object.prototype takes part, as none
-  // does in Blink's initializer.
-  const v8::Local<v8::Object> dictionary =
-      v8::Object::New(isolate, v8::Null(isolate), nullptr, nullptr, 0);
-  const auto set = [&](const char* name, v8::Local<v8::Value> value) {
-    return dictionary
-        ->Set(context, v8::String::NewFromUtf8(isolate, name).ToLocalChecked(),
-              value)
-        .IsJust();
-  };
-  // What `source` set for its own attribute `name`, as its getter gives it.
-  const auto copy = [&](Event& source, const char* name) {
-    return set(name,
-               bindings::EventOfInterfaceAttribute(isolate, source, name));
-  };
-  Window* const window = node.GetDocument().DefaultView();
-  if (!set("view", window ? window->ToV8(isolate)
-                          : v8::Null(isolate).As<v8::Value>()) ||
-      !set("pointerId", v8::Integer::New(isolate, -1))) {
-    return event;
+  UIEventWithKeyState::SetFromWebInputEventModifiers(init, modifiers);
+  init.buttons = MouseEvent::WebInputEventModifiersToButtons(modifiers);
+
+  init.pointer_id = kReservedNonPointerId;
+  if (underlying_event && underlying_event->IsPointerEvent()) {
+    const auto& pointer_event =
+        static_cast<const PointerEvent&>(*underlying_event);
+    init.pointer_id = pointer_event.PointerId();
+    init.pointer_type = pointer_event.PointerType();
+    init.is_primary = pointer_event.IsPrimary();
+    init.detail = pointer_event.Detail();
   }
-  if (underlying_event) {
-    if (Event* const key_state = FindEventWithKeyState(underlying_event)) {
-      for (const char* const name :
-           {"ctrlKey", "shiftKey", "altKey", "metaKey"}) {
-        if (!copy(*key_state, name)) {
-          return event;
-        }
-      }
-      // A MouseEvent keeps the buttons that it names among its modifiers,
-      // from which WebInputEventModifiersToButtons() gives the five that it
-      // knows.
-      if (IsEventOf(*key_state, bindings::V8MouseEvent::kWrapperTypeInfo)) {
-        const uint32_t buttons =
-            bindings::EventOfInterfaceAttribute(isolate, *key_state, "buttons")
-                ->Uint32Value(context)
-                .FromMaybe(0);
-        if (!set("buttons",
-                 v8::Integer::NewFromUnsigned(isolate, buttons & 0x1f))) {
-          return event;
-        }
-      }
-    }
-    if (IsEventOf(*underlying_event,
-                  bindings::V8MouseEvent::kWrapperTypeInfo)) {
-      // kRealOrIndistinguishable: the underlying event's client place too,
-      // as Blink's MouseEvent getters give them, rounded down.
-      for (const char* const name :
-           {"screenX", "screenY", "clientX", "clientY"}) {
-        const v8::Local<v8::Value> value = bindings::EventOfInterfaceAttribute(
-            isolate, *underlying_event, name);
-        const double number =
-            value->IsNumber() ? value.As<v8::Number>()->Value() : 0;
-        if (!set(name, v8::Number::New(isolate, std::floor(number)))) {
-          return event;
-        }
-      }
-    }
-    if (IsEventOf(*underlying_event,
-                  bindings::V8PointerEvent::kWrapperTypeInfo)) {
-      for (const char* const name :
-           {"pointerId", "pointerType", "isPrimary", "detail"}) {
-        if (!copy(*underlying_event, name)) {
-          return event;
-        }
-      }
-    }
-  }
-  const v8::Local<v8::Value> wrapper = event->ToV8(isolate);
-  if (wrapper->IsObject()) {
-    bindings::InitializeEventOfInterface(
-        isolate, wrapper.As<v8::Object>(),
-        bindings::V8PointerEvent::kWrapperTypeInfo, dictionary);
-  }
+
+  PointerEvent* const event = bindings::MakeGarbageCollected<PointerEvent>(
+      u"click", init,
+      mouse_event ? MouseEvent::kRealOrIndistinguishable
+                  : MouseEvent::kPositionless);
   if (underlying_event) {
     event->SetPlatformTimeStamp(underlying_event->PlatformTimeStamp());
+    event->SetTrusted(underlying_event->IsTrusted());
     event->SetUnderlyingEvent(underlying_event);
-    if (underlying_event->IsTrusted()) {
-      event->SetTrusted(true);
-      // PointerEvent has no class, so its isTrusted is a Known Gap's, which
-      // gives what is stored for it.
-      bindings::SetEventOfInterfaceAttribute(isolate, *event, "isTrusted",
-                                             v8::True(isolate));
-    }
+  }
+  if (mouse_event) {
+    event->InitCoordinates(mouse_event->ClientX(), mouse_event->ClientY());
   }
   return event;
 }
@@ -232,21 +162,7 @@ Event* CreateSimulatedClick(Node& node, Event* underlying_event) {
 // static
 DispatchEventResult EventDispatcher::DispatchEvent(Node& node, Event& event) {
   EventDispatcher dispatcher(node, event);
-  // What the DispatchEvent() of Blink's event classes do first: each tree
-  // sees the related target retargeted.
-  switch (event.ShapesPathByRelatedTarget() ? event.GetRelatedTargetKind()
-                                            : Event::RelatedTargetKind::kNone) {
-    case Event::RelatedTargetKind::kNone:
-      break;
-    case Event::RelatedTargetKind::kRelatedTarget:
-      event.GetEventPath()->AdjustForRelatedTarget(node, event.RelatedTarget());
-      break;
-    case Event::RelatedTargetKind::kReferenceTarget:
-      event.GetEventPath()->AdjustForReferenceTarget(node,
-                                                     event.RelatedTarget());
-      break;
-  }
-  return dispatcher.Dispatch();
+  return event.DispatchEvent(dispatcher);
 }
 
 EventDispatcher::EventDispatcher(Node& node, Event& event)
@@ -258,7 +174,7 @@ EventDispatcher::~EventDispatcher() = default;
 
 // static
 void EventDispatcher::DispatchSimulatedClick(Node& node,
-                                             Event* underlying_event) {
+                                             const Event* underlying_event) {
   if (node.IsDisabledFormControl()) {
     return;
   }

@@ -38,12 +38,19 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/wrapper_type_info.h"
 #include "mitto/dom/before_unload_event.h"
+#include "mitto/dom/composition_event.h"
 #include "mitto/dom/custom_event.h"
+#include "mitto/dom/drag_event.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/focus_event.h"
 #include "mitto/dom/hash_change_event.h"
+#include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/message_event.h"
+#include "mitto/dom/mouse_event.h"
 #include "mitto/dom/objects_behind.h"
 #include "mitto/dom/storage_event.h"
+#include "mitto/dom/text_event.h"
+#include "mitto/dom/ui_event.h"
 
 namespace mitto {
 
@@ -85,6 +92,34 @@ Event* CreateBeforeUnloadEvent() {
       u"", bindings::EventInit());
 }
 
+Event* CreateUIEvent() {
+  return UIEvent::Create(u"", bindings::UIEventInit());
+}
+
+Event* CreateKeyboardEvent() {
+  return KeyboardEvent::Create(u"", bindings::KeyboardEventInit());
+}
+
+Event* CreateMouseEvent() {
+  return MouseEvent::Create(u"", bindings::MouseEventInit());
+}
+
+Event* CreateCompositionEvent() {
+  return CompositionEvent::Create(u"", bindings::CompositionEventInit());
+}
+
+Event* CreateDragEvent() {
+  return DragEvent::Create(u"", bindings::DragEventInit());
+}
+
+Event* CreateFocusEvent() {
+  return FocusEvent::Create(u"", bindings::FocusEventInit());
+}
+
+Event* CreateTextEvent() {
+  return TextEvent::Create();
+}
+
 // The names of make_event_factory.py's four lists that name an event
 // interface of core or modules, or an alias of event_interface_aliases.json5,
 // with RemoveNonAllowlistedCreateEvent stable in the Engine Release, which
@@ -97,30 +132,29 @@ constexpr EventInterfaceName kEventInterfaceNames[] = {
     {u"Event", &CreateEvent, nullptr},
     {u"Events", &CreateEvent, nullptr},
     {u"HTMLEvents", &CreateEvent, nullptr},
-    {u"UIEvent", nullptr, &bindings::V8UIEvent::kWrapperTypeInfo},
-    {u"UIEvents", nullptr, &bindings::V8UIEvent::kWrapperTypeInfo},
+    {u"UIEvent", &CreateUIEvent, nullptr},
+    {u"UIEvents", &CreateUIEvent, nullptr},
     {u"CustomEvent", &CreateCustomEvent, nullptr},
-    {u"KeyboardEvent", nullptr, &bindings::V8KeyboardEvent::kWrapperTypeInfo},
+    {u"KeyboardEvent", &CreateKeyboardEvent, nullptr},
     {u"MessageEvent", &CreateMessageEvent, nullptr},
-    {u"MouseEvent", nullptr, &bindings::V8MouseEvent::kWrapperTypeInfo},
-    {u"MouseEvents", nullptr, &bindings::V8MouseEvent::kWrapperTypeInfo},
+    {u"MouseEvent", &CreateMouseEvent, nullptr},
+    {u"MouseEvents", &CreateMouseEvent, nullptr},
     {u"TouchEvent", nullptr, &bindings::V8TouchEvent::kWrapperTypeInfo},
     // create_event_ignore_case_and_measure_list()
     {u"BeforeUnloadEvent", &CreateBeforeUnloadEvent, nullptr},
-    {u"CompositionEvent", nullptr,
-     &bindings::V8CompositionEvent::kWrapperTypeInfo},
+    {u"CompositionEvent", &CreateCompositionEvent, nullptr},
     {u"DeviceMotionEvent", nullptr,
      &bindings::V8DeviceMotionEvent::kWrapperTypeInfo},
     {u"DeviceOrientationEvent", nullptr,
      &bindings::V8DeviceOrientationEvent::kWrapperTypeInfo},
-    {u"DragEvent", nullptr, &bindings::V8DragEvent::kWrapperTypeInfo},
-    {u"FocusEvent", nullptr, &bindings::V8FocusEvent::kWrapperTypeInfo},
+    {u"DragEvent", &CreateDragEvent, nullptr},
+    {u"FocusEvent", &CreateFocusEvent, nullptr},
     {u"HashChangeEvent", &CreateHashChangeEvent, nullptr},
     {u"StorageEvent", &CreateStorageEvent, nullptr},
     {u"SVGEvents", &CreateEvent, nullptr},
-    {u"TextEvent", nullptr, &bindings::V8TextEvent::kWrapperTypeInfo},
+    {u"TextEvent", &CreateTextEvent, nullptr},
     // create_event_deprecated()
-    {u"KeyboardEvents", nullptr, &bindings::V8KeyboardEvent::kWrapperTypeInfo},
+    {u"KeyboardEvents", &CreateKeyboardEvent, nullptr},
     {u"TransitionEvent", nullptr,
      &bindings::V8TransitionEvent::kWrapperTypeInfo},
 };
@@ -134,8 +168,7 @@ Event* CreateEventOfInterfaceName(const std::u16string& name) {
     }
     Event* const event = entry.create
                              ? entry.create()
-                             : CreateEventOfInterface(*entry.interface, u"",
-                                                      bindings::EventInit());
+                             : CreateEventOfInterface(*entry.interface);
     event->SetUninitialized();
     return event;
   }
