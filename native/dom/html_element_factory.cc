@@ -55,8 +55,8 @@
 #include "mitto/dom/html_text_area_element.h"
 #include "mitto/dom/html_title_element.h"
 #include "mitto/dom/html_ulist_element.h"
-#include "mitto/dom/html_video_element.h"
 #include "mitto/dom/html_unknown_element.h"
+#include "mitto/dom/html_video_element.h"
 #include "mitto/dom/qualified_name.h"
 #include "v8/include/v8-isolate.h"
 

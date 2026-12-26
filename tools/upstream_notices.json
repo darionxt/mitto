@@ -2155,6 +2155,7 @@
 "html_media_element.cc":[["69563e15","Copyright (C) 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc. All rights","reserved."]],
 "html_media_element.h":[["69563e15","Copyright (C) 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc. All rights","reserved."]],
 "html_video_element.cc":[["69563e15","Copyright (C) 2007, 2008, 2009, 2010 Apple Inc. All rights reserved."]],
+"html_video_element.h":[["69563e15","Copyright (C) 2007, 2008, 2009, 2010 Apple Inc. All rights reserved."]],
 "media_document.cc":[["490846d7","Copyright (C) 2008 Apple Inc. All Rights Reserved."]]
 },
 "third_party/blink/renderer/core/html/parser":{
@@ -2665,6 +2666,7 @@
 "http_refresh_scheduler.cc":[["7732241c","Copyright (C) 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.","Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)","Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.","(http://www.torchmobile.com/)","Copyright (C) 2009 Adam Barth. All rights reserved."]],
 "image_loader.cc":[["874c456c","Copyright (C) 1999 Lars Knoll (knoll@kde.org)","          (C) 1999 Antti Koivisto (koivisto@kde.org)","Copyright (C) 2004, 2005, 2006, 2007, 2009, 2010 Apple Inc. All rights","reserved."]],
 "image_loader.h":[["874c456c","Copyright (C) 1999 Lars Knoll (knoll@kde.org)","          (C) 1999 Antti Koivisto (koivisto@kde.org)","Copyright (C) 2004, 2009 Apple Inc. All rights reserved."]],
+"lazy_media_helper.cc":[["0a940c1a","Copyright 2026 The Chromium Authors"]],
 "link_loader.cc":[["62026297","Copyright (C) 2011 Google Inc. All rights reserved."]],
 "mixed_content_checker.cc":[["7732241c","Copyright (C) 2012 Google Inc. All rights reserved."]],
 "navigation_policy.cc":[["62026297","Copyright (C) 2009 Google Inc. All rights reserved."]],
