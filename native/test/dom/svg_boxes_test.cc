@@ -185,6 +185,24 @@ TEST(SvgBoxesTest, HtmlInSvgHasNoBox) {
   EXPECT_EQ(document.BoxOf(u"div"), "none");
 }
 
+// A sheet of symbols, as pages have for their icons: neither it nor anything in
+// it has a box, a <g> and a <marker> included, which have one elsewhere.
+TEST(SvgBoxesTest, SheetThatIsNotDisplayed) {
+  const SvgDocument document(
+      uR"HTML(<!doctype html>
+    <svg id='sheet' style='display: none'>
+      <defs id='defs'><marker id='marker'/></defs>
+      <symbol id='symbol' viewBox='0 0 24 24'><path id='path' d='M0 0h9'/></symbol>
+      <g id='g'><rect id='rect' width='10' height='10'/></g>
+      <svg id='inner'></svg>
+    </svg>
+  )HTML");
+  for (const std::u16string_view id : {u"sheet", u"defs", u"marker", u"symbol",
+                                       u"path", u"g", u"rect", u"inner"}) {
+    EXPECT_EQ(document.BoxOf(id), "none");
+  }
+}
+
 TEST(SvgBoxesTest, DisplayContentsSVGGElementInHTML) {
   const SvgDocument document(
       uR"HTML(
