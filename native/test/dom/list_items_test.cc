@@ -392,6 +392,19 @@ TEST(ListItemsTest, ShadowTrees) {
       "a(S. ) b(DD. )");
 }
 
+// An inherited name stays one of the tree whose sheet has it.
+TEST(ListItemsTest, StylesOfOtherTrees) {
+  EXPECT_EQ(
+      Markers(
+          u"<style>@counter-style own{symbols:D}</style><body>"
+          u"<div style=\"list-style-type:own\"><template shadowrootmode=open>"
+          u"<style>@counter-style own{symbols:S}</style><li id=a value=1>"
+          u"</template></div><div><template shadowrootmode=open>"
+          u"<style>@counter-style own{symbols:S}:host{list-style-type:own}"
+          u"</style><slot></slot></template><li id=b value=1></div>"),
+      "a(D. ) b(S. )");
+}
+
 TEST(ListItemsTest, PseudoElements) {
   EXPECT_EQ(
       Markers(

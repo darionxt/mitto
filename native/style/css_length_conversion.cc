@@ -59,6 +59,7 @@
 #include <cmath>
 #include <concepts>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <type_traits>
 #include <utility>
@@ -447,6 +448,14 @@ scoped_refptr<const CalculationValue> ToCalculationValue(
   return base::MakeRefCounted<CalculationValue>(*sum, range);
 }
 
+bool HasAnchorFunctions(const Node& node) {
+  return node.kind == Node::Kind::kAnchorQuery ||
+         std::ranges::any_of(node.operands,
+                             [](const std::shared_ptr<Node>& operand) {
+                               return HasAnchorFunctions(*operand);
+                             });
+}
+
 bool HasInvalidAnchorFunctions(const Node& node,
                                const CssLengthResolver& resolver) {
   if (node.kind == Node::Kind::kAnchorQuery) {
@@ -459,6 +468,31 @@ bool HasInvalidAnchorFunctions(const Node& node,
       node.operands, [&](const std::shared_ptr<Node>& operand) {
         return HasInvalidAnchorFunctions(*operand, resolver);
       });
+}
+
+// The node with what its anchor functions come to in their place.
+std::shared_ptr<Node> ResolveAnchorFunctions(
+    const Node& node,
+    const CssLengthResolver& resolver) {
+  if (node.kind == Node::Kind::kAnchorQuery) {
+    const CssAnchorQuery& query = *node.anchor_query;
+    if (const std::optional<double> pixels = query.Evaluate(resolver)) {
+      return CreateMathLiteral(*pixels / resolver.zoom(), CssUnit::kPixels);
+    }
+    // HasInvalidAnchorFunctions() has told the others.
+    CHECK(query.fallback);
+    if (const auto* const math =
+            DynamicTo<CssMathFunctionValue>(query.fallback.get())) {
+      return ResolveAnchorFunctions(math->function().root(), resolver);
+    }
+    const auto& literal = To<CssNumericLiteralValue>(*query.fallback);
+    return CreateMathLiteral(literal.DoubleValue(), literal.unit());
+  }
+  auto resolved = std::make_shared<Node>(node);
+  for (std::shared_ptr<Node>& operand : resolved->operands) {
+    operand = ResolveAnchorFunctions(*operand, resolver);
+  }
+  return resolved;
 }
 
 // The nearest integer if the value is within a hundredth of it, as the
@@ -474,10 +508,23 @@ T RoundForImpreciseConversion(double value) {
 
 }  // namespace
 
+bool HasAnchorFunctions(const CssMathFunctionValue& value) {
+  return HasAnchorFunctions(value.function().root());
+}
+
 bool HasInvalidAnchorFunctions(const CssPrimitiveValue& value,
                                const CssLengthResolver& resolver) {
   const auto* math = DynamicTo<CssMathFunctionValue>(&value);
   return math && HasInvalidAnchorFunctions(math->function().root(), resolver);
+}
+
+scoped_refptr<const CssMathFunctionValue> ResolveAnchorFunctions(
+    const CssMathFunctionValue& value,
+    const CssLengthResolver& resolver) {
+  return base::MakeRefCounted<CssMathFunctionValue>(
+      CssMathFunction(ResolveAnchorFunctions(value.function().root(), resolver),
+                      value.function().range()),
+      value.percentage_base());
 }
 
 Length ConvertToLength(const CssPrimitiveValue& value,
