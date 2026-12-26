@@ -140,7 +140,28 @@ InlineItemsBuilder::InlineItemsBuilder(InlineItems& items)
     : InlineItemsBuilder(items, /*is_text_combine=*/false) {}
 
 InlineItemsBuilder::InlineItemsBuilder(InlineItems& items, bool is_text_combine)
-    : items_(items), is_text_combine_(is_text_combine) {
+    : InlineItemsBuilder(items,
+                         is_text_combine,
+                         /*is_svg_text=*/false,
+                         /*svg_chunk_offsets=*/nullptr) {}
+
+InlineItemsBuilder::InlineItemsBuilder(
+    InlineItems& items,
+    const HeapValueVector<SvgTextChunkOffsets>* svg_chunk_offsets)
+    : InlineItemsBuilder(items,
+                         /*is_text_combine=*/false,
+                         /*is_svg_text=*/true,
+                         svg_chunk_offsets) {}
+
+InlineItemsBuilder::InlineItemsBuilder(
+    InlineItems& items,
+    bool is_text_combine,
+    bool is_svg_text,
+    const HeapValueVector<SvgTextChunkOffsets>* svg_chunk_offsets)
+    : items_(items),
+      is_text_combine_(is_text_combine),
+      is_svg_text_(is_svg_text),
+      svg_chunk_offsets_(svg_chunk_offsets) {
   DCHECK(items.empty());
 }
 
@@ -238,15 +259,52 @@ void InlineItemsBuilder::AppendText(const TransformedString& string,
   }
   RestoreTrailingCollapsibleSpaceIfRemoved();
 
+  if (svg_chunk_offsets_ && AppendTextChunks(string, layout_text)) {
+    return;
+  }
   const ComputedStyle& style = layout_text.Style();
   if (style.ShouldPreserveWhiteSpaces()) {
     AppendPreserveWhitespace(string, layout_text);
   } else if (style.ShouldPreserveBreaks() && !is_text_combine_ &&
-             !ruby_nesting_level_) {
+             !is_svg_text_ && !ruby_nesting_level_) {
     AppendPreserveNewline(string, layout_text);
   } else {
     AppendCollapseWhitespace(string, layout_text);
   }
+}
+
+bool InlineItemsBuilder::AppendTextChunks(const TransformedString& string,
+                                          LayoutText& layout_text) {
+  const base::span<const SvgTextChunkOffsets> chunks =
+      svg_chunk_offsets_->AsSpan();
+  const auto found = std::ranges::find(
+      chunks, &layout_text,
+      [](const SvgTextChunkOffsets& chunk) { return chunk.layout_text.Get(); });
+  if (found == chunks.end()) {
+    return false;
+  }
+  const auto append = [&](uint32_t start, uint32_t end) {
+    if (start >= end) {
+      return;
+    }
+    const TransformedString chunk = string.Substring(start, end);
+    if (layout_text.Style().ShouldPreserveWhiteSpaces()) {
+      AppendPreserveWhitespace(chunk, layout_text);
+    } else {
+      AppendCollapseWhitespace(chunk, layout_text);
+    }
+  };
+  uint32_t start = 0;
+  for (const uint32_t offset : found->offsets) {
+    // The offset is one of the node, whose text a `text-transform` can make
+    // shorter.
+    const uint32_t end = std::min(offset, string.Length());
+    append(start, end);
+    ExitAndEnterSvgTextChunk(layout_text);
+    start = end;
+  }
+  append(start, string.Length());
+  return true;
 }
 
 void InlineItemsBuilder::AppendTransformedString(
@@ -611,6 +669,9 @@ InlineItem& InlineItemsBuilder::AppendBreakOpportunity(
 
 void InlineItemsBuilder::AppendGeneratedBreakOpportunity(
     LayoutText& layout_text) {
+  if (is_svg_text_) {
+    return;
+  }
   const OffsetMappingBuilder::SourceScope scope(mapping_builder_, nullptr);
   AppendBreakOpportunity(layout_text).SetIsGeneratedForLineBreak();
 }
@@ -779,11 +840,34 @@ void InlineItemsBuilder::ExitBidiContexts(const LayoutObject* layout_object) {
   }
 }
 
+// The logic is similar to AppendForcedBreak().
+void InlineItemsBuilder::ExitAndEnterSvgTextChunk(LayoutText& layout_text) {
+  DCHECK(svg_chunk_offsets_);
+  if (bidi_context_.empty()) {
+    return;
+  }
+  // These bidi controls need to be associated with the |layout_text| so
+  // that items from a LayoutObject are consecutive.
+  const OffsetMappingBuilder::SourceScope scope(mapping_builder_, nullptr);
+  for (const BidiContext& bidi : std::views::reverse(bidi_context_)) {
+    AppendOpaque(InlineItem::kBidiControl, bidi.exit, &layout_text);
+  }
+  // Then re-add bidi controls to restore the bidi context.
+  for (const BidiContext& bidi : bidi_context_) {
+    AppendOpaque(InlineItem::kBidiControl, bidi.enter, &layout_text);
+  }
+}
+
 void InlineItemsBuilder::EnterBlock(const ComputedStyle& style) {
   if (style.RtlOrdering() != EOrder::kLogical) {
     EnterBidiContext(nullptr, style, kLeftToRightOverride, kRightToLeftOverride,
                      kPopDirectionalFormatting);
   } else {
+    if (svg_chunk_offsets_) {
+      // The first chunk of a <text>. ExitBlock() ends the last.
+      EnterBidiContext(nullptr, style, kLeftToRightIsolate, kRightToLeftIsolate,
+                       kPopDirectionalIsolate);
+    }
     // Handle bidi-override on the block itself.
     switch (style.GetUnicodeBidi()) {
       case UnicodeBidi::kNormal:

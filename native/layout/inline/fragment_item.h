@@ -32,9 +32,9 @@
 // box of an inline box, an atomic inline or a float. The items of a block are
 // one flat list, in which a line or an inline box is followed by its
 // descendants. The lines of ruby annotations are the last descendants of their
-// base's line. Blink's also has the ink overflow, SVG text, the scale of
-// text-fit, where text-emphasis marks are painted and the hit tests, which come
-// with what needs them.
+// base's line. Blink's also has the ink overflow, the scale of text-fit, where
+// text-emphasis marks are painted and the hit tests, which come with what needs
+// them.
 //
 // Upstream: third_party/blink/renderer/core/layout/inline/fragment_item.h
 // Upstream: third_party/blink/renderer/core/layout/inline/fragment_item.cc
@@ -45,6 +45,7 @@
 
 #include <stdint.h>
 
+#include <optional>
 #include <ostream>
 #include <string>
 #include <string_view>
@@ -52,6 +53,7 @@
 
 #include "base/check_op.h"
 #include "mitto/fonts/shape_result.h"
+#include "mitto/geometry/affine_transform.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_offset.h"
 #include "mitto/geometry/physical_size.h"
@@ -62,6 +64,10 @@
 #include "mitto/layout/style_variant.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/text/text_direction.h"
+#include "ui/gfx/geometry/point_f.h"
+#include "ui/gfx/geometry/quad_f.h"
+#include "ui/gfx/geometry/rect_f.h"
+#include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -74,7 +80,20 @@ class InlineBreakToken;
 class LayoutObject;
 class Node;
 class PhysicalBoxFragment;
+class StyleFont;
 struct LogicalLineItem;
+
+// Where SvgTextLayoutAlgorithm puts a text of a <text>, in the size of the
+// screen.
+struct SvgFragmentData final : public cppgc::GarbageCollected<SvgFragmentData> {
+  void Trace(cppgc::Visitor* visitor) const {}
+
+  // Before `angle` turns it, and as wide as `length_adjust_scale` makes it.
+  gfx::RectF rect;
+  float length_adjust_scale = 1;
+  // In degrees.
+  float angle = 0;
+};
 
 class FragmentItem final {
   CPPGC_DISALLOW_NEW();
@@ -120,6 +139,15 @@ class FragmentItem final {
   bool IsFloating() const;
   bool IsEmptyLineBox() const;
   bool IsHiddenDueToLayout() const { return is_hidden_due_to_layout_; }
+
+  // True if this is a text in a <text>.
+  bool IsSvgText() const { return svg_data_ != nullptr; }
+  // `unscaled_rect` holds the data's rect in the units of the <text>.
+  void SetSvgFragmentData(const SvgFragmentData* data,
+                          const PhysicalRect& unscaled_rect,
+                          bool is_hidden);
+  void SetSvgLineLocalRect(const PhysicalRect& unscaled_rect);
+  const SvgFragmentData* GetSvgFragmentData() const { return svg_data_.Get(); }
 
   // True if this is an outside list marker.
   bool IsListMarker() const;
@@ -194,6 +222,28 @@ class FragmentItem final {
   const PhysicalSize& Size() const { return rect_.size; }
   PhysicalRect LocalRect() const { return {PhysicalOffset(), Size()}; }
   void SetOffset(const PhysicalOffset& offset) { rect_.offset = offset; }
+
+  // The functions down to ScaledFont() are for SVG text, or take any item as it
+  // is. In the units of the <text>, what holds the text with the ink of its
+  // glyphs, or without it where LacksInkBounds().
+  gfx::RectF ObjectBoundingBox() const;
+  // Whether a glyph is of a font that does not tell where its ink is.
+  bool LacksInkBounds() const;
+  // In the same units, the place of the text without the ink.
+  gfx::QuadF SvgUnscaledQuad() const;
+  // Maps a point of the container to one before the text is turned.
+  PhysicalOffset MapPointInContainer(const PhysicalOffset& point) const;
+  // An offset along the line in what the ShapeResult counts in.
+  float ScaleInlineOffset(LayoutUnit inline_offset) const;
+  // Whether `position`, in the units of the <text>, is in the text.
+  bool InclusiveContains(const gfx::PointF& position) const;
+  // The transform of the glyphs, and that of the box, which `lengthAdjust` has
+  // made as wide as it is already.
+  AffineTransform BuildSvgTransformForPaint() const;
+  AffineTransform BuildSvgTransformForBoundingBox() const;
+  // How much larger than its style's the font of the text is, and the font.
+  float SvgScalingFactor() const;
+  const StyleFont& ScaledFont() const;
 
   // Count of following items that are descendants of this item in the box
   // tree, including this item. 1 means this is a box (box or line box) without
@@ -332,11 +382,22 @@ class FragmentItem final {
                const PhysicalSize& size,
                bool is_hidden_due_to_layout);
 
+  bool HasSvgTransformForBoundingBox() const {
+    return svg_data_ && svg_data_->angle != 0;
+  }
+  AffineTransform BuildSvgTransformForLengthAdjust() const;
+  // How long the text is that has no glyphs.
+  LayoutUnit FlowControlInlineSize() const;
+  // Of the glyphs, along the line, or nullopt where LacksInkBounds().
+  std::optional<gfx::RectF> ComputeInkBounds() const;
+
   // A text's and a generated text's: the shaped part, the part of the block's
   // text, and the text that layout makes.
   fonts::SharedShapeResult shape_result_;
   TextOffsetRange text_offset_;
   std::u16string generated_text_;
+  // Null for any but the text of a <text>.
+  cppgc::Member<const SvgFragmentData> svg_data_;
 
   // A line's or a box's: its fragment, and how many items it and its
   // descendants are.

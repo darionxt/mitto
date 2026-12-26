@@ -118,6 +118,7 @@
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/svg/layout_svg_root.h"
 #include "mitto/layout/svg/layout_svg_shape.h"
+#include "mitto/layout/svg/layout_svg_text.h"
 #include "mitto/layout/svg/layout_svg_viewport_container.h"
 #include "mitto/layout/svg/svg_length_functions.h"
 #include "mitto/layout/svg/transform_helper.h"
@@ -265,26 +266,29 @@ AffineTransform CalculateTransform(const SVGElement& element) {
       *layout_object, transform_helper::ComputeReferenceBox(*layout_object));
 }
 
-// Whether `node` is an element that has a box in Chrome and none here yet.
-bool LacksBox(const Node* node) {
-  return IsSVGElementNamed(node, u"text") ||
-         IsSVGElementNamed(node, u"foreignObject") ||
+// Whether `node` is an element that has a box with a transform in Chrome and
+// none here yet.
+bool LacksTransformedBox(const Node* node) {
+  return IsSVGElementNamed(node, u"foreignObject") ||
          IsSVGElementNamed(node, u"image") || IsSVGElementNamed(node, u"use");
 }
 
-// Whether `element` can be a part of a <text>, whose box in Chrome is in that
-// of the <text>: SVGTSpanElement and SVGTextPathElement::LayoutObjectIsNeeded()
-// go by the parent.
-bool IsForText(const Element& element) {
-  const std::u16string_view name = element.LocalName();
-  const Node* const parent = element.ParentNode();
-  if (name == u"tspan" || name == u"textPath") {
+// Whether `node` is an element that has a box in Chrome and none here yet.
+// SVGTextPathElement::LayoutObjectIsNeeded() goes by the parent.
+bool LacksBox(const Node* node) {
+  if (IsSVGElementNamed(node, u"textPath")) {
+    const Node* const parent = node->ParentNode();
     return IsSVGElementNamed(parent, u"a") ||
-           IsSVGElementNamed(parent, u"text") ||
-           (name == u"tspan" && (IsSVGElementNamed(parent, u"textPath") ||
-                                 IsSVGElementNamed(parent, u"tspan")));
+           IsSVGElementNamed(parent, u"text");
   }
-  return name == u"a";
+  return LacksTransformedBox(node);
+}
+
+// Whether `element` can be a part of a <textPath>, whose box in Chrome is in
+// that of the <textPath>.
+bool IsForTextPath(const Element& element) {
+  const std::u16string_view name = element.LocalName();
+  return name == u"tspan" || name == u"a";
 }
 
 // Reports `member` where the transform of an element without its box is missing
@@ -292,7 +296,7 @@ bool IsForText(const Element& element) {
 void ReportIfKnownGapOfCTM(const Element& element, std::string_view member) {
   for (const Element* current = &element; IsSVGElement(current);
        current = current->ParentOrShadowHostElement()) {
-    if (LacksBox(current)) {
+    if (LacksTransformedBox(current)) {
       ReportKnownGapOfGeometry(member);
       return;
     }
@@ -324,6 +328,25 @@ bool HoldsSVGElementWithoutBox(const Element& element) {
   return false;
 }
 
+bool HasKnownGapOfSVGBounds(const Element& element) {
+  if (HoldsSVGElementWithoutBox(element)) {
+    return true;
+  }
+  const LayoutObject* const box = element.GetLayoutObject();
+  if (const LayoutSVGText* const text =
+          LayoutSVGText::LocateLayoutSVGTextAncestor(box)) {
+    return text->LacksInkBounds();
+  }
+  for (const LayoutObject* object = box; object;
+       object = object->NextInPreOrder(box)) {
+    if (const auto* const text = DynamicTo<LayoutSVGText>(object);
+        text && text->LacksInkBounds()) {
+      return true;
+    }
+  }
+  return false;
+}
+
 const LayoutObject* BoxAroundElementWithoutBox(SVGElement& element) {
   for (Node* node = &element; IsSVGElement(node); node = node->ParentNode()) {
     auto& current = static_cast<SVGElement&>(*node);
@@ -341,7 +364,7 @@ const LayoutObject* BoxAroundElementWithoutBox(SVGElement& element) {
       const Node* const parent = traversal::LayoutParent(*node);
       return IsSVGElement(parent) ? parent->GetLayoutObject() : nullptr;
     }
-    if (!IsForText(current)) {
+    if (!IsForTextPath(current)) {
       return nullptr;
     }
   }
@@ -359,6 +382,10 @@ bool SVGElement::SelfHasRelativeLengths() {
 }
 
 bool SVGElement::IsSVGGraphicsElement() const {
+  return false;
+}
+
+bool SVGElement::IsSVGTextContentElement() const {
   return false;
 }
 
@@ -489,7 +516,7 @@ SVGElement* SVGGraphicsElement::FarthestViewportElement() const {
 
 SVGRect* SVGGraphicsElement::GetBBoxFromJavascript() {
   UpdateStyleAndLayoutForNode(*this);
-  if (IsConnected() && HoldsSVGElementWithoutBox(*this)) {
+  if (IsConnected() && HasKnownGapOfSVGBounds(*this)) {
     ReportKnownGapOfGeometry("SVGGraphicsElement.prototype.getBBox");
   }
   const LayoutObject* const layout_object = GetLayoutObject();

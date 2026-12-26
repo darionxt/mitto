@@ -302,6 +302,11 @@ SVGAnimatedEnumeration* SVGTextContentElement::LengthAdjust() {
   return AnimatedEnumeration(u"lengthAdjust", kLengthAdjusts, 1);
 }
 
+bool SVGTextContentElement::AdjustsLengthOfGlyphs() {
+  constexpr uint16_t kSpacingAndGlyphs = 2;
+  return LengthAdjust()->BaseVal() == kSpacingAndGlyphs;
+}
+
 SVGTextPositioningElement::SVGTextPositioningElement(
     Document& document,
     const std::u16string& local_name)

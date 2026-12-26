@@ -562,6 +562,10 @@ void InlineLayoutAlgorithm::CreateLine(const LineLayoutOpportunity& opportunity,
   // at 0. Move them to the final baseline position, and set the logical top of
   // the line box to the line top.
   //
+  // For SVG <text>, the block offset of the initial 'current text position'
+  // should be 0. As for the inline offset, see
+  // SvgTextLayoutAttributesBuilder::Build().
+  //
   // For text-combine-upright:all, the block offset should be zero to make
   // combined text in 1em x 1em box.
   if (Node().IsTextCombine()) [[unlikely]] {
@@ -569,7 +573,7 @@ void InlineLayoutAlgorithm::CreateLine(const LineLayoutOpportunity& opportunity,
     // [1] https://drafts.csswg.org/css-writing-modes-3/#text-combine-layout
     const LayoutUnit one_em = Node().Style().ComputedFontSizeAsFixed();
     inline_size = std::min(inline_size, one_em);
-  } else {
+  } else if (!Node().IsSvgText()) {
     // Convert baseline relative block offset of `LogicalLineItem::rect` to
     // to line box relative block offset.
     line_container->MoveInBlockDirection(line_box_metrics.ascent);
@@ -878,8 +882,6 @@ void InlineLayoutAlgorithm::PlaceFloatingObjects(
 
 // Apply `text-align` property to the line.
 // Returns the aligned offset.
-//
-// Blink justifies SVG text in its own way, which comes with it.
 LayoutUnit InlineLayoutAlgorithm::ApplyTextAlign(LineInfo* line_info) {
   // LineInfo::WidthForAlignment may return a negative value, as text-indent
   // can accept negative values. We need to use this un-clamped value for
@@ -893,7 +895,10 @@ LayoutUnit InlineLayoutAlgorithm::ApplyTextAlign(LineInfo* line_info) {
     DCHECK(!line_info->IsRubyBase());
     DCHECK(!line_info->IsRubyText());
     const std::optional<LayoutUnit> offset =
-        ApplyJustification(space, JustificationTarget::kNormal, line_info);
+        ApplyJustification(space,
+                           Node().IsSvgText() ? JustificationTarget::kSvgText
+                                              : JustificationTarget::kNormal,
+                           line_info);
     if (offset) {
       return *offset;
     }

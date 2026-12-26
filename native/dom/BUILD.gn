@@ -1181,6 +1181,7 @@ source_set("dom") {
     "svg_lists.h",
     "svg_style_element.cc",
     "svg_style_element.h",
+    "svg_text_content_element.cc",
     "svg_transforms.cc",
     "svg_transforms.h",
     "svg_uri_reference.cc",

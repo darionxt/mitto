@@ -35,6 +35,8 @@
 #include "base/check.h"
 #include "base/notreached.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/fonts/font.h"
+#include "mitto/fonts/simple_font_data.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/geometry/logical_size.h"
 #include "mitto/layout/inline/fragment_items.h"
@@ -45,6 +47,9 @@
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_result.h"
 #include "mitto/layout/physical_box_fragment.h"
+#include "mitto/layout/svg/layout_svg_inline_text.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/style_font.h"
 
 namespace mitto {
 
@@ -344,6 +349,186 @@ LayoutObject& FragmentItem::BlockInInline() const {
   return *block;
 }
 
+void FragmentItem::SetSvgFragmentData(const SvgFragmentData* data,
+                                      const PhysicalRect& unscaled_rect,
+                                      bool is_hidden) {
+  DCHECK_EQ(Type(), kText);
+  svg_data_ = data;
+  rect_ = unscaled_rect;
+  is_hidden_due_to_layout_ = is_hidden;
+}
+
+void FragmentItem::SetSvgLineLocalRect(const PhysicalRect& unscaled_rect) {
+  DCHECK_EQ(Type(), kLine);
+  rect_ = unscaled_rect;
+}
+
+std::optional<gfx::RectF> FragmentItem::ComputeInkBounds() const {
+  const fonts::ShapeResult* const shape_result = TextShapeResult();
+  // A text that waits for its font is not painted.
+  if (!shape_result || ScaledFont().GetFont().ShouldSkipDrawing()) {
+    return gfx::RectF();
+  }
+  return shape_result->ComputeInkBounds();
+}
+
+bool FragmentItem::LacksInkBounds() const {
+  DCHECK(IsSvgText());
+  return !ComputeInkBounds();
+}
+
+gfx::RectF FragmentItem::ObjectBoundingBox() const {
+  DCHECK(IsSvgText());
+  const gfx::RectF& scaled_rect = svg_data_->rect;
+  gfx::RectF bounds = scaled_rect;
+  if (std::optional<gfx::RectF> ink_bounds = ComputeInkBounds()) {
+    ink_bounds->Offset(
+        0, ScaledFont().GetFont().PrimaryFont().metrics().FloatAscent());
+    ink_bounds->Scale(svg_data_->length_adjust_scale, 1);
+    // Convert a logical ink_bounds to physical. We don't use
+    // WritingModeConverter, which has no ToPhysical() for gfx::RectF.
+    switch (GetWritingMode()) {
+      case WritingMode::kHorizontalTb:
+        break;
+      case WritingMode::kVerticalLr:
+      case WritingMode::kVerticalRl:
+      case WritingMode::kSidewaysRl:
+        ink_bounds = gfx::RectF(scaled_rect.width() - ink_bounds->bottom(),
+                                ink_bounds->x(), ink_bounds->height(),
+                                ink_bounds->width());
+        break;
+      case WritingMode::kSidewaysLr:
+        ink_bounds = gfx::RectF(ink_bounds->y(),
+                                scaled_rect.height() - ink_bounds->right(),
+                                ink_bounds->height(), ink_bounds->width());
+        break;
+    }
+    ink_bounds->Offset(scaled_rect.OffsetFromOrigin());
+    ink_bounds->Union(scaled_rect);
+    bounds = *ink_bounds;
+  }
+  if (HasSvgTransformForBoundingBox()) {
+    bounds = BuildSvgTransformForBoundingBox().MapRect(bounds);
+  }
+  bounds.Scale(1 / SvgScalingFactor());
+  return bounds;
+}
+
+gfx::QuadF FragmentItem::SvgUnscaledQuad() const {
+  DCHECK(IsSvgText());
+  gfx::QuadF quad =
+      BuildSvgTransformForBoundingBox().MapQuad(gfx::QuadF(svg_data_->rect));
+  const float scaling_factor = SvgScalingFactor();
+  quad.Scale(1 / scaling_factor, 1 / scaling_factor);
+  return quad;
+}
+
+// As in Blink, the point comes out in the size of the screen and once more
+// larger by it.
+PhysicalOffset FragmentItem::MapPointInContainer(
+    const PhysicalOffset& point) const {
+  if (!HasSvgTransformForBoundingBox()) {
+    return point;
+  }
+  const float scaling_factor = SvgScalingFactor();
+  return PhysicalOffset::FromPointFRound(
+      gfx::ScalePoint(BuildSvgTransformForBoundingBox().Inverse().MapPoint(
+                          gfx::ScalePoint(gfx::PointF(point), scaling_factor)),
+                      scaling_factor));
+}
+
+float FragmentItem::ScaleInlineOffset(LayoutUnit inline_offset) const {
+  return svg_data_ ? inline_offset.ToFloat() * SvgScalingFactor() /
+                         svg_data_->length_adjust_scale
+                   : inline_offset.ToFloat();
+}
+
+bool FragmentItem::InclusiveContains(const gfx::PointF& position) const {
+  DCHECK(IsSvgText());
+  const gfx::PointF scaled_position =
+      gfx::ScalePoint(position, SvgScalingFactor());
+  if (!HasSvgTransformForBoundingBox()) {
+    return svg_data_->rect.InclusiveContains(scaled_position);
+  }
+  return BuildSvgTransformForBoundingBox()
+      .MapQuad(gfx::QuadF(svg_data_->rect))
+      .Contains(scaled_position);
+}
+
+// length-adjust * translate(x, y) * rotate() * translate(-x, -y)
+//
+// (x, y) is the center of the rotation.
+AffineTransform FragmentItem::BuildSvgTransformForPaint() const {
+  AffineTransform transform = BuildSvgTransformForBoundingBox();
+  const AffineTransform length_adjust = BuildSvgTransformForLengthAdjust();
+  if (!length_adjust.IsIdentity()) {
+    transform.PostConcat(length_adjust);
+  }
+  return transform;
+}
+
+AffineTransform FragmentItem::BuildSvgTransformForLengthAdjust() const {
+  DCHECK(IsSvgText());
+  const float scale = svg_data_->length_adjust_scale;
+  if (scale == 1) {
+    return AffineTransform();
+  }
+  // We'd like to scale only inline-size without moving inline position.
+  if (IsHorizontal()) {
+    const float x = svg_data_->rect.x();
+    return AffineTransform(scale, 0, 0, 1, x - scale * x, 0);
+  }
+  // The rect is a physical bounding rectangle including lengthAdjust scaling.
+  // So all vertical writing modes including sideways-lr need the same
+  // transform.
+  const float y = svg_data_->rect.y();
+  return AffineTransform(1, 0, 0, scale, 0, y - scale * y);
+}
+
+AffineTransform FragmentItem::BuildSvgTransformForBoundingBox() const {
+  DCHECK(IsSvgText());
+  AffineTransform transform;
+  if (!HasSvgTransformForBoundingBox()) {
+    return transform;
+  }
+  transform.Rotate(svg_data_->angle);
+  // https://svgwg.org/svg2-draft/text.html#TextElementRotateAttribute
+  // > The supplemental rotation, in degrees, about the current text position
+  //
+  // Blink turns it around the left edge of the baseline, whatever the writing
+  // mode and the direction are.
+  const float ascent =
+      ScaledFont().GetFont().PrimaryFont().metrics().FixedAscent().ToFloat();
+  const float x = svg_data_->rect.x();
+  const float y = svg_data_->rect.y() + ascent;
+  transform.SetE(transform.E() + x);
+  transform.SetF(transform.F() + y);
+  transform.Translate(-x, -y);
+  return transform;
+}
+
+float FragmentItem::SvgScalingFactor() const {
+  const auto* const svg_text =
+      DynamicTo<LayoutSVGInlineText>(GetLayoutObject());
+  const float scaling_factor = svg_text ? svg_text->ScalingFactor() : 1;
+  DCHECK_GT(scaling_factor, 0);
+  return scaling_factor;
+}
+
+const StyleFont& FragmentItem::ScaledFont() const {
+  const auto* const svg_text =
+      DynamicTo<LayoutSVGInlineText>(GetLayoutObject());
+  return svg_text ? svg_text->ScaledFont() : *Style().GetFont();
+}
+
+LayoutUnit FragmentItem::FlowControlInlineSize() const {
+  if (svg_data_) {
+    return LayoutUnit(IsHorizontal() ? svg_data_->rect.width()
+                                     : svg_data_->rect.height());
+  }
+  return IsHorizontal() ? Size().width : Size().height;
+}
+
 LayoutUnit FragmentItem::CaretInlinePositionForOffset(std::u16string_view text,
                                                       unsigned offset) const {
   DCHECK_GE(offset, StartOffset());
@@ -365,7 +550,7 @@ LayoutUnit FragmentItem::CaretInlinePositionForOffset(std::u16string_view text,
   if (IsRtl(Style().Direction())) [[unlikely]] {
     return LayoutUnit();
   }
-  return IsHorizontal() ? Size().width : Size().height;
+  return FlowControlInlineSize();
 }
 
 std::pair<LayoutUnit, LayoutUnit> FragmentItem::LineLeftAndRightForOffsets(
@@ -401,7 +586,7 @@ std::pair<LayoutUnit, LayoutUnit> FragmentItem::LineLeftAndRightForOffsets(
     } else if (IsRtl(Style().Direction())) [[unlikely]] {
       start_position = LayoutUnit();
     } else {
-      start_position = IsHorizontal() ? Size().width : Size().height;
+      start_position = FlowControlInlineSize();
     }
 
     if (!end_offset) {
@@ -409,7 +594,7 @@ std::pair<LayoutUnit, LayoutUnit> FragmentItem::LineLeftAndRightForOffsets(
     } else if (IsRtl(Style().Direction())) [[unlikely]] {
       end_position = LayoutUnit();
     } else {
-      end_position = IsHorizontal() ? Size().width : Size().height;
+      end_position = FlowControlInlineSize();
     }
   }
 
@@ -423,8 +608,20 @@ std::pair<LayoutUnit, LayoutUnit> FragmentItem::LineLeftAndRightForOffsets(
 PhysicalRect FragmentItem::LocalRect(std::u16string_view text,
                                      unsigned start_offset,
                                      unsigned end_offset) const {
-  const LayoutUnit width = Size().width;
-  const LayoutUnit height = Size().height;
+  LayoutUnit width = Size().width;
+  LayoutUnit height = Size().height;
+  if (svg_data_) {
+    // As wide as the ShapeResult has it.
+    const float scale = svg_data_->length_adjust_scale;
+    const gfx::SizeF& size = svg_data_->rect.size();
+    if (IsHorizontal()) {
+      width = LayoutUnit(size.width() / scale);
+      height = LayoutUnit(size.height());
+    } else {
+      width = LayoutUnit(size.width());
+      height = LayoutUnit(size.height() / scale);
+    }
+  }
   if (start_offset == StartOffset() && end_offset == EndOffset()) {
     return {LayoutUnit(), LayoutUnit(), width, height};
   }
@@ -455,6 +652,7 @@ TextDirection FragmentItem::ResolvedDirection() const {
 }
 
 void FragmentItem::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(svg_data_);
   visitor->Trace(fragment_);
   visitor->Trace(layout_object_);
 }
