@@ -20,10 +20,12 @@
 #include <utility>
 #include <vector>
 
+#include "base/containers/span.h"
 #include "base/memory/scoped_refptr.h"
-#include "mitto/css/css_property.h"
+#include "mitto/css/css_property_value.h"
 #include "mitto/dom/animation/effect_model.h"
 #include "mitto/style/timing_function.h"
+#include "mitto/style/writing_direction_mode.h"
 #include "v8/include/v8-forward.h"
 #include "v8/include/v8-local-handle.h"
 
@@ -73,9 +75,16 @@ class Keyframe {
     easing_ = std::move(easing);
   }
 
-  // The longhands and custom properties that it sets, on an element whose text
-  // runs as SetLogicalPropertyResolutionContext() says.
-  virtual std::vector<CssPropertyName> Properties() const = 0;
+  // The longhands and custom properties that it sets, each once, on an element
+  // whose text runs as SetLogicalPropertyResolutionContext() says. A change of
+  // the keyframe ends the span.
+  virtual base::span<const CssPropertyValue> PropertyValues() const = 0;
+
+  // How the text of the element runs, which says what margin-inline-start and
+  // its like are. It is horizontal and left to right to begin with. Returns
+  // whether what the keyframe sets may be another now.
+  virtual bool SetLogicalPropertyResolutionContext(
+      WritingDirectionMode writing_direction) = 0;
 
   virtual std::unique_ptr<Keyframe> Clone() const = 0;
 

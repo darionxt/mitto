@@ -101,6 +101,7 @@ mitto_bindings_interfaces = [
       "reverse",
       "updatePlaybackRate",
       "persist",
+      "commitStyles",
       "id",
       "cancel",
       "finished",

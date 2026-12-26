@@ -230,6 +230,12 @@ void StyleResolverState::ApplyAnchorData() {
   }
 }
 
+void StyleResolverState::BeginSecondCascade() {
+  viewport_size_ = options_.viewport_size;
+  has_line_height_ = false;
+  InvalidateLengthConversionData();
+}
+
 void StyleResolverState::UpdateFont() {
   font_builder_.CreateFont(parent_style());
   InvalidateLengthConversionData();
