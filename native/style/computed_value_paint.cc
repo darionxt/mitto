@@ -352,6 +352,20 @@ scoped_refptr<const CssValue> LayersValue(const FillLayers& layers,
   return CommaSeparated(std::move(values));
 }
 
+scoped_refptr<const CssValue> OwnLayersValue(const FillLayers& layers,
+                                             FillLayer::Property property,
+                                             const ComputedStyle& style) {
+  Values values;
+  for (const FillLayer& layer : layers.Layers()) {
+    // The first one has the initial value where nothing gives it another.
+    if (!values.empty() && !layer.set_properties.Has(property)) {
+      break;
+    }
+    values.push_back(LayerValue(layer, property, style));
+  }
+  return CommaSeparated(std::move(values));
+}
+
 scoped_refptr<const CssValue> LayerPositionsValue(const FillLayers& layers,
                                                   const ComputedStyle& style) {
   Values values;

@@ -8,6 +8,7 @@
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_getters.h"
 #include "mitto/style/style_color_types.h"
+#include "mitto/style/style_paint_types.h"
 
 namespace mitto {
 
@@ -16,6 +17,12 @@ namespace {
 std::optional<StyleColor> ColorUnlessAuto(const StyleAutoColor& color) {
   return color.IsAutoColor() ? std::nullopt
                              : std::optional<StyleColor>(color.ToStyleColor());
+}
+
+std::optional<StyleColor> ColorOfPaint(const SvgPaint& paint) {
+  return paint.type == SvgPaint::Type::kColor
+             ? std::optional<StyleColor>(paint.color)
+             : std::nullopt;
 }
 
 }  // namespace
@@ -39,6 +46,8 @@ std::optional<StyleColor> GetColorOf(CssPropertyId property_id,
       return ColorUnlessAuto(style.CaretColor().FillColor());
     case CssPropertyId::kColor:
       return style.Color();
+    case CssPropertyId::kFill:
+      return ColorOfPaint(style.FillPaint());
     case CssPropertyId::kFloodColor:
       return style.FloodColor();
     case CssPropertyId::kLightingColor:
@@ -47,6 +56,8 @@ std::optional<StyleColor> GetColorOf(CssPropertyId property_id,
       return style.OutlineColor();
     case CssPropertyId::kStopColor:
       return style.StopColor();
+    case CssPropertyId::kStroke:
+      return ColorOfPaint(style.StrokePaint());
     case CssPropertyId::kTextDecorationColor:
       return style.TextDecorationColor();
     case CssPropertyId::kTextEmphasisColor:

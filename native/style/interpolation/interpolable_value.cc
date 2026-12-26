@@ -35,6 +35,10 @@ double InterpolableNumber::Interpolate(double from,
   return from * (1 - progress) + to * progress;
 }
 
+std::unique_ptr<InterpolableValue> InterpolableNumber::Clone() const {
+  return std::make_unique<InterpolableNumber>(value_);
+}
+
 std::unique_ptr<InterpolableValue> InterpolableNumber::Interpolate(
     const InterpolableValue& to,
     double progress) const {

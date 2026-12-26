@@ -164,6 +164,9 @@ class Length {
                               const EvaluationInput& input) const;
   Length SubtractFromOneHundredPercent() const;
   Length Add(const Length& other) const;
+  // The length at `progress` of the way from `from` to this one. Neither is a
+  // keyword.
+  Length Blend(const Length& from, double progress, ValueRange range) const;
   // The length at `factor` times the zoom, which a percentage keeps.
   Length Zoom(double factor) const;
 

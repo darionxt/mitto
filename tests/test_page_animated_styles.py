@@ -90,6 +90,33 @@ _VALUE_CASES: list[tuple[str, str, str, dict[float, str]]] = [
     ("color", "['green']", "color: rgb(255, 255, 0)", {0.3: "rgb(179, 217, 0)", 1: "rgb(0, 128, 0)"}),
     ("background-color", "['transparent', 'blue']", "", {0.5: "rgba(0, 0, 255, 0.5)"}),
     ("border-top-color", "['currentcolor', 'rgb(100, 0, 0)']", "color: rgb(0, 0, 100)", {0.5: "rgb(50, 0, 50)"}),
+    ("fill", "['none', 'red']", "", {0.4: "none", 0.5: "rgb(255, 0, 0)"}),
+    ("stroke", "['black', 'orange']", "", {0.3: "rgb(77, 50, 0)"}),
+    # Transforms, whose computed style is their matrix for the box.
+    ("transform", "['none', 'translate(100px, 40px)']", "", {0.25: "matrix(1, 0, 0, 1, 25, 10)"}),
+    ("transform", "['translateX(10px)', 'scale(3)']", "", {0.5: "matrix(2, 0, 0, 2, 5, 0)"}),
+    ("transform", "['scale(2)', 'translate(50%)']", "width: 100px", {0.5: "matrix(1.5, 0, 0, 1.5, 25, 0)"}),
+    ("transform", "['scale(0)', 'translate(10px)']", "", {0.4: "matrix(0, 0, 0, 0, 0, 0)"}),
+    ("rotate", "['none', '30deg']", "", {0.25: "7.5deg"}),
+    ("rotate", "['x 90deg', 'x 180deg']", "", {0.5: "x 135deg"}),
+    ("scale", "['1', '3 2']", "", {0.5: "2 1.5"}),
+    ("translate", "['10px', '50% 20px']", "", {0.5: "calc(25% + 5px) 10px"}),
+    ("transform-origin", "['left top', 'right bottom']", "width: 100px; height: 40px", {0.5: "50px 20px"}),
+    # Lists of lengths, and sizes that may have keywords.
+    ("background-position-x", "['left', 'right']", "", {0.25: "25%"}),
+    ("background-size", "['10px 10px', '30px 20px']", "", {0.5: "20px 15px"}),
+    ("background-size", "['10px 10px', 'auto 20px']", "", {0.4: "10px 10px", 0.5: "auto 20px"}),
+    ("border-top-left-radius", "['10px', '30px 50px']", "", {0.5: "20px 30px"}),
+    ("object-position", "['50% 50%', 'left top']", "", {0.5: "25% 25%"}),
+    (
+        "clip",
+        "['rect(0px, 10px, 20px, auto)', 'rect(10px, 30px, 20px, auto)']",
+        "",
+        {0.5: "rect(5px, 20px, 20px, auto)"},
+    ),
+    ("stroke-dasharray", "['10px, 20px', '30px']", "", {0.5: "20px, 25px"}),
+    ("offset-rotate", "['auto', 'auto 90deg']", "", {0.5: "auto 45deg"}),
+    ("zoom", "['1', '3']", "", {0.5: "2"}),
 ]
 
 
@@ -114,7 +141,7 @@ def test_values_between_keyframes(
 
 
 def test_values_that_add_to_what_is_underneath(program: Path) -> None:
-    """Lengths and colors add up as css/css-sizing and css/css-color of the web-platform-tests have them."""
+    """Values add up as the composition tests of each property in the web-platform-tests have them."""
     got = _evaluate(
         program,
         """
@@ -134,6 +161,17 @@ def test_values_that_add_to_what_is_underneath(program: Path) -> None:
           color: values('color', 'color: rgb(50, 50, 50)', [
             { color: 'rgb(10, 10, 10)', composite: 'add' }, { color: 'rgb(30, 30, 30)', composite: 'replace' },
           ], [0, 0.2, 1]),
+          added: values('transform', 'transform: scale(2)', {
+            transform: ['translateX(10px)', 'translateX(20px)'], composite: 'add',
+          }, [0, 0.5, 1]),
+          accumulated: values('transform', 'transform: translateX(10px) scale(2)', {
+            transform: ['translateX(10px)', 'translateX(20px)'], composite: 'accumulate',
+          }, [0, 0.5, 1]),
+          rotate: values('rotate', 'rotate: 100deg', { rotate: ['10deg', '30deg'], composite: 'add' }, [0, 0.25, 1]),
+          scale: values('scale', 'scale: 2 1', { scale: ['3 1', '4 1'], composite: 'add' }, [0, 0.5, 1]),
+          translate: values('translate', 'translate: 80px 20px', [
+            { translate: 'none', composite: 'add' }, { translate: '0px 40px 60px', composite: 'replace' },
+          ], [0, 0.25, 1]),
         };
         """,
     )
@@ -141,7 +179,35 @@ def test_values_that_add_to_what_is_underneath(program: Path) -> None:
         "both": ["150px", "200px", "250px"],
         "one": ["110px", "105px", "100px"],
         "color": ["rgb(60, 60, 60)", "rgb(54, 54, 54)", "rgb(30, 30, 30)"],
+        "added": ["matrix(2, 0, 0, 2, 20, 0)", "matrix(2, 0, 0, 2, 30, 0)", "matrix(2, 0, 0, 2, 40, 0)"],
+        "accumulated": ["matrix(2, 0, 0, 2, 20, 0)", "matrix(2, 0, 0, 2, 25, 0)", "matrix(2, 0, 0, 2, 30, 0)"],
+        "rotate": ["110deg", "115deg", "130deg"],
+        "scale": ["6 1", "7 1", "8 1"],
+        "translate": ["80px 20px", "60px 25px 15px", "0px 40px 60px"],
     }
+
+
+def test_a_rotation_that_adds_to_an_animated_one(program: Path) -> None:
+    """Chrome 157 adds to the start of the one below, then goes back towards none as far as that one was on its way.
+
+    One whose keyframes are the same is not on its way at any time, whatever its easing.
+    """
+    got = _evaluate(
+        program,
+        """
+        return [
+          { rotate: ['0deg', '100deg'] },
+          { rotate: ['100deg', '100deg'] },
+          { rotate: ['100deg', '100deg'], easing: 'steps(2, start)' },
+        ].map((below) => {
+          const element = add();
+          still(element, below, 0.5);
+          still(element, { rotate: ['10deg', '10deg'], composite: 'add' }, 0.5);
+          return read(element, 'rotate');
+        });
+        """,
+    )
+    assert got == ["5deg", "110deg", "110deg"]
 
 
 def test_sizes_that_wait_for_layout(program: Path) -> None:
@@ -238,6 +304,24 @@ def test_an_animation_leaves_the_place_of_a_box_alone(program: Path) -> None:
         """,
     )
     assert got == [50, 0, 0, "0.5"]
+
+
+def test_an_animated_transform_moves_a_box(program: Path) -> None:
+    """What a script reads of a box's place counts the transform of that moment, by the size of the box."""
+    got = _evaluate(
+        program,
+        """
+        const element = add('position: absolute; left: 10px; top: 20px; width: 100px; height: 40px');
+        const animation = still(element, { transform: ['none', 'translateX(100%)'] }, 0);
+        const rect = () => { const { x, y, width } = element.getBoundingClientRect(); return [x, y, width]; };
+        const rects = [0, 0.5, 1].map((progress) => { animation.currentTime = progress * 1000; return rect(); });
+        element.style.width = '50px';
+        rects.push(rect());
+        animation.cancel();
+        return [...rects, rect()];
+        """,
+    )
+    assert got == [[10, 20, 100], [60, 20, 100], [110, 20, 100], [60, 20, 50], [10, 20, 50]]
 
 
 def test_an_animation_changes_the_style_only_while_it_is_in_effect(program: Path) -> None:
@@ -555,6 +639,32 @@ def test_commit_styles(program: Path) -> None:
         "records": ["style"],
         "order": "17",
     }
+
+
+def test_commit_styles_of_transforms(program: Path) -> None:
+    """The style attribute gets the functions, as css/css-transforms/animation/transform-interpolation-inline-value.html
+    of the web-platform-tests has them.
+    """
+    cases = [
+        ("translateY(0%)", "translateX(50%)", "translate(25%)"),
+        ("translateX(50px)", "translateZ(50px)", "translate3d(25px, 0px, 25px)"),
+        ("rotate(0deg)", "rotateX(90deg)", "rotate3d(1, 0, 0, 45deg)"),
+        ("scaleX(2)", "scaleY(3)", "scale(1.5, 2)"),
+        ("skew(45deg, 0deg)", "skew(0deg, 45deg)", "skew(22.5deg, 22.5deg)"),
+        ("perspective(10px)", "perspective(none)", "perspective(20px)"),
+        ("matrix(2, 0, 0, 2, 10, 30)", "matrix(4, 0, 0, 6, 14, 10)", "matrix(3, 0, 0, 4, 12, 20)"),
+    ]
+    got = _evaluate(
+        program,
+        f"""
+        return {json.dumps([[start, end] for start, end, _ in cases])}.map((transform) => {{
+          const element = add();
+          still(element, {{ transform }}, 0.5).commitStyles();
+          return element.style.transform;
+        }});
+        """,
+    )
+    assert got == [halfway for _, _, halfway in cases]
 
 
 def test_commit_styles_of_an_animation_at_its_end(program: Path) -> None:

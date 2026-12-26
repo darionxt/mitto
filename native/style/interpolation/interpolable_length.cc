@@ -54,10 +54,6 @@ constexpr std::array<CssUnit, InterpolableLength::kUnitCount> kUnits = {
 constexpr size_t kPixels = 0;
 constexpr size_t kPercentage = 1;
 
-const InterpolableLength& ToLength(const InterpolableValue& value) {
-  return static_cast<const InterpolableLength&>(value);
-}
-
 // Of the units that are fixed amounts of pixels, those of a pixel. As Blink's
 // UnitTypeToLengthUnitType(), it takes the user agent's quirky ems for ems.
 std::optional<size_t> IndexOfUnit(CssUnit unit) {
@@ -145,6 +141,15 @@ std::unique_ptr<InterpolableLength> InterpolableLength::CreatePixels(
 }
 
 // static
+std::unique_ptr<InterpolableLength> InterpolableLength::CreatePercent(
+    double percent) {
+  Amounts amounts;
+  amounts.values[kPercentage] = percent;
+  amounts.has_unit.set(kPercentage);
+  return base::WrapUnique(new InterpolableLength(amounts));
+}
+
+// static
 std::unique_ptr<InterpolableLength> InterpolableLength::CreateNeutral() {
   return base::WrapUnique(new InterpolableLength(Amounts()));
 }
@@ -157,6 +162,23 @@ std::unique_ptr<InterpolableLength> InterpolableLength::CreateKeyword(
       new InterpolableLength(Keyword{.id = keyword, .is_interpolable = false}));
   length->SetInterpolateSize(interpolate_size);
   return length;
+}
+
+// static
+InterpolableLength& InterpolableLength::From(InterpolableValue& value) {
+  return static_cast<InterpolableLength&>(value);
+}
+
+// static
+const InterpolableLength& InterpolableLength::From(
+    const InterpolableValue& value) {
+  return static_cast<const InterpolableLength&>(value);
+}
+
+// static
+std::unique_ptr<InterpolableLength> InterpolableLength::From(
+    std::unique_ptr<InterpolableValue> value) {
+  return base::WrapUnique(static_cast<InterpolableLength*>(value.release()));
 }
 
 // static
@@ -292,7 +314,7 @@ PairwiseInterpolationValue InterpolableLength::MaybeMerge(
   return PairwiseInterpolationValue(std::move(start), std::move(end));
 }
 
-std::unique_ptr<InterpolableLength> InterpolableLength::Clone() const {
+std::unique_ptr<InterpolableValue> InterpolableLength::Clone() const {
   return base::WrapUnique(new InterpolableLength(value_));
 }
 
@@ -377,7 +399,7 @@ void InterpolableLength::Add(const InterpolableLength& other) {
 std::unique_ptr<InterpolableValue> InterpolableLength::Interpolate(
     const InterpolableValue& to,
     double progress) const {
-  const InterpolableLength& to_length = ToLength(to);
+  const InterpolableLength& to_length = From(to);
   const auto* const from_amounts = std::get_if<Amounts>(&value_);
   const auto* const to_amounts = std::get_if<Amounts>(&to_length.value_);
   if (from_amounts && to_amounts) {
@@ -411,7 +433,7 @@ void InterpolableLength::ScaleAndAdd(double scale,
     value_ = CreateSimplifiedMathOperationOfSizes(
         CssMathOperator::kMultiply, AsExpression(), NumberNode(scale));
   }
-  Add(ToLength(other));
+  Add(From(other));
 }
 
 bool InterpolableLength::IsCalcSize() const {
@@ -444,6 +466,20 @@ InterpolableLength::Expression InterpolableLength::AsExpression() const {
               : std::move(node);
   }
   return sum ? sum : CreateMathLiteral(0, CssUnit::kPixels);
+}
+
+void InterpolableLength::SubtractFromOneHundredPercent() {
+  if (auto* const amounts = std::get_if<Amounts>(&value_)) {
+    for (double& value : amounts->values) {
+      value *= -1;
+    }
+    amounts->values[kPercentage] += 100;
+    amounts->has_unit.set(kPercentage);
+    return;
+  }
+  value_ = CreateSimplifiedMathOperationOfSizes(
+      CssMathOperator::kSubtract, CreateMathLiteral(100, CssUnit::kPercentage),
+      AsExpression());
 }
 
 void InterpolableLength::AddZeroPercent() {

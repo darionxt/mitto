@@ -139,6 +139,10 @@ Color InterpolableColor::Resolve() const {
                                sum.components[2], alpha);
 }
 
+std::unique_ptr<InterpolableValue> InterpolableColor::Clone() const {
+  return base::WrapUnique(new InterpolableColor(value_, current_color_));
+}
+
 std::unique_ptr<InterpolableValue> InterpolableColor::Interpolate(
     const InterpolableValue& to,
     double progress) const {

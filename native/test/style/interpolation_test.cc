@@ -31,6 +31,7 @@ namespace {
 
 constexpr CompositeOperation kReplace = CompositeOperation::kReplace;
 constexpr CompositeOperation kAdd = CompositeOperation::kAdd;
+constexpr CompositeOperation kAccumulate = CompositeOperation::kAccumulate;
 
 // A keyframe without a value is neutral.
 struct TestKeyframe {
@@ -60,6 +61,16 @@ class TestAnimations {
     cascade.Add(declarations);
     cascade.ApplyWith(active_);
     return cascade.ComputedValue(property);
+  }
+
+  // The functions of the element's transform, of which its resolved value has
+  // only the matrix.
+  std::string ApplyTransform(std::string_view declarations) const {
+    TestCascade cascade;
+    cascade.Add(declarations);
+    cascade.ApplyWith(active_);
+    return ComputedValueText("transform", *cascade.Style(),
+                             CssValuePhase::kComputedValue);
   }
 
   const ActiveInterpolations& active() const { return active_; }
@@ -101,6 +112,26 @@ std::string Between(std::string_view property,
   TestAnimations animations;
   animations.Add(property, {start}, {end}, fraction);
   return animations.Apply("", property);
+}
+
+std::string TransformBetween(std::string_view start,
+                             std::string_view end,
+                             double fraction) {
+  TestAnimations animations;
+  animations.Add("transform", {start}, {end}, fraction);
+  return animations.ApplyTransform("");
+}
+
+// `property` of an element whose rules have `underlying`, which the keyframes
+// add to.
+std::string OnTopOf(std::string_view underlying,
+                    std::string_view property,
+                    TestKeyframe start,
+                    TestKeyframe end,
+                    double fraction) {
+  TestAnimations animations;
+  animations.Add(property, start, end, fraction);
+  return animations.Apply(base::StrCat({property, ":", underlying}), property);
 }
 
 }  // namespace
@@ -387,6 +418,334 @@ TEST(InterpolationTest, ColorsAddToAColorFunction) {
                  {"rgb(10, 0, 0)", kAdd}, 0.5);
   EXPECT_EQ(animations.Apply("color:white", "background-color"),
             "rgb(10, 0, 0)");
+}
+
+// As css/css-transforms/animation/transform-interpolation-inline-value.html of
+// web-platform-tests has them.
+TEST(InterpolationTest, FunctionsOfTransforms) {
+  EXPECT_EQ(TransformBetween("translateX(0px)", "translateX(50px)", 0.5),
+            "translateX(25px)");
+  EXPECT_EQ(TransformBetween("translateY(0%)", "translateX(50%)", 0.5),
+            "translate(25%)");
+  EXPECT_EQ(TransformBetween("translateX(50px)", "translateY(50px)", 0.5),
+            "translate(25px, 25px)");
+  EXPECT_EQ(TransformBetween("translateX(50px)", "translateZ(50px)", 0.5),
+            "translate3d(25px, 0px, 25px)");
+  EXPECT_EQ(TransformBetween("translate(10px)", "translate(50%)", 0.5),
+            "translate(calc(25% + 5px))");
+
+  EXPECT_EQ(TransformBetween("rotate(30deg)", "rotate(90deg)", 0.5),
+            "rotate(60deg)");
+  EXPECT_EQ(TransformBetween("rotate(0deg)", "rotateZ(90deg)", 0.5),
+            "rotate3d(0, 0, 1, 45deg)");
+  EXPECT_EQ(TransformBetween("rotate(0deg)", "rotateX(90deg)", 0.5),
+            "rotate3d(1, 0, 0, 45deg)");
+
+  EXPECT_EQ(TransformBetween("scale(1, 3)", "scale(2)", 0.5),
+            "scale(1.5, 2.5)");
+  EXPECT_EQ(TransformBetween("scaleX(2)", "scaleY(3)", 0.5), "scale(1.5, 2)");
+  EXPECT_EQ(TransformBetween("scaleZ(1)", "scale(2)", 0.5),
+            "scale3d(1.5, 1.5, 1)");
+
+  EXPECT_EQ(TransformBetween("skewX(0deg)", "skewX(180deg)", 0.5),
+            "skewX(90deg)");
+  EXPECT_EQ(TransformBetween("skew(45deg, 0deg)", "skew(0deg, 45deg)", 0.5),
+            "skew(22.5deg, 22.5deg)");
+
+  EXPECT_EQ(TransformBetween("perspective(10px)", "perspective(2.5px)", 0.5),
+            "perspective(4px)");
+  EXPECT_EQ(TransformBetween("perspective(10px)", "perspective(none)", 0.5),
+            "perspective(20px)");
+  EXPECT_EQ(TransformBetween("perspective(none)", "perspective(none)", 0.5),
+            "perspective(none)");
+
+  EXPECT_EQ(TransformBetween("matrix(2, 0, 0, 2, 10, 30)",
+                             "matrix(4, 0, 0, 6, 14, 10)", 0.5),
+            "matrix(3, 0, 0, 4, 12, 20)");
+}
+
+// As css/css-transforms/animation/list-interpolation.html of web-platform-tests
+// has them.
+TEST(InterpolationTest, ListsOfTransforms) {
+  EXPECT_EQ(TransformBetween("none", "none", 0.25), "none");
+  EXPECT_EQ(TransformBetween("none", "translate(200px) rotate(720deg)", 0.25),
+            "translate(50px) rotate(180deg)");
+  EXPECT_EQ(TransformBetween("translate(200px) rotate(720deg)", "none", 0.25),
+            "translate(150px) rotate(540deg)");
+  EXPECT_EQ(TransformBetween("translate(100px)",
+                             "translate(200px) rotate(720deg)", 0.25),
+            "translate(125px) rotate(180deg)");
+  EXPECT_EQ(
+      TransformBetween("translateX(100px) scaleX(3) translate(500px)",
+                       "translateY(200px) scale(5) translateX(100px)", 0.25),
+      "translate(75px, 50px) scale(3.5, 2) translate(400px)");
+  EXPECT_EQ(TransformBetween("rotateX(90deg)", "rotateY(0deg)", 0.25),
+            "rotate3d(1, 0, 0, 67.5deg)");
+
+  // From the first functions that do not match on, there is one matrix.
+  EXPECT_EQ(
+      TransformBetween("rotate(0deg) scale(2)",
+                       "rotate(720deg) translate(10px)", 0.5),
+      "rotate(360deg) matrix3d(1.5, 0, 0, 0, 0, 1.5, 0, 0, 0, 0, 1, 0, 5, 0, "
+      "0, 1)");
+  // It waits for the box, of which an empty one gives this.
+  EXPECT_EQ(TransformBetween("scale(2)", "translate(50%)", 0.5),
+            "matrix(1.5, 0, 0, 1.5, 0, 0)");
+  EXPECT_EQ(TransformBetween("scale(0)", "translate(10px)", 0.4), "scale(0)");
+  EXPECT_EQ(TransformBetween("scale(0)", "translate(10px)", 0.6),
+            "translate(10px)");
+}
+
+TEST(InterpolationTest, TransformsAddToWhatIsUnderneath) {
+  // As css/css-transforms/animation/transform-composition.html of
+  // web-platform-tests has them.
+  TestAnimations animations;
+  animations.Add("transform", {"translate(10px, 20px)", kAdd},
+                 {"rotateX(200deg) rotateY(200deg) translate(110px, 220px)"},
+                 0.5);
+  EXPECT_EQ(
+      animations.ApplyTransform("transform:rotateX(100deg) rotateY(100deg)"),
+      "rotateX(150deg) rotateY(150deg) translate(60px, 120px)");
+
+  TestAnimations neutral;
+  neutral.Add("transform", {}, {"translate(30px)"}, 0.5);
+  EXPECT_EQ(neutral.ApplyTransform("transform:translate(10px)"),
+            "translate(20px)");
+  EXPECT_EQ(neutral.ApplyTransform(""), "translate(15px)");
+}
+
+TEST(InterpolationTest, TransformsThatAccumulate) {
+  const auto accumulate = [](std::string_view underlying,
+                             std::string_view value) {
+    TestAnimations animations;
+    animations.Add("transform", {value, kAccumulate}, {value, kAccumulate}, 0);
+    return animations.ApplyTransform(base::StrCat({"transform:", underlying}));
+  };
+  EXPECT_EQ(accumulate("translate(10px) scale(2)", "translate(20px) scale(3)"),
+            "translateX(30px) scale(4)");
+  EXPECT_EQ(accumulate("translateX(10px)", "translate3d(10%, 5px, 1px)"),
+            "translate3d(calc(10% + 10px), 5px, 1px)");
+  EXPECT_EQ(accumulate("rotate(40deg)", "rotate(30deg)"), "rotateZ(70deg)");
+  EXPECT_EQ(accumulate("skewX(10deg)", "skewX(20deg)"), "skewX(30deg)");
+  EXPECT_EQ(accumulate("perspective(10px)", "perspective(30px)"),
+            "perspective(7.5px)");
+  EXPECT_EQ(accumulate("scale(2)", "none"), "scale(2)");
+  EXPECT_EQ(accumulate("none", "scale(2)"), "scale(2)");
+  EXPECT_EQ(accumulate("matrix(2, 0, 0, 2, 10, 0)", "matrix(3, 0, 0, 1, 5, 5)"),
+            "matrix(4, 0, 0, 2, 15, 5)");
+}
+
+TEST(InterpolationTest, Rotations) {
+  EXPECT_EQ(Between("rotate", "100deg", "180deg", -1), "20deg");
+  EXPECT_EQ(Between("rotate", "none", "30deg", 0.25), "7.5deg");
+  EXPECT_EQ(Between("rotate", "none", "none", 0.25), "none");
+  EXPECT_EQ(Between("rotate", "x 100deg", "x -100deg", 0.25), "x 50deg");
+  EXPECT_EQ(Between("rotate", "x 90deg", "y 90deg", 0.5),
+            "0.707107 0.707107 0 70.5288deg");
+
+  // As css/css-transforms/animation/rotate-composition.html of
+  // web-platform-tests has them.
+  EXPECT_EQ(OnTopOf("100deg", "rotate", {"10deg", kAdd}, {"30deg", kAdd}, 0.25),
+            "115deg");
+  EXPECT_EQ(
+      OnTopOf("x 200deg", "rotate", {"x -100deg", kAdd}, {"x 40deg"}, 0.25),
+      "x 85deg");
+  EXPECT_EQ(OnTopOf("10deg", "rotate", {}, {"30deg"}, 0.25), "15deg");
+  EXPECT_EQ(OnTopOf("10deg", "rotate", {"none", kAdd}, {"none", kAdd}, 0.25),
+            "10deg");
+}
+
+TEST(InterpolationTest, RotationOnTopOfOneOnItsWay) {
+  // Blink takes the lower one's start alone, and then goes as far towards no
+  // rotation as that one was on its way.
+  TestAnimations animations;
+  animations.Add("rotate", {"0deg"}, {"100deg"}, 0.5);
+  animations.Add("rotate", {"10deg", kAdd}, {"10deg", kAdd}, 0);
+  EXPECT_EQ(animations.Apply("", "rotate"), "5deg");
+}
+
+TEST(InterpolationTest, Scales) {
+  EXPECT_EQ(Between("scale", "2 30 400", "10 110 1200", 0.125), "3 40 500");
+  EXPECT_EQ(Between("scale", "none", "4 3 2", 0.5), "2.5 2 1.5");
+  EXPECT_EQ(Between("scale", "none", "none", 0.5), "none");
+  EXPECT_EQ(Between("scale", "2", "4", 0.5), "3");
+
+  // As css/css-transforms/animation/scale-composition.html of
+  // web-platform-tests has them.
+  EXPECT_EQ(OnTopOf("2 1", "scale", {"3 1", kAdd}, {"4 1", kAdd}, 0.5), "7 1");
+  EXPECT_EQ(OnTopOf("1 2 3", "scale", {"4 5 6", kAdd}, {"7 8 9"}, 0.25),
+            "4.75 9.5 15.75");
+  EXPECT_EQ(OnTopOf("none", "scale", {"none", kAdd}, {"1.5 1"}, 0), "1");
+  EXPECT_EQ(OnTopOf("2", "scale", {}, {"4"}, 0.5), "3");
+}
+
+TEST(InterpolationTest, Translations) {
+  EXPECT_EQ(Between("translate", "10px", "30px 20px 8px", 0.5),
+            "20px 10px 4px");
+  EXPECT_EQ(Between("translate", "none", "100px", 0.25), "25px");
+  EXPECT_EQ(Between("translate", "none", "none", 0.25), "none");
+
+  // As css/css-transforms/animation/translate-composition.html of
+  // web-platform-tests has them.
+  EXPECT_EQ(OnTopOf("100px 200px 300px", "translate", {"-50px 50%", kAdd},
+                    {"100%", kAdd}, 0.25),
+            "calc(25% + 62.5px) calc(37.5% + 200px) 300px");
+  EXPECT_EQ(OnTopOf("none", "translate", {"none", kAdd}, {"100px", kAdd}, 0),
+            "0px");
+  EXPECT_EQ(OnTopOf("80px 20px", "translate", {"none", kAdd}, {"0px 40px 60px"},
+                    0.25),
+            "60px 25px 15px");
+}
+
+TEST(InterpolationTest, Positions) {
+  EXPECT_EQ(Between("object-position", "initial", "left top", 0.25),
+            "37.5% 37.5%");
+  EXPECT_EQ(Between("object-position", "20px 20px", "100px 100px", 0.25),
+            "40px 40px");
+  EXPECT_EQ(Between("object-position", "right 10px bottom 10%", "left top", 0),
+            "calc(100% - 10px) 90%");
+  EXPECT_EQ(Between("perspective-origin", "0% 10px", "right 30px", 0.5),
+            "50% 20px");
+  EXPECT_EQ(Between("offset-anchor", "auto", "10px 10px", 0.4), "auto");
+  EXPECT_EQ(Between("offset-anchor", "auto", "10px 10px", 0.6), "10px 10px");
+  EXPECT_EQ(Between("offset-position", "normal", "10px 10px", 0.4), "normal");
+  EXPECT_EQ(Between("offset-position", "0px 10px", "10px 20px", 0.5),
+            "5px 15px");
+  EXPECT_EQ(Between("transform-origin", "top left", "bottom right", 0.25),
+            "25% 25%");
+  EXPECT_EQ(Between("transform-origin", "0px 0px 10px", "10px 20px", 0.5),
+            "5px 10px 5px");
+}
+
+TEST(InterpolationTest, PositionsOfLayers) {
+  EXPECT_EQ(Between("background-position-x", "left", "right", 0.25), "25%");
+  EXPECT_EQ(Between("background-position-y", "bottom 10px", "top 10px", 0.5),
+            "50%");
+  EXPECT_EQ(Between("-webkit-mask-position-x", "0px, 10px", "20px", 0.5),
+            "10px, 15px");
+  // Both lists repeat up to the lowest common multiple of their lengths.
+  EXPECT_EQ(
+      Between("background-position-x", "0px, 10px", "0px, 10px, 20px", 0.5),
+      "0px, 10px, 10px, 5px, 5px, 15px");
+  EXPECT_EQ(OnTopOf("10px, 20px", "background-position-x", {"1px", kAdd},
+                    {"3px", kAdd}, 0.5),
+            "12px, 22px");
+  EXPECT_EQ(OnTopOf("right 10px", "background-position-x", {}, {"0px"}, 0.5),
+            "calc(50% - 5px)");
+}
+
+TEST(InterpolationTest, SizesOfLayers) {
+  // As css/css-backgrounds/animations/background-size-interpolation.html and
+  // background-size-composition.html of web-platform-tests have them.
+  EXPECT_EQ(Between("background-size", "0px 0px, contain", "40px 80px, contain",
+                    0.25),
+            "10px 20px, contain");
+  EXPECT_EQ(
+      Between("background-size", "0px 0px, contain", "40px 40px, cover", 0.4),
+      "0px 0px, contain");
+  EXPECT_EQ(Between("background-size", "auto 10px", "auto 20px", 0.5),
+            "auto 15px");
+  EXPECT_EQ(Between("background-size", "10px 10px", "20px 20px", -2),
+            "0px 0px");
+  EXPECT_EQ(OnTopOf("40px 40px", "mask-size", {"60px 60px, 260px 260px", kAdd},
+                    {"160px 160px", kAdd}, 0.25),
+            "125px 125px, 275px 275px");
+  EXPECT_EQ(
+      OnTopOf("10px 10px", "background-size", {}, {"20px 20px, 0px 0px"}, 0.25),
+      "12.5px 12.5px, 7.5px 7.5px");
+  // Another keyword underneath gives way.
+  EXPECT_EQ(OnTopOf("contain", "background-size", {"100px 150px", kAdd},
+                    {"200px 250px"}, 0.25),
+            "125px 175px");
+}
+
+TEST(InterpolationTest, Radii) {
+  EXPECT_EQ(Between("border-top-left-radius", "20px", "30px 50px", 0.5),
+            "25px 35px");
+  EXPECT_EQ(Between("border-top-left-radius", "10px", "20px", -2), "0px");
+  EXPECT_EQ(OnTopOf("10px", "border-bottom-right-radius", {}, {"20px"}, 0.5),
+            "15px");
+}
+
+TEST(InterpolationTest, Dashes) {
+  EXPECT_EQ(Between("stroke-dasharray", "10px 20px", "30px", 0.5),
+            "20px, 25px");
+  EXPECT_EQ(Between("stroke-dasharray", "10px", "20px", -2), "0px");
+  EXPECT_EQ(Between("stroke-dasharray", "none", "20px", 0.4), "none");
+  EXPECT_EQ(Between("stroke-dasharray", "none", "20px", 0.6), "20px");
+  // They do not add up.
+  EXPECT_EQ(
+      OnTopOf("10px", "stroke-dasharray", {"20px", kAdd}, {"30px", kAdd}, 0.5),
+      "25px");
+  EXPECT_EQ(OnTopOf("10px", "stroke-dasharray", {}, {"30px"}, 0.5), "20px");
+}
+
+TEST(InterpolationTest, Clips) {
+  // As css/css-masking/animations/clip-interpolation.html and
+  // clip-composition.html of web-platform-tests have them.
+  EXPECT_EQ(Between("clip", "rect(0px, 75px, 80px, 10px)",
+                    "rect(0px, 100px, 90px, 5px)", 0.25),
+            "rect(0px, 81.25px, 82.5px, 8.75px)");
+  EXPECT_EQ(Between("clip", "rect(auto, 0px, auto, 10px)",
+                    "rect(auto, 50px, auto, 20px)", 0.5),
+            "rect(auto, 25px, auto, 15px)");
+  EXPECT_EQ(Between("clip", "rect(auto, 0px, auto, 10px)",
+                    "rect(auto, 50px, 50px, auto)", 0.4),
+            "rect(auto, 0px, auto, 10px)");
+  EXPECT_EQ(Between("clip", "auto", "rect(0px, 50px, 50px, 0px)", 0.4), "auto");
+  EXPECT_EQ(OnTopOf("rect(0px, 10px, 20px, 30px)", "clip",
+                    {"rect(40px, 50px, 60px, 70px)", kAdd},
+                    {"rect(140px, 150px, 160px, 170px)", kAdd}, 0.25),
+            "rect(65px, 85px, 105px, 125px)");
+  EXPECT_EQ(OnTopOf("rect(50px, 50px, 50px, 50px)", "clip",
+                    {"rect(50px, auto, auto, 50px)", kAdd},
+                    {"rect(100px, auto, auto, 100px)", kAdd}, 0.25),
+            "rect(62.5px, auto, auto, 62.5px)");
+}
+
+TEST(InterpolationTest, RotationsAlongAPath) {
+  // As css/motion/animation/offset-rotate-interpolation.html and
+  // offset-rotate-composition.html of web-platform-tests have them.
+  EXPECT_EQ(Between("offset-rotate", "100deg", "180deg", -1), "20deg");
+  EXPECT_EQ(Between("offset-rotate", "auto 45deg", "auto 125deg", 0.125),
+            "auto 55deg");
+  EXPECT_EQ(Between("offset-rotate", "auto 100deg", "reverse", 0.125),
+            "auto 110deg");
+  EXPECT_EQ(Between("offset-rotate", "auto 10deg", "20deg", 0.4), "auto 10deg");
+  EXPECT_EQ(
+      OnTopOf("20deg", "offset-rotate", {"10deg", kAdd}, {"20deg", kAdd}, 0.5),
+      "35deg");
+  EXPECT_EQ(OnTopOf("auto 20deg", "offset-rotate", {"10deg", kAdd},
+                    {"20deg", kAdd}, 0.5),
+            "15deg");
+  EXPECT_EQ(OnTopOf("auto 20deg", "offset-rotate", {}, {"auto 40deg"}, 0.5),
+            "auto 30deg");
+}
+
+TEST(InterpolationTest, Paints) {
+  EXPECT_EQ(Between("fill", "black", "orange", 0.3), "rgb(77, 50, 0)");
+  EXPECT_EQ(Between("stroke", "none", "red", 0.4), "none");
+  EXPECT_EQ(Between("stroke", "none", "red", 0.6), "rgb(255, 0, 0)");
+  EXPECT_EQ(Between("fill", "context-stroke", "red", 0.4), "context-stroke");
+}
+
+TEST(InterpolationTest, Zooms) {
+  EXPECT_EQ(Between("zoom", "1", "3", 0.5), "2");
+  EXPECT_EQ(Between("zoom", "100%", "200%", 0.5), "1.5");
+  EXPECT_EQ(Between("zoom", "normal", "3", 0.5), "2");
+}
+
+TEST(InterpolationTest, ListsOfAZoomedElement) {
+  TestAnimations animations;
+  animations.Add("translate", {"10px"}, {"30px"}, 0.5);
+  animations.Add("border-top-left-radius", {}, {"30px"}, 0.5);
+  animations.Add("clip", {}, {"rect(1px, 2px, 3px, 4px)"}, 0);
+  constexpr std::string_view kDeclarations =
+      "zoom:2;border-top-left-radius:10px;clip:rect(5px, 6px, 7px, 8px)";
+  EXPECT_EQ(animations.Apply(kDeclarations, "translate"), "20px");
+  EXPECT_EQ(animations.Apply(kDeclarations, "border-top-left-radius"), "20px");
+  EXPECT_EQ(animations.Apply(kDeclarations, "clip"),
+            "rect(5px, 6px, 7px, 8px)");
 }
 
 TEST(InterpolationTest, KeywordsGoOverHalfway) {

@@ -16957,6 +16957,9 @@ Files:
   native/style/style_color.h
   native/style/style_grid_types.cc
   native/style/style_grid_types.h
+  native/style/transform_blending.cc
+  native/style/transform_operations.cc
+  native/style/transform_operations.h
   native/style/try_value_flips.cc
   native/style/try_value_flips.h
   native/test/css/color_test.cc
@@ -18048,6 +18051,7 @@ Files:
   native/encoding/url_with_encoding.h
   native/layout/paint_layer.cc
   native/layout/paint_layer.h
+  native/style/transform_blending.cc
   native/style/transform_operations.h
 
 Copyright (C) 2008 Apple Inc.  All rights reserved.
@@ -18281,6 +18285,7 @@ Files:
   native/style/style_font.cc
   native/style/style_font.h
   native/style/style_image.cc
+  native/test/style/transform_blending_test.cc
 
 Copyright (C) 2009 Google Inc. All rights reserved.
 Copyright (C) 2012 Google Inc. All rights reserved.
@@ -18299,6 +18304,7 @@ Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
     All rights reserved.
 Copyright (C) 2012, Google Inc. All rights reserved.
 Copyright (C) 2012 Koji Ishii <kojiishi@gmail.com>
+Copyright (C) 2014 Google Inc. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions
@@ -19574,6 +19580,7 @@ Files:
   native/style/nine_piece_image.h
   native/style/quotes_data.cc
   native/style/quotes_data.h
+  native/style/rotation.cc
   native/style/rule_set.cc
   native/style/rule_set.h
   native/style/shadow_list.cc
@@ -19600,6 +19607,8 @@ Files:
   native/style/system_colors.h
   native/style/timing_function.cc
   native/style/timing_function.h
+  native/style/transform_blending.cc
+  native/style/transform_blending.h
   native/style/transform_operations.cc
   native/style/transform_operations.h
   native/style/variable_names.cc
@@ -23438,6 +23447,7 @@ Files of mitto:
   native/style/nine_piece_image.h
   native/style/quotes_data.cc
   native/style/quotes_data.h
+  native/style/rotation.cc
   native/style/rule_set.cc
   native/style/rule_set.h
   native/style/shadow_list.cc
@@ -23464,6 +23474,8 @@ Files of mitto:
   native/style/system_colors.h
   native/style/timing_function.cc
   native/style/timing_function.h
+  native/style/transform_blending.cc
+  native/style/transform_blending.h
   native/style/transform_operations.cc
   native/style/transform_operations.h
   native/style/variable_names.cc

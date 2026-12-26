@@ -51,6 +51,11 @@ scoped_refptr<const CssValue> ValueOf(const ContentData* content,
 scoped_refptr<const CssValue> LayersValue(const FillLayers& layers,
                                           FillLayer::Property property,
                                           const ComputedStyle& style);
+// The same for the layers alone that have a value of their own, and do not
+// repeat that of another.
+scoped_refptr<const CssValue> OwnLayersValue(const FillLayers& layers,
+                                             FillLayer::Property property,
+                                             const ComputedStyle& style);
 // The two axes of each layer's position.
 scoped_refptr<const CssValue> LayerPositionsValue(const FillLayers& layers,
                                                   const ComputedStyle& style);

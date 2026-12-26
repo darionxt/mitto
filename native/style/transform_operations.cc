@@ -32,8 +32,37 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
+// Copyright (C) 2013 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 // Upstream: third_party/blink/renderer/core/css/properties/computed_style_utils.cc
 // Upstream: third_party/blink/renderer/core/css/resolver/transform_builder.cc
+// Upstream: third_party/blink/renderer/platform/transforms/interpolated_transform_operation.cc
 // Upstream: third_party/blink/renderer/platform/transforms/rotate_transform_operation.cc
 
 #include "mitto/style/transform_operations.h"
@@ -44,6 +73,7 @@
 #include <array>
 #include <utility>
 
+#include "base/containers/span.h"
 #include "base/memory/ref_counted.h"
 #include "base/notreached.h"
 #include "mitto/css/css_function_value.h"
@@ -259,6 +289,25 @@ CssValueList::Values ValuesOf(CssValueId function,
 
 }  // namespace
 
+TransformOperation::Interpolated::Interpolated(
+    std::vector<TransformOperation> from,
+    std::vector<TransformOperation> to,
+    double progress)
+    : from(std::move(from)), to(std::move(to)), progress(progress) {}
+
+TransformOperation::Interpolated::Interpolated(const Interpolated&) = default;
+TransformOperation::Interpolated::Interpolated(Interpolated&&) = default;
+TransformOperation::Interpolated& TransformOperation::Interpolated::operator=(
+    const Interpolated&) = default;
+TransformOperation::Interpolated& TransformOperation::Interpolated::operator=(
+    Interpolated&&) = default;
+TransformOperation::Interpolated::~Interpolated() = default;
+
+bool TransformOperation::Interpolated::operator==(
+    const Interpolated& other) const {
+  return progress == other.progress && from == other.from && to == other.to;
+}
+
 TransformOperation::TransformOperation(CssValueId function, Parts parts)
     : function(function), parts(std::move(parts)) {}
 
@@ -303,8 +352,42 @@ void TransformOperation::Apply(const gfx::SizeF& box_size,
                 FloatValueForLength(translate.y, box_size.height()),
                 static_cast<float>(translate.z));
           },
+          [&](const Interpolated& interpolated) {
+            const gfx::Transform from =
+                TransformOf(interpolated.from, box_size);
+            gfx::Transform blended = TransformOf(interpolated.to, box_size);
+            if (!blended.Blend(from, interpolated.progress) &&
+                interpolated.progress < 0.5) {
+              blended = from;
+            }
+            transform.PreConcat(blended);
+          },
       },
       parts);
+}
+
+bool TransformOperation::Is3dFunction() const {
+  switch (function) {
+    case CssValueId::kMatrix3d:
+    case CssValueId::kPerspective:
+    case CssValueId::kRotate3d:
+    case CssValueId::kRotateX:
+    case CssValueId::kRotateY:
+    case CssValueId::kScale3d:
+    case CssValueId::kScaleZ:
+    case CssValueId::kTranslate3d:
+    case CssValueId::kTranslateZ:
+      return true;
+    default:
+      return std::holds_alternative<Interpolated>(parts);
+  }
+}
+
+bool TransformOperation::DependsOnBoxSize() const {
+  if (const auto* const translate = std::get_if<Translate>(&parts)) {
+    return translate->x.HasPercent() || translate->y.HasPercent();
+  }
+  return std::holds_alternative<Interpolated>(parts);
 }
 
 scoped_refptr<const CssValue> TransformOperation::Value(float zoom) const {
@@ -312,8 +395,9 @@ scoped_refptr<const CssValue> TransformOperation::Value(float zoom) const {
     return MatrixValue(matrix->matrix, zoom,
                        /*force_matrix3d=*/function == CssValueId::kMatrix3d);
   }
-  if (const auto* const rotate = std::get_if<Rotate>(&parts);
-      rotate && rotate->origin) {
+  const auto* const rotate = std::get_if<Rotate>(&parts);
+  if ((rotate && rotate->origin) ||
+      std::holds_alternative<Interpolated>(parts)) {
     gfx::Transform matrix;
     Apply(gfx::SizeF(), matrix);
     return MatrixValue(matrix, zoom);
@@ -334,6 +418,7 @@ scoped_refptr<const CssValue> TransformOperation::Value(float zoom) const {
           [&](const Translate& translate) {
             return ValuesOf(function, translate, zoom);
           },
+          [](const Interpolated&) -> CssValueList::Values { NOTREACHED(); },
       },
       parts);
   return base::MakeRefCounted<CssFunctionValue>(
@@ -358,7 +443,7 @@ TransformOperations CreateTransformOperations(
   return operations;
 }
 
-gfx::Transform TransformOf(const TransformOperations& operations,
+gfx::Transform TransformOf(base::span<const TransformOperation> operations,
                            const gfx::SizeF& box_size) {
   gfx::Transform transform;
   for (const TransformOperation& operation : operations) {

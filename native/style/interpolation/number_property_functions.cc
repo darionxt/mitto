@@ -57,6 +57,8 @@ std::optional<double> GetNumberOf(CssPropertyId property_id,
       return style.StrokeOpacity();
     case CssPropertyId::kWidows:
       return style.Widows();
+    case CssPropertyId::kZoom:
+      return style.Zoom();
     case CssPropertyId::kColumnCount:
       return style.HasAutoColumnCount()
                  ? std::nullopt
@@ -94,6 +96,7 @@ double ClampNumberOf(CssPropertyId property_id, double value) {
     case CssPropertyId::kFlexShrink:
     case CssPropertyId::kLineHeight:
     case CssPropertyId::kTabSize:
+    case CssPropertyId::kZoom:
       return ClampToFloat(value, 0);
     case CssPropertyId::kOrphans:
     case CssPropertyId::kWidows:

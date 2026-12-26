@@ -42,9 +42,38 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
+// Copyright (C) 2013 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 // The functions that transform, translate, rotate and scale give a box:
 // https://drafts.csswg.org/css-transforms-2/#transform-functions
 //
+// Upstream: third_party/blink/renderer/platform/transforms/interpolated_transform_operation.h
 // Upstream: third_party/blink/renderer/platform/transforms/matrix_3d_transform_operation.h
 // Upstream: third_party/blink/renderer/platform/transforms/matrix_transform_operation.h
 // Upstream: third_party/blink/renderer/platform/transforms/perspective_transform_operation.h
@@ -61,6 +90,7 @@
 #include <variant>
 #include <vector>
 
+#include "base/containers/span.h"
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_value_id.h"
@@ -122,8 +152,32 @@ struct TransformOperation {
     double z = 0;
   };
 
-  using Parts =
-      std::variant<Matrix, Perspective, Rotate, Scale, Skew, Translate>;
+  // The matrices of two lists as they go over into each other, one of which
+  // takes the size of the box. CSS has no function for it.
+  struct Interpolated {
+    Interpolated(std::vector<TransformOperation> from,
+                 std::vector<TransformOperation> to,
+                 double progress);
+    Interpolated(const Interpolated&);
+    Interpolated(Interpolated&&);
+    Interpolated& operator=(const Interpolated&);
+    Interpolated& operator=(Interpolated&&);
+    ~Interpolated();
+
+    bool operator==(const Interpolated& other) const;
+
+    std::vector<TransformOperation> from;
+    std::vector<TransformOperation> to;
+    double progress;
+  };
+
+  using Parts = std::variant<Matrix,
+                             Perspective,
+                             Rotate,
+                             Scale,
+                             Skew,
+                             Translate,
+                             Interpolated>;
 
   TransformOperation(CssValueId function, Parts parts);
   TransformOperation(const TransformOperation&);
@@ -137,11 +191,19 @@ struct TransformOperation {
   // Transforms a box of `box_size` by this before `transform`.
   void Apply(const gfx::SizeF& box_size, gfx::Transform& transform) const;
 
-  // The function with its values, where lengths are for a style of `zoom`.
+  // Whether the function is one in space, even if its values keep to the
+  // plane.
+  bool Is3dFunction() const;
+  // Whether it transforms boxes of different sizes in different ways, as a
+  // translation by a percentage does.
+  bool DependsOnBoxSize() const;
+
+  // The function with its values, where lengths are for a style of `zoom`, or
+  // the matrix that an empty box gets where CSS has no function.
   scoped_refptr<const CssValue> Value(float zoom) const;
 
   // As its name in CSS, such as kTranslateX. translate, rotate and scale have
-  // kTranslate3d, kRotate3d and kScale3d.
+  // kTranslate3d, kRotate3d and kScale3d, and an interpolated one kInvalid.
   CssValueId function;
   Parts parts;
 };
@@ -155,7 +217,7 @@ TransformOperations CreateTransformOperations(
     const CssValue& value,
     const CssToLengthConversionData& resolver);
 
-gfx::Transform TransformOf(const TransformOperations& operations,
+gfx::Transform TransformOf(base::span<const TransformOperation> operations,
                            const gfx::SizeF& box_size);
 
 // matrix(), or matrix3d() for one that is not in the plane, for a style of

@@ -11,6 +11,7 @@
 #ifndef MITTO_STYLE_INTERPOLATION_CSS_LENGTH_INTERPOLATION_TYPE_H_
 #define MITTO_STYLE_INTERPOLATION_CSS_LENGTH_INTERPOLATION_TYPE_H_
 
+#include "mitto/style/interpolation/composite_operation.h"
 #include "mitto/style/interpolation/css_interpolation_type.h"
 
 namespace mitto {
@@ -47,7 +48,8 @@ class CssLengthInterpolationType final : public CssInterpolationType {
       const InterpolationEnvironment& environment) const override;
   InterpolationValue AddBeforeInterpolation(
       InterpolationValue value,
-      const InterpolationValue& underlying) const override;
+      const InterpolationValue& underlying,
+      CompositeOperation composite) const override;
 };
 
 }  // namespace mitto

@@ -7,23 +7,49 @@
 #include "mitto/style/interpolation/css_color_interpolation_type.h"
 #include "mitto/style/interpolation/css_default_interpolation_type.h"
 #include "mitto/style/interpolation/css_length_interpolation_type.h"
+#include "mitto/style/interpolation/css_length_list_interpolation_type.h"
+#include "mitto/style/interpolation/css_length_or_keyword_list_interpolation_type.h"
 #include "mitto/style/interpolation/css_number_interpolation_type.h"
+#include "mitto/style/interpolation/css_offset_rotate_interpolation_type.h"
+#include "mitto/style/interpolation/css_rotate_interpolation_type.h"
+#include "mitto/style/interpolation/css_scale_interpolation_type.h"
+#include "mitto/style/interpolation/css_transform_interpolation_type.h"
+#include "mitto/style/interpolation/css_translate_interpolation_type.h"
 
 namespace mitto {
 
 namespace {
 
 constexpr CssColorInterpolationType kColor;
+constexpr CssLengthListInterpolationType kDashes(/*is_additive=*/false);
 constexpr CssDefaultInterpolationType kDefault;
 constexpr CssLengthInterpolationType kLength;
+constexpr CssLengthListInterpolationType kLengthList(/*is_additive=*/true);
+constexpr CssLengthOrKeywordListInterpolationType kLengthOrKeywordList;
 constexpr CssNumberInterpolationType kNumber;
+constexpr CssOffsetRotateInterpolationType kOffsetRotate;
+constexpr CssRotateInterpolationType kRotate;
+constexpr CssScaleInterpolationType kScale;
+constexpr CssTransformInterpolationType kTransform;
+constexpr CssTranslateInterpolationType kTranslate;
 
 constexpr const InterpolationType* kColorTypes[] = {&kColor, &kDefault};
+constexpr const InterpolationType* kDashesTypes[] = {&kDashes, &kDefault};
 constexpr const InterpolationType* kDefaultTypes[] = {&kDefault};
+constexpr const InterpolationType* kLengthListTypes[] = {&kLengthList,
+                                                         &kDefault};
+constexpr const InterpolationType* kLengthOrKeywordListTypes[] = {
+    &kLengthOrKeywordList, &kDefault};
 constexpr const InterpolationType* kLengthTypes[] = {&kLength, &kDefault};
 constexpr const InterpolationType* kLengthOrNumberTypes[] = {&kLength, &kNumber,
                                                              &kDefault};
 constexpr const InterpolationType* kNumberTypes[] = {&kNumber, &kDefault};
+constexpr const InterpolationType* kOffsetRotateTypes[] = {&kOffsetRotate,
+                                                           &kDefault};
+constexpr const InterpolationType* kRotateTypes[] = {&kRotate, &kDefault};
+constexpr const InterpolationType* kScaleTypes[] = {&kScale, &kDefault};
+constexpr const InterpolationType* kTransformTypes[] = {&kTransform, &kDefault};
+constexpr const InterpolationType* kTranslateTypes[] = {&kTranslate, &kDefault};
 
 }  // namespace
 
@@ -38,10 +64,12 @@ base::span<const InterpolationType* const> InterpolationTypesOf(
     case CssPropertyId::kBorderTopColor:
     case CssPropertyId::kCaretColor:
     case CssPropertyId::kColor:
+    case CssPropertyId::kFill:
     case CssPropertyId::kFloodColor:
     case CssPropertyId::kLightingColor:
     case CssPropertyId::kOutlineColor:
     case CssPropertyId::kStopColor:
+    case CssPropertyId::kStroke:
     case CssPropertyId::kTextDecorationColor:
     case CssPropertyId::kTextEmphasisColor:
     case CssPropertyId::kWebkitTextFillColor:
@@ -130,7 +158,38 @@ base::span<const InterpolationType* const> InterpolationTypesOf(
     case CssPropertyId::kStrokeOpacity:
     case CssPropertyId::kWidows:
     case CssPropertyId::kZIndex:
+    case CssPropertyId::kZoom:
       return kNumberTypes;
+    case CssPropertyId::kBackgroundPositionX:
+    case CssPropertyId::kBackgroundPositionY:
+    case CssPropertyId::kBorderBottomLeftRadius:
+    case CssPropertyId::kBorderBottomRightRadius:
+    case CssPropertyId::kBorderTopLeftRadius:
+    case CssPropertyId::kBorderTopRightRadius:
+    case CssPropertyId::kObjectPosition:
+    case CssPropertyId::kOffsetAnchor:
+    case CssPropertyId::kOffsetPosition:
+    case CssPropertyId::kPerspectiveOrigin:
+    case CssPropertyId::kTransformOrigin:
+    case CssPropertyId::kWebkitMaskPositionX:
+    case CssPropertyId::kWebkitMaskPositionY:
+      return kLengthListTypes;
+    case CssPropertyId::kStrokeDasharray:
+      return kDashesTypes;
+    case CssPropertyId::kBackgroundSize:
+    case CssPropertyId::kClip:
+    case CssPropertyId::kMaskSize:
+      return kLengthOrKeywordListTypes;
+    case CssPropertyId::kOffsetRotate:
+      return kOffsetRotateTypes;
+    case CssPropertyId::kRotate:
+      return kRotateTypes;
+    case CssPropertyId::kScale:
+      return kScaleTypes;
+    case CssPropertyId::kTransform:
+      return kTransformTypes;
+    case CssPropertyId::kTranslate:
+      return kTranslateTypes;
     default:
       return kDefaultTypes;
   }

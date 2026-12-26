@@ -40,12 +40,19 @@ class InterpolableLength final : public InterpolableValue {
   ~InterpolableLength() override;
 
   static std::unique_ptr<InterpolableLength> CreatePixels(double pixels);
+  static std::unique_ptr<InterpolableLength> CreatePercent(double percent);
   // One that leaves what it is added to as it is.
   static std::unique_ptr<InterpolableLength> CreateNeutral();
   // `interpolate_size` is the element's, by which the keyword may go over.
   static std::unique_ptr<InterpolableLength> CreateKeyword(
       CssValueId keyword,
       EInterpolateSize interpolate_size);
+  // `value` as the length that it is.
+  static InterpolableLength& From(InterpolableValue& value);
+  static const InterpolableLength& From(const InterpolableValue& value);
+  static std::unique_ptr<InterpolableLength> From(
+      std::unique_ptr<InterpolableValue> value);
+
   // Null for a value that is no length.
   static std::unique_ptr<InterpolableLength> MaybeConvertCssValue(
       const CssValue& value);
@@ -62,18 +69,18 @@ class InterpolableLength final : public InterpolableValue {
       std::unique_ptr<InterpolableLength> start,
       std::unique_ptr<InterpolableLength> end);
 
-  std::unique_ptr<InterpolableLength> Clone() const;
-
   Length CreateLength(const CssLengthResolver& resolver,
                       Length::ValueRange range) const;
 
   bool IsNeutral() const;
   bool HasPercentage() const;
   void SetInterpolateSize(EInterpolateSize interpolate_size);
+  void SubtractFromOneHundredPercent();
   // Of a length that CanMerge() with this one.
   void Add(const InterpolableLength& other);
 
   // InterpolableValue:
+  std::unique_ptr<InterpolableValue> Clone() const override;
   std::unique_ptr<InterpolableValue> Interpolate(
       const InterpolableValue& to,
       double progress) const override;

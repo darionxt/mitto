@@ -13,6 +13,7 @@
 #define MITTO_STYLE_INTERPOLATION_CSS_INTERPOLATION_TYPE_H_
 
 #include "mitto/css/css_property_id.h"
+#include "mitto/style/interpolation/composite_operation.h"
 #include "mitto/style/interpolation/interpolation_type.h"
 
 namespace mitto {
@@ -40,20 +41,22 @@ class CssInterpolationType : public InterpolationType {
   virtual InterpolationValue MaybeConvertNeutral(
       const InterpolationValue& underlying) const = 0;
   // The value that the property has in `style`: the element's own without
-  // animations, its parent's for `inherit`, or the initial one.
+  // animations, its parent's for `inherit`, or the initial one. This converts
+  // the computed value as it would that of a keyframe.
   virtual InterpolationValue MaybeConvertStyle(
       const ComputedStyle& style,
-      const InterpolationEnvironment& environment) const = 0;
+      const InterpolationEnvironment& environment) const;
   // `value` is no keyword that every property takes, and has no reference.
   virtual InterpolationValue MaybeConvertValue(
       const CssValue& value,
       const InterpolationEnvironment& environment) const = 0;
-  // `value`, of a keyframe that adds to `underlying`, on top of that, for a
-  // type that cannot do so after the interpolation: whether two lengths go over
-  // into each other may depend on what is underneath.
+  // `value`, of a keyframe that adds to `underlying` by `composite`, on top of
+  // that, for a type that cannot do so after the interpolation: whether two
+  // lengths go over into each other may depend on what is underneath.
   virtual InterpolationValue AddBeforeInterpolation(
       InterpolationValue value,
-      const InterpolationValue& underlying) const;
+      const InterpolationValue& underlying,
+      CompositeOperation composite) const;
 
  private:
   InterpolationValue MaybeConvertKeyframe(
