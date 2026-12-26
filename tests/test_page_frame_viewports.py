@@ -2,11 +2,12 @@
 
 tests/frame_viewport_cases.js runs on tests/data/frame_viewport_page.html, which a local server serves at 127.0.0.1 to a
 Page that a Session opened, and each case's value is compared with what Chrome for Testing 157.0.8103.79 on macOS gave
-twice for the same script on the same page, in tests/data/frame_viewport_cases.json. The cases are the sizes of frames by
-the boxes of their elements, those of objects by the SVG documents in them, what a frame reads before the document around
-it has laid out, without a box and after a navigation, the zoom of those elements, and what another size does and in
-which order: `resize`, media queries and viewport units. Each frame has the page's site. No value depends on a font or a
-scrollbar. docs/runtime.md, "Frames", says what a Page does.
+twice for the same script on the same page, or Chrome 157.0.8103.39 on Windows where it differs: there the first
+`innerWidth` after another zoom still goes by the old one. tests/data/frame_viewport_cases.json has both. The cases are
+the sizes of frames by the boxes of their elements, those of objects by the SVG documents in them, what a frame reads
+before the document around it has laid out, without a box and after a navigation, the zoom of those elements, and what
+another size does and in which order: `resize`, media queries and viewport units. Each frame has the page's site. No
+value depends on a font or a scrollbar. docs/runtime.md, "Frames", says what a Page does.
 """
 
 import http.server
@@ -46,9 +47,8 @@ _HELD = {
     "script": ("text/javascript", b" "),
     "style": ("text/css", b" "),
 }
-_CHROME_CASES: dict[str, str] = json.loads((_TESTS / "data" / "frame_viewport_cases.json").read_text(encoding="utf-8"))[
-    "cases"
-]
+_RECORD = json.loads((_TESTS / "data" / "frame_viewport_cases.json").read_text(encoding="utf-8"))
+_CHROME_CASES: dict[str, str] = _RECORD["cases"] | _RECORD["windows_cases"]
 
 # What a Page does not tell yet, as it does not run those steps of a frame.
 _KNOWN_GAPS = {

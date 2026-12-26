@@ -1135,11 +1135,14 @@ gfx::Size Window::GetViewportSize() {
   if (!IsInFrame()) {
     return gfx::Size(Start().viewport_width, Start().viewport_height);
   }
+  // Blink passes the zoom to AdjustInt() along with the size, for which it lays
+  // out. Which of the two comes first is up to the compiler: Chrome on Windows
+  // still reads the old zoom.
+  const float zoom = LayoutZoomFactor();
   if (HTMLFrameOwnerElement* const owner = frame_->Owner()) {
     owner->GetDocument().UpdateStyleAndLayout();
   }
   const gfx::Size size = layout_size_.value_or(gfx::Size());
-  const float zoom = LayoutZoomFactor();
   return gfx::Size(AdjustForAbsoluteZoom::AdjustInt(size.width(), zoom),
                    AdjustForAbsoluteZoom::AdjustInt(size.height(), zoom));
 }

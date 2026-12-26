@@ -168,5 +168,10 @@
   "units: after a change": "20 10 20 10 10 20 20 10 20 20|30 6 30 6 6 30 30 6 30 30",
   "units: a style that needs no layout": "20px 20px 100 10px",
   "units: percentages and media rules": "100 7 100|60 120 60|rgb(0, 0, 0)"
+ },
+ "windows": "157.0.8103.39, headless on Windows, where these cases differ",
+ "windows_cases": {
+  "zoom: later, and back": "200x100 200x100 200x100 1 100,100,100px 1 1 400x100 200x100 200x100 2 100,100,100px 1 100x100 200x100 200x100 1 100,100,100px 1|window 200x100, visual 200, media true, window 200x100, visual 200, media false",
+  "zoom: without a box": "1 1 400x100 200x100 200x100 2 100,100,100px 1 2 200"
  }
 }
