@@ -265,6 +265,23 @@
     };
   });
 
+  // The parts of a box with a transform are hit from the first to the last, though the last is painted on top.
+  run("parts that overlap", ({ root, at }) => {
+    const content = (style, width) => {
+      root.innerHTML = columns(
+        box("wide", style, box("a", `height: 100px; width: ${width}`) + box("b", `height: 100px; width: ${width}`)),
+        "columns: 2; column-gap: 0; width: 200px; height: 100px",
+      );
+      const { left, top } = root.getBoundingClientRect();
+      const first = [50, 150, 250].map((x) => document.elementFromPoint(left + x, top + 50).id);
+      return [first.join(" "), at([50, 50], [150, 50], [250, 50])];
+    };
+    return {
+      scaled: content("transform: scaleX(2); transform-origin: 0 0", "100px"),
+      relative: content("position: relative", "200px"),
+    };
+  });
+
   run("sizes in a style", ({ root, each }) => {
     root.innerHTML = columns(
       box("a", "height: 60px") + box("b", "height: 90px; padding: 10%; margin-left: 5%") +
@@ -294,6 +311,205 @@
   markers("a list item with columns that begins with a spanner",
     list(item(`${box("a", "column-span: all; padding-top: 15px", "<br>")}${lines(2)}`, "columns: 2")), [7, 10], [7, 25]);
   markers("a list item with columns and no line", list(item(box("a", "height: 10px"), "columns: 1")), [7, 5], [7, 15]);
+
+  // Tables. Their cells are 10 pixels wide or more, and have no padding.
+  const filler = (height) => `<div style="width: 10px; height: ${height}px"></div>`;
+  const cell = (id, height, content = filler(height), style = "", attributes = "") =>
+    `<td id=${id} style="padding: 0; ${style}" ${attributes}>${content}`;
+  const row = (id, ...cells) => `<tr id=${id}>${cells.join("")}</tr>`;
+  const table = (content, style = "", spacing = 4) =>
+    `<table id=table style="border-spacing: ${spacing}px; ${style}">${content}</table>`;
+  places("a table over columns", columns(
+    box("before", "height: 30px") + table(
+      `<tbody id=one>${row("r1", cell("c1", 40), cell("c2", 20))}${row("r2", cell("c3", 60), cell("c4", 10))}</tbody>
+       <tbody id=two>${row("r3", cell("c5", 25), cell("c6", 25))}${row("r4", cell("c7", 15))}</tbody>`,
+      "border: 3px solid; padding: 5px") + box("after", "height: 10px"),
+  ), offsets);
+  places("cells that go on in other columns", columns(
+    table(row("r1", cell("c1", 250), cell("c2", 30), cell("c3", 130)) + row("r2", cell("c4", 20)),
+      "border: 2px solid"),
+  ), offsets);
+  places("a table with collapsed borders over columns", columns(
+    table(row("r1", cell("c1", 60, undefined, "border: 4px solid"), cell("c2", 60, undefined, "border: 10px solid")) +
+      row("r2", cell("c3", 60, undefined, "border: 6px solid"), cell("c4", 20)) +
+      row("r3", cell("c5", 60), cell("c6", 60)),
+    "border-collapse: collapse; border: 8px solid"),
+  ), offsets);
+  places("cells of several rows over columns", columns(
+    table(
+      row("r1", cell("c1", 180, undefined, "", "rowspan=3"), cell("c2", 50)) + row("r2", cell("c3", 50)) +
+        row("r3", cell("c4", 50)) + row("r4", cell("c5", 30), cell("c6", 30)),
+    ),
+  ), offsets);
+  places("captions over columns", columns(
+    box("before", "height: 40px") + table(
+      `<caption id=top style="margin-bottom: 5px">${box("t", "height: 80px")}</caption>
+       <caption id=bottom style="caption-side: bottom; margin-top: 7px">${box("b", "height: 90px")}</caption>
+       ${row("r1", cell("c1", 30))}${row("r2", cell("c2", 30))}`,
+      "border: 1px solid"),
+  ), offsets);
+  places("the columns of a table over columns", columns(
+    box("before", "height: 50px") + table(
+      `<colgroup id=group><col id=first style="width: 20px"><col id=second style="width: 30px"></colgroup>
+       <col id=third><col id=missing>
+       <tbody>${row("r1", cell("c1", 60), cell("c2", 10), cell("c3", 10))}${row("r2", cell("c4", 80))}</tbody>
+       <tbody>${row("r3", cell("c5", 30))}</tbody>`,
+      "border: 2px solid; padding: 3px"),
+  ), (e) => (e.offsetParent ? offsets(e) : ""));
+  places("rows that grow at breaks", columns(
+    table(
+      row("r1", cell("c1", 50)) +
+        row("r2", cell("c2", 0, box("whole", "height: 60px; break-inside: avoid")), cell("c3", 70)) +
+        row("r3",
+          cell("c4", 0, box("a", "height: 40px") + box("b", "height: 30px; break-before: column")), cell("c5", 5)),
+    ),
+  ), offsets);
+  places("breaks that a table forces or avoids", columns(
+    table(
+      `<tbody id=one>${row("r1", cell("c1", 20))}${row("r2", cell("c2", 20, undefined, "break-after: column"))}</tbody>
+       <tbody id=two style="break-inside: avoid">${row("r3", cell("c3", 45))}${row("r4", cell("c4", 45))}</tbody>
+       <tbody id=three style="break-before: avoid">${row("r5", cell("c5", 10))}</tbody>`,
+    ),
+  ), offsets);
+  places("rows that stay whole", columns(
+    table([1, 2, 3, 4, 5].map((i) =>
+      `<tr id=r${i} style="break-inside: avoid">${cell(`c${i}`, 35)}${cell(`d${i}`, 10)}</tr>`).join("")),
+  ), offsets);
+  places("a table in balanced columns", balanced(
+    table([1, 2, 3, 4, 5, 6].map((i) => row(`r${i}`, cell(`c${i}`, 10 * i))).join(""), "border: 1px solid"),
+  ), offsets);
+  places("tables with a height over columns", columns(
+    table(row("r1", cell("c1", 10)) + `<tr id=r2 style="height: 50%">${cell("c2", 10)}</tr>`, "height: 170px"),
+  ), offsets);
+  places("a table in a cell over columns", columns(
+    table(row("r1", cell("c1", 30), cell("c2", 0, `<table id=inner style="border-spacing: 2px; border: 1px solid">
+      ${row("i1", cell("j1", 70))}${row("i2", cell("j2", 70))}</table>`)) + row("r2", cell("c3", 20))),
+  ), offsets);
+  places("aligned cells over columns", columns(
+    table(["baseline", "top", "middle", "bottom"].map((align) =>
+      cell(align, 0, box(`${align}-box`, "width: 10px; height: 30px"), `vertical-align: ${align}`)).join("") +
+      cell("tall", 160)),
+  ));
+  places("percentages in cells over columns", columns(
+    table(row("r1", cell("c1", 140), cell("c2", 0, box("half", "height: 50%; width: 10px"), "height: 100%"))),
+  ), offsets);
+  places("boxes out of flow in a broken table", columns(
+    table(
+      row("r1", cell("c1", 0, box("float", "float: left; width: 10px; height: 130px") + box("a", "height: 20px"))) +
+        `<tr id=r2 style="position: relative">${cell("c2", 0, box("b", "height: 90px") +
+          child("bottom", "bottom: 0; width: 8px; height: 20px") + child("static", "width: 6px; height: 6px"))}</tr>`,
+      "position: relative"),
+  ), offsets);
+  places("collapsed rows and columns over columns", columns(
+    table(
+      `<col id=gone style="visibility: collapse"><col id=kept>` + row("r1", cell("c1", 60), cell("c2", 60)) +
+        `<tr id=r2 style="visibility: collapse">${cell("c3", 60)}${cell("c4", 60)}</tr>` +
+        row("r3", cell("c5", 60), cell("c6", 60)),
+    ),
+  ), (e) => (e.offsetParent ? offsets(e) : ""));
+  places("cloned decorations of a table", columns(
+    table(
+      row("r1", cell("c1", 80)) + row("r2", cell("c2", 60, undefined, "border: 2px solid; box-decoration-break: clone")),
+      "border: 5px solid; padding: 3px; box-decoration-break: clone",
+    ),
+  ), offsets);
+  places("a table from right to left over columns", columns(
+    table(
+      `<col id=first style="width: 20px"><col id=second>` + row("r1", cell("c1", 70), cell("c2", 30)) +
+        row("r2", cell("c3", 70)),
+    ),
+    "height: 100px; direction: rtl",
+  ), (e) => (e.offsetParent ? offsets(e) : ""));
+  places("vertical tables over columns", ["vertical-lr", "vertical-rl"].map((mode, i) =>
+    `<div style="writing-mode: ${mode}; columns: 3; column-gap: 10px; column-fill: auto; width: 100px; height: 320px">
+      <table id=table${i} style="border-spacing: 4px; border: 2px solid"><col id=col${i}>
+        ${row(`r${i}`, cell(`c${i}`, 0, box(`a${i}`, "width: 90px; height: 10px")))}
+        ${row(`s${i}`, cell(`d${i}`, 0, box(`b${i}`, "width: 60px; height: 20px")))}</table></div>`).join(""),
+    (e) => (e.offsetParent ? offsets(e) : ""));
+  run("hits in a table over columns", ({ root, at }) => {
+    root.innerHTML = columns(
+      table(row("r1", cell("c1", 60), cell("c2", 20)) + row("r2", cell("c3", 90), cell("c4", 90)), "", 5),
+    );
+    return at([10, 10], [25, 50], [10, 70], [10, 90], [120, 10], [135, 40], [120, 68], [10, 2]);
+  });
+  const repeated = (tag, id, height) =>
+    `<${tag} id=${id} style="break-inside: avoid">${row(`${id}-row`, cell(`${id}-cell`, height))}</${tag}>`;
+  const sections = (style = "", content = [1, 2, 3, 4].map((i) => row(`r${i}`, cell(`c${i}`, 50))).join("")) =>
+    table(`${repeated("thead", "head", 15)}${repeated("tfoot", "foot", 10)}<tbody id=body>${content}</tbody>`, style);
+  places("a repeated header and footer", columns(sections("border: 2px solid"), "height: 100px; columns: 4"), offsets);
+  places("a header that is too tall to repeat", columns(
+    table(`${repeated("thead", "head", 30)}<tbody>${row("r1", cell("c1", 180))}</tbody>`)), offsets);
+  places("a header that may break", columns(
+    table(`<thead id=head>${row("h", cell("d", 15))}</thead><tbody>${row("r1", cell("c1", 180))}</tbody>`)), offsets);
+  run("hits in a repeated header and footer", ({ root, at }) => {
+    root.innerHTML = columns(sections(), "height: 100px; columns: 4");
+    return at([6, 6], [17, 6], [80, 6], [88, 6], [99, 6], [171, 6], [253, 6], [6, 30], [88, 30], [6, 92], [88, 92],
+      [171, 92], [253, 42], [253, 92]);
+  });
+  // The first column and the second, in the box that is moved by 30 pixels and right of it.
+  run("moved boxes in a repeated header", ({ root, at, rects, element }) =>
+    ["left: 30px; position: relative", "left: 30px; position: relative; z-index: 1", "transform: translateX(30px)",
+      "left: 30px; position: absolute", "margin-left: 30px; contain: strict"].flatMap((style) =>
+      ["", "transform: translate(0)", "opacity: 0.5", "overflow: clip"].map((around) => {
+        root.innerHTML = columns(box("around", around, table(
+          `<thead id=head style="break-inside: avoid">${row("h",
+            cell("d", 0, box("moved", `width: 20px; height: 20px; ${style}`, filler(5)),
+              "position: relative; width: 60px; height: 20px"))}</thead>
+           ${row("r1", cell("c1", 60))}${row("r2", cell("c2", 60))}`,
+        )));
+        return `${rects(element("moved"))}; ${at([36, 6], [36, 20], [59, 6], [146, 6], [146, 20], [169, 6])}`;
+      })));
+  run("whole boxes in a repeated header", ({ root, at, rects, element }) =>
+    ["<svg id=whole></svg>", "<canvas id=whole></canvas>", "<video id=whole></video>", "<input id=whole>",
+      "<button id=whole></button>", "<fieldset id=whole></fieldset>", ...["contain: size", "overflow: clip",
+        "overflow: hidden", "display: flex", "display: grid", "writing-mode: vertical-rl", "columns: 2"].map((style) =>
+        `<div id=whole style="${style}"></div>`)].map((content) => {
+      root.innerHTML =
+        `<style>#whole { display: block; box-sizing: border-box; margin: 0; width: 50px; height: 20px }</style>` +
+        columns(table(`<thead id=head style="break-inside: avoid">${row("h", cell("d", 0, content))}</thead>
+          ${row("r1", cell("c1", 150))}`));
+      return `${rects(element("whole"))}; ${at([10, 10], [120, 10])}`;
+    }));
+  run("a header that repeats less and less", ({ root, element, rects }) => {
+    root.innerHTML = columns(sections(), "height: 100px; columns: 4");
+    const record = [];
+    for (const id of ["r4", "r3", "r2"]) {
+      record.push(["table", "head", "head-cell", "foot"].map((name) => rects(element(name))).join("; "));
+      element(id).remove();
+    }
+    record.push(["table", "head", "head-cell", "foot"].map((name) => rects(element(name))).join("; "));
+    return record;
+  });
+
+  // A table that goes on in inner columns, which are balanced again there. The first try has made more copies of the
+  // header and the footer than the table has parts in the end, and Chrome keeps them.
+  run("copies of a header that a first try made", ({ root, element, rects }) => {
+    const content = (style, inside, ...heights) => {
+      const rows = heights.map((h, i) => `<tr style="break-inside: ${inside}">${cell(`c${i}`, h)}</tr>`).join("");
+      root.innerHTML = columns(
+        box("inner", `column-gap: 0; ${style}`, table(
+          `<thead id=head style="break-inside: avoid">${row("h", cell("d", 5))}</thead>
+           <tfoot id=foot style="break-inside: avoid">${row("f", cell("e", 5))}</tfoot><tbody>${rows}</tbody>`, "", 0)),
+        "columns: 2; column-gap: 0; width: 600px; height: 100px",
+      );
+      return ["table", "head", "d", "foot"].map((id) => rects(element(id)));
+    };
+    return {
+      whole: content("columns: 2", "avoid", ...Array(9).fill(20)),
+      broken: content("columns: 2; height: 150px", "auto", 35, 15, 35, 15, 35, 15, 35, 15, 35),
+      many: content("columns: 3; height: 130px", "auto", 20, 45, 10, 30, 20, 45, 10, 30, 20, 45, 10),
+    };
+  });
+  // The first part of the nested table holds its caption alone, but only the first copy knows that.
+  places("a column of a table in a repeated header", columns(
+    table(
+      `<thead id=head style="break-inside: avoid">${row("h", cell("d", 0,
+        box("inner", "columns: 2; column-fill: auto; column-gap: 0; width: 100px; height: 30px",
+          `<table id=nested style="border-spacing: 0"><caption id=caption>${filler(30)}</caption>
+           <colgroup id=group><col id=col></colgroup>${row("nested-row", cell("nested-cell", 20))}</table>`)))}</thead>
+       <tbody>${row("r1", cell("c1", 400))}</tbody>`, "", 0),
+    "height: 200px",
+  ));
 
   // One change after another, each read after its own layout.
   run("changes", ({ root, element, rects }) => {
