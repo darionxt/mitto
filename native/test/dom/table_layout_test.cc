@@ -120,7 +120,8 @@ class LaidOutDocument {
         Box(source)
             .GetSingleCachedLayoutResult()
             ->GetConstraintSpaceForCaching(),
-        /*break_token=*/nullptr, &fragment_geometry, &status);
+        /*break_token=*/nullptr, /*early_break=*/nullptr,
+        /*column_spanner_path=*/nullptr, &fragment_geometry, &status);
     EXPECT_EQ(result != nullptr, status != LayoutCacheStatus::kNeedsLayout);
     return status;
   }

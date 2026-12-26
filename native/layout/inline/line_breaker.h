@@ -39,6 +39,7 @@
 
 namespace mitto {
 
+class ColumnSpannerPath;
 namespace fonts {
 class ShapingLineBreaker;
 }
@@ -74,6 +75,7 @@ class LineBreaker {
               const LineLayoutOpportunity& line_opportunity,
               const LeadingFloats& leading_floats,
               const InlineBreakToken* break_token,
+              const ColumnSpannerPath* column_spanner_path,
               ExclusionSpace* exclusion_space);
   LineBreaker(const LineBreaker&) = delete;
   LineBreaker& operator=(const LineBreaker&) = delete;
@@ -289,7 +291,9 @@ class LineBreaker {
 
   bool ShouldPushFloatAfterLine(UnpositionedFloat* unpositioned_float,
                                 LineInfo* line_info);
-  void HandleFloat(const InlineItem& item, LineInfo* line_info);
+  void HandleFloat(const InlineItem& item,
+                   const BlockBreakToken* float_break_token,
+                   LineInfo* line_info);
   void UpdateLineOpportunity();
   void RewindFloats(uint32_t new_end,
                     LineInfo& line_info,
@@ -454,6 +458,7 @@ class LineBreaker {
   const raw_ref<const ConstraintSpace> constraint_space_;
   raw_ptr<ExclusionSpace> exclusion_space_;
   raw_ptr<const InlineBreakToken> break_token_;
+  const ColumnSpannerPath* column_spanner_path_;
   // This is set by the constructor, or set after filling a LineInfo.
   // BreakLine consumes it.
   raw_ptr<const RubyBreakTokenData> ruby_break_token_ = nullptr;

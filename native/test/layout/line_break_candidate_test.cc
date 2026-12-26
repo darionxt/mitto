@@ -54,7 +54,7 @@ bool ComputeCandidates(const InlineNode& node,
   do {
     LineBreaker line_breaker(node, LineBreakerMode::kContent, space,
                              line_opportunity, leading_floats, break_token,
-                             &exclusion_space);
+                             /*column_spanner_path=*/nullptr, &exclusion_space);
     line_breaker.NextLine(&line_info);
     if (is_first) {
       context.EnsureFirstSentinel(line_info);
