@@ -315,12 +315,10 @@ bool HasMarkerContent(const ComputedStyle& style,
          style.ListStyleImage();
 }
 
-// Whether `content` has an item of the type, a quote or a counter.
-template <typename Item>
-bool HasItem(const ContentData* content) {
+bool HasQuotes(const ContentData* content) {
   return content &&
          std::ranges::any_of(content->GetItems(), [](const auto& item) {
-           return std::holds_alternative<Item>(item);
+           return std::holds_alternative<CssValueId>(item);
          });
 }
 
@@ -812,14 +810,11 @@ void BoxTree::UpdatePseudoElement(Element& element,
 
 void BoxTree::DidUpdateStyleOfPseudoElement(PseudoElement& element,
                                             const ComputedStyle& style) {
-  has_quotes_ = has_quotes_ || HasItem<CssValueId>(style.Content());
+  has_quotes_ = has_quotes_ || HasQuotes(style.Content());
   if (style.MayUseImplicitAnchor()) {
     traversal::ParentElement(element)->SetMayBeImplicitAnchor();
   }
-  if (UpdateOwnStyle(element, style) &&
-      HasItem<ContentData::Counter>(style.Content())) {
-    counters_changed_ = true;
-  }
+  UpdateOwnStyle(element, style);
 }
 
 void BoxTree::DidLoseStyle(Element& element) {
@@ -1270,6 +1265,9 @@ bool HasContentThatWaits(const Element& element, const LayoutObject& box) {
   return style.IsContainerForSizeContainerQueries() &&
          box.ShouldApplyInlineSizeContainment() &&
          !traversal::IsRenderedInTopLayer(element, style) &&
+         // Their boxes are beside the container's, so layout may not make them.
+         !style.GetScrollMarkerGroup() &&
+         !style.HasPseudoElementStyle(kPseudoIdScrollButton) &&
          (!element.IsHTMLElement() ||
           !static_cast<const HTMLElement&>(element).IsFormControlElement());
 }
@@ -1283,10 +1281,18 @@ bool HasCountersInside(const Element& element) {
     }
     const auto& child_element = static_cast<const Element&>(*child);
     const ComputedStyle* const style = child_element.BoxStyle();
-    if (style && (HasCounterDirectives(*style) ||
-                  (child_element.GetPseudoId() != kPseudoIdNone &&
-                   HasItem<ContentData::Counter>(style->Content())) ||
-                  HasCountersInside(child_element))) {
+    if (!style) {
+      continue;
+    }
+    if (HasCounterDirectives(*style)) {
+      return true;
+    }
+    if (child_element.GetPseudoId() != kPseudoIdNone) {
+      if (static_cast<const PseudoElement&>(child_element).HasCounters()) {
+        return true;
+      }
+    } else if (!(child_element.GetLayoutObject() && HidesContent(*style)) &&
+               HasCountersInside(child_element)) {
       return true;
     }
   }

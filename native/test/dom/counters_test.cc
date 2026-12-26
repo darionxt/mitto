@@ -271,6 +271,29 @@ TEST(CountersTest, HiddenContentInLaterCounts) {
   EXPECT_EQ(Texts(document), "a(1) b(2)");
 }
 
+TEST(CountersTest, PseudoElementsInLaterCounts) {
+  const BoxedDocument document(
+      uR"HTML(
+    <style>
+      #a::before, #b::before, .t::before { content: counter(c) }
+      .q::before { content: "x" }
+      .l::before { content: "label" / counter(c) }
+    </style>
+    <body>
+    <b style="counter-increment: c"></b><i id=a></i>
+    <div style="counter-increment: c; content-visibility: hidden"></div>
+    <textarea id=area></textarea><u id=u></u><i id=b></i>
+  )HTML");
+  EXPECT_EQ(Texts(document), "a(1) b(1)");
+  // It gets the style, but no box.
+  document.SetClass(u"area", u"t");
+  EXPECT_EQ(Texts(document), "a(1) area() b(1)");
+  document.SetClass(u"u", u"q");
+  EXPECT_EQ(Texts(document), "a(1) area() u(x) b(1)");
+  document.SetClass(u"u", u"l");
+  EXPECT_EQ(Texts(document), "a(1) area() u(label) b(2)");
+}
+
 TEST(CountersTest, SizeContainers) {
   const auto texts = [](std::u16string_view box) {
     return Texts(
@@ -318,6 +341,40 @@ TEST(CountersTest, SizeContainers) {
   EXPECT_EQ(texts(u"<button class='c i'></button>"), "a(1) b(2)");
   EXPECT_EQ(texts(u"<div class=i style='container-type: scroll-state'></div>"),
             "a(1) b(2)");
+  EXPECT_EQ(
+      texts(u"<div class='c i' style='scroll-marker-group: after'></div>"),
+      "a(1) b(2)");
+  EXPECT_EQ(texts(u"<style>.s::scroll-button(*) { content: 'x' }</style>"
+                  u"<div class='c i s' style='overflow: auto'></div>"),
+            "a(1) b(2)");
+}
+
+TEST(CountersTest, PseudoElementsInASizeContainer) {
+  const auto texts = [](std::u16string_view content) {
+    return Texts(
+        base::StrCat({uR"HTML(
+      <style>
+        [id]::before, .t::before { content: counter(c) }
+        .l::before { content: "label" / counter(c) }
+        .q::before { content: "x" }
+        .i { counter-increment: c }
+        .h { content-visibility: hidden }
+      </style>
+      <body>
+      <b class=i></b><i id=a></i>
+      <div class=i style="container-type: inline-size">)HTML",
+                      content, u"</div><i id=b></i>"}));
+  };
+  EXPECT_EQ(texts(u"<b class=t></b>"), "a(1) b(2)");
+  EXPECT_EQ(texts(u"<b class=l></b>"), "a(1) b(2)");
+  EXPECT_EQ(texts(u"<b class=q></b>"), "a(1) b(1)");
+  // It has the style, but no box.
+  EXPECT_EQ(texts(u"<textarea class=t></textarea>"), "a(1) b(1)");
+  // What is hidden in it has no style yet.
+  EXPECT_EQ(texts(u"<div class=h><b class=i></b></div>"), "a(1) b(1)");
+  EXPECT_EQ(texts(u"<div class=h><b class=t></b></div>"), "a(1) b(1)");
+  // Its own style is there, and counts in the container alone.
+  EXPECT_EQ(texts(u"<div class='h i'></div>"), "a(1) b(2)");
 }
 
 TEST(CountersTest, ListItemsInASizeContainer) {

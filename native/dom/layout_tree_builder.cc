@@ -116,6 +116,11 @@ namespace traversal = layout_tree_builder_traversal;
 
 namespace {
 
+// StyleEngine::MarkCountersDirty().
+void MarkCountersChanged(const Document& document) {
+  To<LayoutView>(*document.BoxState().box).GetBoxTree()->SetCountersChanged();
+}
+
 // IsASCIISpace().
 bool IsSpace(char16_t c) {
   return c == u' ' || (c >= u'\t' && c <= u'\r');
@@ -348,6 +353,9 @@ void AttachElement(Element& element, AttachContext& context) {
     }
     if (pseudo_element) {
       pseudo_element->AttachContent();
+      if (pseudo_element->HasCounters()) {
+        MarkCountersChanged(element.GetDocument());
+      }
     }
   } else {
     context.previous_in_flow = children_context.previous_in_flow;
@@ -406,9 +414,7 @@ void Detach(Node& node, DetachKind kind, LayoutObject*& parent) {
     }
     const ComputedStyle* const style = element.BoxStyle();
     if (style && (HasCounterDirectives(*style) || style->ContainsStyle())) {
-      To<LayoutView>(*element.GetDocument().BoxState().box)
-          .GetBoxTree()
-          ->SetCountersChanged();
+      MarkCountersChanged(element.GetDocument());
     }
     element.SetBoxStyle(nullptr);
     element.DidDetachBoxes();

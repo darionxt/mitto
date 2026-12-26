@@ -102,6 +102,10 @@ class PseudoElement final : public Element {
   // Makes the boxes of what its `content` gives, in its own box. A backdrop
   // shows none, and a marker may have a text instead, which BoxTree gives it.
   void AttachContent();
+  // Whether its box shows a counter(), or has one in the alternative text of
+  // its `content`. Then those of the document are counted again once the box is
+  // there.
+  bool HasCounters() const;
 
  private:
   const PseudoId pseudo_id_;

@@ -73,6 +73,7 @@
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_select_element.h"
 #include "mitto/dom/input_type.h"
+#include "mitto/layout/casting.h"
 #include "mitto/layout/layout_counter.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_quote.h"
@@ -188,6 +189,28 @@ void PseudoElement::AttachContent() {
       child->Destroy();
     }
   }
+}
+
+bool PseudoElement::HasCounters() const {
+  const LayoutObject* const box = GetLayoutObject();
+  if (!box || pseudo_id_ == kPseudoIdBackdrop) {
+    return false;
+  }
+  const ContentData* const content = box->Style().Content();
+  if (content &&
+      std::ranges::any_of(
+          content->AltItems(), [](const ContentData::Item& item) {
+            return std::holds_alternative<ContentData::Counter>(item);
+          })) {
+    return true;
+  }
+  for (const LayoutObject* child = box->NextInPreOrder(box); child;
+       child = child->NextInPreOrder(box)) {
+    if (IsA<LayoutCounter>(child)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 PseudoElementData::PseudoElementData() = default;
