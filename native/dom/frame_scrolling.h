@@ -1,0 +1,180 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+//           (C) 2006 Alexey Proskuryakov (ap@webkit.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2011, 2012 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2008, 2009, 2011, 2012 Google Inc. All rights reserved.
+// Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
+// Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+//                     1999 Lars Knoll <knoll@kde.org>
+//                     1999 Antti Koivisto <koivisto@kde.org>
+//                     2000 Dirk Mueller <mueller@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+//           (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2006 Apple Computer, Inc.
+//           (C) 2001 Peter Kelly (pmk@post.com)
+//           (C) 2007 David Smith (catfish.man@gmail.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013 Apple Inc.
+// All rights reserved.
+//           (C) 2007 Eric Seidel (eric@webkit.org)
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// What a frame's document has to do with scrolling as a whole: its parts of
+// Blink's LocalFrameView and Document. It knows the areas that have scrolled,
+// which each layout may move back, queues the events of a scroll for the steps
+// of a frame that fire them, and tells the visual viewport of a new size.
+//
+// Blink lays out in every frame. A Page does so only for who would notice,
+// which are the documents with something scrolled, whose content may come to
+// reach less far, and those that listen for `resize` at the visual viewport.
+//
+// Upstream: third_party/blink/renderer/core/dom/document.cc
+// Upstream: third_party/blink/renderer/core/dom/element.cc
+// Upstream: third_party/blink/renderer/core/frame/local_frame_view.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_view.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_view.h
+
+#ifndef MITTO_DOM_FRAME_SCROLLING_H_
+#define MITTO_DOM_FRAME_SCROLLING_H_
+
+#include <optional>
+#include <string_view>
+
+#include "mitto/dom/heap_vector.h"
+#include "mitto/geometry/physical_size.h"
+#include "mitto/layout/scrollable_area.h"
+#include "ui/gfx/geometry/point.h"
+#include "ui/gfx/geometry/size.h"
+#include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
+
+namespace mitto {
+
+class Document;
+class Element;
+class LayoutView;
+class Node;
+
+class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
+ public:
+  explicit FrameScrolling(Document& document);
+  FrameScrolling(const FrameScrolling&) = delete;
+  FrameScrolling& operator=(const FrameScrolling&) = delete;
+  ~FrameScrolling();
+
+  void Trace(cppgc::Visitor* visitor) const;
+
+  // Reports `what` a script asked for as a Known Gap, as it gives other
+  // offsets than Chrome's.
+  static void ReportKnownGap(std::string_view what);
+
+  void AddScrollableArea(ScrollableArea& area);
+  void RemoveScrollableArea(const ScrollableArea& area);
+  // An element with an offset has lost its box and keeps it for the next one.
+  void DidHideScroller(Element& element);
+  // Element::RemovedFrom() in a moveBefore() of `root`: an element in it keeps
+  // the offset of its box, but loses one that it kept from an earlier box.
+  void WillMoveInDocument(const Node& root);
+
+  // Whether anything in the document has scrolled so far. Until then every
+  // offset is 0, whatever a layout would find.
+  bool HasScrolled() const { return has_scrolled_; }
+  // An area has another offset than before.
+  void DidScroll();
+
+  // The end of a layout of the document: each area goes back to where its
+  // content still reaches.
+  void ClampScrollOffsets();
+  // Document::DisplayNoneChangedForFrame() and
+  // LayoutView::CacheScrollDimensions(): the element of the frame has no box
+  // any more, and `view` is about to go with the document's boxes. In Blink the
+  // view stays, and the next layout moves it to its start, as it is empty then.
+  void WillHideViewport(const LayoutView& view);
+  // LayoutView::UpdateAfterLayout(): the first layout after that puts the
+  // viewport back, if there is as much to scroll as there was.
+  void RestoreHiddenViewport(LayoutView& view);
+  // What an area owes for such a move: its events, which the frame after the
+  // next lifecycle dispatches. The end of a frame, and the layout that a frame
+  // does there, queue those of every area.
+  void SetNeedsEnqueueDeferredScrollEvent(ScrollableArea& area);
+  void ProcessDeferredScrollEvents();
+
+  // Document::EnqueueScrollEventForNode() and EnqueueScrollEndEventForNode().
+  void EnqueueScrollEvent(Node& target);
+  void EnqueueScrollEndEvent(Node& target);
+
+  // LocalFrameView::GetScrollableArea()->VisibleContentRect(): the size of the
+  // viewport of `document` without its scrollbars, as the last layout left
+  // them, in layout's pixels. A frame's leaves out a reserved
+  // scrollbar-gutter too, and a top-level one's, the visual viewport, does
+  // not.
+  static gfx::Size VisibleViewportSize(const Document& document);
+  // LocalFrameView::PerformPostLayoutTasks() and
+  // Document::EnqueueVisualViewportResizeEvent(): a layout is done.
+  void DidLayout();
+
+  // The visual viewport has got its first listener for `resize`, or lost its
+  // last one.
+  void VisualViewportListenersChanged();
+
+  // For the next frames: a layout for each change that one of the two above
+  // has to hear of.
+  void RequestLayouts();
+
+ private:
+  // LayoutView::CachedScrollDimensions.
+  struct HiddenViewport {
+    PhysicalSize contents_size;
+    gfx::Point origin;
+    ScrollOffset offset;
+  };
+
+  // Whether a layout can move some area, also one that is yet to come back.
+  bool IsAnywhereScrolled();
+  bool VisualViewportAwaitsResize() const;
+  void EnqueueEvent(Node& target, const char16_t* type);
+  // Has the end of the next frame call ProcessDeferredScrollEvents().
+  void RequestDeferredScrollEvents();
+
+  const cppgc::Member<Document> document_;
+  HeapVector<ScrollableArea> scrollable_areas_;
+  HeapVector<ScrollableArea> deferred_scroll_events_;
+  // Those without a box, and some that keep no offset any more.
+  HeapVector<Element> hidden_scrollers_;
+  // Set while the frame has no box, if its viewport had scrolled.
+  std::optional<HiddenViewport> hidden_viewport_;
+  // Whether the viewport owes the events of the move to its start as the frame
+  // lost its box, for which no area is left.
+  bool hidden_viewport_owes_events_ = false;
+  // VisibleViewportSize() after the last layout that told of itself, or before
+  // the first, once a listener waits for that one.
+  std::optional<gfx::Size> viewport_size_;
+  bool has_scrolled_ = false;
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_DOM_FRAME_SCROLLING_H_

@@ -93,6 +93,10 @@ class AdjustForAbsoluteZoom {
     return value / style.EffectiveZoom();
   }
 
+  static float AdjustScroll(float scroll_offset, float zoom_factor) {
+    return scroll_offset / zoom_factor;
+  }
+
   static LayoutUnit AdjustLayoutUnit(LayoutUnit value,
                                      const ComputedStyle& style) {
     return LayoutUnit(value / style.EffectiveZoom());

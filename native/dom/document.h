@@ -158,6 +158,7 @@ class Editor;
 class Element;
 class Event;
 class FontFaceSet;
+class FrameScrolling;
 class FrameSelection;
 class HTMLAllCollection;
 class HTMLDialogElement;
@@ -213,8 +214,13 @@ enum class LayoutReason {
   // A positioned box with position-try-fallbacks, of which what fits at a frame
   // counts from then on.
   kPositionFallbacks,
+  // Something is scrolled, which goes back once its content reaches less far.
+  kScrollOffsets,
+  // Someone listens for the visual viewport's `resize`, which scrollbars that
+  // come or go cause.
+  kVisualViewport,
   kMinValue = kPluginElements,
-  kMaxValue = kPositionFallbacks,
+  kMaxValue = kVisualViewport,
 };
 
 class Document : public Node {
@@ -455,8 +461,10 @@ class Document : public Node {
   std::u16string DesignMode() const { return design_mode_ ? u"on" : u"off"; }
   bool InDesignMode() const { return design_mode_; }
   void SetDesignMode(const std::u16string& value);
-  // In element_geometry.cc.
   Element* ScrollingElement();
+  // The same by the styles that the boxes have, as Blink's
+  // ScrollingElementNoLayout() gives it.
+  Element* ScrollingElementNoLayout() const;
   // DocumentOrShadowRoot's activeElement: the focused element, retargeted
   // into the document, or else the body.
   Element* ActiveElement() const;
@@ -641,6 +649,9 @@ class Document : public Node {
   // LocalFrameView::DidFirstLayout(): whether the last has run while the window
   // showed the document, which a frame that loses its box does not change.
   bool DidFirstLayout() const { return did_first_layout_; }
+  // Whether the document has had a layout view, and so its frame a size, which
+  // a frame that loses its box keeps.
+  bool HasHadLayoutView() const { return has_had_layout_view_; }
   // Has the next frame update the boxes for `reason`, after its animation frame
   // callbacks, as Blink's frame runs style and layout after them.
   void RequestLayoutInFrame(LayoutReason reason);
@@ -683,6 +694,12 @@ class Document : public Node {
   // The box of the viewport, or null before the first of these updates and
   // while IsInFrameWithoutBox().
   LayoutView* GetLayoutView() const;
+  // Null while nothing of the document has scrolled, nor waits for a resize of
+  // the visual viewport.
+  FrameScrolling* ExistingFrameScrolling() const {
+    return frame_scrolling_.Get();
+  }
+  FrameScrolling& EnsureFrameScrolling();
   // The element whose `overflow` is the viewport's, by the styles that the
   // boxes have: <html>, or <body> where that has none of its own.
   Element* ViewportDefiningElement() const;
@@ -1706,6 +1723,9 @@ class Document : public Node {
   // Whether `reason` takes the geometry of the boxes, which are up to date, and
   // not the boxes alone.
   bool NeedsLayoutFor(LayoutReason reason) const;
+  // What a layout does at its end, after which the viewport may show less or
+  // more of its content.
+  void DidLayout();
   // Whether `element` or one around it has got a style since the last update
   // that `asks_for_load` is true for.
   bool HasNewStyle(
@@ -1860,6 +1880,7 @@ class Document : public Node {
   // Null until an animation or a frame asks for them.
   cppgc::Member<DocumentAnimations> document_animations_;
   bool did_first_layout_ = false;
+  bool has_had_layout_view_ = false;
   TextLinkColors text_link_colors_;
   bool may_have_color_scheme_meta_ = false;
   bool is_json_document_ = false;
@@ -1881,6 +1902,7 @@ class Document : public Node {
   scoped_refptr<CssImageNames> style_image_names_;
   // Null until the boxes are updated with such an image named.
   cppgc::Member<StyleImages> style_images_;
+  cppgc::Member<FrameScrolling> frame_scrolling_;
   // Whether the document has named a source of a face, and whether it did so
   // since the boxes were last updated.
   bool names_font_sources_ = false;

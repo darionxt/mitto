@@ -926,6 +926,11 @@ void Element::RemovedFrom(Node& insertion_point) {
       !GetDocument().StatePreservingAtomicMoveInProgress()) {
     has_focus_within_ = false;
   }
+  // Its next box starts unscrolled, but after a moveBefore(), in which Blink
+  // still has the box by now, and here UnlinkChild() has saved its offset.
+  if (!GetDocument().StatePreservingAtomicMoveInProgress()) {
+    saved_layer_scroll_offset_ = gfx::Vector2dF();
+  }
   if (has_undo_stack_) [[unlikely]] {
     GetDocument().EnsureEditor().ElementRemoved(*this);
   }

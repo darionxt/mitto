@@ -7,8 +7,8 @@
 // MapCoordinatesFlags says, and how a visual rect is clipped on its way, as
 // its VisualRectFlags say. Blink's modes for the paint property trees, frames
 // and remote frames are not here, as no mapping here goes through them, nor
-// those that leave out sticky offsets and scroll offsets and origins, as
-// nothing sticks or scrolls yet.
+// those that leave out sticky offsets and scroll offsets and origins, which no
+// caller asks for.
 //
 // Upstream: third_party/blink/renderer/core/layout/map_coordinates_flags.h
 // Upstream: third_party/blink/renderer/platform/graphics/visual_rect_flags.h

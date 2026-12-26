@@ -69,8 +69,8 @@ const LayoutResult* GridLayoutAlgorithm::Layout() {
 }
 
 const LayoutResult* GridLayoutAlgorithm::LayoutInternal() {
-  // Blink delays the clamping of scroll offsets in a scope here, which mitto,
-  // with no scrollable areas yet, has none of.
+  // Blink delays the clamping of scroll offsets in a scope here. mitto needs
+  // none, as it clamps them once the whole document is laid out.
   GridItems* grid_items = nullptr;
   LayoutUnit intrinsic_block_size;
   HeapValueVector<cppgc::Member<LayoutBox>> oof_children;
