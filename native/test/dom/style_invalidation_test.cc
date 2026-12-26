@@ -611,8 +611,8 @@ TEST(StyleInvalidationTest, OnlyWhatRulesAskFor) {
 }
 
 // The mouse goes over a page all the time, so it renews no more than the rules
-// with :hover ask for. The user agent's always ask for the element and for the
-// parts in it.
+// with :hover ask for. The user agent's always ask for the element, whose style
+// holds those of the parts in it.
 TEST(StyleInvalidationTest, OnlyWhatHoverRulesAskFor) {
   constexpr std::u16string_view kElements =
       u"<div id=f><div id=d class=a><p id=e></p></div><p id=g></p></div>";
@@ -622,7 +622,7 @@ TEST(StyleInvalidationTest, OnlyWhatHoverRulesAskFor) {
     return Kept(document, u"defg",
                 [&] { document.ById(u"d").SetHovered(true); });
   };
-  EXPECT_EQ(kept(u".a { color: red }"), "fg");
+  EXPECT_EQ(kept(u".a { color: red }"), "efg");
   EXPECT_EQ(kept(u".a:hover p { color: red }"), "fg");
   EXPECT_EQ(kept(u".a:hover + p { color: red }"), "f");
 }
