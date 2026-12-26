@@ -83,6 +83,10 @@ enum class SvgPathCommand : uint8_t {
   kCurveToQuadraticSmoothRel = 19,
 };
 
+bool IsRelative(SvgPathCommand command);
+// The same command with absolute points.
+SvgPathCommand AbsoluteCommand(SvgPathCommand command);
+
 struct SvgPathPoint {
   bool operator==(const SvgPathPoint&) const = default;
 

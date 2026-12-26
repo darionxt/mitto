@@ -33,6 +33,34 @@ PathBuilder& PathBuilder::LineTo(const gfx::PointF& pt) {
   return *this;
 }
 
+PathBuilder& PathBuilder::QuadTo(const gfx::PointF& ctrl,
+                                 const gfx::PointF& pt) {
+  builder_.quadTo(gfx::PointFToSkPoint(ctrl), gfx::PointFToSkPoint(pt));
+  return *this;
+}
+
+PathBuilder& PathBuilder::CubicTo(const gfx::PointF& ctrl1,
+                                  const gfx::PointF& ctrl2,
+                                  const gfx::PointF& pt) {
+  builder_.cubicTo(gfx::PointFToSkPoint(ctrl1), gfx::PointFToSkPoint(ctrl2),
+                   gfx::PointFToSkPoint(pt));
+  return *this;
+}
+
+PathBuilder& PathBuilder::ArcTo(const gfx::PointF& p,
+                                float radius_x,
+                                float radius_y,
+                                float x_rotate,
+                                bool large_arc,
+                                bool sweep) {
+  builder_.arcTo(
+      SkVector{radius_x, radius_y}, x_rotate,
+      large_arc ? SkPathBuilder::kLarge_ArcSize : SkPathBuilder::kSmall_ArcSize,
+      sweep ? SkPathDirection::kCW : SkPathDirection::kCCW,
+      gfx::PointFToSkPoint(p));
+  return *this;
+}
+
 PathBuilder& PathBuilder::ArcTo(const gfx::PointF& p1,
                                 const gfx::PointF& p2,
                                 float radius) {
@@ -62,6 +90,16 @@ PathBuilder& PathBuilder::AddEllipse(const gfx::PointF& center,
       SkRect::MakeLTRB(center.x() - radius_x, center.y() - radius_y,
                        center.x() + radius_x, center.y() + radius_y),
       SkPathDirection::kCW, 1);
+  return *this;
+}
+
+PathBuilder& PathBuilder::SetFillType(SkPathFillType fill_type) {
+  builder_.setFillType(fill_type);
+  return *this;
+}
+
+PathBuilder& PathBuilder::Transform(const SkMatrix& transform) {
+  builder_.transform(transform);
   return *this;
 }
 

@@ -217,9 +217,9 @@ void ApplyTransform(const ComputedStyle& style,
                     ComputedStyle::ApplyIndependentTransformProperties
                         apply_independent_transform_properties);
 // Whether `object` has a motion path that ApplyTransform() does not follow as
-// Blink does, which is a Known Gap: a path(), shape(), ray() or url(), which
-// moves nothing, or its containing block's own box with a corner shape that is
-// not round, which it follows as though it were.
+// Blink does, which is a Known Gap: a ray() or url(), which moves nothing, or
+// its containing block's own box with a corner shape that is not round, which
+// it follows as though it were.
 bool HasKnownGapOfMotionPath(const LayoutObject& object);
 // LayoutObject::ShouldUseTransformFromContainer() and
 // GetTransformFromContainer(): whether `object` maps to `container` by more

@@ -25,6 +25,11 @@
 // THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 // SUCH DAMAGE.
 //
+// Copyright 2016 The Chromium Authors
+// Copyright 2024 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 
 #include "mitto/style/basic_shape_path.h"
 
@@ -45,11 +50,15 @@
 #include "mitto/css/css_shape_values.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_value_pair.h"
+#include "mitto/css/svg_path.h"
+#include "mitto/css/wind_rule.h"
 #include "mitto/geometry/float_rounded_rect.h"
 #include "mitto/geometry/path_builder.h"
 #include "mitto/style/css_length_conversion.h"
 #include "mitto/style/length.h"
 #include "mitto/style/length_functions.h"
+#include "mitto/style/svg_path_builder.h"
+#include "third_party/skia/include/core/SkMatrix.h"
 #include "ui/gfx/geometry/size_f.h"
 #include "ui/gfx/geometry/vector2d_f.h"
 
@@ -164,6 +173,13 @@ class ShapeLengths {
             Resolve(*center.y, box_size.height())};
   }
 
+  // PointForLengthPoint() of a point that is given.
+  gfx::PointF Point(const CssValuePair& point,
+                    const gfx::SizeF& box_size) const {
+    return {Resolve(point.First(), box_size.width()),
+            Resolve(point.Second(), box_size.height())};
+  }
+
   // SizeForLengthSize().
   gfx::SizeF Size(const CssValuePair& size, const gfx::SizeF& box_size) const {
     return {Resolve(size.First(), box_size.width()),
@@ -237,12 +253,12 @@ gfx::SizeF EllipseRadiiInBox(const CssEllipseValue& ellipse,
       resolve_radius(*ellipse.RadiusY(), center.y(), box_size.height()));
 }
 
-// BasicShapePolygon::GetPath(). The wind rule decides only what a fill
-// covers, which nothing here asks.
+// BasicShapePolygon::GetPath().
 Path PolygonPath(const CssPolygonValue& polygon,
                  const gfx::RectF& bounding_box,
                  const ShapeLengths& lengths) {
   PathBuilder builder;
+  SetWindRule(builder, polygon.wind_rule());
   const std::vector<CssPosition>& values = polygon.Points();
   if (values.empty()) {
     return builder.Finalize();
@@ -340,6 +356,163 @@ Path InsetPath(const CssRectangleValue& inset,
   return Path::MakeRoundedRect(final_rect);
 }
 
+SvgPathPoint SvgPointOf(const gfx::PointF& point) {
+  return {.x = point.x(), .y = point.y()};
+}
+
+// StyleShape::GetPath(), a segment at a time.
+class ShapeCommandEmitter {
+  STACK_ALLOCATED();
+
+ public:
+  ShapeCommandEmitter(SvgPathBuilder& builder,
+                      const gfx::SizeF& box_size,
+                      const ShapeLengths& lengths)
+      : builder_(builder), box_size_(box_size), lengths_(lengths) {}
+
+  void Emit(const CssShapeCommand& command) {
+    switch (command.type) {
+      case SvgPathCommand::kUnknown:
+        NOTREACHED();
+      case SvgPathCommand::kClosePath:
+        builder_.EmitSegment({.command = command.type});
+        return;
+      case SvgPathCommand::kLineToHorizontalAbs:
+      case SvgPathCommand::kLineToHorizontalRel:
+        builder_.EmitSegment({.command = command.type,
+                              .target = {.x = lengths_.Resolve(
+                                             *command.end_point,
+                                             box_size_.width())}});
+        return;
+      case SvgPathCommand::kLineToVerticalAbs:
+      case SvgPathCommand::kLineToVerticalRel:
+        builder_.EmitSegment({.command = command.type,
+                              .target = {.y = lengths_.Resolve(
+                                             *command.end_point,
+                                             box_size_.height())}});
+        return;
+      case SvgPathCommand::kArcAbs:
+      case SvgPathCommand::kArcRel:
+        EmitArc(command);
+        return;
+      default:
+        break;
+    }
+    if (!command.control_points.empty()) {
+      EmitCurve(command);
+      return;
+    }
+    builder_.EmitSegment({.command = command.type,
+                          .target = SvgPointOf(TargetPointOf(command))});
+  }
+
+ private:
+  gfx::PointF TargetPointOf(const CssShapeCommand& command) const {
+    return lengths_.Point(To<CssValuePair>(*command.end_point), box_size_);
+  }
+
+  gfx::PointF PointForControlPoint(
+      const CssShapeCommand::ControlPoint& control_point,
+      const gfx::PointF& start,
+      const gfx::PointF& end) const {
+    const gfx::PointF point = lengths_.Point(*control_point.point, box_size_);
+    switch (control_point.origin) {
+      case CssValueId::kOrigin:
+        return point;
+      case CssValueId::kStart:
+        return point + start.OffsetFromOrigin();
+      case CssValueId::kEnd:
+        return point + end.OffsetFromOrigin();
+      default:
+        NOTREACHED();
+    }
+  }
+
+  // Of a curve with control points, as the absolute one.
+  void EmitCurve(const CssShapeCommand& command) {
+    const gfx::PointF start = builder_.CurrentPoint();
+    const gfx::PointF target = TargetPointOf(command);
+    const gfx::PointF end = IsRelative(command.type)
+                                ? start + target.OffsetFromOrigin()
+                                : target;
+    SvgPathSegment segment = {.command = AbsoluteCommand(command.type),
+                              .target = SvgPointOf(end)};
+
+    const SvgPathPoint point1 = SvgPointOf(
+        PointForControlPoint(command.control_points[0], start, end));
+    if (segment.command == SvgPathCommand::kCurveToCubicSmoothAbs) {
+      segment.point2 = point1;
+    } else {
+      segment.point1 = point1;
+    }
+    if (command.control_points.size() == 2) {
+      segment.point2 = SvgPointOf(
+          PointForControlPoint(command.control_points[1], start, end));
+    }
+    builder_.EmitSegment(segment);
+  }
+
+  void EmitArc(const CssShapeCommand& command) {
+    const CssShapeCommand::Arc& arc = command.arc;
+    SvgPathPoint radius;
+    if (arc.radius->KeepIdenticalValues()) {
+      radius = {.x = lengths_.Resolve(arc.radius->First(), box_size_.width()),
+                .y = lengths_.Resolve(arc.radius->Second(),
+                                      box_size_.height())};
+    } else {
+      // https://drafts.csswg.org/css-shapes-2/#direction-agnostic-size:
+      // The direction-agnostic size of a box is equal to the length of the
+      // diagonal of the box, divided by sqrt(2).
+      const float direction_agnostic_size = lengths_.Resolve(
+          arc.radius->First(),
+          std::hypot(box_size_.width(), box_size_.height()) /
+              std::numbers::sqrt2);
+      radius = {.x = direction_agnostic_size, .y = direction_agnostic_size};
+    }
+    builder_.EmitSegment(
+        {.command = command.type,
+         .target = SvgPointOf(TargetPointOf(command)),
+         .point1 = radius,
+         .point2 = {.x = DegreesOf(*arc.angle)},
+         .arc_large = arc.is_large,
+         .arc_sweep = arc.is_clockwise});
+  }
+
+  // A computed angle is in degrees.
+  static float DegreesOf(const CssPrimitiveValue& angle) {
+    return static_cast<float>(To<CssNumericLiteralValue>(angle).DoubleValue());
+  }
+
+  SvgPathBuilder& builder_;
+  const gfx::SizeF box_size_;
+  const ShapeLengths& lengths_;
+};
+
+Path ShapePath(const CssShapeValue& shape,
+               const gfx::RectF& bounding_box,
+               const ShapeLengths& lengths) {
+  SvgPathBuilder builder(shape.wind_rule());
+  builder.EmitSegment(
+      {.command = SvgPathCommand::kMoveToAbs,
+       .target =
+           SvgPointOf(lengths.Point(shape.Origin(), bounding_box.size()))});
+
+  ShapeCommandEmitter emitter(builder, bounding_box.size(), lengths);
+  for (const CssShapeCommand& command : shape.Commands()) {
+    emitter.Emit(command);
+  }
+
+  builder.Transform(SkMatrix::Translate(bounding_box.x(), bounding_box.y()));
+  return builder.Finalize();
+}
+
+// Draws what a path() draws.
+void EmitPath(const CssPathValue& path, SvgPathBuilder& builder) {
+  for (const SvgPathSegment& segment : path.path()) {
+    builder.EmitSegment(segment);
+  }
+}
+
 }  // namespace
 
 std::optional<Path> GetBasicShapePath(const CssValue& shape,
@@ -362,12 +535,24 @@ std::optional<Path> GetBasicShapePath(const CssValue& shape,
   if (const auto* const inset = DynamicTo<CssRectangleValue>(&shape)) {
     return InsetPath(*inset, bounding_box, lengths);
   }
+  if (const auto* const css_shape = DynamicTo<CssShapeValue>(&shape)) {
+    return ShapePath(*css_shape, bounding_box, lengths);
+  }
+  if (const auto* const path = DynamicTo<CssPathValue>(&shape)) {
+    // StylePath::GetPath().
+    SvgPathBuilder builder(path->wind_rule());
+    EmitPath(*path, builder);
+    builder.Transform(SkMatrix::Translate(bounding_box.x(), bounding_box.y())
+                          .preScale(zoom, zoom));
+    return builder.Finalize();
+  }
   return std::nullopt;
 }
 
-bool HasBasicShapePath(const CssValue& shape) {
-  return CssCircleValue::Is(shape) || CssEllipseValue::Is(shape) ||
-         CssPolygonValue::Is(shape) || CssRectangleValue::Is(shape);
+Path GetUnzoomedPath(const CssPathValue& path) {
+  SvgPathBuilder builder(path.wind_rule());
+  EmitPath(path, builder);
+  return builder.Finalize();
 }
 
 bool BasicShapeHasExplicitCenter(const CssValue& shape) {

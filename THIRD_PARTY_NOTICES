@@ -19418,6 +19418,7 @@ Files:
   native/layout/adjust_for_absolute_zoom.h
   native/layout/box_fragment_painter.cc
   native/layout/box_fragment_painter.h
+  native/layout/clip_path_clipper.cc
   native/layout/hit_test_location.cc
   native/layout/hit_test_location.h
   native/layout/hit_test_request.h
@@ -19526,6 +19527,8 @@ Files:
   native/style/style_paint_types.h
   native/style/style_resolver_state.cc
   native/style/style_resolver_state.h
+  native/style/svg_path_builder.cc
+  native/style/svg_path_builder.h
   native/style/system_colors.cc
   native/style/system_colors.h
   native/style/timing_function.cc
@@ -19901,11 +19904,11 @@ Copyright (C) 2003, 2006, 2007 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc.
     All rights reserved.
 Copyright (C) 2013 Adobe Systems Incorporated. All rights reserved.
+Copyright (C) 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
+Copyright (C) 2003, 2006, 2007, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2008, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc.
     All rights reserved.
-Copyright (C) 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
-Copyright (C) 2003, 2006, 2007, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2010 Apple Inc. All rights
     reserved.
 Copyright (C) 2011 Nokia Inc. All rights reserved.
@@ -23254,6 +23257,7 @@ Files of mitto:
   native/layout/adjust_for_absolute_zoom.h
   native/layout/box_fragment_painter.cc
   native/layout/box_fragment_painter.h
+  native/layout/clip_path_clipper.cc
   native/layout/hit_test_location.cc
   native/layout/hit_test_location.h
   native/layout/hit_test_request.h
@@ -23364,6 +23368,8 @@ Files of mitto:
   native/style/style_paint_types.h
   native/style/style_resolver_state.cc
   native/style/style_resolver_state.h
+  native/style/svg_path_builder.cc
+  native/style/svg_path_builder.h
   native/style/system_colors.cc
   native/style/system_colors.h
   native/style/timing_function.cc
