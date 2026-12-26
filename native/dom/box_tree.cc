@@ -1238,6 +1238,8 @@ void BoxTree::PropagateStyleToViewport() {
                            : OverflowOfViewport(overflow_style.OverflowY()));
   builder.SetScrollbarGutter(from_root.ScrollbarGutter());
   builder.SetScrollbarWidth(from_root.ScrollbarWidth());
+  builder.SetOverscrollBehaviorX(from_root.OverscrollBehaviorX());
+  builder.SetOverscrollBehaviorY(from_root.OverscrollBehaviorY());
   builder.SetScrollBehavior(from_root.GetScrollBehavior());
   view_->SetStyle(builder.BuildStyle());
 }
