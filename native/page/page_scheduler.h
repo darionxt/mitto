@@ -94,8 +94,8 @@ class PageScheduler final : public EventLoop {
   void SetRefreshRate(int hertz) override;
 
  private:
-  // Whether the frame's queues and scheduler.postTask()'s wait for the frame
-  // that follows the user's input.
+  // Whether the frame's queues, scheduler.postTask()'s and the idle one wait
+  // for the frame that follows the user's input.
   void SetTasksDeferred(bool deferred);
 
   static constexpr size_t kWebSchedulingQueueCount =
