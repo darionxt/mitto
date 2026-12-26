@@ -85,6 +85,10 @@ class CalculationValue : public base::RefCounted<CalculationValue> {
   scoped_refptr<const CalculationValue> SubtractFromOneHundredPercent() const;
   scoped_refptr<const CalculationValue> Add(
       const CalculationValue& other) const;
+  // The value at `progress` of the way from `from` to this one.
+  scoped_refptr<const CalculationValue> Blend(const CalculationValue& from,
+                                              double progress,
+                                              Length::ValueRange range) const;
   scoped_refptr<const CalculationValue> Zoom(double factor) const;
 
  private:

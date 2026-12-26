@@ -3,8 +3,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// The tests of lengths and of what they are in pixels, which are Blink's, but
-// for those of blending two lengths.
+// The tests of lengths and of what they are in pixels, which are Blink's.
 //
 // Upstream: third_party/blink/renderer/platform/geometry/length_test.cc
 // Upstream: third_party/blink/renderer/platform/geometry/length_functions_test.cc
@@ -320,6 +319,48 @@ TEST(LengthTest, EvaluateClamp) {
     EXPECT_EQ(60.0f, length.GetCalculationValue().Evaluate(300));
     EXPECT_EQ(90.0f, length.GetCalculationValue().Evaluate(450));
   }
+}
+
+TEST(LengthTest, BlendExpressions) {
+  // From min(10px, 20%) to max(20px, 10%).
+  const Length from = CreateLength(Min({Value(ten_px), Value(twenty_percent)}));
+  const Length to = CreateLength(Max({Value(twenty_px), Value(ten_percent)}));
+  const Length blended = to.Blend(from, 0.25, Length::ValueRange::kAll);
+
+  EXPECT_EQ(8.75f, blended.GetCalculationValue().Evaluate(25));
+  EXPECT_EQ(12.5f, blended.GetCalculationValue().Evaluate(50));
+  EXPECT_EQ(12.5f, blended.GetCalculationValue().Evaluate(100));
+  EXPECT_EQ(12.5f, blended.GetCalculationValue().Evaluate(200));
+  EXPECT_EQ(17.5f, blended.GetCalculationValue().Evaluate(400));
+}
+
+TEST(LengthTest, BlendPixelsAndPercent) {
+  constexpr auto kAll = Length::ValueRange::kAll;
+  const Length pixels = Length::Fixed(10);
+  const Length percent = Length::Percent(40);
+  EXPECT_EQ(Length::Fixed(30).Blend(pixels, 0.25, kAll), Length::Fixed(15));
+  EXPECT_EQ(percent.Blend(pixels, 0, kAll), pixels);
+  EXPECT_EQ(percent.Blend(pixels, 1, kAll), percent);
+
+  const Length both = percent.Blend(pixels, 0.25, kAll);
+  EXPECT_EQ(both.GetPixelsAndPercent().pixels, 7.5f);
+  EXPECT_EQ(both.GetPixelsAndPercent().percent, 10.0f);
+
+  // Nothing is of either unit.
+  EXPECT_EQ(percent.Blend(Length::Fixed(0), 0.25, kAll), Length::Percent(10));
+  EXPECT_EQ(Length::Fixed(0).Blend(percent, 0.25, kAll), Length::Percent(30));
+
+  EXPECT_EQ(Length::Fixed(20).Blend(pixels, -2, kAll), Length::Fixed(-10));
+  EXPECT_EQ(
+      Length::Fixed(20).Blend(pixels, -2, Length::ValueRange::kNonNegative),
+      Length::Fixed(0));
+}
+
+TEST(LengthTest, BlendWithInfiniteProgressShouldNotCrash) {
+  const Length result = Length::Fixed(100).Blend(
+      Length::Fixed(0), std::numeric_limits<double>::infinity(),
+      Length::ValueRange::kAll);
+  EXPECT_TRUE(std::isfinite(result.Pixels()));
 }
 
 TEST(LengthTest, ZoomExpression) {

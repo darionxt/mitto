@@ -44,6 +44,7 @@
 #include <optional>
 #include <vector>
 
+#include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/task/sequence_manager/sequence_manager.h"
 #include "base/task/sequence_manager/task_queue.h"
@@ -90,10 +91,12 @@ class BeginFrameSource final : public base::TaskObserver {
 
   // Runs frames on `compositor_queue` of `sequence_manager`, and starts and
   // ends `idle_helper`'s idle periods. All of them must outlive it.
+  // `did_process_frame` runs after the task of each frame.
   BeginFrameSource(base::sequence_manager::SequenceManager* sequence_manager,
                    base::sequence_manager::TaskQueue* compositor_queue,
                    Priorities priorities,
-                   IdleHelper* idle_helper);
+                   IdleHelper* idle_helper,
+                   base::RepeatingClosure did_process_frame);
 
   BeginFrameSource(const BeginFrameSource&) = delete;
   BeginFrameSource& operator=(const BeginFrameSource&) = delete;
@@ -103,6 +106,8 @@ class BeginFrameSource final : public base::TaskObserver {
   // Sets the display's refresh rate, from 24 to 1000 hertz.
   void SetRefreshRate(int hertz);
   void RequestBeginFrame(EventLoop::BeginFrameCallback begin_frame);
+  // Whether a frame that has yet to begin has been asked for.
+  bool HasRequest() const { return !requests_.empty(); }
 
   // base::TaskObserver:
   void WillProcessTask(const base::PendingTask& pending_task,
@@ -129,6 +134,7 @@ class BeginFrameSource final : public base::TaskObserver {
   const raw_ptr<base::sequence_manager::TaskQueue> compositor_queue_;
   const Priorities priorities_;
   const raw_ptr<IdleHelper> idle_helper_;
+  const base::RepeatingClosure did_process_frame_;
   // A vsync, and the period between two.
   base::TimeTicks vsync_timebase_;
   base::TimeDelta vsync_interval_;
