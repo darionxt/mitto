@@ -22,6 +22,10 @@
 
 #include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_box_model_object.h"
+#include "mitto/layout/layout_object.h"
 
 namespace mitto {
 
@@ -52,6 +56,24 @@ void LayoutView::SetInitialContainingBlockSize(const PhysicalSize& size) {
   initial_containing_block_size_ = size;
   ++initial_containing_block_resizes_;
   SetChildNeedsLayout();
+}
+
+void LayoutView::UpdateStickyPositions(LayoutBox& container) {
+  if (!has_sticky_boxes_) {
+    return;
+  }
+  bool has_sticky_boxes = false;
+  // A container comes before what is in it.
+  for (LayoutObject* object = &container; object;
+       object = object->NextInPreOrder(&container)) {
+    if (auto* const box = DynamicTo<LayoutBoxModelObject>(object)) {
+      box->UpdateStickyPosition();
+      has_sticky_boxes = has_sticky_boxes || box->IsStickyPositioned();
+    }
+  }
+  if (&container == this) {
+    has_sticky_boxes_ = has_sticky_boxes;
+  }
 }
 
 void LayoutView::SetContainsAnnotations() {

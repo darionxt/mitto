@@ -363,7 +363,21 @@ class Window final : public WindowProperties, public ExecutionContext {
   BarProp* Scrollbars() { return Bar(kScrollbars); }
   BarProp* Statusbar() { return Bar(kStatusbar); }
   BarProp* Toolbar() { return Bar(kToolbar); }
+  // The viewport's scroll offset, in CSS pixels, and what moves it, which
+  // element_scrolling.cc defines beside Element's.
+  double ScrollX();
+  double ScrollY();
+  double PageXOffset() { return ScrollX(); }
+  double PageYOffset() { return ScrollY(); }
+  v8::Local<v8::Promise> ScrollTo(double x, double y);
+  v8::Local<v8::Promise> ScrollTo(const bindings::ScrollToOptions& options);
+  v8::Local<v8::Promise> ScrollBy(double x, double y);
+  v8::Local<v8::Promise> ScrollBy(const bindings::ScrollToOptions& options);
   mitto::VisualViewport* VisualViewport();
+  // The same if VisualViewport() has made it, or null.
+  mitto::VisualViewport* ExistingVisualViewport() const {
+    return visual_viewport_.Get();
+  }
   mitto::Viewport* Viewport();
   mitto::StyleMedia* StyleMedia();
   mitto::Navigation* Navigation();
@@ -615,6 +629,8 @@ class Window final : public WindowProperties, public ExecutionContext {
   // callbacks, as Blink's Document::EnqueueAnimationFrameEvent() does. Nothing
   // fires in a window with no frames.
   void EnqueueAnimationFrameEvent(EventTarget& target, mitto::Event& event);
+  // The same, unless an event of its type waits for `target` already.
+  void EnqueuePerFrameEvent(EventTarget& target, mitto::Event& event);
   // `task` runs in the next animation frame, after its events and before its
   // callbacks, as Blink's Document::EnqueueAnimationFrameTask() has it.
   // Nothing runs in a window with no frames.

@@ -1,0 +1,306 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+//           (C) 2006 Alexey Proskuryakov (ap@webkit.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2011, 2012 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2008, 2009, 2011, 2012 Google Inc. All rights reserved.
+// Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
+// Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+//                     1999 Lars Knoll <knoll@kde.org>
+//                     1999 Antti Koivisto <koivisto@kde.org>
+//                     2000 Dirk Mueller <mueller@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+//           (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2006 Apple Computer, Inc.
+//           (C) 2001 Peter Kelly (pmk@post.com)
+//           (C) 2007 David Smith (catfish.man@gmail.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013 Apple Inc.
+// All rights reserved.
+//           (C) 2007 Eric Seidel (eric@webkit.org)
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+
+#include "mitto/dom/frame_scrolling.h"
+
+#include <algorithm>
+#include <utility>
+
+#include "base/functional/bind.h"
+#include "mitto/bindings/dictionaries.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/event.h"
+#include "mitto/dom/frame.h"
+#include "mitto/dom/heap_value_vector.h"
+#include "mitto/dom/node.h"
+#include "mitto/dom/style_engine.h"
+#include "mitto/dom/visual_viewport.h"
+#include "mitto/dom/window.h"
+#include "mitto/geometry/physical_size.h"
+#include "mitto/layout/layout_view.h"
+#include "mitto/layout/map_coordinates.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/persistent.h"
+#include "v8/include/v8-isolate.h"
+
+namespace mitto {
+
+FrameScrolling::FrameScrolling(Document& document) : document_(&document) {}
+
+FrameScrolling::~FrameScrolling() = default;
+
+void FrameScrolling::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(document_);
+  scrollable_areas_.Trace(visitor);
+  deferred_scroll_events_.Trace(visitor);
+  hidden_scrollers_.Trace(visitor);
+}
+
+// static
+void FrameScrolling::ReportKnownGap(std::string_view what) {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  // A test's isolate has no Page's data.
+  if (isolate && bindings::PerIsolateData::FeaturesOf(isolate)) {
+    bindings::PerIsolateData::From(isolate)->ReportKnownGapOfBehaviour(what);
+  }
+}
+
+void FrameScrolling::AddScrollableArea(ScrollableArea& area) {
+  scrollable_areas_.push_back(&area);
+  if (!area.GetScrollOffset().IsZero()) {
+    // One that comes back with the offset that its element kept.
+    RequestLayouts();
+  }
+}
+
+void FrameScrolling::RemoveScrollableArea(const ScrollableArea& area) {
+  const auto is_area = [&area](const ScrollableArea* other) {
+    return other == &area;
+  };
+  scrollable_areas_.EraseIf(is_area);
+  deferred_scroll_events_.EraseIf(is_area);
+}
+
+void FrameScrolling::DidHideScroller(Element& element) {
+  hidden_scrollers_.push_back(&element);
+}
+
+void FrameScrolling::WillMoveInDocument(const Node& root) {
+  for (size_t i = 0; i < hidden_scrollers_.size(); ++i) {
+    if (root.IsShadowIncludingInclusiveAncestorOf(*hidden_scrollers_[i])) {
+      hidden_scrollers_[i]->SetSavedLayerScrollOffset(ScrollOffset());
+    }
+  }
+}
+
+void FrameScrolling::DidScroll() {
+  has_scrolled_ = true;
+  RequestLayouts();
+}
+
+void FrameScrolling::ClampScrollOffsets() {
+  // No script runs meanwhile, and no area comes or goes.
+  for (size_t i = 0; i < scrollable_areas_.size(); ++i) {
+    scrollable_areas_[i]->ClampScrollOffsetAfterOverflowChange();
+  }
+}
+
+void FrameScrolling::WillHideViewport(const LayoutView& view) {
+  const ScrollableArea* const area = view.GetScrollableArea();
+  if (!area || area->GetScrollOffset().IsZero()) {
+    return;
+  }
+  hidden_viewport_ =
+      HiddenViewport{.contents_size = ScrollContainerOverflowRect(view).size,
+                     .origin = ScrollOrigin(view),
+                     .offset = area->GetScrollOffset()};
+  // As a layout of the empty view would, which moves it by
+  // ScrollType::kClamping.
+  RequestDeferredScrollEvents();
+  hidden_viewport_owes_events_ = true;
+}
+
+void FrameScrolling::RestoreHiddenViewport(LayoutView& view) {
+  if (!hidden_viewport_) {
+    return;
+  }
+  const HiddenViewport hidden = *std::exchange(hidden_viewport_, std::nullopt);
+  // Only restore scroll offset if the scroll dimensions match.
+  if (ScrollContainerOverflowRect(view).size == hidden.contents_size &&
+      ScrollOrigin(view) == hidden.origin) {
+    ScrollableArea& area = view.EnsureScrollableArea();
+    if (std::exchange(hidden_viewport_owes_events_, false)) {
+      // No `scroll` has told of the move away, so none tells of the way back.
+      area.SetLastCommittedScrollOffset(hidden.offset);
+    }
+    area.SetProgrammaticScrollOffset(hidden.offset, ScrollBehavior::kInstant);
+  }
+}
+
+void FrameScrolling::SetNeedsEnqueueDeferredScrollEvent(ScrollableArea& area) {
+  if (std::ranges::contains(deferred_scroll_events_.ToStdVector(), &area)) {
+    return;
+  }
+  RequestDeferredScrollEvents();
+  deferred_scroll_events_.push_back(&area);
+}
+
+void FrameScrolling::RequestDeferredScrollEvents() {
+  const bool is_requested =
+      !deferred_scroll_events_.empty() || hidden_viewport_owes_events_;
+  Window* const window = document_->DefaultView();
+  if (!is_requested && window) {
+    window->RequestPostLifecycleSteps(base::BindOnce(
+        [](const cppgc::WeakPersistent<FrameScrolling>& frame_scrolling) {
+          if (frame_scrolling) {
+            frame_scrolling->ProcessDeferredScrollEvents();
+          }
+        },
+        cppgc::WeakPersistent<FrameScrolling>(this)));
+  }
+}
+
+void FrameScrolling::ProcessDeferredScrollEvents() {
+  // Holds the areas while their events are made, as the list no longer does.
+  const HeapValueVector<cppgc::Member<ScrollableArea>> areas =
+      deferred_scroll_events_.ToVector();
+  deferred_scroll_events_.clear();
+  for (ScrollableArea* const area : areas) {
+    area->ProcessDeferredScrollEvents();
+  }
+  if (std::exchange(hidden_viewport_owes_events_, false)) {
+    EnqueueScrollEvent(*document_);
+    EnqueueScrollEndEvent(*document_);
+  }
+}
+
+void FrameScrolling::EnqueueScrollEvent(Node& target) {
+  EnqueueEvent(target, u"scroll");
+}
+
+void FrameScrolling::EnqueueScrollEndEvent(Node& target) {
+  EnqueueEvent(target, u"scrollend");
+}
+
+void FrameScrolling::EnqueueEvent(Node& target, const char16_t* type) {
+  Window* const window = document_->DefaultView();
+  if (!window) {
+    return;
+  }
+  // Per the W3C CSSOM View Module only scroll events fired at the document
+  // should bubble.
+  bindings::EventInit init;
+  init.bubbles = target.IsDocumentNode();
+  Event* const event = Event::Create(type, init);
+  event->SetTrusted(true);
+  window->EnqueuePerFrameEvent(target, *event);
+}
+
+// static
+gfx::Size FrameScrolling::VisibleViewportSize(const Document& document) {
+  if (const LayoutView* const view = document.GetLayoutView()) {
+    const Window* const window = document.DefaultView();
+    const Frame* const frame = window ? window->GetFrame() : nullptr;
+    return frame && frame->Parent() ? VisibleContentSize(*view)
+                                    : ViewportClientSize(*view);
+  }
+  // A frame without a box has the size that it had, which is none before it
+  // first gets one. A script that reads a style there makes the engine alone.
+  return document.HasHadLayoutView()
+             ? ToRoundedSize(
+                   document.GetStyleEngine()->InitialContainingBlockSize())
+             : gfx::Size();
+}
+
+void FrameScrolling::DidLayout() {
+  const gfx::Size size = VisibleViewportSize(*document_);
+  const std::optional<gfx::Size> old_size = std::exchange(viewport_size_, size);
+  if (old_size && *old_size != size && VisualViewportAwaitsResize()) {
+    Window& window = *document_->DefaultView();
+    Event* const event = Event::Create(u"resize", bindings::EventInit());
+    event->SetTrusted(true);
+    window.EnqueuePerFrameEvent(*window.VisualViewport(), *event);
+  }
+}
+
+void FrameScrolling::VisualViewportListenersChanged() {
+  if (!VisualViewportAwaitsResize()) {
+    return;
+  }
+  if (document_->LoadEventFinished()) {
+    // Blink has laid the document out by now, and this listener hears of what
+    // changes from here on, so not of a first layout that only it asks for.
+    if (!viewport_size_ && document_->DidFirstLayout()) {
+      viewport_size_ = VisibleViewportSize(*document_);
+    }
+    document_->UpdateStyleAndLayout();
+  } else {
+    if (!viewport_size_) {
+      // Before the first layout, the size that it starts with.
+      viewport_size_ =
+          document_->HasHadLayoutView() || document_->IsInFrameWithoutBox()
+              ? VisibleViewportSize(*document_)
+              : ToRoundedSize(document_->EnsureStyleEngineOfWindow()
+                                  .InitialContainingBlockSize());
+    }
+    document_->RequestLayoutInFrame(LayoutReason::kVisualViewport);
+  }
+  RequestLayouts();
+}
+
+void FrameScrolling::RequestLayouts() {
+  if (IsAnywhereScrolled()) {
+    document_->RequestLayoutAtNextChange(LayoutReason::kScrollOffsets);
+  }
+  if (VisualViewportAwaitsResize()) {
+    document_->RequestLayoutAtNextChange(LayoutReason::kVisualViewport);
+  }
+}
+
+bool FrameScrolling::IsAnywhereScrolled() {
+  // An element gives its offset to its next box, and loses it as it leaves the
+  // tree.
+  hidden_scrollers_.EraseIf([](const Element* element) {
+    return element->SavedLayerScrollOffset().IsZero();
+  });
+  if (hidden_viewport_ || !hidden_scrollers_.empty()) {
+    return true;
+  }
+  for (size_t i = 0; i < scrollable_areas_.size(); ++i) {
+    if (!scrollable_areas_[i]->GetScrollOffset().IsZero()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool FrameScrolling::VisualViewportAwaitsResize() const {
+  const Window* const window = document_->DefaultView();
+  const VisualViewport* const visual_viewport =
+      window ? window->ExistingVisualViewport() : nullptr;
+  return visual_viewport && visual_viewport->HasEventListeners(u"resize");
+}
+
+}  // namespace mitto
