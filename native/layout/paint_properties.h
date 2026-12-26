@@ -117,8 +117,11 @@ class PaintProperties {
   // document, as LayoutObject::MapLocalToAncestor() with kUseGeometryMapper
   // gives it.
   gfx::Transform LocalToViewTransform(const LayoutObject& object);
-  // The same to those of the view of the outermost document around it.
-  gfx::Transform LocalToOutermostViewTransform(const LayoutObject& object);
+  // The transform from the coordinates of a view to those of the view of the
+  // outermost document around it, as LayoutView::MapAncestorToLocal() with
+  // kUseGeometryMapper and kTraverseDocumentBoundaries inverts it. Unlike what
+  // is in the view, it starts between two pixels where its frame's box does.
+  gfx::Transform ViewToOutermostViewTransform(const LayoutView& view);
   // ObjectPaintProperties::ReplacedContentTransform(): from the coordinates of
   // what is in an outermost svg to those that it is painted in itself.
   gfx::Transform ReplacedContentTransform(const LayoutSVGRoot& svg_root);

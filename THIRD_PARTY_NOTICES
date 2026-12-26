@@ -19410,6 +19410,8 @@ Files:
   native/dom/inline_style_sheet_cache.h
   native/dom/input_type.cc
   native/dom/input_type.h
+  native/dom/intersection_observer_controller.cc
+  native/dom/intersection_observer_controller.h
   native/dom/keyboard_event.cc
   native/dom/keyboard_event.h
   native/dom/keyboard_event_manager.cc
@@ -23328,6 +23330,8 @@ Files of mitto:
   native/dom/inline_style_sheet_cache.h
   native/dom/input_type.cc
   native/dom/input_type.h
+  native/dom/intersection_observer_controller.cc
+  native/dom/intersection_observer_controller.h
   native/dom/keyboard_event.cc
   native/dom/keyboard_event.h
   native/dom/keyboard_event_manager.cc

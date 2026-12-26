@@ -7,6 +7,7 @@
 #include "mitto/bindings/v8_intersection_observer_entry.h"
 #include "mitto/dom/dom_rect_read_only.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/element_geometry.h"
 #include "mitto/dom/intersection_geometry.h"
 
 namespace mitto {
@@ -33,7 +34,9 @@ IntersectionObserverEntry::IntersectionObserverEntry(
       intersection_rect_(geometry.IntersectionRect()),
       intersection_ratio_(geometry.IntersectionRatio()),
       is_intersecting_(geometry.IsIntersecting()),
-      target_(&target) {}
+      target_(&target) {
+  ReportIfKnownGapOfRects(target, "IntersectionObserver.prototype.observe");
+}
 
 IntersectionObserverEntry::~IntersectionObserverEntry() = default;
 

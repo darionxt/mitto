@@ -8,11 +8,9 @@
 
 #include "base/check.h"
 #include "base/check_op.h"
-#include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/node.h"
-#include "mitto/dom/window.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/layout/adjust_for_absolute_zoom.h"
 #include "mitto/layout/casting.h"
@@ -113,15 +111,6 @@ const LayoutObject* GetTargetLayoutObject(const Element& target_element) {
       target_element.IsConnected() ? target_element.GetLayoutObject() : nullptr;
   if (!target ||
       !(target->IsBoxModelObject() || target->IsText() || target->IsSVG())) {
-    return nullptr;
-  }
-  // A document whose rendering has not begun lays out only for a script that
-  // reads its layout, and the frame of the page around it does not.
-  const Window* const window = target_element.GetDocument().DefaultView();
-  const AnimationFrameController* const frames =
-      window ? window->GetAnimationFrames() : nullptr;
-  if (frames && frames->LifecycleUpdatesDeferred() &&
-      target_element.GetDocument().HasChangedSinceLayout()) {
     return nullptr;
   }
   return target;
@@ -283,7 +272,7 @@ void IntersectionGeometry::ComputeGeometry(
     // Generate matrix to transform from the space of the implicit root to the
     // absolute coordinates of the target document.
     const gfx::Transform matrix =
-        paint_properties.LocalToOutermostViewTransform(*target.View())
+        paint_properties.ViewToOutermostViewTransform(*target.View())
             .InverseOrIdentity();
     intersection_rect_ =
         matrix.ProjectQuad(gfx::QuadF(intersection_rect_)).BoundingBox();

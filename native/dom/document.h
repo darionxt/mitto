@@ -690,11 +690,16 @@ class Document : public Node {
   // Blink's frame has every document's then, but for one whose rendering waits.
   // The next change brings a frame.
   void UpdateLayoutForResizeObservers();
-  // Whether anything has changed since the last layout that can change one.
-  bool HasChangedSinceLayout() const;
   // Something in the document is at another scroll offset, which moves what is
   // in it for an IntersectionObserver.
   void DidScroll();
+  // LocalFrameView::SetIntersectionObservationState() with kRequired: the next
+  // frame updates the boxes for the IntersectionObservers, also while the
+  // rendering of this document waits, as ShouldThrottleRendering() has it.
+  void RequireIntersectionUpdate();
+  // Updates them if one is required and the rendering waits. A document that
+  // renders has had them updated by its frame.
+  void UpdateLayoutForRequiredIntersections();
   // Whether a frame has updated the boxes for
   // LayoutReason::kIntersectionObservers since the last call, as Blink's
   // LocalFrameView notes in its intersection_observation_state_.
@@ -1964,11 +1969,11 @@ class Document : public Node {
   // Between a layout for LayoutReason::kPositionFallbacks and
   // UpdatePositionFallbacksInFrame().
   bool updates_position_fallbacks_ = false;
+  // Since RequireIntersectionUpdate().
+  bool requires_intersection_update_ = false;
   // Between a layout for LayoutReason::kIntersectionObservers and
   // TakeNeedsIntersectionUpdate().
   bool needs_intersection_update_ = false;
-  // StyleChangeCount() at the last layout.
-  uint64_t style_change_count_of_layout_ = 0;
   // Since MediaQueryAffectingValueChanged().
   bool evaluate_media_queries_on_style_recalc_ = false;
   cppgc::Member<RenderBlockingResourceManager>

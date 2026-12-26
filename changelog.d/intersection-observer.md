@@ -1,0 +1,1 @@
+- A Page, whose API stays private, has `IntersectionObserver` as Chrome 157 does: its callback hears in a task after each frame of the targets that crossed a threshold, with the rects of the target, its root and what shows, through transforms, clips, scrollers and frames, where the constructor did nothing before. [runtime.md](docs/runtime.md#geometry) says what is left out.

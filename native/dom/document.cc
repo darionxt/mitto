@@ -2071,7 +2071,6 @@ void Document::UpdateStyleAndLayout() {
 }
 
 void Document::DidLayout() {
-  style_change_count_of_layout_ = StyleChangeCount();
   if (frame_scrolling_) {
     frame_scrolling_->DidLayout();
   }
@@ -2206,14 +2205,27 @@ bool Document::UpdatePositionFallbacksInFrame() {
   return false;
 }
 
-bool Document::HasChangedSinceLayout() const {
-  return style_change_count_of_layout_ != StyleChangeCount();
-}
-
 void Document::DidScroll() {
   if (layout_reasons_at_next_change_.Has(
           LayoutReason::kIntersectionObservers)) {
     RequestLayoutInFrame(LayoutReason::kIntersectionObservers);
+  }
+}
+
+void Document::RequireIntersectionUpdate() {
+  requires_intersection_update_ = true;
+  RequestLayoutInFrame(LayoutReason::kIntersectionObservers);
+}
+
+void Document::UpdateLayoutForRequiredIntersections() {
+  if (!std::exchange(requires_intersection_update_, false)) {
+    return;
+  }
+  const AnimationFrameController* const frames =
+      window_ ? window_->GetAnimationFrames() : nullptr;
+  if (frames && frames->LifecycleUpdatesDeferred()) {
+    UpdateStyleAndLayout();
+    needs_intersection_update_ = true;
   }
 }
 

@@ -187,6 +187,10 @@
         will_change_transform: at("", `<div style="will-change: transform">${box}</div>`),
         will_change_translate: at("", `<div style="will-change: translate">${box}</div>`),
         will_change_opacity: at("", `<div style="will-change: opacity">${box}</div>`),
+        paint_contained: at("", `<div style="contain: paint">${box}</div>`),
+        itself_paint_contained: at("", `<div id=t style="contain: paint; width: 10.5px; height: 10.5px"></div>`),
+        layout_and_style_contained: at("", `<div style="contain: layout style">${box}</div>`),
+        layout_contained: at("", `<div style="contain: layout">${box}</div>`),
       });
       return Object.fromEntries(Object.entries(all).map(([name, { pixels }]) => [name, pixels[0]]));
     },

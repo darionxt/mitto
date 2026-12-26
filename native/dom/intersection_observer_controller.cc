@@ -122,6 +122,7 @@ void IntersectionObserverController::UpdateViewportIntersectionsForSubtree(
   if (window.CanAccessTop()) {
     flags.Put(IntersectionObservation::kReportImplicitRootBounds);
   }
+  window.GetDocument().UpdateLayoutForRequiredIntersections();
   // Observers with explicit roots only need to be checked on the same frame,
   // since in this case target and root must be in the same document.
   if (window.GetDocument().TakeNeedsIntersectionUpdate()) {
@@ -176,8 +177,7 @@ void IntersectionObserverController::RequestUpdate() {
   // this one too.
   Window* window = window_.Get();
   while (window && window->HasDocument()) {
-    window->GetDocument().RequestLayoutInFrame(
-        LayoutReason::kIntersectionObservers);
+    window->GetDocument().RequireIntersectionUpdate();
     const Frame* const frame = window->GetFrame();
     const Frame* const parent = frame ? frame->Parent() : nullptr;
     window = parent ? parent->DomWindow() : nullptr;

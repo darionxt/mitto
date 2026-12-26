@@ -221,6 +221,16 @@ bool PaintProperties::MapToVisualRectInAncestorSpace(
 
 gfx::Transform PaintProperties::LocalToViewTransform(
     const LayoutObject& object) {
+  // SVGLayoutSupport::MapLocalToAncestor(): one in an svg goes up to its box,
+  // which keeps the fraction of a pixel that what is painted in it loses.
+  if (object.IsSVGChild()) {
+    AffineTransform to_border_box;
+    const LayoutSVGRoot& svg_root =
+        svg_layout_support::ComputeTransformToSVGRoot(object, to_border_box);
+    gfx::Transform transform = LocalToViewTransform(svg_root);
+    transform.PreConcat(to_border_box.ToTransform());
+    return transform;
+  }
   const State& local = LocalBorderBox(object);
   const State& view = LocalBorderBox(*object.View());
   gfx::Transform transform =
@@ -231,15 +241,19 @@ gfx::Transform PaintProperties::LocalToViewTransform(
   return transform;
 }
 
-gfx::Transform PaintProperties::LocalToOutermostViewTransform(
-    const LayoutObject& object) {
-  const State& local = LocalBorderBox(object);
-  const State& view = LocalBorderBox(*OutermostView(object));
+gfx::Transform PaintProperties::ViewToOutermostViewTransform(
+    const LayoutView& view) {
+  const LayoutBox* const owner = OwnerLayoutBox(view);
+  if (!owner) {
+    return gfx::Transform();
+  }
+  const State& local = LocalBorderBox(*owner);
+  const State& outermost = LocalBorderBox(*OutermostView(view));
   gfx::Transform transform =
-      SourceToDestinationProjection(*local.transform, *view.transform)
+      SourceToDestinationProjection(*local.transform, *outermost.transform)
           .value_or(gfx::Transform());
-  transform.Translate(gfx::Vector2dF(local.paint_offset));
-  transform.PostTranslate(-gfx::Vector2dF(view.paint_offset));
+  transform.Translate(gfx::Vector2dF(local.paint_offset +
+                                     PhysicalContentBoxRect(*owner).offset));
   return transform;
 }
 
