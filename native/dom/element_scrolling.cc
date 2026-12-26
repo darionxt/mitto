@@ -349,7 +349,7 @@ void ScrollElement(Element& element,
 
 LayoutBox* Element::GetLayoutBoxForScrolling() const {
   // TextControlElement's takes the box of the inner editor for a text field,
-  // which a Page does not build.
+  // which is no scroller in a Page yet.
   LayoutBox* const box = DynamicTo<LayoutBox>(GetLayoutObject());
   return box && box->IsScrollContainer() && !IsTextField(*this) ? box : nullptr;
 }

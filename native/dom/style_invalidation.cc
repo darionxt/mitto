@@ -86,10 +86,10 @@ bool IsForSelectorsAlone(const QualifiedName& name) {
                                  !IsKnownAttribute(name.local_name));
 }
 
-// An element with a shadow tree, one of MathML, or a sheet in SVG. Others go by
-// it and by its children.
+// An element with a page's shadow tree, one of MathML, or a sheet in SVG.
+// Others go by it and by its children.
 bool IsMoreThanAnHtmlElement(const Element& element) {
-  return element.GetShadowRoot() ||
+  return element.AuthorShadowRoot() ||
          element.NamespaceURI() == html_names::kMathMlNamespace ||
          (!element.IsHTMLElement() && element.LocalName() == u"style");
 }
@@ -200,6 +200,33 @@ void DidChangeControls(StyleEngine& engine, Element* parent) {
       engine.DidChange(*ancestor, reach);
     }
   }
+}
+
+// The value of a control changed, or whether it is valid for another reason.
+// The states below are its own, but for the forms and fieldsets that are valid
+// with it, so a script that sets the values of many fields renews no style of
+// the others.
+void DidChangeValue(StyleEngine& engine, Element& control) {
+  // The buttons of a radio button's group are valid with it, and the text of a
+  // field can give it a direction.
+  if (!IsControl(control) || engine.AsksForTextDirection()) {
+    engine.DidChangeEverything();
+    return;
+  }
+  const RuleFeatures& features = engine.Features();
+  StyleReach reach = StyleReach::kNone;
+  for (const CssPseudoType type :
+       {CssPseudoType::kInRange, CssPseudoType::kInvalid,
+        CssPseudoType::kOutOfRange, CssPseudoType::kPlaceholderShown,
+        CssPseudoType::kUserInvalid, CssPseudoType::kUserValid,
+        CssPseudoType::kValid}) {
+    reach = std::max(reach, features.OfPseudoClass(type));
+  }
+  engine.DidChange(control, reach);
+  if (Element* const form = static_cast<HTMLElement&>(control).FormOwner()) {
+    engine.DidChange(*form, ReachOfValidity(features));
+  }
+  DidChangeControls(engine, control.ParentElement());
 }
 
 // How far a change of the attribute's value reaches through the selectors that
@@ -373,6 +400,13 @@ void DidChangePseudoClass(Element& element, CssPseudoType type) {
     case CssPseudoType::kState:
       engine->DidChange(element, engine->Features().OfPseudoClass(type));
       return;
+    case CssPseudoType::kInvalid:
+    case CssPseudoType::kPlaceholderShown:
+    case CssPseudoType::kUserInvalid:
+    case CssPseudoType::kUserValid:
+    case CssPseudoType::kValid:
+      DidChangeValue(*engine, element);
+      return;
     default:
       engine->DidChangeEverything();
       return;
@@ -400,6 +434,10 @@ void DidChangeForm(Element& control,
   }
 }
 
+// In the user agent's own shadow trees no rule goes by what is beside an
+// element or in it, and no element outside goes by them. So a change there
+// concerns the boxes alone, and a script that sets the value of a field a
+// thousand times renews no other style.
 void DidInsertChild(Node& parent, Node& child) {
   StyleEngine* const engine = EngineFor(parent);
   if (!engine || !parent.IsConnected()) {
@@ -411,6 +449,10 @@ void DidInsertChild(Node& parent, Node& child) {
   } else if (!child.IsTextNode()) {
     return;
   }
+  if (parent.IsInUserAgentShadowRoot()) {
+    engine->DidChangeTree();
+    return;
+  }
   DidChangeChildren(*engine, parent, child, child.PreviousSibling(),
                     child.NextSibling());
 }
@@ -420,10 +462,15 @@ void DidRemoveChild(Node& parent,
                     const Node* previous,
                     const Node* next) {
   StyleEngine* const engine = EngineFor(parent);
-  if (engine && parent.IsConnected() &&
-      (child.IsElementNode() || child.IsTextNode())) {
-    DidChangeChildren(*engine, parent, child, previous, next);
+  if (!engine || !parent.IsConnected() ||
+      (!child.IsElementNode() && !child.IsTextNode())) {
+    return;
   }
+  if (parent.IsInUserAgentShadowRoot()) {
+    engine->DidChangeTree();
+    return;
+  }
+  DidChangeChildren(*engine, parent, child, previous, next);
 }
 
 void DidChangeText(CharacterData& text) {
@@ -433,10 +480,15 @@ void DidChangeText(CharacterData& text) {
   RunStyleChangeCallbacks();
   Node* const parent = text.ParentNode();
   StyleEngine* const engine = EngineFor(text);
-  if (parent && engine && text.IsConnected()) {
-    DidChangeChildren(*engine, *parent, text, /*previous=*/nullptr,
-                      /*next=*/nullptr);
+  if (!parent || !engine || !text.IsConnected()) {
+    return;
   }
+  if (parent->IsInUserAgentShadowRoot()) {
+    engine->DidChangeTree();
+    return;
+  }
+  DidChangeChildren(*engine, *parent, text, /*previous=*/nullptr,
+                    /*next=*/nullptr);
 }
 
 void DidFinishParsingChildren(Element& element) {
