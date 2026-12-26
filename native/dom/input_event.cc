@@ -85,19 +85,6 @@ InputEvent::Kind KindOfName(std::u16string_view name) {
   return InputEvent::Kind::kNone;
 }
 
-// StaticRange::toRange(): a live range of `range`'s document, or null if its
-// offsets are not in it, which throws.
-Range* ToRange(const StaticRange& range,
-               bindings::ExceptionState& exception_state) {
-  Range* const live = Range::Create(range.StartContainer()->GetDocument());
-  live->SetStart(range.StartContainer(), range.StartOffset(), exception_state);
-  if (exception_state.HadException()) {
-    return nullptr;
-  }
-  live->SetEnd(range.EndContainer(), range.EndOffset(), exception_state);
-  return exception_state.HadException() ? nullptr : live;
-}
-
 }  // namespace
 
 // static
@@ -118,7 +105,7 @@ InputEvent::InputEvent(const std::u16string& type,
       data_transfer_(init.data_transfer.value_or(nullptr)),
       is_composing_(init.is_composing) {
   for (const StaticRange* const range : init.target_ranges) {
-    Range* const live = ToRange(*range, exception_state);
+    Range* const live = range->ToRange(exception_state);
     if (!live) {
       return;
     }
@@ -186,6 +173,8 @@ DispatchEventResult InputEvent::DispatchEvent(EventDispatcher& dispatcher) {
   //   3. We don't want authors to hold live `Range` indefinitely by holding
   //      `InputEvent`, so we clear them after dispatch.
   ranges_.clear();
+  // Nor do the snapshots of the last call keep their nodes.
+  given_ranges_.clear();
   return result;
 }
 

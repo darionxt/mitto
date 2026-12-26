@@ -87,13 +87,13 @@ void SVGElement::Trace(cppgc::Visitor* visitor) const {
   animated_values_.Trace(visitor);
 }
 
-namespace {
-
 bool IsSVGElement(const Node* node) {
   return node && node->IsElementNode() &&
          static_cast<const Element*>(node)->TagQName().namespace_uri ==
              html_names::kSvgNamespace;
 }
+
+namespace {
 
 bool IsSVGElementNamed(const Node* node, std::u16string_view local_name) {
   return IsSVGElement(node) &&

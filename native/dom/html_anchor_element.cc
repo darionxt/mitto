@@ -188,7 +188,9 @@ void HTMLAnchorElementBase::RunActivationBehaviorBeforeDOMActivate(
 }
 
 void HTMLAnchorElementBase::DefaultEventHandler(Event& event) {
-  if (!CleanUpActivationBehaviorEnabled() && IsLinkClick(event)) {
+  // An auxclick has no activation behaviour, so it comes this way either way.
+  if ((!CleanUpActivationBehaviorEnabled() || event.Type() == u"auxclick") &&
+      IsLinkClick(event)) {
     HandleClick(event);
     return;
   }
