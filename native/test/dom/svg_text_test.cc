@@ -31,6 +31,8 @@
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_offset.h"
 #include "mitto/geometry/physical_size.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/layout_box_model_object.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/test/dom/boxed_document.h"
@@ -230,9 +232,10 @@ TEST(SvgTextTest, LocalToAncestorPoint) {
 </text>
 </svg>)HTML");
   const LayoutObject& target = *document.Object(u"target");
+  const auto& container =
+      To<LayoutBoxModelObject>(*document.Object(u"container"));
   EXPECT_FALSE(LocalToAbsolutePoint(target, PhysicalOffset()) ==
-               LocalToAncestorPoint(target, PhysicalOffset(),
-                                    document.Object(u"container")));
+               LocalToAncestorPoint(target, PhysicalOffset(), &container));
 }
 
 // Blink's cases of texts that made it crash.
