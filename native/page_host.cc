@@ -1021,10 +1021,12 @@ void PageEvents::PushEnded(int32_t error, std::string message) {
   event_waiting_.Signal();
 }
 
-void PageEvents::PushCallAfterEnd(uint64_t call, uint64_t window) {
+void PageEvents::PushCallAfterEnd(int32_t type,
+                                  uint64_t call,
+                                  uint64_t window) {
   base::AutoLock lock(lock_);
   PageEvent event;
-  event.type = MITTO_PAGE_EVENT_EVALUATED;
+  event.type = type;
   event.error = ended_error_;
   event.call = call;
   event.window = window;
@@ -5723,7 +5725,7 @@ void PageHost::DeliverBroadcast(const StorageKey& storage_key,
 
 void PageHost::Evaluate(uint64_t call, uint64_t window, std::string script) {
   if (ended_) {
-    events_->PushCallAfterEnd(call, window);
+    events_->PushCallAfterEnd(MITTO_PAGE_EVENT_EVALUATED, call, window);
     ready_->Add(handle_, MITTO_READY_PAGE);
     return;
   }
@@ -5745,10 +5747,42 @@ void PageHost::Evaluate(uint64_t call, uint64_t window, std::string script) {
     Push(std::move(event));
     return;
   }
-  calls_.emplace(call, window);
+  calls_.emplace(call,
+                 Call{.event = MITTO_PAGE_EVENT_EVALUATED, .window = window});
   // Once the channel has closed, the call fails when the Page ends.
   if (channel_) {
     channel_->Send(EncodeEvaluate(call, found->first, script));
+  }
+}
+
+void PageHost::PlayInput(PageInput input) {
+  const uint64_t window = input.window;
+  if (ended_) {
+    events_->PushCallAfterEnd(MITTO_PAGE_EVENT_INPUT_PLAYED, input.call,
+                              window);
+    ready_->Add(handle_, MITTO_READY_PAGE);
+    return;
+  }
+  // As Evaluate() finds the window.
+  const auto found =
+      std::ranges::find(windows_, window, [](const auto& entry) {
+        return entry.second.number;
+      });
+  if (found == windows_.end() || found->second.closed) {
+    PageEvent event;
+    event.type = MITTO_PAGE_EVENT_INPUT_PLAYED;
+    event.call = input.call;
+    event.window = window;
+    event.outcome = MITTO_PAGE_INPUT_WINDOW_CLOSED;
+    event.message = std::string(kContextDestroyed);
+    Push(std::move(event));
+    return;
+  }
+  calls_.emplace(input.call, Call{.event = MITTO_PAGE_EVENT_INPUT_PLAYED,
+                                  .window = window});
+  if (channel_) {
+    input.window = found->first;
+    channel_->Send(EncodeInput(input));
   }
 }
 
@@ -8155,7 +8189,8 @@ void PageHost::OnFrame(uint32_t type, std::string payload) {
     case PageMessage::kEvaluated: {
       PageEvaluated& evaluated = frame->evaluated;
       const auto call = calls_.find(evaluated.call);
-      if (call == calls_.end()) {
+      if (call == calls_.end() ||
+          call->second.event != MITTO_PAGE_EVENT_EVALUATED) {
         Refuse(base::StrCat({"a result of call ",
                              base::NumberToString(evaluated.call),
                              ", which is not in progress"}));
@@ -8164,7 +8199,7 @@ void PageHost::OnFrame(uint32_t type, std::string payload) {
       PageEvent event;
       event.type = MITTO_PAGE_EVENT_EVALUATED;
       event.call = evaluated.call;
-      event.window = call->second;
+      event.window = call->second.window;
       calls_.erase(call);
       if (evaluated.failed) {
         event.error = MITTO_PAGE_ERROR_SCRIPT;
@@ -8172,6 +8207,26 @@ void PageHost::OnFrame(uint32_t type, std::string payload) {
       } else {
         event.json = std::move(evaluated.text);
       }
+      Push(std::move(event));
+      return;
+    }
+    case PageMessage::kInputPlayed: {
+      PageInputPlayed& played = frame->input_played;
+      const auto call = calls_.find(played.call);
+      if (call == calls_.end() ||
+          call->second.event != MITTO_PAGE_EVENT_INPUT_PLAYED) {
+        Refuse(base::StrCat({"the end of input ",
+                             base::NumberToString(played.call),
+                             ", which is not playing"}));
+        return;
+      }
+      PageEvent event;
+      event.type = MITTO_PAGE_EVENT_INPUT_PLAYED;
+      event.call = played.call;
+      event.window = call->second.window;
+      calls_.erase(call);
+      event.outcome = static_cast<int32_t>(played.outcome);
+      event.message = std::move(played.message);
       Push(std::move(event));
       return;
     }
@@ -8344,6 +8399,7 @@ void PageHost::OnFrame(uint32_t type, std::string payload) {
       return;
     case PageMessage::kStart:
     case PageMessage::kEvaluate:
+    case PageMessage::kInput:
     case PageMessage::kResponseStarted:
     case PageMessage::kResponseBody:
     case PageMessage::kResponseEnded:
@@ -8441,12 +8497,12 @@ void PageHost::OnExited(std::string how) {
 
 void PageHost::End(int32_t error, std::string message) {
   ended_ = true;
-  for (const auto& [call, window] : calls_) {
+  for (const auto& [number, call] : calls_) {
     PageEvent event;
-    event.type = MITTO_PAGE_EVENT_EVALUATED;
+    event.type = call.event;
     event.error = error;
-    event.call = call;
-    event.window = window;
+    event.call = number;
+    event.window = call.window;
     event.message = message;
     Push(std::move(event));
   }

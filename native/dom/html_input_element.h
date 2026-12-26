@@ -172,8 +172,8 @@ class HTMLInputElement final : public TextControlElement {
   // isMutable(): neither disabled nor read-only, for a type that has
   // read-only.
   bool IsMutable() const;
-  // showPicker(): Blink's checks, the last of which always throws, since a
-  // Page has no user activation (roadmap, M9), and so no picker.
+  // showPicker(): Blink's checks, and the user activation that it consumes,
+  // but no picker, which a Page has none of.
   void ShowPicker(bindings::ExceptionState& exception_state);
   // valueAsDate, a Date of the type's milliseconds in UTC or null, and
   // setting it from a Date, null or a Date of NaN, which empties the value,

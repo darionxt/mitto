@@ -13,7 +13,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MITTO_ABI_VERSION 14
+#define MITTO_ABI_VERSION 15
 
 // The version of the settings that mitto_session_create() reads. Adding a
 // setting changes neither this nor MITTO_ABI_VERSION. Increase this one when an
@@ -115,6 +115,22 @@
 // A window that a page of the Page opened has closed, as its own script or
 // another window's closed it, after each of its events.
 #define MITTO_PAGE_EVENT_WINDOW_CLOSED 11
+// Input that mitto_page_input() sent has been played, or some of it has not.
+#define MITTO_PAGE_EVENT_INPUT_PLAYED 12
+
+// How the input of a MITTO_PAGE_EVENT_INPUT_PLAYED went: all of it was played;
+// no element matches a selector of it; a selector of it doesn't parse; an
+// element of it doesn't have the focus, which only a pointer gives it; or its
+// window has closed. What came after the sample that failed was not played.
+#define MITTO_PAGE_INPUT_PLAYED 0
+#define MITTO_PAGE_INPUT_NO_ELEMENT 1
+#define MITTO_PAGE_INPUT_BAD_SELECTOR 2
+#define MITTO_PAGE_INPUT_NEEDS_POINTER 3
+#define MITTO_PAGE_INPUT_WINDOW_CLOSED 4
+
+// A flag of mitto_page_input(): the first sample's wait counts from the last
+// sample of the input before.
+#define MITTO_PAGE_INPUT_AFTER 1
 
 // The level of a console message, as the console method that wrote it says:
 // console.debug(), console.log(), console.info(), console.warn() and
@@ -220,7 +236,8 @@ typedef struct MittoPageEvent {
   // One of the MITTO_PAGE_ERROR values: why the call failed, or why the Page
   // ended.
   int32_t error;
-  // EVALUATED: the call that mitto_page_evaluate() stored.
+  // EVALUATED and INPUT_PLAYED: the call that mitto_page_evaluate() or
+  // mitto_page_input() stored.
   uint64_t call;
   // EVALUATED with no error: the result as JSON, as JSON.stringify() writes it,
   // in UTF-8. Empty if it writes nothing, as for undefined, a function or a
@@ -233,9 +250,10 @@ typedef struct MittoPageEvent {
   // 9". CONSOLE: the message, in UTF-8, with its arguments written as V8's
   // inspector writes them for Chrome's log, separated by spaces. KNOWN_GAP:
   // the member's name, such as "URL.prototype.href" or "new
-  // SpeechRecognition". The Page process writes these, so a caller reads them as it would read text
-  // from a server, and they may hold a NUL character, which `message_size`
-  // counts.
+  // SpeechRecognition". INPUT_PLAYED with an outcome other than
+  // MITTO_PAGE_INPUT_PLAYED: why. The Page process writes these, so a caller
+  // reads them as it would read text from a server, and they may hold a NUL
+  // character, which `message_size` counts.
   char* message;
   size_t message_size;
   // CONSOLE: one of the MITTO_PAGE_CONSOLE values.
@@ -258,12 +276,15 @@ typedef struct MittoPageEvent {
   // the document that the navigation goes to, a traversal of the session
   // history, with no request, and 0 otherwise.
   int32_t restored;
-  // EVALUATED, NAVIGATED, LOADED, NAVIGATION_STARTED, URL_CHANGED,
+  // EVALUATED, INPUT_PLAYED, NAVIGATED, LOADED, NAVIGATION_STARTED, URL_CHANGED,
   // WINDOW_OPENED and WINDOW_CLOSED: the window that it concerns, 0 for the
   // Page's own and otherwise the number that a WINDOW_OPENED gave. 0 for the
   // others, whose console messages, uncaught errors and Known Gaps are of any
   // window.
   uint64_t window;
+  // INPUT_PLAYED with no error: one of the MITTO_PAGE_INPUT values that say how
+  // it went.
+  int32_t outcome;
 } MittoPageEvent;
 
 // Returns the ABI version of the loaded library. Callers compare it with the
@@ -1084,6 +1105,33 @@ MITTO_EXPORT int32_t mitto_page_evaluate(MittoPage* page,
                                          const char* script,
                                          size_t script_size,
                                          uint64_t* call);
+
+// Plays what a person types in `window`, which is what mitto_page_evaluate()
+// takes, and returns without waiting for it. The Page plays one input after the
+// other, each sample at its time, and the elements with the focus get the
+// events. May be called from any thread.
+//
+// `samples`, `samples_size` bytes, are the samples of a message of type 440 as
+// docs/runtime.md describes them, 1 to 65,536 whose waits add up to an hour at
+// most. The first one's wait counts from now, or with MITTO_PAGE_INPUT_AFTER in
+// `flags` from the last sample of the input before, and plays at once if that
+// has passed.
+//
+// A MITTO_PAGE_EVENT_INPUT_PLAYED event with the number that this stores in
+// `call` comes once the page has run the events and default actions of the last
+// sample, or says why it has not. Each call gets one such event. A navigation in
+// the middle ends nothing: what is left goes to the new document.
+//
+// Returns 0 on success. On failure, returns -4 (ERR_INVALID_ARGUMENT) for an
+// invalid argument, such as samples that a Page would refuse or a window that no
+// event gave, or -142 (ERR_MSG_TOO_BIG) for samples of more than 16 MiB less 17
+// bytes, and stores 0.
+MITTO_EXPORT int32_t mitto_page_input(MittoPage* page,
+                                      uint64_t window,
+                                      uint32_t flags,
+                                      const char* samples,
+                                      size_t samples_size,
+                                      uint64_t* call);
 
 // Takes the Page's next event into `event`, which the caller then passes to
 // mitto_page_event_free(). May be called from any thread.

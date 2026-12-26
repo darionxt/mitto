@@ -258,6 +258,8 @@ struct PageEvent {
   int32_t level = 0;
   int32_t status = 0;
   int32_t net_error = 0;
+  // INPUT_PLAYED: how it went, one of the MITTO_PAGE_INPUT values.
+  int32_t outcome = 0;
   std::string url;
   // NAVIGATED: whether the back/forward cache restored the document.
   bool restored = false;
@@ -309,8 +311,8 @@ class PageEvents : public base::RefCountedThreadSafe<PageEvents> {
   void PushEnded(int32_t error, std::string message);
 
   // Pushes the failure of `call`, of the caller's `window`, which came after
-  // the Page ended.
-  void PushCallAfterEnd(uint64_t call, uint64_t window);
+  // the Page ended, as an event of `type`.
+  void PushCallAfterEnd(int32_t type, uint64_t call, uint64_t window);
 
   // Called on any thread. The number of the last window that a
   // MITTO_PAGE_EVENT_WINDOW_OPENED event gave, 0 before the first.
@@ -401,6 +403,10 @@ class PageHost final : public PageChannel::Delegate {
   // Runs `script` in the window that the caller knows by the number `window`,
   // 0 for the Page's own, which a MITTO_PAGE_EVENT_WINDOW_OPENED event gave.
   void Evaluate(uint64_t call, uint64_t window, std::string script);
+
+  // Plays `input` in the window of its `window`, a number as Evaluate() takes
+  // it, whose samples InputSamplesRefusal() finds nothing wrong with.
+  void PlayInput(PageInput input);
 
   // Ends each call in progress and the Page, because its Session is being
   // destroyed, and closes the channel.
@@ -1710,9 +1716,14 @@ class PageHost final : public PageChannel::Delegate {
   std::optional<std::string> refused_by_library_;
   bool waiting_for_exit_ = false;
   bool ended_ = false;
-  // The calls in progress, which the Page answers in any order, with the
-  // number of the window that each runs in.
-  std::map<uint64_t, uint64_t> calls_;
+  // A call in progress: the type of the event that ends it, EVALUATED or
+  // INPUT_PLAYED, and the number of the window that it is for.
+  struct Call {
+    int32_t event = 0;
+    uint64_t window = 0;
+  };
+  // The Page answers them in any order.
+  std::map<uint64_t, Call> calls_;
   // The Cache API of the Page's contexts, from its first call until the Page
   // goes.
   std::unique_ptr<PageCacheStorage> cache_storage_;

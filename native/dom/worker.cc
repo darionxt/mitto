@@ -51,6 +51,8 @@
 #include "mitto/dom/pending_script.h"
 #include "mitto/dom/serialized_script_value.h"
 #include "mitto/dom/trusted_types_util.h"
+#include "mitto/dom/user_activation.h"
+#include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
 #include "url/gurl.h"
 #include "url/origin.h"
@@ -222,7 +224,9 @@ void Worker::PostMessage(v8::Local<v8::Value> message,
     proxy_->PostMessageToWorkerGlobalScope(
         *std::move(serialized), *std::move(channels),
         options.include_user_activation &&
-            ExecutionContext::Current().IsWindow());
+                ExecutionContext::Current().IsWindow()
+            ? std::optional(UserActivation::SnapshotOf(Window::Current()))
+            : std::nullopt);
   }
 }
 

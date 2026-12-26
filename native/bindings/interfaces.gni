@@ -2463,6 +2463,8 @@ mitto_bindings_interfaces = [
       "registerProtocolHandler",
       "unregisterProtocolHandler",
       "globalPrivacyControl",
+      "userActivation",
+      "scheduling",
     ]
   },
   {
@@ -3413,6 +3415,8 @@ mitto_bindings_interfaces = [
     header = "svg_elements"
     implemented = [
       "pathLength",
+      "getTotalLength",
+      "getPointAtLength",
     ]
   },
   {
@@ -3434,6 +3438,11 @@ mitto_bindings_interfaces = [
       "requiredExtensions",
       "systemLanguage",
       "transform",
+      "nearestViewportElement",
+      "farthestViewportElement",
+      "getBBox",
+      "getCTM",
+      "getScreenCTM",
     ]
   },
   {
@@ -3654,6 +3663,8 @@ mitto_bindings_interfaces = [
       "createSVGMatrix",
       "createSVGTransform",
       "createSVGTransformFromMatrix",
+      "currentScale",
+      "currentTranslate",
     ]
   },
   {
@@ -3796,6 +3807,10 @@ mitto_bindings_interfaces = [
       "postTask",
       "yield",
     ]
+  },
+  {
+    name = "Scheduling"
+    file = "scheduling"
   },
   {
     name = "Screen"
@@ -4073,7 +4088,6 @@ mitto_bindings_interfaces = [
   {
     name = "UserActivation"
     file = "user_activation"
-    made_by_known_gaps = true
   },
   {
     name = "ValidityState"

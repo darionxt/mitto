@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from numbers import Real
 
-__all__ = ["NO_TIMEOUT", "Timeout", "to_seconds", "to_timeout"]
+__all__ = ["NO_TIMEOUT", "Timeout", "is_number", "to_seconds", "to_timeout"]
 
 # About 23 days. The native core takes a timer as 32 bits of milliseconds.
 _MAX_SECONDS = 2_000_000
@@ -39,7 +39,7 @@ class Timeout:
         for name, seconds in (("connect", self.connect), ("read", self.read), ("total", self.total)):
             if seconds is None:
                 continue
-            if not _is_number(seconds):
+            if not is_number(seconds):
                 raise TypeError(f"{name} has to be a number of seconds or None, not {type(seconds).__name__}")
             # NaN fails this as well.
             if not 0 < seconds <= _MAX_SECONDS:
@@ -60,7 +60,7 @@ def to_timeout(timeout: float | Timeout | None) -> Timeout:
         return NO_TIMEOUT
     if isinstance(timeout, Timeout):
         return timeout
-    if not _is_number(timeout):
+    if not is_number(timeout):
         raise TypeError(f"timeout has to be a number of seconds or a Timeout, not {type(timeout).__name__}")
     return Timeout(total=timeout)
 
@@ -74,7 +74,7 @@ def to_seconds(timeout: float | None) -> float | None:
     """
     if timeout is None:
         return None
-    if not _is_number(timeout):
+    if not is_number(timeout):
         raise TypeError(f"timeout has to be a number of seconds or None, not {type(timeout).__name__}")
     # NaN fails this as well.
     if not 0 < timeout <= _MAX_SECONDS:
@@ -82,6 +82,6 @@ def to_seconds(timeout: float | None) -> float | None:
     return float(timeout)
 
 
-def _is_number(value: object) -> bool:
+def is_number(value: object) -> bool:
     """Return whether `value` is a number that has an order. Real leaves out Decimal, and takes True for 1."""
     return not isinstance(value, bool) and isinstance(value, Real | Decimal)

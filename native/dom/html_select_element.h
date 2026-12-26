@@ -190,8 +190,8 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   // none.
   static void EnqueueAgentMicrotask(Document& document, base::OnceClosure task);
 
-  // showPicker(): Blink's checks, the last of which always throws, since a
-  // Page has no user activation (roadmap, M9), and so no picker.
+  // showPicker(): Blink's checks, and the user activation that it consumes,
+  // but no picker, which a Page has none of.
   void ShowPicker(bindings::ExceptionState& exception_state);
 
   // The select that `element` belongs to, and the optgroup, as Blink's

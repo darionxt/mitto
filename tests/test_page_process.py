@@ -120,6 +120,13 @@ def test_a_killed_page_fails_each_call_and_its_session_goes_on(program: Path, se
     assert output.endswith(f"body: {len(_BODY)} bytes\n")
 
 
+def test_a_page_plays_the_keys_that_its_caller_presses(program: Path) -> None:
+    assert _run(program, "page-input").splitlines()[1:3] == [
+        "played with outcome 0",
+        'evaluated "keydown a,keypress a,keyup a"',
+    ]
+
+
 def test_destroying_the_session_ends_its_page(program: Path) -> None:
     assert _run(program, "page-destroy-session") == (
         "evaluated 2\n"

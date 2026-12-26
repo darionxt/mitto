@@ -104,3 +104,15 @@
 # from 0 to 4 and a byte of flags, 1 for a browsing context group of its own.
 "\x0c\x00\x00\x00\x2c\x01\x00\x00"
 "\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x03\x01"
+# A caller's input, which only a Session sends, and the Page reads: the call's
+# number, the window and a byte of flags, 1 for one that follows the input
+# before; then its samples, a kind, a wait and what the kind takes, such as the
+# A key, a Shift key and a clipboard's text. Its end, which the Page sends: the
+# call's number, the outcome and why.
+"\xb8\x01\x00\x00"
+"\xb9\x01\x00\x00"
+"\x02\x00\x00\x00\x00\x04\x00\x07\x00\x00\x00\x00\x00\x00"
+"\x03\x00\x00\x00\x00\xe1\x00\x07\x00\x01\x00\x00\x00\x00"
+"\x04\x00\x00\x00\x00\x01\x00\x00\x00a"
+"\x05\x00\x00\x00\x00\x02\x00\x00\x00#a"
+"\x01\x00\xa4\x93\xd6"
