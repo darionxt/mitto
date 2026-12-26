@@ -79,6 +79,9 @@ _WITHOUT_MOVED_PARAGRAPHS: dict[str, set[int]] = {
     "deleting/merge_paragraph_into_h1.html": {0, 1, 2, 3},
     "deleting/merge_paragraph_with_presentation_elements.html": {0, 1, 2, 3},
     "deleting/type-delete-after-quote.html": {0, 1},
+    "inserting/insert_line_break_with_tab_span.html": {0},
+    "inserting/multiple-lines-selected.html": {0},
+    "inserting/return_key_with_selection.html": {0, 1, 2},
     "selection/move_between_blocks.html": {0},
 }
 _PAGE = b"<!DOCTYPE html><html><head><title>t</title></head><body></body></html>"
