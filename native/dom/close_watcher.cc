@@ -143,7 +143,7 @@ void CloseWatcherStack::Signal() {
 CloseWatcher* CloseWatcher::Create(const bindings::CloseWatcherOptions& options,
                                    bindings::ExceptionState& exception_state) {
   Window& window = Window::Current();
-  if (!window.GetFrame()) {
+  if (!window.HasContext()) {
     exception_state.ThrowDOMException(
         "InvalidStateError",
         "CloseWatchers cannot be created in detached Windows.");
@@ -154,7 +154,7 @@ CloseWatcher* CloseWatcher::Create(const bindings::CloseWatcherOptions& options,
 
 // static
 CloseWatcher* CloseWatcher::Create(Window& window) {
-  if (!window.GetFrame()) {
+  if (!window.HasContext()) {
     return nullptr;
   }
   return CreateInternal(window, /*signal=*/nullptr);
@@ -196,7 +196,7 @@ std::optional<ExecutionContext*> CloseWatcher::OwnerContext() {
 }
 
 Window* CloseWatcher::DomWindow() const {
-  return window_->HasContext() && window_->GetFrame() ? window_.Get() : nullptr;
+  return window_->HasContext() ? window_.Get() : nullptr;
 }
 
 bool CloseWatcher::RequestClose(AllowCancel allow_cancel) {
@@ -219,8 +219,9 @@ bool CloseWatcher::RequestClose(AllowCancel allow_cancel) {
   }
 
   if (cancel_event->DefaultPrevented()) {
-    if (Window* const window = DomWindow()) {
-      window->GetFrame()->ConsumeHistoryUserActivation();
+    // The window of a page that runs on its own has no frame.
+    if (Frame* const frame = DomWindow() ? window_->GetFrame() : nullptr) {
+      frame->ConsumeHistoryUserActivation();
     }
     return false;
   }
