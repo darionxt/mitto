@@ -1,0 +1,6355 @@
+{
+ "chrome": "157.0.8103.79",
+ "cases": {
+  "interface": {
+   "requests": [
+    [
+     "/empty.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/empty.js",
+     "script"
+    ]
+   ],
+   "value": {
+    "css": true,
+    "descriptor": [
+     "configurable,enumerable,get,set",
+     true,
+     true,
+     null,
+     "function",
+     "undefined",
+     "get paintWorklet"
+    ],
+    "text": "[object Worklet]",
+    "same": true,
+    "type": "object",
+    "prototype": [
+     "addModule",
+     "constructor"
+    ],
+    "addModule": [
+     "configurable,enumerable,value,writable",
+     true,
+     true,
+     true,
+     "undefined",
+     "undefined",
+     null
+    ],
+    "length": 1,
+    "worklet": [
+     0,
+     "Worklet",
+     [
+      "configurable,enumerable,value,writable",
+      false,
+      true,
+      true,
+      "undefined",
+      "undefined",
+      null
+     ]
+    ],
+    "own": [],
+    "parent": true,
+    "construct": [
+     "own TypeError",
+     "Failed to construct 'Worklet': Illegal constructor"
+    ],
+    "call": [
+     "own TypeError",
+     "Illegal constructor"
+    ],
+    "assign": [
+     "fine",
+     "[object Worklet]"
+    ],
+    "strict": [
+     "own TypeError",
+     "Cannot set property paintWorklet of #<Object> which has only a getter"
+    ],
+    "get": [
+     "fine",
+     "[object Worklet]"
+    ],
+    "promise": true,
+    "wrongThis": [
+     "own TypeError",
+     "Failed to execute 'addModule' on 'Worklet': Illegal invocation"
+    ],
+    "names": [
+     [
+      "PaintWorkletGlobalScope",
+      "undefined"
+     ],
+     [
+      "WorkletGlobalScope",
+      "undefined"
+     ],
+     [
+      "registerPaint",
+      "undefined"
+     ],
+     [
+      "AudioWorklet",
+      "function"
+     ],
+     [
+      "AnimationWorklet",
+      "undefined"
+     ],
+     [
+      "CSSPaintValue",
+      "undefined"
+     ],
+     [
+      "PaintSize",
+      "undefined"
+     ],
+     [
+      "PaintRenderingContext2D",
+      "undefined"
+     ],
+     [
+      "LayoutWorklet",
+      "undefined"
+     ]
+    ],
+    "supports": [
+     true,
+     false,
+     false,
+     false
+    ],
+    "others": [
+     false,
+     false
+    ]
+   },
+   "console": [],
+   "uncaught": []
+  },
+  "arguments": {
+   "requests": [
+    [
+     "/%EF%BF%BD.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/1",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/empty.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/null",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/undefined",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/%EF%BF%BD.js",
+     "script"
+    ],
+    [
+     "{A}/1",
+     "script"
+    ],
+    [
+     "{A}/empty.js",
+     "script"
+    ],
+    [
+     "{A}/null",
+     "script"
+    ],
+    [
+     "{A}/page.html?q=1",
+     "script"
+    ],
+    [
+     "{A}/undefined",
+     "script"
+    ]
+   ],
+   "value": {
+    "none": [
+     "rejected",
+     "own TypeError",
+     "Failed to execute 'addModule' on 'Worklet': 1 argument required, but only 0 present."
+    ],
+    "number": [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: {A}/1 (HTTP status: 404)",
+     20
+    ],
+    "null": [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: {A}/null (HTTP status: 404)",
+     20
+    ],
+    "undefined": [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: {A}/undefined (HTTP status: 404)",
+     20
+    ],
+    "empty": [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: {A}/page.html?q=1 (MIME type mismatch)",
+     20
+    ],
+    "bad": [
+     "rejected",
+     "DOMException",
+     "SyntaxError",
+     "'http://' is not a valid URL.",
+     12
+    ],
+    "badPort": [
+     "rejected",
+     "DOMException",
+     "SyntaxError",
+     "'http://a:99999/' is not a valid URL.",
+     12
+    ],
+    "space": [
+     "resolved",
+     "undefined"
+    ],
+    "object": [
+     "resolved",
+     "undefined"
+    ],
+    "throwing": [
+     "rejected",
+     "own RangeError",
+     "mine"
+    ],
+    "symbol": [
+     "rejected",
+     "own TypeError",
+     "Failed to execute 'addModule' on 'Worklet': Cannot convert a Symbol value to a string"
+    ],
+    "surrogate": [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: {A}/%EF%BF%BD.js (HTTP status: 404)",
+     20
+    ],
+    "optionsNull": [
+     "resolved",
+     "undefined"
+    ],
+    "optionsUndefined": [
+     "resolved",
+     "undefined"
+    ],
+    "optionsNumber": [
+     "rejected",
+     "own TypeError",
+     "Failed to execute 'addModule' on 'Worklet': The provided value is not of type 'WorkletOptions'."
+    ],
+    "optionsEmpty": [
+     "resolved",
+     "undefined"
+    ],
+    "badCredentials": [
+     "rejected",
+     "own TypeError",
+     "Failed to execute 'addModule' on 'Worklet': Failed to read the 'credentials' property from 'WorkletOptions': The provided value 'x' is not a valid enum value of type RequestCredentials."
+    ],
+    "undefinedCredentials": [
+     "resolved",
+     "undefined"
+    ],
+    "nullCredentials": [
+     "rejected",
+     "own TypeError",
+     "Failed to execute 'addModule' on 'Worklet': Failed to read the 'credentials' property from 'WorkletOptions': The provided value 'null' is not a valid enum value of type RequestCredentials."
+    ],
+    "throwingCredentials": [
+     "rejected",
+     "own RangeError",
+     "mine"
+    ],
+    "extra": [
+     "resolved",
+     "undefined"
+    ]
+   },
+   "console": [
+    [
+     "error",
+     "Failed to load module script: Expected a JavaScript-or-Wasm module script but the server responded with a MIME type of \"text/html\". Strict MIME type checking is enforced for module scripts per HTML spec."
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: {A}/%EF%BF%BD.js (HTTP status: 404)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: {A}/1 (HTTP status: 404)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: {A}/null (HTTP status: 404)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: {A}/undefined (HTTP status: 404)"
+    ]
+   ],
+   "uncaught": []
+  },
+  "scope": {
+   "requests": [
+    [
+     "/scope.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/scope.js",
+     "script"
+    ]
+   ],
+   "value": [
+    "resolved",
+    "undefined"
+   ],
+   "console": [
+    [
+     "log",
+     "[\"chain\",[[\"[object PaintWorkletGlobalScope]\",\"PaintWorkletGlobalScope\",[\"Object\",\"Function\",\"Array\",\"Number\",\"parseFloat\"]],[\"[object PaintWorkletGlobalScope]\",\"PaintWorkletGlobalScope\",[\"constructor\"]],[\"[object WorkletGlobalScope]\",\"WorkletGlobalScope\",[\"constructor\"]],[\"[object Object]\",\"Object\",[\"constructor\",\"__defineGetter__\",\"__defineSetter__\",\"hasOwnProperty\",\"__lookupGetter__\"]]]]"
+    ],
+    [
+     "log",
+     "[\"chain\",[[\"[object PaintWorkletGlobalScope]\",\"PaintWorkletGlobalScope\",[\"Object\",\"Function\",\"Array\",\"Number\",\"parseFloat\"]],[\"[object PaintWorkletGlobalScope]\",\"PaintWorkletGlobalScope\",[\"constructor\"]],[\"[object WorkletGlobalScope]\",\"WorkletGlobalScope\",[\"constructor\"]],[\"[object Object]\",\"Object\",[\"constructor\",\"__defineGetter__\",\"__defineSetter__\",\"hasOwnProperty\",\"__lookupGetter__\"]]]]"
+    ],
+    [
+     "log",
+     "[\"meta\",\"{A}/scope.js\",[\"url\",\"resolve\"],\"function\"]"
+    ],
+    [
+     "log",
+     "[\"meta\",\"{A}/scope.js\",[\"url\",\"resolve\"],\"function\"]"
+    ],
+    [
+     "log",
+     "[\"missing\",[]]"
+    ],
+    [
+     "log",
+     "[\"missing\",[]]"
+    ],
+    [
+     "log",
+     "[\"names\",[\"SuppressedError\",\"Float16Array\",\"Iterator\",\"DisposableStack\",\"AsyncDisposableStack\",\"console\",\"QuotaExceededError\",\"WritableStreamDefaultWriter\",\"WritableStreamDefaultController\",\"WritableStream\",\"WorkletGlobalScope\",\"TransformStreamDefaultController\",\"TransformStream\",\"StylePropertyMapReadOnly\",\"ReadableStreamDefaultReader\",\"ReadableStreamDefaultController\",\"ReadableStreamBYOBRequest\",\"ReadableStreamBYOBReader\",\"ReadableStream\",\"ReadableByteStreamController\",\"Path2D\",\"PaintWorkletGlobalScope\",\"PaintSize\",\"PaintRenderingContext2D\",\"CountQueuingStrategy\",\"CSSVariableReferenceValue\",\"CSSUnparsedValue\",\"CSSUnitValue\",\"CSSTranslate\",\"CSSTransformValue\",\"CSSTransformComponent\",\"CSSStyleValue\",\"CSSSkewY\",\"CSSSkewX\",\"CSSSkew\",\"CSSScale\",\"CSSRotate\",\"CSSPositionValue\",\"CSSPerspective\",\"CSSNumericValue\",\"CSSNumericArray\",\"CSSMatrixComponent\",\"CSSMathValue\",\"CSSMathSum\",\"CSSMathProduct\",\"CSSMathNegate\",\"CSSMathMin\",\"CSSMathMax\",\"CSSMathInvert\",\"CSSMathClamp\",\"CSSKeywordValue\",\"CSSImageValue\",\"ByteLengthQueuingStrategy\",\"devicePixelRatio\",\"registerPaint\",\"Temporal\",\"WebAssembly\"]]"
+    ],
+    [
+     "log",
+     "[\"names\",[\"SuppressedError\",\"Float16Array\",\"Iterator\",\"DisposableStack\",\"AsyncDisposableStack\",\"console\",\"QuotaExceededError\",\"WritableStreamDefaultWriter\",\"WritableStreamDefaultController\",\"WritableStream\",\"WorkletGlobalScope\",\"TransformStreamDefaultController\",\"TransformStream\",\"StylePropertyMapReadOnly\",\"ReadableStreamDefaultReader\",\"ReadableStreamDefaultController\",\"ReadableStreamBYOBRequest\",\"ReadableStreamBYOBReader\",\"ReadableStream\",\"ReadableByteStreamController\",\"Path2D\",\"PaintWorkletGlobalScope\",\"PaintSize\",\"PaintRenderingContext2D\",\"CountQueuingStrategy\",\"CSSVariableReferenceValue\",\"CSSUnparsedValue\",\"CSSUnitValue\",\"CSSTranslate\",\"CSSTransformValue\",\"CSSTransformComponent\",\"CSSStyleValue\",\"CSSSkewY\",\"CSSSkewX\",\"CSSSkew\",\"CSSScale\",\"CSSRotate\",\"CSSPositionValue\",\"CSSPerspective\",\"CSSNumericValue\",\"CSSNumericArray\",\"CSSMatrixComponent\",\"CSSMathValue\",\"CSSMathSum\",\"CSSMathProduct\",\"CSSMathNegate\",\"CSSMathMin\",\"CSSMathMax\",\"CSSMathInvert\",\"CSSMathClamp\",\"CSSKeywordValue\",\"CSSImageValue\",\"ByteLengthQueuingStrategy\",\"devicePixelRatio\",\"registerPaint\",\"Temporal\",\"WebAssembly\"]]"
+    ],
+    [
+     "log",
+     "[\"own\",[[\"registerPaint\",true,false],[\"devicePixelRatio\",true,false]]]"
+    ],
+    [
+     "log",
+     "[\"own\",[[\"registerPaint\",true,false],[\"devicePixelRatio\",true,false]]]"
+    ],
+    [
+     "log",
+     "[\"ratio\",1,\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"ratio\",1,\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"string\",\"[object PaintWorkletGlobalScope]\",\"undefined\",\"undefined\",\"function\",2,\"registerPaint\"]"
+    ],
+    [
+     "log",
+     "[\"string\",\"[object PaintWorkletGlobalScope]\",\"undefined\",\"undefined\",\"function\",2,\"registerPaint\"]"
+    ],
+    [
+     "log",
+     "[\"this\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"this\",\"undefined\"]"
+    ]
+   ],
+   "uncaught": []
+  },
+  "scope-calls": {
+   "requests": [
+    [
+     "/calls.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/calls.js",
+     "script"
+    ]
+   ],
+   "value": [
+    "resolved",
+    "undefined"
+   ],
+   "console": [
+    [
+     "log",
+     "[\"Date\",\"fine\",\"number\"]"
+    ],
+    [
+     "log",
+     "[\"Date\",\"fine\",\"number\"]"
+    ],
+    [
+     "log",
+     "[\"Function\",\"fine\",\"1\"]"
+    ],
+    [
+     "log",
+     "[\"Function\",\"fine\",\"1\"]"
+    ],
+    [
+     "log",
+     "[\"buffer\",\"ReferenceError\",\"SharedArrayBuffer is not defined\",true,\"ReferenceError\"]"
+    ],
+    [
+     "log",
+     "[\"buffer\",\"ReferenceError\",\"SharedArrayBuffer is not defined\",true,\"ReferenceError\"]"
+    ],
+    [
+     "log",
+     "[\"constructor\",\"TypeError\",\"Failed to construct 'PaintWorkletGlobalScope': Illegal constructor\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"constructor\",\"TypeError\",\"Failed to construct 'PaintWorkletGlobalScope': Illegal constructor\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"eval\",\"fine\",\"2\"]"
+    ],
+    [
+     "log",
+     "[\"eval\",\"fine\",\"2\"]"
+    ],
+    [
+     "log",
+     "[\"import\",\"TypeError\",\"import() is disallowed on WorkletGlobalScope.\"]"
+    ],
+    [
+     "log",
+     "[\"import\",\"TypeError\",\"import() is disallowed on WorkletGlobalScope.\"]"
+    ],
+    [
+     "log",
+     "[\"in a microtask\"]"
+    ],
+    [
+     "log",
+     "[\"in a microtask\"]"
+    ],
+    [
+     "log",
+     "[\"microtask\",\"fine\",\"1\"]"
+    ],
+    [
+     "log",
+     "[\"microtask\",\"fine\",\"1\"]"
+    ],
+    [
+     "log",
+     "[\"random\",\"fine\",\"number\"]"
+    ],
+    [
+     "log",
+     "[\"random\",\"fine\",\"number\"]"
+    ],
+    [
+     "log",
+     "[\"ratio\",\"TypeError\",\"Cannot set property devicePixelRatio of #<PaintWorkletGlobalScope> which has only a getter\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"ratio\",\"TypeError\",\"Cannot set property devicePixelRatio of #<PaintWorkletGlobalScope> which has only a getter\",true,\"TypeError\"]"
+    ]
+   ],
+   "uncaught": []
+  },
+  "register-paint": {
+   "requests": [
+    [
+     "/register.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/register.js",
+     "script"
+    ]
+   ],
+   "value": [
+    "resolved",
+    "undefined"
+   ],
+   "console": [
+    [
+     "log",
+     "[\"arrow\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': The provided callback is not a constructor.\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"arrow\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': The provided callback is not a constructor.\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"bound\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': constructor prototype is not an object\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"bound\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': constructor prototype is not an object\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"contextOptions array\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"contextOptions array\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"contextOptions empty\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"contextOptions empty\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"contextOptions null\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"contextOptions null\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"contextOptions number\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': The provided value is not of type 'PaintRenderingContext2DSettings'.\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"contextOptions number\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': The provided value is not of type 'PaintRenderingContext2DSettings'.\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"contextOptions opaque\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"contextOptions opaque\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"contextOptions string\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': The provided value is not of type 'PaintRenderingContext2DSettings'.\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"contextOptions string\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': The provided value is not of type 'PaintRenderingContext2DSettings'.\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"contextOptions truthy\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"contextOptions truthy\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"contextOptions undefined\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"contextOptions undefined\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"empty and no function\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': parameter 2 is not of type 'Function'.\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"empty and no function\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': parameter 2 is not of type 'Function'.\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"empty\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': The empty string is not a valid name.\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"empty\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': The empty string is not a valid name.\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"fine\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"fine\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"function\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': Property \\\"paint\\\" doesn't exist\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"function\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': Property \\\"paint\\\" doesn't exist\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"inputArguments bad\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputArguments bad\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputArguments blank\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputArguments blank\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputArguments empty\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputArguments empty\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputArguments many\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputArguments many\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputArguments null\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputArguments null\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputArguments number\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputArguments number\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputArguments numbers\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputArguments numbers\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputArguments one\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputArguments one\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputArguments string\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputArguments string\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputArguments undefined\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputArguments undefined\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties aliases\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties aliases\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties dashes\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties dashes\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties empty\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties empty\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties names\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties names\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties nested\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties nested\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties null\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties null\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties nulls\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties nulls\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties number\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': The provided value cannot be converted to a sequence.\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties number\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': The provided value cannot be converted to a sequence.\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties numbers\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties numbers\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties object\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': The object must have a callable @@iterator property.\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties object\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': The object must have a callable @@iterator property.\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties set\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties set\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties string\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': The provided value cannot be converted to a sequence.\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties string\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': The provided value cannot be converted to a sequence.\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties symbols\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': Cannot convert a Symbol value to a string\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties symbols\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': Cannot convert a Symbol value to a string\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties undefined\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"inputProperties undefined\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"method\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': The provided callback is not a constructor.\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"method\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': The provided callback is not a constructor.\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"name after error\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"name after error\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"name of a duplicate, no constructor\",\"InvalidModificationError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': A class with name:'b1' is already registered.\",true,\"DOMException\"]"
+    ],
+    [
+     "log",
+     "[\"name of a duplicate, no constructor\",\"InvalidModificationError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': A class with name:'b1' is already registered.\",true,\"DOMException\"]"
+    ],
+    [
+     "log",
+     "[\"no paint\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': Property \\\"paint\\\" doesn't exist\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"no paint\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': Property \\\"paint\\\" doesn't exist\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"none\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': 2 arguments required, but only 0 present.\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"none\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': 2 arguments required, but only 0 present.\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"null\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': parameter 2 is not of type 'Function'.\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"null\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': parameter 2 is not of type 'Function'.\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"number\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"number\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"object\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': parameter 2 is not of type 'Function'.\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"object\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': parameter 2 is not of type 'Function'.\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"one\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': 2 arguments required, but only 1 present.\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"one\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': 2 arguments required, but only 1 present.\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"order\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': 'get' on proxy: property 'prototype' is a read-only and non-configurable data property on the proxy target but the proxy did not return its actual value (expected '[object Object]' but got '[object Object]')\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"order\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': 'get' on proxy: property 'prototype' is a read-only and non-configurable data property on the proxy target but the proxy did not return its actual value (expected '[object Object]' but got '[object Object]')\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"paint number\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': \\\"paint\\\" is not a function\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"paint number\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': \\\"paint\\\" is not a function\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"paint undefined\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': Property \\\"paint\\\" doesn't exist\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"paint undefined\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': Property \\\"paint\\\" doesn't exist\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"prototype function\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"prototype function\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"prototype null\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': constructor prototype is not an object\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"prototype null\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': constructor prototype is not an object\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"prototype number\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': constructor prototype is not an object\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"prototype number\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': constructor prototype is not an object\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"same class\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"same class\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"static paint\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': Property \\\"paint\\\" doesn't exist\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"static paint\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': Property \\\"paint\\\" doesn't exist\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"symbol\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': Cannot convert a Symbol value to a string\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"symbol\",\"TypeError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': Cannot convert a Symbol value to a string\",true,\"TypeError\"]"
+    ],
+    [
+     "log",
+     "[\"throwing contextOptions\",\"RangeError\",\"mine contextOptions\",true,\"RangeError\"]"
+    ],
+    [
+     "log",
+     "[\"throwing contextOptions\",\"RangeError\",\"mine contextOptions\",true,\"RangeError\"]"
+    ],
+    [
+     "log",
+     "[\"throwing inputArguments\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"throwing inputArguments\",\"fine\",\"undefined\"]"
+    ],
+    [
+     "log",
+     "[\"throwing inputProperties\",\"RangeError\",\"mine inputProperties\",true,\"RangeError\"]"
+    ],
+    [
+     "log",
+     "[\"throwing inputProperties\",\"RangeError\",\"mine inputProperties\",true,\"RangeError\"]"
+    ],
+    [
+     "log",
+     "[\"twice\",\"InvalidModificationError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': A class with name:'b1' is already registered.\",true,\"DOMException\"]"
+    ],
+    [
+     "log",
+     "[\"twice\",\"InvalidModificationError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': A class with name:'b1' is already registered.\",true,\"DOMException\"]"
+    ]
+   ],
+   "uncaught": []
+  },
+  "register-paint-differs": {
+   "requests": [
+    [
+     "/differs.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/differs.js",
+     "script"
+    ]
+   ],
+   "value": [
+    "resolved",
+    "undefined"
+   ],
+   "console": [
+    [
+     "log",
+     "[\"random\",\"NotSupportedError\",\"Failed to execute 'registerPaint' on 'PaintWorkletGlobalScope': A class with name:'x' was registered with a different definition.\",true,\"DOMException\"]"
+    ],
+    [
+     "log",
+     "[\"random\",\"fine\",\"undefined\"]"
+    ]
+   ],
+   "uncaught": []
+  },
+  "outcome-empty": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "resolved",
+     "undefined"
+    ],
+    []
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "outcome-runs": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "resolved",
+     "undefined"
+    ],
+    []
+   ],
+   "console": [
+    [
+     "log",
+     "ran m"
+    ],
+    [
+     "log",
+     "ran m"
+    ]
+   ],
+   "uncaught": []
+  },
+  "outcome-syntax-error": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "rejected",
+     "own SyntaxError",
+     "Unexpected strict mode reserved word (at {A}/m.js:2)"
+    ],
+    []
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "outcome-early-error": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "rejected",
+     "own SyntaxError",
+     "Identifier 'a' has already been declared (at {A}/m.js:1)"
+    ],
+    []
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "outcome-throws": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "resolved",
+     "undefined"
+    ],
+    []
+   ],
+   "console": [
+    [
+     "log",
+     "before"
+    ],
+    [
+     "log",
+     "before"
+    ]
+   ],
+   "uncaught": [
+    "Uncaught Error: mine",
+    "Uncaught Error: mine"
+   ]
+  },
+  "outcome-throws-value": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "resolved",
+     "undefined"
+    ],
+    []
+   ],
+   "console": [],
+   "uncaught": [
+    "Uncaught 7",
+    "Uncaught 7"
+   ]
+  },
+  "outcome-await": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "resolved",
+     "undefined"
+    ],
+    []
+   ],
+   "console": [
+    [
+     "log",
+     "after"
+    ],
+    [
+     "log",
+     "after"
+    ]
+   ],
+   "uncaught": []
+  },
+  "outcome-await-forever": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "resolved",
+     "undefined"
+    ],
+    []
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "outcome-await-rejects": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "resolved",
+     "undefined"
+    ],
+    []
+   ],
+   "console": [],
+   "uncaught": [
+    "Uncaught Error: mine",
+    "Uncaught Error: mine"
+   ]
+  },
+  "outcome-missing": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: {A}/m.js (HTTP status: 404)",
+     20
+    ],
+    []
+   ],
+   "console": [
+    [
+     "error",
+     "Failed to load worklet module script: {A}/m.js (HTTP status: 404)"
+    ]
+   ],
+   "uncaught": []
+  },
+  "outcome-server-error": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: {A}/m.js (HTTP status: 500)",
+     20
+    ],
+    []
+   ],
+   "console": [
+    [
+     "error",
+     "Failed to load worklet module script: {A}/m.js (HTTP status: 500)"
+    ]
+   ],
+   "uncaught": []
+  },
+  "outcome-no-content": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "resolved",
+     "undefined"
+    ],
+    []
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "outcome-html": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: {A}/m.js (MIME type mismatch)",
+     20
+    ],
+    []
+   ],
+   "console": [
+    [
+     "error",
+     "Failed to load module script: Expected a JavaScript-or-Wasm module script but the server responded with a MIME type of \"text/html\". Strict MIME type checking is enforced for module scripts per HTML spec."
+    ]
+   ],
+   "uncaught": []
+  },
+  "outcome-plain": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: {A}/m.js (MIME type mismatch)",
+     20
+    ],
+    []
+   ],
+   "console": [
+    [
+     "error",
+     "Failed to load module script: Expected a JavaScript-or-Wasm module script but the server responded with a MIME type of \"text/plain\". Strict MIME type checking is enforced for module scripts per HTML spec."
+    ]
+   ],
+   "uncaught": []
+  },
+  "outcome-json": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: {A}/m.js (MIME type mismatch)",
+     20
+    ],
+    []
+   ],
+   "console": [
+    [
+     "error",
+     "Failed to load module script: Expected a JavaScript-or-Wasm module script but the server responded with a MIME type of \"application/json\". Strict MIME type checking is enforced for module scripts per HTML spec."
+    ]
+   ],
+   "uncaught": []
+  },
+  "outcome-css": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: {A}/m.js (MIME type mismatch)",
+     20
+    ],
+    []
+   ],
+   "console": [
+    [
+     "error",
+     "Failed to load module script: Expected a JavaScript-or-Wasm module script but the server responded with a MIME type of \"text/css\". Strict MIME type checking is enforced for module scripts per HTML spec."
+    ]
+   ],
+   "uncaught": []
+  },
+  "outcome-no-type": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: {A}/m.js (MIME type mismatch)",
+     20
+    ],
+    []
+   ],
+   "console": [
+    [
+     "error",
+     "Failed to load module script: Expected a JavaScript-or-Wasm module script but the server responded with a MIME type of \"\". Strict MIME type checking is enforced for module scripts per HTML spec."
+    ]
+   ],
+   "uncaught": []
+  },
+  "outcome-bad-type": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: {A}/m.js (MIME type mismatch)",
+     20
+    ],
+    []
+   ],
+   "console": [
+    [
+     "error",
+     "Failed to load module script: Expected a JavaScript-or-Wasm module script but the server responded with a MIME type of \"\". Strict MIME type checking is enforced for module scripts per HTML spec."
+    ]
+   ],
+   "uncaught": []
+  },
+  "outcome-old-type": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "resolved",
+     "undefined"
+    ],
+    []
+   ],
+   "console": [
+    [
+     "log",
+     "ran m"
+    ],
+    [
+     "log",
+     "ran m"
+    ]
+   ],
+   "uncaught": []
+  },
+  "outcome-type-parameters": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "resolved",
+     "undefined"
+    ],
+    []
+   ],
+   "console": [
+    [
+     "log",
+     "ran m"
+    ],
+    [
+     "log",
+     "ran m"
+    ]
+   ],
+   "uncaught": []
+  },
+  "outcome-wasm": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: {A}/m.js (MIME type mismatch)",
+     20
+    ],
+    []
+   ],
+   "console": [
+    [
+     "error",
+     "Failed to load module script: Expected a JavaScript-or-Wasm module script but the server responded with a MIME type of \"application/wasm\". Strict MIME type checking is enforced for module scripts per HTML spec."
+    ]
+   ],
+   "uncaught": []
+  },
+  "outcome-rejection": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "resolved",
+     "undefined"
+    ],
+    []
+   ],
+   "console": [],
+   "uncaught": [
+    "Uncaught (in promise) Error: mine",
+    "Uncaught (in promise) Error: mine"
+   ]
+  },
+  "import-fine": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/n.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/m.js"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "resolved",
+     "undefined"
+    ],
+    []
+   ],
+   "console": [
+    [
+     "log",
+     "ran m 1"
+    ],
+    [
+     "log",
+     "ran m 1"
+    ],
+    [
+     "log",
+     "ran n"
+    ],
+    [
+     "log",
+     "ran n"
+    ]
+   ],
+   "uncaught": []
+  },
+  "import-missing": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/n.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/m.js"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: {A}/m.js",
+     20
+    ],
+    []
+   ],
+   "console": [
+    [
+     "error",
+     "Failed to load worklet module script: {A}/n.js (HTTP status: 404)"
+    ]
+   ],
+   "uncaught": []
+  },
+  "import-syntax-error": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/n.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/m.js"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "rejected",
+     "own SyntaxError",
+     "Unexpected strict mode reserved word (at {A}/n.js:2)"
+    ],
+    []
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "import-throws": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/n.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/m.js"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "rejected",
+     "own SyntaxError",
+     "The requested module './n.js' does not provide an export named 'default' (at {A}/m.js:1)"
+    ],
+    []
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "import-html": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/n.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/m.js"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ],
+    [
+     "{A}/n.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: {A}/m.js",
+     20
+    ],
+    []
+   ],
+   "console": [
+    [
+     "error",
+     "Failed to load module script: Expected a JavaScript-or-Wasm module script but the server responded with a MIME type of \"text/html\". Strict MIME type checking is enforced for module scripts per HTML spec."
+    ]
+   ],
+   "uncaught": []
+  },
+  "import-no-export": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/n.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/m.js"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "rejected",
+     "own SyntaxError",
+     "The requested module './n.js' does not provide an export named 'default' (at {A}/m.js:1)"
+    ],
+    []
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "import-bare": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "rejected",
+     "own TypeError",
+     "Failed to resolve module specifier \"n\". Relative references must start with either \"/\", \"./\", or \"../\"."
+    ],
+    []
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "import-invalid": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "rejected",
+     "own TypeError",
+     "Failed to resolve module specifier \"http://\". Relative references must start with either \"/\", \"./\", or \"../\"."
+    ],
+    []
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "import-map": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "rejected",
+     "own TypeError",
+     "Failed to resolve module specifier \"n\". Relative references must start with either \"/\", \"./\", or \"../\"."
+    ],
+    []
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "import-cycle": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/n.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/m.js"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ],
+    [
+     "{A}/n.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "resolved",
+     "undefined"
+    ],
+    []
+   ],
+   "console": [
+    [
+     "log",
+     "m"
+    ],
+    [
+     "log",
+     "m"
+    ],
+    [
+     "log",
+     "n"
+    ],
+    [
+     "log",
+     "n"
+    ]
+   ],
+   "uncaught": []
+  },
+  "import-shared": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/n.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/m.js"
+     }
+    ],
+    [
+     "/o.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/m.js"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ],
+    [
+     "{A}/o.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "resolved",
+     "undefined"
+    ],
+    []
+   ],
+   "console": [
+    [
+     "log",
+     "m"
+    ],
+    [
+     "log",
+     "m"
+    ],
+    [
+     "log",
+     "n"
+    ],
+    [
+     "log",
+     "n"
+    ],
+    [
+     "log",
+     "o"
+    ],
+    [
+     "log",
+     "o"
+    ]
+   ],
+   "uncaught": []
+  },
+  "import-with-json": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/n",
+     {
+      "Origin": "{A}",
+      "Accept": "application/json,*/*;q=0.5",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "json",
+      "Referer": "{A}/m.js"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "resolved",
+     "undefined"
+    ],
+    []
+   ],
+   "console": [
+    [
+     "log",
+     "object [object Object]"
+    ],
+    [
+     "log",
+     "object [object Object]"
+    ]
+   ],
+   "uncaught": []
+  },
+  "import-with-css": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "rejected",
+     "own TypeError",
+     "\"css\" is not a valid module type."
+    ],
+    []
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "import-with-text": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/n",
+     {
+      "Origin": "{A}",
+      "Accept": "text/plain,*/*;q=0.5",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "text",
+      "Referer": "{A}/m.js"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "resolved",
+     "undefined"
+    ],
+    []
+   ],
+   "console": [
+    [
+     "log",
+     "string words"
+    ],
+    [
+     "log",
+     "string words"
+    ]
+   ],
+   "uncaught": []
+  },
+  "import-with-other": {
+   "requests": [
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/m.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "rejected",
+     "own TypeError",
+     "\"other\" is not a valid module type."
+    ],
+    []
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "urls": {
+   "requests": [
+    [
+     "/n.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/n.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/n.js",
+     "script"
+    ],
+    [
+     "{A}/n.js#a",
+     "script"
+    ]
+   ],
+   "value": {
+    "data": [
+     "resolved",
+     "undefined"
+    ],
+    "dataPlain": [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: data:,1 (a dependency or cross-origin script failed to load)",
+     20
+    ],
+    "dataImport": [
+     "rejected",
+     "own TypeError",
+     "Failed to resolve module specifier \"/n.js\". Invalid relative url or base scheme isn't hierarchical."
+    ],
+    "dataImportWhole": [
+     "resolved",
+     "undefined"
+    ],
+    "blob": [
+     "resolved",
+     "undefined"
+    ],
+    "plain": [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: blob:{A}/ID (MIME type mismatch)",
+     20
+    ],
+    "revoked": [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: blob:{A}/ID (Network error)",
+     20
+    ],
+    "revokedAfter": [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: blob:{A}/ID (Network error)",
+     20
+    ],
+    "about": [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: about:blank (a dependency or cross-origin script failed to load)",
+     20
+    ],
+    "script": [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: javascript:1 (a dependency or cross-origin script failed to load)",
+     20
+    ],
+    "file": [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: file:///x.js (a dependency or cross-origin script failed to load)",
+     20
+    ],
+    "unknown": [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: unknown:x (a dependency or cross-origin script failed to load)",
+     20
+    ],
+    "fragment": [
+     "resolved",
+     "undefined"
+    ],
+    "user": [
+     "resolved",
+     "undefined"
+    ]
+   },
+   "console": [
+    [
+     "error",
+     "Failed to load module script: Expected a JavaScript-or-Wasm module script but the server responded with a MIME type of \"\". Strict MIME type checking is enforced for module scripts per HTML spec."
+    ],
+    [
+     "error",
+     "Failed to load module script: Expected a JavaScript-or-Wasm module script but the server responded with a MIME type of \"text/plain\". Strict MIME type checking is enforced for module scripts per HTML spec."
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: about:blank (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: blob:{A}/ID (Network error)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: blob:{A}/ID (Network error)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: file:///x.js (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: javascript:1 (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: unknown:x (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Not allowed to load local resource: file:///x.js"
+    ],
+    [
+     "log",
+     "blob"
+    ],
+    [
+     "log",
+     "blob"
+    ],
+    [
+     "log",
+     "data"
+    ],
+    [
+     "log",
+     "data"
+    ]
+   ],
+   "uncaught": []
+  },
+  "origins": {
+   "requests": [
+    [
+     "/away-cors.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/away.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/back.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/"
+     }
+    ],
+    [
+     "/cors-2.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/"
+     }
+    ],
+    [
+     "/cors-3.js",
+     {
+      "Origin": "null",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/"
+     }
+    ],
+    [
+     "/cors-4.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/"
+     }
+    ],
+    [
+     "/cors.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/"
+     }
+    ],
+    [
+     "/empty.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/home.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/"
+     }
+    ],
+    [
+     "/importing-cors.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/importing.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/plain-2.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/"
+     }
+    ],
+    [
+     "/plain-4.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/"
+     }
+    ],
+    [
+     "/plain-5.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{B}/"
+     }
+    ],
+    [
+     "/plain.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/"
+     }
+    ],
+    [
+     "/redirect.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/status.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/"
+     }
+    ],
+    [
+     "/syntax.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/away-cors.js",
+     "script"
+    ],
+    [
+     "{A}/away.js",
+     "script"
+    ],
+    [
+     "{A}/importing-cors.js",
+     "script"
+    ],
+    [
+     "{A}/importing.js",
+     "script"
+    ],
+    [
+     "{A}/redirect.js",
+     "script"
+    ],
+    [
+     "{B}/back.js",
+     "script"
+    ],
+    [
+     "{B}/cors.js",
+     "script"
+    ],
+    [
+     "{B}/home.js",
+     "script"
+    ],
+    [
+     "{B}/plain.js",
+     "script"
+    ],
+    [
+     "{B}/status.js",
+     "script"
+    ],
+    [
+     "{B}/syntax.js",
+     "script"
+    ]
+   ],
+   "value": {
+    "plain": [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: {B}/plain.js (a dependency or cross-origin script failed to load)",
+     20
+    ],
+    "cors": [
+     "resolved",
+     "undefined"
+    ],
+    "status": [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: {B}/status.js (HTTP status: 404)",
+     20
+    ],
+    "syntax": [
+     "rejected",
+     "own SyntaxError",
+     "Unexpected strict mode reserved word (at {B}/syntax.js:1)"
+    ],
+    "redirect": [
+     "resolved",
+     "undefined"
+    ],
+    "away": [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: {A}/away.js (a dependency or cross-origin script failed to load)",
+     20
+    ],
+    "awayCors": [
+     "resolved",
+     "undefined"
+    ],
+    "back": [
+     "resolved",
+     "undefined"
+    ],
+    "importing": [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: {A}/importing.js",
+     20
+    ],
+    "importingCors": [
+     "resolved",
+     "undefined"
+    ],
+    "importedHome": [
+     "resolved",
+     "undefined"
+    ]
+   },
+   "console": [
+    [
+     "error",
+     "Failed to load worklet module script: {A}/away.js (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: {B}/plain-4.js (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: {B}/plain.js (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: {B}/status.js (HTTP status: 404)"
+    ]
+   ],
+   "uncaught": []
+  },
+  "twice": {
+   "requests": [
+    [
+     "/a.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/c.js"
+     }
+    ],
+    [
+     "/a.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/a.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/a.js?b",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/b.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/c.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/a.js",
+     "script"
+    ],
+    [
+     "{A}/a.js#c",
+     "script"
+    ],
+    [
+     "{A}/a.js?b",
+     "script"
+    ],
+    [
+     "{A}/b.js",
+     "script"
+    ],
+    [
+     "{A}/c.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "resolved",
+      "undefined"
+     ]
+    ],
+    [
+     "resolved",
+     "undefined"
+    ],
+    [
+     "resolved",
+     "undefined"
+    ],
+    [
+     "resolved",
+     "undefined"
+    ],
+    [
+     "resolved",
+     "undefined"
+    ],
+    [
+     "resolved",
+     "undefined"
+    ]
+   ],
+   "console": [
+    [
+     "log",
+     "ran a"
+    ],
+    [
+     "log",
+     "ran a"
+    ],
+    [
+     "log",
+     "ran a"
+    ],
+    [
+     "log",
+     "ran a"
+    ],
+    [
+     "log",
+     "ran a"
+    ],
+    [
+     "log",
+     "ran a"
+    ],
+    [
+     "log",
+     "ran a?b"
+    ],
+    [
+     "log",
+     "ran a?b"
+    ],
+    [
+     "log",
+     "ran b"
+    ],
+    [
+     "log",
+     "ran b"
+    ],
+    [
+     "log",
+     "ran c"
+    ],
+    [
+     "log",
+     "ran c"
+    ]
+   ],
+   "uncaught": []
+  },
+  "failed-again": {
+   "requests": [
+    [
+     "/a.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/b.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/c.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/a.js",
+     "script"
+    ],
+    [
+     "{A}/b.js",
+     "script"
+    ],
+    [
+     "{A}/c.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: {A}/a.js (HTTP status: 404)",
+     20
+    ],
+    [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: {A}/a.js (HTTP status: 404)",
+     20
+    ],
+    [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: {A}/b.js",
+     20
+    ],
+    [
+     "rejected",
+     "own SyntaxError",
+     "Unexpected strict mode reserved word (at {A}/c.js:1)"
+    ],
+    [
+     "rejected",
+     "own SyntaxError",
+     "Unexpected strict mode reserved word (at {A}/c.js:1) (at {A}/c.js:1)"
+    ]
+   ],
+   "console": [
+    [
+     "error",
+     "Failed to load worklet module script: {A}/a.js (HTTP status: 404)"
+    ]
+   ],
+   "uncaught": []
+  },
+  "document-module-apart": {
+   "requests": [
+    [
+     "/a.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/a.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "script",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/a.js",
+     "script"
+    ],
+    [
+     "{A}/a.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "resolved",
+     "undefined"
+    ],
+    "imported"
+   ],
+   "console": [
+    [
+     "log",
+     "object"
+    ],
+    [
+     "log",
+     "undefined"
+    ],
+    [
+     "log",
+     "undefined"
+    ]
+   ],
+   "uncaught": []
+  },
+  "frame-apart": {
+   "requests": [
+    [
+     "/a.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/a.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ],
+    [
+     "/no.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/a.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "resolved",
+     "undefined"
+    ],
+    true,
+    "undefined",
+    [
+     "AbortError",
+     "Failed to load worklet module script: {A}/no.js (HTTP status: 404)",
+     true
+    ],
+    [
+     "rejected",
+     "InvalidStateError",
+     "Failed to execute 'addModule' on 'Worklet': This frame is already detached"
+    ],
+    [],
+    "object"
+   ],
+   "console": [
+    [
+     "error",
+     "Failed to load worklet module script: {A}/no.js (HTTP status: 404)"
+    ]
+   ],
+   "uncaught": []
+  },
+  "sandboxed-frame": {
+   "requests": [
+    [
+     "/cors.js",
+     {
+      "Origin": "null",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ],
+    [
+     "/frame.html",
+     {
+      "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "navigate",
+      "Sec-Fetch-Dest": "iframe",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/plain.js",
+     {
+      "Origin": "null",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/frame.html",
+     "iframe"
+    ]
+   ],
+   "value": [
+    true,
+    [
+     "AbortError",
+     "Failed to load worklet module script: {A}/plain.js (a dependency or cross-origin script failed to load)"
+    ],
+    "undefined"
+   ],
+   "console": [
+    [
+     "error",
+     "Failed to load worklet module script: {A}/plain.js (CORS or access check error)"
+    ]
+   ],
+   "uncaught": []
+  },
+  "credentials": {
+   "requests": [
+    [
+     "/default-2.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/default.js",
+      "Cookie": "c=1"
+     }
+    ],
+    [
+     "/default.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1",
+      "Cookie": "c=1"
+     }
+    ],
+    [
+     "/far-allowed.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/"
+     }
+    ],
+    [
+     "/far-include.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/"
+     }
+    ],
+    [
+     "/far.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/"
+     }
+    ],
+    [
+     "/include-2.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/include.js",
+      "Cookie": "c=1"
+     }
+    ],
+    [
+     "/include.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1",
+      "Cookie": "c=1"
+     }
+    ],
+    [
+     "/omit-2.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/omit.js"
+     }
+    ],
+    [
+     "/omit.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/same.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1",
+      "Cookie": "c=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/default.js",
+     "script"
+    ],
+    [
+     "{A}/include-2.js",
+     "script"
+    ],
+    [
+     "{A}/include.js",
+     "script"
+    ],
+    [
+     "{A}/omit-2.js",
+     "script"
+    ],
+    [
+     "{A}/omit.js",
+     "script"
+    ],
+    [
+     "{A}/same.js",
+     "script"
+    ],
+    [
+     "{B}/far-allowed.js",
+     "script"
+    ],
+    [
+     "{B}/far-include.js",
+     "script"
+    ],
+    [
+     "{B}/far.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "resolved",
+     "undefined"
+    ],
+    [
+     "resolved",
+     "undefined"
+    ],
+    [
+     "resolved",
+     "undefined"
+    ],
+    [
+     "resolved",
+     "undefined"
+    ],
+    [
+     "resolved",
+     "undefined"
+    ],
+    [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: {B}/far-include.js (a dependency or cross-origin script failed to load)",
+     20
+    ],
+    [
+     "resolved",
+     "undefined"
+    ]
+   ],
+   "console": [
+    [
+     "error",
+     "Failed to load worklet module script: {B}/far-include.js (CORS or access check error)"
+    ]
+   ],
+   "uncaught": []
+  },
+  "referrer-default": {
+   "requests": [
+    [
+     "/a/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/a/n.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/a/m.js"
+     }
+    ],
+    [
+     "/a/o.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/a/n.js"
+     }
+    ],
+    [
+     "/a/p.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/a/q.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ],
+    [
+     "/far-2.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{B}/far.js"
+     }
+    ],
+    [
+     "/far.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/a/m.js",
+     "script"
+    ],
+    [
+     "{A}/a/p.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "resolved",
+     "undefined"
+    ],
+    [
+     "resolved",
+     "undefined"
+    ]
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "referrer-no-referrer": {
+   "requests": [
+    [
+     "/a/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ],
+    [
+     "/a/n.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ],
+    [
+     "/a/o.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ],
+    [
+     "/a/p.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ],
+    [
+     "/a/q.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ],
+    [
+     "/far-2.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ],
+    [
+     "/far.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/a/m.js",
+     "script"
+    ],
+    [
+     "{A}/a/p.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "resolved",
+     "undefined"
+    ],
+    [
+     "resolved",
+     "undefined"
+    ]
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "referrer-origin": {
+   "requests": [
+    [
+     "/a/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/"
+     }
+    ],
+    [
+     "/a/n.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/"
+     }
+    ],
+    [
+     "/a/o.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/"
+     }
+    ],
+    [
+     "/a/p.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/"
+     }
+    ],
+    [
+     "/a/q.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ],
+    [
+     "/far-2.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{B}/"
+     }
+    ],
+    [
+     "/far.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/a/m.js",
+     "script"
+    ],
+    [
+     "{A}/a/p.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "resolved",
+     "undefined"
+    ],
+    [
+     "resolved",
+     "undefined"
+    ]
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "referrer-unsafe-url": {
+   "requests": [
+    [
+     "/a/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/a/n.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/a/m.js"
+     }
+    ],
+    [
+     "/a/o.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/a/n.js"
+     }
+    ],
+    [
+     "/a/p.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/a/q.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ],
+    [
+     "/far-2.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{B}/far.js"
+     }
+    ],
+    [
+     "/far.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/a/m.js"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/a/m.js",
+     "script"
+    ],
+    [
+     "{A}/a/p.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "resolved",
+     "undefined"
+    ],
+    [
+     "resolved",
+     "undefined"
+    ]
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "referrer-same-origin": {
+   "requests": [
+    [
+     "/a/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/a/n.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/a/m.js"
+     }
+    ],
+    [
+     "/a/o.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/a/n.js"
+     }
+    ],
+    [
+     "/a/p.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/a/q.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ],
+    [
+     "/far-2.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{B}/far.js"
+     }
+    ],
+    [
+     "/far.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/a/m.js",
+     "script"
+    ],
+    [
+     "{A}/a/p.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "resolved",
+     "undefined"
+    ],
+    [
+     "resolved",
+     "undefined"
+    ]
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "referrer-meta-later": {
+   "requests": [
+    [
+     "/a/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ],
+    [
+     "/a/n.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ],
+    [
+     "/a/o.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ],
+    [
+     "/far-2.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ],
+    [
+     "/far.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/a/m.js",
+     "script"
+    ],
+    [
+     "{A}/a/n.js",
+     "script"
+    ],
+    [
+     "{A}/a/o.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "resolved",
+     "undefined"
+    ],
+    [
+     "resolved",
+     "undefined"
+    ]
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "referrer-meta-during": {
+   "requests": [
+    [
+     "/a/after-2.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ],
+    [
+     "/a/after.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ],
+    [
+     "/a/held-2.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/a/held.js"
+     }
+    ],
+    [
+     "/a/held-3.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/a/held-2.js"
+     }
+    ],
+    [
+     "/a/held.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/asked",
+     {
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "empty",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/release",
+     {
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "empty"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/a/after.js",
+     "script"
+    ],
+    [
+     "{A}/a/held.js",
+     "script"
+    ],
+    [
+     "{A}/asked",
+     "fetch"
+    ],
+    [
+     "{A}/release",
+     "fetch"
+    ]
+   ],
+   "value": [
+    [
+     "resolved",
+     "undefined"
+    ],
+    [
+     "resolved",
+     "undefined"
+    ]
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "base-later": {
+   "requests": [
+    [
+     "/a/o.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/o.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/a/o.js",
+     "script"
+    ],
+    [
+     "{A}/o.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: {A}/o.js (HTTP status: 404)",
+     20
+    ],
+    [
+     "resolved",
+     "undefined"
+    ]
+   ],
+   "console": [
+    [
+     "error",
+     "Failed to load worklet module script: {A}/o.js (HTTP status: 404)"
+    ]
+   ],
+   "uncaught": []
+  },
+  "csp-script-self": {
+   "requests": [
+    [
+     "/eval.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/importing.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/n.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/m.js"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/eval.js",
+     "script"
+    ],
+    [
+     "{A}/importing.js",
+     "script"
+    ],
+    [
+     "{A}/m.js",
+     "script"
+    ],
+    [
+     "{A}/n.js",
+     "script"
+    ],
+    [
+     "{B}/far.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "rejected",
+      "DOMException",
+      "AbortError",
+      "Failed to load worklet module script: {B}/far.js (a dependency or cross-origin script failed to load)",
+      20
+     ],
+     [
+      "rejected",
+      "DOMException",
+      "AbortError",
+      "Failed to load worklet module script: {A}/importing.js",
+      20
+     ],
+     [
+      "rejected",
+      "DOMException",
+      "AbortError",
+      "Failed to load worklet module script: data:text/javascript, (a dependency or cross-origin script failed to load)",
+      20
+     ],
+     [
+      "resolved",
+      "undefined"
+     ]
+    ],
+    []
+   ],
+   "console": [
+    [
+     "error",
+     "Failed to load worklet module script: data:text/javascript, (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: {B}/far.js (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Loading the script 'data:text/javascript,' violates the following Content Security Policy directive: \"script-src 'self' 'nonce-n'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
+    ],
+    [
+     "error",
+     "Loading the script '{B}/far.js' violates the following Content Security Policy directive: \"script-src 'self' 'nonce-n'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
+    ],
+    [
+     "log",
+     "[\"Function\",\"EvalError\",\"Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: script-src 'self' 'nonce-n'\\\".\\n\",true,\"EvalError\"]"
+    ],
+    [
+     "log",
+     "[\"Function\",\"EvalError\",\"Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: script-src 'self' 'nonce-n'\\\".\\n\",true,\"EvalError\"]"
+    ],
+    [
+     "log",
+     "[\"eval\",\"EvalError\",\"Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: script-src 'self' 'nonce-n'\\\".\\n\",true,\"EvalError\"]"
+    ],
+    [
+     "log",
+     "[\"eval\",\"EvalError\",\"Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: script-src 'self' 'nonce-n'\\\".\\n\",true,\"EvalError\"]"
+    ]
+   ],
+   "uncaught": []
+  },
+  "csp-script-none": {
+   "requests": [],
+   "entries": [
+    [
+     "{A}/eval.js",
+     "script"
+    ],
+    [
+     "{A}/importing.js",
+     "script"
+    ],
+    [
+     "{A}/m.js",
+     "script"
+    ],
+    [
+     "{B}/far.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     [
+      "rejected",
+      "DOMException",
+      "AbortError",
+      "Failed to load worklet module script: {A}/m.js (a dependency or cross-origin script failed to load)",
+      20
+     ],
+     [
+      "rejected",
+      "DOMException",
+      "AbortError",
+      "Failed to load worklet module script: {B}/far.js (a dependency or cross-origin script failed to load)",
+      20
+     ],
+     [
+      "rejected",
+      "DOMException",
+      "AbortError",
+      "Failed to load worklet module script: {A}/importing.js (a dependency or cross-origin script failed to load)",
+      20
+     ],
+     [
+      "rejected",
+      "DOMException",
+      "AbortError",
+      "Failed to load worklet module script: data:text/javascript, (a dependency or cross-origin script failed to load)",
+      20
+     ],
+     [
+      "rejected",
+      "DOMException",
+      "AbortError",
+      "Failed to load worklet module script: {A}/eval.js (a dependency or cross-origin script failed to load)",
+      20
+     ]
+    ],
+    []
+   ],
+   "console": [
+    [
+     "error",
+     "Failed to load worklet module script: data:text/javascript, (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: {A}/eval.js (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: {A}/importing.js (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: {A}/m.js (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: {B}/far.js (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Loading the script 'data:text/javascript,' violates the following Content Security Policy directive: \"script-src 'nonce-n'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
+    ],
+    [
+     "error",
+     "Loading the script '{A}/eval.js' violates the following Content Security Policy directive: \"script-src 'nonce-n'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
+    ],
+    [
+     "error",
+     "Loading the script '{A}/importing.js' violates the following Content Security Policy directive: \"script-src 'nonce-n'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
+    ],
+    [
+     "error",
+     "Loading the script '{A}/m.js' violates the following Content Security Policy directive: \"script-src 'nonce-n'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
+    ],
+    [
+     "error",
+     "Loading the script '{B}/far.js' violates the following Content Security Policy directive: \"script-src 'nonce-n'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
+    ]
+   ],
+   "uncaught": []
+  },
+  "csp-script-elem": {
+   "requests": [],
+   "entries": [
+    [
+     "{A}/eval.js",
+     "script"
+    ],
+    [
+     "{A}/importing.js",
+     "script"
+    ],
+    [
+     "{A}/m.js",
+     "script"
+    ],
+    [
+     "{B}/far.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     [
+      "rejected",
+      "DOMException",
+      "AbortError",
+      "Failed to load worklet module script: {A}/m.js (a dependency or cross-origin script failed to load)",
+      20
+     ],
+     [
+      "rejected",
+      "DOMException",
+      "AbortError",
+      "Failed to load worklet module script: {B}/far.js (a dependency or cross-origin script failed to load)",
+      20
+     ],
+     [
+      "rejected",
+      "DOMException",
+      "AbortError",
+      "Failed to load worklet module script: {A}/importing.js (a dependency or cross-origin script failed to load)",
+      20
+     ],
+     [
+      "rejected",
+      "DOMException",
+      "AbortError",
+      "Failed to load worklet module script: data:text/javascript, (a dependency or cross-origin script failed to load)",
+      20
+     ],
+     [
+      "rejected",
+      "DOMException",
+      "AbortError",
+      "Failed to load worklet module script: {A}/eval.js (a dependency or cross-origin script failed to load)",
+      20
+     ]
+    ],
+    []
+   ],
+   "console": [
+    [
+     "error",
+     "Failed to load worklet module script: data:text/javascript, (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: {A}/eval.js (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: {A}/importing.js (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: {A}/m.js (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: {B}/far.js (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Loading the script 'data:text/javascript,' violates the following Content Security Policy directive: \"script-src-elem 'nonce-n'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Loading the script '{A}/eval.js' violates the following Content Security Policy directive: \"script-src-elem 'nonce-n'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Loading the script '{A}/importing.js' violates the following Content Security Policy directive: \"script-src-elem 'nonce-n'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Loading the script '{A}/m.js' violates the following Content Security Policy directive: \"script-src-elem 'nonce-n'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Loading the script '{B}/far.js' violates the following Content Security Policy directive: \"script-src-elem 'nonce-n'\". The action has been blocked."
+    ]
+   ],
+   "uncaught": []
+  },
+  "csp-strict-dynamic": {
+   "requests": [
+    [
+     "/eval.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/far.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/"
+     }
+    ],
+    [
+     "/importing.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/n.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/m.js"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/eval.js",
+     "script"
+    ],
+    [
+     "{A}/importing.js",
+     "script"
+    ],
+    [
+     "{A}/m.js",
+     "script"
+    ],
+    [
+     "{B}/far.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "resolved",
+      "undefined"
+     ]
+    ],
+    []
+   ],
+   "console": [
+    [
+     "log",
+     "[\"Function\",\"EvalError\",\"Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: script-src 'nonce-n' 'strict-dynamic'\\\".\\n\",true,\"EvalError\"]"
+    ],
+    [
+     "log",
+     "[\"Function\",\"EvalError\",\"Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: script-src 'nonce-n' 'strict-dynamic'\\\".\\n\",true,\"EvalError\"]"
+    ],
+    [
+     "log",
+     "[\"eval\",\"EvalError\",\"Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: script-src 'nonce-n' 'strict-dynamic'\\\".\\n\",true,\"EvalError\"]"
+    ],
+    [
+     "log",
+     "[\"eval\",\"EvalError\",\"Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: script-src 'nonce-n' 'strict-dynamic'\\\".\\n\",true,\"EvalError\"]"
+    ]
+   ],
+   "uncaught": []
+  },
+  "csp-worker-none": {
+   "requests": [
+    [
+     "/eval.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/far.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/"
+     }
+    ],
+    [
+     "/importing.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/n.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/m.js"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/eval.js",
+     "script"
+    ],
+    [
+     "{A}/importing.js",
+     "script"
+    ],
+    [
+     "{A}/m.js",
+     "script"
+    ],
+    [
+     "{A}/n.js",
+     "script"
+    ],
+    [
+     "{B}/far.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "resolved",
+      "undefined"
+     ]
+    ],
+    []
+   ],
+   "console": [
+    [
+     "log",
+     "[\"Function\",\"fine\",\"1\"]"
+    ],
+    [
+     "log",
+     "[\"Function\",\"fine\",\"1\"]"
+    ],
+    [
+     "log",
+     "[\"eval\",\"fine\",\"1\"]"
+    ],
+    [
+     "log",
+     "[\"eval\",\"fine\",\"1\"]"
+    ]
+   ],
+   "uncaught": []
+  },
+  "csp-worker-self": {
+   "requests": [],
+   "entries": [
+    [
+     "{A}/eval.js",
+     "script"
+    ],
+    [
+     "{A}/importing.js",
+     "script"
+    ],
+    [
+     "{A}/m.js",
+     "script"
+    ],
+    [
+     "{B}/far.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     [
+      "rejected",
+      "DOMException",
+      "AbortError",
+      "Failed to load worklet module script: {A}/m.js (a dependency or cross-origin script failed to load)",
+      20
+     ],
+     [
+      "rejected",
+      "DOMException",
+      "AbortError",
+      "Failed to load worklet module script: {B}/far.js (a dependency or cross-origin script failed to load)",
+      20
+     ],
+     [
+      "rejected",
+      "DOMException",
+      "AbortError",
+      "Failed to load worklet module script: {A}/importing.js (a dependency or cross-origin script failed to load)",
+      20
+     ],
+     [
+      "rejected",
+      "DOMException",
+      "AbortError",
+      "Failed to load worklet module script: data:text/javascript, (a dependency or cross-origin script failed to load)",
+      20
+     ],
+     [
+      "rejected",
+      "DOMException",
+      "AbortError",
+      "Failed to load worklet module script: {A}/eval.js (a dependency or cross-origin script failed to load)",
+      20
+     ]
+    ],
+    []
+   ],
+   "console": [
+    [
+     "error",
+     "Failed to load worklet module script: data:text/javascript, (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: {A}/eval.js (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: {A}/importing.js (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: {A}/m.js (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: {B}/far.js (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Loading the script 'data:text/javascript,' violates the following Content Security Policy directive: \"script-src 'nonce-n'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
+    ],
+    [
+     "error",
+     "Loading the script '{A}/eval.js' violates the following Content Security Policy directive: \"script-src 'nonce-n'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
+    ],
+    [
+     "error",
+     "Loading the script '{A}/importing.js' violates the following Content Security Policy directive: \"script-src 'nonce-n'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
+    ],
+    [
+     "error",
+     "Loading the script '{A}/m.js' violates the following Content Security Policy directive: \"script-src 'nonce-n'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
+    ],
+    [
+     "error",
+     "Loading the script '{B}/far.js' violates the following Content Security Policy directive: \"script-src 'nonce-n'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
+    ]
+   ],
+   "uncaught": []
+  },
+  "csp-default-none": {
+   "requests": [],
+   "entries": [
+    [
+     "{A}/eval.js",
+     "script"
+    ],
+    [
+     "{A}/importing.js",
+     "script"
+    ],
+    [
+     "{A}/m.js",
+     "script"
+    ],
+    [
+     "{B}/far.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     [
+      "rejected",
+      "DOMException",
+      "AbortError",
+      "Failed to load worklet module script: {A}/m.js (a dependency or cross-origin script failed to load)",
+      20
+     ],
+     [
+      "rejected",
+      "DOMException",
+      "AbortError",
+      "Failed to load worklet module script: {B}/far.js (a dependency or cross-origin script failed to load)",
+      20
+     ],
+     [
+      "rejected",
+      "DOMException",
+      "AbortError",
+      "Failed to load worklet module script: {A}/importing.js (a dependency or cross-origin script failed to load)",
+      20
+     ],
+     [
+      "rejected",
+      "DOMException",
+      "AbortError",
+      "Failed to load worklet module script: data:text/javascript, (a dependency or cross-origin script failed to load)",
+      20
+     ],
+     [
+      "rejected",
+      "DOMException",
+      "AbortError",
+      "Failed to load worklet module script: {A}/eval.js (a dependency or cross-origin script failed to load)",
+      20
+     ]
+    ],
+    [
+     [
+      "violation",
+      "data",
+      "img-src",
+      "img-src",
+      "enforce",
+      "{A}/page.html",
+      true,
+      "",
+      200,
+      "#document"
+     ]
+    ]
+   ],
+   "console": [
+    [
+     "error",
+     "Failed to load worklet module script: data:text/javascript, (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: {A}/eval.js (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: {A}/importing.js (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: {A}/m.js (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: {B}/far.js (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Loading the image 'data:,' violates the following Content Security Policy directive: \"default-src 'none'\". Note that 'img-src' was not explicitly set, so 'default-src' is used as a fallback. The action has been blocked."
+    ],
+    [
+     "error",
+     "Loading the script 'data:text/javascript,' violates the following Content Security Policy directive: \"script-src-elem 'nonce-n'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Loading the script '{A}/eval.js' violates the following Content Security Policy directive: \"script-src-elem 'nonce-n'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Loading the script '{A}/importing.js' violates the following Content Security Policy directive: \"script-src-elem 'nonce-n'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Loading the script '{A}/m.js' violates the following Content Security Policy directive: \"script-src-elem 'nonce-n'\". The action has been blocked."
+    ],
+    [
+     "error",
+     "Loading the script '{B}/far.js' violates the following Content Security Policy directive: \"script-src-elem 'nonce-n'\". The action has been blocked."
+    ]
+   ],
+   "uncaught": []
+  },
+  "csp-trusted-types": {
+   "requests": [
+    [
+     "/eval.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/far.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/"
+     }
+    ],
+    [
+     "/importing.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/n.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/m.js"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/eval.js",
+     "script"
+    ],
+    [
+     "{A}/importing.js",
+     "script"
+    ],
+    [
+     "{A}/m.js",
+     "script"
+    ],
+    [
+     "{B}/far.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "resolved",
+      "undefined"
+     ]
+    ],
+    []
+   ],
+   "console": [
+    [
+     "error",
+     "This document requires 'TrustedScript' assignment. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedScript' assignment. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedScript' assignment. The action has been blocked."
+    ],
+    [
+     "error",
+     "This document requires 'TrustedScript' assignment. The action has been blocked."
+    ],
+    [
+     "info",
+     "The JavaScript Function constructor does not accept TrustedString arguments. See https://github.com/w3c/webappsec-trusted-types/wiki/Trusted-Types-for-function-constructor for more information."
+    ],
+    [
+     "info",
+     "The JavaScript Function constructor does not accept TrustedString arguments. See https://github.com/w3c/webappsec-trusted-types/wiki/Trusted-Types-for-function-constructor for more information."
+    ],
+    [
+     "log",
+     "[\"Function\",\"EvalError\",\"Evaluating a string as JavaScript violates this document's Trusted Type assignment requirements.\",true,\"EvalError\"]"
+    ],
+    [
+     "log",
+     "[\"Function\",\"EvalError\",\"Evaluating a string as JavaScript violates this document's Trusted Type assignment requirements.\",true,\"EvalError\"]"
+    ],
+    [
+     "log",
+     "[\"eval\",\"EvalError\",\"Evaluating a string as JavaScript violates this document's Trusted Type assignment requirements.\",true,\"EvalError\"]"
+    ],
+    [
+     "log",
+     "[\"eval\",\"EvalError\",\"Evaluating a string as JavaScript violates this document's Trusted Type assignment requirements.\",true,\"EvalError\"]"
+    ]
+   ],
+   "uncaught": []
+  },
+  "csp-sandbox": {
+   "requests": [
+    [
+     "/eval.js",
+     {
+      "Origin": "null",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ],
+    [
+     "/far.js",
+     {
+      "Origin": "null",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ],
+    [
+     "/importing.js",
+     {
+      "Origin": "null",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ],
+    [
+     "/m.js",
+     {
+      "Origin": "null",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/eval.js",
+     "script"
+    ],
+    [
+     "{A}/importing.js",
+     "script"
+    ],
+    [
+     "{A}/m.js",
+     "script"
+    ],
+    [
+     "{B}/far.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     [
+      "rejected",
+      "DOMException",
+      "AbortError",
+      "Failed to load worklet module script: {A}/m.js (a dependency or cross-origin script failed to load)",
+      20
+     ],
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "rejected",
+      "DOMException",
+      "AbortError",
+      "Failed to load worklet module script: {A}/importing.js (a dependency or cross-origin script failed to load)",
+      20
+     ],
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "rejected",
+      "DOMException",
+      "AbortError",
+      "Failed to load worklet module script: {A}/eval.js (a dependency or cross-origin script failed to load)",
+      20
+     ]
+    ],
+    []
+   ],
+   "console": [
+    [
+     "error",
+     "Failed to load worklet module script: {A}/eval.js (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: {A}/importing.js (CORS or access check error)"
+    ],
+    [
+     "error",
+     "Failed to load worklet module script: {A}/m.js (CORS or access check error)"
+    ]
+   ],
+   "uncaught": []
+  },
+  "csp-report-only": {
+   "requests": [
+    [
+     "/eval.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/far.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/"
+     }
+    ],
+    [
+     "/importing.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/n.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/m.js"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/eval.js",
+     "script"
+    ],
+    [
+     "{A}/importing.js",
+     "script"
+    ],
+    [
+     "{A}/m.js",
+     "script"
+    ],
+    [
+     "{B}/far.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "resolved",
+      "undefined"
+     ]
+    ],
+    []
+   ],
+   "console": [
+    [
+     "info",
+     "Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: \"script-src 'nonce-n'\".\n The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: \"script-src 'nonce-n'\".\n The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: \"script-src 'nonce-n'\".\n The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: \"script-src 'nonce-n'\".\n The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "Loading the script 'data:text/javascript,' violates the following Content Security Policy directive: \"script-src 'nonce-n'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "Loading the script '{A}/eval.js' violates the following Content Security Policy directive: \"script-src 'nonce-n'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "Loading the script '{A}/importing.js' violates the following Content Security Policy directive: \"script-src 'nonce-n'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "Loading the script '{A}/m.js' violates the following Content Security Policy directive: \"script-src 'nonce-n'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "Loading the script '{A}/n.js' violates the following Content Security Policy directive: \"script-src 'nonce-n'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "info",
+     "Loading the script '{B}/far.js' violates the following Content Security Policy directive: \"script-src 'nonce-n'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ],
+    [
+     "log",
+     "[\"Function\",\"fine\",\"1\"]"
+    ],
+    [
+     "log",
+     "[\"Function\",\"fine\",\"1\"]"
+    ],
+    [
+     "log",
+     "[\"eval\",\"fine\",\"1\"]"
+    ],
+    [
+     "log",
+     "[\"eval\",\"fine\",\"1\"]"
+    ]
+   ],
+   "uncaught": []
+  },
+  "coep": {
+   "requests": [
+    [
+     "/eval.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/far.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/"
+     }
+    ],
+    [
+     "/importing.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/n.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/m.js"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/eval.js",
+     "script"
+    ],
+    [
+     "{A}/importing.js",
+     "script"
+    ],
+    [
+     "{A}/m.js",
+     "script"
+    ],
+    [
+     "{A}/n.js",
+     "script"
+    ],
+    [
+     "{B}/far.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "resolved",
+      "undefined"
+     ]
+    ],
+    []
+   ],
+   "console": [
+    [
+     "log",
+     "[\"Function\",\"fine\",\"1\"]"
+    ],
+    [
+     "log",
+     "[\"Function\",\"fine\",\"1\"]"
+    ],
+    [
+     "log",
+     "[\"eval\",\"fine\",\"1\"]"
+    ],
+    [
+     "log",
+     "[\"eval\",\"fine\",\"1\"]"
+    ]
+   ],
+   "uncaught": []
+  },
+  "coep-credentialless": {
+   "requests": [
+    [
+     "/eval.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/far.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/"
+     }
+    ],
+    [
+     "/importing.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/m.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/n.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/m.js"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/eval.js",
+     "script"
+    ],
+    [
+     "{A}/importing.js",
+     "script"
+    ],
+    [
+     "{A}/m.js",
+     "script"
+    ],
+    [
+     "{B}/far.js",
+     "script"
+    ]
+   ],
+   "value": [
+    [
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "resolved",
+      "undefined"
+     ],
+     [
+      "resolved",
+      "undefined"
+     ]
+    ],
+    []
+   ],
+   "console": [
+    [
+     "log",
+     "[\"Function\",\"fine\",\"1\"]"
+    ],
+    [
+     "log",
+     "[\"Function\",\"fine\",\"1\"]"
+    ],
+    [
+     "log",
+     "[\"eval\",\"fine\",\"1\"]"
+    ],
+    [
+     "log",
+     "[\"eval\",\"fine\",\"1\"]"
+    ]
+   ],
+   "uncaught": []
+  },
+  "order-settles": {
+   "requests": [
+    [
+     "/fast.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/none.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/release",
+     {
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "empty",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/slow.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/fast.js",
+     "script"
+    ],
+    [
+     "{A}/none.js",
+     "script"
+    ],
+    [
+     "{A}/release",
+     "fetch"
+    ],
+    [
+     "{A}/slow.js",
+     "script"
+    ]
+   ],
+   "value": [
+    "called",
+    "microtask",
+    [
+     "bad",
+     "rejected",
+     "DOMException",
+     "SyntaxError",
+     "'http://' is not a valid URL.",
+     12
+    ],
+    "timeout",
+    [
+     "fast",
+     "resolved",
+     "undefined"
+    ],
+    [
+     "slow",
+     "resolved",
+     "undefined"
+    ],
+    [
+     "none",
+     "rejected",
+     "DOMException",
+     "AbortError",
+     "Failed to load worklet module script: {A}/none.js (HTTP status: 404)",
+     20
+    ]
+   ],
+   "console": [
+    [
+     "error",
+     "Failed to load worklet module script: {A}/none.js (HTTP status: 404)"
+    ],
+    [
+     "log",
+     "ran fast"
+    ],
+    [
+     "log",
+     "ran fast"
+    ],
+    [
+     "log",
+     "ran slow"
+    ],
+    [
+     "log",
+     "ran slow"
+    ]
+   ],
+   "uncaught": []
+  },
+  "order-cached": {
+   "requests": [
+    [
+     "/a.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/b.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/a.js",
+     "script"
+    ],
+    [
+     "{A}/b.js",
+     "script"
+    ]
+   ],
+   "value": [
+    "message",
+    "timeout",
+    [
+     "a",
+     "resolved",
+     "undefined"
+    ],
+    [
+     "a again",
+     "resolved",
+     "undefined"
+    ],
+    [
+     "b",
+     "resolved",
+     "undefined"
+    ]
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "order-load-event": {
+   "requests": [
+    [
+     "/a.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/release",
+     {
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "empty",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/a.js",
+     "script"
+    ],
+    [
+     "{A}/release",
+     "fetch"
+    ]
+   ],
+   "value": [
+    null,
+    [
+     "load",
+     [
+      "added",
+      "resolved",
+      "undefined"
+     ]
+    ]
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "keeps-going-after-navigation-of-hash": {
+   "requests": [
+    [
+     "/a.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/a.js",
+     "script"
+    ]
+   ],
+   "value": [
+    "resolved",
+    "undefined"
+   ],
+   "console": [],
+   "uncaught": []
+  },
+  "keeps-going-after-stop": {
+   "requests": [
+    [
+     "/asked-module",
+     {
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "empty",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/asked-text",
+     {
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "empty",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/held.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/held.txt",
+     {
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "empty",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/next.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/held.js"
+     }
+    ],
+    [
+     "/release",
+     {
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "empty",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/asked-module",
+     "fetch"
+    ],
+    [
+     "{A}/asked-text",
+     "fetch"
+    ],
+    [
+     "{A}/held.js",
+     "script"
+    ],
+    [
+     "{A}/held.txt",
+     "fetch"
+    ],
+    [
+     "{A}/release",
+     "fetch"
+    ]
+   ],
+   "value": [
+    [
+     "TypeError",
+     "Failed to fetch"
+    ],
+    [
+     "resolved",
+     "undefined"
+    ]
+   ],
+   "console": [
+    [
+     "log",
+     "ran held"
+    ],
+    [
+     "log",
+     "ran held"
+    ],
+    [
+     "log",
+     "ran next"
+    ],
+    [
+     "log",
+     "ran next"
+    ]
+   ],
+   "uncaught": []
+  },
+  "paint-value": {
+   "requests": [
+    [
+     "/p.js",
+     {
+      "Origin": "{A}",
+      "Accept": "*/*",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "paintworklet",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/p.js",
+     "script"
+    ]
+   ],
+   "value": [
+    "paint(p)",
+    "paint(p)",
+    "paint(p)"
+   ],
+   "console": [],
+   "uncaught": []
+  }
+ }
+}

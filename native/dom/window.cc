@@ -111,6 +111,7 @@
 #include "mitto/dom/navigation.h"
 #include "mitto/dom/navigation_client.h"
 #include "mitto/dom/navigator.h"
+#include "mitto/dom/paint_worklet.h"
 #include "mitto/dom/pending_script.h"
 #include "mitto/dom/performance.h"
 #include "mitto/dom/remote_window.h"
@@ -472,6 +473,7 @@ void Window::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(modulator_);
   visitor->Trace(custom_elements_);
   visitor->Trace(highlights_);
+  visitor->Trace(paint_worklet_);
   visitor->Trace(crypto_);
   visitor->Trace(scheduler_);
   visitor->Trace(cookie_store_);
@@ -929,6 +931,13 @@ HighlightRegistry* Window::Highlights() {
     highlights_ = bindings::MakeGarbageCollected<HighlightRegistry>(*this);
   }
   return highlights_.Get();
+}
+
+mitto::PaintWorklet* Window::PaintWorklet() {
+  if (!paint_worklet_ && HasContext()) {
+    paint_worklet_ = bindings::MakeGarbageCollected<mitto::PaintWorklet>(*this);
+  }
+  return paint_worklet_.Get();
 }
 
 mitto::Navigator* Window::Navigator() {
