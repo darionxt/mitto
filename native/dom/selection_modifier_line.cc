@@ -45,7 +45,6 @@
 #include "mitto/dom/visible_position.h"
 #include "mitto/dom/visible_units.h"
 #include "mitto/geometry/physical_offset.h"
-#include "mitto/layout/casting.h"
 #include "mitto/layout/geometry/logical_rect.h"
 #include "mitto/layout/geometry/logical_size.h"
 #include "mitto/layout/geometry/physical_rect.h"
@@ -56,8 +55,6 @@
 #include "mitto/layout/inline/line_utils.h"
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_object.h"
-#include "mitto/layout/layout_text.h"
-#include "mitto/layout/layout_text_fragment.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/map_coordinates_flags.h"
 #include "mitto/layout/position_for_point.h"
@@ -273,12 +270,6 @@ bool IsNodeInSameLine(const Node& node,
          InSameLine(CreateVisiblePosition(
                         PositionInFlatTree::FirstPositionInOrBeforeNode(node)),
                     position);
-}
-
-uint32_t CaretMinOffset(const Node& node) {
-  const auto* const layout_text =
-      DynamicTo<LayoutText>(AssociatedLayoutObjectOf(node, 0));
-  return layout_text ? layout_text->CaretMinOffset() : 0;
 }
 
 // The last place in `node` for a caret that comes up to it, or the first for

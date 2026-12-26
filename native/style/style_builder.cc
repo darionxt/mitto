@@ -79,6 +79,7 @@
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
 #include "mitto/css/css_wide_keyword_value.h"
+#include "mitto/style/basic_shape.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_value.h"
 #include "mitto/style/custom_property.h"
@@ -175,7 +176,7 @@ bool ApplyParentValueIfZoomChanged(CssPropertyId property_id,
   const scoped_refptr<const CssValue> parent_value = ComputedValue(
       property_id, state.parent_style(), CssValuePhase::kComputedValue);
   CHECK(parent_value);
-  ApplyValue(property_id, state, *parent_value);
+  ApplyValue(property_id, state, *WithoutImpliedShapeParts(*parent_value));
   return true;
 }
 

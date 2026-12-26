@@ -48,6 +48,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/position.h"
+#include "mitto/dom/visible_position.h"
 #include "mitto/dom/visible_units.h"
 #include "mitto/test/dom/editing_document.h"
 #include "mitto/test/unit_test.h"
@@ -99,6 +100,18 @@ TEST(PositionUnitsTest, NextPosition) {
   EXPECT_EQ(Go(NextPosition, u"<p>a|bc</p>"), "<p>ab|c</p>");
   // There is none at the end.
   EXPECT_EQ(Go(NextPosition, u"<p>x|</p>"), "<p>x</p>");
+}
+
+// The one of the DOM tree leaves editing hosts.
+TEST(PositionUnitsTest, NextPositionInDomTree) {
+  const auto next = [](std::u16string_view body) {
+    const EditingDocument document(body);
+    return document.Markup(
+        NextPositionOf(CreateVisiblePosition(document.Focus())).GetPosition());
+  };
+  EXPECT_EQ(next(u"<p>a|bc</p>"), "<p>ab|c</p>");
+  EXPECT_EQ(next(u"<p contenteditable>a|</p><p>b</p>"), "<p>a</p><p>|b</p>");
+  EXPECT_EQ(next(u"<p>x|</p>"), "<p>x</p>");
 }
 
 TEST(PositionUnitsTest, PreviousPosition) {
