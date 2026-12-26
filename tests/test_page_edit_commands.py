@@ -3,9 +3,9 @@
 tests/data/edit_command_cases.json holds those of Chromium 157.0.8103.39's third_party/blink/web_tests/editing whose
 commands a Page has, by the file that each comes from: a body's markup with its selection, the commands to run, and what
 Chrome 157.0.8103.39 on Windows leaves. That is not always what Blink's test expects, as Blink runs its tests with
-features that Chrome has off. The files under mitto/ are none of Blink's, and hold what Chrome 157.0.8103.79 on macOS
-leaves: no case there touches what Blink's EditingBehavior has otherwise on Windows. tests/edit_command_harness.js runs
-a case as Blink's assert_selection() does. docs/runtime.md, "Editing", says what a Page does.
+features that Chrome has off. The files under mitto/ are none of Blink's: they hold a few more cases.
+tests/edit_command_harness.js runs one as Blink's assert_selection() does. docs/runtime.md, "Editing", says what a Page
+does.
 """
 
 import http.server
