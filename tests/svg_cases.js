@@ -290,6 +290,26 @@
       return result;
     },
   );
+  // Lengths that go by the viewport and by the element's font, also of elements that draw no shape.
+  markup(
+    "lengths of elements in an icon",
+    `<svg id=svg width=200 height=100 style="font-size: 10px">
+       <image id=image x="10%" y="10%" width="calc(10% + 5px)" height="2em" style="font-size: 20px" />
+       <use id=use x="10%" y="10%" width="50%" height="50%" />
+       <foreignObject id=foreign x="10%" y="10%" width="50%" height="50%">
+         <svg width=40 height=20><rect id=in_foreign x="50%" y="50%" /></svg>
+       </foreignObject>
+       <text id=text x="10% 2em" y="10%" style="font-size: 20px"><tspan id=tspan x="50%" y="1em" style="font-size: 30px"></tspan></text>
+       <svg width=40 height=40 viewBox="0 0 20 10"><image id=in_nested x="10%" y="10%" width="50%" height="50%" /></svg>
+       <g style="display: contents"><text id=in_contents x="10%" y="1em"></text></g>
+       <text id=none x="10%" y="1em" style="display: none; font-size: 20px"></text>
+       <clipPath><text id=in_clip x="10%" y="1em"></text></clipPath>
+     </svg>`,
+    (e) => {
+      const values = ({ baseVal }) => ("numberOfItems" in baseVal ? [...baseVal].map((l) => near(l.value)).join("+") : near(baseVal.value));
+      return ["x", "y", "width", "height"].filter((name) => name in e).map((name) => values(e[name])).join(" ");
+    },
+  );
   // Where a mouse event is over each element: in the padding box of the outermost svg, and in the layer.
   const place = (e) => {
     let value;
