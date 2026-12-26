@@ -124,6 +124,11 @@ TEST(PositionUnitsTest, EditingBoundaries) {
                u"<div contenteditable>abc<span contenteditable=false>NE</span>"
                u"|xyz</div>"),
             "<div>abc|<span>NE</span>xyz</div>");
+  // From what is not editable, an empty host is no place of its own.
+  EXPECT_EQ(Go(NextPositionOf, u"<p>a|<span contenteditable></span>b</p>"),
+            "<p>a<span></span>b|</p>");
+  EXPECT_EQ(Go(PreviousPositionOf, u"<p>a<span contenteditable></span>|b</p>"),
+            "<p>|a<span></span>b</p>");
 }
 
 // By word.

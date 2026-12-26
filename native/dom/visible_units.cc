@@ -593,7 +593,7 @@ PositionInFlatTree MostBackwardCaretPosition(const PositionInFlatTree& position,
       return last_visible.ComputePosition();
     }
 
-    if (boundary_crossed) {
+    if (boundary_crossed && rule == EditingBoundaryCrossingRule::kCanCross) {
       last_visible = current_position;
       break;
     }
@@ -712,7 +712,7 @@ PositionInFlatTree MostForwardCaretPosition(const PositionInFlatTree& position,
       return last_visible.ComputePosition();
     }
 
-    if (boundary_crossed) {
+    if (boundary_crossed && rule == EditingBoundaryCrossingRule::kCanCross) {
       return current_position.DeprecatedComputePosition();
     }
 
