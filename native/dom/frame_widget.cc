@@ -346,8 +346,8 @@ void FrameWidget::MouseContextMenu(Frame& local_root,
 Frame& FrameWidget::FindMouseEventTarget(const WebMouseEvent& event) {
   // Ignore mouse_capture_target_ if there are no mouse buttons currently down
   // because this is only for the purpose of dragging.
-  if (mouse_capture_target_ && (event.type == WebMouseEvent::Type::kMouseUp ||
-                                event.HasButtonDown())) {
+  if (mouse_capture_target_ &&
+      (event.type == WebMouseEvent::Type::kMouseUp || event.HasButtonDown())) {
     return *mouse_capture_target_;
   }
   // No frame below the top is where the mouse is that left the window.

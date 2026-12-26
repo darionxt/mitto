@@ -614,8 +614,8 @@ void DestroyBoxesIn(Node& node) {
 
 // Element::DetachLayoutTree() for UserActionElementSet, once the boxes of
 // `node` are gone. Those in it that Detach() did not come to are in
-// `display: none`, which leaves them hovered until the next hit test, and active
-// until the button comes up.
+// `display: none`, which leaves them hovered until the next hit test, and
+// active until the button comes up.
 void EndUserActionIn(Node& node) {
   if (!node.IsElementNode()) {
     return;

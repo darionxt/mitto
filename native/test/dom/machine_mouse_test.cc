@@ -70,8 +70,9 @@ std::string Text(const std::vector<MachineMouse::Report>& reports) {
   std::string text;
   for (const MachineMouse::Report& report : reports) {
     base::StrAppend(
-        &text, {text.empty() ? "" : ", ", base::NumberToString(report.window),
-                Name(report.event.type), Text(report.event.position_in_widget)});
+        &text,
+        {text.empty() ? "" : ", ", base::NumberToString(report.window),
+         Name(report.event.type), Text(report.event.position_in_widget)});
   }
   return text;
 }

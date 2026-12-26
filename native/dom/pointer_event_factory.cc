@@ -54,8 +54,8 @@ uint16_t ButtonToButtonsBitfield(WebPointerProperties::Button button) {
 // Init() add for the mouse, whose tilt, twist, width and height are those of
 // the dictionary.
 bindings::PointerEventInit CreateMouseInit(const WebMouseEvent& mouse_event,
-                                          const gfx::PointF& last_position,
-                                          Window* window) {
+                                           const gfx::PointF& last_position,
+                                           Window* window) {
   bindings::PointerEventInit init;
   init.pointer_id = PointerEventFactory::kMouseId;
   init.pointer_type = u"mouse";
@@ -197,10 +197,9 @@ PointerEvent* PointerEventFactory::CreateRawUpdate(
 }
 
 // static
-PointerEvent* PointerEventFactory::CreateFrom(
-    const PointerEvent& pointer_event,
-    std::u16string_view type,
-    EventTarget* related_target) {
+PointerEvent* PointerEventFactory::CreateFrom(const PointerEvent& pointer_event,
+                                              std::u16string_view type,
+                                              EventTarget* related_target) {
   bindings::PointerEventInit init;
   init.pointer_id = pointer_event.PointerId();
   init.pointer_type = pointer_event.PointerType();

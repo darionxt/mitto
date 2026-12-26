@@ -205,9 +205,8 @@ MouseEventManager::Dispatched MouseEventManager::DispatchMouseEvent(
   init.cancelable = !is_enter_or_leave;
   init.composed = !is_enter_or_leave;
   init.view = window;
-  init.detail = is_click || type == u"mousedown" || type == u"mouseup"
-                    ? click_count_
-                    : 0;
+  init.detail =
+      is_click || type == u"mousedown" || type == u"mouseup" ? click_count_ : 0;
   init.related_target = related_target;
   SetCoordinates(mouse_event, window, init);
   if (last_position && mouse_event.type == WebMouseEvent::Type::kMouseMove) {
@@ -275,7 +274,8 @@ WebInputEventResult MouseEventManager::DispatchMouseClickIfNeeded(
     return WebInputEventResult::kNotHandled;
   }
 
-  const bool is_click = mouse_event.button == WebPointerProperties::Button::kLeft;
+  const bool is_click =
+      mouse_event.button == WebPointerProperties::Button::kLeft;
   // In order to match the logic in NodeWillBeRemoved(), don't do anything if
   // the clicked node was removed.
   if (is_click && pointer_down_target.node &&
@@ -286,8 +286,9 @@ WebInputEventResult MouseEventManager::DispatchMouseClickIfNeeded(
     HTMLDialogElement::HandleLightDismissForClick(pointer_down_target,
                                                   pointer_up_target);
   }
-  return DispatchMouseEvent(click_target_node, is_click ? u"click" : u"auxclick",
-                            mouse_event, /*last_position=*/nullptr,
+  return DispatchMouseEvent(click_target_node,
+                            is_click ? u"click" : u"auxclick", mouse_event,
+                            /*last_position=*/nullptr,
                             /*related_target=*/nullptr)
       .result;
 }

@@ -183,14 +183,14 @@ void InputReceiver::NeedPlace(uint64_t call,
   }
   const Window& dom_window = *window.frame().DomWindow();
   const auto middle = [](double start, double size, int32_t viewport) {
-    return base::ClampFloor((std::max(start, 0.0) +
-                             std::min(start + size, static_cast<double>(viewport))) /
-                            2);
+    return base::ClampFloor(
+        (std::max(start, 0.0) +
+         std::min(start + size, static_cast<double>(viewport))) /
+        2);
   };
   const gfx::Point point =
-      gfx::Point(
-          middle(rect->X(), rect->Width(), dom_window.InnerWidth()),
-          middle(rect->Y(), rect->Height(), dom_window.InnerHeight())) +
+      gfx::Point(middle(rect->X(), rect->Width(), dom_window.InnerWidth()),
+                 middle(rect->Y(), rect->Height(), dom_window.InnerHeight())) +
       place.offset;
   if (!gfx::Rect(dom_window.InnerWidth(), dom_window.InnerHeight())
            .Contains(point)) {

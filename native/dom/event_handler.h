@@ -77,8 +77,8 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
       const std::vector<WebMouseEvent>& coalesced_events,
       const std::vector<WebMouseEvent>& predicted_events);
 
-  // HandleMousePressEvent() and HandleMouseReleaseEvent(): a button goes down or
-  // comes up, in this document or in a frame of it.
+  // HandleMousePressEvent() and HandleMouseReleaseEvent(): a button goes down
+  // or comes up, in this document or in a frame of it.
   WebInputEventResult HandleMousePressEvent(const WebMouseEvent& mouse_event);
   WebInputEventResult HandleMouseReleaseEvent(const WebMouseEvent& mouse_event);
 

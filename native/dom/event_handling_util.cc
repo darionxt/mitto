@@ -236,9 +236,9 @@ Frame* GetTargetSubframe(const HitTestResult& result) {
   Frame* const frame = SubframeForTargetNode(result.InnerNode());
   // Check to see if we are really over the frame itself (and not just in the
   // border/padding area).
-  return frame && PhysicalContentBoxRect(*DynamicTo<LayoutBox>(
-                                             result.InnerNode()
-                                                 ->GetLayoutObject()))
+  return frame && PhysicalContentBoxRect(
+                      *DynamicTo<LayoutBox>(
+                          result.InnerNode()->GetLayoutObject()))
                       .Contains(result.LocalPoint())
              ? frame
              : nullptr;

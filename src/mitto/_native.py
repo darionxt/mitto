@@ -212,6 +212,8 @@ class PageInputOutcome(enum.IntEnum):
     BAD_SELECTOR = 2
     NEEDS_POINTER = 3
     WINDOW_CLOSED = 4
+    OUTSIDE_VIEWPORT = 5
+    BUTTON_STATE = 6
 
 
 class ConsoleLevel(enum.IntEnum):

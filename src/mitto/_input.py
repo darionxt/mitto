@@ -25,6 +25,7 @@ __all__ = [
     "TypingStyle",
     "Typist",
     "UsKey",
+    "button_samples",
     "find_key",
     "key_samples",
     "move_samples",
@@ -43,6 +44,9 @@ _KEY_UP = 3
 _CLIPBOARD = 4
 _FOCUS = 5
 _MOUSE_MOVE = 16
+_MOUSE_DOWN = 17
+_MOUSE_UP = 18
+_MOUSE_MOVE_TO_ELEMENT = 20
 
 _SAYS_SHIFT = 1
 _NEVER_REPEATS = 2
@@ -51,6 +55,11 @@ _MAX_SELECTOR_SIZE = 65_536
 
 # The places that a message of Windows holds, which are in the display's pixels.
 _MOUSE_PLACES = range(-32_768, 32_768)
+
+# The buttons of a mouse that give a page events, by their MouseEvent.button. Chrome takes those at a mouse's side, 3 and
+# 4, for its own Back and Forward on Windows, and only WebDriver's actions give them to a page.
+_MOUSE_BUTTONS: Final = {"left": 0, "middle": 1, "right": 2}
+_WEBDRIVER_BUTTONS = range(5)
 
 # The page of the USB HID tables that a keyboard's usages are on.
 _KEYBOARD_PAGE = 0x070000
@@ -282,6 +291,22 @@ def key_samples(name: str, *, down: bool, after: float | None) -> bytes:
     return _packed([_key(at, down, find_key(name))])
 
 
+def button_samples(button: str, *, down: bool, after: float | None) -> bytes:
+    """Return the samples of a button of the mouse that goes down or comes up where the mouse is, `after` seconds from the
+    input before, or at once.
+
+    Raises:
+        TypeError: If `button` is not text, or `after` is neither a number nor None.
+        ValueError: If `button` is not "left", "middle" or "right", or `after` is negative, not finite or longer than an
+            input may take.
+    """
+    require_type("button", button, str, "text")
+    if (number := _MOUSE_BUTTONS.get(button)) is None:
+        raise ValueError(f"button has to be one of {', '.join(map(repr, _MOUSE_BUTTONS))}, not {button!r}")
+    at = 0.0 if after is None else _require_seconds("after", after)
+    return _packed([_button(at, down, number)])
+
+
 def move_samples(path: Sequence[tuple[float, float, float]], scale: float) -> bytes:
     """Return the samples of a mouse that goes through the places of `path`, on a display of this scale.
 
@@ -309,9 +334,16 @@ def move_samples(path: Sequence[tuple[float, float, float]], scale: float) -> by
         if at < before:
             raise ValueError(f"the times of path have to go up, and {at} comes after {before}")
         before = at
-        fields = struct.pack("<ii", _display_pixel("x", x, scale), _display_pixel("y", y, scale))
-        samples.append(_Sample(at, _MOUSE_MOVE, fields))
+        samples.append(_move(at, x, y, scale))
     return _packed(samples)
+
+
+def _button(at: float, down: bool, number: int) -> _Sample:
+    return _Sample(at, _MOUSE_DOWN if down else _MOUSE_UP, struct.pack("<B", number))
+
+
+def _move(at: float, x: object, y: object, scale: float) -> _Sample:
+    return _Sample(at, _MOUSE_MOVE, struct.pack("<ii", _display_pixel("x", x, scale), _display_pixel("y", y, scale)))
 
 
 def _display_pixel(name: str, value: object, scale: float) -> int:
@@ -330,8 +362,8 @@ def _display_pixel(name: str, value: object, scale: float) -> int:
     return round(pixels)
 
 
-def _focus(selector: str) -> _Sample:
-    """Return the sample that goes on once the first element that `selector` matches has the focus.
+def _encoded_selector(selector: str) -> bytes:
+    """Return the UTF-8 of `selector`.
 
     Raises:
         TypeError: If `selector` is not text.
@@ -341,7 +373,13 @@ def _focus(selector: str) -> _Sample:
     encoded = _encoded("selector", selector)
     if not 0 < len(encoded) <= _MAX_SELECTOR_SIZE:
         raise ValueError(f"selector has to be 1 to {_MAX_SELECTOR_SIZE} bytes of UTF-8, not {len(encoded)}")
-    return _text(0.0, _FOCUS, encoded)
+    return encoded
+
+
+def _focus(selector: str) -> _Sample:
+    """Return the sample that goes on once the first element that `selector` matches has the focus, with the errors of
+    _encoded_selector()."""
+    return _text(0.0, _FOCUS, _encoded_selector(selector))
 
 
 # How fast people type, in words of five characters a minute: 52 on average and 120 at the most, of the 168,000 in
@@ -416,8 +454,10 @@ class Typist:
         """Start a typist of `style`, whose rhythm comes from the system's source, or from `source` for a test."""
         self._style = style
         self._source = random.SystemRandom() if source is None else source
-        # The values that WebDriver's actions have pressed and not released, by the ID of their input source.
+        # The values and the buttons that WebDriver's actions have pressed and not released, and where they have moved a
+        # pointer to, by the ID of their input source.
         self._pressed: dict[str, set[str]] = {}
+        self._places: dict[str, _Place] = {}
 
     def type(
         self,
@@ -500,51 +540,59 @@ class Typist:
         copied = _text(0.0, _CLIPBOARD, _encoded("text", text))
         return _packed([copied, *self._chord([_KEYS[_CONTROL], _KEYS["KeyV"]], self._hold())])
 
-    def perform(self, sources: Sequence[Mapping[str, object]]) -> bytes:
+    def perform(self, sources: Sequence[Mapping[str, object]], scale: float) -> bytes:
         """Return the samples of WebDriver's actions, as ChromeDriver takes them, tick by tick.
 
+        A pointer moves once at the start of its tick, however long that takes, as ChromeDriver moves one.
+
         Args:
-            sources: The input sources, each with its "type" and its "actions", whose durations are in milliseconds.
+            sources: The input sources, each with its "type" and its "actions", whose durations are in milliseconds. The
+                origin of a pointer's move is "viewport", "pointer" or a dict with the "selector" of an element, which a
+                test names in place of WebDriver's reference to it.
+            scale: The display's pixels to a CSS pixel.
 
         Raises:
             ValueError: If the actions are not WebDriver's, or press a key that no US keyboard has.
-            NotImplementedError: If a source is a pointer or a wheel.
+            NotImplementedError: If a source is a wheel, or a pointer that is no mouse.
         """
         pressed = {source: set(values) for source, values in self._pressed.items()}
-        # The actions of each source, and what it holds pressed.
-        columns: list[tuple[Sequence[Mapping[str, object]], set[str]]] = []
-        for source in sources:
-            match source.get("type"):
-                case "key" | "none":
-                    actions = cast(Sequence[Mapping[str, object]], source.get("actions", ()))
-                    columns.append((actions, pressed.setdefault(str(source.get("id", "")), set())))
-                case "pointer" | "wheel" as kind:
-                    raise NotImplementedError(f"a Page takes no {kind} yet")
-                case kind:
-                    raise ValueError(f"no input source is of the type {kind!r}")
+        places = dict(self._places)
+        columns = [_source_actions(source) for source in sources]
         samples: list[_Sample] = []
         at = 0.0
-        for tick in range(max((len(actions) for actions, _ in columns), default=0)):
+        for tick in range(max((len(column.actions) for column in columns), default=0)):
             longest = 0.0
-            for actions, held in columns:
-                if tick >= len(actions):
+            for column in columns:
+                if tick >= len(column.actions):
                     continue
-                action = actions[tick]
+                action = column.actions[tick]
+                held = pressed.setdefault(column.source, set())
                 match action:
                     case {"type": "pause"}:
-                        milliseconds = action.get("duration", 0)
-                        if not is_number(milliseconds):
-                            raise ValueError(f"the duration of a pause is a number, not {milliseconds!r}")
-                        longest = max(longest, _require_seconds("a pause", float(cast(float, milliseconds)) / 1000))
-                    case {"type": "keyDown" | "keyUp" as kind, "value": str(value)}:
+                        longest = max(longest, _action_seconds(action))
+                    case {"type": "keyDown" | "keyUp" as kind, "value": str(value)} if not column.is_pointer:
                         samples += _webdriver_key(at, kind == "keyDown", value, held)
+                    case {"type": "pointerMove"} if column.is_pointer:
+                        places[column.source] = _webdriver_place(action, places.get(column.source, _Place()))
+                        samples.append(places[column.source].move(at, scale))
+                        longest = max(longest, _action_seconds(action))
+                    case {"type": "pointerDown" | "pointerUp" as kind, "button": int(button)} if (
+                        column.is_pointer and button in _WEBDRIVER_BUTTONS
+                    ):
+                        # A pointer that has not moved is in the viewport's corner.
+                        if column.source not in places:
+                            places[column.source] = _Place()
+                            samples.append(places[column.source].move(at, scale))
+                        samples += _webdriver_button(at, kind == "pointerDown", button, held)
                     case _:
-                        raise ValueError(f"no key action is {action.get('type')!r} of {action.get('value')!r}")
+                        what = action.get("button" if column.is_pointer else "value")
+                        raise ValueError(f"no {column.kind} action is {action.get('type')!r} of {what!r}")
             at += longest
         # The last tick ends with its longest pause.
         samples.append(_Sample(at, _PAUSE))
         packed = _packed(samples)
         self._pressed = {source: held for source, held in pressed.items() if held}
+        self._places = places
         return packed
 
     def _strokes(
@@ -589,6 +637,103 @@ class Typist:
     def _lead(self) -> float:
         """Draw how long a key that changes others is down before the next one, or up after it."""
         return _scattered(self._style.hold, _HOLD_NOISE, self._source) / 2
+
+
+@dataclass(frozen=True, slots=True)
+class _SourceActions:
+    """What an input source of WebDriver does, tick by tick.
+
+    Attributes:
+        source: The ID of the source.
+        kind: "key", "pointer" or "none".
+        actions: Its action of each tick.
+    """
+
+    source: str
+    kind: str
+    actions: Sequence[Mapping[str, object]]
+
+    @property
+    def is_pointer(self) -> bool:
+        return self.kind == "pointer"
+
+
+def _source_actions(source: Mapping[str, object]) -> _SourceActions:
+    """Return the actions of an input source, with the errors that Typist.perform() names."""
+    match source.get("type"):
+        case "key" | "none" | "pointer" as kind:
+            pass
+        case "wheel":
+            raise NotImplementedError("a Page takes no wheel yet")
+        case kind:
+            raise ValueError(f"no input source is of the type {kind!r}")
+    parameters = source.get("parameters")
+    pointer = cast(Mapping[str, object], parameters).get("pointerType", "mouse") if parameters else "mouse"
+    if kind == "pointer" and pointer in ("pen", "touch"):
+        raise NotImplementedError(f"a Page takes no pointer of the type {pointer!r} yet")
+    if pointer != "mouse":
+        raise ValueError(f"no pointer is of the type {pointer!r}")
+    return _SourceActions(
+        source=str(source.get("id", "")),
+        kind=kind,
+        actions=cast(Sequence[Mapping[str, object]], source.get("actions", ())),
+    )
+
+
+def _action_seconds(action: Mapping[str, object]) -> float:
+    """Return how long an action of WebDriver takes, 0 if it does not say."""
+    milliseconds = action.get("duration", 0)
+    if not is_number(milliseconds):
+        raise ValueError(f"the duration of an action is a number, not {milliseconds!r}")
+    return _require_seconds("the duration of an action", float(cast(float, milliseconds)) / 1000)
+
+
+@dataclass(frozen=True, slots=True)
+class _Place:
+    """Where a pointer of WebDriver is: so many CSS pixels from the viewport's top left corner, or from the middle of what
+    shows of the first element that `selector` matches as the pointer goes there."""
+
+    x: float = 0
+    y: float = 0
+    selector: str | None = None
+
+    def move(self, at: float, scale: float) -> _Sample:
+        """Return the sample that moves the mouse here, to a whole CSS pixel, as ChromeDriver does."""
+        x, y = math.floor(self.x), math.floor(self.y)
+        if self.selector is None:
+            return _move(at, x, y, scale)
+        if x not in _MOUSE_PLACES or y not in _MOUSE_PLACES:
+            raise ValueError(f"{x},{y} is too far from an element for the mouse")
+        selector = _encoded_selector(self.selector)
+        return _Sample(at, _MOUSE_MOVE_TO_ELEMENT, struct.pack("<iiI", x, y, len(selector)) + selector)
+
+
+def _webdriver_place(action: Mapping[str, object], before: _Place) -> _Place:
+    """Return where a pointerMove goes, from the place `before` it for one that starts at the pointer. If that was at an
+    element, so is the new one, which mitto looks for again."""
+    x, y = action.get("x"), action.get("y")
+    if not is_number(x) or not is_number(y) or not (math.isfinite(cast(float, x)) and math.isfinite(cast(float, y))):
+        raise ValueError(f"a pointer moves to two numbers, not {x!r} and {y!r}")
+    x, y = float(cast(float, x)), float(cast(float, y))
+    match action.get("origin", "viewport"):
+        case "viewport":
+            return _Place(x, y)
+        case "pointer":
+            return _Place(before.x + x, before.y + y, before.selector)
+        case {"selector": str(selector)}:
+            return _Place(x, y, selector)
+        case origin:
+            raise ValueError(f"no pointer moves from {origin!r}")
+
+
+def _webdriver_button(at: float, down: bool, button: int, pressed: set[str]) -> list[_Sample]:
+    """Return the sample of a WebDriver button action, or none for a press of one that is among those `pressed` or a
+    release of one that is not, which WebDriver passes over. This keeps those up to date."""
+    value = f"button {button}"
+    if (value in pressed) == down:
+        return []
+    (pressed.add if down else pressed.discard)(value)
+    return [_button(at, down, button)]
 
 
 def _webdriver_key(at: float, down: bool, value: str, pressed: set[str]) -> list[_Sample]:

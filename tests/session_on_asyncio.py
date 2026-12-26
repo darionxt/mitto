@@ -126,6 +126,12 @@ class _BlockingMouse:
     def move(self, path: Sequence[tuple[float, float, float]], **options: Any) -> None:
         self._run(self._mouse.move(path, **options))
 
+    def down(self, button: str = "left", **options: Any) -> None:
+        self._run(self._mouse.down(button, **options))
+
+    def up(self, button: str = "left", **options: Any) -> None:
+        self._run(self._mouse.up(button, **options))
+
 
 class _BlockingPopup:
     """What AsyncPagePopup has, called on the event loop: what mitto._page.PagePopup has."""

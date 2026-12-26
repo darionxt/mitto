@@ -112,8 +112,8 @@ class InputPlayer {
   // The main thread's answers. An element that `call` waits for has the focus,
   // so it goes on, and the next wait counts from now.
   void Continue(uint64_t call);
-  // `place` is where `call` moves the mouse to, in CSS pixels, and the next wait
-  // counts from now.
+  // `place` is where `call` moves the mouse to, in CSS pixels, and the next
+  // wait counts from now.
   void GoTo(uint64_t call, const gfx::Point& place);
   // `call` has failed, and the page gets nothing of what is left of it.
   void Stop(uint64_t call);

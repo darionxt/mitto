@@ -23,7 +23,7 @@ from typing import Any, Self
 
 from mitto._arguments import require_type
 from mitto._errors import PageEndedError, PageError, PageInputError, PageTimeoutError, ScriptError
-from mitto._input import Typist, key_samples, move_samples
+from mitto._input import Typist, button_samples, key_samples, move_samples
 from mitto._native import (
     OWN_WINDOW,
     ConsoleMessage,
@@ -481,9 +481,10 @@ def outcome_of(result: PageEvaluated | PageInputPlayed) -> Any:
     for and for an input that has been played.
 
     Raises:
-        PageInputError: If an input found no element that its selector matches.
-        ValueError: If an input's selector is none.
-        NotImplementedError: If an input needs a pointer, which a Page has none of yet.
+        PageInputError: If an input found no element that its selector matches, or would press a button of the mouse
+            outside the window's viewport.
+        ValueError: If an input's selector is none, or it presses a button that is down or releases one that is up.
+        NotImplementedError: If an input needs a click first, which it does not make itself yet.
         PageError: If the window of an input closed first.
         ScriptError: If the script threw, the promise that it gave was rejected, or its result cannot be read as JSON,
             such as an array nested deeper than Python's json reads.
@@ -511,12 +512,14 @@ def _require_played(outcome: PageInputOutcome, message: str) -> None:
     match outcome:
         case PageInputOutcome.PLAYED:
             pass
-        case PageInputOutcome.NO_ELEMENT:
+        case PageInputOutcome.NO_ELEMENT | PageInputOutcome.OUTSIDE_VIEWPORT:
             raise PageInputError(message)
-        case PageInputOutcome.BAD_SELECTOR:
+        case PageInputOutcome.BAD_SELECTOR | PageInputOutcome.BUTTON_STATE:
             raise ValueError(message)
         case PageInputOutcome.NEEDS_POINTER:
-            raise NotImplementedError(f"{message}, and a Page cannot click yet: give it the focus with a script")
+            raise NotImplementedError(
+                f"{message}, and typing does not click it yet: click it with the mouse, or focus it with a script"
+            )
         case PageInputOutcome.WINDOW_CLOSED:
             raise PageError(message)
 
@@ -583,7 +586,8 @@ class Mouse:
     """The mouse of a Page's window. Page.mouse and PagePopup.mouse give it.
 
     A Page has one mouse, which stays where it is from one call to the next: in another window of the Page, it leaves the
-    window that it was in.
+    window that it was in. A button that down() presses stays down until up() releases it, and until then the window that
+    it went down in has the mouse, also outside its viewport.
     """
 
     def __init__(self, scale: float, play: Callable[[bytes, float | None, bool], None]) -> None:
@@ -609,6 +613,40 @@ class Mouse:
             PageTimeoutError: As Page.type() does.
         """
         self._play(move_samples(path, self._scale), timeout, False)
+
+    def down(self, button: str = "left", *, after: float | None = None, timeout: float | None = None) -> None:
+        """Press a button of the mouse where that is, and block until the Page's scripts have had its events.
+
+        A press soon after another at the same place makes a double click with it, and a third one a triple click, as on
+        Windows.
+
+        Args:
+            button: "left", "middle" or "right".
+            after: How many seconds after the end of the input before it goes down, or None for now.
+            timeout: How many seconds to wait for its end, or None to wait for as long as it takes.
+
+        Raises:
+            TypeError: If `button` is not text, `after` or `timeout` is neither a number nor None.
+            ValueError: If the mouse has no such button or it is down, `after` is negative or over an hour, and as
+                Page.type() does.
+            PageInputError: If the mouse is not in the window's viewport, where move() takes it.
+            PageError: As Page.type() does.
+            PageEndedError: As Page.type() does.
+            PageTimeoutError: As Page.type() does.
+        """
+        self._play(button_samples(button, down=True, after=after), timeout, after is not None)
+
+    def up(self, button: str = "left", *, after: float | None = None, timeout: float | None = None) -> None:
+        """Release a button of the mouse, as down() presses one, wherever the mouse is by then.
+
+        Raises:
+            TypeError: As down() does.
+            ValueError: If the button is up, and as down() does.
+            PageError: As down() does.
+            PageEndedError: As down() does.
+            PageTimeoutError: As down() does.
+        """
+        self._play(button_samples(button, down=False, after=after), timeout, after is not None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -788,6 +826,7 @@ class Page:
         self._keyboard = Keyboard(
             typist, lambda samples, timeout, after: self._play(samples, timeout, OWN_WINDOW, after)
         )
+        self._scale = scale
         self._mouse = Mouse(scale, lambda samples, timeout, after: self._play(samples, timeout, OWN_WINDOW, after))
         self._record = PageRecord()
         self._lock = threading.Lock()
@@ -1024,14 +1063,16 @@ class Page:
 
         Raises:
             ValueError: If the actions are not WebDriver's, or press a key that no US keyboard has, and as type() does.
-            NotImplementedError: If a source is a pointer or a wheel.
+            NotImplementedError: If a source is a wheel, or a pointer that is no mouse.
+            PageInputError: If no element matches the selector that a pointer moves from, or the pointer goes to a place
+                outside the viewport from there or presses a button outside it.
             PageError: As type() does.
             PageEndedError: As type() does.
             PageTimeoutError: As type() does.
         """
         # Refuses a wrong timeout before the typist takes the keys for pressed.
         to_seconds(timeout)
-        self._play(self._typist.perform(sources), timeout)
+        self._play(self._typist.perform(sources, self._scale), timeout)
 
     def _evaluate(self, expression: str, timeout: float | None, window: int) -> Any:
         """Run a script in `window`, as evaluate() does in the Page's own."""

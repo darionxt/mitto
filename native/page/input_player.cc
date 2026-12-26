@@ -93,8 +93,7 @@ void InputPlayer::GoTo(uint64_t call, const gfx::Point& place) {
   }
   playing_->needs_answer.reset();
   last_ = base::TimeTicks::Now();
-  PlayMouseMove(
-      gfx::ScaleToRoundedPoint(
+  PlayMouseMove(gfx::ScaleToRoundedPoint(
       place, static_cast<float>(mouse_.display().scale)));
   Run();
 }

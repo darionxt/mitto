@@ -168,8 +168,9 @@ class HTMLDialogElement final : public HTMLElement {
   // for a document that has a window.
   void ScheduleCloseEvent();
 
-  // The dialog is open in a connected tree, or no longer. While it is, it is one
-  // of AllOpenDialogs() and has a close watcher, if its document has a window.
+  // The dialog is open in a connected tree, or no longer. While it is, it is
+  // one of AllOpenDialogs() and has a close watcher, if its document has a
+  // window.
   void DidOpenInDocument();
   void DidCloseInDocument();
   // What the dialog does as its close watcher fires.

@@ -49,10 +49,10 @@ class PointerBoundaryDispatcher final : public BoundaryEventDispatcher {
                 Node* related_target,
                 std::u16string_view type,
                 bool check_for_listener) override {
-    manager_.DispatchPointerEvent(&target,
-                                  *PointerEventFactory::CreateFrom(
-                                      pointer_event_, type, related_target),
-                                  check_for_listener);
+    manager_.DispatchPointerEvent(
+        &target,
+        *PointerEventFactory::CreateFrom(pointer_event_, type, related_target),
+        check_for_listener);
   }
 
  private:
@@ -168,9 +168,8 @@ void PointerEventManager::ProcessPendingPointerCapture(
     // Re-target lostpointercapture to the document when the element is
     // no longer participating in the tree.
     capture_target_ = nullptr;
-    dispatch(capture_target->IsConnected()
-                 ? static_cast<Node&>(*capture_target)
-                 : capture_target->GetDocument(),
+    dispatch(capture_target->IsConnected() ? static_cast<Node&>(*capture_target)
+                                           : capture_target->GetDocument(),
              u"lostpointercapture");
   }
 

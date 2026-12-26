@@ -128,8 +128,7 @@ gfx::Rect FocusedElementRectForNonLocatedContextMenu(const Element& element) {
   if (!layout_object || !view) {
     return gfx::Rect();
   }
-  gfx::Rect rect =
-      gfx::ToRoundedRect(AbsoluteBoundingBoxRectF(*layout_object));
+  gfx::Rect rect = gfx::ToRoundedRect(AbsoluteBoundingBoxRectF(*layout_object));
   rect.Intersect(ToPixelSnappedRect(PhysicalBorderBoxRect(*view)));
 
   // The bounding rect of multiline elements may include points that are
@@ -356,16 +355,14 @@ WebInputEventResult EventHandler::HandleMousePressEvent(
   if (target.subframe) {
     // PassMousePressEventToSubframe().
     const base::WeakPtr<Frame> subframe = target.subframe->GetWeakPtr();
-    WebInputEventResult result =
-        event_handling_util::DocumentOf(*subframe)
-            ->EnsureEventHandler()
-            .HandleMousePressEvent(mouse_event);
+    WebInputEventResult result = event_handling_util::DocumentOf(*subframe)
+                                     ->EnsureEventHandler()
+                                     .HandleMousePressEvent(mouse_event);
     if (result == WebInputEventResult::kNotHandled) {
       result = WebInputEventResult::kHandledSystem;
     }
     if (mouse_event_manager_->MousePressed()) {
-      Element* const subframe_owner =
-          subframe ? subframe->Owner() : nullptr;
+      Element* const subframe_owner = subframe ? subframe->Owner() : nullptr;
       capturing_subframe_element_ =
           subframe_owner ? subframe_owner : target.element;
     }
@@ -539,9 +536,8 @@ EventHandler::MouseEventTarget EventHandler::GetMouseEventTarget(
   }
   document_->UpdateHoverActiveState(HitTestRequest(request_type),
                                     capture_target);
-  return {.element = capture_target,
-          .node = capture_target,
-          .subframe = subframe};
+  return {
+      .element = capture_target, .node = capture_target, .subframe = subframe};
 }
 
 EventHandler::MouseEventTarget EventHandler::HitTestForMouseEvent(
@@ -620,10 +616,10 @@ void EventHandler::ReleaseMouseCaptureFromLocalRoot() {
   CaptureMouseEventsToWidget(false);
 
   Frame* const frame = document_->GetFrame();
-  Document* const document =
-      frame ? event_handling_util::DocumentOf(
-                  event_handling_util::LocalRootOf(*frame))
-            : nullptr;
+  Document* const document = frame
+                                 ? event_handling_util::DocumentOf(
+                                       event_handling_util::LocalRootOf(*frame))
+                                 : nullptr;
   if (document) {
     document->EnsureEventHandler().ReleaseMouseCaptureFromCurrentFrame();
   }

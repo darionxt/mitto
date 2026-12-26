@@ -105,9 +105,9 @@ HitTestResult PerformMouseEventHitTest(
     const gfx::PointF& point_in_root_frame,
     HitTestRequest::HitTestRequestType request_type);
 
-// The frame that `node`, which may be null, shows in its box, or null. It may be
-// one that Chrome has in another process, whose LocalFrame Blink has no pointer
-// to.
+// The frame that `node`, which may be null, shows in its box, or null. It may
+// be one that Chrome has in another process, whose LocalFrame Blink has no
+// pointer to.
 Frame* SubframeForTargetNode(const Node* node);
 
 // GetTargetSubframe(): the frame whose document is at the place of `result`,
