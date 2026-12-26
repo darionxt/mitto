@@ -41,6 +41,10 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What a frame's document has to do with scrolling as a whole: its parts of
 // Blink's LocalFrameView and Document. It knows the areas that have scrolled,
 // which each layout may move back, queues the events of a scroll for the steps
@@ -53,6 +57,8 @@
 // Upstream: third_party/blink/renderer/core/dom/document.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/frame/local_frame_view.cc
+// Upstream: third_party/blink/renderer/core/input/keyboard_event_manager.cc
+// Upstream: third_party/blink/renderer/core/input/keyboard_event_manager.h
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_view.h
 
@@ -62,6 +68,7 @@
 #include <optional>
 #include <string_view>
 
+#include "base/time/time.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/scrollable_area.h"
@@ -126,6 +133,39 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   void EnqueueScrollEvent(Node& target);
   void EnqueueScrollEndEvent(Node& target);
 
+  // What Blink's KeyboardEventManager keeps of the scroll of a key, whose
+  // `scrollend` waits for the key to come up.
+  //
+  // A key is about to scroll. If a newer scroll begins before the keyup event
+  // of the one before it, that one has no `scrollend` any more.
+  void WillScrollByKey() { key_scroll_end_target_ = nullptr; }
+  // The key of `key_code` has scrolled something, in this document or in one
+  // around it.
+  void DidScrollByKey(int key_code);
+  // The scroll of a key in `area` has ended. Returns whether its `scrollend`
+  // waits, which it does while the key is down.
+  bool DeferScrollEndToKeyUp(ScrollableArea& area);
+  void DidReleaseKey(int key_code);
+
+  // LocalFrameView::AddAnimatingScrollableArea(): a smooth scroll of `area`
+  // needs the steps of the next frames, until ScrollableArea::NeedsFrames()
+  // says no. Returns false if the document has no frames to come.
+  bool AddAnimatingScrollableArea(ScrollableArea& area);
+  // Whether a smooth scroll is on its way, which may not have moved anything
+  // yet.
+  bool HasAnimatingScrollableAreas() const {
+    return !animating_scrollable_areas_.empty();
+  }
+  // The document's frames end, as its window goes or has another document. The
+  // smooth scrolls end too, as Document::Shutdown() takes their boxes away in
+  // Blink: who waits for the end of one keeps the window alive until then.
+  void CancelScrollAnimations();
+  // The start of a frame, before any event: what Chrome's compositor scrolled
+  // since the last one.
+  void ApplyCompositorUpdate(base::TimeTicks frame_time);
+  // LocalFrameView::ServiceScrollAnimations().
+  void ServiceScrollAnimations(base::TimeTicks frame_time);
+
   // LocalFrameView::GetScrollableArea()->VisibleContentRect(): the size of the
   // viewport of `document` without its scrollbars, as the last layout left
   // them, in layout's pixels. A frame's leaves out a reserved
@@ -156,12 +196,17 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   bool IsAnywhereScrolled();
   bool VisualViewportAwaitsResize() const;
   void EnqueueEvent(Node& target, const char16_t* type);
+  // LocalFrameView::UpdateCompositorScrollAnimations(), at the end of a frame.
+  void UpdateCompositorScrollAnimations();
+  // Has the end of the next frame call that.
+  void RequestAnimationSteps();
   // Has the end of the next frame call ProcessDeferredScrollEvents().
   void RequestDeferredScrollEvents();
 
   const cppgc::Member<Document> document_;
   HeapVector<ScrollableArea> scrollable_areas_;
   HeapVector<ScrollableArea> deferred_scroll_events_;
+  HeapVector<ScrollableArea> animating_scrollable_areas_;
   // Those without a box, and some that keep no offset any more.
   HeapVector<Element> hidden_scrollers_;
   // Set while the frame has no box, if its viewport had scrolled.
@@ -172,7 +217,13 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   // VisibleViewportSize() after the last layout that told of itself, or before
   // the first, once a listener waits for that one.
   std::optional<gfx::Size> viewport_size_;
+  // scrollend_event_target_, last_scrolling_keycode_ and
+  // has_pending_scrollend_on_key_up_.
+  cppgc::WeakMember<ScrollableArea> key_scroll_end_target_;
+  int last_scrolling_key_code_ = 0;
+  bool has_pending_scroll_end_on_key_up_ = false;
   bool has_scrolled_ = false;
+  bool has_requested_animation_steps_ = false;
 };
 
 }  // namespace mitto
