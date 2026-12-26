@@ -25,6 +25,18 @@
 //           (C) 2000 Stefan Schimanski (1Stein@gmx.de)
 // Copyright (C) 2004, 2005, 2006, 2009 Apple Inc. All rights reserved.
 // Copyright (C) Research In Motion Limited 2011. All rights reserved.
+// Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+//                     1999 Lars Knoll <knoll@kde.org>
+//                     1999 Antti Koivisto <koivisto@kde.org>
+//                     2000 Simon Hausmann <hausmann@kde.org>
+//                     2000 Stefan Schimanski <1Stein@gmx.de>
+//                     2001 George Staikos <staikos@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2005 Alexey Proskuryakov <ap@nypop.com>
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2008 Eric Seidel <eric@webkit.org>
+// Copyright (C) 2008 Google Inc.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -47,6 +59,7 @@
 // Upstream: third_party/blink/renderer/core/input/event_handling_util.h
 // Upstream: third_party/blink/renderer/core/input/event_handling_util.cc
 // Upstream: third_party/blink/renderer/core/dom/document.cc
+// Upstream: third_party/blink/renderer/core/frame/local_frame.cc
 // Upstream: third_party/blink/renderer/core/frame/local_frame_view.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_embedded_content.cc
 
@@ -73,7 +86,8 @@ WebInputEventResult ToWebInputEventResult(DispatchEventResult result);
 
 // PseudoElement::UltimateOriginatingElement(): the element that a
 // pseudo-element comes from, or `node` itself, as no pseudo-element has a
-// parent in the DOM here.
+// parent in the DOM here. One that has gone, as a listener may make it, comes
+// from none, and is given itself.
 Node& OriginatingNodeOf(Node& node);
 
 // The document that `frame` shows, or null.
@@ -88,10 +102,14 @@ Frame& LocalRootOf(Frame& frame);
 bool IsInDocument(Node* node);
 
 // LocalFrameView::ConvertFromRootFrame(): the point of the viewport of
-// `frame` that is at `point_in_root_frame` of the top-level frame's, both in
-// the pixels of the display.
+// `frame` that is at `point_in_root_frame` of the viewport of LocalRootOf() it,
+// both in the pixels of the display.
 gfx::PointF ConvertFromRootFrame(const Frame& frame,
                                  const gfx::PointF& point_in_root_frame);
+// The same from a point of the window's viewport, as the browser process finds
+// it for a frame of another process.
+gfx::PointF ConvertFromWindow(const Frame& frame,
+                              const gfx::PointF& point_in_window);
 
 // LocalFrameView::ConvertToRootFrame(): the other way.
 gfx::PointF ConvertToRootFrame(const Frame& frame,
