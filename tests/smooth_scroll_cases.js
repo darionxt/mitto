@@ -20,7 +20,9 @@
   // Runs `scroll` from a task of its own, and `then`, if there is one, in the callbacks of frame 9, or in a task after
   // frame `after`, and watches until the calls' promises are settled and nothing has been heard for some frames. Gives
   // null if a frame is missing where the record depends on it: the first four, and from the fourth before `then` to the
-  // third after it, or as many as `settling` says. In between, where the box is depends on a frame's time alone.
+  // third after it, or as many as `settling` says. In between, where the box is depends on a frame's time alone. Gives
+  // null too if `then` runs once the next vsync has come: the next frame then goes before the task that settles the
+  // promise of the scroll that `then` ends.
   const watch = async ({ events, read, scroll, then, after, settling = 3 }) => {
     for (let i = 0; i < 5; ++i) await frame();
     await new Promise((resolve) => setTimeout(resolve, 3));
@@ -56,13 +58,15 @@
       frames.push([Math.round((time - first) / FRAME), read()]);
       if (!then || is_called || frames.at(-1)[0] < at) continue;
       is_called = true;
+      const is_past_vsync = () => performance.now() - time >= FRAME;
       if (after === undefined) {
+        is_late = is_past_vsync();
         call();
         continue;
       }
       const last = frames.length;
       setTimeout(() => {
-        is_late = frames.length !== last;
+        is_late = frames.length !== last || is_past_vsync();
         call();
       });
     }
