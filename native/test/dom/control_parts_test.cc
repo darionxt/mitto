@@ -133,11 +133,13 @@ TEST(ControlPartsTest, CheckboxesAndRadioButtons) {
   // Only the theme's part has a size.
   EXPECT_EQ(document.Size(u"d"), "0x0");
   EXPECT_EQ(document.Size(u"e"), "20x13");
-  for (const std::u16string_view id : {u"f", u"g", u"h", u"i", u"j"}) {
+  // Containment takes away the size of what is in a box, not this one.
+  for (const std::u16string_view id : {u"f", u"g", u"i", u"j", u"k"}) {
     SCOPED_TRACE(id);
     EXPECT_EQ(document.Size(id), "13x13");
   }
-  EXPECT_EQ(document.Size(u"k"), "0x0");
+  // A grid without tracks has no width of its own.
+  EXPECT_EQ(document.Size(u"h"), "0x13");
 
   document.SetStyle(u"d", u"");
   EXPECT_EQ(document.Size(u"d"), "13x13");
@@ -187,13 +189,17 @@ TEST(ControlPartsTest, VerticalSliders) {
 
 TEST(ControlPartsTest, StyledSliders) {
   const ControlDocument document(
-      u"<style>input::-webkit-slider-thumb { appearance: none; width: 10px; "
+      u"<style>input { appearance: none } #c { appearance: auto } "
+      u"input::-webkit-slider-thumb { appearance: none; width: 10px; "
       u"height: 30px } #b::-webkit-slider-runnable-track { padding: 5px }"
-      u"</style><body><input id=a type=range><input id=b type=range value=0>");
+      u"</style><body><input id=a type=range><input id=b type=range value=0>"
+      u"<input id=c type=range>");
   EXPECT_EQ(document.Size(u"a"), "129x30");
   EXPECT_EQ(document.Part(u"a", kPseudoSliderThumb), "10x30@59.5,0");
   EXPECT_EQ(document.Size(u"b"), "129x40");
   EXPECT_EQ(document.Part(u"b", kPseudoSliderThumb), "10x30@5,5");
+  // The theme sizes the thumb of a range that has its look.
+  EXPECT_EQ(document.Part(u"c", kPseudoSliderThumb), "16x16@56.5,0");
 }
 
 // The thumb goes where a new value or a new limit puts it.
