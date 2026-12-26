@@ -37,6 +37,7 @@
 
 #include "base/memory/values_equivalent.h"
 #include "mitto/css/css_value_clamping.h"
+#include "mitto/style/blend.h"
 
 namespace mitto {
 
@@ -148,6 +149,35 @@ scoped_refptr<const CalculationValue> CalculationValue::Add(
                     {GetOrCreateExpression(), other.GetOrCreateExpression()},
                     CalculationOperator::kAdd),
                 Length::ValueRange::kAll);
+}
+
+scoped_refptr<const CalculationValue> CalculationValue::Blend(
+    const CalculationValue& from,
+    double progress,
+    Length::ValueRange range) const {
+  if (!expression_ && !from.expression_) {
+    return base::MakeRefCounted<CalculationValue>(
+        PixelsAndPercent{
+            .pixels = mitto::Blend(from.value_.pixels, value_.pixels, progress),
+            .percent =
+                mitto::Blend(from.value_.percent, value_.percent, progress),
+            .has_explicit_pixels =
+                from.value_.has_explicit_pixels || value_.has_explicit_pixels,
+            .has_explicit_percent = from.value_.has_explicit_percent ||
+                                    value_.has_explicit_percent},
+        range);
+  }
+  const auto share_of = [](const CalculationValue& value, double share) {
+    return CalculationOperationNode::CreateSimplified(
+        {value.GetOrCreateExpression(),
+         base::MakeRefCounted<CalculationNumberNode>(
+             static_cast<float>(share))},
+        CalculationOperator::kMultiply);
+  };
+  return Create(CalculationOperationNode::CreateSimplified(
+                    {share_of(from, 1 - progress), share_of(*this, progress)},
+                    CalculationOperator::kAdd),
+                range);
 }
 
 scoped_refptr<const CalculationValue> CalculationValue::Zoom(

@@ -78,6 +78,8 @@ class WorkerScheduler final : public EventLoop {
   scoped_refptr<base::SingleThreadTaskRunner> TaskRunner(Queue queue) override;
   void PostIdleTask(const base::Location& from_here, IdleTask task) override;
   void RequestBeginFrame(BeginFrameCallback begin_frame) override;
+  // A worker has no input.
+  void DidHandleDiscreteInput() override;
   void SetRefreshRate(int hertz) override;
 
  private:
