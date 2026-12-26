@@ -212,8 +212,7 @@ TEST(CountersTest, ElementsWithoutBoxes) {
 }
 
 TEST(CountersTest, BoxesOfText) {
-  // A line break counts, <wbr> does not, and neither does content-visibility
-  // keep a box from counting.
+  // A line break counts, and <wbr> does not.
   EXPECT_EQ(Texts(uR"HTML(
     <style>
       [id]::before { content: counter(c) }
@@ -221,9 +220,115 @@ TEST(CountersTest, BoxesOfText) {
     </style>
     <body>
     <b class=i></b><wbr class=i><i id=a></i><br class=i><i id=b></i>
-    <div class=i style="content-visibility: hidden"></div><i id=c></i>
   )HTML"),
-            "a(1) b(2) c(3)");
+            "a(1) b(2)");
+}
+
+TEST(CountersTest, HiddenContent) {
+  const auto texts = [](std::u16string_view box) {
+    return Texts(
+        base::StrCat({uR"HTML(
+      <style>
+        [id]::before { content: counter(c) }
+        .i { counter-increment: c }
+        .h { content-visibility: hidden }
+        u::before { content: "x"; display: block; counter-increment: c 4;
+                    content-visibility: hidden }
+      </style>
+      <body>
+      <b class=i></b><i id=a></i>)HTML",
+                      box, u"<i id=b></i>"}));
+  };
+  EXPECT_EQ(texts(u"<div class='h i'></div><div class='h i'></div>"),
+            "a(1) b(1)");
+  EXPECT_EQ(texts(u"<div class=h style='counter-reset: c 5'></div>"),
+            "a(1) b(1)");
+  EXPECT_EQ(texts(u"<div class=i hidden=until-found></div>"), "a(1) b(1)");
+  EXPECT_EQ(texts(u"<div class='h i' style='display: table-cell'></div>"),
+            "a(1) b(1)");
+  // These have no content that it hides.
+  EXPECT_EQ(texts(u"<div class='h i' style='display: table'></div>"),
+            "a(1) b(2)");
+  EXPECT_EQ(texts(u"<span class='h i'>x</span>"), "a(1) b(2)");
+  EXPECT_EQ(texts(u"<u></u>"), "a(1) b(5)");
+}
+
+TEST(CountersTest, HiddenContentInLaterCounts) {
+  const BoxedDocument document(
+      uR"HTML(
+    <style>
+      [id]::before { content: counter(c) }
+      .i { counter-increment: c }
+    </style>
+    <body>
+    <b class=i></b><i id=a></i>
+    <div class=i style="content-visibility: hidden"></div><i id=b></i>
+  )HTML");
+  EXPECT_EQ(Texts(document), "a(1) b(1)");
+  document.SetClass(u"b", u"i");
+  EXPECT_EQ(Texts(document), "a(1) b(3)");
+  document.SetClass(u"b", u"");
+  EXPECT_EQ(Texts(document), "a(1) b(2)");
+}
+
+TEST(CountersTest, SizeContainers) {
+  const auto texts = [](std::u16string_view box) {
+    return Texts(
+        base::StrCat({uR"HTML(
+      <style>
+        [id]::before { content: counter(c) }
+        .i { counter-increment: c }
+        .c { container-type: inline-size }
+      </style>
+      <body>
+      <b class=i></b><i id=a></i>)HTML",
+                      box, u"<i id=b></i>"}));
+  };
+  EXPECT_EQ(texts(u"<div class='c i'></div>"), "a(1) b(1)");
+  EXPECT_EQ(texts(u"<div class='c i'><p>x</p></div>"), "a(1) b(1)");
+  EXPECT_EQ(texts(u"<div class=c style='counter-reset: c 5'><p>x</p></div>"),
+            "a(1) b(1)");
+  EXPECT_EQ(texts(u"<div class=i style='container-type: size'></div>"),
+            "a(1) b(1)");
+  EXPECT_EQ(texts(u"<div class='c i' style='position: absolute'></div>"),
+            "a(1) b(1)");
+  EXPECT_EQ(
+      texts(u"<div class='c i'><p class=i style='display: none'></p></div>"),
+      "a(1) b(1)");
+  EXPECT_EQ(texts(u"<div class='c i'><p style='contain: style'>x</p></div>"),
+            "a(1) b(1)");
+  // What is in these has all counted again.
+  EXPECT_EQ(texts(u"<div class='c i'><i id=x></i></div>"), "a(1) x(2) b(2)");
+  EXPECT_EQ(texts(u"<div class='c i' id=x></div>"), "a(1) x(2) b(2)");
+  EXPECT_EQ(texts(u"<div class='c i'><b class=i></b></div>"), "a(1) b(2)");
+  EXPECT_EQ(
+      texts(
+          u"<div class='c i'><p class=i style='display: contents'></p></div>"),
+      "a(1) b(2)");
+  EXPECT_EQ(texts(u"<div class='c i'><div class=c><b class=i></b></div></div>"),
+            "a(1) b(2)");
+  EXPECT_EQ(texts(u"<div class=i style='content-visibility: hidden'></div>"
+                  u"<div class=c><b class=i></b></div>"),
+            "a(1) b(2)");
+  // Those that do not wait for a size.
+  EXPECT_EQ(texts(u"<span class='c i'>x</span>"), "a(1) b(2)");
+  EXPECT_EQ(texts(u"<div class='c i' style='display: table'></div>"),
+            "a(1) b(2)");
+  EXPECT_EQ(texts(u"<fieldset class='c i'></fieldset>"), "a(1) b(2)");
+  EXPECT_EQ(texts(u"<button class='c i'></button>"), "a(1) b(2)");
+  EXPECT_EQ(texts(u"<div class=i style='container-type: scroll-state'></div>"),
+            "a(1) b(2)");
+}
+
+TEST(CountersTest, ListItemsInASizeContainer) {
+  const auto texts = [](std::u16string_view type) {
+    return Texts(base::StrCat(
+        {u"<style>[id]::before { content: counter(list-item) }</style>"
+         u"<body style='container-type: ",
+         type, u"'><ol><li id=a value=7><li id=b></ol>"}));
+  };
+  EXPECT_EQ(texts(u"normal"), "a(1) b(2)");
+  EXPECT_EQ(texts(u"inline-size"), "a(7) b(1)");
 }
 
 TEST(CountersTest, CountersOfPseudoElements) {

@@ -1261,6 +1261,40 @@ bool IsInHiddenContent(const Element& element) {
   return false;
 }
 
+namespace {
+
+// Element::SkipStyleRecalcForContainer(), for the new box of `element`: whether
+// what is in it waits for the size that layout gives it.
+bool HasContentThatWaits(const Element& element, const LayoutObject& box) {
+  const ComputedStyle& style = box.Style();
+  return style.IsContainerForSizeContainerQueries() &&
+         box.ShouldApplyInlineSizeContainment() &&
+         !traversal::IsRenderedInTopLayer(element, style) &&
+         (!element.IsHTMLElement() ||
+          !static_cast<const HTMLElement&>(element).IsFormControlElement());
+}
+
+// Whether something in `element` has to do with counters, so that all are
+// counted again once it gets its style and its box.
+bool HasCountersInside(const Element& element) {
+  for (const Node* const child : traversal::Children(element)) {
+    if (!child->IsElementNode()) {
+      continue;
+    }
+    const auto& child_element = static_cast<const Element&>(*child);
+    const ComputedStyle* const style = child_element.BoxStyle();
+    if (style && (HasCounterDirectives(*style) ||
+                  (child_element.GetPseudoId() != kPseudoIdNone &&
+                   HasItem<ContentData::Counter>(style->Content())) ||
+                  HasCountersInside(child_element))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
 void BoxTree::UpdateCounters(bool is_document_attached) {
   if (!counters_changed_ && !is_document_attached) {
     return;
@@ -1268,11 +1302,26 @@ void BoxTree::UpdateCounters(bool is_document_attached) {
   counters_changed_ = false;
   CountersAttachmentContext context(is_document_attached);
   UpdateCounters(*document_->DocumentElement(), context);
+  if (counters_changed_) {
+    // There are some in a container, which Blink attaches in layout.
+    UpdateCounters(/*is_document_attached=*/false);
+  }
 }
 
 void BoxTree::UpdateCounters(Element& element,
                              CountersAttachmentContext& context) {
   const LayoutObject* const box = element.GetLayoutObject();
+  if (box && context.IsAttaching() && element.GetPseudoId() == kPseudoIdNone) {
+    // Element::AttachLayoutTree() comes to EnterObject() only where it goes on
+    // to the content.
+    if (HidesContent(box->Style())) {
+      return;
+    }
+    if (HasContentThatWaits(element, *box)) {
+      counters_changed_ = counters_changed_ || HasCountersInside(element);
+      return;
+    }
+  }
   if (box) {
     context.EnterElement(element);
     if (element.GetPseudoId() != kPseudoIdNone) {

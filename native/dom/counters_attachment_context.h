@@ -61,6 +61,8 @@ class CountersAttachmentContext {
       delete;
   ~CountersAttachmentContext();
 
+  bool IsAttaching() const { return is_attaching_; }
+
   // EnterObject(): does what the element says about counters.
   void EnterElement(const Element& element);
   // LeaveObject(), after everything in the element was left.

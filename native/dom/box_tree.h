@@ -338,7 +338,8 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
                          list_item_ordinal::Numbering& numbering);
   // StyleEngine::UpdateCounters(): gives the counters in the document their
   // text, if one may have another than at the last time, or if the document has
-  // all its boxes anew.
+  // all its boxes anew. Then the count leaves out the boxes whose content Blink
+  // does not attach with them.
   void UpdateCounters(bool is_document_attached);
   // The same for those in `element`, where `context` has what is before it.
   void UpdateCounters(Element& element, CountersAttachmentContext& context);
