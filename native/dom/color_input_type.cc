@@ -52,7 +52,7 @@ constexpr char16_t kFallbackColorValue[] = u"#000000";
 
 // The Page's features, or those of stable on an isolate without the bindings'
 // data, such as the tree builder's tests make.
-bindings::RuntimeFeatureSet PageFeatures() {
+bindings::RuntimeFeatureSet FeaturesOfPage() {
   v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
   const bindings::RuntimeFeatureSet* const features =
       isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
@@ -81,7 +81,7 @@ std::u16string ColorInputType::SanitizeValue(
   Color color;
   // Handle most color formats (hex, rgb, hsl, etc.) and System Colors (e.g.
   // "ActiveBorder").
-  if (ParseColor(color, proposed, PageFeatures()) ||
+  if (ParseColor(color, proposed, FeaturesOfPage()) ||
       ParseSystemColor(color, proposed)) {
     // If the input color has transparency, we drop the alpha channel (make
     // it opaque). Convert to sRGB and serialize as #rrggbb.
