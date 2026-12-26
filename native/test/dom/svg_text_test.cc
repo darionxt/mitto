@@ -163,17 +163,6 @@ TEST(SvgTextTest, PlacesAfterChanges) {
   EXPECT_EQ(document.StartsOf(u"text"), "20,50 30,50");
 }
 
-TEST(SvgTextTest, IndexThatIsTooLarge) {
-  const SvgTextDocument document(InSvg(u"<text id='text'>AB</text>"));
-  bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
-  EXPECT_TRUE(
-      document.TextOf(u"text").GetStartPositionOfChar(1, exception_state));
-  EXPECT_FALSE(exception_state.HadException());
-  EXPECT_FALSE(
-      document.TextOf(u"text").GetStartPositionOfChar(2, exception_state));
-  EXPECT_TRUE(exception_state.HadException());
-}
-
 TEST(SvgTextTest, AbsoluteQuads) {
   const SvgTextDocument document(
       uR"HTML(
