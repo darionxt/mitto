@@ -34,6 +34,7 @@
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/frame_widget.h"
 #include "mitto/dom/window.h"
 #include "mitto/page/chrome_object.h"
 #include "mitto/page/page_frame.h"
@@ -339,6 +340,9 @@ void ScriptRunner::CloseWindow(PageWindow& window) {
   }
   const uint64_t id = window.id();
   window.frame().CloseWindow();
+  // Now, as what it settles goes out at the end of the task, and the widget
+  // goes only then.
+  window.frame().GetFrameWidget().Close();
   // Its frames go once the task ends, as a removed frame's do. What its
   // scripts made of its windows stays, closed, with no frame.
   const auto at =

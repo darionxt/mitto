@@ -175,8 +175,10 @@
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/programmatic_scroll_animator.h"
+#include "mitto/layout/scroll_into_view_util.h"
 #include "mitto/layout/scrollbars.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/length_functions.h"
 #include "ui/gfx/geometry/vector2d_conversions.h"
 #include "v8/include/cppgc/persistent.h"
 
@@ -218,9 +220,11 @@ gfx::Point ScrollOrigin(const LayoutBox& box) {
          gfx::Vector2d(scrollbars.left.ToInt(), scrollbars.top.ToInt());
 }
 
-gfx::Size VisibleContentSize(const LayoutBox& box) {
-  // VisibleContentRect(kExcludeScrollbars). The view has the frame's size, also
-  // before its first layout.
+namespace {
+
+// LayoutContentRect(): the size of what shows of the content, without the
+// scrollbars. The view has the frame's size, also before its first layout.
+PhysicalSize LayoutContentSize(const LayoutBox& box) {
   const PhysicalSize border_box =
       box.IsLayoutView()
           ? static_cast<const LayoutView&>(box).InitialContainingBlockSize()
@@ -229,7 +233,14 @@ gfx::Size VisibleContentSize(const LayoutBox& box) {
   PhysicalSize size(border_box.width - insets.HorizontalSum(),
                     border_box.height - insets.VerticalSum());
   size.ClampNegativeToZero();
-  return ToRoundedSize(size);
+  return size;
+}
+
+}  // namespace
+
+gfx::Size VisibleContentSize(const LayoutBox& box) {
+  // VisibleContentRect(kExcludeScrollbars).
+  return ToRoundedSize(LayoutContentSize(box));
 }
 
 gfx::Size ViewportClientSize(const LayoutView& view) {
@@ -347,6 +358,80 @@ bool ScrollableArea::SetProgrammaticScrollOffset(const ScrollOffset& offset,
   return true;
 }
 
+PhysicalRect ScrollableArea::ScrollIntoView(
+    const PhysicalRect& absolute_rect,
+    const PhysicalBoxStrut& scroll_margin,
+    const ScrollIntoViewParams& params,
+    ScrollCallback on_finish) {
+  if (IsRootFrameViewport()) {
+    // RootFrameViewport::ScrollIntoView(), which goes by fractions of a pixel.
+    const ScrollOffset new_offset =
+        ClampScrollOffset(scroll_into_view_util::GetScrollOffsetToExpose(
+            *this, absolute_rect, scroll_margin, params.align_x,
+            params.align_y));
+    if (new_offset == scroll_offset_) {
+      return absolute_rect;
+    }
+    const ScrollBehavior behavior = params.behavior == ScrollBehavior::kAuto
+                                        ? box_->Style().GetScrollBehavior()
+                                        : params.behavior;
+    if (behavior == ScrollBehavior::kSmooth) {
+      // SetScrollOffsetInternal() hands a smooth scroll on without what waits
+      // for its end, so a promise does not wait for it.
+      SetProgrammaticScrollOffset(new_offset, ScrollBehavior::kSmooth);
+    } else if (!SetProgrammaticScrollOffset(new_offset,
+                                            ScrollBehavior::kInstant,
+                                            std::move(on_finish))) {
+      // It comes to the same pixel, but this scroll has ended as well.
+      OnScrollFinished();
+    }
+    return absolute_rect;
+  }
+
+  PhysicalRect local_expose_rect = AbsoluteToLocalRect(*box_, absolute_rect);
+  const ScrollOffset new_offset = ClampScrollOffset(ScrollOffset(
+      gfx::ToRoundedVector2d(scroll_into_view_util::GetScrollOffsetToExpose(
+          *this, local_expose_rect, scroll_margin, params.align_x,
+          params.align_y))));
+  const ScrollOffset old_offset = scroll_offset_;
+  SetProgrammaticScrollOffset(new_offset, params.behavior,
+                              std::move(on_finish));
+
+  // A smooth scroll has not moved the rect yet, and what is around the box is
+  // to show it where it will be.
+  local_expose_rect.Move(
+      -PhysicalOffset::FromVector2dFRound(new_offset - old_offset));
+  const PhysicalBoxStrut scrollbars = box_->ComputeScrollbars();
+  const PhysicalRect scrollport_rect(
+      box_->BorderOutsets().Offset() + scrollbars.Offset(),
+      LayoutContentSize(*box_));
+  const PhysicalRect intersect =
+      Intersection(scrollport_rect, local_expose_rect);
+  const bool nothing_shows = intersect.IsEmpty() &&
+                             !scrollport_rect.IsEmpty() &&
+                             !local_expose_rect.IsEmpty();
+  return LocalToAbsoluteRect(*box_,
+                             nothing_shows ? local_expose_rect : intersect);
+}
+
+PhysicalOffset ScrollableArea::LocalToScrollOriginOffset() const {
+  // There may be a scrollbar between the border's corner and the scroll origin.
+  return PhysicalOffset::FromVector2dFFloor(scroll_offset_) -
+         box_->BorderOutsets().Offset() - box_->ComputeScrollbars().Offset();
+}
+
+PhysicalRect ScrollableArea::VisibleScrollSnapportRect() const {
+  PhysicalRect rect(PhysicalOffset::FromVector2dFRound(scroll_offset_),
+                    LayoutContentSize(*box_));
+  const ComputedStyle& style = box_->Style();
+  rect.Contract(PhysicalBoxStrut(
+      MinimumValueForLength(style.ScrollPaddingTop(), rect.Height()),
+      MinimumValueForLength(style.ScrollPaddingRight(), rect.Width()),
+      MinimumValueForLength(style.ScrollPaddingBottom(), rect.Height()),
+      MinimumValueForLength(style.ScrollPaddingLeft(), rect.Width())));
+  return rect;
+}
+
 void ScrollableArea::ClampScrollOffsetAfterOverflowChange() {
   const ScrollOffset clamped_offset = ClampScrollOffset(scroll_offset_);
   if (!ScrollOffsetIsNoop(clamped_offset)) {
@@ -425,6 +510,12 @@ gfx::Vector2d ScrollableArea::ClampNonScrollableAxesOffsets(
     offset.set_y(0);
   }
   return offset;
+}
+
+bool ScrollableArea::IsRootFrameViewport() const {
+  const Window* const window = box_->GetDocument().DefaultView();
+  Frame* const frame = window ? window->GetFrame() : nullptr;
+  return box_->IsLayoutView() && frame && &frame->Top() == frame;
 }
 
 bool ScrollableArea::ScrollOffsetIsNoop(const ScrollOffset& offset) const {
@@ -509,11 +600,7 @@ ScrollableArea::ScrollThread ScrollableArea::GetScrollThread() const {
   if (!style.ScrollsOverflowX() && !style.ScrollsOverflowY()) {
     return ScrollThread::kMain;
   }
-  const Window* const window = box_->GetDocument().DefaultView();
-  Frame* const frame = window ? window->GetFrame() : nullptr;
-  const bool is_root_scroller =
-      box_->IsLayoutView() && frame && &frame->Top() == frame;
-  if (is_root_scroller) {
+  if (IsRootFrameViewport()) {
     return ScrollThread::kCompositor;
   }
   // NeedsScrollAndScrollTranslation(): until a box has scrolled, the compositor
@@ -528,6 +615,7 @@ ScrollableArea::ScrollThread ScrollableArea::GetScrollThread() const {
   // PaintArtifactCompositor::ComputeNeedsCompositedScrolling(): a scroller
   // without an opaque background keeps its text's subpixels unless the pixels
   // are too small for them to matter. A hidden box draws nothing.
+  const Window* const window = box_->GetDocument().DefaultView();
   const bool prefers_lcd_text =
       !window || window->DevicePixelRatio() < kHighDPIDeviceScaleFactor;
   if (prefers_lcd_text && style.Visibility() == EVisibility::kVisible &&
