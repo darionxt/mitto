@@ -139,6 +139,7 @@
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/style_engine.h"
+#include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/layout/adjust_for_absolute_zoom.h"

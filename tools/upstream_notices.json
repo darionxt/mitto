@@ -2511,6 +2511,8 @@
 "space_utils.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "space_utils.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "style_variant.h":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
+"text_utils.cc":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
+"text_utils.h":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
 "transform_utils.cc":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
 "tree_traversal_utils.cc":[["0a940c1a","Copyright 2025 The Chromium Authors"]],
 "unpositioned_float.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]],

@@ -173,6 +173,8 @@ mitto_layout_sources = [
   "//mitto/layout/style_variant.h",
   "//mitto/layout/text_geometry.cc",
   "//mitto/layout/text_geometry.h",
+  "//mitto/layout/text_utils.cc",
+  "//mitto/layout/text_utils.h",
   "//mitto/layout/unpositioned_float.cc",
   "//mitto/layout/unpositioned_float.h",
   "//mitto/layout/used_lengths.cc",

@@ -44,6 +44,7 @@
 #define MITTO_LAYOUT_FORMS_LAYOUT_TEXT_CONTROL_H_
 
 #include "mitto/geometry/layout_unit.h"
+#include "mitto/geometry/physical_offset.h"
 
 namespace mitto {
 
@@ -53,7 +54,6 @@ class HTMLTextAreaElement;
 class HitTestLocation;
 class HitTestResult;
 class LayoutBox;
-struct PhysicalOffset;
 
 namespace fonts {
 class Font;

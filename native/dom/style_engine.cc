@@ -1121,18 +1121,18 @@ const ComputedStyle& StyleEngine::UpdateStyle(Element& element) {
   // without a box of its own by the style of what it is in. Those in the user
   // agent's shadow tree go by the rules for the element, as `input.a` in
   // `input.a::placeholder`.
+  const bool has_parts =
+      element.GetShadowRoot() && element.GetShadowRoot()->IsUserAgent();
   if (last && !leaves_fallback && IsSameForChildren(*last, style) &&
       style.Display() != EDisplay::kContents &&
-      !HasUserAgentPartAroundChildren(element) &&
-      (!element.GetShadowRoot() || !element.GetShadowRoot()->IsUserAgent())) {
+      !HasUserAgentPartAroundChildren(element) && !has_parts) {
     return style;
   }
   marks.children_outdated_from = version_;
   // Lengths in rem go by the root element's style, and parts in the user
   // agent's shadow tree, however deep, by the look of their control.
-  const ShadowRoot* const shadow_root = element.GetShadowRoot();
   if (asks_for_containers_ || &element == document_->DocumentElement() ||
-      (shadow_root && shadow_root->IsUserAgent())) {
+      has_parts) {
     marks.descendants_outdated_from = version_;
   }
   return style;
