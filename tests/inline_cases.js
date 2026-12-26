@@ -221,6 +221,8 @@
   });
 
   const UNDER = "ruby-position: under";
+  const ONE_DEEP = ruby(box(30, 20), box(10, 5));
+  const TWO_DEEP = ruby(ruby(box(30, 20), box(10, 10)), box(10, 15));
   boxes("heights of lines of ruby", {
     over: [FLOAT, ruby(box(30, 20), box(10, 15))],
     under: [FLOAT, ruby(box(30, 20), box(10, 15), UNDER)],
@@ -237,6 +239,9 @@
     lines: [FLOAT, `${ruby(box(30, 20), box(10, 15), UNDER)}<br>${ruby(box(30, 20), box(10, 15))}`],
     "roomy-lines": ["line-height: 60px", `${box(10, 20)}<br>${ruby(box(30, 20), box(10, 35))}<br>${box(10, 20)}`],
     raised: [FLOAT, box(10, 20) + ruby(box(30, 20), box(10, 15), "vertical-align: 10px")],
+    // The outer annotation goes right over those of the first ruby in its base, even if a later one has more levels.
+    "deeper-last": [FLOAT, ruby(ONE_DEEP + TWO_DEEP, box(10, 25))],
+    "deeper-first": [FLOAT, ruby(TWO_DEEP + ONE_DEEP, box(10, 25))],
   });
 
   // Six boxes with six over them break between any two, and fewer boxes stay together.
@@ -285,6 +290,10 @@
     "before-less": ["", block("line-height: 20px", box(10, 10)) + block("", first)],
     "before-equal": ["", block("line-height: 30px", box(10, 10)) + block("", first)],
     "before-more": ["", block("line-height: 40px", box(10, 10)) + block("", first)],
+    // What the block before has at its start takes from the room that it leaves, and padding at its end adds to it.
+    "before-padded": ["", block("line-height: 40px; padding-top: 10px", box(10, 10)) + block("", first)],
+    "before-border-top": ["", block("line-height: 40px; border-top: 10px solid", box(10, 10)) + block("", first)],
+    "before-padded-end": ["", block("line-height: 20px; padding-bottom: 5px", box(10, 10)) + block("", first)],
     "before-border": ["", block("line-height: 60px; border-bottom: 2px solid", box(10, 20)) + block("", first)],
     "before-low": ["", block("line-height: 60px; height: 10px", box(10, 20)) + block("", first)],
     after: ["", block("", ruby(box(30, 20), box(10, 15), UNDER)) + block("line-height: 60px", box(10, 20))],
