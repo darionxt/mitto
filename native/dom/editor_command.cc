@@ -588,7 +588,10 @@ bool DeleteByKey(Document& document,
 
   // DeleteWithDirection(), whose outcome the key does not wait for.
   const VisibleSelection selection = VisibleSelectionOf(document);
-  if (!selection.RootEditableElement()) {
+  // A listener may have moved the selection into a text control, whose value
+  // does not follow an edit of the text that it shows yet.
+  if (!selection.RootEditableElement() ||
+      EnclosingTextControl(selection.Anchor())) {
     return true;
   }
   if (selection.IsRange() && granularity != TextGranularity::kCharacter) {

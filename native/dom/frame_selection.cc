@@ -524,7 +524,12 @@ void FrameSelection::NodeWillBeRemoved(Node& node) {
     SetPositions(ComputePositionForNodeRemoval(selection.anchor, node),
                  ComputePositionForNodeRemoval(selection.focus, node));
   }
-  TypingCommand::CloseTypingIfNeeded(GetDocument());
+  // There can't be a selection inside a fragment, so if a fragment's node is
+  // being removed, the selection in the document that created the fragment
+  // needs no adjustment.
+  if (node.IsConnected() && GetDocument().IsCurrentDocumentOfItsWindow()) {
+    TypingCommand::CloseTypingIfNeeded(GetDocument());
+  }
 }
 
 void FrameSelection::DidUpdateCharacterData(CharacterData& node,
