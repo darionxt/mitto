@@ -9,7 +9,9 @@
 #include <string_view>
 
 #include "base/functional/callback.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/process/process_handle.h"
+#include "base/task/single_thread_task_runner.h"
 #include "base/types/expected.h"
 #include "mitto/page_channel.h"
 
@@ -48,10 +50,13 @@ using StartV8Callback =
 // Serves the Session at the other end of the channel: reads its messages on a
 // thread of its own, starts V8 through `start_v8` when the start comes, and
 // runs the Session's scripts in that isolate on this thread, whose task
-// executor is the Page's event loop. The process ends when the channel closes,
+// executor is the Page's event loop, where `input` posts what a caller types.
+// The process ends when the channel closes,
 // when the process that holds the library ends, and when it refuses a
 // message, so this returns only if it cannot start.
-void ServeSession(SessionArgument session, StartV8Callback start_v8);
+void ServeSession(SessionArgument session,
+                  scoped_refptr<base::SingleThreadTaskRunner> input,
+                  StartV8Callback start_v8);
 
 }  // namespace mitto
 

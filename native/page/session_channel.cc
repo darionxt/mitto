@@ -30,6 +30,8 @@
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/fonts/font_copies.h"
+#include "mitto/page/input_player.h"
+#include "mitto/page/input_receiver.h"
 #include "mitto/page/script_runner.h"
 #include "mitto/page/session_cookie_jar.h"
 #include "mitto/page/session_fonts.h"
@@ -82,9 +84,11 @@ class SessionLink final : public PageChannel::Delegate
   // type: the start on the queue of what belongs to no frame, a script to
   // evaluate on the inspector's, as DevTools' Runtime.evaluate, and each part
   // of a response on the loading queue, as Blink's URLLoader hands it over.
+  // What a caller types goes to the input queue, a sample at a time.
   SessionLink(scoped_refptr<base::SingleThreadTaskRunner> main_thread,
               scoped_refptr<base::SingleThreadTaskRunner> inspector,
               scoped_refptr<base::SingleThreadTaskRunner> networking,
+              scoped_refptr<base::SingleThreadTaskRunner> input,
               StartV8Callback start_v8,
               SessionCookieJar& cookie_jar,
               SessionStorageBackend& storage_backend,
@@ -92,6 +96,7 @@ class SessionLink final : public PageChannel::Delegate
       : main_thread_(std::move(main_thread)),
         inspector_(std::move(inspector)),
         networking_(std::move(networking)),
+        input_(std::move(input)),
         start_v8_(std::move(start_v8)),
         cookie_jar_(cookie_jar),
         storage_backend_(storage_backend),
@@ -122,6 +127,14 @@ class SessionLink final : public PageChannel::Delegate
                              base::Unretained(link), std::move(frame)));
         },
         base::SingleThreadTaskRunner::GetCurrentDefault(),
+        base::Unretained(this)));
+    input_player_ = std::make_unique<InputPlayer>(base::BindRepeating(
+        [](SessionLink* link, InputStep step) {
+          link->input_->PostTask(
+              FROM_HERE,
+              base::BindOnce(&SessionLink::InputOnMainThread,
+                             base::Unretained(link), std::move(step)));
+        },
         base::Unretained(this)));
     channel_->Send(EncodeHello());
   }
@@ -198,22 +211,28 @@ class SessionLink final : public PageChannel::Delegate
         }
         started_ = true;
         main_thread_->PostTask(
-            FROM_HERE, base::BindOnce(&SessionLink::StartOnMainThread,
-                                      base::Unretained(this),
-                                      base::SingleThreadTaskRunner::
-                                          GetCurrentDefault(),
-                                      std::move(frame->start)));
+            FROM_HERE,
+            base::BindOnce(&SessionLink::StartOnMainThread,
+                           base::Unretained(this),
+                           base::SingleThreadTaskRunner::GetCurrentDefault(),
+                           std::move(frame->start)));
         return;
       case PageMessage::kEvaluate:
         if (!started_) {
           Refuse("a script came before the start");
           return;
         }
-        inspector_->PostTask(FROM_HERE,
-                             base::BindOnce(&SessionLink::EvaluateOnMainThread,
-                                            base::Unretained(this), frame->call,
-                                            frame->window,
-                                            std::move(frame->script)));
+        inspector_->PostTask(
+            FROM_HERE, base::BindOnce(&SessionLink::EvaluateOnMainThread,
+                                      base::Unretained(this), frame->call,
+                                      frame->window, std::move(frame->script)));
+        return;
+      case PageMessage::kInput:
+        if (!started_) {
+          Refuse("an input came before the start");
+          return;
+        }
+        input_player_->Play(std::move(frame->input));
         return;
       case PageMessage::kResponseStarted:
       case PageMessage::kResponseBody:
@@ -443,6 +462,7 @@ class SessionLink final : public PageChannel::Delegate
         return;
       case PageMessage::kRefused:
       case PageMessage::kEvaluated:
+      case PageMessage::kInputPlayed:
       case PageMessage::kConsole:
       case PageMessage::kUncaughtError:
       case PageMessage::kRequest:
@@ -559,10 +579,24 @@ class SessionLink final : public PageChannel::Delegate
     runner_ = std::make_unique<ScriptRunner>(*isolate);
     if (std::optional<std::string> why =
             runner_->Start(start, sender_, std::move(refuse), *cookie_jar_)) {
-      io_thread->PostTask(FROM_HERE,
-                          base::BindOnce(&SessionLink::Refuse,
-                                         base::Unretained(this), *why));
+      io_thread->PostTask(
+          FROM_HERE,
+          base::BindOnce(&SessionLink::Refuse, base::Unretained(this), *why));
+      return;
     }
+    input_receiver_ = std::make_unique<InputReceiver>(
+        *runner_, base::BindRepeating(
+                      [](scoped_refptr<base::SingleThreadTaskRunner> io_thread,
+                         SessionLink* link, uint64_t call, bool goes_on) {
+                        io_thread->PostTask(
+                            FROM_HERE, base::BindOnce(&SessionLink::AnswerInput,
+                                                      base::Unretained(link),
+                                                      call, goes_on));
+                      },
+                      io_thread, base::Unretained(this)));
+    // Input goes before what the start is posted with.
+    io_thread->PostTask(FROM_HERE, base::BindOnce(&SessionLink::StartInput,
+                                                  base::Unretained(this)));
   }
 
   void EvaluateOnMainThread(uint64_t call,
@@ -571,6 +605,14 @@ class SessionLink final : public PageChannel::Delegate
     // None after a start that the Page refused, while the process ends.
     if (runner_) {
       runner_->Evaluate(call, window, script);
+    }
+  }
+
+  void InputOnMainThread(InputStep step) {
+    if (input_receiver_) {
+      runner_->RunTask(base::BindOnce(&InputReceiver::Take,
+                                      base::Unretained(input_receiver_.get()),
+                                      std::move(step)));
     }
   }
 
@@ -632,6 +674,16 @@ class SessionLink final : public PageChannel::Delegate
     }
   }
 
+  // What the main thread tells the player, on the I/O thread.
+  void StartInput() { input_player_->Start(); }
+  void AnswerInput(uint64_t call, bool goes_on) {
+    if (goes_on) {
+      input_player_->Continue(call);
+    } else {
+      input_player_->Stop(call);
+    }
+  }
+
   // The end of the channel says that the process that holds the library has
   // gone, unless another process holds its end too, such as one that it forked
   // and that did not start another program. So the Page process also watches
@@ -675,10 +727,12 @@ class SessionLink final : public PageChannel::Delegate
   const scoped_refptr<base::SingleThreadTaskRunner> main_thread_;
   const scoped_refptr<base::SingleThreadTaskRunner> inspector_;
   const scoped_refptr<base::SingleThreadTaskRunner> networking_;
+  const scoped_refptr<base::SingleThreadTaskRunner> input_;
   // These are the main thread's. The runner lives from the start until the
   // process ends.
   StartV8Callback start_v8_;
   std::unique_ptr<ScriptRunner> runner_;
+  std::unique_ptr<InputReceiver> input_receiver_;
   // These live until the process ends. The I/O thread hands them answers.
   const raw_ref<SessionCookieJar> cookie_jar_;
   const raw_ref<SessionStorageBackend> storage_backend_;
@@ -687,6 +741,8 @@ class SessionLink final : public PageChannel::Delegate
   // Made on the I/O thread before the start, which the main thread reads
   // after it.
   scoped_refptr<SessionSender> sender_;
+  // The I/O thread's.
+  std::unique_ptr<InputPlayer> input_player_;
   bool hello_received_ = false;
   // The parts of a storage event that its frame has not yet come for.
   std::string storage_part_;
@@ -726,7 +782,9 @@ std::optional<SessionArgument> ParseSessionArgument(std::string_view argument) {
   return session;
 }
 
-void ServeSession(SessionArgument session, StartV8Callback start_v8) {
+void ServeSession(SessionArgument session,
+                  scoped_refptr<base::SingleThreadTaskRunner> input,
+                  StartV8Callback start_v8) {
   SessionCookieJar cookie_jar;
   SessionStorageBackend storage_backend;
   SessionFonts session_fonts;
@@ -746,8 +804,8 @@ void ServeSession(SessionArgument session, StartV8Callback start_v8) {
       std::make_unique<SessionLink>(
           base::SingleThreadTaskRunner::GetCurrentDefault(),
           event_loop->TaskRunner(TaskType::kInternalInspector),
-          event_loop->TaskRunner(TaskType::kNetworking), std::move(start_v8),
-          cookie_jar, storage_backend, session_fonts)
+          event_loop->TaskRunner(TaskType::kNetworking), std::move(input),
+          std::move(start_v8), cookie_jar, storage_backend, session_fonts)
           .release();
   io_thread.task_runner()->PostTask(
       FROM_HERE, base::BindOnce(&SessionLink::Start, base::Unretained(link),

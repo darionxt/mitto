@@ -122,6 +122,10 @@ class ScriptRunner final : public base::TaskObserver {
   // task that runs this ends.
   void RunTask(base::OnceClosure task);
 
+  // Sends `result`, the frame that ends a call of the Session, once the
+  // uncaught errors of the current task have gone.
+  void Settle(std::string result);
+
   // What the Page's frames use, on the main thread.
   v8::Isolate* isolate() const { return isolate_; }
   const PageStart& start() const { return start_; }
@@ -154,6 +158,12 @@ class ScriptRunner final : public base::TaskObserver {
 
   // The Page's windows that are open, its own first.
   std::vector<PageWindow*> Windows() const;
+  // The window of the Page that `id` names, while it is open, or null, and
+  // whether it was open and has closed.
+  PageWindow* FindWindow(uint64_t id) const;
+  bool HasClosed(uint64_t window) const {
+    return closed_windows_.contains(window);
+  }
   // A new window that `opener`'s document opens as `params` asks, whose
   // top-level frame this returns, with its initial about:blank, or null if
   // the Session allows no pop-ups.
@@ -188,8 +198,6 @@ class ScriptRunner final : public base::TaskObserver {
   void DidProcessTask(const base::PendingTask& pending_task) override;
 
  private:
-  // The window of the Page that `id` names, while it is open, or null.
-  PageWindow* FindWindow(uint64_t id) const;
   // What the browser records of each navigation's agent cluster request and
   // of each frame's response whose frame host it picked.
   void RecordOriginAgentClusterRequest(uint64_t window,
@@ -248,9 +256,9 @@ class ScriptRunner final : public base::TaskObserver {
   std::unique_ptr<PageReporter> reporter_;
   // What the Page started with, which each window reads.
   PageStart start_;
-  // The results of the calls that the current task has settled, which go to
-  // the Session once the task's uncaught errors have.
-  std::vector<PageEvaluated> settled_;
+  // The results of the calls that the current task has settled, each a frame,
+  // which go to the Session once the task's uncaught errors have.
+  std::vector<std::string> settled_;
   // The calls that wait for a promise to settle, and the window of each.
   std::map<uint64_t, uint64_t> waiting_calls_;
   raw_ptr<SessionCookieJar> cookie_jar_ = nullptr;

@@ -245,9 +245,9 @@ class Frame {
     window_sandbox_flags_ = sandbox_flags;
   }
   // Blink's LocalFrame::HasTransientUserActivation() and
-  // HasStickyUserActivation(): whether a user's input activated the frame in the
-  // last five seconds and nothing has consumed that since, and whether one ever
-  // did.
+  // HasStickyUserActivation(): whether a user's input activated the frame in
+  // the last five seconds and nothing has consumed that since, and whether one
+  // ever did.
   bool HasTransientUserActivation() const {
     return user_activation_state_.IsActive();
   }

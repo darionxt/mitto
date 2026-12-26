@@ -1,0 +1,103 @@
+// Plays what a caller types in the Page's windows, on the Page program's I/O
+// thread, so that each key comes at its time whatever the main thread does, as
+// a person's comes from Chrome's browser process. One keyboard serves every
+// window, and one call plays after the other.
+//
+// Each sample goes to the main thread as a step of its own, whose task is of
+// the queue that Blink's main thread scheduler gives input.
+
+#ifndef MITTO_PAGE_INPUT_PLAYER_H_
+#define MITTO_PAGE_INPUT_PLAYER_H_
+
+#include <stdint.h>
+
+#include <deque>
+#include <memory>
+#include <optional>
+#include <string>
+#include <variant>
+#include <vector>
+
+#include "base/functional/callback.h"
+#include "base/time/time.h"
+#include "base/timer/timer.h"
+#include "mitto/dom/machine_keyboard.h"
+#include "mitto/dom/web_keyboard_event.h"
+#include "mitto/input_messages.h"
+#include "mitto/page/precise_timers.h"
+
+namespace mitto {
+
+// What the main thread does for one sample of a call, or at its end.
+struct InputStep {
+  // The time of a pause has come, which only finds out whether the window is
+  // still there.
+  struct Pause {};
+  struct SetClipboard {
+    std::string text;
+  };
+  // The player waits until Continue() or Stop() answers.
+  struct NeedFocus {
+    std::string selector;
+  };
+  // The last sample's events have all gone before it.
+  struct End {};
+
+  InputStep();
+  InputStep(InputStep&&);
+  InputStep& operator=(InputStep&&);
+  ~InputStep();
+
+  uint64_t call = 0;
+  uint64_t window = 0;
+  std::variant<Pause, WebKeyboardEvent, SetClipboard, NeedFocus, End> what;
+};
+
+class InputPlayer {
+ public:
+  // `post` hands a step to the main thread.
+  explicit InputPlayer(base::RepeatingCallback<void(InputStep)> post);
+  InputPlayer(const InputPlayer&) = delete;
+  InputPlayer& operator=(const InputPlayer&) = delete;
+  ~InputPlayer();
+
+  // The main thread has its windows, and takes steps from now on.
+  void Start();
+  // Plays `input`, whose samples InputSamplesRefusal() found nothing wrong
+  // with, once the calls before it have played.
+  void Play(PageInput input);
+
+  // The main thread's answers. An element that `call` waits for has the focus,
+  // so it goes on, and the next wait counts from now.
+  void Continue(uint64_t call);
+  // `call` has failed, and the page gets nothing of what is left of it. The
+  // keys end up as if it did.
+  void Stop(uint64_t call);
+
+ private:
+  struct Playing;
+
+  // Plays every sample that is due, of one call after the other, and sets the
+  // timer for the next one.
+  void Run();
+  // Whether the player goes on with the samples behind it at once.
+  bool PlaySample(const InputSample& sample);
+  // The events of a kKeyDown or kKeyUp.
+  std::vector<WebKeyboardEvent> PlayKey(const InputSample& sample);
+  void Post(decltype(InputStep::what) what);
+  // Ends the call that plays, after the steps that it has posted.
+  void End();
+
+  const base::RepeatingCallback<void(InputStep)> post_;
+  bool started_ = false;
+  MachineKeyboard keyboard_;
+  std::deque<PageInput> waiting_;
+  std::unique_ptr<Playing> playing_;
+  // When the last sample was played, or the call after it came.
+  base::TimeTicks last_;
+  base::DeadlineTimer timer_;
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_PAGE_INPUT_PLAYER_H_

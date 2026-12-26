@@ -30,6 +30,7 @@
 
 #include <array>
 #include <deque>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -46,6 +47,7 @@
 #include "base/task/single_thread_task_runner.h"
 #include "base/thread_annotations.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_message_port.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
@@ -749,9 +751,9 @@ MessageEvent* MessagePort::CreateMessageEvent(TransferableMessage& message) {
   return MessageEvent::CreateForMessage(
       std::move(message.message), /*origin=*/std::nullopt, /*source=*/nullptr,
       PortsOf(ports),
-      message.user_activation
-          ? bindings::MakeGarbageCollected<UserActivation>(*message.user_activation)
-          : nullptr);
+      message.user_activation ? bindings::MakeGarbageCollected<UserActivation>(
+                                    *message.user_activation)
+                              : nullptr);
 }
 
 void MessagePort::DispatchMessageEvent(TransferableMessage message) {

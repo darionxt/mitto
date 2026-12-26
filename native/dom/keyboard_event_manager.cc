@@ -33,10 +33,10 @@ Node* EventTargetNodeForDocument(const Document& document) {
 // KeycodeConverter::IsDomKeyForModifier(), by the names of the keys.
 bool IsModifier(std::u16string_view key) {
   static constexpr std::u16string_view kModifiers[] = {
-      u"Accel",    u"Alt",         u"AltGraph", u"CapsLock",   u"Control",
-      u"Fn",       u"FnLock",      u"Hyper",    u"Meta",       u"NumLock",
-      u"Shift",    u"ScrollLock",  u"Super",    u"Symbol",     u"SymbolLock",
-      u"ShiftLevel5"};
+      u"Accel",   u"Alt",     u"AltGraph",   u"CapsLock",
+      u"Control", u"Fn",      u"FnLock",     u"Hyper",
+      u"Meta",    u"NumLock", u"Shift",      u"ScrollLock",
+      u"Super",   u"Symbol",  u"SymbolLock", u"ShiftLevel5"};
   return std::ranges::contains(kModifiers, key);
 }
 

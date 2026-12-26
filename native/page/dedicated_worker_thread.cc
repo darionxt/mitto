@@ -1031,7 +1031,8 @@ void DedicatedWorkerThread::PostMessageToWorkerGlobalScope(
       FROM_HERE,
       base::BindOnce(
           [](DedicatedWorkerThread* thread, SerializedScriptValue message,
-             std::vector<MessagePortChannel> ports, std::optional<UserActivationSnapshot> user_activation) {
+             std::vector<MessagePortChannel> ports,
+             std::optional<UserActivationSnapshot> user_activation) {
             if (thread->scope_) {
               thread->scope_->ReceiveMessage(std::move(message),
                                              std::move(ports), user_activation);

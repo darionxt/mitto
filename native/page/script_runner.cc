@@ -159,8 +159,7 @@ std::optional<std::string> ScriptRunner::Start(
   std::unique_ptr<icu::TimeZone> time_zone(icu::TimeZone::createTimeZone(
       icu::UnicodeString::fromUTF8(start.time_zone)));
   if (!time_zone || *time_zone == icu::TimeZone::getUnknown()) {
-    return base::StrCat({"the time zone \"", start.time_zone,
-                         "\" is unknown"});
+    return base::StrCat({"the time zone \"", start.time_zone, "\" is unknown"});
   }
   UErrorCode status = U_ZERO_ERROR;
   const icu::Locale locale = icu::Locale::forLanguageTag(start.locale, status);
@@ -240,15 +239,16 @@ void ScriptRunner::TopLevelContextGoes(uint64_t window) {
       ++waiting;
       continue;
     }
-    settled_.push_back(
-        FailureOf(waiting->first, std::string(kContextDestroyed)));
+    Settle(EncodeEvaluated(
+        FailureOf(waiting->first, std::string(kContextDestroyed))));
     waiting = waiting_calls_.erase(waiting);
   }
 }
 
 PageFrame* ScriptRunner::FindFrameOfDocument(uint64_t document) {
   for (const std::unique_ptr<PageWindow>& window : windows_) {
-    if (PageFrame* const frame = window->frame().FindFrameOfDocument(document)) {
+    if (PageFrame* const frame =
+            window->frame().FindFrameOfDocument(document)) {
       return frame;
     }
   }
@@ -295,8 +295,8 @@ PageFrame* ScriptRunner::OpenWindow(PageFrame& opener,
 }
 
 std::vector<Frame*> ScriptRunner::RelatedPages(const PageWindow& window) const {
-  const auto at = std::ranges::find(windows_, &window,
-                                    &std::unique_ptr<PageWindow>::get);
+  const auto at =
+      std::ranges::find(windows_, &window, &std::unique_ptr<PageWindow>::get);
   std::vector<Frame*> related;
   if (at == windows_.end()) {
     return related;
@@ -331,8 +331,8 @@ void ScriptRunner::KeepLiveOriginAgentClusters() {
 }
 
 void ScriptRunner::CloseWindow(PageWindow& window) {
-  const auto found = std::ranges::find(windows_, &window,
-                                       &std::unique_ptr<PageWindow>::get);
+  const auto found =
+      std::ranges::find(windows_, &window, &std::unique_ptr<PageWindow>::get);
   if (found == windows_.end()) {
     return;
   }
@@ -398,13 +398,13 @@ void ScriptRunner::Evaluate(uint64_t call,
   PageWindow* const found = FindWindow(window);
   if (!found) {
     // A window that has closed has no context, as one whose document went.
-    if (closed_windows_.contains(window)) {
-      settled_.push_back(FailureOf(call, std::string(kContextDestroyed)));
+    if (HasClosed(window)) {
+      Settle(EncodeEvaluated(FailureOf(call, std::string(kContextDestroyed))));
       return;
     }
-    refuse_.Run(base::StrCat({"an evaluation in window ",
-                              base::NumberToString(window),
-                              ", which the Page never opened"}));
+    refuse_.Run(
+        base::StrCat({"an evaluation in window ", base::NumberToString(window),
+                      ", which the Page never opened"}));
     return;
   }
   const v8::HandleScope handle_scope(isolate_);
@@ -448,7 +448,7 @@ void ScriptRunner::Evaluate(uint64_t call,
     }
   }
   if (evaluated) {
-    settled_.push_back(*std::move(evaluated));
+    Settle(EncodeEvaluated(*evaluated));
   }
 }
 
@@ -468,10 +468,10 @@ void ScriptRunner::EndTask() {
   if (reports_queued_ > 0) {
     return;
   }
-  std::vector<PageEvaluated> settled;
+  std::vector<std::string> settled;
   settled.swap(settled_);
-  for (const PageEvaluated& evaluated : settled) {
-    send_.Run(EncodeEvaluated(evaluated));
+  for (std::string& result : settled) {
+    send_.Run(std::move(result));
   }
 }
 
@@ -645,6 +645,10 @@ void ScriptRunner::RunTask(base::OnceClosure task) {
   std::move(task).Run();
 }
 
+void ScriptRunner::Settle(std::string result) {
+  settled_.push_back(std::move(result));
+}
+
 PageEvaluated ScriptRunner::ResultOf(uint64_t call,
                                      v8::Local<v8::Context> context,
                                      v8::Local<v8::Value> value) {
@@ -741,8 +745,8 @@ void ScriptRunner::OnFulfilled(
   if (runner.waiting_calls_.erase(call) == 0) {
     return;
   }
-  runner.settled_.push_back(
-      runner.ResultOf(call, info.GetIsolate()->GetCurrentContext(), info[0]));
+  runner.Settle(EncodeEvaluated(
+      runner.ResultOf(call, info.GetIsolate()->GetCurrentContext(), info[0])));
 }
 
 // static
@@ -753,9 +757,9 @@ void ScriptRunner::OnRejected(const v8::FunctionCallbackInfo<v8::Value>& info) {
     return;
   }
   v8::Isolate* const isolate = info.GetIsolate();
-  runner.settled_.push_back(runner.FailureOf(
+  runner.Settle(EncodeEvaluated(runner.FailureOf(
       call, DescribeUncaught(isolate, isolate->GetCurrentContext(), info[0],
-                             kUncaughtInPromise, kMaxEvaluatedTextSize)));
+                             kUncaughtInPromise, kMaxEvaluatedTextSize))));
 }
 
 }  // namespace mitto

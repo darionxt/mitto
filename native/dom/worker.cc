@@ -223,7 +223,8 @@ void Worker::PostMessage(v8::Local<v8::Value> message,
   if (proxy_) {
     proxy_->PostMessageToWorkerGlobalScope(
         *std::move(serialized), *std::move(channels),
-        options.include_user_activation && ExecutionContext::Current().IsWindow()
+        options.include_user_activation &&
+                ExecutionContext::Current().IsWindow()
             ? std::optional(UserActivation::SnapshotOf(Window::Current()))
             : std::nullopt);
   }

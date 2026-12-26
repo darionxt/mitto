@@ -253,9 +253,9 @@ void DoPostMessage(Window& window,
   if (!channels) {
     return;
   }
-  UserActivation* const user_activation = options.include_user_activation
-                                              ? UserActivation::CreateSnapshot(source)
-                                              : nullptr;
+  UserActivation* const user_activation =
+      options.include_user_activation ? UserActivation::CreateSnapshot(source)
+                                      : nullptr;
   if (options.delegate) {
     if (CheckDelegatedCapability(options.delegate->value_or(std::u16string()),
                                  exception_state)) {

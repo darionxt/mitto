@@ -119,9 +119,10 @@ class DedicatedWorkerMessagingProxy final : public WorkerMessagingProxy,
   ~DedicatedWorkerMessagingProxy() override;
 
   // WorkerMessagingProxy:
-  void PostMessageToWorkerGlobalScope(SerializedScriptValue message,
-                                      std::vector<MessagePortChannel> ports,
-                                      std::optional<UserActivationSnapshot> user_activation) override;
+  void PostMessageToWorkerGlobalScope(
+      SerializedScriptValue message,
+      std::vector<MessagePortChannel> ports,
+      std::optional<UserActivationSnapshot> user_activation) override;
   void Terminate() override;
 
   // PageRequests::Client, for the worker's script:

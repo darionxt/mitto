@@ -23,7 +23,8 @@ struct WebKeyboardEvent {
   enum class Type { kRawKeyDown, kKeyUp, kChar };
 
   // Whether a page gets a keypress for a kChar: not for the characters of the
-  // Backspace and Escape keys, nor for the same ones that Control gives H and [.
+  // Backspace and Escape keys, nor for the same ones that Control gives H and
+  // [.
   bool IsCharacterKey() const {
     return windows_key_code != 0x08 && windows_key_code != 0x1B;
   }
