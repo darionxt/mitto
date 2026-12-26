@@ -1697,7 +1697,7 @@ Known Gaps of lines:
 - `::first-line` changes nothing.
 - `::first-letter` looks for its letter before the quotation marks are counted, where Blink counts them first. So a `close-quote` at the start of a block that the count turns from nothing into a mark, or the reverse, leaves the first letter where it was. And once the text with the letter goes from an inline box in the block, Blink finds the next one only with a new style of the block or of something in it, where here any change of the document's styles brings it. A read of its style brings the boxes up to date first, where Blink does so only for a change at the letter, beside it or around it, and else gives the style from before the change.
 - `initial-letter` makes no first letter larger. Blink sizes the box of the `::first-letter` by the ink of its glyphs and gives its letter a style of the paragraph's font, which `native/fonts` has only for a font that a page loads, as neither the numbers of the Machine's nor the caller's copies hold outlines.
-- The text of a block is collected and shaped from its start after any change in it, where Blink takes over what stays the same. That costs time, not a result.
+- The text of a block is collected and shaped from its start after any change in it, where Blink takes over what stays the same. That costs time, not a result. An inline box whose background color is the first thing that asks for a fragment of its own gets that fragment with the next collection, where Blink lays the block out at once.
 
 ### Geometry
 

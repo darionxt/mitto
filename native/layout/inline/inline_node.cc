@@ -872,11 +872,14 @@ const OffsetMapping* InlineNode::GetOffsetMapping(
   // The items builder makes the mapping with the items, where Blink makes it
   // when it is first asked for. Blink CHECKs that the data is there. A block
   // whose children are blocks has none, and gets no mapping here.
+  //
+  // The block may be marked for another collection: here any new style of a
+  // text marks it, also one with another color alone, which needs no layout.
+  // The mapping still holds then.
   const InlineNodeData* data = layout_block_flow->GetInlineNodeData();
   if (!data) [[unlikely]] {
     return nullptr;
   }
-  DCHECK(!layout_block_flow->NeedsCollectInlines());
   return data->offset_mapping.Get();
 }
 
