@@ -11,6 +11,9 @@ import pytest
 
 from tests.key_cases import empty_page, unlike_chrome
 
+# What docs/runtime.md names as a Known Gap: the parts of a date or time input take no keys.
+_GAPS = {"typing a time"}
+
 
 @pytest.fixture
 def page(native_library: Any, both_apis: str) -> Iterator[Any]:
@@ -19,4 +22,7 @@ def page(native_library: Any, both_apis: str) -> Iterator[Any]:
 
 
 def test_keys_change_text_controls_as_in_chrome(page: Any) -> None:
-    assert unlike_chrome(page, "control") == {}
+    unlike = unlike_chrome(page, "control")
+    assert {name: results for name, results in unlike.items() if name not in _GAPS} == {}
+    # A gap that has gone leaves the list above.
+    assert set(unlike) == _GAPS

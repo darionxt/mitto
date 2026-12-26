@@ -31,6 +31,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/text_control_element.h"
 #include "mitto/dom/text_control_inner_elements.h"
+#include "mitto/dom/typing_command.h"
 #include "mitto/dom/validity_state.h"
 #include "mitto/test/dom/editing_document.h"
 #include "mitto/test/dom/selected_document.h"
@@ -210,7 +211,8 @@ TEST(TextControlTypingTest, ReadOnlyTakesNothing) {
   }
 }
 
-// Only a value that an edit made last breaks minlength and maxlength.
+// Only a value that a person's edit made last breaks minlength and maxlength,
+// and a script's command is none.
 TEST(TextControlTypingTest, LengthsOfAnEditedValue) {
   for (const std::u16string_view body :
        {u"<input id=test maxlength=2>",
@@ -219,10 +221,13 @@ TEST(TextControlTypingTest, LengthsOfAnEditedValue) {
     TextControlElement& control = FocusedControl(document);
     control.SetValue(u"abcd", TextControlSetValueSelection::kSetSelectionToEnd);
     EXPECT_FALSE(control.Validity()->TooLong());
-    Execute(document, u"delete");
+    TypingCommand::DeleteKeyPressed(*document);
     EXPECT_EQ(control.Value(), u"abc");
     EXPECT_TRUE(control.Validity()->TooLong());
-    control.SetValue(u"abc", TextControlSetValueSelection::kSetSelectionToEnd);
+    control.SetValue(u"abcd", TextControlSetValueSelection::kSetSelectionToEnd);
+    EXPECT_FALSE(control.Validity()->TooLong());
+    EXPECT_TRUE(Execute(document, u"delete"));
+    EXPECT_EQ(control.Value(), u"abc");
     EXPECT_FALSE(control.Validity()->TooLong());
   }
 }
