@@ -37,6 +37,9 @@
 
 #include <stdint.h>
 
+#include <optional>
+#include <string>
+
 #include "mitto/dom/composite_edit_command.h"
 #include "mitto/dom/edit_command.h"
 #include "mitto/dom/input_event.h"
@@ -59,6 +62,9 @@ class TypingCommand final : public CompositeEditCommand {
                 Type type,
                 TextGranularity granularity = TextGranularity::kCharacter);
   ~TypingCommand() override;
+
+  // That of the last part, or no text if a key only selected something.
+  std::optional<std::u16string> TextDataForInputEvent() const override;
 
   // Each of these three goes on with the edit that the user is typing, or
   // starts one. A window's frame shows `document`, whose styles and layout are
