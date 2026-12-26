@@ -147,15 +147,26 @@
 // OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2015 The Chromium Authors
+// Copyright 2020 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/layout/scrollable_area.h"
 
 #include <algorithm>
+#include <utility>
 
+#include "base/functional/bind.h"
+#include "mitto/bindings/script_wrappable.h"
+#include "mitto/css/color.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/frame.h"
 #include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/window.h"
 #include "mitto/geometry/physical_offset.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/geometry/box_strut.h"
@@ -163,11 +174,19 @@
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
+#include "mitto/layout/programmatic_scroll_animator.h"
 #include "mitto/layout/scrollbars.h"
 #include "mitto/style/computed_style.h"
 #include "ui/gfx/geometry/vector2d_conversions.h"
+#include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
+namespace {
+
+// From which scale on Chrome composites text without its subpixels.
+constexpr double kHighDPIDeviceScaleFactor = 1.5;
+
+}  // namespace
 
 PhysicalAxes ScrollableAxes(const LayoutBox& box) {
   // Only scroll containers can have scrollable axes.
@@ -239,6 +258,7 @@ ScrollableArea::~ScrollableArea() = default;
 void ScrollableArea::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(box_);
   visitor->Trace(frame_scrolling_);
+  visitor->Trace(programmatic_scroll_animator_);
 }
 
 // static
@@ -254,6 +274,11 @@ void ScrollableArea::Dispose() {
       frame_scrolling_->DidHideScroller(*element);
     }
   }
+  if (programmatic_scroll_animator_) {
+    // DetachElement().
+    programmatic_scroll_animator_->CancelAnimation();
+    programmatic_scroll_animator_ = nullptr;
+  }
   frame_scrolling_->RemoveScrollableArea(*this);
   box_ = nullptr;
 }
@@ -266,8 +291,19 @@ ScrollOffset ScrollableArea::ClampScrollOffset(
   return result;
 }
 
+gfx::PointF ScrollableArea::ScrollOffsetToPosition(
+    const ScrollOffset& offset) const {
+  return gfx::PointF(ScrollOrigin(*box_)) + offset;
+}
+
+ScrollOffset ScrollableArea::ScrollPositionToOffset(
+    const gfx::PointF& position) const {
+  return position - gfx::PointF(ScrollOrigin(*box_));
+}
+
 bool ScrollableArea::SetProgrammaticScrollOffset(const ScrollOffset& offset,
-                                                 ScrollBehavior behavior) {
+                                                 ScrollBehavior behavior,
+                                                 ScrollCallback on_finish) {
   // SetScrollOffsetInternal().
   const ScrollOffset clamped_offset = ClampScrollOffset(offset);
   if (behavior == ScrollBehavior::kAuto) {
@@ -275,14 +311,39 @@ bool ScrollableArea::SetProgrammaticScrollOffset(const ScrollOffset& offset,
   }
   // InitiateScrollAnimation().
   if (ScrollOffsetIsNoop(clamped_offset)) {
+    CancelProgrammaticScrollAnimation();
     return false;
   }
   if (behavior == ScrollBehavior::kSmooth) {
-    // It jumps to where it would end.
-    FrameScrolling::ReportKnownGap("scroll-behavior: smooth");
+    if (!programmatic_scroll_animator_) {
+      programmatic_scroll_animator_ =
+          bindings::MakeGarbageCollected<ProgrammaticScrollAnimator>(*this);
+    }
+    programmatic_scroll_animator_->AnimateToOffset(
+        clamped_offset,
+        base::BindOnce(
+            [](const cppgc::WeakPersistent<ScrollableArea>& area,
+               ScrollCallback on_finish, ScrollCompletionMode mode) {
+              if (area && mode == ScrollCompletionMode::kFinished) {
+                area->OnScrollFinished();
+              }
+              if (on_finish) {
+                std::move(on_finish).Run(mode);
+              }
+            },
+            cppgc::WeakPersistent<ScrollableArea>(this), std::move(on_finish)));
+    return true;
   }
-  ScrollOffsetChanged(clamped_offset, ScrollType::kProgrammatic);
+  if (programmatic_scroll_animator_) {
+    programmatic_scroll_animator_->ScrollToOffsetWithoutAnimation(
+        clamped_offset);
+  } else {
+    ScrollOffsetChanged(clamped_offset, ScrollType::kProgrammatic);
+  }
   OnScrollFinished();
+  if (on_finish) {
+    std::move(on_finish).Run(ScrollCompletionMode::kFinished);
+  }
   return true;
 }
 
@@ -296,8 +357,40 @@ void ScrollableArea::ClampScrollOffsetAfterOverflowChange() {
 void ScrollableArea::ProcessDeferredScrollEvents() {
   // If we scrolled but aren't animating or gesture scrolling, it means the
   // scroll is already finished and we should enqueue scrollend.
-  if (box_ && EnqueueScrollEventIfNeeded()) {
+  if (box_ && EnqueueScrollEventIfNeeded() && !HasRunningAnimation()) {
     OnScrollFinished();
+  }
+}
+
+void ScrollableArea::ApplyCompositorUpdate(base::TimeTicks frame_time) {
+  if (programmatic_scroll_animator_) {
+    programmatic_scroll_animator_->ApplyCompositorUpdate(frame_time);
+  }
+}
+
+void ScrollableArea::ServiceScrollAnimations(base::TimeTicks frame_time) {
+  if (programmatic_scroll_animator_) {
+    programmatic_scroll_animator_->TickAnimation(frame_time);
+  }
+}
+
+void ScrollableArea::UpdateCompositorScrollAnimations(
+    base::TimeTicks frame_time,
+    base::TimeDelta frame_interval) {
+  if (programmatic_scroll_animator_) {
+    programmatic_scroll_animator_->UpdateCompositorAnimations(frame_time,
+                                                              frame_interval);
+  }
+}
+
+bool ScrollableArea::NeedsFrames() const {
+  return programmatic_scroll_animator_ &&
+         programmatic_scroll_animator_->NeedsFrames();
+}
+
+void ScrollableArea::CancelProgrammaticScrollAnimation() {
+  if (programmatic_scroll_animator_) {
+    programmatic_scroll_animator_->CancelAnimation();
   }
 }
 
@@ -372,6 +465,75 @@ void ScrollableArea::OnScrollFinished() {
   if (Node* const node = EventTargetNode()) {
     frame_scrolling_->EnqueueScrollEndEvent(*node);
   }
+}
+
+bool ScrollableArea::HasRunningAnimation() const {
+  return programmatic_scroll_animator_ &&
+         programmatic_scroll_animator_->HasRunningAnimation();
+}
+
+bool ScrollableArea::RegisterForAnimation() {
+  return frame_scrolling_->AddAnimatingScrollableArea(*this);
+}
+
+void ScrollableArea::DidCompositorScroll(const ScrollOffset& offset) {
+  const ScrollOffset clamped_offset = ClampScrollOffset(offset);
+  if (!ScrollOffsetIsNoop(clamped_offset)) {
+    ScrollOffsetChanged(clamped_offset, ScrollType::kCompositor);
+  }
+}
+
+bool ScrollableArea::ScrollsOverflow() const {
+  const ComputedStyle& style = box_->Style();
+  const gfx::Vector2d range = MaximumScrollOffset() - MinimumScrollOffset();
+  return (range.x() > 0 && style.ScrollsOverflowX()) ||
+         (range.y() > 0 && style.ScrollsOverflowY());
+}
+
+bool ScrollableArea::CanPropagateScroll() const {
+  const ComputedStyle& style = box_->Style();
+  const auto propagates = [](EOverscrollBehavior behavior) {
+    return behavior == EOverscrollBehavior::kAuto ||
+           behavior == EOverscrollBehavior::kChain;
+  };
+  return propagates(style.OverscrollBehaviorX()) &&
+         propagates(style.OverscrollBehaviorY());
+}
+
+ScrollableArea::ScrollThread ScrollableArea::GetScrollThread() const {
+  const ComputedStyle& style = box_->Style();
+  // UserInputScrollable(), and then GetMainThreadRepaintReasonsForScroll().
+  // Blink also has boxes scroll on the main thread for what they paint, such
+  // as a fixed background, which is not told apart here.
+  if (!style.ScrollsOverflowX() && !style.ScrollsOverflowY()) {
+    return ScrollThread::kMain;
+  }
+  const Window* const window = box_->GetDocument().DefaultView();
+  Frame* const frame = window ? window->GetFrame() : nullptr;
+  const bool is_root_scroller =
+      box_->IsLayoutView() && frame && &frame->Top() == frame;
+  if (is_root_scroller) {
+    return ScrollThread::kCompositor;
+  }
+  // NeedsScrollAndScrollTranslation(): until a box has scrolled, the compositor
+  // only knows of one whose content is out of reach along an axis that the user
+  // can scroll, or that keeps the user's scrolls to itself.
+  if (!ScrollsOverflow() && scroll_offset_.IsZero() &&
+      ScrollOffsetToPosition(scroll_offset_).IsOrigin() &&
+      CanPropagateScroll()) {
+    return ScrollThread::kMain;
+  }
+  // WidgetBase::ComputeLCDTextPreference(), and then
+  // PaintArtifactCompositor::ComputeNeedsCompositedScrolling(): a scroller
+  // without an opaque background keeps its text's subpixels unless the pixels
+  // are too small for them to matter. A hidden box draws nothing.
+  const bool prefers_lcd_text =
+      !window || window->DevicePixelRatio() < kHighDPIDeviceScaleFactor;
+  if (prefers_lcd_text && style.Visibility() == EVisibility::kVisible &&
+      !style.ResolvedColor(style.BackgroundColor()).IsOpaque()) {
+    return ScrollThread::kCompositorWithRaster;
+  }
+  return ScrollThread::kCompositor;
 }
 
 bool ScrollableArea::EnqueueScrollEventIfNeeded() {

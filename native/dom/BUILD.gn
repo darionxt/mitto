@@ -1086,6 +1086,8 @@ source_set("dom") {
     "script_value_holder.h",
     "script_values.cc",
     "script_values.h",
+    "scroll_promise_resolver.cc",
+    "scroll_promise_resolver.h",
     "search_input_type.cc",
     "search_input_type.h",
     "security_policy_violation_event.cc",
