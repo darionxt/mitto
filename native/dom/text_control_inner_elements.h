@@ -54,7 +54,7 @@ class TextControlInnerEditorElement final : public HTMLDivElement {
   // whether it has the focus. A change of either of the last two renews every
   // style (style_invalidation.cc).
   scoped_refptr<const ComputedStyle> CustomStyleForLayoutObject(
-      const StyleEngine& engine) override;
+      StyleEngine& engine) override;
   // The control has the focus for it.
   FocusableState SupportsFocus() const override;
 };

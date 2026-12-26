@@ -1895,7 +1895,7 @@ ShadowRoot& Element::EnsureUserAgentShadowRoot() {
 }
 
 scoped_refptr<const ComputedStyle> Element::CustomStyleForLayoutObject(
-    const StyleEngine& engine) {
+    StyleEngine& engine) {
   return nullptr;
 }
 

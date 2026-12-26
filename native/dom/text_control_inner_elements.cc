@@ -84,7 +84,7 @@ Element::FocusableState TextControlInnerEditorElement::SupportsFocus() const {
 
 scoped_refptr<const ComputedStyle>
 TextControlInnerEditorElement::CustomStyleForLayoutObject(
-    const StyleEngine& engine) {
+    StyleEngine& engine) {
   Element* const host = OwnerShadowHost();
   DCHECK(host);
   const auto& control = static_cast<const TextControlElement&>(*host);
