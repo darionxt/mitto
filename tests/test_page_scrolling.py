@@ -4,8 +4,9 @@ tests/scroll_cases.js runs in a Page at an empty page that a local server gives,
 what Chrome 157.0.8103.39 on Windows gave for the same script on the same page, in tests/data/scroll_cases.json: how
 far a script scrolls a box and the viewport, the scroll and scrollend events and the frames that they fire in, the
 promises, what keeps an offset, sticky boxes, the scrollbars' sizes and visualViewport. The recording is Windows'
-because the Persona's scrollbars are, and holds each scale of a display that Chrome was started with. docs/runtime.md,
-"Scrolling", says what a Page does.
+because the Persona's scrollbars are, and holds each scale of a display that Chrome was started with. In the same way
+tests/smooth_scroll_cases.js scrolls smoothly, and each frame is compared with Chrome's in
+tests/data/smooth_scroll_cases.json. docs/runtime.md, "Scrolling", says what a Page does.
 """
 
 import json
@@ -25,6 +26,7 @@ from tests.page_server import RecordingServer
 _TIMEOUT_SECONDS = 60.0
 _TESTS = Path(__file__).resolve().parent
 _CASES = (_TESTS / "scroll_cases.js").read_text(encoding="utf-8")
+_SMOOTH_CASES = (_TESTS / "smooth_scroll_cases.js").read_text(encoding="utf-8")
 _PAGE = "<!doctype html><meta charset=utf-8><title>t</title><body style='margin: 0'>"
 _CHROME: dict[str, Any] = json.loads((_TESTS / "data" / "scroll_cases.json").read_text(encoding="utf-8"))
 # What Chrome gave at each scale: at a scale of 1, and the cases that another scale gives another value.
@@ -32,14 +34,21 @@ _AT_ONE: dict[str, Any] = _CHROME["cases"]
 _CHROME_CASES: dict[float, dict[str, Any]] = {1: _AT_ONE} | {
     float(scale): _AT_ONE | changed for scale, changed in _CHROME["scales"].items()
 }
+# At the scale of 1 a scroller's background says how Chrome's compositor scrolls it, and at 1.5 it does not.
+_CHROME_SMOOTH_CASES: dict[float, dict[str, Any]] = {
+    float(scale): cases
+    for scale, cases in json.loads((_TESTS / "data" / "smooth_scroll_cases.json").read_text(encoding="utf-8"))[
+        "scales"
+    ].items()
+}
 
 
-def _evaluate(script: str, *, scale: float = 1, body: str = "") -> tuple[Any, tuple[str, ...]]:
+def _evaluate(script: str, *, scale: float = 1, body: str = "", **display: Any) -> tuple[Any, tuple[str, ...]]:
     """Return what `script` gives in a Page of a display at `scale`, and the known gaps that the Page reports."""
     library_path = _native.find_library()
     if library_path is None or not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
         pytest.skip("no native library with a Page program beside it")
-    machine = mitto.Machine.draw(seed=0, scale=scale)
+    machine = mitto.Machine.draw(seed=0, scale=scale, **display)
     with RecordingServer() as server, mitto.Session(persona=WINDOWS_PERSONAS["157"], machine=machine) as session:
         url = server.page("/", _PAGE + body)
         with session._open_page(url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
@@ -65,6 +74,60 @@ def test_the_page_runs_every_case_that_chrome_ran(compared: tuple[dict[str, Any]
     assert list(page) == list(chrome)
 
 
+@pytest.fixture(scope="module", params=list(_CHROME_SMOOTH_CASES), ids=lambda scale: f"scale {scale:g}")
+def compared_smooth(request: pytest.FixtureRequest) -> tuple[dict[str, Any], dict[str, Any], float]:
+    """Return what each smooth scroll gave in a Page, and in Chrome, at a scale, and how far a pixel is there."""
+    result, _ = _evaluate(_SMOOTH_CASES, scale=request.param)
+    return json.loads(result), _CHROME_SMOOTH_CASES[request.param], 1 / request.param
+
+
+@pytest.mark.parametrize("name", list(_CHROME_SMOOTH_CASES[1]))
+def test_a_smooth_scroll_goes_as_in_chrome(
+    compared_smooth: tuple[dict[str, Any], dict[str, Any], float], name: str
+) -> None:
+    page, chrome, pixel = (compared_smooth[0][name], compared_smooth[1][name], compared_smooth[2])
+    assert page is not None, "frames were missing each time that the case ran"
+    # Chrome recorded these without a window, where a frame takes 16,666 µs. A Page's takes 16,667 µs, as on a display
+    # of 60 Hz, so an offset may round to the next pixel, and a scroll of a whole number of frames ends one earlier.
+    at_most = pixel * 1.01
+
+    def is_near(offset: list[float], expected: list[float]) -> bool:
+        return all(abs(a - b) <= at_most for a, b in zip(offset, expected, strict=True))
+
+    frames: list[tuple[int, list[float]]] = page["frames"]
+    chrome_frames: list[list[float]] = chrome["frames"]
+    for index, offset in frames:
+        expected = chrome_frames[min(index, len(chrome_frames) - 1)]
+        assert is_near(offset, expected), f"frame {index}: {offset}, not {expected}"
+
+    def without_scrolls(heard: list[list[Any]]) -> list[str]:
+        return [what for what, *_ in heard if what != "scroll"]
+
+    assert without_scrolls(page["heard"]) == without_scrolls(chrome["heard"])
+    # An event tells of the frame's own offset where the compositor scrolls, and of the last one's elsewhere.
+    page_scrolls, chrome_scrolls = (
+        {index: rest[0] for what, index, *rest in heard if what == "scroll"}
+        for heard in (page["heard"], chrome["heard"])
+    )
+    assert min(page_scrolls) == min(chrome_scrolls)
+    for index in page_scrolls.keys() & chrome_scrolls.keys():
+        assert is_near(page_scrolls[index], chrome_scrolls[index]), f"the event of frame {index}"
+    page_ends, chrome_ends = (
+        [index for what, index, *_ in heard if what == "scrollend"] for heard in (page["heard"], chrome["heard"])
+    )
+    shown = {index for index, _ in frames}
+    for page_end, chrome_end in zip(page_ends, chrome_ends, strict=True):
+        missing = sum(index not in shown for index in range(page_end))
+        assert chrome_end - 1 <= page_end <= chrome_end + missing
+
+
+def test_the_page_runs_every_smooth_scroll_that_chrome_ran(
+    compared_smooth: tuple[dict[str, Any], dict[str, Any], float],
+) -> None:
+    page, chrome, _ = compared_smooth
+    assert list(page) == list(chrome)
+
+
 _SCROLLER = "<div id=a style='overflow: hidden; height: 100px'><div style='height: 500px'></div></div>"
 _FITTED_TEXT = _SCROLLER + "<div style='text-fit: grow; height: 9000px'>text</div>"
 
@@ -73,16 +136,15 @@ _FITTED_TEXT = _SCROLLER + "<div style='text-fit: grow; height: 9000px'>text</di
     ("body", "script", "value", "known_gaps"),
     [
         (_SCROLLER, "a.scrollTo(0, 30); a.scrollTop", 30, ()),
-        # A smooth scroll is at its end at once.
-        (_SCROLLER, "a.scrollTo({top: 30, behavior: 'smooth'}); a.scrollTop", 30, ("scroll-behavior: smooth",)),
+        # A smooth scroll starts with the next frame, and the behavior of a call comes before the style's.
+        (_SCROLLER, "a.scrollTo({top: 30, behavior: 'smooth'}); a.scrollTop", 0, ()),
+        ("<style>#a { scroll-behavior: smooth }</style>" + _SCROLLER, "a.scrollTop = 30; a.scrollTop", 0, ()),
         (
             "<style>#a { scroll-behavior: smooth }</style>" + _SCROLLER,
-            "a.scrollTop = 30; a.scrollTop",
+            "a.scrollTo({top: 30, behavior: 'instant'}); a.scrollTop",
             30,
-            ("scroll-behavior: smooth",),
+            (),
         ),
-        # One that goes nowhere is none.
-        (_SCROLLER, "a.scrollTo({top: -30, behavior: 'smooth'}); a.scrollTop", 0, ()),
         # A text field's value scrolls in a box that a Page does not build.
         ("<input id=a>", "a.scrollLeft = 5; a.scrollLeft", 0, ()),
         ("<input id=a value=text>", "a.scrollLeft = 5; a.scrollLeft", 0, ("Element.prototype.scrollLeft",)),
@@ -116,6 +178,137 @@ def test_the_result_of_a_scroll_is_of_the_realm_of_its_receiver() -> None:
         })()"""
     )
     assert json.loads(result) == [[1, 1], [1, 1], [0, 0]]
+
+
+def test_a_smooth_scroll_ends_as_its_scroller_goes() -> None:
+    # What Chrome gives in web-platform-tests' css/cssom-view/element-scroll-promise-after-removal.html, which counts
+    # as many frames: with its frame gone, a promise stays as it is.
+    result, gaps = _evaluate(
+        """(async () => {
+          const a_scroller = (document) => {
+            const scroller = document.body.appendChild(document.createElement("div"));
+            scroller.style.cssText = "overflow: scroll; height: 100px";
+            scroller.appendChild(document.createElement("div")).style.height = "2000px";
+            return scroller;
+          };
+          const outcome = async (promise) => {
+            const frames = async () => {
+              for (let i = 0; i < 120; ++i) await new Promise((resolve) => requestAnimationFrame(resolve));
+              return "waits";
+            };
+            return Promise.race([promise.then(() => "resolved"), frames()]);
+          };
+          const outcomes = [];
+          for (const method of ["scrollTo", "scrollBy"]) {
+            const scroller = a_scroller(document);
+            const promise = scroller[method]({top: 1000, behavior: "smooth"});
+            scroller.remove();
+            outcomes.push(await outcome(promise));
+          }
+          const frame = document.body.appendChild(document.createElement("iframe"));
+          const promise = a_scroller(frame.contentDocument).scrollBy({top: 1000, behavior: "smooth"});
+          frame.remove();
+          outcomes.push(await outcome(promise));
+          return JSON.stringify(outcomes);
+        })()"""
+    )
+    assert gaps == ()
+    assert json.loads(result) == ["resolved", "resolved", "waits"]
+
+
+@pytest.mark.usefixtures("exposed_gc")
+def test_a_smooth_scroll_does_not_keep_the_document_of_a_frame_that_goes() -> None:
+    # Document::Shutdown() in Blink takes the boxes away, whose scrolls end with them. The first frame, which scrolls
+    # nothing, shows that its document goes to the collector anyway.
+    result, gaps = _evaluate(
+        """(async () => {
+          const next_frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+          const document_of_a_frame_that_goes = async (scrolls) => {
+            const frame = document.body.appendChild(document.createElement("iframe"));
+            frame.contentDocument.body.style.height = "9000px";
+            if (scrolls) frame.contentWindow.scrollTo({top: 5000, behavior: "smooth"});
+            for (let i = 0; i < 5; ++i) await next_frame();
+            const has_moved = frame.contentWindow.scrollY > 0;
+            const reference = new WeakRef(frame.contentDocument);
+            frame.remove();
+            return [has_moved, reference];
+          };
+          const documents = [];
+          for (const scrolls of [false, true]) documents.push(await document_of_a_frame_that_goes(scrolls));
+          for (let i = 0; i < 5; ++i) {
+            await new Promise((resolve) => setTimeout(resolve));
+            gc();
+          }
+          return JSON.stringify(documents.map(([has_moved, document]) => [has_moved, document.deref() === undefined]));
+        })()"""
+    )
+    assert gaps == ()
+    assert json.loads(result) == [[False, True], [True, True]]
+
+
+def test_a_scroll_to_the_start_ends_a_smooth_one_that_has_not_moved_yet() -> None:
+    # In Blink, LocalDOMWindow::scrollTo() leaves out only the layout for (0, 0), and ScrollableArea cancels the
+    # animation for a scroll that goes nowhere.
+    result, gaps = _evaluate(
+        """(async () => {
+          document.body.style.height = "9000px";
+          const promise = scrollTo({top: 500, behavior: "smooth"});
+          scrollTo(0, 0);
+          const {interrupted} = await promise;
+          for (let i = 0; i < 10; ++i) await new Promise((resolve) => requestAnimationFrame(resolve));
+          return JSON.stringify([interrupted, scrollY]);
+        })()"""
+    )
+    assert gaps == ()
+    assert json.loads(result) == [True, 0]
+
+
+def test_a_smooth_scroll_waits_for_the_one_before_as_many_frames_at_120_hz() -> None:
+    # Chrome's scrolls in tests/data/smooth_scroll_cases.json, at 60 Hz, start a frame later up to two frames after the
+    # last move of the one before. The same is expected of a faster display, where no Chrome has been recorded. The
+    # first scroll moves the box for sqrt(95) / 60 seconds, so for the last time in the 20th frame after its call. The
+    # second one has gone 0.56 pixels by the frame after its start, on Chrome's curve, which rounds to one.
+    result, gaps = _evaluate(
+        """(async () => {
+          const FRAME = 1000 / 120;
+          const LAST_MOVE = 20;
+          const next_frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+          const box = document.body.appendChild(document.createElement("div"));
+          box.style.cssText = "overflow: auto; width: 100px; height: 100px";
+          box.appendChild(document.createElement("div")).style.height = "9000px";
+          // How many frames after the second call the box is seen to move, or null if a frame that this depends on is
+          // missing, as on a busy machine.
+          const frames_to_move = async (after) => {
+            box.scrollTo(0, 0);
+            for (let i = 0; i < 10; ++i) await next_frame();
+            const start = await next_frame();
+            box.scrollTo({top: 95, behavior: "smooth"});
+            const seen = new Set();
+            for (let index = 0; index < after;) {
+              index = Math.round((await next_frame() - start) / FRAME);
+              seen.add(index);
+            }
+            if (!seen.has(LAST_MOVE) || !seen.has(after)) return null;
+            box.scrollTo({top: 495, behavior: "smooth"});
+            for (let i = 1; ; ++i) {
+              if (Math.round((await next_frame() - start) / FRAME) !== after + i) return null;
+              if (box.scrollTop > 95) return i;
+            }
+          };
+          const record = [];
+          for (const wait of [1, 2, 3, 5]) {
+            let frames = null;
+            for (let tries = 0; frames === null && tries < 40; ++tries) {
+              frames = await frames_to_move(LAST_MOVE + wait);
+            }
+            record.push(frames);
+          }
+          return JSON.stringify(record);
+        })()""",
+        refresh_rate=120,
+    )
+    assert gaps == ()
+    assert json.loads(result) == [2, 2, 1, 1]
 
 
 # The values of the next three follow from Blink's code: DOMVisualViewport::width() and scale(), the size that
@@ -176,6 +369,38 @@ def test_the_visual_viewport_is_resized_by_the_scrollbars_alone(style: str, befo
         body=f"<style>html {{ {style} }}</style><div id=a style='height: {before}'></div>",
     )
     assert json.loads(result) == [0, 1, 15]
+
+
+def _heights_of_the_page_area(**display: Any) -> list[Any]:
+    """Return innerHeight and the page area's other heights at a scale of 1.25, and whether a media query matches it."""
+    script = """
+      (() => {
+        const box = document.body.appendChild(document.createElement("div"));
+        box.style.height = "100vh";
+        document.documentElement.style.height = "100%";
+        const {height} = document.documentElement.getBoundingClientRect();
+        const heights = [innerHeight, visualViewport.height, box.getBoundingClientRect().height, height];
+        const pixels = Math.round(height * devicePixelRatio);
+        const matches = (height) => matchMedia(`(height: ${height}px)`).matches;
+        return JSON.stringify([...heights, matches(pixels / devicePixelRatio), matches(innerHeight)]);
+      })()
+    """
+    result, gaps = _evaluate(script, scale=1.25, **display)
+    assert gaps == ()
+    return json.loads(result)
+
+
+def test_a_maximised_window_at_125_percent_is_912_pixels_high() -> None:
+    heights = _heights_of_the_page_area(display_width=1920, display_height=1080, window_state="maximised")
+    assert heights == [730, *[pytest.approx(729.6, abs=0.01)] * 3, True, False]
+
+
+def test_a_page_area_of_994_pixels_at_125_percent_has_an_inner_height_of_795() -> None:
+    # What Chrome 157.0.8103.39 gave on Windows, headless in a window of 1200 by 900.
+    heights = _heights_of_the_page_area(
+        display_width=2560, display_height=1440, window_state="normal", viewport_width=1186, viewport_height=795
+    )
+    assert heights == [795, *[pytest.approx(795.2, abs=0.01)] * 3, True, False]
 
 
 def test_the_page_program_alone_has_a_viewport_that_scrolls() -> None:
