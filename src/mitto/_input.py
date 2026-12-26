@@ -691,21 +691,20 @@ def _action_seconds(action: Mapping[str, object]) -> float:
 @dataclass(frozen=True, slots=True)
 class _Place:
     """Where a pointer of WebDriver is: so many CSS pixels from the viewport's top left corner, or from the middle of what
-    shows of the first element that `selector` matches as the pointer goes there."""
+    shows of the first element that `selector` matches as the pointer goes there. ChromeDriver keeps whole ones."""
 
-    x: float = 0
-    y: float = 0
+    x: int = 0
+    y: int = 0
     selector: str | None = None
 
     def move(self, at: float, scale: float) -> _Sample:
-        """Return the sample that moves the mouse here, to a whole CSS pixel, as ChromeDriver does."""
-        x, y = math.floor(self.x), math.floor(self.y)
+        """Return the sample that moves the mouse here."""
         if self.selector is None:
-            return _move(at, x, y, scale)
-        if x not in _MOUSE_PLACES or y not in _MOUSE_PLACES:
-            raise ValueError(f"{x},{y} is too far from an element for the mouse")
+            return _move(at, self.x, self.y, scale)
+        if self.x not in _MOUSE_PLACES or self.y not in _MOUSE_PLACES:
+            raise ValueError(f"{self.x},{self.y} is too far from an element for the mouse")
         selector = _encoded_selector(self.selector)
-        return _Sample(at, _MOUSE_MOVE_TO_ELEMENT, struct.pack("<iiI", x, y, len(selector)) + selector)
+        return _Sample(at, _MOUSE_MOVE_TO_ELEMENT, struct.pack("<iiI", self.x, self.y, len(selector)) + selector)
 
 
 def _webdriver_place(action: Mapping[str, object], before: _Place) -> _Place:
@@ -714,7 +713,7 @@ def _webdriver_place(action: Mapping[str, object], before: _Place) -> _Place:
     x, y = action.get("x"), action.get("y")
     if not is_number(x) or not is_number(y) or not (math.isfinite(cast(float, x)) and math.isfinite(cast(float, y))):
         raise ValueError(f"a pointer moves to two numbers, not {x!r} and {y!r}")
-    x, y = float(cast(float, x)), float(cast(float, y))
+    x, y = math.floor(cast(float, x)), math.floor(cast(float, y))
     match action.get("origin", "viewport"):
         case "viewport":
             return _Place(x, y)

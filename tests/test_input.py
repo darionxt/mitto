@@ -457,6 +457,11 @@ def test_a_pointer_moves_from_an_element(typist: Typist) -> None:
     assert _whats(typist.perform([pointer], 2)) == "move -1,3 from #é move 1,3 from #é pause"
 
 
+def test_a_pointer_keeps_no_fractions(typist: Typist) -> None:
+    pointer = _pointer(_move(5.75, 10.25), _move(0.75, 0.75, origin="pointer"))
+    assert _whats(typist.perform([pointer], 1)) == "move 5,10 move 5,10 pause"
+
+
 def test_a_pointer_stays_where_it_was(typist: Typist) -> None:
     typist.perform([_pointer(_move(10, 20), _button("pointerDown"))], 1)
     release = [_pointer(_button("pointerUp"), _button("pointerUp"), _move(1, 1, origin="pointer"))]
