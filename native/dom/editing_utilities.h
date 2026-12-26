@@ -33,6 +33,10 @@
 #ifndef MITTO_DOM_EDITING_UTILITIES_H_
 #define MITTO_DOM_EDITING_UTILITIES_H_
 
+#include <stdint.h>
+
+#include <string_view>
+
 #include "mitto/dom/editing_forward.h"
 
 namespace mitto {
@@ -52,6 +56,13 @@ bool IsRootEditableElement(const Element& element);
 // from `node` up, which stops at the body, or null.
 const Element* RootEditableElementOf(const Node& node);
 
+// The same of the node that holds a position, where a table stands for its
+// parent, and a document is not editable. False and null for a null position.
+bool IsEditablePosition(const Position& position);
+bool IsEditablePosition(const PositionInFlatTree& position);
+const Element* RootEditableElementOf(const Position& position);
+const Element* RootEditableElementOf(const PositionInFlatTree& position);
+
 // Blink's Node::CanContainRangeEndPoint(): whether a position may be in
 // `node`. None may be in what shows something else than its content, as an
 // image, a frame or a form control does.
@@ -59,6 +70,17 @@ bool CanContainRangeEndPoint(const Node& node);
 // Whether editing passes over the content of `node`: no position may be in
 // it, or it is an empty node that is not editable in one that is.
 bool EditingIgnoresContent(const Node& node);
+// Blink's CanHaveChildrenForEditing(): whether a position may be beside a
+// child of `node`.
+bool CanHaveChildrenForEditing(const Node& node);
+// Whether `node` has no children, or has children which are ignored for the
+// purposes of editing.
+bool IsAtomicNode(const Node& node);
+// Whether a selection from outside `node` stays outside: a text control or a
+// select.
+bool IsUserSelectContain(const Node& node);
+// Whether `node` is an HTML element whose local name is `name`.
+bool IsHTMLElementNamed(const Node& node, std::u16string_view name);
 // Whether `node` is a table with a box.
 bool IsDisplayInsideTable(const Node* node);
 
@@ -69,6 +91,26 @@ bool IsDisplayInsideTable(const Node* node);
 PositionWithAffinity AdjustForEditingBoundary(
     const PositionWithAffinity& position_with_affinity);
 PositionWithAffinity AdjustForEditingBoundary(const Position& position);
+
+// The nearest element from `node` up whose box is a block that holds blocks or
+// lines, or the body, or null.
+const Element* EnclosingBlockFlowElement(const Node& node);
+
+// The next place past or before the offset `current` in `node` that is not in
+// a grapheme cluster, for a text, or the next offset for any other node.
+uint32_t PreviousGraphemeBoundaryOf(const Node& node, uint32_t current);
+uint32_t NextGraphemeBoundaryOf(const Node& node, uint32_t current);
+
+// The nearest position past or before `position` where a caret may stand
+// (visible_units.h), or null.
+Position NextCandidate(const Position& position);
+Position PreviousCandidate(const Position& position);
+
+// Where `position` goes as `node`, which has a parent, is about to be removed:
+// to the place of `node` if it is in there, through the shadow trees too, and
+// back by one if it is an offset in the parent past `node`.
+Position ComputePositionForNodeRemoval(const Position& position,
+                                       const Node& node);
 
 }  // namespace mitto
 

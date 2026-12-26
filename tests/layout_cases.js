@@ -312,6 +312,37 @@
      </div>`,
     `${INSETS} padding-left`,
   );
+  const lines = (id) =>
+    [0, 1, 2, 3, 4, 5].map((line) => `<b id=${id}${line} class=a style="inset: auto"></b><i></i><br>`).join("");
+  const beside = (id, style, attributes = "") =>
+    `<div class=l ${attributes}><u style="${style}"></u>${lines(id)}</div>`;
+  sizes(
+    "lines beside shapes",
+    `<style>.l { position: relative; width: 200px; height: 130px; font-size: 0; line-height: 0; margin-bottom: 5px }
+       .l i { display: inline-block; vertical-align: top; width: 10px; height: 20px }
+       .l u { float: left; width: 100px; height: 100px }
+       .a { position: absolute }</style>
+     ${beside("none", "")}
+     ${beside("circle", "shape-outside: circle(50%)")}
+     ${beside("placed", "shape-outside: circle(30px at 25% 40px)")}
+     ${beside("ellipse", "shape-outside: ellipse(40% 25% at 50% 50%)")}
+     ${beside("inset", "shape-outside: inset(10px 20px 30px 5px)")}
+     ${beside("round", "shape-outside: inset(10px 20px 30px 5px round 25px)")}
+     ${beside("polygon", "shape-outside: polygon(0 0, 100% 0, 30% 50%, 100% 100%, 0 100%)")}
+     ${beside("evenodd", "shape-outside: polygon(evenodd, 0 0, 80% 0, 80% 80%, 0 80%, 0 20%, 40% 20%, 40% 40%, 0 40%)")}
+     ${beside("margin", "shape-outside: circle(30%); shape-margin: 10px")}
+     ${beside("percent", "shape-outside: polygon(0 0, 50% 0, 0 100%); shape-margin: 5%")}
+     ${beside("box", "margin: 5px 10px; box-sizing: border-box; border: 3px solid; padding: 7px;" +
+       " shape-outside: content-box")}
+     ${beside("corners", "border-radius: 50px; margin: 6px; shape-outside: border-box")}
+     ${beside("outer", "border-radius: 20px; margin: 15px; shape-outside: margin-box")}
+     ${beside("both", "padding: 10px; width: 80px; height: 80px; shape-outside: circle(50%) padding-box")}
+     ${beside("rtl", "float: right; shape-outside: circle(50%)", "dir=rtl")}
+     ${beside("rtlmargin", "float: right; shape-outside: polygon(100% 0, 0 50%, 100% 100%); shape-margin: 4px",
+       "dir=rtl")}
+     ${beside("two", "shape-outside: circle(50%)").replace("</u>", '</u><u style="shape-outside: inset(20px)"></u>')}`,
+    "left right top",
+  );
   const LINES = `<style>.l { width: 100px; font-size: 0; line-height: 0; margin-bottom: 5px }
     .l i { display: inline-block; vertical-align: top; width: 30px; height: 10px }
     .r { position: relative; padding: 4px 3px; border: solid; border-width: 1px 2px }

@@ -6,6 +6,11 @@
 // Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
 // (http://www.torchmobile.com/)
 // Copyright (C) 2014 Samsung Electronics. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -24,6 +29,7 @@
 //
 // The DOM's tree, as the templates of editing walk over it.
 //
+// Upstream: third_party/blink/renderer/core/dom/node.cc
 // Upstream: third_party/blink/renderer/core/dom/node_traversal.h
 // Upstream: third_party/blink/renderer/core/dom/node_traversal.cc
 
@@ -42,6 +48,8 @@ class NodeTraversal {
 
   static Node* Parent(const Node& node) { return node.ParentNode(); }
   static Node* FirstChild(const Node& parent) { return parent.FirstChild(); }
+  static Node* LastChild(const Node& parent) { return parent.LastChild(); }
+  static bool HasChildren(const Node& parent) { return parent.HasChildren(); }
   static Node* NextSibling(const Node& node) { return node.NextSibling(); }
   static Node* PreviousSibling(const Node& node) {
     return node.PreviousSibling();
@@ -54,6 +62,8 @@ class NodeTraversal {
   static Node* NextSkippingChildren(const Node& node) {
     return node.NextInTreeSkippingChildren(/*stay_within=*/nullptr);
   }
+  // The innermost node that both are in or are, or null.
+  static Node* CommonAncestor(const Node& a, const Node& b);
 };
 
 }  // namespace mitto
