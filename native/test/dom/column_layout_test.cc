@@ -4658,6 +4658,41 @@ TEST(ColumnLayoutTest, HitTestFragments) {
   }
 }
 
+// A box with columns that does not break is laid out by itself. What is in its
+// columns is still in the part of a broken box that holds it.
+TEST(ColumnLayoutTest, HitTestColumnsThatStayWhole) {
+  for (const std::u16string_view style :
+       {u"position: relative", u"overflow: clip", u"transform: translate(0)"}) {
+    const DocumentWithColumns document(
+        base::StrCat({uR"HTML(
+    <style>
+      body { margin: 0 }
+      #multicol { columns: 3; column-gap: 10px; column-fill: auto;
+                  width: 320px; height: 100px }
+      #whole { columns: 2; column-gap: 0; column-fill: auto; height: 20px;
+               overflow: hidden }
+    </style>
+    <div id="multicol">
+      <div id="broken" style="height: 150px; )HTML",
+                      style,
+                      uR"HTML(">
+        <div style="height: 110px"></div>
+        <div id="whole">
+          <div id="layer" style="position: relative; height: 30px"></div>
+        </div>
+      </div>
+    </div>
+  )HTML"}));
+    EXPECT_EQ(document.Fragments(u"broken"), "100x100 100x50");
+    EXPECT_EQ(document.Fragments(u"layer"), "50x20 50x10");
+    EXPECT_EQ(document.HitTest(120, 5), "div");
+    EXPECT_EQ(document.HitTest(120, 15), "layer");
+    EXPECT_EQ(document.HitTest(170, 15), "layer");
+    EXPECT_EQ(document.HitTest(170, 25), "whole");
+    EXPECT_EQ(document.HitTest(120, 35), "broken");
+  }
+}
+
 // Blink breaks these across the columns, where they stay whole here, so that a
 // page is told. One that fits is as in Chrome.
 TEST(ColumnLayoutTest, BoxesThatLackBreaks) {
