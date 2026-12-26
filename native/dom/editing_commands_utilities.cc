@@ -552,6 +552,23 @@ Element* CreateDefaultParagraphElement(Document& document) {
                            document.EnsureEditor().DefaultParagraphSeparator());
 }
 
+InputEvent::Kind DeletionInputTypeFromTextGranularity(
+    DeleteDirection direction,
+    TextGranularity granularity) {
+  using enum InputEvent::Kind;
+  const bool is_forward = direction == DeleteDirection::kForward;
+  switch (granularity) {
+    case TextGranularity::kWord:
+      return is_forward ? kDeleteWordForward : kDeleteWordBackward;
+    case TextGranularity::kLineBoundary:
+      return is_forward ? kDeleteSoftLineForward : kDeleteSoftLineBackward;
+    case TextGranularity::kParagraphBoundary:
+      return is_forward ? kDeleteHardLineForward : kDeleteHardLineBackward;
+    default:
+      return is_forward ? kDeleteContentForward : kDeleteContentBackward;
+  }
+}
+
 void DispatchInputEventEditableContentChanged(
     Element* start_root,
     Element* end_root,
@@ -572,8 +589,7 @@ void ChangeSelectionAfterCommand(Document& document,
   }
   const SelectionInDomTree new_selection = selection.AsSelection();
   if (!new_selection.IsNone()) {
-    document.EnsureFrameSelection().SetSelection(new_selection,
-                                                 SelectionFocus::kSet);
+    document.EnsureFrameSelection().SetSelectionByEdit(new_selection);
   }
 }
 

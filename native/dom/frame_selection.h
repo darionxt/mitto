@@ -166,6 +166,9 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
                                  SelectionFocus focus);
   // Both, as Blink's SetSelection() runs them.
   void SetSelection(const SelectionInDomTree& selection, SelectionFocus focus);
+  // The same for an edit, which gives the focus and lets the user go on typing
+  // in it. Each other change of the selection ends that.
+  void SetSelectionByEdit(const SelectionInDomTree& selection);
   // Moves or extends the selection as Selection.modify() and the user do, if
   // it has a place to go to. The document's layout is up to date. Returns, for
   // a script, whether it had one, and for the user, whether no listener kept a
@@ -215,6 +218,8 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   void DidSplitTextNode(Text& old_node);
 
  private:
+  // SelectionEditor::SetSelectionAndEndTyping(), which does not do the latter.
+  bool ChangeSelection(const SelectionInDomTree& selection);
   // The element that a user edits by the selection has the focus, or if it
   // can't have it, the nearest one around it that can.
   void SetFocusedNodeIfNeeded();

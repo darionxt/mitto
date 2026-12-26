@@ -1623,6 +1623,9 @@ class Document : public Node {
   }
   // What its edits leave to undo (editor.h), made when one first asks.
   Editor& EnsureEditor();
+  Editor* ExistingEditor() const { return editor_.Get(); }
+  // Whether a script's execCommand() runs.
+  bool IsRunningExecCommand() const { return is_running_exec_command_; }
 
   // The plugin updates of the document's object and embed elements, as
   // Blink's Document and LocalFrameView keep them (html_plugin_element.h),
@@ -1826,6 +1829,7 @@ class Document : public Node {
   bool may_have_mutation_observers_ = false;
   const base::TimeTicks start_time_ = base::TimeTicks::Now();
   bool design_mode_ = false;
+  bool is_running_exec_command_ = false;
   CompatibilityMode compat_mode_ = CompatibilityMode::kNoQuirks;
   bool compat_mode_locked_ = false;
   std::u16string url_ = u"about:blank";

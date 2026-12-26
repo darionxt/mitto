@@ -34,11 +34,14 @@
 #ifndef MITTO_DOM_EDITING_COMMANDS_UTILITIES_H_
 #define MITTO_DOM_EDITING_COMMANDS_UTILITIES_H_
 
+#include <stdint.h>
+
 #include <optional>
 #include <string>
 
 #include "mitto/dom/input_event.h"
 #include "mitto/dom/position.h"
+#include "mitto/dom/selection_modifier.h"
 #include "mitto/dom/visible_units.h"
 
 namespace mitto {
@@ -135,6 +138,15 @@ bool RendersInDifferentPosition(const Position& position1,
 
 // The element of a new paragraph, which execCommand() may have made a `<p>`.
 Element* CreateDefaultParagraphElement(Document& document);
+
+enum class DeleteDirection : uint8_t {
+  kForward,
+  kBackward,
+};
+// The inputType of what a user deletes from a caret.
+InputEvent::Kind DeletionInputTypeFromTextGranularity(
+    DeleteDirection direction,
+    TextGranularity granularity);
 
 // Fires the input event of an edit at the editing hosts that the selection was
 // in before and after it, or once if they are the same. Null for none.

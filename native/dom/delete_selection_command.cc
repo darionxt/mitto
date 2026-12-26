@@ -57,6 +57,15 @@ Position LastVisiblePositionInNode(const Node& node) {
       .GetPosition();
 }
 
+// The last node in `node`, or `node` itself.
+const Node& LastWithinOrSelf(const Node& node) {
+  const Node* last = &node;
+  while (last->LastChild()) {
+    last = last->LastChild();
+  }
+  return *last;
+}
+
 bool IsTableRow(const Node& node) {
   return IsHTMLElementNamed(node, u"tr");
 }
@@ -452,7 +461,7 @@ void DeleteSelectionCommand::RemoveCompletelySelectedNodes(
       node = NodeTraversal::NextSkippingChildren(*node);
       continue;
     }
-    const Node& last_node = NodeTraversal::LastWithinOrSelf(*node);
+    const Node& last_node = LastWithinOrSelf(*node);
     if (&end_node == &last_node &&
         downstream_end.ComputeEditingOffset() >=
             EditingStrategy::CaretMaxOffset(last_node)) {
@@ -875,13 +884,11 @@ void DeleteSelectionCommand::MergeParagraphs(EditingState& editing_state) {
   }
 
   const Position start_of_paragraph_to_move =
-      CreateVisiblePosition(ToPositionInDomTree(StartOfParagraph(
-                                ToPositionInFlatTree(merge_origin))))
-          .GetPosition();
+      CreateVisiblePosition(StartOfParagraph(merge_origin)).GetPosition();
   const Position end_of_paragraph_to_move =
-      CreateVisiblePosition(ToPositionInDomTree(EndOfParagraph(
-                                ToPositionInFlatTree(merge_origin),
-                                EditingBoundaryCrossingRule::kCanSkipOver)))
+      CreateVisiblePosition(
+          EndOfParagraph(merge_origin,
+                         EditingBoundaryCrossingRule::kCanSkipOver))
           .GetPosition();
   if (merge_destination == end_of_paragraph_to_move) {
     return;

@@ -96,6 +96,7 @@
 #include "mitto/dom/node_traversal.h"
 #include "mitto/dom/range.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/typing_command.h"
 #include "mitto/dom/window.h"
 
 namespace mitto {
@@ -354,12 +355,16 @@ bool FrameSelection::IsHidden() const {
 
 bool FrameSelection::SetSelectionDeprecated(
     const SelectionInDomTree& selection) {
+  TypingCommand::CloseTyping(GetDocument());
+  return ChangeSelection(selection);
+}
+
+bool FrameSelection::ChangeSelection(const SelectionInDomTree& selection) {
   // A selection is directional already, and the handles that Blink tells of
   // apart from it are never shown in a Page.
   if (GetSelectionInDomTree() == selection) {
     return false;
   }
-  // SelectionEditor::SetSelectionAndEndTyping().
   ClearDocumentCachedRange();
   SetPositions(selection.anchor, selection.focus);
   affinity_ = selection.affinity;
@@ -389,6 +394,12 @@ void FrameSelection::SetSelection(const SelectionInDomTree& selection,
                                   SelectionFocus focus) {
   if (SetSelectionDeprecated(selection)) {
     DidSetSelectionDeprecated(selection, focus);
+  }
+}
+
+void FrameSelection::SetSelectionByEdit(const SelectionInDomTree& selection) {
+  if (ChangeSelection(selection)) {
+    DidSetSelectionDeprecated(selection, SelectionFocus::kSet);
   }
 }
 
@@ -502,12 +513,12 @@ void FrameSelection::ContextDestroyed() {
 }
 
 void FrameSelection::NodeWillBeRemoved(Node& node) {
-  const SelectionInDomTree selection = GetSelectionInDomTree();
-  if (selection.IsNone()) {
-    return;
+  if (const SelectionInDomTree selection = GetSelectionInDomTree();
+      !selection.IsNone()) {
+    SetPositions(ComputePositionForNodeRemoval(selection.anchor, node),
+                 ComputePositionForNodeRemoval(selection.focus, node));
   }
-  SetPositions(ComputePositionForNodeRemoval(selection.anchor, node),
-               ComputePositionForNodeRemoval(selection.focus, node));
+  TypingCommand::CloseTypingIfNeeded(GetDocument());
 }
 
 void FrameSelection::DidUpdateCharacterData(CharacterData& node,
