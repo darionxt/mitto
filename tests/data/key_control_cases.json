@@ -34,6 +34,8 @@
   "Control and A in an empty field": " | at a, \"|\"",
   "Tab into a field selects its text": "blur:b focus:a | at a, \"^abc|\"",
   "Control and Z in a field": "beforeinput:a(insertText:x) input:a(insertText:x) beforeinput:a(insertText:y) input:a(insertText:y) beforeinput:a(historyUndo) input:a(historyUndo) | at a, \"|\"",
+  "undo of a deleted word in a field": "beforeinput:a(deleteWordBackward) input:a(deleteWordBackward) beforeinput:a(historyUndo) input:a(historyUndo) | at a, \"one two|\"",
+  "Alt and Backspace in a field": "beforeinput:a(deleteContentBackward) input:a(deleteContentBackward) beforeinput:a(historyUndo) input:a(historyUndo) | at a, \"ab|\"",
   "Control and Z behind a script's value": "beforeinput:a(insertText:x) input:a(insertText:x) beforeinput:a(historyUndo) input:a(historyUndo) | at a, \"|b\"",
   "Control and C, Control and V in a field": "copy:a paste:a beforeinput:a(insertFromPaste:bc) input:a(insertFromPaste:bc) | at a, \"abcbc|\"",
   "Control and V of a longer text than fits": "copy:a paste:a beforeinput:a(insertFromPaste:abc) input:a(insertFromPaste:a) | at a, \"abca|\"",

@@ -71,6 +71,9 @@ keyCases.add((() => {
       ...input(`value="abc"`, ["Shift+Tab"]), last: () => find("b").focus(),
     },
     "Control and Z in a field": input("", ["x", "y", "Control+z"]),
+    // Only on Windows an undone deletion selects nothing, and Alt and Backspace undo.
+    "undo of a deleted word in a field": input(`value="one two"`, ["Control+Backspace", "Control+z"]),
+    "Alt and Backspace in a field": input(`value="ab"`, ["Backspace", "Alt+Backspace"]),
     "Control and Z behind a script's value": input("", ["x", "Control+z"],
       { on: { input: () => { find("a").value = "b"; } } }),
     "Control and C, Control and V in a field": input(`value="abc"`, ["Control+c", "End", "Control+v"],
