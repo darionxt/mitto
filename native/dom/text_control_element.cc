@@ -109,25 +109,6 @@ void AppendText(std::u16string_view value, Node& container) {
   }
 }
 
-void AppendTextOrBr(std::u16string_view value, Node& container) {
-  Document& document = container.GetDocument();
-  while (!value.empty()) {
-    const size_t i = value.find(u'\n');
-    AppendText(value.substr(0, i), container);
-    if (i == std::u16string_view::npos) {
-      break;
-    }
-    container.ParserAppendChild(HTMLBRElement::Create(document));
-    value.remove_prefix(i + 1);
-  }
-}
-
-HTMLBRElement& CreatePlaceholderBreakElement(Document& document) {
-  HTMLBRElement* const element = HTMLBRElement::Create(document);
-  element->SetAttributeWithoutValidation(u"id", kIdPlaceholderBreak);
-  return *element;
-}
-
 const Text* AsText(const Node* node) {
   return node && node->IsTextNode() ? static_cast<const Text*>(node) : nullptr;
 }
@@ -434,6 +415,27 @@ uint32_t TextControlElement::IndexForPosition(const Element* inner_editor,
 }
 
 // static
+void TextControlElement::AppendTextOrBr(std::u16string_view value,
+                                        Node& container) {
+  Document& document = container.GetDocument();
+  while (!value.empty()) {
+    const size_t i = value.find(u'\n');
+    AppendText(value.substr(0, i), container);
+    if (i == std::u16string_view::npos) {
+      break;
+    }
+    container.ParserAppendChild(HTMLBRElement::Create(document));
+    value.remove_prefix(i + 1);
+  }
+}
+
+HTMLBRElement* TextControlElement::CreatePlaceholderBreakElement() const {
+  HTMLBRElement* const element = HTMLBRElement::Create(GetDocument());
+  element->SetAttributeWithoutValidation(u"id", kIdPlaceholderBreak);
+  return element;
+}
+
+// static
 bool TextControlElement::IsPlaceholderBreakElement(const Node* node) {
   if (!IsBreak(node)) {
     return false;
@@ -463,8 +465,7 @@ void TextControlElement::AdjustPlaceholderBreakElement() {
 
   if (IsBreak(last_child)) {
     if (!IsPlaceholderBreakElement(last_child)) {
-      inner_editor.ParserAppendChild(
-          &CreatePlaceholderBreakElement(GetDocument()));
+      inner_editor.ParserAppendChild(CreatePlaceholderBreakElement());
     } else if (IsPlaceholderBreakElement(last_child->PreviousSibling())) {
       // Some editing commands removes the placeholder break, and this removal
       // operation is recorded to UndoStack. If an undo is executed, the
@@ -477,17 +478,15 @@ void TextControlElement::AdjustPlaceholderBreakElement() {
   if (!last_child && HasHTMLTagName(u"textarea")) {
     // We need a placeholder break for an empty value in order to provide one
     // line-height and a baseline even if this element is not editable.
-    HTMLBRElement& placeholder_break =
-        CreatePlaceholderBreakElement(GetDocument());
-    placeholder_break.SetAttributeWithoutValidation(u"aria-hidden", u"true");
-    inner_editor.ParserAppendChild(&placeholder_break);
+    HTMLBRElement* const placeholder_break = CreatePlaceholderBreakElement();
+    placeholder_break->SetAttributeWithoutValidation(u"aria-hidden", u"true");
+    inner_editor.ParserAppendChild(placeholder_break);
     return;
   }
   const Text* const last_text = AsText(last_child);
   if (last_text && (last_text->Data().ends_with('\n') ||
                     last_text->Data().ends_with('\r'))) {
-    inner_editor.ParserAppendChild(
-        &CreatePlaceholderBreakElement(GetDocument()));
+    inner_editor.ParserAppendChild(CreatePlaceholderBreakElement());
   }
 }
 

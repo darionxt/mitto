@@ -46,6 +46,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "base/auto_reset.h"
 #include "base/memory/raw_ptr_exclusion.h"
@@ -57,6 +58,7 @@
 
 namespace mitto {
 
+class HTMLBRElement;
 class OpaqueRange;
 class TextControlInnerEditorElement;
 class TextOverflowData;
@@ -186,8 +188,12 @@ class TextControlElement : public HTMLFormControlElement {
   static uint32_t IndexForPosition(const Element* inner_editor,
                                    const Position& position);
   static Position PositionForIndex(const Element& inner_editor, uint32_t index);
-  // Whether it is the line break after the text that lets the caret go to the
-  // line after a last newline, and that no value has.
+  // Appends `value` to a textarea's inner editor, or to what goes into one, as
+  // Text nodes and a br for each newline.
+  static void AppendTextOrBr(std::u16string_view value, Node& container);
+  // A line break after the text that lets the caret go to the line after a last
+  // newline, and that no value has.
+  HTMLBRElement* CreatePlaceholderBreakElement() const;
   static bool IsPlaceholderBreakElement(const Node* node);
   // Has the inner editor end with such a line break where its text needs one.
   void AdjustPlaceholderBreakElement();
