@@ -96,6 +96,7 @@
 
 namespace mitto {
 
+class Decimal;
 class FileList;
 class FormData;
 class HTMLDataListElement;
