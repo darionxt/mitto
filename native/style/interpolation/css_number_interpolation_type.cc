@@ -7,9 +7,14 @@
 #include <memory>
 #include <optional>
 
+#include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_primitive_value.h"
+#include "mitto/css/css_property_id.h"
 #include "mitto/css/css_token.h"
+#include "mitto/css/css_value.h"
+#include "mitto/css/css_value_id.h"
 #include "mitto/style/css_length_conversion.h"
+#include "mitto/style/css_to_length_conversion_data.h"
 #include "mitto/style/interpolation/interpolable_value.h"
 #include "mitto/style/interpolation/interpolation_environment.h"
 #include "mitto/style/interpolation/number_property_functions.h"
@@ -42,12 +47,24 @@ InterpolationValue CssNumberInterpolationType::MaybeConvertStyle(
 InterpolationValue CssNumberInterpolationType::MaybeConvertValue(
     const CssValue& value,
     const InterpolationEnvironment& environment) const {
+  const CssToLengthConversionData& resolver =
+      environment.state().LengthConversionData();
   const auto* const primitive = DynamicTo<CssPrimitiveValue>(&value);
+  if (primitive && primitive->IsNumber()) {
+    return MakeNumber(ComputeNumber(*primitive, resolver));
+  }
   // As in Blink, a function that gives a percentage, such as calc(100%), is no
   // number and changes in one step. The parser makes a number of a plain 100%.
-  return primitive && primitive->IsNumber()
-             ? MakeNumber(ComputeNumber(
-                   *primitive, environment.state().LengthConversionData()))
+  // Only a zoom takes it, and has a name for a number too.
+  if (environment.property().id() != CssPropertyId::kZoom) {
+    return {};
+  }
+  if (primitive && primitive->IsPercentage()) {
+    return MakeNumber(ComputePercentage(*primitive, resolver) / 100);
+  }
+  const auto* const identifier = DynamicTo<CssIdentifierValue>(&value);
+  return identifier && identifier->value_id() == CssValueId::kNormal
+             ? MakeNumber(1)
              : InterpolationValue();
 }
 

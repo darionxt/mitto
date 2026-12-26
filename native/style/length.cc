@@ -25,6 +25,9 @@
 
 #include "mitto/style/length.h"
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
 #include <utility>
 
 #include "base/check.h"
@@ -33,6 +36,7 @@
 #include "base/no_destructor.h"
 #include "base/notreached.h"
 #include "mitto/css/css_value_clamping.h"
+#include "mitto/style/blend.h"
 #include "mitto/style/calculation_value.h"
 
 namespace mitto {
@@ -264,6 +268,36 @@ Length Length::Add(const Length& other) const {
     return Length::Percent(value_ + other.value_);
   }
   return Length(AsCalculationValue()->Add(*other.AsCalculationValue()));
+}
+
+Length Length::Blend(const Length& from,
+                     double progress,
+                     ValueRange range) const {
+  DCHECK(CanConvertToCalculation());
+  DCHECK(from.CanConvertToCalculation());
+  if (progress == 0) {
+    return from;
+  }
+  if (progress == 1) {
+    return *this;
+  }
+  if (IsCalculated() || from.IsCalculated() ||
+      (type_ != from.type_ && !IsZero() && !from.IsZero())) {
+    return Length(AsCalculationValue()->Blend(*from.AsCalculationValue(),
+                                              progress, range));
+  }
+  if (IsZero() && from.IsZero()) {
+    return *this;
+  }
+
+  float value = mitto::Blend(from.value_, value_, progress);
+  if (std::isinf(value)) {
+    value = std::copysign(std::numeric_limits<float>::max(), value);
+  }
+  if (range == ValueRange::kNonNegative) {
+    value = std::max(value, 0.0f);
+  }
+  return Length(value, IsZero() ? from.type_ : type_);
 }
 
 Length Length::Zoom(double factor) const {
