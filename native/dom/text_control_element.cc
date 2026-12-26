@@ -90,6 +90,7 @@
 #include "mitto/dom/selection_template.h"
 #include "mitto/dom/shadow_element_utils.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/style_version.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/dom/window.h"
@@ -270,6 +271,13 @@ void TextControlElement::DispatchBlurEvent(Element* new_focused_element,
     UpdatePlaceholderVisibility();
   }
   HTMLFormControlElement::DispatchBlurEvent(new_focused_element, type);
+}
+
+void TextControlElement::SetNeedsLayoutForAttribute() {
+  if (LayoutObject* const box = GetLayoutObject()) {
+    box->SetNeedsLayoutAndIntrinsicWidthsRecalc();
+    RunStyleChangeCallbacks();
+  }
 }
 
 void TextControlElement::AttributeChanged(const QualifiedName& name,
