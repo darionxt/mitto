@@ -70,6 +70,8 @@
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/node_traversal.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/text_control_element.h"
+#include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
 #include "v8/include/v8-context.h"
@@ -233,6 +235,18 @@ EditingDocument::EditingDocument(std::u16string_view body)
   TakeMarksIn(*document_->Body(), selection_);
   if (selection_.anchor.IsNull()) {
     selection_.anchor = selection_.focus;
+  }
+  // As an update of a page's layout tree does for the text fields that it
+  // finds.
+  for (Node* node = document_->FirstChild(); node;
+       node = node->NextInTree(&*document_)) {
+    if (!node->IsElementNode()) {
+      continue;
+    }
+    if (TextControlElement* const control =
+            AsTextControl(static_cast<Element&>(*node))) {
+      control->EnsureInnerEditorElement();
+    }
   }
   tree_ =
       bindings::MakeGarbageCollected<BoxTree>(*document_, document_.Engine());

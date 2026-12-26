@@ -116,6 +116,14 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
     }
     controllers.push_back(controller->GetWeakPtr());
   }
+  // LayerTreeHost::ApplyCompositorChanges() and ApplyMutatorEvents(), before
+  // the steps of the frame.
+  for (const base::WeakPtr<AnimationFrameController>& controller :
+       all_controllers) {
+    if (controller) {
+      controller->ApplyCompositorScrolls();
+    }
+  }
   // Each step for each document, which one's script may end the context of
   // another's, before the next step. 6: pagereveal.
   for (const base::WeakPtr<AnimationFrameController>& controller :
@@ -146,11 +154,13 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
       controller->DispatchEvents(AnimationFrameController::EventStep::kScroll);
     }
   }
-  // 11: the animations, then the events that they and the DOM queued but those
-  // of other steps, such as a dialog's close.
+  // 11: the smooth scrolls of the main thread and the animations, as
+  // LocalFrameView::ServiceScrollAnimations() has them, then the events that
+  // they and the DOM queued but those of other steps, such as a dialog's close.
   for (const base::WeakPtr<AnimationFrameController>& controller :
        controllers) {
     if (controller) {
+      controller->ServiceScrollAnimations();
       controller->UpdateAnimations();
     }
     if (controller) {
