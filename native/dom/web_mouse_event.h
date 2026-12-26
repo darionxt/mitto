@@ -19,8 +19,12 @@
 namespace mitto {
 
 struct WebMouseEvent {
-  // Of the types of WebInputEvent, those that a move gives.
-  enum class Type { kMouseMove, kMouseLeave };
+  // Of the types of WebInputEvent, those that a move or a button gives.
+  enum class Type { kMouseDown, kMouseUp, kMouseMove, kMouseLeave };
+
+  bool IsButton() const {
+    return type == Type::kMouseDown || type == Type::kMouseUp;
+  }
 
   // Whether nothing moved but the page under the mouse, or the mouse from the
   // frame of one process to that of another: Blink then says what the mouse
@@ -39,7 +43,11 @@ struct WebMouseEvent {
   gfx::PointF position_in_widget;
   // PositionInScreen(), in CSS pixels.
   gfx::PointF position_in_screen;
+  // The one that goes down or comes up, or of a move one that is down.
   WebPointerProperties::Button button = WebPointerProperties::Button::kNoButton;
+  // How many presses on one place in a row a kMouseDown or a kMouseUp ends, at
+  // most 3.
+  int click_count = 0;
 };
 
 }  // namespace mitto

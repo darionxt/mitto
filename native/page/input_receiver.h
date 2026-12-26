@@ -20,13 +20,13 @@
 
 namespace mitto {
 
+class Element;
 class PageWindow;
 class ScriptRunner;
 
 class InputReceiver {
  public:
-  // Tells the player that the call goes on, or that it has failed.
-  using Answer = base::RepeatingCallback<void(uint64_t call, bool goes_on)>;
+  using Answer = base::RepeatingCallback<void(InputAnswer answer)>;
 
   // `runner` outlives this. The steps come in tasks of `input`.
   InputReceiver(ScriptRunner& runner,
@@ -43,10 +43,19 @@ class InputReceiver {
   const std::string& clipboard() const { return clipboard_; }
 
  private:
+  // The first element of the window's document that `selector` matches, or null
+  // once the call has failed, as there is none.
+  Element* FindElement(uint64_t call,
+                       PageWindow& window,
+                       const std::string& selector);
   // The end of a call that a kFocus has no element for.
   void NeedFocus(uint64_t call,
                  PageWindow& window,
                  const std::string& selector);
+  // Answers with the place, or ends a call that has none in the viewport.
+  void NeedPlace(uint64_t call,
+                 PageWindow& window,
+                 const InputStep::NeedPlace& place);
   // The pointerrawupdate events of `window`, in a task behind the steps that
   // have already come, so that one of them stands for all their moves.
   void PostRawUpdates(uint64_t window);

@@ -24,6 +24,41 @@ base::unexpected<std::string> CutShort() {
   return base::unexpected(std::string("an input sample cut short"));
 }
 
+// Reads a selector's size and the selector, or says why it is none.
+std::optional<std::string> ReadSelector(MessageReader& reader,
+                                        std::string_view& selector) {
+  if (!reader.Sized(selector)) {
+    return CutShort().error();
+  }
+  if (selector.empty() || selector.size() > kMaxInputSelectorSize) {
+    return base::StrCat({"an input whose selector has ",
+                         base::NumberToString(selector.size()), " bytes"});
+  }
+  if (!base::IsStringUTF8AllowingNoncharacters(selector)) {
+    return "an input of a selector that is not UTF-8";
+  }
+  return std::nullopt;
+}
+
+// Reads where a sample moves the mouse, or says why it can't go there.
+std::optional<std::string> ReadMousePlace(MessageReader& reader,
+                                          InputSample& sample) {
+  uint32_t x = 0;
+  uint32_t y = 0;
+  if (!reader.U32(x) || !reader.U32(y)) {
+    return CutShort().error();
+  }
+  sample.x = static_cast<int32_t>(x);
+  sample.y = static_cast<int32_t>(y);
+  if (std::min(sample.x, sample.y) < kMinMousePlace ||
+      std::max(sample.x, sample.y) > kMaxMousePlace) {
+    return base::StrCat({"an input that moves the mouse to ",
+                         base::NumberToString(sample.x), ",",
+                         base::NumberToString(sample.y)});
+  }
+  return std::nullopt;
+}
+
 }  // namespace
 
 base::expected<InputSample, std::string> InputSampleReader::Next() {
@@ -72,35 +107,36 @@ base::expected<InputSample, std::string> InputSampleReader::Next() {
       }
       break;
     case InputSampleKind::kFocus:
-      if (!reader.Sized(sample.text)) {
-        return CutShort();
-      }
-      if (sample.text.empty() || sample.text.size() > kMaxInputSelectorSize) {
-        return base::unexpected(
-            base::StrCat({"an input whose selector has ",
-                          base::NumberToString(sample.text.size()), " bytes"}));
-      }
-      if (!base::IsStringUTF8AllowingNoncharacters(sample.text)) {
-        return base::unexpected("an input of a selector that is not UTF-8");
+      if (std::optional<std::string> refusal =
+              ReadSelector(reader, sample.text)) {
+        return base::unexpected(*std::move(refusal));
       }
       break;
-    case InputSampleKind::kMouseMove: {
-      uint32_t x = 0;
-      uint32_t y = 0;
-      if (!reader.U32(x) || !reader.U32(y)) {
-        return CutShort();
-      }
-      sample.x = static_cast<int32_t>(x);
-      sample.y = static_cast<int32_t>(y);
-      if (std::min(sample.x, sample.y) < kMinMousePlace ||
-          std::max(sample.x, sample.y) > kMaxMousePlace) {
-        return base::unexpected(
-            base::StrCat({"an input that moves the mouse to ",
-                          base::NumberToString(sample.x), ",",
-                          base::NumberToString(sample.y)}));
+    case InputSampleKind::kMouseMove:
+      if (std::optional<std::string> refusal = ReadMousePlace(reader, sample)) {
+        return base::unexpected(*std::move(refusal));
       }
       break;
-    }
+    case InputSampleKind::kMouseDown:
+    case InputSampleKind::kMouseUp:
+      if (!reader.Byte(sample.button)) {
+        return CutShort();
+      }
+      if (sample.button > kMaxMouseButton) {
+        return base::unexpected(
+            base::StrCat({"an input of the mouse's unknown button ",
+                          base::NumberToString(sample.button)}));
+      }
+      break;
+    case InputSampleKind::kMouseMoveToElement:
+      if (std::optional<std::string> refusal = ReadMousePlace(reader, sample)) {
+        return base::unexpected(*std::move(refusal));
+      }
+      if (std::optional<std::string> refusal =
+              ReadSelector(reader, sample.text)) {
+        return base::unexpected(*std::move(refusal));
+      }
+      break;
     default:
       return base::unexpected(base::StrCat(
           {"an input of the unknown kind ", base::NumberToString(kind)}));
@@ -187,7 +223,7 @@ base::expected<PageInputPlayed, std::string> ReadInputPlayedPayload(
         base::StrCat({"an input's end of ",
                       base::NumberToString(payload.size()), " bytes"}));
   }
-  if (outcome > static_cast<uint8_t>(PageInputOutcome::kWindowClosed)) {
+  if (outcome > static_cast<uint8_t>(PageInputOutcome::kButtonState)) {
     return base::unexpected(base::StrCat(
         {"an input's end whose outcome is ", base::NumberToString(outcome)}));
   }

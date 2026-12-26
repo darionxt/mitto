@@ -26,7 +26,7 @@ namespace mitto {
 inline constexpr size_t kMaxInputSamples = 65536;
 inline constexpr uint64_t kMaxInputDuration = 3'600'000'000;
 
-// The longest selector of a kFocus, in bytes.
+// The longest selector of a kFocus or a kMouseMoveToElement, in bytes.
 inline constexpr size_t kMaxInputSelectorSize = 65536;
 
 // What a sample does.
@@ -41,12 +41,22 @@ enum class InputSampleKind : uint8_t {
   kFocus = 5,
   // The mouse moves to a place.
   kMouseMove = 16,
+  // A button of the mouse goes down or comes up where the mouse is.
+  kMouseDown = 17,
+  kMouseUp = 18,
+  // The mouse moves to a place in the first element that a selector matches,
+  // where that is at the sample's time.
+  kMouseMoveToElement = 20,
 };
 
-// How far from the top left of the viewport a kMouseMove may go, which is what
-// a message of Windows holds.
+// How far from the top left of the viewport a kMouseMove may go, or from the
+// middle of its element a kMouseMoveToElement, which is what a message of
+// Windows holds.
 inline constexpr int32_t kMinMousePlace = -32768;
 inline constexpr int32_t kMaxMousePlace = 32767;
+
+// The largest MouseEvent.button of a kMouseDown or a kMouseUp.
+inline constexpr uint8_t kMaxMouseButton = 4;
 
 // The flags of a key's sample.
 // The event says Shift although no Shift key is down.
@@ -66,9 +76,13 @@ struct InputSample {
   uint32_t character = 0;
   // kMouseMove: the place, from the top left of the window's viewport, in
   // pixels of the display. Outside the viewport the mouse leaves the page.
+  // kMouseMoveToElement: the place from the middle of the part of the element
+  // that is in the viewport, in CSS pixels.
   int32_t x = 0;
   int32_t y = 0;
-  // kClipboard's text or kFocus's selector, in the bytes that the reader reads.
+  // kMouseDown and kMouseUp: the button as MouseEvent.button has it.
+  uint8_t button = 0;
+  // kClipboard's text or a selector, in the bytes that the reader reads.
   std::string_view text;
 };
 
@@ -104,7 +118,7 @@ struct PageInput {
 // How an input went.
 enum class PageInputOutcome : uint8_t {
   kPlayed = 0,
-  // No element matches a kFocus's selector.
+  // No element matches a selector.
   kNoElement = 1,
   // The selector doesn't parse.
   kBadSelector = 2,
@@ -112,6 +126,11 @@ enum class PageInputOutcome : uint8_t {
   kNeedsPointer = 3,
   // The window closed before the last sample.
   kWindowClosed = 4,
+  // The mouse would press a button or go to an element outside the viewport, or
+  // to an element that has no box.
+  kOutsideViewport = 5,
+  // The button that would go down is down, or the one that would come up is up.
+  kButtonState = 6,
 };
 
 struct PageInputPlayed {

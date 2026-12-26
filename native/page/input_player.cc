@@ -6,9 +6,12 @@
 #include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/location.h"
+#include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/types/expected.h"
 #include "mitto/dom/pending_user_input.h"
 #include "ui/gfx/geometry/point.h"
+#include "ui/gfx/geometry/point_conversions.h"
 
 namespace mitto {
 namespace {
@@ -40,8 +43,9 @@ struct InputPlayer::Playing {
   std::optional<InputSample> next;
   // The keys that it has pressed and not let go.
   std::set<uint32_t> down;
-  // Whether the main thread is asked about a kFocus.
-  bool needs_answer = false;
+  std::set<uint8_t> buttons_down;
+  // The sample that the main thread is asked about.
+  std::optional<InputSampleKind> needs_answer;
   const PreciseTimers precise_timers;
 };
 
@@ -73,11 +77,25 @@ void InputPlayer::Play(PageInput input) {
 }
 
 void InputPlayer::Continue(uint64_t call) {
-  if (!playing_ || playing_->input.call != call || !playing_->needs_answer) {
+  if (!playing_ || playing_->input.call != call ||
+      playing_->needs_answer != InputSampleKind::kFocus) {
     return;
   }
-  playing_->needs_answer = false;
+  playing_->needs_answer.reset();
   last_ = base::TimeTicks::Now();
+  Run();
+}
+
+void InputPlayer::GoTo(uint64_t call, const gfx::Point& place) {
+  if (!playing_ || playing_->input.call != call ||
+      playing_->needs_answer != InputSampleKind::kMouseMoveToElement) {
+    return;
+  }
+  playing_->needs_answer.reset();
+  last_ = base::TimeTicks::Now();
+  PlayMouseMove(
+      gfx::ScaleToRoundedPoint(
+      place, static_cast<float>(mouse_.display().scale)));
   Run();
 }
 
@@ -165,12 +183,21 @@ bool InputPlayer::PlaySample(const InputSample& sample) {
       Post(InputStep::SetClipboard{std::string(sample.text)});
       return true;
     case InputSampleKind::kFocus:
-      playing_->needs_answer = true;
+      playing_->needs_answer = sample.kind;
       Post(InputStep::NeedFocus{std::string(sample.text)});
       return false;
     case InputSampleKind::kMouseMove:
-      PlayMouseMove(sample);
+      PlayMouseMove(gfx::Point(sample.x, sample.y));
       return true;
+    case InputSampleKind::kMouseDown:
+    case InputSampleKind::kMouseUp:
+      PlayMouseButton(sample);
+      return true;
+    case InputSampleKind::kMouseMoveToElement:
+      playing_->needs_answer = sample.kind;
+      Post(InputStep::NeedPlace{std::string(sample.text),
+                                gfx::Vector2d(sample.x, sample.y)});
+      return false;
   }
 }
 
@@ -183,23 +210,77 @@ std::vector<WebKeyboardEvent> InputPlayer::PlayKey(const InputSample& sample) {
        .character = static_cast<char32_t>(sample.character)});
 }
 
-void InputPlayer::PlayMouseMove(const InputSample& sample) {
-  const uint64_t window = playing_->input.window;
-  const std::vector<MachineMouse::Report> reports = mouse_.Move(
-      window, gfx::Point(sample.x, sample.y), keyboard_.Modifiers());
+void InputPlayer::PlayMouseMove(const gfx::Point& place) {
+  settle_timer_.Stop();
+  const PageInput& input = playing_->input;
+  const std::vector<MachineMouse::Report> reports =
+      mouse_.Move(input.window, place, keyboard_.Modifiers());
   // A move that Chrome's browser process keeps to itself still finds out
   // whether the window is there.
   if (reports.empty()) {
     Post(InputStep::Pause());
   }
+  PostReports(reports, input.call, input.window);
+}
+
+void InputPlayer::PlayMouseButton(const InputSample& sample) {
+  const PageInput& input = playing_->input;
+  const auto button = static_cast<MachineMouse::Button>(sample.button);
+  const bool goes_down = sample.kind == InputSampleKind::kMouseDown;
+  if (mouse_.IsDown(button) == goes_down) {
+    Refuse(PageInputOutcome::kButtonState,
+           base::StrCat({"the mouse's button ",
+                         base::NumberToString(sample.button), " is already ",
+                         goes_down ? "down" : "up"}));
+    return;
+  }
+  // A press there would be one on Chrome's own window or on another program's.
+  if (goes_down && mouse_.window() != input.window) {
+    Refuse(PageInputOutcome::kOutsideViewport,
+           "the mouse is not in the window's viewport");
+    return;
+  }
+  if (goes_down) {
+    playing_->buttons_down.insert(sample.button);
+  } else {
+    playing_->buttons_down.erase(sample.button);
+  }
+  const uint32_t modifiers = keyboard_.Modifiers();
+  const std::vector<MachineMouse::Report> reports =
+      goes_down ? mouse_.Press(button, modifiers)
+                : mouse_.Release(button, modifiers);
+  if (reports.empty()) {
+    Post(InputStep::Pause());
+  }
+  PostReports(reports, input.call, input.window);
+  if (mouse_.NeedsSettling()) {
+    settle_timer_.Start(
+        FROM_HERE, base::TimeTicks::Now() + MachineMouse::kSettleDelay,
+        base::BindOnce(&InputPlayer::SettleMouse, base::Unretained(this)),
+        base::subtle::DelayPolicy::kPrecise);
+  } else {
+    settle_timer_.Stop();
+  }
+}
+
+void InputPlayer::SettleMouse() {
+  PostReports(mouse_.Settle(keyboard_.Modifiers()), /*call=*/0,
+              /*window=*/std::nullopt);
+}
+
+void InputPlayer::PostReports(const std::vector<MachineMouse::Report>& reports,
+                              uint64_t call,
+                              std::optional<uint64_t> window) {
   for (const MachineMouse::Report& report : reports) {
     PendingUserInput::OnEnqueue(report.window,
-                                PendingUserInput::Kind::kContinuous);
+                                report.event.IsButton()
+                                    ? PendingUserInput::Kind::kDiscrete
+                                    : PendingUserInput::Kind::kContinuous);
     InputStep step;
-    step.call = playing_->input.call;
+    step.call = call;
     step.window = report.window;
     step.what = InputStep::Mouse{.event = report.event,
-                                 .is_other_window = report.window != window};
+                                 .may_have_closed = report.window != window};
     post_.Run(std::move(step));
   }
 }
@@ -212,12 +293,22 @@ void InputPlayer::Post(decltype(InputStep::what) what) {
   post_.Run(std::move(step));
 }
 
+void InputPlayer::Refuse(PageInputOutcome outcome, std::string why) {
+  Post(InputStep::Refuse{outcome, std::move(why)});
+  Skip();
+}
+
 void InputPlayer::Skip() {
   timer_.Stop();
   const auto skip = [&](const InputSample& sample) {
     if (sample.kind == InputSampleKind::kKeyUp &&
         playing_->down.erase(sample.key)) {
       PlayKey(sample);
+    }
+    if (sample.kind == InputSampleKind::kMouseUp &&
+        playing_->buttons_down.erase(sample.button)) {
+      mouse_.Release(static_cast<MachineMouse::Button>(sample.button),
+                     keyboard_.Modifiers());
     }
   };
   if (playing_->next) {
