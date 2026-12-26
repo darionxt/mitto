@@ -1172,4 +1172,32 @@ TEST(MapCoordinatesTest, MotionPathOfAPath) {
   EXPECT_EQ(rect_of(u"shape"), "90,-10 20x20");
 }
 
+// From where the corner at the top left ends, along the curve of each corner.
+TEST(MapCoordinatesTest, MotionPathAlongCornerShapes) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <style>
+      body { margin: 0 }
+      body > div { position: absolute; width: 100px; height: 100px;
+                   border-radius: 50px }
+      body > div > div { width: 10px; height: 10px; offset-path: border-box;
+                         offset-distance: 12.5%; offset-rotate: 0deg }
+    </style>
+    <div style='corner-shape: bevel'><div id='bevel'></div></div>
+    <div style='corner-shape: scoop'><div id='scoop'></div></div>
+    <div style='corner-shape: square'><div id='square'></div></div>
+    <div style='corner-top-right-shape: bevel'>
+      <div id='mixed' style='offset-distance: 25px'></div>
+    </div>
+  )HTML");
+  const auto rect_of = [&](std::u16string_view id) {
+    return Rounded(*document.ById(id).GetBoundingClientRectForBinding());
+  };
+
+  EXPECT_EQ(rect_of(u"bevel"), "70,20 10x10");
+  EXPECT_EQ(rect_of(u"scoop"), "59.64,30.36 10x10");
+  EXPECT_EQ(rect_of(u"square"), "45,-5 10x10");
+  EXPECT_EQ(rect_of(u"mixed"), "62.68,12.68 10x10");
+}
+
 }  // namespace mitto

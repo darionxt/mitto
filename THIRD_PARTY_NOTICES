@@ -19419,6 +19419,8 @@ Files:
   native/layout/box_fragment_painter.cc
   native/layout/box_fragment_painter.h
   native/layout/clip_path_clipper.cc
+  native/layout/geometry/contoured_border_geometry.cc
+  native/layout/geometry/contoured_border_geometry.h
   native/layout/hit_test_location.cc
   native/layout/hit_test_location.h
   native/layout/hit_test_request.h
@@ -23258,6 +23260,8 @@ Files of mitto:
   native/layout/box_fragment_painter.cc
   native/layout/box_fragment_painter.h
   native/layout/clip_path_clipper.cc
+  native/layout/geometry/contoured_border_geometry.cc
+  native/layout/geometry/contoured_border_geometry.h
   native/layout/hit_test_location.cc
   native/layout/hit_test_location.h
   native/layout/hit_test_request.h
