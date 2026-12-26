@@ -10,6 +10,7 @@
 #include "base/strings/string_number_conversions.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/input_type.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/shadow_element_utils.h"
 #include "mitto/dom/shadow_root.h"
@@ -83,7 +84,12 @@ class ControlDocument final : public BoxedDocument {
     // Only a document with a window makes the parts of its inputs before it
     // updates its boxes.
     if (element.HasHTMLTagName(u"input")) {
-      static_cast<HTMLInputElement&>(element).EnsureShadowSubtree();
+      auto& input = static_cast<HTMLInputElement&>(element);
+      input.EnsureShadowSubtree();
+      if (HTMLInputElement* const button =
+              input.GetInputType().UploadButton()) {
+        button->EnsureShadowSubtree();
+      }
     }
     Place(id);
     return *To<LayoutBox>(element.GetLayoutObject());
@@ -233,17 +239,18 @@ TEST(ControlPartsTest, Buttons) {
       u"<input id=h type=button value=abc style='width: 100px; height: 50px'>"
       u"<input id=i type=submit>");
   const LayoutUnit frame(16);
+  // The theme takes the font's own height for a line, which is 19 pixels.
   for (const std::u16string_view id : {u"a", u"b", u"c"}) {
     SCOPED_TRACE(id);
     EXPECT_EQ(document.Width(id), CharacterWidth(3) + frame);
-    EXPECT_EQ(document.LaidOutBox(id).StitchedSize().height, 26);
+    EXPECT_EQ(document.LaidOutBox(id).StitchedSize().height, 25);
   }
   // Without a text it still has the height of a line.
-  EXPECT_EQ(document.Size(u"d"), "16x26");
+  EXPECT_EQ(document.Size(u"d"), "16x25");
   EXPECT_EQ(document.Width(u"e"), CharacterWidth(4) + frame);
   EXPECT_EQ(document.Width(u"f"), CharacterWidth(1) + frame);
-  EXPECT_EQ(document.LaidOutBox(u"f").StitchedSize().height, 46);
-  EXPECT_EQ(document.Size(u"g"), "16x26");
+  EXPECT_EQ(document.LaidOutBox(u"f").StitchedSize().height, 44);
+  EXPECT_EQ(document.Size(u"g"), "16x25");
   EXPECT_EQ(document.Size(u"h"), "100x50");
   // "Submit".
   EXPECT_EQ(document.Width(u"i"), CharacterWidth(6) + frame);
@@ -256,7 +263,7 @@ TEST(ControlPartsTest, Buttons) {
 
 TEST(ControlPartsTest, FileInputs) {
   const ControlDocument document(
-      u"<style>#b::file-selector-button { width: 300px }"
+      u"<style>#b::file-selector-button { padding: 0 150px }"
       u" #c::file-selector-button { display: none }</style><body>"
       u"<input id=a type=file><input id=b type=file><input id=c type=file>"
       u"<input id=d type=file style='width: 400px'>"
@@ -270,9 +277,10 @@ TEST(ControlPartsTest, FileInputs) {
   ASSERT_TRUE(button);
   // "Choose File".
   EXPECT_EQ(button->StitchedSize().width, CharacterWidth(11) + 16);
-  EXPECT_EQ(
-      document.Width(u"b"),
-      static_cast<int>(std::ceil(CharacterWidth(14).ToFloat() + 300 + 4)));
+  // The borders of the button are 4 pixels wide, and so is its margin.
+  EXPECT_EQ(document.Width(u"b"),
+            static_cast<int>(
+                std::ceil(CharacterWidth(14 + 11).ToFloat() + 300 + 4 + 4)));
   EXPECT_EQ(document.Width(u"c"), width);
   EXPECT_EQ(document.Width(u"d"), 400);
   EXPECT_EQ(document.Width(u"e"), width + 34);

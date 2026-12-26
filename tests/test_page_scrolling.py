@@ -161,9 +161,9 @@ _FITTED_TEXT = _SCROLLER + "<div style='text-fit: grow; height: 9000px'>text</di
             30,
             (),
         ),
-        # A text field's value scrolls in a box that a Page does not build.
+        # A text field scrolls its value, which has room here.
         ("<input id=a>", "a.scrollLeft = 5; a.scrollLeft", 0, ()),
-        ("<input id=a value=text>", "a.scrollLeft = 5; a.scrollLeft", 0, ("Element.prototype.scrollLeft",)),
+        ("<input id=a value=text>", "a.scrollLeft = 5; a.scrollLeft", 0, ()),
         # Layout only stands in for that of text that is fitted, so the content may reach another end.
         (_FITTED_TEXT, "a.scrollTop = 30; a.scrollTop", 30, ("Element.prototype.scrollTop",)),
         (_FITTED_TEXT, "scrollTo(0, 30); scrollY", 30, ("Window.prototype.scrollTo",)),

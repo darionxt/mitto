@@ -168,37 +168,35 @@ def test_an_offset_by_a_grid_items_former_area_is_a_known_gap() -> None:
 
 
 @pytest.mark.parametrize(
-    "markup",
+    ("markup", "is_gap"),
     [
-        "<select><option>a</option></select>",
-        "<input type=range>",
-        "<input type=date style='display: flex'>",
-        "<details style='display: flex'><summary>a</summary></details>",
-        "<meter style='display: flex; width: auto'></meter>",
-        "<progress style='appearance: none; display: flex; width: auto'></progress>",
-        "<option style='display: flex'>a</option>",
-        "<optgroup label=a style='display: flex'></optgroup>",
-        "<input type=checkbox style='display: inline-flex'>",
-        "<input type=radio style='display: inline-flex'>",
-        "<input type=date style='display: grid'>",
-        "<details style='display: grid'><summary>a</summary></details>",
-        "<meter style='display: grid; width: auto'></meter>",
-        "<option style='display: grid'>a</option>",
-        "<input type=checkbox style='display: inline-grid'>",
+        ("<select><option>a</option></select>", True),
+        ("<input type=date style='display: flex'>", True),
+        ("<details style='display: flex'><summary>a</summary></details>", True),
+        ("<option style='display: flex'>a</option>", True),
+        ("<optgroup label=a style='display: flex'></optgroup>", True),
+        ("<input type=date style='display: grid'>", True),
+        ("<details style='display: grid'><summary>a</summary></details>", True),
+        ("<option style='display: grid'>a</option>", True),
+        # tests/control_part_cases.js has the sizes of these.
+        ("<input type=range>", False),
+        ("<meter style='display: flex; width: auto'></meter>", False),
+        ("<progress style='appearance: none; display: flex; width: auto'></progress>", False),
+        ("<input type=checkbox style='display: inline-flex'>", False),
+        ("<input type=radio style='display: inline-flex'>", False),
+        ("<meter style='display: grid; width: auto'></meter>", False),
+        ("<input type=checkbox style='display: inline-grid'>", False),
     ],
 )
-def test_a_flexible_box_or_grid_whose_parts_have_no_boxes_is_a_known_gap(markup: str) -> None:
-    """Chrome lays out or sizes the element's box by parts that have none here.
-
-    They are those of its own shadow tree, or the theme's part of a checkbox or a radio button.
-    """
+def test_a_flexible_box_or_grid_is_a_known_gap_if_its_parts_have_no_boxes(markup: str, is_gap: bool) -> None:
+    """Chrome lays out or sizes the element's box by the parts of its own shadow tree, some of which have none here."""
     _, known_gaps = _evaluate(
         f"""((markup) => {{
           document.body.innerHTML = markup;
           return JSON.stringify(getComputedStyle(document.body.firstElementChild).width);
         }})({json.dumps(markup)})"""
     )
-    assert "Window.prototype.getComputedStyle" in known_gaps
+    assert ("Window.prototype.getComputedStyle" in known_gaps) == is_gap
 
 
 # Chrome 157's order of the attributes, where a style of the element comes
