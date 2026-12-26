@@ -54,6 +54,10 @@
     await frames(2);
   };
   const opened = (url, options, style) => async () => traced(await open(url, options, style));
+  // The server holds a script of each document that loads slowly until the case asks it to let go, so that the document
+  // has its frames before its load event on a slow machine too.
+  let waits = 0;
+  const release = (number, type) => fetch(`/release?${number}-${type}`);
 
   // A new document with a fragment.
 
@@ -86,7 +90,6 @@
   await run("new document: a smooth viewport", async () =>
     smooth(await open(`${DOCUMENT}#target`, { style: "scroll-behavior: smooth" })));
   // The document waits for a script that the server holds, with frames while it loads.
-  let waits = 0;
   const above = (w) => { w.document.getElementById("above").style.height = "500px"; };
   for (const [name, change] of Object.entries({
     "nothing changes": () => {},
@@ -97,7 +100,7 @@
     await run(`document that loads slowly: ${name}`, async () => {
       const frame = document.createElement("iframe");
       frame.style.cssText = "border: 0; width: 300px; height: 150px";
-      frame.name = JSON.stringify({ waits: `/held.js?${++waits}` });
+      frame.name = JSON.stringify({ waits: ++waits });
       frame.src = `${DOCUMENT}#target`;
       document.body.append(frame);
       const load = loaded(frame);
@@ -109,6 +112,7 @@
       change(frame.contentWindow);
       await frames(4);
       offsets.push(at(frame.contentWindow), frame.contentDocument.readyState);
+      await release(waits, "navigate");
       await load;
       return { offsets, ...await traced(frame, true) };
     });
@@ -220,30 +224,43 @@
 
   // Back to a document, and a reload.
 
-  const back = (fragment, options, f = () => {}, read = traced) => async () => {
-    const frame = await open(DOCUMENT + fragment, options);
-    await traced(frame);
-    frame.contentWindow.scrollTo(0, 1500);
-    await f(frame.contentWindow);
-    await frames(3);
-    let load = loaded(frame);
-    frame.contentWindow.location.href = "/";
+  // Goes to the document of `frame` again, up to its load event.
+  const again = async (frame, options, type, go) => {
+    const old = frame.contentDocument;
+    const load = loaded(frame);
+    go();
+    if (options.waits) {
+      const trace = () => frame.contentWindow.eval("typeof trace === 'undefined' ? [] : trace");
+      const scrolled = () => frame.contentDocument !== old && trace().some((line) => line.startsWith("scrollend"));
+      // Without a frame that the case asks for, as the document asks for the one that scrolls it.
+      for (let i = 0; i < 1000 && !scrolled(); ++i) await new Promise((resolve) => setTimeout(resolve, 10));
+      await frames(8);
+      await release(options.waits, type);
+    }
     await load;
-    await frames(2);
-    load = loaded(frame);
-    history.back();
-    await load;
-    return read(frame);
   };
-  const reload = (fragment, options, f = () => {}, read = traced) => async () => {
+  const back = (fragment, options, f = () => {}, read = traced) => async () => {
+    if (options.waits) release(options.waits, "navigate");
     const frame = await open(DOCUMENT + fragment, options);
     await traced(frame);
     frame.contentWindow.scrollTo(0, 1500);
     await f(frame.contentWindow);
     await frames(3);
     const load = loaded(frame);
-    frame.contentWindow.location.reload();
+    frame.contentWindow.location.href = "/";
     await load;
+    await frames(2);
+    await again(frame, options, "back_forward", () => history.back());
+    return read(frame);
+  };
+  const reload = (fragment, options, f = () => {}, read = traced) => async () => {
+    if (options.waits) release(options.waits, "navigate");
+    const frame = await open(DOCUMENT + fragment, options);
+    await traced(frame);
+    frame.contentWindow.scrollTo(0, 1500);
+    await f(frame.contentWindow);
+    await frames(3);
+    await again(frame, options, "reload", () => frame.contentWindow.location.reload());
     return read(frame);
   };
   for (const [kind, go] of Object.entries({ back, reload })) {
@@ -265,8 +282,8 @@
       "manual with a fragment": ["#target", {}, (w) => { w.history.scrollRestoration = "manual"; }],
       "a smooth viewport":
         ["", { style: "scroll-behavior: smooth" }, (w) => w.scrollTo({ top: 1500, behavior: "instant" }), smooth],
-      "a document that loads slowly": ["", { waits: `/held.js?${++waits}` }, undefined, whole],
-      "a document that loads slowly, with a fragment": ["#target", { waits: `/held.js?${++waits}` }, undefined, whole],
+      "a document that loads slowly": ["", { waits: ++waits }, undefined, whole],
+      "a document that loads slowly, with a fragment": ["#target", { waits: ++waits }, undefined, whole],
     })) {
       await run(`${kind}: ${name}`, go(fragment, options, f, read));
     }

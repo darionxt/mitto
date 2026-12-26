@@ -29,13 +29,13 @@ _RECORDED: dict[str, Any] = json.loads((_TESTS / "data" / "navigation_scroll_cas
 _CHROME: dict[float, dict[str, Any]] = {1: _RECORDED["cases"]} | {
     float(scale): _RECORDED["cases"] | changed for scale, changed in _RECORDED["scales"].items()
 }
-# The scripts that hold back a document's load event, each for the navigations of one case, and for how long.
+# The scripts that hold back a document's load event, each for one navigation of a case, which asks for `/release` with
+# the same query to let it go.
 _HELD_SCRIPTS = (
-    *(f"/held.js?{case}-navigate" for case in range(1, 9)),
-    *(f"/held.js?{case}-back_forward" for case in (5, 6)),
-    *(f"/held.js?{case}-reload" for case in (7, 8)),
+    *(f"{case}-navigate" for case in range(1, 9)),
+    *(f"{case}-back_forward" for case in (5, 6)),
+    *(f"{case}-reload" for case in (7, 8)),
 )
-_HELD_SECONDS = 1.0
 
 
 def _serve(server: RecordingServer) -> str:
@@ -43,25 +43,40 @@ def _serve(server: RecordingServer) -> str:
     server.route("/document", _DOCUMENT, HTML)
     for path, location in (("/redirect-to-target", "/document#target"), ("/redirect", "/document")):
         server.routes[path] = Route(status=302, headers=[("Location", location)])
-    for path in _HELD_SCRIPTS:
+    for script in _HELD_SCRIPTS:
         hold = threading.Event()
-        server.routes[path] = Route(headers=[("Content-Type", "text/javascript")], hold=hold)
-        threading.Thread(target=_release, args=(server, path, hold), daemon=True).start()
+        server.routes[f"/held.js?{script}"] = Route(headers=[("Content-Type", "text/javascript")], hold=hold)
+        release = f"/release?{script}"
+        server.routes[release] = Route()
+        threading.Thread(target=_release, args=(server, release, hold), daemon=True).start()
     return server.page("/", _PAGE)
 
 
 def _release(server: RecordingServer, path: str, hold: threading.Event) -> None:
-    if server.wait_for_path(path, _TIMEOUT_SECONDS):
-        threading.Event().wait(_HELD_SECONDS)
+    server.wait_for_path(path, _TIMEOUT_SECONDS)
     hold.set()
+
+
+def _need_page_program() -> None:
+    library_path = _native.find_library()
+    if library_path is None or not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no native library with a Page program beside it")
+
+
+def _evaluate(server: RecordingServer, script: str) -> Any:
+    """Return the value of `script`, a promise, in a Page at the empty page of `server`."""
+    _need_page_program()
+    with (
+        mitto.Session(persona=WINDOWS_PERSONAS["157"], machine=mitto.Machine.draw(seed=0, scale=1)) as session,
+        session._open_page(server.page("/", _PAGE), timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+    ):
+        return page.evaluate(script, timeout=_TIMEOUT_SECONDS)
 
 
 @pytest.fixture(scope="module", params=list(_CHROME), ids=lambda scale: f"scale {scale:g}")
 def compared(request: pytest.FixtureRequest) -> tuple[dict[str, Any], dict[str, Any]]:
     """Return what each case gives in a Page, and what it gave in Chrome, at a scale."""
-    library_path = _native.find_library()
-    if library_path is None or not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
-        pytest.skip("no native library with a Page program beside it")
+    _need_page_program()
     machine = mitto.Machine.draw(seed=0, scale=request.param)
     with (
         RecordingServer() as server,
@@ -80,3 +95,65 @@ def test_a_navigation_scrolls_as_in_chrome(compared: tuple[dict[str, Any], dict[
 def test_the_page_runs_every_case_that_chrome_ran(compared: tuple[dict[str, Any], dict[str, Any]]) -> None:
     page, chrome = compared
     assert list(page) == list(chrome)
+
+
+def test_a_srcdoc_that_reloads_comes_back_to_its_offset() -> None:
+    # The values follow from Blink's SetHistoryItemStateForCommit(), which gives a reload the old entry's scroll state.
+    script = """
+      (async () => {
+        const values = [];
+        const frames = async (count) => {
+          for (let i = 0; i < count; ++i) await new Promise((resolve) => requestAnimationFrame(resolve));
+        };
+        for (const restoration of ["auto", "manual"]) {
+          const frame = document.createElement("iframe");
+          frame.style.cssText = "border: 0; width: 300px; height: 150px";
+          frame.srcdoc = "<!doctype html><body style='margin: 0; height: 3000px'>";
+          const loaded = () => new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
+          let load = loaded();
+          document.body.append(frame);
+          await load;
+          frame.contentWindow.history.scrollRestoration = restoration;
+          frame.contentWindow.scrollTo(0, 500);
+          await frames(3);
+          load = loaded();
+          frame.contentWindow.location.reload();
+          await load;
+          await frames(3);
+          values.push([frame.contentWindow.scrollY, frame.contentWindow.history.scrollRestoration]);
+          frame.remove();
+        }
+        return values;
+      })()
+    """
+    with RecordingServer() as server:
+        assert _evaluate(server, script) == [[500, "auto"], [0, "manual"]]
+
+
+def test_a_fragment_that_goes_during_the_parse_leaves_no_target() -> None:
+    # The values follow from Blink's FrameLoader::FinishedParsing(), which looks for the fragment of the URL once more,
+    # and without one the document itself is the indicated part.
+    document = b"""<!doctype html><body style="margin: 0"><div style="height: 1000px"></div><p id=t>t</p>
+      <div style="height: 3000px"></div>
+      <script>
+        const target = () => document.querySelector(":target")?.id ?? null;
+        location.hash = "t";
+        const values = [target()];
+        history.replaceState(null, "", location.pathname);
+        values.push(target());
+      </script>"""
+    script = """
+      (async () => {
+        const frame = document.createElement("iframe");
+        frame.style.cssText = "border: 0; width: 300px; height: 150px";
+        frame.src = "/cleared";
+        const load = new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
+        document.body.append(frame);
+        await load;
+        for (let i = 0; i < 3; ++i) await new Promise((resolve) => requestAnimationFrame(resolve));
+        return frame.contentWindow.eval("[...values, target(), scrollY]");
+      })()
+    """
+    with RecordingServer() as server:
+        server.route("/cleared", document, HTML)
+        assert _evaluate(server, script) == ["t", "t", None, 0]

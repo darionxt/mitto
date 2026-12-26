@@ -3333,7 +3333,8 @@ void Document::FinishedParsing() {
       plugin_updates->DidFinishParsing();
     }
     BeginLifecycleUpdatesIfRenderingReady();
-    if (const GURL url(UrlForBinding()); url.has_ref()) {
+    // Without a fragment, a target that one indicated during the parse goes.
+    if (const GURL url(UrlForBinding()); url.has_ref() || css_target_) {
       EnsureNavigationScroll().ProcessFragmentOfNewDocument(url);
     }
     CheckCompleted();

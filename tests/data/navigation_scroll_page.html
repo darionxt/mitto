@@ -38,7 +38,7 @@
   // navigation, so that no cache has it.
   if (options.waits) {
     const [{ type }] = performance.getEntriesByType("navigation");
-    document.head.append(Object.assign(document.createElement("script"), { src: `${options.waits}-${type}` }));
+    document.head.append(Object.assign(document.createElement("script"), { src: `/held.js?${options.waits}-${type}` }));
   }
 </script>
 <div id=above></div>
