@@ -675,7 +675,7 @@ def _source_actions(source: Mapping[str, object]) -> _SourceActions:
         raise ValueError(f"no pointer is of the type {pointer!r}")
     return _SourceActions(
         source=str(source.get("id", "")),
-        kind=kind,
+        kind=str(kind),
         actions=cast(Sequence[Mapping[str, object]], source.get("actions", ())),
     )
 
