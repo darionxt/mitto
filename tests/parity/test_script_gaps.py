@@ -354,6 +354,12 @@ def test_the_visual_viewport_is_whole_pixels_of_the_display_over_the_scale() -> 
     machine = dataclasses.replace(Machine.draw(seed=7), scale=1.25, viewport_height=610)
     assert PAGE_READS[place](machine) == 610.4000244140625
     assert PAGE_READS[place](dataclasses.replace(machine, scale=1)) == 610
+    # A maximised window of 816 less bars of 87 is 911.25 pixels, and Chrome has the 912 above, not the 913 above 912.5.
+    maximised = Machine.draw(
+        seed=7, display_width=1920, display_height=1080, scale=1.25, window_state="maximised", platform_version="19.0.0"
+    )
+    assert (maximised.window_height, maximised.viewport_height) == (816, 730)
+    assert PAGE_READS[place](maximised) == 729.5999755859375
     record = _record_of_the_machine(machine)
     _set(record, place, machine.viewport_height)
 

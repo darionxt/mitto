@@ -26,9 +26,7 @@ base::TimeDelta ArrivalLatency(const BeginFrameSource::VSync& vsync) {
 
 WorkerBeginFrameProvider::WorkerBeginFrameProvider(
     scoped_refptr<base::SingleThreadTaskRunner> compositor)
-    : compositor_(std::move(compositor)) {
-  timer_.SetTaskRunner(compositor_);
-}
+    : timer_(std::move(compositor)) {}
 
 WorkerBeginFrameProvider::~WorkerBeginFrameProvider() = default;
 
@@ -50,8 +48,7 @@ void WorkerBeginFrameProvider::PostBeginFrame(base::TimeTicks frame_time,
                                               base::TimeTicks arrival) {
   timer_.Start(FROM_HERE, arrival,
                base::BindOnce(&WorkerBeginFrameProvider::OnBeginFrame,
-                              base::Unretained(this), frame_time),
-               base::subtle::DelayPolicy::kPrecise);
+                              base::Unretained(this), frame_time));
 }
 
 // BeginFrameProvider::OnBeginFrame(): one that nothing waits for stops them,
