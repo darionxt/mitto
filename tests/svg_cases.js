@@ -289,6 +289,7 @@
     `<svg id=svg width=24 height=24 style="display: block; zoom: 2; border: 1px solid"><rect id=rect width=5 height=5 /><text id=text></text></svg>`,
     place,
   );
+  // In a frame alone, as an element has the focus in the frame of its document.
   markup(
     "focus in an icon",
     `<svg id=svg width=48 height=48 ${square}>
