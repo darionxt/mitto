@@ -10,6 +10,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/style/computed_style.h"
@@ -661,6 +662,8 @@ TEST(PseudoElementStyleTest, RandomValuesOfParts) {
 TEST(PseudoElementStyleTest, ChangesNothing) {
   const StyledDocument document(
       PageOf(u"<input id=file type=file><select id=select></select>"));
+  // A document with a window makes them with its next update.
+  static_cast<HTMLInputElement&>(document.ById(u"file")).EnsureShadowSubtree();
   const uint64_t version = document->DomTreeVersion();
   EXPECT_TRUE(document.Engine().EnsurePseudoElementStyle(
       document.ById(u"file"), kPseudoIdFileSelectorButton, {}));
