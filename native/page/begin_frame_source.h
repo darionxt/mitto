@@ -26,8 +26,8 @@
 // after it, until long ones start again once frames stop.
 //
 // Chrome's renderer hears of each BeginFrame over IPC. The Page wakes for one
-// with a precise timer instead, and on Windows asks for timers of a
-// millisecond while frames come, since the default there is 15.6.
+// with a timer instead (see frame_timer.h), and on Windows asks for timers of
+// a millisecond while frames come, since the default there is 15.6.
 //
 // Upstream: ui/gl/vsync_provider_win.cc
 // Upstream: ui/gl/vsync_thread_win.cc
@@ -48,8 +48,8 @@
 #include "base/task/sequence_manager/task_queue.h"
 #include "base/task/task_observer.h"
 #include "base/time/time.h"
-#include "base/timer/timer.h"
 #include "mitto/dom/event_loop.h"
+#include "mitto/page/frame_timer.h"
 
 namespace mitto {
 
@@ -146,8 +146,8 @@ class BeginFrameSource final : public base::TaskObserver {
   bool rendering_starved_ = false;
   // What wakes the main thread for the next frame, and for the BeginFrame that
   // stops them, each on the compositor's queue.
-  base::DeadlineTimer frame_timer_;
-  base::DeadlineTimer stop_observing_timer_;
+  FrameTimer frame_timer_;
+  FrameTimer stop_observing_timer_;
 };
 
 }  // namespace mitto
