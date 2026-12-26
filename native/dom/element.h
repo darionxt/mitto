@@ -239,6 +239,9 @@ class Element : public Node {
   v8::Local<v8::Promise> ScrollIntoView(
       const bindings::ScrollIntoViewOptionsOrBoolean& arg);
   void ScrollIntoViewIfNeeded(std::optional<bool> center_if_needed);
+  // scrollIntoViewIfNeeded(false) for a script that has called another member,
+  // so it reports no Known Gap.
+  void ScrollToNearestEdge();
   // The same once the layout is up to date, as a navigation to a fragment
   // scrolls, too. The next sequential focus navigation starts at the element.
   void ScrollIntoViewNoVisualUpdate(const ScrollIntoViewParams& params,

@@ -250,7 +250,10 @@ void ScrollRectToVisible(const LayoutObject& target,
                                        LayoutUnit(style.ScrollMarginBottom()),
                                        LayoutUnit(style.ScrollMarginLeft()));
 
-  // PerformBubblingScrollIntoViewWithResult().
+  // PerformBubblingScrollIntoViewWithResult(). A document element has no
+  // nearest scroller, but its scroll ends with the frames of its process.
+  const bool stops_at_scroller =
+      params.only_nearest_container && !target.IsDocumentElement();
   PhysicalRect rect = absolute_rect;
   LayoutBox* box = enclosing_box;
   while (box) {
@@ -267,7 +270,7 @@ void ScrollRectToVisible(const LayoutObject& target,
     const bool is_fixed_to_frame = IsFixedToFrame(*box);
     if (!is_fixed_to_frame) {
       LayoutBox* const containing_block = box->ContainingBlock();
-      if (params.only_nearest_container && (area || !containing_block)) {
+      if (stops_at_scroller && (area || !containing_block)) {
         return;
       }
       if (containing_block) {
@@ -284,9 +287,10 @@ void ScrollRectToVisible(const LayoutObject& target,
     }
     const bool is_in_same_process =
         AreInSameProcess(box->GetDocument(), owner->GetDocument());
-    if (is_fixed_to_frame && is_in_same_process) {
-      // The frames around it could still show more of the box, but Blink stops
-      // here, for the pages that go by it (https://crbug.com/1334265).
+    if (is_in_same_process &&
+        (is_fixed_to_frame || params.only_nearest_container)) {
+      // The frames around it could still show more of a fixed box, but Blink
+      // stops here, for the pages that go by it (https://crbug.com/1334265).
       return;
     }
     owner->GetDocument().UpdateStyleAndLayout();

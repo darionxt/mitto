@@ -472,10 +472,20 @@ void Element::ScrollIntoViewIfNeeded(std::optional<bool> center_if_needed) {
   }
   GetDocument().UpdateStyleAndLayout();
   ReportIfKnownGapOfPlace(*this, "Element.prototype.scrollIntoViewIfNeeded");
-  const ScrollAlignment alignment = center_if_needed.value_or(true)
-                                        ? ScrollAlignment::CenterIfNeeded()
-                                        : ScrollAlignment::ToEdgeIfNeeded();
-  ScrollRectToVisible({.align_x = alignment, .align_y = alignment});
+  if (center_if_needed.value_or(true)) {
+    ScrollRectToVisible(ScrollIntoViewParams());
+  } else {
+    ScrollToNearestEdge();
+  }
+}
+
+void Element::ScrollToNearestEdge() {
+  if (!InActiveDocument(*this)) {
+    return;
+  }
+  GetDocument().UpdateStyleAndLayout();
+  ScrollRectToVisible({.align_x = ScrollAlignment::ToEdgeIfNeeded(),
+                       .align_y = ScrollAlignment::ToEdgeIfNeeded()});
 }
 
 void Element::ScrollIntoViewNoVisualUpdate(const ScrollIntoViewParams& params,

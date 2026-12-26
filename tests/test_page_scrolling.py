@@ -179,6 +179,7 @@ def test_every_smooth_scroll_that_the_script_has_is_compared() -> None:
 
 _SCROLLER = "<div id=a style='overflow: hidden; height: 100px'><div style='height: 500px'></div></div>"
 _FITTED_TEXT = _SCROLLER + "<div style='text-fit: grow; height: 9000px'>text</div>"
+_FIELD = "<input id=b required style='position: absolute; top: 0'>"
 
 
 @pytest.mark.parametrize(
@@ -202,6 +203,9 @@ _FITTED_TEXT = _SCROLLER + "<div style='text-fit: grow; height: 9000px'>text</di
         (_FITTED_TEXT, "scrollTo(0, 30); scrollY", 30, ("Window.prototype.scrollTo",)),
         (_FITTED_TEXT, "scrollBy(0, 30); scrollY", 30, ("Window.prototype.scrollBy",)),
         (_FITTED_TEXT, "a.scrollIntoView(); scrollY", 0, ("Element.prototype.scrollIntoView",)),
+        (_FITTED_TEXT, "a.scrollIntoViewIfNeeded(); scrollY", 0, ("Element.prototype.scrollIntoViewIfNeeded",)),
+        # It scrolls the field as that does, which the script has not called.
+        (_FITTED_TEXT + _FIELD, "b.reportValidity(); scrollY", 0, ()),
         # The start needs no layout.
         (_FITTED_TEXT, "scrollTo(0, 0); scrollY", 0, ()),
     ],
@@ -210,6 +214,41 @@ def test_what_a_scroll_cannot_do_yet_is_a_known_gap(
     body: str, script: str, value: int, known_gaps: tuple[str, ...]
 ) -> None:
     assert _evaluate(script, body=body) == (value, known_gaps)
+
+
+def test_a_document_element_scrolls_into_view_in_the_process_around_its_own() -> None:
+    # The values follow from Blink's PerformBubblingScrollIntoViewWithResult(): no scroller is the nearest container of
+    # a document element, so the scroll goes on to the end of the frames in its process, and from there to the parent's.
+    room = "<div style='height: 3000px'></div>"
+    frame = (
+        "<iframe {} style='display: block; border: 0' srcdoc=\"<!doctype html><body style='margin: 0; height: 1000px'>"
+        "<script>onmessage = (e) => {{ scrollTo(0, 100); document[e.data].scrollIntoView({{ container: 'nearest' }});"
+        " parent.postMessage(scrollY, '*') }}</script>\"></iframe>"
+    )
+    result, gaps = _evaluate(
+        """(async () => {
+          const places = [];
+          for (const frame of document.querySelectorAll("iframe")) {
+            for (const target of ["documentElement", "body"]) {
+              scrollTo(0, 0);
+              const said = new Promise((resolve) => addEventListener("message", resolve, { once: true }));
+              frame.contentWindow.postMessage(target, "*");
+              const { data } = await said;
+              places.push([target, data, scrollY]);
+            }
+          }
+          return JSON.stringify(places);
+        })()""",
+        body=room + frame.format("") + room + frame.format("sandbox=allow-scripts") + room,
+    )
+    assert gaps == ()
+    assert json.loads(result) == [
+        ["documentElement", 0, 0],
+        ["body", 0, 0],
+        # A frame of an opaque origin has a process of its own in Chrome.
+        ["documentElement", 0, 6150],
+        ["body", 0, 0],
+    ]
 
 
 def test_the_result_of_a_scroll_is_of_the_realm_of_its_receiver() -> None:

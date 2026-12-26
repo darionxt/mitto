@@ -110,7 +110,8 @@ struct ScrollIntoViewParams {
   // Whether the box to show scrolls too, if it can.
   bool include_self = true;
   // Whether nothing but the nearest scroller around the box scrolls, which is
-  // what an element as Blink's `container` comes to.
+  // what an element as Blink's `container` comes to. That of a document element
+  // is its viewport, and a frame around it in another process scrolls, too.
   bool only_nearest_container = false;
 };
 

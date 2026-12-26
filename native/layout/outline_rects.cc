@@ -144,7 +144,7 @@ void AddRectsOfFragment(const PhysicalBoxFragment& fragment,
 void AddRectsOfItems(InlineCursor cursor,
                      const PhysicalOffset& additional_offset,
                      OutlineType type,
-                     const LayoutBoxModelObject& containing_block,
+                     const LayoutBoxModelObject* containing_block,
                      Rects& rects);
 
 // PhysicalBoxFragment::AddSelfOutlineRects().
@@ -174,11 +174,13 @@ const PhysicalBoxFragment* ContainerOfFirstInlineFragment(
              : nullptr;
 }
 
-// PhysicalBoxFragment::AddOutlineRectsForDescendant().
+// PhysicalBoxFragment::AddOutlineRectsForDescendant(). A column has no box of
+// its own, so `containing_block` is null for what is in one, and Blink then has
+// the rects of a box with a layer count from the view.
 void AddRectsOfDescendantFragment(const PhysicalFragmentLink& descendant,
                                   const PhysicalOffset& additional_offset,
                                   OutlineType type,
-                                  const LayoutBoxModelObject& containing_block,
+                                  const LayoutBoxModelObject* containing_block,
                                   Rects& rects) {
   if (descendant->IsListMarker()) {
     return;
@@ -191,7 +193,7 @@ void AddRectsOfDescendantFragment(const PhysicalFragmentLink& descendant,
   if (box->IsCSSBox() && HasLayer(*layout_object)) {
     Rects descendant_rects;
     AddRectsOfFragment(*box, PhysicalOffset(), type, descendant_rects);
-    Combine(rects, descendant_rects, *layout_object, &containing_block,
+    Combine(rects, descendant_rects, *layout_object, containing_block,
             additional_offset);
     return;
   }
@@ -240,7 +242,7 @@ void AddRectsOfInlineFragment(const PhysicalBoxFragment& fragment,
     // Add descendants if any, in the container-relative coordinate.
     if (current.HasChildren()) {
       AddRectsOfItems(cursor.CursorForDescendants(), PhysicalOffset(), type,
-                      layout_object, cursor_rects);
+                      &layout_object, cursor_rects);
     }
   }
   if (cursor_rects.empty()) {
@@ -258,7 +260,7 @@ void AddRectsOfInlineFragment(const PhysicalBoxFragment& fragment,
           child->GetLayoutObject()->ContainerForAbsolutePosition() ==
               &layout_object) {
         AddRectsOfDescendantFragment(child, additional_offset, type,
-                                     layout_object, rects);
+                                     &layout_object, rects);
       }
     }
   }
@@ -268,10 +270,10 @@ void AddRectsOfInlineFragment(const PhysicalBoxFragment& fragment,
 void AddRectsOfItems(InlineCursor cursor,
                      const PhysicalOffset& additional_offset,
                      OutlineType type,
-                     const LayoutBoxModelObject& containing_block,
+                     const LayoutBoxModelObject* containing_block,
                      Rects& rects) {
   const auto* const text_combine =
-      DynamicTo<LayoutTextCombine>(&containing_block);
+      DynamicTo<LayoutTextCombine>(containing_block);
   while (cursor) {
     const FragmentItem& item = *cursor.Current().Item();
     if (item.IsLayoutObjectDestroyedOrMoved()) [[unlikely]] {
@@ -314,7 +316,7 @@ void AddRectsOfItems(InlineCursor cursor,
 // PhysicalBoxFragment::AddOutlineRectsForNormalChildren().
 void AddRectsOfChildFragments(const PhysicalBoxFragment& fragment,
                               OutlineType type,
-                              const LayoutBoxModelObject& containing_block,
+                              const LayoutBoxModelObject* containing_block,
                               Rects& rects) {
   if (const FragmentItems* const items = fragment.Items()) {
     // If `fragment` has items, its children are either line boxes, which the
@@ -349,8 +351,8 @@ void AddRectsOfFragment(const PhysicalBoxFragment& fragment,
   if (fragment.HasNonVisibleOverflow()) {
     return;
   }
-  const auto& containing_block =
-      To<LayoutBoxModelObject>(*fragment.GetLayoutObject());
+  const auto* const containing_block =
+      To<LayoutBoxModelObject>(fragment.GetLayoutObject());
   Rects child_rects;
   AddRectsOfChildFragments(fragment, type, containing_block, child_rects);
   for (PhysicalRect& rect : child_rects) {

@@ -1009,6 +1009,34 @@ TEST(MapCoordinatesTest, BoundsToScrollIntoViewOfWhatIsInAnInlineBox) {
   EXPECT_EQ(bounds(u"moved"), "0,200 10x70");
 }
 
+// A column has a fragment but no box of its own. One that overflows its
+// container counts. What has a layer in a column counts from the view, as Blink
+// has no box there to count from, so the place of the lines counts twice.
+TEST(MapCoordinatesTest, BoundsToScrollIntoViewOfColumnsInAnInlineBox) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <style>
+      body { margin: 0 }
+      p { margin: 0; height: 100px }
+      b { display: inline-block; vertical-align: top; width: 100px;
+          height: 50px }
+      b b { height: 20px; columns: 2; column-gap: 0; column-fill: auto }
+      i { display: block }
+    </style>
+    <p><span id='columns'><b><b><i
+    style='height: 60px'></i></b></b></span></p>
+    <p><span id='layer'><b><b><i
+    style='height: 10px; position: relative'></i></b></b></span></p>
+  )HTML");
+
+  const auto bounds = [&document](std::u16string_view id) {
+    return ToText(
+        AbsoluteBoundingBoxRectHandlingEmptyInline(document.Object(id)));
+  };
+  EXPECT_EQ(bounds(u"columns"), "0,0 150x50");
+  EXPECT_EQ(bounds(u"layer"), "0,100 100x110");
+}
+
 // An offset from an inline offset parent counts from the border edge of the
 // parent's first part.
 TEST(MapCoordinatesTest, OffsetFromAnInlineOffsetParent) {
