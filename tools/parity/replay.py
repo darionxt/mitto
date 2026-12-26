@@ -527,24 +527,16 @@ def _style_replays() -> dict[str, Replay]:
     """Return what produces each case of the style runs: a Page that lays its document out, as Chrome's did.
 
     Only a Page makes each of them, once it asks for what an element's style names, loads a paint worklet or a CSS
-    module, or raises an image's priority when its layout finds the image in the viewport. Each that no Page makes yet
-    names the issue that makes a Page do so. A Page of the first page stays until the page says that the case's part is
-    done, which each part does by itself, so that an issue can clear its marks before another clears its own, and then
-    for a while longer, since the requests that say so are still under way and closing the Page would cancel them. So
-    does a Page of the images' page, after the run's last request.
+    module, or raises an image's priority when its layout finds the image in the viewport, which no Page does yet, so
+    that those cases name the issue that makes a Page do so. A Page of the first page stays until the page says that the
+    case's part is done, which each part does by itself, and then for a while longer, since the requests that say so are
+    still under way and closing the Page would cancel them. So does a Page of the images' page, after the run's last
+    request.
     """
     done = STYLE_RUNS[0].done_path
 
-    def style(kind: RequestKind, made_by: int | None, until: str, host: str | None = None) -> Replay:
-        return Replay(
-            kind,
-            host=host,
-            page=STYLE_START_PATH,
-            made_by_a_page=made_by,
-            through_page=True,
-            until=until,
-            settles=True,
-        )
+    def style(kind: RequestKind, until: str, host: str | None = None) -> Replay:
+        return Replay(kind, host=host, page=STYLE_START_PATH, through_page=True, until=until, settles=True)
 
     images = (
         "style_background_image",
@@ -563,15 +555,15 @@ def _style_replays() -> dict[str, Replay]:
         RequestKind.IMAGE, page=STYLE_PRIORITY_PATH, made_by_a_page=735, through_page=True, until=done, settles=True
     )
     return {
-        **{name: style(RequestKind.IMAGE, 724, images_and_fonts) for name in images},
-        "style_image_cross_site": style(RequestKind.IMAGE, 724, images_and_fonts, CROSS_SITE_HOST),
-        "style_font": style(RequestKind.FONT, 724, images_and_fonts),
-        "style_font_unused": style(RequestKind.FONT, 724, images_and_fonts),
-        "paint_worklet": style(RequestKind.PAINT_WORKLET, None, paint_worklets),
-        "paint_worklet_import": style(RequestKind.PAINT_WORKLET, None, paint_worklets),
-        "paint_worklet_cross_site": style(RequestKind.PAINT_WORKLET, None, paint_worklets, CROSS_SITE_HOST),
-        "css_module": style(RequestKind.MODULE_CSS, None, css_modules),
-        "css_module_cross_site": style(RequestKind.MODULE_CSS, None, css_modules, CROSS_SITE_HOST),
+        **{name: style(RequestKind.IMAGE, images_and_fonts) for name in images},
+        "style_image_cross_site": style(RequestKind.IMAGE, images_and_fonts, CROSS_SITE_HOST),
+        "style_font": style(RequestKind.FONT, images_and_fonts),
+        "style_font_unused": style(RequestKind.FONT, images_and_fonts),
+        "paint_worklet": style(RequestKind.PAINT_WORKLET, paint_worklets),
+        "paint_worklet_import": style(RequestKind.PAINT_WORKLET, paint_worklets),
+        "paint_worklet_cross_site": style(RequestKind.PAINT_WORKLET, paint_worklets, CROSS_SITE_HOST),
+        "css_module": style(RequestKind.MODULE_CSS, css_modules),
+        "css_module_cross_site": style(RequestKind.MODULE_CSS, css_modules, CROSS_SITE_HOST),
         "priority_image_in_viewport": priority,
         "priority_image_below": priority,
     }
