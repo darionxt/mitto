@@ -29,6 +29,7 @@
 #include "mitto/dom/container_query_evaluator.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/first_letter_pseudo_element.h"
 #include "mitto/dom/html_dialog_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/node.h"
@@ -42,6 +43,7 @@
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_ruby_as_block.h"
 #include "mitto/layout/layout_text.h"
+#include "mitto/layout/layout_text_fragment.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/used_lengths.h"
 #include "mitto/style/computed_style.h"
@@ -531,6 +533,251 @@ TEST(BoxTreeTest, InsertionIntoBlockRuby) {
   // not the inline ruby around it.
   document.Move(u"s", u"r", document.ById(u"r").LastChild());
   EXPECT_EQ(document.Boxes(), "div#r(*('a' rt('b') span#s('d') 'c'))");
+}
+
+// ::first-letter.
+
+// Blink's FirstLetterTextTest: the text whose first letter the body's
+// ::first-letter would take.
+TEST(BoxTreeTest, FirstLetterText) {
+  const struct {
+    std::u16string_view markup;
+    const char16_t* expected;
+  } kCases[] = {
+      {u"F", u"F"},
+      {u" F", u" F"},
+      {u".", nullptr},
+      {u" ", nullptr},
+      {u". F", u". F"},
+      {u"<span> </span>", nullptr},
+      {u"<span> F </span>", u" F "},
+      {u" <span>.</span>.F", u"."},
+      {u"..<span></span>F", u".."},
+      {u"..<span> </span>F", u".."},
+      {u".<span>.F</span>F", u"."},
+      {u". <span>F</span>", u". "},
+      {u".<span>..</span>F", u"."},
+      {u".<span>..</span> F", u"."},
+      {u".<span>..</span>", nullptr},
+      {u"<span>..</span>F", u".."},
+      {u"<span></span>F", u"F"},
+      {u"<span>   </span>F", u"F"},
+      {u"<span><span>.</span></span><span>F</span>", u"."},
+      {u"<span> <span> </span></span> <span>F</span>", u"F"},
+      {u"<span><span>.</span><span> </span></span><span>F</span>", u"."},
+  };
+  for (const auto& each : kCases) {
+    SCOPED_TRACE(base::UTF16ToUTF8(each.markup));
+    const BoxedDocument document(base::StrCat({u"<body>", each.markup}));
+    document.Update();
+    // Need to mark the body layout style as having ::first-letter styles.
+    // Otherwise FirstLetterTextLayoutObject() will always return nullptr.
+    Element& body = *(*document).Body();
+    LayoutObject& layout_body = *body.GetLayoutObject();
+    ComputedStyleBuilder builder(layout_body.Style());
+    PseudoIdFlags flags;
+    flags.Set(kPseudoIdFirstLetter);
+    builder.SetPseudoElementStyles(flags.bits());
+    layout_body.SetStyle(builder.BuildStyle());
+
+    const LayoutText* const layout_text =
+        FirstLetterPseudoElement::FirstLetterTextLayoutObject(body);
+    EXPECT_EQ(layout_text == nullptr, each.expected == nullptr);
+    if (layout_text && each.expected) {
+      EXPECT_EQ(layout_text->OriginalText(), each.expected);
+    }
+  }
+}
+
+TEST(BoxTreeTest, FirstLetter) {
+  const BoxedDocument document(
+      u"<style>p::first-letter { color: red }</style>"
+      u"<body><p id=p>This</p>");
+  EXPECT_EQ(document.Boxes(), "p#p(::first-letter('T') 'his')");
+  Element& p = document.ById(u"p");
+  const Node& text = TextIn(p);
+  const auto& rest = To<LayoutTextFragment>(*text.GetLayoutObject());
+  EXPECT_TRUE(rest.IsRemainingTextLayoutObject());
+  EXPECT_EQ(rest.Start(), 1u);
+  EXPECT_EQ(rest.FragmentLength(), 3u);
+  const PseudoElement* const first_letter =
+      p.GetPseudoElement(kPseudoIdFirstLetter);
+  ASSERT_TRUE(first_letter);
+  EXPECT_EQ(rest.GetFirstLetterPseudoElement(), first_letter);
+  const LayoutObject& box = *first_letter->GetLayoutObject();
+  EXPECT_TRUE(box.IsLayoutInline());
+  EXPECT_EQ(box.Style().StyleType(), kPseudoIdFirstLetter);
+  const auto& letter = To<LayoutTextFragment>(*box.SlowFirstChild());
+  EXPECT_EQ(letter.Start(), 0u);
+  EXPECT_EQ(&letter.Style(), first_letter->BoxStyle());
+  // The letter's part finds its text node through the pseudo-element.
+  EXPECT_EQ(static_cast<const Node*>(letter.AssociatedTextNode()), &text);
+  EXPECT_EQ(static_cast<const Node*>(rest.AssociatedTextNode()), &text);
+}
+
+TEST(BoxTreeTest, FirstLetterChanges) {
+  const BoxedDocument document(
+      u"<style>.a::first-letter { color: red }"
+      u".b::first-letter { color: blue }</style>"
+      u"<body><p id=p class=a>abc</p>");
+  EXPECT_EQ(document.Boxes(), "p#p(::first-letter('a') 'bc')");
+  Element& p = document.ById(u"p");
+  const PseudoElement* const first_letter =
+      p.GetPseudoElement(kPseudoIdFirstLetter);
+  const LayoutObject* const box = first_letter->GetLayoutObject();
+  // Another style of the pseudo-element alone keeps its boxes.
+  document.SetClass(u"p", u"b");
+  document.Update();
+  EXPECT_EQ(p.GetPseudoElement(kPseudoIdFirstLetter), first_letter);
+  EXPECT_EQ(first_letter->GetLayoutObject(), box);
+  EXPECT_EQ(&box->SlowFirstChild()->Style(), first_letter->BoxStyle());
+  EXPECT_EQ(document.Boxes(), "p#p(::first-letter('a') 'bc')");
+  // New data cut again.
+  TextIn(p).SetData(u"xyz");
+  EXPECT_EQ(document.Boxes(), "p#p(::first-letter('x') 'yz')");
+  TextIn(p).SetData(u" ");
+  EXPECT_EQ(document.Boxes(), "p#p");
+  EXPECT_FALSE(p.GetPseudoElement(kPseudoIdFirstLetter));
+  TextIn(p).SetData(u"(q)r");
+  EXPECT_EQ(document.Boxes(), "p#p(::first-letter('(q)') 'r')");
+  // Without a rule, there is none.
+  document.SetClass(u"p", u"");
+  EXPECT_EQ(document.Boxes(), "p#p('(q)r')");
+  EXPECT_FALSE(p.GetPseudoElement(kPseudoIdFirstLetter));
+}
+
+// http://crbug.com/1187834
+TEST(BoxTreeTest, FirstLetterAppendDataToSpace) {
+  const BoxedDocument document(
+      u"<style>div::first-letter { color: red; }</style>"
+      u"<body><div><b id=sample> <!---->xyz</b></div>");
+  EXPECT_EQ(document.Boxes(), "div(b#sample(' ' ::first-letter('x') 'yz'))");
+  // Change leading white space " " to " AB".
+  static_cast<CharacterData&>(*document.ById(u"sample").FirstChild())
+      .SetData(u" AB");
+  EXPECT_EQ(document.Boxes(), "div(b#sample(::first-letter(' A') 'B' 'xyz'))");
+}
+
+// http://crbug.com/1159762
+TEST(BoxTreeTest, FirstLetterOfEmptySpanOnly) {
+  const BoxedDocument document(
+      u"<style>p::first-letter { color: red; }</style>"
+      u"<body><div><p id=sample><b></b></p>abc</div>");
+  EXPECT_EQ(document.Boxes(), "div(p#sample(b) *('abc'))");
+  // We should not have ::first-letter pseudo-element because <p> has no text.
+  EXPECT_FALSE(document.ById(u"sample").GetPseudoElement(kPseudoIdFirstLetter));
+}
+
+TEST(BoxTreeTest, FirstLetterOfShownBlock) {
+  // Element::RebuildFirstLetterLayoutTree()'s case: the ::first-letter of
+  // #outer comes once #inner has its boxes.
+  const BoxedDocument document(
+      u"<style>#outer::first-letter { color: red }</style>"
+      u"<body><div id=outer><div id=inner style='display: none'>Text</div>"
+      u"</div>");
+  EXPECT_EQ(document.Boxes(), "div#outer");
+  document.SetStyle(u"inner", u"display: block");
+  EXPECT_EQ(document.Boxes(),
+            "div#outer(div#inner(::first-letter('T') 'ext'))");
+  document.SetStyle(u"inner", u"display: none");
+  EXPECT_EQ(document.Boxes(), "div#outer");
+  EXPECT_FALSE(document.ById(u"outer").GetPseudoElement(kPseudoIdFirstLetter));
+}
+
+TEST(BoxTreeTest, FirstLetterOfRemovedText) {
+  const BoxedDocument document(
+      u"<style>p::first-letter { color: red }</style>"
+      u"<body><p id=p><span id=s>ab</span>cd</p>");
+  EXPECT_EQ(document.Boxes(), "p#p(span#s(::first-letter('a') 'b') 'cd')");
+  // The box of the pseudo-element goes with the span's.
+  document.Remove(u"s");
+  EXPECT_EQ(document.Boxes(), "p#p(::first-letter('c') 'd')");
+}
+
+TEST(BoxTreeTest, FirstLetterOfInnermostBlock) {
+  const BoxedDocument document(
+      u"<style>div::first-letter, p::first-letter { color: red }</style>"
+      u"<body><div id=d><p id=p>abc</p></div>");
+  EXPECT_EQ(document.Boxes(), "div#d(p#p(::first-letter('a') 'bc'))");
+  EXPECT_FALSE(document.ById(u"d").GetPseudoElement(kPseudoIdFirstLetter));
+}
+
+TEST(BoxTreeTest, FirstLetterInInline) {
+  const BoxedDocument document(
+      u"<style>p::first-letter { color: red }</style>"
+      u"<body><p id=p><span id=s>\u201Cab</span>c</p>");
+  EXPECT_EQ(document.Boxes(), "p#p(span#s(::first-letter('\u201Ca') 'b') 'c')");
+  // The style of the pseudo-element inherits from the box around its text.
+  const PseudoElement& first_letter =
+      *document.ById(u"p").GetPseudoElement(kPseudoIdFirstLetter);
+  EXPECT_EQ(first_letter.GetLayoutObject()->Parent(),
+            document.ById(u"s").GetLayoutObject());
+}
+
+// A marker is no text of the item's first line, neither its own nor that of a
+// list item in it.
+TEST(BoxTreeTest, FirstLetterOfListItem) {
+  const struct {
+    std::u16string_view markup;
+    std::string_view boxes;
+  } kCases[] = {
+      {u"<ol><li>item</ol>",
+       "ol(li(::marker('1. ') ::first-letter('i') 'tem'))"},
+      {u"<ol class=inside><li>item</ol>",
+       "ol(li(::marker('1. ') ::first-letter('i') 'tem'))"},
+      {u"<ol class=inside><li><p>item</p></ol>",
+       "ol(li(*(::marker('1. ')) p(::first-letter('i') 'tem')))"},
+      {u"<ol class=inside><li></ol>", "ol(li(::marker('1. ')))"},
+      {u"<ol class=inside><li><span>item</span></ol>",
+       "ol(li(::marker('1. ') span(::marker('m ') ::first-letter('i') "
+       "'tem')))"},
+  };
+  for (const auto& test : kCases) {
+    SCOPED_TRACE(base::UTF16ToUTF8(test.markup));
+    const BoxedDocument document(base::StrCat(
+        {u"<style>li::first-letter { color: red }"
+         u".inside { list-style-position: inside }"
+         u"span { display: inline list-item; list-style-type: 'm ' }</style>"
+         u"<body>",
+         test.markup}));
+    EXPECT_EQ(document.Boxes(), test.boxes);
+  }
+}
+
+TEST(BoxTreeTest, FloatingFirstLetter) {
+  const BoxedDocument document(
+      u"<style>p::first-letter { float: left }</style>"
+      u"<body><p id=p>This</p>");
+  EXPECT_EQ(document.Boxes(), "p#p(::first-letter('T') 'his')");
+  const LayoutObject& box = *document.ById(u"p")
+                                 .GetPseudoElement(kPseudoIdFirstLetter)
+                                 ->GetLayoutObject();
+  EXPECT_TRUE(box.IsLayoutBlockFlow());
+  EXPECT_TRUE(box.IsFloating());
+}
+
+TEST(BoxTreeTest, FirstLetterOfGeneratedContent) {
+  const BoxedDocument document(
+      u"<style>p::first-letter { color: red } p::before { content: 'ab' }"
+      u"#b::before { content: open-quote 'x' }</style>"
+      u"<body><p id=a>1</p><p id=b>2</p>");
+  EXPECT_EQ(document.Boxes(),
+            "p#a(::before(::first-letter('a') 'b') '1') "
+            "p#b(::before(*(::first-letter('\u201c') '') 'x') '2')");
+}
+
+TEST(BoxTreeTest, FirstLetterOfQuotesInStyleContainment) {
+  const BoxedDocument document(
+      u"<style>p::first-letter { color: red }"
+      u"p::before { content: open-quote 'x' }</style>"
+      u"<body><p id=a></p><p id=b></p>");
+  EXPECT_EQ(document.Boxes(),
+            "p#a(::before(*(::first-letter('\u201c') '') 'x')) "
+            "p#b(::before(*(::first-letter('\u2018') '') 'x'))");
+  document.SetStyle(u"a", u"contain: style");
+  EXPECT_EQ(document.Boxes(),
+            "p#a(::before(*(::first-letter('\u201c') '') 'x')) "
+            "p#b(::before(*(::first-letter('\u201c') '') 'x'))");
 }
 
 // Content that is not laid out.

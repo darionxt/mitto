@@ -116,7 +116,8 @@ scoped_refptr<const CssValue> UnzoomedValue(StyleResolverState& state,
 }
 
 // A list of names, or null for none.
-scoped_refptr<const StyleNameList> ConvertNames(const CssValue& value) {
+scoped_refptr<const StyleNameList> ConvertNames(const StyleResolverState& state,
+                                                const CssValue& value) {
   if (IsKeyword(value, CssValueId::kNone)) {
     return nullptr;
   }
@@ -129,22 +130,28 @@ scoped_refptr<const StyleNameList> ConvertNames(const CssValue& value) {
       names.emplace_back();
     }
   }
-  return base::MakeRefCounted<StyleNameList>(std::move(names));
+  return base::MakeRefCounted<StyleNameList>(std::move(names),
+                                             state.ValueTreeId());
 }
 
-StyleNameScope ConvertNameScope(const CssValue& value) {
+StyleNameScope ConvertNameScope(const StyleResolverState& state,
+                                const CssValue& value) {
   if (IsKeyword(value, CssValueId::kAll) || CssScopedKeywordValue::Is(value)) {
-    return StyleNameScope(StyleNameScope::Type::kAll);
+    return StyleNameScope(state.ValueTreeId());
   }
-  const scoped_refptr<const StyleNameList> names = ConvertNames(value);
-  return names ? StyleNameScope(names->Names()) : StyleNameScope();
+  const scoped_refptr<const StyleNameList> names = ConvertNames(state, value);
+  return names ? StyleNameScope(names->Names(), names->Tree())
+               : StyleNameScope();
 }
 
-StyleKeywordOrName ConvertKeywordOrName(const CssValue& value) {
+StyleKeywordOrName ConvertKeywordOrName(const StyleResolverState& state,
+                                        const CssValue& value) {
   if (const auto* const keyword = DynamicTo<CssIdentifierValue>(&value)) {
     return StyleKeywordOrName(keyword->value_id());
   }
-  return StyleKeywordOrName(To<CssCustomIdentValue>(value).Value());
+  return StyleKeywordOrName(
+      ScopedCssName{.name = To<CssCustomIdentValue>(value).Value(),
+                    .tree = state.ValueTreeId()});
 }
 
 // Grids.
@@ -728,17 +735,17 @@ GapDataList<int> ConvertGapDecorationWidthDataList(StyleResolverState& state,
 
 scoped_refptr<const StyleNameList> ConvertAnchorName(StyleResolverState& state,
                                                      const CssValue& value) {
-  return ConvertNames(value);
+  return ConvertNames(state, value);
 }
 
 StyleNameScope ConvertAnchorScope(StyleResolverState& state,
                                   const CssValue& value) {
-  return ConvertNameScope(value);
+  return ConvertNameScope(state, value);
 }
 
 StyleKeywordOrName ConvertPositionAnchor(StyleResolverState& state,
                                          const CssValue& value) {
-  return ConvertKeywordOrName(value);
+  return ConvertKeywordOrName(state, value);
 }
 
 PositionArea ConvertPositionArea(const CssValue& value,
@@ -764,6 +771,7 @@ PositionArea ConvertPositionArea(const CssValue& value,
 }
 
 PositionTryFallback ConvertPositionTryFallback(const CssValue& value,
+                                               StyleTreeId tree,
                                                bool allow_any_keyword) {
   PositionTryFallback fallback;
   if (CssValuePair::Is(value) || CssIdentifierValue::Is(value)) {
@@ -773,7 +781,7 @@ PositionTryFallback ConvertPositionTryFallback(const CssValue& value,
   auto tactic = fallback.tactics.begin();
   for (const scoped_refptr<const CssValue>& item : To<CssValueList>(value)) {
     if (const auto* const name = DynamicTo<CssCustomIdentValue>(item.get())) {
-      fallback.rule_name = name->Value();
+      fallback.rule_name = ScopedCssName{.name = name->Value(), .tree = tree};
     } else {
       CHECK(tactic != fallback.tactics.end());
       *tactic++ = ConvertKeyword<TryTactic>(*item);
@@ -790,7 +798,7 @@ scoped_refptr<const PositionTryFallbacks> ConvertPositionTryFallbacks(
   }
   std::vector<PositionTryFallback> fallbacks;
   for (const scoped_refptr<const CssValue>& item : To<CssValueList>(value)) {
-    fallbacks.push_back(ConvertPositionTryFallback(*item));
+    fallbacks.push_back(ConvertPositionTryFallback(*item, state.ValueTreeId()));
   }
   return base::MakeRefCounted<PositionTryFallbacks>(std::move(fallbacks));
 }
@@ -802,7 +810,7 @@ PositionVisibility ConvertPositionVisibility(StyleResolverState& state,
 
 std::vector<std::u16string> ConvertContainerName(StyleResolverState& state,
                                                  const CssValue& value) {
-  const scoped_refptr<const StyleNameList> names = ConvertNames(value);
+  const scoped_refptr<const StyleNameList> names = ConvertNames(state, value);
   return names ? names->Names() : std::vector<std::u16string>();
 }
 
@@ -861,17 +869,17 @@ ScrollSnapType ConvertSnapType(StyleResolverState& state,
 scoped_refptr<const StyleNameList> ConvertScrollTimelineName(
     StyleResolverState& state,
     const CssValue& value) {
-  return ConvertNames(value);
+  return ConvertNames(state, value);
 }
 
 StyleNameScope ConvertTimelineScope(StyleResolverState& state,
                                     const CssValue& value) {
-  return ConvertNameScope(value);
+  return ConvertNameScope(state, value);
 }
 
 StyleNameScope ConvertTriggerScope(StyleResolverState& state,
                                    const CssValue& value) {
-  return ConvertNameScope(value);
+  return ConvertNameScope(state, value);
 }
 
 std::vector<TimelineAxis> ConvertViewTimelineAxis(StyleResolverState& state,
@@ -895,7 +903,7 @@ std::vector<TimelineInset> ConvertViewTimelineInset(StyleResolverState& state,
 scoped_refptr<const StyleNameList> ConvertViewTimelineName(
     StyleResolverState& state,
     const CssValue& value) {
-  return ConvertNames(value);
+  return ConvertNames(state, value);
 }
 
 scoped_refptr<const CssValue> ConvertAnimationPart(
@@ -958,12 +966,12 @@ std::optional<double> ConvertInterestDelayValue(StyleResolverState& state,
 scoped_refptr<const StyleNameList> ConvertViewTransitionClass(
     StyleResolverState& state,
     const CssValue& value) {
-  return ConvertNames(value);
+  return ConvertNames(state, value);
 }
 
 StyleKeywordOrName ConvertViewTransitionGroup(StyleResolverState& state,
                                               const CssValue& value) {
-  return ConvertKeywordOrName(value);
+  return ConvertKeywordOrName(state, value);
 }
 
 scoped_refptr<const CssValue> ConvertViewTransitionName(

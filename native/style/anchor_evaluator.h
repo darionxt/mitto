@@ -20,6 +20,7 @@
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_offset.h"
 #include "mitto/style/style_anchor_types.h"
+#include "mitto/style/style_tree_id.h"
 #include "mitto/style/writing_direction_mode.h"
 
 namespace mitto {
@@ -60,9 +61,11 @@ class AnchorEvaluator {
   AnchorEvaluator& operator=(const AnchorEvaluator&) = delete;
 
   // In layout's pixels, or nullopt where the query is invalid, so that its
-  // fallback counts. `percentage` is that of an anchor() whose side is one.
+  // fallback counts. `tree` is that of the sheet with the query, and
+  // `percentage` that of an anchor() whose side is one.
   virtual std::optional<LayoutUnit> Evaluate(
       const CssAnchorQuery& query,
+      StyleTreeId tree,
       float percentage,
       const DefaultAnchorData& default_anchor,
       const std::optional<PositionAreaOffsets>& area) = 0;

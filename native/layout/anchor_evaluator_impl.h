@@ -52,6 +52,7 @@ class AnchorEvaluatorImpl final : public AnchorEvaluator {
   // AnchorEvaluator:
   std::optional<LayoutUnit> Evaluate(
       const CssAnchorQuery& query,
+      StyleTreeId tree,
       float percentage,
       const DefaultAnchorData& default_anchor,
       const std::optional<PositionAreaOffsets>& area) override;
@@ -76,23 +77,23 @@ class AnchorEvaluatorImpl final : public AnchorEvaluator {
  private:
   // The anchor of a name, or the default one for null.
   const AnchorReference* FindAnchor(
-      const std::u16string* name,
+      const ScopedCssName* name,
       const DefaultAnchorData& default_anchor) const;
   // The same to go by its place, which a motion path may keep from being
   // Chrome's.
   const AnchorReference* FindAnchorForPlace(
-      const std::u16string* name,
+      const ScopedCssName* name,
       const DefaultAnchorData& default_anchor) const;
   // `side` is kInvalid for a percentage.
   std::optional<LayoutUnit> EvaluateAnchor(
-      const std::u16string* name,
+      const ScopedCssName* name,
       CssValueId side,
       float percentage,
       const DefaultAnchorData& default_anchor,
       const std::optional<PositionAreaOffsets>& area) const;
   // `size` is kInvalid where the query names none.
   std::optional<LayoutUnit> EvaluateAnchorSize(
-      const std::u16string* name,
+      const ScopedCssName* name,
       CssValueId size,
       const DefaultAnchorData& default_anchor) const;
   // How far the area is from a side of the containing block: `outer` is the

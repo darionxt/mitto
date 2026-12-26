@@ -72,6 +72,7 @@
 #include "mitto/style/rule_set.h"
 #include "mitto/style/style_initial_data.h"
 #include "mitto/style/style_resolver_state.h"
+#include "mitto/style/style_tree_id.h"
 #include "mitto/style/system_colors.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "v8/include/cppgc/garbage-collected.h"
@@ -97,6 +98,7 @@ class Node;
 class WebFontFetches;
 struct PageStart;
 struct PositioningContext;
+struct ScopedCssName;
 struct StyleParents;
 
 // The base values of random(), by the names of their keys.
@@ -129,6 +131,14 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   const ComputedStyle* EnsurePseudoElementStyle(Element& element,
                                                 PseudoId pseudo_id,
                                                 std::u16string_view argument);
+  // Element::StyleForPseudoElement(): what the style of a pseudo-element of it
+  // is in a box with the style `parent`, for one whose place only its box
+  // tells, such as ::first-letter. The styles must be up to date. Whether it
+  // has a box is for the caller to say, not for IsEnsuredInDisplayNone().
+  scoped_refptr<const ComputedStyle> StyleForPseudoElement(
+      Element& element,
+      PseudoId pseudo_id,
+      const ComputedStyle& parent);
   // The styles of all elements that have a box, or could have one. `box_tree`
   // hears of each, parents first, or is null where nobody needs the boxes.
   void UpdateStyles(BoxTree* box_tree = nullptr);
@@ -206,21 +216,25 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // The rules that the sheets of the tree of `tree_root`, the document or one
   // of its shadow roots, have. It holds until the next call for the same tree.
   MatchRequest RulesOf(Node& tree_root);
+  // The tree of `tree_root`, the document or one of its shadow roots, and null
+  // for an element that stands for a shadow root of Chrome's own.
+  StyleTreeId TreeIdOf(const Node& tree_root) const;
   // StyleEngine::FindFunctionAcrossScopes(): the @function of the name that
   // counts in the tree of `tree_root`, or else in the nearest tree around it,
   // and the root of that tree. Both are null without one.
   StyleResolverState::ElementContext::FunctionMatch FindFunction(
       std::u16string_view name,
       const Node* tree_root);
-  // ResolvePositionTryRule(): the same for an @position-try, which is null
-  // without one.
-  const StyleRulePositionTry* FindPositionTryRule(std::u16string_view name,
-                                                  const Node* tree_root);
+  // ResolvePositionTryRule(): the same for an @position-try that a value of
+  // `element` names. Null without one.
+  const StyleRulePositionTry* FindPositionTryRule(const ScopedCssName& name,
+                                                  const Element& element);
   // Whether some tree has had other @position-try rules since the last call.
   bool TakeHasNewPositionTryRules();
-  // The counter styles that can be named in the tree of `tree_root`: its own,
-  // those of the trees around it and Chrome's.
-  scoped_refptr<const CounterStyleMap> CounterStylesOf(const Node& tree_root);
+  // The counter styles that a value of `element` out of a sheet of `tree` can
+  // name: those of the tree, of the trees around it and Chrome's.
+  scoped_refptr<const CounterStyleMap> CounterStylesFor(StyleTreeId tree,
+                                                        const Element& element);
   const MediaQueryEvaluator& GetMediaQueryEvaluator() const {
     return evaluator_;
   }
@@ -361,6 +375,12 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
       std::u16string_view argument,
       const ComputedStyle* parent,
       const PositioningContext* positioning = nullptr);
+
+  // The root of the tree, out of those whose sheets can give `element` a value,
+  // its own or one that it inherits. Null for null, and for a tree that is no
+  // longer around it.
+  const Node* FindTreeRoot(StyleTreeId tree, const Element& element) const;
+  scoped_refptr<const CounterStyleMap> CounterStylesOf(const Node& tree_root);
 
   const cppgc::Member<Document> document_;
   const bindings::RuntimeFeatureSet features_;

@@ -17,6 +17,7 @@
 #include "base/check.h"
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
+#include "mitto/style/style_tree_id.h"
 
 namespace mitto {
 
@@ -24,8 +25,10 @@ class CssSymbolsValue;
 
 class ListStyleTypeData : public base::RefCounted<ListStyleTypeData> {
  public:
+  // The name is of `tree`.
   static scoped_refptr<const ListStyleTypeData> CreateCounterStyle(
-      std::u16string_view name);
+      std::u16string_view name,
+      StyleTreeId tree);
   static scoped_refptr<const ListStyleTypeData> CreateString(
       std::u16string_view value);
   static scoped_refptr<const ListStyleTypeData> CreateSymbols(
@@ -45,6 +48,8 @@ class ListStyleTypeData : public base::RefCounted<ListStyleTypeData> {
     CHECK(IsCounterStyle());
     return name_or_string_;
   }
+  // Of the name of a counter style, and else null.
+  StyleTreeId Tree() const { return tree_; }
   const std::u16string& GetStringValue() const {
     CHECK(IsString());
     return name_or_string_;
@@ -59,12 +64,15 @@ class ListStyleTypeData : public base::RefCounted<ListStyleTypeData> {
 
   enum class Type { kCounterStyle, kString, kSymbols };
 
-  ListStyleTypeData(Type type, std::u16string_view name_or_string);
+  ListStyleTypeData(Type type,
+                    std::u16string_view name_or_string,
+                    StyleTreeId tree);
   explicit ListStyleTypeData(scoped_refptr<const CssSymbolsValue> symbols);
   ~ListStyleTypeData();
 
   const Type type_;
   const std::u16string name_or_string_;
+  const StyleTreeId tree_;
   const scoped_refptr<const CssSymbolsValue> symbols_;
 };
 

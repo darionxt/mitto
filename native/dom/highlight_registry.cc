@@ -84,6 +84,7 @@
 #include "mitto/layout/hit_test_result.h"
 #include "mitto/layout/inline/offset_mapping.h"
 #include "mitto/layout/layout_text.h"
+#include "mitto/layout/layout_text_fragment.h"
 #include "mitto/layout/text_geometry.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/quad_f.h"
@@ -192,6 +193,15 @@ bool IsAbstractRangePaintable(const AbstractRange& abstract_range,
   return !disconnected && order <= 0;
 }
 
+// Whether a character of `text` from `start` to `end` is there once white space
+// collapses.
+bool HasCharacters(const LayoutText& text, uint32_t start, uint32_t end) {
+  const OffsetMapping* const mapping = OffsetMapping::GetFor(&text);
+  return mapping &&
+         MapDOMOffsetToTextContentOffset(text, *mapping, &start, &end) &&
+         start < end;
+}
+
 // Whether a marker of `abstract_range` would be in `text`, as
 // DocumentMarkerController::AddMarkerInternal() makes one for each text that
 // a TextIterator of the range emits: a character of the node that the range
@@ -224,17 +234,23 @@ bool HasMarkerInNode(const AbstractRange& abstract_range, Text& text) {
       disconnected) {
     return false;
   }
-  uint32_t start = abstract_range.StartContainer() == &text
-                       ? abstract_range.StartOffset()
-                       : 0;
-  uint32_t end = abstract_range.EndContainer() == &text
-                     ? abstract_range.EndOffset()
-                     : length;
-  const OffsetMapping* const mapping = OffsetMapping::GetFor(layout_text);
-  return mapping &&
-         MapDOMOffsetToTextContentOffset(*layout_text, *mapping, &start,
-                                         &end) &&
-         start < end;
+  const uint32_t start = abstract_range.StartContainer() == &text
+                             ? abstract_range.StartOffset()
+                             : 0;
+  const uint32_t end = abstract_range.EndContainer() == &text
+                           ? abstract_range.EndOffset()
+                           : length;
+  const LayoutText* const first_letter = layout_text->GetFirstLetterPart();
+  if (!first_letter) {
+    return HasCharacters(*layout_text, start, end);
+  }
+  // The iterator emits the text of the ::first-letter and the rest apart.
+  const uint32_t rest_start = To<LayoutTextFragment>(layout_text)->Start();
+  return (start < rest_start &&
+          HasCharacters(*first_letter, start, std::min(end, rest_start))) ||
+         (end > rest_start &&
+          HasCharacters(*layout_text, std::max(start, rest_start) - rest_start,
+                        end - rest_start));
 }
 
 // ComputeTextBounds() of the EphemeralRange of `abstract_range`: the quads of

@@ -72,9 +72,18 @@
 
 namespace mitto {
 
+namespace {
+
+StyleTreeId NextTreeId() {
+  static StyleTreeId::Generator generator;
+  return generator.GenerateNextId();
+}
+
+}  // namespace
+
 ScopedStyleResolver::ScopedStyleResolver(Node& tree_root,
                                          StyleSheetList& sheets)
-    : tree_root_(&tree_root), sheets_(&sheets) {}
+    : tree_id_(NextTreeId()), tree_root_(&tree_root), sheets_(&sheets) {}
 
 ScopedStyleResolver::~ScopedStyleResolver() = default;
 

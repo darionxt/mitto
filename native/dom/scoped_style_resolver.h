@@ -46,6 +46,7 @@
 #include "mitto/style/cascade_layer.h"
 #include "mitto/style/counter_style_map.h"
 #include "mitto/style/rule_set.h"
+#include "mitto/style/style_tree_id.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
@@ -67,6 +68,9 @@ class ScopedStyleResolver final
   ~ScopedStyleResolver();
 
   void Trace(cppgc::Visitor* visitor) const;
+
+  // Of no other tree, also once this one is gone.
+  StyleTreeId TreeId() const { return tree_id_; }
 
   // The sheets are others, or one of them changed.
   void DidChangeStyleSheets() {
@@ -116,6 +120,7 @@ class ScopedStyleResolver final
     }
   }
 
+  const StyleTreeId tree_id_;
   const cppgc::Member<Node> tree_root_;
   const cppgc::Member<StyleSheetList> sheets_;
   std::vector<scoped_refptr<const RuleSet>> rule_sets_;

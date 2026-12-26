@@ -57,6 +57,8 @@ class BoxedDocument {
   // The box of an element after layout, such as "30x40@8,0", in a view of
   // `width`.
   std::string Place(std::u16string_view id, int width = 800) const;
+  // The same for one in the shadow tree of `host`.
+  std::string Place(std::u16string_view host, std::u16string_view id) const;
 
   void SetStyle(std::u16string_view id, std::u16string_view style) const;
   void SetClass(std::u16string_view id, std::u16string_view names) const;
@@ -71,6 +73,7 @@ class BoxedDocument {
 
  private:
   std::string InBody() const;
+  std::string PlaceOf(const Element& element, int width) const;
   std::string StyleOfView() const;
 
   const StyledDocument document_;

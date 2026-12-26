@@ -56,6 +56,7 @@
 #include "mitto/style/css_to_length_conversion_data.h"
 #include "mitto/style/font_builder.h"
 #include "mitto/style/style_anchor_types.h"
+#include "mitto/style/style_tree_id.h"
 #include "mitto/style/system_colors.h"
 
 namespace mitto {
@@ -234,6 +235,8 @@ class StyleResolverState {
   // The tree of the sheet that the value to convert next is from, or null for
   // none.
   void SetValueTree(const Node* tree);
+  // That of the value to convert.
+  StyleTreeId ValueTreeId() const { return element().TreeIdOf(value_tree_); }
 
   // Whether a registered custom property had an invalid value where its syntax
   // has no place for one.

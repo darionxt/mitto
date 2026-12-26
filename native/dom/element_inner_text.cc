@@ -162,6 +162,7 @@ class ElementInnerTextCollector final {
   void ProcessOptGroupElement(const Element& optgroup);
   void ProcessSelectElement(const Element& select);
   void ProcessLayoutText(const LayoutText& layout_text);
+  void ProcessTextNode(const LayoutText& layout_text);
 
   // Result character buffer.
   Result result_;
@@ -265,10 +266,22 @@ void ElementInnerTextCollector::ProcessLayoutText(
   }
   // LayoutText::PlainText() gives the rendered text after the application of
   // white-space processing and text-transform rules. Blink takes the first line
-  // from the line itself where `::first-line` has another `text-transform`, and
-  // puts a floated `::first-letter`, which is in another block's text, before
-  // the rest. The Runtime gives a text neither of the two yet.
+  // from the line itself where `::first-line` has another `text-transform`,
+  // which changes nothing here yet.
   result_.EmitText(layout_text.PlainText());
+}
+
+void ElementInnerTextCollector::ProcessTextNode(const LayoutText& layout_text) {
+  if (const LayoutText* const first_letter_part =
+          layout_text.GetFirstLetterPart()) {
+    if (layout_text.HasEmptyText() ||
+        layout_text.FragmentItemsContainer() !=
+            first_letter_part->FragmentItemsContainer()) {
+      // "::first-letter" with "float" reach here.
+      ProcessLayoutText(*first_letter_part);
+    }
+  }
+  ProcessLayoutText(layout_text);
 }
 
 // The "inner text collection steps".
@@ -313,7 +326,7 @@ void ElementInnerTextCollector::ProcessNode(const Node& node) {
 
   // 5. If node is a Text node, then for each CSS text box produced by node.
   if (node.IsTextNode()) {
-    ProcessLayoutText(*To<LayoutText>(box));
+    ProcessTextNode(*To<LayoutText>(box));
     return;
   }
 

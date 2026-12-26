@@ -273,7 +273,9 @@ _DEFAULTS: Mapping[str, str] = {
     "FillLayer(EFillLayerType::kMask, true)": "FillLayers(FillLayers::Type::kMask)",
     "GapDataList<EBorderStyle>::DefaultGapStyleDataList()": "GapDataList<EBorderStyle>(EBorderStyle::kNone)",
     "GapDataList<StyleColor>::DefaultGapColorDataList()": "GapDataList<StyleColor>(StyleColor::CurrentColor())",
-    "ListStyleTypeData::CreateCounterStyle(keywords::kDisc, nullptr)": 'ListStyleTypeData::CreateCounterStyle(u"disc")',
+    "ListStyleTypeData::CreateCounterStyle(keywords::kDisc, nullptr)": (
+        'ListStyleTypeData::CreateCounterStyle(u"disc", StyleTreeId())'
+    ),
     "MakeGarbageCollected<Font>()": "StyleFont::Initial()",
     "NinePieceImage()": "NinePieceImage(NinePieceImage::Type::kBorder)",
     "NinePieceImage::MaskDefaults()": "NinePieceImage(NinePieceImage::Type::kMask)",

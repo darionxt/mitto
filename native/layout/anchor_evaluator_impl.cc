@@ -8,6 +8,7 @@
 
 #include "base/check_op.h"
 #include "base/notreached.h"
+#include "base/types/optional_util.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/css/css_anchor_query.h"
 #include "mitto/css/css_custom_ident_value.h"
@@ -221,12 +222,17 @@ AnchorEvaluatorImpl::~AnchorEvaluatorImpl() = default;
 
 std::optional<LayoutUnit> AnchorEvaluatorImpl::Evaluate(
     const CssAnchorQuery& query,
+    StyleTreeId tree,
     float percentage,
     const DefaultAnchorData& default_anchor,
     const std::optional<PositionAreaOffsets>& area) {
   const auto* const ident =
       DynamicTo<CssCustomIdentValue>(query.anchor_specifier.get());
-  const std::u16string* const name = ident ? &ident->Value() : nullptr;
+  std::optional<ScopedCssName> scoped_name;
+  if (ident) {
+    scoped_name = ScopedCssName{.name = ident->Value(), .tree = tree};
+  }
+  const ScopedCssName* const name = base::OptionalToPtr(scoped_name);
   const auto* const keyword = DynamicTo<CssIdentifierValue>(query.value.get());
   const CssValueId value = keyword ? keyword->value_id() : CssValueId::kInvalid;
   switch (query.type) {
@@ -238,7 +244,7 @@ std::optional<LayoutUnit> AnchorEvaluatorImpl::Evaluate(
 }
 
 const AnchorReference* AnchorEvaluatorImpl::FindAnchor(
-    const std::u16string* name,
+    const ScopedCssName* name,
     const DefaultAnchorData& default_anchor) const {
   if (!anchor_map_) {
     return nullptr;
@@ -266,7 +272,7 @@ const AnchorReference* AnchorEvaluatorImpl::FindAnchor(
 }
 
 const AnchorReference* AnchorEvaluatorImpl::FindAnchorForPlace(
-    const std::u16string* name,
+    const ScopedCssName* name,
     const DefaultAnchorData& default_anchor) const {
   const AnchorReference* const reference = FindAnchor(name, default_anchor);
   if (reference && IsOnKnownGapOfMotionPath(*reference->GetLayoutObject(),
@@ -303,7 +309,7 @@ bool AnchorEvaluatorImpl::IsYAxis() const {
 }
 
 std::optional<LayoutUnit> AnchorEvaluatorImpl::EvaluateAnchor(
-    const std::u16string* name,
+    const ScopedCssName* name,
     CssValueId side,
     float percentage,
     const DefaultAnchorData& default_anchor,
@@ -334,7 +340,7 @@ std::optional<LayoutUnit> AnchorEvaluatorImpl::EvaluateAnchor(
 }
 
 std::optional<LayoutUnit> AnchorEvaluatorImpl::EvaluateAnchorSize(
-    const std::u16string* name,
+    const ScopedCssName* name,
     CssValueId size,
     const DefaultAnchorData& default_anchor) const {
   if (!AllowAnchorSize()) {

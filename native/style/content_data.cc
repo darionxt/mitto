@@ -46,13 +46,14 @@ bool AreEqual(const ContentData::Item& a, const ContentData::Item& b) {
 
 ContentData::ContentData() = default;
 
-ContentData::ContentData(Items items, Items alt_items)
-    : items_(std::move(items)), alt_items_(std::move(alt_items)) {}
+ContentData::ContentData(Items items, Items alt_items, StyleTreeId tree)
+    : items_(std::move(items)), alt_items_(std::move(alt_items)), tree_(tree) {}
 
 ContentData::~ContentData() = default;
 
 bool ContentData::operator==(const ContentData& other) const {
-  return std::ranges::equal(items_, other.items_, AreEqual) &&
+  return tree_ == other.tree_ &&
+         std::ranges::equal(items_, other.items_, AreEqual) &&
          std::ranges::equal(alt_items_, other.alt_items_, AreEqual);
 }
 

@@ -36,6 +36,7 @@
 #include "mitto/layout/hit_test_request.h"
 #include "mitto/layout/hit_test_result.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/test/dom/styled_document.h"
@@ -992,6 +993,43 @@ TEST(PaintLayerTest, HitTestPseudoElement) {
   EXPECT_EQ(result.InnerPossiblyPseudoNode()->GetPseudoId(), kPseudoIdBefore);
   EXPECT_EQ(result.InnerNode(), &document.ById(u"gen"));
   EXPECT_EQ(HitTest(document, 10, 30), "gen");
+}
+
+// A hit of a first letter goes to the parent of its text, which may have no
+// box, or to the element that has it in generated content.
+TEST(PaintLayerTest, HitTestFirstLetter) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>
+      body { margin: 0 }
+      p { margin: 0; width: 300px }
+      p::first-letter { padding: 0 10px }
+      #generated::before { content: "Xyz" }
+    </style>
+    <p id='text'>Abc</p>
+    <p id='around'><b id='contents' style='display: contents'>Abc</b></p>
+    <p id='generated'></p>
+  )HTML");
+
+  const auto hit = [&](const LayoutObject& remaining_text) {
+    const LayoutObject& letter =
+        *To<LayoutText>(remaining_text).GetFirstLetterPart()->Parent();
+    const gfx::PointF center = CenterOf(letter);
+    const HitTestLocation location(center);
+    HitTestResult result(
+        HitTestRequest(HitTestRequest::kReadOnly | HitTestRequest::kActive),
+        location);
+    HitTestView(document.View(), location, result);
+    EXPECT_EQ(result.InnerPossiblyPseudoNode(), letter.GetNode());
+    return Name(result.InnerNode());
+  };
+  EXPECT_EQ(hit(*document.ById(u"text").FirstChild()->GetLayoutObject()),
+            "text");
+  EXPECT_EQ(hit(*document.ById(u"contents").FirstChild()->GetLayoutObject()),
+            "contents");
+  EXPECT_EQ(
+      hit(*document.Object(u"generated").SlowFirstChild()->SlowLastChild()),
+      "generated");
 }
 
 // A marker stands before the item, at the end of what is there, and hits it. It

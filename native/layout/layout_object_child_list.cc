@@ -27,6 +27,7 @@
 
 #include "base/check.h"
 #include "base/check_op.h"
+#include "mitto/dom/node.h"
 #include "mitto/layout/layout_object.h"
 
 namespace mitto {
@@ -56,7 +57,14 @@ void LayoutObjectChildList::Trace(cppgc::Visitor* visitor) const {
 }
 
 void LayoutObjectChildList::DestroyLeftoverChildren() {
+  // Destroy any anonymous children remaining in the layout tree, as well as
+  // implicit (shadow) DOM elements like those used in the engine-based text
+  // fields. A node's box can be here too, as the ::first-letter of a block
+  // around this one has its box where its text is.
   while (LayoutObject* const child = FirstChild()) {
+    if (Node* const child_node = child->GetNode()) {
+      child_node->BoxState().box = nullptr;
+    }
     // Destroy() takes the child out of this list.
     child->Destroy();
   }

@@ -12,14 +12,18 @@
 #include <utility>
 #include <vector>
 
+#include "base/auto_reset.h"
 #include "base/check.h"
 #include "base/containers/span.h"
 #include "base/memory/ref_counted.h"
+#include "mitto/css/css_counter_content_value.h"
+#include "mitto/css/css_custom_ident_value.h"
 #include "mitto/css/css_invalid_variable_value.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_property_parser.h"
 #include "mitto/css/css_property_value.h"
 #include "mitto/css/css_property_value_set.h"
+#include "mitto/css/css_scoped_keyword_value.h"
 #include "mitto/css/css_value_list.h"
 #include "mitto/css/css_variable_parser.h"
 #include "mitto/css/css_wide_keyword_value.h"
@@ -55,7 +59,8 @@ bool TakesTree(const CssValue& value) {
                                  return TakesTree(*item);
                                });
   }
-  return CssMathFunctionValue::Is(value);
+  return CssMathFunctionValue::Is(value) || CssCustomIdentValue::Is(value) ||
+         CssScopedKeywordValue::Is(value) || CssCounterContentValue::Is(value);
 }
 
 // The origin that `revert` in a declaration of `origin` goes back to.
@@ -247,11 +252,16 @@ void StyleCascade::LookupAndApply(const CssPropertyRef& property,
   const AnchorEvaluator::Scope anchor_scope(property.id(),
                                             state_.anchor_evaluator());
   CascadeOrigin origin = priority->Origin();
+  // Resolving it can apply another property first.
+  const base::AutoReset<std::optional<const Node*>> reset_tree(
+      &anchor_functions_tree_, std::nullopt);
   const Value value = Resolve(
       property, origin == CascadeOrigin::kNone ? *Unset() : ValueAt(*priority),
       *priority, origin, resolver);
-  // Also for the value of another rule that this one reverts to.
-  state_.SetValueTree(TakesTree(*value) ? TreeOf(*priority) : nullptr);
+  // EnsureScopedValue(): this declaration's tree also for the value of another
+  // rule that it reverts to, but for anchor functions, which have one already.
+  state_.SetValueTree(anchor_functions_tree_.value_or(
+      TakesTree(*value) ? TreeOf(*priority) : nullptr));
   ApplyProperty(property, *value, state_);
 }
 
@@ -289,8 +299,14 @@ StyleCascade::Value StyleCascade::Resolve(const CssPropertyRef& property,
   if (origin == CascadeOrigin::kAuthor) {
     resolver.AddAuthorFlags(property.Flags());
   }
-  if (const auto* const math = DynamicTo<CssMathFunctionValue>(result.get())) {
-    state_.SetValueTree(TreeOf(priority));
+  const auto* const math = DynamicTo<CssMathFunctionValue>(result.get());
+  if (math && HasAnchorFunctions(*math)) {
+    // ResolveMathFunction(). A flipped value has been here already, with the
+    // tree of the declaration that it was in.
+    if (!anchor_functions_tree_) {
+      anchor_functions_tree_ = TreeOf(priority);
+    }
+    state_.SetValueTree(*anchor_functions_tree_);
     // The value of another property, which a flip takes it from, has its own
     // sides.
     const AnchorEvaluator::Scope anchor_scope(property.id(),

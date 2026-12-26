@@ -87,7 +87,7 @@ class LayoutObject;
 // CSSPseudoElement, such as "::before", without what is in its parentheses.
 std::u16string_view PseudoElementTagName(PseudoId pseudo_id);
 
-class PseudoElement final : public Element {
+class PseudoElement : public Element {
  public:
   PseudoElement(Element& originating_element, PseudoId pseudo_id);
 
@@ -99,8 +99,9 @@ class PseudoElement final : public Element {
   scoped_refptr<const ComputedStyle> LayoutStyle(
       const ComputedStyle& style) const;
 
-  // Makes the boxes of what its `content` gives, in its own box. A backdrop
-  // shows none, and a marker may have a text instead, which BoxTree gives it.
+  // Makes the boxes of what its `content` gives, in its own box. A backdrop and
+  // a first letter show none, and a marker may have a text instead, which
+  // BoxTree gives it.
   void AttachContent();
   // Whether its box shows a counter(), or has one in the alternative text of
   // its `content`. Then those of the document are counted again once the box is
@@ -137,6 +138,8 @@ class PseudoElementData final
   // By kElementChildPseudoOrder.
   std::array<cppgc::Member<PseudoElement>, kElementChildPseudoOrder.size()>
       elements_;
+  // ::first-letter, which is no child: its box goes where its text is.
+  cppgc::Member<PseudoElement> first_letter_;
 };
 
 // Whether pseudo-elements can have their boxes in this one, which those of

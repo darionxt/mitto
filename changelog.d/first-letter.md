@@ -1,0 +1,2 @@
+- A Page, whose API stays private, gives `::first-letter` its box, around the first letter of a block's first line and the punctuation with it, so that the letter takes its own style and room as in Chrome ([runtime.md](docs/runtime.md#layout)).
+- A Page, whose API stays private, keeps the names of anchors, of `@position-try` rules and of counter styles to the tree whose style sheet has them, so that a shadow tree and the page around it can use the same name for different things, as in Chrome ([runtime.md](docs/runtime.md#layout)).

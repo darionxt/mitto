@@ -12,14 +12,17 @@ namespace mitto {
 
 // static
 scoped_refptr<const ListStyleTypeData> ListStyleTypeData::CreateCounterStyle(
-    std::u16string_view name) {
-  return base::WrapRefCounted(new ListStyleTypeData(Type::kCounterStyle, name));
+    std::u16string_view name,
+    StyleTreeId tree) {
+  return base::WrapRefCounted(
+      new ListStyleTypeData(Type::kCounterStyle, name, tree));
 }
 
 // static
 scoped_refptr<const ListStyleTypeData> ListStyleTypeData::CreateString(
     std::u16string_view value) {
-  return base::WrapRefCounted(new ListStyleTypeData(Type::kString, value));
+  return base::WrapRefCounted(
+      new ListStyleTypeData(Type::kString, value, StyleTreeId()));
 }
 
 // static
@@ -29,8 +32,9 @@ scoped_refptr<const ListStyleTypeData> ListStyleTypeData::CreateSymbols(
 }
 
 ListStyleTypeData::ListStyleTypeData(Type type,
-                                     std::u16string_view name_or_string)
-    : type_(type), name_or_string_(name_or_string) {}
+                                     std::u16string_view name_or_string,
+                                     StyleTreeId tree)
+    : type_(type), name_or_string_(name_or_string), tree_(tree) {}
 
 ListStyleTypeData::ListStyleTypeData(
     scoped_refptr<const CssSymbolsValue> symbols)
@@ -40,6 +44,7 @@ ListStyleTypeData::ListStyleTypeData(
 
 bool ListStyleTypeData::operator==(const ListStyleTypeData& other) const {
   return type_ == other.type_ && name_or_string_ == other.name_or_string_ &&
+         tree_ == other.tree_ &&
          (symbols_ ? *symbols_ == *other.symbols_ : true);
 }
 

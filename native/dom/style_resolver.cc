@@ -285,6 +285,9 @@ class ElementContext final : public StyleResolverState::ElementContext {
     }
     return count;
   }
+  StyleTreeId TreeIdOf(const Node* value_tree) const override {
+    return value_tree ? engine_.TreeIdOf(*value_tree) : StyleTreeId();
+  }
   double RandomBaseValue(const CssRandomKey& key) const override {
     return part_ ? engine_.RandomBaseValue(key, part_->host, part_->id)
                  : engine_.RandomBaseValue(key, element_, kPseudoIdNone);
