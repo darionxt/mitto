@@ -14,6 +14,7 @@ from mitto import _native
 from mitto._arguments import require_path, require_type
 from mitto._cookie_file import CookieFile, read_cookie_file, write_cookie_file
 from mitto._cookies import Cookies
+from mitto._input import TypingStyle
 from mitto._machine import Machine, draw_noise_salts, effective_connection_type
 from mitto._native import (
     MEMORY_CACHE,
@@ -49,6 +50,7 @@ class SessionState:
             storage directory keep.
         native: The native Session.
         cookies: Its cookies.
+        typing_style: How the person at the Machine types.
     """
 
     def __init__(
@@ -98,6 +100,7 @@ class SessionState:
         stored = None if directory is None else read_storage_machine(directory)
         self.machine = _machine_to_claim(machine, saved, stored, directory)
         self._persona = persona_data.with_machine(self.machine)
+        self.typing_style = TypingStyle.draw(self.machine.seed)
         # Each time the Session opens, for the Machine it claims, which may be the file's.
         salts = draw_noise_salts(self.machine)
         # What Chrome's language setting gives the requests and a Page's navigator alike.

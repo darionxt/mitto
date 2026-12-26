@@ -23,13 +23,15 @@ import pytest
 
 import mitto
 from mitto import _native, _page
-from mitto._errors import PageEndedError, PageError, PageTimeoutError, ScriptError
+from mitto._errors import PageEndedError, PageError, PageInputError, PageTimeoutError, ScriptError
 from mitto._native import (
     ConsoleMessage,
     KnownGap,
     PageEnded,
     PageErrorCode,
     PageEvaluated,
+    PageInputOutcome,
+    PageInputPlayed,
     PageLoaded,
     PageNavigated,
     PageNavigationStarted,
@@ -484,7 +486,16 @@ def test_the_errors_of_a_page_are_mitto_errors_sorted_by_what_a_caller_does_next
         assert issubclass(error_type, PageError)
         assert issubclass(error_type, mitto.MittoError)
     assert issubclass(PageTimeoutError, TimeoutError)
-    for name in ("PageError", "ScriptError", "PageEndedError", "PageTimeoutError", "ConsoleMessage", "Page"):
+    for name in (
+        "PageError",
+        "ScriptError",
+        "PageEndedError",
+        "PageInputError",
+        "PageTimeoutError",
+        "ConsoleMessage",
+        "Page",
+        "Keyboard",
+    ):
         assert name not in mitto.__all__
     assert not hasattr(mitto.Session, "open_page")
     assert not hasattr(mitto.AsyncSession, "open_page")
@@ -493,7 +504,13 @@ def test_the_errors_of_a_page_are_mitto_errors_sorted_by_what_a_caller_does_next
 def test_page_errors_survive_a_pickle() -> None:
     import pickle
 
-    for error in (ScriptError("Uncaught 1"), PageEndedError("gone"), PageTimeoutError(1.5)):
+    for error in (
+        ScriptError("Uncaught 1"),
+        PageEndedError("gone"),
+        PageInputError("no element"),
+        PageTimeoutError(1.5),
+        PageTimeoutError(1.5, "the end of the input"),
+    ):
         copy = pickle.loads(pickle.dumps(error))
         assert type(copy) is type(error)
         assert str(copy) == str(error)
@@ -512,9 +529,27 @@ def test_page_errors_survive_a_pickle() -> None:
         ),
         pytest.param(PageEvaluated(1, PageErrorCode.SCRIPT, "", "Uncaught 1"), ScriptError, id="script"),
         pytest.param(PageEvaluated(1, PageErrorCode.PROCESS_ENDED, "", "gone"), PageEndedError, id="process-ended"),
+        pytest.param(PageInputPlayed(1, PageErrorCode.NONE), None, id="played"),
+        pytest.param(
+            PageInputPlayed(1, PageErrorCode.NONE, PageInputOutcome.NO_ELEMENT), PageInputError, id="no-element"
+        ),
+        pytest.param(
+            PageInputPlayed(1, PageErrorCode.NONE, PageInputOutcome.BAD_SELECTOR), ValueError, id="bad-selector"
+        ),
+        pytest.param(
+            PageInputPlayed(1, PageErrorCode.NONE, PageInputOutcome.NEEDS_POINTER),
+            NotImplementedError,
+            id="needs-pointer",
+        ),
+        pytest.param(
+            PageInputPlayed(1, PageErrorCode.NONE, PageInputOutcome.WINDOW_CLOSED), PageError, id="window-closed"
+        ),
+        pytest.param(PageInputPlayed(1, PageErrorCode.SESSION_DESTROYED), PageEndedError, id="page-ended"),
     ],
 )
-def test_outcome_of_sorts_a_result_by_what_a_caller_does_next(evaluated: PageEvaluated, outcome: Any) -> None:
+def test_outcome_of_sorts_a_result_by_what_a_caller_does_next(
+    evaluated: PageEvaluated | PageInputPlayed, outcome: Any
+) -> None:
     if isinstance(outcome, type) and issubclass(outcome, Exception):
         with pytest.raises(outcome):
             outcome_of(evaluated)
@@ -526,7 +561,7 @@ def test_a_page_record_keeps_only_the_results_that_a_call_waits_for() -> None:
     record = PageRecord()
     record.expect(2)
 
-    record.add(PageEvaluated(1, PageErrorCode.NONE, "1"))
+    record.add(PageInputPlayed(1, PageErrorCode.NONE))
     record.add(PageEvaluated(2, PageErrorCode.NONE, "2"))
 
     assert record.take(1) is None

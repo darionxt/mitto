@@ -10,8 +10,9 @@
 // main thread with Blink's eleven task priorities. A page's tasks go to the
 // queues that Blink's frame scheduler makes for the traits of each task type,
 // each at the priority that it gives them, beside the queues of
-// scheduler.postTask(), V8's queue, the compositor's, where frames begin at
-// the display's refresh rate, a default queue for what belongs to no frame, a
+// scheduler.postTask(), V8's queue, that of the user's input, the
+// compositor's, where frames begin at the display's refresh rate, a default
+// queue for what belongs to no frame, a
 // control queue before them all and an idle queue after them, whose idle
 // periods start as soon as the Page runs, as Blink's do once a page expects no
 // frames. Tasks run in the order of their queues' priorities, and in the order
@@ -72,6 +73,8 @@ class PageScheduler final : public EventLoop {
   const scoped_refptr<base::SingleThreadTaskRunner>& task_runner() const;
   // V8's own tasks, as gin posts them for Chrome's renderers.
   scoped_refptr<base::SingleThreadTaskRunner> V8TaskRunner() const;
+  // The queue of the user's input, before which only the control queue goes.
+  scoped_refptr<base::SingleThreadTaskRunner> InputTaskRunner() const;
   // The compositor's queue, which TaskType::kMainThreadTaskQueueCompositor
   // posts to, for what begins a frame to raise its priority as Blink's main
   // thread scheduler does when rendering starves.
@@ -94,6 +97,7 @@ class PageScheduler final : public EventLoop {
   std::unique_ptr<base::sequence_manager::SequenceManager> sequence_manager_;
   base::sequence_manager::TaskQueue::Handle default_queue_;
   base::sequence_manager::TaskQueue::Handle v8_queue_;
+  base::sequence_manager::TaskQueue::Handle input_queue_;
   base::sequence_manager::TaskQueue::Handle compositor_queue_;
   std::array<base::sequence_manager::TaskQueue::Handle, kFrameQueueCount>
       frame_queues_;

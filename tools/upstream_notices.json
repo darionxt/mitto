@@ -1,6 +1,7 @@
 {
 "chromium":"157.0.8103.39",
 "texts":{
+"080cb2ea":["Redistribution and use in source and binary forms, with or without","modification, are permitted provided that the following conditions","are met:","1. Redistributions of source code must retain the above copyright","   notice, this list of conditions and the following disclaimer.","2. Redistributions in binary form must reproduce the above copyright","   notice, this list of conditions and the following disclaimer in the","   documentation and/or other materials provided with the distribution.","","THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY","EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE","IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR","PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR","CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,","EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,","PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES, LOSS OF USE, DATA, OR","PROFITS, OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY","OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT","(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE","OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."],
 "0a940c1a":["Use of this source code is governed by a BSD-style license that can be","found in the LICENSE file of Chromium's source tree."],
 "13f6b4ee":["This program is free software; you can redistribute it and/or modify","it under the terms of the GNU Lesser General Public License (LGPL)","version 2 as published by the Free Software Foundation.","","This program is distributed in the hope that it will be useful,","but WITHOUT ANY WARRANTY; without even the implied warranty of","MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the","GNU General Public License for more details.","","You should have received a copy of the GNU Library General Public","License along with this program; if not, write to the Free Software","Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301,","USA.","","This code is based on the java implementation in HTTPClient","package by Ronald Tschalaer Copyright (C) 1996-1999."],
 "14500634":["This program is free software: you can redistribute it and/or modify","it under the terms of the GNU General Public License as published by","the Free Software Foundation, either version 3 of the License, or","(at your option) any later version.","","This program is distributed in the hope that it will be useful,","but WITHOUT ANY WARRANTY; without even the implied warranty of","MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the","GNU General Public License for more details.","","You should have received a copy of the GNU General Public License","along with this program.  If not, see <https://www.gnu.org/licenses/>.","","As a special exception, you may create a larger work that contains","part or all of the Bison parser skeleton and distribute that work","under terms of your choice, so long as that work isn't itself a","parser generator using the skeleton or a modified version thereof","as a parser skeleton.  Alternatively, if you modify or redistribute","the parser skeleton itself, you may (at your option) remove this","special exception, which will cause the skeleton and the resulting","Bison output files to be licensed under the GNU General Public","License without this special exception.","","This special exception was added by the Free Software Foundation in","version 2.2 of Bison."],
@@ -170,6 +171,9 @@
 "components/favicon/core":{
 "favicon_handler.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
 },
+"components/input":{
+"native_web_keyboard_event_aura.cc":[["0a940c1a","Copyright 2011 The Chromium Authors"]]
+},
 "components/network_session_configurator/browser":{
 "network_session_configurator.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "network_session_configurator.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
@@ -322,7 +326,9 @@
 "policy_container_host.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "randomized_confidence_utils.cc":[["0a940c1a","Copyright 2025 The Chromium Authors"]],
 "render_frame_host_csp_context.cc":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
-"render_frame_host_impl.cc":[["0a940c1a","Copyright 2013 The Chromium Authors"]]
+"render_frame_host_impl.cc":[["0a940c1a","Copyright 2013 The Chromium Authors"]],
+"render_widget_host_view_aura.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]],
+"render_widget_host_view_event_handler.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
 },
 "content/browser/renderer_host/media":{
 "media_devices_manager.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
@@ -583,6 +589,9 @@
 "third_party/blink/common/device_memory":{
 "approximated_device_memory.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
 },
+"third_party/blink/common/frame":{
+"user_activation_state.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
+},
 "third_party/blink/common/global_privacy_control":{
 "global_privacy_control_util.cc":[["0a940c1a","Copyright 2026 The Chromium Authors"]]
 },
@@ -608,11 +617,15 @@
 "page_orientation.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "page_size_type.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]]
 },
+"third_party/blink/public/common/frame":{
+"user_activation_state.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
+},
 "third_party/blink/public/common/indexeddb":{
 "indexeddb_key_path.h":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
 },
 "third_party/blink/public/common/input":{
 "web_input_event.h":[["62026297","Copyright (C) 2009 Google Inc. All rights reserved."]],
+"web_keyboard_event.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "web_pointer_properties.h":[["0a940c1a","Copyright 2015 The Chromium Authors"]]
 },
 "third_party/blink/public/common/notifications":{
@@ -650,7 +663,8 @@
 "scroll_enums.mojom":[["0a940c1a","Copyright 2020 The Chromium Authors"]]
 },
 "third_party/blink/public/platform":{
-"task_type.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
+"task_type.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
+"web_input_event_result.h":[["0a940c1a","Copyright 2015 The Chromium Authors"]]
 },
 "third_party/blink/public/strings":{
 "blink_strings.grd":[["69563e15","Copyright (C) 2007 Apple Inc.  All rights reserved."],["9340a018","***** BEGIN LICENSE BLOCK *****","Version: MPL 1.1/GPL 2.0/LGPL 2.1"]]
@@ -1950,6 +1964,7 @@
 "dom_visual_viewport.cc":[["e4ed6f92","Copyright (C) 2016 Google Inc. All rights reserved."]],
 "dom_window.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "dom_window.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"frame.cc":[["874c456c","Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>","                    1999 Lars Knoll <knoll@kde.org>","                    1999 Antti Koivisto <koivisto@kde.org>","                    2000 Simon Hausmann <hausmann@kde.org>","                    2000 Stefan Schimanski <1Stein@gmx.de>","                    2001 George Staikos <staikos@kde.org>","Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All","rights reserved.","Copyright (C) 2005 Alexey Proskuryakov <ap@nypop.com>","Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)","Copyright (C) 2008 Eric Seidel <eric@webkit.org>","Copyright (C) 2008 Google Inc."]],
 "frame.h":[["874c456c","Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>","                    1999-2001 Lars Knoll <knoll@kde.org>","                    1999-2001 Antti Koivisto <koivisto@kde.org>","                    2000-2001 Simon Hausmann <hausmann@kde.org>","                    2000-2001 Dirk Mueller <mueller@kde.org>","                    2000 Stefan Schimanski <1Stein@gmx.de>","Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights","reserved.","Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)","Copyright (C) 2008 Eric Seidel <eric@webkit.org>"]],
 "history.cc":[["69563e15","Copyright (C) 2007 Apple Inc.  All rights reserved."]],
 "history_util.cc":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
@@ -1968,9 +1983,12 @@
 "navigator_ua.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
 "navigator_ua_data.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "navigator_ua_data.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"navigator_user_activation.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
 "page_dismissal_scope.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "page_dismissal_scope.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "remote_dom_window.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"scheduling.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
+"scheduling.h":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
 "screen.cc":[["7732241c","Copyright (C) 2007 Apple Inc.  All rights reserved."]],
 "settings.json5":[],
 "universal_global_scope.cc":[["0a940c1a","Copyright 2024 The Chromium Authors"]],
@@ -1978,6 +1996,8 @@
 "user_activation.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
 "user_activation.h":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
 "visual_viewport.cc":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],
+"web_frame_widget_impl.cc":[["62026297","Copyright (C) 2014 Google Inc. All rights reserved."]],
+"web_frame_widget_impl.h":[["62026297","Copyright (C) 2014 Google Inc. All rights reserved."]],
 "window_event_handlers.h":[["eec1324a","Copyright (c) 2013, Opera Software ASA. All rights reserved."]],
 "window_or_worker_global_scope.cc":[["62026297","Copyright (C) 2006, 2007, 2008, 2010 Apple Inc. All rights reserved.","Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)","Copyright (C) 2013 Samsung Electronics. All rights reserved."]],
 "window_properties.cc":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
@@ -2303,8 +2323,11 @@
 "shadow_element_utils.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]]
 },
 "third_party/blink/renderer/core/input":{
+"event_handling_util.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "input_device_capabilities.cc":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
-"input_device_capabilities.h":[["0a940c1a","Copyright 2015 The Chromium Authors"]]
+"input_device_capabilities.h":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
+"keyboard_event_manager.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"keyboard_event_manager.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
 },
 "third_party/blink/renderer/core/layout":{
 "absolute_utils.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
@@ -3910,7 +3933,9 @@
 "third_party/blink/renderer/platform/scheduler/main_thread":{
 "frame_scheduler_impl.cc":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
 "frame_task_queue_controller.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
-"main_thread_scheduler_impl.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]]
+"main_thread_scheduler_impl.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"pending_user_input.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
+"pending_user_input.h":[["0a940c1a","Copyright 2019 The Chromium Authors"]]
 },
 "third_party/blink/renderer/platform/scheduler/public":{
 "thread_scheduler.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]]
@@ -4112,6 +4137,9 @@
 "third_party/skia/src/ports/fontations/src":{
 "bitmap.rs":[["65868f6c","Copyright 2023 Google LLC"]]
 },
+"ui/base/ime/win":{
+"input_method_win_base.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]]
+},
 "ui/base/pointer":{
 "pointer_device_win.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
 },
@@ -4129,10 +4157,26 @@
 "ui/display/win":{
 "screen_win.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
 },
+"ui/events":{
+"event.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
+},
+"ui/events/blink":{
+"web_input_event.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
+},
+"ui/events/keycodes":{
+"dom_us_layout_data.h":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
+"keyboard_codes_posix.h":[["0a940c1a","Copyright 2012 The Chromium Authors"],["080cb2ea","Copyright (C) 2006 Michael Emmel mike.emmel@gmail.com. All rights reserved.","Copyright (C) 2008, 2009 Google Inc."]],
+"platform_key_map_win.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
+},
 "ui/events/keycodes/dom":{
+"dom_code_data.inc":[["0a940c1a","Copyright 2013 The Chromium Authors"]],
 "dom_keyboard_layout.h":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
 "dom_keyboard_layout_map_base.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
-"dom_keyboard_layout_map_win.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]]
+"dom_keyboard_layout_map_win.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
+"keycode_converter.cc":[["0a940c1a","Copyright 2013 The Chromium Authors"]]
+},
+"ui/events/win":{
+"events_win_utils.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]]
 },
 "ui/gfx":{
 "color_conversions.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]],
