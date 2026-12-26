@@ -1221,6 +1221,9 @@ void BoxTree::PropagateStyleToViewport() {
   builder.SetScrollbarGutter(from_root.ScrollbarGutter());
   builder.SetScrollbarWidth(from_root.ScrollbarWidth());
   builder.SetScrollBehavior(from_root.GetScrollBehavior());
+  // StyleResolver::StyleForViewport(), from the initial style of an element.
+  builder.SetUserModify(document_->InDesignMode() ? EUserModify::kReadWrite
+                                                  : EUserModify::kReadOnly);
   view_->SetStyle(builder.BuildStyle());
 }
 
