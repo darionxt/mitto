@@ -509,6 +509,26 @@
     const style = (id) => getComputedStyle(shadow.querySelector(id));
     return [style("#x").top, style("#y").left];
   });
+  run("the default anchor of keyframes", ({ root, element }) => {
+    const at = (e, from, to) => {
+      const animation = e.animate([from, to], { duration: 1000, fill: "both" });
+      animation.pause();
+      const lefts = [0, 750, 1000].map((time) => {
+        animation.currentTime = time;
+        return getComputedStyle(e).left;
+      });
+      animation.cancel();
+      return lefts;
+    };
+    root.innerHTML =
+      ANCHOR + boxes(["position-anchor: --a", "position-anchor: --a; zoom: 2", "zoom: 2; left: anchor(--a left)"]);
+    return {
+      "to a percentage": at(element("b0"), { left: "anchor(left)" }, { left: "10%" }),
+      "with a percentage": at(element("b0"), { left: "calc(anchor(right) + 10%)" }, { left: "0px" }),
+      "with a zoom": at(element("b1"), { left: "anchor(left)" }, { left: "10px" }),
+      "a sheet's, with a zoom": at(element("b2"), { left: "revert-layer" }, { left: "10px" }),
+    };
+  });
 
   return JSON.stringify(cases);
 })();
