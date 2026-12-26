@@ -28,10 +28,6 @@ InterpolableLength& ToLength(InterpolableValue& value) {
   return static_cast<InterpolableLength&>(value);
 }
 
-const InterpolableLength& ToLength(const InterpolableValue& value) {
-  return static_cast<const InterpolableLength&>(value);
-}
-
 std::unique_ptr<InterpolableLength> TakeLength(InterpolationValue value) {
   return base::WrapUnique(
       static_cast<InterpolableLength*>(value.interpolable_value.release()));
