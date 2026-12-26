@@ -33,8 +33,11 @@
 #include "mitto/layout/layout_text_combine.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/relative_utils.h"
+#include "mitto/layout/svg/layout_svg_inline_text.h"
+#include "mitto/layout/svg/svg_length_functions.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/length_functions.h"
+#include "mitto/style/style_font.h"
 
 namespace mitto {
 
@@ -67,10 +70,54 @@ void InlineBoxState::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(item);
 }
 
-void InlineBoxState::ResetStyle(const ComputedStyle& style_ref) {
+void InlineBoxState::ResetStyle(const ComputedStyle& style_ref,
+                                bool is_svg,
+                                const LayoutObject& layout_object) {
   style = &style_ref;
-  scaling_factor = 1.0f;
-  font = &FontOf(style_ref);
+  is_svg_text = is_svg;
+  if (!is_svg_text) {
+    scaling_factor = 1.0f;
+    font = &FontOf(style_ref);
+    scaled_font = nullptr;
+    return;
+  }
+  scoped_refptr<const StyleFont> new_font =
+      LayoutSVGInlineText::ComputeNewScaledFontForStyle(layout_object,
+                                                        scaling_factor);
+  font = &new_font->GetFont();
+  scaled_font = std::move(new_font);
+  switch (style_ref.AlignmentBaseline()) {
+    case EAlignmentBaseline::kAuto:
+    case EAlignmentBaseline::kBaseline:
+      alignment_type = style_ref.GetFontBaseline();
+      break;
+    case EAlignmentBaseline::kBeforeEdge:
+    case EAlignmentBaseline::kTextBeforeEdge:
+      alignment_type = kTextOverBaseline;
+      break;
+    case EAlignmentBaseline::kMiddle:
+      alignment_type = kXMiddleBaseline;
+      break;
+    case EAlignmentBaseline::kCentral:
+      alignment_type = kCentralBaseline;
+      break;
+    case EAlignmentBaseline::kAfterEdge:
+    case EAlignmentBaseline::kTextAfterEdge:
+      alignment_type = kTextUnderBaseline;
+      break;
+    case EAlignmentBaseline::kIdeographic:
+      alignment_type = kIdeographicUnderBaseline;
+      break;
+    case EAlignmentBaseline::kAlphabetic:
+      alignment_type = kAlphabeticBaseline;
+      break;
+    case EAlignmentBaseline::kHanging:
+      alignment_type = kHangingBaseline;
+      break;
+    case EAlignmentBaseline::kMathematical:
+      alignment_type = kMathBaseline;
+      break;
+  }
 }
 
 void InlineBoxState::ComputeTextMetrics(const ComputedStyle& styleref,
@@ -80,7 +127,11 @@ void InlineBoxState::ComputeTextMetrics(const ComputedStyle& styleref,
       styleref.CssDominantBaseline() == EDominantBaseline::kAuto
           ? ifc_baseline
           : styleref.GetFontBaseline();
-  text_metrics = PrimaryMetrics(fontref).GetFontHeight(baseline_type);
+  // Blink takes `line-height: normal` of a <text> from the scaled font. Nothing
+  // hangs on it, as the baseline of its line is at 0.
+  text_metrics = is_svg_text
+                     ? PrimaryMetrics(fontref).GetFloatFontHeight(baseline_type)
+                     : PrimaryMetrics(fontref).GetFontHeight(baseline_type);
 
   text_top = -text_metrics.ascent;
   text_height = text_metrics.LineHeight();
@@ -223,6 +274,7 @@ InlineBoxState* InlineLayoutStateStack::OnBeginPlaceItems(
     LogicalLineItems* line_box) {
   const ComputedStyle& line_style = line_info.LineStyle();
   has_block_in_inline_ = false;
+  is_svg_text_ = node.IsSvgText();
   if (stack_.empty()) {
     // For the first line, push a box state for the line itself.
     stack_.resize(1);
@@ -260,7 +312,7 @@ InlineBoxState* InlineLayoutStateStack::OnBeginPlaceItems(
   // Initialize the box state for the line box.
   InlineBoxState& line_box_state = LineBoxState();
   if (line_box_state.style != &line_style) {
-    line_box_state.ResetStyle(line_style);
+    line_box_state.ResetStyle(line_style, is_svg_text_, *node.GetLayoutBox());
 
     // Use a "strut" (a zero-width inline box with the element's font and
     // line height properties) as the initial metrics for the line box.
@@ -303,7 +355,7 @@ InlineBoxState* InlineLayoutStateStack::OnOpenTag(
   stack_.resize(stack_.size() + 1);
   InlineBoxState* box = &stack_.back();
   box->fragment_start = line_box.size();
-  box->ResetStyle(style);
+  box->ResetStyle(style, is_svg_text_, *item.GetLayoutObject());
   box->item = &item;
   box->has_start_edge = true;
   box->margins = item_result.margins;
@@ -412,13 +464,16 @@ void InlineLayoutStateStack::AddBoxFragmentPlaceholder(
     // The inline box should have the height of the font metrics without the
     // line-height property. Compute from style because |box->metrics| includes
     // the line-height property.
-    FontHeight metrics =
-        PrimaryMetrics(*box->font).GetFontHeight(baseline_type);
+    const fonts::FontMetrics& font_metrics = PrimaryMetrics(*box->font);
+    FontHeight metrics = is_svg_text_
+                             ? font_metrics.GetFloatFontHeight(baseline_type)
+                             : font_metrics.GetFontHeight(baseline_type);
 
     // `text-box-trim` on inline boxes.
     const ComputedStyle& style = *box->style;
-    const bool should_apply_start = style.ShouldTextBoxTrimStart();
-    const bool should_apply_end = style.ShouldTextBoxTrimEnd();
+    const bool should_apply_start =
+        !is_svg_text_ && style.ShouldTextBoxTrimStart();
+    const bool should_apply_end = !is_svg_text_ && style.ShouldTextBoxTrimEnd();
     if (should_apply_start || should_apply_end) [[unlikely]] {
       bool should_apply_over = should_apply_start;
       bool should_apply_under = should_apply_end;
@@ -1136,7 +1191,7 @@ InlineLayoutStateStack::ApplyBaselineShift(uint32_t stack_index,
 
   const ComputedStyle& style = *box->style;
   const EVerticalAlign vertical_align = style.VerticalAlign();
-  if (vertical_align == EVerticalAlign::kBaseline) {
+  if (!is_svg_text_ && vertical_align == EVerticalAlign::kBaseline) {
     return kPositionNotPending;
   }
 
@@ -1148,16 +1203,55 @@ InlineLayoutStateStack::ApplyBaselineShift(uint32_t stack_index,
     return kPositionNotPending;
   }
 
+  // Check if there are any fragments to move.
+  const uint32_t fragment_end = line_box->size();
+  if (box->fragment_start == fragment_end) {
+    return kPositionNotPending;
+  }
+
+  // SVG <text> supports not |vertical-align| but |baseline-shift|.
+  // https://drafts.csswg.org/css-inline/#propdef-vertical-align says
+  // |vertical-align| is a shorthand property of |baseline-shift| and
+  // |alignment-baseline|. However major browsers have never supported
+  // |vertical-align| in SVG <text>. Also, the shift amount computation
+  // for |baseline-shift| is not same as one for |vertical-align|.
+  if (is_svg_text_) {
+    switch (style.BaselineShiftType()) {
+      case EBaselineShiftType::kLength: {
+        // ValueForLength() should be called with unscaled values.
+        const float computed_font_size =
+            box->scaled_font->GetFontDescription().ComputedPixelSize() /
+            box->scaling_factor;
+        baseline_shift = LayoutUnit(-ValueForLength(style.BaselineShift(),
+                                                    style.EffectiveZoom(),
+                                                    computed_font_size) *
+                                    box->scaling_factor);
+        break;
+      }
+      case EBaselineShiftType::kSub:
+        baseline_shift =
+            LayoutUnit(PrimaryMetrics(*box->font).FloatHeight() / 2);
+        break;
+      case EBaselineShiftType::kSuper:
+        baseline_shift =
+            LayoutUnit(-PrimaryMetrics(*box->font).FloatHeight() / 2);
+        break;
+    }
+    baseline_shift += ComputeAlignmentBaselineShift(stack_index);
+    if (!box->metrics.IsEmpty()) {
+      box->metrics.Move(baseline_shift);
+    }
+    line_box->MoveInBlockDirection(baseline_shift, box->fragment_start,
+                                   fragment_end);
+    return kPositionNotPending;
+  }
+
   // 'vertical-align' aligns boxes relative to themselves, to their parent
   // boxes, or to the line box, depends on the value.
   // Because |box| is an item in |stack_|, |box[-1]| is its parent box.
   // If this box doesn't have a parent; i.e., this box is a line box,
   // 'vertical-align' has no effect.
   DCHECK(box >= stack_.AsSpan().data());
-  const uint32_t fragment_end = line_box->size();
-  if (box->fragment_start == fragment_end) {
-    return kPositionNotPending;
-  }
   if (stack_index == 0) {
     return kPositionNotPending;
   }
@@ -1216,6 +1310,17 @@ InlineLayoutStateStack::ApplyBaselineShift(uint32_t stack_index,
   line_box->MoveInBlockDirection(baseline_shift, box->fragment_start,
                                  fragment_end);
   return kPositionNotPending;
+}
+
+LayoutUnit InlineLayoutStateStack::ComputeAlignmentBaselineShift(
+    uint32_t stack_index) const {
+  const auto shift_of = [](const InlineBoxState& box) {
+    const fonts::FontMetrics& metrics = PrimaryMetrics(*box.font);
+    return metrics.FixedAscent(box.style->GetFontBaseline()) -
+           metrics.FixedAscent(box.alignment_type);
+  };
+  const LayoutUnit shift = shift_of(stack_[stack_index]);
+  return stack_index == 0 ? shift : shift - shift_of(stack_[stack_index - 1]);
 }
 
 FontHeight InlineLayoutStateStack::MetricsForTopAndBottomAlign(

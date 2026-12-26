@@ -33,6 +33,7 @@
 #include "mitto/layout/inline/inline_node_data.h"
 #include "mitto/layout/inline/line_break_point.h"
 #include "mitto/layout/inline/line_info.h"
+#include "mitto/layout/svg/resolved_text_layout_attributes_iterator.h"
 #include "mitto/text/text_break_iterator.h"
 #include "mitto/text/text_direction.h"
 #include "v8/include/cppgc/macros.h"
@@ -121,6 +122,7 @@ class LineBreaker {
   // Returns true if this item has edge and may have non-zero inline size.
   static bool ComputeOpenTagResult(const InlineItem& item,
                                    const ConstraintSpace& space,
+                                   bool is_in_svg_text,
                                    InlineItemResult* item_result);
 
   // This enum is private, except for |WhitespaceStateForTesting()|. See
@@ -201,6 +203,13 @@ class LineBreaker {
   void HandleText(const InlineItem& item,
                   const fonts::SharedShapeResult& shape_result,
                   LineInfo* line_info);
+  // Adds the text of an item in a <text>, cut where a character has a place of
+  // its own.
+  void SplitTextIntoSegments(const InlineItem& item,
+                             const fonts::SharedShapeResult& shape_result,
+                             LineInfo* line_info);
+  // Whether the character at `svg_addressable_offset_` starts a segment.
+  bool ShouldCreateNewSvgSegment();
   enum BreakResult { kSuccess, kOverflow, kBreakAt };
   BreakResult BreakText(InlineItemResult* item_result,
                         const InlineItem& item,
@@ -369,6 +378,12 @@ class LineBreaker {
   // SetInputRange().
   WhitespaceState initial_whitespace_ = WhitespaceState::kLeading;
 
+  // The addressable offset of the last character that SplitTextIntoSegments()
+  // read, in a <text>.
+  uint32_t svg_addressable_offset_ = 0;
+  // Only where a <text> needs its text cut.
+  std::optional<ResolvedTextLayoutAttributesIterator> svg_resolved_iterator_;
+
   // The current position from inline_start. Unlike InlineLayoutAlgorithm
   // that computes position in visual order, this position in logical order.
   LayoutUnit position_;
@@ -389,6 +404,10 @@ class LineBreaker {
   LineBreakerMode mode_;
 
   bool is_text_combine_ = false;
+  const bool is_svg_text_;
+  // Whether some of the text of a <text> has places of its own, and so is cut
+  // into segments. If not, its items stay whole.
+  bool needs_svg_segmentation_ = false;
 
   // True if this line is the "first formatted line".
   // https://www.w3.org/TR/CSS22/selector.html#first-formatted-line

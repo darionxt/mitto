@@ -1367,9 +1367,9 @@ uint32_t TextOffsetForPoint(const FragmentItem& item,
   const LayoutUnit point_in_line_direction =
       converter.ToLogical(point, PhysicalSize()).inline_offset;
   if (const fonts::ShapeResult* shape_result = item.TextShapeResult()) {
-    // No text is scaled to fit, so the offset is as it is.
     return shape_result->CaretOffsetForHitTest(
-               point_in_line_direction.ToFloat(), item.Text(items)) +
+               item.ScaleInlineOffset(point_in_line_direction),
+               item.Text(items)) +
            item.StartOffset();
   }
 
