@@ -222,7 +222,8 @@ def test_a_document_element_scrolls_into_view_in_the_process_around_its_own() ->
     # the parent's, as in Blink's PerformBubblingScrollIntoViewWithResult().
     room = "<div style='height: 3000px'></div>"
     frame = (
-        "<iframe {} style='display: block; border: 0' srcdoc=\"<!doctype html><body style='margin: 0; height: 1000px'>"
+        "<iframe {} style='display: block; width: 300px; height: 150px; border: 0'"
+        " srcdoc=\"<!doctype html><body style='margin: 0; height: 1000px'>"
         "<script>onmessage = (e) => {{ scrollTo(0, 100); document[e.data].scrollIntoView({{ container: 'nearest' }});"
         " parent.postMessage(scrollY, '*') }}</script>\"></iframe>"
     )
@@ -285,7 +286,7 @@ def test_a_fixed_box_two_frames_deep_scrolls_into_view_in_another_process() -> N
             </script>`;
           const outer = document.createElement("iframe");
           outer.setAttribute("sandbox", "allow-scripts");
-          outer.style.cssText = "display: block; border: 0";
+          outer.style.cssText = "display: block; width: 300px; height: 150px; border: 0";
           outer.srcdoc = middle;
           const loaded = new Promise((resolve) => outer.addEventListener("load", resolve, { once: true }));
           a.after(outer);

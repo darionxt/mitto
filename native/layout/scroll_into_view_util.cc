@@ -282,7 +282,7 @@ bool ScrollRectToVisible(const LayoutObject& target,
 
     // Otherwise, we're bubbling across a frame boundary, which the origins of
     // the frames do not prevent.
-    const Document* document = &box->GetDocument();
+    Document* document = &box->GetDocument();
     HTMLFrameOwnerElement* owner = FrameOwnerOf(*document);
     if (is_fixed_to_frame) {
       // The frames around it could still show more of the box, but Blink stops
@@ -292,6 +292,11 @@ bool ScrollRectToVisible(const LayoutObject& target,
       while (owner && AreInSameProcess(*document, owner->GetDocument())) {
         document = &owner->GetDocument();
         owner = FrameOwnerOf(*document);
+      }
+      if (document != &box->GetDocument()) {
+        // Blink lays out the frames around a document before it. Here nothing
+        // may have asked for a layout of this one yet.
+        document->UpdateStyleAndLayout();
       }
     }
     if (!owner) {
