@@ -37,6 +37,7 @@
 #include "base/notreached.h"
 #include "mitto/fonts/harfbuzz_face.h"
 #include "mitto/fonts/layout_locale.h"
+#include "mitto/fonts/loaded_face.h"
 #include "mitto/fonts/open_type_vertical_data.h"
 
 namespace mitto::fonts {
@@ -237,6 +238,23 @@ std::optional<float> SimpleFontData::WidthForCharacter(
     return std::nullopt;
   }
   return platform_data_.GetAdvance(*glyph) / 65536.0f;
+}
+
+std::optional<gfx::RectF> SimpleFontData::BoundsForGlyph(Glyph glyph) const {
+  if (!platform_data_.size()) {
+    return gfx::RectF();
+  }
+  const LoadedFace* const face = platform_data_.face().AsLoadedFace();
+  if (!face) {
+    return std::nullopt;
+  }
+  const std::optional<GlyphBounds> bounds = face->MeasureBounds(
+      glyph, platform_data_.size(), platform_data_.synthetic_style());
+  if (!bounds) {
+    return std::nullopt;
+  }
+  return gfx::RectF(bounds->left, bounds->top, bounds->right - bounds->left,
+                    bounds->bottom - bounds->top);
 }
 
 FontHeight SimpleFontData::NormalizedTypoAscentAndDescent(

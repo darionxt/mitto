@@ -108,6 +108,7 @@ class SVGElement : public Element {
   // Whether a length of its own goes by the viewport or a font.
   virtual bool SelfHasRelativeLengths();
   virtual bool IsSVGGraphicsElement() const;
+  virtual bool IsSVGTextContentElement() const;
 
   // Blink's CTMScope: how far up a transform of coordinates goes, to the
   // nearest viewport element, or to the screen.
@@ -223,11 +224,15 @@ bool IsSVGElementNamed(const Node* node, std::u16string_view local_name);
 bool IsOutermostSVGSVGElement(const SVGElement& element);
 
 // Whether `element` is an element of SVG that has a box in Chrome and none here
-// yet, such as a <text>, or holds one, so that its extent is not Chrome's.
+// yet, such as a <use>, or holds one, so that its extent is not Chrome's.
 bool HoldsSVGElementWithoutBox(const Element& element);
-// The box that such an element would be in, or what is in a <text>, or null for
-// any other element and for one that has no box in Chrome either. It does not
-// tell the children that a <switch> passes over.
+// Whether the bounds of `element`, an element of SVG that is laid out, may not
+// be Chrome's: it holds such an element, or a text whose font does not tell
+// where the ink of its glyphs is, which bounds are united with.
+bool HasKnownGapOfSVGBounds(const Element& element);
+// The box that such an element would be in, or what is in a <textPath>, or null
+// for any other element and for one that has no box in Chrome either. It does
+// not tell the children that a <switch> passes over.
 const LayoutObject* BoxAroundElementWithoutBox(SVGElement& element);
 
 }  // namespace mitto

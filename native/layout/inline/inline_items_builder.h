@@ -52,9 +52,11 @@
 #include <string_view>
 #include <vector>
 
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/fonts/font_height.h"
 #include "mitto/layout/inline/inline_item.h"
 #include "mitto/layout/inline/offset_mapping_builder.h"
+#include "mitto/layout/svg/svg_inline_node_data.h"
 #include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 
@@ -83,6 +85,12 @@ class InlineItemsBuilder {
   // `text-combine-upright` make no line breaks and no chances of one.
   explicit InlineItemsBuilder(InlineItems& items);
   InlineItemsBuilder(InlineItems& items, bool is_text_combine);
+  // The same for the block of a <text>, whose text is cut into chunks at
+  // `chunk_offsets`, or for null into none. The chunks keep their order, as if
+  // each was a paragraph for the bidi algorithm.
+  InlineItemsBuilder(
+      InlineItems& items,
+      const HeapValueVector<SvgTextChunkOffsets>* svg_chunk_offsets);
   InlineItemsBuilder(const InlineItemsBuilder&) = delete;
   InlineItemsBuilder& operator=(const InlineItemsBuilder&) = delete;
   ~InlineItemsBuilder();
@@ -126,7 +134,16 @@ class InlineItemsBuilder {
     FontHeight text_metrics;
   };
 
+  InlineItemsBuilder(
+      InlineItems& items,
+      bool is_text_combine,
+      bool is_svg_text,
+      const HeapValueVector<SvgTextChunkOffsets>* svg_chunk_offsets);
+
   void AppendText(const TransformedString& string, LayoutText& layout_text);
+  // Returns whether `layout_text` has chunks. It appends nothing if not.
+  bool AppendTextChunks(const TransformedString& string,
+                        LayoutText& layout_text);
   void AppendTransformedString(const TransformedString& string);
   void AppendCollapseWhitespace(const TransformedString& string,
                                 LayoutText& layout_text);
@@ -205,6 +222,8 @@ class InlineItemsBuilder {
                         char16_t enter,
                         char16_t exit);
   void ExitBidiContexts(const LayoutObject* layout_object);
+  // Starts another chunk of a <text> in the middle of `layout_text`.
+  void ExitAndEnterSvgTextChunk(LayoutText& layout_text);
 
   void OpenRubyColumn(LayoutObject* ruby, const ComputedStyle& style);
   void CloseRubyColumn(LayoutObject* ruby);
@@ -229,6 +248,8 @@ class InlineItemsBuilder {
   bool has_text_emphasis_ = false;
   bool is_block_level_ = true;
   const bool is_text_combine_;
+  const bool is_svg_text_;
+  const HeapValueVector<SvgTextChunkOffsets>* const svg_chunk_offsets_;
   bool is_bisect_line_break_disabled_ = false;
   bool is_score_line_break_disabled_ = false;
 };
