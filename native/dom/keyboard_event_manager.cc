@@ -64,7 +64,6 @@
 #include <string>
 #include <string_view>
 
-#include "mitto/css/css_selector.h"
 #include "mitto/dom/close_watcher.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/editor_key_bindings.h"
@@ -117,8 +116,7 @@ void UpdateHadKeyboardEvent(Node& node) {
   document.SetHadKeyboardEvent(true);
   // Changes to HadKeyboardEvent may affect :focus-visible matching.
   if (node.GetLayoutObject() && node.IsElementNode()) {
-    static_cast<Element&>(node).PseudoStateChanged(
-        CssPseudoType::kFocusVisible);
+    static_cast<Element&>(node).FocusVisibleStateChanged();
   }
 }
 

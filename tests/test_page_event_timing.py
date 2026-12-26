@@ -36,7 +36,8 @@ _PAGE = """<!DOCTYPE html><title>t</title>
     const end = performance.now() + milliseconds;
     while (performance.now() < end);
   }
-  for (const type of ["pointerover", "pointerdown", "pointerup", "keydown", "keypress", "keyup", "compositionend"]) {
+  for (const type of ["pointerover", "pointerdown", "pointerup", "dblclick", "keydown", "keypress", "keyup",
+    "compositionend"]) {
     addEventListener(type, () => busy(work.get(type) ?? 0), true);
   }
   const nameOf = (node) => node ? node.id || node.localName : "-";
@@ -50,9 +51,12 @@ _PAGE = """<!DOCTYPE html><title>t</title>
       into.push([said, entry.interactionId, wrong ? " wrong" : "", entry.duration]);
     }
   };
+  // The entry of the first input goes first: which of the two observers is called first goes by whether an entry of the
+  // mouse coming in took long enough to wake the other one, and so by when a frame came.
   const numbered = (entries) => {
     const first = Math.min(...entries.map((entry) => entry[1]).filter(Boolean));
-    return entries.map((entry) => typeof entry === "string" ? entry :
+    const isFirstInput = (entry) => entry[0].startsWith("first-input");
+    return [...entries.filter(isFirstInput), ...entries.filter((entry) => !isFirstInput(entry))].map((entry) =>
       `${entry[0]} ${entry[1] && (entry[1] - first) / 7 + 1}${entry[2]}`);
   };
   // Those that an observer hears of which names no shortest duration, and which a later one still gets.
@@ -135,10 +139,12 @@ CASES: Mapping[str, Case] = {
     "a click that changes a style, without a frame of the page's own": Case(
         _ACTIVE_RULE + _ONE, _CLICK, _first_click(), needs_frame=False
     ),
-    "a key that changes nothing, without a frame of the page's own": Case(_ONE, ["press a"], [], needs_frame=False),
+    # The first key of a document can make :focus-visible match, so Blink asks for a frame.
+    "the first key, without a frame of the page's own": Case(_ONE, ["press a"], _KEY, needs_frame=False),
     "a key": Case(_ONE, ["press a"], _KEY, "counts()", ["keydown 1", "keyup 1", "keypress 1", "interactions 1"]),
+    # A dblclick has the time at which it was made, not the time of the button.
     "two clicks": Case(
-        _ONE,
+        '<script>work.set("dblclick", 20)</script>' + _ONE,
         [*_CLICK, "pause 20", *_CLICK[1:]],
         [*_first_click(), *_click(number=2), "event dblclick a 0"],
         "performance.interactionCount",
@@ -151,9 +157,11 @@ CASES: Mapping[str, Case] = {
     ),
     # A pointerdown learns which interaction it is part of from the pointerup, so nothing after it goes out before.
     "a button held": Case(
-        '<script>addEventListener("mousedown", () => setTimeout(() => log.push("held"), 300))</script>' + _ONE,
+        '<script>let held; addEventListener("mousedown", () => setTimeout(() => held = log.length, 300))</script>'
+        + _ONE,
         [(50, 50), "+left", "pause 500", "-left"],
-        ["held", *_first_click()],
+        _first_click(),
+        "held",
     ),
     "Space on a button": Case(
         '<button id="a"></button><script>a.focus()</script>',
@@ -220,10 +228,10 @@ CASES: Mapping[str, Case] = {
           observe({type: "first-input", buffered: true}, later);
           await settled();
           const all = performance.getEntries().filter((entry) => entry.interactionId !== undefined);
-          return [numbered(later).slice(0, 2), numbered(later).at(-1), later.length === long().length + 1,
+          return [numbered(later).slice(1, 3), later.at(-1)[0], later.length === long().length + 1,
             all.map((entry) => entry.entryType)];
         })()""",
-        [["event pointerdown a 1", "event mousedown a 0"], "first-input pointerdown a 1", True, ["first-input"]],
+        [["event pointerdown a 1", "event mousedown a 0"], "first-input pointerdown a", True, ["first-input"]],
     ),
     "an observer that names no shortest duration": Case(
         '<script>work.set("pointerup", 120); const own = [], longer = []; observe({type: "event"}, own);'

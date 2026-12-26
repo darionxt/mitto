@@ -85,6 +85,7 @@
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_selection.h"
+#include "mitto/dom/frame_widget.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_frame_owner_element.h"
@@ -103,6 +104,16 @@
 
 namespace mitto {
 namespace {
+
+// Element::SetNeedsStyleRecalc() as the focus of an element with a box changes:
+// Blink works its style out again even if no rule goes by the focus, and asks
+// for a frame to do it in.
+void RequestFrameForStyle(const Element& element) {
+  const Window* const window = element.GetDocument().DefaultView();
+  if (element.GetLayoutObject() && window && window->GetFrame()) {
+    window->GetFrame()->GetFrameWidget().ScheduleVisualUpdate();
+  }
+}
 
 // The element, if it is one that holds a frame: an iframe, a frame, an object
 // or an embed.
@@ -282,7 +293,13 @@ void Element::SetHovered(bool hovered) {
   PseudoStateChanged(CssPseudoType::kHover);
 }
 
+void Element::FocusVisibleStateChanged() {
+  RequestFrameForStyle(*this);
+  PseudoStateChanged(CssPseudoType::kFocusVisible);
+}
+
 void Element::FocusStateChanged() {
+  RequestFrameForStyle(*this);
   PseudoStateChanged(CssPseudoType::kFocus);
   PseudoStateChanged(CssPseudoType::kFocusVisible);
   PseudoStateChanged(CssPseudoType::kFocusWithin);
