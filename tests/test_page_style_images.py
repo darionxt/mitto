@@ -288,6 +288,17 @@ def _kind_cases() -> Iterator[Case]:
             "".join(f"<div id={name}>x</div>" for name in "abcdeg"),
         ),
     )
+    # An image-set() takes a url() or a gradient alone, though it parses with others.
+    yield Case(
+        "kinds-image-set-of-generated",
+        _styled(
+            "#a { background: image-set(-webkit-cross-fade(url(from.png), url(to.png), 50%) 1x) }"
+            "#b { background: image-set(cross-fade(url(new-from.png), url(new-to.png)) 1x) }"
+            "#c { background: image-set(linear-gradient(red, blue) 1x, url(two.png) 2x) }"
+            "#d { background: -webkit-cross-fade(url(outer-from.png), image-set(url(inner.png) 1x), 50%) }",
+            "".join(f"<div id={name}>x</div>" for name in "abcd"),
+        ),
+    )
     yield Case(
         "kinds-cross-fade-and-gradient",
         _styled(

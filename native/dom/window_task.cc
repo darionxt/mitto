@@ -97,13 +97,10 @@ bool RunInContext(ExecutionContext* execution_context,
   }
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const v8::HandleScope handle_scope(isolate);
-  // The wrapper of a window or a worker's global scope is its context's
+  // The wrapper of a window or of another global scope is its context's
   // global proxy.
   v8::Local<v8::Context> context;
-  if (!execution_context->ErrorEventTarget()
-           ->ToV8(isolate)
-           ->GetCreationContext(isolate)
-           .ToLocal(&context)) {
+  if (!execution_context->V8Context(isolate).ToLocal(&context)) {
     return false;
   }
   const v8::Context::Scope context_scope(context);
