@@ -79,6 +79,10 @@ class HTMLTextAreaElement final : public TextControlElement {
                 TextControlSetValueSelection selection) override;
   bool SupportsPlaceholder() const override;
 
+  // Element: `rows`, `cols` and `wrap` lay it out again.
+  void AttributeChanged(const QualifiedName& name,
+                        const std::u16string* old_value,
+                        const std::u16string* new_value) override;
   // Node:
   void ChildrenChanged(ChildrenChangeType type,
                        Node& child,
