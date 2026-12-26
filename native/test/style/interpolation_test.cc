@@ -748,6 +748,333 @@ TEST(InterpolationTest, ListsOfAZoomedElement) {
             "rect(5px, 6px, 7px, 8px)");
 }
 
+// As the files of css/css-masking/animations/ of web-platform-tests have them.
+TEST(InterpolationTest, BasicShapes) {
+  struct Case {
+    std::string_view start;
+    std::string_view end;
+    double fraction;
+    std::string_view value;
+  };
+  static constexpr Case kCases[] = {
+      {"circle(100% at 0% 0%)", "circle(50% at 25% 25%)", 0.3,
+       "circle(85% at 7.5% 7.5%)"},
+      {"circle(25% at right 5% bottom 15px)",
+       "circle(45% at right 25% bottom 35px)", 0.25,
+       "circle(30% at 90% calc(100% - 20px))"},
+      {"ellipse(100% 100% at 0% 0%)", "ellipse(50% 50% at 25% 25%)", 1.5,
+       "ellipse(25% 25% at 37.5% 37.5%)"},
+      {"inset(100%)", "inset(120%)", -0.3, "inset(94%)"},
+      {"polygon(0px 0px, 25px 25px, 50px 50px)",
+       "polygon(25px 25px, 50px 50px, 75px 75px)", 0.6,
+       "polygon(15px 15px, 40px 40px, 65px 65px)"},
+      {"polygon(0px 0px, 100px 0px, 100px 100px)",
+       "polygon(round 20px, 0px 0px, 100px 0px, 100px 100px)", 0.5,
+       "polygon(round 10px, 0px 0px, 100px 0px, 100px 100px)"},
+      // Each rectangle is an inset().
+      {"rect(auto auto auto auto)", "rect(80% 20% 20% 80%)", 0.125,
+       "inset(10%)"},
+      {"xywh(5px 5px 100% 100%)", "inset(15px)", 0.5,
+       "inset(10px calc(0% + 5px) calc(0% + 5px) 10px)"},
+      // The box has to be the same one.
+      {"circle(10px) margin-box", "circle(30px) margin-box", 0.4,
+       "circle(18px) margin-box"},
+      {"circle(10px)", "circle(30px) content-box", 0.4, "circle(10px)"},
+      {"circle(10px)", "circle(30px) content-box", 0.5,
+       "circle(30px) content-box"},
+      // What does not go over.
+      {"polygon(evenodd, 0px 0px, 25px 25px)", "polygon(25px 25px, 50px 50px)",
+       0.4, "polygon(evenodd, 0px 0px, 25px 25px)"},
+      {"circle(10px)", "ellipse(10px 10px)", 0.4, "circle(10px)"},
+      {"circle(10px)", "circle(farthest-side)", 0.4, "circle(10px)"},
+      {"none", "circle(10px)", 0.4, "none"},
+  };
+  for (const Case& test : kCases) {
+    SCOPED_TRACE(test.start);
+    EXPECT_EQ(Between("clip-path", test.start, test.end, test.fraction),
+              test.value);
+  }
+}
+
+TEST(InterpolationTest, ShapesAddToWhatIsUnderneath) {
+  // As css/css-masking/animations/clip-path-composition.html has them.
+  EXPECT_EQ(OnTopOf("circle(100px at 25px 25%)", "clip-path",
+                    {"circle(10px at 25px 75%)", kAdd},
+                    {"circle(50px at 50px center)", kAdd}, 0.3),
+            "circle(122px at 57.5px 92.5%)");
+  EXPECT_EQ(OnTopOf("ellipse(10px 20px at 30px 40px)", "clip-path",
+                    {"ellipse(40px 30px at 20px 10px)"},
+                    {"ellipse(40px 30px at 20px 10px)", kAdd}, 0.6),
+            "ellipse(46px 42px at 38px 34px)");
+  EXPECT_EQ(OnTopOf("ellipse(25px 75%)", "clip-path", {"ellipse()", kAdd},
+                    {"ellipse(closest-side farthest-side)", kAdd}, 0.25),
+            "ellipse()");
+  EXPECT_EQ(OnTopOf("circle(60% at 10% 30%)", "clip-path", {},
+                    {"circle(40% at 20% 20%)"}, 0.3),
+            "circle(54% at 13% 27%)");
+}
+
+TEST(InterpolationTest, ShapesOfOtherProperties) {
+  EXPECT_EQ(Between("shape-outside", "circle(10px)", "circle(30px)", 0.5),
+            "circle(20px)");
+  EXPECT_EQ(Between("offset-path", "circle(10px)", "circle(30px)", 0.5),
+            "circle(20px)");
+  EXPECT_EQ(Between("object-view-box", "xywh(0px 10px 20px 30px)",
+                    "xywh(10px 20px 30px 40px)", 0.5),
+            "inset(15px calc(100% - 30px) calc(100% - 50px) 5px)");
+  EXPECT_EQ(Between("object-view-box", "none", "inset(20px)", 0.4), "none");
+}
+
+// As css/css-masking/animations/clip-path-interpolation-shape.html and
+// clip-path-interpolation-shape-control-points.html have them.
+TEST(InterpolationTest, CommandsOfShapes) {
+  struct Case {
+    std::string_view start;
+    std::string_view end;
+    double fraction;
+    std::string_view value;
+  };
+  static constexpr Case kCases[] = {
+      {"shape(from 5px 5px, line to 10px 10%)",
+       "shape(from -5px 5px, line to 20px 20%)", 0.6,
+       "shape(from -1px 5px, line to 16px 16%)"},
+      {"shape(from 5% 5px, hline to 5%, vline to -5px, close)",
+       "shape(from 15% 15px, hline to 25%, vline to -15px, close)", 0.5,
+       "shape(from 10% 10px, hline to 15%, vline to -10px, close)"},
+      {"shape(from 5% 5px, curve by 10% 10px with 0% 80px)",
+       "shape(from 15% 15px, curve by 20% 0px with 10% 60px)", 0.5,
+       "shape(from 10% 10px, curve by 15% 5px with 5% 70px)"},
+      // Control points from one origin, which each kind of command has.
+      {"shape(from 0px 0px, curve to 100% 50% with 20px 30px from origin / "
+       "40px 50px)",
+       "shape(from 0px 0px, curve to 100% 50% with 20px 30px / 40px 150px from "
+       "origin)",
+       0.5,
+       "shape(from 0px 0px, curve to 100% 50% with 20px 30px / 40px 100px)"},
+      {"shape(from 0px 0px, smooth to 100% 50% with 20px 50px from start)",
+       "shape(from 0px 0px, smooth to 100% 50% with 20px 150px from start)",
+       0.5,
+       "shape(from 0px 0px, smooth to 100% 50% with 20px 100px from start)"},
+      // What does not go over.
+      {"shape(from 10px 10px, move to 10% 10%)", "shape(from 10px 10px, close)",
+       0.4, "shape(from 10px 10px, move to 10% 10%)"},
+      {"shape(from 0px 0px, line to 10px 10px)",
+       "shape(from 0px 0px, line by 10px 10px)", 0.4,
+       "shape(from 0px 0px, line to 10px 10px)"},
+      {"shape(from 0px 0px, line to 10px 10px)",
+       "shape(from 1px 1px, line to 20px 20px) content-box", 0.4,
+       "shape(from 0px 0px, line to 10px 10px)"},
+  };
+  for (const Case& test : kCases) {
+    SCOPED_TRACE(test.start);
+    EXPECT_EQ(Between("clip-path", test.start, test.end, test.fraction),
+              test.value);
+  }
+}
+
+// As css/motion/animation/offset-path-interpolation-00*.html and
+// svg/path/property/d-interpolation-relative-absolute.svg have them.
+TEST(InterpolationTest, Paths) {
+  struct Case {
+    std::string_view start;
+    std::string_view end;
+    double fraction;
+    std::string_view value;
+  };
+  static constexpr Case kCases[] = {
+      {"path('M 20 70')", "path('M 100 30')", 0.125, "path(\"M 30 65\")"},
+      {"path('M 20 10 C 32 42 52 62 120 2200')",
+       "path('M 20 10 C 40 50 60 70 200 3000')", 0.125,
+       "path(\"M 20 10 C 33 43 53 63 130 2300\")"},
+      {"path('M 50 60 H 70')", "path('M 10 140 H 270')", 0.875,
+       "path(\"M 15 130 H 245\")"},
+      // Two of relative commands are one, and one is of absolute ones.
+      {"path('m 20 10 q 12 32 100 2190')", "path('M 20 10 Q 40 50 200 3000')",
+       0.125, "path(\"M 20 10 Q 33 43 130 2300\")"},
+      {"path('m 10 20 l 40 50 z l 40 60 z m 60 70 l 90 60 z t 70 130')",
+       "path('M 210 220 L 170 190 Z L 90 120 Z M 110 130 L 200 230 Z T 220 "
+       "220')",
+       -1,
+       "path(\"M -190 -180 L -70 -50 Z L 10 40 Z M 30 50 L 120 70 Z T 60 "
+       "220\")"},
+      // What does not go over.
+      {"path('M 0 0 H 1 H 2')", "path('M 0 0 H 3')", 0.4,
+       "path(\"M 0 0 H 1 H 2\")"},
+      {"path('M 10 0 H 11')", "path('M 20 0 V 2')", 0.4,
+       "path(\"M 10 0 H 11\")"},
+      {"path('M 1 2 L 3 4 Z')", "none", 0.4, "path(\"M 1 2 L 3 4 Z\")"},
+  };
+  for (const Case& test : kCases) {
+    SCOPED_TRACE(test.start);
+    EXPECT_EQ(Between("d", test.start, test.end, test.fraction), test.value);
+    EXPECT_EQ(Between("offset-path", test.start, test.end, test.fraction),
+              test.value);
+  }
+  EXPECT_EQ(Between("clip-path", "path(evenodd, 'M 0 0 H 10')",
+                    "path(evenodd, 'M 0 0 H 20')", 0.5),
+            "path(evenodd, \"M 0 0 H 15\")");
+  EXPECT_EQ(Between("clip-path", "path(evenodd, 'M 0 0 H 10')",
+                    "path('M 0 0 H 20')", 0.4),
+            "path(evenodd, \"M 0 0 H 10\")");
+}
+
+TEST(InterpolationTest, Rays) {
+  // As css/motion/animation/offset-path-interpolation-005.html has them.
+  EXPECT_EQ(Between("offset-path", "ray(10deg closest-side)",
+                    "ray(20deg closest-side)", 1.5),
+            "ray(25deg)");
+  EXPECT_EQ(Between("offset-path", "ray(10deg farthest-side contain)",
+                    "ray(20deg farthest-side contain)", 0.3),
+            "ray(13deg farthest-side contain)");
+  EXPECT_EQ(Between("offset-path", "ray(0deg closest-corner)",
+                    "ray(20deg farthest-side)", 0.4),
+            "ray(0deg closest-corner)");
+  EXPECT_EQ(Between("offset-path", "ray(0deg)", "path('M 0 0 H 3')", 0.4),
+            "ray(0deg)");
+}
+
+TEST(InterpolationTest, ShapesOfBorders) {
+  // As css/css-borders/border-shape/border-shape-animation.html has them.
+  EXPECT_EQ(Between("border-shape", "circle(10px at 10px 10px)",
+                    "circle(30px at 30px 30px)", 0.5),
+            "circle(20px at 20px 20px)");
+  EXPECT_EQ(Between("border-shape",
+                    "circle(20px at 10px 20px) circle(10px at 10px 20px)",
+                    "circle(40px at 30px 40px) circle(20px at 30px 40px)", 0.5),
+            "circle(30px at 20px 30px) circle(15px at 20px 30px)");
+  EXPECT_EQ(Between("border-shape", "none", "circle(10px)", 0.4), "none");
+}
+
+TEST(InterpolationTest, ShapesOfCorners) {
+  // As css/css-borders/corner-shape/corner-shape-interpolation.html has them.
+  EXPECT_EQ(Between("corner-top-left-shape", "round", "scoop", 0.5),
+            "superellipse(0)");
+  EXPECT_EQ(Between("corner-bottom-right-shape", "square", "square", 0.5),
+            "superellipse(infinity)");
+  EXPECT_EQ(Between("corner-top-right-shape", "round", "bevel", 1),
+            "superellipse(0)");
+}
+
+TEST(InterpolationTest, ShapesOverNone) {
+  struct Case {
+    std::string_view property;
+    std::string_view end;
+  };
+  static constexpr Case kCases[] = {
+      {"border-shape", "circle(10px)"},      {"clip-path", "circle(10px)"},
+      {"clip-path", "path(\"M 0 0 H 10\")"}, {"d", "path(\"M 0 0 H 10\")"},
+      {"offset-path", "ray(10deg)"},         {"shape-outside", "circle(10px)"},
+  };
+  for (const Case& test : kCases) {
+    SCOPED_TRACE(test.property);
+    EXPECT_EQ(OnTopOf("none", test.property, {}, {test.end}, 0.4), "none");
+    EXPECT_EQ(OnTopOf("none", test.property, {}, {test.end}, 0.6), test.end);
+    EXPECT_EQ(
+        OnTopOf("none", test.property, {test.end, kAdd}, {test.end, kAdd}, 0.6),
+        test.end);
+  }
+}
+
+// As css/css-backgrounds/animations/box-shadow-interpolation.html and
+// box-shadow-composition.html of web-platform-tests have them.
+TEST(InterpolationTest, Shadows) {
+  constexpr std::string_view kStart = "rgb(100, 100, 100) 10px 20px 30px 40px";
+  constexpr std::string_view kEnd = "rgb(200, 200, 200) 20px 40px 60px 80px";
+  EXPECT_EQ(Between("box-shadow", kStart, kEnd, 0.5),
+            "rgb(150, 150, 150) 15px 30px 45px 60px");
+  // The shorter list gets shadows that show nothing.
+  EXPECT_EQ(Between("box-shadow", "none", kEnd, 0.5),
+            "rgba(200, 200, 200, 0.5) 10px 20px 30px 40px");
+  // The blur is of nothing less than 0.
+  EXPECT_EQ(Between("text-shadow", "rgb(100, 100, 100) 10px 10px 10px",
+                    "rgb(100, 100, 100) 20px 20px 20px", -2),
+            "rgb(100, 100, 100) -10px -10px 0px");
+  // One within the box and one outside do not go over.
+  EXPECT_EQ(Between("box-shadow", "rgb(1, 2, 3) 1px 2px 3px 4px inset",
+                    "rgb(1, 2, 3) 1px 2px 3px 4px", 0.4),
+            "rgb(1, 2, 3) 1px 2px 3px 4px inset");
+
+  constexpr std::string_view kUnderneath = "rgb(10, 20, 30) 1px 2px 3px 4px";
+  EXPECT_EQ(
+      OnTopOf(kUnderneath, "box-shadow", {kStart, kAdd}, {kEnd, kAdd}, 0.5),
+      "rgb(10, 20, 30) 1px 2px 3px 4px, "
+      "rgb(150, 150, 150) 15px 30px 45px 60px");
+  EXPECT_EQ(OnTopOf("rgb(10, 20, 30) 1px 2px 3px 4px, "
+                    "rgb(20, 40, 60) 2px 4px 6px 8px",
+                    "box-shadow", {kStart, kAdd}, {kEnd}, 0.5),
+            "rgb(105, 110, 115) 10.5px 21px 31.5px 42px, "
+            "rgba(20, 40, 60, 0.5) 1px 2px 3px 4px, "
+            "rgba(100, 100, 100, 0.5) 5px 10px 15px 20px");
+  EXPECT_EQ(
+      OnTopOf(kUnderneath, "box-shadow", {"rgb(1, 1, 1) 1px 1px", kAccumulate},
+              {"rgb(1, 1, 1) 1px 1px", kAccumulate}, 0.5),
+      "rgb(11, 21, 31) 2px 3px 3px 4px");
+}
+
+TEST(InterpolationTest, ShadowsOfAZoomedElement) {
+  TestAnimations animations;
+  animations.Add("box-shadow", {}, {"rgb(1, 2, 3) 30px 30px"}, 0.5);
+  animations.Add("filter", {}, {"blur(30px)"}, 0.5);
+  constexpr std::string_view kDeclarations =
+      "zoom:2;box-shadow:rgb(1, 2, 3) 10px 10px;filter:blur(10px)";
+  EXPECT_EQ(animations.Apply(kDeclarations, "box-shadow"),
+            "rgb(1, 2, 3) 20px 20px 0px 0px");
+  EXPECT_EQ(animations.Apply(kDeclarations, "filter"), "blur(20px)");
+}
+
+// As css/filter-effects/animation/filter-interpolation-00*.html of
+// web-platform-tests have them.
+TEST(InterpolationTest, Filters) {
+  struct Case {
+    std::string_view start;
+    std::string_view end;
+    double fraction;
+    std::string_view value;
+  };
+  static constexpr Case kCases[] = {
+      {"none", "blur(10px)", 0.5, "blur(5px)"},
+      {"none", "blur(10px)", -1, "blur(0px)"},
+      {"brightness(0)", "none", 1.5, "brightness(1.5)"},
+      {"brightness(0)", "none", -1, "brightness(0)"},
+      {"none", "grayscale(1)", 1.5, "grayscale(1)"},
+      {"none", "opacity(0.5) hue-rotate(180deg)", 0.25,
+       "opacity(0.875) hue-rotate(45deg)"},
+      {"none", "opacity(0.5) hue-rotate(180deg)", -0.5,
+       "opacity(1) hue-rotate(-90deg)"},
+      {"blur(6px)", "blur(10px) hue-rotate(180deg)", 0.5,
+       "blur(8px) hue-rotate(90deg)"},
+      {"contrast(50%)", "contrast(100%)", 0.5, "contrast(0.75)"},
+      {"none", "drop-shadow(20px 10px green)", 0.5,
+       "drop-shadow(rgba(0, 128, 0, 0.5) 10px 5px 0px)"},
+      // What does not go over.
+      {"grayscale(0) blur(0px)", "blur(10px)", 0.4, "grayscale(0) blur(0px)"},
+      {"url(\"#a\")", "blur(10px)", 0.4, "url(\"#a\")"},
+  };
+  for (const Case& test : kCases) {
+    SCOPED_TRACE(test.end);
+    EXPECT_EQ(Between("filter", test.start, test.end, test.fraction),
+              test.value);
+    EXPECT_EQ(Between("backdrop-filter", test.start, test.end, test.fraction),
+              test.value);
+  }
+}
+
+TEST(InterpolationTest, FiltersAddToWhatIsUnderneath) {
+  EXPECT_EQ(OnTopOf("blur(10px)", "filter", {"blur(40px)", kAdd},
+                    {"blur(90px)", kAdd}, 0.5),
+            "blur(10px) blur(65px)");
+  EXPECT_EQ(OnTopOf("blur(10px)", "filter", {"blur(40px)", kAccumulate},
+                    {"blur(90px)", kAccumulate}, 0.5),
+            "blur(75px)");
+  // Amounts of which 1 changes nothing add up from there.
+  EXPECT_EQ(
+      OnTopOf("brightness(0.5)", "filter", {"brightness(0.75)", kAccumulate},
+              {"brightness(0.75)", kAccumulate}, 0.5),
+      "brightness(0.25)");
+  EXPECT_EQ(OnTopOf("blur(10px)", "filter", {}, {"blur(20px)"}, 0.5),
+            "blur(15px)");
+}
+
 TEST(InterpolationTest, KeywordsGoOverHalfway) {
   EXPECT_EQ(Between("visibility", "visible", "collapse", 0.4), "visible");
   EXPECT_EQ(Between("position", "static", "relative", 0.4), "static");

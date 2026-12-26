@@ -50,6 +50,21 @@ bool IsInterpolableColorFunction(const CssValue& value) {
 
 }  // namespace
 
+// static
+std::optional<StyleColor> CssColorInterpolationType::MaybeConvertColor(
+    const CssValue& value,
+    const InterpolationEnvironment& environment) {
+  if (const auto* const color = DynamicTo<CssColor>(&value)) {
+    return StyleColor(color->Value());
+  }
+  const auto* const identifier = DynamicTo<CssIdentifierValue>(&value);
+  if (identifier ? !IsColorKeyword(identifier->value_id())
+                 : !IsInterpolableColorFunction(value)) {
+    return std::nullopt;
+  }
+  return style_builder_converter::ConvertStyleColor(environment.state(), value);
+}
+
 InterpolationValue CssColorInterpolationType::MaybeConvertNeutral(
     const InterpolationValue& underlying) const {
   return InterpolationValue(
@@ -67,10 +82,6 @@ InterpolationValue CssColorInterpolationType::MaybeConvertStyle(
 InterpolationValue CssColorInterpolationType::MaybeConvertValue(
     const CssValue& value,
     const InterpolationEnvironment& environment) const {
-  if (const auto* const color = DynamicTo<CssColor>(&value)) {
-    return InterpolationValue(
-        std::make_unique<InterpolableColor>(color->Value()));
-  }
   const auto* const identifier = DynamicTo<CssIdentifierValue>(&value);
   if (identifier && identifier->value_id() == CssValueId::kCurrentcolor &&
       environment.property().id() == CssPropertyId::kColor) {
@@ -80,13 +91,8 @@ InterpolationValue CssColorInterpolationType::MaybeConvertValue(
     return parent_style ? MaybeConvertStyle(*parent_style, environment)
                         : InterpolationValue();
   }
-  if (identifier ? !IsColorKeyword(identifier->value_id())
-                 : !IsInterpolableColorFunction(value)) {
-    return {};
-  }
-  return ValueOf(
-      style_builder_converter::ConvertStyleColor(environment.state(), value),
-      environment);
+  const std::optional<StyleColor> color = MaybeConvertColor(value, environment);
+  return color ? ValueOf(*color, environment) : InterpolationValue();
 }
 
 PairwiseInterpolationValue CssColorInterpolationType::MaybeMergeSingles(
@@ -102,8 +108,7 @@ void CssColorInterpolationType::Composite(InterpolationValue& underlying,
                                           InterpolationValue value,
                                           double interpolation_fraction) const {
   InterpolableColor::MakeCompatible(ToColor(underlying), ToColor(value));
-  CssInterpolationType::Composite(underlying, underlying_fraction,
-                                  std::move(value), interpolation_fraction);
+  ToColor(underlying).Composite(underlying_fraction, ToColor(value));
 }
 
 void CssColorInterpolationType::Apply(

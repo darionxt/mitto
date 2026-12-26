@@ -4,7 +4,6 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // Upstream: third_party/blink/renderer/core/animation/css_length_list_interpolation_type.cc
-// Upstream: third_party/blink/renderer/core/animation/css_position_axis_list_interpolation_type.cc
 // Upstream: third_party/blink/renderer/core/animation/length_list_property_functions.cc
 
 #include "mitto/style/interpolation/css_length_list_interpolation_type.h"
@@ -18,10 +17,8 @@
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/notreached.h"
-#include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_value.h"
-#include "mitto/css/css_value_id.h"
 #include "mitto/css/css_value_list.h"
 #include "mitto/css/css_value_pair.h"
 #include "mitto/style/css_length_value.h"
@@ -79,34 +76,6 @@ Form FormOf(CssPropertyId property_id) {
   }
 }
 
-std::unique_ptr<InterpolableLength> ConvertPositionAxis(const CssValue& value) {
-  if (const auto* const pair = DynamicTo<CssValuePair>(&value)) {
-    std::unique_ptr<InterpolableLength> offset =
-        InterpolableLength::MaybeConvertCssValue(pair->Second());
-    const CssValueId edge = To<CssIdentifierValue>(pair->First()).value_id();
-    if (edge == CssValueId::kRight || edge == CssValueId::kBottom) {
-      offset->SubtractFromOneHundredPercent();
-    }
-    return offset;
-  }
-  const auto* const identifier = DynamicTo<CssIdentifierValue>(&value);
-  if (!identifier) {
-    return InterpolableLength::MaybeConvertCssValue(value);
-  }
-  switch (identifier->value_id()) {
-    case CssValueId::kLeft:
-    case CssValueId::kTop:
-      return InterpolableLength::CreatePercent(0);
-    case CssValueId::kCenter:
-      return InterpolableLength::CreatePercent(50);
-    case CssValueId::kRight:
-    case CssValueId::kBottom:
-      return InterpolableLength::CreatePercent(100);
-    default:
-      NOTREACHED();
-  }
-}
-
 // None for a value without lengths, such as `none` or `auto`.
 InterpolableList::Items ConvertLengths(Form form, const CssValue& value) {
   InterpolableList::Items lengths;
@@ -130,24 +99,28 @@ InterpolableList::Items ConvertLengths(Form form, const CssValue& value) {
       break;
     case Form::kPosition:
       if (pair) {
-        lengths.push_back(ConvertPositionAxis(pair->First()));
-        lengths.push_back(ConvertPositionAxis(pair->Second()));
+        lengths.push_back(
+            InterpolableLength::ConvertPositionAxis(pair->First()));
+        lengths.push_back(
+            InterpolableLength::ConvertPositionAxis(pair->Second()));
       }
       break;
     case Form::kPositionAxes:
       if (!list) {
-        lengths.push_back(ConvertPositionAxis(value));
+        lengths.push_back(InterpolableLength::ConvertPositionAxis(value));
         break;
       }
       for (const scoped_refptr<const CssValue>& item : *list) {
-        lengths.push_back(ConvertPositionAxis(*item));
+        lengths.push_back(InterpolableLength::ConvertPositionAxis(*item));
       }
       break;
     case Form::kTransformOrigin: {
       const auto& origin = To<CssValueList>(value);
       DCHECK_GE(origin.size(), 2u);
-      lengths.push_back(ConvertPositionAxis(origin.Item(0)));
-      lengths.push_back(ConvertPositionAxis(origin.Item(1)));
+      lengths.push_back(
+          InterpolableLength::ConvertPositionAxis(origin.Item(0)));
+      lengths.push_back(
+          InterpolableLength::ConvertPositionAxis(origin.Item(1)));
       lengths.push_back(
           origin.size() > 2
               ? InterpolableLength::MaybeConvertCssValue(origin.Item(2))

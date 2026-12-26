@@ -14,12 +14,14 @@
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/notreached.h"
+#include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_length_resolver.h"
 #include "mitto/css/css_math_expression.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_token.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_clamping.h"
+#include "mitto/css/css_value_pair.h"
 #include "mitto/style/calculation_value.h"
 #include "mitto/style/css_length_conversion.h"
 #include "mitto/style/css_length_value.h"
@@ -206,6 +208,36 @@ std::unique_ptr<InterpolableLength> InterpolableLength::MaybeConvertCssValue(
     return base::WrapUnique(new InterpolableLength(amounts));
   }
   return base::WrapUnique(new InterpolableLength(std::move(node)));
+}
+
+// static
+std::unique_ptr<InterpolableLength> InterpolableLength::ConvertPositionAxis(
+    const CssValue& value) {
+  if (const auto* const pair = DynamicTo<CssValuePair>(&value)) {
+    std::unique_ptr<InterpolableLength> offset =
+        MaybeConvertCssValue(pair->Second());
+    const CssValueId edge = To<CssIdentifierValue>(pair->First()).value_id();
+    if (edge == CssValueId::kRight || edge == CssValueId::kBottom) {
+      offset->SubtractFromOneHundredPercent();
+    }
+    return offset;
+  }
+  const auto* const identifier = DynamicTo<CssIdentifierValue>(&value);
+  if (!identifier) {
+    return MaybeConvertCssValue(value);
+  }
+  switch (identifier->value_id()) {
+    case CssValueId::kLeft:
+    case CssValueId::kTop:
+      return CreatePercent(0);
+    case CssValueId::kCenter:
+      return CreatePercent(50);
+    case CssValueId::kRight:
+    case CssValueId::kBottom:
+      return CreatePercent(100);
+    default:
+      NOTREACHED();
+  }
 }
 
 // static

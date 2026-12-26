@@ -1,11 +1,14 @@
 // Copyright 2014 The Chromium Authors
 // Copyright 2015 The Chromium Authors
+// Copyright 2016 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
 // A value of several parts that go over one by one, and the lists that repeat
-// theirs to be of one length.
+// theirs, or take in neutral ones, to be of one length.
 //
+// Upstream: third_party/blink/renderer/core/animation/css_filter_list_interpolation_type.h
+// Upstream: third_party/blink/renderer/core/animation/css_shadow_list_interpolation_type.h
 // Upstream: third_party/blink/renderer/core/animation/interpolable_value.h
 // Upstream: third_party/blink/renderer/core/animation/list_interpolation_functions.h
 
@@ -18,6 +21,7 @@
 #include <vector>
 
 #include "base/functional/function_ref.h"
+#include "mitto/style/interpolation/composite_operation.h"
 #include "mitto/style/interpolation/interpolable_value.h"
 #include "mitto/style/interpolation/interpolation_value.h"
 
@@ -33,6 +37,13 @@ class InterpolableList final : public InterpolableValue {
       std::unique_ptr<InterpolableValue> end)>;
   using AreCompatible = base::FunctionRef<bool(const InterpolableValue& a,
                                                const InterpolableValue& b)>;
+  // Gives two items the form in which they go over into each other or add up,
+  // or returns false if they do neither.
+  using MakeCompatible =
+      base::FunctionRef<bool(InterpolableValue& a, InterpolableValue& b)>;
+  // One that goes over into `item` from nothing.
+  using CreateNeutral = base::FunctionRef<std::unique_ptr<InterpolableValue>(
+      const InterpolableValue& item)>;
 
   explicit InterpolableList(Items items);
   ~InterpolableList() override;
@@ -53,6 +64,24 @@ class InterpolableList final : public InterpolableValue {
                         double underlying_fraction,
                         InterpolationValue value,
                         AreCompatible are_compatible);
+
+  // The two functions for lists that do not repeat, such as one of shadows. Any
+  // list may be empty.
+
+  // Two values with neutral items at the end of the shorter one, or no value if
+  // some items do not go over.
+  static PairwiseInterpolationValue MaybeMergePadded(
+      InterpolationValue start,
+      InterpolationValue end,
+      MakeCompatible make_compatible,
+      CreateNeutral create_neutral);
+  // `value` on top of `underlying`: after its items to add, or added to them
+  // one by one to accumulate, but for items that do not add up, where it stays
+  // as it is.
+  static InterpolationValue AddTo(const InterpolationValue& underlying,
+                                  InterpolationValue value,
+                                  CompositeOperation composite,
+                                  MakeCompatible make_compatible);
 
   const Items& items() const { return items_; }
 

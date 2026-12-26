@@ -117,6 +117,31 @@ _VALUE_CASES: list[tuple[str, str, str, dict[float, str]]] = [
     ("stroke-dasharray", "['10px, 20px', '30px']", "", {0.5: "20px, 25px"}),
     ("offset-rotate", "['auto', 'auto 90deg']", "", {0.5: "auto 45deg"}),
     ("zoom", "['1', '3']", "", {0.5: "2"}),
+    # Shapes and paths.
+    ("clip-path", "['circle(10px at 0% 0%)', 'circle(30px at 50% 50%)']", "", {0.5: "circle(20px at 25% 25%)"}),
+    (
+        "clip-path",
+        "['inset(10px)', 'xywh(20px 20px 100% 100%)']",
+        "",
+        {0.5: "inset(15px calc(0% - 5px) calc(0% - 5px) 15px)"},
+    ),
+    ("clip-path", "['circle(10px)', 'ellipse(10px 20px)']", "", {0.4: "circle(10px)", 0.5: "ellipse(10px 20px)"}),
+    (
+        "clip-path",
+        "['shape(from 0px 0px, line to 10px 10px)', 'shape(from 10px 0px, line to 30px 10%)']",
+        "",
+        {0.5: "shape(from 5px 0px, line to 20px calc(5% + 5px))"},
+    ),
+    ("shape-outside", "['circle(10px)', 'circle(30px)']", "float: left", {0.5: "circle(20px)"}),
+    ("offset-path", "['ray(10deg)', 'ray(20deg)']", "", {0.5: "ray(15deg)"}),
+    ("d", "['path(\"M 0 0 h 10\")', 'path(\"M 10 0 H 40\")']", "", {0.5: 'path("M 5 0 H 25")'}),
+    ("corner-top-left-shape", "['round', 'scoop']", "", {0.5: "superellipse(0)"}),
+    # Shadows and filters, of which the shorter list gets more that change nothing.
+    ("box-shadow", "['none', 'rgb(0, 0, 200) 20px 10px']", "", {0.5: "rgba(0, 0, 200, 0.5) 10px 5px 0px 0px"}),
+    ("text-shadow", "['red 0px 0px', 'red 10px 20px 4px']", "", {0.5: "rgb(255, 0, 0) 5px 10px 2px"}),
+    ("filter", "['none', 'opacity(0.5) blur(10px)']", "", {0.5: "opacity(0.75) blur(5px)"}),
+    ("filter", "['blur(4px)', 'sepia(1)']", "", {0.4: "blur(4px)", 0.5: "sepia(1)"}),
+    ("backdrop-filter", "['hue-rotate(0deg)', 'hue-rotate(180deg)']", "", {0.25: "hue-rotate(45deg)"}),
 ]
 
 
@@ -172,6 +197,15 @@ def test_values_that_add_to_what_is_underneath(program: Path) -> None:
           translate: values('translate', 'translate: 80px 20px', [
             { translate: 'none', composite: 'add' }, { translate: '0px 40px 60px', composite: 'replace' },
           ], [0, 0.25, 1]),
+          shape: values('clip-path', 'clip-path: circle(100px at 25px 25%)', {
+            clipPath: ['circle(10px at 25px 75%)', 'circle(50px at 50px 50%)'], composite: 'add',
+          }, [0, 0.6, 1]),
+          shadow: values('box-shadow', 'box-shadow: rgb(10, 20, 30) 1px 2px 3px 4px', {
+            boxShadow: ['rgb(1, 1, 1) 10px 20px', 'rgb(1, 1, 1) 20px 40px'], composite: 'add',
+          }, [0.5]),
+          filter: values('filter', 'filter: brightness(0.5)', {
+            filter: ['brightness(1)', 'brightness(1.5)'], composite: 'accumulate',
+          }, [0, 0.5, 1]),
         };
         """,
     )
@@ -184,6 +218,10 @@ def test_values_that_add_to_what_is_underneath(program: Path) -> None:
         "rotate": ["110deg", "115deg", "130deg"],
         "scale": ["6 1", "7 1", "8 1"],
         "translate": ["80px 20px", "60px 25px 15px", "0px 40px 60px"],
+        "shape": ["circle(110px at 50px 100%)", "circle(134px at 65px 85%)", "circle(150px at 75px 75%)"],
+        "shadow": ["rgb(10, 20, 30) 1px 2px 3px 4px, rgb(1, 1, 1) 15px 30px 0px 0px"],
+        # Where a filter is at 1, it changes nothing, so amounts add up from there.
+        "filter": ["brightness(0.5)", "brightness(0.75)", "brightness(1)"],
     }
 
 

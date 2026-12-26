@@ -86,6 +86,9 @@ enum class SvgPathCommand : uint8_t {
 bool IsRelative(SvgPathCommand command);
 // The same command with absolute points.
 SvgPathCommand AbsoluteCommand(SvgPathCommand command);
+// Whether a command is a horizontal or a vertical line, which a number is
+// enough for.
+bool IsOneAxis(SvgPathCommand command);
 
 struct SvgPathPoint {
   bool operator==(const SvgPathPoint&) const = default;

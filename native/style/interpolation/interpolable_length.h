@@ -5,6 +5,7 @@
 // A length that goes over from one keyframe to the next: an amount of each
 // unit, an expression that has no such form, or a keyword such as `auto`.
 //
+// Upstream: third_party/blink/renderer/core/animation/css_position_axis_list_interpolation_type.cc
 // Upstream: third_party/blink/renderer/core/animation/interpolable_length.cc
 // Upstream: third_party/blink/renderer/core/animation/interpolable_length.h
 
@@ -55,6 +56,9 @@ class InterpolableLength final : public InterpolableValue {
 
   // Null for a value that is no length.
   static std::unique_ptr<InterpolableLength> MaybeConvertCssValue(
+      const CssValue& value);
+  // How far a position along one axis is from the left or the top.
+  static std::unique_ptr<InterpolableLength> ConvertPositionAxis(
       const CssValue& value);
   // Null for a keyword that never goes over to another size of the property.
   static std::unique_ptr<InterpolableLength> MaybeConvertLength(
