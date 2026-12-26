@@ -8,12 +8,14 @@
 
 #include <string>
 
+#include "mitto/dom/composite_edit_command.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/edit_command.h"
 #include "mitto/dom/editor.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/frame_selection.h"
 #include "mitto/dom/html_element.h"
+#include "mitto/dom/input_event.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/selection_modifier.h"
@@ -113,6 +115,21 @@ TEST(TypingCommandTest, InsertTextNormalizesLineEndings) {
     document->EnsureEditor().Undo();
     EXPECT_EQ(document.Markup(), "<div>|</div>");
   }
+}
+
+// The input event of a line that comes with a text is one of a text.
+TEST(TypingCommandTest, InputTypeOfALineFeed) {
+  const SelectedDocument document(u"<div contenteditable>|</div>");
+  const Editor& editor = document->EnsureEditor();
+  InsertText(document, u"a\n");
+  EXPECT_TRUE(editor.LastEditCommand()->GetInputType() ==
+              InputEvent::Kind::kInsertText);
+  EXPECT_TRUE(TypingCommand::InsertParagraphSeparator(*document));
+  EXPECT_TRUE(editor.LastEditCommand()->GetInputType() ==
+              InputEvent::Kind::kInsertParagraph);
+  TypingCommand::DeleteKeyPressed(*document);
+  EXPECT_TRUE(editor.LastEditCommand()->GetInputType() ==
+              InputEvent::Kind::kDeleteContentBackward);
 }
 
 TEST(TypingCommandTest, TextAndLinesAreOneEdit) {

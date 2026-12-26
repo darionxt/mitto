@@ -146,6 +146,9 @@ class TypingCommand final : public CompositeEditCommand {
   const TextGranularity granularity_;
   // Its lines end in line feeds.
   std::u16string text_to_insert_;
+  // What an inserted text says that it is, its line feeds too, or kNone, where
+  // `type_` says it.
+  InputEvent::Kind input_type_ = InputEvent::Kind::kNone;
   bool is_open_ = true;
 };
 

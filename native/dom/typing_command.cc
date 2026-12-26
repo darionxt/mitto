@@ -190,6 +190,7 @@ void TypingCommand::DeleteSelection(Document& document) {
   if (TypingCommand* const last_command =
           LastTypingCommandIfStillOpen(document)) {
     last_command->UpdateSelectionIfDifferentFromCurrentSelection();
+    last_command->input_type_ = InputEvent::Kind::kNone;
     EditingState editing_state;
     last_command->DeleteSelection(editing_state);
     return;
@@ -209,6 +210,7 @@ void TypingCommand::DeleteKeyPressed(Document& document,
       last_command && granularity == TextGranularity::kCharacter &&
       last_command->type_ == Type::kDeleteKey) {
     last_command->UpdateSelectionIfDifferentFromCurrentSelection();
+    last_command->input_type_ = InputEvent::Kind::kNone;
     EditingState editing_state;
     last_command->DeleteKeyPressed(granularity, editing_state);
     return;
@@ -228,6 +230,7 @@ void TypingCommand::ForwardDeleteKeyPressed(Document& document,
           LastTypingCommandIfStillOpen(document);
       last_command && granularity == TextGranularity::kCharacter) {
     last_command->UpdateSelectionIfDifferentFromCurrentSelection();
+    last_command->input_type_ = InputEvent::Kind::kNone;
     last_command->ForwardDeleteKeyPressed(granularity, editing_state);
     return;
   }
@@ -261,6 +264,7 @@ void TypingCommand::InsertText(Document& document,
       last_command->SetStartingSelection(selection_for_undo_step);
       last_command->SetEndingSelection(selection_for_undo_step);
     }
+    last_command->input_type_ = InputEvent::Kind::kInsertText;
     const EventQueueScope event_queue_scope;
     last_command->InsertText(NormalizeTextForInsertion(text), editing_state);
     return;
@@ -268,6 +272,7 @@ void TypingCommand::InsertText(Document& document,
 
   auto* const command =
       bindings::MakeGarbageCollected<TypingCommand>(document, text);
+  command->input_type_ = InputEvent::Kind::kInsertText;
   FrameSelection& frame_selection = document.EnsureFrameSelection();
   const bool change_selection =
       frame_selection.GetSelectionInDomTree() != selection;
@@ -291,6 +296,7 @@ bool TypingCommand::Insert(Document& document,
                            void (TypingCommand::*insert)(EditingState&)) {
   if (TypingCommand* const last_command =
           LastTypingCommandIfStillOpen(document)) {
+    last_command->input_type_ = InputEvent::Kind::kNone;
     EditingState editing_state;
     const EventQueueScope event_queue_scope;
     (last_command->*insert)(editing_state);
@@ -387,6 +393,9 @@ void TypingCommand::DoApply(EditingState& editing_state) {
 }
 
 InputEvent::Kind TypingCommand::GetInputType() const {
+  if (input_type_ != InputEvent::Kind::kNone) {
+    return input_type_;
+  }
   switch (type_) {
     // TODO(editing-dev): |DeleteSelection| is used by IME but we don't have
     // direction info.
