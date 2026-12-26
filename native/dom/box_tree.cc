@@ -826,6 +826,9 @@ void BoxTree::UpdatePseudoElement(Element& element,
       if (!pseudo_style || !pseudo_element->StaysWithoutBox() || !animations ||
           animations->IsEmpty()) {
         element.SetPseudoElement(pseudo_id, nullptr);
+      } else {
+        // One that stays without its box lost this along with it.
+        pseudo_element->BoxState().parent = &element;
       }
     }
     return;
@@ -835,8 +838,6 @@ void BoxTree::UpdatePseudoElement(Element& element,
         bindings::MakeGarbageCollected<PseudoElement>(element, pseudo_id);
     element.SetPseudoElement(pseudo_id, pseudo_element);
   }
-  // One that stayed without its box lost this along with it.
-  pseudo_element->BoxState().parent = &element;
   if (reattach) {
     pseudo_element->BoxState().needs_reattach = true;
   }

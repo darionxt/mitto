@@ -17,7 +17,7 @@ import pytest
 
 import mitto
 from mitto import _native
-from mitto._errors import PageError
+from mitto._errors import PageError, PageInputError
 from tests.local_server import QuietServer
 from tools.capture.input_form import input_normal_form
 from tools.capture.probe import RecordValue
@@ -261,14 +261,19 @@ CASES = {
 
 
 class CaseHandler(http.server.BaseHTTPRequestHandler):
-    """Gives the page of each case at its number, such as /0, one with nothing in it at /, and what the frames show at
-    /frame."""
+    """Gives the page of each case at its number, such as /0, one with nothing in it at /, what the frames show at /frame,
+    and at /blocked a page that waits for a style sheet, /never, which doesn't come."""
 
     def do_GET(self) -> None:
         name = self.path.strip("/")
+        if name == "never":
+            # The client hangs up once the window has closed.
+            self.rfile.read(1)
+            return
         body = list(CASES.values())[int(name)].body if name.isdecimal() else _FRAME if name == "frame" else ""
         other = f"http://localhost:{cast(http.server.HTTPServer, self.server).server_port}"
-        page = f"<!DOCTYPE html><title>t</title>{_STYLE}{_LISTENER}<body>{body.replace('OTHER', other)}</body>"
+        head = _STYLE + _LISTENER + ("<link rel=stylesheet href=/never>" if name == "blocked" else "")
+        page = f"<!DOCTYPE html><title>t</title>{head}<body>{body.replace('OTHER', other)}</body>"
         data = page.encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -380,6 +385,38 @@ def test_a_pseudo_element_that_a_move_is_on_is_its_elements_object(page: Any) ->
     assert page.evaluate("[same, last.pseudoTarget]", timeout=_TIMEOUT) == [True, None]
 
 
+# What takes the box of a pseudo-element of #host away, and where the mouse is then.
+_LOST_PSEUDO_ELEMENTS = {
+    "its style": ("host.className = 'none'; host.offsetTop", "host"),
+    "an animation": ("host.className = 'hidden'; host.offsetTop", "host"),
+    "its element's style": ("host.style.display = 'none'; host.offsetTop", "body"),
+    "its element's removal": ("host.remove()", "body"),
+    "an animation and its element's removal": ("host.className = 'hidden'; host.offsetTop; host.remove()", "body"),
+}
+
+
+@pytest.mark.parametrize("name", _LOST_PSEUDO_ELEMENTS)
+def test_a_pseudo_element_goes_from_under_the_mouse(page: Any, name: str) -> None:
+    change, target = _LOST_PSEUDO_ELEMENTS[name]
+    page.evaluate(
+        """{
+          document.body.innerHTML = `<style>
+              #host::before { content: ''; position: absolute; inset: 0 }
+              #host.none::before { content: none }
+              @keyframes hide { from, to { display: none } }
+              #host.hidden::before { animation: hide 100s }
+            </style><div id=host></div>`;
+          window.host = document.querySelector("#host");
+        } 0""",
+        timeout=_TIMEOUT,
+    )
+    _move(page, 20, 20)
+    assert _taken(page)["page"][-2:] == _moves("host::before 20,20")
+    page.evaluate(f"{{ {change} }} 0", timeout=_TIMEOUT)
+    _move(page, 21, 20)
+    assert _taken(page)["page"][-2:] == _moves(f"{target} 21,20")
+
+
 def test_the_mouse_leaves_at_a_place_outside_the_viewport(page: Any) -> None:
     _move(page, 20, 30)
     _taken(page)
@@ -442,10 +479,8 @@ def test_a_move_back_into_the_viewport_counts_from_there(page: Any) -> None:
     assert [move["movement"] for move in _watched(page)] == [[0, 0], [3, 1]]
 
 
-def test_a_frame_has_the_moves_since_the_one_before(page: Any) -> None:
-    _move(page, 0, 10)
-    _watch(page)
-    # The page is busy until the last move is there, so that they all wait for one frame.
+def _hold_frames(page: Any) -> None:
+    """Keep the page busy until the moves of the next call are there, so that they all wait for one frame."""
     page.evaluate(
         """setTimeout(() => {
           const end = performance.now() + 20_000;
@@ -456,6 +491,12 @@ def test_a_frame_has_the_moves_since_the_one_before(page: Any) -> None:
         }, 0); 0""",
         timeout=_TIMEOUT,
     )
+
+
+def test_a_frame_has_the_moves_since_the_one_before(page: Any) -> None:
+    _move(page, 0, 10)
+    _watch(page)
+    _hold_frames(page)
     page.mouse.move([(x, 10, x / 100) for x in range(1, 11)], timeout=_TIMEOUT)
     [move] = _watched(page)
     assert (move["count"], move["x"], move["movement"]) == (10, 10, [10, 0])
@@ -465,6 +506,57 @@ def test_a_frame_has_the_moves_since_the_one_before(page: Any) -> None:
     # An event is never early, and how late one is depends on the runner.
     assert times == sorted(times)
     assert times[-1] - times[0] > 90 - 25
+
+
+def test_the_move_into_a_frame_of_another_site_joins_those_before_it(session: mitto.Session, url: str) -> None:
+    # The page and the frame have a process each in Chrome, whose browser tells the page's of that move too: there it
+    # waits behind the others for the page's next frame.
+    with _open_page(session, f"{url}{list(CASES).index('a frame of another site')}") as page:
+        _move(page, 40, 60)
+        _taken(page)
+        _watch(page)
+        _hold_frames(page)
+        page.mouse.move([(50, 60, 0), (60, 60, 0), (150, 60, 0)], timeout=_TIMEOUT)
+        assert [(move["count"], move["x"]) for move in _watched(page)] == [(3, 150)]
+        logs = _taken(page)
+        assert logs["page"] == [
+            *_boundaries("out before < iframe, leave before < iframe, over iframe < before, enter iframe < before"),
+            *_moves("iframe 150,60"),
+        ]
+        assert logs["frame"][-2:] == _moves("inside 50,10")
+
+
+@pytest.mark.parametrize(("x", "is_known"), [(50, True), (150, False)], ids=["the-page", "a-frame-of-another-site"])
+def test_a_page_knows_of_the_moves_that_wait_for_it(session: mitto.Session, url: str, x: int, is_known: bool) -> None:
+    with _open_page(session, f"{url}{list(CASES).index('a frame of another site')}") as page:
+        page.evaluate(
+            f"""setTimeout(() => {{
+              const end = performance.now() + {20_000 if is_known else 1_000};
+              const pending = () => navigator.scheduling.isInputPending({{includeContinuous: true}});
+              while (performance.now() < end && !pending()) {{}}
+              window.known = performance.now() < end;
+            }}, 0); 0""",
+            timeout=_TIMEOUT,
+        )
+        # The first move of the mouse in the window.
+        _move(page, x, 60)
+        assert page.evaluate("known", timeout=_TIMEOUT) is is_known
+
+
+def test_moves_wait_five_seconds_for_a_frame_at_most(page: Any) -> None:
+    page.evaluate(
+        """(async () => {
+          window.popup = open("/blocked");
+          while (!popup.document.querySelector("link")) await new Promise((resolve) => setTimeout(resolve, 5));
+        })()""",
+        timeout=_TIMEOUT,
+    )
+    popup = page.wait_for_popup(timeout=_TIMEOUT)
+    started = time.perf_counter()
+    # The document renders nothing yet, so it has no frames.
+    _move(popup, 20, 30)
+    assert time.perf_counter() - started > 4.5
+    assert page.evaluate("popup.eval('log').page.at(-1)", timeout=_TIMEOUT).startswith("mousemove ")
 
 
 def test_a_move_in_the_same_pixel_is_none(page: Any) -> None:
@@ -511,6 +603,25 @@ def test_a_key_comes_behind_the_moves_before_it(page: Any) -> None:
         page.keyboard.down("a", timeout=_TIMEOUT)
         moving.result(_TIMEOUT)
     assert page.evaluate("seen", timeout=_TIMEOUT) == ["mousemove", "keydown"]
+
+
+def test_a_selector_is_for_the_page_behind_the_moves_before_it(page: Any) -> None:
+    page.evaluate(
+        """{
+          document.body.innerHTML = "<input id=field>";
+          document.querySelector("#field").focus();
+          addEventListener("mousemove", () => document.querySelector("#field").remove());
+          const end = performance.now() + 500;
+          setTimeout(() => { while (performance.now() < end) {} }, 0);
+        } 0""",
+        timeout=_TIMEOUT,
+    )
+    with concurrent.futures.ThreadPoolExecutor(1) as pool:
+        moving = pool.submit(_move, page, 10, 10)
+        time.sleep(0.1)
+        with pytest.raises(PageInputError, match="no element matches '#field'"):
+            page.type("#field", "a", timeout=_TIMEOUT)
+        moving.result(_TIMEOUT)
 
 
 def test_a_move_activates_nothing(page: Any) -> None:

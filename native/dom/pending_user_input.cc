@@ -6,9 +6,10 @@
 #include "mitto/dom/pending_user_input.h"
 
 #include <map>
-#include <utility>
+#include <vector>
 
 #include "base/check.h"
+#include "base/containers/circular_deque.h"
 #include "base/no_destructor.h"
 #include "base/synchronization/lock.h"
 #include "base/thread_annotations.h"
@@ -16,43 +17,49 @@
 namespace mitto {
 namespace {
 
-// How many events of each window and kind wait, none of them 0.
-struct Counts {
+// The events of each window that has any.
+struct Queues {
   base::Lock lock;
-  std::map<std::pair<uint64_t, PendingUserInput::Kind>, int> by_window
+  std::map<uint64_t, base::circular_deque<PendingUserInput::Event>> by_window
       GUARDED_BY(lock);
 };
 
-Counts& GetCounts() {
-  static base::NoDestructor<Counts> counts;
-  return *counts;
+Queues& GetQueues() {
+  static base::NoDestructor<Queues> queues;
+  return *queues;
 }
 
 }  // namespace
 
 // static
-void PendingUserInput::OnEnqueue(uint64_t window, Kind kind) {
-  Counts& counts = GetCounts();
-  const base::AutoLock lock(counts.lock);
-  ++counts.by_window[{window, kind}];
+void PendingUserInput::OnEnqueue(uint64_t window, const Event& event) {
+  Queues& queues = GetQueues();
+  const base::AutoLock lock(queues.lock);
+  queues.by_window[window].push_back(event);
 }
 
 // static
-void PendingUserInput::OnDequeue(uint64_t window, Kind kind) {
-  Counts& counts = GetCounts();
-  const base::AutoLock lock(counts.lock);
-  const auto found = counts.by_window.find({window, kind});
-  CHECK(found != counts.by_window.end());
-  if (--found->second == 0) {
-    counts.by_window.erase(found);
+void PendingUserInput::OnDequeue(uint64_t window) {
+  Queues& queues = GetQueues();
+  const base::AutoLock lock(queues.lock);
+  const auto found = queues.by_window.find(window);
+  CHECK(found != queues.by_window.end());
+  found->second.pop_front();
+  if (found->second.empty()) {
+    queues.by_window.erase(found);
   }
 }
 
 // static
-bool PendingUserInput::HasPending(uint64_t window, Kind kind) {
-  Counts& counts = GetCounts();
-  const base::AutoLock lock(counts.lock);
-  return counts.by_window.contains({window, kind});
+std::vector<PendingUserInput::Event> PendingUserInput::Pending(
+    uint64_t window) {
+  Queues& queues = GetQueues();
+  const base::AutoLock lock(queues.lock);
+  const auto found = queues.by_window.find(window);
+  if (found == queues.by_window.end()) {
+    return {};
+  }
+  return {found->second.begin(), found->second.end()};
 }
 
 }  // namespace mitto

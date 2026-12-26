@@ -33,6 +33,7 @@
 #include "mitto/dom/scheduling.h"
 
 #include <algorithm>
+#include <vector>
 
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/v8_scheduling.h"
@@ -41,10 +42,20 @@
 #include "mitto/dom/frame_widget.h"
 #include "mitto/dom/pending_user_input.h"
 #include "mitto/dom/remote_window.h"
+#include "mitto/dom/web_mouse_event.h"
 #include "mitto/dom/window.h"
+#include "ui/gfx/geometry/point_f.h"
 
 namespace mitto {
 namespace {
+
+// Whether a key waits for the window of `frame`.
+bool HasKey(const Frame& frame) {
+  return std::ranges::contains(
+      PendingUserInput::Pending(frame.SessionStorageNamespace()),
+      PendingUserInput::Attribution::kFocusedFrame,
+      &PendingUserInput::Event::attribution);
+}
 
 // LocalFrame::CanAccessEvent() for the keys that wait, whose attribution is the
 // focused frame.
@@ -52,8 +63,7 @@ bool HasPendingKey(Frame& frame, const Window& window) {
   if (frame.GetFocusController().FocusedFrame() != &frame) {
     return false;
   }
-  constexpr PendingUserInput::Kind kKind = PendingUserInput::Kind::kDiscrete;
-  if (PendingUserInput::HasPending(frame.SessionStorageNamespace(), kKind)) {
+  if (HasKey(frame)) {
     return true;
   }
   // Blink counts the events of its whole process, so also those that wait for
@@ -61,7 +71,7 @@ bool HasPendingKey(Frame& frame, const Window& window) {
   // that has the focus is in this one's process.
   const RendererProcess process = window.Process();
   return std::ranges::any_of(frame.RelatedPages(), [&process](Frame* top) {
-    if (!PendingUserInput::HasPending(top->SessionStorageNamespace(), kKind)) {
+    if (!HasKey(*top)) {
       return false;
     }
     const Window* const focused =
@@ -70,22 +80,33 @@ bool HasPendingKey(Frame& frame, const Window& window) {
   });
 }
 
-// The same for the moves of the mouse, whose attribution is the frame that they
-// are for, which the last one went to: any document of its process whose origin
-// has access to its own knows of them.
-bool HasPendingMove(Frame& frame, const Window& window) {
-  const auto is_pending_in = [&window](Frame* page) {
+// The same for the events of the mouse, whose attribution is the frame that
+// they are for: any document of its process whose origin has access to its own
+// knows of them. The moves count, also those that wait for a frame, only if
+// `include_continuous`.
+bool HasPendingMouseEvent(Frame& frame,
+                          const Window& window,
+                          bool include_continuous) {
+  const auto is_pending_in = [&window, include_continuous](Frame* page) {
     const FrameWidget& widget = page->GetFrameWidget();
-    if (!widget.HasQueuedMoves() &&
-        !PendingUserInput::HasPending(page->SessionStorageNamespace(),
-                                      PendingUserInput::Kind::kContinuous)) {
-      return false;
+    std::vector<gfx::PointF> positions;
+    if (include_continuous) {
+      for (const WebMouseEvent& move : widget.queued_moves()) {
+        positions.push_back(move.position_in_widget);
+      }
     }
-    const Frame* const target = widget.FrameUnderMouse();
-    const Window* const target_window = target ? target->DomWindow() : nullptr;
-    return target_window &&
-           IsInSameProcess(target_window->Process(), window.Process()) &&
-           Window::CanAccess(window, *target_window);
+    for (const PendingUserInput::Event& event :
+         PendingUserInput::Pending(page->SessionStorageNamespace())) {
+      if (event.attribution == PendingUserInput::Attribution::kTargetedFrame &&
+          (include_continuous || !event.is_continuous)) {
+        positions.push_back(event.position);
+      }
+    }
+    return std::ranges::any_of(positions, [&](const gfx::PointF& position) {
+      const Window* const target = widget.FrameAt(position).DomWindow();
+      return target && IsInSameProcess(target->Process(), window.Process()) &&
+             Window::CanAccess(window, *target);
+    });
   };
   return is_pending_in(&frame) ||
          std::ranges::any_of(frame.RelatedPages(), is_pending_in);
@@ -111,7 +132,7 @@ bool Scheduling::IsInputPending(
   Frame* const frame = window_ ? window_->GetFrame() : nullptr;
   return frame &&
          (HasPendingKey(*frame, *window_) ||
-          (options.include_continuous && HasPendingMove(*frame, *window_)));
+          HasPendingMouseEvent(*frame, *window_, options.include_continuous));
 }
 
 }  // namespace mitto
