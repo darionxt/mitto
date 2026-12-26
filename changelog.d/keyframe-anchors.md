@@ -1,0 +1,1 @@
+- A Page, whose API stays private, finds the anchor of an `anchor()` in a keyframe while the animation runs, as in Chrome. It counted as `0px` before, and ended the Page beside a percentage ([runtime.md](docs/runtime.md#web-animations)).
