@@ -113,13 +113,17 @@ class MessageReader {
     return true;
   }
   bool Sized(std::string& text) {
-    uint32_t size = 0;
     std::string_view bytes;
-    if (!U32(size) || !Take(size, bytes)) {
+    if (!Sized(bytes)) {
       return false;
     }
     text.assign(bytes);
     return true;
+  }
+  // The bytes of the payload itself.
+  bool Sized(std::string_view& text) {
+    uint32_t size = 0;
+    return U32(size) && Take(size, text);
   }
   bool Sized16(std::u16string& text) {
     uint32_t size = 0;

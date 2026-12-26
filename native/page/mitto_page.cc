@@ -766,7 +766,7 @@ int main(int argc, char** argv) {
   bool finished = false;
   if (session) {
     mitto::ServeSession(
-        *std::move(session),
+        *std::move(session), main_thread->InputTaskRunner(),
         base::BindOnce(&StartV8ForSession, base::Unretained(&v8),
                        main_thread->V8TaskRunner(),
                        mitto::SplitJsFlags(js_flags)));

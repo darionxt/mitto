@@ -88,6 +88,7 @@
 #include "mitto/dom/event_dispatcher.h"
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/form_control_attributes.h"
+#include "mitto/dom/frame.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_data_list_element.h"
 #include "mitto/dom/html_form_element.h"
@@ -307,10 +308,16 @@ void HTMLInputElement::ShowPicker(bindings::ExceptionState& exception_state) {
     return;
   }
 
-  // LocalFrame::HasTransientUserActivation(): a Page has no user activation.
-  exception_state.ThrowDOMException(
-      "NotAllowedError",
-      "HTMLInputElement::showPicker() requires user activation.");
+  Frame* const activated = GetDocument().GetFrame();
+  if (!activated || !activated->HasTransientUserActivation()) {
+    exception_state.ThrowDOMException(
+        "NotAllowedError",
+        "HTMLInputElement::showPicker() requires user activation.");
+    return;
+  }
+
+  // A Page has no pickers, so this opens none.
+  activated->ConsumeTransientUserActivation();
 }
 
 v8::Local<v8::Value> HTMLInputElement::ValueAsDate() const {

@@ -1,0 +1,125 @@
+// The messages of a caller's input: a Session asks its Page to play the keys
+// that a caller presses, each at its time, and the Page answers once its page
+// has seen the last of them. Two types carry them, kInput to the Page and
+// kInputPlayed to the Session. The library checks the samples of a caller by
+// the same rules that the Page reads them by, so that a wrong one never ends a
+// Page, and reads what a Page sends as hostile input.
+//
+// docs/runtime.md describes each message.
+
+#ifndef MITTO_INPUT_MESSAGES_H_
+#define MITTO_INPUT_MESSAGES_H_
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include <optional>
+#include <string>
+#include <string_view>
+
+#include "base/types/expected.h"
+
+namespace mitto {
+
+// How many samples one message may hold, and how long all of their waits may
+// be together, in microseconds: an hour.
+inline constexpr size_t kMaxInputSamples = 65536;
+inline constexpr uint64_t kMaxInputDuration = 3'600'000'000;
+
+// The longest selector of a kFocus, in bytes.
+inline constexpr size_t kMaxInputSelectorSize = 65536;
+
+// What a sample does.
+enum class InputSampleKind : uint8_t {
+  // Nothing but wait.
+  kPause = 1,
+  kKeyDown = 2,
+  kKeyUp = 3,
+  // Sets the text of the Page's clipboard, which fires nothing.
+  kClipboard = 4,
+  // Goes on once an element has the focus or holds it.
+  kFocus = 5,
+};
+
+// The flags of a key's sample.
+// The event says Shift although no Shift key is down.
+inline constexpr uint8_t kKeySaysShift = 1;
+// The event is no repeat, although the key is down.
+inline constexpr uint8_t kKeyNeverRepeats = 2;
+
+struct InputSample {
+  InputSampleKind kind = InputSampleKind::kPause;
+  // The microseconds since the sample before.
+  uint32_t wait = 0;
+  // kKeyDown and kKeyUp: the key as FindUsKey() takes it, or 0 for a character
+  // that no US key types, the flags above, and the character, or 0 for the
+  // key's own.
+  uint32_t key = 0;
+  uint8_t flags = 0;
+  uint32_t character = 0;
+  // kClipboard's text or kFocus's selector, in the bytes that the reader reads.
+  std::string_view text;
+};
+
+// Walks the samples of a message, so that they stay the bytes that they came as
+// until each is played.
+class InputSampleReader {
+ public:
+  explicit InputSampleReader(std::string_view samples) : rest_(samples) {}
+
+  // The next sample, or why the bytes hold none.
+  base::expected<InputSample, std::string> Next();
+  bool done() const { return rest_.empty(); }
+
+ private:
+  std::string_view rest_;
+};
+
+// Why a Page refuses the samples, or nothing if it plays them.
+std::optional<std::string> InputSamplesRefusal(std::string_view samples);
+
+struct PageInput {
+  // The number of the call, from the same counter as kEvaluate's.
+  uint64_t call = 0;
+  // The window that gets the input, as kEvaluate names it.
+  uint64_t window = 0;
+  // Whether the first sample's wait counts from the last sample of the call
+  // before, and not from the message's arrival.
+  bool after = false;
+  // The samples, which an InputSampleReader walks.
+  std::string samples;
+};
+
+// How an input went.
+enum class PageInputOutcome : uint8_t {
+  kPlayed = 0,
+  // No element matches a kFocus's selector.
+  kNoElement = 1,
+  // The selector doesn't parse.
+  kBadSelector = 2,
+  // The element doesn't have the focus, and only a pointer gives it that.
+  kNeedsPointer = 3,
+  // The window closed before the last sample.
+  kWindowClosed = 4,
+};
+
+struct PageInputPlayed {
+  uint64_t call = 0;
+  PageInputOutcome outcome = PageInputOutcome::kPlayed;
+  // Why it was not all played, and nothing for kPlayed.
+  std::string message;
+};
+
+// `input.samples` are some that InputSamplesRefusal() finds nothing wrong with,
+// at most kMaxInputSamplesSize bytes.
+std::string EncodeInputPayload(const PageInput& input);
+base::expected<PageInput, std::string> ReadInputPayload(std::string payload);
+
+// A message that does not fit in a frame loses its end.
+std::string EncodeInputPlayedPayload(const PageInputPlayed& played);
+base::expected<PageInputPlayed, std::string> ReadInputPlayedPayload(
+    std::string_view payload);
+
+}  // namespace mitto
+
+#endif  // MITTO_INPUT_MESSAGES_H_

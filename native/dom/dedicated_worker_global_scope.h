@@ -37,12 +37,14 @@
 #ifndef MITTO_DOM_DEDICATED_WORKER_GLOBAL_SCOPE_H_
 #define MITTO_DOM_DEDICATED_WORKER_GLOBAL_SCOPE_H_
 
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "base/memory/raw_ptr.h"
 #include "build/build_config.h"
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/dom/user_activation_state.h"
 #include "mitto/dom/worker_global_scope.h"
 #include "v8/include/v8-forward.h"
 
@@ -103,7 +105,7 @@ class DedicatedWorkerGlobalScope final : public WorkerGlobalScope {
   // dispatches it.
   void ReceiveMessage(SerializedScriptValue message,
                       std::vector<MessagePortChannel> ports,
-                      bool user_activation);
+                      std::optional<UserActivationSnapshot> user_activation);
 
  private:
   const std::u16string name_;
