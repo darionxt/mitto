@@ -25,6 +25,9 @@
 // (http://www.torchmobile.com/)
 // Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
 // reserved.
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
+// All rights reserved.
+// Copyright (C) Research In Motion Limited 2010. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -75,6 +78,7 @@
 // Upstream: third_party/blink/renderer/core/dom/container_node.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/dom/element.h
+// Upstream: third_party/blink/renderer/core/dom/first_letter_pseudo_element.cc
 // Upstream: third_party/blink/renderer/core/dom/node.cc
 // Upstream: third_party/blink/renderer/core/dom/text.cc
 // Upstream: third_party/blink/renderer/core/html/html_slot_element.cc
