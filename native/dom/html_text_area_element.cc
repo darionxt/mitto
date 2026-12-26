@@ -130,6 +130,17 @@ const bindings::WrapperTypeInfo* HTMLTextAreaElement::GetWrapperTypeInfo()
   return &bindings::V8HTMLTextAreaElement::kWrapperTypeInfo;
 }
 
+void HTMLTextAreaElement::AttributeChanged(const QualifiedName& name,
+                                           const std::u16string* old_value,
+                                           const std::u16string* new_value) {
+  TextControlElement::AttributeChanged(name, old_value, new_value);
+  if (!name.namespace_uri &&
+      (name.local_name == u"rows" || name.local_name == u"cols" ||
+       name.local_name == u"wrap")) {
+    SetNeedsLayoutForAttribute();
+  }
+}
+
 void HTMLTextAreaElement::ChildrenChanged(ChildrenChangeType type,
                                           Node& child,
                                           bool by_parser) {

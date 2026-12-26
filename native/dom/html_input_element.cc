@@ -751,10 +751,19 @@ void HTMLInputElement::ValueAttributeChanged(const QualifiedName& name) {
     GetInputType().DisabledAttributeChanged();
   } else if (name.local_name == u"min" || name.local_name == u"max") {
     GetInputType().SanitizeValueInResponseToMinOrMaxAttributeChange();
+    if (GetInputType().type() == InputType::Type::kNumber) {
+      SetNeedsLayoutForAttribute();
+    }
   } else if (name.local_name == u"multiple") {
     GetInputType().MultipleAttributeChanged();
   } else if (name.local_name == u"step") {
     GetInputType().StepAttributeChanged();
+    // A number field's width goes by its bounds and its step.
+    if (GetInputType().type() == InputType::Type::kNumber) {
+      SetNeedsLayoutForAttribute();
+    }
+  } else if (name.local_name == u"size") {
+    SetNeedsLayoutForAttribute();
   } else if (name.local_name == u"src") {
     GetInputType().SrcAttributeChanged();
   }

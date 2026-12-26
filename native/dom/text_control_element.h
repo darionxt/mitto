@@ -273,6 +273,9 @@ class TextControlElement : public HTMLFormControlElement {
   virtual void CreateInnerEditorElementIfNecessary() = 0;
   // Has the inner editor, which is made if need be, hold `value`.
   void SetInnerEditorValue(const std::u16string& value);
+  // Has its box laid out again, after an attribute that gives it another size
+  // and no other style.
+  void SetNeedsLayoutForAttribute();
   // Whether the control has no text to show in place of the placeholder.
   virtual bool IsInnerEditorValueEmpty() const = 0;
 

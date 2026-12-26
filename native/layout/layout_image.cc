@@ -135,11 +135,8 @@ bool LayoutImage::UpdateNaturalSizeIfNeeded() {
   // If the image resource has no image or image dimensions then we set natural
   // dimensions of 0x0 ("represents nothing" per HTML spec).
   if (image_resource_->IsSizeAvailable()) {
-    NaturalSizingInfo sizing_info =
-        image_resource_->GetNaturalDimensions(Style().EffectiveZoom());
-    sizing_info.size.Scale(image_device_pixel_ratio_);
-    new_natural_dimensions =
-        PhysicalNaturalSizingInfo::FromSizingInfo(sizing_info);
+    new_natural_dimensions = PhysicalNaturalSizingInfo::FromSizingInfo(
+        image_resource_->GetNaturalDimensions(Style().EffectiveZoom()));
   }
   const bool dimensions_changed = natural_dimensions_ != new_natural_dimensions;
   if (!image_resource_->ErrorOccurred()) {
