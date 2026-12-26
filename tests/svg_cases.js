@@ -1,0 +1,171 @@
+// The boxes and the geometry of SVG elements, which tests/test_page_svg.py runs in the Page program and compares with
+// what Chrome 157 gave for the same script, in tests/data/svg_cases.json. Its value is the record as JSON: what each
+// case gave, by name. The icons come first, an <svg> among the boxes of a page. No case has text or goes by a font but
+// by its size, and the icon in a button is measured alone, as a button's own size is the platform's.
+
+(() => {
+  const cases = {};
+  // To 1/1000, as the platforms' curves may end in another last bit.
+  const near = (v) => Math.round(v * 1000) / 1000 || 0;
+  const rect = (r) => `${near(r.x)},${near(r.y)} ${near(r.width)}x${near(r.height)}`;
+  const size = (e) => `${near(e.getBoundingClientRect().width)}x${near(e.getBoundingClientRect().height)}`;
+  const matrix = (m) => (m === null ? "null" : [m.a, m.b, m.c, m.d, m.e, m.f].map(near).join(" "));
+  const point = (p) => `${near(p.x)},${near(p.y)}`;
+  // A case of markup, whose root is 500 pixels wide and starts at 8,8: what `read` gives of each element with an ID.
+  const markup = (name, html, read) => {
+    const root = document.createElement("div");
+    root.style.cssText = "width: 500px; display: flow-root";
+    document.body.append(root);
+    try {
+      root.innerHTML = html;
+      cases[name] = Object.fromEntries([...root.querySelectorAll("[id]")].map((e) => [e.id, read(e)]));
+    } catch (e) {
+      cases[name] = `threw ${e.name}: ${e.message}`;
+    }
+    root.remove();
+  };
+
+  const square = `viewBox="0 0 24 24"`;
+  const wide = `viewBox="0 0 24 12"`;
+  markup(
+    "sizes of icons",
+    `<style>.b svg { display: block }</style><div class=b>
+     <svg id=attributes width=24 height=24 ${square}></svg>
+     <svg id=css style="width: 32px; height: 16px" ${square}></svg>
+     <svg id=css_width style="width: 48px" ${wide}></svg>
+     <svg id=css_height style="height: 30px" ${wide}></svg>
+     <svg id=css_over_attribute width=24 height=24 style="width: 10px" ${square}></svg>
+     <svg id=css_auto_height width=24 height=12 style="width: 48px; height: auto"></svg>
+     <svg id=view_box ${wide}></svg>
+     <svg id=nothing></svg>
+     <svg id=empty_view_box viewBox="0 0 0 0"></svg>
+     <svg id=attribute_width width=40 ${wide}></svg>
+     <svg id=attribute_height height=40 ${wide}></svg>
+     <svg id=attribute_width_alone width=40></svg>
+     <svg id=zero width=0 height=24 ${square}></svg>
+     <svg id=percent width="50%" height=10 ${square}></svg>
+     <svg id=percent_of_auto width="100%" height="100%" ${wide}></svg>
+     <svg id=em style="font-size: 20px; width: 1em; height: 1em" ${square}></svg>
+     <svg id=em_attributes style="font-size: 20px" width="1em" height="1em" ${square}></svg>
+     <svg id=em_natural style="font-size: 20px; height: auto" width="2em" height="1em"></svg>
+     <svg id=boxed style="width: 20px; height: 20px; border: 2px solid; padding: 3px" ${square}></svg>
+     <svg id=border_box style="width: 20px; height: 20px; border: 2px solid; padding: 3px; box-sizing: border-box"></svg>
+     <svg id=ratio style="width: 40px; aspect-ratio: 1 / 1"></svg>
+     <svg id=zoomed style="zoom: 2" width=24 height=24 ${square}></svg>
+     <div style="width: 100px"><svg id=max_width width=200 height=100 style="max-width: 100%; height: auto"></svg></div>
+     </div>`,
+    size,
+  );
+  markup(
+    "icons in a line",
+    `<div style="font-size: 0; line-height: 0">
+       <svg id=attributes width=24 height=24 ${square}></svg><svg id=view_box ${wide}></svg><svg id=nothing></svg>
+       <svg id=css_height style="height: 30px" ${wide}></svg>
+     </div>`,
+    size,
+  );
+  markup(
+    "icons in flex and grid containers",
+    `<div style="display: flex; width: 200px; height: 60px">
+       <svg id=fixed width=24 height=24 ${square}></svg>
+       <svg id=stretched width=24 ${square}></svg>
+       <svg id=started width=24 style="align-self: flex-start" ${square}></svg>
+     </div>
+     <div style="display: flex; width: 100px">
+       <div style="flex: none; width: 90px"></div><svg id=kept width=24 height=24 ${square}></svg>
+     </div>
+     <div style="display: flex; width: 100px">
+       <div style="flex: none; width: 90px"></div>
+       <svg id=shrunk width=24 height=24 style="min-width: 0" ${square}></svg>
+     </div>
+     <div style="display: inline-flex"><svg id=in_inline_flex width=24 height=24 ${square}></svg></div>
+     <div style="display: grid; grid-template-columns: 50px 50px; width: 100px">
+       <svg id=cell ${wide}></svg><svg id=cell_attributes width=24 height=24 ${square}></svg>
+     </div>`,
+    size,
+  );
+  markup(
+    "icons in a button and out of the flow",
+    `<button><svg id=in_button width=16 height=16 ${square}><path id=glyph d="M0 0h24v12H0z"/></svg></button>
+     <div style="position: relative; width: 100px; height: 80px">
+       <svg id=absolute style="position: absolute" width=24 height=24 ${square}></svg>
+       <svg id=inset style="position: absolute; inset: 0; width: 100%; height: 100%" ${square}></svg>
+       <svg id=floated style="float: left" width=24 height=24 ${square}></svg>
+     </div>`,
+    size,
+  );
+  markup(
+    "sprites without a box",
+    `<svg id=sheet style="display: none">
+       <symbol id=symbol viewBox="0 0 24 24"><path id=in_symbol d="M0 0h24v12H0z"/></symbol>
+       <path id=in_sheet d="M0 0h10v5H0z"/>
+     </svg>
+     <svg id=shown style="display: block" width=24 height=24 ${square}><use id=use href="#symbol"/></svg>`,
+    size,
+  );
+  markup(
+    "bounding boxes of shapes",
+    `<svg style="display: block" id=svg width=100 height=100>
+       <rect id=rect x=2 y=3 width=10 height=5 />
+       <rect id=rounded x=2 y=3 width=10 height=5 rx=2 />
+       <rect id=stroked x=2 y=3 width=10 height=5 stroke=black stroke-width=4 />
+       <rect id=moved x=2 y=3 width=10 height=5 transform="translate(10 20)" />
+       <rect id=flat x=2 y=3 width=0 height=5 />
+       <circle id=circle cx=5 cy=6 r=3 />
+       <ellipse id=ellipse cx=5 cy=6 rx=3 ry=2 />
+       <line id=line x1=1 y1=5 x2=9 y2=5 />
+       <polyline id=polyline points="1,1 5,9 7,3" />
+       <polygon id=polygon points="1,1 5,9 7,3" />
+       <path id=path d="M2 3L12 8" />
+       <path id=curve d="M0 0C0 10 10 10 10 0" />
+       <path id=arc d="M10 0A10 10 0 0 1 0 10" />
+       <path id=no_path />
+       <path id=none style="display: none" d="M2 3L12 8" />
+       <path id=hidden style="visibility: hidden" d="M2 3L12 8" />
+     </svg>`,
+    (e) => rect(e.getBBox()),
+  );
+  markup(
+    "bounding boxes of containers",
+    `<svg style="display: block" id=svg width=100 height=100>
+       <g id=empty></g>
+       <g id=group><rect x=10 y=10 width=5 height=5 /><rect x=20 y=30 width=5 height=5 /></g>
+       <g id=turned><rect x=10 y=10 width=5 height=2 transform="rotate(90)" /></g>
+       <g id=scaled><g transform="translate(10 20) scale(2)"><rect x=1 y=1 width=3 height=4 /></g></g>
+       <g id=with_none><rect x=1 y=1 width=2 height=2 /><rect style="display: none" x=50 y=50 width=9 height=9 /></g>
+       <g id=with_defs><defs><rect x=50 y=50 width=9 height=9 /></defs><rect x=1 y=1 width=2 height=2 /></g>
+       <g id=with_nested><svg id=nested x=5 y=6 width=20 height=20 viewBox="0 0 10 10"><rect width=5 height=5 /></svg></g>
+     </svg>`,
+    (e) => rect(e.getBBox()),
+  );
+  const drawing = `<rect id=rect x=1 y=2 width=3 height=4 />
+    <g id=group transform="translate(2 3) scale(2)"><rect id=inner x=1 y=1 width=2 height=2 stroke=black /></g>
+    <svg id=nested x=2 y=4 width=6 height=6 viewBox="0 0 3 3"><rect id=in_nested width=3 height=1 /></svg>`;
+  for (const [name, attributes] of [
+    ["an icon", `width=24 height=24 viewBox="0 0 12 12"`],
+    ["a wide icon", `width=48 height=24 viewBox="0 0 12 12"`],
+    ["a wide icon without its ratio", `width=48 height=24 viewBox="0 0 12 12" preserveAspectRatio=none`],
+    ["an icon that slices", `width=48 height=24 viewBox="0 0 12 12" preserveAspectRatio="xMaxYMax slice"`],
+    ["an icon with an origin", `width=24 height=24 viewBox="-6 6 12 12"`],
+    ["an icon without a viewBox", `width=24 height=24`],
+    ["an icon with borders", `width=24 height=24 viewBox="0 0 12 12" style="border: 1px solid; padding: 2px"`],
+    ["a zoomed icon", `width=24 height=24 viewBox="0 0 12 12" style="zoom: 2"`],
+    ["a turned icon", `width=24 height=24 viewBox="0 0 12 12" style="transform: rotate(90deg)"`],
+  ]) {
+    const html = `<div style="font-size: 0; line-height: 0; display: flex"><svg id=svg ${attributes}>${drawing}</svg></div>`;
+    markup(`matrices of ${name}`, html, (e) => matrix(e.getCTM()));
+    markup(`screen matrices of ${name}`, html, (e) => matrix(e.getScreenCTM()));
+    markup(`rects of ${name}`, html, (e) => rect(e.getBoundingClientRect()));
+  }
+  markup(
+    "lengths of shapes",
+    `<svg width=100 height=100>
+       <rect id=rect x=2 y=3 width=10 height=5 /><line id=line x1=1 y1=2 x2=4 y2=6 />
+       <polyline id=polyline points="0,0 3,4 3,10" /><polygon id=polygon points="0,0 3,4 3,0" />
+       <circle id=circle cx=5 cy=6 r=3 /><path id=path d="M0 0H10V10" pathLength=5 />
+       <path id=gap d="M0 0H10M20 0H30" />
+     </svg>`,
+    (e) => [near(e.getTotalLength()), ...[-1, 0, 4, 12, 100].map((l) => point(e.getPointAtLength(l)))].join(" | "),
+  );
+  return JSON.stringify(cases);
+})();
