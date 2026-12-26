@@ -61,10 +61,7 @@ void InputReceiver::Take(InputStep step) {
   const auto* const mouse = std::get_if<InputStep::Mouse>(&step.what);
   const auto* const wheel = std::get_if<InputStep::Wheel>(&step.what);
   if (mouse || wheel || std::holds_alternative<WebKeyboardEvent>(step.what)) {
-    PendingUserInput::OnDequeue(step.window,
-                                wheel || (mouse && !mouse->event.IsButton())
-                                    ? PendingUserInput::Kind::kContinuous
-                                    : PendingUserInput::Kind::kDiscrete);
+    PendingUserInput::OnDequeue(step.window);
   }
   if (auto* const locate = std::get_if<InputStep::Locate>(&step.what)) {
     Locate(step.call, step.window, std::move(*locate));
@@ -293,6 +290,8 @@ std::optional<PageLocated> InputReceiver::FindPlace(
 void InputReceiver::NeedPlace(uint64_t call,
                               PageWindow& window,
                               const InputStep::NeedPlace& place) {
+  // The moves before the call may change where the element is.
+  window.frame().GetFrameWidget().DispatchRafAlignedInput();
   const v8::Context::Scope context_scope(window.frame().context());
   const base::expected<Element*, Failure> element =
       FindElement(window, place.selector);
@@ -332,6 +331,8 @@ void InputReceiver::NeedPlace(uint64_t call,
 void InputReceiver::NeedFocus(uint64_t call,
                               PageWindow& window,
                               const std::string& selector) {
+  // The moves before the call may change the element and the focus.
+  window.frame().GetFrameWidget().DispatchRafAlignedInput();
   const v8::Context::Scope context_scope(window.frame().context());
   Document& document = window.frame().DomWindow()->GetDocument();
   const base::expected<Element*, Failure> element =

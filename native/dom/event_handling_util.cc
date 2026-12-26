@@ -276,22 +276,24 @@ void RunInContextOf(const Frame& frame,
   run(*document);
 }
 
-Frame& FindLocalRootAt(Frame& top, const gfx::PointF& place) {
-  if (!HasRemoteFrames(top)) {
-    return top;
-  }
+Frame& FindFrameAt(Frame& top, const gfx::PointF& place) {
   Frame* frame = &top;
-  while (true) {
+  while (frame->ChildCount() > 0) {
     Frame* subframe = nullptr;
     RunInContextOf(*frame, [&](Document& document) {
       subframe = GetTargetSubframe(PerformMouseEventHitTest(
           document, place, HitTestRequest::kReadOnly | HitTestRequest::kMove));
     });
     if (!subframe) {
-      return LocalRootOf(*frame);
+      break;
     }
     frame = subframe;
   }
+  return *frame;
+}
+
+Frame& FindLocalRootAt(Frame& top, const gfx::PointF& place) {
+  return HasRemoteFrames(top) ? LocalRootOf(FindFrameAt(top, place)) : top;
 }
 
 }  // namespace mitto::event_handling_util

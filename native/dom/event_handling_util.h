@@ -121,6 +121,10 @@ Frame* GetTargetSubframe(const HitTestResult& result);
 // the document out and start what its boxes load.
 void RunInContextOf(const Frame& frame, base::FunctionRef<void(Document&)> run);
 
+// The innermost of `top` and the frames under it, of any process, whose
+// document is at `place`, in the pixels of the display.
+Frame& FindFrameAt(Frame& top, const gfx::PointF& place);
+
 // RenderWidgetHostInputEventRouter::FindViewAtLocation(): the topmost frame of
 // the process whose document is at `place`, from `top` down, in the pixels of
 // the display.

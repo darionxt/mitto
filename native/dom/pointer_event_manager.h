@@ -90,7 +90,8 @@ class PointerEventManager final
                                            bool check_for_listener = false);
 
   void NodeWillBeRemoved(Node& node);
-  void PseudoElementWillBeRemoved(PseudoElement& pseudo_element);
+  void PseudoElementWillBeRemoved(PseudoElement& pseudo_element,
+                                  Element& parent);
 
  private:
   // Whether the mouse was last over an element of the document itself.
