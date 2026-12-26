@@ -1314,6 +1314,11 @@ void BoxTree::PropagateStyleToViewport() {
   builder.SetOverscrollBehaviorX(from_root.OverscrollBehaviorX());
   builder.SetOverscrollBehaviorY(from_root.OverscrollBehaviorY());
   builder.SetScrollBehavior(from_root.GetScrollBehavior());
+  // PropagateScrollSnapStyleToViewport().
+  builder.SetScrollPaddingTop(from_root.ScrollPaddingTop());
+  builder.SetScrollPaddingRight(from_root.ScrollPaddingRight());
+  builder.SetScrollPaddingBottom(from_root.ScrollPaddingBottom());
+  builder.SetScrollPaddingLeft(from_root.ScrollPaddingLeft());
   view_->SetStyle(builder.BuildStyle());
 }
 

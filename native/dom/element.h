@@ -98,11 +98,13 @@ class NamedNodeMap;
 class PseudoElement;
 class PseudoElementData;
 class ResizeObserverData;
+class ScrollPromiseResolver;
 class ShadowRoot;
 class StyleEngine;
 class StylePropertyMap;
 class StylePropertyMapReadOnly;
 struct FocusParams;
+struct ScrollIntoViewParams;
 enum class CssPseudoType : uint8_t;
 enum class FocusType;
 enum class RegistryAssignment;
@@ -236,6 +238,22 @@ class Element : public Node {
   v8::Local<v8::Promise> ScrollTo(const bindings::ScrollToOptions& options);
   v8::Local<v8::Promise> ScrollBy(double x, double y);
   v8::Local<v8::Promise> ScrollBy(const bindings::ScrollToOptions& options);
+  v8::Local<v8::Promise> ScrollIntoView(
+      const bindings::ScrollIntoViewOptionsOrBoolean& arg);
+  void ScrollIntoViewIfNeeded(std::optional<bool> center_if_needed);
+  // What scrollIntoViewIfNeeded(false) does, without the report of a Known Gap,
+  // for which it returns what ScrollRectToVisible() does.
+  bool ScrollToNearestEdge();
+  // The same once the layout is up to date, as a navigation to a fragment
+  // scrolls, too. The next sequential focus navigation starts at the element.
+  // Returns what ScrollRectToVisible() does.
+  bool ScrollIntoViewNoVisualUpdate(const ScrollIntoViewParams& params,
+                                    ScrollPromiseResolver* resolver = nullptr);
+  // Scrolls what the element's box is in so that the box shows. It does
+  // nothing without a box. The layout has to be up to date. Returns whether the
+  // place may not be Chrome's, as layout only stands in for that of a frame.
+  bool ScrollRectToVisible(const ScrollIntoViewParams& params,
+                           ScrollPromiseResolver* resolver = nullptr);
   // The box that those scroll, or null if the element's does not scroll.
   LayoutBox* GetLayoutBoxForScrolling() const;
   // Where its last box had scrolled to, for its next one.
