@@ -84,8 +84,9 @@ class CompositeEditCommand : public EditCommand {
   const SelectionForUndoStep& EndingSelection() const {
     return ending_selection_;
   }
-  // They are those of the edit that this one is a part of too, and the first
-  // one is only while this is its first part.
+  // They are those of the edits that this one is a part of too. The first one
+  // goes no further up than from a command that is the first part of its edit,
+  // which it becomes only once it has run.
   void SetStartingSelection(const SelectionForUndoStep& selection);
   void SetEndingSelection(const SelectionForUndoStep& selection);
 
