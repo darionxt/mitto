@@ -12,6 +12,8 @@ tests/data/smooth_scroll_cases.json. docs/runtime.md, "Scrolling", says what a P
 import json
 import os
 import subprocess
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +21,7 @@ import pytest
 
 import mitto
 from mitto import _native
+from mitto._page import Page
 from mitto._persona import WINDOWS_PERSONAS
 from tests.page_server import RecordingServer
 
@@ -43,8 +46,9 @@ _CHROME_SMOOTH_CASES: dict[float, dict[str, Any]] = {
 }
 
 
-def _evaluate(script: str, *, scale: float = 1, body: str = "", **display: Any) -> tuple[Any, tuple[str, ...]]:
-    """Return what `script` gives in a Page of a display at `scale`, and the known gaps that the Page reports."""
+@contextmanager
+def _open_page(*, scale: float = 1, body: str = "", **display: Any) -> Generator[Page]:
+    """Open a Page of a display at `scale`, at a page with `body`."""
     library_path = _native.find_library()
     if library_path is None or not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
         pytest.skip("no native library with a Page program beside it")
@@ -52,8 +56,14 @@ def _evaluate(script: str, *, scale: float = 1, body: str = "", **display: Any) 
     with RecordingServer() as server, mitto.Session(persona=WINDOWS_PERSONAS["157"], machine=machine) as session:
         url = server.page("/", _PAGE + body)
         with session._open_page(url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
-            result = page.evaluate(script, timeout=_TIMEOUT_SECONDS)
-            return result, tuple(page.known_gaps)
+            yield page
+
+
+def _evaluate(script: str, *, scale: float = 1, body: str = "", **display: Any) -> tuple[Any, tuple[str, ...]]:
+    """Return what `script` gives in a Page of a display at `scale`, and the known gaps that the Page reports."""
+    with _open_page(scale=scale, body=body, **display) as page:
+        result = page.evaluate(script, timeout=_TIMEOUT_SECONDS)
+        return result, tuple(page.known_gaps)
 
 
 @pytest.fixture(scope="module", params=list(_CHROME_CASES), ids=lambda scale: f"scale {scale:g}")
@@ -75,17 +85,19 @@ def test_the_page_runs_every_case_that_chrome_ran(compared: tuple[dict[str, Any]
 
 
 @pytest.fixture(scope="module", params=list(_CHROME_SMOOTH_CASES), ids=lambda scale: f"scale {scale:g}")
-def compared_smooth(request: pytest.FixtureRequest) -> tuple[dict[str, Any], dict[str, Any], float]:
-    """Return what each smooth scroll gave in a Page, and in Chrome, at a scale, and how far a pixel is there."""
-    result, _ = _evaluate(_SMOOTH_CASES, scale=request.param)
-    return json.loads(result), _CHROME_SMOOTH_CASES[request.param], 1 / request.param
+def smooth(request: pytest.FixtureRequest) -> Iterator[tuple[Page, float]]:
+    """Yield a Page that the smooth scrolls run in, one after another, and its scale."""
+    with _open_page(scale=request.param) as page:
+        yield page, request.param
 
 
+# A script of its own for each case, whose scroll takes up to two seconds: one for all of them outlasts any limit on a
+# machine that misses many frames.
 @pytest.mark.parametrize("name", list(_CHROME_SMOOTH_CASES[1]))
-def test_a_smooth_scroll_goes_as_in_chrome(
-    compared_smooth: tuple[dict[str, Any], dict[str, Any], float], name: str
-) -> None:
-    page, chrome, pixel = (compared_smooth[0][name], compared_smooth[1][name], compared_smooth[2])
+def test_a_smooth_scroll_goes_as_in_chrome(smooth: tuple[Page, float], name: str) -> None:
+    opened, scale = smooth
+    page = json.loads(opened.evaluate(f"({_SMOOTH_CASES})({json.dumps(name)})", timeout=_TIMEOUT_SECONDS))
+    chrome, pixel = _CHROME_SMOOTH_CASES[scale][name], 1 / scale
     assert page is not None, "frames were missing each time that the case ran"
     # Chrome recorded these without a window, where a frame takes 16,666 µs. A Page's takes 16,667 µs, as on a display
     # of 60 Hz, so an offset may round to the next pixel, and a scroll of a whole number of frames ends one earlier.
@@ -121,11 +133,9 @@ def test_a_smooth_scroll_goes_as_in_chrome(
         assert chrome_end - 1 <= page_end <= chrome_end + missing
 
 
-def test_the_page_runs_every_smooth_scroll_that_chrome_ran(
-    compared_smooth: tuple[dict[str, Any], dict[str, Any], float],
-) -> None:
-    page, chrome, _ = compared_smooth
-    assert list(page) == list(chrome)
+def test_every_smooth_scroll_that_the_script_has_is_compared() -> None:
+    names, _ = _evaluate(f"({_SMOOTH_CASES})()")
+    assert all(json.loads(names) == list(cases) for cases in _CHROME_SMOOTH_CASES.values())
 
 
 _SCROLLER = "<div id=a style='overflow: hidden; height: 100px'><div style='height: 500px'></div></div>"
