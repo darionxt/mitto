@@ -272,6 +272,7 @@ bool InSameLine(const PositionInFlatTreeWithAffinity& position1,
       InlineFormattingContextOf(dom_position2.GetPosition());
   if (block1 || block2) {
     if (IsInlineBlock(block1) || IsInlineBlock(block2)) {
+      // All lines of an inline block count as one, in Blink too.
       if (InlineContentsBlockOf(position1.GetPosition()) !=
           InlineContentsBlockOf(position2.GetPosition())) {
         return false;

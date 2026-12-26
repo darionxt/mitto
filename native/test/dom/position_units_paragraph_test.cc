@@ -62,6 +62,24 @@ TEST(PositionUnitsParagraphTest, Pre) {
   EXPECT_EQ(Paragraph(u"<pre>1ab\nd|e</pre>"), "<pre>1ab\n^de|</pre>");
 }
 
+// The line feed counts where the lines show it, which is past its place in the
+// node, and in the second one past the end of the node too.
+TEST(PositionUnitsParagraphTest, PreThatTextTransformMakesLonger) {
+  const EditingDocument document(
+      u"<style>pre {text-transform: uppercase}</style>"
+      u"<pre id=one>\u00DFa\nb</pre>"
+      u"<pre id=three><b>\u00DF\u00DF\u00DF\nb</b>c</pre>");
+  const Node* const one = document.ById(u"one").FirstChild();
+  EXPECT_EQ(Dump(EndOfParagraph(Position(one, 0))), Dump(Position(one, 3)));
+  EXPECT_EQ(Dump(StartOfParagraph(Position(one, 4))), Dump(Position(one, 4)));
+
+  const Element& three = document.ById(u"three");
+  const Node* const text = three.FirstChild()->FirstChild();
+  EXPECT_EQ(Dump(EndOfParagraph(Position(text, 0))), Dump(Position(text, 5)));
+  EXPECT_EQ(Dump(StartOfParagraph(Position(three.LastChild(), 1))),
+            Dump(Position(text, 5)));
+}
+
 TEST(PositionUnitsParagraphTest, ForcedLineBreaks) {
   EXPECT_EQ(Paragraph(u"<div>a|bc<br>def</div>"), "<div>^abc|<br>def</div>");
   EXPECT_EQ(Paragraph(u"<div>abc<br>d|ef</div>"), "<div>abc<br>^def|</div>");

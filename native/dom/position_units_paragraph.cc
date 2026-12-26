@@ -101,6 +101,19 @@ struct Candidate {
   uint32_t offset;
 };
 
+// The place in `node` of an index in its text as lines show it. Where
+// `text-transform` made that text longer, the place is past the character, in
+// Blink too. Past the end of `node` Blink goes on with a position that is not
+// valid, and puts the caret at the end or at the start of text that follows in
+// the block; here it is at the end.
+template <typename Strategy>
+PositionTemplate<Strategy> PositionOfShownIndex(const Node& node,
+                                                size_t index) {
+  return PositionTemplate<Strategy>(
+      node, std::min(static_cast<uint32_t>(index),
+                     PositionTemplate<Strategy>::LastOffsetInNode(node)));
+}
+
 // What holds a paragraph together.
 template <typename Strategy>
 struct Bounds {
@@ -214,8 +227,7 @@ PositionTemplate<Strategy> StartOfParagraphAlgorithm(
         while (index) {
           --index;
           if (text[index] == u'\n') {
-            return PositionTemplate<Strategy>(node,
-                                              static_cast<uint32_t>(index) + 1);
+            return PositionOfShownIndex<Strategy>(*node, index + 1);
           }
         }
       }
@@ -313,9 +325,8 @@ PositionTemplate<Strategy> EndOfParagraphAlgorithm(
         const size_t line_break = layout_text->TransformedText().find(
             u'\n', node == start_node ? candidate.offset : 0);
         if (line_break != std::u16string::npos) {
-          return PositionTemplate<Strategy>(node,
-                                            static_cast<uint32_t>(line_break) +
-                                                layout_text->TextStartOffset());
+          return PositionOfShownIndex<Strategy>(
+              *node, line_break + layout_text->TextStartOffset());
         }
       }
       candidate.SetOffset(*node, layout_text->CaretMaxOffset() +

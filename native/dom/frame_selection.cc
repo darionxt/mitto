@@ -282,6 +282,8 @@ void FrameSelection::Modify(SelectionModifyAlteration alter,
     return;
   }
   SetSelection(modified->selection, SelectionFocus::kSet);
+  // This stays, in Blink too, where a listener to a focus event has put the
+  // selection into another column.
   if (modified->line_direction_point) {
     line_direction_point_ = modified->line_direction_point;
   }

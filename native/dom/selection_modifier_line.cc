@@ -89,6 +89,8 @@ bool CanBeCaretContainer(const InlineCursor& line) {
            .block_size) {
     return false;
   }
+  // This goes on to the end of the block, in Blink too: a line without such a
+  // node is skipped only where no later line has one.
   for (InlineCursor cursor(line); cursor; cursor.MoveToNext()) {
     const InlineCursorPosition& current = cursor.Current();
     // Pseudo-elements (like ::before/::after) don't have DOM nodes that can be
@@ -376,7 +378,8 @@ PositionInFlatTreeWithAffinity AdjacentLinePosition(
     if (candidate.IsNotNull()) {
       // If the current position is inside an editable position, then the next
       // shouldn't end up inside non-editable as that would cross the editing
-      // boundaries which would be an invalid selection.
+      // boundaries which would be an invalid selection. Another editing host in
+      // the same block is as good as this one, in Blink too.
       if (is_editable && !IsEditablePosition(candidate.GetPosition())) {
         return PositionInFlatTreeWithAffinity(
             way == Way::kDown
