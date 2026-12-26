@@ -371,21 +371,36 @@ def test_the_visual_viewport_is_resized_by_the_scrollbars_alone(style: str, befo
     assert json.loads(result) == [0, 1, 15]
 
 
-def test_a_maximised_window_at_125_percent_is_912_pixels_high() -> None:
+def _heights_of_the_page_area(**display: Any) -> list[Any]:
+    """Return innerHeight and the page area's other heights at a scale of 1.25, and whether a media query matches it."""
     script = """
       (() => {
         const box = document.body.appendChild(document.createElement("div"));
         box.style.height = "100vh";
         document.documentElement.style.height = "100%";
         const {height} = document.documentElement.getBoundingClientRect();
-        return JSON.stringify([innerHeight, visualViewport.height, box.getBoundingClientRect().height, height]);
+        const heights = [innerHeight, visualViewport.height, box.getBoundingClientRect().height, height];
+        const pixels = Math.round(height * devicePixelRatio);
+        const matches = (height) => matchMedia(`(height: ${height}px)`).matches;
+        return JSON.stringify([...heights, matches(pixels / devicePixelRatio), matches(innerHeight)]);
       })()
     """
-    result, gaps = _evaluate(script, scale=1.25, display_width=1920, display_height=1080, window_state="maximised")
+    result, gaps = _evaluate(script, scale=1.25, **display)
     assert gaps == ()
-    inner, *heights = json.loads(result)
-    assert inner == 730
-    assert heights == pytest.approx([729.6, 729.6, 729.6], abs=0.01)
+    return json.loads(result)
+
+
+def test_a_maximised_window_at_125_percent_is_912_pixels_high() -> None:
+    heights = _heights_of_the_page_area(display_width=1920, display_height=1080, window_state="maximised")
+    assert heights == [730, *[pytest.approx(729.6, abs=0.01)] * 3, True, False]
+
+
+def test_a_page_area_of_994_pixels_at_125_percent_has_an_inner_height_of_795() -> None:
+    # What Chrome 157.0.8103.39 gave on Windows, headless in a window of 1200 by 900.
+    heights = _heights_of_the_page_area(
+        display_width=2560, display_height=1440, window_state="normal", viewport_width=1186, viewport_height=795
+    )
+    assert heights == [795, *[pytest.approx(795.2, abs=0.01)] * 3, True, False]
 
 
 def test_the_page_program_alone_has_a_viewport_that_scrolls() -> None:
