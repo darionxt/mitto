@@ -254,6 +254,42 @@
      </svg>`,
     (e) => `${matrix(e.getCTM())} | ${rect(e.getBoundingClientRect())}`,
   );
+  // Halfway between two functions that do not match, one of which goes by the reference box: as the animation has it, after
+  // a change of that box, and as the style that the animation leaves.
+  changed(
+    "transforms halfway between functions",
+    `<svg id=svg width=200 height=100 style="display: block">
+       <rect id=view_box x=10 y=10 width=40 height=20 />
+       <rect id=fill_box x=10 y=10 width=40 height=20 style="transform-box: fill-box" />
+       <g id=group><rect width=10 height=10 /></g>
+     </svg>`,
+    (byId) => {
+      const result = {};
+      const elements = ["view_box", "fill_box", "group"].map(byId);
+      const read = (when) => {
+        for (const e of elements) {
+          result[`${e.id} ${when}`] = `${matrix(e.getCTM())} | ${rect(e.getBoundingClientRect())} | ${getComputedStyle(e).transform}`;
+        }
+      };
+      const animations = elements.map((e) => {
+        const animation = e.animate({ transform: ["translate(50%)", "rotate(90deg)"] }, { duration: 1000 });
+        animation.pause();
+        animation.currentTime = 500;
+        return animation;
+      });
+      read("animated");
+      byId("svg").setAttribute("width", 100);
+      byId("fill_box").setAttribute("width", 20);
+      read("in another box");
+      for (const animation of animations) {
+        animation.commitStyles();
+        animation.cancel();
+      }
+      for (const e of elements) result[`${e.id} committed`] = e.style.transform;
+      read("after it");
+      return result;
+    },
+  );
   // Where a mouse event is over each element: in the padding box of the outermost svg, and in the layer.
   const place = (e) => {
     let value;
@@ -287,6 +323,18 @@
   markup(
     "places over a zoomed icon",
     `<svg id=svg width=24 height=24 style="display: block; zoom: 2; border: 1px solid"><rect id=rect width=5 height=5 /><text id=text></text></svg>`,
+    place,
+  );
+  markup(
+    "places in unboxed groups",
+    `<svg id=svg width=48 height=48 ${square} style="display: block; margin: 5px; border: 2px solid; padding: 3px">
+       <g id=group style="display: contents"><g id=inner_group style="display: contents">
+         <rect id=rect width=2 height=2 /><text id=text></text><image id=image width=5 height=5 />
+       </g></g>
+       <svg id=nested style="display: contents"><text id=in_nested></text></svg>
+       <text><tspan id=span style="display: contents"><tspan id=in_span></tspan></tspan></text>
+       <text id=unboxed style="display: contents"><tspan id=in_unboxed></tspan></text>
+     </svg>`,
     place,
   );
   // In a frame alone, as an element has the focus in the frame of its document.
