@@ -79,6 +79,7 @@
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/style_sheet_contents.h"
 #include "mitto/dom/window.h"
+#include "mitto/layout/layout_image_resource_style_image.h"
 #include "mitto/mime_types.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
@@ -103,34 +104,6 @@ GURL WithoutFragment(const GURL& url) {
   GURL::Replacements replacements;
   replacements.ClearRef();
   return url.ReplaceComponents(replacements);
-}
-
-// CSSImageSetValue::GetBestOption(): the image for a screen of `scale` device
-// pixels to one of CSS, or null for none.
-const CssValue* BestImageOf(const CssImageSetValue& set, double scale) {
-  const CssImageSetValue::Option* best = nullptr;
-  double best_resolution = 0;
-  for (const CssImageSetValue::Option& option : set.Options()) {
-    const double resolution =
-        option.resolution ? option.resolution->GetValueIfKnown().value_or(0)
-                          : 1;
-    if (resolution <= 0 ||
-        (option.type &&
-         !IsSupportedImageMimeType(base::UTF16ToUTF8(*option.type)))) {
-      continue;
-    }
-    // The lowest resolution that is enough, or the highest where none is. Of
-    // two with the same one, the first.
-    const bool is_better =
-        best_resolution < scale
-            ? resolution > best_resolution
-            : resolution >= scale && resolution < best_resolution;
-    if (!best || is_better) {
-      best = &option;
-      best_resolution = resolution;
-    }
-  }
-  return best ? best->image.get() : nullptr;
 }
 
 // The properties that take an image, in the order of their numbers, which are
@@ -287,6 +260,7 @@ void StyleImages::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(images_);
   visitor->Trace(after_elements_);
   visitor->Trace(waiting_styles_);
+  visitor->Trace(waiting_images_);
 }
 
 void StyleImages::Add(Element& element,
@@ -485,9 +459,72 @@ void StyleImages::Load() {
   for (const Request& request : requests) {
     Load(request);
   }
+  for (size_t i = 0; i < waiting_images_.size(); ++i) {
+    waiting_images_[i]->DidLoadStyleImages();
+  }
+  waiting_images_.clear();
   if (images_.size() >= next_look_) {
     ForgetUnused();
   }
+}
+
+bool StyleImages::HasAskedFor(const CssUriValue& url) const {
+  const auto found = by_value_.find(&url);
+  return found != by_value_.end() && found->second != kNotLoaded;
+}
+
+Resource* StyleImages::ResourceOf(const CssUriValue& url) const {
+  const auto found = by_value_.find(&url);
+  return found != by_value_.end() && found->second != kNotLoaded
+             ? images_[found->second]->GetResource()
+             : nullptr;
+}
+
+const CssImageSetValue::Option* StyleImages::BestOptionOf(
+    const CssImageSetValue& set) const {
+  // CSSImageSetValue::GetBestOption(), for a screen of `scale` device pixels to
+  // one of CSS.
+  const Window* const window = document_->DefaultView();
+  if (!window) {
+    return nullptr;
+  }
+  const double scale = window->DevicePixelRatio();
+  const CssImageSetValue::Option* best = nullptr;
+  double best_resolution = 0;
+  for (const CssImageSetValue::Option& option : set.Options()) {
+    const double resolution = ResolutionOf(option);
+    if (resolution <= 0 ||
+        (option.type &&
+         !IsSupportedImageMimeType(base::UTF16ToUTF8(*option.type)))) {
+      continue;
+    }
+    // The lowest resolution that is enough, or the highest where none is. Of
+    // two with the same one, the first.
+    const bool is_better =
+        best_resolution < scale
+            ? resolution > best_resolution
+            : resolution >= scale && resolution < best_resolution;
+    if (!best || is_better) {
+      best = &option;
+      best_resolution = resolution;
+    }
+  }
+  return best;
+}
+
+double StyleImages::ResolutionOf(const CssImageSetValue::Option& option) {
+  return option.resolution ? option.resolution->GetValueIfKnown().value_or(0)
+                           : 1;
+}
+
+void StyleImages::AddWaiting(LayoutImageResourceStyleImage& image) {
+  waiting_images_.push_back(&image);
+}
+
+void StyleImages::RemoveWaiting(LayoutImageResourceStyleImage& image) {
+  waiting_images_.EraseIf([&image](const LayoutImageResourceStyleImage* item) {
+    return item == &image;
+  });
 }
 
 void StyleImages::AddImage(const StyleImage* image,
@@ -509,11 +546,10 @@ void StyleImages::AddImage(const CssValue& value,
     AddImage(pair->FromImage(), kind, requests);
     AddImage(pair->ToImage(), kind, requests);
   } else if (const auto* const set = DynamicTo<CssImageSetValue>(&value)) {
-    const Window* const window = document_->DefaultView();
-    const CssValue* const image =
-        window ? BestImageOf(*set, window->DevicePixelRatio()) : nullptr;
-    if (const auto* const best = DynamicTo<CssUriValue>(image)) {
-      requests.emplace_back(base::WrapRefCounted(best), kind);
+    const CssImageSetValue::Option* const best = BestOptionOf(*set);
+    if (const auto* const url =
+            best ? DynamicTo<CssUriValue>(best->image.get()) : nullptr) {
+      requests.emplace_back(base::WrapRefCounted(url), kind);
     }
   }
 }

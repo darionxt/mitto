@@ -148,6 +148,7 @@
 #include <variant>
 
 #include "base/containers/fixed_flat_map.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/notreached.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_fenced_frame_element.h"
@@ -156,6 +157,7 @@
 #include "mitto/dom/html_canvas_element.h"
 #include "mitto/dom/html_elements.h"
 #include "mitto/dom/html_frame_owner_element.h"
+#include "mitto/dom/html_image_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/html_select_element.h"
@@ -171,6 +173,7 @@
 #include "mitto/layout/layout_html_canvas.h"
 #include "mitto/layout/layout_image.h"
 #include "mitto/layout/layout_image_resource.h"
+#include "mitto/layout/layout_image_resource_style_image.h"
 #include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_media.h"
 #include "mitto/layout/layout_replaced.h"
@@ -196,6 +199,7 @@
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/content_data.h"
+#include "mitto/style/style_image.h"
 
 namespace mitto {
 
@@ -255,15 +259,27 @@ bool CanExecuteScripts(const Element& element) {
 bool IsReplacedByContent(const Element& element, const ComputedStyle& style) {
   const ContentData* const content = style.Content();
   return content && element.GetPseudoId() == kPseudoIdNone &&
-         content->GetItems().size() == 1 &&
-         std::holds_alternative<ContentData::Image>(content->GetItems()[0]);
+         content->IsOneImage();
+}
+
+// The image that `content` starts with, or null.
+const StyleImage* FirstImageOf(const ContentData* content) {
+  const auto* const image =
+      content && !content->IsNone()
+          ? std::get_if<ContentData::Image>(&content->GetItems().front())
+          : nullptr;
+  return image ? image->get() : nullptr;
 }
 
 // LayoutObject::CreateObject(). Where a later part of layout has the box of a
 // display type, this gives the nearest one that is here.
 LayoutObject* CreateForDisplay(Element& element, const ComputedStyle& style) {
   if (!HasNoBox(style) && IsReplacedByContent(element, style)) {
-    return MakeGarbageCollected<LayoutReplaced>(&element);
+    auto* const image = MakeGarbageCollected<LayoutImage>(&element);
+    image->SetImageResource(MakeGarbageCollected<LayoutImageResourceStyleImage>(
+        base::WrapRefCounted(FirstImageOf(style.Content()))));
+    image->SetIsGeneratedContent();
+    return image;
   }
   if (element.GetPseudoId() == kPseudoIdMarker) {
     // ComputedStyle::MarkerShouldBeInside().
@@ -580,8 +596,18 @@ LayoutObject* CreateLayoutObject(Element& element, const ComputedStyle& style) {
     case Tag::kWbr:
       return MakeGarbageCollected<LayoutWordBreak>(&element);
 
-    case Tag::kImg:
-      return CreateImage(element);
+    case Tag::kImg: {
+      // HTMLImageElement::CreateLayoutObject(). With more than an image in its
+      // `content`, it is no image at all.
+      if (const StyleImage* const content = FirstImageOf(style.Content());
+          content && !HasStyleImageFailed(*content, element.GetDocument())) {
+        return CreateForDisplay(element, style);
+      }
+      LayoutImage* const image = CreateImage(element);
+      image->SetImageDevicePixelRatio(
+          static_cast<HTMLImageElement&>(element).ImageDevicePixelRatio());
+      return image;
+    }
     case Tag::kVideo:
       return MakeGarbageCollected<LayoutVideo>(
           static_cast<HTMLVideoElement*>(&element));

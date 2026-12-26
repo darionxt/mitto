@@ -31,8 +31,11 @@
 #include "mitto/layout/layout_image.h"
 
 #include "base/check.h"
+#include "mitto/dom/box_tree.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/layout_tree_builder.h"
 #include "mitto/layout/layout_image_resource.h"
+#include "mitto/layout/layout_view.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/length.h"
 
@@ -72,12 +75,23 @@ void LayoutImage::StyleDidChange(const ComputedStyle* old_style,
                                  const ComputedStyle& new_style) {
   LayoutReplaced::StyleDidChange(old_style, new_style);
 
-  const ComputedStyle& before =
-      old_style ? *old_style : ComputedStyle::Initial();
-  if (new_style.EffectiveZoom() != before.EffectiveZoom() ||
-      new_style.ImageOrientation() != before.ImageOrientation()) {
+  // An image of the style may be there before the first style.
+  if (!old_style || new_style.EffectiveZoom() != old_style->EffectiveZoom() ||
+      new_style.ImageOrientation() != old_style->ImageOrientation()) {
     NaturalSizeChanged();
   }
+}
+
+void LayoutImage::GeneratedImageFailed() {
+  Element* const element = GetElement();
+  if (element && element->HasHTMLTagName(u"img")) {
+    // HTMLImageElement::EnsureFallbackForGeneratedContent(): it goes back to
+    // its own image.
+    SetNeedsReattachLayoutTree(*element);
+    View()->GetBoxTree()->StyleImageFailed();
+    return;
+  }
+  ImageChanged();
 }
 
 void LayoutImage::NaturalSizeChanged() {

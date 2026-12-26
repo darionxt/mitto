@@ -200,6 +200,7 @@
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/user_agent_part.h"
+#include "mitto/layout/list/list_marker.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/content_data.h"
@@ -803,8 +804,10 @@ bool HasPseudoElement(const Element& element,
       if (!style.IsDisplayListItem()) {
         return false;
       }
-      return content ? !content->IsNone()
-                     : style.ListStyleType() || style.ListStyleImage();
+      return content
+                 ? !content->IsNone()
+                 : style.ListStyleType() || list_marker::GeneratesImage(
+                                                style, element.GetDocument());
     case kPseudoIdBackdrop:
       return style.HasPseudoElementStyle(pseudo_id) &&
              style.Overlay() == EOverlay::kAuto &&

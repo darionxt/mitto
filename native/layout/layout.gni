@@ -69,6 +69,8 @@ mitto_layout_sources = [
   "//mitto/layout/layout_image.h",
   "//mitto/layout/layout_image_resource.cc",
   "//mitto/layout/layout_image_resource.h",
+  "//mitto/layout/layout_image_resource_style_image.cc",
+  "//mitto/layout/layout_image_resource_style_image.h",
   "//mitto/layout/layout_inline.cc",
   "//mitto/layout/layout_inline.h",
   "//mitto/layout/layout_input_node.cc",

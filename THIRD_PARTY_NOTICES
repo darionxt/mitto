@@ -18288,6 +18288,7 @@ Files:
   native/fonts/font_selection_types.h
   native/fonts/open_type_vertical_data.cc
   native/fonts/open_type_vertical_data.h
+  native/layout/layout_image_resource_style_image.cc
   native/page/page_isolate.cc
   native/page/page_isolate.h
   native/style/style_font.cc
@@ -19549,6 +19550,8 @@ Files:
   native/layout/layout_image.h
   native/layout/layout_image_resource.cc
   native/layout/layout_image_resource.h
+  native/layout/layout_image_resource_style_image.cc
+  native/layout/layout_image_resource_style_image.h
   native/layout/layout_inline.cc
   native/layout/layout_inline.h
   native/layout/layout_object.cc
@@ -23468,6 +23471,8 @@ Files of mitto:
   native/layout/layout_image.h
   native/layout/layout_image_resource.cc
   native/layout/layout_image_resource.h
+  native/layout/layout_image_resource_style_image.cc
+  native/layout/layout_image_resource_style_image.h
   native/layout/layout_inline.cc
   native/layout/layout_inline.h
   native/layout/layout_object.cc

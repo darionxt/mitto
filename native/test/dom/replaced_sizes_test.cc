@@ -10,17 +10,27 @@
 #include "base/check.h"
 #include "base/strings/strcat.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/box_tree.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/image_header.h"
+#include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/resource.h"
+#include "mitto/fonts/font.h"
+#include "mitto/fonts/font_height.h"
+#include "mitto/fonts/simple_font_data.h"
+#include "mitto/geometry/layout_unit.h"
+#include "mitto/geometry/physical_size.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_image.h"
 #include "mitto/layout/layout_image_resource.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/natural_sizing_info.h"
+#include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/style_font.h"
 #include "mitto/test/dom/boxed_document.h"
 #include "mitto/test/unit_test.h"
 #include "ui/gfx/geometry/size_f.h"
@@ -252,6 +262,92 @@ TEST(ReplacedSizesTest, VideoAndEmbed) {
   }
 }
 
+// The first box in that of the pseudo-element.
+const LayoutBox& BoxIn(const BoxedDocument& document,
+                       std::u16string_view id,
+                       PseudoId pseudo_id) {
+  const auto* const box = DynamicTo<LayoutBox>(document.ById(id)
+                                                   .GetPseudoElement(pseudo_id)
+                                                   ->GetLayoutObject()
+                                                   ->SlowFirstChild());
+  CHECK(box);
+  return *box;
+}
+
+TEST(ReplacedSizesTest, GeneratedImagesOfContent) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>.g { content: linear-gradient(red, blue) }"
+      u"p::before { content: linear-gradient(red, blue); display: block;"
+      u" width: 40px; height: 20px }</style>"
+      u"<body><p id=p></p><img id=i class=g><b id=b class=g>x</b>"
+      u"<video id=v class=g></video>");
+  // It is as large as the pseudo-element, and the default size on an element.
+  document.Update();
+  document.Place(u"p");
+  EXPECT_TRUE(BoxIn(document, u"p", kPseudoIdBefore).StitchedSize() ==
+              PhysicalSize(LayoutUnit(40), LayoutUnit(20)));
+  EXPECT_EQ(SizeOf(document, u"b"), "300x150");
+  EXPECT_EQ(SizeOf(document, u"i"), "300x150");
+  EXPECT_TRUE(ImageOf(document, u"i").IsGeneratedContent());
+  EXPECT_TRUE(ImageOf(document, u"b").IsGeneratedContent());
+  EXPECT_FALSE(document.ById(u"v").GetLayoutObject()->IsLayoutImage());
+  // With another item in its `content`, an img is a box like any other.
+  document.SetStyle(u"i", u"content: linear-gradient(red, blue) 'x'");
+  document.Update();
+  EXPECT_FALSE(document.ById(u"i").GetLayoutObject()->IsLayoutReplaced());
+  document.SetStyle(u"i", u"content: normal");
+  EXPECT_FALSE(ImageOf(document, u"i").IsGeneratedContent());
+  EXPECT_EQ(SizeOf(document, u"i"), "0x0");
+}
+
+TEST(ReplacedSizesTest, GeneratedImageOfMarker) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>ol { list-style-image:"
+      u" linear-gradient(red, blue) }</style>"
+      u"<body><ol><li id=a>x</li><li id=b style='list-style-position: inside'>"
+      u"x</li></ol>");
+  document.Place(u"a");
+  for (const std::u16string_view id : {u"a", u"b"}) {
+    SCOPED_TRACE(id);
+    const LayoutBox& image = BoxIn(document, id, kPseudoIdMarker);
+    EXPECT_TRUE(image.IsLayoutImage());
+    // A square of half the font's ascent.
+    const LayoutUnit ascent = image.Style()
+                                  .GetFont()
+                                  ->GetFont()
+                                  .PrimaryFont()
+                                  .metrics()
+                                  .GetFontHeight()
+                                  .ascent;
+    EXPECT_TRUE(image.StitchedSize() == PhysicalSize(ascent / 2, ascent / 2));
+  }
+  document.SetStyle(u"a", u"list-style-image: none");
+  EXPECT_EQ(document.Boxes(),
+            "ol(li#a(::marker('1. ') 'x') li#b(::marker(*) 'x'))");
+}
+
+// The text of a marker and the image of an img come back once the style's image
+// has failed, as this one does for its URL.
+TEST(ReplacedSizesTest, StyleImagesThatFail) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>.g { content: url(http://a:b:c/) }"
+      u"ol { list-style-image: url(http://a:b:c/) }</style>"
+      u"<body><ol><li id=a>x</li></ol><img id=i class=g><b id=b class=g>x</b>");
+  document.Update();
+  EXPECT_TRUE(BoxIn(document, u"a", kPseudoIdMarker).IsLayoutImage());
+  EXPECT_TRUE(ImageOf(document, u"i").IsGeneratedContent());
+  BoxTree& tree = *document.View().GetBoxTree();
+  EXPECT_FALSE(tree.HasFailedImage());
+  tree.LoadImages();
+  EXPECT_TRUE(tree.HasFailedImage());
+  document.Update();
+  EXPECT_FALSE(tree.HasFailedImage());
+  EXPECT_FALSE(ImageOf(document, u"i").IsGeneratedContent());
+  EXPECT_TRUE(ImageOf(document, u"b").IsGeneratedContent());
+  EXPECT_EQ(SizeOf(document, u"b"), "0x0");
+  EXPECT_EQ(document.Boxes(), "ol(li#a(::marker('1. ') 'x')) *(img#i b#b)");
+}
+
 TEST(ReplacedSizesTest, ConcreteObjectSizes) {
   static constexpr gfx::SizeF kDefault(300, 150);
   EXPECT_TRUE(ConcreteObjectSize(NaturalSizingInfo::None(), kDefault) ==
@@ -270,6 +366,12 @@ TEST(ReplacedSizesTest, ConcreteObjectSizes) {
   EXPECT_TRUE(ConcreteObjectSize(sizing_info, kDefault) == gfx::SizeF(40, 40));
   sizing_info.aspect_ratio = gfx::SizeF();
   EXPECT_TRUE(ConcreteObjectSize(sizing_info, kDefault) == gfx::SizeF(40, 150));
+
+  PhysicalNaturalSizingInfo physical = PhysicalNaturalSizingInfo::None();
+  physical.aspect_ratio = PhysicalSize(LayoutUnit(1), LayoutUnit(2));
+  EXPECT_TRUE(ConcreteObjectSize(physical,
+                                 PhysicalSize(LayoutUnit(7), LayoutUnit(7))) ==
+              PhysicalSize(LayoutUnit(3.5), LayoutUnit(7)));
 }
 
 }  // namespace

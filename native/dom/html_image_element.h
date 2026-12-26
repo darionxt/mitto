@@ -131,6 +131,9 @@ class HTMLImageElement final : public HTMLElement {
   void DidCloneAttributes() override;
   void DidAttachBoxes() override;
 
+  // One over the density of the candidate that srcset chose.
+  float ImageDevicePixelRatio() const { return image_device_pixel_ratio_; }
+
  private:
   void ResetFormOwner();
 

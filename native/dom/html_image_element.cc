@@ -241,10 +241,7 @@ void HTMLImageElement::DidCloneAttributes() {
 }
 
 void HTMLImageElement::DidAttachBoxes() {
-  if (auto* const layout_image = DynamicTo<LayoutImage>(GetLayoutObject())) {
-    layout_image->SetImageDevicePixelRatio(image_device_pixel_ratio_);
-    image_loader_->OnAttachLayoutTree();
-  }
+  image_loader_->OnAttachLayoutTree();
 }
 
 void HTMLImageElement::ImageAttributeChanged(const QualifiedName& name,
@@ -453,12 +450,12 @@ void HTMLImageElement::SetBestFitURLAndDPRFromImageCandidate(
   if (candidate.Density() >= 0) {
     image_device_pixel_ratio_ = 1.0f / candidate.Density();
   }
-  if (auto* const layout_image = DynamicTo<LayoutImage>(GetLayoutObject());
-      layout_image &&
-      old_image_device_pixel_ratio != image_device_pixel_ratio_) {
+  if (auto* const layout_image = DynamicTo<LayoutImage>(GetLayoutObject())) {
     layout_image->SetImageDevicePixelRatio(image_device_pixel_ratio_);
-    layout_image->NaturalSizeChanged();
-    RunStyleChangeCallbacks();
+    if (old_image_device_pixel_ratio != image_device_pixel_ratio_) {
+      layout_image->NaturalSizeChanged();
+      RunStyleChangeCallbacks();
+    }
   }
 }
 

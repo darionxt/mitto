@@ -69,29 +69,43 @@
 #include "base/check.h"
 #include "base/notreached.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/css/css_image_values.h"
+#include "mitto/css/css_uri_value.h"
+#include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_select_element.h"
 #include "mitto/dom/input_type.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_counter.h"
+#include "mitto/layout/layout_image.h"
+#include "mitto/layout/layout_image_resource_style_image.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_quote.h"
 #include "mitto/layout/layout_text.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 #include "mitto/style/content_data.h"
+#include "mitto/style/length.h"
+#include "mitto/style/style_image.h"
 
 namespace mitto {
 
 namespace {
 
-// ContentData::CreateLayoutObject(), for a box of `style`. Null for what has no
-// box yet.
-LayoutObject* CreateLayoutObjectFor(const ContentData::Item& item,
+// StyleImage::IsGeneratedImage(): one that nothing loads for.
+bool IsGeneratedImage(const CssValue& value) {
+  return !CssUriValue::Is(value) && !CssImageSetValue::Is(value) &&
+         !CssCrossfadeValue::Is(value);
+}
+
+// ContentData::CreateLayoutObject(), for a box of `style`.
+LayoutObject& CreateLayoutObjectFor(const ContentData::Item& item,
                                     Document& document,
                                     const ComputedStyle& style) {
   if (const auto* const text = std::get_if<std::u16string>(&item)) {
-    return LayoutText::CreateAnonymous(document, base::WrapRefCounted(&style),
-                                       *text);
+    return *LayoutText::CreateAnonymous(document, base::WrapRefCounted(&style),
+                                        *text);
   }
   if (const auto* const quote = std::get_if<CssValueId>(&item)) {
     auto* const box =
@@ -99,16 +113,29 @@ LayoutObject* CreateLayoutObjectFor(const ContentData::Item& item,
     // Quotes are also LayoutInline, so we need to create an inherited style to
     // avoid getting an inline with positioning or an invalid display.
     box->SetStyle(CreateAnonymousStyle(style, EDisplay::kInline));
-    return box;
+    return *box;
   }
-  if (const auto* const counter = std::get_if<ContentData::Counter>(&item)) {
-    // BoxTree::UpdateCounters() gives it its text.
-    auto* const box =
-        bindings::MakeGarbageCollected<LayoutCounter>(document, *counter);
-    box->SetStyle(base::WrapRefCounted(&style));
-    return box;
+  if (const auto* const image = std::get_if<ContentData::Image>(&item)) {
+    // An image must inherit the style, so that the width and the height of the
+    // pseudo-element don't change its size.
+    auto* const box = bindings::MakeGarbageCollected<LayoutImage>(nullptr);
+    box->SetDocumentForAnonymous(document);
+    box->SetImageResource(
+        bindings::MakeGarbageCollected<LayoutImageResourceStyleImage>(*image));
+    ComputedStyleBuilder builder(
+        *CreateAnonymousStyle(style, EDisplay::kInline));
+    if (IsGeneratedImage((*image)->Value())) {
+      builder.SetWidth(Length::Percent(100));
+      builder.SetHeight(Length::Percent(100));
+    }
+    box->SetStyle(builder.BuildStyle());
+    return *box;
   }
-  return nullptr;
+  // BoxTree::UpdateCounters() gives it its text.
+  auto* const box = bindings::MakeGarbageCollected<LayoutCounter>(
+      document, std::get<ContentData::Counter>(item));
+  box->SetStyle(base::WrapRefCounted(&style));
+  return *box;
 }
 
 }  // namespace
@@ -178,15 +205,11 @@ void PseudoElement::AttachContent() {
   DCHECK(content);
   DCHECK(!content->IsNone());
   for (const ContentData::Item& item : content->GetItems()) {
-    LayoutObject* const child =
-        CreateLayoutObjectFor(item, GetDocument(), style);
-    if (!child) {
-      continue;
-    }
-    if (box.IsChildAllowed(child, style)) {
-      box.AddChild(child);
+    LayoutObject& child = CreateLayoutObjectFor(item, GetDocument(), style);
+    if (box.IsChildAllowed(&child, style)) {
+      box.AddChild(&child);
     } else {
-      child->Destroy();
+      child.Destroy();
     }
   }
 }

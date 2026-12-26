@@ -176,6 +176,7 @@
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/style_images.h"
 #include "mitto/dom/style_resolver.h"
+#include "mitto/dom/style_version.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/user_agent_part.h"
@@ -391,6 +392,7 @@ void BoxTree::Update() {
     view_->SetStyle(StyleForViewport(*style_engine_));
   }
 
+  has_failed_image_ = false;
   has_list_items_ = false;
   has_quotes_ = false;
   if (Element* const root = document_->DocumentElement()) {
@@ -674,6 +676,12 @@ bool BoxTree::UpdateLastSuccessfulFallback(Element& element) {
 
 bool BoxTree::HasImagesThatWait() const {
   return style_images_ && style_images_->HasWaiting();
+}
+
+void BoxTree::StyleImageFailed() {
+  has_failed_image_ = true;
+  style_engine_->DidChangeTree();
+  RunStyleChangeCallbacks();
 }
 
 void BoxTree::LoadImages() {
@@ -1252,7 +1260,7 @@ void BoxTree::UpdateListMarkers(Element& element,
     const int number = numbering.Number(element);
     if (LayoutObject* const marker =
             list_marker::MarkerOf(*element.GetLayoutObject())) {
-      list_marker::UpdateText(
+      list_marker::UpdateContent(
           *marker, number,
           *style_engine_->CounterStylesOf(TreeRootOf(element)));
     }

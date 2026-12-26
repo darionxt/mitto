@@ -88,6 +88,7 @@
 #include <vector>
 
 #include "base/memory/scoped_refptr.h"
+#include "mitto/css/css_image_values.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_uri_value.h"
 #include "mitto/dom/heap_vector.h"
@@ -102,6 +103,7 @@ class ComputedStyle;
 class CssValue;
 class Document;
 class Element;
+class LayoutImageResourceStyleImage;
 class Resource;
 class StyleImage;
 enum PseudoId : uint8_t;
@@ -134,6 +136,18 @@ class StyleImages final : public cppgc::GarbageCollected<StyleImages> {
   void Load();
   // Whether `style` names something that Add() has not had yet.
   bool NamesNew(const ComputedStyle& style) const;
+
+  // Whether Load() has asked for the url() of a style, and what it got, which
+  // is null too where nothing was fetched.
+  bool HasAskedFor(const CssUriValue& url) const;
+  Resource* ResourceOf(const CssUriValue& url) const;
+  // What `set` shows on the document's screen, or null for none.
+  const CssImageSetValue::Option* BestOptionOf(
+      const CssImageSetValue& set) const;
+  static double ResolutionOf(const CssImageSetValue::Option& option);
+  // The next Load() tells `image` that it is done.
+  void AddWaiting(LayoutImageResourceStyleImage& image);
+  void RemoveWaiting(LayoutImageResourceStyleImage& image);
 
  private:
   class Image;
@@ -210,6 +224,8 @@ class StyleImages final : public cppgc::GarbageCollected<StyleImages> {
   std::vector<scoped_refptr<const ComputedStyle>> after_styles_;
   // Null for those that wait no more.
   HeapVector<WaitingStyles> waiting_styles_;
+  // The images of boxes that are newer than the last Load().
+  HeapVector<LayoutImageResourceStyleImage> waiting_images_;
   // The first and the last place there of what waits in an element, so that a
   // container looks at no other's.
   absl::flat_hash_map<const Element*, std::pair<size_t, size_t>>

@@ -41,7 +41,7 @@ class LayoutImageResource;
 // <video> and an <audio> derive from it.
 class LayoutImage : public LayoutReplaced {
  public:
-  // Null for one that no element has.
+  // Null for one that no element has, and SetDocumentForAnonymous() follows.
   explicit LayoutImage(Element* element);
   ~LayoutImage() override;
   void Trace(cppgc::Visitor* visitor) const override;
@@ -63,6 +63,8 @@ class LayoutImage : public LayoutReplaced {
 
   // The image has another state or another size.
   virtual void ImageChanged();
+  // The image that the style gave has failed.
+  virtual void GeneratedImageFailed();
   // Something that the natural size goes by, beside the image, has changed.
   virtual void NaturalSizeChanged();
 
