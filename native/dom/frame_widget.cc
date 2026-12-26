@@ -61,6 +61,10 @@
 namespace mitto {
 namespace {
 
+// Whether SetHasPointerRawUpdateEventHandlers() was called, on the main thread,
+// which alone has nodes and windows.
+bool g_has_pointerrawupdate_handlers = false;
+
 // LocalFrame::LocalFrameRoot(): the topmost of the frames around `frame` that
 // are all in its process.
 Frame& LocalRootOf(Frame& frame) {
@@ -202,6 +206,9 @@ WebInputEventResult FrameWidget::HandleCharEvent(
 
 void FrameWidget::HandleMouseEvent(const WebMouseEvent& event) {
   if (event.type == WebMouseEvent::Type::kMouseMove) {
+    if (g_has_pointerrawupdate_handlers) {
+      queued_raw_updates_.push_back(event);
+    }
     queued_moves_.push_back(event);
     // SetNeedsMainFrame().
     top_->GetPageAnimator().ScheduleAnimationIfNeeded();
@@ -214,18 +221,39 @@ void FrameWidget::HandleMouseEvent(const WebMouseEvent& event) {
   DispatchMouseEvent(*top_, event, /*coalesced_events=*/{});
 }
 
+// static
+void FrameWidget::SetHasPointerRawUpdateEventHandlers() {
+  g_has_pointerrawupdate_handlers = true;
+}
+
+void FrameWidget::DispatchRawUpdates() {
+  DispatchCoalesced(std::exchange(queued_raw_updates_, {}),
+                    /*is_raw_update=*/true);
+}
+
 void FrameWidget::DispatchRafAlignedInput() {
+  DispatchRawUpdates();
   // What script does may bring more, for the next frame.
-  const std::vector<WebMouseEvent> moves = std::exchange(queued_moves_, {});
+  DispatchCoalesced(std::exchange(queued_moves_, {}), /*is_raw_update=*/false);
+  if (queued_moves_.empty()) {
+    for (base::OnceCallback<void(bool)>& done :
+         std::exchange(when_dispatched_, {})) {
+      std::move(done).Run(/*dispatched=*/true);
+    }
+  }
+}
+
+void FrameWidget::DispatchCoalesced(const std::vector<WebMouseEvent>& moves,
+                                    bool is_raw_update) {
   const bool has_remote_frames = HasRemoteFrames(*top_);
-  // MainThreadEventQueueTask's CoalesceWith(): one event stands for those that
-  // follow each other to one frame, with the place and the time of the last.
   size_t begin = 0;
   while (begin < moves.size()) {
     Frame& target =
         has_remote_frames ? FindMouseEventTarget(*top_, moves[begin]) : *top_;
     const base::WeakPtr<Frame> weak_target = target.GetWeakPtr();
-    SendMouseEnterOrLeaveEvents(moves[begin], target);
+    if (!is_raw_update) {
+      SendMouseEnterOrLeaveEvents(moves[begin], target);
+    }
     size_t end = begin + 1;
     while (end < moves.size() && CanCoalesce(moves[end], moves[begin]) &&
            (!has_remote_frames ||
@@ -234,15 +262,10 @@ void FrameWidget::DispatchRafAlignedInput() {
     }
     if (weak_target) {
       DispatchMouseEvent(*weak_target, moves[end - 1],
-                         {moves.begin() + begin, moves.begin() + end});
+                         {moves.begin() + begin, moves.begin() + end},
+                         is_raw_update);
     }
     begin = end;
-  }
-  if (queued_moves_.empty()) {
-    for (base::OnceCallback<void(bool)>& done :
-         std::exchange(when_dispatched_, {})) {
-      std::move(done).Run(/*dispatched=*/true);
-    }
   }
 }
 
@@ -329,7 +352,8 @@ void FrameWidget::SendMouseEnterOrLeaveEvents(const WebMouseEvent& event,
 void FrameWidget::DispatchMouseEvent(
     Frame& local_root,
     const WebMouseEvent& event,
-    const std::vector<WebMouseEvent>& coalesced_events) {
+    const std::vector<WebMouseEvent>& coalesced_events,
+    bool is_raw_update) {
   Document* const document = event_handling_util::DocumentOf(local_root);
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const v8::HandleScope handle_scope(isolate);
@@ -340,8 +364,12 @@ void FrameWidget::DispatchMouseEvent(
     return;
   }
   const v8::Context::Scope context_scope(context);
-  document->EnsureEventHandler().HandleMouseMoveOrLeaveEvent(event,
-                                                             coalesced_events);
+  EventHandler& event_handler = document->EnsureEventHandler();
+  if (is_raw_update) {
+    event_handler.HandlePointerRawUpdate(event, coalesced_events);
+  } else {
+    event_handler.HandleQueuedMouseEvent(event, coalesced_events);
+  }
 }
 
 }  // namespace mitto

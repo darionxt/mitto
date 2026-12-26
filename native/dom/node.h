@@ -495,6 +495,7 @@ class Node : public EventTarget {
 
   // EventTarget: through the tree.
   DispatchEventResult DispatchEventInternal(Event* event) override;
+  void ListenersChanged(std::u16string_view type) override;
 
  private:
   // The DOM standard's "ensure pre-insertion validity" with Blink's checks

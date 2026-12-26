@@ -38,6 +38,7 @@
 #include "mitto/dom/cached_storage_area.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/frame_widget.h"
 #include "mitto/dom/storage.h"
 #include "mitto/dom/storage_backend.h"
 #include "mitto/dom/window.h"
@@ -129,6 +130,9 @@ void Window::ListenersChanged(std::u16string_view type) {
                   /*exception_state=*/nullptr);
     WindowStorage(*this, PageStorageKind::kSession, session_storage_,
                   /*exception_state=*/nullptr);
+  }
+  if (type == u"pointerrawupdate" && HasEventListeners(type)) {
+    FrameWidget::SetHasPointerRawUpdateEventHandlers();
   }
 }
 

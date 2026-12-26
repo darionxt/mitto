@@ -63,6 +63,7 @@
 #include "mitto/dom/event_handler.h"
 #include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/frame_selection.h"
+#include "mitto/dom/frame_widget.h"
 #include "mitto/dom/html_collection.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/layout_tree_builder.h"
@@ -1539,6 +1540,12 @@ void Node::LinkChild(Node& child, Node* next) {
   if (AttachedTraversals* const traversals =
           child.GetDocument().ExistingTraversals()) {
     traversals->DidInsertNode(child);
+  }
+}
+
+void Node::ListenersChanged(std::u16string_view type) {
+  if (type == u"pointerrawupdate" && HasEventListeners(type)) {
+    FrameWidget::SetHasPointerRawUpdateEventHandlers();
   }
 }
 

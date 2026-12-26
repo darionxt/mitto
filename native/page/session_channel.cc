@@ -586,15 +586,16 @@ class SessionLink final : public PageChannel::Delegate
       return;
     }
     input_receiver_ = std::make_unique<InputReceiver>(
-        *runner_, base::BindRepeating(
-                      [](scoped_refptr<base::SingleThreadTaskRunner> io_thread,
-                         SessionLink* link, uint64_t call, bool goes_on) {
-                        io_thread->PostTask(
-                            FROM_HERE, base::BindOnce(&SessionLink::AnswerInput,
-                                                      base::Unretained(link),
-                                                      call, goes_on));
-                      },
-                      io_thread, base::Unretained(this)));
+        *runner_, input_,
+        base::BindRepeating(
+            [](scoped_refptr<base::SingleThreadTaskRunner> io_thread,
+               SessionLink* link, uint64_t call, bool goes_on) {
+              io_thread->PostTask(
+                  FROM_HERE,
+                  base::BindOnce(&SessionLink::AnswerInput,
+                                 base::Unretained(link), call, goes_on));
+            },
+            io_thread, base::Unretained(this)));
     runner_->SetWindowClosedCallback(base::BindRepeating(
         [](scoped_refptr<base::SingleThreadTaskRunner> io_thread,
            SessionLink* link, uint64_t window) {

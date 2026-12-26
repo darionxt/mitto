@@ -37,6 +37,7 @@
 #include <vector>
 
 #include "base/memory/weak_ptr.h"
+#include "mitto/dom/input_event_prediction.h"
 #include "mitto/dom/web_input_event.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
@@ -65,8 +66,20 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
 
   // HandleMouseMoveEvent() and HandleMouseLeaveEvent(), by the event's type.
   // `coalesced_events` are the moves that `mouse_event` stands for, itself
-  // among them.
+  // among them, and `predicted_events` those that probably come next.
   WebInputEventResult HandleMouseMoveOrLeaveEvent(
+      const WebMouseEvent& mouse_event,
+      const std::vector<WebMouseEvent>& coalesced_events,
+      const std::vector<WebMouseEvent>& predicted_events);
+
+  // An event as it comes to the topmost document of a process, whose queue of
+  // events predicts the moves in Blink (MainThreadEventQueue).
+  WebInputEventResult HandleQueuedMouseEvent(
+      const WebMouseEvent& mouse_event,
+      const std::vector<WebMouseEvent>& coalesced_events);
+  // HandlePointerEvent() of the pointerrawupdate that stands for
+  // `coalesced_events`, the last of which is `mouse_event`.
+  WebInputEventResult HandlePointerRawUpdate(
       const WebMouseEvent& mouse_event,
       const std::vector<WebMouseEvent>& coalesced_events);
 
@@ -84,6 +97,7 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
   const cppgc::Member<MouseEventManager> mouse_event_manager_;
   const cppgc::Member<PointerEventManager> pointer_event_manager_;
   base::WeakPtr<Frame> last_mouse_move_event_subframe_;
+  InputEventPrediction event_prediction_;
 };
 
 }  // namespace mitto

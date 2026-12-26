@@ -78,6 +78,16 @@ class FrameWidget {
   // DispatchRafAlignedInput(): the moves that wait, as a frame begins.
   void DispatchRafAlignedInput();
   bool HasQueuedMoves() const { return !queued_moves_.empty(); }
+
+  // SetHasPointerRawUpdateEventHandlers(): a node or a window has got a
+  // listener for pointerrawupdate. From then on each move also gives such an
+  // event, in every window. It waits for DispatchRawUpdates(), which the caller
+  // of HandleMouseEvent() runs behind the input that has already come, or for
+  // what sends the moves out.
+  static void SetHasPointerRawUpdateEventHandlers();
+  bool HasQueuedRawUpdates() const { return !queued_raw_updates_.empty(); }
+  void DispatchRawUpdates();
+
   // Runs `done` with true once no move waits, or with false as the window goes.
   void CallWhenMovesDispatched(base::OnceCallback<void(bool dispatched)> done);
 
@@ -92,16 +102,23 @@ class FrameWidget {
   // frames that the mouse goes out of or into, and between, on its way to
   // `target`, the topmost frame of its process.
   void SendMouseEnterOrLeaveEvents(const WebMouseEvent& event, Frame& target);
+  // MainThreadEventQueueTask's CoalesceWith(): hands `moves` out, one event for
+  // those that follow each other to one frame, with the place and the time of
+  // the last.
+  void DispatchCoalesced(const std::vector<WebMouseEvent>& moves,
+                         bool is_raw_update);
   // The event in the document of `local_root`, and of those in it.
   void DispatchMouseEvent(Frame& local_root,
                           const WebMouseEvent& event,
-                          const std::vector<WebMouseEvent>& coalesced_events);
+                          const std::vector<WebMouseEvent>& coalesced_events,
+                          bool is_raw_update = false);
 
   const raw_ref<Frame> top_;
   // keyPress events to be suppressed if the associated keyDown event was
   // handled.
   bool suppress_next_keypress_event_ = false;
   std::vector<WebMouseEvent> queued_moves_;
+  std::vector<WebMouseEvent> queued_raw_updates_;
   std::vector<base::OnceCallback<void(bool dispatched)>> when_dispatched_;
   // The topmost frame of the process that the last event of the mouse went to.
   base::WeakPtr<Frame> last_mouse_move_target_;

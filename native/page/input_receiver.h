@@ -12,7 +12,9 @@
 
 #include "base/functional/callback.h"
 #include "base/memory/raw_ref.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
+#include "base/task/single_thread_task_runner.h"
 #include "mitto/input_messages.h"
 #include "mitto/page/input_player.h"
 
@@ -26,8 +28,10 @@ class InputReceiver {
   // Tells the player that the call goes on, or that it has failed.
   using Answer = base::RepeatingCallback<void(uint64_t call, bool goes_on)>;
 
-  // `runner` outlives this.
-  InputReceiver(ScriptRunner& runner, Answer answer);
+  // `runner` outlives this. The steps come in tasks of `input`.
+  InputReceiver(ScriptRunner& runner,
+                scoped_refptr<base::SingleThreadTaskRunner> input,
+                Answer answer);
   InputReceiver(const InputReceiver&) = delete;
   InputReceiver& operator=(const InputReceiver&) = delete;
   ~InputReceiver();
@@ -43,6 +47,10 @@ class InputReceiver {
   void NeedFocus(uint64_t call,
                  PageWindow& window,
                  const std::string& selector);
+  // The pointerrawupdate events of `window`, in a task behind the steps that
+  // have already come, so that one of them stands for all their moves.
+  void PostRawUpdates(uint64_t window);
+  void DispatchRawUpdates(uint64_t window);
   // The end of a call that has not failed, once the moves of the mouse that
   // wait for the next frame of `window` have reached the page.
   void EndCall(uint64_t call, PageWindow& window);
@@ -51,9 +59,12 @@ class InputReceiver {
   void Settle(uint64_t call, PageInputOutcome outcome, std::string why);
 
   const raw_ref<ScriptRunner> runner_;
+  const scoped_refptr<base::SingleThreadTaskRunner> input_;
   const Answer answer_;
   // The calls that have failed and whose End hasn't come.
   std::set<uint64_t> failed_;
+  // The windows that a task of PostRawUpdates() waits for.
+  std::set<uint64_t> raw_updates_posted_;
   std::string clipboard_;
   base::WeakPtrFactory<InputReceiver> weak_factory_{this};
 };

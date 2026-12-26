@@ -4008,6 +4008,8 @@
 "security_policy.cc":[["1dee9a40","Copyright (C) 2011 Google Inc. All rights reserved."]]
 },
 "third_party/blink/renderer/platform/widget/input":{
+"input_event_prediction.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
+"input_event_prediction.h":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
 "main_thread_event_queue.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
 },
 "third_party/blink/renderer/platform/wtf":{
@@ -4112,6 +4114,14 @@
 },
 "ui/base/pointer":{
 "pointer_device_win.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
+},
+"ui/base/prediction":{
+"input_predictor.h":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
+"kalman_filter.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
+"kalman_filter.h":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
+"kalman_predictor.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
+"kalman_predictor.h":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
+"kalman_predictor_unittest.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]]
 },
 "ui/color":{
 "color_provider_utils.cc":[["0a940c1a","Copyright 2021 The Chromium Authors"]],

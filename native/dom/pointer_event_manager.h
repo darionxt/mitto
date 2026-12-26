@@ -46,6 +46,13 @@ class PointerEventManager final
   WebInputEventResult SendMousePointerEvent(
       Element* target,
       const WebMouseEvent& mouse_event,
+      const std::vector<WebMouseEvent>& coalesced_events,
+      const std::vector<WebMouseEvent>& predicted_events);
+
+  // HandlePointerEvent() of a pointerrawupdate, which looks for its own target,
+  // also in the frames of the document that are in its process.
+  WebInputEventResult HandleRawUpdate(
+      const WebMouseEvent& mouse_event,
       const std::vector<WebMouseEvent>& coalesced_events);
 
   // What the mouse leaves and enters as it goes into the frame that

@@ -64,6 +64,16 @@ _STYLE = """<style>
   div, button, iframe { position: absolute; margin: 0; padding: 0; border: 0; width: 100px; height: 100px; }
 </style>"""
 _FRAME = '<div id="inside"></div>'
+# Logs what comes for each move without waiting for a frame, in the page and in its frames, which are of its site.
+_LISTEN_TO_RAW_UPDATES = """
+  for (const shown of [document, ...[...document.querySelectorAll("iframe")].map((frame) => frame.contentDocument)]) {
+    shown.addEventListener("pointerrawupdate", (event) => {
+      put(shown === document ? "page" : "frame", [
+        event.type, nameOf(event.target), `${event.clientX},${event.clientY}`, event.view === window,
+        event.cancelable, event.composed, event.getCoalescedEvents().length, event.getPredictedEvents().length,
+      ].join(" "));
+    }, true);
+  }"""
 
 
 def _boundaries(events: str) -> list[str]:
@@ -252,6 +262,31 @@ CASES = {
             ],
         },
     ),
+    "raw updates": Case(
+        '<div id="before"></div><iframe src="/frame" style="left: 100px; top: 50px"></iframe>',
+        [(50, 60), _LISTEN_TO_RAW_UPDATES, (60, 60), (150, 60)],
+        {
+            "page": [
+                *_boundaries(
+                    "over before < null, enter document < null, enter html < null, enter body < null, "
+                    "enter before < null"
+                ),
+                *_moves("before 50,60"),
+                "pointerrawupdate before 60,60 true false true 1 0",
+                *_moves("before 60,60"),
+                *_boundaries("out before < iframe, leave before < iframe, over iframe < before, enter iframe < before"),
+            ],
+            "frame": [
+                # Its place is that in the page, whose window it names.
+                "pointerrawupdate inside 150,60 true false true 1 0",
+                *_boundaries(
+                    "over inside < null, enter document < null, enter html < null, enter body < null, "
+                    "enter inside < null"
+                ),
+                *_moves("inside 50,10"),
+            ],
+        },
+    ),
 }
 
 
@@ -431,7 +466,20 @@ def _watched(page: Any) -> list[dict[str, Any]]:
 def test_a_frame_has_the_moves_since_the_one_before(page: Any) -> None:
     _move(page, 0, 10)
     _watch(page)
-    # The page is busy until the last move is there, so that they all wait for one frame.
+    _keep_busy(page)
+    page.mouse.move([(x, 10, x / 100) for x in range(1, 11)], timeout=_TIMEOUT)
+    [move] = _watched(page)
+    assert (move["count"], move["x"], move["movement"]) == (10, 10, [10, 0])
+    assert [x for x, _ in move["all"]] == list(range(1, 11))
+    times = [at for _, at in move["all"]]
+    assert move["time"] == times[-1]
+    # An event is never early, and how late one is depends on the runner.
+    assert times == sorted(times)
+    assert times[-1] - times[0] > 90 - 25
+
+
+def _keep_busy(page: Any) -> None:
+    """Hold the page's script until 300 ms after the mouse has moved, so that all moves until then wait together."""
     page.evaluate(
         """setTimeout(() => {
           const end = performance.now() + 20_000;
@@ -442,15 +490,93 @@ def test_a_frame_has_the_moves_since_the_one_before(page: Any) -> None:
         }, 0); 0""",
         timeout=_TIMEOUT,
     )
-    page.mouse.move([(x, 10, x / 100) for x in range(1, 11)], timeout=_TIMEOUT)
-    [move] = _watched(page)
-    assert (move["count"], move["x"], move["movement"]) == (10, 10, [10, 0])
-    assert [x for x, _ in move["all"]] == list(range(1, 11))
-    times = [at for _, at in move["all"]]
-    assert move["time"] == times[-1]
-    # An event is never early, and how late one is depends on the runner.
-    assert times == sorted(times)
-    assert times[-1] - times[0] > 90 - 25
+
+
+def test_a_raw_update_has_the_moves_that_wait(page: Any) -> None:
+    _move(page, 0, 10)
+    page.evaluate(
+        """{
+          window.seen = [];
+          for (const type of ["pointerrawupdate", "pointermove"]) {
+            addEventListener(type, (event) => {
+              seen.push([type, event.clientX, event.movementX, event.getCoalescedEvents().map((one) => one.clientX)]);
+            });
+          }
+        } 0""",
+        timeout=_TIMEOUT,
+    )
+    _move(page, 1, 10)
+    # The first raw update has no other before it to have moved from.
+    assert page.evaluate("seen.splice(0)", timeout=_TIMEOUT) == [
+        ["pointerrawupdate", 1, 0, [1]],
+        ["pointermove", 1, 1, [1]],
+    ]
+    _keep_busy(page)
+    page.mouse.move([(x, 10, x / 100) for x in range(2, 11)], timeout=_TIMEOUT)
+    assert page.evaluate("seen", timeout=_TIMEOUT) == [
+        ["pointerrawupdate", 10, 9, list(range(2, 11))],
+        ["pointermove", 10, 9, list(range(2, 11))],
+    ]
+
+
+def test_a_handler_attribute_gets_raw_updates(page: Any) -> None:
+    page.evaluate("window.seen = 0; document.body.onpointerrawupdate = () => { seen += 1; }; 0", timeout=_TIMEOUT)
+    _move(page, 10, 10)
+    assert page.evaluate("seen", timeout=_TIMEOUT) == 1
+
+
+def test_an_insecure_context_gets_no_raw_updates(session: mitto.Session) -> None:
+    with _open_page(session, "about:blank") as page:
+        page.evaluate(
+            """window.seen = [];
+            for (const type of ["pointerrawupdate", "pointermove"]) addEventListener(type, () => seen.push(type)); 0""",
+            timeout=_TIMEOUT,
+        )
+        _move(page, 10, 10)
+        assert page.evaluate("[isSecureContext, seen]", timeout=_TIMEOUT) == [False, ["pointermove"]]
+
+
+def test_moves_on_a_line_predict_the_next(page: Any) -> None:
+    page.evaluate(
+        """{
+          window.moves = [];
+          addEventListener("pointermove", (event) => {
+            const place = (one) => [one.clientX, one.timeStamp, one.screenX];
+            const predicted = event.getPredictedEvents();
+            moves.push({
+              all: event.getCoalescedEvents().map(place), predicted: predicted.map(place),
+              same: predicted.every((one) => one.type === "pointermove" && one.isTrusted && !one.bubbles
+                && !one.cancelable && one.target === event.target && one.clientY === event.clientY),
+            });
+          });
+        } 0""",
+        timeout=_TIMEOUT,
+    )
+    page.mouse.move([(10 + 4 * x, 10, x * 0.008) for x in range(100)], timeout=_TIMEOUT)
+    moves = page.evaluate("moves", timeout=_TIMEOUT)
+
+    line: list[float] = []
+    steady = 0
+    for move in moves:
+        for _, at, _ in move["all"]:
+            # A page's times are to 0.1 ms, so an interval near the predictor's 20 ms may be on either side of it.
+            if line and at - line[-1] > 19.8:
+                line = []
+            line.append(at)
+        if len(line) < 10:
+            continue
+        steady += 1
+        [x, at, screen] = move["all"][-1]
+        places = [place for place, _, _ in move["predicted"]]
+        times = [time for _, time, _ in move["predicted"]]
+        assert move["same"]
+        assert places
+        assert [x, *places] == sorted({x, *places})
+        assert [at, *times] == sorted({at, *times})
+        assert times[-1] - at < 25.2
+        # Only the place in the page is predicted.
+        assert {screen for _, _, screen in move["predicted"]} == {screen}
+    assert steady > 0
 
 
 def test_a_move_in_the_same_pixel_is_none(page: Any) -> None:

@@ -4,9 +4,12 @@
 #include <variant>
 
 #include "base/functional/bind.h"
+#include "base/location.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/task/single_thread_task_runner.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
@@ -24,8 +27,10 @@
 
 namespace mitto {
 
-InputReceiver::InputReceiver(ScriptRunner& runner, Answer answer)
-    : runner_(runner), answer_(std::move(answer)) {}
+InputReceiver::InputReceiver(ScriptRunner& runner,
+                             scoped_refptr<base::SingleThreadTaskRunner> input,
+                             Answer answer)
+    : runner_(runner), input_(std::move(input)), answer_(std::move(answer)) {}
 
 InputReceiver::~InputReceiver() = default;
 
@@ -67,6 +72,7 @@ void InputReceiver::Take(InputStep step) {
     window->frame().GetFrameWidget().HandleKeyboardEvent(*key);
   } else if (mouse) {
     window->frame().GetFrameWidget().HandleMouseEvent(mouse->event);
+    PostRawUpdates(step.window);
   } else if (auto* const set_clipboard =
                  std::get_if<InputStep::SetClipboard>(&step.what)) {
     clipboard_ = std::move(set_clipboard->text);
@@ -75,6 +81,32 @@ void InputReceiver::Take(InputStep step) {
     NeedFocus(step.call, *window, need_focus->selector);
   } else if (std::holds_alternative<InputStep::End>(step.what)) {
     EndCall(step.call, *window);
+  }
+}
+
+void InputReceiver::PostRawUpdates(uint64_t window) {
+  PageWindow* const page_window = runner_->FindWindow(window);
+  if (!page_window ||
+      !page_window->frame().GetFrameWidget().HasQueuedRawUpdates() ||
+      !raw_updates_posted_.insert(window).second) {
+    return;
+  }
+  input_->PostTask(
+      FROM_HERE,
+      base::BindOnce(
+          [](base::WeakPtr<InputReceiver> receiver, uint64_t window) {
+            if (receiver) {
+              receiver->runner_->RunTask(base::BindOnce(
+                  &InputReceiver::DispatchRawUpdates, receiver, window));
+            }
+          },
+          weak_factory_.GetWeakPtr(), window));
+}
+
+void InputReceiver::DispatchRawUpdates(uint64_t window) {
+  raw_updates_posted_.erase(window);
+  if (PageWindow* const page_window = runner_->FindWindow(window)) {
+    page_window->frame().GetFrameWidget().DispatchRawUpdates();
   }
 }
 
