@@ -162,6 +162,26 @@ def _container_cases() -> Iterator[Case]:
     )
 
 
+def _fallback_cases() -> Iterator[Case]:
+    """What loads for the text in a positioned box, to which only layout gives one of its fallbacks."""
+    rules = (
+        f"{face_rule('own', 'own.ttf')} {face_rule('flipped', 'half-flipped.ttf')} .a {{ font-family: own }}"
+        "@container anchored(fallback: flip-block) { .a { font-family: flipped } }"
+        "#y { position: absolute; width: 40px; height: 40px; anchor-name: --y }"
+        "#x { position: absolute; container-type: anchored; width: 200px; height: 30px; position-anchor: --y;"
+        "top: anchor(bottom); position-try-fallbacks: flip-block }"
+    )
+    for name, top in (("fallbacks-taken", 260), ("fallbacks-left", 0)):
+        yield Case(
+            name,
+            page_with(
+                rules,
+                "<div style='position: relative; width: 400px; height: 300px'>"
+                f"<div id=y style='top: {top}px'></div><div id=x>{text_with()}</div></div>",
+            ),
+        )
+
+
 def _which_cases() -> Iterator[Case]:
     """Which faces load their font."""
     yield Case(
@@ -592,7 +612,7 @@ def _when_cases() -> Iterator[Case]:
             )
 
 
-CASES = [*_which_cases(), *_container_cases(), *_source_cases(), *_url_cases(), *_when_cases()]
+CASES = [*_which_cases(), *_container_cases(), *_fallback_cases(), *_source_cases(), *_url_cases(), *_when_cases()]
 
 # What a Page does otherwise than Chrome, each a Known Gap that docs/runtime.md names.
 _KNOWN_GAPS = {

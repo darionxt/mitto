@@ -1015,6 +1015,78 @@
     ]
    ]
   },
+  "fallbacks-taken": {
+   "requests": [
+    [
+     "/half-flipped.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/own.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/half-flipped.ttf",
+     "css"
+    ],
+    [
+     "{A}/own.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    [
+     "half"
+    ],
+    [
+     "own loaded",
+     "flipped loaded"
+    ]
+   ]
+  },
+  "fallbacks-left": {
+   "requests": [
+    [
+     "/own.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/own.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    [
+     "whole"
+    ],
+    [
+     "own loaded",
+     "flipped unloaded"
+    ]
+   ]
+  },
   "source-formats": {
    "requests": [
     [
