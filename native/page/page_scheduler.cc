@@ -11,10 +11,13 @@
 #include <utility>
 
 #include "base/check.h"
+#include "base/functional/bind.h"
+#include "base/location.h"
 #include "base/message_loop/message_pump.h"
 #include "base/message_loop/message_pump_type.h"
 #include "base/notreached.h"
 #include "base/task/sequence_manager/sequence_manager_impl.h"
+#include "base/time/time.h"
 
 namespace mitto {
 namespace {
@@ -22,6 +25,10 @@ namespace {
 using base::sequence_manager::QueueName;
 using base::sequence_manager::SequenceManager;
 using base::sequence_manager::TaskQueue;
+
+// UserModel::kDiscreteInputResponseDeadline.
+constexpr base::TimeDelta kDiscreteInputResponseDeadline =
+    base::Milliseconds(50);
 
 // Blink's TaskPriority, highest first.
 enum class TaskPriority : TaskQueue::QueuePriority {
@@ -229,7 +236,21 @@ PageScheduler::PageScheduler() {
               TaskPriority::kNormalPriority),
           .starved = static_cast<TaskQueue::QueuePriority>(
               TaskPriority::kVeryHighPriority)},
-      idle_helper_.get());
+      idle_helper_.get(),
+      base::BindRepeating(&PageScheduler::SetTasksDeferred,
+                          base::Unretained(this), /*deferred=*/false));
+  // FrameSchedulerImpl::ComputeCanBeDeferredForRendering(): all but DevTools',
+  // and the idle queue, as MainThreadSchedulerImpl makes it.
+  for (size_t i = 0; i < kFrameQueueCount; ++i) {
+    if (static_cast<FrameQueue>(i) != FrameQueue::kInspector) {
+      deferrable_queues_.push_back(frame_queues_[i]->CreateQueueEnabledVoter());
+    }
+  }
+  for (const TaskQueue::Handle& queue : web_scheduling_queues_) {
+    deferrable_queues_.push_back(queue->CreateQueueEnabledVoter());
+  }
+  deferrable_queues_.push_back(idle_queue_->CreateQueueEnabledVoter());
+  input_response_timer_.SetTaskRunner(control_queue_->task_runner());
   CHECK(!EventLoop::Get());
   EventLoop::Set(this);
 }
@@ -279,6 +300,26 @@ void PageScheduler::PostIdleTask(const base::Location& from_here,
 
 void PageScheduler::RequestBeginFrame(BeginFrameCallback begin_frame) {
   begin_frame_source_->RequestBeginFrame(std::move(begin_frame));
+}
+
+void PageScheduler::DidHandleDiscreteInput() {
+  if (!begin_frame_source_->HasRequest()) {
+    return;
+  }
+  SetTasksDeferred(true);
+  input_response_timer_.Start(
+      FROM_HERE, kDiscreteInputResponseDeadline,
+      base::BindOnce(&PageScheduler::SetTasksDeferred, base::Unretained(this),
+                     /*deferred=*/false));
+}
+
+void PageScheduler::SetTasksDeferred(bool deferred) {
+  if (!deferred) {
+    input_response_timer_.Stop();
+  }
+  for (const auto& queue : deferrable_queues_) {
+    queue->SetVoteToEnable(!deferred);
+  }
 }
 
 void PageScheduler::SetRefreshRate(int hertz) {

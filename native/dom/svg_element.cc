@@ -1,6 +1,12 @@
 // Copyright (C) 2004, 2005, 2006, 2008 Nikolas Zimmermann <zimmermann@kde.org>
 // Copyright (C) 2004, 2005, 2006 Rob Buis <buis@kde.org>
 // Copyright (C) 2009, 2014 Apple Inc. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Nikolas Zimmermann
+// <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2008 Rob Buis <buis@kde.org>
+// Copyright (C) 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2008 Alp Toker <alp@atoker.com>
+// Copyright (C) 2009 Cameron McCormack <cam@mcc.id.au>
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -53,6 +59,7 @@
 #include "mitto/bindings/v8_svg_element.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/event_dispatcher.h"
 #include "mitto/dom/event_handler_attributes.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/svg_elements.h"
@@ -80,6 +87,10 @@ Node::InsertionNotificationRequest SVGElement::InsertedInto(
 
 const bindings::WrapperTypeInfo* SVGElement::GetWrapperTypeInfo() const {
   return &bindings::V8SVGElement::kWrapperTypeInfo;
+}
+
+void SVGElement::AccessKeyAction() {
+  EventDispatcher::DispatchSimulatedClickFromUserAgent(*this);
 }
 
 void SVGElement::Trace(cppgc::Visitor* visitor) const {

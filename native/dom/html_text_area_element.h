@@ -27,8 +27,7 @@
 // follows the text of its children, its default value, until a script sets
 // it, with its line endings as line feeds, and the copy of it that a clone
 // keeps. What a user types, its rendering and the hard wrapping of its value
-// need input and layout (roadmap, M9); its constraint validation, reset and
-// entries come with forms (roadmap, M8).
+// come later (roadmap, M9).
 //
 // Upstream: third_party/blink/renderer/core/html/forms/html_text_area_element.h
 // Upstream: third_party/blink/renderer/core/html/forms/html_text_area_element.cc
@@ -53,6 +52,8 @@ class HTMLTextAreaElement final : public TextControlElement {
   explicit HTMLTextAreaElement(Document& document);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  // Element: the focus alone.
+  void AccessKeyAction() override;
 
   // The members of the interface beyond its reflected attributes: cols and
   // rows are the content attribute's positive integer, else 20 and 2, which

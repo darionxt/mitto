@@ -50,6 +50,12 @@ class HTMLButtonElement final : public HTMLFormControlElement {
   ~HTMLButtonElement() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  // Element: the focus, whatever its tabindex, and a click.
+  void AccessKeyAction() override;
+  // Element: nothing holds it down any more.
+  void DispatchBlurEvent(Element* new_focused_element,
+                         FocusType type,
+                         InputDeviceCapabilities* source_capabilities) override;
 
   int32_t DefaultTabIndex() const override;
 

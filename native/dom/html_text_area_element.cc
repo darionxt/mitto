@@ -121,6 +121,10 @@ const bindings::WrapperTypeInfo* HTMLTextAreaElement::GetWrapperTypeInfo()
   return &bindings::V8HTMLTextAreaElement::kWrapperTypeInfo;
 }
 
+void HTMLTextAreaElement::AccessKeyAction() {
+  Focus(FocusParams(FocusTrigger::kUserGesture));
+}
+
 void HTMLTextAreaElement::ChildrenChanged(ChildrenChangeType type,
                                           Node& child,
                                           bool by_parser) {

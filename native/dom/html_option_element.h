@@ -74,6 +74,9 @@ class HTMLOptionElement final : public HTMLElement {
   // value are their content attributes, or the option's text while those
   // are missing.
   std::u16string Label() const;
+  // What it shows, which what the user types is looked for in: its label
+  // attribute unless it is empty, else its text.
+  std::u16string DisplayLabel() const;
   void SetLabel(const std::u16string& label);
   std::u16string Value() const;
   void SetValue(const std::u16string& value);
@@ -98,6 +101,11 @@ class HTMLOptionElement final : public HTMLElement {
   void SetSelectedState(bool selected,
                         bool skip_mutation_observer_update = false);
   void SetDirty(bool value) { is_dirty_ = value; }
+  // Whether the keys are at it without selecting it, as Ctrl with an arrow
+  // moves in a list box that takes several: what
+  // :-internal-multi-select-focus matches.
+  bool IsMultiSelectFocused() const { return is_multi_select_focused_; }
+  void SetMultiSelectFocusedState(bool focused);
 
   // The select that it belongs to, which WalkAncestorsForRelatedParts()
   // finds (html_select_element.h), kept as it is inserted and removed.
@@ -106,6 +114,12 @@ class HTMLOptionElement final : public HTMLElement {
   }
   // Its place in its select's list items, or -1.
   int32_t ListIndex() const;
+  // Whether `display: none`, of its own or of what is around it in its
+  // select, hides it. The styles of the select's list are up to date after.
+  bool IsDisplayNone();
+
+  // Element: it is selected in its select, or no longer.
+  void AccessKeyAction() override;
 
   // Its own disabled attribute.
   bool OwnElementDisabled() const;
@@ -173,6 +187,7 @@ class HTMLOptionElement final : public HTMLElement {
   cppgc::Member<OptionTextObserver> text_observer_;
   bool is_selected_ = false;
   bool is_dirty_ = false;
+  bool is_multi_select_focused_ = false;
   // Whether an element child has come, as Blink's was_element_inserted_:
   // until then, its children's changes tell it of each change of its text.
   bool was_element_inserted_ = false;

@@ -65,6 +65,11 @@ class RadioInputType final : public BaseCheckableInputType {
   // none is checked, the group of its form owner or of its tree
   // (HTMLInputElement::RadioButtonGroup()).
   bool ValueMissing(std::u16string_view value) const override;
+  // An arrow key gives the focus to the next radio button of the group that
+  // can have it, or to the one before, around the ends, and clicks it.
+  void HandleKeydownEvent(KeyboardEvent& event) override;
+  // Space's keyup clicks one that is not checked.
+  void HandleKeyupEvent(KeyboardEvent& event) override;
 
  protected:
   std::u16string ValueMissingText() const override;

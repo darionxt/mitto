@@ -53,6 +53,14 @@ const bindings::WrapperTypeInfo* HTMLLabelElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLLabelElement::kWrapperTypeInfo;
 }
 
+void HTMLLabelElement::AccessKeyAction() {
+  if (HTMLElement* const element = Control()) {
+    element->AccessKeyAction();
+  } else {
+    HTMLElement::AccessKeyAction();
+  }
+}
+
 // https://html.spec.whatwg.org/C/#labeled-control
 HTMLElement* HTMLLabelElement::ControlForBinding() const {
   const std::u16string* const control_id = FindAttribute(u"for");
