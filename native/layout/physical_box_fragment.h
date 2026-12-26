@@ -27,6 +27,7 @@
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/physical_fragment.h"
 #include "mitto/layout/physical_fragment_link.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -43,11 +44,14 @@ class PhysicalBoxFragment final : public PhysicalFragment {
   static const PhysicalBoxFragment* Create(
       BoxFragmentBuilder* builder,
       WritingMode block_or_line_writing_mode);
+  // A copy with the same children, but with items of its own.
+  static const PhysicalBoxFragment* Clone(const PhysicalBoxFragment& other);
 
   using PassKey = base::PassKey<PhysicalBoxFragment>;
   PhysicalBoxFragment(PassKey,
                       BoxFragmentBuilder* builder,
                       WritingMode block_or_line_writing_mode);
+  PhysicalBoxFragment(PassKey, const PhysicalBoxFragment& other);
 
   ~PhysicalBoxFragment();
 
@@ -158,7 +162,9 @@ class PhysicalBoxFragment final : public PhysicalFragment {
   }
 
   // Where the fragment is in the outermost fragmentation context around it.
-  // BlockNode sets it once all of that context is laid out.
+  // BlockNode sets it once all of that context is laid out. As in Blink, a box
+  // that stays whole has none, so the rects of a repeated header or footer are
+  // all where its first one is.
   PhysicalOffset OffsetFromRootFragmentationContext() const {
     return rare_data_ ? rare_data_->offset_from_root_fragmentation_context
                       : PhysicalOffset();
@@ -167,14 +173,22 @@ class PhysicalBoxFragment final : public PhysicalFragment {
   // containing block of LTR, and from the last one in one of RTL.
   PhysicalOffset OffsetFromOwnerLayoutBox() const;
 
+  // Where the fragment is painted in that context: what Blink's
+  // PrePaintTreeWalk finds. Unlike the above, it is also that of a box that
+  // stays whole and of what is in one that is repeated.
+  PhysicalOffset PaintOffsetInFragmentationContext() const {
+    return rare_data_ ? rare_data_->paint_offset_in_fragmentation_context
+                      : PhysicalOffset();
+  }
   // The innermost column that holds the fragment, or null outside of columns
-  // and in a box that does not break, whose own fragment has it.
+  // and in a box that does not break, whose own fragment has it, unless that is
+  // repeated.
   const PhysicalBoxFragment* Fragmentainer() const {
     return fragmentainer_.Get();
   }
-  void SetPlaceInFragmentationContext(
-      PhysicalOffset offset,
-      const PhysicalBoxFragment* fragmentainer) const;
+  void SetPlaceInFragmentationContext(PhysicalOffset offset,
+                                      const PhysicalBoxFragment* fragmentainer,
+                                      bool is_in_whole_box) const;
 
   // See PhysicalFragment::IsMonolithic().
   bool IsMonolithic() const { return is_monolithic_; }
@@ -209,6 +223,33 @@ class PhysicalBoxFragment final : public PhysicalFragment {
   void AddColumn(const PhysicalBoxFragment& column, LogicalOffset offset) const;
   void UpdateScrollableOverflow() const;
 
+  // What layout changes in the fragments of content that repeats, all of which
+  // but the first are copies.
+  class MutableForCloning {
+    CPPGC_STACK_ALLOCATED();
+
+   public:
+    void ClearIsFirstForNode() { fragment_.is_first_for_node_ = false; }
+    void ClearPropagatedOOFs();
+    void SetBreakToken(const BlockBreakToken* token) {
+      fragment_.break_token_ = token;
+    }
+    HeapValueVector<PhysicalFragmentLink>& Children() const {
+      DCHECK(fragment_.children_valid_);
+      return fragment_.children_;
+    }
+
+   private:
+    friend class PhysicalBoxFragment;
+    explicit MutableForCloning(const PhysicalBoxFragment& fragment)
+        : fragment_(const_cast<PhysicalBoxFragment&>(fragment)) {}
+
+    PhysicalBoxFragment& fragment_;
+  };
+  MutableForCloning GetMutableForCloning() const {
+    return MutableForCloning(*this);
+  }
+
 #if DCHECK_IS_ON()
   // Checks that a fragment that simplified layout made is the one that a whole
   // layout would have made.
@@ -228,6 +269,7 @@ class PhysicalBoxFragment final : public PhysicalFragment {
     std::optional<PhysicalRect> scrollable_overflow;
     std::optional<PhysicalRect> inflow_bounds;
     PhysicalOffset offset_from_root_fragmentation_context;
+    PhysicalOffset paint_offset_in_fragmentation_context;
   };
 
   RareData& EnsureRareData();
@@ -236,7 +278,7 @@ class PhysicalBoxFragment final : public PhysicalFragment {
   void SetScrollableOverflow();
 
   const bool is_inline_formatting_context_ : 1;
-  const bool is_first_for_node_ : 1;
+  bool is_first_for_node_ : 1;
   const bool is_fragmentation_context_root_ : 1;
   const bool is_monolithic_ : 1;
   const bool has_moved_children_ : 1;

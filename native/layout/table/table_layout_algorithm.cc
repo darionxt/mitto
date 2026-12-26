@@ -959,9 +959,12 @@ const LayoutResult* TableLayoutAlgorithm::GenerateFragment(
        border_spacing.inline_size * 2)
           .ClampNegativeToZero();
 
+  enum class SectionRepeatMode { kNotRepeated, kMayRepeatAgain, kRepeatedLast };
+
   auto create_section_constraint_space =
       [&](const BlockNode& section, LayoutUnit fragmentainer_block_offset,
-          size_t section_index) {
+          size_t section_index, LayoutUnit reserved_space,
+          SectionRepeatMode repeat_mode) {
         ConstraintSpaceBuilder section_space_builder(
             constraint_space, table_writing_direction, /*is_new_fc=*/true);
 
@@ -982,10 +985,27 @@ const LayoutResult* TableLayoutAlgorithm::GenerateFragment(
         section_space_builder.SetTableSectionData(constraint_space_data,
                                                   section_index);
 
-        if (constraint_space.HasBlockFragmentation()) {
+        if (repeat_mode != SectionRepeatMode::kNotRepeated) {
+          section_space_builder.SetShouldRepeat(
+              repeat_mode == SectionRepeatMode::kMayRepeatAgain);
+          section_space_builder.SetIsInsideRepeatableContent(true);
+          section_space_builder.SetShouldPropagateChildBreakValues(false);
+        } else if (constraint_space.HasBlockFragmentation()) {
+          // Note that, with fragmentainer_block_offset, we pretend that any
+          // repeated table header isn't there (since it doesn't really
+          // participate in block fragmentation anyway), so that the
+          // block-offset right after such a header will be at 0, as far as
+          // block fragmentation is concerned. This way the fragmentation engine
+          // will refuse to insert a break before having made some content
+          // progress (even if the first piece of content doesn't fit).
           SetupSpaceBuilderForFragmentation(container_builder_, section,
                                             fragmentainer_block_offset,
                                             &section_space_builder);
+
+          // Reserve space for any repeated header / footer.
+          if (constraint_space.HasKnownFragmentainerBlockSize()) {
+            section_space_builder.ReserveSpaceInFragmentainer(reserved_space);
+          }
         }
         return section_space_builder.ToConstraintSpace();
       };
@@ -1003,7 +1023,93 @@ const LayoutResult* TableLayoutAlgorithm::GenerateFragment(
   std::optional<LayoutUnit> first_baseline;
   std::optional<LayoutUnit> last_baseline;
 
+  bool has_repeated_header = false;
+  bool has_pending_repeated_footer = false;
+  LayoutUnit repeated_footer_block_size;
+
+  // Before fragmented layout we need to go through the table's children, to
+  // look for repeatable headers and footers. This is especially important for
+  // footers, since we need to reserve space for it after any preceding
+  // non-repeated sections (typically tbody). We'll only repeat headers /
+  // footers if we're not already inside repeatable content, though.
+  // Furthermore, we cannot repeat content if side-effects are disabled, as that
+  // machinery depends on updating and reading the physical fragments vector of
+  // the LayoutBox.
+  if (is_fragmented && !constraint_space.IsInsideRepeatableContent() &&
+      !DisableLayoutSideEffectsScope::IsDisabled() &&
+      (grouped_children.header || grouped_children.footer)) {
+    const LayoutUnit max_section_block_size =
+        constraint_space.FragmentainerBlockSize() / 4;
+    TableChildIterator child_iterator(grouped_children, GetBreakToken());
+    for (auto entry = child_iterator.NextChild(); entry;
+         entry = child_iterator.NextChild()) {
+      const BlockNode child = entry.GetNode();
+      if (child != grouped_children.header &&
+          child != grouped_children.footer) {
+        continue;
+      }
+
+      const BlockBreakToken* const child_break_token = entry.GetBreakToken();
+      // If we've already broken inside the section, it's not going to repeat,
+      // but rather perform regular fragmentation.
+      if (IsBreakInside(child_break_token)) {
+        continue;
+      }
+
+      const LayoutUnit block_size =
+          sections[entry.GetSectionIndex()].block_size;
+
+      // Unless we have already decided to repeat in a previous fragment, check
+      // if the block-size of the section is acceptable.
+      if (!child_break_token || !child_break_token->IsRepeated()) {
+        DCHECK(!child_break_token || child_break_token->IsBreakBefore());
+
+        // If this isn't the first fragment for the table box, and the section
+        // didn't repeat in the previous fragment, it doesn't make sense to
+        // start repeating now. If this is a header, we may already have
+        // finished (non-repeated) layout. If this is a footer, we have already
+        // laid out at least one fragment without it.
+        if (incoming_table_break_data &&
+            incoming_table_break_data->has_entered_table_box) {
+          continue;
+        }
+
+        // Headers and footers may be repeated if their block-size is one
+        // quarter or less than that of the fragmentainer, AND 'break-inside'
+        // has an applicable avoid* value. Being repeated means that the section
+        // is monolithic, and nothing inside can break.
+        //
+        // See https://www.w3.org/TR/css-tables-3/#repeated-headers
+        //
+        // We will never make the decision to start repeating if we're in an
+        // initial column balancing pass (we have no idea about the block-size
+        // of the fragmentainer, so that would be impossible), but we will
+        // continue repeating if we previously decided to do so in a previous
+        // layout pass, for a previous fragment.
+        if (!constraint_space.HasKnownFragmentainerBlockSize() ||
+            block_size > max_section_block_size ||
+            !IsAvoidBreakValue(constraint_space, child.Style().BreakInside())) {
+          continue;
+        }
+      }
+
+      if (child == grouped_children.header) {
+        has_repeated_header = true;
+      } else {
+        has_pending_repeated_footer = true;
+
+        // We need to reserve space for the repeated footer at the end of the
+        // fragmentainer.
+        repeated_footer_block_size =
+            block_size + border_spacing.block_size +
+            (has_collapsed_borders ? border_padding.block_end : LayoutUnit());
+      }
+    }
+  }
+
+  bool has_entered_non_repeated_section = false;
   LayoutUnit grid_block_size_inflation;
+  LayoutUnit repeated_header_block_size;
   bool broke_inside = false;
   bool has_ended_table_box_layout = false;
   TableChildIterator child_iterator(grouped_children, GetBreakToken());
@@ -1020,6 +1126,9 @@ const LayoutResult* TableLayoutAlgorithm::GenerateFragment(
         container_builder_.AddBreakBeforeChild(child, kBreakAppealPerfect,
                                                /*is_forced_break=*/false);
         broke_inside = true;
+        if (child == grouped_children.footer) {
+          has_pending_repeated_footer = false;
+        }
         break;
       }
       early_break_in_child = EnterEarlyBreakInChild(child, *early_break_);
@@ -1027,6 +1136,7 @@ const LayoutResult* TableLayoutAlgorithm::GenerateFragment(
 
     const BlockBreakToken* const child_break_token = entry.GetBreakToken();
     const LayoutResult* child_result;
+    std::optional<LayoutUnit> offset_before_repeated_header;
     LayoutUnit child_inline_offset;
 
     // Captions allow margins.
@@ -1034,6 +1144,7 @@ const LayoutResult* TableLayoutAlgorithm::GenerateFragment(
     LayoutUnit child_block_end_margin;
 
     std::optional<TableBoxExtent> new_table_box_extent;
+    bool is_repeated_section = false;
 
     if (child.IsTableCaption()) {
       if (!is_fragmented) {
@@ -1080,6 +1191,9 @@ const LayoutResult* TableLayoutAlgorithm::GenerateFragment(
           child_space, child, margins, child_break_token, early_break_in_child);
       child_result = caption.layout_result;
       child_inline_offset = caption.margins.inline_start;
+
+      // Captions don't need to worry about repeated sections.
+      repeated_header_block_size = LayoutUnit();
     } else {
       LayoutUnit collapsible_border_spacing;
       if (table_box_extent) {
@@ -1100,12 +1214,67 @@ const LayoutResult* TableLayoutAlgorithm::GenerateFragment(
 
       const LayoutUnit offset_for_childless_section = child_block_offset;
 
+      bool may_repeat_again = false;
+      if (child == grouped_children.header) {
+        if (has_repeated_header) {
+          is_repeated_section = true;
+          // Unless we've already been at the end, we cannot tell whether this
+          // is the last time the header will repeat. We will tentatively have
+          // to make it repeatable. If this turns out to be wrong, because we
+          // reach the end in this fragment, we need to abort and relayout.
+          may_repeat_again = !is_known_to_be_last_table_box_;
+
+          // We need to measure the block-size of the repeated header, because
+          // this is something we have to subtract from available fragmentainer
+          // block-size, AND fragmentainer block-offset, when laying out
+          // non-repeated content (i.e. regular sections).
+          offset_before_repeated_header = child_block_offset;
+
+          // A header will share its collapsed border with the block-start of
+          // the table. However when repeated it will draw the whole border
+          // itself. We need to reserve additional space at the block-start for
+          // this additional border space.
+          if (has_collapsed_borders &&
+              !border_padding_sides_to_include.block_start) {
+            child_block_offset += border_padding.block_start;
+          }
+        }
+      } else if (child == grouped_children.footer) {
+        if (has_pending_repeated_footer) {
+          is_repeated_section = true;
+          // For footers it's easier, though. Since we got all the way to the
+          // footer during layout, this means that this will be the last time
+          // the footer is repeated. We can finish it right away, unless we have
+          // a repeated header as well (which means that we're going to
+          // relayout).
+          has_pending_repeated_footer = false;
+          may_repeat_again =
+              !is_known_to_be_last_table_box_ && has_repeated_header;
+        }
+      }
+
       child_block_offset += collapsible_border_spacing;
 
+      SectionRepeatMode repeat_mode = SectionRepeatMode::kNotRepeated;
+      LayoutUnit reserved_space;
+      if (is_repeated_section) {
+        repeat_mode = may_repeat_again ? SectionRepeatMode::kMayRepeatAgain
+                                       : SectionRepeatMode::kRepeatedLast;
+      } else {
+        reserved_space =
+            repeated_header_block_size + repeated_footer_block_size;
+      }
+
       const ConstraintSpace child_space = create_section_constraint_space(
-          child, child_block_offset, entry.GetSectionIndex());
-      child_result =
-          child.Layout(child_space, child_break_token, early_break_in_child);
+          child, child_block_offset - repeated_header_block_size,
+          entry.GetSectionIndex(), reserved_space, repeat_mode);
+      if (is_repeated_section) {
+        child_result =
+            child.LayoutRepeatableRoot(child_space, child_break_token);
+      } else {
+        child_result =
+            child.Layout(child_space, child_break_token, early_break_in_child);
+      }
       child_inline_offset = section_inline_offset;
 
       border_spacing_after_last_section = border_spacing.block_size;
@@ -1130,10 +1299,11 @@ const LayoutResult* TableLayoutAlgorithm::GenerateFragment(
       }
     }
 
-    if (constraint_space.HasBlockFragmentation()) {
+    if (constraint_space.HasBlockFragmentation() &&
+        (!child_break_token || !is_repeated_section)) {
       const LayoutUnit fragmentainer_block_offset =
           FragmentainerOffsetForChildren() + child_block_start_margin +
-          child_block_offset;
+          child_block_offset - repeated_header_block_size;
       const BreakStatus break_status = BreakBeforeChildIfNeeded(
           child, *child_result, fragmentainer_block_offset,
           has_container_separation);
@@ -1151,6 +1321,9 @@ const LayoutResult* TableLayoutAlgorithm::GenerateFragment(
         table_writing_direction,
         To<PhysicalBoxFragment>(child_result->GetPhysicalFragment()));
     if (child.IsTableSection()) {
+      if (!is_repeated_section) {
+        has_entered_non_repeated_section = true;
+      }
       if (!first_baseline) {
         if (const std::optional<LayoutUnit> section_first_baseline =
                 fragment.FirstBaseline()) {
@@ -1169,6 +1342,12 @@ const LayoutResult* TableLayoutAlgorithm::GenerateFragment(
     child_block_offset += fragment.BlockSize() + child_block_end_margin;
 
     if (child.IsTableSection()) {
+      if (offset_before_repeated_header) {
+        repeated_header_block_size = child_block_offset -
+                                     *offset_before_repeated_header +
+                                     border_spacing.block_size;
+      }
+
       if (new_table_box_extent) {
         // The first section was added successfully. We're officially inside the
         // table box!
@@ -1184,7 +1363,9 @@ const LayoutResult* TableLayoutAlgorithm::GenerateFragment(
     }
 
     if (constraint_space.HasBlockFragmentation()) {
-      has_container_separation = true;
+      if (!has_container_separation) {
+        has_container_separation = !is_repeated_section;
+      }
       if (container_builder_.HasInflowChildBreakInside()) {
         broke_inside = true;
         break;
@@ -1201,6 +1382,68 @@ const LayoutResult* TableLayoutAlgorithm::GenerateFragment(
 
   const bool table_box_will_continue =
       table_box_extent && !is_past_table_box && broke_inside;
+
+  if (has_pending_repeated_footer && table_box_extent) {
+    DCHECK(table_box_will_continue);
+    // We broke before we got to the footer. Add it now. Before doing that,
+    // though, also insert break tokens for the sections that we didn't get to
+    // (if any), so that things will be resumed correctly when laying out the
+    // next table fragment (inserting a break token for the repeated footer
+    // alone would make the table child iterator skip any preceding sections).
+    auto entry = child_iterator.NextChild();
+    for (; entry && entry.GetNode() != grouped_children.footer;
+         entry = child_iterator.NextChild()) {
+      container_builder_.AddBreakToken(BlockBreakToken::CreateBreakBefore(
+          entry.GetNode(), /*is_forced_break=*/false));
+    }
+    DCHECK(entry.GetNode() == grouped_children.footer);
+
+    // The only case where we should allow a break before a repeatable section
+    // is when we haven't processed a non-repeated section yet (a regular TBODY,
+    // for instance). In all other cases we should make sure that the footer
+    // fits, by forcefully making room for it, if necessary. Our implementation
+    // requires that once we've started repeating a section, it needs to be
+    // present in *every* subsequent table fragment that contains parts of the
+    // table box (i.e. non-captions).
+    LayoutUnit footer_block_offset = child_block_offset;
+    if (has_entered_non_repeated_section) {
+      const LayoutUnit footer_offset_at_end =
+          FragmentainerCapacityForChildren() -
+          constraint_space.FragmentainerOffset() - repeated_footer_block_size;
+      footer_block_offset = std::min(footer_block_offset, footer_offset_at_end);
+    }
+
+    const LogicalOffset offset(section_inline_offset, footer_block_offset);
+    const ConstraintSpace child_space = create_section_constraint_space(
+        grouped_children.footer, offset.block_offset, entry.GetSectionIndex(),
+        /*reserved_space=*/LayoutUnit(), SectionRepeatMode::kMayRepeatAgain);
+    const LayoutResult* const result =
+        grouped_children.footer.LayoutRepeatableRoot(child_space,
+                                                     entry.GetBreakToken());
+
+    const LayoutUnit fragmentainer_block_offset =
+        FragmentainerOffsetForChildren() + offset.block_offset;
+    bool needs_break_before = false;
+    if (!entry.GetBreakToken() || entry.GetBreakToken()->IsBreakBefore()) {
+      // Although there are rules that make sure that a footer normally fits (it
+      // should only be a quarter of the fragmentainer's block-size), if the
+      // table box starts near the end of the fragmentainer, we may still run
+      // out of space before a repeatable footer. So insert a break if
+      // necessary.
+      needs_break_before = !::mitto::MovePastBreakpoint(
+          constraint_space, grouped_children.footer, *result,
+          fragmentainer_block_offset, FragmentainerCapacityForChildren(),
+          kBreakAppealLastResort, /*builder=*/nullptr);
+    }
+    if (needs_break_before) {
+      BreakBeforeChild(
+          grouped_children.footer, result, fragmentainer_block_offset,
+          FragmentainerCapacityForChildren(), kBreakAppealLastResort,
+          /*is_forced_break=*/false, &container_builder_);
+    } else {
+      container_builder_.AddResult(*result, offset);
+    }
+  }
 
   if (!child_iterator.NextChild()) {
     container_builder_.SetHasSeenAllChildren();
@@ -1351,16 +1594,24 @@ const LayoutResult* TableLayoutAlgorithm::GenerateFragment(
 
   container_builder_.HandleOofsAndSpecialDescendants();
 
-  if (container_builder_.ShouldCloneBoxEndDecorations() &&
+  if ((has_repeated_header ||
+       container_builder_.ShouldCloneBoxEndDecorations()) &&
       has_entered_table_box && !table_box_will_continue &&
       !is_known_to_be_last_table_box_) {
     // The table's border box ends in this fragment. We started off without
     // knowing this (unlike for all other box types, we cannot know this
-    // up-front for tables). Cloned block-end box decorations reduce available
-    // fragmentainer space available, to prevent child content from overlapping
-    // with this area. Since the border box ends here, we shouldn't have
-    // reserved space for this, so that we need to relayout with the new
-    // information in mind.
+    // up-front for tables). There are two things that may have become incorrect
+    // because of this, so that we need to relayout with the new information in
+    // mind:
+    //
+    // 1. Repeated table headers. We have already laid out the header in a
+    // repeatable manner, with an outgoing "repeat" break token, but it's not
+    // going to repeat anymore, so the break token needs to go away.
+    //
+    // 2. Cloned block-end box decorations. Cloned block-end box decorations
+    // reduce available fragmentainer space available, to prevent child content
+    // from overlapping with this area. Since the border box ends here, we
+    // shouldn't have reserved space for this.
     return container_builder_.Abort(LayoutResult::kNeedsRelayoutAsLastTableBox);
   }
 

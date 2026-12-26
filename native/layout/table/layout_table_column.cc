@@ -145,8 +145,11 @@ void LayoutTableColumn::ForAllSynthesizedFragments(
       return;
     }
 
+    // In a copy of repeated content nothing says which fragments hold captions
+    // alone. A column has a rect without a height in those, as in Chrome.
     const TableBreakTokenData* table_break_token_data = nullptr;
-    if (const BlockBreakToken* const break_token = fragment.GetBreakToken()) {
+    const BlockBreakToken* const break_token = fragment.GetBreakToken();
+    if (break_token && !break_token->IsRepeatedActualBreak()) {
       table_break_token_data =
           DynamicTo<TableBreakTokenData>(break_token->TokenData());
       if (table_break_token_data &&

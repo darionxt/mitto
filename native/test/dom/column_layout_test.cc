@@ -4802,6 +4802,258 @@ TEST(ColumnLayoutTest, CellsThatBreakBesideEachOther) {
   EXPECT_EQ(document.Rects(u"next"), "200,50 10x20");
 }
 
+// PhysicalFragmentTest.DumpFragmentTreeWithRepeatedContent: a header that has
+// columns of its own, with two fragments each time it is there.
+TEST(ColumnLayoutTest, RepeatedContent) {
+  const DocumentWithColumns document(
+      uR"HTML(
+    <div id="outer" style="columns:2; width:100px; height:100px; gap:0; column-fill:auto;">
+      <div id="table" style="display:table;">
+        <div id="header" style="display:table-header-group; break-inside:avoid;">
+          <div id="inner" style="columns:2; gap:0; column-fill:auto; height:20px;">
+            <div id="content" style="height:40px;"></div>
+          </div>
+        </div>
+        <div id="body" style="height:100px;"></div>
+      </div>
+    </div>
+  )HTML");
+  EXPECT_FALSE(document.View().HasStandInLayout());
+
+  EXPECT_EQ(document.Fragments(u"table"), "0x100 0x40");
+  EXPECT_EQ(document.Fragments(u"body"), "0x80 0x20");
+  for (const std::u16string_view id : {u"header", u"inner"}) {
+    SCOPED_TRACE(base::UTF16ToUTF8(id));
+    const LayoutBox& box = document.Box(id);
+    EXPECT_EQ(document.Fragments(id), "0x20 0x20");
+    EXPECT_EQ(box.StitchedSize(), PhysicalSize(LayoutUnit(), LayoutUnit(20)));
+    const PhysicalBoxFragment& first = *box.GetPhysicalFragment(0);
+    ASSERT_TRUE(first.GetBreakToken());
+    EXPECT_TRUE(first.IsFirstForNode());
+    EXPECT_TRUE(first.GetBreakToken()->IsRepeated());
+    EXPECT_EQ(first.GetBreakToken()->SequenceNumber(), 0u);
+    EXPECT_FALSE(box.GetPhysicalFragment(1)->IsFirstForNode());
+    EXPECT_FALSE(box.GetPhysicalFragment(1)->GetBreakToken());
+  }
+
+  // The columns of the header, which its two fragments count on.
+  const LayoutBox& inner = document.Box(u"inner");
+  const LayoutBox& content = document.Box(u"content");
+  ASSERT_EQ(content.PhysicalFragmentCount(), 4u);
+  for (size_t i = 0; i < 4; ++i) {
+    SCOPED_TRACE(base::NumberToString(i));
+    const auto& column = To<PhysicalBoxFragment>(
+        *inner.GetPhysicalFragment(i / 2)->Children()[i % 2]);
+    EXPECT_EQ(column.Children()[0].get(), content.GetPhysicalFragment(i));
+    for (const PhysicalBoxFragment* fragment :
+         {&column, content.GetPhysicalFragment(i)}) {
+      const BlockBreakToken* const token = fragment->GetBreakToken();
+      if (i == 3) {
+        EXPECT_FALSE(token);
+        continue;
+      }
+      ASSERT_TRUE(token);
+      EXPECT_EQ(token->SequenceNumber(), i);
+      EXPECT_EQ(token->IsRepeated(), i == 1);
+      EXPECT_EQ(token->ConsumedBlockSize(), LayoutUnit(i == 1 ? 0 : 20));
+    }
+  }
+}
+
+// web-platform-tests' css/css-break/table/repeated-section/: a hit test finds
+// what a repeated header holds in each column, with a layer and without.
+TEST(ColumnLayoutTest, HitTestRepeatedContent) {
+  for (const std::u16string_view style :
+       {u"", u"position:relative; left:30px;", u"transform:translateX(30px);",
+        u"position:relative; left:30px; z-index:1; contain:size;"}) {
+    for (const std::u16string_view around : {u"", u"translate:0 0;"}) {
+      SCOPED_TRACE(base::StrCat({style, u" ", around}));
+      const DocumentWithColumns document(
+          base::StrCat({uR"HTML(
+    <style>
+      body { margin:0; }
+      #multicol {
+        columns:2; width:200px; gap:0; column-fill:auto; height:100px;
+      }
+      #hitme { width:20px; height:20px; )HTML",
+                        style,
+                        uR"HTML( }
+      .row { display:table-row; break-inside:avoid; }
+      .row div { height:60px; }
+    </style>
+    <div id="multicol">
+      <div style=")HTML",
+                        around,
+                        uR"HTML(">
+        <div id="table" style="display:table; width:100%;">
+          <div id="header" style="display:table-header-group; break-inside:avoid;">
+            <div id="hitme"></div>
+          </div>
+          <div class="row"><div></div></div>
+          <div class="row"><div id="last"></div></div>
+        </div>
+      </div>
+    </div>
+  )HTML"}));
+      const float left = style.empty() ? 0.0f : 30.0f;
+      for (const float column : {0.0f, 100.0f}) {
+        SCOPED_TRACE(base::NumberToString(column));
+        EXPECT_EQ(document.HitTest(column + left + 10, 10), "hitme");
+        EXPECT_EQ(document.HitTest(column + left + 21, 10), "header");
+        EXPECT_EQ(document.HitTest(column + 99, 10), "header");
+      }
+      EXPECT_EQ(document.HitTest(110, 30), "last");
+      // Its rects do not tell the columns apart, as in Chrome.
+      EXPECT_EQ(document.Rects(u"header"), "0,0 100x20; 0,0 100x20");
+      EXPECT_EQ(document.Rects(u"last"), "100,20 100x60");
+    }
+  }
+}
+
+// What Chrome paints only once in a repeated header or footer is hit in the
+// first column alone.
+TEST(ColumnLayoutTest, HitTestContentThatIsNotRepeated) {
+  const auto hit_in_second_column = [](std::u16string_view content) {
+    return DocumentWithColumns(base::StrCat({uR"HTML(
+    <style>
+      body { margin:0; }
+      #multicol {
+        columns:2; width:200px; gap:0; column-fill:auto; height:100px;
+      }
+      #hitme { display:block; box-sizing:border-box; width:50px; height:20px; }
+    </style>
+    <div id="multicol">
+      <div style="display:table; width:100%;">
+        <div id="header" style="display:table-header-group; break-inside:avoid;">
+          )HTML",
+                                             content,
+                                             uR"HTML(
+        </div>
+        <div style="height:150px;"></div>
+      </div>
+    </div>
+  )HTML"}))
+        .HitTest(110, 10);
+  };
+  for (const std::u16string_view content :
+       {u"<img id=hitme>", u"<svg id=hitme></svg>",
+        u"<div id=hitme style='contain:size'></div>",
+        u"<div id=hitme style='overflow:clip'></div>",
+        u"<div id=hitme style='display:flex'></div>"}) {
+    SCOPED_TRACE(base::UTF16ToUTF8(content));
+    EXPECT_EQ(hit_in_second_column(content), "hitme");
+  }
+  for (const std::u16string_view content :
+       {u"<video id=hitme></video>", u"<input id=hitme>",
+        u"<button id=hitme></button>",
+        u"<div id=hitme style='overflow:hidden'></div>"}) {
+    SCOPED_TRACE(base::UTF16ToUTF8(content));
+    EXPECT_EQ(hit_in_second_column(content), "header");
+  }
+}
+
+// A table that breaks inside a repeated header. Its first part holds the
+// caption alone, which only the first copy knows. In the others the column has
+// a rect without a height there, as in Chrome.
+TEST(ColumnLayoutTest, TableColumnInRepeatedContent) {
+  const DocumentWithColumns document(
+      uR"HTML(
+    <style>
+      body { margin:0; }
+      #multicol { columns:3; width:300px; gap:0; column-fill:auto; height:200px; }
+      table { border-spacing:0; }
+      td { padding:0; }
+      thead { break-inside:avoid; }
+      #inner { columns:2; width:100px; gap:0; column-fill:auto; height:30px; }
+    </style>
+    <div id="multicol">
+      <table>
+        <thead id="header"><tr><td>
+          <div id="inner">
+            <table id="nested">
+              <caption><div style="width:10px; height:30px;"></div></caption>
+              <colgroup id="colgroup"><col id="col"></colgroup>
+              <tr><td><div style="width:10px; height:20px;"></div></td></tr>
+            </table>
+          </div>
+        </td></tr></thead>
+        <tr><td><div style="height:400px;"></div></td></tr>
+      </table>
+    </div>
+  )HTML");
+  EXPECT_EQ(document.Fragments(u"header"), "100x30 100x30 100x30");
+  EXPECT_EQ(document.Fragments(u"nested"),
+            "10x30 10x20 10x30 10x20 10x30 10x20");
+  for (const std::u16string_view id : {u"colgroup", u"col"}) {
+    SCOPED_TRACE(base::UTF16ToUTF8(id));
+    EXPECT_EQ(document.Rects(id),
+              "50,0 10x20; 0,0 10x0; 50,0 10x20; 0,0 10x0; 50,0 10x20");
+  }
+}
+
+// The inner columns are balanced again in the second outer column, where the
+// table goes on. Copies of the header that only the first try made stay, as in
+// Chrome, so that there are more of them than parts of the table.
+TEST(ColumnLayoutTest, RepeatedContentAfterBalancingAgain) {
+  struct Case {
+    std::u16string_view style;
+    std::vector<int> rows;
+    size_t table_fragments;
+    size_t header_fragments;
+  };
+  for (const Case& test_case :
+       {Case{u"columns:2; height:150px",
+             {35, 15, 35, 15, 35, 15, 35, 15, 35},
+             4,
+             5},
+        Case{u"columns:3; height:130px",
+             {20, 45, 10, 30, 20, 45, 10, 30, 20, 45, 10},
+             6,
+             18}}) {
+    SCOPED_TRACE(base::UTF16ToUTF8(test_case.style));
+    std::u16string rows;
+    for (const int height : test_case.rows) {
+      base::StrAppend(
+          &rows, {u"<tr><td><div style='width:10px; height:",
+                  base::NumberToString16(height), u"px'></div></td></tr>"});
+    }
+    const DocumentWithColumns document(
+        base::StrCat({uR"HTML(
+    <style>
+      #outer { columns:2; width:600px; gap:0; column-fill:auto; height:100px; }
+      table { border-spacing:0; }
+      td { padding:0; }
+      thead, tfoot { break-inside:avoid; }
+    </style>
+    <div id="outer">
+      <div style="gap:0; )HTML",
+                      test_case.style,
+                      uR"HTML(">
+        <table id="table">
+          <thead id="header"><tr><td><div style="height:5px;"></div></td></tr></thead>
+          <tfoot id="footer"><tr><td><div style="height:5px;"></div></td></tr></tfoot>
+          <tbody>)HTML",
+                      rows,
+                      uR"HTML(</tbody>
+        </table>
+      </div>
+    </div>
+  )HTML"}));
+    EXPECT_EQ(document.Box(u"table").PhysicalFragmentCount(),
+              test_case.table_fragments);
+    for (const std::u16string_view id : {u"header", u"footer"}) {
+      SCOPED_TRACE(base::UTF16ToUTF8(id));
+      const LayoutBox& box = document.Box(id);
+      ASSERT_EQ(box.PhysicalFragmentCount(), test_case.header_fragments);
+      for (size_t i = 0; i < test_case.header_fragments; ++i) {
+        const BlockBreakToken* const token =
+            box.GetPhysicalFragment(i)->GetBreakToken();
+        EXPECT_EQ(!token, i + 1 == test_case.header_fragments);
+      }
+    }
+  }
+}
+
 // Blink breaks these across the columns, where they stay whole here, so that a
 // page is told. One that fits is as in Chrome.
 TEST(ColumnLayoutTest, BoxesThatLackBreaks) {
