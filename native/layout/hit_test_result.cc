@@ -64,6 +64,8 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/pseudo_element.h"
+#include "mitto/dom/text_control_element.h"
+#include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/layout_box.h"
