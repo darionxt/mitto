@@ -574,8 +574,12 @@ def test_an_animation_of_the_compositor_starts_at_the_time_of_a_frame_from_befor
     script = """
       (async () => {
         // The first document of an iframe is there at once, so that the task that makes it asks for its frame too. That
-        // frame has the time of the last vsync, unless one comes meanwhile, however long the frame itself takes.
+        // frame has the time of the last vsync, unless one comes meanwhile, however long the frame itself takes. A vsync
+        // may come right after the document too, whose callbacks then have 0 as well, as their time is coarsened. The
+        // time that the page around it has for the same frame tells the two apart.
         const startInNewDocument = (animations) => new Promise((resolve) => {
+          const madeAt = performance.now();
+          const frameTime = new Promise(requestAnimationFrame);
           const frame = document.createElement('iframe');
           document.body.append(frame);
           const {contentDocument, contentWindow} = frame;
@@ -589,16 +593,16 @@ def test_an_animation_of_the_compositor_starts_at_the_time_of_a_frame_from_befor
             await Promise.all(started.map(({ready}) => ready));
             const starts = started.map(({startTime}) => startTime);
             frame.remove();
-            resolve({time, starts});
+            resolve({isFromBefore: await frameTime < madeAt - 1, time, starts});
           });
         });
         const startsInFrameFromBefore = async (...animations) => {
           for (let i = 0; i < 30; ++i) {
             // Three vsyncs, after which no more frames are on their way for the last document.
             await new Promise((resolve) => setTimeout(resolve, 125));
-            const {time, starts} = await startInNewDocument(animations);
-            if (time === 0) {
-              return starts.every((start) => start === starts[0]) ? Math.sign(starts[0]) : starts;
+            const {isFromBefore, time, starts} = await startInNewDocument(animations);
+            if (isFromBefore) {
+              return time === 0 && starts.every((start) => start === starts[0]) ? Math.sign(starts[0]) : [time, starts];
             }
           }
           return 'no such frame';
