@@ -3299,6 +3299,7 @@
 "font_platform_data_cache.cc":[["7732241c","Copyright (C) 2006, 2008 Apple Inc. All rights reserved.","Copyright (C) 2007 Nicholas Shanks <webkit@nickshanks.com>"]],
 "font_selection_algorithm.cc":[["c35b3934","Copyright (C) 2017 Apple Inc. All rights reserved."]],
 "font_selection_algorithm.h":[["c35b3934","Copyright (C) 2017 Apple Inc. All rights reserved."]],
+"font_selection_types.cc":[["c35b3934","Copyright (C) 2017 Apple Inc. All rights reserved."]],
 "font_selection_types.h":[["c35b3934","Copyright (C) 2017 Apple Inc. All rights reserved."]],
 "font_selection_types_test.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "font_selector.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
