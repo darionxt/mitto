@@ -56,6 +56,7 @@
 #include <string_view>
 
 #include "base/check_op.h"
+#include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/position_units.h"
 #include "mitto/dom/text_iterator.h"
@@ -83,10 +84,6 @@ TextBoundary After(size_t offset) {
 char16_t CodeUnitAt(std::u16string_view text, int offset) {
   const size_t index = static_cast<size_t>(offset);
   return offset >= 0 && index < text.size() ? text[index] : u'\0';
-}
-
-bool IsWhitespace(char16_t c) {
-  return c == u'\u00A0' || c == u' ' || c == u'\n' || c == u'\t';
 }
 
 // Helpers used during word movement

@@ -27,6 +27,7 @@
 #include "mitto/dom/web_keyboard_event.h"
 #include "mitto/dom/web_mouse_event.h"
 #include "mitto/input_messages.h"
+#include "mitto/page/frame_timer.h"
 #include "mitto/page/precise_timers.h"
 
 namespace mitto {
@@ -117,7 +118,10 @@ class InputPlayer {
   // When the last sample was played, or a call ended before its last one, or
   // the call after it came, or the first call of all.
   base::TimeTicks last_;
-  base::DeadlineTimer timer_;
+  // Wakes the thread for the next sample, on time, and one that need not be on
+  // time for most of a long wait before it.
+  FrameTimer timer_;
+  base::DeadlineTimer long_wait_timer_;
 };
 
 }  // namespace mitto
