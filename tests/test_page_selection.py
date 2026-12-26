@@ -53,9 +53,11 @@ class _PageHandler(http.server.BaseHTTPRequestHandler):
         pass
 
 
-@pytest.fixture(scope="module")
-def cases() -> dict[str, str]:
-    """Return what each case gave in a Session's Page, or skip if no Page program lies beside the native library."""
+def _evaluate(script: str) -> tuple[str, tuple[str, ...]]:
+    """Return what `script` gives in a Session's Page, and the known gaps that the Page reports.
+
+    Skip the test if no Page program lies beside the native library.
+    """
     library_path = _native.find_library()
     if library_path is None:
         pytest.skip(f"no native library; set {_native.LIBRARY_ENV_VAR} to run this test")
@@ -67,11 +69,19 @@ def cases() -> dict[str, str]:
     try:
         url = f"http://127.0.0.1:{server.server_port}/page"
         with mitto.Session() as session, session._open_page(url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
-            result = page.evaluate(_CASES, timeout=_TIMEOUT_SECONDS)
+            result = page.evaluate(script, timeout=_TIMEOUT_SECONDS)
+            known_gaps = tuple(page.known_gaps)
     finally:
         server.shutdown()
         server.server_close()
     assert isinstance(result, str)
+    return result, known_gaps
+
+
+@pytest.fixture(scope="module")
+def cases() -> dict[str, str]:
+    """Return what each case gave in a Session's Page."""
+    result, _ = _evaluate(_CASES)
     page_cases: dict[str, str] = json.loads(result)
     assert list(page_cases) == list(_CHROME_CASES)
     return page_cases
@@ -80,3 +90,20 @@ def cases() -> dict[str, str]:
 @pytest.mark.parametrize("name", list(_CHROME_CASES))
 def test_a_selection_case_gives_what_chrome_gives(cases: dict[str, str], name: str) -> None:
     assert cases.get(name) == _CHROME_CASES[name]
+
+
+@pytest.mark.parametrize(
+    ("call", "known_gaps"),
+    [
+        ("getSelection().modify('move', 'forward', 'line')", ("Selection.prototype.modify",)),
+        ("getSelection().modify('extend', 'left', 'ParagraphBoundary')", ("Selection.prototype.modify",)),
+        ("document.createRange().expand('block')", ("Range.prototype.expand",)),
+        ("getSelection().modify('move', 'forward', 'word')", ()),
+        ("getSelection().modify('move', 'forward', 'page')", ()),
+        ("getSelection().modify('jump', 'forward', 'line')", ()),
+        ("document.createRange().expand('line')", ()),
+    ],
+)
+def test_a_unit_that_does_nothing_yet_is_a_known_gap(call: str, known_gaps: tuple[str, ...]) -> None:
+    script = f"getSelection().collapse(document.body, 0); {call}; `${{getSelection().rangeCount}}`"
+    assert _evaluate(script) == ("1", known_gaps)

@@ -60,6 +60,7 @@
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/v8_range.h"
 #include "mitto/dom/attached_traversals.h"
 #include "mitto/dom/character_data.h"
@@ -82,6 +83,7 @@
 #include "mitto/dom/visible_units.h"
 #include "mitto/dom/window.h"
 #include "v8/include/cppgc/persistent.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 
@@ -1186,6 +1188,10 @@ void Range::Expand(const std::u16string& unit,
     start_of_unit = StartOfDocument;
     end_of_unit = EndOfDocument;
   } else {
+    if (unit == u"block") {
+      bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+          ->ReportKnownGapOfBehaviour("Range.prototype.expand");
+    }
     return;
   }
 
