@@ -228,14 +228,18 @@ def _expected_from(machine: mitto.Machine) -> dict[str, bool]:
     screen_width = math.ceil(machine.display_width / scale)
     screen_height = math.ceil(machine.display_height / scale)
     contrast_theme = machine.contrast_theme != "none"
+    # The page area's whole pixels of the display over the scale, which innerHeight rounds.
+    height = {1: machine.viewport_height, Fraction(5, 4): 729.6}[scale]
     return {
         f"(width: {machine.viewport_width}px)": True,
         f"(width: {machine.viewport_width + 1}px)": False,
-        f"(height: {machine.viewport_height}px)": True,
+        f"(height: {height}px)": True,
+        f"(min-height: {machine.viewport_height}px)": height == machine.viewport_height,
         f"(min-height: {machine.viewport_height + 1}px)": False,
         f"(device-width: {screen_width}px)": True,
         f"(device-height: {screen_height}px)": True,
-        f"(aspect-ratio: {machine.viewport_width}/{machine.viewport_height})": True,
+        # Blink compares it with whole numbers, without what they leave.
+        f"(aspect-ratio: {machine.viewport_width}/{int(height)})": True,
         f"(device-aspect-ratio: {screen_width}/{screen_height})": True,
         "(orientation: landscape)": machine.viewport_width > machine.viewport_height,
         f"(resolution: {machine.scale}dppx)": True,
