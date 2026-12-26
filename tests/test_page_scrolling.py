@@ -267,7 +267,7 @@ def test_a_smooth_scroll_waits_for_the_one_before_as_many_frames_at_120_hz() -> 
     # Chrome's scrolls in tests/data/smooth_scroll_cases.json, at 60 Hz, start a frame later up to two frames after the
     # last move of the one before. The same is expected of a faster display, where no Chrome has been recorded. The
     # first scroll moves the box for sqrt(95) / 60 seconds, so for the last time in the 20th frame after its call. The
-    # second one has gone half a pixel by the frame after its start and two by the next, on Chrome's curve.
+    # second one has gone 0.56 pixels by the frame after its start, on Chrome's curve, which rounds to one.
     result, gaps = _evaluate(
         """(async () => {
           const FRAME = 1000 / 120;
@@ -308,7 +308,7 @@ def test_a_smooth_scroll_waits_for_the_one_before_as_many_frames_at_120_hz() -> 
         refresh_rate=120,
     )
     assert gaps == ()
-    assert json.loads(result) == [3, 3, 2, 2]
+    assert json.loads(result) == [2, 2, 1, 1]
 
 
 # The values of the next three follow from Blink's code: DOMVisualViewport::width() and scale(), the size that
