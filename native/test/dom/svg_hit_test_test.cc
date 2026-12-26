@@ -339,9 +339,11 @@ TEST(SvgHitTestTest, BoundsOfMarkers) {
         <path d="M0 0h10" stroke="black" stroke-width="2"
               marker-end="url(#nested)" marker-start="url(#auto)"/>
       </marker>
-      <g id="group" transform="translate(5)">
-        <line id="line" x2="100" stroke="black" stroke-width="2"
-              marker-end="url(#auto)"/>
+      <g id="outer">
+        <g id="group" transform="translate(5)">
+          <line id="line" x2="100" stroke="black" stroke-width="2"
+                marker-end="url(#auto)"/>
+        </g>
       </g>
       <line id="turned" x1="50" y1="50" x2="50" y2="100" stroke="black"
             stroke-width="2" marker-end="url(#auto)"/>
@@ -359,7 +361,9 @@ TEST(SvgHitTestTest, BoundsOfMarkers) {
 
   // A stroke's bounds are half its width past the shape's on every side.
   EXPECT_EQ(document.BoundsOf(u"line"), "-1 -1 110 10");
-  EXPECT_EQ(document.BoundsOf(u"group"), "4 -1 115 10");
+  // A container's bounds have the transforms of its children, not its own.
+  EXPECT_EQ(document.BoundsOf(u"group"), "-1 -1 110 10");
+  EXPECT_EQ(document.BoundsOf(u"outer"), "4 -1 115 10");
   // The marker's x axis is the line's direction.
   EXPECT_EQ(document.BoundsOf(u"turned"), "40 49 51 110");
   EXPECT_EQ(document.BoundsOf(u"start"), "40 40 101 51");
