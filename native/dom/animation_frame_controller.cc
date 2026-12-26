@@ -608,6 +608,12 @@ void AnimationFrameController::UpdateLifecyclePhases(
     }
     for (const base::WeakPtr<AnimationFrameController>& controller :
          controllers) {
+      if (controller) {
+        controller->UpdateLayoutForResizeObservers();
+      }
+    }
+    for (const base::WeakPtr<AnimationFrameController>& controller :
+         controllers) {
       if (controller && controller->RunResizeObserverSteps()) {
         needs_to_repeat = true;
       }
@@ -626,6 +632,15 @@ void AnimationFrameController::RunStyleAndLayout() {
   shown_style_change_count_ = StyleChangeCount();
   style_change_count_of_frame_ = StyleChangeCount();
   RunInContext(layout_updates_);
+}
+
+void AnimationFrameController::UpdateLayoutForResizeObservers() {
+  const v8::HandleScope handle_scope(isolate_);
+  const v8::Context::Scope context_scope(context_->Get(isolate_));
+  if (ResizeObserverController* const resize_observers =
+          Window::Current().GetResizeObserverController()) {
+    resize_observers->UpdateLayoutOfTargets();
+  }
 }
 
 bool AnimationFrameController::RunResizeObserverSteps() {

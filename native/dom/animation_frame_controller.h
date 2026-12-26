@@ -301,6 +301,9 @@ class AnimationFrameController {
   void RunInContext(std::vector<base::OnceClosure>& waiting);
   // RunStyleAndLayoutLifecyclePhases(): what RequestLayout() asked for.
   void RunStyleAndLayout();
+  // The rest of it: what the window's ResizeObservers observe, in this document
+  // or another.
+  void UpdateLayoutForResizeObservers();
   // LocalFrameView::RunResizeObserverSteps(): whether the boxes may be out of
   // date after it.
   bool RunResizeObserverSteps();

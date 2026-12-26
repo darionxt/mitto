@@ -47,7 +47,17 @@ void ResizeObserverController::Trace(cppgc::Visitor* visitor) const {
 }
 
 void ResizeObserverController::AddObserver(ResizeObserver& observer) {
-  observers_.push_back(&observer);
+  observers_.PushBackInPlaceOfGone(&observer);
+}
+
+void ResizeObserverController::UpdateLayoutOfTargets() {
+  // The places of those that the collector took.
+  observers_.EraseIf([](const ResizeObserver* each) { return !each; });
+  for (ResizeObserver* const observer : observers_.ToVector()) {
+    if (observer) {
+      observer->UpdateLayoutOfTargets();
+    }
+  }
 }
 
 bool ResizeObserverController::Notify(Window& window) {
@@ -78,8 +88,6 @@ void ResizeObserverController::ClearLimit() {
 
 size_t ResizeObserverController::GatherObservations() {
   size_t shallowest = kDepthBottom;
-  // The places of those that the collector took.
-  observers_.EraseIf([](const ResizeObserver* each) { return !each; });
   for (ResizeObserver* const observer : observers_.ToVector()) {
     if (observer) {
       shallowest =

@@ -19,6 +19,7 @@
 
 #include <stddef.h>
 
+#include "base/functional/function_ref.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/frame.h"
@@ -40,6 +41,31 @@ Document* DocumentAround(const Document& document) {
   return owner ? &owner->GetDocument() : nullptr;
 }
 
+// Calls `run` for the frames in `document` that have a list with a listener, or
+// a frame with one in them, until it gives true. Gives whether it did.
+bool AnyListeningFrameOf(const Document& document,
+                         base::FunctionRef<bool(const Frame&)> run) {
+  const Window* const window = document.DefaultView();
+  const Frame* const frame = window ? window->GetFrame() : nullptr;
+  for (size_t i = 0; frame && i < frame->ChildCount(); ++i) {
+    const Frame* const child = frame->ChildAt(i);
+    const Window* const child_window = child ? child->DomWindow() : nullptr;
+    const Document* const child_document =
+        child_window ? child_window->Document() : nullptr;
+    if (!child_document) {
+      continue;
+    }
+    const MediaQueryMatcher* const matcher =
+        child_document->GetMediaQueryMatcher();
+    if (((matcher && matcher->IsListenedTo()) ||
+         MediaQueryMatcher::IsListenedToInFramesOf(*child_document)) &&
+        run(*child)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 }  // namespace
 
 MediaQueryMatcher::MediaQueryMatcher(Document& document)
@@ -54,7 +80,7 @@ void MediaQueryMatcher::Trace(cppgc::Visitor* visitor) const {
 }
 
 void MediaQueryMatcher::AddMediaQueryList(MediaQueryList& list) {
-  media_lists_.push_back(&list);
+  media_lists_.PushBackInPlaceOfGone(&list);
 }
 
 void MediaQueryMatcher::ListenersChanged(MediaQueryList& list) {
@@ -84,24 +110,17 @@ void MediaQueryMatcher::MediaFeaturesChanged() {
 
 // static
 bool MediaQueryMatcher::IsListenedToInFramesOf(const Document& document) {
-  const Window* const window = document.DefaultView();
-  const Frame* const frame = window ? window->GetFrame() : nullptr;
-  for (size_t i = 0; frame && i < frame->ChildCount(); ++i) {
-    const Frame* const child = frame->ChildAt(i);
-    const Window* const child_window = child ? child->DomWindow() : nullptr;
-    const Document* const child_document =
-        child_window ? child_window->Document() : nullptr;
-    if (!child_document) {
-      continue;
+  return AnyListeningFrameOf(document, [](const Frame&) { return true; });
+}
+
+// static
+void MediaQueryMatcher::UpdateStylesOfFramesIn(Document& document) {
+  AnyListeningFrameOf(document, [&document](const Frame& frame) {
+    if (HTMLFrameOwnerElement* const owner = frame.Owner()) {
+      document.UpdateStyleAndLayoutTreeForElement(*owner);
     }
-    const MediaQueryMatcher* const matcher =
-        child_document->GetMediaQueryMatcher();
-    if ((matcher && !matcher->listened_to_.empty()) ||
-        IsListenedToInFramesOf(*child_document)) {
-      return true;
-    }
-  }
-  return false;
+    return false;
+  });
 }
 
 }  // namespace mitto

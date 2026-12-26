@@ -2136,7 +2136,14 @@ void Document::RequestLayoutAtNextChange(LayoutReason reason) {
 
 void Document::UpdateLayoutInFrame() {
   const LayoutReasons reasons = std::exchange(layout_reasons_, {});
-  UpdateStyleAndLayoutTree();
+  if (reasons == LayoutReasons{LayoutReason::kMediaQueriesOfFrames}) {
+    // They go by the styles of a few elements, and every style of a large page
+    // is much to ask for that.
+    EvaluateMediaQueryListIfNeeded();
+    MediaQueryMatcher::UpdateStylesOfFramesIn(*this);
+  } else {
+    UpdateStyleAndLayoutTree();
+  }
   if (std::ranges::any_of(reasons, [this](LayoutReason reason) {
         return NeedsLayoutFor(reason);
       })) {
