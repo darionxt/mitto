@@ -117,6 +117,10 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
   // True if this box is a block-in-inline, or if this line contains a
   // block-in-inline.
   bool IsBlockInInline() const { return is_block_in_inline_; }
+
+  // Whether no fragmentainer can end inside it: a line, or a box that does not
+  // break. A line that is only there for the block in it breaks as the block.
+  bool IsMonolithic() const;
   // This fragment is opaque for layout and paint, as if it does not exist and
   // does not paint its backgrounds and borders, but it can have regular
   // children and paint properties such as filters can apply.
