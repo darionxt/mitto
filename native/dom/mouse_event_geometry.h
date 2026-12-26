@@ -18,10 +18,10 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
-// Where a mouse event's point is in its target's box, as Blink's
-// MouseEvent::ComputeRelativePosition() works out offsetX and offsetY, for
-// the class of mouse events to give them. The target's document is brought
-// up to date first, as there.
+// Where a mouse event's point is in its target's box and layer, as Blink's
+// MouseEvent::ComputeRelativePosition() works out offsetX and offsetY, and
+// layerX and layerY, for MouseEvent to give them. The target's document is
+// brought up to date first, as there.
 //
 // Upstream: third_party/blink/renderer/core/events/mouse_event.cc
 
@@ -41,6 +41,14 @@ class Node;
 // offsetX() and offsetY() round it; null where `target` has no box, for which
 // they are the event's page coordinates.
 std::optional<gfx::PointF> MouseEventOffsetInTarget(
+    Node& target,
+    const gfx::PointF& client_point);
+
+// The point from the corner of the layer that paints `target`, or else its
+// nearest ancestor with a box, as layerX() and layerY() floor it; null where
+// none has a box, for which they are the event's page coordinates too. Layout
+// is as MouseEventOffsetInTarget() left it.
+std::optional<gfx::PointF> MouseEventLocationInLayer(
     Node& target,
     const gfx::PointF& client_point);
 

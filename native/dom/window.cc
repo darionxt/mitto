@@ -105,6 +105,7 @@
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/idb_factory.h"
 #include "mitto/dom/idle_task_controller.h"
+#include "mitto/dom/input_device_capabilities.h"
 #include "mitto/dom/location.h"
 #include "mitto/dom/media_query_list.h"
 #include "mitto/dom/modulator.h"
@@ -472,6 +473,7 @@ void Window::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(modulator_);
   visitor->Trace(custom_elements_);
   visitor->Trace(highlights_);
+  visitor->Trace(input_capabilities_);
   visitor->Trace(crypto_);
   visitor->Trace(scheduler_);
   visitor->Trace(cookie_store_);
@@ -925,6 +927,14 @@ HighlightRegistry* Window::Highlights() {
     highlights_ = bindings::MakeGarbageCollected<HighlightRegistry>(*this);
   }
   return highlights_.Get();
+}
+
+InputDeviceCapabilitiesConstants* Window::GetInputDeviceCapabilities() {
+  if (!input_capabilities_) {
+    input_capabilities_ =
+        bindings::MakeGarbageCollected<InputDeviceCapabilitiesConstants>();
+  }
+  return input_capabilities_.Get();
 }
 
 mitto::Navigator* Window::Navigator() {

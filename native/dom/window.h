@@ -132,6 +132,7 @@ class HighlightRegistry;
 class History;
 class IDBFactory;
 class IdleTaskController;
+class InputDeviceCapabilitiesConstants;
 class Location;
 class LockManager;
 class MediaQueryList;
@@ -374,6 +375,10 @@ class Window final : public WindowProperties, public ExecutionContext {
   // HighlightRegistry::From() makes the window's supplement, also for a window
   // that its frame no longer shows.
   HighlightRegistry* Highlights();
+  // What the events of the window's input say of their device, as Blink's
+  // LocalDOMWindow::GetInputDeviceCapabilities() keeps it. No page sees it but
+  // through UIEvent's sourceCapabilities.
+  InputDeviceCapabilitiesConstants* GetInputDeviceCapabilities();
   uint32_t RequestIdleCallback(v8::Local<v8::Function> callback,
                                const bindings::IdleRequestOptions& options);
   void CancelIdleCallback(uint32_t handle);
@@ -663,6 +668,7 @@ class Window final : public WindowProperties, public ExecutionContext {
   cppgc::Member<Modulator> modulator_;
   cppgc::Member<CustomElementRegistry> custom_elements_;
   cppgc::Member<HighlightRegistry> highlights_;
+  cppgc::Member<InputDeviceCapabilitiesConstants> input_capabilities_;
   cppgc::Member<mitto::Crypto> crypto_;
   cppgc::Member<mitto::Scheduler> scheduler_;
   cppgc::Member<mitto::CookieStore> cookie_store_;

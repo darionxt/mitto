@@ -30,8 +30,6 @@
 
 #include <stdint.h>
 
-#include <array>
-#include <cmath>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -385,7 +383,8 @@ void DefaultToJSON(const v8::FunctionCallbackInfo<v8::Value>& info,
     if (attribute.condition && !attribute.condition(data)) {
       continue;
     }
-    const v8::Local<v8::String> key = ToV8StringFromUtf8(isolate, attribute.name);
+    const v8::Local<v8::String> key =
+        ToV8StringFromUtf8(isolate, attribute.name);
     v8::Local<v8::Value> value;
     if (!info.This()->Get(context, key).ToLocal(&value) ||
         result->CreateDataProperty(context, key, value).IsNothing()) {
@@ -570,91 +569,30 @@ ScriptWrappable* MakeObjectBehind(
       return hooks.create_event_target(info);
     case ObjectBehind::kEvent: {
       std::u16string type;
-      std::array<bool, 3> flags = {false, false, false};
       if (!arguments.empty() && arguments[0]->IsString()) {
         std::ignore = FromV8String(isolate, arguments[0], &type);
       }
+      // The converted dictionary, an object of the bindings' own with a null
+      // prototype.
+      v8::Local<v8::Object> init;
       if (arguments.size() > 1 && arguments[1]->IsObject()) {
-        // The converted dictionary, an object of the bindings' own with a
-        // null prototype, so that reading it runs no code of the page.
-        const v8::Local<v8::Context> context = isolate->GetCurrentContext();
-        const v8::Local<v8::Object> init = arguments[1].As<v8::Object>();
-        constexpr std::array<const char*, 3> kNames = {"bubbles", "cancelable",
-                                                       "composed"};
-        for (size_t i = 0; i < kNames.size(); ++i) {
-          v8::Local<v8::Value> value;
-          if (init->Get(context, ToV8StringFromUtf8(isolate, kNames[i]))
-                  .ToLocal(&value)) {
-            flags[i] = value->IsTrue();
-          }
-        }
+        init = arguments[1].As<v8::Object>();
       }
-      return hooks.create_event(info, type, flags[0], flags[1], flags[2]);
+      return hooks.create_event(info, type, init);
     }
   }
   NOTREACHED();
 }
 
-// The width in bits of an integer type, and 0 for any other.
-int IntegerWidth(IdlTypeKind kind) {
-  switch (kind) {
-    case IdlTypeKind::kByte:
-    case IdlTypeKind::kOctet:
-      return 8;
-    case IdlTypeKind::kShort:
-    case IdlTypeKind::kUnsignedShort:
-      return 16;
-    case IdlTypeKind::kLong:
-    case IdlTypeKind::kUnsignedLong:
-      return 32;
-    case IdlTypeKind::kLongLong:
-    case IdlTypeKind::kUnsignedLongLong:
-      return 64;
-    default:
-      return 0;
-  }
-}
-
-// A converted integer of one integer type as the integer of `kind`, of the
-// same width and the other signedness, keeps it: the same bits, as Blink's
-// KeyboardEvent keeps an unsigned long keyCode in an int, so 4294967295 reads
-// as -1 and -1 as 4294967295.
-v8::Local<v8::Value> ToSignednessOf(v8::Isolate* isolate,
-                                    v8::Local<v8::Context> context,
-                                    IdlTypeKind kind,
-                                    v8::Local<v8::Value> value) {
-  double number = 0;
-  if (!value->NumberValue(context).To(&number)) {
-    return value;
-  }
-  const double range = std::ldexp(1.0, IntegerWidth(kind));
-  const bool is_signed =
-      kind == IdlTypeKind::kByte || kind == IdlTypeKind::kShort ||
-      kind == IdlTypeKind::kLong || kind == IdlTypeKind::kLongLong;
-  if (is_signed && number >= range / 2) {
-    number -= range;
-  } else if (!is_signed && number < 0) {
-    number += range;
-  }
-  return v8::Number::New(isolate, number);
-}
-
 // Whether a member of an event's init dictionary, of type `member`, can
 // initialize the attribute of the same name, of type `attribute`: the same
-// type, a sequence for a frozen array of the same items, or an integer of the
-// same width with the other signedness, which keeps its bits, as
-// KeyboardEvent's constructor keeps its unsigned long charCode and keyCode for
-// its long attributes.
+// type, or a sequence for a frozen array of the same items.
 bool InitializesAttribute(const IdlTypeInfo& member,
                           const IdlTypeInfo& attribute) {
   if (member.kind == IdlTypeKind::kSequence &&
       attribute.kind == IdlTypeKind::kFrozenArray) {
     return member.members.size() == 1 && attribute.members.size() == 1 &&
            InitializesAttribute(*member.members[0], *attribute.members[0]);
-  }
-  if (member.flags == attribute.flags && IntegerWidth(member.kind) != 0 &&
-      IntegerWidth(member.kind) == IntegerWidth(attribute.kind)) {
-    return true;
   }
   return &member == &attribute ||
          (member.kind == attribute.kind && member.flags == attribute.flags &&
@@ -827,10 +765,6 @@ bool InitializeEventAttributes(v8::Isolate* isolate,
     } else if (!DefaultFromLiteral(isolate, context, member).ToLocal(&item)) {
       return false;
     }
-    if (member.type->kind != attribute->type->kind &&
-        IntegerWidth(member.type->kind) != 0) {
-      item = ToSignednessOf(isolate, context, attribute->type->kind, item);
-    }
     v8::Local<v8::Value> value;
     if (!AttributeValueOf(isolate, context, *attribute->type, item)
              .ToLocal(&value) ||
@@ -925,65 +859,6 @@ v8::Maybe<bool> NextItemOfList(v8::Local<v8::Context> context,
 }
 
 }  // namespace
-
-bool InitializeEventOfInterface(v8::Isolate* isolate,
-                                v8::Local<v8::Object> event,
-                                const WrapperTypeInfo& interface,
-                                v8::Local<v8::Object> init) {
-  const InterfaceTable* const table = interface.table;
-  if (!table || !table->constructor_operation) {
-    return true;
-  }
-  for (const OverloadInfo& overload : table->constructor_operation->overloads) {
-    if (overload.arguments.size() > 1 &&
-        overload.arguments[1].type->kind == IdlTypeKind::kDictionary) {
-      return InitializeEventAttributes(isolate, event, interface,
-                                       *overload.arguments[1].type->dictionary,
-                                       init);
-    }
-  }
-  return true;
-}
-
-bool SetEventOfInterfaceAttribute(v8::Isolate* isolate,
-                                  ScriptWrappable& event,
-                                  std::string_view name,
-                                  v8::Local<v8::Value> value) {
-  PerIsolateData& data = *PerIsolateData::From(isolate);
-  const MemberInfo* const attribute =
-      KnownGapAttribute(data, *event.GetWrapperTypeInfo(), name);
-  if (!attribute) {
-    return false;
-  }
-  return event.ToV8(isolate)
-      ->SetPrivate(isolate->GetCurrentContext(),
-                   data.KnownGapPrivate(isolate, attribute->number), value)
-      .FromMaybe(false);
-}
-
-v8::Local<v8::Value> EventOfInterfaceAttribute(v8::Isolate* isolate,
-                                               ScriptWrappable& event,
-                                               std::string_view name) {
-  PerIsolateData& data = *PerIsolateData::From(isolate);
-  const MemberInfo* const attribute =
-      KnownGapAttribute(data, *event.GetWrapperTypeInfo(), name);
-  if (!attribute) {
-    return v8::Undefined(isolate);
-  }
-  const v8::Local<v8::Context> context = isolate->GetCurrentContext();
-  const v8::Local<v8::Object> wrapper = event.ToV8(isolate);
-  const v8::Local<v8::Private> key =
-      data.KnownGapPrivate(isolate, attribute->number);
-  v8::Local<v8::Value> value;
-  if (wrapper->HasPrivate(context, key).FromMaybe(false) &&
-      wrapper->GetPrivate(context, key).ToLocal(&value)) {
-    return value;
-  }
-  if (DefaultOf(isolate, context, *attribute->type).ToLocal(&value)) {
-    return value;
-  }
-  return v8::Undefined(isolate);
-}
 
 v8::MaybeLocal<v8::Value> NewIteratorOverList(
     v8::Local<v8::Context> context,

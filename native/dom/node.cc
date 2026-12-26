@@ -45,9 +45,8 @@
 #include "base/memory/raw_ptr_exclusion.h"
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/exception_state.h"
-#include "mitto/bindings/interfaces_without_class.h"
-#include "mitto/bindings/known_gap.h"
 #include "mitto/dom/attached_traversals.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/character_data.h"
@@ -68,7 +67,6 @@
 #include "mitto/dom/mutation_observer.h"
 #include "mitto/dom/node_list.h"
 #include "mitto/dom/node_lists_node_data.h"
-#include "mitto/dom/objects_behind.h"
 #include "mitto/dom/processing_instruction.h"
 #include "mitto/dom/selector_query.h"
 #include "mitto/dom/shadow_root.h"
@@ -76,6 +74,7 @@
 #include "mitto/dom/style_invalidation.h"
 #include "mitto/dom/style_version.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/ui_event.h"
 #include "mitto/dom/user_agent_part.h"
 #include "mitto/dom/window.h"
 #include "mitto/layout/layout_object.h"
@@ -83,7 +82,6 @@
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-object.h"
-#include "v8/include/v8-primitive.h"
 
 namespace mitto {
 
@@ -1799,40 +1797,20 @@ void Node::DefaultEventHandler(Event& event) {
   // click would not, with the click's detail, which a simulated click leaves
   // at 0. Canceling it marks the click as handled, which runs no activation
   // behaviour.
-  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  bindings::EventInit init;
+  bindings::UIEventInit init;
   init.bubbles = event.Bubbles();
   init.cancelable = true;
   init.composed = event.Composed();
-  const cppgc::Persistent<Event> activate(CreateEventOfInterface(
-      bindings::V8UIEvent::kWrapperTypeInfo, u"DOMActivate", init));
+  init.view = GetDocument().DefaultView();
+  init.detail =
+      event.IsUIEvent() ? static_cast<const UIEvent&>(event).Detail() : 0;
+  const cppgc::Persistent<UIEvent> activate(
+      UIEvent::Create(u"DOMActivate", init));
   activate->SetUnderlyingEvent(&event);
   activate->SetTrusted(true);
   if (!IsConnected()) {
     activate->SetCopyEventPathFromUnderlyingEvent();
   }
-  const v8::Local<v8::Context> context = isolate->GetCurrentContext();
-  const v8::Local<v8::Object> dictionary = v8::Object::New(isolate);
-  Window* const window = GetDocument().DefaultView();
-  const v8::Local<v8::Value> wrapper = activate->ToV8(isolate);
-  if (wrapper->IsObject() &&
-      dictionary
-          ->Set(context, v8::String::NewFromUtf8Literal(isolate, "view"),
-                window ? window->ToV8(isolate)
-                       : v8::Null(isolate).As<v8::Value>())
-          .IsJust() &&
-      dictionary
-          ->Set(context, v8::String::NewFromUtf8Literal(isolate, "detail"),
-                bindings::EventOfInterfaceAttribute(isolate, event, "detail"))
-          .IsJust()) {
-    bindings::InitializeEventOfInterface(isolate, wrapper.As<v8::Object>(),
-                                         bindings::V8UIEvent::kWrapperTypeInfo,
-                                         dictionary);
-  }
-  // UIEvent has no class, so its isTrusted is a Known Gap's, which gives
-  // what is stored for it.
-  bindings::SetEventOfInterfaceAttribute(isolate, *activate, "isTrusted",
-                                         v8::True(isolate));
   if (EventDispatcher::DispatchEvent(*this, *activate) !=
       DispatchEventResult::kNotCanceled) {
     event.SetDefaultHandled();

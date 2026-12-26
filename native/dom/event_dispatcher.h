@@ -77,18 +77,22 @@ class EventDispatcher final {
   // as Blink's SimulatedClickCreationScope::kFromUserAgent makes it: it takes
   // that event's modifier keys, buttons, place, pointer, time stamp and trust.
   static void DispatchSimulatedClick(Node& node,
-                                     Event* underlying_event = nullptr);
+                                     const Event* underlying_event = nullptr);
 
   EventDispatcher(const EventDispatcher&) = delete;
   EventDispatcher& operator=(const EventDispatcher&) = delete;
   ~EventDispatcher();
+
+  // For Event::DispatchEvent(): the node, and the dispatch along the path as
+  // the event's class shaped it.
+  Node& GetNode() const { return *node_; }
+  DispatchEventResult Dispatch();
 
  private:
   enum class Continuation { kContinue, kDone };
 
   EventDispatcher(Node& node, Event& event);
 
-  DispatchEventResult Dispatch();
   Continuation DispatchEventLegacyPreActivationBehavior(
       Node* activation_target,
       EventDispatchHandlingState*& pre_dispatch_state);

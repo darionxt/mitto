@@ -74,9 +74,6 @@
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/dictionaries.h"
-#include "mitto/bindings/interfaces_without_class.h"
-#include "mitto/bindings/known_gap.h"
-#include "mitto/bindings/v8_conversions.h"
 #include "mitto/css/css_selector.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/editing_utilities.h"
@@ -84,6 +81,7 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/flat_tree.h"
 #include "mitto/dom/focus_controller.h"
+#include "mitto/dom/focus_event.h"
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_selection.h"
@@ -92,7 +90,6 @@
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_parser_idioms.h"
-#include "mitto/dom/objects_behind.h"
 #include "mitto/dom/popover_data.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/pseudo_class_state.h"
@@ -103,10 +100,6 @@
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/style/computed_style.h"
-#include "v8/include/v8-context.h"
-#include "v8/include/v8-isolate.h"
-#include "v8/include/v8-object.h"
-#include "v8/include/v8-primitive.h"
 
 namespace mitto {
 namespace {
@@ -159,53 +152,21 @@ const Element* CanvasOf(const Element& element) {
 
 // FocusEvent::Create() for a FocusEvent that `target` dispatches: one that
 // is composed and can't be canceled, whose view is the document's window,
-// whose detail is 0 and whose relatedTarget is `related_target`, made in the
-// realm of the document's window, or else in the current one, and fired
-// trusted, as no class stands behind FocusEvent yet. Its sourceCapabilities
-// is null, as for a script's focus() in Chrome.
+// whose detail is 0 and whose relatedTarget is `related_target`, fired
+// trusted. Its sourceCapabilities is null, as for a script's focus() in
+// Chrome.
 void DispatchFocusEventOfType(Element& target,
                               const std::u16string& type,
                               bool bubbles,
                               Element* related_target) {
-  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  const v8::HandleScope handle_scope(isolate);
-  Window* const window = target.GetDocument().DefaultView();
-  v8::Local<v8::Context> context;
-  if (!window || !window->ContextOfGlobalProxy(isolate).ToLocal(&context)) {
-    context = isolate->GetCurrentContext();
-  }
-  if (context.IsEmpty()) {
-    return;
-  }
-  const v8::Context::Scope context_scope(context);
-  bindings::EventInit init;
+  bindings::FocusEventInit init;
   init.bubbles = bubbles;
   init.cancelable = false;
   init.composed = true;
-  Event* const event = CreateEventOfInterface(
-      bindings::V8FocusEvent::kWrapperTypeInfo, type, init);
-  const v8::Local<v8::Object> dictionary =
-      v8::Object::New(isolate, v8::Null(isolate), nullptr, nullptr, 0);
-  const auto set = [&](const char* name, v8::Local<v8::Value> value) {
-    return dictionary
-        ->Set(context, v8::String::NewFromUtf8(isolate, name).ToLocalChecked(),
-              value)
-        .IsJust();
-  };
-  if (!set("view", window ? window->ToV8(isolate).As<v8::Value>()
-                          : v8::Null(isolate).As<v8::Value>()) ||
-      !set("relatedTarget", bindings::ToV8(isolate, related_target))) {
-    return;
-  }
-  const v8::Local<v8::Value> wrapper = event->ToV8(isolate);
-  if (wrapper->IsObject()) {
-    bindings::InitializeEventOfInterface(
-        isolate, wrapper.As<v8::Object>(),
-        bindings::V8FocusEvent::kWrapperTypeInfo, dictionary);
-  }
+  init.view = target.GetDocument().DefaultView();
+  init.related_target = related_target;
+  FocusEvent* const event = FocusEvent::Create(type, init);
   event->SetTrusted(true);
-  bindings::SetEventOfInterfaceAttribute(isolate, *event, "isTrusted",
-                                         v8::True(isolate));
   target.DispatchEvent(event);
 }
 

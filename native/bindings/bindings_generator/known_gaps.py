@@ -10,8 +10,8 @@ generator refuses by name, so that it keeps today's error, a Known Gap whose def
 - a member of SubtleCrypto, whose default would be predictable keys or results;
 - one whose default would be an object of an interface that has a C++ class, or that inherits from one, whose class's
   members would find no object behind it. Two kinds of interface are the exception. One whose nearest ancestor with a
-  class is EventTarget or Event: its objects get that class's object behind them, so that addEventListener(),
-  dispatchEvent() and Event's members work on them. And one whose nearest class, itself or an ancestor, a Known Gap
+  class is EventTarget, Event or UIEvent: its objects get that class's object behind them, so that addEventListener(),
+  dispatchEvent() and the event's members work on them. And one whose nearest class, itself or an ancestor, a Known Gap
   may make (`made_by_known_gaps` in interfaces.gni): its objects get the object that the class makes with nothing given,
   such as an empty HTMLCollection, through the class's CreateForKnownGap();
 - one whose default the Runtime cannot make, such as a callback that is not nullable.
@@ -37,8 +37,10 @@ __all__ = [
     "has_default_tojson",
 ]
 
-# The classes that the bindings put behind an object of an interface without a class that inherits from them.
-CLASSES_BEHIND_OBJECTS = frozenset({"EventTarget", "Event"})
+# The classes that the bindings put behind an object of an interface without a class that inherits from them, each with
+# the ObjectBehind of interface_table.h that makes it. The hook of kEvent makes a UIEvent for an interface that inherits
+# from it.
+CLASSES_BEHIND_OBJECTS = {"EventTarget": "kEventTarget", "Event": "kEvent", "UIEvent": "kEvent"}
 
 # The callback functions of event handler attributes, as typedefs resolve EventHandler and its kin.
 EVENT_HANDLER_CALLBACKS = frozenset(
@@ -103,7 +105,7 @@ class KnownGaps:
         if behind is None:
             return "kNone"
         if behind in CLASSES_BEHIND_OBJECTS:
-            return f"k{behind}"
+            return CLASSES_BEHIND_OBJECTS[behind]
         return "kClass" if self._made_by_known_gaps(behind) else "kNone"
 
     def object_is_safe(self, interface: str) -> bool:

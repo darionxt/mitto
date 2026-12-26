@@ -202,8 +202,7 @@ _BASE64_AS_CHROME = {
 
 
 # An event's constructor sets the attributes that its init dictionary names, given or by their defaults, as the DOM
-# Standard's inner event creation steps do. Attributes that Chrome works out instead, such as MouseEvent.x or
-# PointerEvent.altitudeAngle, keep their defaults until M9.
+# Standard's inner event creation steps do, for an interface with a class and for one whose members are Known Gaps.
 _EVENTS_AS_CHROME = {
     "MouseEvent from its init": (
         "const e = new MouseEvent('click', {screenX: 5, screenY: 6, clientX: 3, movementX: 2, button: 1, buttons: 4, ctrlKey: true, detail: 9}); return [e.screenX, e.screenY, e.clientX, e.movementX, e.button, e.buttons, e.ctrlKey, e.detail, e.type].join()",
@@ -268,6 +267,18 @@ _EVENTS_AS_CHROME = {
     "UIEvent": (
         "const e = new UIEvent('x', {view: window, detail: 4}); return [e.view === window, e.detail, e.which].join()",
         "value: true,4,0",
+    ),
+    "TouchEvent, whose class is UIEvent's": (
+        "const e = new TouchEvent('touchstart', {view: window, detail: 4, bubbles: true, ctrlKey: true}); return [e.view === window, e.detail, e.which, e.bubbles, e.ctrlKey, e.shiftKey, e instanceof UIEvent].join()",
+        "value: true,4,0,true,true,false,true",
+    ),
+    "TouchEvent's defaults": (
+        "const e = new TouchEvent('touchstart'); return [e.view, e.detail, e.sourceCapabilities, e.bubbles].join()",
+        "value: ,0,,false",
+    ),
+    "TransitionEvent": (
+        "const e = new TransitionEvent('transitionend', {elapsedTime: 0.5}); return [e.elapsedTime, JSON.stringify(e.propertyName), e.type].join()",
+        'value: 0.5,"",transitionend',
     ),
     "an attribute's value stays": (
         "const e = new MouseEvent('click', {screenX: 5}); return [e.screenX, e.screenX].join()",
