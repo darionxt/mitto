@@ -942,24 +942,44 @@ void BoxTree::AddImagesOfBackdrop(Element& element,
 
 namespace {
 
-// Whether `element` is a <details> whose content is hidden, which is in a box
-// of the user agent's.
-bool HidesDetailsContent(Element& element, StyleEngine& style_engine) {
+// The style of the box of the user agent's that the content of `details` is in,
+// brought up to date.
+const ComputedStyle* EnsureDetailsContentStyle(Element& details) {
+  return details.GetDocument().GetStyleEngine()->EnsurePseudoElementStyle(
+      details, kPseudoIdDetailsContent, /*argument=*/{});
+}
+
+// The same as it was with the last style of `details`, if it was asked for.
+const ComputedStyle* LastDetailsContentStyle(Element& details) {
+  if (const Element::PseudoElementStyles* const styles =
+          details.GetPseudoElementStyles()) {
+    const auto it = styles->find({kPseudoIdDetailsContent, std::u16string()});
+    if (it != styles->end() && it->second) {
+      return it->second.get();
+    }
+  }
+  return EnsureDetailsContentStyle(details);
+}
+
+// Whether `element` is a <details> whose content is hidden, by the style that
+// `content_style_of` gives of its box.
+bool HidesDetailsContent(Element& element,
+                         const ComputedStyle* (*content_style_of)(Element&)) {
   if (!HasUserAgentPart(element, kPseudoIdDetailsContent)) {
     return false;
   }
-  const ComputedStyle* const content_style =
-      style_engine.EnsurePseudoElementStyle(element, kPseudoIdDetailsContent,
-                                            /*argument=*/{});
+  const ComputedStyle* const content_style = content_style_of(element);
   return content_style && HidesContent(*content_style);
 }
 
 // Whether the content of something that `element` is in is hidden, by the
-// styles that `style_of` gives, or that of `element` if it `counts` too. An
-// element in `display: none` hides nothing, and has no style there.
+// styles that `style_of` and `content_style_of` give, or that of `element` if
+// it `counts` too. An element in `display: none` hides nothing, and has no
+// style there.
 bool IsHiddenByStyles(Element& element,
                       bool counts,
-                      const ComputedStyle* (*style_of)(const Element&)) {
+                      const ComputedStyle* (*style_of)(const Element&),
+                      const ComputedStyle* (*content_style_of)(Element&)) {
   const Element* child = nullptr;
   for (Element* ancestor = &element; ancestor;
        ancestor = ancestor->FlatTreeParentElement()) {
@@ -967,9 +987,7 @@ bool IsHiddenByStyles(Element& element,
       if ((child || counts) && HidesContent(*style)) {
         return true;
       }
-      if (child &&
-          HidesDetailsContent(*ancestor,
-                              *ancestor->GetDocument().GetStyleEngine()) &&
+      if (child && HidesDetailsContent(*ancestor, content_style_of) &&
           UserAgentPartAround(*ancestor, *child) == kPseudoIdDetailsContent) {
         return true;
       }
@@ -1004,11 +1022,15 @@ Element* FrameOwnerOf(const Element& element) {
 }  // namespace
 
 bool IsContentHidden(Element& element) {
-  return IsHiddenByStyles(element, /*counts=*/true, &BoxStyleOf);
+  return IsHiddenByStyles(element, /*counts=*/true, &BoxStyleOf,
+                          &EnsureDetailsContentStyle);
 }
 
 bool IsInHiddenContentCrossingFrames(Element& element) {
-  if (IsHiddenByStyles(element, /*counts=*/false, &BoxStyleOf)) {
+  // A script may have changed the styles since the layout, and then what it
+  // shows has no size yet. Blink's locks change with an update of the styles.
+  if (IsHiddenByStyles(element, /*counts=*/false, &BoxStyleOf,
+                       &LastDetailsContentStyle)) {
     return true;
   }
   // Document::IsInFrameWithoutBox() had these elements get their styles.
@@ -1020,7 +1042,8 @@ bool IsInHiddenContentCrossingFrames(Element& element) {
         style && style->ContentVisibility() == EContentVisibility::kHidden) {
       return true;
     }
-    if (IsHiddenByStyles(*owner, /*counts=*/false, &LastStyleOf)) {
+    if (IsHiddenByStyles(*owner, /*counts=*/false, &LastStyleOf,
+                         &LastDetailsContentStyle)) {
       return true;
     }
   }
@@ -1034,7 +1057,7 @@ bool BoxTree::EraseHiddenContent(Element& element,
     children.clear();
     return true;
   }
-  if (!HidesDetailsContent(element, *style_engine_)) {
+  if (!HidesDetailsContent(element, &EnsureDetailsContentStyle)) {
     return false;
   }
   std::erase_if(children, [&element](Node* child) {

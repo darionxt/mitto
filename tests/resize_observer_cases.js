@@ -489,6 +489,30 @@
           outer.remove();
         };
       }, 3),
+    // Our callback opens the details that a frame's target is in, which has no size until the next layout.
+    details_opened: () =>
+      logged(async (log) => {
+        const box = "<div style='width: 10px; height: 10px'></div>";
+        const iframe = add(`<iframe srcdoc="<!doctype html><details><summary></summary>${box}</details>"></iframe>`);
+        await new Promise((resolve) => (iframe.onload = resolve));
+        const { contentWindow, contentDocument } = iframe;
+        contentWindow.onerror = (message) => {
+          log(`the frame's error: ${message}`);
+          return true;
+        };
+        const outer = add(`<div style="width: 100px; height: 50px"></div>`);
+        observing(([entry]) => {
+          log(`ours ${entry.contentRect.width}`);
+          contentDocument.querySelector("details").open = true;
+        }).observe(outer);
+        observing(([entry]) => log(`the frame's ${entry.contentRect.width}`), contentWindow.ResizeObserver).observe(
+          contentDocument.querySelector("div"),
+        );
+        return () => {
+          iframe.remove();
+          outer.remove();
+        };
+      }, 3),
     // What is in a frame whose element hides it, which an <iframe> can with any display.
     hidden_frames: async () => {
       const results = {};
