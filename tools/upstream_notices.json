@@ -4244,7 +4244,8 @@
 "event.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
 },
 "ui/events/blink":{
-"web_input_event.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
+"web_input_event.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"web_input_event_builders_win.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
 },
 "ui/events/keycodes":{
 "dom_us_layout_data.h":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
