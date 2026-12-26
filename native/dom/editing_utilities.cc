@@ -149,12 +149,14 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/flat_tree.h"
 #include "mitto/dom/html_element.h"
+#include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_output_element.h"
 #include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/node_traversal.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/position_iterator.h"
+#include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/tree_scope.h"
@@ -449,6 +451,25 @@ Element* TabSpanElementOf(const Node& node) {
                                              : nullptr;
 }
 
+Element* CreateTabSpanElement(Document& document) {
+  // Make the span to hold the tab.
+  Element* const span_element = CreateHTMLElement(document, u"span");
+  span_element->SetAttributeWithoutValidation(u"style", u"white-space:pre");
+  // Add tab text to that span.
+  span_element->ParserAppendChild(Text::Create(document, u"\t"));
+  return span_element;
+}
+
+Element* EnclosingAnchorElement(const Position& position) {
+  for (Node* node = position.AnchorNode(); node; node = node->ParentNode()) {
+    if (node->IsElementNode() &&
+        pseudo_class_state::IsLink(static_cast<const Element&>(*node))) {
+      return static_cast<Element*>(node);
+    }
+  }
+  return nullptr;
+}
+
 bool IsDisplayInsideTable(const Node* node) {
   return node && node->GetLayoutObject() && IsHTMLElementNamed(*node, u"table");
 }
@@ -547,6 +568,9 @@ Position PreviousPositionOf(const Position& position,
         !node->IsTextNode()) {
       return Position::CreateWithoutValidation(*node, offset - 1);
     }
+    if (move_type == PositionMoveType::kGraphemeCluster) {
+      return Position(node, PreviousGraphemeBoundaryOf(*node, offset));
+    }
     return Position(node, static_cast<uint32_t>(text::PreviousBackspaceBoundary(
                               static_cast<const Text&>(*node).Data(), offset)));
   }
@@ -557,6 +581,35 @@ Position PreviousPositionOf(const Position& position,
   return EditingIgnoresContent(*parent)
              ? Position::BeforeNode(*parent)
              : Position(parent, NodeTraversal::Index(*node));
+}
+
+Position NextPositionOf(const Position& position, PositionMoveType move_type) {
+  DCHECK(move_type != PositionMoveType::kBackwardDeletion);
+  const Node* const node = position.AnchorNode();
+  if (!node) {
+    return position;
+  }
+  const uint32_t offset = position.ComputeEditingOffset();
+  if (const Node* const child = NodeTraversal::ChildAt(*node, offset)) {
+    return Position::FirstPositionInOrBeforeNode(*child);
+  }
+  if (!node->FirstChild() &&
+      offset < EditingStrategy::LastOffsetForEditing(*node)) {
+    // There are two reasons child might be null:
+    //   1) The node is node like a text node that is not an element, and
+    //      therefore has no children. Going forward one character at a time
+    //      is correct.
+    //   2) The new offset is a bogus offset like (<br>, 1), and there is no
+    //      child. Going from 0 to 1 is correct.
+    return Position::EditingPositionOf(
+        node, move_type == PositionMoveType::kCodeUnit
+                  ? offset + 1
+                  : NextGraphemeBoundaryOf(*node, offset));
+  }
+  const Node* const parent = node->ParentNode();
+  return parent ? Position::EditingPositionOf(parent,
+                                              NodeTraversal::Index(*node) + 1)
+                : position;
 }
 
 SelectionInDomTree NarrowSelectionToBackwardDeletionUnit(

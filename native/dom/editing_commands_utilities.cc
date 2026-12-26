@@ -296,6 +296,26 @@ Node* EnclosingNodeOfType(const Position& position,
   return nullptr;
 }
 
+Element* EnclosingHTMLElementWithTag(const Position& position,
+                                     std::u16string_view local_name) {
+  if (position.IsNull()) {
+    return nullptr;
+  }
+  const Node* const root = HighestEditableRoot(position);
+  for (Node* node = position.AnchorNode(); node; node = node->ParentNode()) {
+    if (!node->IsElementNode() || (root && !IsEditable(*node))) {
+      continue;
+    }
+    if (IsHTMLElementNamed(*node, local_name)) {
+      return static_cast<Element*>(node);
+    }
+    if (node == root) {
+      return nullptr;
+    }
+  }
+  return nullptr;
+}
+
 Node* HighestEnclosingNodeOfType(const Position& position,
                                  bool (*is_of_type)(const Node&)) {
   Node* highest = nullptr;
@@ -504,6 +524,24 @@ Position TrailingWhitespacePosition(const Position& position) {
              : Position();
 }
 
+Position ComputePlaceholderToCollapseAt(const Position& position) {
+  // We want to remove preserved newlines and brs that will collapse (and thus
+  // become unnecessary) when content is inserted just before them.
+  // FIXME: We shouldn't really have to do this, but removing placeholders is a
+  // workaround for 9661.
+  // If the caret is just before a placeholder, downstream will normalize the
+  // caret to it.
+  const Position downstream = MostForwardCaretPosition(position);
+  if (!LineBreakExistsAtPosition(downstream)) {
+    return Position();
+  }
+  // FIXME: This doesn't handle placeholders at the end of anonymous blocks.
+  const PositionWithAffinity caret = CreateVisiblePosition(position);
+  return IsEndOfBlock(caret) && IsStartOfParagraph(caret.GetPosition())
+             ? downstream
+             : Position();
+}
+
 Position ComputePositionForNodeRemovalPreservingChildren(
     const Position& position,
     const Node& node) {
@@ -545,6 +583,11 @@ bool RendersInDifferentPosition(const Position& position1,
   return LocalRectToAbsoluteQuad(*caret_rect1.layout_object,
                                  caret_rect1.rect) !=
          LocalRectToAbsoluteQuad(*caret_rect2.layout_object, caret_rect2.rect);
+}
+
+Element& CloneWithoutChildren(const Element& element) {
+  return static_cast<Element&>(
+      *element.Clone(element.GetDocument(), /*deep=*/false));
 }
 
 Element* CreateDefaultParagraphElement(Document& document) {
