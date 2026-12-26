@@ -61,7 +61,8 @@ class ProgrammaticScrollAnimator final
   void ApplyCompositorUpdate(base::TimeTicks frame_time);
   void TickAnimation(base::TimeTicks frame_time);
   // The end of the frame, whose layout is done.
-  void UpdateCompositorAnimations(base::TimeTicks frame_time);
+  void UpdateCompositorAnimations(base::TimeTicks frame_time,
+                                  base::TimeDelta frame_interval);
 
  private:
   // Those of Blink's that a scroll of a script can come to.

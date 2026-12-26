@@ -301,8 +301,12 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   // which of the two goes on with it.
   void ApplyCompositorUpdate(base::TimeTicks frame_time);
   void ServiceScrollAnimations(base::TimeTicks frame_time);
-  void UpdateCompositorScrollAnimations(base::TimeTicks frame_time);
+  // `frame_interval` is the time from one frame of the display to the next.
+  void UpdateCompositorScrollAnimations(base::TimeTicks frame_time,
+                                        base::TimeDelta frame_interval);
   bool NeedsFrames() const;
+  // Stops a smooth scroll where it is, and tells who waits for its end.
+  void CancelProgrammaticScrollAnimation();
 
  private:
   friend class ProgrammaticScrollAnimator;

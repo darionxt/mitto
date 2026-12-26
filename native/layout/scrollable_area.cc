@@ -311,9 +311,7 @@ bool ScrollableArea::SetProgrammaticScrollOffset(const ScrollOffset& offset,
   }
   // InitiateScrollAnimation().
   if (ScrollOffsetIsNoop(clamped_offset)) {
-    if (programmatic_scroll_animator_) {
-      programmatic_scroll_animator_->CancelAnimation();
-    }
+    CancelProgrammaticScrollAnimation();
     return false;
   }
   if (behavior == ScrollBehavior::kSmooth) {
@@ -377,15 +375,23 @@ void ScrollableArea::ServiceScrollAnimations(base::TimeTicks frame_time) {
 }
 
 void ScrollableArea::UpdateCompositorScrollAnimations(
-    base::TimeTicks frame_time) {
+    base::TimeTicks frame_time,
+    base::TimeDelta frame_interval) {
   if (programmatic_scroll_animator_) {
-    programmatic_scroll_animator_->UpdateCompositorAnimations(frame_time);
+    programmatic_scroll_animator_->UpdateCompositorAnimations(frame_time,
+                                                              frame_interval);
   }
 }
 
 bool ScrollableArea::NeedsFrames() const {
   return programmatic_scroll_animator_ &&
          programmatic_scroll_animator_->NeedsFrames();
+}
+
+void ScrollableArea::CancelProgrammaticScrollAnimation() {
+  if (programmatic_scroll_animator_) {
+    programmatic_scroll_animator_->CancelAnimation();
+  }
 }
 
 gfx::Vector2d ScrollableArea::MinimumScrollOffset() const {

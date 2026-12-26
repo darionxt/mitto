@@ -131,6 +131,15 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   // needs the steps of the next frames, until ScrollableArea::NeedsFrames()
   // says no. Returns false if the document has no frames to come.
   bool AddAnimatingScrollableArea(ScrollableArea& area);
+  // Whether a smooth scroll is on its way, which may not have moved anything
+  // yet.
+  bool HasAnimatingScrollableAreas() const {
+    return !animating_scrollable_areas_.empty();
+  }
+  // The document's frames end, as its window goes or has another document. The
+  // smooth scrolls end too, as Document::Shutdown() takes their boxes away in
+  // Blink: who waits for the end of one keeps the window alive until then.
+  void CancelScrollAnimations();
   // The start of a frame, before any event: what Chrome's compositor scrolled
   // since the last one.
   void ApplyCompositorUpdate(base::TimeTicks frame_time);

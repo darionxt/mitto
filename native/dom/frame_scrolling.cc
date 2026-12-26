@@ -62,6 +62,7 @@
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
+#include "mitto/page_messages.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
@@ -234,6 +235,13 @@ bool FrameScrolling::AddAnimatingScrollableArea(ScrollableArea& area) {
   return true;
 }
 
+void FrameScrolling::CancelScrollAnimations() {
+  for (ScrollableArea* const area : animating_scrollable_areas_.ToVector()) {
+    area->CancelProgrammaticScrollAnimation();
+  }
+  animating_scrollable_areas_.clear();
+}
+
 void FrameScrolling::ApplyCompositorUpdate(base::TimeTicks frame_time) {
   for (ScrollableArea* const area : animating_scrollable_areas_.ToVector()) {
     area->ApplyCompositorUpdate(frame_time);
@@ -273,8 +281,10 @@ void FrameScrolling::UpdateCompositorScrollAnimations() {
   // leave it less to scroll. Its events are due as for UpdateLayoutInFrame().
   document_->UpdateStyleAndLayout();
   ProcessDeferredScrollEvents();
+  const base::TimeDelta frame_interval =
+      base::Hertz(window->Start().refresh_rate);
   for (ScrollableArea* const area : animating_scrollable_areas_.ToVector()) {
-    area->UpdateCompositorScrollAnimations(frames->FrameTime());
+    area->UpdateCompositorScrollAnimations(frames->FrameTime(), frame_interval);
   }
   animating_scrollable_areas_.EraseIf(
       [](const ScrollableArea* area) { return !area->NeedsFrames(); });

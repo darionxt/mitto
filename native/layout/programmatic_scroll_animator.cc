@@ -132,7 +132,8 @@ void ProgrammaticScrollAnimator::TickAnimation(base::TimeTicks frame_time) {
 }
 
 void ProgrammaticScrollAnimator::UpdateCompositorAnimations(
-    base::TimeTicks frame_time) {
+    base::TimeTicks frame_time,
+    base::TimeDelta frame_interval) {
   if (run_state_ == RunState::kPostAnimationCleanup) {
     ResetAnimationState();
     return;
@@ -166,13 +167,14 @@ void ProgrammaticScrollAnimator::UpdateCompositorAnimations(
     // Where a scroll makes the compositor draw the content again, it is still
     // at that if it scrolled the box in this frame or in one of the two before.
     // The new scroll then starts with the next frame, as Chrome's does at a
-    // scale of 1 and 1.25. Chrome no longer waits three frames after a scroll
-    // that came to its end. Three frames after an instant scroll that cut one
-    // short is not measured.
+    // scale of 1 and 1.25 on a display of 60 Hz. A faster one is taken to need
+    // as many frames. Chrome no longer waits three frames after a scroll that
+    // came to its end. Three frames after an instant scroll that cut one short
+    // is not measured.
     const bool still_draws =
         thread == ScrollableArea::ScrollThread::kCompositorWithRaster &&
         !last_compositor_frame_time_.is_null() &&
-        frame_time - last_compositor_frame_time_ < 2.5 * base::Hertz(60);
+        frame_time - last_compositor_frame_time_ < 2.5 * frame_interval;
     if (!still_draws) {
       compositor_animation_->start_time = frame_time;
     }

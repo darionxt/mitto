@@ -613,9 +613,7 @@ class Window final : public WindowProperties, public ExecutionContext {
   size_t IdleCallbackCount() const;
   // The animation frame callbacks of the window's context, which go with it,
   // as its timers do.
-  void SetAnimationFrames(AnimationFrameController* animation_frames) {
-    animation_frames_ = animation_frames;
-  }
+  void SetAnimationFrames(AnimationFrameController* animation_frames);
   AnimationFrameController* GetAnimationFrames() const {
     return animation_frames_;
   }

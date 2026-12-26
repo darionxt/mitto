@@ -216,6 +216,101 @@ def test_a_smooth_scroll_ends_as_its_scroller_goes() -> None:
     assert json.loads(result) == ["resolved", "resolved", "waits"]
 
 
+@pytest.mark.usefixtures("exposed_gc")
+def test_a_smooth_scroll_does_not_keep_the_document_of_a_frame_that_goes() -> None:
+    # Document::Shutdown() in Blink takes the boxes away, whose scrolls end with them. The first frame, which scrolls
+    # nothing, shows that its document goes to the collector anyway.
+    result, gaps = _evaluate(
+        """(async () => {
+          const next_frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+          const document_of_a_frame_that_goes = async (scrolls) => {
+            const frame = document.body.appendChild(document.createElement("iframe"));
+            frame.contentDocument.body.style.height = "9000px";
+            if (scrolls) frame.contentWindow.scrollTo({top: 5000, behavior: "smooth"});
+            for (let i = 0; i < 5; ++i) await next_frame();
+            const has_moved = frame.contentWindow.scrollY > 0;
+            const reference = new WeakRef(frame.contentDocument);
+            frame.remove();
+            return [has_moved, reference];
+          };
+          const documents = [];
+          for (const scrolls of [false, true]) documents.push(await document_of_a_frame_that_goes(scrolls));
+          for (let i = 0; i < 5; ++i) {
+            await new Promise((resolve) => setTimeout(resolve));
+            gc();
+          }
+          return JSON.stringify(documents.map(([has_moved, document]) => [has_moved, document.deref() === undefined]));
+        })()"""
+    )
+    assert gaps == ()
+    assert json.loads(result) == [[False, True], [True, True]]
+
+
+def test_a_scroll_to_the_start_ends_a_smooth_one_that_has_not_moved_yet() -> None:
+    # In Blink, LocalDOMWindow::scrollTo() leaves out only the layout for (0, 0), and ScrollableArea cancels the
+    # animation for a scroll that goes nowhere.
+    result, gaps = _evaluate(
+        """(async () => {
+          document.body.style.height = "9000px";
+          const promise = scrollTo({top: 500, behavior: "smooth"});
+          scrollTo(0, 0);
+          const {interrupted} = await promise;
+          for (let i = 0; i < 10; ++i) await new Promise((resolve) => requestAnimationFrame(resolve));
+          return JSON.stringify([interrupted, scrollY]);
+        })()"""
+    )
+    assert gaps == ()
+    assert json.loads(result) == [True, 0]
+
+
+def test_a_smooth_scroll_waits_for_the_one_before_as_many_frames_at_120_hz() -> None:
+    # Chrome's scrolls in tests/data/smooth_scroll_cases.json, at 60 Hz, start a frame later up to two frames after the
+    # last move of the one before. The same is expected of a faster display, where no Chrome has been recorded. The
+    # first scroll moves the box for sqrt(95) / 60 seconds, so for the last time in the 20th frame after its call. The
+    # second one has gone half a pixel by the frame after its start and two by the next, on Chrome's curve.
+    result, gaps = _evaluate(
+        """(async () => {
+          const FRAME = 1000 / 120;
+          const LAST_MOVE = 20;
+          const next_frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+          const box = document.body.appendChild(document.createElement("div"));
+          box.style.cssText = "overflow: auto; width: 100px; height: 100px";
+          box.appendChild(document.createElement("div")).style.height = "9000px";
+          // How many frames after the second call the box is seen to move, or null if a frame that this depends on is
+          // missing, as on a busy machine.
+          const frames_to_move = async (after) => {
+            box.scrollTo(0, 0);
+            for (let i = 0; i < 10; ++i) await next_frame();
+            const start = await next_frame();
+            box.scrollTo({top: 95, behavior: "smooth"});
+            const seen = new Set();
+            for (let index = 0; index < after;) {
+              index = Math.round((await next_frame() - start) / FRAME);
+              seen.add(index);
+            }
+            if (!seen.has(LAST_MOVE) || !seen.has(after)) return null;
+            box.scrollTo({top: 495, behavior: "smooth"});
+            for (let i = 1; ; ++i) {
+              if (Math.round((await next_frame() - start) / FRAME) !== after + i) return null;
+              if (box.scrollTop > 95) return i;
+            }
+          };
+          const record = [];
+          for (const wait of [1, 2, 3, 5]) {
+            let frames = null;
+            for (let tries = 0; frames === null && tries < 40; ++tries) {
+              frames = await frames_to_move(LAST_MOVE + wait);
+            }
+            record.push(frames);
+          }
+          return JSON.stringify(record);
+        })()""",
+        refresh_rate=120,
+    )
+    assert gaps == ()
+    assert json.loads(result) == [3, 3, 2, 2]
+
+
 # The values of the next three follow from Blink's code: DOMVisualViewport::width() and scale(), the size that
 # LocalFrameView::UpdateStyleAndLayout() compares, and a frame's, which is 0 by 0 until it first shows.
 

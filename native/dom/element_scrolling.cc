@@ -430,7 +430,7 @@ v8::Local<v8::Promise> Window::ScrollTo(
     mitto::Document& document = *Document();
     // It is only necessary to have an up-to-date layout if the position may be
     // clamped, which is never the case for (0, 0). There it stays while
-    // nothing has scrolled.
+    // nothing has scrolled and nothing is about to.
     const FrameScrolling* const frame_scrolling =
         document.ExistingFrameScrolling();
     const bool may_be_clamped = options.left != 0 || options.top != 0;
@@ -438,7 +438,9 @@ v8::Local<v8::Promise> Window::ScrollTo(
       document.UpdateStyleAndLayout();
       ReportIfKnownGapOfLayout(document, "Window.prototype.scrollTo");
     }
-    if (may_be_clamped || (frame_scrolling && frame_scrolling->HasScrolled())) {
+    if (may_be_clamped ||
+        (frame_scrolling && (frame_scrolling->HasScrolled() ||
+                             frame_scrolling->HasAnimatingScrollableAreas()))) {
       ScrollViewport(document, ScrollBoxTo, ToRequest(options),
                      OnFinishOf(resolver));
     }
