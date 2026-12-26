@@ -17,6 +17,8 @@ import pytest
 
 _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
 _TIMEOUT_SECONDS = 60
+# For hit tests, which find nothing in a viewport without a size, as the program's is unless it is given one.
+_WITH_VIEWPORT = ("--html=<!DOCTYPE html><body>", "--viewport=800x600")
 
 # What the scripts below share.
 _PRELUDE = """
@@ -47,10 +49,10 @@ def program() -> Path:
     return Path(path)
 
 
-def _evaluate(program: Path, body: str) -> Any:
-    """Return what the body of an async function returns, as JSON keeps it."""
+def _evaluate(program: Path, body: str, *options: str) -> Any:
+    """Return what the body of an async function returns, as JSON keeps it, from the program with `options`."""
     result = subprocess.run(
-        [program, "-"],
+        [program, *options, "-"],
         input=f"(async () => {{ {_PRELUDE} {body} }})().then((value) => JSON.stringify(value))",
         capture_output=True,
         encoding="utf-8",
@@ -117,6 +119,46 @@ _VALUE_CASES: list[tuple[str, str, str, dict[float, str]]] = [
     ("stroke-dasharray", "['10px, 20px', '30px']", "", {0.5: "20px, 25px"}),
     ("offset-rotate", "['auto', 'auto 90deg']", "", {0.5: "auto 45deg"}),
     ("zoom", "['1', '3']", "", {0.5: "2"}),
+    # Shapes and paths.
+    ("clip-path", "['circle(10px at 0% 0%)', 'circle(30px at 50% 50%)']", "", {0.5: "circle(20px at 25% 25%)"}),
+    (
+        "clip-path",
+        "['inset(10px)', 'xywh(20px 20px 100% 100%)']",
+        "",
+        {0.5: "inset(15px calc(0% - 5px) calc(0% - 5px) 15px)"},
+    ),
+    ("clip-path", "['circle(10px)', 'ellipse(10px 20px)']", "", {0.4: "circle(10px)", 0.5: "ellipse(10px 20px)"}),
+    (
+        "clip-path",
+        "['shape(from 0px 0px, line to 10px 10px)', 'shape(from 10px 0px, line to 30px 10%)']",
+        "",
+        {0.5: "shape(from 5px 0px, line to 20px calc(5% + 5px))"},
+    ),
+    ("shape-outside", "['circle(10px)', 'circle(30px)']", "float: left", {0.5: "circle(20px)"}),
+    # A path underneath goes over into another path() alone.
+    (
+        "clip-path",
+        "['shape(from 0px 0px, line by 80px 0px, line by 0px 80px, close)']",
+        "clip-path: path('m 0 0 l 40 0 l 0 40 z')",
+        {
+            0.4: 'path("M 0 0 L 40 0 L 40 40 Z")',
+            0.5: "shape(from 0px 0px, line by 80px 0px, line by 0px 80px, close)",
+        },
+    ),
+    ("offset-path", "['ray(10deg)', 'ray(20deg)']", "", {0.5: "ray(15deg)"}),
+    # In Chrome 157, a zoom of the element's own counts twice for a center in a keyframe.
+    ("offset-path", "['ray(0deg at 10px 10%)', 'ray(0deg at 30px 30%)']", "zoom: 2", {0.5: "ray(0deg at 40px 20%)"}),
+    ("offset-path", "['ray(0deg at 30px)']", "zoom: 2; offset-path: ray(0deg at 10px)", {0.5: "ray(0deg at 35px 50%)"}),
+    ("d", "['path(\"M 0 0 h 10\")', 'path(\"M 10 0 H 40\")']", "", {0.5: 'path("M 5 0 H 25")'}),
+    ("corner-top-left-shape", "['round', 'scoop']", "", {0.5: "superellipse(0)"}),
+    # Shadows and filters, of which the shorter list gets more that change nothing.
+    ("box-shadow", "['none', 'rgb(0, 0, 200) 20px 10px']", "", {0.5: "rgba(0, 0, 200, 0.5) 10px 5px 0px 0px"}),
+    ("text-shadow", "['red 0px 0px', 'red 10px 20px 4px']", "", {0.5: "rgb(255, 0, 0) 5px 10px 2px"}),
+    ("filter", "['none', 'opacity(0.5) blur(10px)']", "", {0.5: "opacity(0.75) blur(5px)"}),
+    ("filter", "['blur(4px)', 'sepia(1)']", "", {0.4: "blur(4px)", 0.5: "sepia(1)"}),
+    ("filter", "['brightness(calc(-1))', 'brightness(1)']", "", {0.5: "brightness(0)", 0.75: "brightness(0.5)"}),
+    ("filter", "['saturate(calc(-100%))', 'saturate(100%)']", "", {0.75: "saturate(0.5)"}),
+    ("backdrop-filter", "['hue-rotate(0deg)', 'hue-rotate(180deg)']", "", {0.25: "hue-rotate(45deg)"}),
 ]
 
 
@@ -172,6 +214,15 @@ def test_values_that_add_to_what_is_underneath(program: Path) -> None:
           translate: values('translate', 'translate: 80px 20px', [
             { translate: 'none', composite: 'add' }, { translate: '0px 40px 60px', composite: 'replace' },
           ], [0, 0.25, 1]),
+          shape: values('clip-path', 'clip-path: circle(100px at 25px 25%)', {
+            clipPath: ['circle(10px at 25px 75%)', 'circle(50px at 50px 50%)'], composite: 'add',
+          }, [0, 0.6, 1]),
+          shadow: values('box-shadow', 'box-shadow: rgb(10, 20, 30) 1px 2px 3px 4px', {
+            boxShadow: ['rgb(1, 1, 1) 10px 20px', 'rgb(1, 1, 1) 20px 40px'], composite: 'add',
+          }, [0.5]),
+          filter: values('filter', 'filter: brightness(0.5)', {
+            filter: ['brightness(1)', 'brightness(1.5)'], composite: 'accumulate',
+          }, [0, 0.5, 1]),
         };
         """,
     )
@@ -184,7 +235,127 @@ def test_values_that_add_to_what_is_underneath(program: Path) -> None:
         "rotate": ["110deg", "115deg", "130deg"],
         "scale": ["6 1", "7 1", "8 1"],
         "translate": ["80px 20px", "60px 25px 15px", "0px 40px 60px"],
+        "shape": ["circle(110px at 50px 100%)", "circle(134px at 65px 85%)", "circle(150px at 75px 75%)"],
+        "shadow": ["rgb(10, 20, 30) 1px 2px 3px 4px, rgb(1, 1, 1) 15px 30px 0px 0px"],
+        # Where a filter is at 1, it changes nothing, so amounts add up from there.
+        "filter": ["brightness(0.5)", "brightness(0.75)", "brightness(1)"],
     }
+
+
+def test_shadows_of_two_color_spaces_that_accumulate(program: Path) -> None:
+    """Chrome 157 adds their components up as they are, and leaves a list alone that does not go with the other."""
+    got = _evaluate(
+        program,
+        """
+        return [
+          ['boxShadow', 'rgb(100, 0, 0) 1px 1px', 'oklab(0.4 0.1 0.1) 1px 1px'],
+          ['filter', 'drop-shadow(rgb(100, 0, 0) 1px 1px)', 'drop-shadow(oklab(0.4 0.1 0.1) 1px 1px)'],
+          ['boxShadow', 'oklab(0.4 0.1 0.1) 1px 1px, black 1px 1px inset', 'red 3px 3px, black 3px 3px'],
+        ].map(([property, underneath, value]) => {
+          const element = add();
+          element.style[property] = underneath;
+          still(element, { [property]: [value, value], composite: 'accumulate' }, 0);
+          return getComputedStyle(element)[property];
+        });
+        """,
+    )
+    assert got == [
+        "rgb(100, 0, 0) 2px 2px 0px 0px",
+        "drop-shadow(rgb(100, 0, 0) 2px 2px 0px)",
+        "rgb(255, 0, 0) 3px 3px 0px 0px, rgb(0, 0, 0) 3px 3px 0px 0px",
+    ]
+
+
+def test_what_a_keyframe_inherits(program: Path) -> None:
+    """In Chrome 157, a parent's blur counts at the zoom of the element in a keyframe, and at its own without one.
+
+    A parent's path goes over into a shape() by the commands that it is written with, which its text does not have.
+    """
+    got = _evaluate(
+        program,
+        """
+        const halfway = (property, underneath, style, value) => {
+          const parent = add();
+          parent.style[property] = underneath;
+          const element = add(style, parent);
+          element.style[property] = 'inherit';
+          const before = getComputedStyle(element)[property];
+          still(element, { [property]: ['inherit', value] }, 0.5);
+          return [before, getComputedStyle(element)[property]];
+        };
+        return [
+          halfway('filter', 'blur(10px)', 'zoom: 2', 'blur(30px)'),
+          halfway('clipPath', "path('m 0 0 l 40 0 l 0 40 z')", '',
+                  'shape(from 0px 0px, line by 80px 0px, line by 0px 80px, close)'),
+        ];
+        """,
+    )
+    assert got == [
+        ["blur(10px)", "blur(17.5px)"],
+        ['path("M 0 0 L 40 0 L 40 40 Z")', "shape(from 0px 0px, line by 60px 0px, line by 0px 60px, close)"],
+    ]
+
+
+def test_what_an_animated_shape_covers(program: Path) -> None:
+    """Chrome 157 counts more of a shape than its text has.
+
+    A circle or an ellipse without a center is one at 50% 50% to it, so two that add up are at 100% 100%. An arc between
+    one radius and two has the first on top of both of the others: here 30px and 40px.
+    """
+    got = _evaluate(
+        program,
+        """
+        const covered = (style, keyframes, points) => {
+          const element = add(`position: fixed; left: 0; top: 0; width: 100px; height: 100px; ${style}`);
+          still(element, keyframes, 0.5);
+          const hits = points.map(([x, y]) => document.elementFromPoint(x, y) === element);
+          const text = read(element, 'clip-path');
+          element.remove();
+          return [text, ...hits];
+        };
+        const twice = (shape) => covered(
+          `clip-path: ${shape}`, { clipPath: [shape, shape], composite: 'add' }, [[50, 50], [95, 95]]);
+        const arc = (radius) => `shape(from 30px 90px, arc to 70px 90px of ${radius} cw large, close)`;
+        return [
+          twice('circle(20px)'),
+          twice('ellipse(20px 10px)'),
+          twice('circle(20px at 25% 25%)'),
+          covered('', { clipPath: [arc('20px'), arc('40px 60px')] }, [[50, 40], [50, 15]]),
+        ];
+        """,
+        *_WITH_VIEWPORT,
+    )
+    assert got == [
+        ["circle(40px)", False, True],
+        ["ellipse(40px 20px)", False, True],
+        ["circle(40px at 50% 50%)", True, False],
+        ["shape(from 30px 90px, arc to 70px 90px of 20px 30px cw large, close)", True, False],
+    ]
+
+
+def test_an_animated_shape_that_a_child_inherits(program: Path) -> None:
+    """It keeps the center at 100% 100% that no text has, but not at another zoom, as Chrome 157 goes by the text there.
+
+    The point is in the parent's circle, which clips the child too, and in the child's own if that is at 50% 50%.
+    """
+    got = _evaluate(
+        program,
+        """
+        const parent = add('position: fixed; left: 0; top: 0; width: 100px; height: 100px; clip-path: circle(20px)');
+        still(parent, { clipPath: ['circle(20px)', 'circle(20px)'], composite: 'add' }, 0.5);
+        return ['left: 100px; top: 100px; width: 100px; height: 100px',
+                'left: 50px; top: 50px; width: 50px; height: 50px; zoom: 2'].map((style) => {
+          const child = add(`position: absolute; clip-path: inherit; ${style}`, parent);
+          const { left, right } = child.getBoundingClientRect();
+          const hit = document.elementFromPoint(125, 125) === child;
+          const text = read(child, 'clip-path');
+          child.remove();
+          return [text, left, right, hit];
+        });
+        """,
+        *_WITH_VIEWPORT,
+    )
+    assert got == [["circle(40px)", 100, 200, False], ["circle(40px)", 100, 200, True]]
 
 
 def test_a_rotation_that_adds_to_an_animated_one(program: Path) -> None:
