@@ -255,9 +255,9 @@ def test_keys_are_played_at_their_times(page: Any) -> None:
 
 
 def test_the_first_key_waits_too(page: Any) -> None:
-    started = time.monotonic()
+    started = time.perf_counter()
     page.keyboard.down("a", after=0.4, timeout=_TIMEOUT)
-    assert time.monotonic() - started >= 0.4
+    assert time.perf_counter() - started >= 0.4
 
 
 def test_a_timeout_ends_the_wait_and_not_the_input(page: Any) -> None:
@@ -332,13 +332,13 @@ def test_a_popup_that_closes_ends_a_wait_of_its_input(page: Any) -> None:
         # This one waits behind it.
         behind = pool.submit(popup.keyboard.down, "b", after=_AN_HOUR, timeout=_TIMEOUT)
         time.sleep(0.1)
-        closed = time.monotonic()
+        closed = time.perf_counter()
         page.evaluate("popup.close(); 0", timeout=_TIMEOUT)
         for call in (waiting, behind):
             assert "Execution context was destroyed" in str(call.exception(_TIMEOUT))
     page.keyboard.down("a", after=0.4, timeout=_TIMEOUT)
     # The wait counts from there, and the Shift that never went down shifts nothing.
-    assert time.monotonic() - closed >= 0.4
+    assert time.perf_counter() - closed >= 0.4
     assert _seen(page) == ["keydown a", "keypress a"]
 
 
