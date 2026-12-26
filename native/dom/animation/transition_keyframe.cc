@@ -11,6 +11,8 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/dom/animation/animation_input_helpers.h"
+#include "mitto/dom/animation/animation_utils.h"
+#include "mitto/dom/element.h"
 #include "mitto/style/computed_style.h"
 
 namespace mitto {
@@ -50,11 +52,18 @@ void TransitionKeyframe::AddScriptMembers(v8::Isolate* isolate,
                                           ScriptMembers& members) const {
   Keyframe::AddScriptMembers(isolate, target, members);
   // As in Blink, which needs the element to work out the value.
-  if (target) {
-    members.emplace_back(
-        base::UTF16ToUTF8(CssPropertyToKeyframeAttribute(property_.name())),
-        bindings::ToV8String(isolate, property_.Value().CssText()));
+  if (!target) {
+    return;
   }
+  // The box is that of the element, also for a pseudo-element.
+  const scoped_refptr<const CssValue> value =
+      style_ ? KeyframeValueFromComputedStyle(property_.name(), *style_,
+                                              target->GetLayoutObject())
+             : nullptr;
+  members.emplace_back(
+      base::UTF16ToUTF8(CssPropertyToKeyframeAttribute(property_.name())),
+      bindings::ToV8String(isolate,
+                           (value ? *value : property_.Value()).CssText()));
 }
 
 }  // namespace mitto

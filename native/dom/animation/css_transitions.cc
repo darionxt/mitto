@@ -56,6 +56,7 @@
 #include "mitto/css/style_property_shorthand.h"
 #include "mitto/dom/animation/animation.h"
 #include "mitto/dom/animation/animation_time_delta.h"
+#include "mitto/dom/animation/animation_utils.h"
 #include "mitto/dom/animation/css_animations.h"
 #include "mitto/dom/animation/css_transition.h"
 #include "mitto/dom/animation/css_transition_data.h"
@@ -72,7 +73,6 @@
 #include "mitto/dom/window.h"
 #include "mitto/style/computed_value.h"
 #include "mitto/style/css_property_equality.h"
-#include "mitto/style/custom_property.h"
 #include "mitto/style/interpolation/active_interpolations.h"
 #include "mitto/style/interpolation/interpolation.h"
 #include "mitto/style/logical_property.h"
@@ -207,12 +207,12 @@ bool ComputedValuesEqual(const CssPropertyName& property,
                             : PropertiesEqual(property, a, b);
 }
 
+// Without a box: only a transform on its way goes by one, and what a transform
+// goes over from is in the style.
 scoped_refptr<const CssValue> ComputedValueOf(const CssPropertyName& property,
                                               const ComputedStyle& style) {
-  return property.IsCustomProperty()
-             ? CustomPropertyValue(style, property.custom_property_name())
-             : ComputedValue(property.id(), style,
-                             CssValuePhase::kComputedValue);
+  return KeyframeValueFromComputedStyle(property, style,
+                                        /*layout_object=*/nullptr);
 }
 
 // The value of a custom property that has none, which goes over into another

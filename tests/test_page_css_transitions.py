@@ -428,6 +428,23 @@ def test_inherited_values_of_a_transition(program: Path) -> None:
     assert got == [["rgb(128, 128, 0)", 1], ["rgb(128, 128, 0)", 0], ["rgb(128, 128, 0)", 1], ["rgb(0, 128, 0)", 1]]
 
 
+def test_keyframes_of_a_transition_from_a_transform_on_its_way(program: Path) -> None:
+    """Between functions that do not match there is only a matrix, which has the percentages of the element's box."""
+    got = _evaluate(
+        program,
+        """
+        const element = add(`width: 200px; height: 200px; transform: translate(100%, 0%);
+          transition: transform 100s steps(2, start)`);
+        read(element, 'transform');
+        element.style.transform = 'scale(3)';
+        const halfway = read(element, 'transform');
+        element.style.transform = 'none';
+        return [halfway, only(element).effect.getKeyframes().map((keyframe) => keyframe.transform)];
+        """,
+    )
+    assert got == ["matrix(2, 0, 0, 2, 100, 0)", ["matrix(2, 0, 0, 2, 100, 0)", "none"]]
+
+
 def test_a_transition_from_and_to_an_anchor(program: Path) -> None:
     """It goes between places that layout has worked out, so that halfway is half of the pixels and of the percentage."""
     got = _evaluate(
