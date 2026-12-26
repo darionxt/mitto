@@ -38,6 +38,7 @@
 #include "mitto/layout/layout_text.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/style_text_types.h"
 #include "mitto/test/layout/box_tree_for_test.h"
 #include "mitto/test/layout/inline_tree_for_test.h"
 #include "mitto/test/unit_test.h"
@@ -494,6 +495,37 @@ TEST(InlineNodeTest, StandInLayoutOfTheBlockAndAbove) {
     builder.SetTextBoxTrim(ETextBoxTrim::kTrimBoth);
   });
   EXPECT_TRUE(InlineNode(&tree.Block()).HasStandInLayout());
+}
+
+// `text-fit` counts from the block alone, as the blocks inside inherit it, and
+// only where Chrome fits the text: in no block with a float or ruby.
+TEST(InlineNodeTest, StandInLayoutOfTextFit) {
+  const auto fit = [](LayoutObject& box, TextFitType type) {
+    Restyle(box, [type](ComputedStyleBuilder& builder) {
+      builder.SetTextFit({.type = type});
+    });
+  };
+  for (const TextFitType type : {TextFitType::kGrow, TextFitType::kShrink}) {
+    const InlineTreeForTest tree(u"<div>a</div>");
+    const InlineNode node(&tree.Block());
+    tree.Update();
+    fit(tree.Block(), type);
+    EXPECT_TRUE(node.HasStandInLayout());
+    fit(tree.Block(), TextFitType::kNone);
+    EXPECT_FALSE(node.HasStandInLayout());
+    fit(*tree.Block().Parent(), type);
+    EXPECT_FALSE(node.HasStandInLayout());
+  }
+  for (const std::u16string_view markup : {
+           u"<div>a<div style='float: left'>b</div></div>",
+           u"<div>a<ruby>b<rt>c</rt></ruby></div>",
+       }) {
+    SCOPED_TRACE(base::UTF16ToUTF8(markup));
+    const InlineTreeForTest tree(markup);
+    tree.Update();
+    fit(tree.Block(), TextFitType::kGrow);
+    EXPECT_FALSE(InlineNode(&tree.Block()).HasStandInLayout());
+  }
 }
 
 // Vertical text is shaped as Blink's is, in the block and in a box of it.
