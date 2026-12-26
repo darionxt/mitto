@@ -43,6 +43,7 @@
 #include "mitto/style/length.h"
 #include "mitto/style/style_anchor_types.h"
 #include "mitto/style/style_font.h"
+#include "mitto/style/style_tree_id.h"
 #include "mitto/style/writing_direction_mode.h"
 #include "mitto/test/css/css_test_helpers.h"
 #include "mitto/test/unit_test.h"
@@ -67,6 +68,7 @@ class TestElement : public Data::ElementContext {
   std::optional<double> ContainerHeight() const override { return 200; }
   double SiblingIndex(const Node* value_tree) const override { return 2; }
   double SiblingCount(const Node* value_tree) const override { return 5; }
+  StyleTreeId TreeIdOf(const Node* value_tree) const override { return {}; }
   double RandomBaseValue(const CssRandomKey& key) const override { return 0.5; }
 };
 
@@ -75,6 +77,7 @@ class TestAnchorEvaluator final : public AnchorEvaluator {
  public:
   std::optional<LayoutUnit> Evaluate(
       const CssAnchorQuery& query,
+      StyleTreeId tree,
       float percentage,
       const DefaultAnchorData& default_anchor,
       const std::optional<PositionAreaOffsets>& area) override {
@@ -605,6 +608,40 @@ TEST(CssToLengthConversionDataTest, AnchorsWithAnotherZoom) {
   EXPECT_EQ(ConvertPx(copy, u"anchor(--b left, 5px)", kRight), 10.0f);
   EXPECT_TRUE(ConvertLength(copy, u"calc(anchor(--a left) + 10%)", kRight) ==
               ConvertLength(copy, u"calc(30px + 10%)", kRight));
+}
+
+TEST(CssToLengthConversionDataTest, ResolveAnchorFunctions) {
+  Styles styles;
+  TestAnchorEvaluator evaluator;
+  Data::Flags flags = 0;
+  Data data = styles.ConversionData({.css_zoom = 2}, flags);
+  const Data without_anchors = data;
+  data.SetAnchorData({evaluator, styles.element().GetDefaultAnchorData(),
+                      /*area=*/std::nullopt});
+  constexpr struct {
+    std::u16string_view text;
+    std::u16string_view expected;
+  } kCases[] = {
+      {u"anchor(--a left)", u"30px"},
+      {u"anchor(--b left, 5px)", u"5px"},
+      {u"anchor(--b left, 5%)", u"5%"},
+      {u"anchor(--b left, anchor(--a right))", u"30px"},
+      {u"calc(anchor(--a left) + 10%)", u"calc(30px + 10%)"},
+      {u"calc(anchor(--b left, min(5px, 1%)) * 2)", u"calc(min(5px, 1%) * 2)"},
+      {u"max(1em, anchor(--a left, 1px), 10%)", u"max(1em, 30px, 10%)"},
+  };
+  for (const auto& each : kCases) {
+    SCOPED_TRACE(each.text);
+    const scoped_refptr<const CssValue> value = ParseTestValue(
+        CssPropertyId::kRight, each.text, *MakeTestParserContext());
+    ASSERT_TRUE(value);
+    const scoped_refptr<const CssMathFunctionValue> resolved =
+        ResolveAnchorFunctions(To<CssMathFunctionValue>(*value), data);
+    EXPECT_FALSE(HasAnchorFunctions(*resolved));
+    EXPECT_TRUE(
+        ConvertToLength(*resolved, without_anchors) ==
+        ConvertLength(without_anchors, each.expected, CssPropertyId::kRight));
+  }
 }
 
 }  // namespace

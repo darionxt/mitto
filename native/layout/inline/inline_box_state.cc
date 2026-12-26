@@ -28,6 +28,7 @@
 #include "mitto/layout/inline/line_utils.h"
 #include "mitto/layout/inline/logical_line_item.h"
 #include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_result.h"
 #include "mitto/layout/layout_text_combine.h"
 #include "mitto/layout/physical_box_fragment.h"
@@ -308,6 +309,11 @@ InlineBoxState* InlineLayoutStateStack::OnOpenTag(
   box->margins = item_result.margins;
   box->borders = item_result.borders;
   box->padding = item_result.padding;
+  if (space.IsInsideRepeatableContent()) {
+    // Avoid culled inlines when inside repeatable content (fragmented tables
+    // with headers and footers). We cannot represent them correctly as culled.
+    To<LayoutInline>(item.GetLayoutObject())->SetShouldCreateBoxFragment();
+  }
   return box;
 }
 

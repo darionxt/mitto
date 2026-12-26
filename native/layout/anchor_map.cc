@@ -8,8 +8,6 @@
 
 #include "mitto/layout/anchor_map.h"
 
-#include <algorithm>
-
 #include "base/check.h"
 #include "base/hash/hash.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -27,24 +25,13 @@ namespace mitto {
 
 namespace {
 
-bool IsWithinScope(const std::u16string& name, const StyleNameScope& scope) {
-  switch (scope.GetType()) {
-    case StyleNameScope::Type::kNone:
-      return false;
-    case StyleNameScope::Type::kAll:
-      return true;
-    case StyleNameScope::Type::kNames:
-      return std::ranges::contains(scope.Names(), name);
-  }
-}
-
 // NamingScope::FindScopeElement(), for `anchor-scope`.
-const Element* FindScopeElement(const std::u16string& name,
+const Element* FindScopeElement(const ScopedCssName& name,
                                 const Element& start) {
   for (const Element* element = &start; element;
        element = layout_tree_builder_traversal::ParentElement(*element)) {
     const ComputedStyle* const style = element->BoxStyle();
-    if (style && IsWithinScope(name, style->AnchorScope())) {
+    if (style && style->AnchorScope().Contains(name)) {
       return element;
     }
   }
@@ -60,9 +47,9 @@ const Element& ElementOf(const LayoutObject& layout_object) {
 }  // namespace
 
 // static
-AnchorKey AnchorKey::ForName(const std::u16string& name,
+AnchorKey AnchorKey::ForName(const ScopedCssName& name,
                              const LayoutObject& user) {
-  DCHECK(!name.empty());
+  DCHECK(!name.name.empty());
   AnchorKey key;
   key.name_ = name;
   key.element_ = FindScopeElement(name, ElementOf(user));
@@ -81,7 +68,7 @@ bool AnchorKey::operator==(const AnchorKey& other) const {
 }
 
 size_t AnchorKey::Hash() const {
-  return base::HashCombine(0u, name_, element_.Get());
+  return base::HashCombine(0u, name_.name, name_.tree.value(), element_.Get());
 }
 
 void AnchorKey::Trace(cppgc::Visitor* visitor) const {

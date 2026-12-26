@@ -119,6 +119,8 @@ std::u16string_view PseudoElementTagName(PseudoId pseudo_id) {
       return u"::before";
     case kPseudoIdAfter:
       return u"::after";
+    case kPseudoIdFirstLetter:
+      return u"::first-letter";
     case kPseudoIdMarker:
       return u"::marker";
     case kPseudoIdBackdrop:
@@ -166,7 +168,8 @@ scoped_refptr<const ComputedStyle> PseudoElement::LayoutStyle(
 }
 
 void PseudoElement::AttachContent() {
-  if (pseudo_id_ == kPseudoIdBackdrop) {
+  // Its box holds a part of a text, or nothing.
+  if (pseudo_id_ == kPseudoIdFirstLetter || pseudo_id_ == kPseudoIdBackdrop) {
     return;
   }
   LayoutObject& box = *GetLayoutObject();
@@ -221,9 +224,13 @@ void PseudoElementData::Trace(cppgc::Visitor* visitor) const {
   for (const cppgc::Member<PseudoElement>& element : elements_) {
     visitor->Trace(element);
   }
+  visitor->Trace(first_letter_);
 }
 
 PseudoElement* PseudoElementData::Get(PseudoId pseudo_id) const {
+  if (pseudo_id == kPseudoIdFirstLetter) {
+    return first_letter_.Get();
+  }
   const auto it = std::ranges::find(kElementChildPseudoOrder, pseudo_id);
   return it == kElementChildPseudoOrder.end()
              ? nullptr
@@ -231,6 +238,10 @@ PseudoElement* PseudoElementData::Get(PseudoId pseudo_id) const {
 }
 
 void PseudoElementData::Set(PseudoId pseudo_id, PseudoElement* pseudo_element) {
+  if (pseudo_id == kPseudoIdFirstLetter) {
+    first_letter_ = pseudo_element;
+    return;
+  }
   const auto it = std::ranges::find(kElementChildPseudoOrder, pseudo_id);
   CHECK(it != kElementChildPseudoOrder.end());
   elements_[it - kElementChildPseudoOrder.begin()] = pseudo_element;

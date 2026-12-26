@@ -37,6 +37,7 @@
 #include "mitto/css/css_counter_content_value.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/style/style_image.h"
+#include "mitto/style/style_tree_id.h"
 
 namespace mitto {
 
@@ -51,8 +52,9 @@ class ContentData : public base::RefCounted<ContentData> {
 
   // none
   ContentData();
-  // `items` is not empty. `alt_items` are strings and counters.
-  ContentData(Items items, Items alt_items);
+  // `items` is not empty. `alt_items` are strings and counters. The names of
+  // counter styles are of `tree`.
+  ContentData(Items items, Items alt_items, StyleTreeId tree);
   ContentData(const ContentData&) = delete;
   ContentData& operator=(const ContentData&) = delete;
 
@@ -67,6 +69,7 @@ class ContentData : public base::RefCounted<ContentData> {
   const Items& GetItems() const { return items_; }
   // The text in place of the others for those who do not see them.
   const Items& AltItems() const { return alt_items_; }
+  StyleTreeId Tree() const { return tree_; }
 
  private:
   friend class base::RefCounted<ContentData>;
@@ -74,6 +77,7 @@ class ContentData : public base::RefCounted<ContentData> {
 
   const Items items_;
   const Items alt_items_;
+  const StyleTreeId tree_;
 };
 
 }  // namespace mitto

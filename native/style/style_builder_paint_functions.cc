@@ -168,8 +168,8 @@ void ApplyValueContent(StyleResolverState& state, const CssValue& value) {
     alt_items = ConvertContentItems(state, To<CssValueList>(lists.Item(1)),
                                     /*joins_text=*/false);
   }
-  builder.SetContent(base::MakeRefCounted<ContentData>(std::move(items),
-                                                       std::move(alt_items)));
+  builder.SetContent(base::MakeRefCounted<ContentData>(
+      std::move(items), std::move(alt_items), state.ValueTreeId()));
 }
 
 void ApplyInitialCursor(StyleResolverState& state) {
