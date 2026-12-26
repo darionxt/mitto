@@ -77,6 +77,56 @@ mitto_bindings_interfaces = [
     ]
   },
   {
+    name = "Animation"
+    file = "animation"
+    header = "animation/animation"
+    implemented = [
+      "effect",
+      "timeline",
+      "startTime",
+      "currentTime",
+      "overallProgress",
+      "playbackRate",
+
+      # An animation of a document's timeline has no range. Those of a scroll
+      # timeline are Known Gaps.
+      "get rangeStart",
+      "get rangeEnd",
+      "playState",
+      "replaceState",
+      "pending",
+      "finish",
+      "play",
+      "pause",
+      "reverse",
+      "updatePlaybackRate",
+      "persist",
+      "id",
+      "cancel",
+      "finished",
+      "ready",
+    ]
+  },
+  {
+    name = "AnimationEffect"
+    file = "animation_effect"
+    header = "animation/animation_effect"
+  },
+  {
+    name = "AnimationPlaybackEvent"
+    file = "animation_playback_event"
+    header = "animation/animation_playback_event"
+  },
+  {
+    name = "AnimationTimeline"
+    file = "animation_timeline"
+    header = "animation/animation_timeline"
+    made_by_known_gaps = true
+
+    # Behind a feature that is off in Chrome.
+    missing = [ "getCurrentTime" ]
+  },
+  {
     name = "Attr"
     file = "attr"
   },
@@ -894,6 +944,8 @@ mitto_bindings_interfaces = [
       "links",
       "forms",
       "scripts",
+      "getAnimations",
+      "timeline",
       "styleSheets",
       "adoptedStyleSheets",
       "anchors",
@@ -943,6 +995,11 @@ mitto_bindings_interfaces = [
     file = "document_picture_in_picture"
     made_by_known_gaps = true
     implemented = [ "window" ]
+  },
+  {
+    name = "DocumentTimeline"
+    file = "document_timeline"
+    header = "animation/document_timeline"
   },
   {
     name = "DocumentType"
@@ -1050,6 +1107,8 @@ mitto_bindings_interfaces = [
       "streamAfterHTMLUnsafe",
       "streamReplaceWithHTML",
       "streamReplaceWithHTMLUnsafe",
+      "animate",
+      "getAnimations",
       "getClientRects",
       "getBoundingClientRect",
       "checkVisibility",
@@ -2157,6 +2216,14 @@ mitto_bindings_interfaces = [
     name = "KeyboardLayoutMap"
     file = "keyboard_layout_map"
     implemented = [ "maplike" ]
+  },
+  {
+    name = "KeyframeEffect"
+    file = "keyframe_effect"
+    header = "animation/keyframe_effect"
+
+    # Behind a feature that is off in Chrome.
+    missing = [ "iterationComposite" ]
   },
   {
     name = "Location"
@@ -3742,6 +3809,7 @@ mitto_bindings_interfaces = [
       "elementsFromPoint",
       "get fullscreenElement",
       "getSelection",
+      "getAnimations",
       "styleSheets",
       "adoptedStyleSheets",
       "customElementRegistry",
@@ -4234,4 +4302,13 @@ mitto_bindings_interfaces = [
     # Document's, which each instance has of its own.
     implemented = [ "get location" ]
   },
+]
+
+# The dictionaries that a class converts itself, as a member takes them as an
+# `object`: dictionaries.h declares each with its FromV8(), as it does those
+# that the members of the interfaces above take.
+mitto_bindings_dictionaries = [
+  # Those of the keyframes that a page gives (animation/effect_input.cc).
+  "BaseKeyframe",
+  "BasePropertyIndexedKeyframe",
 ]
