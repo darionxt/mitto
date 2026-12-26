@@ -20,6 +20,7 @@
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/css/css_property_id.h"
 #include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_rect.h"
@@ -35,6 +36,7 @@
 #include "mitto/layout/layout_box_model_object.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/map_coordinates.h"
+#include "mitto/layout/used_lengths.h"
 #include "mitto/test/dom/boxed_document.h"
 #include "mitto/test/unit_test.h"
 #include "ui/gfx/geometry/rect_f.h"
@@ -119,6 +121,24 @@ TEST(SvgTextTest, BoxesByElement) {
   EXPECT_EQ(document.BoxOf(u"stray"), "none");
   EXPECT_EQ(document.BoxOf(u"in_defs"), "SVGText");
   EXPECT_EQ(document.BoxOf(u"empty"), "SVGText");
+}
+
+// Not one of Blink's cases: a text's box has a size, but its resolved `width`
+// and `height` are the computed ones.
+TEST(SvgTextTest, ComputedWidthAndHeight) {
+  const SvgTextDocument document(
+      InSvg(u"<text id='text' width='30%' style='width: 50%'>A</text>"
+            u"<rect id='rect' width='20' height='10'/>"));
+  const BoxUsedLengths text(*document.Object(u"text"));
+  const BoxUsedLengths rect(*document.Object(u"rect"));
+  for (const CssPropertyId property :
+       {CssPropertyId::kWidth, CssPropertyId::kHeight}) {
+    EXPECT_FALSE(text.LengthOf(property).has_value());
+    EXPECT_FALSE(text.IsKnownGap(property));
+    EXPECT_FALSE(rect.IsKnownGap(property));
+  }
+  EXPECT_EQ(rect.LengthOf(CssPropertyId::kWidth), 20);
+  EXPECT_EQ(rect.LengthOf(CssPropertyId::kHeight), 10);
 }
 
 TEST(SvgTextTest, PlacesOfCharacters) {
