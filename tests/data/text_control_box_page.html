@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>The boxes of text controls</title>
+<style>
+@font-face { font-family: even; src: url(even.ttf); }
+body { margin: 0; }
+#work { position: absolute; left: 0; top: 0; width: 600px; font: 20px/20px even; }
+#work input, #work textarea { margin: 0; border: 0; padding: 0; font: inherit; box-sizing: content-box; scrollbar-width: none; }
+#work ::-webkit-inner-spin-button, #work ::-webkit-search-cancel-button { appearance: none; margin: 0; width: 10px; height: 10px; }
+</style>
+<body>
+<div id="work"></div>
+</body>

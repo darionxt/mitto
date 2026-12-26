@@ -31,9 +31,17 @@
 
 #include "mitto/dom/number_input_type.h"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
+#include <string>
+#include <string_view>
 
+#include "base/check.h"
+#include "base/numerics/safe_conversions.h"
+#include "base/strings/string_number_conversions.h"
+#include "base/strings/string_util.h"
+#include "mitto/dom/decimal.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/platform_locale.h"
@@ -45,6 +53,46 @@ namespace {
 constexpr int kNumberDefaultStep = 1;
 constexpr int kNumberDefaultStepBase = 0;
 constexpr int kNumberStepScaleFactor = 1;
+
+// How many characters a number takes before its point, with its sign, and
+// after it.
+struct RealNumberRenderSize {
+  RealNumberRenderSize Max(const RealNumberRenderSize& other) const {
+    return {
+        .before_decimal_point =
+            std::max(before_decimal_point, other.before_decimal_point),
+        .after_decimal_point =
+            std::max(after_decimal_point, other.after_decimal_point),
+    };
+  }
+
+  int before_decimal_point;
+  int after_decimal_point;
+};
+
+RealNumberRenderSize CalculateRenderSize(const Decimal& value) {
+  DCHECK(value.IsFinite());
+  const int size_of_digits = base::checked_cast<int>(
+      base::NumberToString(value.Value().Coefficient()).size());
+  const int size_of_sign = value.IsNegative() ? 1 : 0;
+  const int exponent = value.Exponent();
+  if (exponent >= 0) {
+    return {.before_decimal_point = size_of_sign + size_of_digits,
+            .after_decimal_point = 0};
+  }
+
+  const int size_before_decimal_point = exponent + size_of_digits;
+  if (size_before_decimal_point > 0) {
+    // In case of "123.456"
+    return {.before_decimal_point = size_of_sign + size_before_decimal_point,
+            .after_decimal_point = size_of_digits - size_before_decimal_point};
+  }
+
+  // In case of "0.00012345"
+  constexpr int kSizeOfZero = 1;
+  return {.before_decimal_point = size_of_sign + kSizeOfZero,
+          .after_decimal_point = -size_before_decimal_point + size_of_digits};
+}
 
 }  // namespace
 
@@ -136,6 +184,37 @@ std::u16string NumberInputType::RangeInvalidText(const Decimal& minimum,
   return Locale::DefaultLocale().QueryString(Locale::StringId::kRangeReversed,
                                              LocalizeValue(Serialize(minimum)),
                                              LocalizeValue(Serialize(maximum)));
+}
+
+InputType::SizeWithDecoration NumberInputType::GetSizeWithDecoration() const {
+  const SizeWithDecoration default_size = {.size = 20,
+                                           .includes_decoration = false};
+  const auto attribute = [this](std::u16string_view name) {
+    const std::u16string* const value = GetElement().FindAttribute(name);
+    return value ? std::u16string_view(*value) : std::u16string_view();
+  };
+
+  const std::u16string_view step_string = attribute(u"step");
+  if (base::EqualsCaseInsensitiveASCII(step_string, u"any")) {
+    return default_size;
+  }
+  const Decimal minimum = ParseToDecimalForNumberType(attribute(u"min"));
+  const Decimal maximum = ParseToDecimalForNumberType(attribute(u"max"));
+  if (!minimum.IsFinite() || !maximum.IsFinite()) {
+    return default_size;
+  }
+  const Decimal step = ParseToDecimalForNumberType(step_string, 1);
+  DCHECK(step.IsFinite());
+
+  const RealNumberRenderSize size = CalculateRenderSize(minimum).Max(
+      CalculateRenderSize(maximum).Max(CalculateRenderSize(step)));
+  return {.size = size.before_decimal_point + size.after_decimal_point +
+                  (size.after_decimal_point ? 1 : 0),
+          .includes_decoration = true};
+}
+
+std::u16string NumberInputType::VisibleValue() const {
+  return LocalizeValue(GetElement().Value());
 }
 
 std::u16string NumberInputType::LocalizeValue(

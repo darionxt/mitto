@@ -31,7 +31,12 @@
 
 #include "mitto/dom/text_field_input_type.h"
 
+#include "mitto/dom/document.h"
+#include "mitto/dom/html_div_element.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/shadow_element_utils.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/text_control_inner_elements.h"
 
 namespace mitto {
 
@@ -74,6 +79,8 @@ void TextFieldInputType::SetValue(const std::u16string& sanitized_value,
   // none.
   const std::u16string old_value = GetElement().Value();
   GetElement().SetNonAttributeValue(sanitized_value);
+  // Even an unchanged value replaces what a user has typed that is none.
+  GetElement().UpdateInnerEditor();
   // The following early-return can't be moved to the beginning of this
   // function. We need to update non-attribute value even if the value is not
   // changed.
@@ -92,11 +99,44 @@ void TextFieldInputType::SetValue(const std::u16string& sanitized_value,
   }
 
   if (selection == TextControlSetValueSelection::kSetSelectionToEnd) {
-    // VisibleValue(), which is the value but for a number's localized form
-    // and an email address's domains, neither of which has the selection API.
-    const uint32_t max = static_cast<uint32_t>(GetElement().Value().length());
+    const uint32_t max = static_cast<uint32_t>(VisibleValue().length());
     GetElement().SetSelectionRange(max, max);
   }
+}
+
+void TextFieldInputType::CreateShadowSubtree(ShadowRoot& root) {
+  // Blink also has a button for the options of a <datalist> here.
+  const bool should_have_spin_button = IsSteppable();
+  TextControlInnerEditorElement& inner_editor =
+      GetElement().CreateInnerEditorElement();
+  if (!should_have_spin_button && !NeedsContainer()) {
+    root.ParserAppendChild(&inner_editor);
+    return;
+  }
+
+  Document& document = GetElement().GetDocument();
+  HTMLDivElement* const container = HTMLDivElement::Create(document);
+  container->SetInlineStyleProperties(u"unicode-bidi: normal");
+  container->SetAttributeWithoutValidation(u"id", kIdTextFieldContainer);
+  container->SetShadowPseudoId(u"-webkit-textfield-decoration-container");
+  root.ParserAppendChild(container);
+
+  EditingViewPortElement* const editing_view_port =
+      EditingViewPortElement::Create(document);
+  editing_view_port->ParserAppendChild(&inner_editor);
+  container->ParserAppendChild(editing_view_port);
+
+  if (should_have_spin_button) {
+    // What presses of it do comes with input (roadmap, M9).
+    HTMLDivElement* const spin_button = HTMLDivElement::Create(document);
+    spin_button->SetShadowPseudoId(u"-webkit-inner-spin-button");
+    spin_button->SetAttributeWithoutValidation(u"id", kIdSpinButton);
+    container->ParserAppendChild(spin_button);
+  }
+}
+
+bool TextFieldInputType::NeedsContainer() const {
+  return false;
 }
 
 bool TextFieldInputType::SupportsReadOnly() const {

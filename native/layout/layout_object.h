@@ -219,6 +219,12 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool IsButtonOrInputButton() const;
   // A drop-down `select`.
   bool IsMenuList() const;
+  // The box of a text field, of a <textarea> or of either, and that of the
+  // inner editor in it.
+  virtual bool IsTextField() const;
+  virtual bool IsTextArea() const;
+  bool IsTextControl() const { return IsTextArea() || IsTextField(); }
+  virtual bool IsTextControlInnerEditor() const;
   bool IsTableCaption() const { return HasType(kTableCaption); }
   bool IsTableCell() const { return HasType(kTableCell); }
   bool IsLayoutTableCol() const { return HasType(kTableCol); }
@@ -381,6 +387,12 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
                 ApplyStyleChanges apply_changes = ApplyStyleChanges::kYes);
   // The same with the style that it has, whose effect on the box has changed.
   void ReapplyStyle() { StyleDidChange(&Style(), Style()); }
+
+  // The box that scrolls the text which its `text-overflow` is for.
+  virtual const LayoutObject* ScrollerForTextOverflow() const;
+  // The style of an anonymous child, which starts from CreateAnonymousStyle().
+  virtual scoped_refptr<const ComputedStyle> CreateAnonymousChildStyle(
+      EDisplay display) const;
 
   // Whether `overflow` counts for it. Otherwise HasNonVisibleOverflow() is
   // false, and it gets no scrollable area, whatever its overflow.

@@ -53,12 +53,17 @@ class TextFieldInputType : public InputType {
   void SetValue(const std::u16string& sanitized_value,
                 bool value_changed,
                 TextControlSetValueSelection selection) override;
+  void CreateShadowSubtree(ShadowRoot& root) override;
   bool SupportsReadOnly() const override;
   // A required text field whose value is empty, if it is mutable.
   bool ValueMissing(std::u16string_view value) const override;
 
  protected:
   TextFieldInputType(Type type, HTMLInputElement& element);
+
+  // Whether its inner editor is in a box of its own beside buttons, even
+  // without a spin button.
+  virtual bool NeedsContainer() const;
 };
 
 }  // namespace mitto
