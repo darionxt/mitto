@@ -7,6 +7,7 @@
 #ifndef MITTO_LAYOUT_OUT_OF_FLOW_LAYOUT_PART_H_
 #define MITTO_LAYOUT_OUT_OF_FLOW_LAYOUT_PART_H_
 
+#include <map>
 #include <optional>
 
 #include "mitto/dom/heap_value_vector.h"
@@ -22,6 +23,7 @@
 #include "mitto/layout/geometry/logical_rect.h"
 #include "mitto/layout/geometry/logical_size.h"
 #include "mitto/layout/geometry/static_position.h"
+#include "mitto/layout/inline_containing_block_utils.h"
 #include "mitto/layout/oof_positioned_node.h"
 #include "mitto/style/writing_direction_mode.h"
 #include "v8/include/cppgc/macros.h"
@@ -30,6 +32,7 @@ namespace mitto {
 
 class AnchorEvaluatorImpl;
 class ComputedStyle;
+class LayoutInline;
 class LayoutResult;
 
 // Lays out the absolutely positioned and fixed boxes that a box contains, once
@@ -50,13 +53,16 @@ class OutOfFlowLayoutPart {
   }
 
   explicit OutOfFlowLayoutPart(BoxFragmentBuilder* container_builder);
+  OutOfFlowLayoutPart(const OutOfFlowLayoutPart&) = delete;
+  OutOfFlowLayoutPart& operator=(const OutOfFlowLayoutPart&) = delete;
+  ~OutOfFlowLayoutPart();
   void Run();
 
  private:
   // What the insets and percentages of a box are of. An inline box that
-  // contains positioned ones will have one of its own, by its lines.
+  // contains positioned ones has one of its own, by its lines.
   struct ContainingBlockInfo {
-    CPPGC_STACK_ALLOCATED();
+    CPPGC_DISALLOW_NEW();
 
    public:
     // The writing direction of the container.
@@ -116,6 +122,15 @@ class OutOfFlowLayoutPart {
 
   const ContainingBlockInfo& GetContainingBlockInfo(
       const LogicalOofPositionedNode& candidate) const;
+  // Finds that of each inline box that contains some of `candidates`.
+  void ComputeInlineContainingBlocks(
+      const HeapValueVector<LogicalOofPositionedNode>& candidates);
+  // AddInlineContainingBlockInfo(), for one inline box in a block of
+  // `container_size`.
+  ContainingBlockInfo InlineContainingBlockInfo(
+      const ComputedStyle& inline_style,
+      const InlineContainingBlockGeometry& geometry,
+      const PhysicalSize& container_size) const;
 
   const BlockNode Node() const { return container_builder_.Node(); }
   const ConstraintSpace& GetConstraintSpace() const {
@@ -155,6 +170,9 @@ class OutOfFlowLayoutPart {
   ContainingBlockInfo default_containing_block_;
   // That of fixed boxes at the viewport, which scrolling does not reach.
   std::optional<ContainingBlockInfo> viewport_containing_block_;
+  // Those of the inline boxes among the lines of the container, which keep
+  // them.
+  std::map<const LayoutInline*, ContainingBlockInfo> inline_containing_blocks_;
   const bool is_absolute_container_;
   const bool is_fixed_container_;
 };

@@ -44,6 +44,8 @@ mitto_layout_sources = [
   "//mitto/layout/hit_test_result.h",
   "//mitto/layout/hit_testing_transform_state.cc",
   "//mitto/layout/hit_testing_transform_state.h",
+  "//mitto/layout/inline_containing_block_utils.cc",
+  "//mitto/layout/inline_containing_block_utils.h",
   "//mitto/layout/layout_algorithm.h",
   "//mitto/layout/layout_block.cc",
   "//mitto/layout/layout_block.h",
