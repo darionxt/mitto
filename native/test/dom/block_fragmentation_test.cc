@@ -21,6 +21,7 @@
 #include "base/check.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
@@ -1924,6 +1925,24 @@ column
 column
   offset:0,0 size:60x60
 )");
+}
+
+// LayoutReplaced::IsMonolithic(): it is whole whatever it shows.
+TEST(BlockFragmentationTest, ReplacedContentStaysWhole) {
+  for (const std::u16string_view tag : {u"img", u"svg", u"video"}) {
+    SCOPED_TRACE(base::UTF16ToUTF8(tag));
+    const std::u16string markup = base::StrCat(
+        {u"<div id=flow><div style='width:10px; height:60px'></div><", tag,
+         u" style='display:block; width:20px; height:60px'></", tag,
+         u"></div>"});
+    EXPECT_EQ(Break(100, markup), R"(
+column
+  offset:0,0 size:10x60
+
+column
+  offset:0,0 size:20x60
+)");
+  }
 }
 
 TEST(BlockFragmentationTest, AvoidBreakBetweenInFloat) {
