@@ -370,9 +370,11 @@ void CompositeEditCommand::RemoveNodePreservingChildren(
     editing_state.Abort();
     return;
   }
+  // A command of its own in Blink, so what the command that asks for it does
+  // when it removes a node does not run.
   const NodeVector children = ChildrenOf(node);
   for (const cppgc::Persistent<Node>& child : children) {
-    RemoveNode(child.Get(), editing_state);
+    CompositeEditCommand::RemoveNode(child.Get(), editing_state);
     if (editing_state.IsAborted()) {
       return;
     }
@@ -381,7 +383,7 @@ void CompositeEditCommand::RemoveNodePreservingChildren(
       return;
     }
   }
-  RemoveNode(&node, editing_state);
+  CompositeEditCommand::RemoveNode(&node, editing_state);
 }
 
 void CompositeEditCommand::RemoveNodeAndPruneAncestors(
