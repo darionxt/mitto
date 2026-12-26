@@ -6,6 +6,7 @@
 
 #include "base/check_op.h"
 #include "mitto/layout/inline/offset_mapping.h"
+#include "mitto/layout/svg/svg_inline_node_data.h"
 
 namespace mitto {
 
@@ -43,5 +44,10 @@ void InlineItemsData::CheckConsistency() const {
 InlineNodeData::InlineNodeData() = default;
 
 InlineNodeData::~InlineNodeData() = default;
+
+void InlineNodeData::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(svg_node_data);
+  InlineItemsData::Trace(visitor);
+}
 
 }  // namespace mitto

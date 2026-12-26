@@ -138,6 +138,9 @@ PhysicalRect ComputeLocalCaretRectAtTextOffset(const InlineCursor& cursor,
   caret_rect.size.inline_size = caret_width;
   caret_rect.size.block_size = converter.ToLogical(current.Size()).block_size;
   caret_rect.offset.inline_offset = cursor.CaretInlinePositionForOffset(offset);
+  if (cursor.CurrentItem()->IsSvgText()) {
+    caret_rect.offset.inline_offset /= cursor.CurrentItem()->SvgScalingFactor();
+  }
   if (!current.IsLineBreak()) {
     caret_rect.offset.inline_offset -= caret_width / 2;
   }
