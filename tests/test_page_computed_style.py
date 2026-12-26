@@ -254,10 +254,10 @@ def test_a_style_writes_the_style_attribute_where_chrome_does(rules: str, attrib
         ("<style>li::marker { content: none }</style><li></li>", "::marker", False),
         # A modal dialog's backdrop has a box in the top layer, laid out as Chrome's.
         ("<style>dialog::backdrop { opacity: .5 }</style><dialog></dialog>", "::backdrop", False),
-        # A placeholder is as wide as its field.
+        # The parts of a control that are elements have their boxes.
         ("<input placeholder=a>", "::placeholder", False),
         ("<input placeholder=a style='display: none'>", "::placeholder", False),
-        ("<input type=file>", "::file-selector-button", True),
+        ("<input type=file>", "::file-selector-button", False),
         # There is none without a group of them.
         ("<p></p>", "::scroll-marker", False),
     ],

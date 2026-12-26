@@ -1183,8 +1183,8 @@ KleeneValue StyleEngine::EvaluateContainerStyleFeature(
         .layout_parent = StyleWithBox(&container, parent),
         .root = document_->DocumentElement()->ComputedStyleOf(version_)};
     answer = mitto::EvaluateContainerStyleFeature(
-        *user_agent_parts_[part - kPseudoIdDetailsContent],
-        &user_agent_part, part_style, parents, feature, *this);
+        *user_agent_parts_[part - kPseudoIdDetailsContent], &user_agent_part,
+        part_style, parents, feature, *this);
   }
   if (is_outermost) {
     container_answers_.clear();

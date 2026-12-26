@@ -531,7 +531,8 @@ Element* HTMLInputElement::UpdatePlaceholderText() {
 void HTMLInputElement::ScheduleShadowTreeCreation() {
   if (shadow_tree_creation_place_ || !IsConnected() ||
       !GetInputType().NeedsShadowSubtree() ||
-      GetInputType().HasCreatedShadowSubtree() || !GetDocument().DefaultView()) {
+      GetInputType().HasCreatedShadowSubtree() ||
+      !GetDocument().DefaultView()) {
     return;
   }
   HeapVector<HTMLInputElement>& waiting =

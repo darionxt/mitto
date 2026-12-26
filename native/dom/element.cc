@@ -86,6 +86,7 @@
 #include "mitto/dom/event_handler_attributes.h"
 #include "mitto/dom/fragment_parser.h"
 #include "mitto/dom/html_element_factory.h"
+#include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_stream.h"
@@ -2827,11 +2828,10 @@ Element* Element::GetStyledPseudoElement(PseudoId pseudo_id) const {
     return text_control ? text_control->PlaceholderElement() : nullptr;
   }
   if (pseudo_id == kPseudoIdFileSelectorButton) {
-    return HasHTMLTagName(u"input")
-               ? static_cast<const HTMLInputElement*>(this)
-                     ->GetInputType()
-                     .UploadButton()
-               : nullptr;
+    return HasHTMLTagName(u"input") ? static_cast<const HTMLInputElement*>(this)
+                                          ->GetInputType()
+                                          .UploadButton()
+                                    : nullptr;
   }
   return GetPseudoElement(pseudo_id);
 }

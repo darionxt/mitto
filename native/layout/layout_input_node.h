@@ -148,6 +148,8 @@ class LayoutInputNode {
   bool IsButtonOrInputButton() const { return box_->IsButtonOrInputButton(); }
   // Whether it is the box of an <input type=range>.
   bool IsSlider() const;
+  // Whether it is the box of such an element's thumb.
+  bool IsSliderThumb() const;
 
   bool IsAnonymous() const { return box_->IsAnonymous(); }
   bool IsAnonymousBlockFlow() const { return box_->IsAnonymousBlockFlow(); }

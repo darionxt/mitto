@@ -438,7 +438,8 @@ HTMLMeterElement* HTMLMeterElement::Create(Document& document) {
 }
 
 HTMLMeterElement::HTMLMeterElement(Document& document)
-    : HTMLElement(document, u"meter"), value_(HTMLDivElement::Create(document)) {
+    : HTMLElement(document, u"meter"),
+      value_(HTMLDivElement::Create(document)) {
   // DidAddUserAgentShadowRoot().
   HTMLDivElement* const inner = HTMLDivElement::Create(document);
   inner->SetShadowPseudoId(kPseudoMeterInnerElement);
@@ -1118,9 +1119,8 @@ void HTMLMeterElement::AttributeChanged(const QualifiedName& name,
                                         const std::u16string* old_value,
                                         const std::u16string* new_value) {
   HTMLElement::AttributeChanged(name, old_value, new_value);
-  static constexpr auto kNumbers =
-      base::MakeFixedFlatSet<std::u16string_view>(
-          {u"high", u"low", u"max", u"min", u"optimum", u"value"});
+  static constexpr auto kNumbers = base::MakeFixedFlatSet<std::u16string_view>(
+      {u"high", u"low", u"max", u"min", u"optimum", u"value"});
   if (!name.namespace_uri && kNumbers.contains(name.local_name)) {
     UpdateValueAppearance();
   }

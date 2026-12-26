@@ -10,6 +10,9 @@
 #include "base/check.h"
 #include "base/check_op.h"
 #include "base/notreached.h"
+#include "mitto/dom/decimal.h"
+#include "mitto/dom/html_input_element.h"
+#include "mitto/dom/node.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/simple_font_data.h"
 #include "mitto/layout/block_break_token.h"
@@ -2296,6 +2299,9 @@ LayoutResult::EStatus BlockLayoutAlgorithm::FinishInflow(
 
   LogicalOffset logical_offset = CalculateLogicalOffset(
       fragment, layout_result->BfcLineOffset(), child_bfc_block_offset);
+  if (child.IsSliderThumb()) [[unlikely]] {
+    logical_offset = AdjustSliderThumbInlineOffset(fragment, logical_offset);
+  }
 
   if (!PositionListMarker(*layout_result, &logical_offset,
                           previous_inflow_position)) {
@@ -3524,6 +3530,17 @@ LayoutUnit BlockLayoutAlgorithm::FinishTextControlPlaceholder(
       GetConstraintSpace().GetWritingDirection(),
       To<PhysicalBoxFragment>(result->GetPhysicalFragment()));
   return std::max(block_offset, offset.block_offset + fragment.BlockSize());
+}
+
+LogicalOffset BlockLayoutAlgorithm::AdjustSliderThumbInlineOffset(
+    const LogicalFragment& fragment,
+    const LogicalOffset& logical_offset) const {
+  const LayoutUnit available_extent =
+      ChildAvailableSize().inline_size - fragment.InlineSize();
+  const auto& input = static_cast<const HTMLInputElement&>(
+      *Node().GetDOMNode()->OwnerShadowHost());
+  const LayoutUnit offset(input.RatioValue().ToDouble() * available_extent);
+  return {logical_offset.inline_offset + offset, logical_offset.block_offset};
 }
 
 bool BlockLayoutAlgorithm::ShouldRelayoutWithNoForcedTruncate() const {

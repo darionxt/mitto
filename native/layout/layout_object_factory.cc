@@ -166,6 +166,7 @@
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/dom/sandbox_flags.h"
+#include "mitto/dom/shadow_element_utils.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_elements.h"
 #include "mitto/dom/text_control_element.h"
@@ -393,6 +394,22 @@ TextControlInnerEditorElement* AsInnerEditor(const Element& element) {
   return inner_editor == &element ? inner_editor : nullptr;
 }
 
+// CreateLayoutObject() of the parts of a range, or null if `element` is none.
+LayoutObject* CreateForSliderPart(Element& element,
+                                  const ComputedStyle& style) {
+  if (!element.IsInUserAgentShadowRoot() || HasNoBox(style)) {
+    return nullptr;
+  }
+  if (IsSliderContainer(element)) {
+    return MakeGarbageCollected<LayoutFlexibleBox>(&element);
+  }
+  if (IsSliderThumb(&element) ||
+      element.ShadowPseudoId() == kPseudoSliderTrack) {
+    return MakeGarbageCollected<LayoutBlockFlow>(&element);
+  }
+  return nullptr;
+}
+
 LayoutObject* CreateForInput(HTMLInputElement& input,
                              const ComputedStyle& style) {
   switch (input.GetInputType().type()) {
@@ -589,6 +606,9 @@ LayoutObject* CreateLayoutObject(Element& element, const ComputedStyle& style) {
     TextControlInnerEditorElement* const inner_editor = AsInnerEditor(element);
     if (inner_editor && !HasNoBox(style)) {
       return MakeGarbageCollected<LayoutTextControlInnerEditor>(inner_editor);
+    }
+    if (LayoutObject* const part = CreateForSliderPart(element, style)) {
+      return part;
     }
     return CreateForDisplay(element, style);
   }
