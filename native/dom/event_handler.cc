@@ -677,9 +677,10 @@ void EventHandler::NodeWillBeRemoved(Node& node) {
   pointer_event_manager_->NodeWillBeRemoved(node);
 }
 
-void EventHandler::HandlePseudoElementRemoval(PseudoElement& pseudo_element) {
-  mouse_event_manager_->PseudoElementWillBeRemoved(pseudo_element);
-  pointer_event_manager_->PseudoElementWillBeRemoved(pseudo_element);
+void EventHandler::HandlePseudoElementRemoval(PseudoElement& pseudo_element,
+                                              Element& parent) {
+  mouse_event_manager_->PseudoElementWillBeRemoved(pseudo_element, parent);
+  pointer_event_manager_->PseudoElementWillBeRemoved(pseudo_element, parent);
 }
 
 }  // namespace mitto

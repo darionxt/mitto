@@ -3,10 +3,11 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// How many of the user's input events wait for the main thread, which
-// navigator.scheduling.isInputPending() asks. Keys, which are for the focused
-// frame, are the only ones a Page has yet, so there is no attribution to keep.
+// The user's input events that wait for the main thread, which
+// navigator.scheduling.isInputPending() asks about, and which frame each is
+// for.
 //
+// Upstream: third_party/blink/public/common/input/web_input_event_attribution.h
 // Upstream: third_party/blink/renderer/platform/scheduler/main_thread/pending_user_input.h
 // Upstream: third_party/blink/renderer/platform/scheduler/main_thread/pending_user_input.cc
 
@@ -15,20 +16,35 @@
 
 #include <stdint.h>
 
+#include <vector>
+
+#include "ui/gfx/geometry/point_f.h"
+
 namespace mitto {
 
 class PendingUserInput {
  public:
-  // Whether an event is one of many, as a move of the mouse is, which a page
-  // hears of only if it asks for those too.
-  enum class Kind { kDiscrete, kContinuous };
+  // WebInputEventAttribution's types: nobody hears of a kUnknown.
+  enum class Attribution { kUnknown, kTargetedFrame, kFocusedFrame };
 
-  // An event goes into the main thread's queue, on any thread, and out of it
-  // again as the main thread begins to handle it.
-  static void OnEnqueue(uint64_t window, Kind kind);
-  static void OnDequeue(uint64_t window, Kind kind);
-  // Whether any waits that is for the Page's window `window`.
-  static bool HasPending(uint64_t window, Kind kind);
+  struct Event {
+    Attribution attribution = Attribution::kUnknown;
+    // Whether it is one of many, as a move of the mouse is, which a page hears
+    // of only if it asks for those too.
+    bool is_continuous = false;
+    // Where a kTargetedFrame is, from the top left of the window's viewport, in
+    // the pixels of the display. Chrome's compositor finds the frame there as
+    // the event comes, and here the main thread does when a page asks.
+    gfx::PointF position;
+  };
+
+  // An event for the Page's window `window` goes to the end of the main
+  // thread's queue, on any thread, and the first of those for the window goes
+  // out of it again as the main thread begins to handle it.
+  static void OnEnqueue(uint64_t window, const Event& event);
+  static void OnDequeue(uint64_t window);
+  // Those that wait for `window`, in their order.
+  static std::vector<Event> Pending(uint64_t window);
 };
 
 }  // namespace mitto

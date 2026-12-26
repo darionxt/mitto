@@ -46,10 +46,7 @@ InputReceiver::~InputReceiver() = default;
 void InputReceiver::Take(InputStep step) {
   const auto* const mouse = std::get_if<InputStep::Mouse>(&step.what);
   if (mouse || std::holds_alternative<WebKeyboardEvent>(step.what)) {
-    PendingUserInput::OnDequeue(step.window,
-                                mouse && !mouse->event.IsButton()
-                                    ? PendingUserInput::Kind::kContinuous
-                                    : PendingUserInput::Kind::kDiscrete);
+    PendingUserInput::OnDequeue(step.window);
   }
   if (failed_.contains(step.call)) {
     if (std::holds_alternative<InputStep::End>(step.what)) {
@@ -147,6 +144,8 @@ void InputReceiver::EndCall(uint64_t call, PageWindow& window) {
 Element* InputReceiver::FindElement(uint64_t call,
                                     PageWindow& window,
                                     const std::string& selector) {
+  // The moves before the call may change the element, its place and the focus.
+  window.frame().GetFrameWidget().DispatchRafAlignedInput();
   v8::Isolate* const isolate = runner_->isolate();
   const v8::TryCatch try_catch(isolate);
   bindings::ExceptionState exception_state(isolate);

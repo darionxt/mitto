@@ -808,7 +808,7 @@ class Element : public Node {
   Element* GetStyledPseudoElement(PseudoId pseudo_id) const;
   bool HasPseudoElements() const { return pseudo_elements_; }
   void SetPseudoElement(PseudoId pseudo_id, PseudoElement* pseudo_element);
-  void ClearPseudoElements() { pseudo_elements_ = nullptr; }
+  void ClearPseudoElements();
   // The effects that animate it, and its pseudo-elements that are no elements
   // here, or null if there never was one.
   ElementAnimations* GetElementAnimations() const {
