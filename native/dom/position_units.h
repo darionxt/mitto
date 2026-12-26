@@ -41,6 +41,8 @@
 #ifndef MITTO_DOM_POSITION_UNITS_H_
 #define MITTO_DOM_POSITION_UNITS_H_
 
+#include <cstdint>
+
 #include "mitto/dom/editing_forward.h"
 #include "mitto/dom/visible_units.h"
 
@@ -49,10 +51,16 @@ namespace mitto {
 // The visible position of the next character on or back that looks different,
 // or null at the end. One from an editing host goes past what is not editable
 // in it and does not leave it, and one from outside goes past the host.
+// The next visible position and the one before. By `rule` they leave an editing
+// host, or stay in it, or go past what is not editable in it.
 PositionInFlatTreeWithAffinity NextPositionOf(
-    const PositionInFlatTreeWithAffinity& position);
+    const PositionInFlatTreeWithAffinity& position,
+    EditingBoundaryCrossingRule rule =
+        EditingBoundaryCrossingRule::kCanSkipOver);
 PositionInFlatTreeWithAffinity PreviousPositionOf(
-    const PositionInFlatTree& position);
+    const PositionInFlatTree& position,
+    EditingBoundaryCrossingRule rule =
+        EditingBoundaryCrossingRule::kCanSkipOver);
 
 // `position`, if one may go there from `anchor`: both are in one editing host,
 // or neither is in any. Else the nearest place further on, or back, that one
@@ -76,8 +84,17 @@ PositionInFlatTree NextWordPosition(const PositionInFlatTree& start);
 PositionInFlatTree PreviousWordPosition(const PositionInFlatTree& start);
 // The ends of the word that `position` is in, or of the one after it where it
 // is between two. Spaces and marks count as words.
-PositionInFlatTree StartOfWordPosition(const PositionInFlatTree& position);
-PositionInFlatTree EndOfWordPosition(const PositionInFlatTree& position);
+// The word that a place between two of them is in.
+enum class WordSide : uint8_t {
+  kNextWordIfOnBoundary,
+  kPreviousWordIfOnBoundary,
+};
+PositionInFlatTree StartOfWordPosition(
+    const PositionInFlatTree& position,
+    WordSide side = WordSide::kNextWordIfOnBoundary);
+PositionInFlatTree EndOfWordPosition(
+    const PositionInFlatTree& position,
+    WordSide side = WordSide::kNextWordIfOnBoundary);
 
 PositionInFlatTree NextSentencePosition(const PositionInFlatTree& start);
 PositionInFlatTree PreviousSentencePosition(const PositionInFlatTree& start);
@@ -93,6 +110,8 @@ bool InSameLine(const PositionInFlatTreeWithAffinity& position1,
 // place after it that one may go to from `position`, or null. The position has
 // a box.
 PositionInFlatTreeWithAffinity StartOfLine(
+    const PositionInFlatTreeWithAffinity& position);
+PositionInFlatTreeWithAffinity EndOfLine(
     const PositionInFlatTreeWithAffinity& position);
 // Where Home and End go from a place that has a box: to the ends of its line,
 // or of the editing host where the line goes beyond that.

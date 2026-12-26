@@ -27,6 +27,7 @@
 
 #include "mitto/dom/position_units.h"
 
+#include "base/notreached.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/element.h"
@@ -90,20 +91,30 @@ PositionInFlatTree SkipToStartOfEditingBoundary(
 }  // namespace
 
 PositionInFlatTreeWithAffinity NextPositionOf(
-    const PositionInFlatTreeWithAffinity& position) {
+    const PositionInFlatTreeWithAffinity& position,
+    EditingBoundaryCrossingRule rule) {
   const PositionInFlatTreeWithAffinity next = CreateVisiblePosition(
-      NextVisuallyDistinctCandidate(position.GetPosition(),
-                                    EditingBoundaryCrossingRule::kCanSkipOver),
+      NextVisuallyDistinctCandidate(position.GetPosition(), rule),
       position.Affinity());
-  return CreateVisiblePosition(
-      SkipToEndOfEditingBoundary(next.GetPosition(), position.GetPosition()));
+  switch (rule) {
+    case EditingBoundaryCrossingRule::kCanCross:
+      return next;
+    case EditingBoundaryCrossingRule::kCannotCross:
+      return CreateVisiblePosition(
+          AdjustForwardPositionToAvoidCrossingEditingBoundaries(
+              next.GetPosition(), position.GetPosition()));
+    case EditingBoundaryCrossingRule::kCanSkipOver:
+      return CreateVisiblePosition(SkipToEndOfEditingBoundary(
+          next.GetPosition(), position.GetPosition()));
+  }
+  NOTREACHED();
 }
 
 PositionInFlatTreeWithAffinity PreviousPositionOf(
-    const PositionInFlatTree& position) {
+    const PositionInFlatTree& position,
+    EditingBoundaryCrossingRule rule) {
   const PositionInFlatTree previous_position =
-      PreviousVisuallyDistinctCandidate(
-          position, EditingBoundaryCrossingRule::kCanSkipOver);
+      PreviousVisuallyDistinctCandidate(position, rule);
   // return null visible position if there is no previous visible position
   if (previous_position.AtStartOfTree()) {
     return PositionInFlatTreeWithAffinity();
@@ -112,13 +123,23 @@ PositionInFlatTreeWithAffinity PreviousPositionOf(
   // we should always be able to make the affinity downstream, because going
   // previous from an upstream position can never yield another upstream
   // position (unless line wrap length is 0!).
-  const PositionInFlatTree previous =
-      CreateVisiblePosition(previous_position).GetPosition();
-  if (previous == position) {
+  const PositionInFlatTreeWithAffinity previous =
+      CreateVisiblePosition(previous_position);
+  if (previous.GetPosition() == position) {
     return PositionInFlatTreeWithAffinity();
   }
-  return CreateVisiblePosition(
-      SkipToStartOfEditingBoundary(previous, position));
+  switch (rule) {
+    case EditingBoundaryCrossingRule::kCanCross:
+      return previous;
+    case EditingBoundaryCrossingRule::kCannotCross:
+      return CreateVisiblePosition(
+          AdjustBackwardPositionToAvoidCrossingEditingBoundaries(
+              previous.GetPosition(), position));
+    case EditingBoundaryCrossingRule::kCanSkipOver:
+      return CreateVisiblePosition(
+          SkipToStartOfEditingBoundary(previous.GetPosition(), position));
+  }
+  NOTREACHED();
 }
 
 PositionInFlatTree AdjustForwardPositionToAvoidCrossingEditingBoundaries(
