@@ -285,7 +285,9 @@ const LayoutObject* CSSComputedStyleDeclaration::UpdateLayoutFor(
   if (!styled_element || !styled_element->GetLayoutObject()) {
     return nullptr;
   }
-  if (goes_by_last_layout) {
+  // CSSProperty::IsLayoutDependent(): neither does a property of an inline box,
+  // so that one that sticks gives the insets that its last layout found.
+  if (goes_by_last_layout || !styled_element->GetLayoutObject()->IsBox()) {
     return styled_element->GetLayoutObject();
   }
   document.UpdateStyleAndLayout();

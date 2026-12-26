@@ -60,6 +60,9 @@
 #include "base/functional/bind.h"
 #include "base/no_destructor.h"
 #include "mitto/bindings/v8_conversions.h"
+#include "mitto/dom/animation/animation_clock.h"
+#include "mitto/dom/animation/document_animations.h"
+#include "mitto/dom/animation/document_timeline.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_load_timing.h"
 #include "mitto/dom/event.h"
@@ -146,7 +149,12 @@ AnimationFrameController::AnimationFrameController(
     std::optional<base::TimeTicks> worker_time_origin)
     : isolate_(isolate),
       context_(std::make_unique<v8::Global<v8::Context>>(isolate, context)),
-      worker_time_origin_(worker_time_origin) {}
+      worker_time_origin_(worker_time_origin) {
+  // Only a document has animations, whose clock is the main thread's.
+  if (!worker_time_origin_) {
+    NoteRenderingBegins();
+  }
+}
 
 AnimationFrameController::~AnimationFrameController() = default;
 
@@ -214,11 +222,29 @@ void AnimationFrameController::RequestPostLifecycleSteps(
   ScheduleAnimationIfNeeded();
 }
 
+void AnimationFrameController::RequestFrameForAnimations() {
+  animations_need_frame_ = true;
+  ScheduleAnimationIfNeeded();
+}
+
+void AnimationFrameController::NoteRenderingBegins() {
+  rendering_begin_ = base::TimeTicks::Now();
+  task_of_rendering_begin_ = AnimationClock::CurrentTask();
+}
+
+bool AnimationFrameController::HasHadTimeForFrame() const {
+  return CanBeginFrames() &&
+         task_of_rendering_begin_ != AnimationClock::CurrentTask() &&
+         base::TimeTicks::Now() - rendering_begin_ >=
+             AnimationClock::kApproximateFrameTime;
+}
+
 void AnimationFrameController::BeginLifecycleUpdates() {
   if (!lifecycle_updates_deferred_) {
     return;
   }
   lifecycle_updates_deferred_ = false;
+  NoteRenderingBegins();
   // The top-level document's rendering beginning lets the frames of the
   // page's other documents begin too.
   if (PageAnimator* const animator = GetPageAnimator()) {
@@ -313,6 +339,10 @@ void AnimationFrameController::ServiceScriptedAnimations(
   if (!self) {
     return;
   }
+  UpdateAnimations();
+  if (!self) {
+    return;
+  }
   DispatchEvents(EventStep::kOther);
   if (!self) {
     return;
@@ -325,30 +355,56 @@ void AnimationFrameController::ServiceScriptedAnimations(
   if (!self) {
     return;
   }
+  const bool next_frame_has_callback = HasFrameCallback();
+  UpdateAnimationsAtEnd();
   RunPostLifecycleSteps();
+  if (self && !next_frame_has_callback) {
+    LetAnimationClockMoveOn();
+  }
+}
+
+// static
+DocumentAnimations& AnimationFrameController::CurrentDocumentAnimations() {
+  return Window::Current().GetDocument().GetDocumentAnimations();
 }
 
 // PageAnimator::ServiceScriptedAnimations(): the document's animation clock
 // takes the frame's time since its zero, the start of the navigation that
-// loaded it, coarsened, and never goes back.
+// loaded it, coarsened. Each document has a clock of its own.
 void AnimationFrameController::UpdateAnimationTime(base::TimeTicks frame_time) {
   const v8::HandleScope handle_scope(isolate_);
   const v8::Context::Scope context_scope(context_->Get(isolate_));
-  const base::TimeTicks zero_time =
+  base::TimeTicks time =
       Window::Current().GetDocumentLoadTiming().navigation_start;
-  // A new document in a window that its frame keeps, whose timing starts
-  // again, has a clock of its own, as each of Blink's documents has.
-  if (zero_time != animation_zero_time_) {
-    animation_zero_time_ = zero_time;
-    animation_time_ = base::TimeDelta();
+  if (frame_time > time) {
+    time += AnimationTimeClamper().ClampTimeResolution(
+        frame_time - time, Window::Current().CrossOriginIsolatedCapability());
   }
-  if (frame_time > zero_time) {
-    animation_time_ =
-        std::max(animation_time_,
-                 AnimationTimeClamper().ClampTimeResolution(
-                     frame_time - zero_time,
-                     Window::Current().CrossOriginIsolatedCapability()));
-  }
+  DocumentAnimations& animations = CurrentDocumentAnimations();
+  animations.SetFrameTime(frame_time);
+  AnimationClock& clock = animations.Clock();
+  clock.SetAllowedToDynamicallyUpdateTime(false);
+  clock.UpdateTime(time);
+}
+
+void AnimationFrameController::LetAnimationClockMoveOn() {
+  const v8::HandleScope handle_scope(isolate_);
+  const v8::Context::Scope context_scope(context_->Get(isolate_));
+  CurrentDocumentAnimations().Clock().SetAllowedToDynamicallyUpdateTime(true);
+}
+
+void AnimationFrameController::UpdateAnimations() {
+  const v8::HandleScope handle_scope(isolate_);
+  const v8::Context::Scope context_scope(context_->Get(isolate_));
+  CurrentDocumentAnimations().UpdateAnimationTimingForAnimationFrame();
+}
+
+void AnimationFrameController::UpdateAnimationsAtEnd() {
+  const v8::HandleScope handle_scope(isolate_);
+  const v8::Context::Scope context_scope(context_->Get(isolate_));
+  // What asked for a frame since this one began is in it.
+  animations_need_frame_ = false;
+  CurrentDocumentAnimations().UpdateAnimations();
 }
 
 // ScriptedAnimationController::DispatchEvents(): the events of the step that
@@ -385,12 +441,14 @@ void AnimationFrameController::DispatchEvents(EventStep step) {
 void AnimationFrameController::RunFrameCallbacks() {
   const v8::HandleScope handle_scope(isolate_);
   const v8::Context::Scope context_scope(context_->Get(isolate_));
+  DocumentTimeline& timeline = CurrentDocumentAnimations().Timeline();
+  const base::TimeDelta time =
+      timeline.CurrentTimeDelta().value_or(base::TimeDelta());
   DocumentLoadTiming& timing = Window::Current().GetDocumentLoadTiming();
-  ExecuteFrameCallbacks(animation_time_.InMillisecondsF(),
-                        timing
-                            .MonotonicTimeToPseudoWallTime(
-                                timing.navigation_start + animation_time_)
-                            .InMillisecondsF());
+  ExecuteFrameCallbacks(
+      time.InMillisecondsF(),
+      timing.MonotonicTimeToPseudoWallTime(timing.navigation_start + time)
+          .InMillisecondsF());
 }
 
 // Those that wait now, in the order they came; one that a task enqueues waits

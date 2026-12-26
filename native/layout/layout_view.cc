@@ -23,6 +23,9 @@
 #include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_box_model_object.h"
+#include "mitto/layout/layout_object.h"
 
 namespace mitto {
 
@@ -63,7 +66,7 @@ void LayoutView::UpdateStickyPositions(LayoutBox& container) {
   // A container comes before what is in it.
   for (LayoutObject* object = &container; object;
        object = object->NextInPreOrder(&container)) {
-    if (auto* const box = DynamicTo<LayoutBox>(object)) {
+    if (auto* const box = DynamicTo<LayoutBoxModelObject>(object)) {
       box->UpdateStickyPosition();
       has_sticky_boxes = has_sticky_boxes || box->IsStickyPositioned();
     }

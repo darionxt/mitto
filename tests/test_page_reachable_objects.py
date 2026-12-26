@@ -249,6 +249,24 @@ def test_the_scrolling_element_follows_the_documents_mode(program: Path, doctype
     assert _evaluate(program, "document.scrollingElement.nodeName", f"{doctype}<p>a") == scrolling
 
 
+def test_a_quirks_body_that_scrolls_itself_is_not_the_scrolling_element(program: Path) -> None:
+    # The body's overflow is the viewport's until the root element has its own, and the read brings the style up to date.
+    script = """(() => {
+        const names = [];
+        const read = () => names.push(document.scrollingElement?.nodeName ?? null);
+        document.body.style.overflow = "scroll";
+        read();
+        document.documentElement.style.overflow = "scroll";
+        read();
+        document.body.style.overflow = "";
+        read();
+        return names;
+    })()"""
+
+    assert _evaluate(program, script, "<p>a") == ["BODY", None, "BODY"]
+    assert _evaluate(program, script, "<!doctype html><p>a") == ["HTML", "HTML", "HTML"]
+
+
 def test_the_window_s_document_reads_as_a_tab_in_front_does(program: Path) -> None:
     script = """[document.domain, document.designMode, (document.designMode = "ON", document.designMode),
         document.activeElement.nodeName, document.visibilityState, document.webkitVisibilityState, document.hidden,
@@ -487,6 +505,25 @@ def test_a_loaded_documents_window_location_and_navigation_give_its_url(session:
         False,
         1,
     ]
+
+
+def test_the_screen_of_a_removed_frame_is_empty(session: mitto.Session, page_url: str) -> None:
+    # As Blink's Screen gives with no window: no size, no place and no orientation, but the depth of an unknown display.
+    script = """(() => {
+        const frame = document.body.appendChild(document.createElement("iframe"));
+        const {screen: other} = frame.contentWindow;
+        const read = () => [other.width, other.height, other.availLeft, other.availTop, other.availWidth,
+            other.availHeight, other.colorDepth, other.pixelDepth, other.isExtended, other.orientation?.type ?? null];
+        const shown = read();
+        frame.remove();
+        return JSON.stringify([shown, read(), [screen.width, screen.height, screen.orientation.type]]);
+    })()"""
+
+    with _open_page(session, page_url) as page:
+        shown, removed, top = json.loads(page.evaluate(script))
+
+    assert [*shown[:2], shown[-1]] == top
+    assert removed == [0, 0, 0, 0, 0, 0, 24, 24, False, None]
 
 
 def test_with_no_body_nothing_is_the_active_element(session: mitto.Session, page_url: str) -> None:

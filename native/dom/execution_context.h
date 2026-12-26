@@ -186,10 +186,10 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   // null outside a context.
   static ExecutionContext* Incumbent(v8::Isolate* isolate);
   // The context of `execution_context`, as Blink's ScriptState of it: a
-  // window's own, none once its frame's next window has it, and a worker's
-  // only one; none without an execution context. What CallbackInvokeHelper
-  // backs up as the incumbent while a callback that a script of one gave
-  // runs, and the realm that a stream's transformer runs in.
+  // window's own, none once its frame's next window has it, a worklet's own,
+  // and a worker's only one; none without an execution context. What
+  // CallbackInvokeHelper backs up as the incumbent while a callback that a
+  // script of one gave runs, and the realm that a stream's transformer runs in.
   static v8::MaybeLocal<v8::Context> V8ContextOf(
       v8::Isolate* isolate,
       ExecutionContext* execution_context);
@@ -207,6 +207,10 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
 
   // Whether it is a window, as Blink's IsWindow().
   virtual bool IsWindow() const;
+  // Whether it is a worklet's, as Blink's IsWorkletGlobalScope().
+  virtual bool IsWorklet() const;
+  // The context that its wrapper, its global proxy, was made in.
+  virtual v8::MaybeLocal<v8::Context> V8Context(v8::Isolate* isolate);
   // The policy of a request whose own is the empty string, as Blink's
   // GetReferrerPolicy(): the document's, or that of the response of the
   // worker's script.
@@ -215,7 +219,8 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   // script's final URL.
   virtual std::u16string Url() const = 0;
   // Where errors that the context's scripts leave uncaught fire, as Blink's
-  // ErrorEventTarget(): the window, or the worker's global scope.
+  // ErrorEventTarget(): the window, or the worker's global scope. Null for a
+  // worklet, whose global object is no EventTarget.
   virtual EventTarget* ErrorEventTarget() = 0;
   // The context's Content-Security-Policies, as Blink's
   // GetContentSecurityPolicy(): the document's, or the worker's, which its

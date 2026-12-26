@@ -127,11 +127,13 @@ class ObservableArray;
 }  // namespace bindings
 
 class AdoptedStyleSheetList;
+class Animation;
 class AttachedTraversals;
 class PluginUpdates;
 class Attr;
 class BoxTree;
 class CDATASection;
+class CaretPosition;
 class CssImageNames;
 class CssParserContext;
 class CSSStyleSheet;
@@ -142,11 +144,13 @@ class IndexedDbHost;
 class StorageBucketHost;
 class CookieJar;
 class DOMImplementation;
+class DocumentAnimations;
 class DocumentFragment;
 class ResourceFetcher;
 class CustomElementRegistry;
 class DocumentLoadTiming;
 class DocumentScriptRunner;
+class DocumentTimeline;
 class DocumentType;
 class Element;
 class Event;
@@ -457,6 +461,11 @@ class Document : public Node {
   // DocumentOrShadowRoot's activeElement: the focused element, retargeted
   // into the document, or else the body.
   Element* ActiveElement() const;
+  // DocumentOrShadowRoot's elementFromPoint() and elementsFromPoint(): the
+  // element at a point of the viewport, and every element there from the
+  // topmost, as this tree sees them (element_from_point.cc).
+  Element* ElementFromPoint(double x, double y);
+  std::vector<Element*> ElementsFromPoint(double x, double y);
 
   // The focus, as Blink's Document has it (document_focus.cc).
   //
@@ -559,6 +568,15 @@ class Document : public Node {
   // root in it: the focused element or the element of the frame inside that
   // has the focus, retargeted into the tree of `root`, or null.
   Element* AdjustedFocusedElementIn(const Node& root) const;
+
+  // caretRangeFromPoint() and caretPositionFromPoint(): a range collapsed at
+  // the position of a point of the viewport, and that position, or null for
+  // none (element_from_point.cc).
+  Range* CaretRangeFromPoint(int32_t x, int32_t y);
+  CaretPosition* CaretPositionFromPoint(
+      float x,
+      float y,
+      const bindings::CaretPositionFromPointOptions& options);
   // What a page of a tab in front reads, which a document of no window is
   // not, as Blink's documents without a page say, nor one that a navigation
   // unloads, from its visibilitychange on, nor one that the back/forward
@@ -666,6 +684,15 @@ class Document : public Node {
       Element& element,
       PseudoId pseudo_id = kPseudoIdNone,
       std::u16string_view argument = std::u16string_view());
+  // Its animations, and the timeline and the clock that they go by.
+  DocumentAnimations& GetDocumentAnimations();
+  // The same, or null until something has asked for them.
+  DocumentAnimations* GetDocumentAnimationsIfExists() const {
+    return document_animations_.Get();
+  }
+  DocumentTimeline* Timeline();
+  // DocumentOrShadowRoot's getAnimations().
+  std::vector<Animation*> GetAnimations();
   // Whether a meta element of its tree may have named color schemes.
   bool MayHaveColorSchemeMeta() const { return may_have_color_scheme_meta_; }
   void SetMayHaveColorSchemeMeta();
@@ -1673,6 +1700,8 @@ class Document : public Node {
   // Brings the style of the element that holds the document's frame up to date,
   // if there is one, as the document's own styles go by it.
   void UpdateStyleOfFrameOwner();
+  // Brings the animations to the time of the clock, as the styles go by them.
+  void UpdateAnimationTimingIfNeeded();
   // The list of `tree_root`, the document or one of its shadow roots, or null
   // until something has asked for it.
   static StyleSheetList* ExistingStyleSheetsOf(Node& tree_root);
@@ -1813,6 +1842,8 @@ class Document : public Node {
   cppgc::Member<StyleEngine> style_engine_;
   // Null until something asks for a box.
   cppgc::Member<BoxTree> box_tree_;
+  // Null until an animation or a frame asks for them.
+  cppgc::Member<DocumentAnimations> document_animations_;
   bool did_first_layout_ = false;
   bool has_had_layout_view_ = false;
   TextLinkColors text_link_colors_;

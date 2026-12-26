@@ -90,6 +90,8 @@
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 // Upstream: third_party/blink/renderer/core/scroll/scrollable_area.cc
 
+#include "mitto/dom/element_geometry.h"
+
 #include <algorithm>
 #include <string_view>
 #include <vector>
@@ -113,7 +115,6 @@
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/scrollable_area.h"
-#include "mitto/layout/used_lengths.h"
 #include "mitto/style/computed_style.h"
 #include "ui/gfx/geometry/quad_f.h"
 #include "ui/gfx/geometry/rect_f.h"
@@ -141,29 +142,11 @@ void UpdateStyleAndLayoutTreeForNode(const Node& node) {
   }
 }
 
-// Whether the place of `layout_object` goes by an inline box in a way that
-// layout does not follow yet: its position, or that of a box around it, is
-// computed against one, or it is in a sticky one, which does not move.
-bool IsPlacedByInlineBox(const LayoutObject& layout_object) {
-  if (GoesByInlineContainer(layout_object)) {
-    return true;
-  }
-  for (const LayoutObject* object = &layout_object; object;
-       object = object->Parent()) {
-    if (object->IsStickyPositioned() && !object->IsBox()) {
-      return true;
-    }
-  }
-  return false;
-}
-
 // Whether the geometry that layout gives `layout_object` may not be Chrome's:
 // once a box of the document is laid out by what only stands in for its kind
-// of layout, as a table is; for a box that an inline box places; and for an
-// inline box or text, which have no rects yet.
+// of layout, as a table is.
 bool IsKnownGapOfLayout(const LayoutObject& layout_object) {
-  return layout_object.View()->HasStandInLayout() || !layout_object.IsBox() ||
-         IsPlacedByInlineBox(layout_object);
+  return layout_object.View()->HasStandInLayout();
 }
 
 // Reports `member` as a Known Gap, as getComputedStyle() reports a length
@@ -311,9 +294,8 @@ int32_t OffsetTopOrLeft(HTMLElement& element, bool top) {
   if (!GetLayoutBoxModelObject(element)) {
     return 0;
   }
-  // An offset from an inline offsetParent counts from its containing block,
-  // as inline boxes have no rects yet.
-  bool is_known_gap = IsKnownGapOfLayout(*element.GetLayoutObject());
+  ReportIfKnownGapOfLayout(element, top ? "HTMLElement.prototype.offsetTop"
+                                        : "HTMLElement.prototype.offsetLeft");
 
   TreeScopeRoots roots;
   const std::vector<const Node*> ancestor_tree_scopes =
@@ -327,10 +309,6 @@ int32_t OffsetTopOrLeft(HTMLElement& element, bool top) {
   do {
     // offset_parent->OffsetParent() may update style and layout:
     Element* next_offset_parent = OffsetParentOf(*offset_parent);
-    if (next_offset_parent && next_offset_parent->GetLayoutObject() &&
-        !next_offset_parent->GetLayoutObject()->IsBox()) {
-      is_known_gap = true;
-    }
     if (const LayoutBoxModelObject* offset_parent_layout_object =
             GetLayoutBoxModelObject(*offset_parent)) {
       const PhysicalOffset offset_point =
@@ -341,14 +319,16 @@ int32_t OffsetTopOrLeft(HTMLElement& element, bool top) {
   } while (offset_parent && !std::ranges::contains(ancestor_tree_scopes,
                                                    &roots.Of(*offset_parent)));
 
-  if (is_known_gap) {
-    ReportKnownGap(top ? "HTMLElement.prototype.offsetTop"
-                       : "HTMLElement.prototype.offsetLeft");
-  }
   return AdjustedOffsetForZoom(element, offset);
 }
 
 }  // namespace
+
+void ReportIfStandInLayout(const LayoutView& view, std::string_view member) {
+  if (view.HasStandInLayout()) {
+    ReportKnownGap(member);
+  }
+}
 
 DOMRectList* Element::GetClientRects() {
   // Element::GetClientRectsNoAdjustment().
