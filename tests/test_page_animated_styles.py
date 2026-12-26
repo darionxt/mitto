@@ -133,12 +133,15 @@ _VALUE_CASES: list[tuple[str, str, str, dict[float, str]]] = [
         {0.5: "shape(from 5px 0px, line to 20px calc(5% + 5px))"},
     ),
     ("shape-outside", "['circle(10px)', 'circle(30px)']", "float: left", {0.5: "circle(20px)"}),
-    # A path of the element's own goes over by the commands that it is written with.
+    # A path underneath goes over into another path() alone.
     (
         "clip-path",
         "['shape(from 0px 0px, line by 80px 0px, line by 0px 80px, close)']",
         "clip-path: path('m 0 0 l 40 0 l 0 40 z')",
-        {0.5: "shape(from 0px 0px, line by 60px 0px, line by 0px 60px, close)"},
+        {
+            0.4: 'path("M 0 0 L 40 0 L 40 40 Z")',
+            0.5: "shape(from 0px 0px, line by 80px 0px, line by 0px 80px, close)",
+        },
     ),
     ("offset-path", "['ray(10deg)', 'ray(20deg)']", "", {0.5: "ray(15deg)"}),
     # In Chrome 157, a zoom of the element's own counts twice for a center in a keyframe.
@@ -261,19 +264,34 @@ def test_shadows_of_two_color_spaces_that_accumulate(program: Path) -> None:
     ]
 
 
-def test_an_inherited_filter_goes_by_the_zoom_of_the_element(program: Path) -> None:
-    """The element takes the parent's zoomed pixels, with an animation or without."""
+def test_what_a_keyframe_inherits(program: Path) -> None:
+    """In Chrome 157, a parent's blur counts at the zoom of the element in a keyframe, and at its own without one.
+
+    A parent's path goes over into a shape() by the commands that it is written with, which its text does not have.
+    """
     got = _evaluate(
         program,
         """
-        const parent = add('filter: blur(10px)');
-        const element = add('zoom: 2; filter: inherit', parent);
-        const before = read(element, 'filter');
-        still(element, { filter: ['inherit', 'blur(30px)'] }, 0.5);
-        return [before, read(element, 'filter')];
+        const halfway = (property, underneath, style, value) => {
+          const parent = add();
+          parent.style[property] = underneath;
+          const element = add(style, parent);
+          element.style[property] = 'inherit';
+          const before = getComputedStyle(element)[property];
+          still(element, { [property]: ['inherit', value] }, 0.5);
+          return [before, getComputedStyle(element)[property]];
+        };
+        return [
+          halfway('filter', 'blur(10px)', 'zoom: 2', 'blur(30px)'),
+          halfway('clipPath', "path('m 0 0 l 40 0 l 0 40 z')", '',
+                  'shape(from 0px 0px, line by 80px 0px, line by 0px 80px, close)'),
+        ];
         """,
     )
-    assert got == ["blur(5px)", "blur(17.5px)"]
+    assert got == [
+        ["blur(10px)", "blur(17.5px)"],
+        ['path("M 0 0 L 40 0 L 40 40 Z")', "shape(from 0px 0px, line by 60px 0px, line by 0px 60px, close)"],
+    ]
 
 
 def test_what_an_animated_shape_covers(program: Path) -> None:

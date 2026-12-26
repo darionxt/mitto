@@ -927,17 +927,27 @@ TEST(InterpolationTest, Paths) {
 }
 
 TEST(InterpolationTest, PathsOfAStyleIntoShapes) {
-  // The style's path keeps its relative commands, which its text has none of.
-  constexpr std::string_view kPath = "path('m 0 0 l 40 0 l 0 40 z')";
-  EXPECT_EQ(OnTopOf(kPath, "clip-path", {},
-                    {"shape(from 0px 0px, line by 80px 0px, line by 0px 80px, "
-                     "close)"},
-                    0.5),
+  constexpr std::string_view kPath = "clip-path:path('m 0 0 l 40 0 l 0 40 z')";
+  TestAnimations animations;
+  animations.Add("clip-path", {"inherit"},
+                 {"shape(from 0px 0px, line by 80px 0px, line by 0px 80px, "
+                  "close)"},
+                 0.5);
+  // A style's path keeps its relative commands, which its text has none of.
+  const scoped_refptr<const ComputedStyle> parent_style = TestStyle(kPath);
+  CascadeOptions options;
+  options.parent_style = parent_style.get();
+  options.root_style = parent_style.get();
+  EXPECT_EQ(animations.Apply("clip-path:inherit", "clip-path", options),
             "shape(from 0px 0px, line by 60px 0px, line by 0px 60px, close)");
-  EXPECT_EQ(OnTopOf(kPath, "clip-path", {},
-                    {"shape(from 0px 0px, line to 80px 0px, line to 80px "
-                     "80px, close)"},
-                    0.4),
+
+  // One underneath counts as a path() alone, whose commands are absolute.
+  TestAnimations neutral;
+  neutral.Add("clip-path", {},
+              {"shape(from 0px 0px, line by 80px 0px, line by 0px 80px, "
+               "close)"},
+              0.4);
+  EXPECT_EQ(neutral.Apply(kPath, "clip-path"),
             "path(\"M 0 0 L 40 0 L 40 40 Z\")");
 }
 
@@ -1087,7 +1097,7 @@ TEST(InterpolationTest, ShadowsOfAZoomedElement) {
 }
 
 TEST(InterpolationTest, InheritedFiltersOfAZoomedElement) {
-  // One of the parent's keeps its zoomed pixels, with an animation or without.
+  // In a keyframe, the parent's zoomed pixels count at the element's zoom.
   const scoped_refptr<const ComputedStyle> parent_style =
       TestStyle("filter:blur(10px)");
   CascadeOptions options;
@@ -1095,7 +1105,7 @@ TEST(InterpolationTest, InheritedFiltersOfAZoomedElement) {
   options.root_style = parent_style.get();
   TestAnimations animations;
   EXPECT_EQ(animations.Apply("zoom:2;filter:inherit", "filter", options),
-            "blur(5px)");
+            "blur(10px)");
   animations.Add("filter", {"inherit"}, {"blur(30px)"}, 0.5);
   EXPECT_EQ(animations.Apply("zoom:2", "filter", options), "blur(17.5px)");
 }

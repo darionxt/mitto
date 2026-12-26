@@ -53,8 +53,8 @@ InterpolationValue CssFilterListInterpolationType::MaybeConvertNeutral(
 InterpolationValue CssFilterListInterpolationType::MaybeConvertStyle(
     const ComputedStyle& style,
     const InterpolationEnvironment& environment) const {
-  // An inherited filter keeps its zoomed pixels, as `filter: inherit` does
-  // without an animation, so the zoom to take off them is the element's.
+  // As in Blink, `inherit` in a keyframe takes the element's zoom off the
+  // parent's zoomed pixels, where `inherit` elsewhere takes the parent's off.
   const float zoom = &style == environment.ParentStyle()
                          ? environment.state().builder().EffectiveZoom()
                          : style.EffectiveZoom();
