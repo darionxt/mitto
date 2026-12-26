@@ -337,6 +337,10 @@ class TextIterator final {
   PositionTemplate<Strategy> GetPositionAfter(uint32_t offset) const;
 
  private:
+  // The place `offset` code units after the start of the current run, which is
+  // in a text.
+  PositionTemplate<Strategy> PositionInRun(uint32_t offset) const;
+
   enum class Progress : uint8_t {
     kHandledNone,
     kHandledNode,
@@ -869,13 +873,26 @@ void TextIterator<Strategy>::EmitText(std::u16string_view text,
   last_character_ = text.empty() ? 0 : text.back();
 }
 
+// Blink counts a code unit of the text for each one that the run shows, so
+// where text-transform makes the text longer, as U+00DF to "SS", the place is
+// past that of the character. It may be past the end of the text, which Blink
+// takes for the end only where it reads the offset.
+template <typename Strategy>
+PositionTemplate<Strategy> TextIterator<Strategy>::PositionInRun(
+    uint32_t offset) const {
+  DCHECK(position_type_ == PositionType::kInText);
+  return PositionTemplate<Strategy>(
+      position_node_,
+      std::min(position_offset_ + offset,
+               PositionTemplate<Strategy>::LastOffsetInNode(*position_node_)));
+}
+
 template <typename Strategy>
 PositionTemplate<Strategy> TextIterator<Strategy>::GetPositionBefore(
     uint32_t offset) const {
   DCHECK_LT(offset, Text().size());
   if (position_type_ == PositionType::kInText) {
-    return PositionTemplate<Strategy>(position_node_,
-                                      position_offset_ + offset);
+    return PositionInRun(offset);
   }
   const bool is_after = position_type_ == PositionType::kAfterNode;
   if (position_node_->IsTextNode()) {
@@ -892,8 +909,7 @@ PositionTemplate<Strategy> TextIterator<Strategy>::GetPositionAfter(
     uint32_t offset) const {
   DCHECK_LT(offset, Text().size());
   if (position_type_ == PositionType::kInText) {
-    return PositionTemplate<Strategy>(position_node_,
-                                      position_offset_ + offset + 1);
+    return PositionInRun(offset + 1);
   }
   const bool is_before = position_type_ == PositionType::kBeforeNode;
   if (position_node_->IsTextNode()) {

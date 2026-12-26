@@ -184,6 +184,18 @@ TEST(PositionUnitsTest, EndOfWord) {
   EXPECT_EQ(EndOfWord(u"<p> (1) abc def</p>|"), "<p> (1) abc def</p>|");
 }
 
+// Blink counts the letters that text-transform makes, "ASS B" here.
+TEST(PositionUnitsTest, WordInTextThatTextTransformMakesLonger) {
+  constexpr std::u16string_view kUpperCase =
+      u"<style>p { text-transform: uppercase }</style>";
+  EXPECT_EQ(EndOfWord(base::StrCat({kUpperCase, u"<p>|a\u00DF b</p>"})),
+            "<p>a\u00DF |b</p>");
+  EXPECT_EQ(EndOfWord(base::StrCat({kUpperCase, u"<p>|a\u00DF</p>"})),
+            "<p>a\u00DF|</p>");
+  EXPECT_EQ(StartOfWord(base::StrCat({kUpperCase, u"<p>a\u00DF b|</p>"})),
+            "<p>a\u00DF |b</p>");
+}
+
 // https://crbug.com/40848794
 TEST(PositionUnitsTest, WordInAdjacentEditableSpans) {
   constexpr std::u16string_view kBody =
