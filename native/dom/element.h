@@ -413,6 +413,12 @@ class Element : public Node {
   // the element that has it has too, and whether it or an element inside it
   // in the flat tree has it: what :focus and :focus-within match.
   bool IsFocused() const { return is_focused_; }
+  // Whether an edit in this editing host can be undone or made again
+  // (editor.h).
+  bool HasUndoStack() const { return has_undo_stack_; }
+  void SetHasUndoStack(bool has_undo_stack) {
+    has_undo_stack_ = has_undo_stack;
+  }
   bool HasFocusWithin() const { return has_focus_within_; }
   // The element gets the focus or loses it, as `focus_type` moved it, and so
   // does the host of each shadow tree that it is in.
@@ -1221,6 +1227,7 @@ class Element : public Node {
   // Those of Blink's UserActionElementSet.
   bool is_focused_ = false;
   bool has_focus_within_ = false;
+  bool has_undo_stack_ = false;
   FocusgroupData focusgroup_data_;
   cppgc::WeakMember<Element> focusgroup_last_focused_;
   // The nodes of the attributes that a page has asked for, as Blink's

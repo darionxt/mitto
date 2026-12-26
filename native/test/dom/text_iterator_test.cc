@@ -285,6 +285,14 @@ TEST(TextIteratorTest, TextAsRendered) {
   EXPECT_EQ(IterateMarked(u"<p>a^  b c|d</p>"), " b c");
 }
 
+TEST(TextIteratorTest, OriginalText) {
+  const EditingDocument document(
+      u"<p id=p style='text-transform: uppercase'>stra\u00DFe   1</p>");
+  const Node& text = document.ChildOf(u"p");
+  EXPECT_EQ(OriginalText(EphemeralRange(Position(text, 2), Position(text, 10))),
+            u"ra\u00DFe 1");
+}
+
 TEST(TextIteratorTest, Tables) {
   EXPECT_EQ(Iterate(u"<table><tr><td>a<td>b<tr><td>c<td>d</table>"),
             "a\tb\nc\td");

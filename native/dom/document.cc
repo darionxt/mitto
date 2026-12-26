@@ -122,6 +122,7 @@
 #include "mitto/dom/document_type.h"
 #include "mitto/dom/document_xslt.h"
 #include "mitto/dom/dom_implementation.h"
+#include "mitto/dom/editor.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_factory.h"
@@ -420,6 +421,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(implementation_);
   visitor->Trace(traversals_);
   visitor->Trace(frame_selection_);
+  visitor->Trace(editor_);
   visitor->Trace(selection_);
   visitor->Trace(plugin_updates_);
   visitor->Trace(style_images_);
@@ -2651,6 +2653,13 @@ FrameSelection& Document::EnsureFrameSelection() {
         cppgc::WeakPersistent<FrameSelection>(frame_selection_.Get())));
   }
   return *frame_selection_;
+}
+
+Editor& Document::EnsureEditor() {
+  if (!editor_) {
+    editor_ = bindings::MakeGarbageCollected<Editor>();
+  }
+  return *editor_;
 }
 
 AttachedTraversals& Document::Traversals() {

@@ -65,13 +65,10 @@
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
-#include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/node_traversal.h"
 #include "mitto/dom/shadow_root.h"
-#include "mitto/geometry/layout_unit.h"
-#include "mitto/geometry/physical_size.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-local-handle.h"
@@ -234,16 +231,13 @@ EditingDocument::EditingDocument(std::u16string_view body)
   if (selection_.anchor.IsNull()) {
     selection_.anchor = selection_.focus;
   }
-  tree_ =
-      bindings::MakeGarbageCollected<BoxTree>(*document_, document_.Engine());
   UpdateLayout();
 }
 
 EditingDocument::~EditingDocument() = default;
 
 void EditingDocument::UpdateLayout() const {
-  tree_->Update();
-  tree_->Layout(PhysicalSize(LayoutUnit(800), LayoutUnit(600)));
+  document_->UpdateStyleAndLayout();
 }
 
 std::string EditingDocument::Markup(const SelectionInDomTree& selection) const {

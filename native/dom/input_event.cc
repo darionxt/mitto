@@ -109,6 +109,14 @@ InputEvent* InputEvent::Create(const std::u16string& type,
   return exception_state.HadException() ? nullptr : event;
 }
 
+InputEvent* InputEvent::CreateInput(Kind kind,
+                                    const std::optional<std::u16string>& data) {
+  bindings::UIEventInit init;
+  init.bubbles = true;
+  init.composed = true;
+  return bindings::MakeGarbageCollected<InputEvent>(u"input", init, kind, data);
+}
+
 InputEvent::InputEvent(const std::u16string& type,
                        const bindings::InputEventInit& init,
                        bindings::ExceptionState& exception_state)
@@ -125,6 +133,12 @@ InputEvent::InputEvent(const std::u16string& type,
     ranges_.push_back(live);
   }
 }
+
+InputEvent::InputEvent(const std::u16string& type,
+                       const bindings::UIEventInit& init,
+                       Kind kind,
+                       const std::optional<std::u16string>& data)
+    : UIEvent(type, init), kind_(kind), data_(data), is_composing_(false) {}
 
 InputEvent::~InputEvent() = default;
 

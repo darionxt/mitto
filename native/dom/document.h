@@ -154,6 +154,7 @@ class DocumentLoadTiming;
 class DocumentScriptRunner;
 class DocumentTimeline;
 class DocumentType;
+class Editor;
 class Element;
 class Event;
 class FontFaceSet;
@@ -1603,6 +1604,8 @@ class Document : public Node {
   FrameSelection* ExistingFrameSelection() const {
     return frame_selection_.Get();
   }
+  // What its edits leave to undo (editor.h), made when one first asks.
+  Editor& EnsureEditor();
 
   // The plugin updates of the document's object and embed elements, as
   // Blink's Document and LocalFrameView keep them (html_plugin_element.h),
@@ -1869,6 +1872,7 @@ class Document : public Node {
   cppgc::Member<DOMImplementation> implementation_;
   cppgc::Member<AttachedTraversals> traversals_;
   cppgc::Member<FrameSelection> frame_selection_;
+  cppgc::Member<Editor> editor_;
   cppgc::Member<Selection> selection_;
   cppgc::Member<PluginUpdates> plugin_updates_;
   // Null until some CSS is parsed.

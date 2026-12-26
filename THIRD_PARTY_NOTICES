@@ -16719,6 +16719,7 @@ Files:
   native/dom/dom_timer.cc
   native/dom/dom_timer.h
   native/dom/editing_utilities.cc
+  native/dom/editor.h
   native/dom/element_geometry.cc
   native/dom/email_input_type.h
   native/dom/entry.cc
@@ -16727,6 +16728,8 @@ Files:
   native/dom/error_event.h
   native/dom/event_factory.cc
   native/dom/event_factory.h
+  native/dom/event_queue_scope.cc
+  native/dom/event_queue_scope.h
   native/dom/execution_context.h
   native/dom/file_error.cc
   native/dom/file_error.h
@@ -16850,6 +16853,7 @@ Files:
   native/dom/text_input_type.h
   native/dom/time_input_type.cc
   native/dom/time_input_type.h
+  native/dom/undo_step.h
   native/dom/url.cc
   native/dom/url.h
   native/dom/url_input_type.cc
@@ -17672,6 +17676,8 @@ Files:
   native/dom/animation_frame_controller.h
   native/dom/compare_positions.cc
   native/dom/compare_positions.h
+  native/dom/composite_edit_command.cc
+  native/dom/composite_edit_command.h
   native/dom/composition_event.cc
   native/dom/composition_event.h
   native/dom/create_window.cc
@@ -17696,8 +17702,14 @@ Files:
   native/dom/dom_rect_list.h
   native/dom/dom_timer.cc
   native/dom/dom_timer.h
+  native/dom/edit_command.cc
+  native/dom/edit_command.h
+  native/dom/editing_commands_utilities.cc
+  native/dom/editing_commands_utilities.h
   native/dom/editing_utilities.cc
   native/dom/editing_utilities.h
+  native/dom/editor.cc
+  native/dom/editor.h
   native/dom/element_focus.cc
   native/dom/element_inner_text.cc
   native/dom/element_inner_text.h
@@ -17775,6 +17787,8 @@ Files:
   native/dom/selection_modifier.h
   native/dom/selection_modifier_line.cc
   native/dom/selection_modifier_line.h
+  native/dom/simple_edit_commands.cc
+  native/dom/simple_edit_commands.h
   native/dom/style_media.cc
   native/dom/style_media.h
   native/dom/svg_transforms.cc
@@ -17880,6 +17894,9 @@ Copyright (C) 2006, 2007, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2008 Apple Inc. All rights reserved.
+Copyright (C) 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+Copyright (C) 2005, 2008 Apple Inc. All rights reserved.
+Copyright (C) 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2009 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008, 2010, 2011 Apple Inc. All rights reserved.
@@ -17891,6 +17908,9 @@ Copyright (C) 2009 Apple Inc. All Rights Reserved.
 Copyright (C) 2008 Apple Inc. All Rights Reserved.
 Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2009 Google Inc. All rights reserved.
+Copyright (C) 2005, 2006, 2007 Apple, Inc.  All rights reserved.
+Copyright (C) 2006, 2007 Apple, Inc.  All rights reserved.
+Copyright (C) 2012 Google, Inc.  All rights reserved.
 Copyright (C) 2009 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2009 Antonio Gomes <tonikitoo@webkit.org>
 All rights reserved.
@@ -19172,6 +19192,7 @@ Files:
   native/dom/event_handlers.cc
   native/dom/event_loop.cc
   native/dom/event_loop.h
+  native/dom/event_queue_scope.cc
   native/dom/fetcher.cc
   native/dom/fetcher.h
   native/dom/file_input_type.cc
@@ -23016,6 +23037,7 @@ Files of mitto:
   native/dom/event_handlers.cc
   native/dom/event_loop.cc
   native/dom/event_loop.h
+  native/dom/event_queue_scope.cc
   native/dom/execution_context.cc
   native/dom/fetcher.cc
   native/dom/fetcher.h

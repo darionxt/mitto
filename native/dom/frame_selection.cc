@@ -187,26 +187,6 @@ Position UpdatePositionAfterAdoptingTextNodeSplit(const Position& position,
 
 }  // namespace
 
-FrameSelection::End::End(const Position& position)
-    : anchor_node_(position.AnchorNode()),
-      offset_(position.IsOffsetInAnchor() ? position.OffsetInContainerNode()
-                                          : 0),
-      anchor_type_(position.AnchorType()) {}
-
-Position FrameSelection::End::ToPosition() const {
-  if (!anchor_node_) {
-    return Position();
-  }
-  if (anchor_type_ != PositionAnchorType::kOffsetInAnchor) {
-    return Position(anchor_node_.Get(), anchor_type_);
-  }
-  return Position::CreateWithoutValidation(*anchor_node_, offset_);
-}
-
-void FrameSelection::End::Trace(cppgc::Visitor* visitor) const {
-  visitor->Trace(anchor_node_);
-}
-
 FrameSelection::FrameSelection(Document& document) : document_(&document) {}
 
 FrameSelection::~FrameSelection() = default;
@@ -375,8 +355,8 @@ void FrameSelection::SetFocusedNodeIfNeeded() {
 
 void FrameSelection::SetPositions(const Position& anchor,
                                   const Position& focus) {
-  anchor_ = End(anchor);
-  focus_ = End(focus);
+  anchor_ = StoredPosition(anchor);
+  focus_ = StoredPosition(focus);
 }
 
 void FrameSelection::DidFinishTextChange(const Position& anchor,

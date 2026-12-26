@@ -369,4 +369,18 @@ PositionInFlatTree EndOfParagraph(const PositionInFlatTree& position,
   return EndOfParagraphAlgorithm(position, rule);
 }
 
+bool IsStartOfParagraph(const Position& position) {
+  const Position visible = CreateVisiblePosition(position).GetPosition();
+  return visible.IsNotNull() &&
+         visible ==
+             CreateVisiblePosition(StartOfParagraph(visible)).GetPosition();
+}
+
+bool IsEndOfParagraph(const Position& position) {
+  const Position visible = CreateVisiblePosition(position).GetPosition();
+  return visible.IsNotNull() &&
+         visible ==
+             CreateVisiblePosition(EndOfParagraph(visible)).GetPosition();
+}
+
 }  // namespace mitto

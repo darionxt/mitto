@@ -1,0 +1,839 @@
+// Copyright (C) 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2005, 2008 Apple Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Upstream: third_party/blink/renderer/core/editing/commands/composite_edit_command.cc
+// Upstream: third_party/blink/renderer/core/editing/commands/remove_node_preserving_children_command.cc
+// Upstream: third_party/blink/renderer/core/editing/commands/split_text_node_containing_element_command.cc
+
+#include "mitto/dom/composite_edit_command.h"
+
+#include <stdint.h>
+
+#include <string>
+#include <string_view>
+
+#include "base/check.h"
+#include "base/check_op.h"
+#include "base/notreached.h"
+#include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/compare_positions.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/edit_command.h"
+#include "mitto/dom/editing_commands_utilities.h"
+#include "mitto/dom/editing_strategy.h"
+#include "mitto/dom/editing_utilities.h"
+#include "mitto/dom/editor.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/event_queue_scope.h"
+#include "mitto/dom/frame_selection.h"
+#include "mitto/dom/html_element.h"
+#include "mitto/dom/html_element_factory.h"
+#include "mitto/dom/input_event.h"
+#include "mitto/dom/node.h"
+#include "mitto/dom/node_traversal.h"
+#include "mitto/dom/position.h"
+#include "mitto/dom/position_units.h"
+#include "mitto/dom/selection_for_undo_step.h"
+#include "mitto/dom/selection_template.h"
+#include "mitto/dom/simple_edit_commands.h"
+#include "mitto/dom/text.h"
+#include "mitto/dom/text_iterator.h"
+#include "mitto/dom/undo_step.h"
+#include "mitto/dom/visible_position.h"
+#include "mitto/dom/visible_selection.h"
+#include "mitto/dom/visible_units.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/layout_block_flow.h"
+#include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_text.h"
+#include "mitto/style/computed_style.h"
+
+namespace mitto {
+
+namespace {
+
+Text* AsText(Node* node) {
+  return node && node->IsTextNode() ? static_cast<Text*>(node) : nullptr;
+}
+
+NodeVector ChildrenOf(const Node& parent) {
+  NodeVector children;
+  for (Node* child = parent.FirstChild(); child; child = child->NextSibling()) {
+    children.emplace_back(child);
+  }
+  return children;
+}
+
+bool IsWhitespaceForRebalance(const Text& text_node, char16_t character) {
+  if (character == '\n') {
+    const LayoutObject* const layout_object = text_node.GetLayoutObject();
+    return !layout_object || !layout_object->Style().ShouldPreserveBreaks();
+  }
+  return IsWhitespace(character);
+}
+
+// Whether nothing of the text shows.
+bool IsInsignificantText(const LayoutText& layout_text) {
+  // Spaces that break a line are in none, but have a length in the text.
+  return !layout_text.HasInlineFragments() &&
+         !layout_text.HasNonCollapsedText();
+}
+
+bool IsEmptyListItem(const LayoutBlockFlow& block_flow) {
+  return block_flow.Style().IsDisplayListItem() && !block_flow.FirstChild();
+}
+
+}  // namespace
+
+CompositeEditCommand::CompositeEditCommand(Document& document)
+    : EditCommand(document) {
+  document.UpdateStyleAndLayout();
+  starting_selection_ =
+      SelectionForUndoStep(document.EnsureFrameSelection()
+                               .ComputeVisibleSelectionInDomTree()
+                               .AsSelection());
+  ending_selection_ = starting_selection_;
+}
+
+CompositeEditCommand::~CompositeEditCommand() = default;
+
+void CompositeEditCommand::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(parent_);
+  visitor->Trace(commands_);
+  visitor->Trace(starting_selection_);
+  visitor->Trace(ending_selection_);
+  visitor->Trace(undo_step_);
+  EditCommand::Trace(visitor);
+}
+
+bool CompositeEditCommand::Apply() {
+  EnsureUndoStep();
+
+  // Changes to the document may have been made since the last editing operation
+  // that require a layout. Low level operations, like RemoveNodeCommand, don't
+  // require a layout because the high level operations that use them perform
+  // one if one is necessary (like for the creation of visible positions).
+  GetDocument().UpdateStyleAndLayout();
+
+  EditingState editing_state;
+  const EventQueueScope event_queue_scope;
+  DoApply(editing_state);
+  // A script that a removed frame ran may have taken the document's own.
+  if (!GetDocument().GetFrame()) {
+    return false;
+  }
+  if (!IsTypingCommand()) {
+    AppliedEditing();
+  }
+  return !editing_state.IsAborted();
+}
+
+InputEvent::Kind CompositeEditCommand::GetInputType() const {
+  return InputEvent::Kind::kNone;
+}
+
+bool CompositeEditCommand::IsTypingCommand() const {
+  return false;
+}
+
+void CompositeEditCommand::SetStartingSelection(
+    const SelectionForUndoStep& selection) {
+  for (CompositeEditCommand* command = this;;
+       command = command->parent_.Get()) {
+    if (command->undo_step_) {
+      command->undo_step_->SetStartingSelection(selection);
+    }
+    command->starting_selection_ = selection;
+    const CompositeEditCommand* const parent = command->parent_.Get();
+    if (!parent ||
+        (!parent->commands_.empty() && parent->commands_[0] == command)) {
+      return;
+    }
+  }
+}
+
+void CompositeEditCommand::SetEndingSelection(
+    const SelectionForUndoStep& selection) {
+  for (CompositeEditCommand* command = this; command;
+       command = command->parent_.Get()) {
+    if (command->undo_step_) {
+      command->undo_step_->SetEndingSelection(selection);
+    }
+    command->ending_selection_ = selection;
+  }
+}
+
+void CompositeEditCommand::AppliedEditing() {
+  const EventQueueScope scope;
+
+  UndoStep& undo_step = EnsureUndoStep();
+  DispatchInputEventEditableContentChanged(
+      undo_step.StartingSelection().RootEditableElement(),
+      undo_step.EndingSelection().RootEditableElement(), GetInputType(),
+      TextDataForInputEvent());
+  ChangeSelectionAfterCommand(GetDocument(), ending_selection_);
+
+  Editor& editor = GetDocument().EnsureEditor();
+  if (editor.LastEditCommand() == this) {
+    // The user goes on typing.
+    DCHECK(IsTypingCommand());
+    return;
+  }
+  editor.SetLastEditCommand(this);
+  editor.RegisterUndoStep(undo_step);
+}
+
+UndoStep& CompositeEditCommand::EnsureUndoStep() {
+  CompositeEditCommand* command = this;
+  while (command->parent_) {
+    command = command->parent_.Get();
+  }
+  if (!command->undo_step_) {
+    command->undo_step_ = bindings::MakeGarbageCollected<UndoStep>(
+        GetDocument(), starting_selection_, ending_selection_);
+  }
+  return *command->undo_step_;
+}
+
+void CompositeEditCommand::ApplyCommandToComposite(
+    SimpleEditCommand& command,
+    EditingState& editing_state) {
+  command.DoApply(editing_state);
+  if (editing_state.IsAborted()) {
+    return;
+  }
+  EnsureUndoStep().Append(command);
+  commands_.push_back(&command);
+}
+
+void CompositeEditCommand::ApplyCommandToComposite(
+    CompositeEditCommand& command,
+    EditingState& editing_state) {
+  DCHECK(!command.parent_);
+  DCHECK(!command.undo_step_);
+  command.parent_ = this;
+  command.starting_selection_ = ending_selection_;
+  command.ending_selection_ = ending_selection_;
+  command.DoApply(editing_state);
+  if (editing_state.IsAborted()) {
+    command.parent_ = nullptr;
+    return;
+  }
+  commands_.push_back(&command);
+}
+
+void CompositeEditCommand::ApplySimpleCommand(SimpleEditCommand& command) {
+  EditingState editing_state;
+  ApplyCommandToComposite(command, editing_state);
+  DCHECK(!editing_state.IsAborted());
+}
+
+VisibleSelection CompositeEditCommand::EndingVisibleSelection() const {
+  GetDocument().UpdateStyleAndLayout();
+  return VisibleSelection(ending_selection_.AsSelection());
+}
+
+void CompositeEditCommand::AppendNode(Node& node,
+                                      Node& parent,
+                                      EditingState& editing_state) {
+  // An object's fallback content may have no box yet.
+  if ((!CanHaveChildrenForEditing(parent) &&
+       !IsHTMLElementNamed(parent, u"object")) ||
+      !CanEditChildrenOf(parent)) {
+    editing_state.Abort();
+    return;
+  }
+  ApplyCommandToComposite(
+      *bindings::MakeGarbageCollected<AppendNodeCommand>(parent, node),
+      editing_state);
+}
+
+void CompositeEditCommand::InsertNodeBefore(Node& insert_child,
+                                            Node& ref_child,
+                                            EditingState& editing_state) {
+  const Node* const parent = ref_child.ParentNode();
+  if (GetDocument().Body() == &ref_child || !parent) {
+    editing_state.Abort();
+    return;
+  }
+  GetDocument().UpdateStyleAndLayout();
+  if (!CanEditChildrenOf(*parent)) {
+    editing_state.Abort();
+    return;
+  }
+  ApplyCommandToComposite(
+      *bindings::MakeGarbageCollected<InsertNodeBeforeCommand>(insert_child,
+                                                               ref_child),
+      editing_state);
+}
+
+void CompositeEditCommand::InsertNodeAfter(Node& insert_child,
+                                           Node& ref_child,
+                                           EditingState& editing_state) {
+  Node* const parent = ref_child.ParentNode();
+  if (!parent || GetDocument().Body() == &ref_child) {
+    editing_state.Abort();
+    return;
+  }
+  DCHECK(!parent->IsShadowRoot());
+  if (Node* const next = ref_child.NextSibling()) {
+    InsertNodeBefore(insert_child, *next, editing_state);
+  } else {
+    AppendNode(insert_child, *parent, editing_state);
+  }
+}
+
+void CompositeEditCommand::InsertNodeAt(Node& insert_child,
+                                        const Position& editing_position,
+                                        EditingState& editing_state) {
+  GetDocument().UpdateStyleAndLayout();
+  if (!IsEditablePosition(editing_position)) {
+    editing_state.Abort();
+    return;
+  }
+  // For editing positions like [table, 0], insert before the table,
+  // likewise for replaced elements, brs, etc.
+  const Position position = editing_position.ParentAnchoredEquivalent();
+  Node& ref_child = *position.AnchorNode();
+  const uint32_t offset = position.OffsetInContainerNode();
+
+  if (CanHaveChildrenForEditing(ref_child)) {
+    if (Node* const child = NodeTraversal::ChildAt(ref_child, offset)) {
+      InsertNodeBefore(insert_child, *child, editing_state);
+    } else {
+      AppendNode(insert_child, ref_child, editing_state);
+    }
+    return;
+  }
+  if (CaretMinOffset(ref_child) >= offset) {
+    InsertNodeBefore(insert_child, ref_child, editing_state);
+    return;
+  }
+  Text* const text = AsText(&ref_child);
+  if (text && EditingStrategy::CaretMaxOffset(ref_child) > offset) {
+    SplitTextNode(*text, offset);
+    // Synchronous events from the text node insertion may have removed it.
+    if (ref_child.IsConnected()) {
+      InsertNodeBefore(insert_child, ref_child, editing_state);
+    }
+    return;
+  }
+  InsertNodeAfter(insert_child, ref_child, editing_state);
+}
+
+void CompositeEditCommand::InsertNodeAtTabSpanPosition(
+    Node& node,
+    const Position& position,
+    EditingState& editing_state) {
+  InsertNodeAt(node, PositionOutsideTabSpan(position), editing_state);
+}
+
+void CompositeEditCommand::RemoveNode(Node* node, EditingState& editing_state) {
+  const Node* const parent = node ? node->ParentNode() : nullptr;
+  if (!parent || parent->IsShadowRoot()) {
+    return;
+  }
+  if (!node->GetDocument().GetFrame()) {
+    editing_state.Abort();
+    return;
+  }
+  ApplyCommandToComposite(
+      *bindings::MakeGarbageCollected<RemoveNodeCommand>(*node), editing_state);
+}
+
+void CompositeEditCommand::RemoveNodePreservingChildren(
+    Node& node,
+    EditingState& editing_state) {
+  const Node* const parent = node.ParentNode();
+  if (!node.GetDocument().GetFrame() || !parent || !IsEditable(*parent)) {
+    editing_state.Abort();
+    return;
+  }
+  const NodeVector children = ChildrenOf(node);
+  for (const cppgc::Persistent<Node>& child : children) {
+    RemoveNode(child.Get(), editing_state);
+    if (editing_state.IsAborted()) {
+      return;
+    }
+    InsertNodeBefore(*child, node, editing_state);
+    if (editing_state.IsAborted()) {
+      return;
+    }
+  }
+  RemoveNode(&node, editing_state);
+}
+
+void CompositeEditCommand::RemoveNodeAndPruneAncestors(
+    Node& node,
+    EditingState& editing_state,
+    const Node* exclude_node) {
+  DCHECK_NE(&node, exclude_node);
+  Node* const parent = node.ParentNode();
+  RemoveNode(&node, editing_state);
+  if (editing_state.IsAborted()) {
+    return;
+  }
+  Prune(parent, editing_state, exclude_node);
+}
+
+void CompositeEditCommand::Prune(Node* node,
+                                 EditingState& editing_state,
+                                 const Node* exclude_node) {
+  RemoveNode(HighestNodeToRemoveInPruning(node, exclude_node), editing_state);
+}
+
+void CompositeEditCommand::RemoveAllChildrenIfPossible(
+    Node& container,
+    EditingState& editing_state) {
+  Node* child = container.FirstChild();
+  while (child) {
+    Node* const next = child->NextSibling();
+    RemoveNode(child, editing_state);
+    if (editing_state.IsAborted()) {
+      return;
+    }
+    if (next && next->ParentNode() != &container) {
+      // A script moved it out.
+      return;
+    }
+    child = next;
+  }
+}
+
+void CompositeEditCommand::RemoveChildrenInRange(Node& node,
+                                                 uint32_t from,
+                                                 uint32_t to,
+                                                 EditingState& editing_state) {
+  NodeVector children;
+  Node* child = NodeTraversal::ChildAt(node, from);
+  for (uint32_t i = from; child && i < to; ++i) {
+    children.emplace_back(child);
+    child = child->NextSibling();
+  }
+  for (const cppgc::Persistent<Node>& to_remove : children) {
+    RemoveNode(to_remove.Get(), editing_state);
+    if (editing_state.IsAborted()) {
+      return;
+    }
+  }
+}
+
+bool CompositeEditCommand::IsRemovableBlock(const Node& node) {
+  if (!IsHTMLElementNamed(node, u"div")) {
+    return false;
+  }
+  const Node* const parent = node.ParentNode();
+  if (parent && parent->FirstChild() != parent->LastChild()) {
+    return false;
+  }
+  return !static_cast<const Element&>(node).HasAttributes();
+}
+
+void CompositeEditCommand::MoveRemainingSiblingsToNewParent(
+    Node* node,
+    const Node* past_last_node_to_move,
+    Element& new_parent,
+    EditingState& editing_state) {
+  NodeVector nodes_to_move;
+  for (; node && node != past_last_node_to_move; node = node->NextSibling()) {
+    nodes_to_move.emplace_back(node);
+  }
+  for (const cppgc::Persistent<Node>& to_move : nodes_to_move) {
+    RemoveNode(to_move.Get(), editing_state);
+    if (editing_state.IsAborted()) {
+      return;
+    }
+    AppendNode(*to_move, new_parent, editing_state);
+    if (editing_state.IsAborted()) {
+      return;
+    }
+  }
+}
+
+void CompositeEditCommand::MergeIdenticalElements(Element& first,
+                                                  Element& second,
+                                                  EditingState& editing_state) {
+  DCHECK(!second.IsInclusiveAncestorOf(first));
+  if (first.NextSibling() != &second) {
+    RemoveNode(&second, editing_state);
+    if (editing_state.IsAborted()) {
+      return;
+    }
+    InsertNodeAfter(second, first, editing_state);
+    if (editing_state.IsAborted()) {
+      return;
+    }
+  }
+  ApplyCommandToComposite(
+      *bindings::MakeGarbageCollected<MergeIdenticalElementsCommand>(first,
+                                                                     second),
+      editing_state);
+}
+
+void CompositeEditCommand::SplitElement(Element& element, Node& at_child) {
+  ApplySimpleCommand(
+      *bindings::MakeGarbageCollected<SplitElementCommand>(element, at_child));
+}
+
+void CompositeEditCommand::WrapContentsInDummySpan(Element& element) {
+  ApplySimpleCommand(
+      *bindings::MakeGarbageCollected<WrapContentsInDummySpanCommand>(element));
+}
+
+Node& CompositeEditCommand::SplitTreeToNode(Node& start, Node& end) {
+  DCHECK_NE(&start, &end);
+  if (!end.IsInclusiveAncestorOf(start)) {
+    return end;
+  }
+
+  Node* node = &start;
+  for (; node->ParentNode() != &end; node = node->ParentNode()) {
+    Node* const parent = node->ParentNode();
+    if (!parent || !parent->IsElementNode()) {
+      break;
+    }
+
+    GetDocument().UpdateStyleAndLayout();
+    // Do not split a node when doing so introduces an empty node.
+    if (node->PreviousSibling() &&
+        MostBackwardCaretPosition(Position::FirstPositionInNode(*parent)) !=
+            MostBackwardCaretPosition(
+                Position::BeforeNode(*node).ToOffsetInAnchor())) {
+      SplitElement(static_cast<Element&>(*parent), *node);
+    }
+  }
+  return *node;
+}
+
+void CompositeEditCommand::InsertTextIntoNode(Text& node,
+                                              uint32_t offset,
+                                              const std::u16string& text) {
+  if (!text.empty()) {
+    ReplaceTextInNode(node, offset, /*count=*/0, text);
+  }
+}
+
+void CompositeEditCommand::DeleteTextFromNode(Text& node,
+                                              uint32_t offset,
+                                              uint32_t count) {
+  ReplaceTextInNode(node, offset, count, std::u16string());
+}
+
+void CompositeEditCommand::ReplaceTextInNode(
+    Text& node,
+    uint32_t offset,
+    uint32_t count,
+    const std::u16string& replacement_text) {
+  ApplySimpleCommand(*bindings::MakeGarbageCollected<ReplaceTextCommand>(
+      node, offset, count, replacement_text));
+}
+
+Position CompositeEditCommand::ReplaceSelectedTextInNode(
+    const std::u16string& text) {
+  const Position start = ending_selection_.Start();
+  const Position end = ending_selection_.End();
+  Text* const text_node = AsText(start.ComputeContainerNode());
+  if (!text_node || text_node != end.ComputeContainerNode() ||
+      TabSpanElementOf(*text_node)) {
+    return Position();
+  }
+  const uint32_t offset = start.OffsetInContainerNode();
+  ReplaceTextInNode(*text_node, offset, end.OffsetInContainerNode() - offset,
+                    text);
+  return Position(text_node, offset + static_cast<uint32_t>(text.size()));
+}
+
+void CompositeEditCommand::SplitTextNode(Text& node, uint32_t offset) {
+  ApplySimpleCommand(
+      *bindings::MakeGarbageCollected<SplitTextNodeCommand>(node, offset));
+}
+
+void CompositeEditCommand::SplitTextNodeContainingElement(Text& text,
+                                                          uint32_t offset) {
+  SplitTextNode(text, offset);
+
+  Element* parent = text.ParentElement();
+  if (!parent || !parent->ParentElement() ||
+      !IsEditable(*parent->ParentElement())) {
+    return;
+  }
+  const LayoutObject* const layout_object = parent->GetLayoutObject();
+  if (!layout_object || !layout_object->IsInline()) {
+    WrapContentsInDummySpan(*parent);
+    Node* const first_child = parent->FirstChild();
+    if (!first_child || !first_child->IsElementNode()) {
+      return;
+    }
+    parent = static_cast<Element*>(first_child);
+  }
+  SplitElement(*parent, text);
+}
+
+Position CompositeEditCommand::PositionOutsideTabSpan(
+    const Position& position) {
+  Node* const anchor_node = position.AnchorNode();
+  Element* const tab_span =
+      anchor_node ? TabSpanElementOf(*anchor_node) : nullptr;
+  if (!tab_span) {
+    return position;
+  }
+
+  switch (position.AnchorType()) {
+    case PositionAnchorType::kAfterChildren:
+      NOTREACHED();
+    case PositionAnchorType::kOffsetInAnchor:
+      break;
+    case PositionAnchorType::kBeforeAnchor:
+      return Position::InParentBeforeNode(*anchor_node);
+    case PositionAnchorType::kAfterAnchor:
+      return Position::InParentAfterNode(*anchor_node);
+  }
+
+  GetDocument().UpdateStyleAndLayout();
+  const uint32_t offset = position.OffsetInContainerNode();
+  if (offset <= CaretMinOffset(*anchor_node)) {
+    return Position::InParentBeforeNode(*tab_span);
+  }
+  if (offset >= EditingStrategy::CaretMaxOffset(*anchor_node)) {
+    return Position::InParentAfterNode(anchor_node->NextSibling() ? *anchor_node
+                                                                  : *tab_span);
+  }
+  SplitTextNodeContainingElement(static_cast<Text&>(*anchor_node), offset);
+  return Position::InParentBeforeNode(*tab_span);
+}
+
+bool CompositeEditCommand::CanRebalance(const Position& position) const {
+  GetDocument().UpdateStyleAndLayout();
+
+  const Text* const text_node = AsText(position.ComputeContainerNode());
+  if (!position.IsOffsetInAnchor() || !text_node ||
+      !IsRichlyEditable(*text_node) || text_node->Length() == 0) {
+    return false;
+  }
+  const LayoutObject* const layout_object = text_node->GetLayoutObject();
+  return !layout_object || !layout_object->Style().ShouldPreserveWhiteSpaces();
+}
+
+// Like Blink's, it doesn't go into the texts beside this one.
+void CompositeEditCommand::RebalanceWhitespaceAt(const Position& position) {
+  if (!CanRebalance(position)) {
+    return;
+  }
+
+  // If the rebalance is for the single offset, and neither text[offset] nor
+  // text[offset - 1] are some form of whitespace, do nothing.
+  Text& text_node = static_cast<Text&>(*position.ComputeContainerNode());
+  const std::u16string& text = text_node.Data();
+  const uint32_t offset = position.OffsetInContainerNode();
+  const bool is_at_whitespace =
+      (offset < text.size() && IsWhitespace(text[offset])) ||
+      (offset > 0 && IsWhitespace(text[offset - 1]));
+  if (is_at_whitespace) {
+    RebalanceWhitespaceOnTextSubstring(text_node, offset, offset);
+  }
+}
+
+void CompositeEditCommand::RebalanceWhitespace() {
+  const VisibleSelection selection = EndingVisibleSelection();
+  if (selection.IsNone()) {
+    return;
+  }
+  RebalanceWhitespaceAt(selection.Start());
+  if (selection.IsRange()) {
+    RebalanceWhitespaceAt(selection.End());
+  }
+}
+
+void CompositeEditCommand::RebalanceWhitespaceOnTextSubstring(
+    Text& text_node,
+    uint32_t start_offset,
+    uint32_t end_offset) {
+  const std::u16string text = text_node.Data();
+  DCHECK(!text.empty());
+
+  // Set upstream and downstream to define the extent of the whitespace
+  // surrounding text[offset].
+  uint32_t upstream = start_offset;
+  while (upstream > 0 &&
+         IsWhitespaceForRebalance(text_node, text[upstream - 1])) {
+    --upstream;
+  }
+  uint32_t downstream = end_offset;
+  while (downstream < text.size() &&
+         IsWhitespaceForRebalance(text_node, text[downstream])) {
+    ++downstream;
+  }
+  const uint32_t length = downstream - upstream;
+  if (!length) {
+    return;
+  }
+
+  GetDocument().UpdateStyleAndLayout();
+  const bool is_start_of_paragraph =
+      IsStartOfParagraph(Position(text_node, upstream));
+  const bool is_end_of_paragraph =
+      IsEndOfParagraph(Position(text_node, downstream));
+
+  // The texts beside this one may have white space too, which this doesn't get,
+  // so a no-break space goes at an end of the data as well, but for the end
+  // before a text that starts with none.
+  const Text* const next_text_node = AsText(text_node.NextSibling());
+  const bool next_sibling_is_text_node =
+      next_text_node && next_text_node->Length() &&
+      !IsWhitespace(next_text_node->Data()[0]);
+  const bool should_emit_nbsp_before_end =
+      (is_end_of_paragraph || downstream == text.size()) &&
+      !next_sibling_is_text_node;
+  const std::u16string_view whitespace =
+      std::u16string_view(text).substr(upstream, length);
+  const std::u16string rebalanced = StringWithRebalancedWhitespace(
+      whitespace, is_start_of_paragraph || !upstream,
+      should_emit_nbsp_before_end);
+  if (whitespace != rebalanced) {
+    ReplaceTextInNode(text_node, upstream, length, rebalanced);
+  }
+}
+
+void CompositeEditCommand::DeleteInsignificantText(Text& text_node,
+                                                   uint32_t start,
+                                                   uint32_t end) {
+  if (start >= end) {
+    return;
+  }
+
+  GetDocument().UpdateStyleAndLayout();
+  const auto* const layout_text =
+      DynamicTo<LayoutText>(text_node.GetLayoutObject());
+  if (!layout_text) {
+    return;
+  }
+  if (IsInsignificantText(*layout_text)) {
+    // Removing a Text node won't dispatch synchronous events.
+    EditingState editing_state;
+    RemoveNode(&text_node, editing_state);
+    DCHECK(!editing_state.IsAborted());
+    return;
+  }
+  if (start >= text_node.Length() || end > text_node.Length()) {
+    return;
+  }
+  // Replace the text between start and end with collapsed version.
+  ReplaceTextInNode(text_node, start, end - start,
+                    OriginalText(EphemeralRange(Position(text_node, start),
+                                                Position(text_node, end))));
+}
+
+void CompositeEditCommand::DeleteInsignificantText(const Position& start,
+                                                   const Position& end) {
+  if (start.IsNull() || end.IsNull() || ComparePositions(start, end) >= 0) {
+    return;
+  }
+
+  NodeVector nodes;
+  for (Node* node = start.AnchorNode(); node;
+       node = NodeTraversal::Next(*node)) {
+    if (node->IsTextNode()) {
+      nodes.emplace_back(node);
+    }
+    if (node == end.AnchorNode()) {
+      break;
+    }
+  }
+  for (const cppgc::Persistent<Node>& node : nodes) {
+    Text& text_node = static_cast<Text&>(*node);
+    const uint32_t start_offset = &text_node == start.AnchorNode()
+                                      ? start.ComputeOffsetInContainerNode()
+                                      : 0;
+    const uint32_t end_offset = &text_node == end.AnchorNode()
+                                    ? end.ComputeOffsetInContainerNode()
+                                    : text_node.Length();
+    DeleteInsignificantText(text_node, start_offset, end_offset);
+  }
+}
+
+void CompositeEditCommand::DeleteInsignificantTextDownstream(
+    const Position& position) {
+  DeleteInsignificantText(
+      position,
+      MostForwardCaretPosition(
+          NextPositionOf(CreateVisiblePosition(position)).GetPosition()));
+}
+
+Element* CompositeEditCommand::AppendBlockPlaceholder(
+    Element& container,
+    EditingState& editing_state) {
+  GetDocument().UpdateStyleAndLayout();
+  Element* const placeholder = CreateHTMLElement(GetDocument(), u"br");
+  AppendNode(*placeholder, container, editing_state);
+  return editing_state.IsAborted() ? nullptr : placeholder;
+}
+
+Element* CompositeEditCommand::InsertBlockPlaceholder(
+    const Position& position,
+    EditingState& editing_state) {
+  if (position.IsNull()) {
+    return nullptr;
+  }
+  Element* const placeholder = CreateHTMLElement(GetDocument(), u"br");
+  InsertNodeAt(*placeholder, position, editing_state);
+  return editing_state.IsAborted() ? nullptr : placeholder;
+}
+
+Element* CompositeEditCommand::AddBlockPlaceholderIfNeeded(
+    Element* container,
+    EditingState& editing_state) {
+  if (!container) {
+    return nullptr;
+  }
+  GetDocument().UpdateStyleAndLayout();
+  const auto* const block =
+      DynamicTo<LayoutBlockFlow>(container->GetLayoutObject());
+  if (!block) {
+    return nullptr;
+  }
+  // append the placeholder to make sure it follows
+  // any unrendered blocks
+  if (block->StitchedSize().height == 0 || IsEmptyListItem(*block)) {
+    return AppendBlockPlaceholder(*container, editing_state);
+  }
+  return nullptr;
+}
+
+void CompositeEditCommand::RemovePlaceholderAt(const Position& position) {
+  DCHECK(LineBreakExistsAtPosition(position));
+
+  // We are certain that the position is at a line break, but it may be a br or
+  // a preserved newline.
+  Node* const node = position.AnchorNode();
+  if (Text* const text = AsText(node)) {
+    DeleteTextFromNode(*text, position.OffsetInContainerNode(), 1);
+    return;
+  }
+  // Removing a BR element won't dispatch synchronous events.
+  EditingState editing_state;
+  RemoveNode(node, editing_state);
+  DCHECK(!editing_state.IsAborted());
+}
+
+}  // namespace mitto

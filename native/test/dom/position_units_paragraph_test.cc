@@ -48,6 +48,23 @@ TEST(PositionUnitsParagraphTest, Null) {
   EXPECT_TRUE(EndOfParagraph(Position()).IsNull());
 }
 
+TEST(PositionUnitsParagraphTest, IsAtEnd) {
+  EXPECT_FALSE(IsStartOfParagraph(Position()));
+  EXPECT_FALSE(IsEndOfParagraph(Position()));
+
+  const EditingDocument document(u"<p id=p>ab<br>c</p>");
+  const Node& text = document.ChildOf(u"p");
+  EXPECT_TRUE(IsStartOfParagraph(Position(text, 0)));
+  EXPECT_FALSE(IsEndOfParagraph(Position(text, 0)));
+  EXPECT_FALSE(IsStartOfParagraph(Position(text, 1)));
+  EXPECT_FALSE(IsEndOfParagraph(Position(text, 1)));
+  EXPECT_FALSE(IsStartOfParagraph(Position(text, 2)));
+  EXPECT_TRUE(IsEndOfParagraph(Position(text, 2)));
+  const Node& last = *document.ById(u"p").LastChild();
+  EXPECT_TRUE(IsStartOfParagraph(Position(last, 0)));
+  EXPECT_TRUE(IsEndOfParagraph(Position(last, 1)));
+}
+
 TEST(PositionUnitsParagraphTest, Simple) {
   EXPECT_EQ(Paragraph(u"<div>|1ab\nde</div>"), "<div>^1ab\nde|</div>");
   EXPECT_EQ(Paragraph(u"<div>1ab|\nde</div>"), "<div>^1ab\nde|</div>");

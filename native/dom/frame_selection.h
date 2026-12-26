@@ -105,10 +105,10 @@
 #include "mitto/dom/position.h"
 #include "mitto/dom/selection_modifier.h"
 #include "mitto/dom/selection_template.h"
+#include "mitto/dom/stored_position.h"
 #include "mitto/dom/visible_selection.h"
 #include "mitto/geometry/layout_unit.h"
 #include "v8/include/cppgc/garbage-collected.h"
-#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -189,25 +189,6 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   void DidSplitTextNode(Text& old_node);
 
  private:
-  // A Position off the stack.
-  class End {
-    CPPGC_DISALLOW_NEW();
-
-   public:
-    End() = default;
-    explicit End(const Position& position);
-
-    // The position, whose offset may be past what its node has left while the
-    // DOM changes.
-    Position ToPosition() const;
-    void Trace(cppgc::Visitor* visitor) const;
-
-   private:
-    cppgc::Member<Node> anchor_node_;
-    uint32_t offset_ = 0;
-    PositionAnchorType anchor_type_ = PositionAnchorType::kOffsetInAnchor;
-  };
-
   // The element that a user edits by the selection has the focus, or if it
   // can't have it, the nearest one around it that can.
   void SetFocusedNodeIfNeeded();
@@ -218,8 +199,8 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   void DidFinishTextChange(const Position& anchor, const Position& focus);
 
   cppgc::Member<Document> document_;
-  End anchor_;
-  End focus_;
+  StoredPosition anchor_;
+  StoredPosition focus_;
   TextAffinity affinity_ = TextAffinity::kDefault;
   // The column that changes by line or paragraph have kept to since the
   // selection was set otherwise.
