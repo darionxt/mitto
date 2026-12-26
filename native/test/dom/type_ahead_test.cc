@@ -43,6 +43,8 @@ const HTMLSelectElement& SelectOf(const StyledDocument& document) {
 }
 
 TEST(TypeAheadTest, HasActiveSessionAtStart) {
+  // For the heap that the event is in.
+  const StyledDocument document(kOptions);
   const TypeAhead type_ahead;
   EXPECT_FALSE(type_ahead.HasActiveSession(*KeyPress(' ', 500)));
 }
