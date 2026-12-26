@@ -376,7 +376,7 @@ const preload = (attributes) => {
   document.head.append(link);
 };
 for (const [unit, size] of Object.entries(UNITS)) {
-  const count = innerWidth / size;
+  const count = visualViewport.width / size;
   const media = `(min-width: ${count - 0.01}${unit}) and (max-width: ${count + 0.01}${unit})`;
   if (matchMedia(media).matches) matching.push(unit);
   preload({ href: `/${unit}.png`, media });
