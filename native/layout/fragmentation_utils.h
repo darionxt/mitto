@@ -74,6 +74,14 @@ inline bool InvolvedInBlockFragmentation(const BoxFragmentBuilder& builder) {
                                       builder.PreviousBreakToken());
 }
 
+// The index in the box of the fragment that an incoming break token starts.
+inline size_t FragmentIndex(const BlockBreakToken* incoming_break_token) {
+  if (incoming_break_token && !incoming_break_token->IsBreakBefore()) {
+    return incoming_break_token->SequenceNumber() + 1;
+  }
+  return 0;
+}
+
 // Calculate the final "break-between" value at a class A or C breakpoint. This
 // is the combination of all break-before and break-after values that met at the
 // breakpoint.

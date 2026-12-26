@@ -1577,10 +1577,13 @@ const LayoutResult* OutOfFlowLayoutPart::Layout(
   const OffsetInfo& offset_info = oof_node_to_layout.offset_info;
   // Skip this step if we produced a fragment that can be reused when
   // estimating the block-size. In a column, the layout result computed earlier
-  // has to give way to one that allows fragmentation.
+  // has to give way to one that allows fragmentation. It is unusable inside
+  // repeatable content as well.
   const LayoutResult* layout_result =
-      fragmentainer_constraint_space ? nullptr
-                                     : offset_info.initial_layout_result.Get();
+      fragmentainer_constraint_space ||
+              GetConstraintSpace().IsInsideRepeatableContent()
+          ? nullptr
+          : offset_info.initial_layout_result.Get();
   if (!layout_result) {
     layout_result =
         GenerateFragment(oof_node_to_layout, fragmentainer_constraint_space,
