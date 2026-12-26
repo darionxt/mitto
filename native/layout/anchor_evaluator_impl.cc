@@ -203,6 +203,7 @@ AnchorEvaluatorImpl::AnchorEvaluatorImpl(
     const LayoutBox& query_box,
     const AnchorMap* anchor_map,
     const LayoutObject& containing_block,
+    const LayoutObject* actual_containing_block,
     const GridLayoutData* grid_layout_data,
     WritingDirectionMode container_writing_direction,
     const LogicalSize& container_size,
@@ -211,6 +212,7 @@ AnchorEvaluatorImpl::AnchorEvaluatorImpl(
     : query_box_(query_box),
       anchor_map_(anchor_map),
       containing_block_(containing_block),
+      actual_containing_block_(actual_containing_block),
       grid_layout_data_(grid_layout_data),
       container_writing_direction_(container_writing_direction),
       container_size_(container_size),
@@ -253,7 +255,7 @@ const AnchorReference* AnchorEvaluatorImpl::FindAnchor(
             node && node->IsElementNode()
                 ? static_cast<const Element*>(node)->ImplicitAnchorElement()
                 : nullptr;
-        return anchor ? anchor_map_->Find(query_box_,
+        return anchor ? anchor_map_->Find(query_box_, actual_containing_block_,
                                           AnchorKey::ForImplicitAnchor(*anchor))
                       : nullptr;
       }
@@ -262,7 +264,8 @@ const AnchorReference* AnchorEvaluatorImpl::FindAnchor(
         break;
     }
   }
-  return anchor_map_->Find(query_box_, AnchorKey::ForName(*name, query_box_));
+  return anchor_map_->Find(query_box_, actual_containing_block_,
+                           AnchorKey::ForName(*name, query_box_));
 }
 
 const AnchorReference* AnchorEvaluatorImpl::FindAnchorForPlace(

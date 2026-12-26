@@ -53,6 +53,7 @@
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/position_for_point.h"
 #include "mitto/style/computed_style_constants.h"
 #include "ui/gfx/geometry/rect.h"
@@ -193,6 +194,9 @@ void HitTestResult::SetNodeAndPosition(Node* node,
                                        const PhysicalBoxFragment* box_fragment,
                                        const PhysicalOffset& position) {
   local_point_ = position;
+  if (box_fragment) {
+    local_point_ += box_fragment->OffsetFromOwnerLayoutBox();
+  }
   SetInnerNode(node);
 }
 

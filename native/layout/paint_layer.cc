@@ -140,6 +140,7 @@
 #include <algorithm>
 #include <limits>
 #include <optional>
+#include <ranges>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -241,10 +242,7 @@ FloatRoundedRect InnerBorderRadiusClipRect(const LayoutBox& box,
     case StyleOverflowClipMargin::ReferenceBox::kPaddingBox:
       break;
     case StyleOverflowClipMargin::ReferenceBox::kContentBox:
-      // LayoutBox::PaddingOutsets(): the padding that layout gave the box.
-      if (box.PhysicalFragmentCount()) {
-        outsets = -box.GetPhysicalFragment(0)->Padding();
-      }
+      outsets = -box.PaddingOutsets();
       break;
   }
   outsets.Inflate(LayoutUnit(overflow_clip_margin->GetMargin()));
@@ -450,12 +448,70 @@ std::vector<PaintLayer*> ChildrenSortedByOrder(const PaintLayer& layer) {
   return children;
 }
 
+// The innermost column that holds fragment `index` of the box, or null outside
+// of columns. What is in a box that does not break has no column of its own, so
+// that box's counts.
+const PhysicalBoxFragment* ColumnOf(const LayoutBox& box, size_t index) {
+  const LayoutObject* object = &box;
+  while (object) {
+    if (const auto* const current = DynamicTo<LayoutBox>(object);
+        current && index < current->PhysicalFragmentCount()) {
+      if (const PhysicalBoxFragment* const column =
+              current->GetPhysicalFragment(index)->Fragmentainer()) {
+        return column;
+      }
+    }
+    object = object->Container();
+    index = 0;
+  }
+  return nullptr;
+}
+
+// The innermost column around `column`, or null if none is. A container that
+// does not break lays its columns out by itself, so that they know of none
+// around them. Then it is the one that holds the container.
+const PhysicalBoxFragment* ColumnAround(const PhysicalBoxFragment& column) {
+  if (const PhysicalBoxFragment* const outer = column.Fragmentainer()) {
+    return outer;
+  }
+  return ColumnOf(*To<LayoutBox>(column.GetSelfOrContainerLayoutObject()), 0);
+}
+
 bool ZIndexLessThan(const PaintLayer* first, const PaintLayer* second) {
   return first->GetLayoutObject().Style().EffectiveZIndex() <
          second->GetLayoutObject().Style().EffectiveZIndex();
 }
 
 }  // namespace
+
+FragmentsByColumn::FragmentsByColumn() = default;
+
+FragmentsByColumn::~FragmentsByColumn() = default;
+
+std::optional<size_t> FragmentsByColumn::Around(
+    const LayoutBox& box,
+    const PhysicalBoxFragment* column) {
+  const size_t count = box.PhysicalFragmentCount();
+  if (count == 1) {
+    return 0;
+  }
+  const auto [entry, is_new] = boxes_.try_emplace(&box);
+  absl::flat_hash_map<const PhysicalBoxFragment*, size_t>& fragments =
+      entry->second;
+  if (is_new) {
+    fragments.reserve(count);
+    for (size_t i = 0; i < count; ++i) {
+      // The first one counts if a column holds more than one.
+      fragments.try_emplace(box.GetPhysicalFragment(i)->Fragmentainer(), i);
+    }
+  }
+  for (; column; column = ColumnAround(*column)) {
+    if (const auto found = fragments.find(column); found != fragments.end()) {
+      return found->second;
+    }
+  }
+  return std::nullopt;
+}
 
 bool IsStackingContext(const LayoutObject& object) {
   return object.Style().IsStackingContextWithoutContainment() ||
@@ -531,9 +587,11 @@ void ClipRect::Reset() {
 }
 
 PaintLayer::PaintLayer(const LayoutBoxModelObject& layout_object,
-                       PaintLayer* parent)
+                       PaintLayer* parent,
+                       FragmentsByColumn& fragments_by_column)
     : layout_object_(&layout_object),
       parent_(parent),
+      fragments_by_column_(&fragments_by_column),
       transform_(LayerTransform(layout_object)),
       is_self_painting_layer_(HasSelfPaintingLayer(layout_object)),
       is_stacked_(IsStacked(layout_object)),
@@ -709,47 +767,103 @@ std::vector<PaintLayer*> PaintLayer::ChildrenInReversePaintOrder(
   return children;
 }
 
-PaintLayerFragment PaintLayer::CollectFragment(
+const LayoutBox* PaintLayer::GetLayoutBoxWithFragments() const {
+  if (const LayoutBox* const box = GetLayoutBox()) {
+    return box;
+  }
+  return layout_object_->IsInInlineFormattingContext()
+             ? layout_object_->FragmentItemsContainer()
+             : nullptr;
+}
+
+std::vector<PaintLayerFragment> PaintLayer::FragmentsIn(
     const PaintLayer& root_layer,
-    ShouldRespectOverflowClipType respect_overflow_clip) const {
-  PaintLayerFragment fragment;
-  const LayoutBox* const box = GetLayoutBox();
-  if (box) {
-    fragment.physical_fragment = box->GetPhysicalFragment(0);
+    const PaintLayerFragment* root_fragment) const {
+  // `root_fragment` is in the space that the location is in.
+  if (this == &root_layer && root_fragment) {
+    PaintLayerFragment fragment;
+    fragment.physical_fragment = root_fragment->physical_fragment;
+    fragment.index = root_fragment->index;
+    return {fragment};
   }
 
-  // PaintLayerClipper::CalculateRects(). Within the space of one transform,
-  // a layer's paint offset from the root is its offset in layout.
+  // Within the space of one transform, a layer's paint offset from the root is
+  // its offset in layout.
+  PhysicalOffset layer_offset;
   if (this != &root_layer) {
-    fragment.layer_offset =
+    layer_offset =
         OffsetFromAncestor(*layout_object_, &root_layer.GetLayoutObject());
-  }
-
-  fragment.background_rect = BackgroundClipRect(
-      root_layer, fragment.layer_offset, respect_overflow_clip);
-
-  // PaintLayerClipper::ShouldClipOverflowAlongEitherAxis(). An embedded
-  // object with a border radius would claim to clip too, which has no box of
-  // its own yet.
-  const bool clips_overflow =
-      (this != &root_layer || respect_overflow_clip == kRespectOverflowClip) &&
-      box && ShouldClipOverflowAlongEitherAxis(*box);
-  if (clips_overflow) {
-    fragment.foreground_rect = ClipRect(OverflowClipRect(*box));
-    fragment.foreground_rect.Move(fragment.layer_offset);
-    if (HasBorderRadius(box->Style())) {
-      fragment.foreground_rect.SetHasRadius(true);
+    if (root_fragment) {
+      layer_offset -= OffsetFromFirstFragment(*root_layer.GetLayoutBox(),
+                                              root_fragment->index);
     }
-    fragment.foreground_rect.Intersect(fragment.background_rect);
-  } else {
-    fragment.foreground_rect = fragment.background_rect;
   }
-  return fragment;
+
+  const LayoutBox* const box = GetLayoutBoxWithFragments();
+  std::vector<PaintLayerFragment> fragments;
+  const size_t count = box ? box->PhysicalFragmentCount() : 0;
+  for (size_t i = 0; i < std::max<size_t>(count, 1); ++i) {
+    if (root_fragment && box &&
+        fragments_by_column_->Around(*root_layer.GetLayoutBox(),
+                                     ColumnOf(*box, i)) !=
+            root_fragment->index) {
+      // We only want to collect fragments that are descendants of
+      // `root_fragment`.
+      continue;
+    }
+    PaintLayerFragment fragment;
+    fragment.layer_offset = layer_offset;
+    fragment.index = i;
+    if (i < count) {
+      fragment.layer_offset += OffsetFromFirstFragment(*box, i);
+      if (box == layout_object_) {
+        fragment.physical_fragment = box->GetPhysicalFragment(i);
+      }
+    }
+    fragments.push_back(fragment);
+  }
+  return fragments;
+}
+
+std::vector<PaintLayerFragment> PaintLayer::CollectFragments(
+    const PaintLayer& root_layer,
+    const PaintLayerFragment* root_fragment,
+    ShouldRespectOverflowClipType respect_overflow_clip) const {
+  std::vector<PaintLayerFragment> fragments =
+      FragmentsIn(root_layer, root_fragment);
+  const LayoutBox* const box = GetLayoutBox();
+  for (PaintLayerFragment& fragment : fragments) {
+    // PaintLayerClipper::CalculateRects().
+    fragment.background_rect = BackgroundClipRect(
+        root_layer, root_fragment, fragment, respect_overflow_clip);
+
+    // PaintLayerClipper::ShouldClipOverflowAlongEitherAxis(). An embedded
+    // object with a border radius would claim to clip too, which has no box of
+    // its own yet.
+    const bool clips_overflow =
+        (this != &root_layer ||
+         respect_overflow_clip == kRespectOverflowClip) &&
+        fragment.physical_fragment && ShouldClipOverflowAlongEitherAxis(*box);
+    if (clips_overflow) {
+      // Each fragment is clipped by the clip of the whole box here, as in
+      // Blink.
+      fragment.foreground_rect = ClipRect(OverflowClipRect(*box));
+      fragment.foreground_rect.Move(fragment.layer_offset);
+      if (HasBorderRadius(box->Style())) {
+        fragment.foreground_rect.SetHasRadius(true);
+      }
+      fragment.foreground_rect.Intersect(fragment.background_rect);
+    } else {
+      fragment.foreground_rect = fragment.background_rect;
+    }
+  }
+  return fragments;
 }
 
 ClipRect PaintLayer::BackgroundClipRect(
     const PaintLayer& root_layer,
-    const PhysicalOffset& layer_offset,
+    const PaintLayerFragment* root_fragment,
+    const PaintLayerFragment& fragment,
     ShouldRespectOverflowClipType respect_overflow_clip) const {
   // PaintLayerClipper::CalculateBackgroundClipRectInternal(), with the clips
   // that Blink's paint properties have above the layer's box: its own `clip`,
@@ -764,6 +878,12 @@ ClipRect PaintLayer::BackgroundClipRect(
   }
 
   const LayoutObject& root_object = root_layer.GetLayoutObject();
+  // Where the first fragment of the root is in the space of the root.
+  PhysicalOffset root_offset;
+  if (root_fragment) {
+    root_offset -= OffsetFromFirstFragment(*root_layer.GetLayoutBox(),
+                                           root_fragment->index);
+  }
   // `offset` is that of `object` from the root, if it is known.
   const auto intersect_css_clip = [&](const LayoutObject& object,
                                       std::optional<PhysicalOffset> offset) {
@@ -773,7 +893,8 @@ ClipRect PaintLayer::BackgroundClipRect(
     }
     PhysicalRect rect = CSSClipRect(*box);
     if (box != &root_object) {
-      rect.Move(offset ? *offset : OffsetFromAncestor(*box, &root_object));
+      rect.Move(offset ? *offset
+                       : root_offset + OffsetFromAncestor(*box, &root_object));
     }
     output.Intersect(rect);
   };
@@ -781,15 +902,22 @@ ClipRect PaintLayer::BackgroundClipRect(
   // maps it out of there. HitTestLayer() asks for it again inside, where it is
   // exact, so here it can be left out.
   if (is_clipping_root || !transform_) {
-    intersect_css_clip(*layout_object_, layer_offset);
+    intersect_css_clip(*layout_object_, fragment.layer_offset);
   }
   if (is_clipping_root) {
     return output;
   }
 
-  // The offset of `current` from the root, taken from that of the layer on the
-  // way up. To ask for each box's own would go up to the root for each.
-  PhysicalOffset offset = layer_offset;
+  // The offset of the first fragment of `current` from the root, taken from
+  // that of the layer on the way up. To ask for each box's own would go up to
+  // the root for each.
+  PhysicalOffset offset = fragment.layer_offset;
+  const PhysicalBoxFragment* column = nullptr;
+  if (const LayoutBox* const box = GetLayoutBoxWithFragments();
+      box && fragment.index < box->PhysicalFragmentCount()) {
+    offset -= OffsetFromFirstFragment(*box, fragment.index);
+    column = ColumnOf(*box, fragment.index);
+  }
   const LayoutObject* previous = layout_object_;
   for (const LayoutObject* current = layout_object_->Container(); current;
        previous = current, current = current->Container()) {
@@ -807,9 +935,14 @@ ClipRect PaintLayer::BackgroundClipRect(
     }
     if (const auto* const box = DynamicTo<LayoutBox>(current);
         box && ShouldClipOverflowAlongEitherAxis(*box)) {
-      PhysicalRect rect = OverflowClipRect(*box);
-      if (!is_root) {
-        rect.Move(offset);
+      // The fragment of the box that holds the layer's. One that none holds is
+      // all clipped.
+      const std::optional<size_t> index =
+          fragments_by_column_->Around(*box, column);
+      PhysicalRect rect;
+      if (index) {
+        rect = OverflowClipRect(*box->GetPhysicalFragment(*index));
+        rect.Move(offset + OffsetFromFirstFragment(*box, *index));
       }
       output.Intersect(rect);
       if (NeedsInnerBorderRadiusClip(*box)) {
@@ -844,7 +977,8 @@ bool PaintLayer::HitTest(const HitTestLocation& hit_test_location,
 
   const HitTestRecursionData recursion_data(hit_test_area, hit_test_location,
                                             hit_test_location);
-  PaintLayer* inside_layer = HitTestLayer(*this, result, recursion_data);
+  PaintLayer* inside_layer = HitTestLayer(*this, /*container_fragment=*/nullptr,
+                                          result, recursion_data);
   if (!inside_layer && IsRootLayer()) {
     bool fallback = false;
     // If we didn't hit any layers but are still inside the document
@@ -873,6 +1007,7 @@ bool PaintLayer::HitTest(const HitTestLocation& hit_test_location,
 
 HitTestingTransformState PaintLayer::CreateLocalTransformState(
     const PaintLayer& transform_container,
+    const PaintLayerFragment& local_fragment,
     const HitTestRecursionData& recursion_data,
     const HitTestingTransformState* container_transform_state) const {
   // If we're already computing transform state, then it's relative to the
@@ -910,10 +1045,13 @@ HitTestingTransformState PaintLayer::CreateLocalTransformState(
     transform_state.ApplyTransform(
         PerspectiveMatrix(To<LayoutBox>(container_object)));
   }
-  transform_state.Translate(
-      gfx::Vector2dF(OffsetFromAncestor(GetLayoutObject(), &container_object)));
+  transform_state.Translate(gfx::Vector2dF(local_fragment.layer_offset));
   if (transform_) {
-    transform_state.ApplyTransform(*transform_);
+    // Each fragment of a box transforms around an origin of its own.
+    transform_state.ApplyTransform(
+        GetLayoutBox()->PhysicalFragmentCount() == 1
+            ? *transform_
+            : *LayerTransform(*local_fragment.physical_fragment));
   }
 
   return transform_state;
@@ -933,6 +1071,7 @@ HitTestingTransformState PaintLayer::CreateLocalTransformState(
 // to the containing flattening layer.
 PaintLayer* PaintLayer::HitTestLayer(
     const PaintLayer& transform_container,
+    const PaintLayerFragment* container_fragment,
     HitTestResult& result,
     const HitTestRecursionData& recursion_data,
     bool applied_transform,
@@ -990,9 +1129,9 @@ PaintLayer* PaintLayer::HitTestLayer(
 
   // Apply a transform if we have one.
   if (use_transform && !applied_transform) {
-    return HitTestTransformedLayer(transform_container, result, recursion_data,
-                                   container_transform_state, z_offset,
-                                   clip_behavior);
+    return HitTestTransformedLayerInFragments(
+        transform_container, container_fragment, result, recursion_data,
+        container_transform_state, z_offset, clip_behavior);
   }
 
   // Don't hit test the clip-path area when checking for occlusion. This is
@@ -1019,9 +1158,16 @@ PaintLayer* PaintLayer::HitTestLayer(
   } else if (container_transform_state || Has3DTransformedDescendant()) {
     DCHECK(!Preserves3D());
     // We need transform state for the first time, or to offset the container
-    // state, so create it here.
-    storage = CreateLocalTransformState(transform_container, recursion_data,
-                                        container_transform_state);
+    // state, so create it here, for the first local fragment that is a
+    // descendant of `container_fragment`.
+    const std::vector<PaintLayerFragment> local_fragments =
+        FragmentsIn(transform_container, container_fragment);
+    if (local_fragments.empty()) {
+      return nullptr;
+    }
+    storage =
+        CreateLocalTransformState(transform_container, local_fragments.front(),
+                                  recursion_data, container_transform_state);
     local_transform_state = &*storage;
   }
 
@@ -1055,20 +1201,22 @@ PaintLayer* PaintLayer::HitTestLayer(
   // This variable tracks which layer the mouse ends up being inside.
   PaintLayer* candidate_layer = nullptr;
 
-  // Collect the fragment. This will compute the clip rectangles for the
-  // layer's one fragment.
-  PaintLayerFragment layer_fragment;
+  // Collect the fragments. This will compute the clip rectangles for each
+  // layer fragment.
+  std::vector<PaintLayerFragment> layer_fragments;
   if (recursion_data.intersects_location) {
     DCHECK(!applied_transform || &transform_container == this);
-    layer_fragment = CollectFragment(transform_container, clip_behavior);
+    layer_fragments = CollectFragments(transform_container, container_fragment,
+                                       clip_behavior);
 
     // See if the hit test pos is inside the overflow controls of current layer.
     // This should be done before walking child layers to avoid that the
     // overflow controls are obscured by the positive child layers.
-    if (layout_box &&
-        layer_fragment.background_rect.Intersects(recursion_data.location) &&
+    if (layout_box && !layer_fragments.empty() &&
+        layer_fragments[0].background_rect.Intersects(
+            recursion_data.location) &&
         HitTestOverflowControl(*layout_box, result, recursion_data.location,
-                               layer_fragment.layer_offset)) {
+                               layer_fragments[0].layer_offset)) {
       if (!z_offset || !local_transform_state ||
           IsHitCandidateForDepthOrder(this, false, z_offset,
                                       local_transform_state)) {
@@ -1080,9 +1228,9 @@ PaintLayer* PaintLayer::HitTestLayer(
   // Begin by walking our list of positive layers from highest z-index down to
   // the lowest z-index.
   PaintLayer* hit_layer = HitTestChildren(
-      kPositiveZOrderChildren, transform_container, result, recursion_data,
-      container_transform_state, z_offset_for_descendants_ptr, z_offset,
-      depth_sort_descendants);
+      kPositiveZOrderChildren, transform_container, container_fragment, result,
+      recursion_data, container_transform_state, z_offset_for_descendants_ptr,
+      z_offset, depth_sort_descendants);
   if (hit_layer) {
     if (!depth_sort_descendants) {
       return hit_layer;
@@ -1091,10 +1239,10 @@ PaintLayer* PaintLayer::HitTestLayer(
   }
 
   // Now check our overflow objects.
-  hit_layer = HitTestChildren(kNormalFlowChildren, transform_container, result,
-                              recursion_data, container_transform_state,
-                              z_offset_for_descendants_ptr, z_offset,
-                              depth_sort_descendants);
+  hit_layer = HitTestChildren(
+      kNormalFlowChildren, transform_container, container_fragment, result,
+      recursion_data, container_transform_state, z_offset_for_descendants_ptr,
+      z_offset, depth_sort_descendants);
   if (hit_layer) {
     if (!depth_sort_descendants) {
       return hit_layer;
@@ -1113,9 +1261,9 @@ PaintLayer* PaintLayer::HitTestLayer(
                                 recursion_data.original_location);
       bool inside_fragment_foreground_rect = false;
 
-      if (HitTestForegroundForFragment(transform_container, layer_fragment,
-                                       temp_result, recursion_data.location,
-                                       inside_fragment_foreground_rect) &&
+      if (HitTestForegroundForFragments(transform_container, layer_fragments,
+                                        temp_result, recursion_data.location,
+                                        inside_fragment_foreground_rect) &&
           IsHitCandidateForDepthOrder(this, false, z_offset_for_contents_ptr,
                                       container_transform_state) &&
           IsHitCandidateForStopNode(GetLayoutObject(), stop_node)) {
@@ -1139,10 +1287,10 @@ PaintLayer* PaintLayer::HitTestLayer(
   }
 
   // Now check our negative z-index children.
-  hit_layer = HitTestChildren(kNegativeZOrderChildren, transform_container,
-                              result, recursion_data, container_transform_state,
-                              z_offset_for_descendants_ptr, z_offset,
-                              depth_sort_descendants);
+  hit_layer = HitTestChildren(
+      kNegativeZOrderChildren, transform_container, container_fragment, result,
+      recursion_data, container_transform_state, z_offset_for_descendants_ptr,
+      z_offset, depth_sort_descendants);
   if (hit_layer) {
     if (!depth_sort_descendants) {
       return hit_layer;
@@ -1154,10 +1302,10 @@ PaintLayer* PaintLayer::HitTestLayer(
     HitTestResult temp_result(result.GetHitTestRequest(),
                               recursion_data.original_location);
     bool inside_fragment_background_rect = false;
-    if (HitTestFragmentWithPhase(transform_container, layer_fragment,
-                                 temp_result, recursion_data.location,
-                                 HitTestPhase::kSelfBlockBackground,
-                                 inside_fragment_background_rect) &&
+    if (HitTestFragmentsWithPhase(transform_container, layer_fragments,
+                                  temp_result, recursion_data.location,
+                                  HitTestPhase::kSelfBlockBackground,
+                                  inside_fragment_background_rect) &&
         IsHitCandidateForDepthOrder(this, false, z_offset_for_contents_ptr,
                                     container_transform_state) &&
         IsHitCandidateForStopNode(GetLayoutObject(), stop_node)) {
@@ -1178,60 +1326,72 @@ PaintLayer* PaintLayer::HitTestLayer(
   return candidate_layer;
 }
 
-bool PaintLayer::HitTestForegroundForFragment(
+bool PaintLayer::HitTestForegroundForFragments(
     const PaintLayer& transform_container,
-    const PaintLayerFragment& fragment,
+    const std::vector<PaintLayerFragment>& layer_fragments,
     HitTestResult& result,
     const HitTestLocation& hit_test_location,
     bool& inside_clip_rect) const {
-  if (HitTestFragmentWithPhase(transform_container, fragment, result,
-                               hit_test_location, HitTestPhase::kForeground,
-                               inside_clip_rect)) {
+  if (HitTestFragmentsWithPhase(transform_container, layer_fragments, result,
+                                hit_test_location, HitTestPhase::kForeground,
+                                inside_clip_rect)) {
     return true;
   }
   if (inside_clip_rect &&
-      HitTestFragmentWithPhase(transform_container, fragment, result,
-                               hit_test_location, HitTestPhase::kFloat,
-                               inside_clip_rect)) {
+      HitTestFragmentsWithPhase(transform_container, layer_fragments, result,
+                                hit_test_location, HitTestPhase::kFloat,
+                                inside_clip_rect)) {
     return true;
   }
   if (inside_clip_rect &&
-      HitTestFragmentWithPhase(
-          transform_container, fragment, result, hit_test_location,
+      HitTestFragmentsWithPhase(
+          transform_container, layer_fragments, result, hit_test_location,
           HitTestPhase::kDescendantBlockBackgrounds, inside_clip_rect)) {
     return true;
   }
   return false;
 }
 
-bool PaintLayer::HitTestFragmentWithPhase(
+bool PaintLayer::HitTestFragmentsWithPhase(
     const PaintLayer& transform_container,
-    const PaintLayerFragment& fragment,
+    const std::vector<PaintLayerFragment>& layer_fragments,
     HitTestResult& result,
     const HitTestLocation& hit_test_location,
     HitTestPhase phase,
     bool& inside_clip_rect) const {
-  // PaintLayer::HitTestFragmentsWithPhase() for the one fragment.
-  const ClipRect& bounds = phase == HitTestPhase::kSelfBlockBackground
-                               ? fragment.background_rect
-                               : fragment.foreground_rect;
-  if (!bounds.Intersects(hit_test_location)) {
-    return false;
-  }
+  for (const PaintLayerFragment& fragment :
+       std::views::reverse(layer_fragments)) {
+    const ClipRect& bounds = phase == HitTestPhase::kSelfBlockBackground
+                                 ? fragment.background_rect
+                                 : fragment.foreground_rect;
+    if (!bounds.Intersects(hit_test_location)) {
+      continue;
+    }
 
-  // Check if inside the border-radius clipping area
-  if (bounds.HasRadius() &&
-      HitTestClippedOutByBorderRadius(transform_container, hit_test_location)) {
-    if (!result.GetHitTestRequest().IsHitTestVisualOverflow()) {
-      return false;
+    // Check if inside the border-radius clipping area
+    if (bounds.HasRadius() && HitTestClippedOutByBorderRadius(
+                                  transform_container, hit_test_location)) {
+      if (!result.GetHitTestRequest().IsHitTestVisualOverflow()) {
+        continue;
+      }
+    }
+
+    inside_clip_rect = true;
+
+    if (HitTestFragmentWithPhase(fragment, result, hit_test_location, phase)) {
+      return true;
     }
   }
+  return false;
+}
 
-  inside_clip_rect = true;
-
-  // PaintLayer::HitTestFragmentWithPhase(). The layer of an inline box hits
-  // the fragments of the box on its lines, whose block is at the layer's
-  // offset.
+bool PaintLayer::HitTestFragmentWithPhase(
+    const PaintLayerFragment& fragment,
+    HitTestResult& result,
+    const HitTestLocation& hit_test_location,
+    HitTestPhase phase) const {
+  // The layer of an inline box hits the fragments of the box on its lines in
+  // one fragment of their block, which is at the layer's offset.
   DCHECK(IsSelfPaintingLayer() || HasSelfPaintingLayerDescendant());
   bool did_hit;
   if (fragment.physical_fragment) {
@@ -1242,8 +1402,9 @@ bool PaintLayer::HitTestFragmentWithPhase(
                                phase);
   } else {
     const auto* inline_box = DynamicTo<LayoutInline>(&GetLayoutObject());
-    did_hit = inline_box && NodeAtPoint(*inline_box, result, hit_test_location,
-                                        fragment.layer_offset, phase);
+    did_hit = inline_box &&
+              NodeAtPoint(*inline_box, fragment.index, result,
+                          hit_test_location, fragment.layer_offset, phase);
   }
   if (!did_hit) {
     // It's wrong to set innerNode, but then claim that you didn't hit anything,
@@ -1261,45 +1422,51 @@ bool PaintLayer::HitTestFragmentWithPhase(
   return true;
 }
 
-PaintLayer* PaintLayer::HitTestTransformedLayer(
+PaintLayer* PaintLayer::HitTestTransformedLayerInFragments(
     const PaintLayer& transform_container,
+    const PaintLayerFragment* container_fragment,
     HitTestResult& result,
     const HitTestRecursionData& recursion_data,
     HitTestingTransformState* container_transform_state,
     double* z_offset,
     ShouldRespectOverflowClipType clip_behavior) {
-  // PaintLayer::HitTestTransformedLayerInFragments() for the one fragment.
-  const PaintLayerFragment fragment =
-      CollectFragment(transform_container, clip_behavior);
+  for (const PaintLayerFragment& fragment : CollectFragments(
+           transform_container, container_fragment, clip_behavior)) {
+    // Apply any clips established by layers in between us and the root layer.
+    if (!fragment.background_rect.Intersects(recursion_data.location)) {
+      continue;
+    }
 
-  // Apply any clips established by layers in between us and the root layer.
-  if (!fragment.background_rect.Intersects(recursion_data.location)) {
-    return nullptr;
-  }
+    // `recursion_data.location` is relative to `transform_container`.
+    if (fragment.background_rect.HasRadius() &&
+        HitTestClippedOutByBorderRadius(transform_container,
+                                        recursion_data.location)) {
+      if (!result.GetHitTestRequest().IsHitTestVisualOverflow()) {
+        continue;
+      }
+    }
 
-  // `recursion_data.location` is relative to `transform_container`.
-  if (fragment.background_rect.HasRadius() &&
-      HitTestClippedOutByBorderRadius(transform_container,
-                                      recursion_data.location)) {
-    if (!result.GetHitTestRequest().IsHitTestVisualOverflow()) {
-      return nullptr;
+    if (PaintLayer* const hit_layer = HitTestLayerByApplyingTransform(
+            transform_container, container_fragment, fragment, result,
+            recursion_data, container_transform_state, z_offset)) {
+      return hit_layer;
     }
   }
-
-  return HitTestLayerByApplyingTransform(transform_container, result,
-                                         recursion_data,
-                                         container_transform_state, z_offset);
+  return nullptr;
 }
 
 PaintLayer* PaintLayer::HitTestLayerByApplyingTransform(
     const PaintLayer& transform_container,
+    const PaintLayerFragment* container_fragment,
+    const PaintLayerFragment& local_fragment,
     HitTestResult& result,
     const HitTestRecursionData& recursion_data,
     HitTestingTransformState* root_transform_state,
     double* z_offset) {
   // Create a transform state to accumulate this transform.
-  HitTestingTransformState new_transform_state = CreateLocalTransformState(
-      transform_container, recursion_data, root_transform_state);
+  HitTestingTransformState new_transform_state =
+      CreateLocalTransformState(transform_container, local_fragment,
+                                recursion_data, root_transform_state);
 
   // If the transform can't be inverted, then don't hit test this layer at all.
   if (!new_transform_state.AccumulatedTransform().IsInvertible()) {
@@ -1322,7 +1489,12 @@ PaintLayer* PaintLayer::HitTestLayerByApplyingTransform(
       bounds_of_mapped_area, new_location, recursion_data.original_location);
 
   // Now do a hit test with the transform container shifted to this layer.
-  return HitTestLayer(*this, result, new_recursion_data,
+  // As an optimization, pass nullptr as the new container_fragment if this
+  // layer has only one fragment.
+  const LayoutBox* const box = GetLayoutBox();
+  const PaintLayerFragment* const new_container_fragment =
+      box && box->PhysicalFragmentCount() > 1 ? &local_fragment : nullptr;
+  return HitTestLayer(*this, new_container_fragment, result, new_recursion_data,
                       /*applied_transform=*/true, &new_transform_state,
                       z_offset);
 }
@@ -1330,6 +1502,7 @@ PaintLayer* PaintLayer::HitTestLayerByApplyingTransform(
 PaintLayer* PaintLayer::HitTestChildren(
     PaintLayerIteration children_to_visit,
     const PaintLayer& transform_container,
+    const PaintLayerFragment* container_fragment,
     HitTestResult& result,
     const HitTestRecursionData& recursion_data,
     HitTestingTransformState* container_transform_state,
@@ -1346,7 +1519,7 @@ PaintLayer* PaintLayer::HitTestChildren(
     HitTestResult temp_result(result.GetHitTestRequest(),
                               recursion_data.original_location);
     PaintLayer* hit_layer = child_layer->HitTestLayer(
-        transform_container, temp_result, recursion_data,
+        transform_container, container_fragment, temp_result, recursion_data,
         /*applied_transform=*/false, container_transform_state,
         z_offset_for_descendants);
 
@@ -1429,7 +1602,7 @@ PaintLayerTree::PaintLayerTree(const LayoutView& view) {
     PaintLayer* layer = parent_layer;
     if (HasLayer(*object)) {
       layer = &layers_.emplace_back(To<LayoutBoxModelObject>(*object),
-                                    parent_layer);
+                                    parent_layer, fragments_by_column_);
     }
     for (const LayoutObject* child = object->SlowLastChild(); child;
          child = child->PreviousSibling()) {
