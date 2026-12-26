@@ -55,22 +55,17 @@ _WHERE_A_REQUEST_WENT = {":method", ":authority", ":scheme", ":path", "host"}
 # starts.
 _NAMES_OF_STYLE = frozenset(case.name for case in STYLE_CASES)
 _MADE_BY_A_PAGE_OF_M9: dict[str, int | None] = {
-    **dict.fromkeys(
-        (
-            "style_background_image",
-            "style_list_style_image",
-            "style_border_image",
-            "style_mask_image",
-            "style_cursor_image",
-            "style_content_image",
-            "style_image_cross_site",
-            "style_image_inline",
-            "style_image_not_rendered",
-            "style_font",
-            "style_font_unused",
-        ),
-        724,
-    ),
+    "style_background_image": None,
+    "style_list_style_image": None,
+    "style_border_image": None,
+    "style_mask_image": None,
+    "style_cursor_image": None,
+    "style_content_image": None,
+    "style_image_cross_site": None,
+    "style_image_inline": None,
+    "style_image_not_rendered": None,
+    "style_font": None,
+    "style_font_unused": None,
     "paint_worklet": None,
     "paint_worklet_import": None,
     "paint_worklet_cross_site": None,
@@ -137,7 +132,7 @@ def test_a_case_that_no_page_makes_yet_waits_for_its_issue() -> None:
 
 def test_the_replay_of_a_case_of_style_or_clicks_goes_through_a_page_of_its_run_until_its_part_ends() -> None:
     parts = {STYLE_IMAGES_AND_FONTS_DONE_PATH, STYLE_PAINT_WORKLETS_DONE_PATH, STYLE_CSS_MODULES_DONE_PATH}
-    makers_of_each_part: dict[str | None, set[int | None]] = {}
+    waited_for: set[str | None] = set()
     for run in (STYLE_RUNS[0], CLICK_RUNS[0]):
         for case in run.cases:
             steps = REPLAYS[case.name]
@@ -148,15 +143,10 @@ def test_the_replay_of_a_case_of_style_or_clicks_goes_through_a_page_of_its_run_
             # page until the run's last request, and so does that of the window a click opens.
             if steps.page == STYLE_START_PATH:
                 assert steps.until in parts, case.name
-                makers_of_each_part.setdefault(steps.until, set()).add(steps.made_by_a_page)
+                waited_for.add(steps.until)
             elif run is STYLE_RUNS[0] or case.name == "user_window_open":
                 assert steps.until == run.done_path, case.name
-    # So that each issue can clear its marks whether or not the others have.
-    assert makers_of_each_part == {
-        STYLE_IMAGES_AND_FONTS_DONE_PATH: {724},
-        STYLE_PAINT_WORKLETS_DONE_PATH: {None},
-        STYLE_CSS_MODULES_DONE_PATH: {None},
-    }
+    assert waited_for == parts
     assert {name for name, steps in REPLAYS.items() if name in _NAMES_OF_STYLE and steps.host == CROSS_SITE_HOST} == {
         "style_image_cross_site",
         "paint_worklet_cross_site",
