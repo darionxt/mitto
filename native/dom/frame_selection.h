@@ -81,36 +81,30 @@
 // cached range, and what the DOM's changes do to them. Selection, a page's
 // view of it, reads and sets it (selection.h).
 //
-// A position here is always a node and an offset in it, Blink's Position of
-// the anchor type kOffsetInAnchor: that is all that scripts and the DOM's
-// changes make, where the other anchor types come from layout, which a Page
-// does not have, and from editing commands. Blink computes a
-// VisibleSelection of it with layout, which canonicalizes each position to
-// one that is rendered; a Page reads the selection as it is, a Known Gap
-// (roadmap, M9). A selection is always directional, as Chrome's on Windows
-// is (EditingBehavior::ShouldConsiderSelectionAsDirectional()).
+// The selection is what a script or an editing command set, and the visible
+// selection (visible_selection.h) is what it looks like, which is worked out
+// from the layout on each read; Blink keeps it until something changes. A
+// selection is always directional, as Chrome's on Windows is
+// (EditingBehavior::ShouldConsiderSelectionAsDirectional()).
 //
-// What Blink does beside the selection as it changes needs focus or layout
-// and is not done: it focuses an editable element that the selection is in,
-// selects a frame's element in its parent's document once the frame's whole
-// content is selected, and scrolls the selection into view.
+// What Blink does beside the selection as it changes is not all done: it
+// selects a frame's element in its parent's document, if that is editable,
+// once the frame's whole content is selected, and it scrolls the selection
+// into view.
 //
 // Upstream: third_party/blink/renderer/core/editing/frame_selection.cc
 // Upstream: third_party/blink/renderer/core/editing/selection_editor.cc
-// Upstream: third_party/blink/renderer/core/editing/selection_template.cc
-// Upstream: third_party/blink/renderer/core/editing/compare_positions.cc
-// Upstream: third_party/blink/renderer/core/editing/editing_utilities.cc
-// Upstream: third_party/blink/renderer/core/editing/selection_adjuster.cc
-// Upstream: third_party/blink/renderer/core/dom/node_traversal.cc
-// Upstream: third_party/blink/renderer/core/dom/tree_scope.cc
 
 #ifndef MITTO_DOM_FRAME_SELECTION_H_
 #define MITTO_DOM_FRAME_SELECTION_H_
 
 #include <stdint.h>
 
-#include "base/memory/raw_ptr_exclusion.h"
+#include "mitto/dom/position.h"
+#include "mitto/dom/selection_in_dom_tree.h"
+#include "mitto/dom/visible_selection.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -122,61 +116,10 @@ class Node;
 class Range;
 class Text;
 
-// A boundary point of the selection: a node and an offset in it, or none. It
-// lives on the stack, or in FrameSelection's traced members.
-struct SelectionPosition {
-  bool IsNull() const { return !node; }
-  bool IsConnected() const;
-  friend bool operator==(const SelectionPosition&,
-                         const SelectionPosition&) = default;
-
-  RAW_PTR_EXCLUSION Node* node = nullptr;
-  uint32_t offset = 0;
-};
-
-// Blink's ComparePositions() of two positions that are not null: -1 if `a` is
-// before `b`, 0 if they are the same point, 1 if after, through the hosts of
-// shadow trees to the tree scope that holds both. Positions of no common
-// tree scope compare as the same.
-int16_t ComparePositions(const SelectionPosition& a,
-                         const SelectionPosition& b);
-// Blink's ComparePositionsInDomTree(): the same in one tree, where positions
-// of different trees compare as the same and set `disconnected`.
-int16_t ComparePositionsInDomTree(const SelectionPosition& a,
-                                  const SelectionPosition& b,
-                                  bool& disconnected);
-// TreeScope::AncestorInThisScope() of the tree scope whose root is `scope`, a
-// document or a shadow root: `node`, or the host in that scope of the shadow
-// tree that holds it, or null.
-Node* AncestorInTreeScope(const Node& scope, Node* node);
-
-// Blink's SelectionInDomTree: an anchor and a focus, both null for none.
-struct SelectionInDomTree {
-  // A selection collapsed at `position`.
-  static SelectionInDomTree Collapsed(const SelectionPosition& position);
-  // SelectionTemplate::Builder::SetBaseAndExtentDeprecated(): from `anchor` to
-  // `focus`, collapsed at the one that is not null, or none.
-  static SelectionInDomTree FromBaseAndExtent(const SelectionPosition& anchor,
-                                              const SelectionPosition& focus);
-
-  bool IsNone() const { return anchor.IsNull(); }
-  bool IsCaret() const { return !anchor.IsNull() && anchor == focus; }
-  // Whether the anchor comes first, or both are the same point. Blink caches
-  // this until a change of the DOM's children, which every move of one
-  // position past the other takes, resets it, so working it out on each call
-  // gives the same.
-  bool IsAnchorFirst() const;
-  const SelectionPosition& ComputeStartPosition() const {
-    return IsAnchorFirst() ? anchor : focus;
-  }
-  const SelectionPosition& ComputeEndPosition() const {
-    return IsAnchorFirst() ? focus : anchor;
-  }
-  friend bool operator==(const SelectionInDomTree&,
-                         const SelectionInDomTree&) = default;
-
-  SelectionPosition anchor;
-  SelectionPosition focus;
+// Whether an editable element that the selection is in then gets the focus.
+enum class SelectionFocus : uint8_t {
+  kSet,
+  kDoNotSet,
 };
 
 class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
@@ -192,21 +135,21 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   Document& GetDocument() const { return *document_; }
 
   SelectionInDomTree GetSelectionInDomTree() const;
-  // Blink's ComputeVisibleSelectionInDomTree(), without what needs layout:
-  // the selection's own positions, which Blink canonicalizes first, then
-  // SelectionAdjuster's step that keeps a range in one tree scope, the
-  // anchor's (ShadowBoundaryAdjuster).
-  SelectionInDomTree ComputeVisibleSelectionInDomTree() const;
+  // The visible selection, for which the caller has brought the document's
+  // layout up to date (Document::UpdateStyleAndLayout()).
+  VisibleSelection ComputeVisibleSelectionInDomTree() const;
   // Always, on Windows.
   bool IsDirectional() const { return true; }
 
   // SetSelectionDeprecated(): whether the selection changed to `selection`,
   // which then drops the cached range. DidSetSelectionDeprecated(): what
-  // follows a change, a selectionchange event at the document in a task.
+  // follows a change to `selection`: the focus, which fires events, and a
+  // selectionchange event at the document in a task.
   bool SetSelectionDeprecated(const SelectionInDomTree& selection);
-  void DidSetSelectionDeprecated();
+  void DidSetSelectionDeprecated(const SelectionInDomTree& selection,
+                                 SelectionFocus focus);
   // Both, as Blink's SetSelection() runs them.
-  void SetSelection(const SelectionInDomTree& selection);
+  void SetSelection(const SelectionInDomTree& selection, SelectionFocus focus);
   // No selection.
   void Clear();
   // SelectionEditor::ContextDestroyed(): its window's context has gone, and
@@ -237,18 +180,36 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   void DidSplitTextNode(Text& old_node);
 
  private:
-  void SetPositions(const SelectionPosition& anchor,
-                    const SelectionPosition& focus);
+  // A Position off the stack.
+  class End {
+    CPPGC_DISALLOW_NEW();
+
+   public:
+    End() = default;
+    explicit End(const Position& position);
+
+    // The position, whose offset may be past what its node has left while the
+    // DOM changes.
+    Position ToPosition() const;
+    void Trace(cppgc::Visitor* visitor) const;
+
+   private:
+    cppgc::Member<Node> anchor_node_;
+    uint32_t offset_ = 0;
+    PositionAnchorType anchor_type_ = PositionAnchorType::kOffsetInAnchor;
+  };
+
+  // The element that a user edits by the selection has the focus, or if it
+  // can't have it, the nearest one around it that can.
+  void SetFocusedNodeIfNeeded();
+  void SetPositions(const Position& anchor, const Position& focus);
   // SelectionEditor::DidFinishTextChange(): the selection takes the new
   // positions, and a selectionchange event follows if they moved.
-  void DidFinishTextChange(const SelectionPosition& anchor,
-                           const SelectionPosition& focus);
+  void DidFinishTextChange(const Position& anchor, const Position& focus);
 
   cppgc::Member<Document> document_;
-  cppgc::Member<Node> anchor_node_;
-  uint32_t anchor_offset_ = 0;
-  cppgc::Member<Node> focus_node_;
-  uint32_t focus_offset_ = 0;
+  End anchor_;
+  End focus_;
   cppgc::Member<Range> cached_range_;
 };
 

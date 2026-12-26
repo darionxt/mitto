@@ -63,6 +63,7 @@
 #include "mitto/bindings/v8_range.h"
 #include "mitto/dom/attached_traversals.h"
 #include "mitto/dom/character_data.h"
+#include "mitto/dom/compare_positions.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_fragment.h"
 #include "mitto/dom/element.h"
@@ -72,6 +73,8 @@
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_tree_builder.h"
 #include "mitto/dom/libxml_tree_builder.h"
+#include "mitto/dom/position.h"
+#include "mitto/dom/selection_in_dom_tree.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
@@ -365,8 +368,8 @@ void Range::CollapseIfNeeded(bool moved_document, bool collapse_to_start) {
   if (moved_document ||
       &start_container_->ShadowIncludingRoot() !=
           &end_container_->ShadowIncludingRoot() ||
-      ComparePositions({start_container_.Get(), start_offset_},
-                       {end_container_.Get(), end_offset_}) > 0) {
+      ComparePositions(Position(start_container_.Get(), start_offset_),
+                       Position(end_container_.Get(), end_offset_)) > 0) {
     update_selection_behavior_ = UpdateSelectionBehavior::kAll;
     Collapse(collapse_to_start);
   } else if (&start_container_->TreeRoot() != &end_container_->TreeRoot()) {
@@ -1309,8 +1312,8 @@ void Range::UpdateSelectionIfAddedToSelection() {
     return;
   }
   // The selection keeps the end that a script did not set.
-  SelectionPosition start{start_container_.Get(), start_offset_};
-  SelectionPosition end{end_container_.Get(), end_offset_};
+  Position start(start_container_.Get(), start_offset_);
+  Position end(end_container_.Get(), end_offset_);
   const SelectionInDomTree current = selection->GetSelectionInDomTree();
   if (!current.IsNone()) {
     switch (update_selection_behavior_) {
@@ -1324,7 +1327,7 @@ void Range::UpdateSelectionIfAddedToSelection() {
         break;
     }
   }
-  selection->SetSelection({start, end});
+  selection->SetSelection({start, end}, SelectionFocus::kDoNotSet);
   selection->CacheRangeOfDocument(this);
 }
 

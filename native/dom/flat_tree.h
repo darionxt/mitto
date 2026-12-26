@@ -32,12 +32,15 @@
 #ifndef MITTO_DOM_FLAT_TREE_H_
 #define MITTO_DOM_FLAT_TREE_H_
 
+#include <stdint.h>
+
 #include <vector>
+
+#include "mitto/dom/node.h"
 
 namespace mitto {
 
 class Element;
-class Node;
 
 // FlatTreeTraversal's children of `element`, without the comments and
 // processing instructions, which nothing that asks has a use for.
@@ -53,6 +56,30 @@ Node* FlatTreeNextSkippingChildren(const Node& node,
                                    const Node* stay_within = nullptr);
 Node* FlatTreePrevious(const Node& node);
 Node* FlatTreePreviousAbsoluteSibling(const Node& node);
+
+// The flat tree with the comments and processing instructions, as the templates
+// of editing walk over it. No node that these take is a shadow root, which is
+// not in the flat tree. A child of a host that no slot takes, and one that the
+// user agent hides, has no parent and no siblings there.
+class FlatTreeTraversal {
+ public:
+  FlatTreeTraversal() = delete;
+
+  static Node* Parent(const Node& node) { return node.FlatTreeParent(); }
+  static Node* FirstChild(const Node& parent);
+  static Node* LastChild(const Node& parent);
+  static bool HasChildren(const Node& parent) { return FirstChild(parent); }
+  static Node* NextSibling(const Node& node);
+  static Node* PreviousSibling(const Node& node);
+  // The child at `index`, or null.
+  static Node* ChildAt(const Node& parent, uint32_t index);
+  static uint32_t CountChildren(const Node& parent);
+  // The index of `node` among its siblings.
+  static uint32_t Index(const Node& node);
+  static Node* NextSkippingChildren(const Node& node);
+  // Whether `node` is `container` or in it.
+  static bool Contains(const Node& container, const Node& node);
+};
 
 }  // namespace mitto
 

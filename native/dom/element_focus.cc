@@ -69,7 +69,6 @@
 // Upstream: third_party/blink/renderer/core/page/spatial_navigation.cc
 
 #include <algorithm>
-#include <optional>
 #include <vector>
 
 #include "base/strings/strcat.h"
@@ -95,11 +94,12 @@
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/objects_behind.h"
 #include "mitto/dom/popover_data.h"
+#include "mitto/dom/position.h"
 #include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/sandbox_flags.h"
+#include "mitto/dom/selection_in_dom_tree.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/window.h"
-#include "mitto/layout/inline/offset_mapping.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/style/computed_style.h"
@@ -110,93 +110,6 @@
 
 namespace mitto {
 namespace {
-
-// FirstPositionInOrBeforeNode() of an editing host: its start, or the point
-// before it for an element whose content editing passes over, such as an
-// image or a form control, which no boundary point of a selection may be in
-// (CanContainRangeEndPoint()).
-SelectionPosition FirstPositionInOrBeforeElement(const Element& element) {
-  static constexpr std::u16string_view kIgnoresContent[] = {
-      u"br",    u"embed",  u"frame",    u"iframe", u"img",     u"input",
-      u"meter", u"object", u"progress", u"select", u"textarea"};
-  const bool ignores_content =
-      std::ranges::any_of(kIgnoresContent,
-                          [&](std::u16string_view name) {
-                            return element.HasHTMLTagName(name);
-                          }) ||
-      (element.HasHTMLTagName(u"hr") && !element.HasChildren());
-  Node* const parent = element.ParentNode();
-  if (!ignores_content || !parent) {
-    return {const_cast<Element*>(&element), 0};
-  }
-  uint32_t index = 0;
-  for (const Node* sibling = element.PreviousSibling(); sibling;
-       sibling = sibling->PreviousSibling()) {
-    ++index;
-  }
-  return {parent, index};
-}
-
-// The place before what `node` itself shows of the host around it that a caret
-// can stand before: the first character that a text renders, or an element
-// that editing passes over. Null if there is none.
-SelectionPosition RenderedPositionAt(Node& node) {
-  const LayoutObject* const layout_object = node.GetLayoutObject();
-  if (!layout_object ||
-      layout_object->Style().Visibility() != EVisibility::kVisible) {
-    return {};
-  }
-  if (node.IsTextNode()) {
-    const OffsetMapping* const mapping = OffsetMapping::GetFor(layout_object);
-    const std::optional<uint32_t> offset =
-        mapping ? mapping->StartOfNextNonCollapsedContent(node, 0)
-                : std::nullopt;
-    return offset ? SelectionPosition{&node, *offset} : SelectionPosition();
-  }
-  if (!node.IsElementNode()) {
-    return {};
-  }
-  const SelectionPosition position =
-      FirstPositionInOrBeforeElement(static_cast<const Element&>(node));
-  return position.node == &node ? SelectionPosition() : position;
-}
-
-// Where Chrome reads the selection at an editing host's start, which
-// CanonicalPositionOf() finds: before the first thing in it that a caret can
-// stand before, or the start itself if there is none. Where an element that
-// can't be edited comes first, it is the start of the block around that one,
-// or null, for no selection, if the element is a block that shows something.
-// The layout must be up to date.
-SelectionPosition FirstCaretPositionIn(const Element& host) {
-  const SelectionPosition start = FirstPositionInOrBeforeElement(host);
-  if (start.node != &host) {
-    return start;
-  }
-  for (Node* node = host.FirstChild(); node; node = node->NextInTree(&host)) {
-    const LayoutObject* const layout_object = node->GetLayoutObject();
-    if (layout_object && node->IsElementNode() && !IsEditable(*node)) {
-      if (!layout_object->IsInline()) {
-        for (Node* inner = node->FirstChild(); inner;
-             inner = inner->NextInTree(node)) {
-          if (!RenderedPositionAt(*inner).IsNull()) {
-            return {};
-          }
-        }
-      }
-      Node* block = node->ParentNode();
-      while (block != &host && (!block->GetLayoutObject() ||
-                                block->GetLayoutObject()->IsInline())) {
-        block = block->ParentNode();
-      }
-      return {block, 0};
-    }
-    const SelectionPosition position = RenderedPositionAt(*node);
-    if (!position.IsNull()) {
-      return position;
-    }
-  }
-  return start;
-}
 
 // The element, if it is one that holds a frame: an iframe, a frame, an object
 // or an embed.
@@ -774,26 +687,22 @@ void Element::UpdateSelectionOnFocus(SelectionBehaviorOnFocus behavior,
     return;
   }
   if (IsRootEditableElement(*this)) {
-    // The document's selection collapses where the editing host's content
-    // starts, unless it is in the host already, as in a frame that had the
-    // focus before. The focus stays as it is.
     Document& document = GetDocument();
     if (!document.GetFrame()) {
       return;
     }
+    // When focusing an editable element in an iframe, don't reset the selection
+    // if it already contains a selection.
     FrameSelection& selection = document.EnsureFrameSelection();
-    const SelectionInDomTree visible =
-        selection.ComputeVisibleSelectionInDomTree();
-    const SelectionPosition start = visible.ComputeStartPosition();
-    if (!start.IsNull() && RootEditableElementOf(*start.node) == this) {
+    if (selection.ComputeVisibleSelectionInDomTree().RootEditableElement() ==
+        this) {
       return;
     }
-    const SelectionPosition caret = FirstCaretPositionIn(*this);
-    if (caret.IsNull()) {
-      selection.Clear();
-    } else {
-      selection.SetSelection(SelectionInDomTree::Collapsed(caret));
-    }
+    // This runs after FocusController::SetFocusedElement(), and the focus
+    // should not change to a new element.
+    selection.SetSelection(SelectionInDomTree::Collapsed(
+                               Position::FirstPositionInOrBeforeNode(*this)),
+                           SelectionFocus::kDoNotSet);
     // RevealSelection() unless `options` prevent it: no scrolling yet.
     return;
   }

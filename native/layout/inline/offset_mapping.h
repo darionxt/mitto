@@ -155,6 +155,11 @@ class OffsetMapping final : public cppgc::GarbageCollected<OffsetMapping> {
   std::optional<uint32_t> EndOfLastNonCollapsedContent(const Node& node,
                                                        uint32_t offset) const;
 
+  // Whether the character of the node right after or right before the position
+  // is in the text content.
+  bool IsBeforeNonCollapsedContent(const Node& node, uint32_t offset) const;
+  bool IsAfterNonCollapsedContent(const Node& node, uint32_t offset) const;
+
   // ------ Mapping APIs from text content to DOM ------
 
   // Returns all OffsetMappingUnits whose text content ranges has non-empty

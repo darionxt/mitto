@@ -1,6 +1,14 @@
 // (C) 1999 Lars Knoll (knoll@kde.org)
 // (C) 2000 Dirk Mueller (mueller@kde.org)
 // Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+//               (http://www.torchmobile.com/)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -144,6 +152,32 @@ const Text* LayoutTextFragment::AssociatedTextNode() const {
     return nullptr;
   }
   return static_cast<const Text*>(node);
+}
+
+const Node* LayoutTextFragment::NodeOfText() const {
+  return AssociatedTextNode();
+}
+
+const LayoutObject* AssociatedLayoutObjectOf(const Node& node,
+                                             uint32_t offset_in_node,
+                                             LayoutObjectSide object_side) {
+  const LayoutObject* const layout_object = node.GetLayoutObject();
+  const auto* const fragment = DynamicTo<LayoutTextFragment>(layout_object);
+  if (!node.IsTextNode() || !fragment ||
+      !fragment->IsRemainingTextLayoutObject()) {
+    return layout_object;
+  }
+  if (fragment->FragmentLength()) {
+    const uint32_t threshold =
+        object_side == LayoutObjectSide::kRemainingTextIfOnBoundary
+            ? fragment->Start()
+            : fragment->Start() + 1;
+    if (offset_in_node >= threshold) {
+      return fragment;
+    }
+  }
+  // Blink's GetFirstLetterPart(), which nothing makes yet.
+  return nullptr;
 }
 
 }  // namespace mitto

@@ -61,6 +61,8 @@
 
 #include "mitto/dom/slot_assignment.h"
 
+#include <algorithm>
+#include <iterator>
 #include <optional>
 #include <set>
 
@@ -309,6 +311,22 @@ bool HostHasSlottableNamed(const ShadowRoot& shadow_root,
   return false;
 }
 
+// `node`, a child of a host, or the nearest of its siblings past it or before
+// it that a slot of this name takes in named slot assignment. Null if none is,
+// or if `node` is null.
+Node* SkipToSlottableNamed(Node* node, const std::u16string& name) {
+  while (node && !(IsSlottable(*node) && SlotNameOf(*node) == name)) {
+    node = node->NextSibling();
+  }
+  return node;
+}
+Node* SkipBackToSlottableNamed(Node* node, const std::u16string& name) {
+  while (node && !(IsSlottable(*node) && SlotNameOf(*node) == name)) {
+    node = node->PreviousSibling();
+  }
+  return node;
+}
+
 // Blink's Node::CheckSlotChange(), with `node` a child of its parent.
 void CheckSlotChange(Node& node) {
   if (!IsSlottable(node)) {
@@ -419,6 +437,64 @@ std::vector<Node*> FindSlottables(const HTMLSlotElement& slot) {
     }
   }
   return slottables;
+}
+
+Node* FirstSlottable(const HTMLSlotElement& slot) {
+  ShadowRoot* const shadow_root = slot.ContainingShadowRoot();
+  if (!shadow_root) {
+    return nullptr;
+  }
+  if (IsManual(*shadow_root)) {
+    const std::vector<Node*> slottables = FindSlottables(slot);
+    return slottables.empty() ? nullptr : slottables.front();
+  }
+  const std::u16string name = slot.GetName();
+  return FirstSlotNamed(*shadow_root, name) == &slot
+             ? SkipToSlottableNamed(shadow_root->Host()->FirstChild(), name)
+             : nullptr;
+}
+
+Node* LastSlottable(const HTMLSlotElement& slot) {
+  ShadowRoot* const shadow_root = slot.ContainingShadowRoot();
+  if (!shadow_root) {
+    return nullptr;
+  }
+  if (IsManual(*shadow_root)) {
+    const std::vector<Node*> slottables = FindSlottables(slot);
+    return slottables.empty() ? nullptr : slottables.back();
+  }
+  const std::u16string name = slot.GetName();
+  return FirstSlotNamed(*shadow_root, name) == &slot
+             ? SkipBackToSlottableNamed(shadow_root->Host()->LastChild(), name)
+             : nullptr;
+}
+
+Node* NextSlottable(const Node& node) {
+  const HTMLSlotElement* const slot = FindSlot(node);
+  if (!slot) {
+    return nullptr;
+  }
+  if (IsManual(*slot->ContainingShadowRoot())) {
+    const std::vector<Node*> slottables = FindSlottables(*slot);
+    auto next = std::ranges::find(slottables, &node);
+    return next == slottables.end() || ++next == slottables.end() ? nullptr
+                                                                  : *next;
+  }
+  return SkipToSlottableNamed(node.NextSibling(), SlotNameOf(node));
+}
+
+Node* PreviousSlottable(const Node& node) {
+  const HTMLSlotElement* const slot = FindSlot(node);
+  if (!slot) {
+    return nullptr;
+  }
+  if (IsManual(*slot->ContainingShadowRoot())) {
+    const std::vector<Node*> slottables = FindSlottables(*slot);
+    const auto it = std::ranges::find(slottables, &node);
+    return it == slottables.end() || it == slottables.begin() ? nullptr
+                                                              : *std::prev(it);
+  }
+  return SkipBackToSlottableNamed(node.PreviousSibling(), SlotNameOf(node));
 }
 
 bool HasAssignedNodes(const HTMLSlotElement& slot) {

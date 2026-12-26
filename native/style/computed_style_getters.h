@@ -369,6 +369,11 @@ class ComputedStyleGetters : public ComputedStyleBase {
   EUserModify UsedUserModify() const {
     return IsInert() ? EUserModify::kReadOnly : UserModify();
   }
+  // Whether the user can select what a box of the style shows.
+  bool IsSelectable() const {
+    return !IsInert() && !(UserSelect() == EUserSelect::kNone &&
+                           UserModify() == EUserModify::kReadOnly);
+  }
   // Whether an element of the style can have the focus: Blink's rule, by
   // which `visibility: hidden` keeps the focus away too.
   bool IsFocusable() const {
@@ -588,6 +593,17 @@ class ComputedStyleGetters : public ComputedStyleBase {
   }
   bool ShouldPreserveBreaks() const {
     return mitto::ShouldPreserveBreaks(GetWhiteSpaceCollapse());
+  }
+  bool IsCollapsibleWhiteSpace(char16_t character) const {
+    switch (character) {
+      case ' ':
+      case '\t':
+        return ShouldCollapseWhiteSpaces();
+      case '\n':
+        return !ShouldPreserveBreaks();
+      default:
+        return false;
+    }
   }
   bool ShouldTextBoxTrimStart() const {
     const ETextBoxTrim text_box_trim = TextBoxTrim();
