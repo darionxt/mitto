@@ -27,29 +27,48 @@
 
 #include "mitto/dom/event_handler.h"
 
+#include <algorithm>
 #include <vector>
 
 #include "base/functional/bind.h"
+#include "base/time/time.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_handling_util.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/frame_selection.h"
 #include "mitto/dom/frame_widget.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/input_device_capabilities.h"
+#include "mitto/dom/local_caret_rect.h"
+#include "mitto/dom/machine_mouse.h"
 #include "mitto/dom/mouse_event_manager.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/pointer_event_manager.h"
+#include "mitto/dom/position.h"
+#include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/remote_window.h"
+#include "mitto/dom/selection_template.h"
+#include "mitto/dom/visible_selection.h"
 #include "mitto/dom/web_input_event.h"
 #include "mitto/dom/web_mouse_event.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
+#include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/hit_test_request.h"
 #include "mitto/layout/hit_test_result.h"
+#include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_view.h"
+#include "mitto/layout/map_coordinates.h"
+#include "ui/gfx/geometry/point.h"
+#include "ui/gfx/geometry/point_conversions.h"
+#include "ui/gfx/geometry/point_f.h"
+#include "ui/gfx/geometry/quad_f.h"
+#include "ui/gfx/geometry/rect.h"
+#include "ui/gfx/geometry/rect_conversions.h"
 #include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
@@ -64,6 +83,120 @@ bool IsDescendantOf(const Frame& frame, const Frame& ancestor) {
     }
   }
   return false;
+}
+
+bool ShouldShowContextMenuAtSelection(const FrameSelection* selection) {
+  if (!selection) {
+    return false;
+  }
+  selection->GetDocument().UpdateStyleAndLayout();
+  const VisibleSelection visible_selection =
+      selection->ComputeVisibleSelectionInDomTree();
+  return (visible_selection.IsRange() ||
+          visible_selection.RootEditableElement()) &&
+         selection->SelectionHasFocus();
+}
+
+gfx::Point GetMiddleSelectionCaretOfPosition(
+    const PositionInFlatTreeWithAffinity& position) {
+  const LocalCaretRect local_caret_rect = LocalCaretRectOfPosition(position);
+  if (local_caret_rect.IsEmpty()) {
+    return gfx::Point();
+  }
+  const gfx::Rect rect = AbsoluteCaretBoundsOf(position);
+  // In a multiline edit, rect.bottom() would end up on the next line, so
+  // take the midpoint in order to use this corner point directly.
+  if (local_caret_rect.layout_object->Style().IsHorizontalWritingMode()) {
+    return {rect.x(), (rect.y() + rect.bottom()) / 2};
+  }
+  // When text is vertical, rect.right() would end up on the next line, so
+  // take the midpoint in order to use this corner point directly.
+  return {(rect.x() + rect.right()) / 2, rect.y()};
+}
+
+bool ContainsEvenAtEdge(const gfx::Rect& rect, const gfx::Point& point) {
+  return point.x() >= rect.x() && point.x() <= rect.right() &&
+         point.y() >= rect.y() && point.y() <= rect.bottom();
+}
+
+// GetFocusedElementRectForNonLocatedContextMenu(): what of `element` the
+// viewport of its document shows, there. Blink cuts off what the frames around
+// it hide too.
+gfx::Rect FocusedElementRectForNonLocatedContextMenu(const Element& element) {
+  const LayoutObject* const layout_object = element.GetLayoutObject();
+  const LayoutView* const view = element.GetDocument().GetLayoutView();
+  if (!layout_object || !view) {
+    return gfx::Rect();
+  }
+  gfx::Rect rect =
+      gfx::ToRoundedRect(AbsoluteBoundingBoxRectF(*layout_object));
+  rect.Intersect(ToPixelSnappedRect(PhysicalBorderBoxRect(*view)));
+
+  // The bounding rect of multiline elements may include points that are
+  // not within the element. Intersect the clipped rect with the first
+  // outline rect to ensure that the selection rect only includes visible
+  // points within the focused element.
+  std::vector<gfx::QuadF> quads;
+  AbsoluteQuads(*layout_object, quads);
+  if (quads.size() > 1) {
+    rect.Intersect(gfx::ToEnclosingRect(quads[0].BoundingBox()));
+  }
+  return rect;
+}
+
+// Where a menu that the keyboard asks for opens in the viewport of a document
+// that has `selection`, which has the focus: at a caret, at an end of a range
+// that shows in `focused_element`, or in its middle.
+gfx::Point ContextMenuPointAtSelection(const FrameSelection& selection,
+                                       Element* focused_element) {
+  // Enclose the selection rect fully between the handles. If the handles are
+  // on the same line, the selection rect is empty.
+  const SelectionInDomTree visible_selection =
+      selection.ComputeVisibleSelectionInDomTree().AsSelection();
+  const auto middle_of = [&visible_selection](const Position& position) {
+    return GetMiddleSelectionCaretOfPosition(PositionInFlatTreeWithAffinity(
+        ToPositionInFlatTree(position), visible_selection.affinity));
+  };
+  const gfx::Point start_point =
+      middle_of(visible_selection.ComputeStartPosition());
+  const gfx::Point end_point =
+      middle_of(visible_selection.ComputeEndPosition());
+
+  int left = std::min(start_point.x(), end_point.x());
+  int top = std::min(start_point.y(), end_point.y());
+  int right = std::max(start_point.x(), end_point.x());
+  int bottom = std::max(start_point.y(), end_point.y());
+
+  // Intersect the selection rect and the visible bounds of focused_element.
+  if (focused_element) {
+    const gfx::Rect clipped_rect =
+        FocusedElementRectForNonLocatedContextMenu(*focused_element);
+    left = std::max(clipped_rect.x(), left);
+    top = std::max(clipped_rect.y(), top);
+    right = std::min(clipped_rect.right(), right);
+    bottom = std::min(clipped_rect.bottom(), bottom);
+  }
+  const gfx::Rect selection_rect(left, top, right - left, bottom - top);
+  if (ContainsEvenAtEdge(selection_rect, start_point)) {
+    return start_point;
+  }
+  if (ContainsEvenAtEdge(selection_rect, end_point)) {
+    return end_point;
+  }
+  return selection_rect.CenterPoint();
+}
+
+// EnclosingAnchorElement().
+Element* EnclosingAnchorElement(const Position& position) {
+  for (Node* node = position.AnchorNode(); node; node = node->ParentNode()) {
+    if (node->IsElementNode()) {
+      Element* const element = static_cast<Element*>(node);
+      if (IsLink(*element)) {
+        return element;
+      }
+    }
+  }
+  return nullptr;
 }
 
 }  // namespace
@@ -326,6 +459,67 @@ WebInputEventResult EventHandler::SendContextMenuEvent(
                            /*last_position=*/nullptr,
                            /*related_target=*/nullptr)
       .result;
+}
+
+WebInputEventResult EventHandler::ShowNonLocatedContextMenu() {
+  constexpr float kContextMenuMargin = 1;
+
+  Window* const window = document_->DefaultView();
+  Frame* const frame = window ? window->GetFrame() : nullptr;
+  if (!frame) {
+    return WebInputEventResult::kNotHandled;
+  }
+
+  Element* focused_element = document_->FocusedElement();
+  gfx::PointF location_in_root_frame;
+  const FrameSelection* const selection = document_->ExistingFrameSelection();
+  if (ShouldShowContextMenuAtSelection(selection)) {
+    // If selection is a caret and is inside an anchor element, then set that
+    // as the "focused" element so we can show "open link" option in context
+    // menu.
+    const SelectionInDomTree visible_selection =
+        selection->ComputeVisibleSelectionInDomTree().AsSelection();
+    if (visible_selection.IsCaret()) {
+      if (Element* const anchor_element = EnclosingAnchorElement(
+              visible_selection.ComputeStartPosition())) {
+        focused_element = anchor_element;
+      }
+    }
+    location_in_root_frame = event_handling_util::ConvertToRootFrame(
+        *frame,
+        gfx::PointF(ContextMenuPointAtSelection(*selection, focused_element)));
+  } else if (focused_element) {
+    document_->UpdateStyleAndLayout();
+    location_in_root_frame = event_handling_util::ConvertToRootFrame(
+        *frame,
+        gfx::PointF(FocusedElementRectForNonLocatedContextMenu(*focused_element)
+                        .CenterPoint()));
+  } else {
+    location_in_root_frame = event_handling_util::ConvertToRootFrame(
+        event_handling_util::LocalRootOf(*frame),
+        gfx::PointF(kContextMenuMargin, kContextMenuMargin));
+  }
+
+  // Use the focused node as the target for hover and active.
+  document_->UpdateHoverActiveState(HitTestRequest(HitTestRequest::kActive),
+                                    focused_element);
+
+  // The contextmenu event is a mouse event even when invoked using the
+  // keyboard.  This is required for web compatibility.
+  const MachineMouse::Display display =
+      MachineMouse::Display::Of(window->Start());
+  WebMouseEvent mouse_event;
+  mouse_event.type = WebMouseEvent::Type::kMouseUp;
+  mouse_event.time_stamp = base::TimeTicks::Now();
+  mouse_event.position_in_widget =
+      gfx::PointF(gfx::ToFlooredPoint(location_in_root_frame));
+  // LocalRootToScreenDIPs().
+  mouse_event.position_in_screen =
+      gfx::PointF(gfx::ToCeiledPoint(
+          gfx::ScalePoint(mouse_event.position_in_widget,
+                          static_cast<float>(1 / display.scale)))) +
+      display.origin.OffsetFromOrigin();
+  return SendContextMenuEvent(mouse_event, focused_element);
 }
 
 EventHandler::MouseEventTarget EventHandler::GetMouseEventTarget(

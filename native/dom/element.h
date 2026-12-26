@@ -248,6 +248,13 @@ class Element : public Node {
   int32_t ClientWidth();
   int32_t ClientHeight();
   double CurrentCSSZoom();
+  // The element gets the events of a pointer that has a button down, wherever
+  // it is, until all its buttons are up or it is told to stop.
+  void SetPointerCapture(int32_t pointer_id,
+                         bindings::ExceptionState& exception_state);
+  void ReleasePointerCapture(int32_t pointer_id,
+                             bindings::ExceptionState& exception_state);
+  bool HasPointerCapture(int32_t pointer_id) const;
   // HTMLOrForeignElement's dataset, the same object on every read.
   DOMStringMap* Dataset();
   // HTMLOrSVGOrMathMLElement's nonce, as Blink's Element::nonce() keeps it

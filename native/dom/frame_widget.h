@@ -79,6 +79,11 @@ class FrameWidget {
   void DispatchRafAlignedInput();
   bool HasQueuedMoves() const { return !queued_moves_.empty(); }
 
+  // SetMouseCapture(): the topmost frame of a process, `local_root`, gets the
+  // mouse while a button is down, wherever it is, if the last button went down
+  // there, or no longer.
+  void SetMouseCapture(Frame& local_root, bool capture);
+
   // BeginMainFrame() of each topmost frame of a process: tells what has come
   // under the mouse, which did not move, since the last layout or scroll.
   void RecomputeMouseHoverState();
@@ -103,10 +108,27 @@ class FrameWidget {
   WebInputEventResult HandleKeyEvent(const WebKeyboardEvent& event);
   WebInputEventResult HandleCharEvent(const WebKeyboardEvent& event);
 
+  // MouseContextMenu(): the contextmenu event of the button that came up in the
+  // process of `local_root`, for the frame of it under the mouse.
+  void MouseContextMenu(Frame& local_root, const WebMouseEvent& event);
+
+  // RenderWidgetHostInputEventRouter::FindMouseEventTarget(): the topmost frame
+  // of the process that gets the event: the one that has the mouse captured, or
+  // the one whose document is at the place.
+  Frame& FindMouseEventTarget(const WebMouseEvent& event);
+  // What DispatchMouseEvent() of the router does first with an event for
+  // `target`: the mouse is no longer captured once a button comes up, or none
+  // is down.
+  void ReleaseMouseCaptureBefore(const WebMouseEvent& event, Frame& target);
   // RenderWidgetHostInputEventRouter::SendMouseEnterOrLeaveEvents(): tells the
   // frames that the mouse goes out of or into, and between, on its way to
-  // `target`, the topmost frame of its process.
-  void SendMouseEnterOrLeaveEvents(const WebMouseEvent& event, Frame& target);
+  // `target`, the topmost frame of its process, and that one too if
+  // `include_target`.
+  void SendMouseEnterOrLeaveEvents(
+      const WebMouseEvent& event,
+      Frame& target,
+      WebInputEvent::Modifiers extra_modifiers = WebInputEvent::kNoModifiers,
+      bool include_target = false);
   // MainThreadEventQueueTask's CoalesceWith(): hands `moves` out, one event for
   // those that follow each other to one frame, with the place and the time of
   // the last.
@@ -127,6 +149,10 @@ class FrameWidget {
   std::vector<base::OnceCallback<void(bool dispatched)>> when_dispatched_;
   // The topmost frame of the process that the last event of the mouse went to.
   base::WeakPtr<Frame> last_mouse_move_target_;
+  // The one that the last button that is down went down in, and the one that
+  // gets the mouse until all are up.
+  base::WeakPtr<Frame> last_mouse_down_target_;
+  base::WeakPtr<Frame> mouse_capture_target_;
 };
 
 }  // namespace mitto

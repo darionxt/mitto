@@ -87,9 +87,10 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// The hover of a document, as Blink's Document has it: the element that the
-// mouse hovers, those around it that `:hover` matches with it, and where the
-// hover goes from an element that loses its box or leaves the document.
+// What the mouse does to the elements of a document, as Blink's Document has
+// it: the element that it hovers, the one that a button of it is down on, those
+// around them that `:hover` and `:active` match with them, and where both go
+// from an element that loses its box or leaves the document.
 //
 // Upstream: third_party/blink/renderer/core/dom/document.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
@@ -97,9 +98,9 @@
 #include <cstddef>
 #include <vector>
 
+#include "base/check.h"
 #include "base/containers/span.h"
 #include "base/functional/function_ref.h"
-#include "base/check.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_handler.h"

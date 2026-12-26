@@ -1144,6 +1144,9 @@ mitto_bindings_interfaces = [
       "clientWidth",
       "clientHeight",
       "currentCSSZoom",
+      "setPointerCapture",
+      "releasePointerCapture",
+      "hasPointerCapture",
     ]
   },
   {

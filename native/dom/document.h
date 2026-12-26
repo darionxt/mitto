@@ -1766,6 +1766,12 @@ class Document : public Node {
   void UpdateStyleOfFrameOwner();
   // Brings the animations to the time of the clock, as the styles go by them.
   void UpdateAnimationTimingIfNeeded();
+  // What UpdateHoverActiveState() does with the element that the button is down
+  // on, and with the one that the mouse is over.
+  void UpdateActiveState(bool is_active,
+                         bool update_active_chain,
+                         Element* new_active_element);
+  void UpdateHoverState(Element* inner_element_in_document);
   // The list of `tree_root`, the document or one of its shadow roots, or null
   // until something has asked for it.
   static StyleSheetList* ExistingStyleSheetsOf(Node& tree_root);

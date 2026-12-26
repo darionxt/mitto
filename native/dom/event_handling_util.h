@@ -93,6 +93,10 @@ bool IsInDocument(Node* node);
 gfx::PointF ConvertFromRootFrame(const Frame& frame,
                                  const gfx::PointF& point_in_root_frame);
 
+// LocalFrameView::ConvertToRootFrame(): the other way.
+gfx::PointF ConvertToRootFrame(const Frame& frame,
+                               const gfx::PointF& point_in_frame);
+
 // Document::PerformMouseEventHitTest(): what of the frame's document is at
 // `point_in_root_frame`, or nothing before the first layout, which the mouse
 // does not bring about.

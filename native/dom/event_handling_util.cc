@@ -180,6 +180,22 @@ gfx::PointF ConvertFromRootFrame(const Frame& frame,
          gfx::Vector2dF(PhysicalContentBoxRect(*box).offset);
 }
 
+gfx::PointF ConvertToRootFrame(const Frame& frame,
+                               const gfx::PointF& point_in_frame) {
+  const Frame* const parent = frame.Parent();
+  const HTMLFrameOwnerElement* const owner = frame.Owner();
+  if (!parent || !owner) {
+    return point_in_frame;
+  }
+  const auto* const box = DynamicTo<LayoutBox>(owner->GetLayoutObject());
+  return ConvertToRootFrame(
+      *parent,
+      box ? LocalToAbsolutePoint(
+                *box, point_in_frame +
+                          gfx::Vector2dF(PhysicalContentBoxRect(*box).offset))
+          : point_in_frame);
+}
+
 HitTestResult PerformMouseEventHitTest(
     Document& document,
     const gfx::PointF& point_in_root_frame,
