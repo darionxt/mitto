@@ -25,6 +25,7 @@
 #include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/heap_vector.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/style_engine.h"
@@ -62,6 +63,10 @@ class LaidOutDocument {
       : document_(base::StrCat({u"<!DOCTYPE html>", markup})),
         tree_(bindings::MakeGarbageCollected<BoxTree>(*document_,
                                                       document_.Engine())) {
+    UpdateLayout();
+  }
+
+  void UpdateLayout() const {
     tree_->Update();
     tree_->Layout(document_.Engine().InitialContainingBlockSize());
   }
@@ -88,7 +93,7 @@ class LaidOutDocument {
 };
 
 // The layer of `object` among those of `layers`, or null if it has none.
-PaintLayer* LayerOf(PaintLayerTree& layers, const LayoutObject& object) {
+PaintLayer* LayerOf(const PaintLayerTree& layers, const LayoutObject& object) {
   std::vector<PaintLayer*> stack = {&layers.RootLayer()};
   while (!stack.empty()) {
     PaintLayer* const layer = stack.back();
@@ -191,7 +196,7 @@ TEST(PaintLayerTest, HasSelfPaintingDescendant) {
       </div>
     </div>
   )HTML");
-  PaintLayerTree layers(document.View());
+  const PaintLayerTree& layers = document.View().HitTestLayers();
   const PaintLayer* parent = LayerOf(layers, document.Object(u"parent"));
   const PaintLayer* child = LayerOf(layers, document.Object(u"child"));
   ASSERT_TRUE(parent && child);
@@ -209,7 +214,7 @@ TEST(PaintLayerTest, HasSelfPaintingDescendantNotSelfPainting) {
       </div>
     </div>
   )HTML");
-  PaintLayerTree layers(document.View());
+  const PaintLayerTree& layers = document.View().HitTestLayers();
   const PaintLayer* parent = LayerOf(layers, document.Object(u"parent"));
   const PaintLayer* child = LayerOf(layers, document.Object(u"child"));
   ASSERT_TRUE(parent && child);
@@ -227,7 +232,7 @@ TEST(PaintLayerTest, HasVisibleSelfPaintingDescendant) {
       </div>
     </div>
   )HTML");
-  PaintLayerTree layers(document.View());
+  const PaintLayerTree& layers = document.View().HitTestLayers();
   const PaintLayer* invisible = LayerOf(layers, document.Object(u"invisible"));
   const PaintLayer* visible = LayerOf(layers, document.Object(u"visible"));
   ASSERT_TRUE(invisible && visible);
@@ -246,7 +251,7 @@ TEST(PaintLayerTest, HiddenLayerWithVisibleContent) {
       <div style='position: relative; visibility: visible'></div>
     </div>
   )HTML");
-  PaintLayerTree layers(document.View());
+  const PaintLayerTree& layers = document.View().HitTestLayers();
   const PaintLayer* hidden = LayerOf(layers, document.Object(u"hidden"));
   const PaintLayer* empty = LayerOf(layers, document.Object(u"empty"));
   ASSERT_TRUE(hidden && empty);
@@ -266,7 +271,7 @@ TEST(PaintLayerTest, Has3DTransformedDescendant) {
       </div>
     </div>
   )HTML");
-  PaintLayerTree layers(document.View());
+  const PaintLayerTree& layers = document.View().HitTestLayers();
   const PaintLayer* parent = LayerOf(layers, document.Object(u"parent"));
   const PaintLayer* child = LayerOf(layers, document.Object(u"child"));
   ASSERT_TRUE(parent && child);
@@ -283,7 +288,7 @@ TEST(PaintLayerTest, Has3DTransformedDescendantNotStacking) {
       </div>
     </div>
   )HTML");
-  PaintLayerTree layers(document.View());
+  const PaintLayerTree& layers = document.View().HitTestLayers();
   const PaintLayer* parent = LayerOf(layers, document.Object(u"parent"));
   const PaintLayer* child = LayerOf(layers, document.Object(u"child"));
   ASSERT_TRUE(parent && child);
@@ -304,7 +309,7 @@ TEST(PaintLayerTest, Has3DTransformedGrandchildWithPreserve3d) {
       </div>
     </div>
   )HTML");
-  PaintLayerTree layers(document.View());
+  const PaintLayerTree& layers = document.View().HitTestLayers();
   const PaintLayer* parent = LayerOf(layers, document.Object(u"parent"));
   const PaintLayer* child = LayerOf(layers, document.Object(u"child"));
   const PaintLayer* grandchild =
@@ -332,14 +337,14 @@ TEST(PaintLayerTest, ZOrderLists) {
       </div>
     </div>
   )HTML");
-  PaintLayerTree layers(document.View());
+  const PaintLayerTree& layers = document.View().HitTestLayers();
   const PaintLayer* context = LayerOf(layers, document.Object(u"context"));
   ASSERT_TRUE(context);
 
-  const auto names = [](const std::vector<PaintLayer*>& list) {
+  const auto names = [](const HeapVector<PaintLayer>& list) {
     std::vector<std::string> result;
-    for (const PaintLayer* layer : list) {
-      result.push_back(Name(layer->GetLayoutObject().GetNode()));
+    for (size_t i = 0; i < list.size(); ++i) {
+      result.push_back(Name(list[i]->GetLayoutObject().GetNode()));
     }
     return base::JoinString(result, " ");
   };
@@ -462,7 +467,7 @@ TEST(PaintLayerTest, HitTestLayerWith3DDescendantCrash) {
       <div style="transform-style: preserve-3d; transform: rotateY(1deg)"></div>
     </div>
   )HTML");
-  PaintLayerTree layers(document.View());
+  const PaintLayerTree& layers = document.View().HitTestLayers();
   PaintLayer* target = LayerOf(layers, document.Object(u"target"));
   ASSERT_TRUE(target);
 
@@ -473,6 +478,38 @@ TEST(PaintLayerTest, HitTestLayerWith3DDescendantCrash) {
   target->HitTest(location, result,
                   PhysicalRect(PhysicalOffset(),
                                PhysicalSize(LayoutUnit(800), LayoutUnit(600))));
+}
+
+TEST(PaintLayerTest, LayersAreKeptUntilTheBoxesChange) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <div id='under' style='position: absolute; width: 50px; height: 50px'>
+    </div>
+    <div id='over' style='position: absolute; width: 50px; height: 50px'>
+    </div>
+    <div style='height: 2000px'></div>
+  )HTML");
+  const cppgc::Persistent<const PaintLayerTree> first =
+      &document.View().HitTestLayers();
+  EXPECT_EQ(&document.View().HitTestLayers(), first.Get());
+  document.ScrollViewportTo(0, 10);
+  EXPECT_EQ(&document.View().HitTestLayers(), first.Get());
+
+  // A style that no layout is for.
+  document.ById(u"under").SetAttribute(
+      u"style", u"position: absolute; width: 50px; height: 50px; z-index: 1");
+  document.UpdateLayout();
+  const cppgc::Persistent<const PaintLayerTree> second =
+      &document.View().HitTestLayers();
+  EXPECT_NE(second.Get(), first.Get());
+  EXPECT_EQ(second->RootLayer().PosZOrderList().back(),
+            LayerOf(*second, document.Object(u"under")));
+
+  document.ById(u"over").SetAttribute(u"style", u"display: none");
+  document.UpdateLayout();
+  EXPECT_NE(&document.View().HitTestLayers(), second.Get());
+  EXPECT_EQ(document.View().HitTestLayers().RootLayer().PosZOrderList().size(),
+            1u);
 }
 
 TEST(PaintLayerTest, HitTestStackingOrder) {

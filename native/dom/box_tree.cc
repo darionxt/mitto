@@ -373,6 +373,7 @@ void BoxTree::Update() {
     return;
   }
   version_ = version;
+  view_->DropHitTestLayers();
   if (!view_->HasStyle()) {
     view_->SetStyle(StyleForViewport(*style_engine_));
   }
@@ -436,6 +437,7 @@ void BoxTree::Layout(const PhysicalSize& size) {
     return;
   }
   are_fonts_marked_ = false;
+  view_->DropHitTestLayers();
   // LocalFrameView::PerformLayout().
   if (is_first_layout_with_body_ && document_->Body()) {
     is_first_layout_with_body_ = false;
@@ -683,6 +685,7 @@ void BoxTree::FontsDidChange(fonts::FontInvalidationReason reason) {
 }
 
 void BoxTree::Detach() {
+  view_->DropHitTestLayers();
   view_->DisposeScrollableArea();
   if (Element* const root = document_->DocumentElement()) {
     DetachLayoutTree(*root);
