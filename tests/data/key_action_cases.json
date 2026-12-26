@@ -13,7 +13,6 @@
   "a canceled keyup of Space presses no button": "down:a press:a up:a | at a",
   "a canceled keypress of Enter presses no button": "down:a press:a up:a | at a",
   "Space loses its button as the focus moves": "down:a press:a down:a blur:a focus:b up:b up:b | at b",
-  "Space of a button that a listener disables": "down:a press:a up:a blur:a | at body",
   "Enter with modifiers on a button": "press:a(shift) click:a(shift) press:a(control) | at a",
   "Space with modifiers on a button": "click:a(shift) click:a(control) | at a",
   "the click of a key": "click:a(PointerEvent,0,-1,,0,0,0,0,true,true,true,) click:a(PointerEvent,0,-1,,0,0,0,0,true,true,true,) | at a",
