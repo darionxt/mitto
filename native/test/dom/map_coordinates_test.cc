@@ -859,6 +859,45 @@ TEST(MapCoordinatesTest, MouseEventOffsetFromThePaddingBox) {
       MouseEventOffsetInTarget(document.ById(u"none"), gfx::PointF(20, 20)));
 }
 
+TEST(MapCoordinatesTest, MouseEventOffsetFromASharedBorder) {
+  // Half of the border that a cell without one shares with its neighbour.
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <body style='margin:0'>
+    <table style='border-collapse:collapse'><tr>
+    <td style='border:8px solid; padding:0; width:40px; height:40px'></td>
+    <td id='target' style='padding:0; width:40px; height:40px'></td>
+    </tr></table>
+  )HTML");
+
+  // The table's half of the border, the first cell's 48 and the target's own
+  // half are 56.
+  const std::optional<gfx::PointF> offset =
+      MouseEventOffsetInTarget(document.ById(u"target"), gfx::PointF(60, 20));
+  ASSERT_TRUE(offset);
+  EXPECT_EQ(offset->x(), 4);
+}
+
+TEST(MapCoordinatesTest, MouseEventOffsetInAnSvg) {
+  // A shape's offsets are those of its outermost svg.
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <body style='margin:0'>
+    <svg width='100' height='100' style='display:block; margin:10px;
+    border:4px solid'>
+      <g><svg><rect id='shape' x='30' width='10' height='10'></rect></svg></g>
+      <g style='display:none'><rect id='hidden'></rect></g>
+    </svg>
+  )HTML");
+
+  const std::optional<gfx::PointF> offset =
+      MouseEventOffsetInTarget(document.ById(u"shape"), gfx::PointF(20, 30));
+  ASSERT_TRUE(offset);
+  EXPECT_EQ(offset->ToString(), "6,16");
+  EXPECT_FALSE(
+      MouseEventOffsetInTarget(document.ById(u"hidden"), gfx::PointF(20, 30)));
+}
+
 TEST(MapCoordinatesTest, Transforms) {
   const LaidOutDocument document(
       uR"HTML(

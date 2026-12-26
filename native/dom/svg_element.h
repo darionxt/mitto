@@ -186,6 +186,8 @@ class SVGElement : public Element {
   bool synchronizing_ = false;
 };
 
+// Whether `node`, which may be null, is an element of SVG.
+bool IsSVGElement(const Node* node);
 // Blink's IsOutermostSVGSVGElement(), with no use shadow trees: an svg with no
 // parent, or a parent that is a foreignObject or no SVG element.
 bool IsOutermostSVGSVGElement(const SVGElement& element);

@@ -22,7 +22,9 @@
 
 #include "mitto/dom/document.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/svg_element.h"
 #include "mitto/layout/adjust_for_absolute_zoom.h"
+#include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/paint_layer.h"
@@ -30,6 +32,31 @@
 #include "ui/gfx/geometry/vector2d_f.h"
 
 namespace mitto {
+namespace {
+
+// FindTargetLayoutObject(): an element of SVG goes to its outermost svg, which
+// is its closest ancestor with a CSS box. The elements in an svg have no
+// layout object here, so the walk is up the tree, and one of them, or one
+// around it, that isn't rendered has no style.
+const LayoutObject* FindTargetLayoutObject(const Node& target) {
+  const LayoutObject* const layout_object = target.GetLayoutObject();
+  if (layout_object) {
+    return layout_object;
+  }
+  for (const Node* node = &target; IsSVGElement(node);
+       node = node->ParentNode()) {
+    const auto& element = static_cast<const SVGElement&>(*node);
+    if (!element.GetComputedStyle()) {
+      return nullptr;
+    }
+    if (IsOutermostSVGSVGElement(element)) {
+      return element.GetLayoutObject();
+    }
+  }
+  return nullptr;
+}
+
+}  // namespace
 
 std::optional<gfx::PointF> MouseEventOffsetInTarget(
     Node& target,
@@ -40,9 +67,7 @@ std::optional<gfx::PointF> MouseEventOffsetInTarget(
     target.GetDocument().UpdateStyleAndLayout();
   }
 
-  // FindTargetLayoutObject(): an element of SVG goes to its outermost svg,
-  // which its box is in, once the elements in an svg have boxes.
-  const LayoutObject* const layout_object = target.GetLayoutObject();
+  const LayoutObject* const layout_object = FindTargetLayoutObject(target);
   if (!layout_object) {
     return std::nullopt;
   }
@@ -60,8 +85,13 @@ std::optional<gfx::PointF> MouseEventOffsetInTarget(
   // Adding this here to address crbug.com/570666. Basically we'd like to
   // find the local coordinates relative to the padding box not the border
   // box.
-  if (layout_object->IsBoxModelObject()) {
-    // LayoutBoxModelObject::BorderOutsets().
+  if (layout_object->IsBox()) {
+    // A table and its cells have the borders that they share.
+    const PhysicalBoxStrut borders =
+        To<LayoutBox>(*layout_object).BorderOutsets();
+    local_pos.Offset(-borders.left.ToFloat(), -borders.top.ToFloat());
+  } else if (layout_object->IsBoxModelObject()) {
+    // LayoutBoxModelObject::BorderOutsets() of an inline box.
     const ComputedStyle& style = layout_object->Style();
     local_pos.Offset(-LayoutUnit(style.BorderLeftWidth()).ToFloat(),
                      -LayoutUnit(style.BorderTopWidth()).ToFloat());
