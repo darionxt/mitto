@@ -36,9 +36,9 @@
 #include "mitto/dom/editing_commands_utilities.h"
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/element.h"
-#include "mitto/dom/flat_tree.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_element_factory.h"
+#include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/dom/list_item_ordinal.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/node_traversal.h"
@@ -55,6 +55,31 @@ namespace mitto {
 
 namespace {
 
+// Numbers the list items in `element` as BoxTree does for their markers, and
+// gives the number of `item` once it comes to it.
+std::optional<int> NumberListItemsUpTo(
+    const Node& item,
+    const Element& element,
+    list_item_ordinal::Numbering& numbering) {
+  if (list_item_ordinal::IsListItem(element)) {
+    const int number = numbering.Number(element);
+    if (&element == &item) {
+      return number;
+    }
+  }
+  for (const Node* const child :
+       layout_tree_builder_traversal::Children(element)) {
+    if (!child->IsElementNode()) {
+      continue;
+    }
+    if (const std::optional<int> number = NumberListItemsUpTo(
+            item, static_cast<const Element&>(*child), numbering)) {
+      return number;
+    }
+  }
+  return std::nullopt;
+}
+
 // The number of the list item that `node` is, or nothing if it is none.
 std::optional<int> GetListItemNumber(const Node* node) {
   // Because of elements with "display:list-item" has list item number, we use
@@ -63,17 +88,8 @@ std::optional<int> GetListItemNumber(const Node* node) {
     return std::nullopt;
   }
   list_item_ordinal::Numbering numbering;
-  for (const Node* item = &node->GetDocument(); item;
-       item = FlatTreeTraversal::Next(*item)) {
-    if (!list_item_ordinal::IsListItem(*item)) {
-      continue;
-    }
-    const int number = numbering.Number(static_cast<const Element&>(*item));
-    if (item == node) {
-      return number;
-    }
-  }
-  return std::nullopt;
+  return NumberListItemsUpTo(*node, *node->GetDocument().DocumentElement(),
+                             numbering);
 }
 
 bool IsFirstVisiblePositionInNode(const Position& visible_position,
