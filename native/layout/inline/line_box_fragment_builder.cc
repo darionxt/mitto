@@ -36,6 +36,7 @@ LineBoxFragmentBuilder::~LineBoxFragmentBuilder() = default;
 void LineBoxFragmentBuilder::Reset() {
   children_.clear();
   child_break_tokens_.clear();
+  last_inline_break_token_ = nullptr;
   oof_positioned_candidates_.clear();
 
   bfc_block_offset_.reset();

@@ -13,9 +13,14 @@
 
 #include <stdint.h>
 
+#include <algorithm>
+#include <optional>
+
 #include "base/check.h"
+#include "base/check_op.h"
 #include "base/memory/raw_ptr.h"
 #include "mitto/css/computed_style_base_constants.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/layout/geometry/bfc_offset.h"
 #include "mitto/layout/inline/inline_item_result.h"
@@ -121,6 +126,34 @@ class LineInfo {
   // True if this line ends a paragraph; i.e., ends a block or has a forced
   // break.
   bool IsEndParagraph() const { return !GetBreakToken() || HasForcedBreak(); }
+
+  // Where to go on in the next fragmentainer with the floats and the blocks in
+  // inlines that broke in this line, which the lines after it do not wait for.
+  const HeapValueVector<cppgc::Member<const InlineBreakToken>>&
+  ParallelFlowBreakTokens() const {
+    return parallel_flow_break_tokens_;
+  }
+  void PropagateParallelFlowBreakToken(const InlineBreakToken* token);
+  void RemoveParallelFlowBreakToken(uint32_t item_index);
+
+  // As Blink's Reset(), ours leaves these two as they are.
+  std::optional<LayoutUnit> MinimumSpaceShortage() const {
+    return minimum_space_shortage_;
+  }
+  void PropagateMinimumSpaceShortage(LayoutUnit shortage) {
+    DCHECK_GT(shortage, LayoutUnit());
+    minimum_space_shortage_ = minimum_space_shortage_
+                                  ? std::min(*minimum_space_shortage_, shortage)
+                                  : shortage;
+  }
+  LayoutUnit TallestUnbreakableBlockSize() const {
+    return tallest_unbreakable_block_size_;
+  }
+  void PropagateTallestUnbreakableBlockSize(LayoutUnit size) {
+    DCHECK_GE(size, LayoutUnit());
+    tallest_unbreakable_block_size_ =
+        std::max(tallest_unbreakable_block_size_, size);
+  }
 
   // How far the line goes down for the annotations over it that have no room
   // before it, or up into the room that it has for those under the line before.
@@ -264,6 +297,8 @@ class LineInfo {
   BfcOffset bfc_offset_;
 
   cppgc::Member<const InlineBreakToken> break_token_;
+  HeapValueVector<cppgc::Member<const InlineBreakToken>>
+      parallel_flow_break_tokens_;
 
   cppgc::Member<const LayoutResult> block_in_inline_layout_result_;
 
@@ -273,6 +308,9 @@ class LineInfo {
   LayoutUnit text_indent_;
 
   LayoutUnit annotation_block_start_adjustment_;
+
+  std::optional<LayoutUnit> minimum_space_shortage_;
+  LayoutUnit tallest_unbreakable_block_size_;
 
   InlineItemTextIndex start_;
   uint32_t end_item_index_ = 0;

@@ -66,6 +66,8 @@ struct InlineItemResult {
       return const_cast<OptionalPositionedFloat*>(this)->operator->();
     }
 
+    const PositionedFloat& operator*() const { return *operator->(); }
+
     void Trace(cppgc::Visitor* visitor) const { visitor->Trace(value_); }
 
    private:

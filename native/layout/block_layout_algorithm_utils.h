@@ -17,6 +17,7 @@
 
 namespace mitto {
 
+class BlockBreakToken;
 class BlockNode;
 class BoxFragmentBuilder;
 class ComputedStyle;
@@ -51,6 +52,7 @@ BlockContentAlignment ComputeContentAlignmentForTableCell(
     const ComputedStyle& style);
 
 void AlignBlockContent(const ComputedStyle& style,
+                       const BlockBreakToken* break_token,
                        LayoutUnit content_block_size,
                        BoxFragmentBuilder& builder);
 

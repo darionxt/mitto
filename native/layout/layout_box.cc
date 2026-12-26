@@ -41,9 +41,12 @@
 #include "mitto/dom/html_element.h"
 #include "mitto/layout/block_break_token.h"
 #include "mitto/layout/block_node.h"
+#include "mitto/layout/break_appeal.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/constraint_space.h"
 #include "mitto/layout/disable_layout_side_effects_scope.h"
+#include "mitto/layout/exclusions/exclusion_space.h"
+#include "mitto/layout/fragmentation_utils.h"
 #include "mitto/layout/geometry/writing_mode_converter.h"
 #include "mitto/layout/inline/fragment_items.h"
 #include "mitto/layout/layout_result.h"
@@ -63,6 +66,70 @@ namespace {
 LayoutUnit PixelsOf(const StyleIntrinsicLength& intrinsic_length) {
   const std::optional<Length>& length = intrinsic_length.GetLength();
   return length ? LayoutUnit(length->Pixels()) : kIndefiniteSize;
+}
+
+// Whether a box that is all in one fragment would still be in one where its
+// fragmentainer has another size or the box starts elsewhere in it.
+bool StaysInFragmentainer(const LayoutResult& cached_result,
+                          const ConstraintSpace& new_space,
+                          std::optional<LayoutUnit> bfc_block_offset) {
+  const ConstraintSpace& old_space =
+      cached_result.GetConstraintSpaceForCaching();
+
+  // The fragmentation line has moved. If there was space shortage reported,
+  // this value is no longer valid. If the fragment was forced to stay in a
+  // fragmentainer (even if it overflowed), BlockSizeForFragmentation() cannot
+  // be used for cache testing. And if the fragment was truncated at the
+  // fragmentation line, it cannot be re-used either.
+  if (cached_result.MinimalSpaceShortage() ||
+      cached_result.IsBlockSizeForFragmentationClamped() ||
+      cached_result.IsTruncatedByFragmentationLine()) {
+    return false;
+  }
+
+  // Returns true if there are any floats added by `cached_result` which will
+  // end up crossing the fragmentation line.
+  const auto do_floats_cross_fragmentation_line = [&] {
+    const ExclusionSpace& exclusion_space = cached_result.GetExclusionSpace();
+    return exclusion_space != old_space.GetExclusionSpace() &&
+           FragmentainerOffsetAtBfc(new_space) +
+                   exclusion_space.ClearanceOffset(EClear::kBoth) >
+               new_space.FragmentainerBlockSize();
+  };
+
+  if (!bfc_block_offset && cached_result.IsSelfCollapsing()) {
+    // Self-collapsing blocks may have floats and OOF descendants. Checking if
+    // floats cross the fragmentation line is easy enough (check the exclusion
+    // space), but we currently have no way of checking OOF descendants. OOFs
+    // are included in BlockSizeForFragmentation() in the initial column
+    // balancing pass only, but since we don't know the start offset of this
+    // node, there's nothing we can do about it. Give up if this is the case.
+    return !old_space.IsInitialColumnBalancingPass() &&
+           !do_floats_cross_fragmentation_line();
+  }
+
+  // If floats were added inside an inline formatting context, they might
+  // extrude (and not included within the block-size for fragmentation
+  // calculation below, unlike block formatting contexts).
+  const PhysicalBoxFragment& fragment =
+      To<PhysicalBoxFragment>(cached_result.GetPhysicalFragment());
+  if (fragment.IsInlineFormattingContext() &&
+      !fragment.IsFormattingContextRoot() &&
+      do_floats_cross_fragmentation_line()) {
+    return false;
+  }
+
+  // Check if we have content which might cross the fragmentation line.
+  //
+  // NOTE: It's fine to use LayoutResult::BlockSizeForFragmentation() directly
+  // here, rather than the helper BlockSizeForFragmentation() in
+  // fragmentation_utils.cc, since what the latter does shouldn't matter, since
+  // we're not monolithic content (HasBlockFragmentation() is true), and we're
+  // not a line box.
+  return FragmentainerOffsetAtBfc(new_space) +
+             bfc_block_offset.value_or(LayoutUnit()) +
+             cached_result.BlockSizeForFragmentation() <=
+         new_space.FragmentainerBlockSize();
 }
 
 }  // namespace
@@ -130,9 +197,12 @@ bool LayoutBox::IsWritingModeRoot() const {
 }
 
 bool LayoutBox::IsMonolithic() const {
-  return IsInline() || IsSemiReplaced() || IsScrollContainer() ||
+  return IsInline() || IsSemiReplaced() || IsLayoutReplaced() ||
+         IsLayoutOutsideListMarker() || IsScrollContainer() ||
          (Parent() && IsWritingModeRoot()) || ShouldApplySizeContainment() ||
-         Style().HasLineClamp();
+         Style().HasLineClamp() ||
+         // Blink breaks these, whose layout algorithms here know no breaks.
+         IsFlexibleBox() || IsLayoutGrid() || IsTable();
 }
 
 bool LayoutBox::CreatesNewFormattingContext() const {
@@ -598,11 +668,13 @@ const LayoutResult* LayoutBox::GetCachedMeasureResult(
 const LayoutResult* LayoutBox::CachedLayoutResult(
     const ConstraintSpace& new_space,
     const BlockBreakToken* break_token,
+    const EarlyBreak* early_break,
+    const ColumnSpannerPath* column_spanner_path,
     std::optional<FragmentGeometry>* initial_fragment_geometry,
     LayoutCacheStatus* out_cache_status) {
   *out_cache_status = LayoutCacheStatus::kNeedsLayout;
 
-  if (SelfNeedsFullLayout() || ShouldSkipLayoutCache()) {
+  if (SelfNeedsFullLayout() || ShouldSkipLayoutCache() || early_break) {
     return nullptr;
   }
 
@@ -617,13 +689,6 @@ const LayoutResult* LayoutBox::CachedLayoutResult(
     return nullptr;
   }
   DCHECK_EQ(cached_layout_result->Status(), LayoutResult::kSuccess);
-
-  // A fragment depends on where in its fragmentainer it starts and how much
-  // room is left there, which is not compared here. So a box that may break
-  // is laid out each time.
-  if (new_space.HasBlockFragmentation()) {
-    return nullptr;
-  }
 
   const PhysicalBoxFragment& physical_fragment =
       To<PhysicalBoxFragment>(cached_layout_result->GetPhysicalFragment());
@@ -686,18 +751,25 @@ const LayoutResult* LayoutBox::CachedLayoutResult(
     if (!use_layout_cache_slot && !GetCachedLayoutResult(break_token)) {
       return nullptr;
     }
+  }
 
-    // Simplified layout doesn't support fragmented nodes.
-    if (IsBreakInside(break_token) || physical_fragment.GetBreakToken() ||
-        PhysicalFragmentCount() > 1) {
-      return nullptr;
-    }
+  // Break appeal may have been reduced because the fragment crosses the
+  // fragmentation line, to send a strong signal to break before it instead. If
+  // we actually ended up breaking before it, this break appeal may no longer be
+  // valid, since there could be more room in the next fragmentainer. Miss the
+  // cache.
+  if (break_token && break_token->IsBreakBefore() &&
+      cached_layout_result->GetBreakAppeal() < kBreakAppealPerfect) {
+    return nullptr;
   }
 
   std::optional<LayoutUnit> bfc_block_offset =
       cached_layout_result->BfcBlockOffset();
   LayoutUnit block_offset_delta;
   MarginStrut end_margin_strut = cached_layout_result->EndMarginStrut();
+  const bool is_fragmented = IsBreakInside(break_token) ||
+                             physical_fragment.GetBreakToken() ||
+                             PhysicalFragmentCount() > 1;
 
   const ConstraintSpace& old_space =
       cached_layout_result->GetConstraintSpaceForCaching();
@@ -740,6 +812,45 @@ const LayoutResult* LayoutBox::CachedLayoutResult(
     if (!MaySkipLayoutWithinBlockFormattingContext(
             *cached_layout_result, new_space, &bfc_block_offset,
             &block_offset_delta, &end_margin_strut)) {
+      return nullptr;
+    }
+  }
+
+  if (new_space.HasBlockFragmentation()) [[unlikely]] {
+    DCHECK(old_space.HasBlockFragmentation());
+
+    // Sometimes we perform simplified layout on a block-flow which is just
+    // growing in block-size. When fragmentation is present we can't hit the
+    // cache for these cases as we may grow past the fragmentation line.
+    if (cache_status != LayoutCacheStatus::kHit) {
+      return nullptr;
+    }
+
+    if (column_spanner_path || cached_layout_result->GetColumnSpannerPath()) {
+      return nullptr;
+    }
+
+    // If the node didn't break into multiple fragments, we might be able to
+    // re-use the result. If the fragmentainer block-size has changed, or if
+    // the fragment's block-offset within the fragmentainer has changed, we
+    // need to check if the node will still fit as one fragment. If we cannot
+    // be sure that this is the case, we need to miss the cache.
+    if ((new_space.FragmentainerBlockSize() !=
+             old_space.FragmentainerBlockSize() ||
+         new_space.FragmentainerOffset() != old_space.FragmentainerOffset()) &&
+        (is_fragmented || !StaysInFragmentainer(*cached_layout_result,
+                                                new_space, bfc_block_offset))) {
+      return nullptr;
+    }
+  }
+
+  if (is_fragmented) {
+    // The final exclusion space is a processed version of the old one when
+    // hitting the cache. One thing we don't support is copying the
+    // fragmentation bits over correctly. Simplified layout doesn't support
+    // fragmented nodes either.
+    if (cached_layout_result->GetExclusionSpace().HasFragmentainerBreak() ||
+        cache_status == LayoutCacheStatus::kNeedsSimplifiedLayout) {
       return nullptr;
     }
   }

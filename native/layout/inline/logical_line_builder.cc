@@ -220,8 +220,10 @@ InlineBoxState* LogicalLineBuilder::HandleItemResults(
       has_out_of_flow_positioned_items_ = true;
     } else if (item.Type() == InlineItem::kFloating) {
       if (item_result.positioned_float) {
-        line_box->AddChild(LogicalLineItem::PositionedFloat(
-            item, item_result.positioned_float));
+        if (!item_result.positioned_float->break_before_token) {
+          line_box->AddChild(LogicalLineItem::PositionedFloat(
+              item, item_result.positioned_float));
+        }
       } else {
         line_box->AddChild(
             LogicalLineItem::UnpositionedFloat(item, item_result.Start()));

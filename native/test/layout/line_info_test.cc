@@ -34,7 +34,8 @@ void BreakFirstLine(const InlineTreeForTest& tree,
   const ConstraintSpace space = ConstraintSpaceForAvailableSize(width);
   LineBreaker line_breaker(InlineNode(&tree.Block()), LineBreakerMode::kContent,
                            space, LineLayoutOpportunity(width), leading_floats,
-                           /*break_token=*/nullptr, &exclusion_space);
+                           /*break_token=*/nullptr,
+                           /*column_spanner_path=*/nullptr, &exclusion_space);
   line_breaker.NextLine(line_info);
 }
 

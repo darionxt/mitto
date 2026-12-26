@@ -22,6 +22,7 @@
 
 namespace mitto {
 
+class ColumnSpannerPath;
 namespace fonts {
 class Font;
 }  // namespace fonts
@@ -50,6 +51,7 @@ class InlineNode : public LayoutInputNode {
   // starts, and null after the last one.
   const LayoutResult* Layout(const ConstraintSpace& space,
                              const BreakToken* break_token,
+                             const ColumnSpannerPath* column_spanner_path,
                              InlineChildLayoutContext* context) const;
 
   // Computes the value of min-content and max-content for this anonymous block

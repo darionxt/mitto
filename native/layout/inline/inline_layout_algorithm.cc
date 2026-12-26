@@ -41,6 +41,7 @@
 #include "base/dcheck_is_on.h"
 #include "mitto/dom/document.h"
 #include "mitto/fonts/font.h"
+#include "mitto/layout/block_break_token.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/constraint_space.h"
 #include "mitto/layout/exclusions/exclusion_space.h"
@@ -49,6 +50,7 @@
 #include "mitto/layout/floats_utils.h"
 #include "mitto/layout/inline/fragment_items_builder.h"
 #include "mitto/layout/inline/inline_box_state.h"
+#include "mitto/layout/inline/inline_break_token.h"
 #include "mitto/layout/inline/inline_child_layout_context.h"
 #include "mitto/layout/inline/inline_item.h"
 #include "mitto/layout/inline/inline_item_result.h"
@@ -74,6 +76,7 @@
 #include "mitto/layout/logical_box_fragment.h"
 #include "mitto/layout/logical_fragment.h"
 #include "mitto/layout/physical_box_fragment.h"
+#include "mitto/layout/positioned_float.h"
 #include "mitto/layout/relative_utils.h"
 #include "mitto/layout/space_utils.h"
 #include "mitto/layout/unpositioned_float.h"
@@ -90,12 +93,14 @@ class LineBreakStrategy {
   CPPGC_STACK_ALLOCATED();
 
  public:
-  // Blink uses neither for a line of a column spanner's path, which mitto has
-  // no columns for.
   LineBreakStrategy(InlineChildLayoutContext* context,
                     const InlineNode& node,
                     const ComputedStyle& block_style,
-                    const InlineBreakToken* break_token) {
+                    const InlineBreakToken* break_token,
+                    const ColumnSpannerPath* column_spanner_path) {
+    if (column_spanner_path) {
+      return;
+    }
     const TextWrapStyle text_wrap = block_style.GetTextWrapStyle();
     if (text_wrap == TextWrapStyle::kBalance) [[unlikely]] {
       score_line_break_context_ = context->GetScoreLineBreakContext();
@@ -301,6 +306,7 @@ InlineLayoutAlgorithm::InlineLayoutAlgorithm(
     InlineNode inline_node,
     const ConstraintSpace& space,
     const InlineBreakToken* break_token,
+    const ColumnSpannerPath* column_spanner_path,
     InlineChildLayoutContext* context)
     : LayoutAlgorithm(inline_node,
                       &inline_node.Style(),
@@ -311,6 +317,7 @@ InlineLayoutAlgorithm::InlineLayoutAlgorithm(
                       break_token),
       box_states_(nullptr),
       context_(context),
+      column_spanner_path_(column_spanner_path),
       baseline_type_(inline_node.Style().GetFontBaseline()),
       quirks_mode_(!inline_node.GetDocument().InNoQuirksMode()) {
   DCHECK(context);
@@ -799,6 +806,8 @@ void InlineLayoutAlgorithm::PlaceFloatingObjects(
   const FontHeight metrics =
       line_info->IsEmptyLine() ? FontHeight() : line_box_metrics;
 
+  // Any unpositioned floats we encounter need to be placed on the "next" line.
+  // This BFC block-offset represents the start of the "next" line.
   const LayoutUnit origin_bfc_block_offset =
       opportunity.bfc_block_offset + metrics.LineHeight();
 
@@ -813,12 +822,34 @@ void InlineLayoutAlgorithm::PlaceFloatingObjects(
     // If this is an empty inline, all floats are positioned during the
     // PositionLeadingFloats step.
     if (child.unpositioned_float) {
+      // If we're resuming in a parallel fragmentation flow, the line breaker
+      // should not leave any unpositioned floats behind.
+      DCHECK(!GetBreakToken() || !GetBreakToken()->IsInParallelBlockFlow());
+
       PositionedFloat positioned_float =
           PositionFloat(origin_bfc_block_offset, child.unpositioned_float.Get(),
                         &GetExclusionSpace());
-      child.layout_result = positioned_float.layout_result;
-      child.bfc_offset = positioned_float.bfc_offset;
-      child.unpositioned_float = nullptr;
+      const BlockBreakToken* break_token = positioned_float.BreakToken();
+      if (break_token) {
+        const auto* parallel_token =
+            InlineBreakToken::CreateForParallelBlockFlow(
+                node_, child.item_index, *break_token);
+        line_info->PropagateParallelFlowBreakToken(parallel_token);
+        if (positioned_float.minimum_space_shortage) {
+          line_info->PropagateMinimumSpaceShortage(
+              positioned_float.minimum_space_shortage);
+          DCHECK_EQ(positioned_float.tallest_unbreakable_block_size,
+                    LayoutUnit());
+        } else if (positioned_float.tallest_unbreakable_block_size) {
+          line_info->PropagateTallestUnbreakableBlockSize(
+              positioned_float.tallest_unbreakable_block_size);
+        }
+      }
+      if (!break_token || !break_token->IsBreakBefore()) {
+        child.layout_result = positioned_float.layout_result;
+        child.bfc_offset = positioned_float.bfc_offset;
+        child.unpositioned_float = nullptr;
+      }
     }
 
     // Skip any children which aren't positioned floats.
@@ -925,13 +956,11 @@ LayoutUnit InlineLayoutAlgorithm::SetAnnotationOverflow(
   return block_offset_shift;
 }
 
-// Blink also asks for a break when the clearance does not fit in the
-// fragmentainer.
-void InlineLayoutAlgorithm::AddAnyClearanceAfterLine(
+bool InlineLayoutAlgorithm::AddAnyClearanceAfterLine(
     const LineInfo& line_info) {
   const InlineItemResults& line_items = line_info.Results();
   if (line_items.empty()) {
-    return;
+    return true;
   }
 
   // If the last item was a <br> we need to adjust the content_size to clear
@@ -963,13 +992,24 @@ void InlineLayoutAlgorithm::AddAnyClearanceAfterLine(
       container_builder_.SetClearanceAfterLine(
           bfc_offset.block_offset - block_end_offset_without_clearence);
     }
+
+    if (GetConstraintSpace().HasBlockFragmentation() &&
+        GetExclusionSpace().NeedsClearancePastFragmentainer(clear_type)) {
+      return false;
+    }
   }
+  return true;
 }
 
 const LayoutResult* InlineLayoutAlgorithm::Layout() {
   const ConstraintSpace& constraint_space = GetConstraintSpace();
   ExclusionSpace initial_exclusion_space;
   initial_exclusion_space.CopyFrom(constraint_space.GetExclusionSpace());
+
+  // Clear break tokens (for fragmented floats) propagated from the previous
+  // line (or even the *current* line, in cases where we retry layout after
+  // having resolved the BFC offset).
+  context_->ClearParallelFlowBreakTokens();
 
   end_margin_strut_ = constraint_space.GetMarginStrut();
   container_builder_.SetAdjoiningObjectTypes(
@@ -1006,13 +1046,18 @@ const LayoutResult* InlineLayoutAlgorithm::Layout() {
 
   const InlineBreakToken* break_token = GetBreakToken();
 
+  if (break_token && break_token->IsInParallelBlockFlow()) {
+    container_builder_.SetIsLineForParallelFlow();
+  }
+
   FragmentItemsBuilder* const items_builder = context_->ItemsBuilder();
   DCHECK(items_builder);
   LogicalLineContainer* const line_container =
       items_builder->AcquireLogicalLineContainer();
   DCHECK(line_container);
   // Determine which line breaker to use.
-  LineBreakStrategy line_break_strategy(context_, Node(), Style(), break_token);
+  LineBreakStrategy line_break_strategy(context_, Node(), Style(), break_token,
+                                        column_spanner_path_);
   bool is_line_created = false;
   bool is_end_paragraph = false;
   LayoutUnit line_block_size;
@@ -1062,9 +1107,10 @@ const LayoutResult* InlineLayoutAlgorithm::Layout() {
       line_info.SetBfcOffset({line_opportunity.line_left_offset,
                               line_opportunity.bfc_block_offset});
     } else {
-      LineBreaker line_breaker(
-          Node(), LineBreakerMode::kContent, constraint_space, line_opportunity,
-          leading_floats, break_token, &GetExclusionSpace());
+      LineBreaker line_breaker(Node(), LineBreakerMode::kContent,
+                               constraint_space, line_opportunity,
+                               leading_floats, break_token,
+                               column_spanner_path_, &GetExclusionSpace());
       line_break_strategy.SetupLineBreaker(context_, line_breaker);
       line_breaker.NextLine(&line_info);
     }
@@ -1155,6 +1201,7 @@ const LayoutResult* InlineLayoutAlgorithm::Layout() {
       DCHECK(!line_info.IsEmptyLine());
       container_builder_.SetLineBoxBfcBlockOffset(
           line_info.GetBfcOffset().block_offset + block_start_adjust);
+      container_builder_.SetAnnotationBlockOffsetAdjustment(block_start_adjust);
     }
 
     // We now can check the block-size of the fragment, and it fits within the
@@ -1193,6 +1240,23 @@ const LayoutResult* InlineLayoutAlgorithm::Layout() {
     container_builder_.SetBreakToken(line_info.GetBreakToken());
     container_builder_.SetBaseDirection(line_info.BaseDirection());
 
+    // Propagate any break tokens for floats that we fragmented before or inside
+    // to the block container in 3 steps: 1) in `PositionLeadingFloats`, 2) from
+    // `LineInfo` here, 3) then `CreateLine` may propagate more.
+    for (const auto& parallel_token : line_info.ParallelFlowBreakTokens()) {
+      DCHECK(parallel_token->IsInParallelBlockFlow());
+      context_->PropagateParallelFlowBreakToken(parallel_token.Get());
+    }
+    if (std::optional<LayoutUnit> minimum_space_shortage =
+            line_info.MinimumSpaceShortage()) {
+      container_builder_.PropagateSpaceShortage(minimum_space_shortage);
+      DCHECK(!line_info.TallestUnbreakableBlockSize());
+    } else if (LayoutUnit tallest_unbreakable_block_size =
+                   line_info.TallestUnbreakableBlockSize()) {
+      container_builder_.PropagateTallestUnbreakableBlockSize(
+          tallest_unbreakable_block_size);
+    }
+
     if (line_info.IsEmptyLine()) {
       DCHECK_EQ(container_builder_.BlockSize(), LayoutUnit());
       DCHECK(!container_builder_.BfcBlockOffset());
@@ -1207,7 +1271,9 @@ const LayoutResult* InlineLayoutAlgorithm::Layout() {
         container_builder_.SetLineBoxBfcBlockOffset(*forced_bfc_block_offset);
       }
     } else {
-      AddAnyClearanceAfterLine(line_info);
+      if (!AddAnyClearanceAfterLine(line_info)) {
+        return container_builder_.Abort(LayoutResult::kOutOfFragmentainerSpace);
+      }
       container_builder_.SetBlockSize(container_builder_.LineHeight());
 
       // Margins should only collapse across "certain zero-height line boxes".
@@ -1247,6 +1313,11 @@ const LayoutResult* InlineLayoutAlgorithm::Layout() {
 void InlineLayoutAlgorithm::PositionLeadingFloats(
     ExclusionSpace& exclusion_space,
     LeadingFloats& leading_floats) {
+  if (GetBreakToken() && GetBreakToken()->IsInParallelBlockFlow()) {
+    // Bail, and let the line breaker deal with any kind of parallel flow.
+    return;
+  }
+
   const InlineItems& items = Node().ItemsData(/*is_first_line=*/false).items;
 
   uint32_t index = GetBreakToken() ? GetBreakToken()->StartItemIndex() : 0;
@@ -1275,7 +1346,17 @@ void InlineLayoutAlgorithm::PositionLeadingFloats(
 
     const PositionedFloat positioned_float = PositionFloat(
         origin_bfc_block_offset, item.GetLayoutObject(), &exclusion_space);
-    leading_floats.Add(positioned_float);
+
+    const InlineBreakToken* parallel_break_token = nullptr;
+    if (GetConstraintSpace().HasBlockFragmentation()) {
+      // Propagate any breaks before or inside floats to the block container.
+      if (const auto* float_break_token = positioned_float.BreakToken()) {
+        parallel_break_token = InlineBreakToken::CreateForParallelBlockFlow(
+            node_, {index, item.StartOffset()}, *float_break_token);
+      }
+    }
+
+    leading_floats.Add(positioned_float, parallel_break_token);
   }
   leading_floats.SetHandledIndex(index);
 }
@@ -1290,11 +1371,24 @@ PositionedFloat InlineLayoutAlgorithm::PositionFloat(
 
   const BlockNode child(To<LayoutBox>(floating_object));
   UnpositionedFloat unpositioned_float(
-      child, space.AvailableSize(),
+      child, /* break_token */ nullptr, space.AvailableSize(),
       child.IsReplaced() ? space.ReplacedChildPercentageResolutionSize()
                          : space.PercentageResolutionSize(),
-      origin_bfc_offset, space, Style());
-  return ::mitto::PositionFloat(&unpositioned_float, exclusion_space);
+      origin_bfc_offset, space, Style(), space.FragmentainerBlockSize(),
+      space.FragmentainerOffset());
+  const PositionedFloat positioned_float =
+      ::mitto::PositionFloat(&unpositioned_float, exclusion_space);
+
+  if (positioned_float.minimum_space_shortage) {
+    container_builder_.PropagateSpaceShortage(
+        positioned_float.minimum_space_shortage);
+    DCHECK_EQ(positioned_float.tallest_unbreakable_block_size, LayoutUnit());
+  } else if (positioned_float.tallest_unbreakable_block_size) {
+    container_builder_.PropagateTallestUnbreakableBlockSize(
+        positioned_float.tallest_unbreakable_block_size);
+  }
+
+  return positioned_float;
 }
 
 }  // namespace mitto

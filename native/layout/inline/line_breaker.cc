@@ -30,6 +30,7 @@
 #include "mitto/layout/exclusions/exclusion_space.h"
 #include "mitto/layout/exclusions/layout_opportunity.h"
 #include "mitto/layout/floats_utils.h"
+#include "mitto/layout/fragmentation_utils.h"
 #include "mitto/layout/inline/inline_break_token.h"
 #include "mitto/layout/inline/inline_item_result_ruby_column.h"
 #include "mitto/layout/inline/leading_floats.h"
@@ -38,6 +39,7 @@
 #include "mitto/layout/inline/ruby_utils.h"
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_result.h"
 #include "mitto/layout/layout_text_combine.h"
 #include "mitto/layout/length_utils.h"
@@ -440,6 +442,7 @@ LineBreaker::LineBreaker(InlineNode node,
                          const LineLayoutOpportunity& line_opportunity,
                          const LeadingFloats& leading_floats,
                          const InlineBreakToken* break_token,
+                         const ColumnSpannerPath* column_spanner_path,
                          ExclusionSpace* exclusion_space)
     : line_opportunity_(line_opportunity),
       node_(node),
@@ -464,6 +467,7 @@ LineBreaker::LineBreaker(InlineNode node,
       constraint_space_(space),
       exclusion_space_(exclusion_space),
       break_token_(break_token),
+      column_spanner_path_(column_spanner_path),
       break_iterator_(*text_content_),
       leading_floats_(leading_floats),
       base_direction_(node_.BaseDirection()) {
@@ -848,6 +852,25 @@ void LineBreaker::PrepareNextLine(LineInfo* line_info) {
 void LineBreaker::NextLine(LineInfo* line_info) {
   PrepareNextLine(line_info);
 
+  if (break_token_ && break_token_->IsInParallelBlockFlow()) {
+    const auto* block_break_token = break_token_->GetBlockBreakToken();
+    DCHECK(block_break_token);
+    const InlineItem& item = *Items()[break_token_->StartItemIndex()];
+    DCHECK_EQ(item.GetLayoutObject(),
+              block_break_token->InputNode().GetLayoutBox());
+    if (block_break_token->InputNode().IsFloating()) {
+      HandleFloat(item, block_break_token, line_info);
+    } else {
+      // Overflowed block-in-inline, i.e. in a parallel flow.
+      DCHECK_EQ(item.Type(), InlineItem::kBlockInInline);
+      HandleBlockInInline(item, block_break_token, line_info);
+    }
+
+    state_ = LineBreakState::kDone;
+    line_info->SetIsEmptyLine();
+    return;
+  }
+
   BreakLine(line_info);
 
   if (HasHyphen()) [[unlikely]] {
@@ -983,7 +1006,7 @@ void LineBreaker::BreakLine(LineInfo* line_info) {
       continue;
     }
     if (item.Type() == InlineItem::kFloating) {
-      HandleFloat(item, line_info);
+      HandleFloat(item, /* float_break_token */ nullptr, line_info);
       continue;
     }
     if (item.Type() == InlineItem::kBidiControl) {
@@ -2608,8 +2631,45 @@ void LineBreaker::HandleForcedLineBreak(const InlineItem* item,
     DCHECK_EQ(item->TextType(), TextItemType::kForcedLineBreak);
     DCHECK_EQ(Text()[item->StartOffset()], kLineFeed);
 
-    // Blink breaks the line before a <br clear> that floats push past the
-    // fragmentainer, which there are none of here.
+    // Special-code for BR clear elements. If we have floats that extend into
+    // subsequent fragmentainers, we cannot get past the floats in the current
+    // fragmentainer. If this is the case, and if there's anything on the line
+    // before the BR element, add a line break before it, so that we at least
+    // attempt to place that part of the line right away. The remaining BR clear
+    // element will be placed on a separate line, which we'll push past as many
+    // fragmentainers as we need to. Example:
+    //
+    // <div style="columns:4; column-fill:auto; height:100px;">
+    //   <div style="float:left; width:10px; height:350px;"></div>
+    //   first column<br clear="all">
+    //   fourth column
+    // </div>
+    //
+    // Here we'll create one line box for the first float fragment and the text
+    // "first column". We'll later on attempt to create another line box for the
+    // BR element, but it will fail in the inline layout algorithm, because it's
+    // impossible to clear past the float. We'll retry in the second and third
+    // columns, but the float is still in the way. Finally, in the fourth
+    // column, we'll add the BR, add clearance, and then create a line for the
+    // text "fourth column" past the float.
+    //
+    // This solution isn't perfect, because of this additional line box for the
+    // BR element. We'll push the line box containing the BR to a fragmentainer
+    // where it doesn't really belong, and it will take up block space there
+    // (this can be observed if the float clearance is less than the height of
+    // the line, so that there will be a gap between the bottom of the float and
+    // the content that follows). No browser engines currently get BR clearance
+    // across fragmentainers right.
+    if (constraint_space_->HasBlockFragmentation() && item->GetLayoutObject() &&
+        item->GetLayoutObject()->IsBR() &&
+        exclusion_space_->NeedsClearancePastFragmentainer(
+            item->Style().Clear(current_style_->Direction()))) {
+      if (!line_info->Results().empty()) {
+        state_ = LineBreakState::kDone;
+        return;
+      }
+    }
+
     InlineItemResult* item_result = AddItem(*item, line_info);
     item_result->should_create_line_box = true;
     item_result->has_only_pre_wrap_trailing_spaces = true;
@@ -2925,8 +2985,11 @@ void LineBreaker::HandleBlockInInline(const InlineItem& item,
     std::optional<ConstraintSpace> modified_space;
     const ConstraintSpace& child_space =
         constraint_space_->CloneForBlockInInlineIfNeeded(modified_space);
+    const ColumnSpannerPath* spanner_path_for_child =
+        FollowColumnSpannerPath(column_spanner_path_, block_node);
     const LayoutResult* layout_result =
-        block_node.Layout(child_space, block_break_token);
+        block_node.Layout(child_space, block_break_token,
+                          /* early_break */ nullptr, spanner_path_for_child);
     // Ensure `NeedsCollectInlines` isn't set, or it may cause security risks.
     CHECK(!node_.GetLayoutBox()->NeedsCollectInlines());
     line_info->SetBlockInInlineLayoutResult(layout_result);
@@ -2945,13 +3008,29 @@ void LineBreaker::HandleBlockInInline(const InlineItem& item,
     item_result->should_create_line_box = !layout_result->IsSelfCollapsing();
     item_result->layout_result = layout_result;
 
-    if (fragment.GetBreakToken()) {
-      // The block-in-inline broke inside, and it's still in the same flow.
-      // Blink resumes it in a parallel flow where it broke at its end, which
-      // only a fragmentainer makes it do.
-      DCHECK(!To<BlockBreakToken>(fragment.GetBreakToken())->IsAtBlockEnd());
-      resume_block_in_inline_in_same_flow_ = true;
-      move_past_block = false;
+    if (const auto* outgoing_block_break_token =
+            To<BlockBreakToken>(fragment.GetBreakToken())) {
+      // The block broke inside. If the block itself fits, but some content
+      // inside overflowed, we now need to enter a parallel flow, i.e. resume
+      // the block-in-inline in the next fragmentainer, but continue layout of
+      // any actual inline content after the block-in-inline in the current
+      // fragmentainer. Also do this if the incoming break token was in a
+      // parallel flow. Then, by right, the outgoing break token should also be
+      // in a parallel flow, but this inconsistency may occur if a column
+      // spanner is discovered (at which point we avoid parallel flows before
+      // it) in a subsequent outer fragmentainer after having overflowed a block
+      // in a previous outer fragmentainer. See crbug.com/430249827
+      if (outgoing_block_break_token->IsAtBlockEnd() ||
+          (break_token_ && break_token_->IsInParallelFlow())) {
+        const auto* parallel_token =
+            InlineBreakToken::CreateForParallelBlockFlow(
+                node_, current_, *outgoing_block_break_token);
+        line_info->PropagateParallelFlowBreakToken(parallel_token);
+      } else {
+        // The block-in-inline broke inside, and it's still in the same flow.
+        resume_block_in_inline_in_same_flow_ = true;
+        move_past_block = false;
+      }
     }
   } else {
     DCHECK(mode_ == LineBreakerMode::kMaxContent ||
@@ -3206,7 +3285,8 @@ LineInfo LineBreaker::CreateSubLineInfo(
   LineBreaker sub_line_breaker(
       node_, mode, *constraint_space_, LineLayoutOpportunity(limit),
       empty_leading_floats,
-      /* break_token */ nullptr, &empty_exclusion_space);
+      /* break_token */ nullptr, /* column_spanner_path */ nullptr,
+      &empty_exclusion_space);
   sub_line_breaker.disallow_auto_wrap_ = disallow_auto_wrap;
   sub_line_breaker.SetInputRange(start, end_item_index,
                                  initial_whitespace_state, this);
@@ -3329,12 +3409,16 @@ bool LineBreaker::CanBreakAfterRubyColumn(
   return break_iterator.IsBreakable(base_text_length);
 }
 
-// Returns whether this float should be pushed below the current line. Blink
-// places a float that broke in the previous fragmentainer, which none does
-// here.
+// Returns whether this float should be pushed below the current line. A float
+// that comes with a break token has been handled already, as it broke inside or
+// before it in the previous fragmentainer, and has to be placed.
 bool LineBreaker::ShouldPushFloatAfterLine(
     UnpositionedFloat* unpositioned_float,
     LineInfo* line_info) {
+  if (unpositioned_float->token) {
+    return false;
+  }
+
   const LayoutUnit inline_margin_size =
       ComputeMarginBoxInlineSizeForUnpositionedFloat(unpositioned_float);
 
@@ -3382,13 +3466,20 @@ bool LineBreaker::ShouldPushFloatAfterLine(
 // We have this check if there are already UnpositionedFloats as we aren't
 // allowed to position a float "above" another float which has come before us
 // in the document.
-void LineBreaker::HandleFloat(const InlineItem& item, LineInfo* line_info) {
+void LineBreaker::HandleFloat(const InlineItem& item,
+                              const BlockBreakToken* float_break_token,
+                              LineInfo* line_info) {
   // When rewind occurs, an item may be handled multiple times.
   // Since floats are put into a separate list, avoid handling same floats
   // twice.
   // Ideally rewind can take floats out of floats list, but the difference is
   // sutble compared to the complexity.
+  //
+  // Additionally, we need to skip floats if we're retrying a line after a
+  // fragmentainer break. In that case the floats associated with this line will
+  // already have been processed.
   InlineItemResult* item_result = AddItem(item, line_info);
+  const InlineItemTextIndex index_before_float = current_;
 
   // Out-of-flow elements must be ignored for the text processing.
   // https://drafts.csswg.org/css-text-3/#text-encoding
@@ -3411,8 +3502,13 @@ void LineBreaker::HandleFloat(const InlineItem& item, LineInfo* line_info) {
       !leading_floats_->Empty()) {
     DCHECK_LT(leading_floats_index_, leading_floats_->Count());
 
-    item_result->positioned_float =
+    const LeadingFloat& leading_float =
         leading_floats_->At(leading_floats_index_++);
+    item_result->positioned_float = leading_float.positioned_float;
+    if (leading_float.parallel_flow_break_token) {
+      line_info->PropagateParallelFlowBreakToken(
+          leading_float.parallel_flow_break_token.Get());
+    }
 
     // Save a backup copy of `exclusion_space_` even if leading floats don't
     // modify it. See `RewindFloats`.
@@ -3426,12 +3522,14 @@ void LineBreaker::HandleFloat(const InlineItem& item, LineInfo* line_info) {
 
   const BlockNode float_node(To<LayoutBox>(item.GetLayoutObject()));
   UnpositionedFloat unpositioned_float(
-      float_node, constraint_space_->AvailableSize(),
+      float_node, float_break_token, constraint_space_->AvailableSize(),
       float_node.IsReplaced()
           ? constraint_space_->ReplacedChildPercentageResolutionSize()
           : constraint_space_->PercentageResolutionSize(),
       {constraint_space_->GetBfcOffset().line_offset, bfc_block_offset},
-      *constraint_space_, node_.Style());
+      *constraint_space_, node_.Style(),
+      constraint_space_->FragmentainerBlockSize(),
+      constraint_space_->FragmentainerOffset());
 
   const bool float_after_line =
       ShouldPushFloatAfterLine(&unpositioned_float, line_info);
@@ -3453,6 +3551,27 @@ void LineBreaker::HandleFloat(const InlineItem& item, LineInfo* line_info) {
       PositionFloat(&unpositioned_float, exclusion_space_);
   // Ensure `NeedsCollectInlines` isn't set, or it may cause security risks.
   CHECK(!node_.GetLayoutBox()->NeedsCollectInlines());
+
+  if (constraint_space_->HasBlockFragmentation()) {
+    const PositionedFloat& positioned_float = *item_result->positioned_float;
+    if (const BlockBreakToken* break_token = positioned_float.BreakToken()) {
+      const auto* parallel_token = InlineBreakToken::CreateForParallelBlockFlow(
+          node_, index_before_float, *break_token);
+      line_info->PropagateParallelFlowBreakToken(parallel_token);
+      if (positioned_float.minimum_space_shortage) {
+        line_info->PropagateMinimumSpaceShortage(
+            positioned_float.minimum_space_shortage);
+        DCHECK_EQ(positioned_float.tallest_unbreakable_block_size,
+                  LayoutUnit());
+      } else if (positioned_float.tallest_unbreakable_block_size) {
+        line_info->PropagateTallestUnbreakableBlockSize(
+            positioned_float.tallest_unbreakable_block_size);
+      }
+      if (break_token->IsBreakBefore()) {
+        return;
+      }
+    }
+  }
 
   UpdateLineOpportunity();
 }
@@ -3482,12 +3601,13 @@ void LineBreaker::RewindFloats(uint32_t new_end,
     const InlineItemResult& item_result = item_results[index];
     if (item_result.positioned_float) {
       const uint32_t item_index = item_result.item_index;
+      line_info.RemoveParallelFlowBreakToken(item_index);
 
       // Adjust `leading_floats_index_` if this is a leading float. See
       // `HandleFloat` and `PositionLeadingFloats`.
       if (item_index < leading_floats_->HandledIndex()) {
         for (uint32_t i = 0; i < leading_floats_->Count(); ++i) {
-          if (leading_floats_->At(i).layout_result ==
+          if (leading_floats_->At(i).positioned_float.layout_result ==
               item_result.positioned_float->layout_result) {
             leading_floats_index_ = i;
             // Need to restore `exclusion_space_` even if leading floats don't

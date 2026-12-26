@@ -13,7 +13,10 @@
 #include "mitto/layout/block_layout_algorithm_utils.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/fragmentation_utils.h"
 #include "mitto/layout/geometry/writing_mode_converter.h"
+#include "mitto/layout/inline/inline_break_token.h"
+#include "mitto/layout/inline/physical_line_box_fragment.h"
 #include "mitto/layout/layout_inline.h"
 #include "mitto/layout/map_coordinates.h"
 #include "ui/gfx/geometry/quad_f.h"
@@ -357,6 +360,43 @@ void FragmentBuilder::PropagateFromFragment(
       child.HasAdjoiningObjectDescendants()) {
     has_adjoining_object_descendants_ = true;
   }
+
+  // Collect any (block) break tokens, but skip break tokens for fragmentainers,
+  // as they should only escape a fragmentation context at the discretion of the
+  // fragmentation context. Also skip this if there's a pre-set break token.
+  if (GetConstraintSpace().HasBlockFragmentation() &&
+      !child.IsFragmentainerBox() && !break_token_) {
+    if (const auto* line = DynamicTo<PhysicalLineBoxFragment>(&child)) {
+      // A line that only contains a resumed float / block after a
+      // fragmentation break should not affect orphans / widows calculation.
+      if (!line->IsLineForParallelFlow()) {
+        // We only care about the break token from the last line box added. This
+        // is where we'll resume if we decide to block-fragment. Note that it
+        // is nullptr if this is the last line to be generated from the node.
+        last_inline_break_token_ = To<InlineBreakToken>(line->GetBreakToken());
+
+        // Count the line unless it's an empty one. Floats may trigger creation
+        // of empty lines, and they should not affect the line count, because
+        // that would incorrectly affect orphans / widows calculation.
+        if (!line->IsEmptyLineBox()) {
+          ++line_count_;
+        }
+      }
+    } else if (const BreakToken* child_break_token = child.GetBreakToken()) {
+      child_break_tokens_.push_back(child_break_token);
+    }
+  }
+}
+
+void FragmentBuilder::PropagateSpaceShortage(
+    std::optional<LayoutUnit> space_shortage) {
+  // Space shortage should only be reported when we already have a tentative
+  // fragmentainer block-size. It's meaningless to talk about space shortage
+  // in the initial column balancing pass, because then we have no
+  // fragmentainer block-size at all, so who's to tell what's too short or
+  // not?
+  DCHECK(!GetConstraintSpace().IsInitialColumnBalancingPass());
+  UpdateMinimalSpaceShortage(space_shortage, &minimal_space_shortage_);
 }
 
 void FragmentBuilder::Finalize() {

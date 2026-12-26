@@ -254,6 +254,7 @@ InlineNode::InlineNode(LayoutBlockFlow* block)
 const LayoutResult* InlineNode::Layout(
     const ConstraintSpace& space,
     const BreakToken* break_token,
+    const ColumnSpannerPath* column_spanner_path,
     InlineChildLayoutContext* context) const {
   DCHECK(context);
   PrepareLayoutIfNeeded();
@@ -264,7 +265,8 @@ const LayoutResult* InlineNode::Layout(
   }
 
   InlineLayoutAlgorithm algorithm(*this, space,
-                                  To<InlineBreakToken>(break_token), context);
+                                  To<InlineBreakToken>(break_token),
+                                  column_spanner_path, context);
   return algorithm.Layout();
 }
 
@@ -294,9 +296,10 @@ LayoutUnit ComputeContentSize(InlineNode node,
   LeadingFloats empty_leading_floats;
   LineLayoutOpportunity line_opportunity(available_inline_size);
   LayoutUnit result;
-  LineBreaker line_breaker(node, mode, space, line_opportunity,
-                           empty_leading_floats,
-                           /* break_token */ nullptr, &empty_exclusion_space);
+  LineBreaker line_breaker(
+      node, mode, space, line_opportunity, empty_leading_floats,
+      /* break_token */ nullptr,
+      /* column_spanner_path */ nullptr, &empty_exclusion_space);
   if (mode != LineBreakerMode::kContent) {
     line_breaker.SetIntrinsicSizeOutputs(max_size_cache,
                                          depends_on_block_constraints_out);
