@@ -10,6 +10,7 @@
 #include <string_view>
 #include <vector>
 
+#include "base/check.h"
 #include "base/check_op.h"
 #include "base/notreached.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -314,14 +315,14 @@ float SvgTextQuery::RotationOfCharacter(uint32_t index) const {
     case WritingMode::kVerticalLr:
       break;
   }
-  switch (item.Style().GetTextOrientation()) {
-    case ETextOrientation::kUpright:
-      return rotation;
-    case ETextOrientation::kSideways:
-      return rotation + 90;
-    case ETextOrientation::kMixed:
-      break;
+  const ETextOrientation orientation = item.Style().GetTextOrientation();
+  if (orientation == ETextOrientation::kUpright) {
+    return rotation;
   }
+  if (orientation == ETextOrientation::kSideways) {
+    return rotation + 90;
+  }
+  DCHECK(orientation == ETextOrientation::kMixed);
   return fonts::IsCanvasRotationInVerticalUpright(CanvasRotationOf(character))
              ? rotation
              : rotation + 90;

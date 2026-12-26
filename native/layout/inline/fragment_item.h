@@ -86,6 +86,8 @@ struct LogicalLineItem;
 // Where SvgTextLayoutAlgorithm puts a text of a <text>, in the size of the
 // screen.
 struct SvgFragmentData final : public cppgc::GarbageCollected<SvgFragmentData> {
+  SvgFragmentData();
+
   void Trace(cppgc::Visitor* visitor) const {}
 
   // Before `angle` turns it, and as wide as `length_adjust_scale` makes it.

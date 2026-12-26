@@ -53,6 +53,8 @@
 
 namespace mitto {
 
+SvgFragmentData::SvgFragmentData() = default;
+
 FragmentItem::FragmentItem() = default;
 
 FragmentItem::FragmentItem(const InlineItem& inline_item,
