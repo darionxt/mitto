@@ -331,6 +331,12 @@ bool FragmentItem::IsListMarker() const {
   return false;
 }
 
+void FragmentItem::ReplaceBoxFragment(
+    const PhysicalBoxFragment& new_fragment) const {
+  DCHECK(BoxFragment());
+  const_cast<FragmentItem*>(this)->fragment_ = &new_fragment;
+}
+
 LayoutObject& FragmentItem::BlockInInline() const {
   DCHECK(IsBlockInInline());
   auto* const block = To<LayoutBlockFlow>(GetLayoutObject())->FirstChild();

@@ -377,6 +377,54 @@
     );
     return at([10, 10], [25, 50], [10, 70], [10, 90], [120, 10], [135, 40], [120, 68], [10, 2]);
   });
+  const repeated = (tag, id, height) =>
+    `<${tag} id=${id} style="break-inside: avoid">${row(`${id}-row`, cell(`${id}-cell`, height))}</${tag}>`;
+  const sections = (style = "", content = [1, 2, 3, 4].map((i) => row(`r${i}`, cell(`c${i}`, 50))).join("")) =>
+    table(`${repeated("thead", "head", 15)}${repeated("tfoot", "foot", 10)}<tbody id=body>${content}</tbody>`, style);
+  places("a repeated header and footer", columns(sections("border: 2px solid"), "height: 100px; columns: 4"), offsets);
+  places("a header that is too tall to repeat", columns(
+    table(`${repeated("thead", "head", 30)}<tbody>${row("r1", cell("c1", 180))}</tbody>`)), offsets);
+  places("a header that may break", columns(
+    table(`<thead id=head>${row("h", cell("d", 15))}</thead><tbody>${row("r1", cell("c1", 180))}</tbody>`)), offsets);
+  run("hits in a repeated header and footer", ({ root, at }) => {
+    root.innerHTML = columns(sections(), "height: 100px; columns: 4");
+    return at([6, 6], [17, 6], [80, 6], [88, 6], [99, 6], [171, 6], [253, 6], [6, 30], [88, 30], [6, 92], [88, 92],
+      [171, 92], [253, 42], [253, 92]);
+  });
+  // The first column and the second, in the box that is moved by 30 pixels and right of it.
+  run("moved boxes in a repeated header", ({ root, at, rects, element }) =>
+    ["left: 30px; position: relative", "left: 30px; position: relative; z-index: 1", "transform: translateX(30px)",
+      "left: 30px; position: absolute", "margin-left: 30px; contain: strict"].flatMap((style) =>
+      ["", "transform: translate(0)", "opacity: 0.5", "overflow: clip"].map((around) => {
+        root.innerHTML = columns(box("around", around, table(
+          `<thead id=head style="break-inside: avoid">${row("h",
+            cell("d", 0, box("moved", `width: 20px; height: 20px; ${style}`, filler(5)),
+              "position: relative; width: 60px; height: 20px"))}</thead>
+           ${row("r1", cell("c1", 60))}${row("r2", cell("c2", 60))}`,
+        )));
+        return `${rects(element("moved"))}; ${at([36, 6], [36, 20], [59, 6], [146, 6], [146, 20], [169, 6])}`;
+      })));
+  run("whole boxes in a repeated header", ({ root, at, rects, element }) =>
+    ["<svg id=whole></svg>", "<canvas id=whole></canvas>", "<video id=whole></video>", "<input id=whole>",
+      "<button id=whole></button>", "<fieldset id=whole></fieldset>", ...["contain: size", "overflow: clip",
+        "overflow: hidden", "display: flex", "display: grid", "writing-mode: vertical-rl", "columns: 2"].map((style) =>
+        `<div id=whole style="${style}"></div>`)].map((content) => {
+      root.innerHTML =
+        `<style>#whole { display: block; box-sizing: border-box; margin: 0; width: 50px; height: 20px }</style>` +
+        columns(table(`<thead id=head style="break-inside: avoid">${row("h", cell("d", 0, content))}</thead>
+          ${row("r1", cell("c1", 150))}`));
+      return `${rects(element("whole"))}; ${at([10, 10], [120, 10])}`;
+    }));
+  run("a header that repeats less and less", ({ root, element, rects }) => {
+    root.innerHTML = columns(sections(), "height: 100px; columns: 4");
+    const record = [];
+    for (const id of ["r4", "r3", "r2"]) {
+      record.push(["table", "head", "head-cell", "foot"].map((name) => rects(element(name))).join("; "));
+      element(id).remove();
+    }
+    record.push(["table", "head", "head-cell", "foot"].map((name) => rects(element(name))).join("; "));
+    return record;
+  });
 
   // One change after another, each read after its own layout.
   run("changes", ({ root, element, rects }) => {

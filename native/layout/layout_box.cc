@@ -454,8 +454,10 @@ PhysicalSize LayoutBox::ComputeSize() const {
     }
     previous_break_token = fragment.GetBreakToken();
     // Continue in order to update logical height, unless this fragment is
-    // past the block-end of the generating node (happens with overflow).
-    if (!previous_break_token || previous_break_token->IsAtBlockEnd()) {
+    // past the block-end of the generating node (happens with overflow) or is a
+    // repeated one.
+    if (!previous_break_token || previous_break_token->IsRepeated() ||
+        previous_break_token->IsAtBlockEnd()) {
       break;
     }
   }
@@ -562,7 +564,7 @@ void LayoutBox::SetLayoutResult(const LayoutResult* result, size_t index) {
   const auto& box_fragment =
       To<PhysicalBoxFragment>(result->GetPhysicalFragment());
   if (index == layout_results_.size()) {
-    layout_results_.push_back(result);
+    AppendLayoutResult(result);
     if (!box_fragment.GetBreakToken()) {
       FinalizeLayoutResults();
     }
@@ -598,6 +600,12 @@ void LayoutBox::SetLayoutResult(const LayoutResult* result, size_t index) {
     DCHECK_EQ(index, layout_results_.size() - 1);
     FinalizeLayoutResults();
   }
+}
+
+void LayoutBox::AppendLayoutResult(const LayoutResult* result) {
+  DCHECK(!DisableLayoutSideEffectsScope::IsDisabled());
+  has_valid_size_ = false;
+  layout_results_.push_back(result);
 }
 
 bool LayoutBox::MayHaveFragmentItems() const {
@@ -652,10 +660,6 @@ void LayoutBox::ShrinkLayoutResults(size_t results_to_keep) {
   while (layout_results_.size() > results_to_keep) {
     layout_results_.pop_back();
   }
-}
-
-size_t LayoutBox::FragmentIndex(const BlockBreakToken* break_token) const {
-  return IsBreakInside(break_token) ? break_token->SequenceNumber() + 1 : 0;
 }
 
 const LayoutResult* LayoutBox::GetCachedLayoutResult(
@@ -722,6 +726,13 @@ const LayoutResult* LayoutBox::CachedLayoutResult(
 
   const PhysicalBoxFragment& physical_fragment =
       To<PhysicalBoxFragment>(cached_layout_result->GetPhysicalFragment());
+
+  // Repeated content has copies of its fragments, which a hit would not make.
+  if ((physical_fragment.GetBreakToken() &&
+       physical_fragment.GetBreakToken()->IsRepeated()) ||
+      (break_token && break_token->IsRepeated())) {
+    return nullptr;
+  }
 
   // Set our initial temporary cache status to "hit".
   LayoutCacheStatus cache_status = LayoutCacheStatus::kHit;
@@ -1000,6 +1011,10 @@ PhysicalRect LayoutBox::ComputeScrollableOverflowFromFragments() const {
     }
 
     if (const BlockBreakToken* const break_token = fragment.GetBreakToken()) {
+      // The overflow is that of the fragments under the first repeated root.
+      if (break_token->IsRepeated()) {
+        break;
+      }
       consumed_block_size = break_token->ConsumedBlockSize();
     }
   }

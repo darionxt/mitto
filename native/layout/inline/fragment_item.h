@@ -127,6 +127,9 @@ class FragmentItem final {
   // True if this is the ellipsis of a line that overflows.
   bool IsEllipsis() const { return mitto::IsEllipsis(GetStyleVariant()); }
 
+  // For content that repeats: gives the item the copy of its box's fragment.
+  void ReplaceBoxFragment(const PhysicalBoxFragment& new_fragment) const;
+
   // The block of a block-in-inline.
   LayoutObject& BlockInInline() const;
 

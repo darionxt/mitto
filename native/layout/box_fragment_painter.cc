@@ -122,8 +122,10 @@
 #include "mitto/layout/box_fragment_painter.h"
 
 #include <algorithm>
+#include <array>
 #include <optional>
 #include <ranges>
+#include <string_view>
 #include <vector>
 
 #include "base/check.h"
@@ -131,6 +133,7 @@
 #include "base/notreached.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
@@ -574,16 +577,50 @@ bool HasSelfPaintingLayer(const FragmentItem& item) {
          HasSelfPaintingLayer(*box_fragment->GetLayoutObject());
 }
 
+// The HTML element that the box is of, or null if it is of something else.
+const HTMLElement* HtmlElementOf(const LayoutBox& box) {
+  const Node* const node = box.GetNode();
+  return node && node->IsElementNode() &&
+                 static_cast<const Element*>(node)->IsHTMLElement()
+             ? static_cast<const HTMLElement*>(node)
+             : nullptr;
+}
+
+// Whether a replaced box is of an image or of the root of an SVG image, rather
+// than of a media element, a canvas, a frame or a plugin, which is not told
+// apart from an image here.
+bool IsImageOrSvgRoot(const LayoutBox& box) {
+  const HTMLElement* const element = HtmlElementOf(box);
+  return !element ||
+         std::ranges::none_of(
+             std::to_array<std::u16string_view>(
+                 {u"audio", u"canvas", u"embed", u"fencedframe", u"frame",
+                  u"frameset", u"iframe", u"object", u"video"}),
+             [element](std::u16string_view name) {
+               return element->LocalName() == name;
+             });
+}
+
 // CanPaintMultipleFragments(): the fragments of an inline box are its parts on
-// each line. A box that never breaks would have several only if it were
-// repeated on each page, as nothing is here.
+// each line. A box that never breaks has several only in a table's header or
+// footer that is repeated, and only some kinds of them are painted again.
 bool CanPaintMultipleFragments(const PhysicalBoxFragment& fragment) {
   if (!fragment.IsCSSBox()) {
     return true;
   }
   DCHECK(fragment.GetLayoutObject());
   const auto* const box = DynamicTo<LayoutBox>(fragment.GetLayoutObject());
-  return !box || !box->IsMonolithic();
+  if (!box || !box->IsMonolithic()) {
+    return true;
+  }
+  if (box->IsScrollContainer()) {
+    return false;
+  }
+  if (box->IsLayoutReplaced()) {
+    return IsImageOrSvgRoot(*box);
+  }
+  const HTMLElement* const element = HtmlElementOf(*box);
+  return !element || !element->IsFormControlElement();
 }
 
 // Whether a line box of `container`, whose layer is `layer` when the layer's

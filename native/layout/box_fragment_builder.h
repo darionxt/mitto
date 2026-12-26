@@ -305,7 +305,8 @@ class BoxFragmentBuilder final : public FragmentBuilder {
   // may continue layout, but when we're done, we'll need to create a break
   // token for this fragment nevertheless, so that we re-enter, descend and
   // resume at the broken children in the next fragmentainer.
-  bool HasInsertedChildBreak() const { return !child_break_tokens_.empty(); }
+  // Repeated content does not count, as it is no reason to go on.
+  bool HasInsertedChildBreak() const;
 
   // Return true if we need to break inside this node, due to content needing
   // space in a subsequent fragmentainer. This should only be called at the end

@@ -458,6 +458,13 @@ const PhysicalBoxFragment* ColumnOf(const LayoutBox& box, size_t index) {
   return nullptr;
 }
 
+// How far fragment `index` of the box is painted from the first one.
+PhysicalOffset PaintOffsetFromFirstFragment(const LayoutBox& box,
+                                            size_t index) {
+  return box.GetPhysicalFragment(index)->PaintOffsetInFragmentationContext() -
+         box.GetPhysicalFragment(0)->PaintOffsetInFragmentationContext();
+}
+
 // Which fragment of the box is in `column` or in a column that this is in, or
 // nothing if none is.
 std::optional<size_t> FragmentAround(const LayoutBox& box,
@@ -761,8 +768,8 @@ std::vector<PaintLayerFragment> PaintLayer::FragmentsIn(
     layer_offset =
         OffsetFromAncestor(*layout_object_, &root_layer.GetLayoutObject());
     if (root_fragment) {
-      layer_offset -= OffsetFromFirstFragment(*root_layer.GetLayoutBox(),
-                                              root_fragment->index);
+      layer_offset -= PaintOffsetFromFirstFragment(*root_layer.GetLayoutBox(),
+                                                   root_fragment->index);
     }
   }
 
@@ -781,7 +788,7 @@ std::vector<PaintLayerFragment> PaintLayer::FragmentsIn(
     fragment.layer_offset = layer_offset;
     fragment.index = i;
     if (i < count) {
-      fragment.layer_offset += OffsetFromFirstFragment(*box, i);
+      fragment.layer_offset += PaintOffsetFromFirstFragment(*box, i);
       if (box == layout_object_) {
         fragment.physical_fragment = box->GetPhysicalFragment(i);
       }
@@ -847,8 +854,8 @@ ClipRect PaintLayer::BackgroundClipRect(
   // Where the first fragment of the root is in the space of the root.
   PhysicalOffset root_offset;
   if (root_fragment) {
-    root_offset -= OffsetFromFirstFragment(*root_layer.GetLayoutBox(),
-                                           root_fragment->index);
+    root_offset -= PaintOffsetFromFirstFragment(*root_layer.GetLayoutBox(),
+                                                root_fragment->index);
   }
   // `offset` is that of `object` from the root, if it is known.
   const auto intersect_css_clip = [&](const LayoutObject& object,
@@ -881,7 +888,7 @@ ClipRect PaintLayer::BackgroundClipRect(
   const PhysicalBoxFragment* column = nullptr;
   if (const LayoutBox* const box = GetLayoutBoxWithFragments();
       box && fragment.index < box->PhysicalFragmentCount()) {
-    offset -= OffsetFromFirstFragment(*box, fragment.index);
+    offset -= PaintOffsetFromFirstFragment(*box, fragment.index);
     column = ColumnOf(*box, fragment.index);
   }
   const LayoutObject* previous = layout_object_;
@@ -907,7 +914,7 @@ ClipRect PaintLayer::BackgroundClipRect(
       PhysicalRect rect;
       if (index) {
         rect = OverflowClipRect(*box->GetPhysicalFragment(*index));
-        rect.Move(offset + OffsetFromFirstFragment(*box, *index));
+        rect.Move(offset + PaintOffsetFromFirstFragment(*box, *index));
       }
       output.Intersect(rect);
       if (NeedsInnerBorderRadiusClip(*box)) {

@@ -43,6 +43,8 @@ mitto_layout_sources = [
   "//mitto/layout/floats_utils.h",
   "//mitto/layout/fragment_builder.cc",
   "//mitto/layout/fragment_builder.h",
+  "//mitto/layout/fragment_repeater.cc",
+  "//mitto/layout/fragment_repeater.h",
   "//mitto/layout/fragmentation_utils.cc",
   "//mitto/layout/fragmentation_utils.h",
   "//mitto/layout/hit_test_location.cc",

@@ -2157,6 +2157,8 @@
 "floats_utils.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "fragment_builder.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "fragment_builder.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
+"fragment_repeater.cc":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
+"fragment_repeater.h":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
 "fragmentation_test.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "fragmentation_utils.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "fragmentation_utils.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],

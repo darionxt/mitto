@@ -75,7 +75,6 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
     kMinimumFormattingContextRoot = kAtomicInline
   };
 
-  PhysicalFragment(const PhysicalFragment&) = delete;
   PhysicalFragment& operator=(const PhysicalFragment&) = delete;
 
   FragmentType Type() const { return static_cast<FragmentType>(type_); }
@@ -346,6 +345,8 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
   PhysicalFragment(FragmentBuilder* builder,
                    FragmentType type,
                    unsigned sub_type);
+  // For content that repeats.
+  PhysicalFragment(const PhysicalFragment& other);
   // Not virtual, as the heap destroys an object as the class it was made as.
   ~PhysicalFragment() = default;
 

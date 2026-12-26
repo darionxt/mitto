@@ -277,6 +277,13 @@ void BoxFragmentBuilder::AddChild(
   SetRequiresContentBeforeBreaking(false);
 }
 
+bool BoxFragmentBuilder::HasInsertedChildBreak() const {
+  return std::ranges::any_of(child_break_tokens_, [](const auto& token) {
+    const auto* const block_token = DynamicTo<BlockBreakToken>(token.Get());
+    return !block_token || !block_token->IsRepeated();
+  });
+}
+
 void BoxFragmentBuilder::AddBreakToken(const BreakToken* token,
                                        bool is_in_parallel_flow) {
   // If there's a pre-set break token, we shouldn't be here.

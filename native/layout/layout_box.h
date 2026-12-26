@@ -232,7 +232,13 @@ class LayoutBox : public LayoutBoxModelObject {
   // Keeps the result of the fragment `index`, and drops those behind it that
   // an earlier layout left where it is the last.
   void SetLayoutResult(const LayoutResult* result, size_t index);
+  // The same for the results of repeated content, which are copied one after
+  // the other. FinalizeLayoutResults() has to follow the last.
+  void AppendLayoutResult(const LayoutResult* result);
   void ShrinkLayoutResults(size_t results_to_keep);
+  // Tells the objects of the lines' items which items are theirs once the last
+  // fragment is there.
+  void FinalizeLayoutResults();
 
   // The last result for the fragment that `break_token` starts, whether or not
   // it still holds.
@@ -322,12 +328,7 @@ class LayoutBox : public LayoutBoxModelObject {
   void SetScrollableOverflowFromLayoutResults();
   PhysicalRect ComputeScrollableOverflowFromFragments() const;
 
-  size_t FragmentIndex(const BlockBreakToken* break_token) const;
   PhysicalSize ComputeSize() const;
-
-  // Tells the objects of the lines' items which items are theirs once the last
-  // fragment is there.
-  void FinalizeLayoutResults();
 
   PhysicalOffset location_;
   LogicalStaticPosition static_position_;

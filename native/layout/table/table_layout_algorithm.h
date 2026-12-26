@@ -3,7 +3,8 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // The layout of a table: the inline sizes of its columns, the block sizes of
-// its rows and sections, and where these and the captions go.
+// its rows and sections, and where these and the captions go. A table that is
+// broken across fragmentainers may repeat its header and footer in each.
 //
 // Blink also keeps where the collapsed borders are, for painting, which is not
 // done here.
@@ -99,9 +100,9 @@ class TableLayoutAlgorithm
   // for every fragment.
   LayoutUnit total_table_min_block_size_;
 
-  // Set to true when we're re-laying out without cloning the block-end
-  // decorations, because we have found out that the table box ends in this
-  // fragment.
+  // Set to true when we're re-laying out without repeating table headers and
+  // footers, and without cloning the block-end decorations, because we have
+  // found out that the table box ends in this fragment.
   bool is_known_to_be_last_table_box_ = false;
 };
 

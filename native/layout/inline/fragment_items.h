@@ -35,7 +35,8 @@ class LayoutObject;
 class FragmentItems final : public cppgc::GarbageCollected<FragmentItems> {
  public:
   explicit FragmentItems(FragmentItemsBuilder* builder);
-  FragmentItems(const FragmentItems&) = delete;
+  // For content that repeats.
+  FragmentItems(const FragmentItems&);
   FragmentItems& operator=(const FragmentItems&) = delete;
   ~FragmentItems();
 

@@ -59,6 +59,16 @@ class BlockNode : public LayoutInputNode {
   const LayoutResult* SimplifiedLayout(
       const PhysicalFragment& previous_fragment) const;
 
+  // Lay out a repeatable node (table headers and footers) for each fragment
+  // that it is repeated in. The first one is laid out as any node, without
+  // block fragmentation, and the others are copies of it.
+  //
+  // The constraint space says with ShouldRepeat() whether another one follows.
+  // Until the last one is there the copies are shallow.
+  const LayoutResult* LayoutRepeatableRoot(
+      const ConstraintSpace& constraint_space,
+      const BlockBreakToken* break_token) const;
+
   BlockNode NextBlockSibling() const;
   LayoutInputNode NextSibling() const { return NextBlockSibling(); }
 
