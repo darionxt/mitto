@@ -58,6 +58,10 @@ source_set("style") {
     "computed_value_table.h",
     "content_data.cc",
     "content_data.h",
+    "counter_style.cc",
+    "counter_style.h",
+    "counter_style_map.cc",
+    "counter_style_map.h",
     "css_flip_revert_value.cc",
     "css_flip_revert_value.h",
     "css_length_conversion.cc",
@@ -169,6 +173,8 @@ source_set("style") {
     "try_tactic_transform.h",
     "try_value_flips.cc",
     "try_value_flips.h",
+    "ua_counter_styles.cc",
+    "ua_counter_styles.h",
     "variable_names.cc",
     "variable_names.h",
     "writing_direction_mode.cc",
@@ -178,6 +184,7 @@ source_set("style") {
   deps = [
     ":default_style_sheet_texts",
     "//mitto:string_hasher",
+    "//third_party/icu:icuuc",
   ]
   public_deps = [
     "//base",
@@ -256,6 +263,7 @@ executable("style_test") {
     "//mitto/test/style/color_resolution_test.cc",
     "//mitto/test/style/computed_style_test.cc",
     "//mitto/test/style/computed_value_test.cc",
+    "//mitto/test/style/counter_style_test.cc",
     "//mitto/test/style/css_length_conversion_test.cc",
     "//mitto/test/style/css_to_length_conversion_data_test.cc",
     "//mitto/test/style/css_token_sequence_test.cc",

@@ -250,6 +250,127 @@
    ],
    "console": []
   },
+  "worklet": {
+   "said": [
+    "load",
+    "worklet AbortError: Failed to load worklet module script: http://b.test:H/m.js?n=worklet (a dependency or cross-origin script failed to load)"
+   ],
+   "asked": [],
+   "console": [
+    "Failed to load worklet module script: http://b.test:H/m.js?n=worklet (CORS or access check error)"
+   ]
+  },
+  "worklet-strict": {
+   "said": [
+    "load",
+    "worklet AbortError: Failed to load worklet module script: http://b.test:H/m.js?n=strict (a dependency or cross-origin script failed to load)"
+   ],
+   "asked": [],
+   "console": [
+    "Failed to load worklet module script: http://b.test:H/m.js?n=strict (CORS or access check error)"
+   ]
+  },
+  "worklet-local-network": {
+   "said": [
+    "load",
+    "worklet AbortError: Failed to load worklet module script: http://c.local:H/m.js?n=local (a dependency or cross-origin script failed to load)"
+   ],
+   "asked": [],
+   "console": [
+    "Failed to load worklet module script: http://c.local:H/m.js?n=local (CORS or access check error)"
+   ]
+  },
+  "worklet-import": {
+   "said": [
+    "load",
+    "worklet AbortError: Failed to load worklet module script: https://b.test:S/import.js?of=http://c.local:H/m.js%3Fn%3Dimported"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/import.js?of=http://c.local:H/m.js%3Fn%3Dimported"
+    ]
+   ],
+   "console": [
+    "Failed to load worklet module script: http://c.local:H/m.js?n=imported (CORS or access check error)"
+   ]
+  },
+  "worklet-redirect": {
+   "said": [
+    "load",
+    "worklet AbortError: Failed to load worklet module script: https://b.test:S/redirect?to=http://c.local:H/m.js%3Fn%3Dafter (a dependency or cross-origin script failed to load)"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/redirect?to=http://c.local:H/m.js%3Fn%3Dafter"
+    ]
+   ],
+   "console": [
+    "Failed to load worklet module script: https://b.test:S/redirect?to=http://c.local:H/m.js%3Fn%3Dafter (CORS or access check error)"
+   ]
+  },
+  "worklet-upgrades": {
+   "said": [
+    "load",
+    "worklet added"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/import.js?of=http://b.test:S/m.js%3Fn%3Dimported"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/m.js?n=imported"
+    ]
+   ],
+   "console": []
+  },
+  "worklet-upgrades-later": {
+   "said": [
+    "fetch 200",
+    "load",
+    "worklet AbortError: Failed to load worklet module script: https://b.test:S/import.js?held&of=http://b.test:S/m.js%3Fn%3Dimported"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/import-asked"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/import-release"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/import.js?held&of=http://b.test:S/m.js%3Fn%3Dimported"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/x?n=fetch"
+    ]
+   ],
+   "console": [
+    "Failed to load worklet module script: http://b.test:S/m.js?n=imported (CORS or access check error)"
+   ]
+  },
   "beacon": {
    "said": [
     "beacon false",

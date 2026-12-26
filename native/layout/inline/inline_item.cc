@@ -84,6 +84,7 @@ void InlineItem::ComputeBoxProperties() {
       is_empty_item_ = true;
       return;
 
+    case kListMarker:
     case kBidiControl:
     case kOpenRubyColumn:
     case kCloseRubyColumn:

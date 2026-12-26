@@ -140,6 +140,7 @@ class Modulator;
 class Navigation;
 class NavigationClient;
 class Navigator;
+class PaintWorklet;
 class Performance;
 class Scheduler;
 class Screen;
@@ -148,6 +149,7 @@ class StyleMedia;
 class TrustedTypePolicyFactory;
 class Viewport;
 class VisualViewport;
+class WorkletScopeFactory;
 
 class Window final : public WindowProperties, public ExecutionContext {
  public:
@@ -379,6 +381,18 @@ class Window final : public WindowProperties, public ExecutionContext {
   // LocalDOMWindow::GetInputDeviceCapabilities() keeps it. No page sees it but
   // through UIEvent's sourceCapabilities.
   InputDeviceCapabilitiesConstants* GetInputDeviceCapabilities();
+  // CSS.paintWorklet: its PaintWorklet, made the first time, as Blink's
+  // PaintWorklet::From() makes the window's supplement, or null for a window
+  // whose context has gone without one.
+  mitto::PaintWorklet* PaintWorklet();
+  // What makes the global scopes of its worklets. Without one, as in the Page
+  // program given a script, the promise of an addModule() stays pending.
+  void SetWorkletScopeFactory(WorkletScopeFactory* factory) {
+    worklet_scope_factory_ = factory;
+  }
+  WorkletScopeFactory* GetWorkletScopeFactory() const {
+    return worklet_scope_factory_;
+  }
   uint32_t RequestIdleCallback(v8::Local<v8::Function> callback,
                                const bindings::IdleRequestOptions& options);
   void CancelIdleCallback(uint32_t handle);
@@ -610,6 +624,8 @@ class Window final : public WindowProperties, public ExecutionContext {
   // `steps` runs in the post-lifecycle steps of the next animation frame,
   // and never in a window with no frames.
   void RequestPostLifecycleSteps(base::OnceClosure steps);
+  // Whether a frame came after the last change that can change a style.
+  bool HadFrameSinceStyleChange() const;
   // The window's frames wait until its document is ready to render, as
   // LocalFrameView's lifecycle updates do, from a navigation's commit until
   // Document::BeginLifecycleUpdatesIfRenderingReady().
@@ -669,6 +685,8 @@ class Window final : public WindowProperties, public ExecutionContext {
   cppgc::Member<CustomElementRegistry> custom_elements_;
   cppgc::Member<HighlightRegistry> highlights_;
   cppgc::Member<InputDeviceCapabilitiesConstants> input_capabilities_;
+  cppgc::Member<mitto::PaintWorklet> paint_worklet_;
+  raw_ptr<WorkletScopeFactory> worklet_scope_factory_ = nullptr;
   cppgc::Member<mitto::Crypto> crypto_;
   cppgc::Member<mitto::Scheduler> scheduler_;
   cppgc::Member<mitto::CookieStore> cookie_store_;

@@ -994,6 +994,27 @@ TEST(PaintLayerTest, HitTestPseudoElement) {
   EXPECT_EQ(HitTest(document, 10, 30), "gen");
 }
 
+// A marker stands before the item, at the end of what is there, and hits it. It
+// is among the items of the block's lines, or a child of a block without lines.
+TEST(PaintLayerTest, HitTestListMarkers) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>
+      body, ol { margin: 0; padding: 0 }
+      li { margin-left: 100px; width: 50px }
+    </style>
+    <ol id='list'>
+      <li id='lines' style='height: 40px'>x</li>
+      <li id='blocks' style='height: 40px'><div style='height: 20px'></div></li>
+      <li id='none' style='height: 40px; list-style: none'>x</li>
+    </ol>
+  )HTML");
+  EXPECT_EQ(HitTest(document, 98, 5), "lines");
+  EXPECT_EQ(HitTest(document, 98, 45), "blocks");
+  EXPECT_EQ(HitTest(document, 98, 85), "list");
+  EXPECT_EQ(HitTest(document, 98, 38), "list");
+}
+
 // Text takes the hits of the point over it, and a caret there is in it. The
 // rest of its line hits the block of the line, whose caret is at its end.
 TEST(PaintLayerTest, HitTestText) {
