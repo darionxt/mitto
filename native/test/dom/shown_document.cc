@@ -2,6 +2,7 @@
 
 #include <string>
 #include <string_view>
+#include <tuple>
 
 #include "base/memory/weak_ptr.h"
 #include "mitto/dom/document.h"
@@ -29,6 +30,10 @@ ShownDocument::ShownDocument(std::u16string_view markup,
   window->SetTimers(&timers_);
   window->SetAnimationFrames(&frames_);
   window->SetDocument(&*document_);
+  // A frame and its tasks enter the context by the window's wrapper, which a
+  // Page's window has from its start. The handle scope keeps this one.
+  const v8::Context::Scope context_scope(context_);
+  std::ignore = window->ToV8(v8::Isolate::GetCurrent());
 }
 
 ShownDocument::~ShownDocument() {

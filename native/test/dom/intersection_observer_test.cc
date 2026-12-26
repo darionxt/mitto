@@ -15,6 +15,7 @@
 #include <stddef.h>
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -272,15 +273,16 @@ void ExpectEntry(const TestObserver& observer,
   EXPECT_TRUE(entry->IntersectionRatio() < ratio + 0.001);
 }
 
+// To a ten-thousandth, as Blink's test, for what a scale leaves of a float.
 void ExpectRect(const DOMRectReadOnly& rect,
                 double x,
                 double y,
                 double width,
                 double height) {
-  EXPECT_DOUBLE_EQ(rect.X(), x);
-  EXPECT_DOUBLE_EQ(rect.Y(), y);
-  EXPECT_DOUBLE_EQ(rect.Width(), width);
-  EXPECT_DOUBLE_EQ(rect.Height(), height);
+  EXPECT_TRUE(std::abs(rect.X() - x) < 0.0001);
+  EXPECT_TRUE(std::abs(rect.Y() - y) < 0.0001);
+  EXPECT_TRUE(std::abs(rect.Width() - width) < 0.0001);
+  EXPECT_TRUE(std::abs(rect.Height() - height) < 0.0001);
 }
 
 // What a scroll margin does with one scroller, or with one in another.

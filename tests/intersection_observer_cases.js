@@ -108,10 +108,11 @@
     undo();
     return result;
   };
-  // A frame of this page's origin with `html` in it, and without scrollbars.
+  // A frame of this page's origin with `html` in it, and without scrollbars. It has the size that a frame has of its own,
+  // as every frame's viewport has in a Page so far.
   const framed = async (html, style = "", parent = document.body, attributes = "") => {
     const iframe = document.createElement("iframe");
-    iframe.style.cssText = `position: absolute; left: 10px; top: 20px; width: 200px; height: 100px; border: 0; ${style}`;
+    iframe.style.cssText = `position: absolute; left: 10px; top: 20px; width: 300px; height: 150px; border: 0; ${style}`;
     for (const name of attributes.split(" ").filter(Boolean)) iframe.setAttribute(name, "");
     iframe.srcdoc = `<!doctype html><style>html { overflow: hidden }</style><body style="margin: 0">${html}`;
     const loaded = new Promise((resolve) => (iframe.onload = resolve));
@@ -142,7 +143,7 @@
   // after a while, as Chrome tells a frame of another process late what the window shows of it.
   const inForeignFrame = async (attribute, options, style = "") => {
     const iframe = document.createElement("iframe");
-    iframe.style.cssText = `position: absolute; left: -50px; top: 20px; width: 200px; height: 100px; border: 0; ${style}`;
+    iframe.style.cssText = `position: absolute; left: -50px; top: 20px; width: 300px; height: 150px; border: 0; ${style}`;
     const html = `<!doctype html><body style="margin: 0"><div id=t style="width: 100px; height: 50px"></div>
       <div style="height: 1000px"></div><style>html { overflow: hidden }</style><script>
       const round = (value) => Math.round(value * 1000) / 1000 + 0;
@@ -367,14 +368,14 @@
         between_pixels: await inFrame(box, "left: 10.4px; top: 20.6px"),
         edges: await inFrame(at(-10, -10, 50, 50), "border: 3px solid; padding: 5px"),
         scaled: await inFrame(box, "transform: scale(1.5); transform-origin: 0 0"),
-        turned: await inFrame(box, "transform: rotate(30deg)"),
+        turned: await inFrame(box, "top: 80px; transform: rotate(30deg)"),
         zoomed: await inFrame(box, "zoom: 2"),
-        cut: await inFrame(at(180, 80, 50, 50)),
-        out_of_the_frame: await inFrame(at(300, 0, 50, 50)),
+        cut: await inFrame(at(280, 130, 50, 50)),
+        out_of_the_frame: await inFrame(at(400, 0, 50, 50)),
         out_of_the_window: await inFrame(box, "left: -300px"),
         partly_out: await inFrame(box, "left: -30px"),
         margin: await inFrame(box, "left: -100px", { options: { rootMargin: "50px" } }),
-        scroll_margin: await inFrame(at(210, 0, 50, 50), "", { options: { scrollMargin: "20px" } }),
+        scroll_margin: await inFrame(at(310, 0, 50, 50), "", { options: { scrollMargin: "20px" } }),
         scrolled: await inFrame(box + wide, "", {
           prepare: (iframe, inner) => inner.scrollTo(20, 30),
         }),
@@ -393,7 +394,7 @@
     frame_roots: async () => {
       const results = {};
       for (const [name, rootMargin] of [["none", "0px"], ["out", "20px"], ["in", "-20px"]]) {
-        const iframe = await framed(at(-10, 90, 50, 50), "left: -100px");
+        const iframe = await framed(at(-10, 140, 50, 50), "left: -100px");
         const { document: root } = iframe.contentWindow;
         let heard = null;
         const observer = new IntersectionObserver(([entry]) => (heard ??= plain(entry)), { root, rootMargin });
@@ -426,7 +427,7 @@
       }
       // Chrome tells a frame of another process of its place in whole pixels, which a Page has no part for.
       results.data.between_pixels = await inForeignFrame("data", "{}", "left: -50.4px; top: 20.6px");
-      results.data.turned = await inForeignFrame("data", "{}", "left: 10px; transform: rotate(30deg)");
+      results.data.turned = await inForeignFrame("data", "{}", "left: 10px; top: 100px; transform: rotate(30deg)");
       return results;
     },
 
@@ -581,7 +582,8 @@
     // What happens between frames.
     changes: () =>
       logged(async (log) => {
-        const outer = add(at(0, 0, 200, 200, "overflow: hidden", at(0, 0, 100, 50) + wide, "id=s"));
+        // Small enough for any window to show the whole of the target.
+        const outer = add(at(0, 0, 200, 100, "overflow: hidden", at(0, 0, 100, 50) + wide, "id=s"));
         const target = outer.querySelector("#t");
         const observer = observing(
           (entries) => log(entries.map((e) => [round(e.intersectionRatio), e.isIntersecting])),
@@ -600,9 +602,9 @@
           target.offsetLeft;
           target.style.left = "0";
         });
-        await step("size", () => (target.style.height = "300px"));
-        await step("scroll", () => (outer.scrollTop = 250));
-        await step("scroll away", () => (outer.scrollTop = 300));
+        await step("size", () => (target.style.height = "150px"));
+        await step("scroll", () => (outer.scrollTop = 125));
+        await step("scroll away", () => (outer.scrollTop = 150));
         await step("scroll back", () => (outer.scrollTop = 0));
         await step("transform", () => (outer.style.transform = "translateX(-500px)"));
         await step("no transform", () => (outer.style.transform = ""));
@@ -756,7 +758,7 @@
   cases.waiting_frame = () =>
     logged(async (log) => {
       const iframe = document.createElement("iframe");
-      iframe.style.cssText = "position: absolute; left: 0; top: 0; width: 200px; height: 100px; border: 0";
+      iframe.style.cssText = "position: absolute; left: 0; top: 0; width: 300px; height: 150px; border: 0";
       iframe.srcdoc = `<!doctype html><link rel=stylesheet href=/held.css><body>${at(10, 5, 50, 50)}`;
       document.body.append(iframe);
       let target = null;

@@ -187,6 +187,7 @@
 #include "mitto/dom/tree_walker.h"
 #include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
+#include "mitto/dom/window_task.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/encoding/text_codec.h"
 #include "mitto/encoding/text_encoding_registry.h"
@@ -2225,8 +2226,8 @@ void Document::UpdateLayoutForRequiredIntersections() {
   }
   const AnimationFrameController* const frames =
       window_ ? window_->GetAnimationFrames() : nullptr;
-  if (frames && frames->LifecycleUpdatesDeferred()) {
-    UpdateStyleAndLayout();
+  if (frames && frames->LifecycleUpdatesDeferred() &&
+      RunInWindowContext(window_, [this] { UpdateStyleAndLayout(); })) {
     needs_intersection_update_ = true;
   }
 }
