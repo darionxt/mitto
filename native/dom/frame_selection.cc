@@ -474,7 +474,7 @@ bool FrameSelection::Modify(SelectionModifyAlteration alter,
     GetDocument().UpdateStyleAndLayout();
     selection = VisibleSelection(selection).AsSelection();
   }
-  SetSelection(selection, SelectionFocus::kSet);
+  SetSelection(selection, SelectionFocus::kSet, set_selection_by);
   // This stays, in Blink too, where a listener to a focus event has put the
   // selection into another column.
   if (modified->line_direction_point) {
@@ -491,7 +491,7 @@ bool FrameSelection::ModifyByPage(SelectionModifyAlteration alter,
   if (!modified) {
     return false;
   }
-  SetSelection(*modified, SelectionFocus::kSet);
+  SetSelection(*modified, SelectionFocus::kSet, SetSelectionBy::kUser);
   return true;
 }
 
