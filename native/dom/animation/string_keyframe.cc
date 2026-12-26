@@ -191,18 +191,21 @@ bool StringKeyframe::SetPropertyValue(const CssPropertyName& property,
   return true;
 }
 
-void StringKeyframe::SetLogicalPropertyResolutionContext(
+bool StringKeyframe::SetLogicalPropertyResolutionContext(
     WritingDirectionMode writing_direction) {
+  if (writing_direction_ == writing_direction) {
+    return false;
+  }
   writing_direction_ = writing_direction;
+  if (!std::ranges::any_of(inputs_.InOrder(), &Input::is_logical)) {
+    return false;
+  }
   property_values_ = nullptr;
+  return true;
 }
 
-std::vector<CssPropertyName> StringKeyframe::Properties() const {
-  std::vector<CssPropertyName> names;
-  for (const CssPropertyValue& property : PropertyValues().Properties()) {
-    names.push_back(property.name());
-  }
-  return names;
+base::span<const CssPropertyValue> StringKeyframe::PropertyValues() const {
+  return EnsurePropertyValues().Properties();
 }
 
 std::unique_ptr<Keyframe> StringKeyframe::Clone() const {
@@ -233,7 +236,7 @@ bool StringKeyframe::HasLowerPriority(const Input* a, const Input* b) {
   return a->IsShorthand() && a->longhands->size() > b->longhands->size();
 }
 
-const CssPropertyValueSet& StringKeyframe::PropertyValues() const {
+const CssPropertyValueSet& StringKeyframe::EnsurePropertyValues() const {
   if (property_values_) {
     return *property_values_;
   }

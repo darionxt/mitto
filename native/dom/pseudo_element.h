@@ -93,6 +93,12 @@ class PseudoElement final : public Element {
 
   PseudoId GetPseudoId() const override;
 
+  // Whether it stays, if anything animates it, though its last style gave it no
+  // box: that is so where an animation hides it, but not where it would have no
+  // box without one either, or has no `content`.
+  bool StaysWithoutBox() const { return stays_without_box_; }
+  void SetStaysWithoutBox(bool stays) { stays_without_box_ = stays; }
+
   // The style of its box, for `style`, the one that it has itself. One in
   // `display: contents` has a box all the same, which no script sees, so that
   // the boxes of its content can be found.
@@ -109,6 +115,7 @@ class PseudoElement final : public Element {
 
  private:
   const PseudoId pseudo_id_;
+  bool stays_without_box_ = false;
 };
 
 // Node::kElementChildPseudoOrder: where the boxes of an element's

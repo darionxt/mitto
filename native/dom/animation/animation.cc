@@ -33,16 +33,23 @@
 #include <string_view>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include "base/check.h"
 #include "base/functional/bind.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/notreached.h"
 #include "base/strings/strcat.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_promise.h"
 #include "mitto/bindings/v8_animation.h"
 #include "mitto/bindings/v8_conversions.h"
+#include "mitto/css/css_parser.h"
+#include "mitto/css/css_parser_context.h"
+#include "mitto/css/css_property.h"
+#include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_token.h"
+#include "mitto/css/css_value.h"
 #include "mitto/dom/animation/animation_effect.h"
 #include "mitto/dom/animation/animation_playback_event.h"
 #include "mitto/dom/animation/animation_timeline.h"
@@ -60,6 +67,9 @@
 #include "mitto/dom/script_forbidden_scope.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_value.h"
+#include "mitto/style/custom_property.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-exception.h"
@@ -1049,7 +1059,7 @@ bool Animation::Update(TimingUpdateReason reason) {
   }
   if (content_) {
     content_->UpdateInheritedTime(
-        is_idle ? std::nullopt : CurrentTimeInternal(), playback_rate_);
+        is_idle ? std::nullopt : CurrentTimeInternal(), playback_rate_, reason);
   }
   if (is_for_frame &&
       (is_idle || CalculatePlayState() == AnimationPlayState::kFinished)) {
@@ -1090,6 +1100,15 @@ std::optional<AnimationTimeDelta> Animation::TimeToEffectChange() {
   return playback_rate_ > 0
              ? timing.time_to_forwards_effect_change / playback_rate_
              : timing.time_to_reverse_effect_change / -playback_rate_;
+}
+
+bool Animation::IsReversedAtEndOfDelay() {
+  if (!content_ || !start_time_ || hold_time_ || playback_rate_ >= 0) {
+    return false;
+  }
+  const Timing::CalculatedTiming& timing = content_->Calculated();
+  return timing.phase == Timing::Phase::kBefore &&
+         timing.time_to_reverse_effect_change.is_max();
 }
 
 // https://drafts.csswg.org/web-animations-1/#canceling-an-animation-section
@@ -1174,6 +1193,69 @@ bool Animation::IsReplaceable() const {
 }
 
 // https://drafts.csswg.org/web-animations-1/#removing-replaced-animations
+// https://drafts.csswg.org/web-animations-1/#dom-animation-commitstyles
+void Animation::CommitStyles(bindings::ExceptionState& exception_state) {
+  KeyframeEffect* const effect = GetKeyframeEffect();
+  Element* const target = effect ? effect->Target() : nullptr;
+  if (!target || !target->IsStyledElement() || effect->PseudoElement()) {
+    exception_state.ThrowDOMException(
+        "NoModificationAllowedError",
+        "Animation not associated with a styled element");
+    return;
+  }
+
+  // ScopedCommitStylesTiming
+  effect->Invalidate();
+  Update(TimingUpdateReason::kForCommitStyles);
+  target->GetDocument().UpdateStyleAndLayout();
+  if (target->GetLayoutObject()) {
+    CommitStylesTo(*target);
+  } else {
+    exception_state.ThrowDOMException("InvalidStateError",
+                                      "Target element is not rendered.");
+  }
+  effect->Invalidate();
+  Update(TimingUpdateReason::kOnDemand);
+}
+
+void Animation::CommitStylesTo(Element& target) {
+  // The style comes first, as its writing direction may change which properties
+  // these are.
+  const scoped_refptr<const ComputedStyle> style =
+      GetKeyframeEffect()->StyleToCommit();
+  const std::vector<CssPropertyName> properties =
+      GetKeyframeEffect()->Model().Properties();
+  const scoped_refptr<const CssParserContext> context =
+      target.GetDocument().ElementSheetParserContext();
+  // StyleAttributeMutationScope: all of them are one change of the attribute.
+  target.ChangeInlineStyle([&] {
+    using SetResult = MutableCssPropertyValueSet::SetResult;
+    MutableCssPropertyValueSet& declarations = target.InlineStyleToChange();
+    SetResult result = SetResult::kUnchanged;
+    for (const CssPropertyName& property : properties) {
+      const bool is_custom = property.IsCustomProperty();
+      const scoped_refptr<const CssValue> value =
+          is_custom
+              ? CustomPropertyValue(*style, property.custom_property_name())
+              : ComputedValue(property.id(), *style,
+                              CssValuePhase::kComputedValue);
+      if (!value) {
+        continue;
+      }
+      result = std::max(
+          result,
+          is_custom
+              ? ParseCssValueForCustomProperty(
+                    declarations, property.custom_property_name(),
+                    value->CssText(), /*important=*/false, *context,
+                    /*is_animation_tainted=*/false)
+              : ParseCssValue(declarations, property.id(), value->CssText(),
+                              /*important=*/false, *context));
+    }
+    return result;
+  });
+}
+
 void Animation::RemoveReplacedAnimation() {
   DCHECK(IsReplaceable());
   replace_state_ = AnimationReplaceState::kRemoved;
