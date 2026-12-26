@@ -54,6 +54,7 @@
 
 #include "base/containers/span.h"
 #include "base/functional/callback.h"
+#include "base/functional/function_ref.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/weak_ptr.h"
 #include "base/time/time.h"
@@ -75,6 +76,10 @@ class FrameWidget {
   FrameWidget& operator=(const FrameWidget&) = delete;
   ~FrameWidget();
 
+  // The window closes: no move that waits goes out any more, and those who wait
+  // for that hear so now.
+  void Close();
+
   // HandleKeyEvent() and HandleCharEvent().
   WebInputEventResult HandleKeyboardEvent(const WebKeyboardEvent& event);
 
@@ -87,8 +92,9 @@ class FrameWidget {
   bool HasQueuedMoves() const {
     return !queued_moves_.empty() || !routed_events_.empty();
   }
-  // The places of the moves that wait.
-  std::vector<gfx::PointF> QueuedPositions() const;
+  // Whether `matches` is true of the frame of one of the moves that no frame
+  // has got yet, as FrameAt() has it.
+  bool HasQueuedMoveFor(base::FunctionRef<bool(const Frame&)> matches) const;
 
   // SetMouseCapture(): the topmost frame of a process, `local_root`, gets the
   // mouse while a button is down, wherever it is, if the last button went down
@@ -109,7 +115,7 @@ class FrameWidget {
   bool HasQueuedRawUpdates() const { return queued_raw_update_count_ > 0; }
   void DispatchRawUpdates();
 
-  // Runs `done` with true once no move waits, or with false as the window goes.
+  // Runs `done` with true once no move waits, or with false in Close().
   void CallWhenMovesDispatched(base::OnceCallback<void(bool dispatched)> done);
 
   // InputHandlerProxy::PerformEventAttribution(): the innermost frame, of any
@@ -140,16 +146,22 @@ class FrameWidget {
  private:
   // An event on its way from the browser process.
   struct RoutedEvent {
-    RoutedEvent(base::WeakPtr<Frame> local_root, const WebMouseEvent& event);
+    // Makes of `sent`, whose place is in the window's viewport, the event that
+    // `target` gets, the topmost frame of its process. Its place there goes by
+    // where the frames are now, as the browser process works it out, whatever
+    // a script moves before the event goes out.
+    RoutedEvent(Frame& target, const WebMouseEvent& sent);
     RoutedEvent(const RoutedEvent&);
     RoutedEvent(RoutedEvent&&);
     RoutedEvent& operator=(const RoutedEvent&);
     RoutedEvent& operator=(RoutedEvent&&);
     ~RoutedEvent();
 
-    // The topmost frame of the process that gets it.
     base::WeakPtr<Frame> local_root;
     WebMouseEvent event;
+    // The innermost frame at the place of the mouse, of any process, if that
+    // was looked for.
+    base::WeakPtr<Frame> frame;
   };
 
   // PageAnimator::AssumeChangesShown() as input comes, unless what waits for
@@ -166,18 +178,20 @@ class FrameWidget {
   void SetNeedsMainFrame();
 
   // MouseContextMenu(): the contextmenu event of the button that came up in the
-  // process of `local_root`, for the frame of it under the mouse.
+  // process of `local_root`, which got `event`, for the frame of it under the
+  // mouse.
   void MouseContextMenu(Frame& local_root, const WebMouseEvent& event);
 
   // RenderWidgetHostInputEventRouter::FindMouseEventTarget(): the topmost frame
   // of the process that gets the event: the one that has the mouse captured, or
-  // the one whose document is at the place.
-  Frame& FindMouseEventTarget(const WebMouseEvent& event);
+  // `local_root`, whose document is at the place.
+  Frame& FindMouseEventTarget(const WebMouseEvent& event, Frame& local_root);
   // What DispatchMouseEvent() of the router does first with an event for
   // `target`: the mouse is no longer captured once a button comes up, or none
-  // is down.
+  // is down, and goes on into `local_root`.
   void ReleaseMouseCaptureBefore(const WebMouseEvent& event,
                                  Frame& target,
+                                 Frame& local_root,
                                  std::vector<RoutedEvent>& events);
   // RenderWidgetHostInputEventRouter::DispatchMouseEvent(): appends to `events`
   // what each frame gets, the target the last.
@@ -219,6 +233,9 @@ class FrameWidget {
   // The moves that a raw update went out for, or is about to, with what the
   // frames get that the mouse went out of or into on the way.
   std::vector<RoutedEvent> routed_events_;
+  // The frames of the moves that DispatchRoutedEvents() has yet to hand out,
+  // the next at the end.
+  std::vector<base::WeakPtr<Frame>> undelivered_targets_;
   // MainThreadEventQueue's raf_fallback_timer_.
   base::OneShotTimer raf_fallback_timer_;
   std::vector<base::OnceCallback<void(bool dispatched)>> when_dispatched_;

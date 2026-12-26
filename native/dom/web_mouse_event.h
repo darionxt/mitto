@@ -45,9 +45,9 @@ struct WebMouseEvent {
   // The bits of WebInputEvent::Modifiers.
   uint32_t modifiers = WebInputEvent::kNoModifiers;
   base::TimeTicks time_stamp;
-  // PositionInWidget(), from the top left of the top-level frame's viewport, in
-  // the pixels of the display, in which layout reckons. Blink's is from the
-  // frame at the top of those in one process.
+  // PositionInWidget(), in the pixels of the display, in which layout reckons:
+  // from the top left of the window's viewport, and once FrameWidget has found
+  // the frame that gets it, of that one's, the topmost of its process.
   gfx::PointF position_in_widget;
   // PositionInScreen(), in CSS pixels.
   gfx::PointF position_in_screen;

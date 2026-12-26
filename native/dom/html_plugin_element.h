@@ -108,6 +108,11 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   // content in place of what it loaded, which an embed has none of.
   virtual bool UsesFallbackContent() const;
 
+  // HTMLPlugInElement::GetLayoutEmbeddedObject(): whether the element's box
+  // is that of a frame or a plugin, whether or not it shows one, and not an
+  // image's or that of fallback content.
+  bool HasLayoutEmbeddedObject() const;
+
   // Element's: what makes any element focusable makes it so; otherwise it is
   // while it shows its frame or a plugin. Chrome makes a placeholder plugin,
   // which can have the focus, for a type that it has no plugin for.

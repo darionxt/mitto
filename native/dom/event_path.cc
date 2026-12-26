@@ -65,6 +65,7 @@
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/window.h"
+#include "mitto/style/computed_style_constants.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 
@@ -279,6 +280,11 @@ bool WindowEventContext::HandleLocalEvents(Event& event) const {
 }
 
 EventPath::EventPath(Node& node, Event* event) : node_(&node), event_(event) {
+  // EventPathShouldBeEmptyFor(): an event at a pseudo-element comes here for
+  // the element that it is of, unless it has gone.
+  if (node.GetPseudoId() != kPseudoIdNone) {
+    return;
+  }
   CalculatePath();
   CalculateAdjustedTargets();
   CalculateTreeOrder();
@@ -424,6 +430,9 @@ void EventPath::AdjustForRelatedTarget(Node& target,
   // As CalculatePath() of a pseudo-element begins at the element that it comes
   // from.
   related_node = &event_handling_util::OriginatingNodeOf(*related_node);
+  if (related_node->GetPseudoId() != kPseudoIdNone) {
+    return;
+  }
   // Blink's RetargetRelatedTarget(): the path of an event at the related
   // target gives what each of its trees sees of it.
   RelatedTargetMap map;
