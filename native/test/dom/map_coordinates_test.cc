@@ -1,15 +1,17 @@
 // Copyright 2016 The Chromium Authors
 // Copyright 2015 The Chromium Authors
+// Copyright 2014 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
 // The geometry of boxes that scripts read: how points, quads and visual rects
-// map between boxes, and the sizes and offsets of CSSOM View, through the
-// members of elements that give them. Blink's cases of boxes in the flow and in
-// columns, of positioned boxes and of transforms, and ours. Those of Blink's
-// that scroll are not here, and the cases of transforms that are in positioned
-// boxes are in the flow.
+// map between boxes, the sizes and offsets of CSSOM View, through the members
+// of elements that give them, and what of an inline box scrolls into view.
+// Blink's cases of boxes in the flow and in columns, of positioned boxes and of
+// transforms, and ours. Those of Blink's that scroll are not here, and the cases
+// of transforms that are in positioned boxes are in the flow.
 //
+// Upstream: third_party/blink/renderer/core/layout/layout_inline_test.cc
 // Upstream: third_party/blink/renderer/core/layout/map_coordinates_test.cc
 // Upstream: third_party/blink/renderer/core/layout/visual_rect_mapping_test.cc
 
@@ -53,6 +55,7 @@
 #include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates_flags.h"
+#include "mitto/layout/outline_rects.h"
 #include "mitto/layout/scrollable_area.h"
 #include "mitto/layout/scrollbars.h"
 #include "mitto/layout/text_geometry.h"
@@ -907,6 +910,103 @@ TEST(MapCoordinatesTest, BoundsOfAnInlineBoxAroundAnEmptyBlock) {
   EXPECT_EQ(bounds(u"float"), "0,0 0x0");
   EXPECT_EQ(bounds(u"around"), "0,32 0x0");
   EXPECT_EQ(bounds(u"block"), "0,32 300x0");
+}
+
+// Blink's cases of an inline box that scrolls into view, whose lines are 20px
+// high there. Consolas' are 19px at 16px. What stands for Blink's images is at
+// the top of its line, so that no descent comes into it.
+TEST(MapCoordinatesTest, BoundsToScrollIntoViewOfInlineBoxes) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <style>
+      body { margin: 30px 50px; font: 16px Consolas; width: 400px }
+      b { display: inline-block; vertical-align: top; width: 30px;
+          height: 30px }
+    </style>
+    <br><br>
+    <span id='target1'></span><br>
+    <span id='target2'></span>after<br>
+    <span id='target3'></span><span>after</span><br>
+    <span id='target4'></span><b style='width: 16px; height: 16px'></b><br>
+    <span><span><span id='target5'></span></span></span><span>after</span><br>
+    <span id='target6'>
+      <b></b>
+      <div style='width: 100px; height: 100px'></div>
+      <b></b>
+    </span>
+  )HTML");
+
+  const auto bounds = [&document](std::u16string_view id) {
+    return ToText(
+        AbsoluteBoundingBoxRectHandlingEmptyInline(document.Object(id)));
+  };
+  EXPECT_EQ(bounds(u"target1"), "50,68 0x0");
+  EXPECT_EQ(bounds(u"target2"), "50,87 0x0");
+  EXPECT_EQ(bounds(u"target3"), "50,106 0x0");
+  EXPECT_EQ(bounds(u"target4"), "50,125 0x0");
+  EXPECT_EQ(bounds(u"target5"), "50,144 0x0");
+  // The boxes on both sides of the block, and the block across the body.
+  EXPECT_EQ(bounds(u"target6"), "50,163 400x160");
+}
+
+TEST(MapCoordinatesTest, BoundsToScrollIntoViewOfVerticalInlineBoxes) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <style>
+      body { margin: 30px 50px; font: 16px Consolas }
+      b { display: inline-block; vertical-align: top; width: 30px;
+          height: 30px }
+    </style>
+    <br><br>
+    <div style='width: 600px; height: 400px; writing-mode: vertical-rl'>
+      <span id='target1'></span><br>
+      <span id='target2'></span>after<br>
+      <span id='target3'></span><span>after</span><br>
+      <span id='target4'></span><b style='width: 19px; height: 19px'></b><br>
+      <span><span><span id='target5'></span></span></span><span>after</span><br>
+      <span id='target6'>
+        <b></b>
+        <div style='width: 100px; height: 100px'></div>
+        <b></b>
+      </span>
+    </div>
+  )HTML");
+
+  const auto bounds = [&document](std::u16string_view id) {
+    return ToText(
+        AbsoluteBoundingBoxRectHandlingEmptyInline(document.Object(id)));
+  };
+  EXPECT_EQ(bounds(u"target1"), "631,68 0x0");
+  EXPECT_EQ(bounds(u"target2"), "612,68 0x0");
+  EXPECT_EQ(bounds(u"target3"), "593,68 0x0");
+  EXPECT_EQ(bounds(u"target4"), "574,68 0x0");
+  EXPECT_EQ(bounds(u"target5"), "555,68 0x0");
+  EXPECT_EQ(bounds(u"target6"), "395,68 160x400");
+}
+
+// What overflows a block in an inline box counts, unless the block clips it.
+// A box in it that has a transform counts where that takes it, beside the
+// inline box's own part of the line, whose top is the line's here.
+TEST(MapCoordinatesTest, BoundsToScrollIntoViewOfWhatIsInAnInlineBox) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <body style='margin: 0'>
+    <div style='height: 100px'><span id='open'><div style='height: 10px'><div
+    style='height: 50px'></div></div></span></div>
+    <div style='height: 100px'><span id='clipped'><div style='height: 10px;
+    overflow: hidden'><div style='height: 50px'></div></div></span></div>
+    <div style='height: 100px'><span id='moved'><b style='display: inline-block;
+    width: 10px; height: 30px; vertical-align: top;
+    transform: translateY(40px)'></b></span></div>
+  )HTML");
+
+  const auto bounds = [&document](std::u16string_view id) {
+    return ToText(
+        AbsoluteBoundingBoxRectHandlingEmptyInline(document.Object(id)));
+  };
+  EXPECT_EQ(bounds(u"open"), "0,0 800x50");
+  EXPECT_EQ(bounds(u"clipped"), "0,100 800x10");
+  EXPECT_EQ(bounds(u"moved"), "0,200 10x70");
 }
 
 // An offset from an inline offset parent counts from the border edge of the

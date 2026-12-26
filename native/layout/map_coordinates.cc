@@ -278,19 +278,6 @@ PhysicalRect BoundingBoxRelativeToFirstFragment(
   return bounding_box;
 }
 
-// Whether `target` is in an annotation of `start_object`, a ruby.
-bool IsInChildRubyText(const LayoutInline& start_object,
-                       const LayoutObject* target) {
-  if (!target || !start_object.IsInlineRuby() || &start_object == target) {
-    return false;
-  }
-  const LayoutObject* start_child = target;
-  while (start_child->Parent() != &start_object) {
-    start_child = start_child->Parent();
-  }
-  return start_child->IsInlineRubyText();
-}
-
 // LayoutBoxModelObject::AdjustedPositionRelativeTo().
 PhysicalOffset AdjustedPositionRelativeTo(const LayoutBoxModelObject& object,
                                           const PhysicalOffset& start_point,
@@ -381,6 +368,18 @@ PhysicalOffset OffsetFromFirstFragment(const LayoutBox& box, size_t index) {
   }
   return box.GetPhysicalFragment(index)->OffsetFromRootFragmentationContext() -
          box.GetPhysicalFragment(0)->OffsetFromRootFragmentationContext();
+}
+
+bool IsInChildRubyText(const LayoutInline& start_object,
+                       const LayoutObject* target) {
+  if (!target || !start_object.IsInlineRuby() || &start_object == target) {
+    return false;
+  }
+  const LayoutObject* start_child = target;
+  while (start_child->Parent() != &start_object) {
+    start_child = start_child->Parent();
+  }
+  return start_child->IsInlineRubyText();
 }
 
 PhysicalOffset OffsetFromContainer(const LayoutObject& object,

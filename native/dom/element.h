@@ -96,11 +96,13 @@ class LayoutBox;
 class NamedNodeMap;
 class PseudoElement;
 class PseudoElementData;
+class ScrollPromiseResolver;
 class ShadowRoot;
 class StyleEngine;
 class StylePropertyMap;
 class StylePropertyMapReadOnly;
 struct FocusParams;
+struct ScrollIntoViewParams;
 enum class CssPseudoType : uint8_t;
 enum class FocusType;
 enum class RegistryAssignment;
@@ -234,6 +236,17 @@ class Element : public Node {
   v8::Local<v8::Promise> ScrollTo(const bindings::ScrollToOptions& options);
   v8::Local<v8::Promise> ScrollBy(double x, double y);
   v8::Local<v8::Promise> ScrollBy(const bindings::ScrollToOptions& options);
+  v8::Local<v8::Promise> ScrollIntoView(
+      const bindings::ScrollIntoViewOptionsOrBoolean& arg);
+  void ScrollIntoViewIfNeeded(std::optional<bool> center_if_needed);
+  // The same once the layout is up to date, as a navigation to a fragment
+  // scrolls, too. The next sequential focus navigation starts at the element.
+  void ScrollIntoViewNoVisualUpdate(const ScrollIntoViewParams& params,
+                                    ScrollPromiseResolver* resolver = nullptr);
+  // Scrolls what the element's box is in so that the box shows. It does
+  // nothing without a box. The layout has to be up to date.
+  void ScrollRectToVisible(const ScrollIntoViewParams& params,
+                           ScrollPromiseResolver* resolver = nullptr);
   // The box that those scroll, or null if the element's does not scroll.
   LayoutBox* GetLayoutBoxForScrolling() const;
   // Where its last box had scrolled to, for its next one.

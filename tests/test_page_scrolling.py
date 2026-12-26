@@ -5,7 +5,8 @@ what Chrome 157.0.8103.39 on Windows gave for the same script on the same page, 
 far a script scrolls a box and the viewport, the scroll and scrollend events and the frames that they fire in, the
 promises, what keeps an offset, sticky boxes, the scrollbars' sizes and visualViewport. The recording is Windows'
 because the Persona's scrollbars are, and holds each scale of a display that Chrome was started with. In the same way
-tests/smooth_scroll_cases.js scrolls smoothly, and each frame is compared with Chrome's in
+tests/scroll_into_view_cases.js scrolls elements into view, and is compared with tests/data/scroll_into_view_cases.json,
+and tests/smooth_scroll_cases.js scrolls smoothly, and each frame is compared with Chrome's in
 tests/data/smooth_scroll_cases.json. docs/runtime.md, "Scrolling", says what a Page does.
 """
 
@@ -29,15 +30,19 @@ from tests.page_server import RecordingServer
 # Longer than any local load and the cases' frames take, even on a busy runner.
 _TIMEOUT_SECONDS = 60.0
 _TESTS = Path(__file__).resolve().parent
-_CASES = (_TESTS / "scroll_cases.js").read_text(encoding="utf-8")
 _SMOOTH_CASES = (_TESTS / "smooth_scroll_cases.js").read_text(encoding="utf-8")
 _PAGE = "<!doctype html><meta charset=utf-8><title>t</title><body style='margin: 0'>"
-_CHROME: dict[str, Any] = json.loads((_TESTS / "data" / "scroll_cases.json").read_text(encoding="utf-8"))
-# What Chrome gave at each scale: at a scale of 1, and the cases that another scale gives another value.
-_AT_ONE: dict[str, Any] = _CHROME["cases"]
-_CHROME_CASES: dict[float, dict[str, Any]] = {1: _AT_ONE} | {
-    float(scale): _AT_ONE | changed for scale, changed in _CHROME["scales"].items()
-}
+
+
+def _chrome_cases(script: str) -> dict[float, dict[str, Any]]:
+    """Return what Chrome gave for a script's cases at each scale."""
+    recorded: dict[str, Any] = json.loads((_TESTS / "data" / f"{script}.json").read_text(encoding="utf-8"))
+    # What it gave at a scale of 1, and the cases that another scale gives another value.
+    at_one: dict[str, Any] = recorded["cases"]
+    return {1: at_one} | {float(scale): at_one | changed for scale, changed in recorded["scales"].items()}
+
+
+_CHROME_CASES = {script: _chrome_cases(script) for script in ("scroll_cases", "scroll_into_view_cases")}
 # At the scale of 1 a scroller's background says how Chrome's compositor scrolls it, and at 1.5 it does not.
 _CHROME_SMOOTH_CASES: dict[float, dict[str, Any]] = {
     float(scale): cases
@@ -67,14 +72,20 @@ def _evaluate(script: str, *, scale: float = 1, body: str = "", **display: Any) 
         return result, tuple(page.known_gaps)
 
 
-@pytest.fixture(scope="module", params=list(_CHROME_CASES), ids=lambda scale: f"scale {scale:g}")
+def _compare(script: str, scale: float) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Return what each case of a script gives in a Page, and what it gave in Chrome, at a scale."""
+    result, _ = _evaluate((_TESTS / f"{script}.js").read_text(encoding="utf-8"), scale=scale)
+    return json.loads(result), _CHROME_CASES[script][scale]
+
+
+# Each script has a fixture with the scales as its own parameters: pytest would run the script again for each case if
+# a test gave the fixture its parameters beside the case's name.
+@pytest.fixture(scope="module", params=list(_CHROME_CASES["scroll_cases"]), ids=lambda scale: f"scale {scale:g}")
 def compared(request: pytest.FixtureRequest) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Return what each case gave in a Page, and in Chrome, at a scale."""
-    result, _ = _evaluate(_CASES, scale=request.param)
-    return json.loads(result), _CHROME_CASES[request.param]
+    return _compare("scroll_cases", request.param)
 
 
-@pytest.mark.parametrize("name", list(_AT_ONE))
+@pytest.mark.parametrize("name", list(_CHROME_CASES["scroll_cases"][1]))
 def test_a_case_gives_what_chrome_gives(compared: tuple[dict[str, Any], dict[str, Any]], name: str) -> None:
     page, chrome = compared
     assert page.get(name) == chrome[name]
@@ -82,6 +93,28 @@ def test_a_case_gives_what_chrome_gives(compared: tuple[dict[str, Any], dict[str
 
 def test_the_page_runs_every_case_that_chrome_ran(compared: tuple[dict[str, Any], dict[str, Any]]) -> None:
     page, chrome = compared
+    assert list(page) == list(chrome)
+
+
+@pytest.fixture(
+    scope="module", params=list(_CHROME_CASES["scroll_into_view_cases"]), ids=lambda scale: f"scale {scale:g}"
+)
+def compared_into_view(request: pytest.FixtureRequest) -> tuple[dict[str, Any], dict[str, Any]]:
+    return _compare("scroll_into_view_cases", request.param)
+
+
+@pytest.mark.parametrize("name", list(_CHROME_CASES["scroll_into_view_cases"][1]))
+def test_a_scroll_into_view_goes_as_in_chrome(
+    compared_into_view: tuple[dict[str, Any], dict[str, Any]], name: str
+) -> None:
+    page, chrome = compared_into_view
+    assert page.get(name) == chrome[name]
+
+
+def test_the_page_runs_every_scroll_into_view_that_chrome_ran(
+    compared_into_view: tuple[dict[str, Any], dict[str, Any]],
+) -> None:
+    page, chrome = compared_into_view
     assert list(page) == list(chrome)
 
 
@@ -168,6 +201,7 @@ _FITTED_TEXT = _SCROLLER + "<div style='text-fit: grow; height: 9000px'>text</di
         (_FITTED_TEXT, "a.scrollTop = 30; a.scrollTop", 30, ("Element.prototype.scrollTop",)),
         (_FITTED_TEXT, "scrollTo(0, 30); scrollY", 30, ("Window.prototype.scrollTo",)),
         (_FITTED_TEXT, "scrollBy(0, 30); scrollY", 30, ("Window.prototype.scrollBy",)),
+        (_FITTED_TEXT, "a.scrollIntoView(); scrollY", 0, ("Element.prototype.scrollIntoView",)),
         # The start needs no layout.
         (_FITTED_TEXT, "scrollTo(0, 0); scrollY", 0, ()),
     ],
@@ -331,7 +365,8 @@ def test_a_smooth_scroll_waits_for_the_one_before_as_many_frames_at_120_hz() -> 
 
 
 # The values of the next three follow from Blink's code: DOMVisualViewport::width() and scale(), the size that
-# LocalFrameView::UpdateStyleAndLayout() compares, and a frame's, which is 0 by 0 until it first shows.
+# LocalFrameView::UpdateStyleAndLayout() compares, and a frame's, which is 0 by 0 until it first shows. Chrome
+# 157.0.8103.39 on Windows gives those of the first two.
 
 
 def test_the_visual_viewport_of_a_frame_that_has_not_shown_yet_is_empty() -> None:

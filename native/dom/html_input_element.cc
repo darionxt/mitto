@@ -101,6 +101,7 @@
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/dom/window.h"
+#include "mitto/layout/scroll_into_view_util.h"
 #include "mitto/string_hasher.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
@@ -426,8 +427,11 @@ void HTMLInputElement::UpdateSelectionOnFocus(
     case SelectionBehaviorOnFocus::kNone:
       return;
   }
-  // Then Blink scrolls the field into view, and its selection, unless
-  // `options` prevent it, which a Page does not yet (roadmap, M9).
+  if (!options.prevent_scroll) {
+    ScrollRectToVisible(ScrollIntoViewParams());
+    // Then Blink scrolls the selection in the field into view, too, which waits
+    // for the caret's place.
+  }
 }
 
 std::u16string HTMLInputElement::InnerEditorValue() const {
