@@ -133,6 +133,7 @@
 #include "mitto/layout/layout_replaced.h"
 #include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_view.h"
+#include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/paint_layer.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/style/computed_style.h"
@@ -492,8 +493,10 @@ PositionWithAffinity PositionForPointInText(const LayoutText& text,
   const LayoutBlockFlow* const containing_block_flow =
       cursor.GetLayoutBlockFlow();
   DCHECK(containing_block_flow);
-  // Nothing scrolls yet, so the scroll offset is 0.
-  const PhysicalOffset point_in_contents = point;
+  PhysicalOffset point_in_contents = point;
+  if (containing_block_flow->IsScrollContainer()) {
+    point_in_contents += ScrolledContentOffset(*containing_block_flow);
+  }
   const PhysicalBoxFragment* container_fragment = nullptr;
   PhysicalOffset point_in_container_fragment;
   for (; cursor; cursor.MoveToNextForSameLayoutObject()) {
@@ -921,8 +924,10 @@ PositionWithAffinity PositionForPoint(const PhysicalBoxFragment& fragment,
     // TODO(layout-dev): Would be better if the fragment code could handle this.
     return PositionForPoint(layout_object, point);
   }
-  // Nothing scrolls yet, so the scroll offset is 0.
-  const PhysicalOffset point_in_contents = point;
+  PhysicalOffset point_in_contents = point;
+  if (fragment.IsScrollContainer()) {
+    point_in_contents += ScrolledContentOffset(To<LayoutBox>(layout_object));
+  }
 
   if (const FragmentItems* items = fragment.Items()) {
     InlineCursor cursor(fragment, *items);

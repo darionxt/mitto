@@ -268,6 +268,13 @@ void TestCascade::Apply() {
   StyleCascade(match_result_, *state_).Apply();
 }
 
+void TestCascade::ApplyWith(const ActiveInterpolations& interpolations) {
+  StyleCascade cascade(match_result_, *state_);
+  cascade.Apply();
+  const scoped_refptr<const ComputedStyle> base_style = Style();
+  cascade.ApplyInterpolations(*base_style, interpolations);
+}
+
 scoped_refptr<const ComputedStyle> TestCascade::Style() const {
   return state_->builder().BuildStyle();
 }

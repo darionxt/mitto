@@ -37,6 +37,8 @@
 
 namespace mitto {
 
+class ActiveInterpolations;
+
 // What a custom property has that is invalid at computed-value time or that no
 // declaration is for.
 inline constexpr std::string_view kNoValue = "(none)";
@@ -142,6 +144,8 @@ class TestCascade {
            CascadeOrigin origin = CascadeOrigin::kAuthor);
 
   void Apply();
+  // Apply() with the interpolations of animations on top.
+  void ApplyWith(const ActiveInterpolations& interpolations);
 
   StyleResolverState& state() { return *state_; }
   const TestElement& element() const { return element_; }

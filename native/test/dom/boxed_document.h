@@ -69,6 +69,9 @@ class BoxedDocument {
   void Move(std::u16string_view id,
             std::u16string_view parent,
             Node* next = nullptr) const;
+  // moveBefore() to the end of `parent`.
+  void MoveKeepingState(std::u16string_view id,
+                        std::u16string_view parent) const;
 
  protected:
   BoxTree& GetBoxTree() const { return *tree_; }

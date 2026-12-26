@@ -1,5 +1,6 @@
 #include "mitto/test/dom/boxed_document.h"
 
+#include "base/check.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
@@ -115,6 +116,13 @@ void BoxedDocument::Move(std::u16string_view id,
                          Node* next) const {
   bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
   ById(parent).InsertBefore(&ById(id), next, exception_state);
+}
+
+void BoxedDocument::MoveKeepingState(std::u16string_view id,
+                                     std::u16string_view parent) const {
+  bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+  ById(parent).MoveBefore(&ById(id), nullptr, exception_state);
+  CHECK(!exception_state.HadException());
 }
 
 std::string BoxedDocument::InBody() const {

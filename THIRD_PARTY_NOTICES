@@ -16660,6 +16660,8 @@ Files:
   native/dom/animation/effect_input.h
   native/dom/animation/effect_model.cc
   native/dom/animation/effect_model.h
+  native/dom/animation/element_animations.cc
+  native/dom/animation/element_animations.h
   native/dom/animation/keyframe_effect.cc
   native/dom/animation/keyframe_effect.h
   native/dom/animation/keyframe_effect_model.cc
@@ -16722,6 +16724,7 @@ Files:
   native/dom/dom_timer.h
   native/dom/editing_utilities.cc
   native/dom/element_geometry.cc
+  native/dom/element_scrolling.cc
   native/dom/email_input_type.h
   native/dom/entry.cc
   native/dom/entry.h
@@ -16860,6 +16863,8 @@ Files:
   native/dom/user_agent_part.h
   native/dom/visibility_state_entry.cc
   native/dom/visibility_state_entry.h
+  native/dom/visual_viewport.cc
+  native/dom/visual_viewport.h
   native/dom/websocket.cc
   native/dom/websocket.h
   native/dom/week_input_type.cc
@@ -16919,6 +16924,8 @@ Files:
   native/layout/paint_layer.h
   native/layout/position_for_point.cc
   native/layout/position_for_point.h
+  native/layout/scrollable_area.cc
+  native/layout/scrollable_area.h
   native/network_quality.cc
   native/network_quality.h
   native/page/dedicated_worker_messaging_proxy.cc
@@ -16939,6 +16946,7 @@ Files:
   native/style/css_length_value.h
   native/style/css_to_length_conversion_data.cc
   native/style/css_to_length_conversion_data.h
+  native/style/interpolation/composite_operation.h
   native/style/length_functions.cc
   native/style/length_functions.h
   native/style/shadow_list.cc
@@ -16954,6 +16962,7 @@ Files:
   native/test/css/color_test.cc
   native/test/css/css_math_expression_test.cc
   native/test/dom/animation_effect_test.cc
+  native/test/dom/keyframe_effect_model_test.cc
   native/test/dom/text_iterator_test.cc
   native/test/dom/timing_calculations_test.cc
   native/test/layout/layout_unit_test.cc
@@ -17700,6 +17709,7 @@ Files:
   native/dom/element_focus.cc
   native/dom/element_inner_text.cc
   native/dom/element_inner_text.h
+  native/dom/element_scrolling.cc
   native/dom/error_reporting.cc
   native/dom/error_reporting.h
   native/dom/event_handlers.cc
@@ -17838,6 +17848,8 @@ Files:
   native/layout/layout_object_child_list.h
   native/layout/layout_object_factory.cc
   native/layout/layout_object_factory.h
+  native/layout/scrollable_area.cc
+  native/layout/scrollable_area.h
   native/page/dedicated_worker_thread.cc
   native/page/dedicated_worker_thread.h
   native/page/resource_timing.cc
@@ -18089,6 +18101,7 @@ Files:
   native/dom/dom_string_list.h
   native/dom/element_from_point.cc
   native/dom/element_from_point.h
+  native/dom/element_scrolling.cc
   native/dom/file.cc
   native/dom/file.h
   native/dom/file_list.cc
@@ -18147,6 +18160,8 @@ Files:
   native/html/html_token.h
   native/html/html_tokenizer.cc
   native/html/html_tokenizer.h
+  native/layout/scrollable_area.cc
+  native/layout/scrollable_area.h
   native/network_quality.cc
   native/network_quality.h
   native/string_hasher.cc
@@ -18166,6 +18181,7 @@ Copyright (C) 2012 Apple Inc. All Rights Reserved.
 Copyright (C) 2008 Apple Inc. All Rights Reserved.
 Copyright (C) 2010 Google, Inc. All Rights Reserved.
 Copyright (C) 2010 Google Inc. All Rights Reserved.
+Copyright (C) 2008, 2011 Apple Inc. All Rights Reserved.
 Copyright (C) 2008, 2009, 2010, 2011 Apple Inc. All Rights Reserved.
 Copyright (C) 2009 Torch Mobile, Inc.
 Copyright 2010, The Android Open Source Project
@@ -18970,6 +18986,8 @@ Files:
   native/layout/map_coordinates.h
   native/layout/paint_layer.cc
   native/layout/paint_layer.h
+  native/layout/scrollable_area.cc
+  native/layout/scrollable_area.h
   native/layout/scrollbars.cc
   native/layout/scrollbars.h
   native/layout/sticky_position.cc
@@ -19160,6 +19178,7 @@ Files:
   native/dom/element_inner_text.h
   native/dom/element_rule_collector.cc
   native/dom/element_rule_collector.h
+  native/dom/element_scrolling.cc
   native/dom/email_input_type.cc
   native/dom/email_input_type.h
   native/dom/event.cc
@@ -19187,6 +19206,8 @@ Files:
   native/dom/frame_loader.h
   native/dom/frame_navigation.cc
   native/dom/frame_navigation.h
+  native/dom/frame_scrolling.cc
+  native/dom/frame_scrolling.h
   native/dom/frame_selection.cc
   native/dom/frame_selection.h
   native/dom/hash_change_event.cc
@@ -19498,6 +19519,8 @@ Files:
   native/layout/paint_layer.h
   native/layout/position_for_point.cc
   native/layout/position_for_point.h
+  native/layout/scrollable_area.cc
+  native/layout/scrollable_area.h
   native/layout/sticky_position.cc
   native/layout/sticky_position.h
   native/layout/table/table_layout_utils.cc
@@ -23003,6 +23026,7 @@ Files of mitto:
   native/dom/element_inner_text.h
   native/dom/element_rule_collector.cc
   native/dom/element_rule_collector.h
+  native/dom/element_scrolling.cc
   native/dom/email_input_type.cc
   native/dom/email_input_type.h
   native/dom/event.cc
@@ -23031,6 +23055,8 @@ Files of mitto:
   native/dom/frame_loader.h
   native/dom/frame_navigation.cc
   native/dom/frame_navigation.h
+  native/dom/frame_scrolling.cc
+  native/dom/frame_scrolling.h
   native/dom/frame_selection.cc
   native/dom/frame_selection.h
   native/dom/hash_change_event.cc
@@ -23357,6 +23383,8 @@ Files of mitto:
   native/layout/paint_layer.h
   native/layout/position_for_point.cc
   native/layout/position_for_point.h
+  native/layout/scrollable_area.cc
+  native/layout/scrollable_area.h
   native/layout/scrollbars.cc
   native/layout/scrollbars.h
   native/layout/sticky_position.cc

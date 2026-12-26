@@ -6,6 +6,8 @@
 
 #include "mitto/style/style_cascade.h"
 
+#include <stdint.h>
+
 #include <algorithm>
 #include <array>
 #include <string>
@@ -33,6 +35,9 @@
 #include "mitto/style/cascade_expansion.h"
 #include "mitto/style/css_flip_revert_value.h"
 #include "mitto/style/css_length_conversion.h"
+#include "mitto/style/interpolation/active_interpolations.h"
+#include "mitto/style/interpolation/interpolation.h"
+#include "mitto/style/interpolation/interpolation_environment.h"
 #include "mitto/style/logical_property.h"
 #include "mitto/style/style_builder.h"
 #include "mitto/style/try_value_flips.h"
@@ -90,6 +95,41 @@ StyleCascade::~StyleCascade() = default;
 
 void StyleCascade::Apply() {
   Collect();
+  ApplyCollected();
+}
+
+void StyleCascade::ApplyInterpolations(
+    const ComputedStyle& base_style,
+    const ActiveInterpolations& interpolations) {
+  DCHECK(!interpolations_);
+  base_style_ = &base_style;
+  interpolations_ = &interpolations;
+  map_.ClearApplied();
+  CollectInterpolations();
+  state_.BeginSecondCascade();
+  ApplyCollected();
+}
+
+StyleCascade::Value StyleCascade::ResolveKeyframeValue(
+    const CssPropertyRef& property,
+    const CssValue& value,
+    CascadeResolver& resolver) {
+  // The anchor functions of another keyframe may be of another tree.
+  const base::AutoReset<std::optional<const Node*>> reset_tree(
+      &anchor_functions_tree_, std::nullopt);
+  CascadeOrigin origin = CascadeOrigin::kAnimation;
+  Value resolved =
+      Resolve(property, value, CascadePriority(origin), origin, resolver);
+  // Working out a reference may have left that of another value.
+  state_.SetValueTree(nullptr);
+  if (const auto* const invalid =
+          DynamicTo<CssInvalidVariableValue>(resolved)) {
+    return invalid->IsCyclic() ? nullptr : Unset();
+  }
+  return resolved;
+}
+
+void StyleCascade::ApplyCollected() {
   CascadeResolver resolver;
   ApplyCascadeAffecting(resolver);
   ApplyViewportUnitAffecting(resolver);
@@ -134,6 +174,30 @@ void StyleCascade::Collect() {
         [this](const CssPropertyRef& property, CascadePriority priority) {
           map_.Add(PhysicalProperty(property), priority);
         });
+  }
+  CollectInterpolations();
+}
+
+void StyleCascade::CollectInterpolations() {
+  if (!interpolations_) {
+    return;
+  }
+  uint16_t index = 0;
+  for (const ActiveInterpolations::Stack& stack : interpolations_->Stacks()) {
+    const uint16_t declaration_index = index++;
+    const CssPropertyName& name = stack.front()->property;
+    if (state_.pseudo_id() == kPseudoIdMarker &&
+        !CssProperty::Get(name.id()).Has(CssProperty::kValidForMarker)) {
+      continue;
+    }
+    // Of two properties that overlap, the one with the higher ID wins.
+    map_.Add(PhysicalProperty(name.IsCustomProperty()
+                                  ? CssPropertyRef(name.custom_property_name())
+                                  : CssPropertyRef(name.id())),
+             CascadePriority(CascadePriority::Declaration{
+                 .origin = CascadeOrigin::kAnimation,
+                 .rule_index = static_cast<uint16_t>(name.id()),
+                 .declaration_index = declaration_index}));
   }
 }
 
@@ -248,10 +312,17 @@ void StyleCascade::LookupAndApply(const CssPropertyRef& property,
   if (!priority || priority->IsApplied()) {
     return;
   }
+  if (interpolations_ && property.Flags() & CssProperty::kAnimation) {
+    return;
+  }
   priority->SetIsApplied(true);
   const AnchorEvaluator::Scope anchor_scope(property.id(),
                                             state_.anchor_evaluator());
   CascadeOrigin origin = priority->Origin();
+  if (origin == CascadeOrigin::kAnimation) {
+    ApplyInterpolationsOf(property, *priority, resolver);
+    return;
+  }
   // Resolving it can apply another property first.
   const base::AutoReset<std::optional<const Node*>> reset_tree(
       &anchor_functions_tree_, std::nullopt);
@@ -263,6 +334,16 @@ void StyleCascade::LookupAndApply(const CssPropertyRef& property,
   state_.SetValueTree(anchor_functions_tree_.value_or(
       TakesTree(*value) ? TreeOf(*priority) : nullptr));
   ApplyProperty(property, *value, state_);
+}
+
+void StyleCascade::ApplyInterpolationsOf(const CssPropertyRef& property,
+                                         CascadePriority priority,
+                                         CascadeResolver& resolver) {
+  state_.SetValueTree(nullptr);
+  InterpolationEnvironment environment(property, *base_style_, state_, *this,
+                                       resolver);
+  ApplyInterpolationStack(
+      interpolations_->Stacks()[priority.DeclarationIndex()], environment);
 }
 
 StyleCascade::Value StyleCascade::Resolve(const CssPropertyRef& property,

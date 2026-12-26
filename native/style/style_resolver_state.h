@@ -255,6 +255,10 @@ class StyleResolverState {
   void SetPositionArea(PositionArea position_area);
   void SetTextOrientation(ETextOrientation text_orientation);
 
+  // To call before a second cascade sets every property once more: nothing goes
+  // by what the first one left for others, such as the line-height for lh.
+  void BeginSecondCascade();
+
   // To call once every property of the font is set, and then line-height.
   void UpdateFont();
   void UpdateLineHeight();

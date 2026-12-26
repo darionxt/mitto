@@ -4,6 +4,8 @@
 # currentcolor, and custom properties. Nothing here knows the DOM or V8.
 # docs/runtime.md says how it works.
 
+import("//mitto/style/interpolation/interpolation.gni")
+
 source_set("style") {
   # ComputedStyle's storage, which the style generator writes with the tables
   # that the parser of CSS compiles.
@@ -182,6 +184,7 @@ source_set("style") {
     "writing_direction_mode.h",
     "writing_mode_utils.h",
   ]
+  sources += mitto_interpolation_sources
   deps = [
     ":default_style_sheet_texts",
     "//mitto:string_hasher",
@@ -271,6 +274,7 @@ executable("style_test") {
     "//mitto/test/style/custom_property_test.cc",
     "//mitto/test/style/default_style_sheets_test.cc",
     "//mitto/test/style/font_builder_test.cc",
+    "//mitto/test/style/interpolation_test.cc",
     "//mitto/test/style/length_test.cc",
     "//mitto/test/style/logical_property_test.cc",
     "//mitto/test/style/rule_features_test.cc",

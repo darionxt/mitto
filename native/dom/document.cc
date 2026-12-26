@@ -130,6 +130,7 @@
 #include "mitto/dom/font_face_set.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_loader.h"
+#include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/frame_selection.h"
 #include "mitto/dom/history_item.h"
 #include "mitto/dom/html_all_collection.h"
@@ -160,6 +161,7 @@
 #include "mitto/dom/performance_timing_confidence.h"
 #include "mitto/dom/permissions_policy.h"
 #include "mitto/dom/processing_instruction.h"
+#include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/range.h"
 #include "mitto/dom/render_blocking_resource_manager.h"
@@ -185,6 +187,7 @@
 #include "mitto/encoding/text_codec.h"
 #include "mitto/encoding/text_encoding_registry.h"
 #include "mitto/encoding/url_with_encoding.h"
+#include "mitto/layout/layout_object.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
@@ -423,6 +426,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(selection_);
   visitor->Trace(plugin_updates_);
   visitor->Trace(style_images_);
+  visitor->Trace(frame_scrolling_);
   visitor->Trace(render_blocking_resource_manager_);
   visitor->Trace(parser_);
   visitor->Trace(load_timing_);
@@ -696,6 +700,22 @@ SVGSVGElement* Document::RootElement() const {
     return nullptr;
   }
   return static_cast<SVGSVGElement*>(element);
+}
+
+Element* Document::ScrollingElement() {
+  if (InQuirksMode()) {
+    UpdateStyleAndLayoutTree();
+  }
+  return ScrollingElementNoLayout();
+}
+
+Element* Document::ScrollingElementNoLayout() const {
+  if (!InQuirksMode()) {
+    return DocumentElement();
+  }
+  Element* const body = FirstBodyElement();
+  const LayoutObject* const box = body ? body->GetLayoutObject() : nullptr;
+  return box && box->IsScrollContainer() ? nullptr : body;
 }
 
 // Blink's lastModified(): the response's Last-Modified, or else now, exploded
@@ -1975,6 +1995,9 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
     // Shutdown() drops them once the window has another document, which shows
     // only here, as does the loss of the box around them.
     if (box_tree_) {
+      if (frame_scrolling_ && IsCurrentDocumentOfItsWindow()) {
+        frame_scrolling_->WillHideViewport(box_tree_->View());
+      }
       box_tree_->Detach();
       box_tree_ = nullptr;
     }
@@ -1984,6 +2007,7 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
   if (!box_tree_) {
     box_tree_ = bindings::MakeGarbageCollected<BoxTree>(
         *this, EnsureStyleEngineOfWindow());
+    has_had_layout_view_ = true;
   }
   if (style_image_names_) {
     style_image_names_->ForgetNewNames();
@@ -2001,6 +2025,7 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
   box_tree_->LoadImages();
   if (goes_by_layout) {
     ClearFocusedElementIfNeeded();
+    DidLayout();
   }
   if (fonts_ && LoadEventFinished()) {
     fonts_->DidLayout();
@@ -2030,6 +2055,13 @@ void Document::UpdateStyleAndLayout() {
   // LocalFrameView::UpdateStyleAndLayout(): once the layout is done, a
   // focused element that can't have the focus any more loses it.
   ClearFocusedElementIfNeeded();
+  DidLayout();
+}
+
+void Document::DidLayout() {
+  if (frame_scrolling_) {
+    frame_scrolling_->DidLayout();
+  }
 }
 
 namespace {
@@ -2125,6 +2157,15 @@ void Document::UpdateLayoutInFrame() {
       box_tree_->HasPositionTryFallbacks()) {
     RequestLayoutAtNextChange(LayoutReason::kPositionFallbacks);
   }
+  if (reasons.Has(LayoutReason::kScrollOffsets) ||
+      reasons.Has(LayoutReason::kVisualViewport)) {
+    EnsureFrameScrolling().RequestLayouts();
+  }
+  if (frame_scrolling_) {
+    // What it asked of the end of a frame would come one frame late, as this is
+    // that end.
+    frame_scrolling_->ProcessDeferredScrollEvents();
+  }
 }
 
 bool Document::NeedsLayoutFor(LayoutReason reason) const {
@@ -2135,6 +2176,8 @@ bool Document::NeedsLayoutFor(LayoutReason reason) const {
     case LayoutReason::kFocusedElement:
       return false;
     case LayoutReason::kPositionFallbacks:
+    case LayoutReason::kScrollOffsets:
+    case LayoutReason::kVisualViewport:
       return true;
     case LayoutReason::kFontFaces:
       return NeedsLayoutForFonts();
@@ -2283,6 +2326,16 @@ void Document::UpdateStyleAndLayoutTreeForElement(
   }
   UpdateStyleOfFrameOwner();
   UpdateAnimationTimingIfNeeded();
+  // An animation ends with its pseudo-element, which goes along with the boxes
+  // once no rule is for it.
+  if (std::ranges::any_of(
+          kElementChildPseudoOrder, [&element](PseudoId pseudo_id) {
+            const PseudoElement* const pseudo_element =
+                element.GetPseudoElement(pseudo_id);
+            return pseudo_element && pseudo_element->GetElementAnimations();
+          })) {
+    UpdateStyleAndLayoutTree();
+  }
   StyleEngine& engine = EnsureStyleEngineOfWindow();
   // CSSComputedStyleDeclaration::StyledElement(): a pseudo-element counts if it
   // had a box so far.
@@ -2682,6 +2735,13 @@ PluginUpdates& Document::GetPluginUpdates() {
     plugin_updates_ = bindings::MakeGarbageCollected<PluginUpdates>(*this);
   }
   return *plugin_updates_;
+}
+
+FrameScrolling& Document::EnsureFrameScrolling() {
+  if (!frame_scrolling_) {
+    frame_scrolling_ = bindings::MakeGarbageCollected<FrameScrolling>(*this);
+  }
+  return *frame_scrolling_;
 }
 
 Element* Document::CreateElement(
