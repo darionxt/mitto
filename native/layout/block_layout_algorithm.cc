@@ -28,6 +28,7 @@
 #include "mitto/layout/logical_fragment.h"
 #include "mitto/layout/positioned_float.h"
 #include "mitto/layout/space_utils.h"
+#include "mitto/layout/table/table_layout_utils.h"
 #include "mitto/layout/unpositioned_float.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/style_font.h"
@@ -881,21 +882,14 @@ const LayoutResult* BlockLayoutAlgorithm::FinishLayout(
   }
 
   LayoutUnit unconstrained_intrinsic_block_size = intrinsic_block_size_;
-  // Tables, their sections and rows come here only until they have their own
-  // algorithms. The padding of the latter two takes no space.
-  const BoxStrut border_padding = Node().IsTableRow() || Node().IsTableSection()
-                                      ? BoxStrut()
-                                      : BorderPadding();
-  if (!Node().IsTable()) {
-    intrinsic_block_size_ = ClampIntrinsicBlockSize(
-        constraint_space, Node(), GetBreakToken(), BorderScrollbarPadding(),
-        intrinsic_block_size_,
-        CalculateQuirkyBodyMarginBlockSum(end_margin_strut));
-  }
+  intrinsic_block_size_ = ClampIntrinsicBlockSize(
+      constraint_space, Node(), GetBreakToken(), BorderScrollbarPadding(),
+      intrinsic_block_size_,
+      CalculateQuirkyBodyMarginBlockSum(end_margin_strut));
 
   // Recompute the block-axis size now that we know our content size.
   border_box_size.block_size = ComputeBlockSizeForFragment(
-      constraint_space, Node(), border_padding, intrinsic_block_size_,
+      constraint_space, Node(), BorderPadding(), intrinsic_block_size_,
       border_box_size.inline_size);
   container_builder_.SetFragmentsTotalBlockSize(border_box_size.block_size);
 
@@ -974,8 +968,10 @@ const LayoutResult* BlockLayoutAlgorithm::FinishLayout(
     }
   }
 
-  // The content of a cell moves by the baseline of its row, with the table.
-  if (!constraint_space.IsTableCell()) {
+  // At this point, perform any final table-cell adjustments needed.
+  if (constraint_space.IsTableCell()) {
+    FinalizeTableCellLayout(intrinsic_block_size_, &container_builder_);
+  } else {
     AlignBlockContent(Style(), unconstrained_intrinsic_block_size,
                       container_builder_);
   }

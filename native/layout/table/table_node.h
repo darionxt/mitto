@@ -31,6 +31,11 @@ class TableNode final : public BlockNode {
   scoped_refptr<const TableTypes::Columns> GetColumnConstraints(
       const TableGroupedChildren& grouped_children) const;
 
+  LayoutUnit ComputeTableInlineSize(const ConstraintSpace& space,
+                                    const BoxStrut& border_padding) const;
+
+  LayoutUnit ComputeCaptionBlockSize(const ConstraintSpace& space) const;
+
   // Tables are special in that their max intrinsic-size can be "infinite"
   // (they should consume as much space as possible). However a lot of layout
   // modes (flex/grid) don't deal well with "infinite" max intrinsic-size, so

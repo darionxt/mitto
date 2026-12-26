@@ -149,6 +149,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/geometry/float_rounded_rect.h"
 #include "mitto/layout/box_fragment_painter.h"
+#include "mitto/layout/clip_path_clipper.h"
 #include "mitto/layout/geometry/box_strut.h"
 #include "mitto/layout/hit_test_request.h"
 #include "mitto/layout/hit_test_result.h"
@@ -986,8 +987,18 @@ PaintLayer* PaintLayer::HitTestLayer(
                                    clip_behavior);
   }
 
-  // A clip-path and a border-shape do not clip here, as nothing has their
-  // shapes yet.
+  // Don't hit test the clip-path area when checking for occlusion. This is
+  // necessary because SVG doesn't support rect-based hit testing, so
+  // HitTestClippedOutByClipPath may erroneously return true for a rect-based
+  // hit test).
+  if (!result.GetHitTestRequest().IsHitTestVisualOverflow() &&
+      layout_object.Style().ClipPath() &&
+      HitTestClippedOutByClipPath(transform_container,
+                                  recursion_data.location)) {
+    return nullptr;
+  }
+
+  // A border-shape does not clip here, as nothing has its shapes yet.
 
   HitTestingTransformState* local_transform_state = nullptr;
   std::optional<HitTestingTransformState> storage;
@@ -1383,6 +1394,19 @@ bool PaintLayer::HitTestClippedOutByBorderRadius(
     }
   }
   return false;
+}
+
+bool PaintLayer::HitTestClippedOutByClipPath(
+    const PaintLayer& transform_container,
+    const HitTestLocation& hit_test_location) const {
+  DCHECK(IsSelfPaintingLayer());
+
+  const PhysicalOffset origin =
+      LocalToAncestorPoint(GetLayoutObject(), PhysicalOffset(),
+                           &transform_container.GetLayoutObject());
+
+  const HitTestLocation location_in_layer(hit_test_location, -origin);
+  return !HitTestClipPath(GetLayoutObject(), location_in_layer);
 }
 
 PaintLayerTree::PaintLayerTree(const LayoutView& view) {

@@ -37,6 +37,7 @@ class BoxFragmentBuilder;
 class FragmentBuilder;
 class GridLayoutData;
 class LineBoxFragmentBuilder;
+class TableConstraintSpaceData;
 
 // The LayoutResult stores the resulting data from layout. This includes
 // geometry information in form of a PhysicalFragment, which is kept around
@@ -207,6 +208,10 @@ class LayoutResult final : public cppgc::GarbageCollected<LayoutResult> {
   // Returns the space which generated this object for caching purposes.
   const ConstraintSpace& GetConstraintSpaceForCaching() const { return space_; }
 
+  // For the result of a row that a new layout of its table reuses.
+  void ReplaceTableRowData(const TableConstraintSpaceData& table_data,
+                           size_t row_index) const;
+
   // The tracks of a grid, for its subgrids and for getComputedStyle().
   const GridLayoutData* GetGridLayoutData() const {
     return grid_layout_data_.Get();
@@ -272,7 +277,7 @@ class LayoutResult final : public cppgc::GarbageCollected<LayoutResult> {
   void AssertSoleBoxFragment() const;
 #endif
 
-  const ConstraintSpace space_;
+  mutable ConstraintSpace space_;
   const cppgc::Member<const PhysicalFragment> physical_fragment_;
   // Blink keeps it in its rare data, which is on its heap. This rare data is
   // not, so the result traces it itself.

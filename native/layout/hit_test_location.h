@@ -40,6 +40,7 @@
 namespace mitto {
 
 class FloatRoundedRect;
+class Path;
 
 class HitTestLocation {
  public:
@@ -74,6 +75,7 @@ class HitTestLocation {
   // As Blink's ContouredRect of round corners does.
   bool Intersects(const FloatRoundedRect&) const;
   bool Intersects(const gfx::QuadF&) const;
+  bool Intersects(const Path&) const;
   bool ContainsPoint(const gfx::PointF&) const;
 
   const gfx::PointF& TransformedPoint() const { return transformed_point_; }

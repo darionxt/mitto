@@ -250,6 +250,9 @@ class FragmentBuilder {
   // inline boxes around a block in an inline are.
   void SetIsOpaque() { is_opaque_ = true; }
 
+  // See ConstraintSpace::IsHiddenDueToLayout(), which this starts with.
+  void SetIsHiddenDueToLayout(bool value) { is_hidden_due_to_layout_ = value; }
+
   // Takes over what an inline formatting context's child has to give its
   // container, at `child_offset` with `relative_offset` from `position:
   // relative`.
@@ -337,6 +340,7 @@ class FragmentBuilder {
   bool is_new_fc_ = false;
   bool is_block_in_inline_ = false;
   bool is_opaque_ = false;
+  bool is_hidden_due_to_layout_ = false;
   bool has_descendant_that_depends_on_percentage_block_size_ = false;
   bool has_orthogonal_fallback_size_descendant_ = false;
   bool may_have_descendant_above_block_start_ = false;

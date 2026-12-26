@@ -121,6 +121,9 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
   // does not paint its backgrounds and borders, but it can have regular
   // children and paint properties such as filters can apply.
   bool IsOpaque() const { return is_opaque_; }
+  // Whether it is not painted and adds nothing to its container's overflow, as
+  // a cell in a collapsed column, or a box that an ellipsis stands for.
+  bool IsHiddenDueToLayout() const;
   // True if this fragment is in-flow in an inline formatting context.
   bool IsInline() const { return IsInlineBox() || IsAtomicInline(); }
   bool IsFloating() const {
@@ -335,6 +338,7 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
   mutable bool children_valid_ : 1 = true;
   const bool is_block_in_inline_ : 1;
   const bool is_opaque_ : 1;
+  const bool is_hidden_due_to_layout_ : 1;
   const bool may_have_descendant_above_block_start_ : 1;
   bool is_table_part_ : 1 = false;
 
