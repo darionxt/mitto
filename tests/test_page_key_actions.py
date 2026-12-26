@@ -12,8 +12,6 @@ import pytest
 from tests.key_cases import empty_page, unlike_chrome
 
 _TIMEOUT_SECONDS = 60
-# What docs/runtime.md names as a Known Gap: no key edits a text field yet, so Enter fires no beforeinput in one.
-_GAPS = {"Enter in a search field of a form", "Enter in a search field without a form"}
 
 
 @pytest.fixture
@@ -23,13 +21,7 @@ def page(native_library: Any, both_apis: str) -> Iterator[Any]:
 
 
 def test_the_keys_do_what_they_do_in_chrome(page: Any) -> None:
-    unlike = unlike_chrome(page, "action")
-    assert {name: results for name, results in unlike.items() if name not in _GAPS} == {}
-    # A gap that has gone leaves the list above.
-    assert set(unlike) == _GAPS
-    for name in _GAPS:
-        ours, chromes = unlike[name]
-        assert ours == chromes.replace(" beforeinput:a", ""), name
+    assert unlike_chrome(page, "action") == {}
 
 
 def test_the_keys_leave_a_closed_select_of_several_as_it_is(page: Any) -> None:
