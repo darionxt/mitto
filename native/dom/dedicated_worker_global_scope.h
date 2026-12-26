@@ -44,6 +44,7 @@
 #include "base/memory/raw_ptr.h"
 #include "build/build_config.h"
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/dom/user_activation_state.h"
 #include "mitto/dom/worker_global_scope.h"
 #include "v8/include/v8-forward.h"
 
@@ -52,7 +53,6 @@
 // does, which would rename the member wherever it came first. Once its guard
 // has seen it, the name stays the member's.
 #include "base/win/windows_types.h"
-#include "mitto/dom/user_activation_state.h"
 #undef PostMessage
 #endif  // BUILDFLAG(IS_WIN)
 
