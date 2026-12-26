@@ -10,6 +10,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/html_table_elements.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/table/layout_table.h"
 
 namespace mitto {
@@ -123,8 +124,28 @@ const char* LayoutTableCell::GetName() const {
   return "LayoutTableCell";
 }
 
+bool LayoutTableCell::CreatesNewFormattingContext() const {
+  return true;
+}
+
 bool LayoutTableCell::CanMergeWith(const LayoutBoxModelObject& other) const {
   return other.IsTableCell();
+}
+
+PhysicalBoxStrut LayoutTableCell::BorderOutsets() const {
+  if (PhysicalFragmentCount() && Table()->HasCollapsedBorders()) {
+    return GetPhysicalFragment(0)->Borders();
+  }
+  return LayoutBlockFlow::BorderOutsets();
+}
+
+void LayoutTableCell::InvalidateLayoutResultCacheAfterMeasure() const {
+  if (LayoutObject* const row = Parent()) {
+    row->SetShouldSkipLayoutCache(true);
+    if (LayoutObject* const section = row->Parent()) {
+      section->SetShouldSkipLayoutCache(true);
+    }
+  }
 }
 
 }  // namespace mitto

@@ -177,6 +177,14 @@ void FragmentItemsBuilder::AddLine(const PhysicalLineBoxFragment& line_fragment,
       continue;
     }
 
+    // If the line is hidden (e.g. in a collapsed column), annotations on that
+    // line should be hidden as well.
+    if (line_fragment.IsHiddenDueToLayout()) {
+      for (LogicalLineItem& item : *annotation_line.line_items) {
+        item.is_hidden_due_to_layout = true;
+      }
+    }
+
     const LogicalOffset line_offset = first_child->Offset();
     const PhysicalSize size = ToPhysicalSize(
         LogicalSize(annotation_line->LastInFlowChild()->rect.InlineEndOffset() -

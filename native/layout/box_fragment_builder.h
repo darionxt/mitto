@@ -31,6 +31,7 @@ namespace mitto {
 
 class FragmentItemsBuilder;
 class GridLayoutData;
+class TableFragmentData;
 
 class BoxFragmentBuilder final : public FragmentBuilder {
   CPPGC_STACK_ALLOCATED();
@@ -260,6 +261,11 @@ class BoxFragmentBuilder final : public FragmentBuilder {
   }
   const GridLayoutData* GetGridLayoutData() const { return grid_layout_data_; }
 
+  // Where the grid and the columns of a table are.
+  void SetTableFragmentData(const TableFragmentData* table_fragment_data) {
+    table_fragment_data_ = table_fragment_data;
+  }
+
   // The children's nodes in the order that reading-flow gives them, for a
   // flex or grid container that has one.
   void SetReadingFlowNodes(
@@ -311,6 +317,7 @@ class BoxFragmentBuilder final : public FragmentBuilder {
   HeapValueVector<cppgc::Member<mitto::Node>> reading_flow_nodes_;
   // Held on the stack with the builder, as Blink holds it.
   const GridLayoutData* grid_layout_data_ = nullptr;
+  const TableFragmentData* table_fragment_data_ = nullptr;
 
   // What the break token needs.
   LayoutUnit consumed_block_size_;

@@ -51,6 +51,9 @@ source_set("geometry") {
     "shapes/shape.h",
     "shapes/shape_outside.cc",
     "shapes/shape_outside.h",
+    "table/table_column_location.h",
+    "table/table_constraint_space_data.cc",
+    "table/table_constraint_space_data.h",
   ]
   public_deps = [
     "//base",

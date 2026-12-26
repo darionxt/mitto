@@ -50,6 +50,9 @@ class ScrollableOverflowCalculator {
   void AddChild(const PhysicalBoxFragment& child_fragment,
                 const PhysicalOffset& offset);
 
+  // Adds the border box of a table, whose collapsed borders may reach into it.
+  void AddTableSelfRect();
+
   // Adds scrollable-overflow from the fragment items of the lines.
   void AddItems(const LayoutObject* layout_object,
                 base::span<const FragmentItem> items);
