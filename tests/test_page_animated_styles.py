@@ -17,6 +17,8 @@ import pytest
 
 _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
 _TIMEOUT_SECONDS = 60
+# For hit tests, which find nothing in a viewport without a size, as the program's is unless it is given one.
+_WITH_VIEWPORT = ("--html=<!DOCTYPE html><body>", "--viewport=800x600")
 
 # What the scripts below share.
 _PRELUDE = """
@@ -47,10 +49,10 @@ def program() -> Path:
     return Path(path)
 
 
-def _evaluate(program: Path, body: str) -> Any:
-    """Return what the body of an async function returns, as JSON keeps it."""
+def _evaluate(program: Path, body: str, *options: str) -> Any:
+    """Return what the body of an async function returns, as JSON keeps it, from the program with `options`."""
     result = subprocess.run(
-        [program, "-"],
+        [program, *options, "-"],
         input=f"(async () => {{ {_PRELUDE} {body} }})().then((value) => JSON.stringify(value))",
         capture_output=True,
         encoding="utf-8",
@@ -321,6 +323,7 @@ def test_what_an_animated_shape_covers(program: Path) -> None:
           covered('', { clipPath: [arc('20px'), arc('40px 60px')] }, [[50, 40], [50, 15]]),
         ];
         """,
+        *_WITH_VIEWPORT,
     )
     assert got == [
         ["circle(40px)", False, True],
@@ -350,6 +353,7 @@ def test_an_animated_shape_that_a_child_inherits(program: Path) -> None:
           return [text, left, right, hit];
         });
         """,
+        *_WITH_VIEWPORT,
     )
     assert got == [["circle(40px)", 100, 200, False], ["circle(40px)", 100, 200, True]]
 
