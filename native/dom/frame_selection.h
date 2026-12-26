@@ -116,6 +116,7 @@ namespace mitto {
 
 class CharacterData;
 class Document;
+class Element;
 class Node;
 class Range;
 class Text;
@@ -193,6 +194,11 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   // selection is in, or the document, or the options of a list box that has the
   // focus. The document's layout is up to date.
   void SelectAllByUser();
+  // From `offset` characters after the start of `element` to `length` more, as
+  // a caret goes over them. The document's layout is up to date.
+  void SelectSubString(const Element& element,
+                       uint32_t offset,
+                       uint32_t length);
   // No selection.
   void Clear();
   // SelectionEditor::ContextDestroyed(): its window's context has gone, and

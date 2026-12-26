@@ -34,6 +34,7 @@
 namespace mitto {
 
 class InlineItem;
+class StyleFont;
 
 using InlineItems = HeapVector<InlineItem>;
 
@@ -181,6 +182,9 @@ class InlineItem final : public cppgc::GarbageCollected<InlineItem> {
     DCHECK(layout_object_);
     return layout_object_->Style();
   }
+  // The font of the style, or for a text in SVG the one of its size on the
+  // screen, which the lines measure it by.
+  const StyleFont& FontWithSvgScaling() const;
 
   // Get or set the whitespace collapse type at the end of this item.
   CollapseType EndCollapseType() const { return end_collapse_type_; }
