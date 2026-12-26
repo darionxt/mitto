@@ -161,6 +161,20 @@ void HTMLButtonElement::DefaultEventHandler(Event& event) {
   HTMLFormControlElement::DefaultEventHandler(event);
 }
 
+void HTMLButtonElement::DispatchBlurEvent(
+    Element* new_focused_element,
+    FocusType type,
+    InputDeviceCapabilities* source_capabilities) {
+  // The button might be the control element of a label
+  // that is in :active state. In that case the control should
+  // remain :active to avoid crbug.com/40934455.
+  if (!HasActiveLabel()) {
+    SetActive(false);
+  }
+  HTMLFormControlElement::DispatchBlurEvent(new_focused_element, type,
+                                            source_capabilities);
+}
+
 const HTMLSelectElement* HTMLButtonElement::OwnerSelect() const {
   const Element* const parent = ParentElement();
   if (parent && parent->HasHTMLTagName(u"select") &&

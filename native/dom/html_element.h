@@ -288,6 +288,9 @@ class HTMLElement : public Element {
   // of a class that says so, or one whose shadow root's reference target
   // names one that is, or a form-associated custom element.
   virtual bool IsLabelable() const;
+  // Whether a button of the mouse holds down a label that labels it, as Blink's
+  // HasActiveLabel() finds it.
+  bool HasActiveLabel() const;
   // The labels that label it, a live list (labels_node_list.h), or null for
   // an element that a label cannot label, as Blink's labels() gives them.
   NodeList* Labels();

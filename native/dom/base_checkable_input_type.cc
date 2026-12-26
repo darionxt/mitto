@@ -67,6 +67,15 @@ void BaseCheckableInputType::HandleKeypressEvent(KeyboardEvent& event) {
   }
 }
 
+void BaseCheckableInputType::HandleBlurEvent() {
+  // The input might be the control element of a label
+  // that is in :active state. In that case the control should
+  // remain :active to avoid crbug.com/40934455.
+  if (!GetElement().HasActiveLabel()) {
+    GetElement().SetActive(false);
+  }
+}
+
 InputType::ValueMode BaseCheckableInputType::GetValueMode() const {
   return ValueMode::kDefaultOn;
 }

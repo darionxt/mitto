@@ -170,6 +170,15 @@ CASES: Mapping[str, Case] = {
         "c.checked",
         True,
     ),
+    # The label holds its control down with it, also as that loses the focus to the press.
+    "a pressed label": Case(
+        '<label id="l" style="width: 100px; height: 50px">text</label><input id="c" type="checkbox" style="top: 100px">'
+        "<script>l.htmlFor = 'c'; c.focus();</script>",
+        [(50, 25), "+left"],
+        ["focus c", *_down("l"), "blur c"],
+        _ACTIVE,
+        ["html", "body", "l", "c"],
+    ),
     "a pressed element": Case(
         '<div id="a"><button id="button"></button></div>',
         [(50, 50), "+left"],

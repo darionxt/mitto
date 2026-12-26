@@ -119,6 +119,9 @@ class Case:
 
 _PARENTS = '<div id="grandparent"><div id="parent"><div id="child"></div></div></div>'
 
+# As Chrome for Testing 157.0.8103.79 gave them on macOS, headless, from chrome.gpuBenchmarking.pointerActionSequence() with
+# --enable-gpu-benchmarking: its synthetic mouse goes the way of a real one through the browser process, where
+# Input.dispatchMouseEvent goes around what tells the frames of other sites. No case may read what the switch adds to a page.
 CASES = {
     "an element in another": Case(
         '<div id="outer" style="left: 100px; top: 100px; width: 200px; height: 200px">'
@@ -367,6 +370,7 @@ class HoverCase:
     steps: Sequence[tuple[tuple[int, int] | str, str]]
 
 
+# Recorded with CASES.
 HOVER_CASES = {
     "an element in another": HoverCase(
         '<div id="outer" style="left: 100px; top: 100px; width: 200px; height: 200px">'
@@ -447,7 +451,8 @@ HOVER_CASES = {
         "</dialog>",
         [
             ((80, 80), "html body under"),
-            ("document.querySelector('#dialog').showModal()", "dialog"),
+            # Its backdrop, which is in the top layer too.
+            ("document.querySelector('#dialog').showModal()", ""),
             ((20, 20), "dialog"),
             ("document.querySelector('#dialog').close()", "html body under"),
         ],

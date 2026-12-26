@@ -62,6 +62,7 @@
 #include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/html_label_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/node_lists_node_data.h"
@@ -144,6 +145,18 @@ bool HTMLElement::IsLabelable() const {
     return static_cast<const HTMLElement*>(target)->IsLabelable();
   }
   return IsFormAssociatedCustomElement();
+}
+
+bool HTMLElement::HasActiveLabel() const {
+  // No key holds a label down, so that one is around the pressed element.
+  for (const Element* element = GetDocument().GetActiveElement(); element;
+       element = element->UserActionElementParent()) {
+    if (element->IsActive() && element->HasHTMLTagName(u"label") &&
+        static_cast<const HTMLLabelElement*>(element)->Control() == this) {
+      return true;
+    }
+  }
+  return false;
 }
 
 NodeList* HTMLElement::Labels() {

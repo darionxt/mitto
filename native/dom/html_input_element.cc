@@ -1375,6 +1375,15 @@ void HTMLInputElement::RunActivationBehavior(
   TextControlElement::RunActivationBehavior(event, state);
 }
 
+void HTMLInputElement::DispatchBlurEvent(
+    Element* new_focused_element,
+    FocusType type,
+    InputDeviceCapabilities* source_capabilities) {
+  input_type_->HandleBlurEvent();
+  TextControlElement::DispatchBlurEvent(new_focused_element, type,
+                                        source_capabilities);
+}
+
 void HTMLInputElement::DefaultEventHandler(Event& event) {
   if (IsDisabledFormControl()) {
     return;

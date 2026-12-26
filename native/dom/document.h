@@ -515,6 +515,8 @@ class Document : public Node {
   void HoveredElementDetached(Element& element);
   // The same for the innermost of the elements that a button holds down.
   void ActiveChainNodeDetached(Element& element);
+  // That one, or null, which has nothing to do with document.activeElement.
+  Element* GetActiveElement() const { return active_element_.Get(); }
   // Element::SetIsInTopLayer() for these elements, around `change`, which takes
   // `element` into the top layer or out of it.
   void ChangeIsInTopLayer(const Element& element,
