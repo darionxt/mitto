@@ -33,10 +33,15 @@
 #include "mitto/dom/frame_widget.h"
 
 #include "base/check.h"
+#include "mitto/dom/execution_context.h"
 #include "mitto/dom/focus_controller.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/keyboard_event_manager.h"
 #include "mitto/dom/web_keyboard_event.h"
+#include "mitto/dom/window.h"
+#include "v8/include/v8-context.h"
+#include "v8/include/v8-isolate.h"
+#include "v8/include/v8-local-handle.h"
 
 namespace mitto {
 
@@ -46,6 +51,17 @@ FrameWidget::~FrameWidget() = default;
 
 WebInputEventResult FrameWidget::HandleKeyboardEvent(
     const WebKeyboardEvent& event) {
+  // The default action of a key may run what takes its realm from the current
+  // context, such as a navigation: that of the window which gets the event.
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::HandleScope handle_scope(isolate);
+  v8::Local<v8::Context> context;
+  if (!ExecutionContext::V8ContextOf(
+           isolate, top_->GetFocusController().FocusedOrMainFrame().DomWindow())
+           .ToLocal(&context)) {
+    return WebInputEventResult::kNotHandled;
+  }
+  const v8::Context::Scope context_scope(context);
   return event.type == WebKeyboardEvent::Type::kChar ? HandleCharEvent(event)
                                                      : HandleKeyEvent(event);
 }
