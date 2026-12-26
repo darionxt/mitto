@@ -43,12 +43,15 @@
 
 #include "mitto/dom/event_handling_util.h"
 
+#include <stddef.h>
+
 #include <algorithm>
 
 #include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/element_geometry.h"
+#include "mitto/dom/execution_context.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/node.h"
@@ -64,6 +67,9 @@
 #include "mitto/layout/paint_layer.h"
 #include "mitto/style/computed_style_constants.h"
 #include "ui/gfx/geometry/vector2d_f.h"
+#include "v8/include/v8-context.h"
+#include "v8/include/v8-isolate.h"
+#include "v8/include/v8-local-handle.h"
 
 namespace mitto::event_handling_util {
 namespace {
@@ -95,6 +101,17 @@ bool DidFirstLayout(const Document& document) {
   const AnimationFrameController* const frames =
       window ? window->GetAnimationFrames() : nullptr;
   return document.DidFirstLayout() || (frames && frames->HasHadTimeForFrame());
+}
+
+// Whether a frame under `frame` is in another process than its parent.
+bool HasRemoteFrames(const Frame& frame) {
+  for (size_t i = 0; i < frame.ChildCount(); ++i) {
+    Frame* const child = frame.ChildAt(i);
+    if (child && (&LocalRootOf(*child) == child || HasRemoteFrames(*child))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 }  // namespace
@@ -242,6 +259,39 @@ Frame* GetTargetSubframe(const HitTestResult& result) {
                       .Contains(result.LocalPoint())
              ? frame
              : nullptr;
+}
+
+void RunInContextOf(const Frame& frame,
+                    base::FunctionRef<void(Document&)> run) {
+  Document* const document = DocumentOf(frame);
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::HandleScope handle_scope(isolate);
+  v8::Local<v8::Context> context;
+  if (!document ||
+      !ExecutionContext::V8ContextOf(isolate, document->DefaultView())
+           .ToLocal(&context)) {
+    return;
+  }
+  const v8::Context::Scope context_scope(context);
+  run(*document);
+}
+
+Frame& FindLocalRootAt(Frame& top, const gfx::PointF& place) {
+  if (!HasRemoteFrames(top)) {
+    return top;
+  }
+  Frame* frame = &top;
+  while (true) {
+    Frame* subframe = nullptr;
+    RunInContextOf(*frame, [&](Document& document) {
+      subframe = GetTargetSubframe(PerformMouseEventHitTest(
+          document, place, HitTestRequest::kReadOnly | HitTestRequest::kMove));
+    });
+    if (!subframe) {
+      return LocalRootOf(*frame);
+    }
+    frame = subframe;
+  }
 }
 
 }  // namespace mitto::event_handling_util

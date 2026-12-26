@@ -76,7 +76,7 @@ bool HasPendingKey(Frame& frame, const Window& window) {
 bool HasPendingMove(Frame& frame, const Window& window) {
   const auto is_pending_in = [&window](Frame* page) {
     const FrameWidget& widget = page->GetFrameWidget();
-    if (!widget.HasQueuedMoves() &&
+    if (!widget.HasQueuedInput() &&
         !PendingUserInput::HasPending(page->SessionStorageNamespace(),
                                       PendingUserInput::Kind::kContinuous)) {
       return false;

@@ -60,9 +60,9 @@ void PageAnimator::ScheduleAnimationIfNeeded() {
     return;
   }
   const std::vector<Frame*> frames = FramesInTreeOrder(*top_);
-  // The moves of the mouse that wait ask for a frame too, as
+  // The input that waits asks for a frame too, as
   // MainThreadEventQueue::SetNeedsMainFrame() does.
-  if (!top_->GetFrameWidget().HasQueuedMoves() &&
+  if (!top_->GetFrameWidget().NeedsFrame() &&
       std::ranges::none_of(frames, [](const Frame* frame) {
         const AnimationFrameController* const controller = ControllerOf(*frame);
         return controller && controller->CanBeginFrames() &&
@@ -87,6 +87,15 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
   };
   if (!can_begin_frames()) {
     return;
+  }
+  // LayerTreeHost::ApplyCompositorChanges() and ApplyMutatorEvents(), before
+  // the page has any event of the frame.
+  top_->GetFrameWidget().BeginCompositorFrame(frame_time);
+  for (Frame* const frame : FramesInTreeOrder(*top_)) {
+    AnimationFrameController* const controller = ControllerOf(*frame);
+    if (controller && !controller->IsFrozen()) {
+      controller->ApplyCompositorScrolls(frame_time);
+    }
   }
   // WidgetBase::BeginMainFrame(): the input that waited for the frame, whose
   // script may end the document.
@@ -120,14 +129,6 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
       continue;
     }
     controllers.push_back(controller->GetWeakPtr());
-  }
-  // LayerTreeHost::ApplyCompositorChanges() and ApplyMutatorEvents(), before
-  // the steps of the frame.
-  for (const base::WeakPtr<AnimationFrameController>& controller :
-       all_controllers) {
-    if (controller) {
-      controller->ApplyCompositorScrolls();
-    }
   }
   // Each step for each document, which one's script may end the context of
   // another's, before the next step. 6: pagereveal.

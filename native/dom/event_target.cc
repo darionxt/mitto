@@ -111,6 +111,17 @@ FlatOptions Flatten(
   return flat;
 }
 
+// Blink's LegacyType(), or empty.
+std::u16string_view LegacyTypeOf(const Event& event) {
+  if (!event.IsTrusted()) {
+    return {};
+  }
+  if (event.Type() == u"wheel") {
+    return u"mousewheel";
+  }
+  return {};
+}
+
 bool IsTouchScrollBlockingEvent(std::u16string_view type) {
   return type == u"touchstart" || type == u"touchmove";
 }
@@ -820,6 +831,16 @@ void EventTarget::RemoveMarkedListener(const std::u16string& type,
   }
 }
 
+bool EventTarget::HasBlockingWheelListeners() const {
+  for (const EventListenerEntry* entry = first_listener_.Get(); entry;
+       entry = entry->next()) {
+    if (!entry->passive() && IsWheelScrollBlockingEvent(entry->type())) {
+      return true;
+    }
+  }
+  return false;
+}
+
 bool EventTarget::HasEventListeners(std::u16string_view type) const {
   for (EventListenerEntry* entry = first_listener_.Get(); entry;
        entry = entry->next()) {
@@ -1120,6 +1141,20 @@ bool EventTarget::FireEventListeners(Event* event) {
   if (!has_event_target_data_) {
     return false;
   }
+  // The listeners of the prefixed type run only where none is of the event's
+  // own, and see the event with theirs.
+  const std::u16string_view legacy_type = LegacyTypeOf(*event);
+  if (legacy_type.empty() || HasEventListeners(event->Type())) {
+    return FireListenersOfType(event);
+  }
+  const std::u16string type = event->Type();
+  event->SetType(std::u16string(legacy_type));
+  const bool fired = FireListenersOfType(event);
+  event->SetType(type);
+  return fired;
+}
+
+bool EventTarget::FireListenersOfType(Event* event) {
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   // Don't reenter V8 once its execution is terminating.
   if (isolate->IsExecutionTerminating()) {

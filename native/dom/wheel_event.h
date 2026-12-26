@@ -39,12 +39,17 @@
 
 namespace mitto {
 
+class Window;
+struct WebMouseWheelEvent;
+
 class WheelEvent final : public MouseEvent {
  public:
   static WheelEvent* Create(const std::u16string& type,
                             const bindings::WheelEventInit& init);
 
   WheelEvent(const std::u16string& type, const bindings::WheelEventInit& init);
+  // The event of a wheel that turned, for a node of `window`.
+  WheelEvent(const WebMouseWheelEvent& event, Window& window);
   ~WheelEvent() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;

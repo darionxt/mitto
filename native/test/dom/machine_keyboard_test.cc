@@ -235,6 +235,14 @@ class Samples {
     writer_.Byte(button);
     return *this;
   }
+  Samples& Wheel(int32_t x, int32_t y, uint8_t flags = 0) {
+    writer_.Byte(19);
+    writer_.U32(0);
+    writer_.U32(static_cast<uint32_t>(x));
+    writer_.U32(static_cast<uint32_t>(y));
+    writer_.Byte(flags);
+    return *this;
+  }
   Samples& MoveToElement(int32_t x, int32_t y, std::string_view selector) {
     writer_.Byte(20);
     writer_.U32(0);
@@ -250,18 +258,20 @@ class Samples {
 };
 
 TEST(InputMessagesTest, SamplesThatAPagePlays) {
-  const std::string samples = Samples()
-                                  .Pause(5)
-                                  .Text(5, "#field")
-                                  .Text(4, "")
-                                  .Key(2, kA, kKeySaysShift)
-                                  .Key(3, kA)
-                                  .Key(2, 0, kKeyNeverRepeats, 0x1F600)
-                                  .Move(kMinMousePlace, kMaxMousePlace)
-                                  .Button(17, 0)
-                                  .Button(18, kMaxMouseButton)
-                                  .MoveToElement(-3, 4, "#button")
-                                  .Take();
+  const std::string samples =
+      Samples()
+          .Pause(5)
+          .Text(5, "#field")
+          .Text(4, "")
+          .Key(2, kA, kKeySaysShift)
+          .Key(3, kA)
+          .Key(2, 0, kKeyNeverRepeats, 0x1F600)
+          .Move(kMinMousePlace, kMaxMousePlace)
+          .Button(17, 0)
+          .Button(18, kMaxMouseButton)
+          .Wheel(-kMaxMouseWheelDelta, 1, kMouseWheelInCssPixels)
+          .MoveToElement(-3, 4, "#button")
+          .Take();
   EXPECT_FALSE(InputSamplesRefusal(samples));
 
   InputSampleReader reader(samples);
@@ -276,6 +286,10 @@ TEST(InputMessagesTest, SamplesThatAPagePlays) {
   EXPECT_EQ(move.y, kMaxMousePlace);
   EXPECT_TRUE(reader.Next()->kind == InputSampleKind::kMouseDown);
   EXPECT_EQ(reader.Next()->button, kMaxMouseButton);
+  const InputSample wheel = *reader.Next();
+  EXPECT_EQ(wheel.x, -kMaxMouseWheelDelta);
+  EXPECT_EQ(wheel.y, 1);
+  EXPECT_EQ(wheel.flags, kMouseWheelInCssPixels);
   const InputSample to_element = *reader.Next();
   EXPECT_EQ(to_element.x, -3);
   EXPECT_EQ(to_element.y, 4);
@@ -313,6 +327,14 @@ TEST(InputMessagesTest, SamplesThatAPageRefuses) {
             "an input that moves the mouse to 0,32768");
   EXPECT_EQ(refusal(Samples().Button(17, kMaxMouseButton + 1)),
             "an input of the mouse's unknown button 5");
+  EXPECT_EQ(refusal(Samples().Wheel(0, kMaxMouseWheelDelta + 1)),
+            "an input that turns the mouse's wheel by 0,120001");
+  EXPECT_EQ(refusal(Samples().Wheel(-kMaxMouseWheelDelta - 1, 0)),
+            "an input that turns the mouse's wheel by -120001,0");
+  EXPECT_EQ(refusal(Samples().Wheel(0, 0)),
+            "an input that does not turn the mouse's wheel");
+  EXPECT_EQ(refusal(Samples().Wheel(0, 1, 2)),
+            "an input of the mouse's wheel whose flags are 2");
   EXPECT_EQ(refusal(Samples().MoveToElement(kMaxMousePlace + 1, 0, "a")),
             "an input that moves the mouse to 32768,0");
   EXPECT_EQ(refusal(Samples().MoveToElement(0, 0, "")),

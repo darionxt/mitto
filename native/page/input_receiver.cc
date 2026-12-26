@@ -23,6 +23,7 @@
 #include "mitto/dom/pending_user_input.h"
 #include "mitto/dom/web_keyboard_event.h"
 #include "mitto/dom/web_mouse_event.h"
+#include "mitto/dom/web_mouse_wheel_event.h"
 #include "mitto/dom/window.h"
 #include "mitto/page/page_frame.h"
 #include "mitto/page/page_window.h"
@@ -45,9 +46,10 @@ InputReceiver::~InputReceiver() = default;
 
 void InputReceiver::Take(InputStep step) {
   const auto* const mouse = std::get_if<InputStep::Mouse>(&step.what);
-  if (mouse || std::holds_alternative<WebKeyboardEvent>(step.what)) {
+  const auto* const wheel = std::get_if<InputStep::Wheel>(&step.what);
+  if (mouse || wheel || std::holds_alternative<WebKeyboardEvent>(step.what)) {
     PendingUserInput::OnDequeue(step.window,
-                                mouse && !mouse->event.IsButton()
+                                wheel || (mouse && !mouse->event.IsButton())
                                     ? PendingUserInput::Kind::kContinuous
                                     : PendingUserInput::Kind::kDiscrete);
   }
@@ -87,6 +89,8 @@ void InputReceiver::Take(InputStep step) {
       EventLoop::Get()->DidHandleDiscreteInput();
     }
     PostRawUpdates(step.window);
+  } else if (wheel) {
+    window->frame().GetFrameWidget().HandleWheelEvent(wheel->event);
   } else if (auto* const set_clipboard =
                  std::get_if<InputStep::SetClipboard>(&step.what)) {
     clipboard_ = std::move(set_clipboard->text);
@@ -130,7 +134,7 @@ void InputReceiver::DispatchRawUpdates(uint64_t window) {
 }
 
 void InputReceiver::EndCall(uint64_t call, PageWindow& window) {
-  window.frame().GetFrameWidget().CallWhenMovesDispatched(base::BindOnce(
+  window.frame().GetFrameWidget().CallWhenInputDispatched(base::BindOnce(
       [](base::WeakPtr<InputReceiver> receiver, uint64_t call,
          bool dispatched) {
         if (receiver) {

@@ -53,6 +53,7 @@
 #ifndef MITTO_DOM_EVENT_HANDLING_UTIL_H_
 #define MITTO_DOM_EVENT_HANDLING_UTIL_H_
 
+#include "base/functional/function_ref.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/web_input_event.h"
 #include "mitto/layout/hit_test_request.h"
@@ -114,6 +115,16 @@ Frame* SubframeForTargetNode(const Node* node);
 // inside the borders of the element that holds it, or null, in another process
 // too.
 Frame* GetTargetSubframe(const HitTestResult& result);
+
+// Runs `run` with the document of `frame`, in the context of its window, if it
+// has both. A hit test needs the context as much as an event does: it may lay
+// the document out and start what its boxes load.
+void RunInContextOf(const Frame& frame, base::FunctionRef<void(Document&)> run);
+
+// RenderWidgetHostInputEventRouter::FindViewAtLocation(): the topmost frame of
+// the process whose document is at `place`, from `top` down, in the pixels of
+// the display.
+Frame& FindLocalRootAt(Frame& top, const gfx::PointF& place);
 
 }  // namespace event_handling_util
 

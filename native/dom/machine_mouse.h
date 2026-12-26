@@ -25,9 +25,12 @@
 #include "base/time/time.h"
 #include "mitto/dom/web_input_event.h"
 #include "mitto/dom/web_mouse_event.h"
+#include "mitto/dom/web_mouse_wheel_event.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/size.h"
+#include "ui/gfx/geometry/vector2d.h"
+#include "ui/gfx/geometry/vector2d_f.h"
 
 namespace mitto {
 
@@ -81,6 +84,18 @@ class MachineMouse {
   // `button`, which is down, comes up.
   std::vector<Report> Release(Button button, uint32_t modifiers);
 
+  // Whether the mouse is in the viewport of `window`, whose page has the events
+  // of the wheel.
+  bool IsIn(uint64_t window) const;
+  // The wheel turns by `delta`, positive to the right and down, in the 120th
+  // parts of a notch that Windows counts. A turn both ways is an event for
+  // each.
+  std::vector<WebMouseWheelEvent> Turn(const gfx::Vector2d& delta,
+                                       uint32_t modifiers) const;
+  // The wheel of WebDriver, which scrolls by CSS pixels.
+  WebMouseWheelEvent TurnByPixels(const gfx::Vector2d& delta,
+                                  uint32_t modifiers) const;
+
   // Whether the last press or release has a move behind it that Settle() gives,
   // kSettleDelay later, unless another event comes before.
   bool NeedsSettling() const { return needs_settling_; }
@@ -106,6 +121,11 @@ class MachineMouse {
   bool IsInViewport(const gfx::Point& place) const;
   // An event where the mouse is.
   WebMouseEvent EventOf(WebMouseEvent::Type type, uint32_t modifiers) const;
+  // MakeWebMouseWheelEvent(): the same of the wheel, which turns by so many CSS
+  // pixels and notches to the right and down.
+  WebMouseWheelEvent WheelEventOf(const gfx::Vector2dF& delta,
+                                  const gfx::Vector2dF& ticks,
+                                  uint32_t modifiers) const;
   // MouseEvent::GetRepeatCount().
   int RepeatCountOf(const WebMouseEvent& event);
   // RenderWidgetHostViewAura::OnMouseEvent(): a move without a button that

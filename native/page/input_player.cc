@@ -12,6 +12,7 @@
 #include "mitto/dom/pending_user_input.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/point_conversions.h"
+#include "ui/gfx/geometry/vector2d.h"
 
 namespace mitto {
 namespace {
@@ -192,6 +193,9 @@ bool InputPlayer::PlaySample(const InputSample& sample) {
     case InputSampleKind::kMouseUp:
       PlayMouseButton(sample);
       return true;
+    case InputSampleKind::kMouseWheel:
+      PlayMouseWheel(sample);
+      return true;
     case InputSampleKind::kMouseMoveToElement:
       playing_->needs_answer = sample.kind;
       Post(InputStep::NeedPlace{std::string(sample.text),
@@ -259,6 +263,27 @@ void InputPlayer::PlayMouseButton(const InputSample& sample) {
         base::subtle::DelayPolicy::kPrecise);
   } else {
     settle_timer_.Stop();
+  }
+}
+
+void InputPlayer::PlayMouseWheel(const InputSample& sample) {
+  const PageInput& input = playing_->input;
+  if (!mouse_.IsIn(input.window)) {
+    Refuse(PageInputOutcome::kOutsideViewport,
+           "the mouse is not in the window's viewport");
+    return;
+  }
+  const gfx::Vector2d delta(sample.x, sample.y);
+  const uint32_t modifiers = keyboard_.Modifiers();
+  const std::vector<WebMouseWheelEvent> events =
+      sample.flags & kMouseWheelInCssPixels
+          ? std::vector<WebMouseWheelEvent>{mouse_.TurnByPixels(delta,
+                                                                modifiers)}
+          : mouse_.Turn(delta, modifiers);
+  for (const WebMouseWheelEvent& event : events) {
+    PendingUserInput::OnEnqueue(input.window,
+                                PendingUserInput::Kind::kContinuous);
+    Post(InputStep::Wheel{event});
   }
 }
 

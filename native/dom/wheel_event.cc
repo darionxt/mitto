@@ -28,6 +28,10 @@
 #include "mitto/bindings/v8_wheel_event.h"
 #include "mitto/dom/event_dispatcher.h"
 #include "mitto/dom/event_target.h"
+#include "mitto/dom/mouse_event_manager.h"
+#include "mitto/dom/ui_event_with_key_state.h"
+#include "mitto/dom/web_mouse_wheel_event.h"
+#include "mitto/dom/window.h"
 
 namespace mitto {
 
@@ -43,6 +47,28 @@ double DeltaFromInit(double delta, int32_t wheel_delta) {
   return delta
              ? delta
              : base::saturated_cast<int32_t>(-static_cast<double>(wheel_delta));
+}
+
+// kTickMultiplier: how much of wheelDelta a notch is.
+constexpr int kTickMultiplier = 120;
+
+// The interface's DOM_DELTA_PIXEL.
+constexpr uint32_t kDomDeltaPixel = 0;
+
+bindings::MouseEventInit GetMouseEventInitForWheel(
+    const WebMouseWheelEvent& event,
+    Window& window) {
+  bindings::MouseEventInit init;
+  init.bubbles = true;
+  init.cancelable = event.is_blocking;
+  MouseEventManager::SetCoordinates(event, &window, init);
+  init.button = static_cast<int16_t>(event.button);
+  init.buttons = MouseEvent::WebInputEventModifiersToButtons(event.modifiers);
+  init.view = &window;
+  init.composed = true;
+  init.detail = event.click_count;
+  UIEventWithKeyState::SetFromWebInputEventModifiers(init, event.modifiers);
+  return init;
 }
 
 }  // namespace
@@ -64,6 +90,18 @@ WheelEvent::WheelEvent(const std::u16string& type,
       delta_z_(init.delta_z),
       delta_mode_(init.delta_mode),
       momentum_(init.momentum) {}
+
+WheelEvent::WheelEvent(const WebMouseWheelEvent& event, Window& window)
+    : MouseEvent(u"wheel", GetMouseEventInitForWheel(event, window)),
+      wheel_delta_x_(base::saturated_cast<int32_t>(
+          event.wheel_ticks_x * kTickMultiplier / window.DevicePixelRatio())),
+      wheel_delta_y_(base::saturated_cast<int32_t>(
+          event.wheel_ticks_y * kTickMultiplier / window.DevicePixelRatio())),
+      delta_x_(-event.delta_x / window.DevicePixelRatio()),
+      delta_y_(-event.delta_y / window.DevicePixelRatio()),
+      delta_z_(0),
+      delta_mode_(kDomDeltaPixel),
+      momentum_(false) {}
 
 WheelEvent::~WheelEvent() = default;
 

@@ -19,6 +19,8 @@
 #include "ui/gfx/geometry/point_conversions.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/size.h"
+#include "ui/gfx/geometry/vector2d.h"
+#include "ui/gfx/geometry/vector2d_f.h"
 
 namespace mitto {
 namespace {
@@ -51,6 +53,17 @@ WebPointerProperties::Button ButtonOfMove(uint32_t buttons) {
     }
   }
   return kNoButton;
+}
+
+// WHEEL_DELTA.
+constexpr float kUnitsOfNotch = 120;
+// How many CSS pixels a notch scrolls by: SPI_GETWHEELSCROLLLINES' default of 3
+// lines, or SPI_GETWHEELSCROLLCHARS' of 3 characters, each 100/3 pixels wide.
+constexpr float kPixelsOfNotch = 100;
+
+// 1 or -1 the way that `delta` goes, or 0.
+float TickOf(int delta) {
+  return static_cast<float>((delta > 0) - (delta < 0));
 }
 
 }  // namespace
@@ -171,6 +184,35 @@ std::vector<MachineMouse::Report> MachineMouse::Settle(uint32_t modifiers) {
            .event = EventOf(WebMouseEvent::Type::kMouseMove, modifiers)}};
 }
 
+bool MachineMouse::IsIn(uint64_t window) const {
+  return window_ == window && IsInViewport(place_);
+}
+
+std::vector<WebMouseWheelEvent> MachineMouse::Turn(const gfx::Vector2d& delta,
+                                                   uint32_t modifiers) const {
+  std::vector<WebMouseWheelEvent> events;
+  const auto turn = [&](const gfx::Vector2dF& ticks) {
+    if (!ticks.IsZero()) {
+      events.push_back(WheelEventOf(gfx::ScaleVector2d(ticks, kPixelsOfNotch),
+                                    ticks, modifiers));
+    }
+  };
+  // WM_MOUSEWHEEL and WM_MOUSEHWHEEL.
+  turn(gfx::Vector2dF(0, static_cast<float>(delta.y()) / kUnitsOfNotch));
+  turn(gfx::Vector2dF(static_cast<float>(delta.x()) / kUnitsOfNotch, 0));
+  return events;
+}
+
+WebMouseWheelEvent MachineMouse::TurnByPixels(const gfx::Vector2d& delta,
+                                              uint32_t modifiers) const {
+  // InputHandler::DispatchMouseEvent().
+  WebMouseWheelEvent event = WheelEventOf(
+      gfx::Vector2dF(delta),
+      gfx::Vector2dF(TickOf(delta.x()), TickOf(delta.y())), modifiers);
+  event.is_precise = true;
+  return event;
+}
+
 bool MachineMouse::IsNewPixel(uint64_t window) {
   // Nor is a first one in the pixel of 0,0 new.
   const gfx::Point pixel = gfx::ToFlooredPoint(ToDips(place_));
@@ -235,6 +277,22 @@ WebMouseEvent MachineMouse::EventOf(WebMouseEvent::Type type,
   event.position_in_widget =
       gfx::ScalePoint(location, static_cast<float>(display_.scale));
   event.position_in_screen = location + display_.origin.OffsetFromOrigin();
+  return event;
+}
+
+WebMouseWheelEvent MachineMouse::WheelEventOf(const gfx::Vector2dF& delta,
+                                              const gfx::Vector2dF& ticks,
+                                              uint32_t modifiers) const {
+  WebMouseWheelEvent event;
+  static_cast<WebMouseEvent&>(event) =
+      EventOf(WebMouseEvent::Type::kMouseMove, modifiers);
+  event.button = WebPointerProperties::Button::kNoButton;
+  // The signs are WebKit's, and the browser process scales both.
+  const float scale = static_cast<float>(display_.scale);
+  event.delta_x = -delta.x() * scale;
+  event.delta_y = -delta.y() * scale;
+  event.wheel_ticks_x = -ticks.x() * scale;
+  event.wheel_ticks_y = -ticks.y() * scale;
   return event;
 }
 

@@ -26,6 +26,7 @@
 #include "mitto/dom/machine_mouse.h"
 #include "mitto/dom/web_keyboard_event.h"
 #include "mitto/dom/web_mouse_event.h"
+#include "mitto/dom/web_mouse_wheel_event.h"
 #include "mitto/input_messages.h"
 #include "mitto/page/precise_timers.h"
 #include "ui/gfx/geometry/point.h"
@@ -64,6 +65,10 @@ struct InputStep {
     WebMouseEvent event;
     bool may_have_closed = false;
   };
+  // The wheel turns over `window`.
+  struct Wheel {
+    WebMouseWheelEvent event;
+  };
   // The last sample's events have all gone before it.
   struct End {};
 
@@ -81,6 +86,7 @@ struct InputStep {
                NeedPlace,
                Refuse,
                Mouse,
+               Wheel,
                End>
       what;
 };
@@ -134,6 +140,7 @@ class InputPlayer {
   std::vector<WebKeyboardEvent> PlayKey(const InputSample& sample);
   void PlayMouseMove(const gfx::Point& place);
   void PlayMouseButton(const InputSample& sample);
+  void PlayMouseWheel(const InputSample& sample);
   // Behind a press or a release: Windows says again where the mouse is.
   void SettleMouse();
   void PostReports(const std::vector<MachineMouse::Report>& reports,

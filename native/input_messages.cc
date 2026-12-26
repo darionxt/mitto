@@ -59,6 +59,31 @@ std::optional<std::string> ReadMousePlace(MessageReader& reader,
   return std::nullopt;
 }
 
+std::optional<std::string> ReadMouseWheel(MessageReader& reader,
+                                          InputSample& sample) {
+  uint32_t x = 0;
+  uint32_t y = 0;
+  if (!reader.U32(x) || !reader.U32(y) || !reader.Byte(sample.flags)) {
+    return CutShort().error();
+  }
+  sample.x = static_cast<int32_t>(x);
+  sample.y = static_cast<int32_t>(y);
+  if (std::min(sample.x, sample.y) < -kMaxMouseWheelDelta ||
+      std::max(sample.x, sample.y) > kMaxMouseWheelDelta) {
+    return base::StrCat({"an input that turns the mouse's wheel by ",
+                         base::NumberToString(sample.x), ",",
+                         base::NumberToString(sample.y)});
+  }
+  if (!sample.x && !sample.y) {
+    return "an input that does not turn the mouse's wheel";
+  }
+  if (sample.flags & ~kMouseWheelInCssPixels) {
+    return base::StrCat({"an input of the mouse's wheel whose flags are ",
+                         base::NumberToString(sample.flags)});
+  }
+  return std::nullopt;
+}
+
 }  // namespace
 
 base::expected<InputSample, std::string> InputSampleReader::Next() {
@@ -126,6 +151,11 @@ base::expected<InputSample, std::string> InputSampleReader::Next() {
         return base::unexpected(
             base::StrCat({"an input of the mouse's unknown button ",
                           base::NumberToString(sample.button)}));
+      }
+      break;
+    case InputSampleKind::kMouseWheel:
+      if (std::optional<std::string> refusal = ReadMouseWheel(reader, sample)) {
+        return base::unexpected(*std::move(refusal));
       }
       break;
     case InputSampleKind::kMouseMoveToElement:

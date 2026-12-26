@@ -44,6 +44,8 @@ enum class InputSampleKind : uint8_t {
   // A button of the mouse goes down or comes up where the mouse is.
   kMouseDown = 17,
   kMouseUp = 18,
+  // The mouse's wheel turns where the mouse is.
+  kMouseWheel = 19,
   // The mouse moves to a place in the first element that a selector matches,
   // where that is at the sample's time.
   kMouseMoveToElement = 20,
@@ -54,6 +56,11 @@ enum class InputSampleKind : uint8_t {
 // Windows holds.
 inline constexpr int32_t kMinMousePlace = -32768;
 inline constexpr int32_t kMaxMousePlace = 32767;
+
+// How far a kMouseWheel may turn, which is a thousand notches, and its flag for
+// CSS pixels, as WebDriver has them, whose scroll is not smooth.
+inline constexpr int32_t kMaxMouseWheelDelta = 120'000;
+inline constexpr uint8_t kMouseWheelInCssPixels = 1;
 
 // The largest MouseEvent.button of a kMouseDown or a kMouseUp.
 inline constexpr uint8_t kMaxMouseButton = 4;
@@ -74,6 +81,8 @@ struct InputSample {
   uint32_t key = 0;
   uint8_t flags = 0;
   uint32_t character = 0;
+  // kMouseWheel: how far it turns to the right and down, in the 120th parts of
+  // a notch that Windows counts, or in CSS pixels as `flags` say.
   // kMouseMove: the place, from the top left of the window's viewport, in
   // pixels of the display. Outside the viewport the mouse leaves the page.
   // kMouseMoveToElement: the place from the middle of the part of the element

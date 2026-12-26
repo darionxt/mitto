@@ -45,6 +45,7 @@
 #include "mitto/dom/local_caret_rect.h"
 #include "mitto/dom/machine_mouse.h"
 #include "mitto/dom/mouse_event_manager.h"
+#include "mitto/dom/mouse_wheel_event_manager.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/pointer_event_manager.h"
 #include "mitto/dom/position.h"
@@ -207,7 +208,9 @@ EventHandler::EventHandler(Document& document)
       pointer_event_manager_(
           bindings::MakeGarbageCollected<PointerEventManager>(
               document,
-              *mouse_event_manager_)) {}
+              *mouse_event_manager_)),
+      mouse_wheel_event_manager_(
+          bindings::MakeGarbageCollected<MouseWheelEventManager>(document)) {}
 
 EventHandler::~EventHandler() = default;
 
@@ -215,6 +218,7 @@ void EventHandler::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
   visitor->Trace(mouse_event_manager_);
   visitor->Trace(pointer_event_manager_);
+  visitor->Trace(mouse_wheel_event_manager_);
   visitor->Trace(capturing_subframe_element_);
 }
 
@@ -430,6 +434,11 @@ WebInputEventResult EventHandler::HandleMouseReleaseEvent(
     ReleaseMouseCaptureFromLocalRoot();
   }
   return event_result;
+}
+
+WebInputEventResult EventHandler::HandleWheelEvent(
+    const WebMouseWheelEvent& event) {
+  return mouse_wheel_event_manager_->HandleWheelEvent(event);
 }
 
 WebInputEventResult EventHandler::SendContextMenuEvent(
@@ -675,6 +684,7 @@ void EventHandler::RecomputeMouseHoverStateIfNeeded() {
 void EventHandler::NodeWillBeRemoved(Node& node) {
   mouse_event_manager_->NodeWillBeRemoved(node);
   pointer_event_manager_->NodeWillBeRemoved(node);
+  mouse_wheel_event_manager_->NodeWillBeRemoved(node);
 }
 
 void EventHandler::HandlePseudoElementRemoval(PseudoElement& pseudo_element) {

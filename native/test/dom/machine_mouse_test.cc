@@ -15,10 +15,12 @@
 #include "base/strings/string_number_conversions.h"
 #include "mitto/dom/web_input_event.h"
 #include "mitto/dom/web_mouse_event.h"
+#include "mitto/dom/web_mouse_wheel_event.h"
 #include "mitto/page_messages.h"
 #include "mitto/test/unit_test.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/point_f.h"
+#include "ui/gfx/geometry/vector2d.h"
 
 namespace mitto {
 
@@ -157,6 +159,44 @@ TEST(MachineMouseTest, HasTheKeysAndNoButton) {
   EXPECT_TRUE(reports[0].event.button ==
               WebPointerProperties::Button::kNoButton);
   EXPECT_FALSE(reports[0].event.IsFake());
+}
+
+TEST(MachineMouseTest, TurnsTheWheelByNotches) {
+  MachineMouse mouse;
+  mouse.SetDisplay(MachineMouse::Display::Of(StartOf(2)));
+  EXPECT_FALSE(mouse.IsIn(kWindow));
+  Move(mouse, kWindow, 40, 60);
+  EXPECT_TRUE(mouse.IsIn(kWindow));
+  EXPECT_FALSE(mouse.IsIn(kPopup));
+
+  // A notch down and a half one to the left, in the pixels of the display and
+  // with WebKit's signs.
+  const std::vector<WebMouseWheelEvent> events =
+      mouse.Turn(gfx::Vector2d(-60, 120), WebInputEvent::kShiftKey);
+  EXPECT_EQ(events.size(), 2u);
+  EXPECT_EQ(events[0].delta_x, 0.f);
+  EXPECT_EQ(events[0].delta_y, -200.f);
+  EXPECT_EQ(events[0].wheel_ticks_y, -2.f);
+  EXPECT_EQ(events[1].delta_x, 100.f);
+  EXPECT_EQ(events[1].delta_y, 0.f);
+  EXPECT_EQ(events[1].wheel_ticks_x, 1.f);
+  for (const WebMouseWheelEvent& event : events) {
+    EXPECT_EQ(event.modifiers, uint32_t{WebInputEvent::kShiftKey});
+    EXPECT_EQ(Text(event.position_in_widget), "40,60");
+    EXPECT_FALSE(event.is_precise);
+  }
+}
+
+TEST(MachineMouseTest, TurnsTheWheelByPixels) {
+  MachineMouse mouse;
+  mouse.SetDisplay(MachineMouse::Display::Of(StartOf(2)));
+  Move(mouse, kWindow, 40, 60);
+  const WebMouseWheelEvent event = mouse.TurnByPixels(gfx::Vector2d(7, -30), 0);
+  EXPECT_EQ(event.delta_x, -14.f);
+  EXPECT_EQ(event.delta_y, 60.f);
+  EXPECT_EQ(event.wheel_ticks_x, -2.f);
+  EXPECT_EQ(event.wheel_ticks_y, 2.f);
+  EXPECT_TRUE(event.is_precise);
 }
 
 TEST(MachineMouseTest, KeepsTheWindowThatAButtonWentDownIn) {

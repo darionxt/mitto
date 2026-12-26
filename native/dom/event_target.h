@@ -303,6 +303,9 @@ class EventTarget : public bindings::ScriptWrappable {
 
   // Whether a listener of `type` is there, an event handler's among them.
   bool HasEventListeners(std::u16string_view type) const;
+  // EventHandlerRegistry's kWheelEventBlocking: whether a listener for the
+  // mouse's wheel can cancel its event.
+  bool HasBlockingWheelListeners() const;
   // Whether a listener of any type is there.
   bool HasEventListeners() const { return first_listener_ != nullptr; }
   // Whether one of them listens in the capture phase.
@@ -343,6 +346,8 @@ class EventTarget : public bindings::ScriptWrappable {
                    bool once,
                    AbortSignal* signal);
   void RemoveEntry(EventListenerEntry* entry);
+  // The part of FireEventListeners() that runs those of the event's type.
+  bool FireListenersOfType(Event* event);
   // What an event handler attribute's listener calls: its handler, compiling
   // the raw handler of a content attribute the first time, or null.
   v8::Local<v8::Value> HandlerOf(v8::Isolate* isolate,
