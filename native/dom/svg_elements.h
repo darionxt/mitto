@@ -123,6 +123,11 @@ class SVGGraphicsElement : public SVGElement {
   // holds, such as that of defs. It says nothing of an element with no box.
   bool IsNonRendered() const;
 
+  // The transform of its coordinates to those of what `scope` names, which is
+  // `ancestor` for CTMScope::kAncestor.
+  AffineTransform ComputeCTM(CTMScope scope,
+                             const SVGGraphicsElement* ancestor = nullptr);
+
   // SVGElement:
   bool IsValid() override;
   bool IsSVGGraphicsElement() const override;
@@ -133,9 +138,6 @@ class SVGGraphicsElement : public SVGElement {
 
   // SVGElement:
   void SvgAttributeChanged(const QualifiedName& name) override;
-
- private:
-  AffineTransform ComputeCTM(CTMScope scope);
 };
 
 class SVGGeometryElement : public SVGGraphicsElement {
@@ -147,9 +149,14 @@ class SVGGeometryElement : public SVGGraphicsElement {
   virtual float GetTotalLength(bindings::ExceptionState& exception_state);
   virtual SVGPoint* GetPointAtLength(float length,
                                      bindings::ExceptionState& exception_state);
+  bool IsPointInFill(const bindings::DOMPointInit& point);
+  bool IsPointInStroke(const bindings::DOMPointInit& point);
 
   // Its outline in its own coordinates, by its computed style and its box.
   virtual Path AsPath() = 0;
+  // What a length along the outline that goes by `pathLength` is to be
+  // multiplied by: 1 without that attribute.
+  float PathLengthScaleFactor();
   // Whether its box has to take its outline again for a new size of the
   // viewport. Boxes that find out from the style do not ask.
   virtual bool PathDependsOnViewport();
@@ -807,6 +814,7 @@ class SVGMarkerElement final : public SVGElement {
   SVGAnimatedEnumeration* MarkerUnits();
   SVGAnimatedEnumeration* OrientType();
   SVGAnimatedAngle* OrientAngle();
+  AffineTransform ViewBoxToViewTransform(const gfx::SizeF& viewport_size);
   // Each sets the attribute, as a page would, with a record for mutation
   // observers.
   void SetOrientToAuto();
@@ -982,6 +990,10 @@ class SVGSVGElement final : public SVGGraphicsElement {
   float CurrentScale() const;
   void SetCurrentScale(float scale);
   SVGPoint* CurrentTranslateFromJavascript();
+  NodeList* GetIntersectionList(SVGRect* rect, SVGElement* reference_element);
+  NodeList* GetEnclosureList(SVGRect* rect, SVGElement* reference_element);
+  bool CheckIntersection(SVGElement* element, SVGRect* rect);
+  bool CheckEnclosure(SVGElement* element, SVGRect* rect);
   SVGAngle* CreateSVGAngle();
   SVGLength* CreateSVGLength();
   SVGNumber* CreateSVGNumber();

@@ -2,6 +2,7 @@
 // Copyright 2016 The Chromium Authors
 // Copyright 2020 The Chromium Authors
 // Copyright 2018 The Chromium Authors
+// Copyright 2021 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -37,6 +38,10 @@
 //           (C) 2000 Antti Koivisto (koivisto@kde.org)
 // Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc.
 //               All rights reserved.
+// Copyright (C) 2006 Oliver Hunt <ojh16@student.canterbury.ac.nz>
+// Copyright (C) 2006 Apple Computer Inc.
+// Copyright (C) 2007 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2008 Rob Buis <buis@kde.org>
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -125,6 +130,8 @@
 // Upstream: third_party/blink/renderer/core/layout/physical_box_fragment.cc
 // Upstream: third_party/blink/renderer/core/layout/physical_fragment.h
 // Upstream: third_party/blink/renderer/core/dom/pseudo_element.cc
+// Upstream: third_party/blink/renderer/core/layout/svg/layout_svg_inline_text.cc
+// Upstream: third_party/blink/renderer/core/layout/svg/layout_svg_text.cc
 // Upstream: third_party/blink/renderer/core/layout/table/layout_table_row.cc
 // Upstream: third_party/blink/renderer/core/layout/inline/inline_cursor.cc
 // Upstream: third_party/blink/renderer/core/layout/inline/fragment_item.cc

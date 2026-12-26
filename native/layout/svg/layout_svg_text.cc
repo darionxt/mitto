@@ -9,7 +9,9 @@
 #include "base/check_op.h"
 #include "mitto/dom/svg_elements.h"
 #include "mitto/layout/block_node.h"
+#include "mitto/layout/box_fragment_painter.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/clip_path_clipper.h"
 #include "mitto/layout/constraint_space.h"
 #include "mitto/layout/constraint_space_builder.h"
 #include "mitto/layout/geometry/logical_size.h"
@@ -20,6 +22,7 @@
 #include "mitto/layout/svg/layout_svg_inline_text.h"
 #include "mitto/layout/svg/svg_layout_support.h"
 #include "mitto/layout/svg/transform_helper.h"
+#include "mitto/layout/svg/transformed_hit_test_location.h"
 #include "mitto/style/computed_style.h"
 
 namespace mitto {
@@ -197,6 +200,27 @@ void LayoutSVGText::InvalidateDescendantObjectBoundingBoxes() {
       svg_inline->InvalidateObjectBoundingBox();
     }
   }
+}
+
+bool LayoutSVGText::NodeAtPoint(HitTestResult& result,
+                                const HitTestLocation& hit_test_location,
+                                const PhysicalOffset& accumulated_offset,
+                                HitTestPhase phase) {
+  const TransformedHitTestLocation local_location(hit_test_location,
+                                                  LocalToSVGParentTransform());
+  if (!local_location) {
+    return false;
+  }
+
+  if (Style().ClipPath() && !HitTestClipPath(*this, *local_location)) {
+    return false;
+  }
+
+  // LayoutBlock::NodeAtPoint().
+  const PhysicalBoxFragment& fragment = *GetPhysicalFragment(0);
+  return MayIntersect(fragment, result, *local_location, accumulated_offset) &&
+         BoxFragmentPainter(fragment).NodeAtPoint(result, *local_location,
+                                                  accumulated_offset, phase);
 }
 
 // static

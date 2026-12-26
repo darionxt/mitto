@@ -26,8 +26,10 @@
 #include <optional>
 
 #include "mitto/geometry/affine_transform.h"
+#include "mitto/geometry/physical_offset.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/geometry/physical_rect.h"
+#include "mitto/layout/hit_test_phase.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_replaced.h"
 #include "mitto/layout/natural_sizing_info.h"
@@ -79,6 +81,16 @@ class LayoutSVGRoot final : public LayoutReplaced {
   gfx::RectF DecoratedBoundingBox() const override;
 
   OverflowClipAxes GetOverflowClipAxes() const override;
+
+  // Hit tests the boxes in it, at a location in the coordinates that
+  // `accumulated_offset` is the place of its border box in.
+  bool HitTestChildren(HitTestResult& result,
+                       const HitTestLocation& hit_test_location,
+                       const PhysicalOffset& accumulated_offset,
+                       HitTestPhase phase) const;
+  // The same at a location in the coordinates in it.
+  void IntersectChildren(HitTestResult& result,
+                         const HitTestLocation& location) const;
 
  protected:
   void StyleDidChange(const ComputedStyle* old_style,
