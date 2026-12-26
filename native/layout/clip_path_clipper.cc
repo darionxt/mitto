@@ -11,6 +11,10 @@
 // Copyright (C) 2010 Google Inc. All rights reserved.
 // Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
 //               All rights reserved.
+// Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2013 Adobe Systems Incorporated. All rights reserved.
+// Copyright (C) 2003, 2006, 2007, 2009 Apple Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -27,7 +31,9 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
+// Upstream: third_party/blink/renderer/core/layout/layout_box.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_box_model_object.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_box_model_object.h
 // Upstream: third_party/blink/renderer/core/layout/layout_inline.cc
 // Upstream: third_party/blink/renderer/core/paint/clip_path_clipper.cc
 // Upstream: third_party/blink/renderer/core/paint/geometry_box_utils.cc
