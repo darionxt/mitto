@@ -30,6 +30,9 @@
 // Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc.
 //               All rights reserved.
 // Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2012 Samsung Electronics. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -85,6 +88,7 @@
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/html/html_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_image_element.cc
+// Upstream: third_party/blink/renderer/core/html/forms/image_input_type.cc
 // Upstream: third_party/blink/renderer/core/dom/document.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_object.h
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc

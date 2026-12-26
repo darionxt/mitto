@@ -124,6 +124,13 @@ NaturalSizingInfo SizingInfoOf(const StyleImages& images,
                                float multiplier,
                                RespectImageOrientationEnum orientation);
 
+// Whether a cross-fade has no image of `value`: of `none`, and of a paint(),
+// which StyleImageLoader::CrossfadeArgument() leaves out.
+bool IsNoImageOfCrossfade(const CssValue& value) {
+  return value.type() == CssValue::Type::kIdentifier ||
+         CssPaintValue::Is(value);
+}
+
 // StyleFetchedImage. `resolution` is what an image-set() gives it, or 0.
 NaturalSizingInfo SizingInfoOfUrl(const StyleImages& images,
                                   const CssUriValue& url,
@@ -148,8 +155,8 @@ NaturalSizingInfo SizingInfoOfUrl(const StyleImages& images,
 NaturalSizingInfo SizingInfoOfCrossfade(const StyleImages& images,
                                         const CssCrossfadeValue& pair,
                                         float multiplier) {
-  if (pair.FromImage().type() == CssValue::Type::kIdentifier ||
-      pair.ToImage().type() == CssValue::Type::kIdentifier) {
+  if (IsNoImageOfCrossfade(pair.FromImage()) ||
+      IsNoImageOfCrossfade(pair.ToImage())) {
     return NaturalSizingInfo::None();
   }
   const NaturalSizingInfo from = SizingInfoOf(
@@ -205,17 +212,6 @@ NaturalSizingInfo SizingInfoOf(const StyleImages& images,
   return NaturalSizingInfo::None();
 }
 
-// The cross-fade that `value` is or that the image of an image-set() is, or
-// null.
-const CssCrossfadeValue* CrossfadeOf(const StyleImages& images,
-                                     const CssValue& value) {
-  if (const auto* const set = DynamicTo<CssImageSetValue>(&value)) {
-    const CssImageSetValue::Option* const best = images.BestOptionOf(*set);
-    return best ? CrossfadeOf(images, *best->image) : nullptr;
-  }
-  return DynamicTo<CssCrossfadeValue>(&value);
-}
-
 }  // namespace
 
 LayoutImageResourceStyleImage::LayoutImageResourceStyleImage(
@@ -236,7 +232,7 @@ void LayoutImageResourceStyleImage::Trace(cppgc::Visitor* visitor) const {
 void LayoutImageResourceStyleImage::Initialize(LayoutImage* layout_image) {
   LayoutImageResource::Initialize(layout_image);
 
-  crossfade_ = CrossfadeOf(GetStyleImages(), style_image_->Value());
+  crossfade_ = DynamicTo<CssCrossfadeValue>(&style_image_->Value());
   if (!crossfade_) {
     hears_of_present_images_ = true;
   } else if (!GetStyleImages().AddClient(*crossfade_)) {

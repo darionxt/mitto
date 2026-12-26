@@ -37,6 +37,8 @@
 
 #include "base/functional/bind.h"
 #include "base/strings/string_util.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_video_element.h"
 #include "mitto/dom/document.h"
@@ -58,6 +60,16 @@ namespace {
 // GetLoadingAttributeValue(): any value but `lazy` is eager.
 bool IsLazy(const std::u16string* loading) {
   return loading && base::EqualsCaseInsensitiveASCII(*loading, u"lazy");
+}
+
+// Whether the Page has LazyLoadVideoAndAudio, or on an isolate without the
+// bindings' data, such as the boxes' tests make, stable's setting.
+bool HasLazyLoadVideoAndAudio() {
+  v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+  const bindings::RuntimeFeatureSet* const features =
+      isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+  return !features ||
+         features->IsEnabled(bindings::RuntimeFeature::kLazyLoadVideoAndAudio);
 }
 
 }  // namespace
@@ -90,6 +102,15 @@ std::optional<std::u16string> HTMLVideoElement::ImageSourceURL() const {
 GURL HTMLVideoElement::PosterImageURL() const {
   const std::optional<std::u16string> url = ImageSourceURL();
   return url ? GetDocument().CompleteUrl(StripHTMLSpaces(*url)) : GURL();
+}
+
+void HTMLVideoElement::SourceWasAdded() {
+  // Without a src, the first one has the element choose a film, which it does
+  // later.
+  if (!FindAttribute(u"src") &&
+      lazy_media_load_state_ == LazyMediaLoadState::kNone) {
+    EnqueueMicrotaskOf(&HTMLVideoElement::DeferMediaIfLazy);
+  }
 }
 
 Node::InsertionNotificationRequest HTMLVideoElement::InsertedInto(
@@ -171,6 +192,10 @@ void HTMLVideoElement::VideoAttributeChanged(const QualifiedName& name,
 }
 
 void HTMLVideoElement::UpdatePosterImage() {
+  if (!HasLazyLoadVideoAndAudio()) {
+    UpdateImageLoader();
+    return;
+  }
   if (poster_deferred_for_lazy_load_) {
     return;
   }
@@ -215,7 +240,7 @@ void HTMLVideoElement::UpdateImageLoader() {
 }
 
 bool HTMLVideoElement::HasLazyLoadingAttribute() const {
-  return IsLazy(FindAttribute(u"loading"));
+  return HasLazyLoadVideoAndAudio() && IsLazy(FindAttribute(u"loading"));
 }
 
 bool HTMLVideoElement::HasMediaSources() const {

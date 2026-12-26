@@ -70,6 +70,10 @@ class HTMLVideoElement final : public HTMLMediaElement {
   // The poster's URL, empty for none.
   GURL PosterImageURL() const;
 
+  // HTMLMediaElement::SourceWasAdded(): a `source` has come into it, or with
+  // it into the document.
+  void SourceWasAdded();
+
   // Node:
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
   void DidMoveToNewDocument(Document& old_document) override;
@@ -101,6 +105,7 @@ class HTMLVideoElement final : public HTMLMediaElement {
   void UpdatePosterImageInternal();
   void UpdateImageLoader();
 
+  // Whether it loads lazily, which a Page can do without.
   bool HasLazyLoadingAttribute() const;
   // Whether it has a src or a source to choose a film from.
   bool HasMediaSources() const;

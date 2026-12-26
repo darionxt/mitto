@@ -8,6 +8,7 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2011 Apple Inc. All rights
 // reserved.
 // Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2004, 2005, 2006, 2007, 2010 Apple Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -108,6 +109,7 @@
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_select_element.h"
+#include "mitto/dom/html_video_element.h"
 #include "mitto/dom/image_loader.h"
 #include "mitto/dom/media_query_list.h"
 #include "mitto/dom/text.h"
@@ -327,6 +329,8 @@ Element::NamedItemType HTMLIFrameElement::GetNamedItemType() const {
 int32_t HTMLIFrameElement::DefaultTabIndex() const {
   return 0;
 }
+
+// Upstream: third_party/blink/renderer/core/html/html_map_element.cc
 
 // static
 HTMLMapElement* HTMLMapElement::Create(Document& document) {
@@ -1197,8 +1201,13 @@ bool HTMLSourceElement::MediaQueryMatches() const {
 Node::InsertionNotificationRequest HTMLSourceElement::InsertedInto(
     Node& insertion_point) {
   HTMLElement::InsertedInto(insertion_point);
-  if (ParentNode() == &insertion_point) {
-    if (HTMLPictureElement* const picture = PictureParent(ParentNode())) {
+  Node* const parent = ParentNode();
+  if (parent && parent->IsElementNode() &&
+      static_cast<Element*>(parent)->HasHTMLTagName(u"video")) {
+    static_cast<HTMLVideoElement*>(parent)->SourceWasAdded();
+  }
+  if (parent == &insertion_point) {
+    if (HTMLPictureElement* const picture = PictureParent(parent)) {
       picture->SourceChanged();
     }
   }
