@@ -11,19 +11,24 @@
   const size = (e) => `${near(e.getBoundingClientRect().width)}x${near(e.getBoundingClientRect().height)}`;
   const matrix = (m) => (m === null ? "null" : [m.a, m.b, m.c, m.d, m.e, m.f].map(near).join(" "));
   const point = (p) => `${near(p.x)},${near(p.y)}`;
-  // A case of markup, whose root is 500 pixels wide and starts at 8,8: what `read` gives of each element with an ID.
-  const markup = (name, html, read) => {
+  // A case of markup, whose root is 500 pixels wide and starts at 8,8: what `run` gives, which may change the markup.
+  const changed = (name, html, run) => {
     const root = document.createElement("div");
     root.style.cssText = "width: 500px; display: flow-root";
     document.body.append(root);
     try {
       root.innerHTML = html;
-      cases[name] = Object.fromEntries([...root.querySelectorAll("[id]")].map((e) => [e.id, read(e)]));
+      cases[name] = run((id) => root.querySelector(`#${id}`));
     } catch (e) {
       cases[name] = `threw ${e.name}: ${e.message}`;
     }
     root.remove();
   };
+  // One that gives what `read` does of each element with an ID.
+  const markup = (name, html, read) =>
+    changed(name, `<div id=all>${html}</div>`, (byId) =>
+      Object.fromEntries([...byId("all").querySelectorAll("[id]")].map((e) => [e.id, read(e)])),
+    );
 
   const square = `viewBox="0 0 24 24"`;
   const wide = `viewBox="0 0 24 12"`;
@@ -166,6 +171,88 @@
        <path id=gap d="M0 0H10M20 0H30" />
      </svg>`,
     (e) => [near(e.getTotalLength()), ...[-1, 0, 4, 12, 100].map((l) => point(e.getPointAtLength(l)))].join(" | "),
+  );
+
+  // What Chrome keeps as it was after a change.
+  const box = (e) => `${e.getClientRects().length} ${rect(e.getBBox())}`;
+  const two = `<rect id=a width=10 height=10 /><rect id=b width=20 height=20 />`;
+  for (const [name, html, change] of [
+    ["the first child no longer matches", two, (byId) => byId("a").setAttribute("requiredExtensions", "x")],
+    ["the first child matches", two.replace("id=a", "id=a requiredExtensions=x"), (byId) => byId("a").removeAttribute("requiredExtensions")],
+    ["the first child goes", two, (byId) => byId("a").remove()],
+    ["a child comes before the first", two, (byId) => byId("a").before(byId("b"))],
+  ]) {
+    changed(`a switch as ${name}`, `<svg width=100 height=100><switch id=switch>${html}</switch></svg>`, (byId) => {
+      const read = () => ["switch", "a", "b"].map((id) => (byId(id) ? box(byId(id)) : "gone")).join(" | ");
+      const before = read();
+      change(byId);
+      return { before, after: read() };
+    });
+  }
+  for (const parent of ["g", "switch"]) {
+    changed(
+      `an outermost svg in a ${parent}`,
+      `<svg width=100 height=100><${parent} id=parent></${parent}></svg><div id=div style="display: contents"><svg id=svg width=30 height=20></svg></div>`,
+      (byId) => {
+        const before = size(byId("svg"));
+        byId("parent").append(byId("div"));
+        return { before, after: `${byId("svg").getClientRects().length} ${size(byId("svg"))}`, parent: box(byId("parent")) };
+      },
+    );
+  }
+  for (const resource of ["mask", "pattern"]) {
+    changed(
+      `a ${resource} whose tests change`,
+      `<svg width=100 height=100><${resource} id=on>${two}</${resource}><${resource} id=off requiredExtensions=x><rect id=c width=30 height=30 /></${resource}></svg>`,
+      (byId) => {
+        const read = () => ["a", "c"].map((id) => rect(byId(id).getBBox())).join(" | ");
+        const before = read();
+        byId("on").setAttribute("requiredExtensions", "x");
+        byId("off").removeAttribute("requiredExtensions");
+        return { before, after: read() };
+      },
+    );
+  }
+  changed(
+    "lines as the viewport and the font size change",
+    `<svg id=svg width=100 height=100><g id=g style="font-size: 10px">
+       <line id=half x2="50%" /><line id=mixed x2="calc(10px + 50%)" /><line id=em x2="2em" />
+       <line id=own x2="2em" style="font-size: 10px" /><rect id=rect width="2em" height=1 />
+     </g></svg>`,
+    (byId) => {
+      const read = () =>
+        Object.fromEntries(
+          ["half", "mixed", "em", "own", "rect"].map((id) => {
+            const e = byId(id);
+            const length = (e.x2 ?? e.width).baseVal.value;
+            return [id, [length, e.getBBox().width, e.getTotalLength(), (e.x2 ?? e.width).baseVal.value].map(near).join(" ")];
+          }),
+        );
+      const values = {};
+      const add = (step) => Object.entries(read()).forEach(([id, v]) => (values[`${id}, ${step}`] = v));
+      add("first");
+      byId("svg").setAttribute("width", "200");
+      // Before anything lays the page out again.
+      values["mixed, at once"] = `${near(byId("mixed").x2.baseVal.value)}`;
+      add("wider");
+      byId("g").style.fontSize = "20px";
+      byId("own").style.fontSize = "20px";
+      add("larger font");
+      return values;
+    },
+  );
+  const moved = (id, style) => `<rect id=${id} x=1 y=2 width=10 height=10 style="${style}" />`;
+  markup(
+    "shapes on motion paths",
+    `<svg width=100 height=100>
+       ${moved("circle", "offset-path: circle(25%); offset-distance: 25%")}
+       ${moved("placed_circle", "offset-path: circle(10px at 30px 40px); offset-distance: 25%")}
+       ${moved("inset", "offset-path: inset(10%); offset-distance: 25%")}
+       ${moved("view_box", "offset-path: view-box; offset-distance: 25%")}
+       ${moved("path", "offset-path: path('M10 20H40'); offset-distance: 50%")}
+       ${moved("anchor", "offset-path: path('M10 20H40'); offset-distance: 50%; offset-anchor: 50% 50%; transform-box: fill-box")}
+     </svg>`,
+    (e) => `${matrix(e.getCTM())} | ${rect(e.getBoundingClientRect())}`,
   );
   return JSON.stringify(cases);
 })();

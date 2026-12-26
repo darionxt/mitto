@@ -35,6 +35,16 @@
   "matrices of a turned icon": {"svg": "2 0 0 2 0 0", "rect": "2 0 0 2 0 0", "group": "4 0 0 4 4 6", "inner": "4 0 0 4 4 6", "nested": "4 0 0 4 4 8", "in_nested": "2 0 0 2 2 4"},
   "screen matrices of a turned icon": {"svg": "0 2 -2 0 32 8", "rect": "0 2 -2 0 32 8", "group": "0 4 -4 0 26 12", "inner": "0 4 -4 0 26 12", "nested": "0 4 -4 0 24 12", "in_nested": "0 4 -4 0 24 12"},
   "rects of a turned icon": {"svg": "8,8 24x24", "rect": "20,10 8x6", "group": "14,16 8x8", "inner": "14,16 8x8", "nested": "20,12 4x12", "in_nested": "20,12 4x12"},
-  "lengths of shapes": {"rect": "30 | 2,3 | 2,3 | 6,3 | 12,5 | 2,3", "line": "5 | 1,2 | 1,2 | 3.4,5.2 | 4,6 | 4,6", "polyline": "11 | 0,0 | 0,0 | 2.4,3.2 | 3,10 | 3,10", "polygon": "12 | 0,0 | 0,0 | 2.4,3.2 | 0,0 | 0,0", "circle": "18.369 | 8,6 | 8,6 | 5.564,8.947 | 3.31,3.521 | 8,6", "path": "20 | 0,0 | 0,0 | 4,0 | 10,2 | 10,10", "gap": "20 | 0,0 | 0,0 | 4,0 | 22,0 | 30,0"}
+  "lengths of shapes": {"rect": "30 | 2,3 | 2,3 | 6,3 | 12,5 | 2,3", "line": "5 | 1,2 | 1,2 | 3.4,5.2 | 4,6 | 4,6", "polyline": "11 | 0,0 | 0,0 | 2.4,3.2 | 3,10 | 3,10", "polygon": "12 | 0,0 | 0,0 | 2.4,3.2 | 0,0 | 0,0", "circle": "18.369 | 8,6 | 8,6 | 5.564,8.947 | 3.31,3.521 | 8,6", "path": "20 | 0,0 | 0,0 | 4,0 | 10,2 | 10,10", "gap": "20 | 0,0 | 0,0 | 4,0 | 22,0 | 30,0"},
+  "a switch as the first child no longer matches": {"before": "1 0,0 10x10 | 1 0,0 10x10 | 0 0,0 0x0", "after": "1 0,0 0x0 | 0 0,0 0x0 | 0 0,0 0x0"},
+  "a switch as the first child matches": {"before": "1 0,0 20x20 | 0 0,0 0x0 | 1 0,0 20x20", "after": "1 0,0 20x20 | 0 0,0 0x0 | 1 0,0 20x20"},
+  "a switch as the first child goes": {"before": "1 0,0 10x10 | 1 0,0 10x10 | 0 0,0 0x0", "after": "1 0,0 0x0 | gone | 0 0,0 0x0"},
+  "a switch as a child comes before the first": {"before": "1 0,0 10x10 | 1 0,0 10x10 | 0 0,0 0x0", "after": "1 0,0 20x20 | 1 0,0 10x10 | 1 0,0 20x20"},
+  "an outermost svg in a g": {"before": "30x20", "after": "0 0x0", "parent": "1 0,0 0x0"},
+  "an outermost svg in a switch": {"before": "30x20", "after": "0 0x0", "parent": "1 0,0 0x0"},
+  "a mask whose tests change": {"before": "0,0 10x10 | 0,0 0x0", "after": "0,0 10x10 | 0,0 0x0"},
+  "a pattern whose tests change": {"before": "0,0 10x10 | 0,0 0x0", "after": "0,0 10x10 | 0,0 0x0"},
+  "lines as the viewport and the font size change": {"half, first": "50 50 50 50", "mixed, first": "60 60 60 60", "em, first": "20 20 20 20", "own, first": "20 20 20 20", "rect, first": "20 20 42 20", "mixed, at once": "60", "half, wider": "100 100 100 100", "mixed, wider": "110 60 110 110", "em, wider": "20 20 20 20", "own, wider": "20 20 20 20", "rect, wider": "20 20 42 20", "half, larger font": "100 100 100 100", "mixed, larger font": "110 60 110 110", "em, larger font": "40 20 40 40", "own, larger font": "40 20 40 40", "rect, larger font": "40 40 82 40"},
+  "shapes on motion paths": {"circle": "1 0 0 1 0 0 | 9,10 10x10", "placed_circle": "-1 0 0 -1 30 50 | 27,46 10x10", "inset": "1 0 0 1 0 0 | 9,10 10x10", "view_box": "1 0 0 1 0 0 | 9,10 10x10", "path": "1 0 0 1 25 20 | 34,30 10x10", "anchor": "1 0 0 1 19 13 | 28,23 10x10"}
  }
 }
