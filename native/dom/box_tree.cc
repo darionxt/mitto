@@ -942,44 +942,43 @@ void BoxTree::AddImagesOfBackdrop(Element& element,
 
 namespace {
 
-// The style of the box of the user agent's that the content of `details` is in,
-// brought up to date.
-const ComputedStyle* EnsureDetailsContentStyle(Element& details) {
-  return details.GetDocument().GetStyleEngine()->EnsurePseudoElementStyle(
-      details, kPseudoIdDetailsContent, /*argument=*/{});
-}
-
-// The same as it was with the last style of `details`, if it was asked for.
-const ComputedStyle* LastDetailsContentStyle(Element& details) {
-  if (const Element::PseudoElementStyles* const styles =
-          details.GetPseudoElementStyles()) {
-    const auto it = styles->find({kPseudoIdDetailsContent, std::u16string()});
-    if (it != styles->end() && it->second) {
-      return it->second.get();
-    }
-  }
-  return EnsureDetailsContentStyle(details);
-}
-
-// Whether `element` is a <details> whose content is hidden, by the style that
-// `content_style_of` gives of its box.
-bool HidesDetailsContent(Element& element,
-                         const ComputedStyle* (*content_style_of)(Element&)) {
+// Whether `element` is a <details> whose content is hidden, which is in a box
+// of the user agent's.
+bool HidesDetailsContent(Element& element) {
   if (!HasUserAgentPart(element, kPseudoIdDetailsContent)) {
     return false;
   }
-  const ComputedStyle* const content_style = content_style_of(element);
+  const ComputedStyle* const content_style =
+      element.GetDocument().GetStyleEngine()->EnsurePseudoElementStyle(
+          element, kPseudoIdDetailsContent, /*argument=*/{});
   return content_style && HidesContent(*content_style);
 }
 
+// The same as the last update of the boxes had it.
+bool HidDetailsContent(Element& element) {
+  return element.BoxState().hides_details_content;
+}
+
+// The same by the style that was last asked for, if `element` still has it.
+bool HidDetailsContentByLastStyle(Element& element) {
+  if (const Element::PseudoElementStyles* const styles =
+          element.GetPseudoElementStyles()) {
+    const auto it = styles->find({kPseudoIdDetailsContent, std::u16string()});
+    if (it != styles->end() && it->second) {
+      return HidesContent(*it->second);
+    }
+  }
+  return HidesDetailsContent(element);
+}
+
 // Whether the content of something that `element` is in is hidden, by the
-// styles that `style_of` and `content_style_of` give, or that of `element` if
-// it `counts` too. An element in `display: none` hides nothing, and has no
-// style there.
+// styles that `style_of` gives and by what `hides_details_content` says of a
+// <details>, or that of `element` if it `counts` too. An element in
+// `display: none` hides nothing, and has no style there.
 bool IsHiddenByStyles(Element& element,
                       bool counts,
                       const ComputedStyle* (*style_of)(const Element&),
-                      const ComputedStyle* (*content_style_of)(Element&)) {
+                      bool (*hides_details_content)(Element&)) {
   const Element* child = nullptr;
   for (Element* ancestor = &element; ancestor;
        ancestor = ancestor->FlatTreeParentElement()) {
@@ -987,7 +986,7 @@ bool IsHiddenByStyles(Element& element,
       if ((child || counts) && HidesContent(*style)) {
         return true;
       }
-      if (child && HidesDetailsContent(*ancestor, content_style_of) &&
+      if (child && hides_details_content(*ancestor) &&
           UserAgentPartAround(*ancestor, *child) == kPseudoIdDetailsContent) {
         return true;
       }
@@ -1023,17 +1022,18 @@ Element* FrameOwnerOf(const Element& element) {
 
 bool IsContentHidden(Element& element) {
   return IsHiddenByStyles(element, /*counts=*/true, &BoxStyleOf,
-                          &EnsureDetailsContentStyle);
+                          &HidesDetailsContent);
 }
 
 bool IsInHiddenContentCrossingFrames(Element& element) {
-  // A script may have changed the styles since the layout, and then what it
-  // shows has no size yet. Blink's locks change with an update of the styles.
+  // A script may have opened a <details> since the layout, and then what it
+  // shows has no size yet.
   if (IsHiddenByStyles(element, /*counts=*/false, &BoxStyleOf,
-                       &LastDetailsContentStyle)) {
+                       &HidDetailsContent)) {
     return true;
   }
-  // Document::IsInFrameWithoutBox() had these elements get their styles.
+  // Document::IsInFrameWithoutBox() had these elements get their styles, though
+  // their documents need not have boxes.
   for (Element* owner = FrameOwnerOf(element); owner;
        owner = FrameOwnerOf(*owner)) {
     // DisplayLockContext::ShouldForceUnlock() lets a frame's element hide it
@@ -1043,7 +1043,7 @@ bool IsInHiddenContentCrossingFrames(Element& element) {
       return true;
     }
     if (IsHiddenByStyles(*owner, /*counts=*/false, &LastStyleOf,
-                         &LastDetailsContentStyle)) {
+                         &HidDetailsContentByLastStyle)) {
       return true;
     }
   }
@@ -1053,13 +1053,16 @@ bool IsInHiddenContentCrossingFrames(Element& element) {
 bool BoxTree::EraseHiddenContent(Element& element,
                                  const ComputedStyle& style,
                                  std::vector<Node*>& children) {
+  bool& hides_details_content = element.BoxState().hides_details_content;
+  hides_details_content = false;
   if (HidesContent(style)) {
     children.clear();
     return true;
   }
-  if (!HidesDetailsContent(element, &EnsureDetailsContentStyle)) {
+  if (!HidesDetailsContent(element)) {
     return false;
   }
+  hides_details_content = true;
   std::erase_if(children, [&element](Node* child) {
     return !child->IsElementNode() ||
            UserAgentPartAround(element, static_cast<Element&>(*child)) ==

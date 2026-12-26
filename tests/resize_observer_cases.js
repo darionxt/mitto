@@ -503,7 +503,11 @@
         const outer = add(`<div style="width: 100px; height: 50px"></div>`);
         observing(([entry]) => {
           log(`ours ${entry.contentRect.width}`);
-          contentDocument.querySelector("details").open = true;
+          // The read brings only the styles up to date, before the details is open.
+          const details = contentDocument.querySelector("details");
+          details.style.color = "red";
+          log(contentWindow.getComputedStyle(details).color);
+          details.open = true;
         }).observe(outer);
         observing(([entry]) => log(`the frame's ${entry.contentRect.width}`), contentWindow.ResizeObserver).observe(
           contentDocument.querySelector("div"),

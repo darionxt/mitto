@@ -18,7 +18,7 @@
    "stopped": ["frame", "first: a,b", "second: b", "frame"],
    "windows": ["ours: inner,outer", "the frame's: inner,outer", "change", "ours: inner", "the frame's: inner", "removed", "frame", "ours: outer", "error: ResizeObserver loop completed with undelivered notifications.", "frame", "error: ResizeObserver loop completed with undelivered notifications."],
    "frames_in_turn": ["outer 100", "inner 10", "the frame's error: ResizeObserver loop completed with undelivered notifications.", "inner 20", "change", "frame", "outer 200", "the frame's error: ResizeObserver loop completed with undelivered notifications.", "frame", "inner 40", "frame"],
-   "details_opened": ["frame", "ours 100", "the frame's error: ResizeObserver loop completed with undelivered notifications.", "frame", "the frame's 10", "frame"],
+   "details_opened": ["frame", "ours 100", "rgb(255, 0, 0)", "the frame's error: ResizeObserver loop completed with undelivered notifications.", "frame", "the frame's 10", "frame"],
    "hidden_frames": {"inline": ["start", "ours: 10", "the frame's: 10", "hidden", "changed", "shown", "ours: 20", "the frame's: 20"], "block": ["start", "ours: 10", "the frame's: 10", "hidden", "changed", "shown", "ours: 20", "the frame's: 20"]},
    "steps": ["resized", "changes", "scroll", "frame", "resized", "change true", "frame", "frame"],
    "media": ["dark", ["change", "(prefers-color-scheme: dark)", true, false, false, true, true, true], true, "listener", "event listener", "light false", "light, read", false, true, "dark and back", "dark again", "listener", "event listener", "light false", "light again", "listener", "event listener", "light true", true, false]
@@ -40,7 +40,7 @@
    "stopped": ["frame", "first: a,b", "second: b", "frame"],
    "windows": ["ours: inner,outer", "the frame's: inner,outer", "change", "ours: inner", "the frame's: inner", "removed", "frame", "ours: outer", "error: ResizeObserver loop completed with undelivered notifications.", "frame", "error: ResizeObserver loop completed with undelivered notifications."],
    "frames_in_turn": ["outer 100", "inner 10", "the frame's error: ResizeObserver loop completed with undelivered notifications.", "inner 20", "change", "frame", "outer 200", "the frame's error: ResizeObserver loop completed with undelivered notifications.", "frame", "inner 40", "frame"],
-   "details_opened": ["frame", "ours 100", "the frame's error: ResizeObserver loop completed with undelivered notifications.", "frame", "the frame's 10", "frame"],
+   "details_opened": ["frame", "ours 100", "rgb(255, 0, 0)", "the frame's error: ResizeObserver loop completed with undelivered notifications.", "frame", "the frame's 10", "frame"],
    "hidden_frames": {"inline": ["start", "ours: 10", "the frame's: 10", "hidden", "changed", "shown", "ours: 20", "the frame's: 20"], "block": ["start", "ours: 10", "the frame's: 10", "hidden", "changed", "shown", "ours: 20", "the frame's: 20"]},
    "steps": ["resized", "changes", "scroll", "frame", "resized", "change true", "frame", "frame"],
    "media": ["dark", ["change", "(prefers-color-scheme: dark)", true, false, false, true, true, true], true, "listener", "event listener", "light false", "light, read", false, true, "dark and back", "dark again", "listener", "event listener", "light false", "light again", "listener", "event listener", "light true", true, false]
