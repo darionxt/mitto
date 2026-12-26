@@ -19,6 +19,7 @@
 namespace mitto {
 
 class Frame;
+class InputDeviceCapabilities;
 
 // Blink's mojom::blink::FocusType: how the focus came to move. kNone is a
 // move that no input made, and kScript one that a script's focus() made.
@@ -59,19 +60,18 @@ struct FocusParams {
               FocusType focus_type,
               const bindings::FocusOptions& focus_options = {},
               FocusTrigger focus_trigger = FocusTrigger::kScript,
-              Frame* initiator_frame = nullptr)
+              Frame* initiator_frame = nullptr,
+              InputDeviceCapabilities* source_capabilities = nullptr)
       : selection_behavior(selection),
         type(focus_type),
         options(focus_options),
         focus_trigger(focus_trigger),
-        initiator_frame(initiator_frame) {}
+        initiator_frame(initiator_frame),
+        source_capabilities(source_capabilities) {}
 
   SelectionBehaviorOnFocus selection_behavior =
       SelectionBehaviorOnFocus::kRestore;
   FocusType type = FocusType::kNone;
-  // Blink's source_capabilities, an InputDeviceCapabilities, comes with the
-  // input of a Page (roadmap, M9): a FocusEvent's sourceCapabilities is null
-  // until then, as for a script's focus() in Chrome.
   bindings::FocusOptions options;
   BlurEventBehavior blur_event_behavior = BlurEventBehavior::kFire;
   FocusTrigger focus_trigger = FocusTrigger::kScript;
@@ -79,6 +79,9 @@ struct FocusParams {
   // which a permissions policy of BlockingFocusWithoutUserActivation would
   // read: off in Chrome 157.
   Frame* initiator_frame = nullptr;
+  // The device whose input moved the focus, which the focus events give as
+  // their sourceCapabilities, or null for a script's move.
+  InputDeviceCapabilities* source_capabilities = nullptr;
 };
 
 }  // namespace mitto

@@ -52,6 +52,7 @@
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/map_coordinates_flags.h"
 #include "mitto/style/computed_style_constants.h"
+#include "ui/gfx/geometry/rect.h"
 
 namespace mitto {
 
@@ -386,6 +387,19 @@ VisibleSelectionInFlatTree PrepareToModify(const SelectionInFlatTree& selection,
       visible_selection.Anchor(), visible_selection.Focus()});
 }
 
+// How far down the page the middle of a caret at `position` is, or nullopt
+// where no caret has a place.
+std::optional<int32_t> AbsoluteCaretY(
+    const PositionInFlatTreeWithAffinity& position) {
+  const gfx::Rect rect = AbsoluteCaretBoundsOf(position);
+  if (rect.IsEmpty()) {
+    return std::nullopt;
+  }
+  return rect.y() + rect.height() / 2;
+}
+
+constexpr int32_t kMaxIterationForPageGranularityMovement = 1024;
+
 }  // namespace
 
 std::optional<ModifiedSelection> ModifySelection(
@@ -421,6 +435,82 @@ std::optional<ModifiedSelection> ModifySelection(
               : SelectionInFlatTree{visible_selection.Anchor(),
                                     position.GetPosition()}));
   return ModifiedSelection{result.AsSelection(), line_direction_point};
+}
+
+std::optional<SelectionInDomTree> ModifySelectionByPage(
+    const SelectionInDomTree& selection,
+    SelectionModifyAlteration alter,
+    int32_t vertical_distance,
+    SelectionModifyDirection direction) {
+  if (vertical_distance == 0) {
+    return std::nullopt;
+  }
+  const VisibleSelectionInFlatTree visible_selection =
+      PrepareToModify(ToSelectionInFlatTree(selection), alter);
+  if (visible_selection.IsNone()) {
+    return std::nullopt;
+  }
+
+  const bool is_up = direction == SelectionModifyDirection::kBackward;
+  const bool is_move = alter == SelectionModifyAlteration::kMove;
+  const TextAffinity affinity = visible_selection.AsSelection().affinity;
+  const PositionInFlatTree& from =
+      !is_move ? visible_selection.Focus()
+               : (is_up ? visible_selection.Start() : visible_selection.End());
+  const PositionInFlatTreeWithAffinity visible_from =
+      CreateVisiblePosition(from, affinity);
+  const PositionInFlatTreeWithAffinity start =
+      is_move ? visible_from : ComputeVisibleFocus(visible_selection);
+  const LayoutUnit line_direction_point = LineDirectionPointOf(visible_from);
+
+  // Both count the way that the selection goes.
+  std::optional<int32_t> start_y = AbsoluteCaretY(start);
+  if (!start_y) {
+    return std::nullopt;
+  }
+  if (is_up) {
+    start_y = -*start_y;
+  }
+  int32_t last_y = *start_y;
+
+  PositionInFlatTreeWithAffinity result;
+  PositionInFlatTreeWithAffinity position = start;
+  for (int32_t i = 0; i < kMaxIterationForPageGranularityMovement; ++i) {
+    const PositionInFlatTreeWithAffinity next = CreateVisiblePosition(
+        is_up ? PreviousLinePosition(position, line_direction_point)
+              : NextLinePosition(position, line_direction_point));
+    if (next.IsNull() || next.GetPosition() == position.GetPosition()) {
+      break;
+    }
+    std::optional<int32_t> next_y = AbsoluteCaretY(next);
+    if (!next_y) {
+      break;
+    }
+    if (is_up) {
+      next_y = -*next_y;
+    }
+    if (*next_y - *start_y > vertical_distance) {
+      break;
+    }
+    if (*next_y >= last_y) {
+      last_y = *next_y;
+      result = next;
+    }
+    position = next;
+  }
+  if (result.IsNull()) {
+    return std::nullopt;
+  }
+
+  return VisibleSelection(
+             ToSelectionInDomTree(
+                 is_move ? SelectionInFlatTree::Collapsed(
+                               result.GetPosition(),
+                               is_up ? TextAffinity::kUpstream
+                                     : TextAffinity::kDownstream)
+                         : SelectionInFlatTree{visible_selection.Anchor(),
+                                               result.GetPosition()}))
+      .AsSelection();
 }
 
 }  // namespace mitto

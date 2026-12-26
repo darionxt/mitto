@@ -5,12 +5,13 @@
 //
 // Focusgroup, as Chrome 157 has it on: the focusgroup attribute, which makes
 // its element the owner of a group whose items sequential navigation visits
-// as one stop per segment, at the segment's entry. The arrow keys that move
-// within a group come with input (roadmap, M9). FocusgroupV2's grid and feed
-// behaviours and their modifiers are off in Chrome 157, as here.
+// as one stop per segment, at the segment's entry, and among which the arrow
+// keys, Home and End move the focus. FocusgroupV2's grid and feed behaviours
+// and their modifiers are off in Chrome 157, as here.
 //
 // Upstream: third_party/blink/renderer/core/dom/focusgroup_flags.h
 // Upstream: third_party/blink/renderer/core/dom/focusgroup_flags.cc
+// Upstream: third_party/blink/renderer/core/page/focusgroup_controller.h
 // Upstream: third_party/blink/renderer/core/page/focusgroup_controller_utils.h
 // Upstream: third_party/blink/renderer/core/page/focusgroup_controller_utils.cc
 // Upstream: third_party/blink/renderer/core/dom/focusgroup_dom_token_list.cc
@@ -27,6 +28,7 @@ namespace mitto {
 
 class Document;
 class Element;
+class KeyboardEvent;
 
 namespace focusgroup {
 
@@ -139,6 +141,11 @@ const Element* FindExcludedSubtreeRoot(const Element* element);
 // Document::UpdateFocusgroupLastFocused(): the group of the element that got
 // the focus remembers it, unless it says nomemory.
 void UpdateLastFocused(Element& focused_element);
+
+// FocusgroupController::HandleKeyboardEvent(): moves the focus within the group
+// of the focused element that `event`, the keydown of an arrow key, Home or End
+// without a modifier, came from. Whether it moved.
+bool HandleKeyboardEvent(const KeyboardEvent& event, Document& document);
 
 }  // namespace focusgroup
 

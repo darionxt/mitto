@@ -58,6 +58,7 @@
 #include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/mixed_content_checker.h"
 #include "mitto/dom/mouse_event.h"
 #include "mitto/dom/navigation_policy.h"
@@ -188,6 +189,12 @@ void HTMLAnchorElementBase::RunActivationBehaviorBeforeDOMActivate(
 }
 
 void HTMLAnchorElementBase::DefaultEventHandler(Event& event) {
+  if (IsFocused() && KeyboardEvent::IsEnterKeyKeydownEvent(event) &&
+      FindAttribute(u"href")) {
+    event.SetDefaultHandled();
+    DispatchSimulatedClick(event);
+    return;
+  }
   // An auxclick has no activation behaviour, so it comes this way either way.
   if ((!CleanUpActivationBehaviorEnabled() || event.Type() == u"auxclick") &&
       IsLinkClick(event)) {

@@ -248,6 +248,8 @@ void WorkerScheduler::RequestBeginFrame(BeginFrameCallback begin_frame) {
 }
 
 // A worker's frames follow the display's vsyncs, which the Page's set.
+void WorkerScheduler::DidHandleDiscreteInput() {}
+
 void WorkerScheduler::SetRefreshRate(int hertz) {}
 
 }  // namespace mitto
