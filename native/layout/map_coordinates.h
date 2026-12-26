@@ -204,6 +204,7 @@ namespace mitto {
 class Element;
 class LayoutBox;
 class LayoutBoxModelObject;
+class LayoutInline;
 class LayoutObject;
 class Node;
 class PhysicalBoxFragment;
@@ -404,6 +405,10 @@ inline PhysicalRect AbsoluteToLocalRect(const LayoutObject& object,
 // Where fragment `index` of the box is from its first one, which is what maps
 // to an ancestor.
 PhysicalOffset OffsetFromFirstFragment(const LayoutBox& box, size_t index);
+
+// Whether `target` is in an annotation of `start_object`, a ruby.
+bool IsInChildRubyText(const LayoutInline& start_object,
+                       const LayoutObject* target);
 
 // LayoutObject::QuadsInAncestor(): the border box quads of `object` in
 // `ancestor`'s coordinates, one for each fragment of a box, and those of
