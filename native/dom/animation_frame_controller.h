@@ -116,6 +116,10 @@ class AnimationFrameController {
   // ScriptedAnimationController::EnqueueEvent(): `event` fires at `target` in
   // the next frame, before its callbacks.
   void EnqueueEvent(EventTarget& target, Event& event);
+  // ScriptedAnimationController::EnqueuePerFrameEvent(): the same, unless an
+  // event of that type waits for `target` already, as one `scroll` tells of
+  // all that a frame scrolled.
+  void EnqueuePerFrameEvent(EventTarget& target, Event& event);
 
   // ScriptedAnimationController::EnqueueTask(), as Document's
   // EnqueueAnimationFrameTask() asks it: `task` runs in the next frame, after
@@ -189,6 +193,9 @@ class AnimationFrameController {
   // of `step` that wait now fire, and the rest wait on.
   enum class EventStep {
     kPageReveal,
+    kResize,
+    // `scroll` and `scrollend`, and what comes with scroll snapping.
+    kScroll,
     // Those of no other step, such as a dialog's close.
     kOther,
   };
