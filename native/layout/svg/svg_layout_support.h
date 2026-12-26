@@ -30,6 +30,10 @@
 
 #include "mitto/geometry/affine_transform.h"
 
+namespace gfx {
+class RectF;
+}  // namespace gfx
+
 namespace mitto {
 
 class ComputedStyle;
@@ -47,8 +51,24 @@ const LayoutSVGRoot& ComputeTransformToSVGRoot(const LayoutObject& object,
 // Determines whether the passed style's `overflow` clips a box of SVG.
 bool IsOverflowHidden(const ComputedStyle& style);
 
+// ComputedStyle::HasStroke().
+bool HasStroke(const ComputedStyle& style);
+
 // Blink's ApplyStrokeStyleToStrokeData(), less the dashes.
 StrokeData StrokeDataFor(const LayoutObject& object);
+
+// The bounds of a <text>, or of an inline box in one, with its stroke, from
+// those without.
+gfx::RectF ExtendTextBBoxWithStroke(const LayoutObject& object,
+                                    const gfx::RectF& text_bounds);
+
+// Whether `text` is a text that an element of a <text> may have in it: one of
+// SVG that is not empty.
+bool IsLayoutableTextNode(const LayoutObject& text);
+
+// How much larger than in its own coordinates `object` is in those of the box
+// around the outermost svg.
+float CalculateScreenFontSizeScalingFactor(const LayoutObject& object);
 
 }  // namespace svg_layout_support
 
