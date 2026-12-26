@@ -174,7 +174,7 @@ EventDispatcher::EventDispatcher(Node& node, Event& event)
     // one goes to the element that it comes from, whose activation behaviour
     // Blink's FindActivationTarget() looks for first then.
     : node_(&event_handling_util::OriginatingNodeOf(node)), event_(&event) {
-  if (node.GetPseudoId() != kPseudoIdNone) {
+  if (node_.Get() != &node) {
     event_->SetPseudoElementTarget(static_cast<PseudoElement&>(node));
   }
   event_->InitEventPath(*node_);

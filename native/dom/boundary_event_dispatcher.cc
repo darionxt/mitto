@@ -140,10 +140,19 @@ void BoundaryEventDispatcher::SendBoundaryEventsSameOrigin(
     return;
   }
 
+  // No page sees a pseudo-element. Of one that a listener removed, which comes
+  // from no element any more, Blink gives it the object all the same.
+  const auto related = [](Node* node) {
+    return node && event_handling_util::OriginatingNodeOf(*node)
+                           .GetPseudoId() == kPseudoIdNone
+               ? node
+               : nullptr;
+  };
+
   // Dispatch out event
   if (event_handling_util::IsInDocument(exited_target) &&
       !original_exited_target_removed) {
-    Dispatch(*exited_target, entered_target, out_event_,
+    Dispatch(*exited_target, related(entered_target), out_event_,
              /*check_for_listener=*/false);
   }
 
@@ -181,13 +190,13 @@ void BoundaryEventDispatcher::SendBoundaryEventsSameOrigin(
 
   // Dispatch leave events, in child-to-parent order.
   for (size_t i = 0; i < exited_common_parent_index; ++i) {
-    Dispatch(*exited_ancestors[i], entered_target, leave_event_,
+    Dispatch(*exited_ancestors[i], related(entered_target), leave_event_,
              !exited_node_has_capturing_ancestor);
   }
 
   // Dispatch over event
   if (event_handling_util::IsInDocument(entered_target)) {
-    Dispatch(*entered_target, exited_target, over_event_,
+    Dispatch(*entered_target, related(exited_target), over_event_,
              /*check_for_listener=*/false);
   }
 
@@ -198,7 +207,7 @@ void BoundaryEventDispatcher::SendBoundaryEventsSameOrigin(
 
   // Dispatch enter events, in parent-to-child order.
   for (size_t i = entered_common_parent_index; i > 0; --i) {
-    Dispatch(*entered_ancestors[i - 1], exited_target, enter_event_,
+    Dispatch(*entered_ancestors[i - 1], related(exited_target), enter_event_,
              !entered_node_has_capturing_ancestor);
   }
 }

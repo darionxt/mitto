@@ -9,6 +9,7 @@
 
 #include <vector>
 
+#include "base/check.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/v8_css_pseudo_element.h"
@@ -87,6 +88,7 @@ CSSPseudoElement* CSSPseudoElement::From(PseudoElement& pseudo_element) {
     }
     chain.push_back(node->GetPseudoId());
     node = node->BoxState().parent.Get();
+    CHECK(node);
   }
   if (!node->IsConnected()) {
     return nullptr;

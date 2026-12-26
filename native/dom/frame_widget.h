@@ -71,6 +71,10 @@ class FrameWidget {
   FrameWidget& operator=(const FrameWidget&) = delete;
   ~FrameWidget();
 
+  // The window closes: no move that waits goes out any more, and those who wait
+  // for that hear so now.
+  void Close();
+
   // HandleKeyEvent() and HandleCharEvent().
   WebInputEventResult HandleKeyboardEvent(const WebKeyboardEvent& event);
 
@@ -81,10 +85,10 @@ class FrameWidget {
   // DispatchRafAlignedInput(): the moves that wait, as a frame begins.
   void DispatchRafAlignedInput();
   bool HasQueuedMoves() const { return !queued_moves_.empty(); }
-  const std::vector<WebMouseEvent>& queued_moves() const {
-    return queued_moves_;
-  }
-  // Runs `done` with true once no move waits, or with false as the window goes.
+  // Where the moves are that no frame has got yet, from the top left of the
+  // window's viewport, in the pixels of the display.
+  std::vector<gfx::PointF> QueuedPositions() const;
+  // Runs `done` with true once no move waits, or with false in Close().
   void CallWhenMovesDispatched(base::OnceCallback<void(bool dispatched)> done);
 
   // InputHandlerProxy::PerformEventAttribution(): the innermost frame, of any
@@ -93,7 +97,23 @@ class FrameWidget {
   Frame& FrameAt(const gfx::PointF& position) const;
 
  private:
-  struct RoutedEvent;
+  // An event on its way from the browser process.
+  struct RoutedEvent {
+    // Makes of `sent`, whose place is in the window's viewport, the event that
+    // `target` gets, the topmost frame of its process. Its place there goes by
+    // where the frames are now, as the browser process works it out, whatever
+    // a script moves before the event goes out.
+    RoutedEvent(Frame& target, const WebMouseEvent& sent);
+    RoutedEvent(const RoutedEvent&);
+    RoutedEvent(RoutedEvent&&);
+    RoutedEvent& operator=(const RoutedEvent&);
+    RoutedEvent& operator=(RoutedEvent&&);
+    ~RoutedEvent();
+
+    base::WeakPtr<Frame> local_root;
+    WebMouseEvent event;
+    gfx::PointF position_in_window;
+  };
 
   WebInputEventResult HandleKeyEvent(const WebKeyboardEvent& event);
   WebInputEventResult HandleCharEvent(const WebKeyboardEvent& event);
@@ -129,6 +149,9 @@ class FrameWidget {
   // handled.
   bool suppress_next_keypress_event_ = false;
   std::vector<WebMouseEvent> queued_moves_;
+  // Those of the events that DispatchRoutedEvents() has yet to hand out, the
+  // next at the end.
+  std::vector<gfx::PointF> undelivered_positions_;
   // MainThreadEventQueue's raf_fallback_timer_.
   base::OneShotTimer raf_fallback_timer_;
   std::vector<base::OnceCallback<void(bool dispatched)>> when_dispatched_;
