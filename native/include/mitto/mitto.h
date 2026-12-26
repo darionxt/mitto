@@ -120,13 +120,17 @@
 
 // How the input of a MITTO_PAGE_EVENT_INPUT_PLAYED went: all of it was played;
 // no element matches a selector of it; a selector of it doesn't parse; an
-// element of it doesn't have the focus, which only a pointer gives it; or its
-// window has closed. What came after the sample that failed was not played.
+// element of it doesn't have the focus, which only a pointer gives it; its
+// window has closed; a button of the mouse was to go down outside the window's
+// viewport; or a button was to go down that is down, or up that is up. What
+// came after the sample that failed was not played.
 #define MITTO_PAGE_INPUT_PLAYED 0
 #define MITTO_PAGE_INPUT_NO_ELEMENT 1
 #define MITTO_PAGE_INPUT_BAD_SELECTOR 2
 #define MITTO_PAGE_INPUT_NEEDS_POINTER 3
 #define MITTO_PAGE_INPUT_WINDOW_CLOSED 4
+#define MITTO_PAGE_INPUT_OUTSIDE_VIEWPORT 5
+#define MITTO_PAGE_INPUT_BUTTON_STATE 6
 
 // A flag of mitto_page_input(): the first sample's wait counts from the last
 // sample of the input before.
