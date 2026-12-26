@@ -762,6 +762,12 @@ bool HasBorderRadius(const ComputedStyle& style) {
          !style.BorderBottomRightRadius().Width().IsZero();
 }
 
+FloatRoundedRect RoundedBorder(const ComputedStyle& style,
+                               const PhysicalRect& border_rect) {
+  return ComputeRoundedBorderFromStyle(style, gfx::RectF(border_rect),
+                                       border_rect.size, PhysicalBoxSides());
+}
+
 FloatRoundedRect PixelSnappedRoundedBorder(const ComputedStyle& style,
                                            const PhysicalRect& border_rect,
                                            PhysicalBoxSides sides_to_include) {

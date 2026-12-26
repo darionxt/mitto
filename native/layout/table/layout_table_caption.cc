@@ -14,4 +14,8 @@ const char* LayoutTableCaption::GetName() const {
   return "LayoutTableCaption";
 }
 
+bool LayoutTableCaption::CreatesNewFormattingContext() const {
+  return true;
+}
+
 }  // namespace mitto

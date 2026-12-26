@@ -289,6 +289,12 @@ class ConstraintSpaceBuilder final {
     space_.bitfields_.is_painted_atomically = b;
   }
 
+  void SetIsHiddenDueToLayout(bool is_hidden_due_to_layout) {
+    if (is_hidden_due_to_layout) {
+      space_.bitfields_.is_hidden_due_to_layout = true;
+    }
+  }
+
   void SetFragmentationType(FragmentationType fragmentation_type) {
 #if DCHECK_IS_ON()
     DCHECK(!checks_.is_block_direction_fragmentation_type_set);
@@ -521,6 +527,29 @@ class ConstraintSpaceBuilder final {
     }
   }
 
+  void SetTableRowData(const TableConstraintSpaceData* table_data,
+                       size_t row_index) {
+#if DCHECK_IS_ON()
+    DCHECK(!checks_.is_table_row_data_set);
+    checks_.is_table_row_data_set = true;
+#endif
+    auto& row = EnsureRareData()->Ensure<RareData::TableRowData>();
+    row.table_data = table_data;
+    row.row_index = row_index;
+  }
+
+  void SetTableSectionData(
+      scoped_refptr<const TableConstraintSpaceData> table_data,
+      size_t section_index) {
+#if DCHECK_IS_ON()
+    DCHECK(!checks_.is_table_section_data_set);
+    checks_.is_table_section_data_set = true;
+#endif
+    auto& section = EnsureRareData()->Ensure<RareData::TableSectionData>();
+    section.table_data = std::move(table_data);
+    section.section_index = section_index;
+  }
+
   void SetIsTableCellChild(bool b) {
     space_.bitfields_.is_table_cell_child = b;
   }
@@ -662,6 +691,8 @@ class ConstraintSpaceBuilder final {
     bool is_table_cell_alignment_baseline_set = false;
     bool is_table_cell_column_index_set = false;
     bool is_table_cell_with_collapsed_borders_set = false;
+    bool is_table_row_data_set = false;
+    bool is_table_section_data_set = false;
     bool is_grid_layout_subtree_set = false;
     bool to_constraint_space_called = false;
   } checks_;

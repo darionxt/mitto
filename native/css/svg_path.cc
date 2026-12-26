@@ -52,11 +52,6 @@ bool IsHTMLSpace(char16_t c) {
   return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r';
 }
 
-bool IsRelative(SvgPathCommand command) {
-  return command >= SvgPathCommand::kMoveToAbs &&
-         std::to_underlying(command) % 2 == 1;
-}
-
 bool IsDigit(char16_t c) {
   return c >= '0' && c <= '9';
 }
@@ -415,6 +410,17 @@ SvgPath ParseSvgPathUntilError(std::u16string_view data) {
 }
 
 // SVGPathAbsolutizer.
+bool IsRelative(SvgPathCommand command) {
+  return command >= SvgPathCommand::kMoveToAbs &&
+         std::to_underlying(command) % 2 == 1;
+}
+
+SvgPathCommand AbsoluteCommand(SvgPathCommand command) {
+  return IsRelative(command)
+             ? static_cast<SvgPathCommand>(std::to_underlying(command) - 1)
+             : command;
+}
+
 SvgPath AbsoluteSvgPath(const SvgPath& path) {
   SvgPath result = path;
   SvgPathPoint current;
@@ -425,8 +431,7 @@ SvgPath AbsoluteSvgPath(const SvgPath& path) {
   };
   for (SvgPathSegment& segment : result) {
     if (IsRelative(segment.command)) {
-      segment.command =
-          static_cast<SvgPathCommand>(std::to_underlying(segment.command) - 1);
+      segment.command = AbsoluteCommand(segment.command);
       if (segment.command != SvgPathCommand::kArcAbs) {
         add_current(segment.point1);
         add_current(segment.point2);

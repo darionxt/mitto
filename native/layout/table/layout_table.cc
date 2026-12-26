@@ -147,4 +147,12 @@ bool LayoutTable::CanMergeWith(const LayoutBoxModelObject& other) const {
   return other.IsTable();
 }
 
+PhysicalBoxStrut LayoutTable::BorderOutsets() const {
+  if (HasCollapsedBorders() && cached_table_borders_) {
+    return cached_table_borders_->TableBorder().ConvertToPhysical(
+        Style().GetWritingDirection());
+  }
+  return LayoutBlock::BorderOutsets();
+}
+
 }  // namespace mitto

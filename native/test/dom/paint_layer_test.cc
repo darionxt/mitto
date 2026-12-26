@@ -718,6 +718,144 @@ TEST(PaintLayerTest, HitTestBorderRadius) {
   EXPECT_EQ(HitTest(document, 50, 250), "relative");
 }
 
+// Outside a clip-path is outside the box and all that is in it, a layer of its
+// own too. Its lengths are of the box, those of a zoomed one zoomed, and what
+// the shape's lines go around is inside by its fill rule.
+TEST(PaintLayerTest, HitTestClipPathShapes) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>
+      body { margin: 0 }
+      body > div { width: 100px; height: 100px }
+    </style>
+    <div style='clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%)'>
+      <div id='in_polygon' style='position: relative; height: 100px'></div>
+    </div>
+    <div id='path' style='clip-path: path("M0 0H100L0 100Z")'></div>
+    <div id='path_even_odd' style='clip-path: path(evenodd,
+      "M0 0H100V100H0ZM25 25h50v50h-50z")'></div>
+    <div id='even_odd' style='clip-path: polygon(evenodd, 0 0, 100px 0,
+      100px 100px, 0 100px, 0 0, 25px 25px, 75px 25px, 75px 75px, 25px 75px,
+      25px 25px)'></div>
+    <div id='non_zero' style='clip-path: polygon(0 0, 100px 0,
+      100px 100px, 0 100px, 0 0, 25px 25px, 75px 25px, 75px 75px, 25px 75px,
+      25px 25px)'></div>
+    <div id='zoomed' style='width: 50px; height: 50px; zoom: 2;
+      clip-path: path("M0 0H50L0 50Z")'></div>
+  )HTML");
+
+  EXPECT_EQ(HitTest(document, 50, 50), "in_polygon");
+  EXPECT_EQ(HitTest(document, 20, 20), "body");
+  EXPECT_EQ(ListHitTest(document, 20, 20), "body html #document");
+  EXPECT_EQ(HitTest(document, 20, 120), "path");
+  EXPECT_EQ(HitTest(document, 80, 180), "body");
+  EXPECT_EQ(HitTest(document, 10, 210), "path_even_odd");
+  EXPECT_EQ(HitTest(document, 50, 250), "body");
+  EXPECT_EQ(HitTest(document, 10, 350), "even_odd");
+  EXPECT_EQ(HitTest(document, 50, 350), "body");
+  EXPECT_EQ(HitTest(document, 50, 450), "non_zero");
+  EXPECT_EQ(HitTest(document, 70, 520), "zoomed");
+  EXPECT_EQ(HitTest(document, 80, 580), "body");
+}
+
+// The commands of shape(): its lines, curves with the points that they are
+// relative to, and arcs.
+TEST(PaintLayerTest, HitTestClipPathShapeFunction) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>
+      body { margin: 0 }
+      body > div { width: 100px; height: 100px }
+    </style>
+    <div id='lines' style='clip-path: shape(from 0 0, hline to 50%,
+      line by 50% 50px, vline to 100%, hline by -100%, close)'></div>
+    <div id='curve' style='clip-path: shape(from 0 0, hline to 100%,
+      curve to 0 100% with 100% 100%, close)'></div>
+    <div id='curve_by' style='clip-path: shape(from 0 0, hline to 100%,
+      curve by -100% 100% with 0 0 from end / 0 100% from start, close)'></div>
+    <div id='smooth' style='clip-path: shape(from 0 50%,
+      curve to 50% 50% with 25% 0, smooth to 100% 50%, close)'></div>
+    <div id='arc' style='clip-path: shape(from 0 50%,
+      arc to 100% 50% of 50% cw, vline to 100%, hline to 0, close)'></div>
+    <div id='zoomed' style='width: 50px; height: 50px; zoom: 2;
+      clip-path: shape(from 0 0, line to 50px 0, line to 0 50px, close)'></div>
+  )HTML");
+
+  EXPECT_EQ(HitTest(document, 40, 10), "lines");
+  EXPECT_EQ(HitTest(document, 90, 90), "lines");
+  EXPECT_EQ(HitTest(document, 90, 10), "body");
+  EXPECT_EQ(HitTest(document, 70, 170), "curve");
+  EXPECT_EQ(HitTest(document, 85, 185), "body");
+  EXPECT_EQ(HitTest(document, 40, 220), "curve_by");
+  EXPECT_EQ(HitTest(document, 90, 290), "body");
+  // Over the line first, and then as far under it.
+  EXPECT_EQ(HitTest(document, 25, 340), "smooth");
+  EXPECT_EQ(HitTest(document, 25, 360), "body");
+  EXPECT_EQ(HitTest(document, 75, 340), "body");
+  EXPECT_EQ(HitTest(document, 75, 360), "smooth");
+  EXPECT_EQ(HitTest(document, 50, 410), "arc");
+  EXPECT_EQ(HitTest(document, 5, 405), "body");
+  EXPECT_EQ(HitTest(document, 5, 495), "arc");
+  EXPECT_EQ(HitTest(document, 70, 520), "zoomed");
+  EXPECT_EQ(HitTest(document, 80, 580), "body");
+}
+
+// A box as a clip-path has the round corners of the box, and a shape goes by
+// the box that is given with it.
+TEST(PaintLayerTest, HitTestClipPathBoxes) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>
+      body { margin: 0 }
+      body > div { width: 100px; height: 100px }
+    </style>
+    <div style='border-radius: 50px; clip-path: border-box'>
+      <div id='in_round' style='height: 100px'></div>
+    </div>
+    <div id='content' style='box-sizing: border-box; padding: 20px;
+                             clip-path: content-box'></div>
+    <div id='padding' style='box-sizing: border-box; border: 20px solid;
+                             clip-path: inset(0 50% 0 0) padding-box'></div>
+    <div style='clip-path: margin-box; margin-bottom: 20px'>
+      <div id='in_margin' style='position: relative; top: 110px;
+                                 height: 20px'></div>
+    </div>
+    <div id='moved' style='transform: translateX(100px);
+                           clip-path: inset(0 50% 0 0)'></div>
+  )HTML");
+
+  EXPECT_EQ(HitTest(document, 50, 50), "in_round");
+  EXPECT_EQ(HitTest(document, 5, 5), "body");
+  EXPECT_EQ(HitTest(document, 50, 150), "content");
+  EXPECT_EQ(HitTest(document, 10, 110), "body");
+  EXPECT_EQ(HitTest(document, 30, 250), "padding");
+  EXPECT_EQ(HitTest(document, 10, 250), "body");
+  EXPECT_EQ(HitTest(document, 60, 250), "body");
+  EXPECT_EQ(HitTest(document, 50, 415), "in_margin");
+  EXPECT_EQ(HitTest(document, 50, 425), "body");
+  EXPECT_EQ(HitTest(document, 110, 470), "moved");
+  EXPECT_EQ(HitTest(document, 180, 470), "body");
+}
+
+// The box of an inline box is its fragment, and a reference to nothing clips
+// nothing.
+TEST(PaintLayerTest, HitTestClipPathOfInlineBox) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>body { margin: 0 }</style>
+    <div id='reference' style='height: 100px; clip-path: url(#none)'></div>
+    <div id='line'>before <span id='inline'
+      style='clip-path: inset(0 50% 0 0)'>inline</span></div>
+  )HTML");
+
+  EXPECT_EQ(HitTest(document, 50, 50), "reference");
+  const gfx::RectF inline_rect =
+      AbsoluteBoundingBoxRectF(document.Object(u"inline"));
+  const float y = inline_rect.CenterPoint().y();
+  EXPECT_EQ(HitTest(document, inline_rect.x() + 2, y), "inline");
+  EXPECT_EQ(HitTest(document, inline_rect.right() - 2, y), "line");
+}
+
 TEST(PaintLayerTest, HitTestPointerEventsAndVisibility) {
   const LaidOutDocument document(
       uR"HTML(

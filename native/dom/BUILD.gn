@@ -1429,6 +1429,7 @@ executable("dom_test") {
     "//mitto/test/dom/style_invalidation_test.cc",
     "//mitto/test/dom/styled_document.cc",
     "//mitto/test/dom/styled_document.h",
+    "//mitto/test/dom/table_layout_test.cc",
     "//mitto/test/dom/timing_calculations_test.cc",
     "//mitto/test/dom/visible_selection_test.cc",
     "//mitto/test/dom/visible_units_test.cc",

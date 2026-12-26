@@ -47,7 +47,8 @@ FragmentBuilder::FragmentBuilder(const LayoutInputNode& node,
       style_(style),
       writing_direction_(writing_direction),
       layout_object_(node.GetLayoutBox()),
-      previous_break_token_(previous_break_token) {
+      previous_break_token_(previous_break_token),
+      is_hidden_due_to_layout_(space.IsHiddenDueToLayout()) {
   DCHECK(style_);
 }
 
