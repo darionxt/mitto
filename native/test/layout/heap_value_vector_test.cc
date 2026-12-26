@@ -180,7 +180,7 @@ TEST(HeapVectorTest, AWeakListIsAsLongAsWhatLives) {
     v8::Isolate::GetCurrent()->LowMemoryNotification();
   }
   // What one round adds, and as much again at most.
-  EXPECT_LT(holder->items.size(), size_t{300});
+  EXPECT_TRUE(holder->items.size() < 300);
   EXPECT_TRUE(holder->items[0] == kept.Get());
 }
 
