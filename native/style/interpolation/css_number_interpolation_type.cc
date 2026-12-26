@@ -43,6 +43,8 @@ InterpolationValue CssNumberInterpolationType::MaybeConvertValue(
     const CssValue& value,
     const InterpolationEnvironment& environment) const {
   const auto* const primitive = DynamicTo<CssPrimitiveValue>(&value);
+  // As in Blink, a function that gives a percentage, such as calc(100%), is no
+  // number and changes in one step. The parser makes a number of a plain 100%.
   return primitive && primitive->IsNumber()
              ? MakeNumber(ComputeNumber(
                    *primitive, environment.state().LengthConversionData()))
