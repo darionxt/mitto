@@ -73,6 +73,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/text_control_element.h"
 #include "third_party/icu/source/common/unicode/uchar.h"
 #include "third_party/icu/source/common/unicode/utf16.h"
 
@@ -592,18 +593,10 @@ bool IsReadOnly(const Element& element) {
 }
 
 bool IsPlaceholderShown(const Element& element) {
-  if (!HasAttribute(element, u"placeholder")) {
-    return false;
-  }
-  if (element.HasHTMLTagName(u"textarea")) {
-    return TextAreaValue(element).empty();
-  }
-  if (!element.HasHTMLTagName(u"input")) {
-    return false;
-  }
-  const std::u16string type = InputType(element);
-  return IsTextFieldType(type) &&
-         InputValue(element, type).value_or(u"").empty();
+  return (element.HasHTMLTagName(u"input") ||
+          element.HasHTMLTagName(u"textarea")) &&
+         static_cast<const TextControlElement&>(element)
+             .PlaceholderShouldBeVisible();
 }
 
 // :valid and :invalid, as Blink's SelectorChecker asks the element: a form,
