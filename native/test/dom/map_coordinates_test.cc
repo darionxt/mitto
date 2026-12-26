@@ -886,16 +886,26 @@ TEST(MapCoordinatesTest, MouseEventOffsetInAnSvg) {
     <svg width='100' height='100' style='display:block; margin:10px;
     border:4px solid'>
       <g><svg><rect id='shape' x='30' width='10' height='10'></rect></svg></g>
-      <g style='display:none'><rect id='hidden'></rect></g>
+      <g style='display:none'><rect id='in-hidden-g'></rect></g>
+      <svg style='display:none'><rect id='in-hidden-svg'></rect></svg>
+      <title id='title'></title>
+      <tspan id='tspan'></tspan>
+      <text><tspan id='tspan-in-text'></tspan></text>
     </svg>
   )HTML");
 
-  const std::optional<gfx::PointF> offset =
-      MouseEventOffsetInTarget(document.ById(u"shape"), gfx::PointF(20, 30));
-  ASSERT_TRUE(offset);
-  EXPECT_EQ(offset->ToString(), "6,16");
-  EXPECT_FALSE(
-      MouseEventOffsetInTarget(document.ById(u"hidden"), gfx::PointF(20, 30)));
+  const auto offset_in = [&document](const char16_t* id) {
+    const std::optional<gfx::PointF> offset =
+        MouseEventOffsetInTarget(document.ById(id), gfx::PointF(20, 30));
+    return offset ? offset->ToString() : "none";
+  };
+  EXPECT_EQ(offset_in(u"shape"), "6,16");
+  EXPECT_EQ(offset_in(u"tspan-in-text"), "6,16");
+  // A g has a layout object whatever its display is.
+  EXPECT_EQ(offset_in(u"in-hidden-g"), "6,16");
+  EXPECT_EQ(offset_in(u"in-hidden-svg"), "none");
+  EXPECT_EQ(offset_in(u"title"), "none");
+  EXPECT_EQ(offset_in(u"tspan"), "none");
 }
 
 TEST(MapCoordinatesTest, Transforms) {

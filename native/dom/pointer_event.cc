@@ -153,6 +153,10 @@ bool PointerEvent::IsPointerEvent() const {
 }
 
 DispatchEventResult PointerEvent::DispatchEvent(EventDispatcher& dispatcher) {
+  if (Type().empty()) {
+    return DispatchEventResult::kNotCanceled;  // Shouldn't happen.
+  }
+
   if (IsTrusted()) {
     for (size_t i = 0; i < coalesced_events_.size(); ++i) {
       coalesced_events_[i]->SetTarget(&dispatcher.GetNode());

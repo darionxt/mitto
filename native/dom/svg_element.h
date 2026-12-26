@@ -61,6 +61,7 @@
 #include <string>
 #include <string_view>
 
+#include "mitto/css/computed_style_base_constants.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/svg_animated_values.h"
@@ -118,6 +119,11 @@ class SVGElement : public Element {
   void SendSVGLoadEventToSelfAndAncestorChainIfPossible();
   // Whether the resources of the element and of its SVG children have come.
   virtual bool HaveLoadedRequiredResources();
+
+  // Whether Blink gives the element a layout object while its display is
+  // `display`, as its class says there, but whatever requiredExtensions and
+  // systemLanguage say.
+  bool LayoutObjectIsNeeded(EDisplay display) const;
 
   // Writes back the value that a page set of an animated value, which the
   // value keeps rather than reading again.
