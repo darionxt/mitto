@@ -45,9 +45,12 @@
 
 namespace mitto {
 
+class EventDispatcher;
 class EventPath;
 class EventTarget;
 class Node;
+
+enum class DispatchEventResult;
 
 class Event : public bindings::ScriptWrappable {
  public:
@@ -105,8 +108,15 @@ class Event : public bindings::ScriptWrappable {
   bool CancelBubble() const { return stop_propagation_; }
   void SetCancelBubble(bool value);
 
-  // Whether its interface is MouseEvent or one that inherits from it, such as
-  // PointerEvent, whose click is an activation event.
+  // Whether its class is UIEvent, KeyboardEvent or PointerEvent, or one that
+  // inherits from it.
+  virtual bool IsUIEvent() const;
+  virtual bool IsKeyboardEvent() const;
+  virtual bool IsPointerEvent() const;
+  // Whether it is one that a mouse fires: a MouseEvent, or a PointerEvent that
+  // Chrome makes of a click, an auxclick or a contextmenu, but no other
+  // PointerEvent and no DragEvent or WheelEvent, though their classes inherit
+  // from MouseEvent.
   virtual bool IsMouseEvent() const;
   // Whether it is an ErrorEvent, whose error at a window an `onerror`
   // handler takes as five arguments.
@@ -114,9 +124,9 @@ class Event : public bindings::ScriptWrappable {
   // Whether it is a BeforeUnloadEvent, whose returnValue an `onbeforeunload`
   // handler sets.
   virtual bool IsBeforeUnloadEvent() const;
-  // Where kReferenceTarget's related target starts: the source or submitter
-  // that its Known Gap attribute keeps, or the source of a class that keeps
-  // its own.
+  // The source of a ToggleEvent, a CommandEvent or an InterestEvent, or the
+  // submitter of a SubmitEvent, and null for any other: its related target,
+  // which shapes the path with reference targets and which no page sees.
   virtual EventTarget* ReferenceSource() const;
 
   // Blink's WasInitialized(): false for an event that createEvent() made,
@@ -141,22 +151,14 @@ class Event : public bindings::ScriptWrappable {
   void SetTarget(EventTarget* target);
   void SetCurrentTarget(EventTarget* target);
   void SetPhase(Phase phase) { phase_ = phase; }
-  // How a dispatch shapes the event's path with a related target, as the
-  // DispatchEvent() of Blink's event classes do: by the relatedTarget of a
-  // MouseEvent, a PointerEvent, a DragEvent or a FocusEvent, Known Gaps that
-  // keep it, which each tree sees retargeted; or by a related target that
-  // starts as the source of a ToggleEvent, a CommandEvent or an
-  // InterestEvent, or the submitter of a SubmitEvent, which shapes the path
-  // with reference targets and which no page sees.
-  enum class RelatedTargetKind { kNone, kRelatedTarget, kReferenceTarget };
-  RelatedTargetKind GetRelatedTargetKind() const;
-  // Whether a dispatch shapes the path by it: not for a WheelEvent, whose
-  // relatedTarget a dispatch only clears, as Blink's WheelEvent does.
-  bool ShapesPathByRelatedTarget() const;
-  // That related target, if it is an EventTarget, and setting it, as a
-  // dispatch retargets it, which does nothing for kNone.
-  EventTarget* RelatedTarget() const;
-  void SetRelatedTarget(EventTarget* target);
+  // The related target, which a dispatch sets to what each tree sees of it:
+  // the relatedTarget of a MouseEvent or a FocusEvent, which keep their own,
+  // or one that starts as ReferenceSource().
+  virtual EventTarget* RelatedTarget() const;
+  virtual void SetRelatedTarget(EventTarget* target);
+  // Dispatches the event with `dispatcher`, once its path has the shape that
+  // the related target gives it, which classes with one of their own override.
+  virtual DispatchEventResult DispatchEvent(EventDispatcher& dispatcher);
   // Blink's Event::Retarget(): `node` as the tree of the current target sees
   // it, or the document's while there is none.
   Node* Retarget(Node* node) const;
@@ -207,6 +209,10 @@ class Event : public bindings::ScriptWrappable {
   void InitEventPath(Node& node);
   EventPath* GetEventPath() const { return event_path_.Get(); }
 
+ protected:
+  // Runs once the event has another target.
+  virtual void ReceivedTarget() {}
+
  private:
   std::u16string type_;
   bool bubbles_;
@@ -230,7 +236,8 @@ class Event : public bindings::ScriptWrappable {
   cppgc::Member<EventTarget> current_target_;
   cppgc::Member<const Event> underlying_event_;
   cppgc::Member<EventPath> event_path_;
-  // The related target of kReferenceTarget, once taken from the source.
+  // The related target that started as ReferenceSource(), once a dispatch has
+  // set it.
   cppgc::Member<EventTarget> reference_related_target_;
   bool reference_related_target_taken_ = false;
 };

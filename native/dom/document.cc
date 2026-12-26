@@ -161,6 +161,7 @@
 #include "mitto/dom/performance_timing_confidence.h"
 #include "mitto/dom/permissions_policy.h"
 #include "mitto/dom/processing_instruction.h"
+#include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/range.h"
 #include "mitto/dom/render_blocking_resource_manager.h"
@@ -2314,6 +2315,16 @@ void Document::UpdateStyleAndLayoutTreeForElement(
   }
   UpdateStyleOfFrameOwner();
   UpdateAnimationTimingIfNeeded();
+  // An animation ends with its pseudo-element, which goes along with the boxes
+  // once no rule is for it.
+  if (std::ranges::any_of(
+          kElementChildPseudoOrder, [&element](PseudoId pseudo_id) {
+            const PseudoElement* const pseudo_element =
+                element.GetPseudoElement(pseudo_id);
+            return pseudo_element && pseudo_element->GetElementAnimations();
+          })) {
+    UpdateStyleAndLayoutTree();
+  }
   StyleEngine& engine = EnsureStyleEngineOfWindow();
   // CSSComputedStyleDeclaration::StyledElement(): a pseudo-element counts if it
   // had a box so far.
@@ -2336,7 +2347,11 @@ void Document::UpdateStyleAndLayoutTreeForElement(
               return style_engine_->MayLoadFontsOf(style);
             }));
   };
-  if (has_new_images || has_new_fonts()) {
+  // Only the rebuild of the boxes gives a ::first-letter its style, which comes
+  // from the box around its text.
+  const bool has_first_letter =
+      pseudo_id == kPseudoIdFirstLetter && element.HasStyleOfFirstLetter();
+  if (has_first_letter || has_new_images || has_new_fonts()) {
     UpdateLayoutTreeAndImages(/*is_for_one_element=*/true);
     engine.EnsureComputedStyle(element);
   }

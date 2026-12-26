@@ -2165,6 +2165,135 @@ bool IsSumOrProduct(const Node& node) {
   return IsAddOrSubtract(node) || IsMultiplyOrDivide(node);
 }
 
+// As Blink's MaybeSimplifyIfSumOrProductNode().
+NodePtr MaybeSimplifyIfSumOrProduct(const NodePtr& node) {
+  return node && IsSumOrProduct(*node) && !node->has_nested_intermediate_result
+             ? MaybeSimplifySumOrProductNode(node)
+             : node;
+}
+
+bool IsCalcSizeKeyword(const Node& node, CssValueId keyword) {
+  return node.kind == Node::Kind::kKeyword &&
+         node.keyword_context == Node::KeywordContext::kCalcSize &&
+         node.keyword == keyword;
+}
+
+// The most places of a calculation that another one may take.
+constexpr size_t kMaxSubstitutions = 1u << 16;
+
+struct Substitution {
+  // Null where there are too many places.
+  NodePtr node;
+  // In how many places `size` stands in it now, with those inside of `size`.
+  size_t count = 0;
+};
+
+// `source` with `size` in place of the keyword `size`. As Blink's
+// SubstituteForSizeKeyword().
+Substitution SubstituteForSize(const NodePtr& source,
+                               const NodePtr& size,
+                               size_t count_in_size) {
+  if (IsCalcSizeKeyword(*source, CssValueId::kSize)) {
+    return {.node = size, .count = count_in_size};
+  }
+  if (!IsOperation(*source)) {
+    return {.node = source};
+  }
+  Operands operands;
+  operands.reserve(source->operands.size());
+  size_t count = 0;
+  for (const NodePtr& operand : source->operands) {
+    Substitution substitution = SubstituteForSize(operand, size, count_in_size);
+    count += substitution.count;
+    if (!substitution.node || count > kMaxSubstitutions) {
+      return {.count = count};
+    }
+    operands.push_back(std::move(substitution.node));
+  }
+  if (count == 0) {
+    return {.node = source};
+  }
+  return {.node = MaybeSimplifyIfSumOrProduct(CreateOperation(
+              source->op, std::move(operands), source->category, source->type)),
+          .count = count};
+}
+
+// `source` with a share of `size` in place of each percentage. As Blink's
+// SubstituteForPercentages().
+// https://drafts.csswg.org/css-values-5/#de-percentify-a-calc-size-calculation
+NodePtr SubstituteForPercentages(const NodePtr& source) {
+  if (IsOperation(*source)) {
+    Operands operands;
+    operands.reserve(source->operands.size());
+    for (const NodePtr& operand : source->operands) {
+      operands.push_back(SubstituteForPercentages(operand));
+    }
+    return CreateOperation(source->op, std::move(operands), source->category,
+                           source->type);
+  }
+  if (IsNumericLiteral(*source) && source->unit == CssUnit::kPercentage) {
+    return CreateArithmeticOperation(
+        CreateKeyword(CssValueId::kSize, Node::KeywordContext::kCalcSize),
+        CreateLiteral(source->value / 100, CssUnit::kNumber),
+        CssMathOperator::kMultiply);
+  }
+  return source;
+}
+
+// Whether the basis is a keyword or 100%.
+bool IsCanonicalBasis(const Node& basis) {
+  return IsNumericLiteral(basis)
+             ? basis.unit == CssUnit::kPercentage && basis.value == 100
+             : basis.kind == Node::Kind::kKeyword &&
+                   basis.keyword_context == Node::KeywordContext::kCalcSize;
+}
+
+// The calc-size() of the same value that has such a basis, or null if it would
+// grow too large. As Blink's MakeBasisCanonical().
+NodePtr WithCanonicalBasis(const NodePtr& calc_size) {
+  // Of a calc-size() in the basis of another, from the outermost one in.
+  Operands calculations;
+  const Node* innermost = calc_size.get();
+  while (IsCalcSize(*innermost->operands[0])) {
+    calculations.push_back(innermost->operands[1]);
+    innermost = innermost->operands[0].get();
+  }
+  NodePtr basis = innermost->operands[0];
+  Substitution result{.node = innermost->operands[1], .count = 1};
+  if (IsCanonicalBasis(*basis)) {
+    if (calculations.empty()) {
+      return calc_size;
+    }
+  } else {
+    // A sum, which goes into the calculation.
+    NodePtr size = basis;
+    if (HasPercentage(*basis)) {
+      size = SubstituteForPercentages(basis);
+      basis = CreateLiteral(100, CssUnit::kPercentage);
+    } else {
+      basis = CreateKeyword(CssValueId::kAny, Node::KeywordContext::kCalcSize);
+    }
+    result = SubstituteForSize(result.node, size, /*count_in_size=*/1);
+  }
+  while (result.node && !calculations.empty()) {
+    result = SubstituteForSize(calculations.back(), result.node,
+                               std::max<size_t>(result.count, 1));
+    calculations.pop_back();
+  }
+  return result.node
+             ? CreateCalcSizeOperation(std::move(basis), std::move(result.node))
+             : nullptr;
+}
+
+// The basis that a sum of two sizes has, or null if theirs do not go together.
+NodePtr CommonBasis(const NodePtr& left, const NodePtr& right) {
+  if (NodesEqual(*left, *right) ||
+      IsCalcSizeKeyword(*right, CssValueId::kAny)) {
+    return left;
+  }
+  return IsCalcSizeKeyword(*left, CssValueId::kAny) ? right : nullptr;
+}
+
 // A sum or a product of two operands, rebuilt of the operands simplified,
 // which combines terms of one category in other units: 0rad + 0deg is 0deg.
 // Null if it does not simplify.
@@ -2182,6 +2311,50 @@ NodePtr SimplifiedOperation(const Node& operation,
 }
 
 }  // namespace
+
+// As Blink's
+// CSSMathExpressionOperation::CreateArithmeticOperationAndSimplifyCalcSize().
+NodePtr CreateSimplifiedMathOperationOfSizes(CssMathOperator op,
+                                             const NodePtr& left,
+                                             const NodePtr& right) {
+  DCHECK(op == CssMathOperator::kAdd || op == CssMathOperator::kSubtract ||
+         op == CssMathOperator::kMultiply);
+  const auto combine = [op](const NodePtr& a, const NodePtr& b) {
+    return MaybeSimplifyIfSumOrProduct(
+        CreateArithmeticOperationSimplified(a, b, op));
+  };
+  // The result has its calc-size() at the top.
+  const auto create_calc_size = [](const NodePtr& basis,
+                                   const NodePtr& calculation) {
+    return calculation ? CreateCalcSizeOperation(basis, calculation) : nullptr;
+  };
+
+  if (!IsCalcSize(*left)) {
+    return IsCalcSize(*right)
+               ? create_calc_size(right->operands[0],
+                                  combine(left, right->operands[1]))
+               : combine(left, right);
+  }
+  if (!IsCalcSize(*right)) {
+    return create_calc_size(left->operands[0],
+                            combine(left->operands[1], right));
+  }
+  if (op == CssMathOperator::kMultiply) {
+    return nullptr;
+  }
+  // The bases go into the calculations first, as the values in between would
+  // not be on a line otherwise.
+  const NodePtr left_size = WithCanonicalBasis(left);
+  const NodePtr right_size = WithCanonicalBasis(right);
+  if (!left_size || !right_size) {
+    return nullptr;
+  }
+  const NodePtr basis =
+      CommonBasis(left_size->operands[0], right_size->operands[0]);
+  return basis ? create_calc_size(basis, combine(left_size->operands[1],
+                                                 right_size->operands[1]))
+               : nullptr;
+}
 
 std::shared_ptr<const CssMathNode> SimplifyCalculationTree(
     const std::shared_ptr<const CssMathNode>& node) {

@@ -509,6 +509,66 @@
     const style = (id) => getComputedStyle(shadow.querySelector(id));
     return [style("#x").top, style("#y").left];
   });
+  // Where an animation of `left` between two keyframes puts an element: at its start, at three quarters and at its end.
+  const animatedLefts = (e, from, to) => {
+    const animation = e.animate([from, to], { duration: 1000, fill: "both" });
+    animation.pause();
+    const lefts = [0, 750, 1000].map((time) => {
+      animation.currentTime = time;
+      return getComputedStyle(e).left;
+    });
+    animation.cancel();
+    return lefts;
+  };
+  run("the default anchor of keyframes", ({ root, element }) => {
+    root.innerHTML =
+      ANCHOR + boxes(["position-anchor: --a", "position-anchor: --a; zoom: 2", "zoom: 2; left: anchor(--a left)"]);
+    return {
+      "to a percentage": animatedLefts(element("b0"), { left: "anchor(left)" }, { left: "10%" }),
+      "with a percentage": animatedLefts(element("b0"), { left: "calc(anchor(right) + 10%)" }, { left: "0px" }),
+      "with a zoom": animatedLefts(element("b1"), { left: "anchor(left)" }, { left: "10px" }),
+      "a sheet's, with a zoom": animatedLefts(element("b2"), { left: "revert-layer" }, { left: "10px" }),
+    };
+  });
+  // An anchor() in a rule of the page that an element of a shadow tree falls back to finds that tree's anchors.
+  run("a fallback of the tree around", ({ root }) =>
+    ["<div style='left: 200px; anchor-name: --a'></div>", ""].map((anchor) => {
+      root.innerHTML = `<style>@position-try --r { left: anchor(--a left, 1px) }</style>${ANCHOR}<div id=h></div>`;
+      const shadow = root.querySelector("#h").attachShadow({ mode: "open" });
+      shadow.innerHTML = `<style>div { position: absolute; top: 0; width: 10px; height: 10px }
+        #x { left: 500px; position-try-fallbacks: --r }</style>${anchor}<div id=x></div>`;
+      return getComputedStyle(shadow.querySelector("#x")).left;
+    }),
+  );
+  // A name in a keyframe of a script is of no tree, so that it finds no anchor, but `revert-layer` in one goes back to
+  // the value of a sheet, with the anchors of its tree.
+  run("the trees of keyframes", ({ root, element }) => {
+    const sheets = { left: "revert-layer" };
+    const styles = ["left: anchor(--a left)", "zoom: 2; left: anchor(--a left)", "left: anchor(--n left, 5px)"];
+    styles.push("position-anchor: --a", "position-anchor: --a; zoom: 2", "left: calc(anchor-size(--a width) + 10%)");
+    root.innerHTML = `${ANCHOR}${boxes(styles)}
+      <div id=h></div><div id=n style="position: absolute; left: 70px"></div>`;
+    const shadow = element("h").attachShadow({ mode: "open" });
+    shadow.innerHTML = `<style>div { position: absolute; top: 0; width: 10px; height: 10px }
+      #x { left: anchor(--a left) }</style><div style="left: 200px; anchor-name: --a"></div><div id=x></div>`;
+    const x = shadow.querySelector("#x");
+    const found = {
+      "to one of no tree": animatedLefts(x, sheets, { left: "anchor(--a left, 2px)" }),
+      "to a length": animatedLefts(x, sheets, { left: "calc(8px + 10%)" }),
+      "to a keyword": animatedLefts(x, sheets, { left: "auto" }),
+      "from an empty keyframe": animatedLefts(x, {}, { left: "anchor(--a left, 2px)" }),
+      "to the page's": animatedLefts(element("b0"), { left: "anchor(--a left, 3px)" }, sheets),
+      "with a zoom": animatedLefts(element("b1"), sheets, { left: "10px" }),
+      "a name without a fallback": animatedLefts(element("b3"), { left: "anchor(--a left)" }, { left: "10%" }),
+      "the anchor's size": animatedLefts(element("b5"), sheets, { left: "calc(anchor-size(--a width, 1px) + 10%)" }),
+      "the default anchor": animatedLefts(element("b3"), { left: "anchor(left)" }, { left: "10%" }),
+      "that and a percentage": animatedLefts(element("b3"), { left: "calc(anchor(right) + 10%)" }, { left: "0px" }),
+      "that with a zoom": animatedLefts(element("b4"), { left: "anchor(left)" }, { left: "10px" }),
+    };
+    element("n").animate({ anchorName: ["--n", "--n"] }, { duration: 1000, fill: "both" });
+    found["an anchor's name"] = [getComputedStyle(element("n")).anchorName, getComputedStyle(element("b2")).left];
+    return found;
+  });
 
   return JSON.stringify(cases);
 })();

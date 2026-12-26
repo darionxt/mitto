@@ -135,7 +135,8 @@ KleeneValue EvaluateAnchoredFeature(const MediaQueryExp& feature,
   return kleene(
       physical(anchored->fallback)
           .Matches(physical(style_builder_converter::ConvertPositionTryFallback(
-              value.GetCssValue(), /*allow_any_keyword=*/true))));
+              value.GetCssValue(), StyleTreeId(),
+              /*allow_any_keyword=*/true))));
 }
 
 // ContainerSelector: what a query asks of the element that it is about.

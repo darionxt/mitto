@@ -32,8 +32,7 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // What a style says of the anchors that a box is placed by, and the names that
-// styles give and refer to. No name says which tree it is of: what a name of a
-// shadow tree stands for is up to what looks for it.
+// styles give and refer to, each with the tree of the style sheet that has it.
 //
 // Upstream: third_party/blink/renderer/core/css/resolver/style_builder_converter.cc
 // Upstream: third_party/blink/renderer/core/css/properties/computed_style_utils.cc
@@ -60,29 +59,42 @@
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/style_alignment_data.h"
+#include "mitto/style/style_tree_id.h"
 #include "mitto/style/writing_direction_mode.h"
 
 namespace mitto {
 
+// A name and the tree of the style sheet that has it. A name of another tree is
+// another name.
+struct ScopedCssName {
+  bool operator==(const ScopedCssName&) const = default;
+
+  std::u16string name;
+  StyleTreeId tree;
+};
+
 // The names that a property gives, such as anchor-name.
 class StyleNameList : public base::RefCounted<StyleNameList> {
  public:
-  explicit StyleNameList(std::vector<std::u16string> names);
+  StyleNameList(std::vector<std::u16string> names, StyleTreeId tree);
   StyleNameList(const StyleNameList&) = delete;
   StyleNameList& operator=(const StyleNameList&) = delete;
 
   bool operator==(const StyleNameList& other) const {
-    return names_ == other.names_;
+    return names_ == other.names_ && tree_ == other.tree_;
   }
 
   // One is empty for `none` in a list, which a timeline may have.
   const std::vector<std::u16string>& Names() const { return names_; }
+  // Of all of them.
+  StyleTreeId Tree() const { return tree_; }
 
  private:
   friend class base::RefCounted<StyleNameList>;
   ~StyleNameList();
 
   const std::vector<std::u16string> names_;
+  const StyleTreeId tree_;
 };
 
 // The names that an element keeps to its subtree: none, all or some, as
@@ -91,9 +103,12 @@ class StyleNameScope {
  public:
   enum class Type : uint8_t { kNone, kAll, kNames };
 
-  // `type` is not kNames.
-  explicit StyleNameScope(Type type = Type::kNone);
-  explicit StyleNameScope(std::vector<std::u16string> names);
+  // kNone.
+  StyleNameScope();
+  // kAll: every name of `tree`.
+  explicit StyleNameScope(StyleTreeId tree);
+  // kNames, of `tree`.
+  StyleNameScope(std::vector<std::u16string> names, StyleTreeId tree);
   StyleNameScope(const StyleNameScope&);
   StyleNameScope(StyleNameScope&&);
   StyleNameScope& operator=(const StyleNameScope&);
@@ -104,10 +119,12 @@ class StyleNameScope {
 
   Type GetType() const { return type_; }
   const std::vector<std::u16string>& Names() const { return names_; }
+  bool Contains(const ScopedCssName& name) const;
 
  private:
-  Type type_;
+  Type type_ = Type::kNone;
   std::vector<std::u16string> names_;
+  StyleTreeId tree_;
 };
 
 // One of a property's keywords, or a name: position-anchor and
@@ -115,7 +132,7 @@ class StyleNameScope {
 class StyleKeywordOrName {
  public:
   explicit StyleKeywordOrName(CssValueId keyword);
-  explicit StyleKeywordOrName(std::u16string name);
+  explicit StyleKeywordOrName(ScopedCssName name);
   StyleKeywordOrName(const StyleKeywordOrName&);
   StyleKeywordOrName(StyleKeywordOrName&&);
   StyleKeywordOrName& operator=(const StyleKeywordOrName&);
@@ -127,11 +144,11 @@ class StyleKeywordOrName {
   // kInvalid for a name.
   CssValueId Keyword() const { return keyword_; }
   // Empty for a keyword.
-  const std::u16string& Name() const { return name_; }
+  const ScopedCssName& Name() const { return name_; }
 
  private:
   CssValueId keyword_ = CssValueId::kInvalid;
-  std::u16string name_;
+  ScopedCssName name_;
 };
 
 // An end of what position-area picks in one axis. But for the first three and
@@ -256,7 +273,7 @@ class DefaultAnchorData {
 
   Type GetType() const;
   // Of kName alone.
-  const std::u16string& Name() const { return position_anchor_.Name(); }
+  const ScopedCssName& Name() const { return position_anchor_.Name(); }
   const PositionArea& GetPositionArea() const { return position_area_; }
 
  private:
@@ -280,13 +297,13 @@ struct PositionTryFallback {
 
   bool operator==(const PositionTryFallback&) const = default;
 
-  // Whether anchored(fallback: ...) in @container finds the one in the other.
-  // The areas are physical ones.
+  // Whether anchored(fallback: ...) in @container finds the one in the other,
+  // whatever the tree of each. The areas are physical ones.
   bool Matches(const PositionTryFallback& other) const;
 
   PositionArea position_area;
   // Empty without a rule.
-  std::u16string rule_name;
+  ScopedCssName rule_name;
   Tactics tactics = {};
 };
 

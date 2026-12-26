@@ -175,6 +175,14 @@ std::shared_ptr<CssMathNode> CreateSimplifiedMathOperation(
     CssMathOperator op,
     const std::shared_ptr<CssMathNode>& left,
     const std::shared_ptr<CssMathNode>& right);
+// The same for a sum, a difference or a product where either side may be a
+// calc-size(), which the result is then one of. Null also for two whose bases
+// do not go together, or whose calculation would grow too large.
+// https://drafts.csswg.org/css-values-5/#interp-calc-size
+std::shared_ptr<CssMathNode> CreateSimplifiedMathOperationOfSizes(
+    CssMathOperator op,
+    const std::shared_ptr<CssMathNode>& left,
+    const std::shared_ptr<CssMathNode>& right);
 // Blink's CSSMathExpressionNode::SimplifyCalculationTree(): the tree of a value
 // that the Typed OM makes, with its sums and products worked out as far as the
 // units allow, where one that becomes a single value stays in a calc().

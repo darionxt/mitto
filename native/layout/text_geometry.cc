@@ -31,10 +31,13 @@
 
 #include "base/check_op.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/text.h"
+#include "mitto/layout/casting.h"
 #include "mitto/layout/inline/fragment_item.h"
 #include "mitto/layout/inline/inline_cursor.h"
 #include "mitto/layout/inline/offset_mapping.h"
 #include "mitto/layout/layout_text.h"
+#include "mitto/layout/layout_text_fragment.h"
 #include "mitto/layout/map_coordinates.h"
 
 namespace mitto {
@@ -55,15 +58,19 @@ bool MapDOMOffsetToTextContentOffset(const LayoutText& text,
                                      uint32_t* end) {
   DCHECK_LE(*start, *end);
   // LayoutText::PositionForCaretOffset() is at an offset of the node, and
+  // LayoutTextFragment's at one of the node that its text is a part of.
   // NonCollapsedCaretMaxOffset() is the length of its text.
-  const Node* const node = text.GetNode();
+  const auto* const fragment = DynamicTo<LayoutTextFragment>(text);
+  const Node* const node =
+      fragment ? fragment->AssociatedTextNode() : text.GetNode();
   if (!node) {
     return false;
   }
+  const uint32_t text_start = fragment ? fragment->Start() : 0;
   const uint32_t max_offset = static_cast<uint32_t>(text.OriginalText().size());
 
   // Adjust |start| to the next non-collapsed offset if |start| is collapsed.
-  const uint32_t start_offset = std::min(*start, max_offset);
+  const uint32_t start_offset = text_start + std::min(*start, max_offset);
   std::optional<uint32_t> non_collapsed_start =
       mapping.StartOfNextNonCollapsedContent(*node, start_offset);
 
@@ -83,7 +90,8 @@ bool MapDOMOffsetToTextContentOffset(const LayoutText& text,
 
   // Adjust |end| to the last non-collapsed offset if |end| is collapsed.
   const std::optional<uint32_t> non_collapsed_end =
-      mapping.EndOfLastNonCollapsedContent(*node, std::min(*end, max_offset));
+      mapping.EndOfLastNonCollapsedContent(
+          *node, text_start + std::min(*end, max_offset));
 
   if (!non_collapsed_end || *non_collapsed_end <= *non_collapsed_start) {
     // If all characters in the range are collapsed, make |end| = |start|.

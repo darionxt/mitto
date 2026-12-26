@@ -21,6 +21,8 @@ class ExceptionState;
 struct StaticRangeInit;
 }  // namespace bindings
 
+class Range;
+
 class StaticRange final : public NodeRange {
  public:
   // new StaticRange().
@@ -36,6 +38,10 @@ class StaticRange final : public NodeRange {
   ~StaticRange() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+
+  // Blink's toRange(): a live range of the same boundary points, or null if
+  // the offsets are not in their nodes, which throws.
+  Range* ToRange(bindings::ExceptionState& exception_state) const;
 };
 
 }  // namespace mitto

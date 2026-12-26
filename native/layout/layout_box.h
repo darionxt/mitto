@@ -72,7 +72,9 @@
 namespace mitto {
 
 class BlockBreakToken;
+class ColumnSpannerPath;
 class ConstraintSpace;
+class EarlyBreak;
 class LayoutResult;
 class MeasureCache;
 class PhysicalBoxFragment;
@@ -113,12 +115,15 @@ class LayoutBox : public LayoutBoxModelObject {
   // `display` does not change. A fieldset is none, as it has children.
   bool IsSemiReplaced() const { return HasType(kSemiReplaced); }
 
-  // Neither is here yet, as no box is a multi-column container.
-  bool IsMulticolContainer() const { return false; }
-  bool IsColumnSpanAll() const { return false; }
+  bool IsValidColumnSpannerInTree() const final;
+  // The same with another style of its own, such as the one it had.
+  bool IsValidColumnSpannerInTree(const ComputedStyle& style) const;
 
   // Whether no break may be in it.
-  bool IsMonolithic() const;
+  bool IsMonolithic() const { return LacksBreaks() || IsMonolithicInBlink(); }
+  // Whether Blink breaks it, but its layout algorithm here knows no breaks. If
+  // it would have to, SetHasStandInLayout() says so.
+  bool LacksBreaks() const;
 
   virtual bool CreatesNewFormattingContext() const;
 
@@ -184,6 +189,8 @@ class LayoutBox : public LayoutBoxModelObject {
   virtual PhysicalBoxStrut BorderOutsets() const;
   // The padding box, less the scrollbars, as the last layout left it.
   PhysicalRect PhysicalPaddingBoxRect() const;
+  // The padding that layout gave it.
+  PhysicalBoxStrut PaddingOutsets() const;
   // That, or what of the content goes beyond it and can be scrolled to, if
   // something does.
   PhysicalRect ScrollableOverflowRect() const {
@@ -235,7 +242,13 @@ class LayoutBox : public LayoutBoxModelObject {
   // Keeps the result of the fragment `index`, and drops those behind it that
   // an earlier layout left where it is the last.
   void SetLayoutResult(const LayoutResult* result, size_t index);
+  // The same for the results of repeated content, which are copied one after
+  // the other. FinalizeLayoutResults() has to follow the last.
+  void AppendLayoutResult(const LayoutResult* result);
   void ShrinkLayoutResults(size_t results_to_keep);
+  // Tells the objects of the lines' items which items are theirs once the last
+  // fragment is there.
+  void FinalizeLayoutResults();
 
   // The last result for the fragment that `break_token` starts, whether or not
   // it still holds.
@@ -254,6 +267,8 @@ class LayoutBox : public LayoutBoxModelObject {
   const LayoutResult* CachedLayoutResult(
       const ConstraintSpace& new_space,
       const BlockBreakToken* break_token,
+      const EarlyBreak* early_break,
+      const ColumnSpannerPath* column_spanner_path,
       std::optional<FragmentGeometry>* initial_fragment_geometry,
       LayoutCacheStatus* out_cache_status);
 
@@ -297,7 +312,21 @@ class LayoutBox : public LayoutBoxModelObject {
  private:
   friend class LayoutView;
 
+  bool IsMonolithicInBlink() const;
+
   bool ShouldBeHandledAsFloating(const ComputedStyle& style) const;
+
+  // Whether it would be a column spanner in an ancestry that allows one: a
+  // block-level box in the flow with `column-span: all`.
+  bool IsSelfValidColumnSpanner(const ComputedStyle& style) const;
+  // Whether nothing between it and the multicol container keeps a box in it
+  // from being a column spanner.
+  bool DoesAncestryAllowColumnSpanner() const;
+  // Whether it keeps the boxes in it from being one.
+  bool ShouldPreventColumnSpannerDescendants() const;
+  // Marks the boxes in it that are to become column spanners, or none any
+  // more, as it has just changed whether it allows them.
+  void MarkColumnSpannerCandidatesForLayoutIfNeeded();
 
   // Marks the grid that contains it where a change of its style can move it.
   void UpdateGridPositionAfterStyleChange(const ComputedStyle* old_style);
@@ -309,12 +338,7 @@ class LayoutBox : public LayoutBoxModelObject {
   void SetScrollableOverflowFromLayoutResults();
   PhysicalRect ComputeScrollableOverflowFromFragments() const;
 
-  size_t FragmentIndex(const BlockBreakToken* break_token) const;
   PhysicalSize ComputeSize() const;
-
-  // Tells the objects of the lines' items which items are theirs once the last
-  // fragment is there.
-  void FinalizeLayoutResults();
 
   PhysicalOffset location_;
   LogicalStaticPosition static_position_;
@@ -322,6 +346,9 @@ class LayoutBox : public LayoutBoxModelObject {
   uint32_t first_fragment_item_index_ = 0u;
   mutable PhysicalSize size_;
   mutable bool has_valid_size_ = false;
+  // Between StyleWillChange() and StyleDidChange(): whether the old style kept
+  // the boxes in it from being column spanners.
+  bool did_prevent_spanner_descendants_ = false;
 
   std::optional<PhysicalRect> scrollable_overflow_;
   std::unique_ptr<Scrollbars> scrollbars_;

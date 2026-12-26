@@ -14,7 +14,10 @@ PhysicalOofPositionedNode LogicalOofPositionedNodeToPhysical(
     const WritingModeConverter& converter) {
   return PhysicalOofPositionedNode(
       logical.Node(), logical.StaticPosition().ConvertToPhysical(converter),
-      logical.InlineContainer());
+      logical.RequiresContentBeforeBreaking(),
+      {logical.InlineContainer(),
+       converter.ToPhysical(logical.InlineContainerInfo().RelativeOffset(),
+                            PhysicalSize())});
 }
 
 LogicalOofPositionedNode PhysicalOofPositionedNodeToLogical(
@@ -22,7 +25,10 @@ LogicalOofPositionedNode PhysicalOofPositionedNodeToLogical(
     const WritingModeConverter& converter) {
   return LogicalOofPositionedNode(
       physical.Node(), physical.StaticPosition().ConvertToLogical(converter),
-      physical.InlineContainer());
+      physical.RequiresContentBeforeBreaking(),
+      {physical.InlineContainer(),
+       converter.ToLogical(physical.InlineContainerInfo().RelativeOffset(),
+                           PhysicalSize())});
 }
 
 }  // namespace mitto

@@ -40,6 +40,7 @@
 // Upstream: third_party/blink/renderer/core/dom/range.cc
 // Upstream: third_party/blink/renderer/core/dom/document.cc
 
+#include <algorithm>
 #include <limits>
 #include <vector>
 
@@ -54,6 +55,7 @@
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_text.h"
+#include "mitto/layout/layout_text_fragment.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/text_geometry.h"
@@ -90,7 +92,7 @@ std::vector<gfx::QuadF> ComputeTextQuads(const Document& owner_document,
 
 // Range::GetBorderAndTextQuads(), of a range from `start_container` at
 // `start_offset` to `end_container` at `end_offset`, whose nodes are from
-// `first_node` up to `stop_node`. A text has no ::first-letter box.
+// `first_node` up to `stop_node`.
 std::vector<gfx::QuadF> GetBorderAndTextQuads(const Document& owner_document,
                                               Node& start_container,
                                               uint32_t start_offset,
@@ -99,6 +101,12 @@ std::vector<gfx::QuadF> GetBorderAndTextQuads(const Document& owner_document,
                                               Node* first_node,
                                               Node* stop_node) {
   std::vector<gfx::QuadF> quads;
+  const auto add_text_quads = [&](const LayoutText& text, uint32_t start,
+                                  uint32_t end) {
+    const std::vector<gfx::QuadF> text_quads =
+        ComputeTextQuads(owner_document, text, start, end);
+    quads.insert(quads.end(), text_quads.begin(), text_quads.end());
+  };
 
   // Stores the elements selected by the range.
   absl::flat_hash_set<const Node*> selected_elements;
@@ -150,9 +158,40 @@ std::vector<gfx::QuadF> GetBorderAndTextQuads(const Document& owner_document,
     const uint32_t end_in_node = node == &end_container
                                      ? end_offset
                                      : std::numeric_limits<uint32_t>::max();
-    const std::vector<gfx::QuadF> text_quads = ComputeTextQuads(
-        owner_document, *layout_text, start_in_node, end_in_node);
-    quads.insert(quads.end(), text_quads.begin(), text_quads.end());
+    if (!layout_text->IsTextFragment()) {
+      add_text_quads(*layout_text, start_in_node, end_in_node);
+      continue;
+    }
+
+    // Handle ::first-letter
+    const auto& remaining_part = *To<LayoutTextFragment>(layout_text);
+    // As AssociatedLayoutObjectOf() gives it for the start of the node: the
+    // letter's box, or that of the whole text once no letter is taken out.
+    const auto& first_letter_part =
+        remaining_part.IsRemainingTextLayoutObject()
+            ? *To<LayoutTextFragment>(remaining_part.GetFirstLetterPart())
+            : remaining_part;
+    const uint32_t first_letter_length = first_letter_part.FragmentLength();
+    const bool overlaps_with_first_letter =
+        start_in_node < first_letter_length ||
+        (start_in_node == first_letter_length && end_in_node == start_in_node);
+    if (overlaps_with_first_letter) {
+      add_text_quads(first_letter_part, start_in_node,
+                     std::min(end_in_node, first_letter_length));
+    }
+    if (end_in_node > remaining_part.Start()) {
+      const uint32_t start_in_remaining_part =
+          std::max(start_in_node, remaining_part.Start()) -
+          remaining_part.Start();
+      // TODO(editing-dev): As we previously set |end_offset == UINT_MAX| as a
+      // hacky support for |text-transform|, we need the same hack here.
+      const uint32_t end_in_remaining_part =
+          end_in_node == std::numeric_limits<uint32_t>::max()
+              ? end_in_node
+              : end_in_node - remaining_part.Start();
+      add_text_quads(remaining_part, start_in_remaining_part,
+                     end_in_remaining_part);
+    }
   }
   return quads;
 }

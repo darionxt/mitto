@@ -227,6 +227,12 @@ bool HasStandInItems(const InlineItemsData& data) {
         object && LayoutTextCombine::ShouldBeParentOf(*object)) {
       return true;
     }
+    // An initial letter, whose size goes by the ink of its glyphs.
+    if (item.GetLayoutObject() &&
+        item.Style().StyleType() == kPseudoIdFirstLetter &&
+        !item.Style().InitialLetter().IsNormal()) {
+      return true;
+    }
     if (item.Type() != InlineItem::kText &&
         item.Type() != InlineItem::kOpenTag) {
       continue;
@@ -254,6 +260,7 @@ InlineNode::InlineNode(LayoutBlockFlow* block)
 const LayoutResult* InlineNode::Layout(
     const ConstraintSpace& space,
     const BreakToken* break_token,
+    const ColumnSpannerPath* column_spanner_path,
     InlineChildLayoutContext* context) const {
   DCHECK(context);
   PrepareLayoutIfNeeded();
@@ -264,7 +271,8 @@ const LayoutResult* InlineNode::Layout(
   }
 
   InlineLayoutAlgorithm algorithm(*this, space,
-                                  To<InlineBreakToken>(break_token), context);
+                                  To<InlineBreakToken>(break_token),
+                                  column_spanner_path, context);
   return algorithm.Layout();
 }
 
@@ -294,9 +302,10 @@ LayoutUnit ComputeContentSize(InlineNode node,
   LeadingFloats empty_leading_floats;
   LineLayoutOpportunity line_opportunity(available_inline_size);
   LayoutUnit result;
-  LineBreaker line_breaker(node, mode, space, line_opportunity,
-                           empty_leading_floats,
-                           /* break_token */ nullptr, &empty_exclusion_space);
+  LineBreaker line_breaker(
+      node, mode, space, line_opportunity, empty_leading_floats,
+      /* break_token */ nullptr,
+      /* column_spanner_path */ nullptr, &empty_exclusion_space);
   if (mode != LineBreakerMode::kContent) {
     line_breaker.SetIntrinsicSizeOutputs(max_size_cache,
                                          depends_on_block_constraints_out);
@@ -511,8 +520,8 @@ LayoutUnit ComputeContentSize(InlineNode node,
     }
   };
 
-  // Blink measures an initial letter box here, which no box is until
-  // ::first-letter is laid out.
+  // Blink measures an initial letter box here, which mitto lays out as any
+  // other box.
 
   FloatsMaxSize floats_max_size(input);
   bool can_compute_max_size_from_min_size = true;
@@ -788,19 +797,18 @@ bool InlineNode::HasStandInLayout() const {
     return true;
   }
   // Blink's ShouldApplyTextFit() leaves out the same blocks, and those with an
-  // initial letter, which ::first-letter counts for below.
+  // initial letter, which HasStandInItems() has counted.
   if (Style().GetTextFit().type != TextFitType::kNone && !data.has_floats &&
       !data.has_ruby) {
     return true;
   }
-  // ::first-line, ::first-letter and text-box-trim reach into the first and
-  // the last lines of the blocks inside, which this does not tell apart.
+  // ::first-line and text-box-trim reach into the first and the last lines of
+  // the blocks inside, which this does not tell apart.
   for (const LayoutObject* object = GetLayoutBox(); object;
        object = object->Parent()) {
     const ComputedStyle& object_style = object->Style();
     if (object_style.TextBoxTrim() != ETextBoxTrim::kNone ||
-        object_style.HasPseudoElementStyle(kPseudoIdFirstLine) ||
-        object_style.HasPseudoElementStyle(kPseudoIdFirstLetter)) {
+        object_style.HasPseudoElementStyle(kPseudoIdFirstLine)) {
       return true;
     }
   }
@@ -808,9 +816,13 @@ bool InlineNode::HasStandInLayout() const {
 }
 
 const Font& InlineNode::FontForTab() const {
-  // Blink gives ::first-letter the font of its container, which is not laid
-  // out yet.
-  return Style().GetFont()->GetFont();
+  const Node* const node = GetLayoutBox()->GetNode();
+  const StyleFont* const font =
+      node && node->GetPseudoId() == kPseudoIdFirstLetter
+          ? Style().ContainerFont()
+          : Style().GetFont();
+  DCHECK(font);
+  return font->GetFont();
 }
 
 const InlineNodeData& InlineNode::EnsureData() const {
@@ -860,11 +872,14 @@ const OffsetMapping* InlineNode::GetOffsetMapping(
   // The items builder makes the mapping with the items, where Blink makes it
   // when it is first asked for. Blink CHECKs that the data is there. A block
   // whose children are blocks has none, and gets no mapping here.
+  //
+  // The block may be marked for another collection: here any new style of a
+  // text marks it, also one with another color alone, which needs no layout.
+  // The mapping still holds then.
   const InlineNodeData* data = layout_block_flow->GetInlineNodeData();
   if (!data) [[unlikely]] {
     return nullptr;
   }
-  DCHECK(!layout_block_flow->NeedsCollectInlines());
   return data->offset_mapping.Get();
 }
 

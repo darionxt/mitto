@@ -65,6 +65,7 @@
 #include "mitto/dom/animation/animation.h"
 #include "mitto/dom/animation/document_animations.h"
 #include "mitto/dom/animation/document_timeline.h"
+#include "mitto/dom/animation/element_animations.h"
 #include "mitto/dom/animation/keyframe_effect.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/child_list_mutation_scope.h"
@@ -290,6 +291,7 @@ void Element::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(attribute_map_);
   visitor->Trace(class_list_);
   visitor->Trace(pseudo_elements_);
+  visitor->Trace(element_animations_);
   visitor->Trace(part_);
   visitor->Trace(dataset_);
   visitor->Trace(focusgroup_last_focused_);
@@ -2731,6 +2733,11 @@ const ComputedStyle* Element::GetComputedStyleOrEnsured() const {
   return engine && IsConnected() ? ComputedStyleOf(engine->Version()) : nullptr;
 }
 
+bool Element::HasStyleOfFirstLetter() const {
+  const ComputedStyle* const style = GetComputedStyle();
+  return style && style->HasPseudoElementStyle(kPseudoIdFirstLetter);
+}
+
 const ComputedStyle* Element::EnsureComputedStyle(
     PseudoId pseudo_id,
     std::u16string_view argument) {
@@ -2743,6 +2750,12 @@ const ComputedStyle* Element::EnsureComputedStyle(
   const ComputedStyle* const style = GetComputedStyleOrEnsured();
   if (!style || pseudo_id == kPseudoIdNone) {
     return style;
+  }
+  // The one that has a box inherits from the box around its text.
+  if (pseudo_id == kPseudoIdFirstLetter && HasStyleOfFirstLetter()) {
+    if (const PseudoElement* const letter = GetPseudoElement(pseudo_id)) {
+      return letter->BoxStyle();
+    }
   }
   StyleEngine& engine = *document.GetStyleEngine();
   const bool was_affected_by_layout = engine.StyleAffectedByLayout();
@@ -2876,6 +2889,13 @@ Element::PseudoElementStyles& Element::EnsurePseudoElementStyles() {
     pseudo_element_styles_ = std::make_unique<PseudoElementStyles>();
   }
   return *pseudo_element_styles_;
+}
+
+ElementAnimations& Element::EnsureElementAnimations() {
+  if (!element_animations_) {
+    element_animations_ = bindings::MakeGarbageCollected<ElementAnimations>();
+  }
+  return *element_animations_;
 }
 
 std::map<std::u16string, double>& Element::EnsureRandomBaseValues() {
