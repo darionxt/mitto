@@ -6,6 +6,7 @@
 #include "base/memory/weak_ptr.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/intersection_observer_controller.h"
 #include "mitto/dom/window.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_box.h"
@@ -14,8 +15,9 @@
 
 namespace mitto {
 
-ShownDocument::ShownDocument(std::u16string_view markup)
-    : document_(markup),
+ShownDocument::ShownDocument(std::u16string_view markup,
+                             const StyledDocumentOptions& options)
+    : document_(markup, options),
       handle_scope_(v8::Isolate::GetCurrent()),
       context_(v8::Context::New(v8::Isolate::GetCurrent())),
       timers_(v8::Isolate::GetCurrent(), context_),
@@ -38,6 +40,8 @@ void ShownDocument::RunFrame() {
   const base::WeakPtr<AnimationFrameController> controllers[] = {
       frames_.GetWeakPtr()};
   AnimationFrameController::UpdateLifecyclePhases(controllers);
+  IntersectionObserverController::RunIntersectionObserverSteps(
+      *document_->DefaultView());
   frames_.RunPostLifecycleSteps();
 }
 

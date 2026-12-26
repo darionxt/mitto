@@ -111,8 +111,8 @@ class IntersectionObserver final : public bindings::ScriptWrappable {
   bool HasObservations();
   void ComputeIntersections(IntersectionObservation::ComputeFlags flags,
                             ComputeIntersectionsContext& context);
-  // One of its observations has an entry for the callback.
-  void ReportUpdates();
+  // `observation`, which had none before, has an entry for the callback.
+  void ReportUpdates(IntersectionObservation& observation);
   // Tells the callback of the entries, if any are left. It runs script.
   void Deliver();
   // The controller that has it in its list for its root, if any does.
@@ -144,6 +144,9 @@ class IntersectionObserver final : public bindings::ScriptWrappable {
   // holds its observations, and they their observer, which so lasts while it
   // can hear of a target.
   WeakHeapVector<IntersectionObservation> observations_;
+  // Those of `observations_` with entries that no one took, which last until
+  // then, also without their target.
+  HeapVector<IntersectionObservation> active_observations_;
   // How many of `observations_` ended since the list last dropped such.
   size_t ended_observations_ = 0;
   // What TakeEntries() took last, which stays here while its wrappers are made.

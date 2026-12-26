@@ -2380,7 +2380,8 @@
 "intersection_observer_controller.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "intersection_observer_controller.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "intersection_observer_entry.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
-"intersection_observer_entry.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
+"intersection_observer_entry.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"intersection_observer_test.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
 },
 "third_party/blink/renderer/core/layout":{
 "absolute_utils.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],

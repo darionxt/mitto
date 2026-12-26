@@ -243,6 +243,7 @@ void IntersectionObserver::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(root_);
   visitor->Trace(tracker_);
   observations_.Trace(visitor);
+  active_observations_.Trace(visitor);
   taken_entries_.Trace(visitor);
 }
 
@@ -307,6 +308,8 @@ void IntersectionObserver::Unobserve(
     return;
   }
   observation->Disconnect();
+  active_observations_.EraseIf(
+      [observation](const auto* active) { return active == observation; });
   // A page that stops with each of many targets, as one that loads what comes
   // into view does, so drops half of the list at a time.
   if (++ended_observations_ > observations_.size() / 2) {
@@ -323,6 +326,7 @@ void IntersectionObserver::Disconnect(
     }
   }
   observations_.clear();
+  active_observations_.clear();
   ended_observations_ = 0;
 }
 
@@ -355,7 +359,8 @@ void IntersectionObserver::ComputeIntersections(
   }
 }
 
-void IntersectionObserver::ReportUpdates() {
+void IntersectionObserver::ReportUpdates(IntersectionObservation& observation) {
+  active_observations_.push_back(&observation);
   if (!is_scheduled_) {
     is_scheduled_ = true;
     GetWindow()->EnsureIntersectionObserverController().ScheduleForDelivery(
@@ -389,6 +394,7 @@ void IntersectionObserver::TakeEntries() {
       observation->TakeRecords(taken_entries_);
     }
   }
+  active_observations_.clear();
 }
 
 }  // namespace mitto

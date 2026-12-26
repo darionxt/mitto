@@ -108,10 +108,13 @@ void IntersectionObservation::ProcessIntersectionGeometry(
     return;
   }
   last_threshold_index_ = geometry.ThresholdIndex();
+  const bool had_entries = !entries_.empty();
   entries_.push_back(bindings::MakeGarbageCollected<IntersectionObserverEntry>(
       geometry, context.GetTimeStamp(*observer_), reports_root_bounds,
       *target_));
-  observer_->ReportUpdates();
+  if (!had_entries) {
+    observer_->ReportUpdates(*this);
+  }
 }
 
 }  // namespace mitto
