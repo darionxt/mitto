@@ -65,9 +65,10 @@ NOINLINE void DetermineAlgorithmAndRun(const LayoutAlgorithmParams& params,
   if (((box.IsFlexibleBox() || box.IsLayoutGrid()) &&
        HasPartsWithoutBoxes(box)) ||
       box.IsTable() || box.IsTableRow() || box.IsTableSection() ||
-      box.IsMulticolContainer()) {
+      (box.IsLayoutBlockFlow() && box.Style().SpecifiesColumns())) {
     // Their algorithms are the one for blocks, or for a flexible box or a grid,
-    // the box lacks the parts that Chrome lays out in it.
+    // the box lacks the parts that Chrome lays out in it, or its content is not
+    // laid out in columns yet.
     box.View()->SetHasStandInLayout();
   }
   if (box.IsFlexibleBox()) {

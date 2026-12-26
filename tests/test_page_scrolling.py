@@ -66,11 +66,7 @@ def test_the_page_runs_every_case_that_chrome_ran(compared: tuple[dict[str, Any]
 
 
 _SCROLLER = "<div id=a style='overflow: hidden; height: 100px'><div style='height: 500px'></div></div>"
-_TRANSFORMED_ANCHOR = (
-    _SCROLLER
-    + "<div style='height: 9000px'></div><i style='position: absolute; anchor-name: --a; scale: 2'></i>"
-    + "<div style='position: absolute; top: anchor(--a bottom)'></div>"
-)
+_COLUMNS = _SCROLLER + "<div style='columns: 2; height: 9000px'></div>"
 
 
 @pytest.mark.parametrize(
@@ -90,12 +86,12 @@ _TRANSFORMED_ANCHOR = (
         # A text field's value scrolls in a box that a Page does not build.
         ("<input id=a>", "a.scrollLeft = 5; a.scrollLeft", 0, ()),
         ("<input id=a value=text>", "a.scrollLeft = 5; a.scrollLeft", 0, ("Element.prototype.scrollLeft",)),
-        # Layout does not place a box by a transformed anchor as Chrome does, so the content may reach another end.
-        (_TRANSFORMED_ANCHOR, "a.scrollTop = 30; a.scrollTop", 30, ("Element.prototype.scrollTop",)),
-        (_TRANSFORMED_ANCHOR, "scrollTo(0, 30); scrollY", 30, ("Window.prototype.scrollTo",)),
-        (_TRANSFORMED_ANCHOR, "scrollBy(0, 30); scrollY", 30, ("Window.prototype.scrollBy",)),
+        # Layout only stands in for that of columns, so the content may reach another end.
+        (_COLUMNS, "a.scrollTop = 30; a.scrollTop", 30, ("Element.prototype.scrollTop",)),
+        (_COLUMNS, "scrollTo(0, 30); scrollY", 30, ("Window.prototype.scrollTo",)),
+        (_COLUMNS, "scrollBy(0, 30); scrollY", 30, ("Window.prototype.scrollBy",)),
         # The start needs no layout.
-        (_TRANSFORMED_ANCHOR, "scrollTo(0, 0); scrollY", 0, ()),
+        (_COLUMNS, "scrollTo(0, 0); scrollY", 0, ()),
     ],
 )
 def test_what_a_scroll_cannot_do_yet_is_a_known_gap(
