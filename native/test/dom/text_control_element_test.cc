@@ -49,7 +49,7 @@
 #include "mitto/layout/hit_test_location.h"
 #include "mitto/layout/hit_test_request.h"
 #include "mitto/layout/hit_test_result.h"
-#include "mitto/layout/layout_view.h"
+#include "mitto/layout/layout_object.h"
 #include "mitto/layout/paint_layer.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
@@ -600,15 +600,12 @@ TEST(HiddenTreesTest, CaretPositions) {
 }
 
 // The place in the text of `control` that a hit at `x`, `y` gives.
-std::string IndexAtPoint(const EditingDocument& document,
-                         const TextControlElement& control,
-                         float x,
-                         float y) {
+std::string IndexAtPoint(const TextControlElement& control, float x, float y) {
   const HitTestLocation location(gfx::PointF(x, y));
   HitTestResult result(
       HitTestRequest(HitTestRequest::kReadOnly | HitTestRequest::kActive),
       location);
-  HitTestView(*document->GetLayoutView(), location, result);
+  HitTestView(*control.GetLayoutObject()->View(), location, result);
   const Position position = result.GetPosition().GetPosition();
   if (position.IsNull() ||
       !control.InnerEditorElement()->Contains(position.AnchorNode())) {
@@ -637,10 +634,10 @@ TEST(HiddenTreesTest, HitsOfControls) {
     SCOPED_TRACE(test.id);
     const TextControlElement& control = ControlIn(document, test.id);
     // In the padding, over the first letter, and right of the text.
-    EXPECT_EQ(IndexAtPoint(document, control, 5, test.top + 25), "0");
-    EXPECT_EQ(IndexAtPoint(document, control, 21, test.top + 25), "0");
-    EXPECT_EQ(IndexAtPoint(document, control, 210, test.top + 25), test.end);
-    EXPECT_EQ(IndexAtPoint(document, control, 235, test.top + 25), test.end);
+    EXPECT_EQ(IndexAtPoint(control, 5, test.top + 25), "0");
+    EXPECT_EQ(IndexAtPoint(control, 21, test.top + 25), "0");
+    EXPECT_EQ(IndexAtPoint(control, 210, test.top + 25), test.end);
+    EXPECT_EQ(IndexAtPoint(control, 235, test.top + 25), test.end);
   }
 }
 

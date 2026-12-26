@@ -186,6 +186,28 @@
       return point(position.offsetNode, position.offset);
     }).join(" ");
   });
+  await run("hit: caretPositionFromPoint() over and below placeholders", () => {
+    build(`<input id=a placeholder=hint><textarea id=b placeholder=hint></textarea>
+      <div style="position: absolute; left: 300px; top: 100px; width: 200px; height: 200px">
+        <input id=c placeholder=hint style="display: block; position: static"></div>`);
+    return [[22, 130], [215, 130], [22, 210], [215, 250], [310, 110], [310, 290], [490, 290]].map(([x, y]) => {
+      const position = document.caretPositionFromPoint(x, y);
+      return point(position.offsetNode, position.offset);
+    }).join(" ");
+  });
+  // Another value takes the text away that the position is in, which then is in no control.
+  await run("hit: caret positions kept over changes of the value", () => {
+    build(both);
+    const kept = [document.caretPositionFromPoint(215, 130), document.caretPositionFromPoint(215, 230)];
+    const seen = () => kept.map((position) => point(position.offsetNode, position.offset)).join(" ");
+    const results = [seen()];
+    for (const [ofField, ofArea] of [["abc def", "one\ntwo"], ["x", "y"], ["abc def", "one\ntwo"]]) {
+      $("a").value = ofField;
+      $("b").value = ofArea;
+      results.push(seen());
+    }
+    return results.join("|");
+  });
   await run("hit: caretRangeFromPoint()", () => {
     build(both);
     return [[20, 130], [215, 130], [215, 230]].map(([x, y]) => range(document.caretRangeFromPoint(x, y))).join(" ");
