@@ -1719,6 +1719,7 @@ Known Gaps of geometry, beside those of layout, which its values show:
 - A caret next to editable content stays where the hit puts it, where Blink's `MostBackwardCaretPosition()` and `MostForwardCaretPosition()` move it over that content. A caret at the edge of a run of text of the other direction stays there too, where Blink's `BidiAdjustment::AdjustForHitTest()` moves it to the run's visual edge.
 - A text control has no inner editor that holds its value, so no caret goes into the value, `getClientRects()` and `getBoundingClientRect()` of an `OpaqueRange` are missing, and `highlightsFromPoint()` finds no `OpaqueRange`.
 - A `StaticRange` keeps no document, so `highlightsFromPoint()` of a frame finds one that another frame's realm made with the first frame's nodes, where Chrome's finds it in neither.
+- `Range`'s `expand()`, which is Blink's own, is missing.
 - A `clip-path` that names a `<clipPath>`, a `border-shape` and a reference filter do not narrow what takes hits, and a `corner-shape` other than `round` takes them as `round` does.
 - A box that can be resized and has no scrollbars takes hits on a resizer as wide as its scrollbars would be, where Chrome's is as wide as `scrollbar-width: auto` gives.
 - An element of SVG but the outermost `svg` has no box, so it has no rects.
