@@ -179,12 +179,12 @@ _READS = (
             (),
         ),
         (
-            "<i style='position: absolute; anchor-name: --a; offset-path: path(\"M0 0H5\")'></i>"
+            "<i style='position: absolute; anchor-name: --a; offset-path: ray(0deg)'></i>"
             "<div style='position: absolute; top: anchor(--a bottom)'><p id=target></p></div>",
             _READS,
         ),
         (
-            "<div style='offset-path: path(\"M0 0H5\")'><i style='position: absolute; anchor-name: --a'></i></div>"
+            "<div style='offset-path: ray(0deg)'><i style='position: absolute; anchor-name: --a'></i></div>"
             "<div style='position: fixed; width: anchor-size(--a width, 5px)'><p id=target></p></div>",
             _READS,
         ),
