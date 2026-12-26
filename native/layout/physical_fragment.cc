@@ -5,15 +5,88 @@
 #include "mitto/layout/physical_fragment.h"
 
 #include "base/check.h"
+#include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/element.h"
 #include "mitto/layout/anchor_map.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/fragment_builder.h"
 #include "mitto/layout/geometry/logical_size.h"
+#include "mitto/layout/geometry/writing_mode_converter.h"
+#include "mitto/layout/oof_node_for_fragmentation.h"
 #include "mitto/layout/physical_box_fragment.h"
 
 namespace mitto {
+
+namespace {
+
+OofContainingBlock<PhysicalOffset> PhysicalContainingBlock(
+    const WritingModeConverter& converter,
+    const OofContainingBlock<LogicalOffset>& containing_block) {
+  const PhysicalFragment* const fragment = containing_block.Fragment();
+  return OofContainingBlock<PhysicalOffset>(
+      converter.ToPhysical(containing_block.Offset(),
+                           fragment ? fragment->Size() : converter.OuterSize()),
+      RelativeInsetToPhysical(containing_block.RelativeOffset(),
+                              converter.GetWritingDirection()),
+      fragment, containing_block.ClippedContainerBlockOffset(),
+      containing_block.IsInsideColumnSpanner());
+}
+
+OofInlineContainer<PhysicalOffset> PhysicalInlineContainer(
+    const WritingModeConverter& converter,
+    const OofInlineContainer<LogicalOffset>& inline_container) {
+  return OofInlineContainer<PhysicalOffset>(
+      inline_container.Container(),
+      converter.ToPhysical(inline_container.RelativeOffset(), PhysicalSize()));
+}
+
+// `offset_converter` is for the offsets of containing blocks, for which Blink
+// takes the direction of the style. That of `converter` is the builder's, which
+// has always ltr for an inline box.
+const FragmentedOofData* FragmentedOofDataFromBuilder(
+    const HeapValueVector<LogicalOofNodeForFragmentation>& descendants,
+    const HeapValueVector<MulticolWithPendingOofs<LogicalOffset>>& multicols,
+    const WritingModeConverter& converter,
+    const WritingModeConverter& offset_converter) {
+  if (descendants.empty() && multicols.empty()) {
+    return nullptr;
+  }
+  auto* const data = bindings::MakeGarbageCollected<FragmentedOofData>();
+  data->oof_positioned_fragmentainer_descendants.reserve(descendants.size());
+  for (const LogicalOofNodeForFragmentation& descendant : descendants) {
+    // The static position should remain relative to the containing block.
+    const PhysicalFragment* const containing_block =
+        descendant.containing_block.Fragment();
+    const WritingModeConverter containing_block_converter(
+        converter.GetWritingDirection(),
+        containing_block ? containing_block->Size() : converter.OuterSize());
+    data->oof_positioned_fragmentainer_descendants.emplace_back(
+        descendant.Node(),
+        descendant.StaticPosition().ConvertToPhysical(
+            containing_block_converter),
+        descendant.RequiresContentBeforeBreaking(),
+        PhysicalInlineContainer(converter, descendant.InlineContainerInfo()),
+        PhysicalContainingBlock(offset_converter, descendant.containing_block),
+        PhysicalContainingBlock(offset_converter,
+                                descendant.fixedpos_containing_block),
+        PhysicalInlineContainer(converter,
+                                descendant.fixedpos_inline_container));
+  }
+  data->multicols_with_pending_oofs.reserve(multicols.size());
+  for (const MulticolWithPendingOofs<LogicalOffset>& multicol : multicols) {
+    data->multicols_with_pending_oofs.push_back(
+        {multicol.multicol,
+         offset_converter.ToPhysical(multicol.multicol_offset, PhysicalSize()),
+         PhysicalContainingBlock(offset_converter,
+                                 multicol.fixedpos_containing_block),
+         PhysicalInlineContainer(converter,
+                                 multicol.fixedpos_inline_container)});
+  }
+  return data;
+}
+
+}  // namespace
 
 PhysicalFragment::PhysicalFragment(FragmentBuilder* builder,
                                    FragmentType type,
@@ -31,6 +104,9 @@ PhysicalFragment::PhysicalFragment(FragmentBuilder* builder,
       is_hidden_due_to_layout_(builder->is_hidden_due_to_layout_),
       may_have_descendant_above_block_start_(
           builder->may_have_descendant_above_block_start_),
+      has_out_of_flow_fragment_child_(builder->HasOutOfFlowFragmentChild()),
+      has_out_of_flow_in_fragmentainer_subtree_(
+          builder->HasOutOfFlowInFragmentainerSubtree()),
       break_token_(builder->break_token_),
       anchor_map_(builder->anchor_map_) {
   CHECK(layout_object_);
@@ -42,6 +118,15 @@ PhysicalFragment::PhysicalFragment(FragmentBuilder* builder,
     oof_positioned_descendants_.push_back(
         LogicalOofPositionedNodeToPhysical(descendant, converter));
   }
+  fragmented_oof_data_ = FragmentedOofDataFromBuilder(
+      builder->oof_positioned_fragmentainer_descendants_,
+      builder->multicols_with_pending_oofs_, converter,
+      WritingModeConverter(builder->Style().GetWritingDirection(), size_));
+}
+
+bool PhysicalFragment::HasNestedMulticolsWithOOFs() const {
+  const FragmentedOofData* const oof_data = GetFragmentedOofData();
+  return oof_data && !oof_data->multicols_with_pending_oofs.empty();
 }
 
 bool PhysicalFragment::IsHiddenDueToLayout() const {
@@ -102,6 +187,7 @@ void PhysicalFragment::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(break_token_);
   visitor->Trace(anchor_map_);
   visitor->Trace(oof_positioned_descendants_);
+  visitor->Trace(fragmented_oof_data_);
 }
 
 bool PhysicalFragment::IsImplicitAnchor() const {
