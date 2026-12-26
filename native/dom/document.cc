@@ -103,6 +103,7 @@
 #include "mitto/dom/animation/animation.h"
 #include "mitto/dom/animation/document_animations.h"
 #include "mitto/dom/animation/document_timeline.h"
+#include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/attached_traversals.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/before_unload_event.h"
@@ -151,6 +152,7 @@
 #include "mitto/dom/layout_tree_builder.h"
 #include "mitto/dom/mathml_element.h"
 #include "mitto/dom/media_query_list.h"
+#include "mitto/dom/media_query_matcher.h"
 #include "mitto/dom/miscellaneous_operations.h"
 #include "mitto/dom/navigation.h"
 #include "mitto/dom/navigation_client.h"
@@ -418,6 +420,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(plugin_updates_);
   visitor->Trace(style_images_);
   visitor->Trace(frame_scrolling_);
+  visitor->Trace(media_query_matcher_);
   visitor->Trace(render_blocking_resource_manager_);
   visitor->Trace(parser_);
   visitor->Trace(load_timing_);
@@ -434,6 +437,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(sequential_focus_navigation_starting_point_);
   autofocus_candidates_.Trace(visitor);
   last_focused_radio_buttons_.Trace(visitor);
+  inputs_waiting_for_shadow_trees_.Trace(visitor);
 }
 
 void Document::SetPopoverHintStackParent(HTMLElement* parent) {
@@ -744,6 +748,9 @@ void Document::SetWindow(Window* window) {
             window_->ExistingCustomElements()) {
       SetCustomElementRegistry(registry);
     }
+  }
+  if (!window && frame_scrolling_) {
+    frame_scrolling_->CancelScrollAnimations();
   }
   window_ = window;
   creator_ = nullptr;
@@ -1866,8 +1873,8 @@ Node* FindAnchor(Document& document, std::string_view fragment) {
 // then loses the attribute, and a closed details element opens if the way up
 // goes through its contents, innermost first. It stops at the first ancestor
 // that is no longer connected, or that a listener has already revealed or
-// changed. A Page has no shadow trees, so the node tree stands in for Blink's
-// flat tree, and a details element's contents are the children that Blink's
+// changed. It goes up the node tree where Blink goes up the flat tree, and a
+// details element's contents are the children that Blink's
 // ManuallyAssignSlots() puts in its content slot: all but its first summary.
 void RevealAutoExpandableAncestors(Node& target) {
   enum class AncestorType {
@@ -1995,9 +2002,15 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
       box_tree_->Detach();
       box_tree_ = nullptr;
     }
+    // A frame without a box still answers its media queries.
+    if (IsCurrentDocumentOfItsWindow()) {
+      EvaluateMediaQueryListIfNeeded();
+    }
     return;
   }
   UpdateAnimationTimingIfNeeded();
+  HTMLInputElement::CreateScheduledShadowTrees(*this);
+  EvaluateMediaQueryListIfNeeded();
   if (!box_tree_) {
     box_tree_ = bindings::MakeGarbageCollected<BoxTree>(
         *this, EnsureStyleEngineOfWindow());
@@ -2050,6 +2063,15 @@ void Document::UpdateStyleAndLayout() {
   // focused element that can't have the focus any more loses it.
   ClearFocusedElementIfNeeded();
   DidLayout();
+  if (should_update_selection_after_layout_) {
+    // UpdateSelectionAfterLayout().
+    should_update_selection_after_layout_ = false;
+    Element* const element = FocusedElement();
+    if (element && element->IsFocusable()) {
+      element->UpdateSelectionOnFocus(SelectionBehaviorOnFocus::kRestore,
+                                      bindings::FocusOptions());
+    }
+  }
 }
 
 void Document::DidLayout() {
@@ -2081,7 +2103,7 @@ void Document::RequestLayoutInFrame(LayoutReason reason) {
   const bool is_requested = !layout_reasons_.empty();
   layout_reasons_.Put(reason);
   if (!is_requested) {
-    window_->RequestPostLifecycleSteps(base::BindOnce(
+    window_->RequestLayoutInFrame(base::BindOnce(
         [](const cppgc::WeakPersistent<Document>& document) {
           if (document) {
             document->UpdateLayoutInFrame();
@@ -2140,16 +2162,12 @@ void Document::UpdateLayoutInFrame() {
       RequestLayoutAtNextChange(LayoutReason::kFocusedElement);
     }
   }
-  // RunResizeObserverSteps().
-  while (reasons.Has(LayoutReason::kPositionFallbacks) && box_tree_ &&
-         box_tree_->UpdateLastSuccessfulFallbacks()) {
-    UpdateStyleAndLayout();
+  if (reasons.Has(LayoutReason::kPositionFallbacks)) {
+    updates_position_fallbacks_ = true;
   }
-  // As Chrome lays out each frame, one after a change sees what fits then, also
-  // if no script reads the layout.
-  if (reasons.Has(LayoutReason::kPositionFallbacks) && box_tree_ &&
-      box_tree_->HasPositionTryFallbacks()) {
-    RequestLayoutAtNextChange(LayoutReason::kPositionFallbacks);
+  if (reasons.Has(LayoutReason::kMediaQueriesOfFrames) &&
+      MediaQueryMatcher::IsListenedToInFramesOf(*this)) {
+    RequestLayoutAtNextChange(LayoutReason::kMediaQueriesOfFrames);
   }
   if (reasons.Has(LayoutReason::kScrollOffsets) ||
       reasons.Has(LayoutReason::kVisualViewport)) {
@@ -2162,16 +2180,49 @@ void Document::UpdateLayoutInFrame() {
   }
 }
 
+bool Document::UpdatePositionFallbacksInFrame() {
+  if (!std::exchange(updates_position_fallbacks_, false) || !box_tree_) {
+    return false;
+  }
+  if (box_tree_->UpdateLastSuccessfulFallbacks()) {
+    RequestLayoutInFrame(LayoutReason::kPositionFallbacks);
+    return true;
+  }
+  // As Chrome lays out each frame, one after a change sees what fits then, also
+  // if no script reads the layout.
+  if (box_tree_->HasPositionTryFallbacks()) {
+    RequestLayoutAtNextChange(LayoutReason::kPositionFallbacks);
+  }
+  return false;
+}
+
+void Document::UpdateLayoutForResizeObservers() {
+  const AnimationFrameController* const frames =
+      window_ ? window_->GetAnimationFrames() : nullptr;
+  if (!frames) {
+    // Document::Shutdown(): it has no boxes any more, now that its frame is
+    // gone.
+    UpdateStyleAndLayoutTree();
+    return;
+  }
+  if (!frames->LifecycleUpdatesDeferred()) {
+    UpdateStyleAndLayout();
+  }
+  RequestLayoutAtNextChange(LayoutReason::kResizeObservers);
+}
+
 bool Document::NeedsLayoutFor(LayoutReason reason) const {
   switch (reason) {
     case LayoutReason::kPluginElements:
     case LayoutReason::kStyleImages:
+    case LayoutReason::kMediaQueriesOfFrames:
     // A scroller's focusability lays the boxes out itself.
     case LayoutReason::kFocusedElement:
       return false;
     case LayoutReason::kPositionFallbacks:
     case LayoutReason::kScrollOffsets:
     case LayoutReason::kVisualViewport:
+    case LayoutReason::kResizeObservers:
       return true;
     case LayoutReason::kFontFaces:
       return NeedsLayoutForFonts();
@@ -2320,6 +2371,7 @@ void Document::UpdateStyleAndLayoutTreeForElement(
   }
   UpdateStyleOfFrameOwner();
   UpdateAnimationTimingIfNeeded();
+  EvaluateMediaQueryListIfNeeded();
   // An animation ends with its pseudo-element, which goes along with the boxes
   // once no rule is for it.
   if (std::ranges::any_of(
@@ -2333,7 +2385,7 @@ void Document::UpdateStyleAndLayoutTreeForElement(
   StyleEngine& engine = EnsureStyleEngineOfWindow();
   // CSSComputedStyleDeclaration::StyledElement(): a pseudo-element counts if it
   // had a box so far.
-  const bool has_pseudo_element = element.GetPseudoElement(pseudo_id);
+  const bool has_pseudo_element = element.GetStyledPseudoElement(pseudo_id);
   engine.EnsureComputedStyle(element);
   // Blink brings every style up to date here if that of the element, or of one
   // around it, is out of date, and so loads the images and the fonts before
@@ -2413,6 +2465,19 @@ bool Document::HasNewStyle(
     }
   }
   return false;
+}
+
+void Document::MediaQueryAffectingValueChanged() {
+  if (media_query_matcher_) {
+    evaluate_media_queries_on_style_recalc_ = true;
+    RequestLayoutInFrame(LayoutReason::kMediaQueriesOfFrames);
+  }
+}
+
+void Document::EvaluateMediaQueryListIfNeeded() {
+  if (std::exchange(evaluate_media_queries_on_style_recalc_, false)) {
+    media_query_matcher_->MediaFeaturesChanged();
+  }
 }
 
 void Document::UpdateAnimationTimingIfNeeded() {
@@ -2736,6 +2801,14 @@ PluginUpdates& Document::GetPluginUpdates() {
     plugin_updates_ = bindings::MakeGarbageCollected<PluginUpdates>(*this);
   }
   return *plugin_updates_;
+}
+
+MediaQueryMatcher& Document::EnsureMediaQueryMatcher() {
+  if (!media_query_matcher_) {
+    media_query_matcher_ =
+        bindings::MakeGarbageCollected<MediaQueryMatcher>(*this);
+  }
+  return *media_query_matcher_;
 }
 
 FrameScrolling& Document::EnsureFrameScrolling() {

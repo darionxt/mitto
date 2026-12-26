@@ -292,7 +292,7 @@ void PageReporter::ReportException(v8::Local<v8::Value> exception,
     context = contexts_.back().Get(isolate_);
   }
   const v8::Context::Scope context_scope(context);
-  if (message.IsEmpty()) {
+  if (message.IsEmpty() && !exception.IsEmpty()) {
     message = v8::Exception::CreateMessage(isolate_, exception);
   }
   ReportUncaughtError(

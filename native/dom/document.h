@@ -171,6 +171,7 @@ class HttpRefreshScheduler;
 class IdTargetObserverRegistry;
 class LayoutView;
 class Location;
+class MediaQueryMatcher;
 class NodeIterator;
 class PermissionsPolicy;
 class ProcessingInstruction;
@@ -220,8 +221,14 @@ enum class LayoutReason {
   // Someone listens for the visual viewport's `resize`, which scrollbars that
   // come or go cause.
   kVisualViewport,
+  // A ResizeObserver observes an element of the document.
+  kResizeObservers,
+  // A frame in the document, or one in that, listens for the change of a media
+  // query, whose answer can go by the style of the element that holds it, or
+  // the document's own queries are to be answered again.
+  kMediaQueriesOfFrames,
   kMinValue = kPluginElements,
-  kMaxValue = kVisualViewport,
+  kMaxValue = kMediaQueriesOfFrames,
 };
 
 class Document : public Node {
@@ -595,6 +602,20 @@ class Document : public Node {
   WeakHeapVector<HTMLInputElement>& LastFocusedRadioButtons() {
     return last_focused_radio_buttons_;
   }
+  // The inputs that wait for their user agent shadow trees, which the next
+  // update of the layout tree makes (HTMLInputElement::
+  // CreateScheduledShadowTrees()).
+  HeapVector<HTMLInputElement>& InputsWaitingForShadowTrees() {
+    return inputs_waiting_for_shadow_trees_;
+  }
+  // Whether the next layout sets the selection of the focused text control
+  // again, whose tree is a new one that the frame's selection is not in.
+  bool ShouldUpdateSelectionAfterLayout() const {
+    return should_update_selection_after_layout_;
+  }
+  void SetShouldUpdateSelectionAfterLayout(bool flag) {
+    should_update_selection_after_layout_ = flag;
+  }
   // The options that the focused element got the focus with.
   const bindings::FocusOptions* GetFocusOptions() const {
     return focus_options_ ? &*focus_options_ : nullptr;
@@ -681,11 +702,20 @@ class Document : public Node {
   // a frame that loses its box keeps.
   bool HasHadLayoutView() const { return has_had_layout_view_; }
   // Has the next frame update the boxes for `reason`, after its animation frame
-  // callbacks, as Blink's frame runs style and layout after them.
+  // callbacks, as Blink's frame runs style and layout after them. The frame
+  // that runs now does it if its ResizeObservers have it lay out once more.
   void RequestLayoutInFrame(LayoutReason reason);
   // The same once something changes that can change a style or the flat tree,
   // for what waits for a change that gives an element a box.
   void RequestLayoutAtNextChange(LayoutReason reason);
+  // In a frame, after RequestLayoutInFrame()'s update: what fits of the
+  // positioned boxes with position-try-fallbacks counts from now on. Gives
+  // whether that asks for another layout, which it has requested.
+  bool UpdatePositionFallbacksInFrame();
+  // Brings the boxes up to date for a ResizeObserver of one of its elements, as
+  // Blink's frame has every document's then, but for one whose rendering waits.
+  // The next change brings a frame.
+  void UpdateLayoutForResizeObservers();
   // What hears of each image that CSS of the document names, or that an
   // attribute stands for.
   scoped_refptr<CssImageNames> StyleImageNames();
@@ -728,6 +758,15 @@ class Document : public Node {
     return frame_scrolling_.Get();
   }
   FrameScrolling& EnsureFrameScrolling();
+  // Null while no script has made a MediaQueryList of the document.
+  MediaQueryMatcher* GetMediaQueryMatcher() const {
+    return media_query_matcher_.Get();
+  }
+  MediaQueryMatcher& EnsureMediaQueryMatcher();
+  // The color scheme that the document prefers changed, and with it every style
+  // of the document. Its media query lists hear of that with the next update of
+  // the styles, before which a script may read the new answer of one.
+  void MediaQueryAffectingValueChanged();
   // The element whose `overflow` is the viewport's, by the styles that the
   // boxes have: <html>, or <body> where that has none of its own.
   Element* ViewportDefiningElement() const;
@@ -1766,6 +1805,7 @@ class Document : public Node {
   // Brings the style of the element that holds the document's frame up to date,
   // if there is one, as the document's own styles go by it.
   void UpdateStyleOfFrameOwner();
+  void EvaluateMediaQueryListIfNeeded();
   // Brings the animations to the time of the clock, as the styles go by them.
   void UpdateAnimationTimingIfNeeded();
   // What UpdateHoverActiveState() does with the element that the button is down
@@ -1941,6 +1981,7 @@ class Document : public Node {
   // Null until the boxes are updated with such an image named.
   cppgc::Member<StyleImages> style_images_;
   cppgc::Member<FrameScrolling> frame_scrolling_;
+  cppgc::Member<MediaQueryMatcher> media_query_matcher_;
   // Whether the document has named a source of a face, and whether it did so
   // since the boxes were last updated.
   bool names_font_sources_ = false;
@@ -1950,6 +1991,11 @@ class Document : public Node {
   LayoutReasons layout_reasons_;
   // Those of RequestLayoutAtNextChange().
   LayoutReasons layout_reasons_at_next_change_;
+  // Between a layout for LayoutReason::kPositionFallbacks and
+  // UpdatePositionFallbacksInFrame().
+  bool updates_position_fallbacks_ = false;
+  // Since MediaQueryAffectingValueChanged().
+  bool evaluate_media_queries_on_style_recalc_ = false;
   cppgc::Member<RenderBlockingResourceManager>
       render_blocking_resource_manager_;
   cppgc::Member<Document> template_document_;
@@ -2039,6 +2085,8 @@ class Document : public Node {
   std::optional<bindings::FocusOptions> focus_options_;
   cppgc::Member<Range> sequential_focus_navigation_starting_point_;
   WeakHeapVector<HTMLInputElement> last_focused_radio_buttons_;
+  HeapVector<HTMLInputElement> inputs_waiting_for_shadow_trees_;
+  bool should_update_selection_after_layout_ = false;
   FocusType last_focus_type_ = FocusType::kNone;
   bool had_keyboard_event_ = false;
   // Blink's clear_focused_element_timer_: whether its task is posted, and the

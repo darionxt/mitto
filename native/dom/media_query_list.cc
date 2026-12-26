@@ -1,6 +1,7 @@
 // Copyright 2014 The Chromium Authors
 // Copyright 2012 The Chromium Authors
 // Copyright 2025 The Chromium Authors
+// Copyright 2015 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -10,6 +11,7 @@
 #include <utility>
 
 #include "base/functional/bind.h"
+#include "base/numerics/safe_conversions.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -20,8 +22,13 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/html_frame_owner_element.h"
+#include "mitto/dom/media_query_matcher.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/window.h"
+#include "mitto/layout/adjust_for_absolute_zoom.h"
+#include "mitto/page_messages.h"
+#include "ui/gfx/geometry/size.h"
+#include "ui/gfx/geometry/size_f.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 
@@ -35,6 +42,35 @@ constexpr char16_t kChange[] = u"change";
 // which a Machine has: it holds no wide-gamut or HDR display.
 constexpr int kColorBitsPerComponent = 8;
 
+// What Chrome's bars take of a maximised window's height, in device-independent
+// pixels at every scale: a tab strip of 41 and a toolbar of 46.
+// Upstream: chrome/browser/ui/layout_constants.cc
+constexpr int kMaximisedBars = 87;
+
+// The page area of Chrome's window in CSS pixels, as Blink divides its whole
+// pixels of the display by the scale. The Machine holds window.innerHeight,
+// which rounds that, so two heights can have the same one, such as 912 and 913
+// pixels at 125% with 730. A maximised window tells which it is: its page area
+// is a whole number of device-independent pixels high, and the browser rounds
+// up what that is in pixels.
+// Upstream: content/browser/renderer_host/render_widget_host_view_base.cc
+gfx::SizeF PageAreaOf(const PageStart& start) {
+  const auto scale = static_cast<float>(start.scale);
+  gfx::Size pixels(base::ClampRound(start.viewport_width * scale),
+                   base::ClampRound(start.viewport_height * scale));
+  if (start.window_state == WindowState::kMaximised) {
+    const int height =
+        gfx::ScaleToCeiledSize(
+            gfx::Size(0, start.window_height - kMaximisedBars), scale)
+            .height();
+    if (AdjustForAbsoluteZoom::AdjustInt(height, scale) ==
+        start.viewport_height) {
+      pixels.set_height(height);
+    }
+  }
+  return gfx::ScaleSize(gfx::SizeF(pixels), 1 / scale);
+}
+
 // How large `unit` is in the initial font of `document`, in CSS pixels.
 double SizeOfInitialFont(const cppgc::WeakPersistent<Document>& document,
                          CssUnit unit) {
@@ -43,26 +79,31 @@ double SizeOfInitialFont(const cppgc::WeakPersistent<Document>& document,
              : 0;
 }
 
-}  // namespace
+// The element that holds the window's frame, or null.
+HTMLFrameOwnerElement* OwnerOf(const Window& window) {
+  const Frame* const frame = window.GetFrame();
+  return frame ? frame->Owner() : nullptr;
+}
 
 // What Chrome on Windows gives each media feature for the Session's Machine,
-// in a tab of a normal window.
+// in a tab of a normal window. A frame's go by the style that its element had
+// at the last update.
 // Upstream: third_party/blink/renderer/core/css/media_values_dynamic.cc
 // Upstream: third_party/blink/renderer/core/css/media_values.cc
 // Upstream: ui/base/pointer/pointer_device_win.cc
 // Upstream: ui/native_theme/os_settings_provider.cc
-MediaValues MediaValuesFor(Window& window) {
+MediaValues CurrentMediaValues(Window& window) {
   const PageStart& start = window.Start();
-  const Frame* const frame = window.GetFrame();
-  HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr;
-  if (owner && owner->MayHaveBox()) {
-    // As MediaQueryList::matches() does for an element with a box.
-    owner->GetDocument().UpdateStyleAndLayoutTreeForElement(*owner);
-  }
+  HTMLFrameOwnerElement* const owner = OwnerOf(window);
   MediaValues values;
   values.media_type = "screen";
-  values.viewport_width = start.viewport_width;
-  values.viewport_height = start.viewport_height;
+  // A frame's own viewport has the size that its window starts with.
+  const gfx::SizeF viewport =
+      window.IsInFrame()
+          ? gfx::SizeF(start.viewport_width, start.viewport_height)
+          : PageAreaOf(start);
+  values.viewport_width = viewport.width();
+  values.viewport_height = viewport.height();
   values.device_width = start.screen_width;
   values.device_height = start.screen_height;
   // The scale times the zoom, which a Machine holds at 100%.
@@ -114,6 +155,17 @@ MediaValues MediaValuesFor(Window& window) {
   return values;
 }
 
+}  // namespace
+
+MediaValues MediaValuesFor(Window& window) {
+  HTMLFrameOwnerElement* const owner = OwnerOf(window);
+  if (owner && owner->MayHaveBox()) {
+    // As MediaQueryList::matches() does for an element with a box.
+    owner->GetDocument().UpdateStyleAndLayoutTreeForElement(*owner);
+  }
+  return CurrentMediaValues(window);
+}
+
 // Upstream: third_party/blink/renderer/core/css/media_values_cached.cc
 MediaValues CachedMediaValuesFor(Window& window) {
   MediaValues values = MediaValuesFor(window);
@@ -153,13 +205,18 @@ MediaQueryList* MediaQueryList::Create(Window* window,
   }
   const MediaQueryFeatures features = MediaQueryFeatures::From(
       bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features());
-  return bindings::MakeGarbageCollected<MediaQueryList>(
-      window, ParseMediaQuerySet(query, features));
+  MediaQueryMatcher& matcher = document.EnsureMediaQueryMatcher();
+  auto* const list = bindings::MakeGarbageCollected<MediaQueryList>(
+      window, matcher, ParseMediaQuerySet(query, features));
+  matcher.AddMediaQueryList(*list);
+  list->UpdateMatches();
+  return list;
 }
 
 MediaQueryList::MediaQueryList(Window* window,
+                               MediaQueryMatcher& matcher,
                                std::unique_ptr<MediaQuerySet> media)
-    : window_(window), media_(std::move(media)) {}
+    : window_(window), matcher_(&matcher), media_(std::move(media)) {}
 
 MediaQueryList::~MediaQueryList() = default;
 
@@ -170,19 +227,39 @@ const bindings::WrapperTypeInfo* MediaQueryList::GetWrapperTypeInfo() const {
 void MediaQueryList::Trace(cppgc::Visitor* visitor) const {
   EventTarget::Trace(visitor);
   visitor->Trace(window_);
+  visitor->Trace(matcher_);
 }
 
 std::u16string MediaQueryList::Media() const {
   return media_->MediaText();
 }
 
-// Evaluated on each read, as Blink's UpdateMatches() does, with what the
-// window has now: its machine never changes, but its document's mode can, and
-// so can the color scheme that a frame's document prefers.
-bool MediaQueryList::Matches() const {
-  MediaValues values = MediaValuesFor(*window_);
+bool MediaQueryList::Matches() {
+  if (HTMLFrameOwnerElement* const owner = OwnerOf(*window_);
+      owner && owner->MayHaveBox()) {
+    owner->GetDocument().UpdateStyleAndLayoutTreeForElement(*owner);
+  }
+  UpdateMatches();
+  return matches_;
+}
+
+bool MediaQueryList::MediaFeaturesChanged() {
+  return UpdateMatches() && HasEventListeners(kChange);
+}
+
+// With what the window has now: its machine never changes, but its document's
+// mode can, and so can the color scheme that a frame's document prefers.
+bool MediaQueryList::UpdateMatches() {
+  MediaValues values = CurrentMediaValues(*window_);
   values.strict_mode = !window_->GetDocument().InQuirksMode();
-  return MediaQueryEvaluator(values).Eval(*media_);
+  const bool matches = MediaQueryEvaluator(values).Eval(*media_);
+  return std::exchange(matches_, matches) != matches;
+}
+
+void MediaQueryList::ListenersChanged(std::u16string_view type) {
+  if (type == kChange) {
+    matcher_->ListenersChanged(*this);
+  }
 }
 
 void MediaQueryList::AddDeprecatedListener(v8::Local<v8::Object> listener) {

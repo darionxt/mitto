@@ -1405,17 +1405,6 @@ def test_a_window_that_its_frame_left_reaches_only_a_window_of_its_origin(page_u
     ]
 
 
-@pytest.fixture
-def exposed_gc(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Have each Page that starts give its scripts V8's gc()."""
-    to_option = _native.PageFeatures.to_option
-
-    def with_gc(features: _native.PageFeatures) -> dict[str, object]:
-        return to_option(dataclasses.replace(features, v8_flags=(*features.v8_flags, "--expose-gc")))
-
-    monkeypatch.setattr(_native.PageFeatures, "to_option", with_gc)
-
-
 @pytest.mark.usefixtures("page_program", "exposed_gc")
 @pytest.mark.parametrize("host", ["127.0.0.1", "localhost"])
 @pytest.mark.parametrize(

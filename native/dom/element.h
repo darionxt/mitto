@@ -97,7 +97,9 @@ class LayoutBox;
 class NamedNodeMap;
 class PseudoElement;
 class PseudoElementData;
+class ResizeObserverData;
 class ShadowRoot;
+class StyleEngine;
 class StylePropertyMap;
 class StylePropertyMapReadOnly;
 struct FocusParams;
@@ -792,6 +794,9 @@ class Element : public Node {
   // Its pseudo-element that has a box, or that has lost it but is animated, as
   // the last update left them, or null.
   PseudoElement* GetPseudoElement(PseudoId pseudo_id) const;
+  // That, or the element of the user agent's shadow tree that the
+  // pseudo-element is, as ::placeholder is one, or null.
+  Element* GetStyledPseudoElement(PseudoId pseudo_id) const;
   bool HasPseudoElements() const { return pseudo_elements_; }
   void SetPseudoElement(PseudoId pseudo_id, PseudoElement* pseudo_element);
   void ClearPseudoElements() { pseudo_elements_ = nullptr; }
@@ -801,6 +806,11 @@ class Element : public Node {
     return element_animations_.Get();
   }
   ElementAnimations& EnsureElementAnimations();
+  // The ResizeObservers that observe it, or null if none ever did.
+  ResizeObserverData* GetResizeObserverData() const {
+    return resize_observer_data_.Get();
+  }
+  ResizeObserverData& EnsureResizeObserverData();
   // Its size as @container sees it, which its layout tells, or null.
   ContainerSize* GetContainerSize() const { return container_size_.get(); }
   ContainerSize& EnsureContainerSize();
@@ -828,6 +838,11 @@ class Element : public Node {
   // `style`, as part of an update of the document's styles, which it may not
   // change.
   virtual void DidRecalcStyle(const ComputedStyle& style) {}
+  // The style of an element of the user agent's that no rule gives, whose
+  // host has its own of the engine's version, or null for one that the rules
+  // style.
+  virtual scoped_refptr<const ComputedStyle> CustomStyleForLayoutObject(
+      StyleEngine& engine);
 
   // The inline style of an element of HTML, SVG or MathML.
   //
@@ -912,8 +927,20 @@ class Element : public Node {
   // The same for a value that is null, such as an empty SVG list's, which
   // removes the attribute.
   void RemoveSynchronizedLazyAttribute(const QualifiedName& name);
-  // Its shadow root, open or closed, or null.
+  // Its shadow root, open, closed or the user agent's, or null. What a script
+  // sees goes by AuthorShadowRoot() or OpenShadowRoot() instead.
   ShadowRoot* GetShadowRoot() const { return shadow_root_.Get(); }
+  // The same, but null for the user agent's.
+  ShadowRoot* AuthorShadowRoot() const;
+  // The same of an element that no page can attach a shadow root to.
+  ShadowRoot* UserAgentShadowRoot() const;
+  // Attaches the user agent's shadow root, with nothing in it, unless the
+  // element has it.
+  ShadowRoot& EnsureUserAgentShadowRoot();
+  // The name by which a rule outside finds an element in the user agent's
+  // shadow tree, such as "-webkit-input-placeholder", or an empty string.
+  std::u16string_view ShadowPseudoId() const;
+  void SetShadowPseudoId(const std::u16string& id);
   // With ShadowRootReferenceTarget, the element of its shadow root that the
   // root's reference target names by ID, or that element's own target in
   // turn, which stands for it where an attribute such as for or form names
@@ -1327,6 +1354,7 @@ class Element : public Node {
   scoped_refptr<const ComputedStyle> box_style_;
   cppgc::Member<PseudoElementData> pseudo_elements_;
   cppgc::Member<ElementAnimations> element_animations_;
+  cppgc::Member<ResizeObserverData> resize_observer_data_;
   std::unique_ptr<ContainerSize> container_size_;
   std::unique_ptr<OutOfFlowData> out_of_flow_data_;
   gfx::Vector2dF saved_layer_scroll_offset_;
