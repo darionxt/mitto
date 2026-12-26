@@ -1233,6 +1233,11 @@ void BoxTree::PropagateStyleToViewport() {
   builder.SetOverscrollBehaviorX(from_root.OverscrollBehaviorX());
   builder.SetOverscrollBehaviorY(from_root.OverscrollBehaviorY());
   builder.SetScrollBehavior(from_root.GetScrollBehavior());
+  // PropagateScrollSnapStyleToViewport().
+  builder.SetScrollPaddingTop(from_root.ScrollPaddingTop());
+  builder.SetScrollPaddingRight(from_root.ScrollPaddingRight());
+  builder.SetScrollPaddingBottom(from_root.ScrollPaddingBottom());
+  builder.SetScrollPaddingLeft(from_root.ScrollPaddingLeft());
   // StyleResolver::StyleForViewport(), from the initial style of an element.
   builder.SetUserModify(document_->InDesignMode() ? EUserModify::kReadWrite
                                                   : EUserModify::kReadOnly);
