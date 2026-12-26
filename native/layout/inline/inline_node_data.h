@@ -27,6 +27,7 @@
 namespace mitto {
 
 class OffsetMapping;
+struct SvgInlineNodeData;
 
 struct InlineItemsData : public cppgc::GarbageCollected<InlineItemsData> {
  public:
@@ -86,6 +87,8 @@ struct InlineNodeData final : public InlineItemsData {
   InlineNodeData();
   ~InlineNodeData() override;
 
+  void Trace(cppgc::Visitor* visitor) const override;
+
   // Whether the text is not all of Latin-1, where the characters that stand for
   // boxes do not count.
   bool has_non_latin1_characters = false;
@@ -120,6 +123,10 @@ struct InlineNodeData final : public InlineItemsData {
   // a ruby base with a decorating line on the side of its annotations. A change
   // in their styles collects the items again.
   bool has_stand_in_items = false;
+
+  // Where the attributes of a <text> and of what is in it put its characters,
+  // or null for any other block.
+  cppgc::Member<SvgInlineNodeData> svg_node_data;
 };
 
 }  // namespace mitto

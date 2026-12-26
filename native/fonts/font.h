@@ -64,6 +64,8 @@ class Font {
   FontFallbackList& EnsureFontFallbackList() const;
   // Whether they have been looked for since the page's faces last changed.
   bool HasValidFallbackList() const;
+  // Whether a text in it is not painted, as a face is still to come.
+  bool ShouldSkipDrawing() const;
 
   // The font whose metrics lines and the font's units go by, those that `ch`
   // and `ic` go by, and the one whose space the width of a tab goes by. Looking

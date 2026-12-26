@@ -28,6 +28,7 @@
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/geometry/logical_offset.h"
 #include "mitto/layout/inline/fragment_item.h"
+#include "mitto/layout/inline/inline_node.h"
 #include "mitto/layout/inline/logical_line_container.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/writing_direction_mode.h"
@@ -38,7 +39,6 @@
 namespace mitto {
 
 class FragmentItems;
-class InlineNode;
 class LogicalLineItems;
 class PhysicalBoxFragment;
 class PhysicalFragment;
@@ -138,8 +138,9 @@ class FragmentItemsBuilder {
   void ConvertToPhysical(const PhysicalSize& outer_size);
 
   // Converts the |FragmentItem| vector to the physical coordinate space and
-  // returns the result, for the box fragment to hold.
-  const FragmentItems* ToFragmentItems(const PhysicalSize& outer_size);
+  // returns the result, for the box fragment to hold. The items of a <text> go
+  // where its attributes put them, which gives its box another size in `size`.
+  const FragmentItems* ToFragmentItems(PhysicalSize& size);
 
  private:
   void MoveCurrentLogicalLineItemsToMap();
@@ -171,6 +172,9 @@ class FragmentItemsBuilder {
   raw_ptr<const PhysicalFragment> current_line_fragment_ = nullptr;
   HeapValueVector<LineContainerEntry> line_container_map_;
   const raw_ptr<LogicalLineContainer> line_container_pool_;
+
+  // Null for the items of no block of its own.
+  InlineNode node_;
 
   WritingDirectionMode writing_direction_;
 
