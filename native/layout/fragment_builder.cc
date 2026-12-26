@@ -18,6 +18,10 @@
 #include "mitto/layout/inline/inline_break_token.h"
 #include "mitto/layout/inline/physical_line_box_fragment.h"
 #include "mitto/layout/layout_inline.h"
+#include "mitto/layout/map_coordinates.h"
+#include "ui/gfx/geometry/quad_f.h"
+#include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/size_f.h"
 
 namespace mitto {
 
@@ -246,27 +250,35 @@ void FragmentBuilder::PropagateChildAnchors(const PhysicalFragment& child,
   if (!anchor_map_) {
     anchor_map_ = bindings::MakeGarbageCollected<AnchorMap>();
   }
-  const WritingModeConverter converter(GetWritingDirection(),
-                                       ToPhysicalSize(size_, GetWritingMode()));
+  const LayoutObject& container_object = *GetLayoutObject();
+  const PhysicalSize container_size = ToPhysicalSize(size_, GetWritingMode());
+  const WritingModeConverter converter(GetWritingDirection(), container_size);
   const PhysicalOffset offset =
       converter.ToPhysical(child_offset, child.Size());
 
   // Set the child's `anchor-name` before propagating its descendants', so
   // that ancestors have precedence over their descendants.
-  const PhysicalRect rect(offset, child.Size());
-  if (child.IsExplicitAnchor()) {
-    for (const std::u16string& name : child.Style().AnchorName()->Names()) {
-      anchor_map_->Set(AnchorKey::ForName(name, *layout_object), *layout_object,
-                       rect, options);
+  if (child.IsExplicitAnchor() || child.IsImplicitAnchor()) {
+    TransformState transform_state(
+        TransformState::kApplyTransformDirection,
+        gfx::QuadF(gfx::RectF(gfx::SizeF(child.Size()))));
+    UpdateTransformState(child, offset, container_object, container_size,
+                         transform_state);
+    if (child.IsExplicitAnchor()) {
+      for (const std::u16string& name : child.Style().AnchorName()->Names()) {
+        anchor_map_->Set(AnchorKey::ForName(name, *layout_object),
+                         *layout_object, transform_state, options);
+      }
+    }
+    if (child.IsImplicitAnchor()) {
+      anchor_map_->Set(AnchorKey::ForImplicitAnchor(
+                           *static_cast<const Element*>(child.GetNode())),
+                       *layout_object, transform_state, options);
     }
   }
-  if (child.IsImplicitAnchor()) {
-    anchor_map_->Set(AnchorKey::ForImplicitAnchor(
-                         *static_cast<const Element*>(child.GetNode())),
-                     *layout_object, rect, options);
-  }
   if (child.GetAnchorMap()) {
-    anchor_map_->SetFromChild(child, offset, options);
+    anchor_map_->SetFromChild(child, offset, container_object, container_size,
+                              options);
   }
 }
 

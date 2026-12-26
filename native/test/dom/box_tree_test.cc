@@ -339,6 +339,19 @@ TEST(BoxTreeTest, GeneratedText) {
   EXPECT_FALSE(document.ById(u"p").GetPseudoElement(kPseudoIdAfter));
 }
 
+// The box of a pseudo-element has its node, which is none of the document's.
+TEST(BoxTreeTest, NonPseudoNodes) {
+  const BoxedDocument document(
+      u"<style>p::before { content: 'x' }</style><body><p id=p>1</p>");
+  document.Update();
+  const Element& p = document.ById(u"p");
+  EXPECT_EQ(p.GetLayoutObject()->NonPseudoNode(), &p);
+  const LayoutObject& before = *p.GetLayoutObject()->SlowFirstChild();
+  EXPECT_EQ(before.GetNode(), p.GetPseudoElement(kPseudoIdBefore));
+  EXPECT_FALSE(before.NonPseudoNode());
+  EXPECT_EQ(before.NextSibling()->NonPseudoNode(), p.FirstChild());
+}
+
 TEST(BoxTreeTest, GeneratedTextChanges) {
   const BoxedDocument document(
       u"<style>p::before { content: 'a' } .b::before { content: 'b' }</style>"
@@ -567,11 +580,12 @@ TEST(BoxTreeTest, HiddenShadowTree) {
 TEST(BoxTreeTest, Details) {
   const BoxedDocument document(
       u"<body><details id=d><summary>s</summary>x<b>y</b></details>");
-  EXPECT_EQ(document.Boxes(), "details#d(summary('s'))");
+  EXPECT_EQ(document.Boxes(), "details#d(summary(::marker('\u25b8 ') 's'))");
   document.ById(u"d").SetAttributeWithoutValidation(u"open", u"");
-  EXPECT_EQ(document.Boxes(), "details#d(summary('s') *('x' b('y')))");
+  EXPECT_EQ(document.Boxes(),
+            "details#d(summary(::marker('\u25be ') 's') *('x' b('y')))");
   document.ById(u"d").RemoveAttribute(u"open");
-  EXPECT_EQ(document.Boxes(), "details#d(summary('s'))");
+  EXPECT_EQ(document.Boxes(), "details#d(summary(::marker('\u25b8 ') 's'))");
 }
 
 TEST(BoxTreeTest, InHiddenContent) {

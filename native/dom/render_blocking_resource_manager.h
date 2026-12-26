@@ -29,6 +29,8 @@
 #ifndef MITTO_DOM_RENDER_BLOCKING_RESOURCE_MANAGER_H_
 #define MITTO_DOM_RENDER_BLOCKING_RESOURCE_MANAGER_H_
 
+#include <stddef.h>
+
 #include <string>
 
 #include "base/time/time.h"
@@ -42,6 +44,7 @@ namespace mitto {
 
 class Document;
 class Element;
+class FontFace;
 class HTMLLinkElement;
 class Node;
 
@@ -84,6 +87,10 @@ class RenderBlockingResourceManager final
   void AddPendingFontPreload(Element& link);
   void RemovePendingFontPreload(const Element& link);
 
+  // The same for `font_face`, if it loads, which a script asked for by its
+  // load() or by document.fonts.load().
+  void AddImperativeFontLoading(FontFace& font_face);
+
   // AddPendingParsingElementLink(): `link`, of rel=expect, waits for an
   // element of `id` to be parsed, if `id` is not empty and the body is not
   // there yet.
@@ -102,6 +109,10 @@ class RenderBlockingResourceManager final
   void ClearPendingParsingElements();
 
  private:
+  class ImperativeFontLoadFinishedCallback;
+
+  void RemoveImperativeFontLoading();
+
   // OnRenderBlockingElementLinkEmpty(): no link of rel=expect waits any more.
   void OnRenderBlockingElementLinkEmpty();
   void RenderBlockingResourceUnblocked();
@@ -122,6 +133,7 @@ class RenderBlockingResourceManager final
   WeakHeapVector<Node> pending_stylesheet_owner_nodes_;
   WeakHeapVector<Element> pending_scripts_;
   WeakHeapVector<Element> pending_font_preloads_;
+  size_t imperative_font_loading_count_ = 0;
   RenderBlockingElementLinkMap element_render_blocking_links_;
   const cppgc::Member<Document> document_;
   bool font_preload_max_blocking_timer_started_ = false;

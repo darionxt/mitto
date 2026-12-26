@@ -2184,6 +2184,52 @@
    ],
    "value": null
   },
+  "containers-nested-between": {
+   "requests": [
+    [
+     "/first-wide.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/in.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/last-wide.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/first-wide.png",
+     "css"
+    ],
+    [
+     "{A}/in.png",
+     "css"
+    ],
+    [
+     "{A}/last-wide.png",
+     "css"
+    ]
+   ],
+   "value": null
+  },
   "containers-inline": {
    "requests": [
     [
@@ -5409,8 +5455,7 @@
    ],
    "value": [
     false,
-    false,
-    false
+    true
    ]
   },
   "when-late-sheet-in-body": {

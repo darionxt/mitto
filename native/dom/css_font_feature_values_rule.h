@@ -14,7 +14,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include <map>
+#include <array>
 #include <string>
 #include <variant>
 #include <vector>
@@ -76,7 +76,11 @@ class CSSFontFeatureValuesRule final : public CSSRule {
  private:
   CSSFontFeatureValuesMap* MapOf(CssFontFeatureType type);
 
-  std::map<CssFontFeatureType, cppgc::Member<CSSFontFeatureValuesMap>> maps_;
+  static constexpr size_t kTypeCount =
+      static_cast<size_t>(CssFontFeatureType::kAnnotation) + 1;
+
+  // By type, each null until it is first read.
+  std::array<cppgc::Member<CSSFontFeatureValuesMap>, kTypeCount> maps_;
 };
 
 // The names that a rule gives the indexes of one type of feature:

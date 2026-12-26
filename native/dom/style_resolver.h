@@ -26,13 +26,18 @@
 #ifndef MITTO_DOM_STYLE_RESOLVER_H_
 #define MITTO_DOM_STYLE_RESOLVER_H_
 
+#include <optional>
 #include <string_view>
 
+#include "base/containers/span.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/stack_allocated.h"
+#include "mitto/css/css_property_value.h"
 #include "mitto/css/media_query.h"
+#include "mitto/fonts/font_description.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/css_to_length_conversion_data.h"
 
 namespace mitto {
 
@@ -108,6 +113,15 @@ scoped_refptr<const ComputedStyle> ResolveUserAgentSlotStyle(
     ComputedStyleBuilder::ShadowBoundary shadow_boundary,
     const StyleEngine& engine);
 
+// ComputeFont(): what a script asks of a font by `font`, what a value of the
+// font shorthand sets, in the document of `engine`. Relative values go by the
+// root element's style as the document's last update left it, or by the initial
+// one before the first. As FontStyleResolver::ComputeFont() has it, a document
+// without a root takes no value that goes by an element, which gives nullopt.
+std::optional<fonts::FontDescription> ComputeFont(
+    base::span<const CssPropertyValue> font,
+    StyleEngine& engine);
+
 // CanHaveGeneratedChildren(): whether that pseudo-element of `element`, whose
 // own style is `style` and which has a box, has a box too if it is there.
 bool TakesBoxOfPseudoElement(const Element& element,
@@ -124,11 +138,14 @@ KleeneValue EvaluateContainerStyleFeature(Element& container,
                                           StyleEngine& engine);
 
 // What a feature of its size in @container comes to for `container`, whose size
-// is `size` and whose style is up to date, as are those around it.
-KleeneValue EvaluateContainerSizeFeature(Element& container,
-                                         const MediaQueryExp& feature,
-                                         const ContainerSizeValues& size,
-                                         StyleEngine& engine);
+// is `size` and whose style is up to date, as are those around it. `flags` gets
+// what its lengths go by.
+KleeneValue EvaluateContainerSizeFeature(
+    Element& container,
+    const MediaQueryExp& feature,
+    const ContainerSizeValues& size,
+    CssToLengthConversionData::Flags& flags,
+    StyleEngine& engine);
 
 // CanHaveGeneratedChildren(): whether the box of `element`, if it has one,
 // takes the box of a pseudo-element of it.

@@ -17,6 +17,7 @@ import mitto
 from mitto._errors import ERROR_TYPES_BY_NAME, ERROR_TYPES_BY_PREFIX, request_error
 from mitto._native import PrivateSettings
 from tests.local_server import LocalHTTPServer
+from tests.windows_refusals import CONNECT_ATTEMPTS, past_a_refusal_of_windows
 
 pytestmark = pytest.mark.usefixtures("both_apis")
 
@@ -38,9 +39,6 @@ UNKNOWN_NET_ERRORS = (-999999, 1)
 
 # Every code that //net's list could hold.
 NET_ERROR_CODES = range(-1, -1000, -1)
-
-# How many times in all a Session tries a connect that the system refuses, as Windows does now and then.
-CONNECT_ATTEMPTS = 3
 
 ALL_REQUEST_ERRORS = (
     mitto.RequestError,
@@ -112,7 +110,7 @@ def test_a_name_that_does_not_resolve() -> None:
 @pytest.mark.usefixtures("native_library")
 def test_a_connect_that_the_system_refuses_is_tried_again_with_a_new_socket(server_url: str) -> None:
     with mitto.Session(_settings=PrivateSettings(refused_connects=CONNECT_ATTEMPTS - 1)) as session:
-        response = session.get(f"{server_url}/ok")
+        response = past_a_refusal_of_windows(lambda: session.get(f"{server_url}/ok"))
 
     assert response.status == 200
     assert response.text == "ok"

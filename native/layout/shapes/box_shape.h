@@ -32,7 +32,7 @@
 #ifndef MITTO_LAYOUT_SHAPES_BOX_SHAPE_H_
 #define MITTO_LAYOUT_SHAPES_BOX_SHAPE_H_
 
-#include "mitto/layout/geometry/contoured_rect.h"
+#include "mitto/geometry/contoured_rect.h"
 #include "mitto/layout/shapes/shape.h"
 
 namespace mitto {

@@ -1170,6 +1170,32 @@ def test_intercept_makes_a_navigation_within_the_document_that_ends_with_its_han
     assert server.paths() == ["/"]
 
 
+def test_a_second_intercept_handler_runs_after_the_first_has_filled_the_heap(
+    session: mitto.Session, server: _Server
+) -> None:
+    url = server.page("/", "<body>")
+
+    with _open_page(session, url) as page:
+        ran = page.evaluate(
+            "(async () => {"
+            "  const ran = [];"
+            "  navigation.addEventListener('navigate', (e) => {"
+            "    e.intercept({handler: () => {"
+            "      ran.push('first');"
+            "      globalThis.kept = [];"
+            "      for (let i = 0; i < 3000000; ++i) kept.push({i});"
+            "    }});"
+            "    e.intercept({handler: () => { ran.push('second'); }});"
+            "  }, {once: true});"
+            "  await navigation.navigate('/app').finished;"
+            "  return ran;"
+            "})()",
+            timeout=_TIMEOUT_SECONDS,
+        )
+
+    assert ran == ["first", "second"]
+
+
 def test_a_navigate_that_keeps_the_document_stays_pending_until_another_starts(
     session: mitto.Session, server: _Server
 ) -> None:

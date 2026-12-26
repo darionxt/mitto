@@ -36,24 +36,29 @@
 #ifndef MITTO_DOM_SELECTION_ADJUSTER_H_
 #define MITTO_DOM_SELECTION_ADJUSTER_H_
 
-namespace mitto {
+#include "mitto/dom/editing_forward.h"
 
-struct SelectionInDomTree;
+namespace mitto {
 
 // Adjusts a selection to be in one tree scope, the anchor's: the focus moves
 // to the edge of what holds it there, or to that of the whole scope.
 SelectionInDomTree AdjustSelectionToAvoidCrossingShadowBoundaries(
     const SelectionInDomTree& selection);
+SelectionInFlatTree AdjustSelectionToAvoidCrossingShadowBoundaries(
+    const SelectionInFlatTree& selection);
 
 // Adjusts a selection, which is not none, that the anchor's editing host, or
 // the content around the hosts that it is in, holds all of: the focus moves
 // back to the edge that it crossed last.
 SelectionInDomTree AdjustSelectionToAvoidCrossingEditingBoundaries(
     const SelectionInDomTree& selection);
+SelectionInFlatTree AdjustSelectionToAvoidCrossingEditingBoundaries(
+    const SelectionInFlatTree& selection);
 
 // Adjusts a selection to be the smallest one that looks the same: a caret if
 // nothing that shows is between its ends. The layout must be up to date.
 SelectionInDomTree AdjustSelectionType(const SelectionInDomTree& selection);
+SelectionInFlatTree AdjustSelectionType(const SelectionInFlatTree& selection);
 
 }  // namespace mitto
 

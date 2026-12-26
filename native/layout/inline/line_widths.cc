@@ -127,9 +127,9 @@ bool LineWidths::Set(const InlineNode& node,
         return false;
       case InlineItem::kAtomicInline:
       case InlineItem::kBlockInInline:
+      case InlineItem::kListMarker:
         // These items need layout to determine the height. Blink's initial
-        // letter boxes and list markers, which mitto has no items for, are
-        // these too.
+        // letter boxes, which mitto has no items for, are these too.
         return false;
     }
     if (is_empty_so_far && !item.IsEmptyItem()) {

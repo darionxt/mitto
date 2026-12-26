@@ -93,6 +93,7 @@
 
 #include "base/containers/enum_set.h"
 #include "base/functional/callback.h"
+#include "base/functional/function_ref.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/ref_counted.h"
@@ -138,6 +139,7 @@ class CssImageNames;
 class CssParserContext;
 class CSSStyleSheet;
 class Comment;
+class ComputedStyle;
 class CacheStorageHost;
 class ContentSecurityPolicy;
 class IndexedDbHost;
@@ -154,6 +156,7 @@ class DocumentTimeline;
 class DocumentType;
 class Element;
 class Event;
+class FontFaceSet;
 class FrameSelection;
 class HTMLAllCollection;
 class HTMLDialogElement;
@@ -200,6 +203,9 @@ enum class LayoutReason {
   // A document whose CSS names an image, which loads once a style with it is
   // that of an element.
   kStyleImages,
+  // A document with a face that names a font, which loads once text that is
+  // laid out has the face.
+  kFontFaces,
   // An element that has the focus, which loses it once it can't have it any
   // more, as each of Blink's layouts checks.
   kFocusedElement,
@@ -620,6 +626,11 @@ class Document : public Node {
                                  const MediaValues& media);
   // The engine for the window that shows the document.
   StyleEngine& EnsureStyleEngineOfWindow();
+  // Null before the first that asks for a box.
+  BoxTree* GetBoxTree() const { return box_tree_.Get(); }
+  // document.fonts, and the same or null before the first call.
+  FontFaceSet* Fonts();
+  const FontFaceSet* FontsIfAny() const { return fonts_.Get(); }
   // Document::UpdateStyleAndLayoutTree(): brings the styles and the boxes up to
   // date, if its window shows the document.
   void UpdateStyleAndLayoutTree();
@@ -640,11 +651,24 @@ class Document : public Node {
   scoped_refptr<CssImageNames> StyleImageNames();
   // Whether there was one yet.
   bool NamesStyleImages() const;
+  // An @font-face rule or a script's FontFace has a url() or a local(), whose
+  // font text may need from the next layout on. That may be while text is
+  // parsed.
+  void DidNameFontSource();
+  // The same for a parser.
+  base::RepeatingClosure FontSourceCallback();
+  // Whether there was one yet.
+  bool NamesFontSources() const { return names_font_sources_; }
+  // Whether a layout may begin the load of a font now, or give text one that
+  // stands in for a font and stays.
+  bool NeedsLayoutForFonts() const;
+  // Whether BeginLifecycleUpdatesIfRenderingReady() has let the window render.
+  bool RenderingHasBegun() const { return rendering_has_begun_; }
   // Those images.
   StyleImages& EnsureStyleImages();
   // Document::FinishedParsing()'s layout tree update and that after the load
-  // event, for the images of the document's styles alone.
-  void UpdateStyleImages();
+  // event, for the images of the document's styles and its faces alone.
+  void UpdateStylesForLoads();
   // Whether both of these updates come at all, as they do with no style sheet
   // that blocks rendering left, in the top-level frame or one that had loaded
   // another document.
@@ -1672,11 +1696,18 @@ class Document : public Node {
   // reads, it lays out only for images that wait for the size of a container,
   // as the script can tell from an anchored box whether it was laid out.
   void UpdateLayoutTreeAndImages(bool is_for_one_element);
+  // LocalFrameView::UpdateStyleAndLayoutInternal() from its layout on.
+  void LayOutBoxTree();
   // What RequestLayoutInFrame() asked for.
   void UpdateLayoutInFrame();
+  // Whether `reason` takes the geometry of the boxes, which are up to date, and
+  // not the boxes alone.
+  bool NeedsLayoutFor(LayoutReason reason) const;
   // Whether `element` or one around it has got a style since the last update
-  // that names an image of the document's styles that was not asked for yet.
-  bool HasNewStyleImages(const Element& element);
+  // that `asks_for_load` is true for.
+  bool HasNewStyle(
+      const Element& element,
+      base::FunctionRef<bool(const ComputedStyle&)> asks_for_load) const;
   // Brings the style of the element that holds the document's frame up to date,
   // if there is one, as the document's own styles go by it.
   void UpdateStyleOfFrameOwner();
@@ -1818,6 +1849,7 @@ class Document : public Node {
   cppgc::Member<HTMLCollection> applets_;
   cppgc::Member<HTMLAllCollection> all_;
   cppgc::Member<StyleSheetList> style_sheets_;
+  cppgc::Member<FontFaceSet> fonts_;
   cppgc::Member<ScopedStyleResolver> scoped_style_resolver_;
   cppgc::Member<StyleEngine> style_engine_;
   // Null until something asks for a box.
@@ -1845,6 +1877,11 @@ class Document : public Node {
   scoped_refptr<CssImageNames> style_image_names_;
   // Null until the boxes are updated with such an image named.
   cppgc::Member<StyleImages> style_images_;
+  // Whether the document has named a source of a face, and whether it did so
+  // since the boxes were last updated.
+  bool names_font_sources_ = false;
+  bool has_new_font_sources_ = false;
+  bool rendering_has_begun_ = false;
   // Those that the next frame updates the boxes for.
   LayoutReasons layout_reasons_;
   // Those of RequestLayoutAtNextChange().

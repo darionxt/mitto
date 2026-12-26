@@ -63,6 +63,9 @@ class CssFontFaceSrcValue final : public CssValue {
   const CssUriValue* Url() const { return url_.get(); }
   const std::u16string& Format() const { return format_; }
   const std::vector<CssValueId>& Technologies() const { return technologies_; }
+  // Whether Chrome would load a url() at all. The parser has refused any format
+  // that it does not know.
+  bool IsSupportedFormat() const;
 
   std::u16string CssText() const override;
 

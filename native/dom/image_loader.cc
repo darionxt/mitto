@@ -39,6 +39,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_exception.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/html_elements.h"
 #include "mitto/dom/html_image_element.h"
 #include "mitto/dom/html_input_element.h"
@@ -48,6 +49,7 @@
 #include "mitto/dom/svg_image_element.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
@@ -999,8 +1001,8 @@ void ImageLoader::DecodeRequestFinished(uint64_t id) {
 void ImageLoader::RejectPendingDecodes(UpdateType update_type) {
   // A request whose microtask has not run waits for it, as it may act on the
   // next image, unless the update is synchronous, which conceptually came
-  // after it.
-  std::vector<DecodeRequest*> rejected;
+  // after it. This list holds the others once they are off the loader's.
+  HeapValueVector<cppgc::Member<DecodeRequest>> rejected;
   for (size_t i = 0; i < decode_requests_.size(); ++i) {
     DecodeRequest* const request = decode_requests_[i];
     if (update_type == UpdateType::kAsync &&

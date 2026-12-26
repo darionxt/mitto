@@ -196,8 +196,9 @@ bool LayoutBox::IsWritingModeRoot() const {
 
 bool LayoutBox::IsMonolithic() const {
   return IsInline() || IsSemiReplaced() || IsLayoutReplaced() ||
-         IsScrollContainer() || (Parent() && IsWritingModeRoot()) ||
-         ShouldApplySizeContainment() || Style().HasLineClamp() ||
+         IsLayoutOutsideListMarker() || IsScrollContainer() ||
+         (Parent() && IsWritingModeRoot()) || ShouldApplySizeContainment() ||
+         Style().HasLineClamp() ||
          // Blink breaks these, whose layout algorithms here know no breaks.
          IsFlexibleBox() || IsLayoutGrid() || IsTable();
 }

@@ -30,6 +30,9 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/css/css_serialization.h"
+#include "mitto/css/css_url_data.h"
+#include "url/gurl.h"
+#include "url/url_constants.h"
 
 namespace mitto {
 
@@ -62,6 +65,17 @@ CssFontFaceSrcValue::CssFontFaceSrcValue(std::u16string local_name,
       technologies_(std::move(technologies)) {}
 
 CssFontFaceSrcValue::~CssFontFaceSrcValue() = default;
+
+bool CssFontFaceSrcValue::IsSupportedFormat() const {
+  if (!format_.empty()) {
+    return true;
+  }
+  // Old sheets name a font for Internet Explorer without a format.
+  const GURL& url = url_->UrlData().ResolvedUrl();
+  return url.SchemeIs(url::kDataScheme) ||
+         !base::EndsWith(url.possibly_invalid_spec(), ".eot",
+                         base::CompareCase::INSENSITIVE_ASCII);
+}
 
 std::u16string CssFontFaceSrcValue::CssText() const {
   std::u16string text;

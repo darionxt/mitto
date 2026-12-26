@@ -52,8 +52,7 @@
 // its trees change (attached_traversals.h), with Blink's checks, messages and
 // order of steps, and createContextualFragment() of DOM Parsing. Its
 // geometry, getClientRects() and getBoundingClientRect() of CSSOM View, is
-// that of the boxes and text it holds (range_geometry.cc); expand(), which
-// moves the boundary points by units of text, stays a Known Gap.
+// that of the boxes and text it holds (range_geometry.cc).
 // The Range that a document's Selection keeps (frame_selection.h) takes the
 // selection along as a script moves its boundary points, as Blink's
 // RangeUpdateScope does.
@@ -157,6 +156,11 @@ class Range final : public NodeRange {
   // The bounds of the quads of the range, after the document's style and
   // layout are up to date, in the viewport's coordinates without the zoom.
   gfx::RectF BoundingRect() const;
+
+  // To the ends of the "word", "sentence", "block", which is a paragraph, or
+  // "document" that each end is in. Does nothing for any other `unit`.
+  void Expand(const std::u16string& unit,
+              bindings::ExceptionState& exception_state);
 
   // What the document tells it, as the DOM standard's live range steps.
   void NodeWillBeRemoved(Node& node);

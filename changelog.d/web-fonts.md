@@ -1,0 +1,1 @@
+- A Page, whose API stays private, loads the fonts that its faces name with `url()`, as Chrome does: once text uses them, with Chrome's requests, and its text is laid out in them as they land ([runtime.md](docs/runtime.md#fonts-and-text)).

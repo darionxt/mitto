@@ -23,6 +23,12 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013 Apple Inc.
 // All rights reserved.
 //           (C) 2007 Eric Seidel (eric@webkit.org)
+// Copyright (C) 2000 Lars Knoll (knoll@kde.org)
+//           (C) 2000 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -48,6 +54,7 @@
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
 // Upstream: third_party/blink/renderer/core/css/style_recalc_context.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
+// Upstream: third_party/blink/renderer/core/style/computed_style.h
 // Upstream: third_party/blink/renderer/core/view_transition/view_transition_utils.cc
 
 #include "mitto/dom/style_engine.h"
@@ -60,6 +67,7 @@
 
 #include "base/auto_reset.h"
 #include "base/containers/adapters.h"
+#include "base/containers/span.h"
 #include "base/no_destructor.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/rand_util.h"
@@ -79,9 +87,13 @@
 #include "mitto/css/property_registry.h"
 #include "mitto/css/style_rule.h"
 #include "mitto/dom/box_tree.h"
+#include "mitto/dom/css_font_selector.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/flat_tree.h"
+#include "mitto/dom/font_face.h"
+#include "mitto/dom/font_face_cache.h"
+#include "mitto/dom/font_face_set.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/dom/node.h"
@@ -93,6 +105,7 @@
 #include "mitto/dom/style_resolver.h"
 #include "mitto/dom/style_version.h"
 #include "mitto/dom/user_agent_part.h"
+#include "mitto/dom/web_font_fetches.h"
 #include "mitto/fonts/font_cache.h"
 #include "mitto/fonts/font_copies.h"
 #include "mitto/fonts/font_table.h"
@@ -245,6 +258,26 @@ std::u16string NameOf(const CssRandomKey& key) {
   return key.ident() + u" " + key.ua_ident();
 }
 
+// ComputedStyle::DependsOnFontMetrics(), without the parts that no style here
+// has.
+bool DependsOnFontMetrics(const ComputedStyle& style) {
+  return style.HasGlyphRelativeUnits() ||
+         style.GetFontDescription().size_adjust;
+}
+
+// The same of the element's last style or that of a pseudo-element of it, which
+// is found again with the element's.
+bool DependsOnFontMetrics(const Element& element) {
+  if (DependsOnFontMetrics(*element.LastComputedStyle())) {
+    return true;
+  }
+  const Element::PseudoElementStyles* const styles =
+      element.GetPseudoElementStyles();
+  return styles && std::ranges::any_of(*styles, [](const auto& entry) {
+           return DependsOnFontMetrics(*entry.second);
+         });
+}
+
 ScopedStyleResolver& ScopedStyleResolverOf(Node& tree_root) {
   return tree_root.IsDocumentNode()
              ? static_cast<Document&>(tree_root).EnsureScopedStyleResolver()
@@ -260,11 +293,18 @@ StyleEngine::StyleEngine(Document& document,
       features_(bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
                     ->features()),
       font_cache_(FontCacheOf(start)),
+      font_face_cache_(bindings::MakeGarbageCollected<FontFaceCache>()),
+      web_font_fetches_(bindings::MakeGarbageCollected<WebFontFetches>()),
+      font_selector_(base::MakeRefCounted<CssFontSelector>(*font_face_cache_)),
       viewport_size_(start.viewport_width, start.viewport_height),
       zoom_(static_cast<float>(start.scale)),
       system_theme_(SystemThemeOf(start, features_)),
       media_values_(media),
-      evaluator_(media_values_) {}
+      evaluator_(media_values_) {
+  if (const FontFaceSet* const fonts = document.FontsIfAny()) {
+    fonts->AddFontFacesTo(*font_face_cache_);
+  }
+}
 
 StyleEngine::~StyleEngine() = default;
 
@@ -275,6 +315,8 @@ void StyleEngine::SetFontCopies(scoped_refptr<fonts::FontCopies> copies) {
 
 void StyleEngine::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
+  visitor->Trace(font_face_cache_);
+  visitor->Trace(web_font_fetches_);
   for (const cppgc::Member<Element>& part : user_agent_parts_) {
     visitor->Trace(part);
   }
@@ -540,10 +582,15 @@ void StyleEngine::AddFeaturesOf(const RuleSet& rules, bool with_structure) {
   }
 }
 
+DefaultStyleSheets& StyleEngine::GetDefaultStyleSheets() const {
+  static base::NoDestructor<DefaultStyleSheets> sheets(features_);
+  return *sheets;
+}
+
 const scoped_refptr<const RuleSet>& StyleEngine::DefaultRules(
     DefaultStyleSheet sheet) {
-  static base::NoDestructor<DefaultStyleSheets> sheets(features_);
-  const scoped_refptr<const RuleSet>& rules = sheets->Rules(sheet);
+  const scoped_refptr<const RuleSet>& rules =
+      GetDefaultStyleSheets().Rules(sheet);
   // They count children only where style_invalidation.cc renews every style.
   AddFeaturesOf(*rules, /*with_structure=*/false);
   return rules;
@@ -560,12 +607,88 @@ MatchRequest StyleEngine::RulesOf(Node& tree_root) {
     if (resolver.TakeHasNewPositionTryRules()) {
       has_new_position_try_rules_ = true;
     }
+    // Blink drops the faces of a shadow tree's rules too.
+    if (tree_root.IsDocumentNode()) {
+      UpdateFontFaces(request);
+    }
   }
   return request;
 }
 
 bool StyleEngine::TakeHasNewPositionTryRules() {
   return std::exchange(has_new_position_try_rules_, false);
+}
+
+fonts::FontSelector* StyleEngine::GetFontSelector() const {
+  return font_selector_.get();
+}
+
+bool StyleEngine::MayLoadFonts() const {
+  return font_face_cache_->MayLoadFonts();
+}
+
+bool StyleEngine::MayLoadFontsOf(const ComputedStyle& style) const {
+  return font_face_cache_->MayLoadFontsOf(
+      style.GetFontDescription().ToFontDescription());
+}
+
+void StyleEngine::FontsNeedUpdate(fonts::FontInvalidationReason reason) {
+  InvalidateFonts(reason);
+  RunStyleChangeCallbacks();
+}
+
+void StyleEngine::InvalidateFonts(fonts::FontInvalidationReason reason) {
+  font_selector_->FontFaceInvalidated(reason);
+  fonts_need_update_ = true;
+  has_changed_ = true;
+  // At once, as the next styles may bring fonts that nothing was laid out with.
+  if (BoxTree* const box_tree = document_->GetBoxTree()) {
+    box_tree->FontsDidChange(reason);
+  }
+}
+
+void StyleEngine::UpdateFontFaces(const MatchRequest& request) {
+  std::vector<uint64_t> rule_sets;
+  std::vector<scoped_refptr<const StyleRuleFontFace>> rules;
+  std::vector<uint16_t> layer_orders;
+  for (const scoped_refptr<const RuleSet>& rule_set : request.rule_sets) {
+    rule_sets.push_back(rule_set->Id());
+    for (const auto& rule : rule_set->FontFaceRules()) {
+      rules.push_back(rule.rule);
+      layer_orders.push_back(request.layers->LayerOrder(rule.layer));
+    }
+  }
+  // ApplyRuleSetChanges(): sheets after all others leave the faces of those,
+  // and any other change of the rules or of their layers makes every face anew.
+  const bool is_appended =
+      font_face_rule_sets_.size() <= rule_sets.size() &&
+      std::ranges::equal(
+          font_face_rule_sets_,
+          base::span(rule_sets).first(font_face_rule_sets_.size()));
+  bool has_changed = rules != font_face_rules_;
+  for (size_t i = 0; i < rules.size() && !has_changed && !is_appended; ++i) {
+    const FontFace* const font_face = font_face_cache_->FaceOf(*rules[i]);
+    has_changed = font_face && font_face->LayerOrder() != layer_orders[i];
+  }
+  if (has_changed && !is_appended) {
+    font_face_cache_->ClearCssConnected();
+  }
+  for (size_t i = 0; i < rules.size(); ++i) {
+    if (FontFace* const font_face = font_face_cache_->FaceOf(*rules[i])) {
+      font_face->SetLayerOrder(layer_orders[i]);
+    } else if (has_changed) {
+      if (FontFace* const new_face =
+              FontFace::Create(*document_, rules[i], layer_orders[i])) {
+        font_face_cache_->Add(*rules[i], *new_face);
+      }
+    }
+  }
+  font_face_rule_sets_ = std::move(rule_sets);
+  font_face_rules_ = std::move(rules);
+  if (has_changed) {
+    web_font_fetches_->ForgetUnused();
+    InvalidateFonts(fonts::FontInvalidationReason::kGeneralInvalidation);
+  }
 }
 
 StyleResolverState::ElementContext::FunctionMatch StyleEngine::FindFunction(
@@ -612,6 +735,17 @@ const StyleRulePositionTry* StyleEngine::FindPositionTryRule(
     tree_root = host ? &host->TreeRoot() : nullptr;
   }
   return nullptr;
+}
+
+scoped_refptr<const CounterStyleMap> StyleEngine::CounterStylesOf(
+    const Node& tree_root) {
+  const Element* const host = tree_root.OwnerShadowHost();
+  scoped_refptr<const CounterStyleMap> outer =
+      host ? CounterStylesOf(host->TreeRoot())
+           : GetDefaultStyleSheets().CounterStyles();
+  Node& root = const_cast<Node&>(tree_root);
+  RulesOf(root);
+  return ScopedStyleResolverOf(root).CounterStyles(std::move(outer));
 }
 
 PhysicalSize StyleEngine::InitialContainingBlockSize() const {
@@ -673,6 +807,9 @@ uint64_t StyleEngine::UpdateVersion() {
   }
   version_ = ++g_last_version;
   has_changed_ = false;
+  if (std::exchange(fonts_need_update_, false)) {
+    fonts_valid_from_ = version_;
+  }
   if (!is_everything_outdated_) {
     return version_;
   }
@@ -688,6 +825,11 @@ uint64_t StyleEngine::UpdateVersion() {
   UpdateDeclaredProperties();
   UpdateInitialData();
   UpdateInitialStyles();
+  // The faces of its rules are there before any style of this version, which
+  // they make no difference to later.
+  RulesOf(*document_);
+  fonts_need_update_ = false;
+  has_changed_ = false;
   return version_;
 }
 
@@ -876,6 +1018,9 @@ bool StyleEngine::CanKeepStyle(Element& element, Element* parent) const {
       element.GetStyleMarks().is_outdated) {
     return false;
   }
+  if (last_version < fonts_valid_from_ && DependsOnFontMetrics(element)) {
+    return false;
+  }
   if (!parent) {
     return true;
   }
@@ -986,8 +1131,10 @@ KleeneValue StyleEngine::EvaluateContainerStyleFeature(
 KleeneValue StyleEngine::EvaluateContainerSizeFeature(
     Element& container,
     const MediaQueryExp& feature,
-    const ContainerSizeValues& size) {
-  return mitto::EvaluateContainerSizeFeature(container, feature, size, *this);
+    const ContainerSizeValues& size,
+    CssToLengthConversionData::Flags& flags) {
+  return mitto::EvaluateContainerSizeFeature(container, feature, size, flags,
+                                             *this);
 }
 
 const ComputedStyle& StyleEngine::EnsureUserAgentPartStyle(Element& host,

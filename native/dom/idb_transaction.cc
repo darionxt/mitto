@@ -44,6 +44,7 @@
 #include "mitto/dom/dom_string_list.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/execution_context.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/idb_cursor.h"
 #include "mitto/dom/idb_database.h"
 #include "mitto/dom/idb_event_dispatcher.h"
@@ -763,9 +764,9 @@ DispatchEventResult IDBTransaction::DispatchEventInternal(Event* event) {
 }
 
 void IDBTransaction::AbortOutstandingRequests(bool queue_tasks) {
-  // Held on the stack, where the collector finds them, as each abort may run
-  // listeners.
-  const std::vector<IDBRequest*> request_list = request_list_.ToVector();
+  // The copy holds them, as each abort may run listeners.
+  const HeapValueVector<cppgc::Member<IDBRequest>> request_list =
+      request_list_.ToVector();
   request_list_.clear();
   for (IDBRequest* const request : request_list) {
     request->Abort(queue_tasks);

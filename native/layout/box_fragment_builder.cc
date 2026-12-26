@@ -269,7 +269,10 @@ void BoxFragmentBuilder::AddChild(const PhysicalFragment& child,
 
   PropagateFromFragment(child, child_offset, *relative_offset,
                         inline_container);
-  children_.emplace_back(child, child_offset + *relative_offset);
+  // In order to know where list-markers are within the children list (for the
+  // |SimplifiedLayoutAlgorithm|) we always place them as the first child.
+  children_.insert(child.IsListMarker() ? 0 : children_.size(),
+                   LogicalFragmentLink(child, child_offset + *relative_offset));
 
   // We have got some content, so follow normal breaking rules from now on.
   SetRequiresContentBeforeBreaking(false);

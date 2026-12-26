@@ -58,7 +58,7 @@ class AdoptedStyleSheetList final : public bindings::ObservableArray {
 
   void Trace(cppgc::Visitor* visitor) const override;
 
-  std::vector<CSSStyleSheet*> Sheets() const { return sheets_.ToVector(); }
+  std::vector<CSSStyleSheet*> Sheets() const { return sheets_.ToStdVector(); }
 
   // Puts `sheets` in the place of those that it has, up to the first that it
   // refuses: https://webidl.spec.whatwg.org/#dfn-attribute-setter
