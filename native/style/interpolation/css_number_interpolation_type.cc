@@ -32,20 +32,20 @@ InterpolationValue CssNumberInterpolationType::MaybeConvertNeutral(
 }
 
 InterpolationValue CssNumberInterpolationType::MaybeConvertStyle(
-    CssPropertyId property_id,
-    const ComputedStyle& style) const {
-  const std::optional<double> number = GetNumberOf(property_id, style);
+    const ComputedStyle& style,
+    const InterpolationEnvironment& environment) const {
+  const std::optional<double> number =
+      GetNumberOf(environment.property().id(), style);
   return number ? MakeNumber(*number) : InterpolationValue();
 }
 
 InterpolationValue CssNumberInterpolationType::MaybeConvertValue(
-    CssPropertyId property_id,
     const CssValue& value,
-    StyleResolverState& state) const {
+    const InterpolationEnvironment& environment) const {
   const auto* const primitive = DynamicTo<CssPrimitiveValue>(&value);
   return primitive && primitive->IsNumber()
-             ? MakeNumber(
-                   ComputeNumber(*primitive, state.LengthConversionData()))
+             ? MakeNumber(ComputeNumber(
+                   *primitive, environment.state().LengthConversionData()))
              : InterpolationValue();
 }
 

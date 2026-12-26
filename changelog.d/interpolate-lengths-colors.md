@@ -1,0 +1,1 @@
+- A Page, whose API stays private, takes lengths and colors step by step from one keyframe of an animation to the next, as it takes numbers: percentages, sizes by keyword with `interpolate-size` or `calc-size()`, and colors of any color space among them ([runtime.md](docs/runtime.md#web-animations)).

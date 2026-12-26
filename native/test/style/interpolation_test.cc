@@ -136,6 +136,259 @@ TEST(InterpolationTest, IntegersRoundHalvesUp) {
   EXPECT_EQ(Between("orphans", "2", "3", 0.5), "3");
 }
 
+TEST(InterpolationTest, Lengths) {
+  EXPECT_EQ(Between("width", "100px", "200px", 0.25), "125px");
+  EXPECT_EQ(Between("margin-left", "-10px", "10px", 0.25), "-5px");
+  EXPECT_EQ(Between("left", "1in", "0px", 0.5), "48px");
+  EXPECT_EQ(Between("height", "20%", "40%", 0.5), "30%");
+  EXPECT_EQ(Between("letter-spacing", "normal", "10px", 0.5), "5px");
+  EXPECT_EQ(Between("stroke-dashoffset", "10px", "20px", 0.5), "15px");
+}
+
+TEST(InterpolationTest, LengthsStayInTheRangeOfTheProperty) {
+  EXPECT_EQ(Between("width", "10px", "20px", -2), "0px");
+  EXPECT_EQ(Between("padding-top", "10%", "20%", -2), "0%");
+  EXPECT_EQ(Between("margin-top", "10px", "20px", -2), "-10px");
+}
+
+TEST(InterpolationTest, LengthsAndPercentages) {
+  EXPECT_EQ(Between("width", "10px", "50%", 0.5), "calc(25% + 5px)");
+  EXPECT_EQ(Between("width", "calc(10px + 10%)", "calc(20px + 30%)", 0.5),
+            "calc(20% + 15px)");
+  // One that has only pixels keeps that it goes over to a percentage.
+  EXPECT_EQ(Between("width", "10px", "50%", 0), "calc(0% + 10px)");
+}
+
+TEST(InterpolationTest, UnitsOfLengths) {
+  TestAnimations animations;
+  animations.Add("width", {"1em"}, {"20px"}, 0.5);
+  EXPECT_EQ(animations.Apply("font-size:10px", "width"), "15px");
+  EXPECT_EQ(Between("width", "10vw", "10vh", 0.5), "70px");
+
+  // Blink keeps no amounts of these, which go over as expressions.
+  TestAnimations line_heights;
+  line_heights.Add("width", {"1lh"}, {"3lh"}, 0.5);
+  EXPECT_EQ(line_heights.Apply("line-height:10px", "width"), "20px");
+  EXPECT_EQ(Between("width", "10svw", "20px", 0.5), "50px");
+  EXPECT_EQ(Between("width", "min(10px, 5px)", "max(1px, 15px)", 0.5), "10px");
+}
+
+TEST(InterpolationTest, LengthsOfAZoomedElement) {
+  TestAnimations animations;
+  animations.Add("width", {"10px"}, {"30px"}, 0.5);
+  animations.Add("height", {}, {"30px"}, 0.5);
+  EXPECT_EQ(animations.Apply("zoom:2", "width"), "20px");
+  EXPECT_EQ(animations.Apply("zoom:2;height:10px", "height"), "20px");
+}
+
+TEST(InterpolationTest, WidthsOfBorders) {
+  TestAnimations animations;
+  animations.Add("border-top-width", {"thin"}, {"thick"}, 0.5);
+  EXPECT_EQ(animations.Apply("border-top-style:solid", "border-top-width"),
+            "3px");
+}
+
+TEST(InterpolationTest, LineHeights) {
+  // Two numbers and two lengths go over, but not one of each.
+  TestAnimations numbers;
+  numbers.Add("line-height", {"1"}, {"2"}, 0.5);
+  EXPECT_EQ(numbers.Apply("font-size:10px", "line-height"), "15px");
+  EXPECT_EQ(Between("line-height", "10px", "20px", 0.5), "15px");
+  TestAnimations both;
+  both.Add("line-height", {"1"}, {"20px"}, 0.4);
+  EXPECT_EQ(both.Apply("font-size:10px", "line-height"), "10px");
+  EXPECT_EQ(Between("line-height", "normal", "20px", 0.4), "normal");
+
+  EXPECT_EQ(Between("tab-size", "4", "8", 0.5), "6");
+  EXPECT_EQ(Between("tab-size", "4px", "8px", 0.5), "6px");
+  EXPECT_EQ(Between("tab-size", "4", "8px", 0.4), "4");
+}
+
+TEST(InterpolationTest, SizesByKeyword) {
+  EXPECT_EQ(Between("width", "auto", "100px", 0.4), "auto");
+  EXPECT_EQ(Between("width", "auto", "100px", 0.6), "100px");
+  EXPECT_EQ(Between("max-width", "none", "100px", 0.4), "none");
+
+  TestAnimations animations;
+  animations.Add("width", {"auto"}, {"100px"}, 0.25);
+  animations.Add("max-width", {"none"}, {"100px"}, 0.25);
+  animations.Add("height", {"auto"}, {"min-content"}, 0.25);
+  constexpr std::string_view kAllowKeywords = "interpolate-size:allow-keywords";
+  EXPECT_EQ(animations.Apply(kAllowKeywords, "width"),
+            "calc-size(auto, 25px + (0.75 * size))");
+  // No size of the property, and two of them.
+  EXPECT_EQ(animations.Apply(kAllowKeywords, "max-width"), "none");
+  EXPECT_EQ(animations.Apply(kAllowKeywords, "height"), "auto");
+}
+
+// The values of the web-platform-test
+// css/css-values/calc-size/animation/calc-size-interpolation-expansion.html,
+// but for the one from 40% that Chrome fails, which is as Chrome has it.
+TEST(InterpolationTest, CalcSizes) {
+  struct Case {
+    std::string_view start;
+    std::string_view end;
+    std::string_view expected;
+  };
+  constexpr Case kCases[] = {
+      {"auto", "calc-size(any, 0px)", "calc-size(auto, 0px + (0.25 * size))"},
+      {"0px", "calc-size(calc-size(min-content, size + 20px), 2 * size)",
+       "calc-size(calc-size(min-content, 20px + size), 0px + (1.5 * size))"},
+      {"calc-size(min-content, size * 4)",
+       "calc-size(calc-size(min-content, size + 20px), 2 * size)",
+       "calc-size(min-content, size + (1.5 * (20px + size)))"},
+      {"calc-size(fit-content, 20px)",
+       "calc-size(calc-size(fit-content, 40px), size)",
+       "calc-size(fit-content, 35px)"},
+      {"calc-size(any, 20px)", "calc-size(calc-size(fit-content, 40px), size)",
+       "calc-size(fit-content, 35px)"},
+      {"calc-size(calc-size(any, 30px), 20px)",
+       "calc-size(calc-size(fit-content, 40px), size)",
+       "calc-size(fit-content, 35px)"},
+      {"calc-size(fit-content, 20px)",
+       "calc-size(calc-size(fit-content, 3 * size + 10px), "
+       "min(size + 20px, 2 * size - 30px) + ((2 * size) + 80px))",
+       "calc-size(fit-content, 5px + (0.75 * (80px + min(30px + (3 * size), "
+       "-30px + (2 * (10px + (3 * size)))) + (2 * (10px + (3 * size))))))"},
+      {"calc-size(50%, size)",
+       "calc-size(calc-size(45%, (2 * size)), size + 20px)",
+       "calc-size(100%, (0.125 * size) + (0.75 * (20px + (0.9 * size))))"},
+      {"calc-size(40%, size)",
+       "calc-size(calc-size(10px, (2 * size)), size + 20px)",
+       "calc-size(100%, 0% + 30px + (0.1 * size))"},
+      {"calc-size(80px, size)",
+       "calc-size(calc-size(10px, (2 * size)), size + 20px)",
+       "calc-size(any, 50px)"},
+      {"calc-size(80px, size)", "calc-size(calc-size(any, 20px), size + 20px)",
+       "calc-size(any, 50px)"},
+  };
+  for (const Case& test : kCases) {
+    // From one style to another, as a transition goes.
+    CascadeOptions options;
+    const scoped_refptr<const ComputedStyle> parent_style =
+        TestStyle(base::StrCat({"width:", test.start}));
+    options.parent_style = parent_style.get();
+    options.root_style = parent_style.get();
+    TestAnimations animations;
+    animations.Add("width", {"inherit"}, {}, 0.75);
+    EXPECT_EQ(
+        animations.Apply(base::StrCat({"width:", test.end}), "width", options),
+        test.expected);
+  }
+
+  // Sizes of two bases do not go over.
+  EXPECT_EQ(Between("width", "auto", "calc-size(fit-content, size)", 0.4),
+            "auto");
+}
+
+TEST(InterpolationTest, CalcSizesThatGrowTooLarge) {
+  // Each basis has the size of the next one twice in it.
+  std::string size = "calc-size(auto, size + min(size, 1px))";
+  for (int i = 0; i < 20; ++i) {
+    size = base::StrCat({"calc-size(", size, ", size + min(size, 1px))"});
+  }
+  EXPECT_EQ(Between("width", "calc-size(auto, size)", size, 0.4),
+            "calc-size(auto, size)");
+}
+
+TEST(InterpolationTest, LengthsAddToWhatIsUnderneath) {
+  TestAnimations animations;
+  animations.Add("width", {"10px", kAdd}, {"30px", kAdd}, 0.5);
+  EXPECT_EQ(animations.Apply("width:100px", "width"), "120px");
+  EXPECT_EQ(animations.Apply("width:50%", "width"), "calc(50% + 20px)");
+  // Nothing adds to a keyword.
+  EXPECT_EQ(animations.Apply("width:auto", "width"), "20px");
+
+  animations.Add("width", {"10px"}, {"100px", kAdd}, 0.5);
+  EXPECT_EQ(animations.Apply("width:100px", "width"), "115px");
+
+  TestAnimations neutral;
+  neutral.Add("width", {}, {"50%"}, 0.5);
+  EXPECT_EQ(neutral.Apply("width:100px", "width"), "calc(25% + 50px)");
+  EXPECT_EQ(neutral.Apply("width:auto", "width"), "50%");
+}
+
+TEST(InterpolationTest, Colors) {
+  // As css/css-color/animation/color-interpolation.html has them.
+  EXPECT_EQ(Between("color", "black", "orange", -0.3), "rgb(0, 0, 0)");
+  EXPECT_EQ(Between("color", "black", "orange", 0.3), "rgb(77, 50, 0)");
+  EXPECT_EQ(Between("color", "black", "orange", 0.6), "rgb(153, 99, 0)");
+  EXPECT_EQ(Between("color", "black", "orange", 1.5), "rgb(255, 248, 0)");
+
+  // The components count by their alpha.
+  EXPECT_EQ(Between("background-color", "transparent", "blue", 0.5),
+            "rgba(0, 0, 255, 0.5)");
+  // `auto` is no color.
+  EXPECT_EQ(Between("accent-color", "auto", "blue", 0.4), "auto");
+  EXPECT_EQ(Between("accent-color", "red", "blue", 0.5), "rgb(128, 0, 128)");
+}
+
+TEST(InterpolationTest, CurrentColor) {
+  TestAnimations animations;
+  animations.Add("border-top-color", {"currentcolor"}, {"rgb(100, 0, 0)"}, 0.5);
+  EXPECT_EQ(animations.Apply("color:rgb(0, 0, 100)", "border-top-color"),
+            "rgb(50, 0, 50)");
+  // It is the animated color.
+  animations.Add("color", {"rgb(0, 200, 0)"}, {"rgb(0, 200, 0)"}, 0);
+  EXPECT_EQ(animations.Apply("color:rgb(0, 0, 100)", "border-top-color"),
+            "rgb(50, 100, 0)");
+
+  TestAnimations decoration;
+  decoration.Add("text-decoration-color", {"currentcolor"}, {"rgb(100, 0, 0)"},
+                 0.5);
+  EXPECT_EQ(
+      decoration.Apply("color:lime;-webkit-text-fill-color:rgb(0, 0, 100)",
+                       "text-decoration-color"),
+      "rgb(50, 0, 50)");
+}
+
+TEST(InterpolationTest, CurrentColorOfColorIsTheParents) {
+  CascadeOptions options;
+  const scoped_refptr<const ComputedStyle> parent_style =
+      TestStyle("color:rgb(0, 0, 100)");
+  options.parent_style = parent_style.get();
+  options.root_style = parent_style.get();
+  TestAnimations animations;
+  animations.Add("color", {"currentcolor"}, {"rgb(100, 0, 0)"}, 0.5);
+  EXPECT_EQ(animations.Apply("color:lime", "color", options), "rgb(50, 0, 50)");
+}
+
+TEST(InterpolationTest, ColorFunctionsOfCurrentColor) {
+  // White, as currentcolor is black.
+  TestAnimations animations;
+  animations.Add("background-color", {"contrast-color(currentcolor)"},
+                 {"rgb(55, 155, 255)"}, 0.5);
+  EXPECT_EQ(animations.Apply("color:black", "background-color"),
+            "rgb(155, 205, 255)");
+}
+
+TEST(InterpolationTest, ColorsAddToWhatIsUnderneath) {
+  // As css/css-color/animation/color-composition.html has them.
+  TestAnimations animations;
+  animations.Add("color", {"rgb(10, 10, 10)", kAdd}, {"rgb(30, 30, 30)"}, 0.2);
+  EXPECT_EQ(animations.Apply("color:rgb(50, 50, 50)", "color"),
+            "rgb(54, 54, 54)");
+
+  TestAnimations neutral;
+  neutral.Add("background-color", {}, {"blue"}, 0.5);
+  EXPECT_EQ(neutral.Apply("background-color:red", "background-color"),
+            "rgb(128, 0, 128)");
+}
+
+TEST(InterpolationTest, ColorsAddToAColorFunction) {
+  // The function is black here. The one on top adds to the first color alone,
+  // as in Blink, which loses that it was on its way to the second.
+  TestAnimations animations;
+  animations.Add("background-color", {"contrast-color(currentcolor)"},
+                 {"rgb(100, 100, 100)"}, 0.5);
+  EXPECT_EQ(animations.Apply("color:white", "background-color"),
+            "rgb(50, 50, 50)");
+  animations.Add("background-color", {"rgb(10, 0, 0)", kAdd},
+                 {"rgb(10, 0, 0)", kAdd}, 0.5);
+  EXPECT_EQ(animations.Apply("color:white", "background-color"),
+            "rgb(10, 0, 0)");
+}
+
 TEST(InterpolationTest, KeywordsGoOverHalfway) {
   EXPECT_EQ(Between("visibility", "visible", "collapse", 0.4), "visible");
   EXPECT_EQ(Between("position", "static", "relative", 0.4), "static");

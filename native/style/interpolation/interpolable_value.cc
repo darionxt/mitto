@@ -18,12 +18,6 @@ InterpolableValue::InterpolableValue() = default;
 
 InterpolableValue::~InterpolableValue() = default;
 
-void InterpolableValue::ScaleAndAdd(double scale,
-                                    const InterpolableValue& other) {
-  Scale(scale);
-  Add(other);
-}
-
 InterpolableNumber::InterpolableNumber(double value) : value_(value) {}
 
 InterpolableNumber::~InterpolableNumber() = default;
@@ -48,12 +42,9 @@ std::unique_ptr<InterpolableValue> InterpolableNumber::Interpolate(
       Interpolate(value_, ToNumber(to).value_, progress));
 }
 
-void InterpolableNumber::Scale(double scale) {
-  value_ *= scale;
-}
-
-void InterpolableNumber::Add(const InterpolableValue& other) {
-  value_ += ToNumber(other).value_;
+void InterpolableNumber::ScaleAndAdd(double scale,
+                                     const InterpolableValue& other) {
+  value_ = value_ * scale + ToNumber(other).value_;
 }
 
 }  // namespace mitto

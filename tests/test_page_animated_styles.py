@@ -77,6 +77,19 @@ _VALUE_CASES: list[tuple[str, str, str, dict[float, str]]] = [
     ("opacity", "['inherit', 'initial']", "", {0.5: "1"}),
     ("opacity", "['var(--from)', '1']", "--from: 0.5", {0.5: "0.75"}),
     ("opacity", "['revert-layer', '1']", "opacity: 0.5", {0.5: "0.75"}),
+    # Lengths.
+    ("width", "['100px', '200px']", "", {0: "100px", 0.25: "125px", 1: "200px"}),
+    ("margin-left", "['1em', '40px']", "font-size: 20px", {0.5: "30px"}),
+    ("letter-spacing", "['normal', '10px']", "", {0.5: "5px"}),
+    ("line-height", "['1', '2']", "font-size: 10px", {0.5: "15px"}),
+    ("line-height", "['1', '40px']", "font-size: 10px", {0.4: "10px", 0.5: "40px"}),
+    ("tab-size", "['4', '8']", "", {0.5: "6"}),
+    ("max-width", "['none', '100px']", "", {0.4: "none", 0.5: "100px"}),
+    # Colors, as css/css-color/animation/color-interpolation.html has them.
+    ("color", "['black', 'orange']", "", {0.3: "rgb(77, 50, 0)", 0.6: "rgb(153, 99, 0)"}),
+    ("color", "['green']", "color: rgb(255, 255, 0)", {0.3: "rgb(179, 217, 0)", 1: "rgb(0, 128, 0)"}),
+    ("background-color", "['transparent', 'blue']", "", {0.5: "rgba(0, 0, 255, 0.5)"}),
+    ("border-top-color", "['currentcolor', 'rgb(100, 0, 0)']", "color: rgb(0, 0, 100)", {0.5: "rgb(50, 0, 50)"}),
 ]
 
 
@@ -98,6 +111,94 @@ def test_values_between_keyframes(
         """,
     )
     assert dict(zip(expected, got, strict=True)) == expected
+
+
+def test_values_that_add_to_what_is_underneath(program: Path) -> None:
+    """Lengths and colors add up as css/css-sizing and css/css-color of the web-platform-tests have them."""
+    got = _evaluate(
+        program,
+        """
+        const values = (property, style, keyframes, progresses) => {
+          const element = add(style);
+          const animation = still(element, keyframes, 0);
+          return progresses.map((progress) => {
+            animation.currentTime = progress * 1000;
+            return read(element, property);
+          });
+        };
+        return {
+          both: values('width', 'width: 50px', { width: ['100px', '200px'], composite: 'add' }, [0, 0.5, 1]),
+          one: values('width', 'width: 100px', [
+            { width: '10px', composite: 'add' }, { width: '100px', composite: 'replace' },
+          ], [0, 0.5, 1]),
+          color: values('color', 'color: rgb(50, 50, 50)', [
+            { color: 'rgb(10, 10, 10)', composite: 'add' }, { color: 'rgb(30, 30, 30)', composite: 'replace' },
+          ], [0, 0.2, 1]),
+        };
+        """,
+    )
+    assert got == {
+        "both": ["150px", "200px", "250px"],
+        "one": ["110px", "105px", "100px"],
+        "color": ["rgb(60, 60, 60)", "rgb(54, 54, 54)", "rgb(30, 30, 30)"],
+    }
+
+
+def test_sizes_that_wait_for_layout(program: Path) -> None:
+    """Percentages go over, and keywords where interpolate-size or a calc-size() lets them."""
+    got = _evaluate(
+        program,
+        """
+        const container = add('width: 200px');
+        const width = (from, to, progress, style = '') => {
+          const element = add(style, container);
+          add('width: 100px; height: 10px', element);
+          still(element, { width: [from, to] }, progress);
+          return getComputedStyle(element).width;
+        };
+        return {
+          percentage: width('50px', '50%', 0.5),
+          numericOnly: [0.4, 0.6].map((progress) => width('auto', '100px', progress)),
+          allowKeywords: [0, 0.25, 1].map(
+            (progress) => width('auto', '100px', progress, 'interpolate-size: allow-keywords')),
+          calcSize: [0, 0.25, 1].map((progress) => width('auto', 'calc-size(auto, size * 2)', progress)),
+          minContent: width('calc-size(min-content, 0px)', 'calc-size(min-content, size)', 0.75),
+          any: width('max-content', 'calc-size(any, 50px)', 0.75),
+          twoBases: [0.4, 0.6].map((progress) => width('auto', 'calc-size(fit-content, size)', progress)),
+        };
+        """,
+    )
+    assert got == {
+        "percentage": "75px",
+        "numericOnly": ["200px", "100px"],
+        "allowKeywords": ["200px", "175px", "100px"],
+        "calcSize": ["200px", "250px", "400px"],
+        "minContent": "75px",
+        "any": "62.5px",
+        "twoBases": ["200px", "100px"],
+    }
+
+
+def test_colors_of_two_color_spaces(program: Path) -> None:
+    """They go over in Oklab, and a color function goes by the element's currentcolor."""
+    got = _evaluate(
+        program,
+        """
+        const color = (from, to, style = '') => {
+          const element = add(style);
+          still(element, { backgroundColor: [from, to] }, 0.6);
+          return read(element, 'background-color');
+        };
+        return [
+          color('rgb(0 0 0)', 'color(srgb 1 1 1)'),
+          color('color-mix(in srgb, currentcolor, currentcolor)', 'white', 'color: black'),
+        ];
+        """,
+    )
+    for text in got:
+        assert text.startswith("oklab(")
+        lightness, a, b = (float(number) for number in text.removeprefix("oklab(").removesuffix(")").split())
+        assert (lightness, a, b) == pytest.approx((0.6, 0, 0), abs=1e-4)
 
 
 def test_others_go_by_an_animated_value(program: Path) -> None:

@@ -61,6 +61,15 @@ std::optional<double> GetNumberOf(CssPropertyId property_id,
       return style.HasAutoColumnCount()
                  ? std::nullopt
                  : std::optional<double>(style.ColumnCount());
+    case CssPropertyId::kLineHeight:
+      // A number is a percentage there.
+      return style.LineHeight().IsPercent()
+                 ? std::optional<double>(style.LineHeight().Percent() / 100.0)
+                 : std::nullopt;
+    case CssPropertyId::kTabSize:
+      return style.GetTabSize().IsSpaces()
+                 ? std::optional<double>(style.GetTabSize().value)
+                 : std::nullopt;
     case CssPropertyId::kZIndex:
       return style.HasAutoZIndex() ? std::nullopt
                                    : std::optional<double>(style.ZIndex());
@@ -83,6 +92,8 @@ double ClampNumberOf(CssPropertyId property_id, double value) {
       return ClampToFloat(value, 0, 1);
     case CssPropertyId::kFlexGrow:
     case CssPropertyId::kFlexShrink:
+    case CssPropertyId::kLineHeight:
+    case CssPropertyId::kTabSize:
       return ClampToFloat(value, 0);
     case CssPropertyId::kOrphans:
     case CssPropertyId::kWidows:

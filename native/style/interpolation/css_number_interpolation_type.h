@@ -28,12 +28,11 @@ class CssNumberInterpolationType final : public CssInterpolationType {
   InterpolationValue MaybeConvertNeutral(
       const InterpolationValue& underlying) const override;
   InterpolationValue MaybeConvertStyle(
-      CssPropertyId property_id,
-      const ComputedStyle& style) const override;
+      const ComputedStyle& style,
+      const InterpolationEnvironment& environment) const override;
   InterpolationValue MaybeConvertValue(
-      CssPropertyId property_id,
       const CssValue& value,
-      StyleResolverState& state) const override;
+      const InterpolationEnvironment& environment) const override;
 };
 
 }  // namespace mitto

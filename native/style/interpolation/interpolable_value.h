@@ -29,9 +29,8 @@ class InterpolableValue {
       const InterpolableValue& to,
       double progress) const = 0;
 
-  virtual void Scale(double scale) = 0;
-  virtual void Add(const InterpolableValue& other) = 0;
-  virtual void ScaleAndAdd(double scale, const InterpolableValue& other);
+  // Puts `other` on top of the value, of which `scale` stays.
+  virtual void ScaleAndAdd(double scale, const InterpolableValue& other) = 0;
 
  protected:
   InterpolableValue();
@@ -51,8 +50,7 @@ class InterpolableNumber final : public InterpolableValue {
   std::unique_ptr<InterpolableValue> Interpolate(
       const InterpolableValue& to,
       double progress) const override;
-  void Scale(double scale) override;
-  void Add(const InterpolableValue& other) override;
+  void ScaleAndAdd(double scale, const InterpolableValue& other) override;
 
  private:
   double value_;

@@ -29,7 +29,7 @@ class CssInterpolationType : public InterpolationType {
       const InterpolationValue& underlying,
       InterpolationEnvironment& environment) const final;
   InterpolationValue MaybeConvertUnderlyingValue(
-      InterpolationEnvironment& environment) const final;
+      InterpolationEnvironment& environment) const override;
 
  protected:
   constexpr CssInterpolationType() = default;
@@ -42,13 +42,24 @@ class CssInterpolationType : public InterpolationType {
   // The value that the property has in `style`: the element's own without
   // animations, its parent's for `inherit`, or the initial one.
   virtual InterpolationValue MaybeConvertStyle(
-      CssPropertyId property_id,
-      const ComputedStyle& style) const = 0;
+      const ComputedStyle& style,
+      const InterpolationEnvironment& environment) const = 0;
   // `value` is no keyword that every property takes, and has no reference.
   virtual InterpolationValue MaybeConvertValue(
-      CssPropertyId property_id,
       const CssValue& value,
-      StyleResolverState& state) const = 0;
+      const InterpolationEnvironment& environment) const = 0;
+  // `value`, of a keyframe that adds to `underlying`, on top of that, for a
+  // type that cannot do so after the interpolation: whether two lengths go over
+  // into each other may depend on what is underneath.
+  virtual InterpolationValue AddBeforeInterpolation(
+      InterpolationValue value,
+      const InterpolationValue& underlying) const;
+
+ private:
+  InterpolationValue MaybeConvertKeyframe(
+      const KeyframeValue& keyframe,
+      const InterpolationValue& underlying,
+      InterpolationEnvironment& environment) const;
 };
 
 }  // namespace mitto
