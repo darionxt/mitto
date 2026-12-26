@@ -144,6 +144,13 @@ bool IsSVGRect(const LayoutObject& object) {
   return object.IsSVGShape() && IsSVGElementNamed(object.GetNode(), u"rect");
 }
 
+// Whether the resolved `width` and `height` of the box are the used ones. Those
+// of an inline box and of most in an `svg`, a <text>'s among them, are the
+// computed ones.
+bool HasUsedWidthAndHeight(const LayoutObject& object) {
+  return object.IsSVGChild() ? IsSVGRect(object) : object.IsBox();
+}
+
 // The room in the box beside its border, padding and scrollbars.
 PhysicalSize ContentSize(const LayoutBox& box) {
   PhysicalRect rect = box.PhysicalPaddingBoxRect();
@@ -400,10 +407,9 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
     return false;
   }
   const auto* const box = DynamicTo<LayoutBox>(layout_object_);
-  if (!box && !IsSVGRect(layout_object_) &&
-      (property_id == CssPropertyId::kWidth ||
-       property_id == CssPropertyId::kHeight)) {
-    // That of an inline box is the computed one, in Chrome too.
+  if ((property_id == CssPropertyId::kWidth ||
+       property_id == CssPropertyId::kHeight) &&
+      !HasUsedWidthAndHeight(layout_object_)) {
     return false;
   }
   if (IsPositionOffset(property_id) &&
@@ -514,6 +520,11 @@ gfx::RectF BoxUsedLengths::ReferenceBoxForTransform() const {
 std::optional<float> BoxUsedLengths::LengthOf(CssPropertyId longhand) const {
   if (IsPositionOffset(longhand)) {
     return PositionOffset(longhand);
+  }
+  if ((longhand == CssPropertyId::kWidth ||
+       longhand == CssPropertyId::kHeight) &&
+      !HasUsedWidthAndHeight(layout_object_)) {
+    return std::nullopt;
   }
   if (IsSVGRect(layout_object_)) {
     // The CSS value producer will divide by EffectiveZoom, so the value

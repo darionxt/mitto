@@ -186,6 +186,10 @@ bool LayoutInline::ComputeInitialShouldCreateBoxFragment() const {
       static_cast<const Element*>(node)->MayBeImplicitAnchor()) {
     return true;
   }
+  // Blink's LayoutSVGInline::SetAlwaysCreateLineBoxes().
+  if (IsSVGInline()) {
+    return true;
+  }
   return HasSelfPaintingLayer(*this) || CanContainAbsolutePositionObjects() ||
          NeedsBoxFragment(Style()) || NeedsBoxFragment(FirstLineStyleRef());
 }

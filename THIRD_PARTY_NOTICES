@@ -19571,6 +19571,7 @@ Files:
   native/dom/svg_lists.h
   native/dom/svg_style_element.cc
   native/dom/svg_style_element.h
+  native/dom/svg_text_content_element.cc
   native/dom/svg_transforms.cc
   native/dom/svg_transforms.h
   native/dom/svg_uri_reference.cc
@@ -19673,10 +19674,16 @@ Files:
   native/layout/scrollable_area.h
   native/layout/sticky_position.cc
   native/layout/sticky_position.h
+  native/layout/svg/layout_svg_block.cc
+  native/layout/svg/layout_svg_block.h
   native/layout/svg/layout_svg_container.cc
   native/layout/svg/layout_svg_container.h
   native/layout/svg/layout_svg_hidden_container.cc
   native/layout/svg/layout_svg_hidden_container.h
+  native/layout/svg/layout_svg_inline.cc
+  native/layout/svg/layout_svg_inline.h
+  native/layout/svg/layout_svg_inline_text.cc
+  native/layout/svg/layout_svg_inline_text.h
   native/layout/svg/layout_svg_path.cc
   native/layout/svg/layout_svg_path.h
   native/layout/svg/layout_svg_root.cc
@@ -19685,8 +19692,11 @@ Files:
   native/layout/svg/layout_svg_shape.h
   native/layout/svg/layout_svg_transformable_container.cc
   native/layout/svg/layout_svg_transformable_container.h
+  native/layout/svg/layout_svg_tspan.cc
+  native/layout/svg/layout_svg_tspan.h
   native/layout/svg/layout_svg_viewport_container.cc
   native/layout/svg/layout_svg_viewport_container.h
+  native/layout/svg/svg_character_data.h
   native/layout/svg/svg_layout_support.cc
   native/layout/svg/svg_layout_support.h
   native/layout/svg/svg_length_functions.cc
@@ -20176,6 +20186,8 @@ Copyright (C) 2004-2009, 2013 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008 Rob Buis <buis@kde.org>
 Copyright (C) 2009 Google, Inc.  All rights reserved.
 Copyright (C) 2004, 2005, 2007, 2008 Rob Buis <buis@kde.org>
+Copyright (C) 2006 Oliver Hunt <ojh16@student.canterbury.ac.nz>
+Copyright (C) 2006 Apple Computer Inc.
 Copyright (C) 2004, 2005, 2008 Rob Buis <buis@kde.org>
 Copyright (C) 2005, 2007 Eric Seidel <eric@webkit.org>
 Copyright (C) 2009 Jeff Schiller <codedread@gmail.com>
@@ -20183,6 +20195,8 @@ Copyright (C) 2011 Renata Hodovan <reni@webkit.org>
 Copyright (C) 2011 University of Szeged
 Copyright (C) 2005 Eric Seidel <eric@webkit.org>
 Copyright (C) 2006 Apple Computer, Inc
+Copyright (C) 2009 Google Inc.
+    This file is part of the WebKit project.
 Copyright (C) 2007 Rob Buis <buis@kde.org>
 Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc. All
     Rights Reserved.
@@ -23500,6 +23514,7 @@ Files of mitto:
   native/dom/svg_lists.h
   native/dom/svg_style_element.cc
   native/dom/svg_style_element.h
+  native/dom/svg_text_content_element.cc
   native/dom/svg_transforms.cc
   native/dom/svg_transforms.h
   native/dom/svg_uri_reference.cc
@@ -23608,10 +23623,16 @@ Files of mitto:
   native/layout/scrollbars.h
   native/layout/sticky_position.cc
   native/layout/sticky_position.h
+  native/layout/svg/layout_svg_block.cc
+  native/layout/svg/layout_svg_block.h
   native/layout/svg/layout_svg_container.cc
   native/layout/svg/layout_svg_container.h
   native/layout/svg/layout_svg_hidden_container.cc
   native/layout/svg/layout_svg_hidden_container.h
+  native/layout/svg/layout_svg_inline.cc
+  native/layout/svg/layout_svg_inline.h
+  native/layout/svg/layout_svg_inline_text.cc
+  native/layout/svg/layout_svg_inline_text.h
   native/layout/svg/layout_svg_path.cc
   native/layout/svg/layout_svg_path.h
   native/layout/svg/layout_svg_root.cc
@@ -23620,8 +23641,11 @@ Files of mitto:
   native/layout/svg/layout_svg_shape.h
   native/layout/svg/layout_svg_transformable_container.cc
   native/layout/svg/layout_svg_transformable_container.h
+  native/layout/svg/layout_svg_tspan.cc
+  native/layout/svg/layout_svg_tspan.h
   native/layout/svg/layout_svg_viewport_container.cc
   native/layout/svg/layout_svg_viewport_container.h
+  native/layout/svg/svg_character_data.h
   native/layout/svg/svg_layout_support.cc
   native/layout/svg/svg_layout_support.h
   native/layout/svg/svg_length_functions.cc

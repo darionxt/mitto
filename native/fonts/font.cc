@@ -53,6 +53,10 @@ bool Font::HasValidFallbackList() const {
   return fallback_list_ && fallback_list_->IsValid();
 }
 
+bool Font::ShouldSkipDrawing() const {
+  return fallback_list_ && fallback_list_->ShouldSkipDrawing();
+}
+
 const SimpleFontData& Font::PrimaryFont() const {
   return EnsureFontFallbackList().PrimaryFontWithSpace();
 }
