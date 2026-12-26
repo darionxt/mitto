@@ -36,7 +36,9 @@
 #include "base/check_op.h"
 #include "mitto/dom/css_font_face_source.h"
 #include "mitto/dom/css_segmented_font_face.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/font_face.h"
+#include "mitto/dom/font_face_set.h"
 #include "mitto/fonts/font_description.h"
 #include "mitto/fonts/font_metrics_override.h"
 #include "mitto/fonts/font_selection_types.h"
@@ -98,6 +100,22 @@ void CssFontFace::AddSource(CssFontFaceSource& source) {
   sources_.push_back(&source);
 }
 
+void CssFontFace::SetLoadStatus(LoadStatus status) {
+  if (font_face_->GetLoadStatus() == status) {
+    return;
+  }
+  if (status == LoadStatus::kError) {
+    font_face_->SetError();
+  } else {
+    font_face_->SetLoadStatus(status);
+  }
+  if (status == LoadStatus::kLoading && !segmented_font_faces_.empty()) {
+    if (Document* const document = font_face_->GetDocument()) {
+      document->Fonts()->BeginFontLoading(*font_face_);
+    }
+  }
+}
+
 void CssFontFace::SetDisplay(FontDisplay display) {
   for (CssFontFaceSource* const source : sources_.ToVector()) {
     source->SetDisplay(display);
@@ -106,7 +124,7 @@ void CssFontFace::SetDisplay(FontDisplay display) {
 
 void CssFontFace::DidBeginLoad() {
   if (font_face_->GetLoadStatus() == LoadStatus::kUnloaded) {
-    font_face_->SetLoadStatus(LoadStatus::kLoading);
+    SetLoadStatus(LoadStatus::kLoading);
   }
 }
 
@@ -116,10 +134,10 @@ bool CssFontFace::FontLoaded(CssFontFaceSource& source) {
   }
   if (font_face_->GetLoadStatus() == LoadStatus::kLoading) {
     if (source.IsValid()) {
-      font_face_->SetLoadStatus(LoadStatus::kLoaded);
+      SetLoadStatus(LoadStatus::kLoaded);
     } else if (source.IsInFailurePeriod()) {
       sources_.clear();
-      font_face_->SetError();
+      SetLoadStatus(LoadStatus::kError);
     } else {
       sources_.erase(0);
       Load();
@@ -174,11 +192,11 @@ scoped_refptr<const fonts::SimpleFontData> CssFontFace::GetFontData(
       // The source may have begun its load for another face, or need none.
       if (font_face_->GetLoadStatus() == LoadStatus::kUnloaded &&
           (source.IsLoading() || source.IsLoaded())) {
-        font_face_->SetLoadStatus(LoadStatus::kLoading);
+        SetLoadStatus(LoadStatus::kLoading);
       }
       if (font_face_->GetLoadStatus() == LoadStatus::kLoading &&
           source.IsLoaded()) {
-        font_face_->SetLoadStatus(LoadStatus::kLoaded);
+        SetLoadStatus(LoadStatus::kLoaded);
       }
       return font_data;
     }
@@ -186,10 +204,10 @@ scoped_refptr<const fonts::SimpleFontData> CssFontFace::GetFontData(
   }
 
   if (font_face_->GetLoadStatus() == LoadStatus::kUnloaded) {
-    font_face_->SetLoadStatus(LoadStatus::kLoading);
+    SetLoadStatus(LoadStatus::kLoading);
   }
   if (font_face_->GetLoadStatus() == LoadStatus::kLoading) {
-    font_face_->SetError();
+    SetLoadStatus(LoadStatus::kError);
   }
   return nullptr;
 }
@@ -216,7 +234,7 @@ void CssFontFace::DidPaint() {
 
 void CssFontFace::Load() {
   if (font_face_->GetLoadStatus() == LoadStatus::kUnloaded) {
-    font_face_->SetLoadStatus(LoadStatus::kLoading);
+    SetLoadStatus(LoadStatus::kLoading);
   }
   DCHECK(font_face_->GetLoadStatus() == LoadStatus::kLoading);
 
@@ -224,7 +242,7 @@ void CssFontFace::Load() {
     CssFontFaceSource& source = *sources_[0];
     if (source.IsValid()) {
       if (source.IsLoaded()) {
-        font_face_->SetLoadStatus(LoadStatus::kLoaded);
+        SetLoadStatus(LoadStatus::kLoaded);
       } else {
         source.BeginLoadIfNeeded();
       }
@@ -232,7 +250,7 @@ void CssFontFace::Load() {
     }
     sources_.erase(0);
   }
-  font_face_->SetError();
+  SetLoadStatus(LoadStatus::kError);
 }
 
 }  // namespace mitto

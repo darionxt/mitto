@@ -20,7 +20,6 @@ import mitto
 from mitto import _native
 from mitto._page import Page
 from tools.capture.probe import (
-    FONTS_CHECK,
     FORMAT,
     FOURTH_STEP,
     RecordValue,
@@ -40,9 +39,7 @@ _TIMEOUT_SECONDS = 120
 # gives it (GROUPED_UNTIL in tools/parity/script_gaps.py), by the digest of its values in that gap. CI runs the test on
 # every Host and through both APIs, so that a group's gap is the same on each. A change to what a Page gives of a group
 # writes its digest here again.
-_GROUP_DIGESTS = {
-    FONTS_CHECK: "9fc53c36fc80",
-}
+_GROUP_DIGESTS: dict[str, str] = {}
 
 
 def _skip_without_the_page_program() -> None:

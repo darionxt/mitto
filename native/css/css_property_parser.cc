@@ -238,6 +238,21 @@ scoped_refptr<const CssValue> CssPropertyParser::ParseSingleValue(
 }
 
 // static
+std::vector<CssPropertyValue> CssPropertyParser::ParseFont(
+    std::u16string_view text,
+    const CssParserContext& context) {
+  CssTokenStream stream(text);
+  stream.ConsumeWhitespace();
+  std::vector<CssPropertyValue> properties;
+  if (!ParseByGrammar(CssPropertyId::kFont,
+                      /*allow_important_annotation=*/false, stream, context,
+                      properties)) {
+    properties.clear();
+  }
+  return properties;
+}
+
+// static
 scoped_refptr<const CssValue> CssPropertyParser::ConsumeCssWideKeyword(
     CssTokenStream& stream,
     const CssParserContext& context,

@@ -150,6 +150,9 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // Looks whether anything that styles or boxes go by has changed, and gives
   // the number of the state as it is now.
   uint64_t UpdateVersion();
+  // InitialStyle() and InitialStyleForElement() by the document as it is now.
+  // UpdateVersion() does this too.
+  void UpdateInitialStyles();
 
   // What style_invalidation.h tells of a change of the document.
   //
@@ -316,7 +319,6 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   void UpdateDeclaredProperties();
   // StyleEngine::MaybeCreateAndGetInitialData()
   void UpdateInitialData();
-  void UpdateInitialStyles();
   // The styles that the element's goes by, which must be up to date, and
   // whether its parent is in an element without a box for it.
   StyleParents FindStyleParents(Element& element, bool& is_in_display_none);

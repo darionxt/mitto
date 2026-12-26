@@ -30,8 +30,10 @@
 #define MITTO_DOM_CSS_SEGMENTED_FONT_FACE_H_
 
 #include <stddef.h>
+#include <stdint.h>
 
 #include <string_view>
+#include <vector>
 
 #include "base/containers/lru_cache.h"
 #include "base/memory/scoped_refptr.h"
@@ -102,6 +104,11 @@ class CssSegmentedFontFace final
 
   // Begins the load of the face that the first character of `text` needs.
   void WillUseFontData(std::u16string_view text);
+  // Whether each face that has `character` in its ranges has loaded.
+  bool CheckFont(uint32_t character) const;
+  // Adds the faces that have a character of `text` in their ranges.
+  void Match(std::u16string_view text,
+             std::vector<FontFace*>& font_faces) const;
 
   // CssFontFace::MayLoad() of any of its faces, and DidPaint() of each.
   bool MayLoadFonts() const;

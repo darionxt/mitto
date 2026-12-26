@@ -34,6 +34,7 @@
 
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/font_display.h"
+#include "mitto/dom/font_face.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/fonts/simple_font_data.h"
 #include "mitto/fonts/unicode_range_set.h"
@@ -49,7 +50,6 @@ struct FontDescription;
 
 class CssFontFaceSource;
 class CssSegmentedFontFace;
-class FontFace;
 
 class CssFontFace final : public cppgc::GarbageCollected<CssFontFace> {
  public:
@@ -98,6 +98,9 @@ class CssFontFace final : public cppgc::GarbageCollected<CssFontFace> {
   void DidPaint();
 
  private:
+  // Of the face, and tells the document's set of one that begins to load.
+  void SetLoadStatus(FontFace::LoadStatus status);
+
   const cppgc::Member<FontFace> font_face_;
   scoped_refptr<const fonts::UnicodeRangeSet> ranges_;
   HeapVector<CssSegmentedFontFace> segmented_font_faces_;

@@ -16739,6 +16739,8 @@ Files:
   native/dom/file_reader_sync.h
   native/dom/font_face.cc
   native/dom/font_face.h
+  native/dom/font_face_set_load_event.cc
+  native/dom/font_face_set_load_event.h
   native/dom/form_control_attributes.cc
   native/dom/form_control_attributes.h
   native/dom/form_data.cc

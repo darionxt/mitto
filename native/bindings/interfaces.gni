@@ -1202,10 +1202,19 @@ mitto_bindings_interfaces = [
     name = "FontFaceSet"
     file = "font_face_set"
     made_by_known_gaps = true
+
+    # The bindings run its event handler attributes.
     implemented = [
       "setlike",
+      "load",
+      "check",
+      "ready",
       "status",
     ]
+  },
+  {
+    name = "FontFaceSetLoadEvent"
+    file = "font_face_set_load_event"
   },
   {
     name = "FormData"

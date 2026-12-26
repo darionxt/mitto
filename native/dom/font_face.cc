@@ -75,6 +75,7 @@
 #include "mitto/dom/local_font_face_source.h"
 #include "mitto/dom/media_query_list.h"
 #include "mitto/dom/remote_font_face_source.h"
+#include "mitto/dom/render_blocking_resource_manager.h"
 #include "mitto/dom/resource.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/web_font_fetches.h"
@@ -306,6 +307,7 @@ void FontFace::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(context_);
   visitor->Trace(css_font_face_);
   visitor->Trace(error_);
+  callbacks_.Trace(visitor);
   visitor->Trace(loaded_);
 }
 
@@ -468,7 +470,46 @@ v8::Local<v8::Promise> FontFace::Load() {
   if (status_ == LoadStatus::kUnloaded) {
     css_font_face_->Load();
   }
+  DidBeginImperativeLoad();
   return Loaded();
+}
+
+void FontFace::AddCallback(LoadFontCallback& callback) {
+  if (status_ == LoadStatus::kLoaded) {
+    callback.NotifyLoaded(*this);
+  } else if (status_ == LoadStatus::kError) {
+    callback.NotifyError(*this);
+  } else {
+    callbacks_.push_back(&callback);
+  }
+}
+
+void FontFace::LoadWithCallback(LoadFontCallback& callback) {
+  if (status_ == LoadStatus::kUnloaded) {
+    css_font_face_->Load();
+  }
+  AddCallback(callback);
+}
+
+void FontFace::DidBeginImperativeLoad() {
+  Document* const document = GetDocument();
+  if (document && document->GetRenderBlockingResourceManager()) {
+    document->GetRenderBlockingResourceManager()->AddImperativeFontLoading(
+        *this);
+  }
+}
+
+void FontFace::RunCallbacks() {
+  // No other comes, now that the load has ended. The list may be all that keeps
+  // one alive.
+  for (LoadFontCallback* const callback : callbacks_.ToVector()) {
+    if (status_ == LoadStatus::kLoaded) {
+      callback->NotifyLoaded(*this);
+    } else {
+      callback->NotifyError(*this);
+    }
+  }
+  callbacks_.clear();
 }
 
 fonts::FontSelectionCapabilities FontFace::GetFontSelectionCapabilities()
@@ -591,23 +632,31 @@ void FontFace::SetLoadStatus(LoadStatus status) {
     }
   }
   ExecutionContext* const context = GetExecutionContext();
-  if (!context || !loaded_ ||
+  if (!context ||
       (status_ != LoadStatus::kLoaded && status_ != LoadStatus::kError)) {
     return;
   }
-  PostTaskInContext(
-      context, TaskType::kDOMManipulation,
-      base::BindOnce(
-          [](const cppgc::Persistent<FontFace>& font_face) {
-            v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-            if (font_face->status_ == LoadStatus::kLoaded) {
-              font_face->loaded_->Resolve(isolate, font_face->ToV8(isolate));
-            } else {
-              font_face->loaded_->Reject(isolate,
-                                         font_face->error_->ToV8(isolate));
-            }
-          },
-          cppgc::Persistent<FontFace>(this)));
+  if (loaded_) {
+    PostTaskInContext(
+        context, TaskType::kDOMManipulation,
+        base::BindOnce(
+            [](const cppgc::Persistent<FontFace>& font_face) {
+              v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+              if (font_face->status_ == LoadStatus::kLoaded) {
+                font_face->loaded_->Resolve(isolate, font_face->ToV8(isolate));
+              } else {
+                font_face->loaded_->Reject(isolate,
+                                           font_face->error_->ToV8(isolate));
+              }
+            },
+            cppgc::Persistent<FontFace>(this)));
+  }
+  // Blink posts this in any case, but a callback comes only before the end.
+  if (!callbacks_.empty()) {
+    PostTaskInContext(context, TaskType::kDOMManipulation,
+                      base::BindOnce(&FontFace::RunCallbacks,
+                                     cppgc::Persistent<FontFace>(this)));
+  }
 }
 
 void FontFace::SetError(DOMException* error) {

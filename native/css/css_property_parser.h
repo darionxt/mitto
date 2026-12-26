@@ -82,6 +82,13 @@ class CssPropertyParser {
       CssTokenStream& stream,
       const CssParserContext& context);
 
+  // CSSParser::ParseFont(): what `text` sets as a value of the font shorthand,
+  // which a script gives to name a font, or nothing for any other text. It
+  // takes neither a CSS-wide keyword nor references.
+  static std::vector<CssPropertyValue> ParseFont(
+      std::u16string_view text,
+      const CssParserContext& context);
+
   // A CSS-wide keyword that is all the stream has but for `!important`, which
   // `important` gets, or null with nothing consumed.
   static scoped_refptr<const CssValue> ConsumeCssWideKeyword(

@@ -2002,6 +2002,9 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
   if (goes_by_layout) {
     ClearFocusedElementIfNeeded();
   }
+  if (fonts_ && LoadEventFinished()) {
+    fonts_->DidLayout();
+  }
 }
 
 void Document::UpdateStyleAndLayout() {
@@ -3443,6 +3446,9 @@ void Document::DispatchLoadEventAndFinalize() {
     }
   }
   load_event_progress_ = LoadEventProgress::kLoadEventCompleted;
+  if (fonts_ && IsCurrentDocumentOfItsWindow()) {
+    fonts_->DidLayout();
+  }
   load_event_dispatched_ = true;
   if (window_ && !did_dispatch_load_event_.is_null()) {
     did_dispatch_load_event_.Run();
