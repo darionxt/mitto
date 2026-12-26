@@ -97,3 +97,26 @@ def test_accel_is_the_control_key_on_windows(page: Any) -> None:
         " new MouseEvent('click', {metaKey: true}).getModifierState('Accel')]"
     )
     assert page.evaluate(script, timeout=_TIMEOUT_SECONDS) == ["Win32", True, False]
+
+
+def test_a_pointer_event_with_no_type_reaches_no_listener(page: Any) -> None:
+    # Blink's PointerEvent::DispatchEvent() ends before the dispatch, and its MouseEvent's only for a trusted event.
+    dispatched = page.evaluate(
+        """(() => {
+          const target = document.createElement("div");
+          const heard = [];
+          target.addEventListener("", (event) => {
+            heard.push(event.constructor.name);
+            event.preventDefault();
+          });
+          const init = {cancelable: true};
+          return [
+            target.dispatchEvent(new PointerEvent("", init)),
+            target.dispatchEvent(new MouseEvent("", init)),
+            heard,
+          ];
+        })()""",
+        timeout=_TIMEOUT_SECONDS,
+    )
+
+    assert dispatched == [True, False, ["MouseEvent"]]
