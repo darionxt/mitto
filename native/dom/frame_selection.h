@@ -150,6 +150,12 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   // The visible selection, for which the caller has brought the document's
   // layout up to date (Document::UpdateStyleAndLayout()).
   VisibleSelection ComputeVisibleSelectionInDomTree() const;
+  // Whether the element with the focus, or without one the document, holds the
+  // selection, so that keys act on it.
+  bool SelectionHasFocus() const;
+  // Whether the user does not see it: one that has no focus, unless it is a
+  // range outside a text control. The document's layout is up to date.
+  bool IsHidden() const;
   // Always, on Windows.
   bool IsDirectional() const { return true; }
 
@@ -167,11 +173,25 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   void SetSelection(const SelectionInDomTree& selection,
                     SelectionFocus focus,
                     SetSelectionBy set_selection_by = SetSelectionBy::kSystem);
-  // Moves or extends the selection as Selection.modify() does, if it has a
-  // place to go to. The document's layout is up to date.
-  void Modify(SelectionModifyAlteration alter,
+  // Moves or extends the selection as Selection.modify() and the user do, if
+  // it has a place to go to. The document's layout is up to date. Returns, for
+  // a script, whether it had one, and for the user, whether no listener kept a
+  // caret from becoming a range by canceling its selectstart event: a key is
+  // handled even where a caret can't go farther.
+  bool Modify(SelectionModifyAlteration alter,
               SelectionModifyDirection direction,
-              TextGranularity granularity);
+              TextGranularity granularity,
+              SetSelectionBy set_selection_by);
+  // MoveCommands::ModifySelectionWithPageGranularity(): the same up,
+  // `kBackward`, or down by a page of `vertical_distance` pixels, for the user.
+  // Returns whether it had a place to go to.
+  bool ModifyByPage(SelectionModifyAlteration alter,
+                    int32_t vertical_distance,
+                    SelectionModifyDirection direction);
+  // The user selects all of the editing host or of the shadow tree that the
+  // selection is in, or the document, or the options of a list box that has the
+  // focus. The document's layout is up to date.
+  void SelectAllByUser();
   // From `offset` characters after the start of `element` to `length` more, as
   // a caret goes over them. The document's layout is up to date.
   void SelectSubString(const Element& element,

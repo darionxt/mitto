@@ -59,10 +59,10 @@
 // memory, and the Performance Timeline as Blink keeps it for a window: the
 // navigation's entry, an entry for each of the Page's requests, User Timing's
 // marks and measures, and the legacy timing and navigation. Entries of paint,
-// input, layout and long tasks never come, since a Page paints nothing and
-// takes no input. Its PerformanceObservers get each new entry of the types
-// they observe, from a task of the performance timeline task source, as
-// Blink's do.
+// layout and long tasks never come, since a Page paints nothing, nor do those
+// of input events, whose times end with a paint. Its PerformanceObservers get
+// each new entry of the types they observe, from a task of the performance
+// timeline task source, as Blink's do.
 //
 // Upstream: third_party/blink/renderer/core/timing/performance.h
 // Upstream: third_party/blink/renderer/core/timing/performance.cc

@@ -36,6 +36,10 @@
 #include "mitto/dom/position.h"
 #include "mitto/layout/inline/inline_caret_position.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/map_coordinates.h"
+#include "ui/gfx/geometry/quad_f.h"
+#include "ui/gfx/geometry/rect.h"
+#include "ui/gfx/geometry/rect_conversions.h"
 
 namespace mitto {
 
@@ -93,6 +97,17 @@ LocalCaretRect LocalCaretRectOfPosition(
   return {layout_object,
           LocalCaretRectOf(*layout_object,
                            position.GetPosition().ComputeEditingOffset())};
+}
+
+gfx::Rect AbsoluteCaretBoundsOf(
+    const PositionInFlatTreeWithAffinity& position) {
+  const LocalCaretRect caret_rect = LocalCaretRectOfPosition(position);
+  if (caret_rect.IsEmpty()) {
+    return gfx::Rect();
+  }
+  return gfx::ToEnclosingRect(
+      LocalRectToAbsoluteQuad(*caret_rect.layout_object, caret_rect.rect)
+          .BoundingBox());
 }
 
 }  // namespace mitto
