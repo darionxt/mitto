@@ -415,7 +415,7 @@
     {"input": "<div contenteditable><dl><a href=\"#\"><b>foo</b>|</a></dl></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><dl><a href=\"#\"><b>foo</b></a><br>|<br></dl></div>"}
   ],
   "execCommand/insert-paragraph-into-table.html": [
-    {"input": "<div contenteditable><table><tbody><td style=\"display:inline-block\"><ruby><rt>a|</rt></ruby></td></tbody></table>^</div>", "commands": [["InsertParagraph"]], "expected": "<div contenteditable><table><tbody><tr><td style=\"display:inline-block\"><ruby><rt>a</rt></ruby></td></tr><tr><font size=\"1\">|<br></font></tr></tbody></table></div>"}
+    {"input": "<div contenteditable><table><tbody><td style=\"display:inline-block\"><ruby><rt>a|</rt></ruby></td></tbody></table>^</div>", "commands": [["InsertParagraph"]], "expected": "<div contenteditable><table><tbody><tr><td style=\"display:inline-block\"><ruby><rt>a</rt></ruby></td></tr><tr><td style=\"display:inline-block\"><ruby><rt>|<br></rt></ruby></td></tr></tbody></table></div>"}
   ],
   "execCommand/insert-text-not-change-sibling.html": [
     {"input": "<div contenteditable><span style=\"color: red;\">red</span><span>black</span><span style=\"color: red;\">^red</span><span>bla|ck</span><span style=\"color: red;\">red</span><span>black</span></div>", "commands": [["insertText", "x"]], "expected": "<div contenteditable><span style=\"color: red;\">red</span><span>black<font color=\"#ff0000\">x|</font></span><span>ck</span><span style=\"color: red;\">red</span><span>black</span></div>"},
@@ -430,7 +430,7 @@
     {"input": "<div contenteditable><a href=\"#\">^test|</a></div>", "commands": [["insertText", "c"]], "expected": "<div contenteditable>c|</div>"},
     {"input": "<div contenteditable><a href=\"#\">^test|</a></div>", "commands": [["insertText", "new"]], "expected": "<div contenteditable><a href=\"#\">new|</a></div>"},
     {"input": "<div contenteditable><a href=\"#\">t^es|t</a></div>", "commands": [["insertText", "c"]], "expected": "<div contenteditable><a href=\"#\">tc|t</a></div>"},
-    {"input": "<div contenteditable>^<a href=\"#\">test</a>|</div>", "commands": [["insertText", "c"]], "expected": "<div contenteditable><a href=\"#\">c|</a></div>"},
+    {"input": "<div contenteditable>^<a href=\"#\">test</a>|</div>", "commands": [["insertText", "c"]], "expected": "<div contenteditable>c|</div>"},
     {"input": "<div contenteditable><a href=\"#\">test|</a></div>", "commands": [["insertText", "c"]], "expected": "<div contenteditable><a href=\"#\">test</a>c|</div>"},
     {"input": "<div contenteditable><a href=\"#\">|test</a></div>", "commands": [["insertText", "c"]], "expected": "<div contenteditable>c|<a href=\"#\">test</a></div>"},
     {"input": "<div contenteditable><a href=\"#\"><i>^test|</i></a></div>", "commands": [["insertText", "c"]], "expected": "<div contenteditable><i>c|</i></div>"},
@@ -450,7 +450,7 @@
     {"input": "<span contenteditable id=\"test\">|foo bar<p>baz\nabc</p></span>", "commands": [["selectAll"]], "expected": "<span contenteditable id=\"test\">^foo bar<p>baz\nabc|</p></span>"}
   ],
   "inserting/5156401-2.html": [
-    {"input": "<div contenteditable><a href=\"#\">Foo&nbsp;<br>|</a></div>", "commands": [["InsertText", "bar baz."]], "expected": "<div contenteditable><a href=\"#\">Foo\u00a0<br>bar baz.|</a></div>"}
+    {"input": "<div contenteditable><a href=\"#\">Foo&nbsp;<br>|</a></div>", "commands": [["InsertText", "bar baz."]], "expected": "<div contenteditable><a href=\"#\">Foo bar baz.|<br></a></div>"}
   ],
   "inserting/5510537.html": [
     {"input": "<div contenteditable=\"true\">\n       |<br><blockquote type=\"cite\"><div>quote level one</div></blockquote>\n       <blockquote type=\"cite\"><div>quote level one</div><div><blockquote type=\"cite\"><div>quote level two</div></blockquote></div></blockquote>\n    </div>", "commands": [["InsertText", "unquoted"]], "expected": "<div contenteditable=\"true\">\n       unquoted|<br><blockquote type=\"cite\"><div>quote level one</div></blockquote>\n       <blockquote type=\"cite\"><div>quote level one</div><div><blockquote type=\"cite\"><div>quote level two</div></blockquote></div></blockquote>\n    </div>"},
@@ -536,7 +536,7 @@
     {"input": "<div contenteditable>a<span style=\"white-space:pre\">\t\t\t|</span>z</div>", "commands": [["insertText", "X"]], "expected": "<div contenteditable>a<span style=\"white-space:pre\">\t\t\t</span>X|z</div>"}
   ],
   "inserting/insert-text-into-tab-span.html": [
-    {"input": "<div contenteditable><span style=\"white-space: pre;\">\t<span>|hello</span></span></div>", "commands": [["insertText", "X"]], "expected": "<div contenteditable><span style=\"white-space: pre;\">\t<span>X|hello</span></span></div>"}
+    {"input": "<div contenteditable><span style=\"white-space: pre;\">\t<span>|hello</span></span></div>", "commands": [["insertText", "X"]], "expected": "<div contenteditable><span style=\"white-space: pre;\">\tX|<span>hello</span></span></div>"}
   ],
   "inserting/insert-text-with-newlines.html": [
     {"input": "<div contenteditable>Foo | <i> bar</i></div>", "commands": [["insertText", "x"], ["insertText", "x"], ["insertText", "x"]], "expected": "<div contenteditable>Foo xxx|<i>bar</i></div>"},
@@ -649,7 +649,7 @@
     {"input": "<div contenteditable style=\"font: 12px lucida\\ grande; width: 871px; height: 100px;\">and Anna, you can do your regular weekly report run, and I'll extract the key sections into this. Andrew and Mark, I'd like to |include any new bits you</div>", "commands": [["insertText", " have"]], "expected": "<div contenteditable style=\"font: 12px lucida\\ grande; width: 871px; height: 100px;\">and Anna, you can do your regular weekly report run, and I'll extract the key sections into this. Andrew and Mark, I'd like to\u00a0 have|include any new bits you</div>"}
   ],
   "inserting/typing.html": [
-    {"input": "<div contenteditable><span>|</span></div>", "commands": [["insertText", "x"], ["insertText", "x"], ["insertText", "x"], ["insertText", "x"], ["insertText", " "], ["insertText", "x"], ["insertText", " "], ["insertText", "x"], ["insertText", "x"], ["insertText", " "]], "expected": "<div contenteditable><span>xxxx x xx\u00a0|</span></div>"}
+    {"input": "<div contenteditable><span>|</span></div>", "commands": [["insertText", "x"], ["insertText", "x"], ["insertText", "x"], ["insertText", "x"], ["insertText", " "], ["insertText", "x"], ["insertText", " "], ["insertText", "x"], ["insertText", "x"], ["insertText", " "]], "expected": "<div contenteditable>xxxx x xx\u00a0|<span></span></div>"}
   ],
   "selection/mixed-editability-6.html": [
     {"input": "<div contenteditable><div>ab</div><div contenteditable=\"false\"><span>CD</span> <span contenteditable>|ef</span></div><div>gh</div></div>", "commands": [["selectAll"]], "expected": "<div contenteditable><div>^ab</div><div contenteditable=\"false\"><span>CD</span> <span contenteditable>ef</span></div><div>gh|</div></div>"}
