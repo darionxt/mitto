@@ -2,6 +2,14 @@
 // Copyright (C) 2001 Tobias Anton (anton@stud.fbi.fh-darmstadt.de)
 // Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)
 // Copyright (C) 2003, 2005, 2006, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+//                     1999 Lars Knoll <knoll@kde.org>
+//                     1999 Antti Koivisto <koivisto@kde.org>
+//                     2000 Dirk Mueller <mueller@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+//           (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2009 Google Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -24,6 +32,7 @@
 // brought up to date first, as there.
 //
 // Upstream: third_party/blink/renderer/core/events/mouse_event.cc
+// Upstream: third_party/blink/renderer/core/frame/local_frame_view.cc
 
 #ifndef MITTO_DOM_MOUSE_EVENT_GEOMETRY_H_
 #define MITTO_DOM_MOUSE_EVENT_GEOMETRY_H_

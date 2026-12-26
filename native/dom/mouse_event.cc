@@ -38,6 +38,7 @@
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/mouse_event_geometry.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/remote_window.h"
 #include "mitto/dom/window.h"
 #include "ui/gfx/geometry/vector2d.h"
 #include "ui/gfx/geometry/vector2d_conversions.h"
@@ -69,6 +70,22 @@ uint32_t ButtonsToWebInputEventModifiers(uint16_t buttons) {
     modifiers |= WebInputEvent::kForwardButtonDown;
   }
   return modifiers;
+}
+
+// `view` where Blink has a LocalDOMWindow for it, or else null: Chrome has the
+// frame of another site's window in another process than the script's, whose
+// zoom and scroll offset nothing here may tell.
+const Window* LocalWindow(const Window* view) {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  if (!view || !isolate || !isolate->InContext()) {
+    return view;
+  }
+  const Window* const accessing =
+      Window::From(isolate, isolate->GetCurrentContext());
+  return !accessing || accessing == view ||
+                 IsInSameProcess(accessing->Process(), view->Process())
+             ? view
+             : nullptr;
 }
 
 }  // namespace
@@ -251,8 +268,9 @@ void MouseEvent::InitCoordinates(double client_x,
   page_x_ = client_x;
   page_y_ = client_y;
 
-  const float zoom_factor = LayoutZoomFactor(View() ? View() : fallback_window);
-  if (const Window* const view = View(); view && view->GetFrame()) {
+  const Window* const view = LocalWindow(View());
+  const float zoom_factor = LayoutZoomFactor(view ? view : fallback_window);
+  if (view && view->GetFrame()) {
     // Adjust page_x_ and page_y_ by layout viewport scroll offset.
     const gfx::Vector2d scroll_offset =
         gfx::ToRoundedVector2d(LayoutViewportScrollOffset(*view->Document()));
@@ -381,8 +399,9 @@ void MouseEvent::EnsureRelativePosition() const {
   }
 
   // Compute coordinates that are based on the target.
-  const float zoom_factor = LayoutZoomFactor(
-      View() ? View() : target_node->GetDocument().DefaultView());
+  const Window* const view = LocalWindow(View());
+  const float zoom_factor =
+      LayoutZoomFactor(view ? view : target_node->GetDocument().DefaultView());
   const std::optional<gfx::PointF> offset =
       MouseEventOffsetInTarget(*target_node, absolute_location_, zoom_factor);
   offset_x_ = offset ? offset->x() : page_x_;
