@@ -718,6 +718,48 @@ TEST(PaintLayerTest, HitTestBorderRadius) {
   EXPECT_EQ(HitTest(document, 50, 250), "relative");
 }
 
+// A corner that is not round takes hits inside its own curve, and the inside of
+// the borders has a curve that is as far from the outer one all along. What is
+// in a layer of its own is only kept in the rect of the inside.
+TEST(PaintLayerTest, HitTestCornerShapes) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>
+      body { margin: 0 }
+      body > div { float: left; box-sizing: border-box; width: 100px;
+                   height: 100px; border-radius: 50px }
+      .bevel { corner-shape: bevel }
+      .bordered { border: 20px solid; overflow: hidden }
+      .bordered > div { height: 60px }
+    </style>
+    <div id='bevel' class='bevel'></div>
+    <div id='scoop' style='corner-shape: scoop'></div>
+    <div id='notch' style='corner-shape: notch; border-radius: 40px'></div>
+    <div id='squircle' style='corner-shape: squircle'></div>
+    <div id='bordered' class='bevel bordered'><div id='inside'></div></div>
+    <div id='with_layer' class='bevel bordered'>
+      <div id='relative' style='position: relative'></div>
+    </div>
+  )HTML");
+
+  EXPECT_EQ(HitTest(document, 20, 20), "html");
+  EXPECT_EQ(HitTest(document, 80, 80), "html");
+  EXPECT_EQ(HitTest(document, 30, 30), "bevel");
+  EXPECT_EQ(HitTest(document, 120, 20), "html");
+  EXPECT_EQ(HitTest(document, 140, 40), "scoop");
+  EXPECT_EQ(HitTest(document, 235, 35), "html");
+  EXPECT_EQ(HitTest(document, 245, 35), "notch");
+  EXPECT_EQ(HitTest(document, 305, 5), "html");
+  // Outside of the round corner.
+  EXPECT_EQ(HitTest(document, 309, 9), "squircle");
+  // The line of the inside goes through 78.28,0, and not through 70,0, as it
+  // would from one end of the padding box's corner to the other.
+  EXPECT_EQ(HitTest(document, 420, 20), "html");
+  EXPECT_EQ(HitTest(document, 435, 35), "bordered");
+  EXPECT_EQ(HitTest(document, 445, 45), "inside");
+  EXPECT_EQ(HitTest(document, 522, 22), "relative");
+}
+
 // Outside a clip-path is outside the box and all that is in it, a layer of its
 // own too. Its lengths are of the box, those of a zoomed one zoomed, and what
 // the shape's lines go around is inside by its fill rule.
@@ -835,6 +877,28 @@ TEST(PaintLayerTest, HitTestClipPathBoxes) {
   EXPECT_EQ(HitTest(document, 50, 425), "body");
   EXPECT_EQ(HitTest(document, 110, 470), "moved");
   EXPECT_EQ(HitTest(document, 180, 470), "body");
+}
+
+TEST(PaintLayerTest, HitTestClipPathBoxesOfCornerShapes) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>
+      body { margin: 0 }
+      body > div { float: left; box-sizing: border-box; width: 100px;
+                   height: 100px; border: 20px solid; border-radius: 50px;
+                   corner-shape: bevel }
+      body > div > div { position: relative; top: -20px; left: -20px;
+                         width: 100px; height: 100px }
+    </style>
+    <div style='clip-path: border-box'><div id='in_border'></div></div>
+    <div style='clip-path: padding-box'><div id='in_padding'></div></div>
+  )HTML");
+
+  EXPECT_EQ(HitTest(document, 20, 20), "html");
+  EXPECT_EQ(HitTest(document, 30, 30), "in_border");
+  EXPECT_EQ(HitTest(document, 135, 35), "html");
+  EXPECT_EQ(HitTest(document, 145, 45), "in_padding");
+  EXPECT_EQ(HitTest(document, 150, 10), "html");
 }
 
 // The box of an inline box is its fragment, and a reference to nothing clips

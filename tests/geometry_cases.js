@@ -437,6 +437,27 @@
      </div>`,
     (e) => nearRect(e.getBoundingClientRect()),
   );
+  markup(
+    "motion paths along corner shapes",
+    `<style>.box { position: absolute; width: 150px; height: 100px; padding: 10px; border: 5px solid; border-radius: 50px }
+       .box > div { width: 20px; height: 20px; offset-path: border-box; offset-distance: 23% }</style>
+     <div class=box style="corner-shape: bevel"><div id=bevel></div></div>
+     <div class=box style="corner-shape: scoop"><div id=scoop></div></div>
+     <div class=box style="corner-shape: notch"><div id=notch></div></div>
+     <div class=box style="corner-shape: squircle"><div id=squircle></div></div>
+     <div class=box style="corner-shape: square"><div id=square style="offset-distance: 60px"></div></div>
+     <div class=box style="corner-shape: superellipse(1.5)"><div id=between></div></div>
+     <div class=box style="corner-shape: superellipse(-0.5)"><div id=concave></div></div>
+     <div class=box style="corner-shape: round bevel scoop notch">
+       <div id=mixed style="offset-distance: 70%; offset-rotate: 0deg"></div></div>
+     <div class=box style="corner-shape: bevel; border-radius: 0"><div id=no_radius></div></div>
+     <div class=box style="corner-shape: bevel"><div id=padding_box style="offset-path: padding-box"></div></div>
+     <div class=box style="corner-shape: bevel"><div id=content_box style="offset-path: content-box;
+       offset-distance: -40px"></div></div>
+     <div class=box style="corner-shape: bevel; zoom: 2; border-radius: 30px"><div id=zoomed></div></div>
+     <div class=box style="corner-shape: scoop"><div id=shape style="offset-path: inset(0 round 50px)"></div></div>`,
+    (e) => nearRect(e.getBoundingClientRect()),
+  );
   run("scroll sizes under a perspective", ({ root, element }) => {
     // Blink adds the place of the child after the perspective in the overflow, and before it in the rect.
     root.innerHTML = `<div id=parent style="width: 100px; height: 50px; overflow: hidden; perspective: 100px;
@@ -585,9 +606,10 @@
       [30, 320],
     ]);
   });
-  // Where each box of 100px with a clip-path, or what is in it, takes hits: a word for each row of points, from outside
-  // the box on one side to outside it on the other. No point is on the edge of a shape.
-  const clipPathHits = (name, boxes) =>
+  // Where each box of 100px, or what is in it, takes hits: a word for each row of points, from outside the box on one
+  // side to outside it on the other, with + for the box itself where it has data-inside. No point is on the edge of a
+  // shape.
+  const gridHits = (name, boxes) =>
     run(name, ({ root }) => {
       root.innerHTML = `<style>#boxes { width: 760px }
           #boxes > div { float: left; width: 100px; height: 100px; margin: 20px }</style>
@@ -595,13 +617,13 @@
       const places = [-13, 4, 17, 31, 47, 58, 73, 86, 95, 113];
       const rows = (box) => {
         const { x, y } = box.getBoundingClientRect();
-        const row = (py) =>
-          places.map((px) => (box.contains(document.elementFromPoint(x + px, y + py)) ? "#" : ".")).join("");
+        const mark = (hit) => (!box.contains(hit) ? "." : hit === box && "inside" in box.dataset ? "+" : "#");
+        const row = (py) => places.map((px) => mark(document.elementFromPoint(x + px, y + py))).join("");
         return places.map(row).join(" ");
       };
-      return Object.fromEntries([...root.querySelector("#boxes").children].map((box) => [box.id, rows(box)]));
+      return Object.fromEntries([...root.querySelectorAll("#boxes > div")].map((box) => [box.id, rows(box)]));
     });
-  clipPathHits(
+  gridHits(
     "hit tests of clip-path shapes",
     `<div id=polygon style="clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%)">
         <div style="position: relative; height: 50px"></div></div>
@@ -618,7 +640,7 @@
         75px 75px, 25px 75px, 25px 25px)"></div>
       <div id=zoomed style="width: 50px; height: 50px; margin: 10px; zoom: 2; clip-path: path('M0 0H50L0 50Z')"></div>`,
   );
-  clipPathHits(
+  gridHits(
     "hit tests of clip-path shape()",
     `<div id=lines style="clip-path: shape(from 0 0, hline to 50%, line by 50% 50px, vline to 100%,
         hline by -100%, close)"></div>
@@ -637,7 +659,7 @@
       <div id=zoomed style="width: 50px; height: 50px; margin: 10px; zoom: 2;
         clip-path: shape(from 0 0, line to 50px 0, line to 0 50px, close)"></div>`,
   );
-  clipPathHits(
+  gridHits(
     "hit tests of clip-path boxes",
     `<div id=border style="border-radius: 50px; clip-path: border-box">
         <div style="height: 100px"></div></div>
@@ -650,6 +672,49 @@
         <div style="position: relative; top: -20px; left: -20px; width: 140px; height: 140px"></div></div>
       <div id=moved style="transform: translateX(30px); clip-path: inset(0 50% 0 0)"></div>
       <div id=nothing style="clip-path: url(#nothing_there)"></div>`,
+  );
+  gridHits(
+    "hit tests of corner shapes",
+    `<div id=bevel style="border-radius: 48px; corner-shape: bevel"></div>
+      <div id=scoop style="border-radius: 48px; corner-shape: scoop"></div>
+      <div id=notch style="border-radius: 40px; corner-shape: notch"></div>
+      <div id=squircle style="border-radius: 48px; corner-shape: squircle"></div>
+      <div id=between style="border-radius: 45px; corner-shape: superellipse(1.5)"></div>
+      <div id=concave style="border-radius: 45px; corner-shape: superellipse(-0.5)"></div>
+      <div id=mixed style="border-radius: 45px 30px; corner-shape: bevel scoop notch round"></div>
+      <div id=kept_apart style="border-radius: 100px 0; corner-shape: scoop"></div>
+      <div id=elliptic style="border-radius: 60px 30px / 20px 70px; corner-shape: bevel"></div>
+      <div id=turned style="border-radius: 48px; corner-shape: bevel; transform: rotate(45deg)"></div>`,
+  );
+  gridHits(
+    "hit tests inside the borders of corner shapes",
+    `<style>#boxes > div { box-sizing: border-box; border: 20px solid; border-radius: 48px; overflow: hidden }
+        #boxes > div > div { height: 100px }</style>
+      <div id=bevel data-inside style="corner-shape: bevel"><div></div></div>
+      <div id=scoop data-inside style="corner-shape: scoop"><div></div></div>
+      <div id=notch data-inside style="corner-shape: notch; border-radius: 35px"><div></div></div>
+      <div id=squircle data-inside style="corner-shape: squircle"><div></div></div>
+      <div id=concave data-inside style="corner-shape: superellipse(-0.5)"><div></div></div>
+      <div id=uneven data-inside style="corner-shape: superellipse(1.5); border-width: 6px 30px 15px 10px; border-radius: 45px">
+        <div></div></div>
+      <div id=uneven_scoop data-inside style="corner-shape: scoop; border-width: 6px 30px 15px 10px"><div></div></div>
+      <div id=thick data-inside style="corner-shape: bevel; border-width: 40px; border-radius: 35px"><div></div></div>
+      <div id=layer data-inside style="corner-shape: bevel"><div style="position: relative"></div></div>
+      <div id=margin data-inside style="corner-shape: bevel; overflow: clip; overflow-clip-margin: 12px">
+        <div style="position: relative; top: -30px; left: -30px; width: 120px; height: 120px"></div></div>`,
+  );
+  gridHits(
+    "hit tests of clip-path boxes of corner shapes",
+    `<style>#boxes > div { box-sizing: border-box; padding: 10px; border: 15px solid; border-radius: 48px }
+        #boxes > div > div { position: relative; top: -45px; left: -45px; width: 140px; height: 140px }</style>
+      <div id=border style="corner-shape: bevel; clip-path: border-box"><div></div></div>
+      <div id=padding style="corner-shape: bevel; clip-path: padding-box"><div></div></div>
+      <div id=content style="corner-shape: bevel; clip-path: content-box"><div></div></div>
+      <div id=margin style="corner-shape: bevel; clip-path: margin-box"><div></div></div>
+      <div id=scoop_padding style="corner-shape: scoop; clip-path: padding-box"><div></div></div>
+      <div id=scoop_margin style="corner-shape: scoop; clip-path: margin-box"><div></div></div>
+      <div id=squircle_content style="corner-shape: squircle; clip-path: content-box"><div></div></div>
+      <div id=concave_margin style="corner-shape: superellipse(-0.5); clip-path: margin-box"><div></div></div>`,
   );
   run("hit tests of the clip-path of an inline box", ({ root, element }) => {
     root.innerHTML = `<p style="margin: 6px">

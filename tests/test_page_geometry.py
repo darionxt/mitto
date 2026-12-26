@@ -204,7 +204,7 @@ _READS = (
         ("<div style='border-radius: 5px'><p id=target style='offset-path: border-box'></p></div>", ()),
         (
             "<div style='border-radius: 5px; corner-shape: bevel'><p id=target style='offset-path: border-box'></p></div>",
-            ("Element.prototype.getBoundingClientRect",),
+            (),
         ),
         # An inline box ignores one.
         ("<p><span style='offset-path: ray(0deg)'><img id=target></span></p>", ()),
