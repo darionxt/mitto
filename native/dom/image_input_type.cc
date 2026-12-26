@@ -24,6 +24,7 @@
 
 #include "base/strings/strcat.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/element_geometry.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/form_data.h"
 #include "mitto/dom/html_form_element.h"
