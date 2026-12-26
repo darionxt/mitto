@@ -69,7 +69,8 @@ class ElementUnderPointer {
 
   // HandleRemoveSubtree() and HandlePseudoElementRemoval().
   void NodeWillBeRemoved(Node& node);
-  void PseudoElementWillBeRemoved(PseudoElement& pseudo_element);
+  void PseudoElementWillBeRemoved(PseudoElement& pseudo_element,
+                                  Element& parent);
 
  private:
   cppgc::Member<Element> element_;
@@ -115,7 +116,8 @@ class MouseEventManager final
   void RecomputeMouseHoverStateIfNeeded();
 
   void NodeWillBeRemoved(Node& node);
-  void PseudoElementWillBeRemoved(PseudoElement& pseudo_element);
+  void PseudoElementWillBeRemoved(PseudoElement& pseudo_element,
+                                  Element& parent);
 
   // MouseEvent::SetCoordinatesFromWebPointerProperties(): the place of
   // `mouse_event` in the viewport of `window` and on the screen, in CSS pixels.

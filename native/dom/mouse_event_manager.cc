@@ -107,12 +107,12 @@ void ElementUnderPointer::NodeWillBeRemoved(Node& node) {
 }
 
 void ElementUnderPointer::PseudoElementWillBeRemoved(
-    PseudoElement& pseudo_element) {
+    PseudoElement& pseudo_element,
+    Element& parent) {
   if (element_.Get() != &pseudo_element) {
     return;
   }
-  element_ =
-      static_cast<Element*>(&event_handling_util::OriginatingNodeOf(*element_));
+  element_ = &parent;
   is_original_removed_ = true;
 }
 
@@ -237,8 +237,9 @@ void MouseEventManager::NodeWillBeRemoved(Node& node) {
 }
 
 void MouseEventManager::PseudoElementWillBeRemoved(
-    PseudoElement& pseudo_element) {
-  element_under_mouse_.PseudoElementWillBeRemoved(pseudo_element);
+    PseudoElement& pseudo_element,
+    Element& parent) {
+  element_under_mouse_.PseudoElementWillBeRemoved(pseudo_element, parent);
 }
 
 }  // namespace mitto

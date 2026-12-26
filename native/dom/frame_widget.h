@@ -42,18 +42,23 @@
 // Upstream: third_party/blink/renderer/core/frame/web_frame_widget_impl.h
 // Upstream: third_party/blink/renderer/core/frame/web_frame_widget_impl.cc
 // Upstream: third_party/blink/renderer/platform/widget/input/main_thread_event_queue.cc
+// Upstream: third_party/blink/common/input/web_mouse_event.cc
 // Upstream: components/input/render_widget_host_input_event_router.cc
 
 #ifndef MITTO_DOM_FRAME_WIDGET_H_
 #define MITTO_DOM_FRAME_WIDGET_H_
+
+#include <stddef.h>
 
 #include <vector>
 
 #include "base/functional/callback.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/weak_ptr.h"
+#include "base/timer/timer.h"
 #include "mitto/dom/web_input_event.h"
 #include "mitto/dom/web_mouse_event.h"
+#include "ui/gfx/geometry/point_f.h"
 
 namespace mitto {
 
@@ -77,7 +82,11 @@ class FrameWidget {
   void HandleMouseEvent(const WebMouseEvent& event);
   // DispatchRafAlignedInput(): the moves that wait, as a frame begins.
   void DispatchRafAlignedInput();
-  bool HasQueuedMoves() const { return !queued_moves_.empty(); }
+  bool HasQueuedMoves() const {
+    return !queued_moves_.empty() || !routed_events_.empty();
+  }
+  // The places of the moves that wait.
+  std::vector<gfx::PointF> QueuedPositions() const;
 
   // BeginMainFrame() of each topmost frame of a process: tells what has come
   // under the mouse, which did not move, since the last layout or scroll.
@@ -89,28 +98,60 @@ class FrameWidget {
   // of HandleMouseEvent() runs behind the input that has already come, or for
   // what sends the moves out.
   static void SetHasPointerRawUpdateEventHandlers();
-  bool HasQueuedRawUpdates() const { return !queued_raw_updates_.empty(); }
+  bool HasQueuedRawUpdates() const { return queued_raw_update_count_ > 0; }
   void DispatchRawUpdates();
 
   // Runs `done` with true once no move waits, or with false as the window goes.
   void CallWhenMovesDispatched(base::OnceCallback<void(bool dispatched)> done);
 
-  // The frame that has the mouse, by the last move, or null.
-  Frame* FrameUnderMouse() const;
+  // InputHandlerProxy::PerformEventAttribution(): the innermost frame, of any
+  // process, that an event of the mouse at `position` is for. Where frames are
+  // in the window's documents, this lays them out.
+  Frame& FrameAt(const gfx::PointF& position) const;
 
  private:
+  // An event on its way from the browser process.
+  struct RoutedEvent {
+    RoutedEvent(base::WeakPtr<Frame> local_root, const WebMouseEvent& event);
+    RoutedEvent(const RoutedEvent&);
+    RoutedEvent(RoutedEvent&&);
+    RoutedEvent& operator=(const RoutedEvent&);
+    RoutedEvent& operator=(RoutedEvent&&);
+    ~RoutedEvent();
+
+    // The topmost frame of the process that gets it.
+    base::WeakPtr<Frame> local_root;
+    WebMouseEvent event;
+  };
+
   WebInputEventResult HandleKeyEvent(const WebKeyboardEvent& event);
   WebInputEventResult HandleCharEvent(const WebKeyboardEvent& event);
 
-  // RenderWidgetHostInputEventRouter::SendMouseEnterOrLeaveEvents(): tells the
-  // frames that the mouse goes out of or into, and between, on its way to
-  // `target`, the topmost frame of its process.
-  void SendMouseEnterOrLeaveEvents(const WebMouseEvent& event, Frame& target);
-  // MainThreadEventQueueTask's CoalesceWith(): hands `moves` out, one event for
-  // those that follow each other to one frame, with the place and the time of
-  // the last.
-  void DispatchCoalesced(const std::vector<WebMouseEvent>& moves,
-                         bool is_raw_update);
+  // Asks for a frame, and sends out what waits for it without one after 5
+  // seconds: a document whose rendering waits, as for a style sheet, begins no
+  // frame.
+  void SetNeedsMainFrame();
+
+  // RenderWidgetHostInputEventRouter::DispatchMouseEvent(): appends to `events`
+  // what each frame gets as the mouse goes to `target`, the topmost frame of
+  // its process.
+  void RouteMouseEvent(const WebMouseEvent& event,
+                       Frame& target,
+                       std::vector<RoutedEvent>& events);
+  // SendMouseEnterOrLeaveEvents(): of those, what the frames get that the mouse
+  // goes out of or into, and between, on its way.
+  void SendMouseEnterOrLeaveEvents(const WebMouseEvent& event,
+                                   Frame& target,
+                                   std::vector<RoutedEvent>& events);
+  // Routes the moves that have come since the last time into routed_events_,
+  // and returns those that also give a raw update.
+  std::vector<RoutedEvent> RouteQueuedMoves();
+  // Hands `events` out. Each process has a queue of its own, where one event
+  // stands for the moves that follow each other, with the place and the time of
+  // the last, whatever the others got between them, as
+  // MainThreadEventQueueTask's CoalesceWith() has it.
+  void DispatchRoutedEvents(const std::vector<RoutedEvent>& events,
+                            bool is_raw_update);
   // The event in the document of `local_root`, and of those in it.
   void DispatchMouseEvent(Frame& local_root,
                           const WebMouseEvent& event,
@@ -122,7 +163,13 @@ class FrameWidget {
   // handled.
   bool suppress_next_keypress_event_ = false;
   std::vector<WebMouseEvent> queued_moves_;
-  std::vector<WebMouseEvent> queued_raw_updates_;
+  // How many of queued_moves_, its last ones, also give a raw update.
+  size_t queued_raw_update_count_ = 0;
+  // The moves that a raw update went out for, or is about to, with what the
+  // frames get that the mouse went out of or into on the way.
+  std::vector<RoutedEvent> routed_events_;
+  // MainThreadEventQueue's raf_fallback_timer_.
+  base::OneShotTimer raf_fallback_timer_;
   std::vector<base::OnceCallback<void(bool dispatched)>> when_dispatched_;
   // The topmost frame of the process that the last event of the mouse went to.
   base::WeakPtr<Frame> last_mouse_move_target_;
