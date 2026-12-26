@@ -1477,6 +1477,7 @@ executable("dom_test") {
     "//mitto/test/dom/font_face_cache_test.cc",
     "//mitto/test/dom/layout_theme_test.cc",
     "//mitto/test/dom/local_caret_rect_test.cc",
+    "//mitto/test/dom/machine_keyboard_test.cc",
     "//mitto/test/dom/map_coordinates_test.cc",
     "//mitto/test/dom/paint_layer_test.cc",
     "//mitto/test/dom/per_isolate_data_test.cc",
@@ -1511,6 +1512,7 @@ executable("dom_test") {
   deps = [
     ":dom",
     "//base",
+    "//mitto:page_channel",
     "//mitto/css:parser",
     "//mitto/page:icu_data",
     "//mitto/page:v8_snapshot",
