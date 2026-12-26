@@ -695,6 +695,15 @@ def _watched(page: Any) -> list[dict[str, Any]]:
     return page.evaluate("moves.splice(0)", timeout=_TIMEOUT)
 
 
+def test_a_move_back_into_the_viewport_counts_from_there(page: Any) -> None:
+    _move(page, 20, 30)
+    _move(page, -1, 30)
+    _watch(page)
+    _move(page, 50, 30)
+    _move(page, 53, 31)
+    assert [move["movement"] for move in _watched(page)] == [[0, 0], [3, 1]]
+
+
 def test_a_frame_has_the_moves_since_the_one_before(page: Any) -> None:
     _move(page, 0, 10)
     _watch(page)
