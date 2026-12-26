@@ -112,6 +112,7 @@
         columns: `<div style="columns: 2; width: 200px; column-gap: 0; height: 50px"><div id=t style="height: 80px"></div></div>`,
         hidden_content: `<div style="content-visibility: hidden"><div id=t style="width: 100px; height: 50px"></div></div>`,
         with_hidden_content: `<div id=t style="content-visibility: hidden; width: 100px; height: 50px"></div>`,
+        closed_details: `<details><div id=t style="width: 100px; height: 50px"></div></details>`,
         overflow_clip: `<div id=t style="overflow: hidden; width: 100px; height: 50px"><div style="height: 90px"></div></div>`,
       }),
 
@@ -463,6 +464,63 @@
         outer.style.width = "120px";
         return () => outer.remove();
       }, 2),
+    // A callback that resizes what a frame's own observer watches, which hears of it after the next layout.
+    frames_in_turn: () =>
+      logged(async (log) => {
+        const iframe = add(`<iframe srcdoc="<!doctype html><div style='width: 10px; height: 10px'></div>"></iframe>`);
+        await new Promise((resolve) => (iframe.onload = resolve));
+        const { contentWindow, contentDocument } = iframe;
+        contentWindow.onerror = (message) => {
+          log(`the frame's error: ${message}`);
+          return true;
+        };
+        const inner = contentDocument.querySelector("div");
+        const outer = add(`<div style="width: 100px; height: 50px"></div>`);
+        observing(([entry]) => {
+          log(`outer ${entry.contentRect.width}`);
+          inner.style.width = `${entry.contentRect.width / 5}px`;
+        }).observe(outer);
+        observing(([entry]) => log(`inner ${entry.contentRect.width}`), contentWindow.ResizeObserver).observe(inner);
+        await settle(2);
+        log("change");
+        outer.style.width = "200px";
+        return () => {
+          iframe.remove();
+          outer.remove();
+        };
+      }, 3),
+    // What is in a frame whose element hides it, which an <iframe> can with any display.
+    hidden_frames: async () => {
+      const results = {};
+      for (const display of ["inline", "block"]) {
+        const iframe = add(
+          `<iframe style="display: ${display}" srcdoc="<!doctype html><div style='width: 10px; height: 10px'></div>"></iframe>`,
+        );
+        await new Promise((resolve) => (iframe.onload = resolve));
+        const inner = iframe.contentDocument.querySelector("div");
+        const heard = [];
+        for (const [name, Observer] of [
+          ["ours", ResizeObserver],
+          ["the frame's", iframe.contentWindow.ResizeObserver],
+        ]) {
+          observing(([entry]) => heard.push(`${name}: ${entry.contentRect.width}`), Observer).observe(inner);
+        }
+        for (const [name, act] of [
+          ["start", () => {}],
+          ["hidden", () => (iframe.style.contentVisibility = "hidden")],
+          ["changed", () => (inner.style.width = "20px")],
+          ["shown", () => (iframe.style.contentVisibility = "visible")],
+        ]) {
+          heard.push(name);
+          act();
+          await settle(3);
+        }
+        for (const observer of observers.splice(0)) observer.disconnect();
+        iframe.remove();
+        results[display] = heard;
+      }
+      return results;
+    },
     // The steps of one frame: what a task changes, by when each thing hears of it.
     // Its iframe is light from the start, or it would have the color scheme that the machine prefers.
     steps: () =>
