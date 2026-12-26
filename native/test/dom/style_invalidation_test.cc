@@ -249,7 +249,7 @@ class RandomChanges {
   RandomChanges(const StyledDocument& document, uint32_t seed)
       : document_(document), numbers_(seed), rules_(Elements()[2]) {}
 
-  // The elements of the document and of its shadow trees.
+  // The elements of the document and of the page's shadow trees.
   std::vector<cppgc::Persistent<Element>> Elements() const {
     std::vector<cppgc::Persistent<Element>> elements;
     AddElements(**document_, elements);
@@ -378,7 +378,7 @@ class RandomChanges {
       }
       auto& element = static_cast<Element&>(*node);
       elements.emplace_back(&element);
-      if (ShadowRoot* const shadow_root = element.GetShadowRoot()) {
+      if (ShadowRoot* const shadow_root = element.AuthorShadowRoot()) {
         AddElements(*shadow_root, elements);
       }
     }

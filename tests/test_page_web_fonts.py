@@ -681,7 +681,7 @@ CASES = [
 _KNOWN_GAPS = {
     "containers-hidden": "a script that measures hidden content does not have it laid out",
     "which-first-letter": "layout has no box for a ::first-letter",
-    "which-controls": "layout has no text in a control",
+    "which-controls": "layout has no text in a select",
 }
 
 
