@@ -24,6 +24,7 @@
 #ifndef MITTO_CSS_CSS_COUNTER_CONTENT_VALUE_H_
 #define MITTO_CSS_CSS_COUNTER_CONTENT_VALUE_H_
 
+#include <optional>
 #include <string>
 
 #include "base/memory/scoped_refptr.h"
@@ -38,15 +39,15 @@ class CssCounterContentValue final : public CssValue {
     return value.type() == Type::kCounterContent;
   }
 
-  // `list_style` is the name of a counter style or symbols(). `separator` is
-  // empty for counter(), and as Blink has it, for counters() with "" too.
+  // `list_style` is the name of a counter style or symbols(). counter() has no
+  // `separator`. As Blink writes it, counters() with "" reads as counter() too.
   CssCounterContentValue(scoped_refptr<const CssCustomIdentValue> identifier,
                          scoped_refptr<const CssValue> list_style,
-                         std::u16string separator);
+                         std::optional<std::u16string> separator);
 
   const CssCustomIdentValue& Identifier() const { return *identifier_; }
   const CssValue& ListStyle() const { return *list_style_; }
-  const std::u16string& Separator() const { return separator_; }
+  const std::optional<std::u16string>& Separator() const { return separator_; }
 
   std::u16string CssText() const override;
 
@@ -57,7 +58,7 @@ class CssCounterContentValue final : public CssValue {
 
   const scoped_refptr<const CssCustomIdentValue> identifier_;
   const scoped_refptr<const CssValue> list_style_;
-  const std::u16string separator_;
+  const std::optional<std::u16string> separator_;
 };
 
 }  // namespace mitto

@@ -15,6 +15,7 @@
 namespace mitto {
 
 class Window;
+class WorkletModuleResponsesMap;
 
 // What the Page does once a new context's global object has what Window's
 // template gives it and before what the context decides is installed, as Blink
@@ -67,10 +68,12 @@ v8::Local<v8::Context> NewWorkerContext(v8::Isolate* isolate,
                                         DidCreateScriptContext did_create);
 
 // Makes a context whose global object is a PaintWorkletGlobalScope, that of a
-// paint worklet of `window`, beside the window's own in its isolate.
+// paint worklet of `window`, beside the window's own in its isolate, whose
+// modules `module_responses_map` keeps.
 v8::Local<v8::Context> NewPaintWorkletContext(
     v8::Isolate* isolate,
     Window& window,
+    WorkletModuleResponsesMap& module_responses_map,
     DidCreateScriptContext did_create);
 
 }  // namespace mitto

@@ -69,6 +69,8 @@ executable("mitto_page") {
     "page_window.h",
     "precise_timers.cc",
     "precise_timers.h",
+    "page_worklet_scopes.cc",
+    "page_worklet_scopes.h",
     "resource_timing.cc",
     "resource_timing.h",
     "script_runner.cc",

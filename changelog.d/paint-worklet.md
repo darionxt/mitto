@@ -1,0 +1,1 @@
+- [`RequestKind`](docs/api.md#requestkind) has a new member, `PAINT_WORKLET`, for a module that a page adds to `CSS.paintWorklet`, which Chrome sends as a module with `Sec-Fetch-Dest: paintworklet` and no client hints, as Windows Chrome's Baselines say. A Page, whose API stays private, loads the modules of `CSS.paintWorklet.addModule()` so.

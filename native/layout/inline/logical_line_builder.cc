@@ -69,8 +69,10 @@ void LogicalLineBuilder::CreateLine(LineInfo* line_info,
   InlineBoxState* box = box_states_->OnBeginPlaceItems(
       node_, *line_info, baseline_type_, line_height_mode, line_box);
 
-  // In quirks mode, the line box of a list item has the metrics of its marker,
-  // which Blink places with the list marker item.
+  // List items trigger strict line height, i.e. we make room for the line box
+  // strut, for *every* line. This matches other browsers. The intention may
+  // have been to make sure that there's always room for the list item marker,
+  // but that doesn't explain why it's done for every line...
   if (quirks_mode_ && line_style.IsDisplayListItem()) {
     box->ComputeTextMetrics(line_style, *box->font, baseline_type_);
   }
@@ -201,6 +203,8 @@ InlineBoxState* LogicalLineBuilder::HandleItemResults(
           /*text_height=*/LayoutUnit(), item.BidiLevel());
       (*line_box)[line_box->size() - 1].rect.offset.inline_offset =
           start_overhang;
+    } else if (item.Type() == InlineItem::kListMarker) {
+      PlaceListMarker(item);
     } else if (item.Type() == InlineItem::kOutOfFlowPositioned) {
       // An inline-level OOF child positions itself based on its direction, a
       // block-level OOF child positions itself based on the direction of its
@@ -302,6 +306,14 @@ void LogicalLineBuilder::PlaceControlItem(const InlineItem& item,
                      item_result->TextOffset(), box->text_top,
                      item_result->inline_size, box->text_height,
                      item.BidiLevel());
+}
+
+// Place a list marker.
+void LogicalLineBuilder::PlaceListMarker(const InlineItem& item) {
+  if (quirks_mode_) [[unlikely]] {
+    box_states_->LineBoxState().EnsureTextMetrics(
+        item.Style(), item.Style().GetFont()->GetFont(), baseline_type_);
+  }
 }
 
 void LogicalLineBuilder::PlaceHyphen(const InlineItemResult& item_result,

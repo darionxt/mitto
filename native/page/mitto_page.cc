@@ -75,6 +75,7 @@
 #include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/dom/animation/animation_clock.h"
 #include "mitto/dom/animation_frame_controller.h"
@@ -87,6 +88,7 @@
 #include "mitto/dom/memory_info.h"
 #include "mitto/dom/page_interfaces.h"
 #include "mitto/dom/window.h"
+#include "mitto/dom/worklet_module_responses_map.h"
 #include "mitto/page/chrome_object.h"
 #include "mitto/page/page_isolate.h"
 #include "mitto/page/page_platform.h"
@@ -515,6 +517,8 @@ bool RunScript(v8::Isolate* isolate,
   if (global == Global::kPaintWorklet) {
     context = mitto::NewPaintWorkletContext(
         isolate, mitto::Window::Current(),
+        *mitto::bindings::MakeGarbageCollected<
+            mitto::WorkletModuleResponsesMap>(),
         [&inspector](v8::Local<v8::Context> worklet_context) {
           mitto::InitializePageContext(worklet_context);
           inspector.ContextCreated(worklet_context);

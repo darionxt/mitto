@@ -121,8 +121,7 @@ class FragmentItem final {
   bool IsEmptyLineBox() const;
   bool IsHiddenDueToLayout() const { return is_hidden_due_to_layout_; }
 
-  // True if this is an outside list marker. The Runtime has no list markers
-  // yet, so none is.
+  // True if this is an outside list marker.
   bool IsListMarker() const;
   // True if this is the ellipsis of a line that overflows.
   bool IsEllipsis() const { return mitto::IsEllipsis(GetStyleVariant()); }

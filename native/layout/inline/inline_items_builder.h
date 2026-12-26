@@ -99,6 +99,8 @@ class InlineItemsBuilder {
   // InlineLayoutAlgorithm.
   void AppendFloating(LayoutObject& layout_object);
   void AppendOutOfFlowPositioned(LayoutObject& layout_object);
+  // Appends an outside list marker, whose place is not in the line.
+  void AppendListMarker(LayoutObject& layout_object);
 
   void EnterBlock(const ComputedStyle& style);
   void ExitBlock();

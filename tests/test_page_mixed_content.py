@@ -98,6 +98,14 @@ def _preload_track(name: str, url: str) -> str:
     return f'<link rel=preload as=track href="{url}" onload="log(\'{name} load\')" onerror="log(\'{name} error\')">'
 
 
+def _worklet(name: str, url: str) -> str:
+    """A script that adds the module at `url` to the page's paint worklet, which logs what came of it as `name`."""
+    return (
+        f"<script>CSS.paintWorklet.addModule('{url}').then(() => log('{name} added'),"
+        f" (e) => log('{name} ' + e.name + ': ' + e.message));</script>"
+    )
+
+
 def _worker(name: str) -> str:
     """A script that starts the dedicated worker `name`, whose messages it logs."""
     return f"<script>new Worker('/worker.js?n={name}').onmessage = ({{data}}) => log('worker ' + data);</script>"
@@ -243,6 +251,26 @@ _CASES: dict[str, tuple[str, list[tuple[str, str]], int]] = {
     # A text track's preload is mixed content that is blocked, and upgrade-insecure-requests upgrades it.
     "track": (_preload_track("track", "{INS}/t.vtt?n=track"), [], 600),
     "track-upgrades": (_preload_track("track", "{UPG}/t.vtt?n=track-upgrades"), _UIR, 600),
+    # A paint worklet's module is blocked wherever its insecure URL is, a local network too, with no word of it but the
+    # promise's: as it is added, as another imports it, and as a redirect goes there.
+    "worklet": (_worklet("worklet", "{INS}/m.js?n=worklet"), [], 600),
+    "worklet-strict": (_worklet("worklet", "{INS}/m.js?n=strict"), _STRICT, 600),
+    "worklet-local-network": (_worklet("worklet", "{LOCAL}/m.js?n=local"), [], 600),
+    "worklet-import": (_worklet("worklet", "{SEC}/import.js?of={LOCAL}/m.js%3Fn%3Dimported"), [], 600),
+    "worklet-redirect": (_worklet("worklet", "{SEC}/redirect?to={LOCAL}/m.js%3Fn%3Dafter"), _STRICT, 600),
+    # The page's policy upgrades its modules, those that a module imports too, but only in a graph that starts under it.
+    "worklet-upgrades": (_worklet("worklet", "{UPG}/import.js?of={UPG}/m.js%3Fn%3Dimported"), _UIR, 600),
+    "worklet-upgrades-later": (
+        "<script>window.waits = (async () => {"
+        " const added = CSS.paintWorklet.addModule('{SEC}/import.js?held&of={UPG}/m.js%3Fn%3Dimported');"
+        " const told = added.then(() => log('worklet added'), (e) => log('worklet ' + e.name + ': ' + e.message));"
+        " await fetch('{SEC}/import-asked'); const meta = document.createElement('meta');"
+        " meta.httpEquiv = 'Content-Security-Policy'; meta.content = 'upgrade-insecure-requests';"
+        " document.head.append(meta); await ask('fetch', fetch('{UPG}/x?n=fetch'));"
+        " await fetch('{SEC}/import-release'); await told; })();</script>",
+        [],
+        1500,
+    ),
     "beacon": ("<script>log('beacon ' + navigator.sendBeacon('{INS}/b?n=beacon', 'x'));</script>", [], 600),
     "event-source": (_event_source("es", "{INS}/es?n=es"), [], 600),
     "websocket": (_WEBSOCKET.format(url="{WS}/ws"), [], 600),
@@ -686,6 +714,9 @@ class Servers:
 
     def __init__(self) -> None:
         self.asked: list[list[str]] = []
+        # Whether a held /import.js has been asked for, and may be answered.
+        self.import_asked = threading.Event()
+        self.import_released = threading.Event()
         # How many times each name of /then-redirect was asked for.
         self.then_redirect: dict[str, int] = {}
         self.tls = _Server(self, tls=True)
@@ -821,6 +852,19 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         elif path == "/w.js":
             content_type = "text/javascript"
             body = b"postMessage('import ran');"
+        elif path == "/m.js":
+            content_type = "text/javascript"
+            body = b""
+        elif path == "/import.js":
+            if "held" in q:
+                servers.import_asked.set()
+                servers.import_released.wait(_TIMEOUT_SECONDS)
+            content_type = "text/javascript"
+            body = f"import '{q['of']}';".encode()
+        elif path == "/import-asked":
+            servers.import_asked.wait(_TIMEOUT_SECONDS)
+        elif path == "/import-release":
+            servers.import_released.set()
         elif path == "/s.xsl":
             content_type = "text/xsl"
             body = (

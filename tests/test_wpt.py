@@ -1256,6 +1256,16 @@ def test_a_test_that_agrees_with_the_list_when_run_again_passes() -> None:
     assert outcome
     assert outcome.agreed_again == [TEST]
     assert outcome.results == [RunResult(TEST, "OK", None, passing("a"))]
+    assert runner.seconds == [(TEST, 10.0), (TEST, 15.0)]
+
+
+def test_a_test_that_is_to_run_out_of_time_gets_no_more_time_when_it_runs_again() -> None:
+    recorded = {TEST: [chrome(harness="TIMEOUT")]}
+    good = RunResult(TEST, "OK", None, passing("a"))
+    runner = FakeRunner({TEST: [good, good]})
+
+    assert not check([ListedTest(TEST, False, [])], recorded, [], 1, runner)
+    assert runner.seconds == [(TEST, SHORT_SECONDS), (TEST, SHORT_SECONDS)]
 
 
 def test_a_test_that_disagrees_twice_fails_the_run() -> None:
@@ -1758,7 +1768,7 @@ def test_an_update_gives_a_test_its_full_timeout_once_it_no_longer_runs_out_of_t
 
     update = update_list([ListedTest(TEST, False, [])], recorded, listed, 1, runner)
 
-    assert runner.seconds == [(TEST, SHORT_SECONDS), (TEST, 10.0)]
+    assert runner.seconds == [(TEST, SHORT_SECONDS), (TEST, 15.0)]
     assert update.written == []
 
 

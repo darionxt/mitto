@@ -5,13 +5,15 @@
 //
 // Fetching one module script, as Blink's ModuleScriptLoader and
 // DocumentModuleScriptFetcher do: a window's as a script resource of its
-// document's ResourceFetcher, and a worker's through its Fetcher, which the
-// Session sends as a module; the checks of its response, which fail it with
-// the console errors that Blink gives; and the module script made of it.
+// document's ResourceFetcher, a worker's through its Fetcher, which the Session
+// sends as a module, and a worklet's once for all of its scopes; the checks of
+// its response, which fail it with the console errors that Blink gives; and the
+// module script made of it.
 //
 // Upstream: third_party/blink/renderer/core/loader/modulescript/module_script_loader.cc
 // Upstream: third_party/blink/renderer/core/loader/modulescript/module_script_fetcher.cc
 // Upstream: third_party/blink/renderer/core/loader/modulescript/document_module_script_fetcher.cc
+// Upstream: third_party/blink/renderer/core/loader/modulescript/worklet_module_script_fetcher.cc
 
 #ifndef MITTO_DOM_MODULE_SCRIPT_LOADER_H_
 #define MITTO_DOM_MODULE_SCRIPT_LOADER_H_
@@ -20,11 +22,13 @@
 #include <string>
 #include <vector>
 
+#include "base/functional/callback.h"
 #include "mitto/dom/modulator.h"
 #include "mitto/dom/module_script.h"
 #include "mitto/dom/resource.h"
 #include "mitto/dom/script_fetch_options.h"
 #include "mitto/dom/subresource_integrity.h"
+#include "mitto/dom/worklet_module_responses_map.h"
 #include "url/gurl.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
@@ -35,6 +39,7 @@ namespace mitto {
 class ExecutionContext;
 class Fetcher;
 class Window;
+class WorkletGlobalScope;
 
 // What the module map's entry hears of its loader.
 class ModuleScriptLoaderClient : public cppgc::GarbageCollectedMixin {
@@ -53,7 +58,8 @@ std::optional<ResolvedModuleType> ResolveFetchedModuleType(
 
 class ModuleScriptLoader final
     : public cppgc::GarbageCollected<ModuleScriptLoader>,
-      public ResourceClient {
+      public ResourceClient,
+      public WorkletModuleResponsesMap::Client {
  public:
   // Fetches `request` for `modulator`'s module map, and tells `client` of
   // the module script, or null, once it ends: at once if the request cannot
@@ -76,6 +82,12 @@ class ModuleScriptLoader final
   // ResourceClient: DocumentModuleScriptFetcher::NotifyFinished().
   void NotifyFinished(Resource& resource) override;
 
+  // WorkletModuleResponsesMap::Client: what came of the module, which one of
+  // the worklet's scopes fetched for all of them.
+  void PostTask(base::OnceClosure task) override;
+  void OnFetched(const ModuleScriptCreationParams& params) override;
+  void OnFailed() override;
+
  private:
   class FetchClient;
   friend class FetchClient;
@@ -87,6 +99,11 @@ class ModuleScriptLoader final
   // fetch runs, its response URL with it.
   void FetchThroughDocument(const ModuleScriptFetchRequest& request,
                             Window& window);
+  // WorkletModuleScriptFetcher::Fetch(): a worklet's, from the module
+  // responses that its scopes share, or for the first scope that asks, by a
+  // fetch through the settings of the worklet's window.
+  void FetchThroughResponsesMap(const ModuleScriptFetchRequest& request,
+                                WorkletGlobalScope& global_scope);
   // The referrer that the request goes with: kNoReferrer, the client's, or
   // the base URL of the script that imports it where the Session can take
   // it.
@@ -124,6 +141,28 @@ class ModuleScriptLoader final
                            bool opaque,
                            std::string body,
                            IntegrityResult integrity);
+  // ModuleScriptFetcher::WasModuleLoadSuccessful(): what to make the module
+  // script of, or nullopt for a fetch that failed, whose console errors, if it
+  // has any, are added to `messages`.
+  std::optional<ModuleScriptCreationParams> CreationParamsOf(
+      int net_error,
+      int status,
+      const GURL& response_url,
+      const std::string& headers,
+      const std::string& body,
+      const IntegrityResult& integrity,
+      std::vector<std::string>& messages) const;
+  // WorkletModuleScriptFetcher::NotifyFinished(): gives the module responses
+  // what the fetch of a worklet's module gave.
+  void NotifyWorkletFetchFinished(
+      WorkletGlobalScope& global_scope,
+      int net_error,
+      int status,
+      bool passed_integrity,
+      std::optional<ModuleScriptCreationParams> params,
+      std::vector<std::string> messages);
+  // The rest of the algorithm, with a module that has come.
+  void NotifyFetchSucceeded(const ModuleScriptCreationParams& params);
   // The script of `params`' text, or null if the settings object's realm has
   // gone.
   ModuleScript* CreateModuleScript(const ModuleScriptCreationParams& params);
@@ -134,6 +173,10 @@ class ModuleScriptLoader final
   cppgc::Member<ModuleScriptLoaderClient> client_;
   ModuleType expected_module_type_ = ModuleType::kJavaScriptOrWasm;
   GURL url_;
+  // Of the fetch of a worklet's module: whether the window's settings refused
+  // it before it went, and whether its response is a CORS one.
+  bool refused_access_ = false;
+  bool has_cors_response_ = false;
   bool finished_ = false;
 };
 

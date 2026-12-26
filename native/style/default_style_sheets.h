@@ -53,6 +53,7 @@
 
 #include "base/memory/scoped_refptr.h"
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/style/counter_style_map.h"
 #include "mitto/style/rule_set.h"
 
 namespace mitto {
@@ -90,9 +91,14 @@ class DefaultStyleSheets {
 
   // The rules of `sheet`, which is parsed when it is first asked for.
   const scoped_refptr<const RuleSet>& Rules(DefaultStyleSheet sheet);
+  // The counter styles that every document has.
+  const scoped_refptr<const CounterStyleMap>& CounterStyles() const {
+    return counter_styles_;
+  }
 
  private:
   const bindings::RuntimeFeatureSet features_;
+  const scoped_refptr<const CounterStyleMap> counter_styles_;
   std::array<scoped_refptr<const RuleSet>,
              static_cast<size_t>(DefaultStyleSheet::kMaxValue) + 1>
       rules_;

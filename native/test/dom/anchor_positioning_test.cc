@@ -10,20 +10,28 @@
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/dom_timer.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/popover_data.h"
+#include "mitto/dom/window.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/test/dom/boxed_document.h"
+#include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
 #include "v8/include/cppgc/common.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/testing.h"
+#include "v8/include/v8-context.h"
 #include "v8/include/v8-cppgc.h"
 #include "v8/include/v8-isolate.h"
+#include "v8/include/v8-local-handle.h"
 
 namespace mitto {
 
@@ -152,6 +160,109 @@ TEST(AnchorPositioningTest, InlineAnchors) {
           {u"left: anchor(--b left); top: 0", "10x10@80,0"},
           {u"right: anchor(--b right); top: 0", "10x10@75,0"},
       });
+}
+
+// Over the whole of its anchor.
+constexpr std::u16string_view kFill =
+    u"left: anchor(--a left); top: anchor(--a top);"
+    u"width: anchor-size(--a width); height: anchor-size(--a height)";
+
+// The first three as in transform-001.html to -003.html of the
+// web-platform-tests. A box goes by what surrounds the anchor once it is
+// transformed.
+TEST(AnchorPositioningTest, TransformedAnchors) {
+  ExpectPlaces(
+      u"<div style='padding: 100px 0 0 200px'><div style='width: 50px;"
+      u"height: 25px; transform: translate(-200px, -100px) scale(2);"
+      u"transform-origin: 0 0; anchor-name: --a'></div></div>",
+      {
+          {u"position-anchor: --a; position-area: block-end center; "
+           u"width: 100%; height: 50px",
+           "100x50@0,50"},
+          {u"left: anchor(--a left); top: anchor(--a bottom); "
+           u"width: anchor-size(--a width); height: anchor-size(--a height)",
+           "100x50@0,50"},
+      });
+  // One transform in another.
+  ExpectPlaces(
+      u"<div style='width: 0; padding: 104px 0 0 200px'>"
+      u"<div style='transform: scale(2)'><div style='width: 25px; height: 12px;"
+      u"transform: translate(-100px, -48px) scale(2); transform-origin: 0 0;"
+      u"anchor-name: --a'></div></div></div>",
+      {{u"position-anchor: --a; position-area: block-end center; "
+        u"width: 100%; height: 48px",
+        "100x48@0,50"}});
+  // AnchorEvaluatorImplTest.Transform of Chromium.
+  ExpectPlaces(
+      u"<div style='transform: translate(100px, 100px);"
+      u"anchor-name: --a'></div>",
+      {{kFill, "400x0@100,100"}});
+  ExpectPlaces(
+      u"<div style='padding: 40px'><div style='width: 60px; height: 20px;"
+      u"rotate: 90deg; anchor-name: --a'></div></div>",
+      {{kFill, "20x60@60,20"}});
+}
+
+TEST(AnchorPositioningTest, AnchorsTransformedInSpace) {
+  // transform-004.html.
+  ExpectPlaces(
+      u"<div style='width: 200px; height: 100px; transform-origin: 0 0;"
+      u"transform: perspective(10px) translateZ(-10px);"
+      u"anchor-name: --a'></div>",
+      {{kFill, "100x50@0,0"}});
+  // The perspective of the box around it, which sees from its middle.
+  ExpectPlaces(
+      u"<div style='width: 200px; height: 100px; perspective: 10px'>"
+      u"<div style='height: 100px; transform: translateZ(-10px);"
+      u"anchor-name: --a'></div></div>",
+      {{kFill, "100x50@50,25"}});
+  // Two turns undo each other, as in transform-005.html, unless the first is
+  // flattened.
+  ExpectPlaces(
+      u"<div style='width: 100px; transform-style: preserve-3d;"
+      u"transform: rotateY(90deg)'><div style='height: 50px;"
+      u"transform: rotateY(-90deg); anchor-name: --a'></div></div>",
+      {{kFill, "100x50@0,0"}});
+  ExpectPlaces(
+      u"<div style='width: 100px; transform: rotateY(90deg)'>"
+      u"<div style='height: 50px; transform: rotateY(-90deg);"
+      u"anchor-name: --a'></div></div>",
+      {{kFill, "0x50@50,0"}});
+}
+
+// A transform that both are in moves them together.
+TEST(AnchorPositioningTest, AnchorInTransformedContainingBlock) {
+  const BoxedDocument document(Page(base::StrCat(
+      {u"<div style='position: relative; width: 200px; height: 200px;"
+       u"transform: translate(30px, 20px) scale(3)'>",
+       kAnchor,
+       u"<div class=b id=b style='position-anchor: --a;"
+       u"position-area: bottom'></div></div>"})));
+  EXPECT_EQ(document.Place(u"b"), "10x10@120,120");
+}
+
+// The anchor of transform-007.html, and of -008.html, which has the transform
+// around it.
+TEST(AnchorPositioningTest, TransformsThatChange) {
+  const BoxedDocument document(Page(base::StrCat(
+      {u"<style>#a { width: 20px; height: 20px; margin-left: 10px;"
+       u"anchor-name: --a; transform-origin: top left }"
+       u"#around { transform-origin: top left }</style>"
+       u"<div style='height: 30px'></div><div id=around><div id=a></div></div>"
+       u"<div class=b id=b style='",
+       kFill, u"'></div>"})));
+  document.SetStyle(u"a", u"transform: scale(3)");
+  EXPECT_EQ(document.Place(u"b"), "60x60@10,30");
+  document.SetStyle(u"a", u"transform: scale(2)");
+  EXPECT_EQ(document.Place(u"b"), "40x40@10,30");
+  document.SetStyle(u"a", u"");
+  EXPECT_EQ(document.Place(u"b"), "20x20@10,30");
+  document.SetStyle(u"around", u"transform: scale(3)");
+  EXPECT_EQ(document.Place(u"b"), "60x60@30,30");
+  document.SetStyle(u"around", u"transform: scale(2)");
+  EXPECT_EQ(document.Place(u"b"), "40x40@20,30");
+  document.SetStyle(u"around", u"");
+  EXPECT_EQ(document.Place(u"b"), "20x20@10,30");
 }
 
 TEST(AnchorPositioningTest, Areas) {
@@ -750,6 +861,116 @@ TEST(AnchorPositioningTest, LastSuccessfulFallbackInHiddenContent) {
   EXPECT_EQ(
       document.PlaceWith(u"height: 50px; position-try-fallbacks: flip-block"),
       "10x50@120,120");
+}
+
+// A document that a window shows, laid out by its reads and its frames alone.
+class ShownDocument {
+ public:
+  explicit ShownDocument(std::u16string_view markup)
+      : document_(markup),
+        handle_scope_(v8::Isolate::GetCurrent()),
+        context_(v8::Context::New(v8::Isolate::GetCurrent())),
+        timers_(v8::Isolate::GetCurrent(), context_),
+        frames_(v8::Isolate::GetCurrent(), context_) {
+    // No event loop runs its frames.
+    frames_.DeferLifecycleUpdates();
+    Window* const window = Window::Create();
+    window->SetTimers(&timers_);
+    window->SetAnimationFrames(&frames_);
+    window->SetDocument(&*document_);
+  }
+  ShownDocument(const ShownDocument&) = delete;
+  ShownDocument& operator=(const ShownDocument&) = delete;
+  ~ShownDocument() {
+    document_->DefaultView()->SetAnimationFrames(nullptr);
+    document_->DefaultView()->SetTimers(nullptr);
+  }
+
+  void RunFrame() { frames_.RunPostLifecycleSteps(); }
+  bool WaitsForFrame() const { return frames_.HasScheduledFrameTasks(); }
+  bool IsLaidOut() const { return document_->DidFirstLayout(); }
+  void SetStyle(std::u16string_view id, std::u16string_view style) const {
+    document_.ById(id).SetAttributeWithoutValidation(u"style",
+                                                     std::u16string(style));
+  }
+  // What a script that reads it gets.
+  int TopOf(std::u16string_view id) const {
+    document_->UpdateStyleAndLayout();
+    return To<LayoutBox>(document_.ById(id).GetLayoutObject())
+        ->PhysicalLocation()
+        .top.ToInt();
+  }
+
+ private:
+  const StyledDocument document_;
+  const v8::HandleScope handle_scope_;
+  const v8::Local<v8::Context> context_;
+  DOMTimerCoordinator timers_;
+  AnimationFrameController frames_;
+};
+
+std::u16string PageWithFallback() {
+  return Page(base::StrCat({kAnchor,
+                            u"<div class=b id=b style='position-anchor: --a;"
+                            u"position-area: top; height: 90px;"
+                            u"position-try-fallbacks: flip-block'></div>"}));
+}
+
+constexpr std::u16string_view kLowWithFallback =
+    u"position-anchor: --a; position-area: top; height: 50px;"
+    u"position-try-fallbacks: flip-block";
+
+TEST(AnchorPositioningTest, FallbackOfFrameBeforeFirstRead) {
+  ShownDocument document(PageWithFallback());
+  document.RunFrame();
+  EXPECT_EQ(document.TopOf(u"b"), 120);
+  document.SetStyle(u"b", kLowWithFallback);
+  EXPECT_EQ(document.TopOf(u"b"), 120);
+}
+
+TEST(AnchorPositioningTest, FallbackThatNoFrameSaw) {
+  ShownDocument document(PageWithFallback());
+  EXPECT_EQ(document.TopOf(u"b"), 120);
+  document.SetStyle(u"b", kLowWithFallback);
+  EXPECT_EQ(document.TopOf(u"b"), 30);
+}
+
+TEST(AnchorPositioningTest, FallbackChangedAfterFrame) {
+  ShownDocument document(Page(base::StrCat({kAnchor, u"<div class=b id=b>"})));
+  document.RunFrame();
+  document.SetStyle(u"b",
+                    u"position-anchor: --a; position-area: top; height: 90px;"
+                    u"position-try-fallbacks: flip-block");
+  EXPECT_EQ(document.TopOf(u"b"), 120);
+  document.SetStyle(u"b", kLowWithFallback);
+  EXPECT_EQ(document.TopOf(u"b"), 30);
+}
+
+// Without fallbacks a document costs no layout and no frame.
+TEST(AnchorPositioningTest, FramesOfDocumentWithoutFallbacks) {
+  ShownDocument document(
+      Page(base::StrCat({kAnchor,
+                         u"<div class=b id=b style='position-anchor: --a;"
+                         u"position-area: top'></div>"})));
+  EXPECT_FALSE(document.WaitsForFrame());
+  document.RunFrame();
+  EXPECT_FALSE(document.WaitsForFrame());
+  EXPECT_FALSE(document.IsLaidOut());
+  EXPECT_EQ(document.TopOf(u"b"), 70);
+  EXPECT_FALSE(document.WaitsForFrame());
+  document.SetStyle(u"b", u"position-anchor: --a; position-area: bottom");
+  document.RunFrame();
+  EXPECT_FALSE(document.WaitsForFrame());
+}
+
+// One with fallbacks waits for its first read too.
+TEST(AnchorPositioningTest, FramesBeforeFirstReadWithFallbacks) {
+  ShownDocument document(PageWithFallback());
+  document.RunFrame();
+  EXPECT_FALSE(document.WaitsForFrame());
+  EXPECT_FALSE(document.IsLaidOut());
+  document.TopOf(u"b");
+  EXPECT_TRUE(document.WaitsForFrame());
 }
 
 // Other rules count also where no fallback was chosen.

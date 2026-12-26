@@ -14,6 +14,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/content_security_policy.h"
 #include "mitto/dom/execution_context.h"
+#include "mitto/dom/fetcher.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "v8/include/cppgc/member.h"
@@ -25,6 +26,9 @@ namespace mitto {
 class ContentSecurityPolicy;
 class Modulator;
 class Window;
+class WorkletModuleResponsesMap;
+class WorkletPendingTasks;
+struct WorkletOutsideSettings;
 
 // The global object of a worklet that runs on the main thread, in the isolate
 // of the window that made it, as Blink's paint worklet does. Its origin is an
@@ -71,17 +75,31 @@ class WorkletGlobalScope : public bindings::ScriptWrappable,
   void InitContentSecurityPolicy(
       std::vector<network::ContentSecurityPolicy> policies);
 
+  // The window of the frame that the worklet is of, whose settings fetch the
+  // modules, as Blink's outside settings do.
+  Window& GetWindow() const { return *window_; }
+  // The worklet's module responses, which its scopes share.
+  WorkletModuleResponsesMap* GetModuleResponsesMap() const {
+    return module_responses_map_.Get();
+  }
+  // The "fetch and invoke a worklet script" algorithm, in this scope's
+  // context:
+  // https://drafts.css-houdini.org/worklets/#fetch-and-invoke-a-worklet-script
+  void FetchAndInvokeScript(const GURL& module_url,
+                            FetchCredentialsMode credentials_mode,
+                            const WorkletOutsideSettings& outside_settings,
+                            WorkletPendingTasks& pending_tasks);
+
  protected:
   // Takes of `window`, which made the worklet, what Blink's
   // GlobalScopeCreationParams carry: its URL and its referrer policy, as they
   // are now.
-  explicit WorkletGlobalScope(Window& window);
-
-  // The window of the frame that the worklet is of.
-  Window& GetWindow() const { return *window_; }
+  WorkletGlobalScope(Window& window,
+                     WorkletModuleResponsesMap& module_responses_map);
 
  private:
   const cppgc::Member<Window> window_;
+  const cppgc::Member<WorkletModuleResponsesMap> module_responses_map_;
   cppgc::Member<ContentSecurityPolicy> content_security_policy_;
   cppgc::Member<Modulator> modulator_;
   const GURL url_;

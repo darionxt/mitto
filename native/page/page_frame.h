@@ -171,6 +171,7 @@ class HTMLFrameOwnerElement;
 class PageStorageHosts;
 class PageWindow;
 class PageWorkerStarter;
+class PageWorkletScopes;
 class ScriptRunner;
 class Window;
 class WindowTasks;
@@ -1209,6 +1210,7 @@ class PageFrame final : public NavigationClient, public Frame {
   std::unique_ptr<PageFetcher> fetcher_;
   std::unique_ptr<WindowTasks> window_tasks_;
   std::unique_ptr<PageWorkerStarter> worker_starter_;
+  std::unique_ptr<PageWorkletScopes> worklet_scopes_;
   // The frame's Cache API, IndexedDB and Storage Buckets, which ask the
   // Session as the frame's current document.
   std::unique_ptr<PageStorageHosts> storage_;

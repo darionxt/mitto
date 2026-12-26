@@ -45,8 +45,9 @@ ERR_TOO_MANY_ACCEPT_CH_RESTARTS = -382
 # Longer than any local request takes, even on a busy machine.
 TIMEOUT_SECONDS = 30.0
 
-# A worker's script comes from the browser, which sends it none.
-KINDS_WITH_HINTS = [kind for kind in mitto.RequestKind if kind is not mitto.RequestKind.WORKER]
+# A worker's script comes from the browser, which sends it none, and a worklet's modules from no document's fetcher.
+_KINDS_WITHOUT_HINTS = {mitto.RequestKind.WORKER, mitto.RequestKind.PAINT_WORKLET}
+KINDS_WITH_HINTS = [kind for kind in mitto.RequestKind if kind not in _KINDS_WITHOUT_HINTS]
 # What a ping, always Chrome's POST of PING, says of where its link goes.
 PING_TO = {"Ping-To": "https://a.test/next"}
 
@@ -633,6 +634,14 @@ def test_a_frame_gets_on_each_hop_what_its_page_lets_that_origin_have(servers: S
 
     assert [ASKED_FOR in received.hints for received in servers.received[1:]] == [True, False, True]
     assert servers.received[1].hints == ["sec-ch-ua", "sec-ch-ua-mobile", ASKED_FOR, "sec-ch-ua-platform"]
+
+
+def test_a_worklets_module_gets_no_hint_where_its_origin_asked_for_them(servers: Servers) -> None:
+    with new_session() as session:
+        page = asks(servers, session, hints=EVERY_HINT)
+        session.get(servers.https(path="/module.js"), kind="paint_worklet", initiator=page)
+
+    assert servers.received[1].hints == []
 
 
 # Each Persona

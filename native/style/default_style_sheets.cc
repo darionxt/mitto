@@ -45,6 +45,7 @@
 #include "mitto/css/media_query_evaluator.h"
 #include "mitto/css/media_values.h"
 #include "mitto/css/style_sheet_rules.h"
+#include "mitto/style/counter_style_map.h"
 #include "mitto/style/default_style_sheet_texts.h"
 
 namespace mitto {
@@ -97,7 +98,8 @@ std::string_view MediaTypeOf(DefaultStyleSheet sheet) {
 
 DefaultStyleSheets::DefaultStyleSheets(
     const bindings::RuntimeFeatureSet& features)
-    : features_(features) {}
+    : features_(features),
+      counter_styles_(base::MakeRefCounted<CounterStyleMap>(features)) {}
 DefaultStyleSheets::~DefaultStyleSheets() = default;
 
 const scoped_refptr<const RuleSet>& DefaultStyleSheets::Rules(

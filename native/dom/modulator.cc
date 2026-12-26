@@ -269,6 +269,18 @@ void Modulator::FetchTree(const GURL& url,
   linker->FetchRoot(url, module_type, options, std::move(referrer));
 }
 
+void Modulator::FetchWorkletScriptTree(const GURL& url,
+                                       const ScriptFetchOptions& options,
+                                       const WorkletOutsideSettings& settings,
+                                       ModuleTreeClient* client) {
+  ModuleTreeLinker* const linker =
+      bindings::MakeGarbageCollected<ModuleTreeLinker>(
+          *this, *client, FetchDestination::kPaintWorklet, settings);
+  AddLinker(linker);
+  linker->FetchRoot(url, ModuleType::kJavaScriptOrWasm, options,
+                    kClientReferrer);
+}
+
 void Modulator::FetchWorkerScriptTree(
     const GURL& url,
     std::shared_ptr<const ModuleWorkerMainScript> main_script,

@@ -145,10 +145,12 @@ class LocalSchemeFetch final : public FetchController {
 
   // Answers `client` with `answer`, from tasks of `context`. It owns itself
   // until the client's end, or until the context goes, which destroys the
-  // client with no word, as Blink's FetchManager disposes its loaders.
+  // client with no word, as Blink's FetchManager disposes its loaders. One of
+  // a worklet's module, `of_worklet`, goes on as its window stops loading.
   static void Start(Answer answer,
                     std::unique_ptr<FetchClient> client,
-                    ExecutionContext& context);
+                    ExecutionContext& context,
+                    bool of_worklet = false);
 
   LocalSchemeFetch(const LocalSchemeFetch&) = delete;
   LocalSchemeFetch& operator=(const LocalSchemeFetch&) = delete;
@@ -187,7 +189,7 @@ class LocalSchemeFetch final : public FetchController {
   std::unique_ptr<FetchClient> client_;
   cppgc::WeakPersistent<ExecutionContext> context_;
   uint64_t context_destroyed_callback_ = 0;
-  uint64_t stop_loading_callback_ = 0;
+  std::optional<uint64_t> stop_loading_callback_;
   size_t body_sent_ = 0;
   // The bytes of a blob that the client has been given and not taken, at most
   // the pipe's capacity, and whether a piece waits for room.

@@ -59,6 +59,8 @@ mitto_layout_sources = [
   "//mitto/layout/layout_box.h",
   "//mitto/layout/layout_box_model_object.cc",
   "//mitto/layout/layout_box_model_object.h",
+  "//mitto/layout/layout_counter.cc",
+  "//mitto/layout/layout_counter.h",
   "//mitto/layout/layout_inline.cc",
   "//mitto/layout/layout_inline.h",
   "//mitto/layout/layout_input_node.cc",

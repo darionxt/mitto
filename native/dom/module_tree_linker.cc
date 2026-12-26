@@ -23,10 +23,15 @@ struct ModuleScriptFetchTarget {
 
 }  // namespace
 
-ModuleTreeLinker::ModuleTreeLinker(Modulator& modulator,
-                                   ModuleTreeClient& client,
-                                   FetchDestination destination)
-    : modulator_(&modulator), client_(&client), destination_(destination) {}
+ModuleTreeLinker::ModuleTreeLinker(
+    Modulator& modulator,
+    ModuleTreeClient& client,
+    FetchDestination destination,
+    std::optional<WorkletOutsideSettings> worklet_settings)
+    : modulator_(&modulator),
+      client_(&client),
+      destination_(destination),
+      worklet_settings_(worklet_settings) {}
 
 ModuleTreeLinker::~ModuleTreeLinker() = default;
 
@@ -96,6 +101,7 @@ void ModuleTreeLinker::FetchRoot(
   ModuleScriptFetchRequest request(url, module_type, destination_, options,
                                    std::move(referrer));
   request.main_script = std::move(main_script);
+  request.worklet_settings = worklet_settings_;
   modulator_->FetchSingle(request, ModuleGraphLevel::kTopLevelModuleFetch,
                           this);
 }
@@ -172,10 +178,12 @@ void ModuleTreeLinker::FetchDescendants(const ModuleScript* module_script) {
     options.fetch_priority_hint = FetchPriorityHint::kAuto;
     options.render_blocking = RenderBlockingBehavior::kNonBlocking;
     ++num_incomplete_fetches_;
-    modulator_->FetchSingle(
-        ModuleScriptFetchRequest(target.url, target.module_type, destination_,
-                                 options, module_script->BaseUrl().spec()),
-        ModuleGraphLevel::kDependentModuleFetch, this);
+    ModuleScriptFetchRequest request(target.url, target.module_type,
+                                     destination_, options,
+                                     module_script->BaseUrl().spec());
+    request.worklet_settings = worklet_settings_;
+    modulator_->FetchSingle(request, ModuleGraphLevel::kDependentModuleFetch,
+                            this);
   }
   CHECK_GT(num_incomplete_fetches_, 0u);
 }

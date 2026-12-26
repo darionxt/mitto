@@ -180,7 +180,7 @@ inline LayoutUnit HyphenAdvance(const ComputedStyle& style,
 inline bool IsTrailableItemType(InlineItem::InlineItemType type) {
   return type != InlineItem::kAtomicInline &&
          type != InlineItem::kOutOfFlowPositioned &&
-         type != InlineItem::kOpenRubyColumn;
+         type != InlineItem::kListMarker && type != InlineItem::kOpenRubyColumn;
 }
 
 inline bool CanBreakAfterLast(const InlineItemResults& item_results) {
@@ -1036,6 +1036,13 @@ void LineBreaker::BreakLine(LineInfo* line_info) {
     }
     if (item.Type() == InlineItem::kOutOfFlowPositioned) {
       HandleOutOfFlowPositioned(item, line_info);
+    } else if (item.Length()) {
+      NOTREACHED();
+    } else if (item.Type() == InlineItem::kListMarker) {
+      const InlineItemResult* const item_result = AddItem(item, line_info);
+      force_non_empty_if_last_line_ = true;
+      DCHECK(!item_result->can_break_after);
+      MoveToNextOf(item);
     } else {
       NOTREACHED();
     }

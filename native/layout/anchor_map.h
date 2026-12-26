@@ -17,7 +17,10 @@
 #include <unordered_map>
 
 #include "mitto/dom/heap_value_vector.h"
+#include "mitto/geometry/physical_offset.h"
+#include "mitto/geometry/physical_size.h"
 #include "mitto/layout/geometry/physical_rect.h"
+#include "mitto/layout/geometry/transform_state.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
@@ -60,18 +63,20 @@ class AnchorKey {
 class AnchorReference final : public cppgc::GarbageCollected<AnchorReference> {
  public:
   AnchorReference(const Element& element,
-                  const PhysicalRect& rect,
+                  const TransformState& transform_state,
                   bool is_out_of_flow);
   AnchorReference(const AnchorReference&) = delete;
   AnchorReference& operator=(const AnchorReference&) = delete;
+  ~AnchorReference();
 
   void Trace(cppgc::Visitor* visitor) const;
 
   const Element& GetElement() const { return *element_; }
   // Null once the anchor has no box.
   const LayoutObject* GetLayoutObject() const;
-  // In the border box of the map's.
-  const PhysicalRect& Rect() const { return rect_; }
+  // What surrounds the anchor in the border box of the map's, after the
+  // transforms of the anchor and of what is around it there.
+  PhysicalRect TransformedBoundingRect() const;
   bool IsOutOfFlow() const { return is_out_of_flow_; }
   // The anchor of the same key before this one in the tree.
   const AnchorReference* Next() const { return next_.Get(); }
@@ -79,7 +84,8 @@ class AnchorReference final : public cppgc::GarbageCollected<AnchorReference> {
  private:
   friend class AnchorMap;
 
-  PhysicalRect rect_;
+  // The anchor's own border box, carried up to that of the map's.
+  TransformState transform_state_;
   const cppgc::Member<const Element> element_;
   cppgc::Member<AnchorReference> next_;
   const bool is_out_of_flow_;
@@ -110,11 +116,14 @@ class AnchorMap final : public cppgc::GarbageCollected<AnchorMap> {
   // Adds the anchor whose box is `layout_object`, or another fragment of it.
   void Set(const AnchorKey& key,
            const LayoutObject& layout_object,
-           const PhysicalRect& rect,
+           const TransformState& transform_state,
            SetOptions options);
-  // Adds those in a child at `offset`.
+  // Adds those in a child at `offset` of `container_object`, a box of
+  // `container_size`.
   void SetFromChild(const PhysicalFragment& child,
                     PhysicalOffset offset,
+                    const LayoutObject& container_object,
+                    PhysicalSize container_size,
                     SetOptions options);
 
  private:

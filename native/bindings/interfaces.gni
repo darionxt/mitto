@@ -329,6 +329,7 @@ mitto_bindings_interfaces = [
       "mm",
       "ms",
       "number",
+      "paintWorklet",
       "pc",
       "percent",
       "pt",
@@ -4296,6 +4297,12 @@ mitto_bindings_interfaces = [
       "btoa",
       "reportError",
     ]
+  },
+  {
+    name = "Worklet"
+    file = "worklet"
+    made_by_known_gaps = true
+    implemented = [ "addModule" ]
   },
   {
     name = "WorkletGlobalScope"

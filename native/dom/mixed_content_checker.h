@@ -69,6 +69,8 @@
 #ifndef MITTO_DOM_MIXED_CONTENT_CHECKER_H_
 #define MITTO_DOM_MIXED_CONTENT_CHECKER_H_
 
+#include <stdint.h>
+
 #include <string_view>
 
 #include "mitto/dom/content_security_policy.h"
@@ -107,6 +109,14 @@ class MixedContentChecker final {
                                ReportingDisposition reporting,
                                bool outside_settings = false);
 
+  // ShouldBlockFetchOnWorker() of a module that a worklet of `window` asks
+  // for: a worklet blocks each mixed request, one to a local network too, and
+  // only `csp`, its copy of the window's policies, says so.
+  static bool ShouldBlockFetchOfWorklet(const Window& window,
+                                        ContentSecurityPolicy& csp,
+                                        const GURL& url_before_redirects,
+                                        const GURL& url);
+
   // UpgradeInsecureRequest() of a request of `request_context` that is no
   // navigation, frame type kNone: makes an http: `url` https:, keeping a port
   // other than 80, under the context's upgrade-insecure-requests, or as
@@ -119,6 +129,11 @@ class MixedContentChecker final {
                                      RequestContext request_context,
                                      GURL& url,
                                      bool outside_settings = false);
+
+  // The same for a module of a worklet, under `insecure_request_policy`, that
+  // of the settings that its graph is fetched with.
+  static bool UpgradeInsecureRequestOfWorklet(uint8_t insecure_request_policy,
+                                              GURL& url);
 
   // IsWebSocketAllowed(): whether a context may connect to `url`, a ws: or
   // wss: URL after its upgrade, as WebSocketChannelImpl::Connect() asks, with

@@ -15,7 +15,7 @@ namespace mitto {
 CssCounterContentValue::CssCounterContentValue(
     scoped_refptr<const CssCustomIdentValue> identifier,
     scoped_refptr<const CssValue> list_style,
-    std::u16string separator)
+    std::optional<std::u16string> separator)
     : CssValue(Type::kCounterContent),
       identifier_(std::move(identifier)),
       list_style_(std::move(list_style)),
@@ -24,11 +24,12 @@ CssCounterContentValue::CssCounterContentValue(
 CssCounterContentValue::~CssCounterContentValue() = default;
 
 std::u16string CssCounterContentValue::CssText() const {
-  std::u16string text = separator_.empty() ? u"counter(" : u"counters(";
+  const bool has_text = separator_ && !separator_->empty();
+  std::u16string text = has_text ? u"counters(" : u"counter(";
   text += identifier_->CssText();
-  if (!separator_.empty()) {
+  if (has_text) {
     text += u", ";
-    SerializeString(separator_, text);
+    SerializeString(*separator_, text);
   }
   const auto* const name = DynamicTo<CssCustomIdentValue>(list_style_.get());
   if (!name || name->Value() != u"decimal") {

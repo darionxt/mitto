@@ -898,6 +898,11 @@ void InlineNode::CollectInlines(InlineNodeData& data) const {
         builder.AppendFloating(*object);
       } else if (object->IsOutOfFlowPositioned()) {
         builder.AppendOutOfFlowPositioned(*object);
+      } else if (object->IsLayoutOutsideListMarker()) {
+        // LayoutListItem produces the 'outside' list marker as an inline
+        // block. This is an out-of-flow item whose position is computed
+        // automatically.
+        builder.AppendListMarker(*object);
       } else if (object->IsAtomicInline()) {
         builder.AppendAtomicInline(*object);
       } else {

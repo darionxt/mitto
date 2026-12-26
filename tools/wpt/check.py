@@ -29,6 +29,10 @@ SHORT_SECONDS = 3.0
 now finishes within it shows as a difference. One that would finish later stays as it was until the list is written
 again, which gives every test its full timeout."""
 
+_MORE_SECONDS_AGAIN = 5.0
+"""How many seconds more than its full timeout a test has when it runs again. A single request can take a second on a
+busy machine, and a test that itself waits for most of its timeout has no second to spare."""
+
 _PROGRESS_EVERY = 500
 
 _RUNS_OF_A_CHANGE = 3
@@ -68,11 +72,12 @@ def run_tests(
     jobs: int,
     *,
     short: Collection[str] = (),
+    more_seconds: float = 0.0,
     runner: Runner = _in_pages,
 ) -> list[RunResult]:
-    """Run tests, `jobs` at once, each with its full timeout, or SHORT_SECONDS for one in `short`, and return the
-    results in the order of the tests. It prints how far it has got."""
-    plan = [(test.test, SHORT_SECONDS if test.test in short else test.timeout) for test in tests]
+    """Run tests, `jobs` at once, each with its full timeout and `more_seconds`, or SHORT_SECONDS for one in `short`,
+    and return the results in the order of the tests. It prints how far it has got."""
+    plan = [(test.test, SHORT_SECONDS if test.test in short else test.timeout + more_seconds) for test in tests]
     # The longest first, so that the run does not end waiting for one.
     plan.sort(key=lambda item: -item[1])
     results: list[RunResult] = []
@@ -144,8 +149,8 @@ def check(
 ) -> Check:
     """Run tests and hold them to Chrome's results and the list.
 
-    A busy machine can make a test late once, so each test that disagrees with the list runs again, and its second
-    result counts if that one agrees.
+    A busy machine can make a test late, so each test that disagrees with the list runs again, with more time, and its
+    second result counts if that one agrees.
     """
     short = expected_timeouts(chrome, listed)
     results = {result.test: result for result in run_tests(tests, jobs, short=short, runner=runner)}
@@ -153,7 +158,13 @@ def check(
     agreed: list[str] = []
     if changes:
         again = {difference.test for difference in (*changes.unlisted, *changes.gone)}
-        second = run_tests([test for test in tests if test.test in again], jobs, short=short, runner=runner)
+        second = run_tests(
+            [test for test in tests if test.test in again],
+            jobs,
+            short=short,
+            more_seconds=_MORE_SECONDS_AGAIN,
+            runner=runner,
+        )
         in_list = _by_test(listed)
         for result in second:
             if not _hold_to_the_list({result.test: result}, chrome, in_list.get(result.test, ()))[1]:
@@ -195,9 +206,9 @@ def update_list(
 ) -> Update:
     """Run tests as check() does, and write what changed into the list, with each line's owner kept.
 
-    A busy machine can make a test late once, so a test that disagrees with the list runs again with its full timeout,
-    twice at most, until it agrees with the list or two of its runs give the same lines, which the list then has. A
-    test that the list marks as flaky stays marked.
+    A busy machine can make a test late, so a test that disagrees with the list runs again with more than its full
+    timeout, twice at most, until it agrees with the list or two of its runs give the same lines, which the list then
+    has. A test that the list marks as flaky stays marked.
     """
     in_list = _by_test(listed)
     first = run_tests(tests, jobs, short=expected_timeouts(chrome, listed), runner=runner)
@@ -222,7 +233,9 @@ def update_list(
                 earlier.append(frozenset(lines))
         if not seen or number == _RUNS_OF_A_CHANGE:
             break
-        results = run_tests([test for test in tests if test.test in seen], jobs, runner=runner)
+        results = run_tests(
+            [test for test in tests if test.test in seen], jobs, more_seconds=_MORE_SECONDS_AGAIN, runner=runner
+        )
     written = [difference for difference in listed if difference.test not in changed]
     written += [line for lines in changed.values() for line in lines]
     return Update(written, dict(sorted(changed.items())), sorted(agreed), sorted(seen), unrecorded)

@@ -154,6 +154,12 @@ const LayoutResult* SimplifiedLayoutAlgorithm::Layout() {
     if (child_fragment.IsOutOfFlowPositioned())
       continue;
 
+    // We don't need to relayout list-markers.
+    if (child_fragment.IsListMarker()) {
+      AddChildFragment(child_link, child_fragment);
+      continue;
+    }
+
     // Add the (potentially updated) layout result.
     const LayoutResult* result =
         BlockNode(To<LayoutBox>(child_fragment.GetMutableLayoutObject()))

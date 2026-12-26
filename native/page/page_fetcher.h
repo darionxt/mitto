@@ -74,7 +74,8 @@ class PageFetcher final : public Fetcher {
   // but a deferred one is cancelled, or let go for a keepalive one, which goes
   // on in the Session, and its client hears that it failed with ERR_ABORTED,
   // as Blink's loaders' clients hear of a cancellation. OpenRequests() gives
-  // the numbers, as of before any client heard of the stop.
+  // the numbers, as of before any client heard of the stop, but not those of a
+  // worklet's modules, which go on.
   std::vector<uint64_t> OpenRequests() const;
   void StopForWindow(const std::vector<uint64_t>& numbers);
 
