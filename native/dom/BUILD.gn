@@ -377,6 +377,8 @@ source_set("dom") {
     "dom_window_storage.h",
     "dom_timer.cc",
     "dom_timer.h",
+    "drag_controller.cc",
+    "drag_controller.h",
     "drag_event.cc",
     "drag_event.h",
     "dynamic_module_resolver.cc",

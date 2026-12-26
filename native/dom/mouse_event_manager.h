@@ -38,6 +38,7 @@
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/dom/pointer_event_factory.h"
 #include "mitto/dom/web_input_event.h"
+#include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
@@ -47,6 +48,7 @@ namespace mitto {
 
 class Document;
 class Element;
+class HitTestResult;
 class InputDeviceCapabilities;
 class MouseEvent;
 class Node;
@@ -124,9 +126,15 @@ class MouseEventManager final
   // focuses. Without one, the document's focused element loses it.
   WebInputEventResult HandleMouseFocus(
       InputDeviceCapabilities* source_capabilities);
-  // And what comes then, with the mouse over `inner_node`.
+  // And what comes then, with the mouse over `result`: a caret, a word or a
+  // paragraph is selected.
   WebInputEventResult HandleMousePressEvent(const WebMouseEvent& mouse_event,
-                                            Node* inner_node);
+                                            const HitTestResult& result);
+  // A move with a button down, which selects text, or drags something.
+  WebInputEventResult HandleMouseDraggedEvent(const WebMouseEvent& mouse_event,
+                                              const HitTestResult& result);
+  WebInputEventResult HandleMouseReleaseEvent(const WebMouseEvent& mouse_event,
+                                              const HitTestResult& result);
   void HandleMousePressEventUpdateStates(const WebMouseEvent& mouse_event);
   void HandleMouseReleaseEventUpdateStates();
 
@@ -166,9 +174,18 @@ class MouseEventManager final
                              bindings::MouseEventInit& init);
 
  private:
+  // HandleDrag(): whether the move is a drag's, and does not select anything.
+  bool HandleDrag();
+
   const cppgc::Member<Document> document_;
   ElementUnderPointer element_under_mouse_;
   bool mouse_pressed_ = false;
+  // Until something is known not to be draggable.
+  bool mouse_down_may_start_drag_ = false;
+  // Where the button went down: in the viewport of the document, and in that of
+  // the topmost one of the process, once a listener has let it.
+  gfx::Point mouse_down_pos_;
+  gfx::Point drag_start_pos_in_root_frame_;
   int click_count_ = 0;
   // The element that the button went down on, until that goes out of the
   // document or the button is up.

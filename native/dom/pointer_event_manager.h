@@ -50,7 +50,8 @@ class PointerEventManager final
       Element* target,
       const WebMouseEvent& mouse_event,
       const std::vector<WebMouseEvent>& coalesced_events,
-      const std::vector<WebMouseEvent>& predicted_events);
+      const std::vector<WebMouseEvent>& predicted_events,
+      bool skip_click_dispatch = false);
 
   // HandlePointerEvent() of a pointerrawupdate, which looks for its own target,
   // also in the frames of the document that are in its process.

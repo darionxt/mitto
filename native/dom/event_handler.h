@@ -43,6 +43,7 @@
 #include "mitto/dom/input_event_prediction.h"
 #include "mitto/dom/web_input_event.h"
 #include "mitto/layout/hit_test_request.h"
+#include "mitto/layout/hit_test_result.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -56,6 +57,7 @@ class MouseEventManager;
 class Node;
 class PointerEventManager;
 class PseudoElement;
+class SelectionController;
 struct WebMouseEvent;
 
 // Blink's EventHandler belongs to a frame, and forgets everything as another
@@ -114,6 +116,10 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
   void MarkHoverStateDirty();
   void RecomputeMouseHoverStateIfNeeded();
 
+  SelectionController& GetSelectionController() const {
+    return *selection_controller_;
+  }
+
   // The frame in this one, if any, that the last move went on to.
   Frame* LastMouseMoveEventSubframe() const {
     return last_mouse_move_event_subframe_.get();
@@ -124,15 +130,18 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
   void HandlePseudoElementRemoval(PseudoElement& pseudo_element);
 
  private:
-  // What an event of the mouse is for: the element, a pseudo-element among
-  // them, and the node that it is on, or null for nothing, and the frame there
-  // that gets the event instead, if it is in the process.
+  // What an event of the mouse is for, and the frame there that gets the event
+  // instead, if it is in the process, or null.
   struct MouseEventTarget {
     STACK_ALLOCATED();
 
    public:
-    Element* element = nullptr;
-    Node* node = nullptr;
+    // The element, a pseudo-element among them, or null for nothing.
+    Element* ElementOrNull() const {
+      return result.InnerPossiblyPseudoElement();
+    }
+
+    HitTestResult result;
     Frame* subframe = nullptr;
   };
 
@@ -160,6 +169,7 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
   const cppgc::Member<Document> document_;
   const cppgc::Member<MouseEventManager> mouse_event_manager_;
   const cppgc::Member<PointerEventManager> pointer_event_manager_;
+  const cppgc::Member<SelectionController> selection_controller_;
   base::WeakPtr<Frame> last_mouse_move_event_subframe_;
   // The element of the frame that a button went down in, which gets the mouse
   // until that is up.

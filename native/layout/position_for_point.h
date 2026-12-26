@@ -145,6 +145,12 @@ class FragmentItems;
 class InlineCursor;
 class LayoutObject;
 class PhysicalBoxFragment;
+struct InlineCaretPosition;
+
+// InlineCaretPosition::ToPositionInDOMTreeWithAffinity(): the position of a
+// caret in a line, which is not null.
+PositionWithAffinity ToPositionInDomTreeWithAffinity(
+    const InlineCaretPosition& caret_position);
 
 // LayoutObject::PositionForPoint() and its overrides.
 PositionWithAffinity PositionForPoint(const LayoutObject& object,

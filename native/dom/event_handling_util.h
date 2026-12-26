@@ -57,11 +57,13 @@
 #include "mitto/dom/web_input_event.h"
 #include "mitto/layout/hit_test_request.h"
 #include "mitto/layout/hit_test_result.h"
+#include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/point_f.h"
 
 namespace mitto {
 
 class Document;
+class Element;
 class Frame;
 class Node;
 
@@ -75,6 +77,11 @@ WebInputEventResult ToWebInputEventResult(DispatchEventResult result);
 // pseudo-element comes from, or `node` itself, as no pseudo-element has a
 // parent in the DOM here.
 Node& OriginatingNodeOf(Node& node);
+
+// Node::EnclosingLinkEventParentOrSelf(): the nearest link around `node`, or
+// `node` itself, or null. For imagemaps, that is the associated area element
+// and not the image, though IsLink() is true for one.
+Element* EnclosingLinkOf(Node& node);
 
 // The document that `frame` shows, or null.
 Document* DocumentOf(const Frame& frame);
@@ -92,6 +99,11 @@ bool IsInDocument(Node* node);
 // the pixels of the display.
 gfx::PointF ConvertFromRootFrame(const Frame& frame,
                                  const gfx::PointF& point_in_root_frame);
+
+// The same of a whole pixel of the frame, which MouseEventManager takes the
+// place of an event for.
+gfx::Point ConvertFromRootFrame(const Frame& frame,
+                                const gfx::Point& point_in_root_frame);
 
 // LocalFrameView::ConvertToRootFrame(): the other way.
 gfx::PointF ConvertToRootFrame(const Frame& frame,

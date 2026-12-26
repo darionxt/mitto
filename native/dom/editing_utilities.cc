@@ -50,6 +50,11 @@
 // Copyright (C) 2004, 2005, 2006, 2009 Apple Inc. All rights reserved.
 // Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
 // reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -121,6 +126,7 @@
 // Upstream: third_party/blink/renderer/core/editing/editing_utilities.cc
 // Upstream: third_party/blink/renderer/core/dom/document.h
 // Upstream: third_party/blink/renderer/core/dom/document_fragment.h
+// Upstream: third_party/blink/renderer/core/dom/node.cc
 // Upstream: third_party/blink/renderer/core/dom/node.h
 // Upstream: third_party/blink/renderer/core/dom/element.h
 // Upstream: third_party/blink/renderer/core/dom/pseudo_element.h
@@ -419,12 +425,48 @@ PositionWithAffinity AdjustForEditingBoundary(
   const Position adjusted_position = IsEditable(*position.AnchorNode())
                                          ? position.ToOffsetInAnchor()
                                          : position;
+  const Position forward = MostForwardCaretPosition(
+      adjusted_position, EditingBoundaryCrossingRule::kCanCross);
+  if (IsEditable(*forward.ComputeContainerNode())) {
+    return PositionWithAffinity(forward);
+  }
+  const Position backward = MostBackwardCaretPosition(
+      adjusted_position, EditingBoundaryCrossingRule::kCanCross);
+  if (IsEditable(*backward.ComputeContainerNode())) {
+    return PositionWithAffinity(backward);
+  }
   return PositionWithAffinity(adjusted_position,
                               position_with_affinity.Affinity());
 }
 
 PositionWithAffinity AdjustForEditingBoundary(const Position& position) {
   return AdjustForEditingBoundary(PositionWithAffinity(position));
+}
+
+bool CanStartSelection(const Node& node) {
+  for (const Node* current = &node; current;
+       current = FlatTreeTraversal::Parent(*current)) {
+    if (IsEditable(*current)) {
+      return true;
+    }
+    const LayoutObject* const layout_object = current->GetLayoutObject();
+    if (!layout_object) {
+      continue;
+    }
+    const ComputedStyle& style = layout_object->Style();
+    const EUserSelect user_select = style.UsedUserSelect();
+    if (user_select == EUserSelect::kNone) {
+      return false;
+    }
+    // We allow selections to begin within |user-select: text/all| sub trees
+    // but not if the element is draggable.
+    if (style.UserDrag() != EUserDrag::kElement &&
+        (user_select == EUserSelect::kText ||
+         user_select == EUserSelect::kAll)) {
+      return true;
+    }
+  }
+  return true;
 }
 
 const Element* EnclosingBlockFlowElement(const Node& node) {

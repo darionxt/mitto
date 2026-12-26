@@ -246,7 +246,8 @@ WebInputEventResult PointerEventManager::SendMousePointerEvent(
     Element* target,
     const WebMouseEvent& mouse_event,
     const std::vector<WebMouseEvent>& coalesced_events,
-    const std::vector<WebMouseEvent>& predicted_events) {
+    const std::vector<WebMouseEvent>& predicted_events,
+    bool skip_click_dispatch) {
   // Fetch the last_mouse_position for creating MouseEvent before
   // pointer_event_factory updates it.
   const gfx::PointF last_mouse_position =
@@ -312,7 +313,8 @@ WebInputEventResult PointerEventManager::SendMousePointerEvent(
     result = event_handling_util::MergeEventResult(result, dispatched.result);
   }
 
-  const bool consider_click_dispatch = is_up && mouse_target;
+  const bool consider_click_dispatch =
+      !skip_click_dispatch && is_up && mouse_target;
   // Remember the capture target for the click dispatch later.
   Element* const captured_click_target =
       consider_click_dispatch ? capture_target_.Get() : nullptr;
