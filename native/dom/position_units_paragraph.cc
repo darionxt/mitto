@@ -106,8 +106,7 @@ struct Candidate {
 // The place in `node` of an index in its text as lines show it. Where
 // `text-transform` made that text longer, the place is past the character, in
 // Blink too. Past the end of `node` Blink goes on with a position that is not
-// valid, and puts the caret at the end or at the start of text that follows in
-// the block; here it is at the end.
+// valid, and the caret comes to the end of `node`, which is the place here.
 template <typename Strategy>
 PositionTemplate<Strategy> PositionOfShownIndex(const Node& node,
                                                 size_t index) {

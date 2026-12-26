@@ -44,8 +44,9 @@ class CheckboxInputType final : public BaseCheckableInputType {
  public:
   explicit CheckboxInputType(HTMLInputElement& element);
 
-  // InputType: required, and not checked.
+  // InputType: required, and not checked; Space's keyup clicks it.
   bool ValueMissing(std::u16string_view value) const override;
+  void HandleKeyupEvent(KeyboardEvent& event) override;
 
  protected:
   std::u16string ValueMissingText() const override;

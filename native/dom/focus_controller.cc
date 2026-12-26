@@ -73,12 +73,13 @@ void DispatchWindowEvent(Window& window, const std::u16string& type) {
 // DispatchFocusEvent() of focus_controller.cc: `focused_element` hears that
 // it has the focus again, as the page got it back, while it keeps it.
 void DispatchFocusEvent(const Document& document, Element& focused_element) {
-  focused_element.DispatchFocusEvent(nullptr, FocusType::kPage);
+  focused_element.DispatchFocusEvent(nullptr, FocusType::kPage, nullptr);
   if (&focused_element == document.FocusedElement()) {
-    focused_element.DispatchFocusInEvent(u"focusin", nullptr, FocusType::kPage);
+    focused_element.DispatchFocusInEvent(u"focusin", nullptr, FocusType::kPage,
+                                         nullptr);
     if (&focused_element == document.FocusedElement()) {
       focused_element.DispatchFocusInEvent(u"DOMFocusIn", nullptr,
-                                           FocusType::kPage);
+                                           FocusType::kPage, nullptr);
     }
   }
 }
@@ -1294,16 +1295,21 @@ void FocusController::SetInitialFocus(FocusType type) {
   AdvanceFocus(type, /*initial_focus=*/true);
 }
 
-bool FocusController::AdvanceFocus(FocusType type, bool initial_focus) {
+bool FocusController::AdvanceFocus(
+    FocusType type,
+    bool initial_focus,
+    InputDeviceCapabilities* source_capabilities) {
   CHECK(type == FocusType::kForward || type == FocusType::kBackward);
   return AdvanceFocusInDocumentOrder(&FocusedOrMainFrame(), nullptr, type,
-                                     initial_focus);
+                                     initial_focus, source_capabilities);
 }
 
-bool FocusController::AdvanceFocusInDocumentOrder(Frame* frame,
-                                                  Element* start,
-                                                  FocusType type,
-                                                  bool initial_focus) {
+bool FocusController::AdvanceFocusInDocumentOrder(
+    Frame* frame,
+    Element* start,
+    FocusType type,
+    bool initial_focus,
+    InputDeviceCapabilities* source_capabilities) {
   Document* const document = DocumentOf(frame);
   if (!document) {
     return false;
@@ -1382,7 +1388,8 @@ bool FocusController::AdvanceFocusInDocumentOrder(Frame* frame,
   }
   SetFocusedFrame(new_document.GetFrame());
   element->Focus(FocusParams(SelectionBehaviorOnFocus::kReset, type, {},
-                             FocusTrigger::kUserGesture));
+                             FocusTrigger::kUserGesture,
+                             /*initiator_frame=*/nullptr, source_capabilities));
   return true;
 }
 

@@ -682,6 +682,33 @@ bool HTMLFormElement::ValidateInteractively() {
   return false;
 }
 
+void HTMLFormElement::SubmitImplicitly(Event& event,
+                                       bool from_implicit_submission_trigger) {
+  int submission_trigger_count = 0;
+  for (ListedElement* const element : ListedElements().ToVector()) {
+    HTMLElement& html_element = element->ToHTMLElement();
+    if (!html_element.IsFormControlElement()) {
+      continue;
+    }
+    auto& control = static_cast<HTMLFormControlElement&>(html_element);
+    if (control.CanBeSuccessfulSubmitButton()) {
+      if (control.IsSuccessfulSubmitButton()) {
+        control.DispatchSimulatedClick(event);
+        return;
+      }
+      if (from_implicit_submission_trigger) {
+        // Default (submit) button is not activated; no implicit submission.
+        return;
+      }
+    } else if (control.CanTriggerImplicitSubmission()) {
+      ++submission_trigger_count;
+    }
+  }
+  if (from_implicit_submission_trigger && submission_trigger_count == 1) {
+    PrepareForSubmission(&event, nullptr);
+  }
+}
+
 void HTMLFormElement::PrepareForSubmission(const Event* event,
                                            HTMLFormControlElement* submitter) {
   Document& document = GetDocument();

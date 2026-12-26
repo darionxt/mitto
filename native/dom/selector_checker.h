@@ -205,6 +205,10 @@ class SelectorChecker {
                           const Context& context) const;
   bool CheckPseudoClass(const CssSimpleSelector& selector,
                         const Context& context) const;
+  // Whether :hover or :active, which `selector` is, counts where the document
+  // is in quirks mode.
+  static bool ShouldMatchHoverOrActive(const CssSimpleSelector& selector,
+                                       const Context& context);
   bool MatchesAnyInList(const CssSelectorList& list,
                         const Context& context) const;
   bool CheckPseudoHas(const CssSimpleSelector& selector,

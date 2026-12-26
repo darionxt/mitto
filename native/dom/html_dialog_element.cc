@@ -27,6 +27,8 @@
 
 #include "mitto/dom/html_dialog_element.h"
 
+#include <optional>
+
 #include "base/auto_reset.h"
 #include "base/functional/bind.h"
 #include "base/notreached.h"
@@ -35,18 +37,46 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_dialog_element.h"
 #include "mitto/css/css_selector.h"
+#include "mitto/dom/close_watcher.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/event_target.h"
 #include "mitto/dom/flat_tree.h"
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/style_invalidation.h"
 #include "mitto/dom/toggle_event.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
+
+class DialogCloseWatcherEventListener final : public NativeEventListener {
+ public:
+  explicit DialogCloseWatcherEventListener(HTMLDialogElement* dialog)
+      : dialog_(dialog) {}
+
+  void Invoke(ExecutionContext* target_context, Event* event) override {
+    if (!dialog_) {
+      return;
+    }
+    if (event->Type() == u"cancel") {
+      dialog_->CloseWatcherFiredCancel(*event);
+    } else if (event->Type() == u"close") {
+      dialog_->CloseWatcherFiredClose();
+    }
+  }
+
+  void Trace(cppgc::Visitor* visitor) const override {
+    visitor->Trace(dialog_);
+    NativeEventListener::Trace(visitor);
+  }
+
+ private:
+  const cppgc::WeakMember<HTMLDialogElement> dialog_;
+};
 
 // static
 HTMLDialogElement* HTMLDialogElement::Create(Document& document) {
@@ -67,6 +97,7 @@ void HTMLDialogElement::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(pending_toggle_event_);
   visitor->Trace(request_close_source_element_);
   visitor->Trace(previously_focused_element_);
+  visitor->Trace(close_watcher_);
 }
 
 bool HTMLDialogElement::IsOpen() const {
@@ -245,9 +276,6 @@ void HTMLDialogElement::CloseInternal(
   }
 }
 
-// RequestCloseInternal() and CloseWatcher::RequestClose(): cancel, which a
-// listener may cancel, then close() with the return value, if the watcher
-// that fired cancel is still there and enabled.
 void HTMLDialogElement::RequestClose(
     const std::optional<std::u16string>& return_value,
     bindings::ExceptionState& exception_state) {
@@ -260,30 +288,31 @@ void HTMLDialogElement::RequestCloseInternal(
   if (!IsOpenAndActive() || !close_watcher_) {
     return;
   }
-  close_watcher_enabled_ = true;
+  close_watcher_->SetEnabled(true);
   request_close_return_value_ = return_value;
   request_close_source_element_ = invoker;
-  const uint64_t watcher = close_watcher_;
-  if (close_watcher_dispatching_cancel_ != watcher) {
-    bindings::EventInit init;
-    init.cancelable = true;
-    Event* const cancel = Event::Create(u"cancel", init);
-    cancel->SetTrusted(true);
-    {
-      const base::AutoReset<uint64_t> dispatching(
-          &close_watcher_dispatching_cancel_, watcher);
-      DispatchEvent(cancel);
-    }
-    if (!cancel->DefaultPrevented() && close_watcher_ == watcher &&
-        close_watcher_enabled_ && IsDocumentActive()) {
-      DestroyCloseWatcher();
-      // CloseWatcherFiredClose().
-      const cppgc::Persistent<Element> source(request_close_source_element_);
-      request_close_source_element_ = nullptr;
-      CloseInternal(request_close_return_value_, source);
-    }
-  }
+  close_watcher_->RequestClose(CloseWatcher::AllowCancel::kAlways);
   SetCloseWatcherEnabledState();
+}
+
+void HTMLDialogElement::CloseWatcherFiredCancel(Event& close_watcher_event) {
+  // https://wicg.github.io/close-watcher/#patch-dialog cancelAction
+  bindings::EventInit init;
+  init.cancelable = close_watcher_event.Cancelable();
+  Event* const dialog_event = Event::Create(u"cancel", init);
+  dialog_event->SetTrusted(true);
+  DispatchEvent(dialog_event);
+  if (dialog_event->DefaultPrevented()) {
+    close_watcher_event.PreventDefault();
+  }
+  dialog_event->SetDefaultHandled();
+}
+
+void HTMLDialogElement::CloseWatcherFiredClose() {
+  // https://wicg.github.io/close-watcher/#patch-dialog closeAction
+  const cppgc::Persistent<Element> source(request_close_source_element_);
+  CloseInternal(request_close_return_value_, source);
+  request_close_source_element_ = nullptr;
 }
 
 bool HTMLDialogElement::IsValidBuiltinCommand(HTMLElement& invoker,
@@ -468,24 +497,36 @@ void HTMLDialogElement::ScheduleCloseEvent() {
 }
 
 void HTMLDialogElement::CreateCloseWatcher() {
-  if (!GetDocument().DefaultView()) {
+  Window* const window = GetDocument().DefaultView();
+  if (!window) {
     return;
   }
-  close_watcher_ = ++last_close_watcher_;
-  close_watcher_enabled_ = false;
+  close_watcher_ = CloseWatcher::Create(*window);
+  if (!close_watcher_) {
+    return;
+  }
   SetCloseWatcherEnabledState();
+  auto* const listener =
+      bindings::MakeGarbageCollected<DialogCloseWatcherEventListener>(this);
+  for (const char16_t* const type : {u"close", u"cancel"}) {
+    close_watcher_->AddNativeEventListener(type, listener, /*capture=*/false,
+                                           /*passive=*/std::nullopt,
+                                           /*signal=*/nullptr);
+  }
 }
 
 void HTMLDialogElement::DestroyCloseWatcher() {
-  close_watcher_ = 0;
-  close_watcher_enabled_ = false;
+  if (close_watcher_) {
+    close_watcher_->Destroy();
+    close_watcher_ = nullptr;
+  }
 }
 
 void HTMLDialogElement::SetCloseWatcherEnabledState() {
   if (!IsOpenAndActive() || !close_watcher_) {
     return;
   }
-  close_watcher_enabled_ = ClosedByStateOf() != ClosedByState::kNone;
+  close_watcher_->SetEnabled(ClosedByStateOf() != ClosedByState::kNone);
 }
 
 void HTMLDialogElement::SetIsModal(bool is_modal) {

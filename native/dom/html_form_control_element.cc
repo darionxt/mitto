@@ -20,6 +20,7 @@
 // Boston, MA 02110-1301, USA.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/html_form_control_element.cc
+// Upstream: third_party/blink/renderer/core/html/forms/html_form_control_element_with_state.cc
 
 #include "mitto/dom/html_form_control_element.h"
 
@@ -28,6 +29,7 @@
 #include "base/check.h"
 #include "base/strings/string_util.h"
 
+#include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
@@ -40,6 +42,23 @@
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
+
+namespace {
+
+// Fires a trusted event that bubbles, as Blink's Event::CreateBubble() and
+// DispatchScopedEvent() do.
+void FireBubblingEvent(Node& target,
+                       const std::u16string& type,
+                       bool composed) {
+  bindings::EventInit init;
+  init.bubbles = true;
+  init.composed = composed;
+  const cppgc::Persistent<Event> event(Event::Create(type, init));
+  event->SetTrusted(true);
+  target.DispatchEvent(event.Get());
+}
+
+}  // namespace
 
 HTMLFormControlElement::HTMLFormControlElement(Document& document,
                                                const std::u16string& local_name)
@@ -62,12 +81,12 @@ bool HTMLFormControlElement::IsFormControlElementWithState() const {
 }
 
 bool HTMLFormControlElement::MatchesUserInvalidPseudo() const {
-  return force_user_valid_ && IsFormControlElementWithState() &&
+  return CanMatchUserValidity() && IsFormControlElementWithState() &&
          MatchesValidityPseudoClasses() && !IsValidElement();
 }
 
 bool HTMLFormControlElement::MatchesUserValidPseudo() const {
-  return force_user_valid_ && IsFormControlElementWithState() &&
+  return CanMatchUserValidity() && IsFormControlElementWithState() &&
          MatchesValidityPseudoClasses() && IsValidElement();
 }
 
@@ -230,6 +249,10 @@ bool HTMLFormControlElement::IsActivatedSubmit() const {
 
 void HTMLFormControlElement::SetActivatedSubmit(bool flag) {}
 
+bool HTMLFormControlElement::CanTriggerImplicitSubmission() const {
+  return false;
+}
+
 const HTMLElement& HTMLFormControlElement::ToHTMLElement() const {
   return *this;
 }
@@ -246,13 +269,53 @@ bool HTMLFormControlElement::IsFormControlElement() const {
   return true;
 }
 
-void HTMLFormControlElement::SetForceUserValid(bool force) {
-  if (force_user_valid_ == force) {
+void HTMLFormControlElement::ForceUserValid() {
+  if (force_user_valid_) {
     return;
   }
-  force_user_valid_ = force;
+  force_user_valid_ = true;
+  UserValidityChanged();
+}
+
+void HTMLFormControlElement::SetUserHasEditedTheField() {
+  if (interacted_state_ < InteractedState::kInteractedAndStillFocused) {
+    interacted_state_ = InteractedState::kInteractedAndStillFocused;
+  }
+}
+
+void HTMLFormControlElement::ClearUserHasEditedTheField() {
+  const bool could_match = CanMatchUserValidity();
+  interacted_state_ = InteractedState::kNotInteracted;
+  force_user_valid_ = false;
+  if (could_match) {
+    UserValidityChanged();
+  }
+}
+
+void HTMLFormControlElement::SetUserHasEditedTheFieldAndBlurred() {
+  if (interacted_state_ >= InteractedState::kInteractedAndBlurred) {
+    return;
+  }
+  interacted_state_ = InteractedState::kInteractedAndBlurred;
+  UserValidityChanged();
+}
+
+void HTMLFormControlElement::UserValidityChanged() {
   PseudoStateChanged(CssPseudoType::kUserValid);
   PseudoStateChanged(CssPseudoType::kUserInvalid);
+}
+
+void HTMLFormControlElement::DispatchInputEvent() {
+  FireBubblingEvent(*this, u"input", /*composed=*/true);
+}
+
+void HTMLFormControlElement::DispatchChangeEvent() {
+  if (UserHasEditedTheField()) {
+    // Start matching :user-valid, but only if the user has already edited the
+    // field.
+    SetUserHasEditedTheFieldAndBlurred();
+  }
+  FireBubblingEvent(*this, u"change", /*composed=*/false);
 }
 
 Element::FocusableState HTMLFormControlElement::SupportsFocus() const {

@@ -199,7 +199,7 @@ const HTMLFormElement* FormOf(const Element* element) {
 // LocalFrame::NavigationShouldReplaceCurrentHistoryEntry(): a navigation to
 // the document's own URL, and one that a script starts while the document
 // loads without the user's activation, but for a link and window.open(),
-// replace the current entry. A Page has no user activation yet.
+// replace the current entry.
 bool ShouldReplaceCurrentEntry(Window& window,
                                const FrameLoadRequest& request) {
   Document& document = window.GetDocument();
@@ -220,7 +220,11 @@ bool ShouldReplaceCurrentEntry(Window& window,
       request.origin_window != &window) {
     return false;
   }
+  // If the load event has finished or the user initiated the navigation,
+  // don't replace.
+  const Frame* const frame = window.GetFrame();
   return !document.LoadEventFinished() &&
+         !(frame && frame->HasTransientUserActivation()) &&
          request.reason != ClientNavigationReason::kNone &&
          request.reason != ClientNavigationReason::kAnchorClick;
 }

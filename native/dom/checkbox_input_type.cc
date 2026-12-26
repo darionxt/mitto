@@ -32,6 +32,7 @@
 #include "mitto/dom/checkbox_input_type.h"
 
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/platform_locale.h"
 
 namespace mitto {
@@ -41,6 +42,12 @@ CheckboxInputType::CheckboxInputType(HTMLInputElement& element)
 
 bool CheckboxInputType::ValueMissing(std::u16string_view) const {
   return GetElement().FindAttribute(u"required") && !GetElement().Checked();
+}
+
+void CheckboxInputType::HandleKeyupEvent(KeyboardEvent& event) {
+  if (event.Key() == u" ") {
+    DispatchSimulatedClickIfActive(event);
+  }
 }
 
 std::u16string CheckboxInputType::ValueMissingText() const {
