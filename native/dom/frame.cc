@@ -45,6 +45,7 @@
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/close_watcher.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/focus_controller.h"
 #include "mitto/dom/frame_widget.h"
@@ -149,7 +150,7 @@ Frame& Frame::Top() {
 void Frame::NotifyUserActivation() {
   // NotifyUserActivationInFrameTree().
   for (Frame* frame = this; frame; frame = frame->Parent()) {
-    frame->user_activation_state_.Activate();
+    frame->NotifyUserActivationInFrame();
   }
   // See the "Same-origin Visibility" section in Blink's UserActivationState.
   const Window* const window = DomWindow();
@@ -159,8 +160,23 @@ void Frame::NotifyUserActivation() {
   ForEachFrame(Top(), [window](Frame& frame) {
     const Window* const other = frame.DomWindow();
     if (other && other->HasDocument() && Window::CanAccess(*window, *other)) {
-      frame.user_activation_state_.Activate();
+      frame.NotifyUserActivationInFrame();
     }
+  });
+}
+
+void Frame::NotifyUserActivationInFrame() {
+  user_activation_state_.Activate();
+  // LocalFrame::SetHadUserInteraction().
+  history_user_activation_state_.Activate();
+  if (Window* const window = DomWindow()) {
+    window->GetCloseWatcherStack().SetHadUserInteraction(true);
+  }
+}
+
+void Frame::ConsumeHistoryUserActivation() {
+  ForEachFrame(Top(), [](Frame& frame) {
+    frame.history_user_activation_state_.Consume();
   });
 }
 

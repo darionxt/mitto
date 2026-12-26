@@ -148,6 +148,8 @@ source_set("dom") {
     "character_data.h",
     "checkbox_input_type.cc",
     "checkbox_input_type.h",
+    "close_watcher.cc",
+    "close_watcher.h",
     "child_list_mutation_scope.cc",
     "child_list_mutation_scope.h",
     "classic_pending_script.cc",

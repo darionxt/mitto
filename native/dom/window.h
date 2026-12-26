@@ -110,6 +110,7 @@ namespace mitto {
 
 class AnimationFrameController;
 class BarProp;
+class CloseWatcherStack;
 class CrashReportContext;
 struct HistoryItem;
 class CacheStorage;
@@ -381,6 +382,8 @@ class Window final : public WindowProperties, public ExecutionContext {
   // LocalDOMWindow::GetInputDeviceCapabilities() keeps it. No page sees it but
   // through UIEvent's sourceCapabilities.
   InputDeviceCapabilitiesConstants* GetInputDeviceCapabilities();
+  // LocalDOMWindow::closewatcher_stack(): what a close request closes.
+  CloseWatcherStack& GetCloseWatcherStack();
   // CSS.paintWorklet: its PaintWorklet, made the first time, as Blink's
   // PaintWorklet::From() makes the window's supplement, or null for a window
   // whose context has gone without one.
@@ -685,6 +688,7 @@ class Window final : public WindowProperties, public ExecutionContext {
   cppgc::Member<CustomElementRegistry> custom_elements_;
   cppgc::Member<HighlightRegistry> highlights_;
   cppgc::Member<InputDeviceCapabilitiesConstants> input_capabilities_;
+  cppgc::Member<CloseWatcherStack> close_watcher_stack_;
   cppgc::Member<mitto::PaintWorklet> paint_worklet_;
   raw_ptr<WorkletScopeFactory> worklet_scope_factory_ = nullptr;
   cppgc::Member<mitto::Crypto> crypto_;

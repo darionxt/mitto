@@ -8,6 +8,7 @@
 #include <string_view>
 
 #include "mitto/css/css_selector.h"
+#include "mitto/dom/close_watcher.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_target.h"
@@ -90,9 +91,14 @@ void DefaultTabEventHandler(Frame& frame, KeyboardEvent& event) {
 void KeyboardEventManager::DefaultKeyboardEventHandler(Frame& frame,
                                                        KeyboardEvent& event) {
   // Nothing here is for the keydown of an input method, of the key code 229.
-  if (event.Type() == u"keydown" && event.KeyCode() != 0xE5 &&
-      event.Key() == u"Tab") {
+  if (event.Type() != u"keydown" || event.KeyCode() == 0xE5) {
+    return;
+  }
+  if (event.Key() == u"Tab") {
     DefaultTabEventHandler(frame, event);
+  } else if (event.Key() == u"Escape") {
+    // DefaultEscapeEventHandler().
+    frame.DomWindow()->GetCloseWatcherStack().EscapeKeyHandler(event);
   }
 }
 

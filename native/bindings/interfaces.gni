@@ -239,6 +239,10 @@ mitto_bindings_interfaces = [
     file = "command_event"
   },
   {
+    name = "CloseWatcher"
+    file = "close_watcher"
+  },
+  {
     name = "Comment"
     file = "comment"
     implemented = []

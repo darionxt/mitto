@@ -43,6 +43,7 @@
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_html_element.h"
 #include "mitto/css/css_selector.h"
+#include "mitto/dom/close_watcher.h"
 #include "mitto/dom/command_event.h"
 #include "mitto/dom/custom_element.h"
 #include "mitto/dom/custom_element_definition.h"
@@ -64,6 +65,7 @@
 #include "mitto/dom/toggle_event.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-isolate.h"
@@ -752,6 +754,31 @@ class ScopedPopoverShowing {
   const bool was_being_shown_;
 };
 
+// Hides the popover as its close watcher closes. It does nothing in response to
+// the watcher's cancel event, as per the HTML spec.
+class PopoverCloseWatcherEventListener final : public NativeEventListener {
+ public:
+  explicit PopoverCloseWatcherEventListener(HTMLElement* popover)
+      : popover_(popover) {}
+
+  void Invoke(ExecutionContext* target_context, Event* event) override {
+    if (popover_) {
+      popover_->HidePopoverInternal(
+          /*invoker=*/nullptr, HidePopoverFocusBehavior::kFocusPreviousElement,
+          HidePopoverTransitionBehavior::kFireEventsAndWaitForTransitions,
+          /*exception_state=*/nullptr);
+    }
+  }
+
+  void Trace(cppgc::Visitor* visitor) const override {
+    visitor->Trace(popover_);
+    NativeEventListener::Trace(visitor);
+  }
+
+ private:
+  const cppgc::WeakMember<HTMLElement> popover_;
+};
+
 // Blink's ScopedPopoverHiding: the document is hiding one more popover, and
 // the popover is being hidden, meanwhile.
 class ScopedPopoverHiding {
@@ -1109,6 +1136,19 @@ void HTMLElement::ShowPopoverInternal(
                            original_document.PopoverAutoStack().empty();
     // Add this popover to the appropriate popover stack.
     append_to_stack->push_back(this);
+
+    CloseWatcher* close_watcher = nullptr;
+    if (Window* const window = GetDocument().DefaultView()) {
+      close_watcher = CloseWatcher::Create(*window);
+    }
+    if (close_watcher) {
+      close_watcher->AddNativeEventListener(
+          u"close",
+          bindings::MakeGarbageCollected<PopoverCloseWatcherEventListener>(
+              this),
+          /*capture=*/false, /*passive=*/std::nullopt, /*signal=*/nullptr);
+    }
+    popover_data_->set_close_watcher(close_watcher);
   }
 
   popover_data_->set_previously_focused_element(nullptr);
@@ -1254,16 +1294,24 @@ void HTMLElement::HidePopoverInternal(
   // no interest invokers, whose next focus Blink would suppress.
   const cppgc::Persistent<Element> previously_focused_element(
       popover_data_->previously_focused_element());
-  if (!previously_focused_element) {
-    return;
+  if (previously_focused_element) {
+    popover_data_->set_previously_focused_element(nullptr);
+    if (focus_behavior == HidePopoverFocusBehavior::kFocusPreviousElement &&
+        Contains(document.AdjustedFocusedElementIn(document))) {
+      bindings::FocusOptions options;
+      options.prevent_scroll = true;
+      previously_focused_element->Focus(FocusParams(
+          SelectionBehaviorOnFocus::kRestore, FocusType::kScript, options));
+    }
   }
-  popover_data_->set_previously_focused_element(nullptr);
-  if (focus_behavior == HidePopoverFocusBehavior::kFocusPreviousElement &&
-      Contains(document.AdjustedFocusedElementIn(document))) {
-    bindings::FocusOptions options;
-    options.prevent_scroll = true;
-    previously_focused_element->Focus(FocusParams(
-        SelectionBehaviorOnFocus::kRestore, FocusType::kScript, options));
+
+  // The focus's listeners may have removed the popover attribute from this
+  // element, and its data with it.
+  if (popover_data_) {
+    if (CloseWatcher* const close_watcher = popover_data_->close_watcher()) {
+      close_watcher->Destroy();
+      popover_data_->set_close_watcher(nullptr);
+    }
   }
 }
 

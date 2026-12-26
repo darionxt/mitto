@@ -260,6 +260,13 @@ class Frame {
   // LocalFrame::ConsumeTransientUserActivation(): consumes the transient
   // activation of each frame of the tree, and returns whether this one had one.
   bool ConsumeTransientUserActivation();
+  // LocalFrame::IsHistoryUserActivationActive() and
+  // ConsumeHistoryUserActivation(), which consumes that of each frame of the
+  // tree.
+  bool IsHistoryUserActivationActive() const {
+    return history_user_activation_state_.IsActive();
+  }
+  void ConsumeHistoryUserActivation();
 
   // Blink's LocalFrame::IsNavigationAllowed(): no navigation of the frame
   // starts while a FrameNavigationDisabler holds it.
@@ -298,8 +305,12 @@ class Frame {
  private:
   friend class FrameNavigationDisabler;
 
+  // Frame::NotifyUserActivationInFrame().
+  void NotifyUserActivationInFrame();
+
   int navigation_disable_count_ = 0;
   UserActivationState user_activation_state_;
+  HistoryUserActivationState history_user_activation_state_;
   // The hashes of the latest messages of permissions policies.
   std::deque<size_t> policy_messages_;
   // One for each process, for the frame's document now.

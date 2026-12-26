@@ -10,6 +10,7 @@
 //
 // Upstream: third_party/blink/public/common/frame/user_activation_state.h
 // Upstream: third_party/blink/common/frame/user_activation_state.cc
+// Upstream: third_party/blink/public/common/frame/history_user_activation_state.h
 
 #ifndef MITTO_DOM_USER_ACTIVATION_STATE_H_
 #define MITTO_DOM_USER_ACTIVATION_STATE_H_
@@ -54,6 +55,21 @@ class UserActivationState {
  private:
   bool has_been_active_ = false;
   base::TimeTicks transient_state_expiry_time_;
+};
+
+// The history user activation of a frame, which lasts until something consumes
+// it: a close watcher whose cancel event a page canceled.
+class HistoryUserActivationState {
+ public:
+  void Activate() { user_activation_time_ = base::TimeTicks::Now(); }
+  void Consume() { last_used_user_activation_time_ = user_activation_time_; }
+  bool IsActive() const {
+    return last_used_user_activation_time_ != user_activation_time_;
+  }
+
+ private:
+  base::TimeTicks user_activation_time_;
+  base::TimeTicks last_used_user_activation_time_;
 };
 
 // What a message carries of its sender's activation, as Blink's
