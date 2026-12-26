@@ -29,11 +29,11 @@
 
 namespace mitto {
 
+class BreakTokenAlgorithmData;
 class ColumnSpannerPath;
 class EarlyBreak;
 class FragmentItemsBuilder;
 class GridLayoutData;
-class MulticolBreakTokenData;
 class TableFragmentData;
 
 class BoxFragmentBuilder final : public FragmentBuilder {
@@ -305,7 +305,8 @@ class BoxFragmentBuilder final : public FragmentBuilder {
   // may continue layout, but when we're done, we'll need to create a break
   // token for this fragment nevertheless, so that we re-enter, descend and
   // resume at the broken children in the next fragmentainer.
-  bool HasInsertedChildBreak() const { return !child_break_tokens_.empty(); }
+  // Repeated content does not count, as it is no reason to go on.
+  bool HasInsertedChildBreak() const;
 
   // Return true if we need to break inside this node, due to content needing
   // space in a subsequent fragmentainer. This should only be called at the end
@@ -339,6 +340,9 @@ class BoxFragmentBuilder final : public FragmentBuilder {
     return has_inflow_child_break_inside_;
   }
 
+  void SetInitialBreakBefore(EBreakBetween break_before) {
+    initial_break_before_ = break_before;
+  }
   void SetInitialBreakBeforeIfNeeded(EBreakBetween break_before) {
     if (!initial_break_before_) {
       initial_break_before_ = break_before;
@@ -494,7 +498,7 @@ class BoxFragmentBuilder final : public FragmentBuilder {
   }
 
   // What the break token is to keep for the layout algorithm.
-  void SetBreakTokenData(const MulticolBreakTokenData* data) {
+  void SetBreakTokenData(const BreakTokenAlgorithmData* data) {
     break_token_data_ = data;
   }
 
@@ -592,7 +596,7 @@ class BoxFragmentBuilder final : public FragmentBuilder {
   EBreakBetween previous_break_after_ = EBreakBetween::kAuto;
 
   const ColumnSpannerPath* column_spanner_path_ = nullptr;
-  const MulticolBreakTokenData* break_token_data_ = nullptr;
+  const BreakTokenAlgorithmData* break_token_data_ = nullptr;
 
   bool has_seen_all_children_ = false;
   bool has_subsequent_children_ = false;
