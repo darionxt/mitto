@@ -1112,14 +1112,14 @@ def _resumption_responses(cross_site: str, done: Response, script: Response, tex
 
 
 # The page lays its text out at once, which is when Chrome starts on the fonts that the text uses, and then waits for
-# them. Their answer is no font, so they fail, after their requests.
+# them. Their answer is no font, so they fail, after their requests. It waits for no face that has not started, as a Page
+# loads no font from a URL yet (#724). A recording that lacks the fonts' requests says so itself.
 _DOCUMENTS_START_SCRIPT = """
   const moduleRan = new Promise((resolve) => addEventListener("mitto-module", resolve, {once: true}));
   const fontsLoaded = () => {
     document.body.getBoundingClientRect();
-    return Promise.all([...document.fonts].map((face) => face.status === "unloaded"
-      ? Promise.reject(new Error(face.family + " was not used"))
-      : face.loaded.catch(() => undefined)));
+    const started = [...document.fonts].filter((face) => face.status !== "unloaded");
+    return Promise.all(started.map((face) => face.loaded.catch(() => undefined)));
   };
   const xhr = (method, url, body, async) => new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
