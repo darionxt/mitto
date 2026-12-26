@@ -16660,6 +16660,8 @@ Files:
   native/dom/animation/effect_input.h
   native/dom/animation/effect_model.cc
   native/dom/animation/effect_model.h
+  native/dom/animation/element_animations.cc
+  native/dom/animation/element_animations.h
   native/dom/animation/keyframe_effect.cc
   native/dom/animation/keyframe_effect.h
   native/dom/animation/keyframe_effect_model.cc
@@ -16945,6 +16947,7 @@ Files:
   native/style/css_length_value.h
   native/style/css_to_length_conversion_data.cc
   native/style/css_to_length_conversion_data.h
+  native/style/interpolation/composite_operation.h
   native/style/length_functions.cc
   native/style/length_functions.h
   native/style/shadow_list.cc
@@ -16960,6 +16963,7 @@ Files:
   native/test/css/color_test.cc
   native/test/css/css_math_expression_test.cc
   native/test/dom/animation_effect_test.cc
+  native/test/dom/keyframe_effect_model_test.cc
   native/test/dom/text_iterator_test.cc
   native/test/dom/timing_calculations_test.cc
   native/test/layout/layout_unit_test.cc

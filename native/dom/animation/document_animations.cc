@@ -211,6 +211,9 @@ void DocumentAnimations::UpdateAnimations() {
   for (AnimationTimeline* const timeline : Timelines()) {
     timeline->ScheduleNextService();
   }
+  if (HasFinishOnCompositor()) {
+    ScheduleFrame();
+  }
 }
 
 void DocumentAnimations::StartPendingAnimations(bool is_in_frame) {
@@ -261,14 +264,83 @@ bool DocumentAnimations::StartAtFrameTime(
       frame_time_ >= Timeline().ZeroTime()) {
     return false;
   }
-  document_->UpdateStyleAndLayoutTree();
-  return std::ranges::any_of(animations, [](const Animation* animation) {
+  const auto can_start = [&](const Animation* animation) {
     KeyframeEffect* const effect = animation->GetKeyframeEffect();
     return effect &&
            animation->TimelineInternal()->IsMonotonicallyIncreasing() &&
            animation->EffectivePlaybackRate() != 0 &&
-           effect->CanStartOnCompositor();
+           effect->CanStartOnCompositor() &&
+           !HasIncompatibleAnimations(*animation);
+  };
+  document_->UpdateStyleAndLayoutTree();
+  if (std::ranges::none_of(animations, can_start)) {
+    return false;
+  }
+  // Blink asks once the frame is painted.
+  document_->UpdateStyleAndLayout();
+  return std::ranges::any_of(animations, [&](const Animation* animation) {
+    return can_start(animation) &&
+           animation->GetKeyframeEffect()->IsTargetPainted();
   });
+}
+
+// cc's KeyframeModel has finished once its active time is up, also backwards,
+// and LayerTreeHostImpl::UpdateAnimationState() asks for a commit so as to send
+// that event. All other animations that end have their frame or need none.
+bool DocumentAnimations::HasFinishOnCompositor() {
+  std::vector<cppgc::Persistent<Animation>> ending;
+  for (AnimationTimeline* const timeline : Timelines()) {
+    if (!timeline->IsMonotonicallyIncreasing()) {
+      continue;
+    }
+    for (Animation* const animation : timeline->GetAnimations()) {
+      if (animation->IsReversedAtEndOfDelay()) {
+        ending.emplace_back(animation);
+      }
+    }
+  }
+  if (ending.empty()) {
+    return false;
+  }
+  document_->UpdateStyleAndLayout();
+  return std::ranges::any_of(ending, [this](const auto& animation) {
+    const KeyframeEffect* const effect = animation->GetKeyframeEffect();
+    return effect && effect->IsForCompositor() && effect->IsTargetPainted() &&
+           !HasIncompatibleAnimations(*animation);
+  });
+}
+
+// HasIncompatibleAnimations() of Blink's compositor_animations.cc: the
+// compositor runs no animation beside another one of the same property. A
+// paused or finished one below it does not count, as the keyframes that the
+// compositor takes replace what that comes to.
+bool DocumentAnimations::HasIncompatibleAnimations(
+    const Animation& animation) const {
+  const KeyframeEffect& effect = *animation.GetKeyframeEffect();
+  const std::vector<CssPropertyName> properties = effect.Model().Properties();
+  for (AnimationTimeline* const timeline : Timelines()) {
+    for (const Animation* const other : timeline->GetAnimations()) {
+      const KeyframeEffect* const other_effect = other->GetKeyframeEffect();
+      if (other == &animation || !other_effect ||
+          other_effect->EffectTarget() != effect.EffectTarget()) {
+        continue;
+      }
+      if (!other->Pending() && !other->Playing() &&
+          (other->CalculatePlayState() ==
+               Animation::AnimationPlayState::kIdle ||
+           Animation::HasLowerCompositeOrdering(other, &animation))) {
+        continue;
+      }
+      if (std::ranges::any_of(other_effect->Model().Properties(),
+                              [&](const CssPropertyName& property) {
+                                return std::ranges::contains(properties,
+                                                             property);
+                              })) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 std::vector<Animation*> DocumentAnimations::GetAnimations(

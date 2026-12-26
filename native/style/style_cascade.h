@@ -43,6 +43,8 @@
 
 namespace mitto {
 
+class ActiveInterpolations;
+class ComputedStyle;
 class CssFlipRevertValue;
 class Node;
 
@@ -50,8 +52,6 @@ class Node;
 // matters, as lengths go by the font, and shorthands by the direction: first
 // what decides which property a declaration is for, then the font, and then
 // the rest. A var() applies the property that it names before the one it is in.
-//
-// Not here yet are animations.
 class StyleCascade {
   STACK_ALLOCATED();
 
@@ -66,6 +66,20 @@ class StyleCascade {
   // it was made.
   void Apply();
 
+  // Puts the interpolations of the element's animations on top, once Apply()
+  // is through and `base_style` is made of what it gave the state, and sets
+  // every property once more, since others can go by those that are animated.
+  // The properties that make animations are left as they are.
+  void ApplyInterpolations(const ComputedStyle& base_style,
+                           const ActiveInterpolations& interpolations);
+
+  // What `value` of a keyframe for `property` comes to, for
+  // InterpolationEnvironment::Resolve().
+  scoped_refptr<const CssValue> ResolveKeyframeValue(
+      const CssPropertyRef& property,
+      const CssValue& value,
+      CascadeResolver& resolver);
+
   // MediaQueryEvaluator::EvalStyleFeature(): whether the custom property of a
   // container has the value that style() in @container asks for. `state` is
   // made from the container's style, `tree` is the root of its tree, and
@@ -79,7 +93,9 @@ class StyleCascade {
  private:
   using Value = scoped_refptr<const CssValue>;
 
+  void ApplyCollected();
   void Collect();
+  void CollectInterpolations();
   // The widths that snap to the pixels of the screen, and other lengths that
   // an element with another zoom than its parent cannot just inherit.
   void AddExplicitDefaults();
@@ -96,6 +112,9 @@ class StyleCascade {
   // applied yet.
   void LookupAndApply(const CssPropertyRef& property,
                       CascadeResolver& resolver);
+  void ApplyInterpolationsOf(const CssPropertyRef& property,
+                             CascadePriority priority,
+                             CascadeResolver& resolver);
 
   // What `value` of the declaration with `priority` comes to, without
   // references and the keywords that go back to another declaration. `origin`
@@ -290,6 +309,9 @@ class StyleCascade {
   const MatchResult& match_result_;
   StyleResolverState& state_;
   CascadeMap map_;
+  // Both null in Apply().
+  const ComputedStyle* base_style_ = nullptr;
+  const ActiveInterpolations* interpolations_ = nullptr;
   // Whether a declaration was for a surrogate, so that it would be for another
   // property in another writing mode or direction.
   bool has_surrogates_ = false;
