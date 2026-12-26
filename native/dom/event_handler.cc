@@ -536,9 +536,8 @@ WebInputEventResult EventHandler::ShowNonLocatedContextMenu() {
         gfx::PointF(FocusedElementRectForNonLocatedContextMenu(*focused_element)
                         .CenterPoint()));
   } else {
-    location_in_root_frame = event_handling_util::ConvertToRootFrame(
-        event_handling_util::LocalRootOf(*frame),
-        gfx::PointF(kContextMenuMargin, kContextMenuMargin));
+    location_in_root_frame =
+        gfx::PointF(kContextMenuMargin, kContextMenuMargin);
   }
 
   // Use the focused node as the target for hover and active.
@@ -557,7 +556,9 @@ WebInputEventResult EventHandler::ShowNonLocatedContextMenu() {
   // LocalRootToScreenDIPs().
   mouse_event.position_in_screen =
       gfx::PointF(gfx::ToCeiledPoint(
-          gfx::ScalePoint(mouse_event.position_in_widget,
+          gfx::ScalePoint(event_handling_util::ConvertToWindow(
+                              event_handling_util::LocalRootOf(*frame),
+                              mouse_event.position_in_widget),
                           static_cast<float>(1 / display.scale)))) +
       display.origin.OffsetFromOrigin();
   return SendContextMenuEvent(mouse_event, focused_element);
