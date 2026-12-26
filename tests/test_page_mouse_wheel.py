@@ -319,6 +319,27 @@ def test_the_wheel_keeps_to_the_box_that_it_scrolls(session: mitto.Session, url:
         assert _evaluate(page, "box.scrollTop") == 150
 
 
+def test_a_scroll_that_runs_keeps_the_wheel_as_the_mouse_moves_on(session: mitto.Session, url: str) -> None:
+    with _open_page(session, f"{url}box") as page:
+        _evaluate(
+            page,
+            """globalThis.seen = [];
+            addEventListener("wheel", (event) => { seen.push([event.cancelable, box.scrollTop]); }, {passive: false});
+            0""",
+        )
+        _notch(page)
+        page.mouse.move([(100, 300, 0)], timeout=_TIMEOUT)
+        _notch(page)
+        _evaluate(page, "ended(1)")
+        [first, second] = _evaluate(page, "seen")
+        # The mouse has gone far enough for a wheel of its own, whose first event can be canceled.
+        assert first == [True, 0]
+        assert second[0] is True
+        # A computer that is busy may be late for the second, and the box's scroll is over then.
+        if second[1] < 100:
+            assert _evaluate(page, "[box.scrollTop, scrollY]") == [150, 0]
+
+
 def test_a_scroll_is_smooth_and_has_one_end(page: Any) -> None:
     _evaluate(page, 'globalThis.places = []; addEventListener("scroll", () => places.push(scrollY)); 0')
     _notch(page, dy=400)
