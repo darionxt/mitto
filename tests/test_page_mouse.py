@@ -81,6 +81,14 @@ _FRAMES = {
         parent.postMessage(`${clientX} asks: ${isPending}`, "*");
       });
     </script>""",
+    "removing": """<iframe style="left: 60px"></iframe><script>
+      addEventListener("mousemove", ({clientX}) => {
+        const isPending = () => navigator.scheduling.isInputPending({includeContinuous: true});
+        const before = isPending();
+        document.querySelector("iframe")?.remove();
+        parent.postMessage(`${clientX} asks: ${before}, then ${isPending()}`, "*");
+      });
+    </script>""",
 }
 # Lets the page have a frame with what has changed, which tells what has come under a mouse that rests. Chrome does so by
 # itself, while a Page's frame lays nothing out that no script has asked for.
@@ -486,7 +494,8 @@ HOVER_CASES = {
 class CaseHandler(http.server.BaseHTTPRequestHandler):
     """Gives the page of each case at its number, such as /0, those of HOVER_CASES behind those of CASES, a page with
     nothing in it at /, what the frames show at /frame, at /asking a frame that says at each move whether another waits,
-    and at /blocked a page that waits for a style sheet, /never, which doesn't come."""
+    at /removing one that also removes its own frame, and at /blocked a page that waits for a style sheet, /never, which
+    doesn't come."""
 
     def do_GET(self) -> None:
         name = self.path.strip("/")
@@ -958,22 +967,32 @@ def test_a_listener_moves_the_frame_that_the_mouse_enters(session: mitto.Session
         assert _taken(page)["frame"][-2:] == _moves(f"inside {x},10")
 
 
-def test_a_frame_knows_of_a_move_behind_the_one_that_it_gets(session: mitto.Session, url: str) -> None:
+@pytest.mark.parametrize(
+    ("name", "x", "answers"),
+    [
+        ("asking", 151, ["50 asks: true", "51 asks: false"]),
+        # The move after is for the frame in it, which is gone then.
+        ("removing", 170, ["50 asks: true, then false", "70 asks: false, then false"]),
+    ],
+)
+def test_a_frame_knows_of_a_move_behind_the_one_that_it_gets(
+    session: mitto.Session, url: str, name: str, x: int, answers: list[str]
+) -> None:
     with _open_page(session, f"{url}{list(CASES).index('a frame of another site')}") as page:
         page.evaluate(
-            """new Promise((resolve) => {
+            f"""new Promise((resolve) => {{
               const frame = document.querySelector("iframe");
               frame.onload = () => resolve(0);
-              frame.src = frame.src.replace("/frame", "/asking");
-            })""",
+              frame.src = frame.src.replace("/frame", "/{name}");
+            }})""",
             timeout=_TIMEOUT,
         )
         _move(page, 40, 60)
         _taken(page)
         _hold_frames(page)
         # Into the frame, out of it and into it again, which no event can stand for alone.
-        page.mouse.move([(150, 60, 0), (40, 60, 0), (151, 60, 0)], timeout=_TIMEOUT)
-        assert [entry for entry in _taken(page)["frame"] if "asks" in entry] == ["50 asks: true", "51 asks: false"]
+        page.mouse.move([(150, 60, 0), (40, 60, 0), (x, 60, 0)], timeout=_TIMEOUT)
+        assert [entry for entry in _taken(page)["frame"] if "asks" in entry] == answers
 
 
 @pytest.mark.parametrize(("x", "is_known"), [(50, True), (150, False)], ids=["the-page", "a-frame-of-another-site"])
