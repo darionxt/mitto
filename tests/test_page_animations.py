@@ -582,8 +582,8 @@ def test_an_animation_of_the_compositor_starts_at_the_time_of_a_frame_from_befor
           };
           frame.srcdoc = `<div>box</div><div>box</div><script>
             requestAnimationFrame((time) => {
-              const started = ${JSON.stringify(animations)}.map(([keyframes, options, style], index) => {
-                const target = document.querySelectorAll('div')[index];
+              const started = ${JSON.stringify(animations)}.map(([keyframes, options, style, box], index) => {
+                const target = document.querySelectorAll('div')[box ?? index];
                 target.style = style ?? '';
                 return target.animate(keyframes, {duration: 100000, ...options});
               });
@@ -618,6 +618,8 @@ def test_an_animation_of_the_compositor_starts_at_the_time_of_a_frame_from_befor
           'transform of an inline box': await startsInFrameFromBefore([move, {}, 'display: inline']),
           'transform of an empty box': await startsInFrameFromBefore([move, {}, 'height: 0; overflow: hidden']),
           'transform of an empty box with text': await startsInFrameFromBefore([move, {}, 'height: 0']),
+          'two transforms of one box': await startsInFrameFromBefore([move], [move, {}, '', 0]),
+          'transform and opacity of one box': await startsInFrameFromBefore([move], [{opacity: [0, 1]}, {}, '', 0]),
           'opacity of a hidden box': await startsInFrameFromBefore([{opacity: [0, 1]}, {}, 'visibility: hidden']),
         };
       })()
@@ -637,20 +639,22 @@ def test_an_animation_of_the_compositor_starts_at_the_time_of_a_frame_from_befor
         "transform of an inline box": 0,
         "transform of an empty box": 0,
         "transform of an empty box with text": -1,
+        "two transforms of one box": 0,
+        "transform and opacity of one box": -1,
         "opacity of a hidden box": 0,
     }
 
 
 @pytest.mark.usefixtures("page_program")
 def test_an_animation_in_a_new_frame_is_replaced_by_the_time_it_has_finished() -> None:
-    """The compositor does not run an animation of an empty box, so that one starts at the time of the timeline, which is
-    0 in a first frame that has the time of an earlier vsync. The next frame finishes it, and the update that does so
-    replaces it before its promise settles."""
+    """The compositor runs no animation of an empty box, and none beside another of the same property. Such an animation
+    starts at the time of the timeline, which is 0 in a first frame that has the time of an earlier vsync. The next frame
+    finishes it, and the update that does so replaces it before its promise settles."""
     machine = mitto.Machine.draw(seed=4, refresh_rate=24)
     script = """
       (async () => {
         const states = [];
-        for (let i = 0; i < 5; ++i) {
+        for (let i = 0; i < 6; ++i) {
           // Three vsyncs, after which no more frames are on their way.
           await new Promise((resolve) => setTimeout(resolve, 125));
           const outer = document.createElement('iframe');
@@ -658,6 +662,7 @@ def test_an_animation_in_a_new_frame_is_replaced_by_the_time_it_has_finished() -
           const inner = outer.contentDocument.createElement('iframe');
           outer.contentDocument.body.append(inner);
           const box = inner.contentDocument.createElement('div');
+          box.textContent = i % 2 ? 'box' : '';
           inner.contentDocument.body.append(box);
           const [lower, upper] = [1, 2].map(() => box.animate({opacity: 1}, {duration: 1, fill: 'forwards'}));
           await lower.finished;
@@ -670,7 +675,7 @@ def test_an_animation_in_a_new_frame_is_replaced_by_the_time_it_has_finished() -
     with mitto.Session(machine=machine) as session, session._open_page("about:blank") as page:  # pyright: ignore[reportPrivateUsage]
         out = page.evaluate(script, timeout=_TIMEOUT_SECONDS)
 
-    assert out == ["removed active"] * 5
+    assert out == ["removed active"] * 6
 
 
 # Effects

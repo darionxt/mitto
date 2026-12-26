@@ -73,6 +73,40 @@ void AppendDocuments(Frame& frame, std::vector<Document*>& documents) {
   }
 }
 
+// HasIncompatibleAnimations() of Blink's compositor_animations.cc: the
+// compositor runs no animation beside another one of the same property. A
+// paused or finished one below it does not count, as the keyframes that the
+// compositor takes replace what that comes to.
+bool HasIncompatibleAnimations(
+    const Animation& animation,
+    const std::vector<AnimationTimeline*>& timelines) {
+  const KeyframeEffect& effect = *animation.GetKeyframeEffect();
+  const std::vector<CssPropertyName> properties = effect.Model().Properties();
+  for (const AnimationTimeline* const timeline : timelines) {
+    for (const Animation* const other : timeline->GetAnimations()) {
+      const KeyframeEffect* const other_effect = other->GetKeyframeEffect();
+      if (other == &animation || !other_effect ||
+          other_effect->EffectTarget() != effect.EffectTarget()) {
+        continue;
+      }
+      if (!other->Pending() && !other->Playing() &&
+          (other->CalculatePlayState() ==
+               Animation::AnimationPlayState::kIdle ||
+           Animation::HasLowerCompositeOrdering(other, &animation))) {
+        continue;
+      }
+      if (std::ranges::any_of(other_effect->Model().Properties(),
+                              [&](const CssPropertyName& property) {
+                                return std::ranges::contains(properties,
+                                                             property);
+                              })) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 }  // namespace
 
 DocumentAnimations::DocumentAnimations(Document& document)
@@ -254,12 +288,14 @@ bool DocumentAnimations::StartAtFrameTime(
       frame_time_ >= Timeline().ZeroTime()) {
     return false;
   }
-  const auto can_start = [](const Animation* animation) {
+  const std::vector<AnimationTimeline*> timelines = Timelines();
+  const auto can_start = [&](const Animation* animation) {
     KeyframeEffect* const effect = animation->GetKeyframeEffect();
     return effect &&
            animation->TimelineInternal()->IsMonotonicallyIncreasing() &&
            animation->EffectivePlaybackRate() != 0 &&
-           effect->CanStartOnCompositor();
+           effect->CanStartOnCompositor() &&
+           !HasIncompatibleAnimations(*animation, timelines);
   };
   document_->UpdateStyleAndLayoutTree();
   if (std::ranges::none_of(animations, can_start)) {
