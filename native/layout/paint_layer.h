@@ -183,6 +183,7 @@
 
 namespace mitto {
 
+class FragmentsByColumn;
 class HitTestResult;
 class HitTestingTransformState;
 class LayoutBox;
@@ -462,12 +463,14 @@ class PaintLayer {
   // PaintLayerClipper::CalculateBackgroundClipRectInternal(): the clips of
   // the boxes that contain this layer's, from it up to `root_layer`, whose
   // own clips count with kRespectOverflowClip, in the space of `root_layer`.
-  // `fragment` is the one of this layer's that they are for.
+  // `fragment` is the one of this layer's that they are for, and `by_column`
+  // is one for all of them.
   ClipRect BackgroundClipRect(
       const PaintLayer& root_layer,
       const PaintLayerFragment* root_fragment,
       const PaintLayerFragment& fragment,
-      ShouldRespectOverflowClipType respect_overflow_clip) const;
+      ShouldRespectOverflowClipType respect_overflow_clip,
+      FragmentsByColumn& by_column) const;
 
   const LayoutBoxModelObject* const layout_object_;
   PaintLayer* const parent_;

@@ -166,10 +166,12 @@
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
 #include "ui/gfx/geometry/point3_f.h"
 #include "ui/gfx/geometry/quad_f.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/vector2d_f.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -474,21 +476,14 @@ PhysicalOffset PaintOffsetFromFirstFragment(const LayoutBox& box,
          box.GetPhysicalFragment(0)->PaintOffsetInFragmentationContext();
 }
 
-// Which fragment of the box is in `column` or in a column that this is in, or
-// nothing if none is.
-std::optional<size_t> FragmentAround(const LayoutBox& box,
-                                     const PhysicalBoxFragment* column) {
-  if (box.PhysicalFragmentCount() == 1) {
-    return 0;
+// The innermost column around `column`, or null if none is. A container that
+// does not break lays its columns out by itself, so that they know of none
+// around them. Then it is the one that holds the container.
+const PhysicalBoxFragment* ColumnAround(const PhysicalBoxFragment& column) {
+  if (const PhysicalBoxFragment* const outer = column.Fragmentainer()) {
+    return outer;
   }
-  for (; column; column = column->Fragmentainer()) {
-    for (size_t i = 0; i < box.PhysicalFragmentCount(); ++i) {
-      if (box.GetPhysicalFragment(i)->Fragmentainer() == column) {
-        return i;
-      }
-    }
-  }
-  return std::nullopt;
+  return ColumnOf(*To<LayoutBox>(column.GetSelfOrContainerLayoutObject()), 0);
 }
 
 bool ZIndexLessThan(const PaintLayer* first, const PaintLayer* second) {
@@ -497,6 +492,48 @@ bool ZIndexLessThan(const PaintLayer* first, const PaintLayer* second) {
 }
 
 }  // namespace
+
+// Which fragments of boxes are in which columns. Blink asks its property trees
+// instead. The columns of a box are listed the first time that it is asked
+// for, as a layer asks for the same boxes for each of its own fragments.
+class FragmentsByColumn {
+  CPPGC_STACK_ALLOCATED();
+
+ public:
+  FragmentsByColumn() = default;
+  FragmentsByColumn(const FragmentsByColumn&) = delete;
+  FragmentsByColumn& operator=(const FragmentsByColumn&) = delete;
+
+  // Which fragment of the box is in `column` or in a column that this is in, or
+  // nothing if none is.
+  std::optional<size_t> Around(const LayoutBox& box,
+                               const PhysicalBoxFragment* column) {
+    const size_t count = box.PhysicalFragmentCount();
+    if (count == 1) {
+      return 0;
+    }
+    const auto [entry, is_new] = boxes_.try_emplace(&box);
+    absl::flat_hash_map<const PhysicalBoxFragment*, size_t>& fragments =
+        entry->second;
+    if (is_new) {
+      for (size_t i = 0; i < count; ++i) {
+        // The first one counts if a column holds more than one.
+        fragments.try_emplace(box.GetPhysicalFragment(i)->Fragmentainer(), i);
+      }
+    }
+    for (; column; column = ColumnAround(*column)) {
+      if (const auto found = fragments.find(column); found != fragments.end()) {
+        return found->second;
+      }
+    }
+    return std::nullopt;
+  }
+
+ private:
+  absl::flat_hash_map<const LayoutBox*,
+                      absl::flat_hash_map<const PhysicalBoxFragment*, size_t>>
+      boxes_;
+};
 
 bool IsStackingContext(const LayoutObject& object) {
   return object.Style().IsStackingContextWithoutContainment() ||
@@ -784,10 +821,11 @@ std::vector<PaintLayerFragment> PaintLayer::FragmentsIn(
 
   const LayoutBox* const box = GetLayoutBoxWithFragments();
   std::vector<PaintLayerFragment> fragments;
+  FragmentsByColumn by_column;
   const size_t count = box ? box->PhysicalFragmentCount() : 0;
   for (size_t i = 0; i < std::max<size_t>(count, 1); ++i) {
     if (root_fragment && box &&
-        FragmentAround(*root_layer.GetLayoutBox(), ColumnOf(*box, i)) !=
+        by_column.Around(*root_layer.GetLayoutBox(), ColumnOf(*box, i)) !=
             root_fragment->index) {
       // We only want to collect fragments that are descendants of
       // `root_fragment`.
@@ -813,11 +851,12 @@ std::vector<PaintLayerFragment> PaintLayer::CollectFragments(
     ShouldRespectOverflowClipType respect_overflow_clip) const {
   std::vector<PaintLayerFragment> fragments =
       FragmentsIn(root_layer, root_fragment);
+  FragmentsByColumn by_column;
   const LayoutBox* const box = GetLayoutBox();
   for (PaintLayerFragment& fragment : fragments) {
     // PaintLayerClipper::CalculateRects().
     fragment.background_rect = BackgroundClipRect(
-        root_layer, root_fragment, fragment, respect_overflow_clip);
+        root_layer, root_fragment, fragment, respect_overflow_clip, by_column);
 
     // PaintLayerClipper::ShouldClipOverflowAlongEitherAxis(). An embedded
     // object with a border radius would claim to clip too, which has no box of
@@ -846,7 +885,8 @@ ClipRect PaintLayer::BackgroundClipRect(
     const PaintLayer& root_layer,
     const PaintLayerFragment* root_fragment,
     const PaintLayerFragment& fragment,
-    ShouldRespectOverflowClipType respect_overflow_clip) const {
+    ShouldRespectOverflowClipType respect_overflow_clip,
+    FragmentsByColumn& by_column) const {
   // PaintLayerClipper::CalculateBackgroundClipRectInternal(), with the clips
   // that Blink's paint properties have above the layer's box: its own `clip`,
   // those of the boxes that contain it, up to the root's, whose own count when
@@ -919,7 +959,7 @@ ClipRect PaintLayer::BackgroundClipRect(
         box && ShouldClipOverflowAlongEitherAxis(*box)) {
       // The fragment of the box that holds the layer's. One that none holds is
       // all clipped.
-      const std::optional<size_t> index = FragmentAround(*box, column);
+      const std::optional<size_t> index = by_column.Around(*box, column);
       PhysicalRect rect;
       if (index) {
         rect = OverflowClipRect(*box->GetPhysicalFragment(*index));
