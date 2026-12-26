@@ -38,7 +38,9 @@ ConstraintSpace Space(int block_size) {
 bool TakesSimplifiedLayout(LayoutBox* box, const ConstraintSpace& space) {
   std::optional<FragmentGeometry> fragment_geometry;
   LayoutCacheStatus status;
-  box->CachedLayoutResult(space, /*break_token=*/nullptr, &fragment_geometry,
+  box->CachedLayoutResult(space, /*break_token=*/nullptr,
+                          /*early_break=*/nullptr,
+                          /*column_spanner_path=*/nullptr, &fragment_geometry,
                           &status);
   return status == LayoutCacheStatus::kNeedsSimplifiedLayout;
 }
