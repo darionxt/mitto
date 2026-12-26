@@ -1401,6 +1401,7 @@ source_set("dom") {
     "//mitto:string_hash_map",
     "//mitto:string_hasher",
     "//mitto:url_user_info",
+    "//mitto:us_keyboard",
     "//mitto/encoding",
     "//mitto/html:tokenizer",
     "//mitto/web_fonts:decoder",

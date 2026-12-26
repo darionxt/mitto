@@ -226,6 +226,8 @@ bool IsKnown(uint32_t type) {
           type <= static_cast<uint32_t>(PageMessage::kStorageBucketsAnswer)) ||
          (type >= static_cast<uint32_t>(PageMessage::kGetFontTables) &&
           type <= static_cast<uint32_t>(PageMessage::kFontTables)) ||
+         (type >= static_cast<uint32_t>(PageMessage::kInput) &&
+          type <= static_cast<uint32_t>(PageMessage::kInputPlayed)) ||
          type == static_cast<uint32_t>(PageMessage::kSendDeferredRequest) ||
          (type >= static_cast<uint32_t>(PageMessage::kTraversalRequest) &&
           type <= static_cast<uint32_t>(PageMessage::kEvictDocument)) ||
@@ -3120,6 +3122,15 @@ std::string EncodeFontTables(const PageFontTables& answer) {
   return EncodeFrame(PageMessage::kFontTables, EncodeFontAnswer(answer));
 }
 
+std::string EncodeInput(const PageInput& input) {
+  return EncodeFrame(PageMessage::kInput, EncodeInputPayload(input));
+}
+
+std::string EncodeInputPlayed(const PageInputPlayed& played) {
+  return EncodeFrame(PageMessage::kInputPlayed,
+                     EncodeInputPlayedPayload(played));
+}
+
 std::string EncodeStorageBucketsAnswer(const PageStorageBucketAnswer& answer) {
   return EncodeFrame(PageMessage::kStorageBucketsAnswer,
                      EncodeStorageBucketAnswer(answer));
@@ -3679,6 +3690,15 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
       frame.font_face = *face;
       return frame;
     }
+    case PageMessage::kInputPlayed: {
+      base::expected<PageInputPlayed, std::string> played =
+          ReadInputPlayedPayload(payload);
+      if (!played.has_value()) {
+        return base::unexpected(std::move(played).error());
+      }
+      frame.input_played = *std::move(played);
+      return frame;
+    }
     case PageMessage::kRequestBodyPart: {
       base::expected<PageRequestBodyPart, std::string> part =
           ReadRequestBodyPart(std::move(payload));
@@ -3998,6 +4018,7 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
     case PageMessage::kViolation:
     case PageMessage::kMixedContentFound:
     case PageMessage::kFontTables:
+    case PageMessage::kInput:
       return base::unexpected(WrongWay(type, "a Page"));
   }
   NOTREACHED();
@@ -4162,6 +4183,15 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
       frame.font_tables = *std::move(tables);
       return frame;
     }
+    case PageMessage::kInput: {
+      base::expected<PageInput, std::string> input =
+          ReadInputPayload(std::move(payload));
+      if (!input.has_value()) {
+        return base::unexpected(std::move(input).error());
+      }
+      frame.input = *std::move(input);
+      return frame;
+    }
     case PageMessage::kRequestBodyCredit: {
       base::expected<PageCredit, std::string> credit = ReadCredit(payload);
       if (!credit.has_value()) {
@@ -4322,6 +4352,7 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
     case PageMessage::kWindowOpened:
     case PageMessage::kWindowClosed:
     case PageMessage::kGetFontTables:
+    case PageMessage::kInputPlayed:
       return base::unexpected(WrongWay(type, "a Session"));
   }
   NOTREACHED();

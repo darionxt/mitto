@@ -23,6 +23,7 @@
 #include "mitto/cache_storage_messages.h"
 #include "mitto/font_messages.h"
 #include "mitto/indexed_db_messages.h"
+#include "mitto/input_messages.h"
 #include "mitto/policy_allowlist.h"
 #include "mitto/storage_bucket_messages.h"
 
@@ -58,6 +59,11 @@ inline constexpr size_t kMaxScriptSize = kMaxPayloadSize - 16;
 
 // The longest result or reason that one kEvaluated carries.
 inline constexpr size_t kMaxEvaluatedTextSize = kMaxPayloadSize - 9;
+
+// The most bytes of samples that one kInput carries, and the longest reason of
+// one kInputPlayed.
+inline constexpr size_t kMaxInputSamplesSize = kMaxPayloadSize - 17;
+inline constexpr size_t kMaxInputPlayedMessageSize = kMaxPayloadSize - 9;
 
 // The longest text that one kConsole carries.
 inline constexpr size_t kMaxConsoleTextSize = kMaxPayloadSize - 1;
@@ -394,6 +400,12 @@ enum class PageMessage : uint32_t {
   kGetFontTables = 400,
   // To the Page: the answer to kGetFontTables, as font_messages.h says.
   kFontTables = 401,
+  // To the Page: keys that a caller presses in a window, each at its time, as
+  // input_messages.h says. The Page plays one call after the other.
+  kInput = 440,
+  // To the Session: how a kInput went, once the page has run the events and
+  // the default actions of its last sample, as input_messages.h says.
+  kInputPlayed = 441,
 };
 
 // The quota of an area of localStorage or sessionStorage, as Blink's
@@ -1798,6 +1810,8 @@ struct FrameFromPage {
   std::string reason;
   // kEvaluated.
   PageEvaluated evaluated;
+  // kInputPlayed.
+  PageInputPlayed input_played;
   // kConsole.
   PageConsoleMessage console;
   // kUncaughtError.
@@ -1936,6 +1950,8 @@ struct FrameFromSession {
   PageStorageBucketAnswer storage_bucket_answer;
   // kFontTables.
   PageFontTables font_tables;
+  // kInput.
+  PageInput input;
   // kRequestBodyCredit.
   PageCredit request_body_credit;
   // kUploadProgress.
@@ -2071,6 +2087,11 @@ std::string EncodeStorageBucketsAnswer(const PageStorageBucketAnswer& answer);
 std::string EncodeGetFontTables(const fonts::FaceFile& face);
 // The frame of the answer to one, as EncodeFontAnswer() says.
 std::string EncodeFontTables(const PageFontTables& answer);
+
+// `input.samples` are some that InputSamplesRefusal() finds nothing wrong with,
+// at most kMaxInputSamplesSize bytes.
+std::string EncodeInput(const PageInput& input);
+std::string EncodeInputPlayed(const PageInputPlayed& played);
 std::string EncodeBroadcastReceived(const PageBroadcast& broadcast);
 std::string EncodeDocumentCommitted(const PageDocumentCommitted& committed);
 // `csp_attribute` is at most kMaxCspAttributeSize bytes.

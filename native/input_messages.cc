@@ -1,0 +1,188 @@
+#include "mitto/input_messages.h"
+
+#include <utility>
+
+#include "base/check.h"
+#include "base/check_op.h"
+#include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
+#include "base/strings/string_util.h"
+#include "base/strings/utf_string_conversion_utils.h"
+#include "mitto/dom/us_keyboard.h"
+#include "mitto/message_coding.h"
+#include "mitto/page_messages.h"
+
+namespace mitto {
+
+namespace {
+
+// The flag of a kInput whose first sample counts from the call before.
+constexpr uint8_t kAfterFlag = 1;
+
+base::unexpected<std::string> CutShort() {
+  return base::unexpected("an input sample cut short");
+}
+
+}  // namespace
+
+base::expected<InputSample, std::string> InputSampleReader::Next() {
+  MessageReader reader(rest_);
+  uint8_t kind = 0;
+  InputSample sample;
+  if (!reader.Byte(kind) || !reader.U32(sample.wait)) {
+    return CutShort();
+  }
+  sample.kind = static_cast<InputSampleKind>(kind);
+  switch (sample.kind) {
+    case InputSampleKind::kPause:
+      break;
+    case InputSampleKind::kKeyDown:
+    case InputSampleKind::kKeyUp:
+      if (!reader.U32(sample.key) || !reader.Byte(sample.flags) ||
+          !reader.U32(sample.character)) {
+        return CutShort();
+      }
+      if (sample.key && !FindUsKey(sample.key)) {
+        return base::unexpected(
+            base::StrCat({"an input of the unknown key ",
+                          base::NumberToString(sample.key)}));
+      }
+      if (sample.flags & ~(kKeySaysShift | kKeyNeverRepeats)) {
+        return base::unexpected(
+            base::StrCat({"an input of a key whose flags are ",
+                          base::NumberToString(sample.flags)}));
+      }
+      if (sample.character &&
+          !base::IsValidCodepoint(static_cast<int32_t>(sample.character))) {
+        return base::unexpected(
+            base::StrCat({"an input of a key whose character is ",
+                          base::NumberToString(sample.character)}));
+      }
+      if (!sample.key && !sample.character) {
+        return base::unexpected("an input of neither a key nor a character");
+      }
+      break;
+    case InputSampleKind::kClipboard:
+      if (!reader.Sized(sample.text)) {
+        return CutShort();
+      }
+      if (!base::IsStringUTF8AllowingNoncharacters(sample.text)) {
+        return base::unexpected("an input of a clipboard that is not UTF-8");
+      }
+      break;
+    case InputSampleKind::kFocus:
+      if (!reader.Sized(sample.text)) {
+        return CutShort();
+      }
+      if (sample.text.empty() || sample.text.size() > kMaxInputSelectorSize) {
+        return base::unexpected(
+            base::StrCat({"an input whose selector has ",
+                          base::NumberToString(sample.text.size()), " bytes"}));
+      }
+      if (!base::IsStringUTF8AllowingNoncharacters(sample.text)) {
+        return base::unexpected("an input of a selector that is not UTF-8");
+      }
+      break;
+    default:
+      return base::unexpected(base::StrCat(
+          {"an input of the unknown kind ", base::NumberToString(kind)}));
+  }
+  rest_ = reader.Rest();
+  return sample;
+}
+
+std::optional<std::string> InputSamplesRefusal(std::string_view samples) {
+  if (samples.empty()) {
+    return "an input with no samples";
+  }
+  size_t count = 0;
+  uint64_t duration = 0;
+  InputSampleReader reader(samples);
+  while (!reader.done()) {
+    base::expected<InputSample, std::string> sample = reader.Next();
+    if (!sample.has_value()) {
+      return std::move(sample).error();
+    }
+    duration += sample->wait;
+    if (++count > kMaxInputSamples) {
+      return base::StrCat({"an input of more than ",
+                           base::NumberToString(kMaxInputSamples), " samples"});
+    }
+    if (duration > kMaxInputDuration) {
+      return "an input that takes more than an hour";
+    }
+  }
+  return std::nullopt;
+}
+
+std::string EncodeInputPayload(const PageInput& input) {
+  CHECK_LE(input.samples.size(), kMaxInputSamplesSize);
+  DCHECK(!InputSamplesRefusal(input.samples));
+  MessageWriter writer;
+  writer.U64(input.call);
+  writer.U64(input.window);
+  writer.Byte(input.after ? kAfterFlag : 0);
+  writer.Raw(input.samples);
+  return writer.Take();
+}
+
+base::expected<PageInput, std::string> ReadInputPayload(std::string payload) {
+  MessageReader reader(payload);
+  PageInput input;
+  uint8_t flags = 0;
+  if (!reader.U64(input.call) || !reader.U64(input.window) ||
+      !reader.Byte(flags)) {
+    return base::unexpected(base::StrCat(
+        {"an input of ", base::NumberToString(payload.size()), " bytes"}));
+  }
+  if (flags & ~kAfterFlag) {
+    return base::unexpected(base::StrCat(
+        {"an input whose flags are ", base::NumberToString(flags)}));
+  }
+  input.after = flags & kAfterFlag;
+  const std::string_view samples = reader.Rest();
+  if (std::optional<std::string> refusal = InputSamplesRefusal(samples)) {
+    return base::unexpected(*std::move(refusal));
+  }
+  payload.erase(0, payload.size() - samples.size());
+  input.samples = std::move(payload);
+  return input;
+}
+
+std::string EncodeInputPlayedPayload(const PageInputPlayed& played) {
+  CHECK(played.outcome != PageInputOutcome::kPlayed || played.message.empty());
+  MessageWriter writer;
+  writer.U64(played.call);
+  writer.Byte(static_cast<uint8_t>(played.outcome));
+  writer.Raw(
+      base::TruncateUTF8ToByteSize(played.message, kMaxInputPlayedMessageSize));
+  return writer.Take();
+}
+
+base::expected<PageInputPlayed, std::string> ReadInputPlayedPayload(
+    std::string_view payload) {
+  MessageReader reader(payload);
+  PageInputPlayed played;
+  uint8_t outcome = 0;
+  if (!reader.U64(played.call) || !reader.Byte(outcome)) {
+    return base::unexpected(
+        base::StrCat({"an input's end of ",
+                      base::NumberToString(payload.size()), " bytes"}));
+  }
+  if (outcome > static_cast<uint8_t>(PageInputOutcome::kWindowClosed)) {
+    return base::unexpected(base::StrCat(
+        {"an input's end whose outcome is ", base::NumberToString(outcome)}));
+  }
+  played.outcome = static_cast<PageInputOutcome>(outcome);
+  const std::string_view message = reader.Rest();
+  if (played.outcome == PageInputOutcome::kPlayed && !message.empty()) {
+    return base::unexpected("an input's end that went well and says why not");
+  }
+  if (!base::IsStringUTF8AllowingNoncharacters(message)) {
+    return base::unexpected("an input's end that is not UTF-8");
+  }
+  played.message = std::string(message);
+  return played;
+}
+
+}  // namespace mitto

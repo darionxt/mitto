@@ -1,46 +1,68 @@
-// Copyright 2018 The Chromium Authors
-// Copyright 2017 The Chromium Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file of Chromium's source tree.
+// The keyboard of a Page's Machine: which keys are down and which locks are on,
+// and what Chrome's browser process on Windows sends the renderer as a key goes
+// down or comes up. The browser reads the modifiers of each message as Windows
+// has them by then, so the one of a Shift key going down says Shift already.
 //
-// The Keyboard Map API's Keyboard, navigator.keyboard: getLayoutMap(), as
-// Chrome's browser answers it for a page and its frames. Locking the keyboard
-// is a Known Gap.
-//
-// Upstream: third_party/blink/renderer/modules/keyboard/keyboard.cc
-// Upstream: third_party/blink/renderer/modules/keyboard/keyboard_layout.cc
-// Upstream: content/browser/keyboard_lock/keyboard_lock_service_impl.cc
+// Upstream: ui/events/win/events_win_utils.cc
+// Upstream: ui/events/blink/web_input_event.cc
+// Upstream: components/input/native_web_keyboard_event_aura.cc
+// Upstream: ui/base/ime/win/input_method_win_base.cc
+// Upstream: content/browser/renderer_host/render_widget_host_view_aura.cc
 
 #ifndef MITTO_DOM_KEYBOARD_H_
 #define MITTO_DOM_KEYBOARD_H_
 
-#include "mitto/bindings/exception_state.h"
-#include "mitto/bindings/script_wrappable.h"
-#include "v8/include/cppgc/visitor.h"
-#include "v8/include/v8-local-handle.h"
-#include "v8/include/v8-promise.h"
-#include "v8/include/v8-traced-handle.h"
+#include <stdint.h>
+
+#include <optional>
+#include <vector>
+
+#include "base/containers/flat_set.h"
+#include "mitto/dom/us_keyboard.h"
+#include "mitto/dom/web_keyboard_event.h"
 
 namespace mitto {
 
-class Keyboard final : public bindings::ScriptWrappable {
+// One key that goes down or comes up.
+struct KeyStroke {
+  // The key as FindUsKey() takes it, or 0 for a character that no US key types,
+  // which has no code.
+  uint32_t usage = 0;
+  bool down = true;
+  // Whether the event says Shift with no Shift key down, and whether it is no
+  // repeat although the key is down.
+  bool says_shift = false;
+  bool never_repeats = false;
+  // The character that the key is and types whatever is down beside it, or 0
+  // for the key's own.
+  char32_t character = 0;
+};
+
+class Keyboard {
  public:
-  static Keyboard* Create();
-
   Keyboard();
-  ~Keyboard() override;
+  Keyboard(const Keyboard&) = delete;
+  Keyboard& operator=(const Keyboard&) = delete;
+  ~Keyboard();
 
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-  void Trace(cppgc::Visitor* visitor) const override;
-
-  // The members of the interface. The calls before the browser answers share
-  // one promise, which resolves from a task of its own with a new map, and a
-  // later call asks again.
-  v8::Local<v8::Promise> GetLayoutMap(
-      bindings::ExceptionState& exception_state);
+  // The events of `stroke`, the oldest first: that of the key and, where
+  // Windows posts one, that of its character. None for the Enter key's release
+  // when its press did not reach the page.
+  std::vector<WebKeyboardEvent> Play(const KeyStroke& stroke);
 
  private:
-  v8::TracedReference<v8::Promise> pending_;
+  bool IsDown(uint32_t usage) const { return down_.contains(usage); }
+  KeyState State() const;
+  uint32_t Modifiers() const;
+
+  // The usages of the keys that are down, and the locks.
+  base::flat_set<uint32_t> down_;
+  bool caps_lock_ = false;
+  bool num_lock_ = false;
+  bool scroll_lock_ = false;
+  // RenderWidgetHostViewAura's accept_return_character_: whether the Enter key
+  // is down, without which the character of Control and M goes nowhere.
+  bool accept_return_character_ = false;
 };
 
 }  // namespace mitto
