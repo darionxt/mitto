@@ -38,7 +38,7 @@ _LISTENER = """<script>
   for (const type of ["over", "enter", "out", "leave", "move"]) {
     for (const device of ["pointer", "mouse"]) {
       document.addEventListener(device + type, (event) => {
-        let entry = `${event.type} ${nameOf(event.target)}`;
+        let entry = `${event.type} ${nameOf(event.target)}${event.pseudoTarget?.type ?? ""}`;
         entry += type === "move" ? ` ${event.clientX},${event.clientY}` : ` < ${nameOf(event.relatedTarget)}`;
         if (inFrame) parent.postMessage(entry, "*"); else put("page", entry);
       }, true);
@@ -158,7 +158,7 @@ CASES = {
                 ),
                 *_moves("host 80,80"),
                 *_boundaries("out host < host, over host < host, enter host < host"),
-                *_moves("host 20,20"),
+                *_moves("host::before 20,20"),
                 *_boundaries("out host < host, leave host < host, over host < host"),
                 *_moves("host 80,80"),
             ]
@@ -354,36 +354,21 @@ def test_the_events_of_a_path_are_chromes(page_program: None, monkeypatch: pytes
     assert reports == baseline.baseline.form["samples"]
 
 
-def test_a_move_says_which_pseudo_element_it_is_on(page: Any) -> None:
+def test_a_pseudo_element_that_a_move_is_on_is_its_elements_object(page: Any) -> None:
     page.evaluate(
         """{
-          document.body.innerHTML = "<style>#host::before { content: ''; position: absolute; inset: 0 50px 50px 0 }" +
-            "</style><div id=host></div>";
-          window.seen = [];
-          const host = document.querySelector("#host");
-          for (const type of ["pointerover", "pointermove", "mousemove", "mouseout"]) {
-            host.addEventListener(type, (event) => {
-              const pseudo = event.pseudoTarget;
-              seen.push(`${type} ${pseudo && pseudo.type} ${pseudo === host.pseudo("::before")}`);
-              window.last = event;
-            });
-          }
+          document.body.innerHTML = "<style>#host::before { content: ''; position: absolute; inset: 0 }</style>" +
+            "<div id=host></div>";
+          document.querySelector("#host").addEventListener("mousemove", (event) => {
+            window.last = event;
+            window.same = event.pseudoTarget === event.target.pseudo("::before");
+          });
         } 0""",
         timeout=_TIMEOUT,
     )
     _move(page, 20, 20)
-    _move(page, 80, 80)
-    assert page.evaluate("seen", timeout=_TIMEOUT) == [
-        "pointerover null false",
-        "pointermove ::before true",
-        "mousemove ::before true",
-        "mouseout null false",
-        "pointerover null false",
-        "pointermove null false",
-        "mousemove null false",
-    ]
     # Nothing has it once the dispatch is over.
-    assert page.evaluate("last.pseudoTarget", timeout=_TIMEOUT) is None
+    assert page.evaluate("[same, last.pseudoTarget]", timeout=_TIMEOUT) == [True, None]
 
 
 def test_the_mouse_leaves_at_a_place_outside_the_viewport(page: Any) -> None:
