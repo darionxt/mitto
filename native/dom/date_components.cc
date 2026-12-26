@@ -670,7 +670,9 @@ int ToMillisecondsSinceMidnight(double ms) {
 
 void DateComponents::SetMillisecondsSinceMidnightInternal(int ms_in_day) {
   DCHECK_GE(ms_in_day, 0);
-  DCHECK_LT(ms_in_day, base::Time::kMillisecondsPerDay);
+  // Blink wants less than a day, but a time just below zero, such as -1e-10,
+  // rounds up to a whole one. It gives 24:00 in both, which is no valid time.
+  DCHECK_LE(ms_in_day, base::Time::kMillisecondsPerDay);
   const std::div_t seconds =
       std::div(ms_in_day, static_cast<int>(base::Time::kMillisecondsPerSecond));
   millisecond_ = seconds.rem;

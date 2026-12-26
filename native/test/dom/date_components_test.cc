@@ -31,6 +31,18 @@ TEST(DateComponentsTest, WeeksAroundTheLastDate) {
   EXPECT_FALSE(WeekOf(1e30));
 }
 
+// A number just below zero is a whole day after midnight, once rounded.
+TEST(DateComponentsTest, TimesBeforeMidnight) {
+  const auto time_of = [](double ms) {
+    DateComponents components;
+    EXPECT_TRUE(components.SetMillisecondsSinceMidnight(ms));
+    return components.ToString();
+  };
+  EXPECT_TRUE(time_of(0) == u"00:00");
+  EXPECT_TRUE(time_of(-0.4) == u"23:59:59.999");
+  EXPECT_TRUE(time_of(-1e-10) == u"24:00");
+}
+
 TEST(DateComponentsTest, WeeksBeforeTheFirstYear) {
   EXPECT_FALSE(WeekOf(-kLastDate));
   EXPECT_FALSE(WeekOf(-kLastDate - 1));
