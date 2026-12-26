@@ -43,7 +43,6 @@ struct ContainerSize {
     // The container's style then, if the glyphs of its font count for the
     // result and nothing around the container does.
     scoped_refptr<const ComputedStyle> glyph_style;
-    bool uses_line_height = false;
   };
 
   ContainerSize();
@@ -65,6 +64,9 @@ struct ContainerSize {
   // Those of the queries in it that ask for the size. Another size that gives
   // the same ones leaves the styles as they are.
   std::map<const ContainerQuery*, Result> results;
+  // Whether the container's line height counts for one of the queries, which
+  // then has all of them evaluated again once it changes.
+  bool uses_line_height = false;
   // Whether a unit in it asked for the size, so that any other one counts.
   bool is_referenced_by_unit = false;
   // Whether the styles in it can go by a size that it has lost.
@@ -90,8 +92,9 @@ class ContainerQueryEvaluator {
   ~ContainerQueryEvaluator();
 
   // ComputeSizeChange(): whether a query that asked for the size of `container`
-  // comes to something else now.
-  static bool HasOtherResults(Element& container, StyleEngine& engine);
+  // comes to something else now. If none does, all of them hold for the style
+  // that the container has now.
+  static bool UpdateResults(Element& container, StyleEngine& engine);
 
   // Whether the rule applies, and all that it is in.
   bool Matches(const StyleContainer& container);

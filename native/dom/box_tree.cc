@@ -423,7 +423,7 @@ void BoxTree::UpdateForSizeContainer(Element& container,
       known.is_outdated ||
       (has_other_size &&
        (known.is_referenced_by_unit ||
-        ContainerQueryEvaluator::HasOtherResults(container, *style_engine_)));
+        ContainerQueryEvaluator::UpdateResults(container, *style_engine_)));
   if (style_images_) {
     sized_container_ = &container;
     style_images_->DidSizeContainer(container, has_other_styles);

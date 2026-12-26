@@ -261,9 +261,25 @@ bool KeepsResultOfGlyphs(CssToLengthConversionData::Flags flags) {
                     kDynamicViewport | kContainerRelative | kSiblingRelative));
 }
 
-// ApplyScrollStateAndStyleChanges(): whether `result` holds for the container
-// with the style that it has now, if it has the size that it had.
+// Notes in `size` what `result`, one of its results, goes by: `flags` are those
+// of the query that `selector` is of, and `style` is the container's.
+void SetDependencies(CssToLengthConversionData::Flags flags,
+                     const ContainerSelector& selector,
+                     const ComputedStyle& style,
+                     ContainerSize::Result& result,
+                     ContainerSize& size) {
+  result.glyph_style =
+      selector.SelectsSizeContainersAlone() && KeepsResultOfGlyphs(flags)
+          ? base::WrapRefCounted(&style)
+          : nullptr;
+  size.uses_line_height |= !!(flags & CssToLengthConversionData::kLhRelative);
+}
+
+// ApplyScrollStateAndStyleChanges(): whether `result`, one of those of `size`,
+// holds for the container with the style that it has now, if it has the size
+// that it had.
 bool IsCurrent(const ContainerSize::Result& result,
+               const ContainerSize& size,
                const ComputedStyle& style) {
   if (!result.glyph_style || style.IsEnsuredInDisplayNone() ||
       style.Display() == EDisplay::kContents) {
@@ -273,7 +289,7 @@ bool IsCurrent(const ContainerSize::Result& result,
   return style.ContainerType() == old_style.ContainerType() &&
          style.GetWritingDirection() == old_style.GetWritingDirection() &&
          base::ValuesEquivalent(style.GetFont(), old_style.GetFont()) &&
-         (!result.uses_line_height ||
+         (!size.uses_line_height ||
           style.GetFontSizeStyle().ComputedLineHeight() ==
               old_style.GetFontSizeStyle().ComputedLineHeight());
 }
@@ -286,6 +302,7 @@ ContainerSize::~ContainerSize() = default;
 
 void ContainerSize::ClearResults() {
   results.clear();
+  uses_line_height = false;
   is_referenced_by_unit = false;
   is_outdated = false;
 }
@@ -306,18 +323,23 @@ ContainerQueryEvaluator::ContainerQueryEvaluator(Element& element,
 ContainerQueryEvaluator::~ContainerQueryEvaluator() = default;
 
 // static
-bool ContainerQueryEvaluator::HasOtherResults(Element& container,
-                                              StyleEngine& engine) {
+bool ContainerQueryEvaluator::UpdateResults(Element& container,
+                                            StyleEngine& engine) {
   ContainerQueryEvaluator evaluator(container, /*part=*/nullptr, kPseudoIdNone,
                                     engine);
   const Candidate candidate{&container, kPseudoIdNone};
-  return std::ranges::any_of(
-      container.EnsureContainerSize().results, [&](const auto& entry) {
-        const auto& [query, result] = entry;
-        CssToLengthConversionData::Flags flags = 0;
-        return evaluator.Matches(*query->Condition(), candidate, flags) !=
-               result.matches;
-      });
+  ContainerSize& size = container.EnsureContainerSize();
+  for (auto& [query, result] : size.results) {
+    CssToLengthConversionData::Flags flags = 0;
+    if (evaluator.Matches(*query->Condition(), candidate, flags) !=
+        result.matches) {
+      return true;
+    }
+    // Without a size the query did not come to its lengths.
+    SetDependencies(flags, ContainerSelector(*query),
+                    evaluator.StyleOf(candidate), result, size);
+  }
+  return false;
 }
 
 bool ContainerQueryEvaluator::Matches(const StyleContainer& container) {
@@ -360,22 +382,18 @@ bool ContainerQueryEvaluator::Matches(const ContainerQuery& query,
   }
   // EvalAndAdd(): only another size or style of the container has its queries
   // evaluated again, not another font face for the same style.
-  const ContainerSize& size = SizeForStyles(*container.element);
+  ContainerSize& size = SizeForStyles(*container.element);
   const auto known = size.results.find(&query);
   if (known != size.results.end() && !size.is_outdated &&
-      IsCurrent(known->second, StyleOf(container))) {
+      IsCurrent(known->second, size, StyleOf(container))) {
     engine_.SetStyleAffectedByLayout();
     return known->second.matches;
   }
   const bool matches = Matches(*condition, container, flags);
   ContainerSize::Result result{.queries = base::WrapRefCounted(&queries),
                                .matches = matches};
-  if (selector.SelectsSizeContainersAlone() && KeepsResultOfGlyphs(flags)) {
-    result.glyph_style = base::WrapRefCounted(&StyleOf(container));
-    result.uses_line_height = flags & CssToLengthConversionData::kLhRelative;
-  }
-  SizeForStyles(*container.element)
-      .results.insert_or_assign(&query, std::move(result));
+  SetDependencies(flags, selector, StyleOf(container), result, size);
+  size.results.insert_or_assign(&query, std::move(result));
   return matches;
 }
 
@@ -496,6 +514,7 @@ ContainerSize& ContainerQueryEvaluator::SizeForStyles(Element& container) {
     // All styles are made again since then, so what older ones asked for no
     // longer counts, such as the queries of a sheet that is gone.
     size.results.clear();
+    size.uses_line_height = false;
     size.is_referenced_by_unit = false;
   }
   return size;
