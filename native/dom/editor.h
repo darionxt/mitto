@@ -62,6 +62,8 @@
 #ifndef MITTO_DOM_EDITOR_H_
 #define MITTO_DOM_EDITOR_H_
 
+#include <string>
+
 #include "mitto/dom/heap_vector.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
@@ -90,6 +92,15 @@ class Editor final : public cppgc::GarbageCollected<Editor> {
     last_edit_command_ = command;
   }
 
+  // The local name of the elements that edits put paragraphs in, "div" or "p",
+  // as execCommand("defaultParagraphSeparator") sets it.
+  const std::u16string& DefaultParagraphSeparator() const {
+    return default_paragraph_separator_;
+  }
+  void SetDefaultParagraphSeparator(const std::u16string& local_name) {
+    default_paragraph_separator_ = local_name;
+  }
+
   bool CanUndo() const { return !undo_steps_.empty(); }
   bool CanRedo() const { return !redo_steps_.empty(); }
   // Nothing if there is none. A window's frame shows the document.
@@ -109,6 +120,7 @@ class Editor final : public cppgc::GarbageCollected<Editor> {
   HeapVector<UndoStep> undo_steps_;
   HeapVector<UndoStep> redo_steps_;
   bool in_redo_ = false;
+  std::u16string default_paragraph_separator_ = u"div";
 };
 
 }  // namespace mitto

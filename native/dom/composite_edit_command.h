@@ -58,6 +58,7 @@ class Element;
 class Node;
 class Text;
 class UndoStep;
+struct DeleteSelectionOptions;
 
 class CompositeEditCommand : public EditCommand {
  public:
@@ -123,7 +124,7 @@ class CompositeEditCommand : public EditCommand {
                                    const Position& position,
                                    EditingState& editing_state);
 
-  void RemoveNode(Node* node, EditingState& editing_state);
+  virtual void RemoveNode(Node* node, EditingState& editing_state);
   void RemoveNodePreservingChildren(Node& node, EditingState& editing_state);
   // With what around it would show nothing without it, up to `exclude_node`.
   void RemoveNodeAndPruneAncestors(Node& node,
@@ -159,7 +160,7 @@ class CompositeEditCommand : public EditCommand {
   void InsertTextIntoNode(Text& node,
                           uint32_t offset,
                           const std::u16string& text);
-  void DeleteTextFromNode(Text& node, uint32_t offset, uint32_t count);
+  virtual void DeleteTextFromNode(Text& node, uint32_t offset, uint32_t count);
   void ReplaceTextInNode(Text& node,
                          uint32_t offset,
                          uint32_t count,
@@ -203,11 +204,38 @@ class CompositeEditCommand : public EditCommand {
   // `position` is at the line break of one.
   void RemovePlaceholderAt(const Position& position);
 
+  // Makes the white space at both sides of `position` show, where something is
+  // about to part it, and gives where that place is then.
+  Position PrepareWhitespaceAtPositionForSplit(const Position& position);
+
+  // Deletes what the edit leaves selected, and gives whether the edit may go
+  // on.
+  bool DeleteSelection(EditingState& editing_state,
+                       const DeleteSelectionOptions& options);
+  // Removes the empty paragraph that the edit left the caret in, but nothing
+  // around `destination`, which may be null.
+  void CleanupAfterDeletion(EditingState& editing_state,
+                            const Position& destination);
+  // Removes the empty paragraph of `paragraph` and leaves the caret at
+  // `destination`. Both are places where a caret may stand.
+  void MoveEmptyParagraph(const Position& paragraph,
+                          const Position& destination,
+                          EditingState& editing_state);
+
+  // Puts a paragraph after its list in the place of an empty item that the
+  // caret is in, or splits the list for it. False if it is in none.
+  bool BreakOutOfEmptyListItem(EditingState& editing_state);
+  // Puts a line before the quote of a mail in the place of its first one, if
+  // the caret is there and it is empty. False if it is not.
+  bool BreakOutOfEmptyMailBlockquotedParagraph(EditingState& editing_state);
+
   const HeapVector<EditCommand>& Commands() const { return commands_; }
 
  private:
   // Applies a command that never aborts the edit.
   void ApplySimpleCommand(SimpleEditCommand& command);
+  void ReplaceCollapsibleWhitespaceWithNonBreakingSpaceIfNeeded(
+      const PositionWithAffinity& position);
 
   // The edit that this is a part of, or null.
   cppgc::Member<CompositeEditCommand> parent_;

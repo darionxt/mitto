@@ -140,6 +140,17 @@ uint32_t CaretMinOffset(const Node& node);
 uint32_t PreviousGraphemeBoundaryOf(const Node& node, uint32_t current);
 uint32_t NextGraphemeBoundaryOf(const Node& node, uint32_t current);
 
+// How far PreviousPositionOf() goes back in a text.
+enum class PositionMoveType : uint8_t {
+  kCodeUnit,
+  // What Backspace deletes (backspace_boundary.h).
+  kBackwardDeletion,
+};
+// The place of the DOM before `position`, whether a caret may stand there or
+// not, or `position` at the start of the tree.
+Position PreviousPositionOf(const Position& position,
+                            PositionMoveType move_type);
+
 // The nearest position past or before `position` where a caret may stand
 // (visible_units.h), or null.
 Position NextCandidate(const Position& position);

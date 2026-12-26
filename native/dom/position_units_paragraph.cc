@@ -369,18 +369,20 @@ PositionInFlatTree EndOfParagraph(const PositionInFlatTree& position,
   return EndOfParagraphAlgorithm(position, rule);
 }
 
-bool IsStartOfParagraph(const Position& position) {
+bool IsStartOfParagraph(const Position& position,
+                        EditingBoundaryCrossingRule rule) {
   const Position visible = CreateVisiblePosition(position).GetPosition();
   return visible.IsNotNull() &&
-         visible ==
-             CreateVisiblePosition(StartOfParagraph(visible)).GetPosition();
+         visible == CreateVisiblePosition(StartOfParagraph(visible, rule))
+                        .GetPosition();
 }
 
-bool IsEndOfParagraph(const Position& position) {
+bool IsEndOfParagraph(const Position& position,
+                      EditingBoundaryCrossingRule rule) {
   const Position visible = CreateVisiblePosition(position).GetPosition();
   return visible.IsNotNull() &&
          visible ==
-             CreateVisiblePosition(EndOfParagraph(visible)).GetPosition();
+             CreateVisiblePosition(EndOfParagraph(visible, rule)).GetPosition();
 }
 
 }  // namespace mitto

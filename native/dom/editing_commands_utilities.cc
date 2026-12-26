@@ -36,10 +36,14 @@
 
 #include "mitto/dom/document.h"
 #include "mitto/dom/editing_utilities.h"
+#include "mitto/dom/editor.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_queue_scope.h"
 #include "mitto/dom/frame_selection.h"
+#include "mitto/dom/html_element.h"
+#include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/input_event.h"
+#include "mitto/dom/list_item_ordinal.h"
 #include "mitto/dom/local_caret_rect.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/node_traversal.h"
@@ -88,11 +92,6 @@ bool IsSpecialElement(const Node& node) {
                            layout_object->IsFloating());
 }
 
-bool IsListItemNode(const Node* node) {
-  return node && node->GetLayoutObject() &&
-         node->GetLayoutObject()->IsListItem();
-}
-
 Element* FirstInSpecialElement(const Position& position) {
   const Element* const root =
       RootEditableElementOf(*position.ComputeContainerNode());
@@ -107,7 +106,7 @@ Element* FirstInSpecialElement(const Position& position) {
     const PositionWithAffinity first_in_element =
         CreateVisiblePosition(Position::FirstPositionInOrBeforeNode(*node));
     if ((IsDisplayInsideTable(node) &&
-         !IsListItemNode(visible.ComputeContainerNode()) &&
+         !list_item_ordinal::IsListItem(*visible.ComputeContainerNode()) &&
          visible == NextPositionOf(first_in_element).GetPosition()) ||
         visible == first_in_element.GetPosition()) {
       return static_cast<Element*>(node);
@@ -153,35 +152,6 @@ Position BesideSpecialElement(const Position& position,
   return result;
 }
 
-// Blink's PreviousPositionOf() by a code unit: a place of the DOM, whether a
-// caret may stand there or not.
-Position PreviousCodeUnitPositionOf(const Position& position) {
-  const Node& node = *position.AnchorNode();
-  const uint32_t offset = position.ComputeEditingOffset();
-  if (offset > 0) {
-    if (EditingIgnoresContent(node)) {
-      return Position::BeforeNode(node);
-    }
-    if (const Node* const child = NodeTraversal::ChildAt(node, offset - 1)) {
-      return Position::LastPositionInOrAfterNode(*child);
-    }
-    // There are two reasons child might be 0:
-    //   1) The node is node like a text node that is not an element, and
-    //      therefore has no children. Going backward one character at a
-    //      time is correct.
-    //   2) The old offset was a bogus offset like (<br>, 1), and there is
-    //      no child. Going from 1 to 0 is correct.
-    return Position::CreateWithoutValidation(node, offset - 1);
-  }
-  const Node* const parent = node.ParentNode();
-  if (!parent) {
-    return position;
-  }
-  return EditingIgnoresContent(*parent)
-             ? Position::BeforeNode(*parent)
-             : Position(parent, NodeTraversal::Index(node));
-}
-
 // The nearest place before `position` that shows as another one, in one editing
 // host, or `position`.
 Position PreviousCharacterPosition(const Position& position,
@@ -202,7 +172,7 @@ Position PreviousCharacterPosition(const Position& position,
     // TODO(yosin) When we use `PreviousCharacterPosition()` other than
     // finding leading whitespace, we should use `Character` instead of
     // `CodePoint`.
-    current = PreviousCodeUnitPositionOf(current);
+    current = PreviousPositionOf(current, PositionMoveType::kCodeUnit);
     if (RootEditableElementOf(*current.AnchorNode()) != root) {
       return position;
     }
@@ -213,26 +183,6 @@ Position PreviousCharacterPosition(const Position& position,
     }
   }
   return position;
-}
-
-// The character after a caret at `position`, or 0.
-char16_t CharacterAfter(const PositionWithAffinity& position) {
-  // We canonicalize to the first of two equivalent candidates, but the second
-  // of the two candidates is the one that will be inside the text node
-  // containing the character after this visible position.
-  const Position forward = MostForwardCaretPosition(position.GetPosition());
-  if (forward.IsNull() || !forward.IsOffsetInAnchor() ||
-      !forward.AnchorNode()->IsTextNode()) {
-    return 0;
-  }
-  const std::u16string& data =
-      static_cast<const Text&>(*forward.AnchorNode()).Data();
-  const uint32_t offset = forward.OffsetInContainerNode();
-  return offset < data.size() ? data[offset] : 0;
-}
-
-bool IsCollapsibleWhitespace(char16_t character) {
-  return character == ' ' || character == '\n';
 }
 
 // The box that is not in a line around the container of `position`, or null.
@@ -310,6 +260,14 @@ Element* TableElementJustAfter(const Position& position) {
              : nullptr;
 }
 
+Element* TableElementJustBefore(const Position& position) {
+  const Position upstream = MostBackwardCaretPosition(position);
+  return IsDisplayInsideTable(upstream.AnchorNode()) &&
+                 upstream.AtLastEditingPositionForNode()
+             ? static_cast<Element*>(upstream.AnchorNode())
+             : nullptr;
+}
+
 Node* EnclosingNodeOfType(const Position& position,
                           bool (*is_of_type)(const Node&),
                           EditingBoundaryCrossingRule rule) {
@@ -336,6 +294,25 @@ Node* EnclosingNodeOfType(const Position& position,
     }
   }
   return nullptr;
+}
+
+Node* HighestEnclosingNodeOfType(const Position& position,
+                                 bool (*is_of_type)(const Node&)) {
+  Node* highest = nullptr;
+  const Node* const root = HighestEditableRoot(position);
+  for (Node* node = position.ComputeContainerNode(); node;
+       node = node->ParentNode()) {
+    if (root && !IsEditable(*node)) {
+      continue;
+    }
+    if (is_of_type(*node)) {
+      highest = node;
+    }
+    if (node == root) {
+      break;
+    }
+  }
+  return highest;
 }
 
 bool IsMailHtmlBlockquoteElement(const Node& node) {
@@ -392,6 +369,56 @@ Position PositionAfterContainingSpecialElement(const Position& position,
                  : position;
 }
 
+bool IsHtmlListElement(const Node& node) {
+  return IsHTMLElementNamed(node, u"ul") || IsHTMLElementNamed(node, u"ol") ||
+         IsHTMLElementNamed(node, u"dl");
+}
+
+bool IsListItemTag(const Node& node) {
+  return IsHTMLElementNamed(node, u"li") || IsHTMLElementNamed(node, u"dd") ||
+         IsHTMLElementNamed(node, u"dt");
+}
+
+Node* EnclosingListChild(Node* node) {
+  if (!node) {
+    return nullptr;
+  }
+  // Check for a list item element, or for a node whose parent is a list
+  // element. Such a node will appear visually as a list item (but without a
+  // list marker)
+  const Node* const root =
+      HighestEditableRoot(Position::FirstPositionInOrBeforeNode(*node));
+  for (; node && node->ParentNode(); node = node->ParentNode()) {
+    if (node == root) {
+      return nullptr;
+    }
+    if (IsListItemTag(*node) || IsHtmlListElement(*node->ParentNode())) {
+      return node;
+    }
+    if (IsTableCell(*node)) {
+      return nullptr;
+    }
+  }
+  return nullptr;
+}
+
+Node* EnclosingEmptyListItem(const Position& position) {
+  // Check that position is on a line by itself inside a list item
+  Node* const list_child = EnclosingListChild(position.AnchorNode());
+  if (!list_child || !IsStartOfParagraph(position) ||
+      !IsEndOfParagraph(position)) {
+    return nullptr;
+  }
+  return CreateVisiblePosition(
+             Position::FirstPositionInOrBeforeNode(*list_child))
+                         .GetPosition() == position &&
+                 CreateVisiblePosition(
+                     Position::LastPositionInOrAfterNode(*list_child))
+                         .GetPosition() == position
+             ? list_child
+             : nullptr;
+}
+
 bool CanMergeLists(const Element& first_list, const Element& second_list) {
   return first_list.IsHTMLElement() && second_list.IsHTMLElement() &&
          // make sure the list types match (ol vs. ul)
@@ -409,6 +436,25 @@ bool CanMergeLists(const Element& first_list, const Element& second_list) {
                  MostBackwardCaretPosition(
                      Position::InParentBeforeNode(second_list)))
                  .GetPosition();
+}
+
+char16_t CharacterAfter(const PositionWithAffinity& position) {
+  // We canonicalize to the first of two equivalent candidates, but the second
+  // of the two candidates is the one that will be inside the text node
+  // containing the character after this visible position.
+  const Position forward = MostForwardCaretPosition(position.GetPosition());
+  if (forward.IsNull() || !forward.IsOffsetInAnchor() ||
+      !forward.AnchorNode()->IsTextNode()) {
+    return 0;
+  }
+  const std::u16string& data =
+      static_cast<const Text&>(*forward.AnchorNode()).Data();
+  const uint32_t offset = forward.OffsetInContainerNode();
+  return offset < data.size() ? data[offset] : 0;
+}
+
+bool IsCollapsibleWhitespace(char16_t character) {
+  return character == ' ' || character == '\n';
 }
 
 Position LeadingCollapsibleWhitespacePosition(const Position& position,
@@ -458,6 +504,17 @@ Position TrailingWhitespacePosition(const Position& position) {
              : Position();
 }
 
+Position ComputePositionForNodeRemovalPreservingChildren(
+    const Position& position,
+    const Node& node) {
+  const uint32_t offset =
+      position.IsOffsetInAnchor() ? position.OffsetInContainerNode() : 0;
+  const Position result = ComputePositionForNodeRemoval(position, node);
+  return offset == 0 ? result
+                     : Position::CreateWithoutValidation(
+                           *result.ComputeContainerNode(), offset);
+}
+
 bool IsRenderedCharacter(const Position& position) {
   if (position.IsNull()) {
     return false;
@@ -488,6 +545,11 @@ bool RendersInDifferentPosition(const Position& position1,
   return LocalRectToAbsoluteQuad(*caret_rect1.layout_object,
                                  caret_rect1.rect) !=
          LocalRectToAbsoluteQuad(*caret_rect2.layout_object, caret_rect2.rect);
+}
+
+Element* CreateDefaultParagraphElement(Document& document) {
+  return CreateHTMLElement(document,
+                           document.EnsureEditor().DefaultParagraphSeparator());
 }
 
 void DispatchInputEventEditableContentChanged(

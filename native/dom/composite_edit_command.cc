@@ -38,6 +38,7 @@
 #include "base/notreached.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/compare_positions.h"
+#include "mitto/dom/delete_selection_command.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/edit_command.h"
 #include "mitto/dom/editing_commands_utilities.h"
@@ -54,6 +55,7 @@
 #include "mitto/dom/node_traversal.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/position_units.h"
+#include "mitto/dom/relocatable_position.h"
 #include "mitto/dom/selection_for_undo_step.h"
 #include "mitto/dom/selection_template.h"
 #include "mitto/dom/simple_edit_commands.h"
@@ -834,6 +836,373 @@ void CompositeEditCommand::RemovePlaceholderAt(const Position& position) {
   EditingState editing_state;
   RemoveNode(node, editing_state);
   DCHECK(!editing_state.IsAborted());
+}
+
+void CompositeEditCommand::
+    ReplaceCollapsibleWhitespaceWithNonBreakingSpaceIfNeeded(
+        const PositionWithAffinity& position) {
+  if (!IsCollapsibleWhitespace(CharacterAfter(position))) {
+    return;
+  }
+  const Position forward = MostForwardCaretPosition(position.GetPosition());
+  ReplaceTextInNode(static_cast<Text&>(*forward.AnchorNode()),
+                    forward.OffsetInContainerNode(), 1, u"\u00A0");
+}
+
+Position CompositeEditCommand::PrepareWhitespaceAtPositionForSplit(
+    const Position& position) {
+  const Node* const node = position.AnchorNode();
+  if (!node || !node->IsTextNode() || !IsRichlyEditable(*node) ||
+      static_cast<const Text&>(*node).Data().empty()) {
+    return position;
+  }
+  const LayoutObject* const layout_object = node->GetLayoutObject();
+  if (layout_object && layout_object->Style().ShouldPreserveWhiteSpaces()) {
+    return position;
+  }
+
+  // Delete collapsed whitespace so that inserting nbsps doesn't uncollapse it.
+  const Position upstream = MostBackwardCaretPosition(position);
+  const RelocatablePosition relocatable_upstream(upstream);
+  DeleteInsignificantText(upstream, MostForwardCaretPosition(position));
+
+  GetDocument().UpdateStyleAndLayout();
+  const Position result =
+      MostForwardCaretPosition(relocatable_upstream.GetPosition());
+  ReplaceCollapsibleWhitespaceWithNonBreakingSpaceIfNeeded(
+      PreviousPositionOf(CreateVisiblePosition(result).GetPosition()));
+
+  GetDocument().UpdateStyleAndLayout();
+  ReplaceCollapsibleWhitespaceWithNonBreakingSpaceIfNeeded(
+      CreateVisiblePosition(result));
+  return result;
+}
+
+bool CompositeEditCommand::DeleteSelection(
+    EditingState& editing_state,
+    const DeleteSelectionOptions& options) {
+  if (!EndingSelection().IsRange()) {
+    return true;
+  }
+  ApplyCommandToComposite(
+      *bindings::MakeGarbageCollected<DeleteSelectionCommand>(GetDocument(),
+                                                              options),
+      editing_state);
+  if (editing_state.IsAborted()) {
+    return false;
+  }
+  if (!EndingSelection().IsValidFor(GetDocument())) {
+    editing_state.Abort();
+    return false;
+  }
+  return true;
+}
+
+void CompositeEditCommand::CleanupAfterDeletion(EditingState& editing_state,
+                                                const Position& destination) {
+  const Position caret_after_delete =
+      EndingVisibleSelection().VisibleStart().GetPosition();
+  if (caret_after_delete == destination ||
+      !IsStartOfParagraph(caret_after_delete) ||
+      !IsEndOfParagraph(caret_after_delete)) {
+    return;
+  }
+  // Note: We want the rightmost candidate.
+  const Position position = MostForwardCaretPosition(caret_after_delete);
+  Node& node = *position.AnchorNode();
+  const Node* const destination_node = destination.AnchorNode();
+  if (destination_node == &node) {
+    editing_state.Abort();
+    return;
+  }
+  // Bail if we'd remove an ancestor of our destination.
+  if (destination_node &&
+      NodeTraversal::IsDescendantOf(*destination_node, node)) {
+    return;
+  }
+
+  // Normally deletion will leave a br as a placeholder.
+  if (IsHTMLElementNamed(node, u"br")) {
+    RemoveNodeAndPruneAncestors(node, editing_state, destination_node);
+    return;
+  }
+  // If the selection to move was empty and in an empty block that doesn't
+  // require a placeholder to prop itself open (like a bordered div or an li),
+  // remove it during the move (the list removal code expects this behavior).
+  if (IsEnclosingBlock(node)) {
+    // If caret position after deletion and destination position coincides,
+    // node should not be removed.
+    if (!RendersInDifferentPosition(position, destination)) {
+      Prune(&node, editing_state, destination_node);
+      return;
+    }
+    RemoveNodeAndPruneAncestors(node, editing_state, destination_node);
+    return;
+  }
+  if (LineBreakExistsAtPosition(position)) {
+    // There is a preserved '\n' at the caret.
+    // We can safely assume this is a text node.
+    Text& text = static_cast<Text&>(node);
+    if (text.Data().size() == 1) {
+      RemoveNodeAndPruneAncestors(node, editing_state, destination_node);
+    } else {
+      DeleteTextFromNode(text, position.ComputeOffsetInContainerNode(), 1);
+    }
+  }
+}
+
+// What is left of Blink's MoveParagraphs() and of its command that replaces a
+// selection, without anything to move.
+void CompositeEditCommand::MoveEmptyParagraph(const Position& paragraph,
+                                              const Position& destination,
+                                              EditingState& editing_state) {
+  DCHECK(paragraph.IsNotNull());
+  DCHECK(destination.IsNotNull());
+  DCHECK(paragraph != destination);
+  const RelocatablePosition before_paragraph(
+      PreviousPositionOf(paragraph, EditingBoundaryCrossingRule::kCannotCross)
+          .GetPosition());
+  const RelocatablePosition after_paragraph(
+      NextPositionOf(PositionWithAffinity(paragraph),
+                     EditingBoundaryCrossingRule::kCannotCross)
+          .GetPosition());
+
+  SetEndingSelection(
+      SelectionForUndoStep(SelectionInDomTree::Collapsed(paragraph)));
+  const auto is_destination_editable = [&] {
+    return VisibleSelection(SelectionInDomTree::Collapsed(destination))
+        .RootEditableElement();
+  };
+  if (!is_destination_editable() ||
+      !EndingVisibleSelection().RootEditableElement()) {
+    return;
+  }
+  CleanupAfterDeletion(editing_state, destination);
+  if (editing_state.IsAborted()) {
+    return;
+  }
+  if (!destination.IsValidFor(GetDocument())) {
+    editing_state.Abort();
+    return;
+  }
+  GetDocument().UpdateStyleAndLayout();
+
+  // Add a br if pruning an empty block level element caused a collapse. For
+  // example:
+  // foo^
+  // <div>bar</div>
+  // baz
+  // Imagine moving 'bar' to ^. 'bar' will be deleted and its div pruned. That
+  // would cause 'baz' to collapse onto the line with 'foobar' unless we insert
+  // a br. Must recanonicalize these two positions after the pruning above.
+  const Position before =
+      CreateVisiblePosition(before_paragraph.GetPosition()).GetPosition();
+  const Position after =
+      CreateVisiblePosition(after_paragraph.GetPosition()).GetPosition();
+  if (before.IsNotNull() &&
+      ((!IsStartOfParagraph(before) && !IsEndOfParagraph(before)) ||
+       before == after)) {
+    // FIXME: Trim text between the two if they aren't equal.
+    InsertNodeAt(*CreateHTMLElement(GetDocument(), u"br"), before,
+                 editing_state);
+    if (editing_state.IsAborted()) {
+      return;
+    }
+    GetDocument().UpdateStyleAndLayout();
+  }
+
+  const VisibleSelection destination_selection(
+      SelectionInDomTree::Collapsed(destination));
+  if (EndingSelection().IsNone() || destination_selection.IsNone()) {
+    // `destination` became invisible.
+    editing_state.Abort();
+    return;
+  }
+  SetEndingSelection(SelectionForUndoStep(destination_selection.AsSelection()));
+  if (destination_selection.RootEditableElement()) {
+    PositionOutsideTabSpan(
+        PrepareWhitespaceAtPositionForSplit(destination_selection.Start()));
+  }
+}
+
+bool CompositeEditCommand::BreakOutOfEmptyListItem(
+    EditingState& editing_state) {
+  Node* const empty_list_item = EnclosingEmptyListItem(
+      EndingVisibleSelection().VisibleStart().GetPosition());
+  // FIXME: Can't we do something better when the immediate parent wasn't a list
+  // node?
+  Node* const list_node =
+      empty_list_item ? empty_list_item->ParentNode() : nullptr;
+  if (!list_node || !IsHtmlListElement(*list_node) ||
+      IsHTMLElementNamed(*list_node, u"dl") || !IsEditable(*list_node) ||
+      list_node == RootEditableElementOf(*empty_list_item)) {
+    return false;
+  }
+  Element& list = static_cast<Element&>(*list_node);
+
+  Element* new_block = nullptr;
+  if (Node* const block_enclosing_list = list.ParentNode()) {
+    if (IsHTMLElementNamed(*block_enclosing_list, u"li")) {
+      // The list is inside another list item.
+      if (CreateVisiblePosition(Position::AfterNode(*block_enclosing_list))
+              .GetPosition() ==
+          CreateVisiblePosition(Position::AfterNode(list)).GetPosition()) {
+        // If the list appears at the end of the outer list item, then move
+        // the list outside of this list item, e.g.
+        //   <ul><li>hello <ul><li><br></li></ul> </li></ul>
+        // should become
+        //   <ul><li>hello</li> <ul><li><br></li></ul> </ul>
+        // after this section.
+        //
+        // If the list does NOT appear at the end, then we should consider it as
+        // a regular paragraph, e.g.
+        //   <ul><li> <ul><li><br></li></ul> hello</li></ul>
+        // should become
+        //   <ul><li> <div><br></div> hello</li></ul>
+        // at the end
+        SplitElement(static_cast<Element&>(*block_enclosing_list), list);
+        if (Node* const split_item = list.ParentNode()) {
+          RemoveNodePreservingChildren(*split_item, editing_state);
+        }
+        if (editing_state.IsAborted()) {
+          return false;
+        }
+        new_block = CreateHTMLElement(GetDocument(), u"li");
+      }
+      // If the list does NOT appear at the end of the outer list item, then
+      // behave as if in a regular paragraph.
+    } else if (IsHTMLElementNamed(*block_enclosing_list, u"ol") ||
+               IsHTMLElementNamed(*block_enclosing_list, u"ul")) {
+      new_block = CreateHTMLElement(GetDocument(), u"li");
+    }
+  }
+  if (!new_block) {
+    new_block = CreateDefaultParagraphElement(GetDocument());
+  }
+
+  const auto sibling = [&](Node* (Node::*next)() const) {
+    Node* node = (empty_list_item->*next)();
+    while (node && empty_list_item->IsElementNode() && !node->IsElementNode()) {
+      node = (node->*next)();
+    }
+    return node;
+  };
+  Node* const previous_list_node = sibling(&Node::PreviousSibling);
+  Node* const next_list_node = sibling(&Node::NextSibling);
+  if (next_list_node) {
+    // If the item follows another list item or nested list, split the list
+    // node.
+    if (previous_list_node && (IsListItemTag(*previous_list_node) ||
+                               IsHtmlListElement(*previous_list_node))) {
+      SplitElement(list, *empty_list_item);
+    }
+
+    // If the item is followed by other list item or nested list, then insert
+    // the new block before the list node. Because we have split the element,
+    // the item is the first element in the list node.
+    // i.e. insert the block before ul or ol whose first element is the item.
+    InsertNodeBefore(*new_block, list, editing_state);
+    if (editing_state.IsAborted()) {
+      return false;
+    }
+    RemoveNode(empty_list_item, editing_state);
+  } else {
+    // When the item does not follow any list item or nested list, insert the
+    // new block after the enclosing list node. Remove the enclosing node if
+    // the item is the only child; otherwise just remove the item.
+    //   <ul>                             <ul>
+    //     <li>                             <li>
+    //       abc                              abc
+    //       <ul>                             <ul>
+    //         <li>def</li>                     <li>def</li>
+    //         <li>{}<br></li>    ->          </ul>
+    //       </ul>                            <div>{}<br></div>
+    //       ghi                              ghi
+    //     </li>                            </li>
+    //   </ul>                            </ul>
+    InsertNodeAfter(*new_block, list, editing_state);
+    if (editing_state.IsAborted()) {
+      return false;
+    }
+    RemoveNode(previous_list_node ? empty_list_item : &list, editing_state);
+  }
+  if (editing_state.IsAborted()) {
+    return false;
+  }
+
+  AppendBlockPlaceholder(*new_block, editing_state);
+  if (editing_state.IsAborted()) {
+    return false;
+  }
+  SetEndingSelection(SelectionForUndoStep(SelectionInDomTree::Collapsed(
+      Position::FirstPositionInNode(*new_block))));
+  return true;
+}
+
+bool CompositeEditCommand::BreakOutOfEmptyMailBlockquotedParagraph(
+    EditingState& editing_state) {
+  if (!EndingSelection().IsCaret()) {
+    return false;
+  }
+  const Position caret = EndingVisibleSelection().VisibleStart().GetPosition();
+  Node* const highest_blockquote =
+      HighestEnclosingNodeOfType(caret, &IsMailHtmlBlockquoteElement);
+  if (!highest_blockquote || !IsStartOfParagraph(caret) ||
+      !IsEndOfParagraph(caret)) {
+    return false;
+  }
+
+  // Only move forward if there's nothing before the caret, or if there's
+  // unquoted content before it.
+  if (EnclosingNodeOfType(
+          PreviousPositionOf(caret, EditingBoundaryCrossingRule::kCannotCross)
+              .GetPosition(),
+          &IsMailHtmlBlockquoteElement)) {
+    return false;
+  }
+
+  // We want to replace this quoted paragraph with an unquoted one, so insert a
+  // br to hold the caret before the highest blockquote.
+  Element& br = *CreateHTMLElement(GetDocument(), u"br");
+  InsertNodeBefore(br, *highest_blockquote, editing_state);
+  if (editing_state.IsAborted()) {
+    return false;
+  }
+
+  GetDocument().UpdateStyleAndLayout();
+  // If the br we inserted collapsed, for example:
+  //   foo<br><blockquote>...</blockquote>
+  // insert a second one.
+  if (!IsStartOfParagraph(Position::BeforeNode(br))) {
+    InsertNodeBefore(*CreateHTMLElement(GetDocument(), u"br"), br,
+                     editing_state);
+    if (editing_state.IsAborted()) {
+      return false;
+    }
+    GetDocument().UpdateStyleAndLayout();
+  }
+  SetEndingSelection(SelectionForUndoStep(SelectionInDomTree::Collapsed(
+      CreateVisiblePosition(Position::BeforeNode(br)).GetPosition())));
+
+  // If this is an empty paragraph there must be a line break here.
+  const Position caret_position = MostForwardCaretPosition(caret);
+  if (!LineBreakExistsAtPosition(caret_position)) {
+    return false;
+  }
+  // A line break is either a br or a preserved newline.
+  Node& line_break = *caret_position.AnchorNode();
+  if (IsHTMLElementNamed(line_break, u"br")) {
+    RemoveNodeAndPruneAncestors(line_break, editing_state);
+  } else if (line_break.IsTextNode()) {
+    Node* const parent = line_break.ParentNode();
+    // The preserved newline must be the first thing in the node, since
+    // otherwise the previous paragraph would be quoted, and we verified that it
+    // wasn't above.
+    DCHECK_EQ(caret_position.ComputeOffsetInContainerNode(), 0u);
+    DeleteTextFromNode(static_cast<Text&>(line_break), 0, 1);
+    Prune(parent, editing_state);
+  }
+  return !editing_state.IsAborted();
 }
 
 }  // namespace mitto

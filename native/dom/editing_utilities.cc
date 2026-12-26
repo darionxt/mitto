@@ -167,6 +167,7 @@
 #include "mitto/layout/layout_view.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/text/backspace_boundary.h"
 #include "mitto/text/grapheme_boundary.h"
 
 namespace mitto {
@@ -515,6 +516,42 @@ TextDirection DirectionOfEnclosingBlockOf(const PositionInFlatTree& position) {
           *position.ComputeContainerNode()));
   return block ? block->GetLayoutObject()->Style().Direction()
                : TextDirection::kLtr;
+}
+
+Position PreviousPositionOf(const Position& position,
+                            PositionMoveType move_type) {
+  const Node* const node = position.AnchorNode();
+  if (!node) {
+    return position;
+  }
+  const uint32_t offset = position.ComputeEditingOffset();
+  if (offset > 0) {
+    if (EditingIgnoresContent(*node)) {
+      return Position::BeforeNode(*node);
+    }
+    if (const Node* const child = NodeTraversal::ChildAt(*node, offset - 1)) {
+      return Position::LastPositionInOrAfterNode(*child);
+    }
+    // There are two reasons child might be null:
+    //   1) The node is node like a text node that is not an element, and
+    //      therefore has no children. Going backward one character at a
+    //      time is correct.
+    //   2) The old offset was a bogus offset like (<br>, 1), and there is
+    //      no child. Going from 1 to 0 is correct.
+    if (move_type == PositionMoveType::kCodeUnit || offset == 1 ||
+        !node->IsTextNode()) {
+      return Position::CreateWithoutValidation(*node, offset - 1);
+    }
+    return Position(node, static_cast<uint32_t>(text::PreviousBackspaceBoundary(
+                              static_cast<const Text&>(*node).Data(), offset)));
+  }
+  const Node* const parent = node->ParentNode();
+  if (!parent) {
+    return position;
+  }
+  return EditingIgnoresContent(*parent)
+             ? Position::BeforeNode(*parent)
+             : Position(parent, NodeTraversal::Index(*node));
 }
 
 uint32_t PreviousGraphemeBoundaryOf(const Node& node, uint32_t current) {

@@ -32,11 +32,16 @@ class SelectionForUndoStep {
   // `selection`, whose ends are in the document now, whose styles are up to
   // date.
   explicit SelectionForUndoStep(const SelectionInDomTree& selection);
+  // From `anchor` back to `focus`, another position, which may come after it in
+  // the tree where both look the same.
+  static SelectionForUndoStep Backward(const Position& anchor,
+                                       const Position& focus);
 
   void Trace(cppgc::Visitor* visitor) const;
 
   Position Anchor() const { return anchor_.ToPosition(); }
   Position Focus() const { return focus_.ToPosition(); }
+  TextAffinity Affinity() const { return affinity_; }
   // The end that came first when this was made, and the other one.
   Position Start() const { return is_anchor_first_ ? Anchor() : Focus(); }
   Position End() const { return is_anchor_first_ ? Focus() : Anchor(); }

@@ -23,6 +23,19 @@ SelectionForUndoStep::SelectionForUndoStep(const SelectionInDomTree& selection)
       root_editable_element_(
           const_cast<Element*>(RootEditableElementOf(selection.anchor))) {}
 
+// static
+SelectionForUndoStep SelectionForUndoStep::Backward(const Position& anchor,
+                                                    const Position& focus) {
+  DCHECK(anchor.IsNotNull());
+  DCHECK(focus.IsNotNull());
+  DCHECK(anchor != focus);
+  SelectionForUndoStep selection;
+  selection.anchor_ = StoredPosition(anchor);
+  selection.focus_ = StoredPosition(focus);
+  selection.is_anchor_first_ = false;
+  return selection;
+}
+
 void SelectionForUndoStep::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(anchor_);
   visitor->Trace(focus_);

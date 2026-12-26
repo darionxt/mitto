@@ -130,8 +130,12 @@ PositionInFlatTree EndOfParagraph(
         EditingBoundaryCrossingRule::kCannotCross);
 // Whether a caret at `position` is at an end of its paragraph. False where none
 // may be. The layout is up to date.
-bool IsStartOfParagraph(const Position& position);
-bool IsEndOfParagraph(const Position& position);
+bool IsStartOfParagraph(const Position& position,
+                        EditingBoundaryCrossingRule rule =
+                            EditingBoundaryCrossingRule::kCannotCross);
+bool IsEndOfParagraph(const Position& position,
+                      EditingBoundaryCrossingRule rule =
+                          EditingBoundaryCrossingRule::kCannotCross);
 
 }  // namespace mitto
 

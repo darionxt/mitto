@@ -63,7 +63,8 @@ bool LineBreakExistsAtVisiblePosition(const PositionWithAffinity& position);
 // and whether its box is a part of a table that an edit empties and leaves.
 bool IsTableCell(const Node& node);
 bool IsTableStructureNode(const Node& node);
-// The table right after `position`, or null.
+// The table right before or after `position`, or null.
+Element* TableElementJustBefore(const Position& position);
 Element* TableElementJustAfter(const Position& position);
 
 // The nearest node from the anchor of `position` up of which `is_of_type` is
@@ -73,6 +74,10 @@ Node* EnclosingNodeOfType(const Position& position,
                           bool (*is_of_type)(const Node&),
                           EditingBoundaryCrossingRule rule =
                               EditingBoundaryCrossingRule::kCannotCross);
+
+// The outermost one around `position` in its editing host, or null.
+Node* HighestEnclosingNodeOfType(const Position& position,
+                                 bool (*is_of_type)(const Node&));
 
 // Whether `node` is a `<blockquote type="cite">`, as a mail quotes another, and
 // how many are around `position`.
@@ -91,9 +96,23 @@ Position PositionBeforeContainingSpecialElement(const Position& position,
 Position PositionAfterContainingSpecialElement(const Position& position,
                                                Element*& special_element);
 
+// Whether `node` is one of HTML's lists, and one of their items.
+bool IsHtmlListElement(const Node& node);
+bool IsListItemTag(const Node& node);
+// The nearest item from `node` up, or child of a list, which looks like one, in
+// the editing host and the table's cell, or null.
+Node* EnclosingListChild(Node* node);
+// The one that `position`, where a caret stands, has for itself, or null.
+Node* EnclosingEmptyListItem(const Position& position);
+
 // Whether two lists of one kind can become one: an edit may change both, in
 // one editing host, and nothing shows between them.
 bool CanMergeLists(const Element& first_list, const Element& second_list);
+
+// The character after a caret at `position`, or 0.
+char16_t CharacterAfter(const PositionWithAffinity& position);
+// Whether it is a space or a line feed.
+bool IsCollapsibleWhitespace(char16_t character);
 
 // The place of the space or line feed right before `position`, which is
 // editable, in its block, if its style lets it collapse, or `position` if one
@@ -102,11 +121,20 @@ Position LeadingCollapsibleWhitespacePosition(const Position& position,
                                               TextAffinity affinity);
 Position TrailingWhitespacePosition(const Position& position);
 
+// Where `position` goes as `node`, its anchor, is about to be removed and its
+// children to take its place.
+Position ComputePositionForNodeRemovalPreservingChildren(
+    const Position& position,
+    const Node& node);
+
 // Whether the character at `position`, an offset in a text, shows.
 bool IsRenderedCharacter(const Position& position);
 // Whether carets at the two are drawn at different places.
 bool RendersInDifferentPosition(const Position& position1,
                                 const Position& position2);
+
+// The element of a new paragraph, which execCommand() may have made a `<p>`.
+Element* CreateDefaultParagraphElement(Document& document);
 
 // Fires the input event of an edit at the editing hosts that the selection was
 // in before and after it, or once if they are the same. Null for none.
