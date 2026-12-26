@@ -27,6 +27,7 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // Upstream: third_party/blink/renderer/core/editing/position_units_paragraph.cc
+// Upstream: third_party/blink/renderer/core/editing/visible_units_paragraph.cc
 
 #include <algorithm>
 #include <cstdint>
@@ -40,6 +41,7 @@
 #include "mitto/dom/node_traversal.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/position_units.h"
+#include "mitto/dom/visible_position.h"
 #include "mitto/dom/visible_units.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_object.h"
@@ -366,6 +368,20 @@ Position EndOfParagraph(const Position& position,
 PositionInFlatTree EndOfParagraph(const PositionInFlatTree& position,
                                   EditingBoundaryCrossingRule rule) {
   return EndOfParagraphAlgorithm(position, rule);
+}
+
+bool IsStartOfParagraph(const Position& position) {
+  const Position visible = CreateVisiblePosition(position).GetPosition();
+  return visible.IsNotNull() &&
+         visible ==
+             CreateVisiblePosition(StartOfParagraph(visible)).GetPosition();
+}
+
+bool IsEndOfParagraph(const Position& position) {
+  const Position visible = CreateVisiblePosition(position).GetPosition();
+  return visible.IsNotNull() &&
+         visible ==
+             CreateVisiblePosition(EndOfParagraph(visible)).GetPosition();
 }
 
 }  // namespace mitto

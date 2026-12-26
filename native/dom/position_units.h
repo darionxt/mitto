@@ -61,6 +61,9 @@ PositionInFlatTreeWithAffinity PreviousPositionOf(
     const PositionInFlatTree& position,
     EditingBoundaryCrossingRule rule =
         EditingBoundaryCrossingRule::kCanSkipOver);
+// The next visible position in the DOM tree, in an editing host or not, or
+// null.
+PositionWithAffinity NextPositionOf(const PositionWithAffinity& position);
 
 // `position`, if one may go there from `anchor`: both are in one editing host,
 // or neither is in any. Else the nearest place further on, or back, that one
@@ -138,6 +141,10 @@ PositionInFlatTree EndOfParagraph(
     const PositionInFlatTree& position,
     EditingBoundaryCrossingRule rule =
         EditingBoundaryCrossingRule::kCannotCross);
+// Whether a caret at `position` is at an end of its paragraph. False where none
+// may be. The layout is up to date.
+bool IsStartOfParagraph(const Position& position);
+bool IsEndOfParagraph(const Position& position);
 
 }  // namespace mitto
 

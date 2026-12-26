@@ -1,0 +1,1 @@
+- A Page, whose API stays private, takes shapes, paths, shadows and filters step by step from one keyframe of an animation to the next: `clip-path`, `shape-outside`, `offset-path`, `object-view-box`, `border-shape`, `d`, the shapes of corners, `box-shadow`, `text-shadow`, `filter` and `backdrop-filter` ([runtime.md](docs/runtime.md#web-animations)).
