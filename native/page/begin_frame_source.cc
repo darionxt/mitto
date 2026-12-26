@@ -75,10 +75,10 @@ BeginFrameSource::BeginFrameSource(
     : sequence_manager_(sequence_manager),
       compositor_queue_(compositor_queue),
       priorities_(priorities),
-      idle_helper_(idle_helper) {
+      idle_helper_(idle_helper),
+      frame_timer_(compositor_queue->task_runner()),
+      stop_observing_timer_(compositor_queue->task_runner()) {
   compositor_queue_->SetQueuePriority(priorities_.normal);
-  frame_timer_.SetTaskRunner(compositor_queue_->task_runner());
-  stop_observing_timer_.SetTaskRunner(compositor_queue_->task_runner());
   sequence_manager_->AddTaskObserver(this);
   SetRefreshRate(kDefaultRefreshRate);
 }
@@ -173,8 +173,7 @@ void BeginFrameSource::PostFrame(base::TimeTicks frame_time,
   frame_posted_ = true;
   frame_timer_.Start(FROM_HERE, arrival,
                      base::BindOnce(&BeginFrameSource::BeginFrame,
-                                    base::Unretained(this), frame_time),
-                     base::subtle::DelayPolicy::kPrecise);
+                                    base::Unretained(this), frame_time));
 }
 
 void BeginFrameSource::BeginFrame(base::TimeTicks frame_time) {
@@ -223,8 +222,7 @@ void BeginFrameSource::BeginFrame(base::TimeTicks frame_time) {
   stop_observing_timer_.Start(
       FROM_HERE, next_begin_frame + kBeginFrameLatency,
       base::BindOnce(&BeginFrameSource::StopObservingIfIdle,
-                     base::Unretained(this)),
-      base::subtle::DelayPolicy::kPrecise);
+                     base::Unretained(this)));
 }
 
 void BeginFrameSource::StopObservingIfIdle() {
