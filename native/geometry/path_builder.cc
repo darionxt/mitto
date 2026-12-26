@@ -64,6 +64,8 @@ SkScalar ToSkScalar(double value) {
 }  // namespace
 
 PathBuilder::PathBuilder() = default;
+
+PathBuilder::PathBuilder(const Path& path) : builder_(path.GetSkPath()) {}
 PathBuilder::~PathBuilder() = default;
 
 Path PathBuilder::Finalize() {

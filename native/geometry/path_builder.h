@@ -28,6 +28,8 @@ class FloatRoundedRect;
 class PathBuilder {
  public:
   PathBuilder();
+  // Goes on from the path.
+  explicit PathBuilder(const Path& path);
   PathBuilder(const PathBuilder&) = delete;
   PathBuilder& operator=(const PathBuilder&) = delete;
   ~PathBuilder();

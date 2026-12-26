@@ -339,7 +339,7 @@ bool SVGElement::AreTestsValid() {
       return false;
     }
     for (const std::u16string& extension : extensions) {
-      if (extension != html_names::kHtmlNamespace &&
+      if (extension != html_names::kXhtmlNamespace &&
           extension != html_names::kMathMlNamespace) {
         return false;
       }
