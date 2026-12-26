@@ -1011,7 +1011,8 @@ TEST(MapCoordinatesTest, BoundsToScrollIntoViewOfWhatIsInAnInlineBox) {
 
 // A column has a fragment but no box of its own. One that overflows its
 // container counts. What has a layer in a column counts from the view, as Blink
-// has no box there to count from, so the place of the lines counts twice.
+// has no box there to count from, so the place of the lines counts twice. An
+// inline box with a layer gives the rects of its lines in every column.
 TEST(MapCoordinatesTest, BoundsToScrollIntoViewOfColumnsInAnInlineBox) {
   const LaidOutDocument document(
       uR"HTML(<!doctype html>
@@ -1021,12 +1022,16 @@ TEST(MapCoordinatesTest, BoundsToScrollIntoViewOfColumnsInAnInlineBox) {
       b { display: inline-block; vertical-align: top; width: 100px;
           height: 50px }
       b b { height: 20px; columns: 2; column-gap: 0; column-fill: auto }
-      i { display: block }
+      i { display: block; font-size: 0; orphans: 1; widows: 1 }
+      s { display: inline-block; vertical-align: top; height: 20px }
     </style>
     <p><span id='columns'><b><b><i
     style='height: 60px'></i></b></b></span></p>
     <p><span id='layer'><b><b><i
     style='height: 10px; position: relative'></i></b></b></span></p>
+    <p><span id='lines'><b><b><i><u style='position: relative'><s
+    style='width: 40px'></s><s style='width: 70px'></s></u></i></b></b></span>
+    </p>
   )HTML");
 
   const auto bounds = [&document](std::u16string_view id) {
@@ -1035,6 +1040,7 @@ TEST(MapCoordinatesTest, BoundsToScrollIntoViewOfColumnsInAnInlineBox) {
   };
   EXPECT_EQ(bounds(u"columns"), "0,0 150x50");
   EXPECT_EQ(bounds(u"layer"), "0,100 100x110");
+  EXPECT_EQ(bounds(u"lines"), "0,200 120x50");
 }
 
 // An offset from an inline offset parent counts from the border edge of the

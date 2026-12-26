@@ -449,9 +449,10 @@ v8::Local<v8::Promise> Element::ScrollIntoView(
   // scrollIntoViewWithOptions().
   if (InActiveDocument(*this)) {
     GetDocument().UpdateStyleAndLayout();
-    const LayoutObject* const layout_object = GetLayoutObject();
-    if (layout_object &&
-        ScrollIntoViewNoVisualUpdate(ToParams(options, layout_object->Style()),
+    // The style that the element computes, as the root's box has the writing
+    // mode and the direction of the body.
+    if (GetLayoutObject() &&
+        ScrollIntoViewNoVisualUpdate(ToParams(options, *GetComputedStyle()),
                                      &resolver)) {
       FrameScrolling::ReportKnownGap("Element.prototype.scrollIntoView");
     }

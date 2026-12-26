@@ -161,17 +161,30 @@ void AddSelfRectsOfFragment(const PhysicalBoxFragment& fragment,
 }
 
 // PhysicalBoxFragment::InlineContainerFragmentIfOutlineOwner(): the fragment
-// that holds the lines, for the first one of an inline box, which has the rects
-// of them all.
-const PhysicalBoxFragment* ContainerOfFirstInlineFragment(
+// that holds the lines, for the first one of an inline box in it, which has the
+// rects of all of the box's in it. Each column has a fragment of its own.
+const PhysicalBoxFragment* ContainerIfOutlineOwner(
     const PhysicalBoxFragment& fragment) {
   DCHECK(fragment.IsInlineBox());
   InlineCursor cursor;
   cursor.MoveTo(*fragment.GetLayoutObject());
   DCHECK(cursor);
-  return cursor.Current().BoxFragment() == &fragment
-             ? &cursor.ContainerFragment()
-             : nullptr;
+  if (cursor.Current().BoxFragment() == &fragment) {
+    return &cursor.ContainerFragment();
+  }
+  if (!cursor.IsBlockFragmented()) {
+    return nullptr;
+  }
+  while (true) {
+    const uint32_t previous_index = cursor.ContainerFragmentIndex();
+    cursor.MoveToNextForSameLayoutObject();
+    DCHECK(cursor);
+    if (cursor.Current().BoxFragment() == &fragment) {
+      return cursor.ContainerFragmentIndex() != previous_index
+                 ? &cursor.ContainerFragment()
+                 : nullptr;
+    }
+  }
 }
 
 // PhysicalBoxFragment::AddOutlineRectsForDescendant(). A column has no box of
@@ -207,7 +220,7 @@ void AddRectsOfDescendantFragment(const PhysicalFragmentLink& descendant,
   // For example, if the parent is a LayoutBlock, it adds rects for its line box
   // which cover the line boxes of this LayoutInline. So the LayoutInline needs
   // to add rects for children and continuations only.
-  if (ContainerOfFirstInlineFragment(*box)) {
+  if (ContainerIfOutlineOwner(*box)) {
     // We don't pass additional_offset here because the function requires
     // additional_offset to be the offset from the containing block.
     AddRectsOfChildren(To<LayoutInline>(*layout_object), PhysicalOffset(), type,
@@ -222,13 +235,16 @@ void AddRectsOfInlineFragment(const PhysicalBoxFragment& fragment,
                               OutlineType type,
                               Rects& rects) {
   const PhysicalBoxFragment* const container =
-      ContainerOfFirstInlineFragment(fragment);
+      ContainerIfOutlineOwner(fragment);
   if (!container) {
     return;
   }
   // In order to compute united outlines, collect all rectangles of inline
   // fragments for |LayoutInline| if |fragment| is the first inline fragment.
   // Otherwise return none.
+  //
+  // When |LayoutInline| is block fragmented, unite rectangles for each block
+  // fragment.
   const auto& layout_object = To<LayoutInline>(*fragment.GetLayoutObject());
   Rects cursor_rects;
   InlineCursor cursor(*container);

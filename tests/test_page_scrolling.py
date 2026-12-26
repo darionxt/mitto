@@ -251,6 +251,22 @@ def test_a_document_element_scrolls_into_view_in_the_process_around_its_own() ->
     ]
 
 
+def test_a_scroll_into_view_goes_by_the_direction_that_the_element_computes() -> None:
+    # The value follows from Blink's Element::scrollIntoViewWithOptions(). The document element's box has the direction
+    # of the body, so its right edge is the viewport's to start with, but `start` is the left one of its own direction.
+    result, gaps = _evaluate(
+        """(() => {
+          document.documentElement.style.width = "3000px";
+          document.body.style.direction = "rtl";
+          const before = scrollX;
+          document.documentElement.scrollIntoView({ inline: "start" });
+          return JSON.stringify([before, scrollX - (innerWidth - 3000)]);
+        })()"""
+    )
+    assert gaps == ()
+    assert json.loads(result) == [0, 0]
+
+
 def test_a_fixed_box_two_frames_deep_scrolls_into_view_in_another_process() -> None:
     # The value follows from Blink's ScrollRectToVisible(): the scroll ends at the fixed box, and the outermost frame of
     # its process asks the parent's to show the box's rect, which counts from the inner frame.
