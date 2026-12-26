@@ -362,34 +362,48 @@ class Typist:
         """Start a typist of `style`, whose rhythm comes from the system's source, or from `source` for a test."""
         self._style = style
         self._source = random.SystemRandom() if source is None else source
-        # The values that WebDriver's actions have pressed and not released.
-        self._pressed: set[str] = set()
+        # The values that WebDriver's actions have pressed and not released, by the ID of their input source.
+        self._pressed: dict[str, set[str]] = {}
 
     def type(
         self,
         text: str,
         *,
-        selector: str | None = None,
         gaps: Sequence[float] | None = None,
         hold: float | None = None,
     ) -> bytes:
-        """Return the samples of the keys that type `text`, with a line feed as Enter and a tab as Tab.
+        """Return the samples of the keys that type `text`, with a line feed as Enter and a tab as Tab, into what has the
+        focus.
 
         Shift goes down before a character that takes it and comes up once no next one does.
 
         Args:
             text: What to type, of the characters of the US layout.
-            selector: What the first element that it matches has to have the focus for, or None for what has it.
             gaps: The seconds from each key's press to the next one's, one fewer than the characters, or None to draw them.
             hold: The seconds that each key stays down, or None to draw them.
 
         Raises:
-            TypeError: If `text` is not text, `selector` is neither text nor None, or `gaps` or `hold` are neither numbers
-                of seconds nor None.
-            ValueError: If `text` is empty or holds a character that no US key types, `selector` is empty, longer than
-                65,536 bytes of UTF-8 or holds a lone surrogate, the gaps are not as many as they have to be, a time is
-                negative or not finite, or the text is longer than one input may hold or take.
+            TypeError: If `text` is not text, or `gaps` or `hold` are neither numbers of seconds nor None.
+            ValueError: If `text` is empty or holds a character that no US key types, the gaps are not as many as they have
+                to be, a time is negative or not finite, or the text is longer than one input may hold or take.
         """
+        return _packed(self._typed(text, gaps, hold))
+
+    def type_into(
+        self, selector: str, text: str, *, gaps: Sequence[float] | None = None, hold: float | None = None
+    ) -> bytes:
+        """Return the samples of type() behind one that looks whether the first element that `selector` matches has the
+        focus.
+
+        Raises:
+            TypeError: If `selector` is not text, and as type() does.
+            ValueError: If `selector` is empty, longer than 65,536 bytes of UTF-8 or holds a lone surrogate, and as type()
+                does.
+        """
+        return _packed([_focus(selector), *self._typed(text, gaps, hold)])
+
+    def _typed(self, text: str, gaps: Sequence[float] | None, hold: float | None) -> list[_Sample]:
+        """Return the samples of the keys that type `text`."""
         require_type("text", text, str, "text")
         if not text:
             raise ValueError("text has to hold a character to type")
@@ -398,8 +412,7 @@ class Typist:
             if (stroke := _TYPED.get(character)) is None:
                 raise ValueError(f"no US key types {character!r}: paste the text with paste()")
             typed.append(stroke)
-        first = [] if selector is None else [_focus(selector)]
-        return _packed([*first, *_with_shift(self._strokes(typed, gaps, hold), self._lead)])
+        return _with_shift(self._strokes(typed, gaps, hold), self._lead)
 
     def press(self, keys: str, *, hold: float | None = None) -> bytes:
         """Return the samples of one press of a key, or of a chord, whose keys go down in order and come up in reverse.
@@ -443,24 +456,26 @@ class Typist:
             ValueError: If the actions are not WebDriver's, or press a key that no US keyboard has.
             NotImplementedError: If a source is a pointer or a wheel.
         """
-        columns: list[Sequence[Mapping[str, object]]] = []
+        pressed = {source: set(values) for source, values in self._pressed.items()}
+        # The actions of each source, and what it holds pressed.
+        columns: list[tuple[Sequence[Mapping[str, object]], set[str]]] = []
         for source in sources:
             match source.get("type"):
                 case "key" | "none":
-                    columns.append(cast(Sequence[Mapping[str, object]], source.get("actions", ())))
+                    actions = cast(Sequence[Mapping[str, object]], source.get("actions", ()))
+                    columns.append((actions, pressed.setdefault(str(source.get("id", "")), set())))
                 case "pointer" | "wheel" as kind:
                     raise NotImplementedError(f"a Page takes no {kind} yet")
                 case kind:
                     raise ValueError(f"no input source is of the type {kind!r}")
         samples: list[_Sample] = []
-        pressed = set(self._pressed)
         at = 0.0
-        for tick in range(max(map(len, columns), default=0)):
+        for tick in range(max((len(actions) for actions, _ in columns), default=0)):
             longest = 0.0
-            for column in columns:
-                if tick >= len(column):
+            for actions, held in columns:
+                if tick >= len(actions):
                     continue
-                action = column[tick]
+                action = actions[tick]
                 match action:
                     case {"type": "pause"}:
                         milliseconds = action.get("duration", 0)
@@ -468,7 +483,7 @@ class Typist:
                             raise ValueError(f"the duration of a pause is a number, not {milliseconds!r}")
                         longest = max(longest, _require_seconds("a pause", float(cast(float, milliseconds)) / 1000))
                     case {"type": "keyDown" | "keyUp" as kind, "value": str(value)}:
-                        samples += _webdriver_key(at, kind == "keyDown", value, pressed)
+                        samples += _webdriver_key(at, kind == "keyDown", value, held)
                     case _:
                         raise ValueError(f"no key action is {action.get('type')!r} of {action.get('value')!r}")
             at += longest
