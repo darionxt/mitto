@@ -2,8 +2,9 @@
 
 tests/data/edit_command_cases.json holds those of Chromium 157.0.8103.39's third_party/blink/web_tests/editing whose
 commands a Page has, by the file that each comes from: a body's markup with its selection, the commands to run, and what
-Chrome leaves. tests/edit_command_harness.js runs one as Blink's assert_selection() does. docs/runtime.md, "Editing",
-says what a Page does.
+Chrome 157.0.8103.39 on Windows leaves. That is not always what Blink's test expects, as Blink runs its tests with
+features that Chrome has off. tests/edit_command_harness.js runs one as Blink's assert_selection() does.
+docs/runtime.md, "Editing", says what a Page does.
 """
 
 import http.server
@@ -79,7 +80,7 @@ def session_and_url() -> Iterator[tuple[mitto.Session, str]]:
 
 
 @pytest.mark.parametrize("source", list(_CASES))
-def test_a_command_leaves_what_blinks_test_expects(session_and_url: tuple[mitto.Session, str], source: str) -> None:
+def test_a_command_leaves_what_chrome_leaves(session_and_url: tuple[mitto.Session, str], source: str) -> None:
     session, url = session_and_url
     cases = _CASES[source]
     script = f"(() => {{ {_HARNESS}\nreturn JSON.stringify({json.dumps(cases)}.map(runEditCommandCase)); }})()"
