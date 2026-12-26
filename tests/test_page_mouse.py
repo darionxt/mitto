@@ -247,6 +247,8 @@ CASES = {
                 ),
                 *_moves("before 50,60"),
                 *_boundaries("out before < iframe, leave before < iframe, over iframe < before, enter iframe < before"),
+                # The browser process tells the page of the move that goes into the frame, and of none in it.
+                *_moves("iframe 150,60"),
                 *_boundaries("out iframe < before, leave iframe < before, over before < iframe, enter before < iframe"),
                 *_moves("before 50,70"),
             ],
