@@ -911,6 +911,9 @@ void CompositeEditCommand::CleanupAfterDeletion(EditingState& editing_state,
   }
   // Note: We want the rightmost candidate.
   const Position position = MostForwardCaretPosition(caret_after_delete);
+  if (position.IsNull()) {
+    return;
+  }
   Node& node = *position.AnchorNode();
   const Node* const destination_node = destination.AnchorNode();
   if (destination_node == &node) {
