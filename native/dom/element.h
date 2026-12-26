@@ -667,11 +667,15 @@ class Element : public Node {
   const ComputedStyle* GetComputedStyle() const;
   // The same, also of an element in `display: none` whose style was asked for.
   const ComputedStyle* GetComputedStyleOrEnsured() const;
+  // Whether that style has rules for a ::first-letter, which has a box if the
+  // element's text has a letter for it.
+  bool HasStyleOfFirstLetter() const;
   // Element::EnsureComputedStyle(): brings the style up to date and gives it
   // whether there is a box or not. Null out of the flat tree of a document that
   // its window shows.
   // For a `pseudo_id` it is that of a pseudo-element, as
-  // StyleEngine::EnsurePseudoElementStyle() has it.
+  // StyleEngine::EnsurePseudoElementStyle() has it, or of the box of a
+  // ::first-letter.
   const ComputedStyle* EnsureComputedStyle(
       PseudoId pseudo_id = kPseudoIdNone,
       std::u16string_view argument = std::u16string_view());

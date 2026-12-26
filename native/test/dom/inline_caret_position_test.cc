@@ -14,6 +14,7 @@
 #include <string>
 #include <string_view>
 
+#include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/node.h"
@@ -155,6 +156,25 @@ TEST(InlineCaretPositionTest, GeneratedContent) {
       u"<style>span::before{display:inline-block; content:'foo'}</style>"
       u"<div><span id=span>bar</span></div>");
   EXPECT_EQ(CaretAt(Position(document.ChildOf(u"span"), 0)), "|bar");
+}
+
+// The letter has its own box, which is in other lines than the rest's where it
+// floats.
+TEST(InlineCaretPositionTest, FirstLetter) {
+  for (const std::u16string_view declarations :
+       {u"color: red", u"float: left"}) {
+    SCOPED_TRACE(base::UTF16ToUTF8(declarations));
+    const EditingDocument document(
+        base::StrCat({u"<style>p::first-letter { ", declarations,
+                      u" }</style><p id=p>abc</p><p id=q>a</p>"}));
+    const Node& text = document.ChildOf(u"p");
+    EXPECT_EQ(CaretAt(Position(text, 0)), "|a");
+    EXPECT_EQ(CaretAt(Position(text, 1)), "|bc");
+    EXPECT_EQ(CaretAt(Position(text, 3)), "bc|");
+    const Node& letter = document.ChildOf(u"q");
+    EXPECT_EQ(CaretAt(Position(letter, 0)), "|a");
+    EXPECT_EQ(CaretAt(Position(letter, 1)), "a|");
+  }
 }
 
 // The marks that `<bdo>` puts around its text are at the caret's own place.

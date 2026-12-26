@@ -833,7 +833,7 @@ bool ShouldIgnoreForPositionForPoint(const FragmentItem& item) {
       return true;
     case FragmentItem::kText:
       // Returns true when |item.GetLayoutObject().IsStyleGenerated()|.
-      return !NonPseudoNode(*item.GetLayoutObject());
+      return item.IsGeneratedText();
     case FragmentItem::kLine:
       return true;
     case FragmentItem::kInvalid:
@@ -1303,8 +1303,7 @@ PositionWithAffinity PositionForPointInText(const FragmentItem& item,
                                             const InlineCursor& cursor) {
   DCHECK_EQ(item.Type(), FragmentItem::kText);
   DCHECK_EQ(cursor.CurrentItem(), &item);
-  // FragmentItem::IsGeneratedText(): the text of a pseudo-element.
-  if (!NonPseudoNode(*item.GetLayoutObject())) {
+  if (item.IsGeneratedText()) {
     return PositionWithAffinity();
   }
   return PositionForPointInText(

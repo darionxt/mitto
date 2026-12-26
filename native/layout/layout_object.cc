@@ -69,6 +69,7 @@
 #include "mitto/layout/layout_box_model_object.h"
 #include "mitto/layout/layout_object_child_list.h"
 #include "mitto/layout/layout_text.h"
+#include "mitto/layout/layout_text_fragment.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/table/layout_table.h"
 
@@ -505,7 +506,10 @@ Node* LayoutObject::NonPseudoNode() const {
 }
 
 bool LayoutObject::IsStyleGenerated() const {
-  return !GetNode();
+  if (const auto* const fragment = DynamicTo<LayoutTextFragment>(this)) {
+    return !fragment->AssociatedTextNode();
+  }
+  return !NonPseudoNode();
 }
 
 LayoutBox* LayoutObject::EnclosingBox() const {

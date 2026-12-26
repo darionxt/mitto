@@ -6,6 +6,11 @@
   "counters": {"counter(n) ": ["none, 1 wide", "none, 1 wide", "none, 4 wide"], "counter(n) 11": ["a letter, 3 wide", "a letter, 3 wide", "a letter, 6 wide"], "counter(n) '11' ": ["a letter, 3 wide", "a letter, 3 wide", "a letter, 6 wide"], "'11' counter(n) ": ["a letter, 3 wide", "a letter, 3 wide", "a letter, 6 wide"]},
   "the rects of a range": [[2, 1, 2, 1, 1, 1, 1], 0, true],
   "a hit on a letter": ["s", "q"],
-  "innerText": ["111", "111"]
+  "innerText": ["111", "111"],
+  "the style of a letter": {"of the block": ["64px", "20px", "block"], "of the inline box": ["32px", "0px", "inline"], "in another size": ["16px", "20px", "block"], "without a text": ["32px", "10%", "block"], "with a text again": ["16px", "20px", "block"], "without a box": ["32px", "10%", "block"], "in an inline box": ["32px", "10%", "block"]},
+  "carets": {"color: red": [["the text", 0, 0], ["the text", 1, 1], ["the text", 1, 1], ["the text", 2, 2], ["the text", 0, 2], ["the text", 0, 2], ["the text", 0, 2], ["the text", 0, 2]], "float: left": [["the text", 0, 0], ["the text", 1, 1], ["the text", 1, 1], ["the text", 2, 2], ["the text", 0, 2], ["the text", 0, 2], ["the text", 0, 2], ["the text", 0, 2]]},
+  "the text of a selection": {"color: red": ["(A) xyz", "(", "A)", ") x", "xy", "  (A)  xyz", "  (", "A)", ")  x", " xy", "A"], "float: left": ["(A)xyz", "(", "A)", ")x", "xy", "  (A)  xyz", "  (", "A)", ")  x", " xy", "A"], "visibility: hidden": [" xyz", "", "", " x", "xy", "  xyz", "", "", "  x", " xy", ""], "float: left; visibility: hidden": ["xyz", "", "", "x", "xy", "  xyz", "", "", "  x", " xy", ""]},
+  "other quotes": {"11 to 1": ["a letter, 2 wide", "a letter, 2 wide", "a letter, 2 wide", "a letter, 2 wide"], "111 to 1": ["a letter, 3 wide", "a letter, 1 wide", "a letter, 3 wide", "a letter, 1 wide"], "1 to 11": ["a letter, 1 wide", "a letter, 2 wide", "a letter, 1 wide", "a letter, 2 wide"]},
+  "a tab in a letter": [false, true, false, true]
  }
 }

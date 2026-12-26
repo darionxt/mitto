@@ -315,7 +315,7 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // Returns the DOM node, or nullptr if it's anonymous or a pseudo element.
   Node* NonPseudoNode() const;
   // True if style makes it rather than a node: it is anonymous, or of a
-  // pseudo element.
+  // pseudo element. The first letter of a text node is of that node.
   bool IsStyleGenerated() const;
   // The node as an element: null for an anonymous one, a text and the view.
   Element* GetElement() const;

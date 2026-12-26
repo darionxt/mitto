@@ -2726,6 +2726,11 @@ const ComputedStyle* Element::GetComputedStyleOrEnsured() const {
   return engine && IsConnected() ? ComputedStyleOf(engine->Version()) : nullptr;
 }
 
+bool Element::HasStyleOfFirstLetter() const {
+  const ComputedStyle* const style = GetComputedStyle();
+  return style && style->HasPseudoElementStyle(kPseudoIdFirstLetter);
+}
+
 const ComputedStyle* Element::EnsureComputedStyle(
     PseudoId pseudo_id,
     std::u16string_view argument) {
@@ -2738,6 +2743,12 @@ const ComputedStyle* Element::EnsureComputedStyle(
   const ComputedStyle* const style = GetComputedStyleOrEnsured();
   if (!style || pseudo_id == kPseudoIdNone) {
     return style;
+  }
+  // The one that has a box inherits from the box around its text.
+  if (pseudo_id == kPseudoIdFirstLetter && HasStyleOfFirstLetter()) {
+    if (const PseudoElement* const letter = GetPseudoElement(pseudo_id)) {
+      return letter->BoxStyle();
+    }
   }
   StyleEngine& engine = *document.GetStyleEngine();
   const bool was_affected_by_layout = engine.StyleAffectedByLayout();

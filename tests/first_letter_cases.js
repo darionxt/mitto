@@ -134,5 +134,125 @@
     return ["p", "q"].map((id) => element(id).innerText);
   });
 
+  // The letter inherits from the box around its text, and one without a box from the block. Chrome gives a text that
+  // has come its letter with the next layout, and not for a read of the style.
+  run("the style of a letter", ({ root, element }) => {
+    root.innerHTML = `<style>
+        #p { font-size: 16px; width: 200px } #s { font-size: 32px }
+        #p::first-letter { font-size: 2em; padding-left: 10%; float: left }
+      </style><p id=p><span id=s>11</span></p>`;
+    const p = element("p");
+    const s = element("s");
+    const values = (e) => {
+      const style = getComputedStyle(e, "::first-letter");
+      return [style.fontSize, style.paddingLeft, style.display];
+    };
+    const record = { "of the block": values(p), "of the inline box": values(s) };
+    s.style.fontSize = "8px";
+    record["in another size"] = values(p);
+    s.textContent = "";
+    record["without a text"] = values(p);
+    s.textContent = "11";
+    p.getBoundingClientRect();
+    record["with a text again"] = values(p);
+    p.style.display = "none";
+    record["without a box"] = values(p);
+    p.style.display = "inline";
+    record["in an inline box"] = values(p);
+    return record;
+  });
+
+  // The left and the right half of the letter and of what comes after it.
+  run("carets", ({ root, element }) => {
+    const record = {};
+    for (const letter of ["color: red", "float: left"]) {
+      root.innerHTML = `<style>
+          p { margin: 0; ${TEXT} } p::first-letter { ${letter} } #q::before { content: "11" }
+        </style><p id=p>11</p><br><p id=q>11</p>`;
+      const values = [];
+      for (const id of ["p", "q"]) {
+        const box = element(id).getBoundingClientRect();
+        const text = element(id).firstChild;
+        for (const count of [0.25, 0.75, 1.25, 1.75]) {
+          const caret = document.caretPositionFromPoint(box.left + count * one, box.top + 15);
+          if (!caret) {
+            values.push(null);
+            continue;
+          }
+          const node = caret.offsetNode === text ? "the text" : caret.offsetNode.id || caret.offsetNode.nodeName;
+          const rect = caret.getClientRect();
+          const place = rect && Math.round((rect.left - box.left) / one);
+          values.push([node, caret.offset, place]);
+        }
+      }
+      record[letter] = values;
+    }
+    return record;
+  });
+
+  run("the text of a selection", ({ root, element }) => {
+    const record = {};
+    for (const letter of ["color: red", "float: left", "visibility: hidden", "float: left; visibility: hidden"]) {
+      root.innerHTML = `<style>p::first-letter { ${letter} }</style>
+        <p id=p>  (A)  xyz</p><p id=q style="white-space: pre">  (A)  xyz</p><p id=r>A</p>`;
+      const values = [];
+      for (const id of ["p", "q", "r"]) {
+        const text = element(id).firstChild;
+        for (const [start, end] of [
+          [0, text.length],
+          [0, 3],
+          [3, 5],
+          [4, 8],
+          [6, 9],
+        ]) {
+          if (end <= text.length) {
+            getSelection().setBaseAndExtent(text, start, text, end);
+            values.push(getSelection().toString());
+          }
+        }
+      }
+      record[letter] = values;
+    }
+    getSelection().removeAllRanges();
+    return record;
+  });
+
+  // The quotes that take the place of others, one of which is what the others have after their letter.
+  run("other quotes", ({ root, element }) => {
+    const record = {};
+    for (const [before, after] of [
+      ["11", "1"],
+      ["111", "1"],
+      ["1", "11"],
+    ]) {
+      const values = [];
+      for (const id of ["p", "s"]) {
+        root.innerHTML = `<style>${SHEET} #s::before { content: open-quote }</style><p id=p><span id=s></span></p>`;
+        element(id).style.quotes = `"${before}" "1"`;
+        values.push(read(element("p")));
+        element(id).style.quotes = `"${after}" "1"`;
+        values.push(read(element("p")));
+      }
+      record[`${before} to ${after}`] = values;
+    }
+    return record;
+  });
+
+  // A tab in a letter goes by the font of the block, which has no width here.
+  run("a tab in a letter", ({ root, element }) => {
+    const values = [];
+    for (const letter of ["float: left", "color: red"]) {
+      for (const size of [0, 20]) {
+        root.innerHTML = `<style>
+            p { white-space: pre; font-size: ${size}px } p::first-letter { ${letter}; ${TEXT} }
+          </style><p id=p>\t1</p>`;
+        const parts = rects(element("p").firstChild, 0, 2);
+        const left = Math.min(...parts.map((rect) => rect.left));
+        values.push(Math.max(...parts.map((rect) => rect.right)) - left > 1.5 * one);
+      }
+    }
+    return values;
+  });
+
   return JSON.stringify(cases);
 })();

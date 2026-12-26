@@ -26,10 +26,9 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
-// The text of a range as a user sees it. Blink's tests of the flat tree, of
-// what other settings than toString()'s give and of the box of a first letter,
-// which nothing makes yet, are left out, and the runs that its tests put in
-// brackets are joined here.
+// The text of a range as a user sees it. Blink's tests of the flat tree and of
+// what other settings than toString()'s give are left out, and the runs that
+// its tests put in brackets are joined here.
 //
 // Upstream: third_party/blink/renderer/core/editing/iterators/text_iterator_test.cc
 
@@ -38,6 +37,7 @@
 #include <string>
 #include <string_view>
 
+#include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
@@ -283,6 +283,58 @@ TEST(TextIteratorTest, TextAsRendered) {
             "STRASSE");
   EXPECT_EQ(Iterate(u"<pre>a  b\nc</pre>"), "a  b\nc");
   EXPECT_EQ(IterateMarked(u"<p>a^  b c|d</p>"), " b c");
+}
+
+// The letter is not in the text that the rest of the node has.
+TEST(TextIteratorTest, RangeWithFirstLetter) {
+  const struct {
+    std::u16string_view paragraph;
+    std::string_view text;
+  } kCases[] = {
+      {u"<p>^| (1) abc def</p>", ""},
+      {u"<p>^ |(1) abc def</p>", ""},
+      {u"<p>^ (|1) abc def</p>", "("},
+      {u"<p>^ (1)| abc def</p>", "(1)"},
+      {u"<p>^ (1) |abc def</p>", "(1) "},
+      {u"<p>^ (1) abc def|</p>", "(1) abc def"},
+      {u"<p> (^1) a|bc def</p>", "1) a"},
+      {u"<p> (1) a^bc |def</p>", "bc "},
+      {u"<p>^  | foo</p>", ""},
+      {u"<p>^   f|oo</p>", "f"},
+      {u"<p>^   foo|</p>", "foo"},
+      {u"<p>^f|</p>", "f"},
+  };
+  for (const auto& test : kCases) {
+    SCOPED_TRACE(base::UTF16ToUTF8(test.paragraph));
+    EXPECT_EQ(IterateMarked(base::StrCat(
+                  {u"<style>p::first-letter { font-size: 200% }</style>",
+                   test.paragraph})),
+              test.text);
+  }
+}
+
+// crbug.com/1175482
+TEST(TextIteratorTest, FirstLetterAndRemainingAreDifferentBlocks) {
+  EXPECT_EQ(Iterate(u"<style>dt { float: left }"
+                    u"*::first-letter { float: inherit }</style>"
+                    u"<dt>Cascade</dt>"),
+            "Cascade");
+  constexpr std::u16string_view kStyle =
+      u"<style>p::first-letter { float: left }</style>";
+  EXPECT_EQ(IterateMarked(base::StrCat({kStyle, u"<p>^a|bc</p>"})), "a");
+  EXPECT_EQ(IterateMarked(base::StrCat({kStyle, u"<p>^ab|c</p>"})), "ab");
+  EXPECT_EQ(IterateMarked(base::StrCat({kStyle, u"<p>a^bc|</p>"})), "bc");
+  EXPECT_EQ(IterateMarked(base::StrCat({kStyle, u"<p>^a|</p>"})), "a");
+}
+
+TEST(TextIteratorTest, HiddenFirstLetter) {
+  for (const std::u16string_view white_space : {u"normal", u"pre"}) {
+    EXPECT_EQ(Iterate(base::StrCat(
+                  {u"<style>body::first-letter { visibility: hidden }"
+                   u"body { white-space: ",
+                   white_space, u" }</style>foo"})),
+              "oo");
+  }
 }
 
 TEST(TextIteratorTest, Tables) {

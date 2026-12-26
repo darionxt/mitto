@@ -62,7 +62,8 @@ TEST(LayoutTextFragmentTest, RestHasItsNodesOffsets) {
   EXPECT_EQ(unit->ConvertDOMOffsetToTextContent(4), 3u);
 }
 
-// The first letter's part has no node, and so far no text node either.
+// The first letter's part has no node, and here no pseudo-element that would
+// know its text node.
 TEST(LayoutTextFragmentTest, AnonymousPartStartsAtZero) {
   const InlineTreeForTest tree(u"<div>bc</div>");
   LayoutTextFragment* const letter = LayoutTextFragment::CreateAnonymous(

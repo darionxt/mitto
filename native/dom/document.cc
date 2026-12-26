@@ -2305,7 +2305,11 @@ void Document::UpdateStyleAndLayoutTreeForElement(
               return style_engine_->MayLoadFontsOf(style);
             }));
   };
-  if (has_new_images || has_new_fonts()) {
+  // Only the rebuild of the boxes gives a ::first-letter its style, which comes
+  // from the box around its text.
+  const bool has_first_letter =
+      pseudo_id == kPseudoIdFirstLetter && element.HasStyleOfFirstLetter();
+  if (has_first_letter || has_new_images || has_new_fonts()) {
     UpdateLayoutTreeAndImages(/*is_for_one_element=*/true);
     engine.EnsureComputedStyle(element);
   }

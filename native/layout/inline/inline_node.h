@@ -92,9 +92,9 @@ class InlineNode : public LayoutInputNode {
   bool IsScoreLineBreakDisabled() const;
 
   // Whether the lines are laid out otherwise than Chrome's are, as the Runtime
-  // has not got all of it yet: ::first-line and ::first-letter, text-box-trim,
-  // text-fit, and what InlineNodeData::has_stand_in_items has. Then the sizes
-  // of the lines, and of the boxes around them, may not be Chrome's.
+  // has not got all of it yet: ::first-line, text-box-trim, text-fit, and what
+  // InlineNodeData::has_stand_in_items has. Then the sizes of the lines, and
+  // of the boxes around them, may not be Chrome's.
   bool HasStandInLayout() const;
 
   const fonts::Font& FontForTab() const;

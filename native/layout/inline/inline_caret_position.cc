@@ -312,31 +312,37 @@ uint32_t NodeOffsetOf(const Position& position) {
   return node.IsTextNode() ? static_cast<const Text&>(node).Length() : 1;
 }
 
-}  // namespace
-
-const LayoutBlockFlow* InlineFormattingContextOf(const Position& position) {
+// The box in the lines that shows what is at `position`, or null: that of a
+// text or of its ::first-letter, whose lines are others where it floats, or an
+// atomic inline.
+const LayoutObject* LayoutObjectInLinesOf(const Position& position) {
   if (position.IsNull()) {
     return nullptr;
   }
   const Node& node = *position.AnchorNode();
-  const LayoutObject* const layout_object = node.GetLayoutObject();
+  const LayoutObject* const layout_object =
+      AssociatedLayoutObjectOf(node, NodeOffsetOf(position));
   if (!layout_object || !layout_object->IsInInlineFormattingContext() ||
       !(layout_object->IsText() || layout_object->IsAtomicInline()) ||
       !(node.IsTextNode() || position.IsBeforeAnchor() ||
         position.IsAfterAnchor())) {
     return nullptr;
   }
-  return layout_object->FragmentItemsContainer();
+  return layout_object;
+}
+
+}  // namespace
+
+const LayoutBlockFlow* InlineFormattingContextOf(const Position& position) {
+  const LayoutObject* const layout_object = LayoutObjectInLinesOf(position);
+  return layout_object ? layout_object->FragmentItemsContainer() : nullptr;
 }
 
 std::optional<uint32_t> TextContentOffsetOf(const Position& position) {
-  if (!InlineFormattingContextOf(position)) {
-    return std::nullopt;
-  }
-  const Node& node = *position.AnchorNode();
   const OffsetMapping* const mapping =
-      OffsetMapping::GetFor(node.GetLayoutObject());
-  return mapping ? mapping->GetTextContentOffset(node, NodeOffsetOf(position))
+      OffsetMapping::GetFor(LayoutObjectInLinesOf(position));
+  return mapping ? mapping->GetTextContentOffset(*position.AnchorNode(),
+                                                 NodeOffsetOf(position))
                  : std::nullopt;
 }
 
@@ -347,9 +353,8 @@ InlineCaretPosition ComputeInlineCaretPosition(
   if (!context) {
     return {};
   }
-  const Node& node = *position.AnchorNode();
-  const OffsetMapping* const mapping =
-      OffsetMapping::GetFor(node.GetLayoutObject());
+  const LayoutObject* const layout_object = LayoutObjectInLinesOf(position);
+  const OffsetMapping* const mapping = OffsetMapping::GetFor(layout_object);
   if (!mapping) {
     return {};
   }
@@ -369,10 +374,8 @@ InlineCaretPosition ComputeInlineCaretPosition(
   }
   return ComputeInlineCaretPositionIn(
       *context, *mapping, text_content, offset, affinity,
-      position.IsOffsetInAnchor()
-          ? DynamicTo<LayoutText>(
-                AssociatedLayoutObjectOf(node, NodeOffsetOf(position)))
-          : nullptr);
+      position.IsOffsetInAnchor() ? DynamicTo<LayoutText>(layout_object)
+                                  : nullptr);
 }
 
 }  // namespace mitto

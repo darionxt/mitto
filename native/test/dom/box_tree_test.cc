@@ -7,6 +7,7 @@
 // change leaves the same ones as a new tree would have.
 //
 // Upstream: third_party/blink/renderer/core/css/style_engine_test.cc
+// Upstream: third_party/blink/renderer/core/dom/first_letter_pseudo_element_test.cc
 // Upstream: third_party/blink/renderer/core/dom/layout_tree_builder_traversal_test.cc
 // Upstream: third_party/blink/renderer/core/dom/whitespace_attacher_test.cc
 // Upstream: third_party/blink/renderer/core/layout/column_layout_algorithm_test.cc
@@ -838,6 +839,27 @@ TEST(BoxTreeTest, FirstLetterOfQuotesInStyleContainment) {
   EXPECT_EQ(document.Boxes(),
             "p#a(::before(*(::first-letter('\u201c') '') 'x')) "
             "p#b(::before(*(::first-letter('\u201c') '') 'x'))");
+}
+
+// Blink sizes an initial letter by its ink, which reads of the layout report.
+TEST(BoxTreeTest, StandInLayoutOfInitialLetter) {
+  const struct {
+    std::u16string_view declarations;
+    bool is_stand_in;
+  } kCases[] = {
+      {u"color: red", false},
+      {u"float: left", false},
+      {u"initial-letter: 2", true},
+      {u"float: left; initial-letter: 2", true},
+  };
+  for (const auto& test : kCases) {
+    SCOPED_TRACE(base::UTF16ToUTF8(test.declarations));
+    const EditingDocument document(
+        base::StrCat({u"<style>p::first-letter { ", test.declarations,
+                      u" }</style><p id=p>abc</p>"}));
+    EXPECT_EQ(document.ById(u"p").GetLayoutObject()->View()->HasStandInLayout(),
+              test.is_stand_in);
+  }
 }
 
 // Content that is not laid out.

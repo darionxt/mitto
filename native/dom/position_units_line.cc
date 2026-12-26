@@ -103,15 +103,14 @@ PositionWithAffinity AdjustForSoftLineWrap(
   if (!offset) {
     return position;
   }
-  const std::u16string& text = InlineFormattingContextOf(position.GetPosition())
-                                   ->GetInlineNodeData()
-                                   ->text_content;
+  const InlineNodeData& data =
+      *InlineFormattingContextOf(position.GetPosition())->GetInlineNodeData();
+  const std::u16string& text = data.text_content;
   if (*offset == text.size()) {
     return position;
   }
   const std::optional<OffsetMapping::DOMPosition> adjusted_position =
-      OffsetMapping::GetFor(position.AnchorNode()->GetLayoutObject())
-          ->GetFirstPosition(*offset + 1);
+      data.offset_mapping->GetFirstPosition(*offset + 1);
   if (!adjusted_position || !adjusted_position->node->IsTextNode() ||
       !adjusted_position->node->GetLayoutObject()
            ->Style()

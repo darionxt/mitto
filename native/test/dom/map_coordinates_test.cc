@@ -73,6 +73,11 @@ class LaidOutDocument {
       : document_(markup, options),
         tree_(bindings::MakeGarbageCollected<BoxTree>(*document_,
                                                       document_.Engine())) {
+    UpdateLayout();
+  }
+
+  // Lays out what a test has changed, which no window does for the document.
+  void UpdateLayout() const {
     tree_->Update();
     tree_->Layout(document_.Engine().InitialContainingBlockSize());
   }
@@ -596,6 +601,7 @@ TEST(MapCoordinatesTest, RectsOfARangeOverAFormerFirstLetter) {
   Node& text = *block.FirstChild();
   bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
   block.InsertBefore(&document.ById(u"other"), &text, exception_state);
+  document.UpdateLayout();
   Range& range = *text.GetDocument().CreateRange();
   range.SetStart(&text, 0, exception_state);
   range.SetEnd(&text, 4, exception_state);
