@@ -269,6 +269,46 @@ def test_a_scroll_into_view_goes_by_the_direction_that_the_element_computes() ->
     assert json.loads(result) == [0, 0]
 
 
+@pytest.mark.parametrize("scale", [1, 1.25])
+def test_the_text_of_an_svg_scrolls_into_view_by_its_characters(scale: float) -> None:
+    # The values are Chrome's. A `tspan` and an `a` in a `text` go by the bounds of their characters, which
+    # getBoundingClientRect() gives, and a `text` by those with the stroke's width on each side, 20 pixels here.
+    result, gaps = _evaluate(
+        """(() => {
+          const box = document.createElement("div");
+          box.style.cssText = "width: 200px; height: 200px; overflow: scroll";
+          box.innerHTML = `<svg width="2000" height="6000" viewBox="0 0 1000 3000" style="display: block">
+            <text id="text" x="100" y="500" font-size="20" stroke="black" stroke-width="10">one
+              <tspan id="span" tabindex="0" x="300" y="1200">two</tspan>
+              <tspan x="500" y="2000"><a id="link">three</a></tspan></text></svg>`;
+          document.body.append(box);
+          const bounds = (id) => document.getElementById(id).getBoundingClientRect();
+          const values = {};
+          for (const id of ["text", "span", "link"]) {
+            document.getElementById(id).scrollIntoView({ block: "start", inline: "start" });
+            const { left, top } = box.getBoundingClientRect();
+            values[id] = [Math.round(bounds(id).left - left), Math.round(bounds(id).top - top)];
+          }
+          box.scrollTo(0, 0);
+          document.getElementById("span").focus();
+          const middle = ({ top, bottom }) => (top + bottom) / 2;
+          const visible = box.getBoundingClientRect().top + box.clientHeight / 2;
+          values.focused = document.activeElement.id;
+          values.centered = Math.abs(middle(bounds("span")) - visible) <= 1;
+          return JSON.stringify(values);
+        })()""",
+        scale=scale,
+    )
+    assert gaps == ()
+    assert json.loads(result) == {
+        "text": [20, 20],
+        "span": [0, 0],
+        "link": [0, 0],
+        "focused": "span",
+        "centered": True,
+    }
+
+
 def test_a_fixed_box_two_frames_deep_scrolls_into_view_in_another_process() -> None:
     # The value is Chrome's: the scroll ends at the fixed box, and the outermost frame of its process asks the parent's to
     # show the box's rect, which counts from the inner frame.

@@ -20,6 +20,8 @@
 // Copyright (C) 2009 Google Inc. All rights reserved.
 // Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
 //               (http://www.torchmobile.com/)
+// Copyright (C) 2006 Oliver Hunt <ojh16@student.canterbury.ac.nz>
+// Copyright (C) 2006 Apple Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -79,6 +81,7 @@
 // Upstream: third_party/blink/renderer/core/layout/outline_rect_collector.cc
 // Upstream: third_party/blink/renderer/core/layout/outline_type.h
 // Upstream: third_party/blink/renderer/core/layout/physical_box_fragment.cc
+// Upstream: third_party/blink/renderer/core/layout/svg/layout_svg_inline.cc
 
 #include "mitto/layout/outline_rects.h"
 
@@ -511,6 +514,11 @@ PhysicalOffset AnchorPhysicalLocation(const LayoutInline& inline_box) {
 }  // namespace
 
 std::vector<PhysicalRect> OutlineRects(const LayoutInline& inline_box) {
+  // LayoutSVGInline::AddOutlineRects(): a <tspan> or an <a> in a <text> has the
+  // bounds of its characters, which are where SVG puts them, not its lines.
+  if (inline_box.IsSVGInline() && inline_box.IsInInlineFormattingContext()) {
+    return {PhysicalRect::EnclosingRect(inline_box.ObjectBoundingBox())};
+  }
   Rects rects;
   AddRectsOfLines(inline_box, rects);
   AddRectsOfChildren(inline_box, PhysicalOffset(),
