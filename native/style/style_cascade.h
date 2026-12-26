@@ -303,12 +303,16 @@ class StyleCascade {
       const CssUnparsedDeclarationValue& value) const;
   // The property that a surrogate stands for, or `property` itself.
   CssPropertyRef PhysicalProperty(const CssPropertyRef& property);
-  // The tree that the declaration's functions are looked up from, or null.
+  // The tree of the sheet with the declaration, which names in it are of and
+  // its functions are looked up from, or null.
   const Node* TreeOf(CascadePriority priority) const;
 
   const MatchResult& match_result_;
   StyleResolverState& state_;
   CascadeMap map_;
+  // The tree of the anchor functions in the value that is being resolved, which
+  // can come from another declaration. None without such functions.
+  std::optional<const Node*> anchor_functions_tree_;
   // Both null in Apply().
   const ComputedStyle* base_style_ = nullptr;
   const ActiveInterpolations* interpolations_ = nullptr;

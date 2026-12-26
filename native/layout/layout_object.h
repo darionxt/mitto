@@ -202,6 +202,8 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool IsTable() const { return HasType(kTable); }
   // Whether its element is a button, or an input that looks like one.
   bool IsButtonOrInputButton() const;
+  // A drop-down `select`.
+  bool IsMenuList() const;
   bool IsTableCaption() const { return HasType(kTableCaption); }
   bool IsTableCell() const { return HasType(kTableCell); }
   bool IsLayoutTableCol() const { return HasType(kTableCol); }
@@ -313,7 +315,7 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // Returns the DOM node, or nullptr if it's anonymous or a pseudo element.
   Node* NonPseudoNode() const;
   // True if style makes it rather than a node: it is anonymous, or of a
-  // pseudo element.
+  // pseudo element. The first letter of a text node is of that node.
   bool IsStyleGenerated() const;
   // The node as an element: null for an anonymous one, a text and the view.
   Element* GetElement() const;
@@ -330,6 +332,9 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   const ComputedStyle& Style(bool first_line) const {
     return first_line ? FirstLineStyleRef() : Style();
   }
+  // Whether it has a first formatted line, which ::first-line and
+  // ::first-letter style: only block containers do.
+  bool CanHaveFirstLineOrLetter() const;
 
   // Gives it `new_style`, and marks it for layout where the two differ. In
   // contrast to Blink, which tells the properties that move a box from those

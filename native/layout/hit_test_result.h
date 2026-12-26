@@ -1,6 +1,12 @@
 // Copyright (C) 2006 Apple Computer, Inc.
 // Copyright (C) 2012 Nokia Corporation and/or its subsidiary(-ies)
 // Copyright (C) 2006, 2008, 2011 Apple Inc. All rights reserved.
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2007 David Smith (catfish.man@gmail.com)
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
+// All rights reserved.
+// Copyright (C) Research In Motion Limited 2010. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -52,6 +58,7 @@
 // Upstream: third_party/blink/renderer/core/layout/hit_test_result.h
 // Upstream: third_party/blink/renderer/core/layout/hit_test_result.cc
 // Upstream: third_party/blink/renderer/core/dom/pseudo_element.cc
+// Upstream: third_party/blink/renderer/core/dom/first_letter_pseudo_element.cc
 
 #ifndef MITTO_LAYOUT_HIT_TEST_RESULT_H_
 #define MITTO_LAYOUT_HIT_TEST_RESULT_H_

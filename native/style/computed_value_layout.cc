@@ -936,8 +936,8 @@ scoped_refptr<const CssValue> ValueOf(const PositionTryFallbacks* fallbacks,
       continue;
     }
     Values parts;
-    if (!fallback.rule_name.empty()) {
-      parts.push_back(NameValue(fallback.rule_name));
+    if (!fallback.rule_name.name.empty()) {
+      parts.push_back(NameValue(fallback.rule_name.name));
     }
     for (const TryTactic tactic : fallback.tactics) {
       if (tactic != TryTactic::kNone) {
@@ -967,7 +967,7 @@ scoped_refptr<const CssValue> ValueOf(PositionVisibility visibility,
 scoped_refptr<const CssValue> ValueOf(const StyleKeywordOrName& value,
                                       const ComputedStyle& style) {
   return value.Keyword() == CssValueId::kInvalid
-             ? NameValue(value.Name())
+             ? NameValue(value.Name().name)
              : KeywordValue(value.Keyword());
 }
 
