@@ -44,7 +44,8 @@ class EditingDocument {
   // whose body has the markup, as those of Blink's tests. A "^" in its texts
   // and comments is the anchor of the selection and a "|" the focus, or both
   // without a "^". One that nothing else is in goes, and its place is an offset
-  // in its parent.
+  // in its parent. The text controls outside of shadow trees have the user
+  // agent's in them.
   explicit EditingDocument(std::u16string_view body);
   EditingDocument(const EditingDocument&) = delete;
   EditingDocument& operator=(const EditingDocument&) = delete;

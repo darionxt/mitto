@@ -32,7 +32,8 @@
 
 namespace mitto {
 
-class HTMLDivElement final : public HTMLElement {
+// Not final: the text of a text control is in one.
+class HTMLDivElement : public HTMLElement {
  public:
   static HTMLDivElement* Create(Document& document);
 

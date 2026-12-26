@@ -29,16 +29,18 @@
 #include <optional>
 #include <string>
 
+#include "base/notreached.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_text_area_element.h"
-#include "mitto/css/css_selector.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/form_data.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/platform_locale.h"
+#include "mitto/dom/shadow_root.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/text_control_inner_elements.h"
 
 namespace mitto {
 
@@ -107,7 +109,11 @@ HTMLTextAreaElement* HTMLTextAreaElement::Create(Document& document) {
 }
 
 HTMLTextAreaElement::HTMLTextAreaElement(Document& document)
-    : TextControlElement(document, u"textarea") {}
+    : TextControlElement(document, u"textarea") {
+  // DidAddUserAgentShadowRoot().
+  EnsureUserAgentShadowRoot().ParserAppendChild(&CreateInnerEditorElement());
+  AdjustPlaceholderBreakElement();
+}
 
 const bindings::WrapperTypeInfo* HTMLTextAreaElement::GetWrapperTypeInfo()
     const {
@@ -123,7 +129,9 @@ void HTMLTextAreaElement::ChildrenChanged(ChildrenChangeType type,
   if (IsRemovingAllChildren() && FirstChild()) {
     return;
   }
-  if (!is_dirty_) {
+  if (is_dirty_) {
+    SetInnerEditorValue(Value());
+  } else {
     SetNonDirtyValue(DefaultValue(), TextControlSetValueSelection::kClamp);
   }
 }
@@ -176,7 +184,7 @@ void HTMLTextAreaElement::SetValueCommon(
   const uint32_t selection_end = is_clamp ? SelectionEnd() : 0;
 
   value_ = normalized_value;
-  PseudoStateChanged(CssPseudoType::kPlaceholderShown);
+  SetInnerEditorValue(value_);
 
   // Programmatic value changes trigger a full-replace update so
   // OpaqueRange offsets are recomputed against the new text. Callers that
@@ -188,6 +196,7 @@ void HTMLTextAreaElement::SetValueCommon(
         old_value, /*old_sel_start=*/0u,
         /*old_sel_end=*/static_cast<uint32_t>(old_value.length()));
   }
+  UpdatePlaceholderVisibility();
   if (selection == TextControlSetValueSelection::kSetSelectionToEnd) {
     // Set the caret to the end of the text value except for initialize.
     const uint32_t end_of_string = static_cast<uint32_t>(value_.length());
@@ -250,12 +259,30 @@ void HTMLTextAreaElement::SetIDLExposedAutofillValue(
   SetAttributeWithoutValidation(u"autocomplete", value);
 }
 
-std::u16string HTMLTextAreaElement::InnerEditorValue() const {
-  return Value();
+bool HTMLTextAreaElement::SupportsPlaceholder() const {
+  return true;
 }
 
-uint32_t HTMLTextAreaElement::InnerEditorValueLength() const {
-  return static_cast<uint32_t>(value_.length());
+void HTMLTextAreaElement::CreateInnerEditorElementIfNecessary() {
+  NOTREACHED();
+}
+
+bool HTMLTextAreaElement::IsInnerEditorValueEmpty() const {
+  return value_.empty();
+}
+
+Element* HTMLTextAreaElement::UpdatePlaceholderText() {
+  const std::u16string* const text = FindAttribute(u"placeholder");
+  if (!text) {
+    if (Element* const placeholder = PlaceholderElement()) {
+      placeholder->ParentNode()->ParserRemoveChild(*placeholder);
+    }
+    return nullptr;
+  }
+  Element& placeholder = EnsurePlaceholderElement(*InnerEditorElement());
+  // https://html.spec.whatwg.org/multipage/form-elements.html#attr-textarea-placeholder
+  placeholder.SetTextContent(NormalizeLineEndingsToLf(*text));
+  return &placeholder;
 }
 
 int32_t HTMLTextAreaElement::DefaultTabIndex() const {
@@ -310,6 +337,7 @@ Node* HTMLTextAreaElement::CloneWithoutChildren(Document& document) const {
   textarea->SetValueCommon(Value(),
                            TextControlSetValueSelection::kSetSelectionToStart);
   textarea->is_dirty_ = is_dirty_;
+  textarea->UpdatePlaceholderVisibility();
   return copy;
 }
 

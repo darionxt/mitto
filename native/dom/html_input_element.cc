@@ -97,6 +97,8 @@
 #include "mitto/dom/image_loader.h"
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/listed_element.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/dom/window.h"
 #include "mitto/string_hasher.h"
 #include "v8/include/cppgc/member.h"
@@ -208,6 +210,7 @@ void HTMLInputElement::ParserDidSetAttributes() {
     const QualifiedName name = attributes()[i].name;
     ValueAttributeChanged(name);
   }
+  UpdatePlaceholderVisibility();
 }
 
 std::u16string HTMLInputElement::Value() const {
@@ -421,17 +424,101 @@ void HTMLInputElement::UpdateSelectionOnFocus(
 }
 
 std::u16string HTMLInputElement::InnerEditorValue() const {
-  // The visible value, which for the types with the selection API is the
-  // value.
-  return Value();
+  return InnerEditorElement() ? TextControlElement::InnerEditorValue()
+                              : GetInputType().VisibleValue();
 }
 
 uint32_t HTMLInputElement::InnerEditorValueLength() const {
-  // A text field's value is its own, in the value mode.
-  if (GetInputType().GetValueMode() == InputType::ValueMode::kValue) {
+  if (InnerEditorElement()) {
+    return TextControlElement::InnerEditorValueLength();
+  }
+  // A text field's value is its own, in the value mode, and only a number
+  // looks different from it.
+  if (GetInputType().IsBaseTextInputType()) {
     return static_cast<uint32_t>(non_attribute_value_.length());
   }
-  return static_cast<uint32_t>(Value().length());
+  return static_cast<uint32_t>(GetInputType().VisibleValue().length());
+}
+
+bool HTMLInputElement::IsInnerEditorValueEmpty() const {
+  return InnerEditorValueLength() == 0;
+}
+
+bool HTMLInputElement::SupportsPlaceholder() const {
+  // The parser's attributes come before the type.
+  return input_type_ && input_type_->SupportsPlaceholder();
+}
+
+void HTMLInputElement::UpdateInnerEditor() {
+  if (InnerEditorElement()) {
+    SetInnerEditorValue(GetInputType().VisibleValue());
+  }
+  UpdatePlaceholderVisibility();
+}
+
+void HTMLInputElement::CreateInnerEditorElementIfNecessary() {
+  if (InnerEditorElement() || !IsTextControl()) {
+    return;
+  }
+  UnscheduleShadowTreeCreation();
+  GetInputType().CreateShadowSubtree(EnsureUserAgentShadowRoot());
+  UpdateInnerEditor();
+}
+
+Element* HTMLInputElement::UpdatePlaceholderText() {
+  if (!InnerEditorElement() || !SupportsPlaceholder()) {
+    return nullptr;
+  }
+  const std::u16string* const text = FindAttribute(u"placeholder");
+  if (!text) {
+    if (Element* const placeholder = PlaceholderElement()) {
+      placeholder->ParentNode()->ParserRemoveChild(*placeholder);
+    }
+    return nullptr;
+  }
+  Element& placeholder = EnsurePlaceholderElement(*InnerEditorElement());
+  // StrippedPlaceholder(): according to the HTML5 specification, we need to
+  // remove CR and LF from the attribute value.
+  std::u16string stripped;
+  base::RemoveChars(*text, u"\r\n", &stripped);
+  placeholder.SetTextContent(stripped);
+  return &placeholder;
+}
+
+void HTMLInputElement::ScheduleShadowTreeCreation() {
+  if (shadow_tree_creation_place_ || InnerEditorElement() || !IsConnected() ||
+      !IsTextControl() || !GetDocument().DefaultView()) {
+    return;
+  }
+  HeapVector<HTMLInputElement>& waiting =
+      GetDocument().InputsWaitingForShadowTrees();
+  shadow_tree_creation_place_ = waiting.size();
+  waiting.push_back(this);
+}
+
+void HTMLInputElement::UnscheduleShadowTreeCreation() {
+  if (!shadow_tree_creation_place_) {
+    return;
+  }
+  // The last one takes its place, as the order of the trees shows nowhere.
+  HeapVector<HTMLInputElement>& waiting =
+      GetDocument().InputsWaitingForShadowTrees();
+  HTMLInputElement* const last = waiting.back();
+  waiting.set(*shadow_tree_creation_place_, last);
+  last->shadow_tree_creation_place_ = shadow_tree_creation_place_;
+  shadow_tree_creation_place_.reset();
+  waiting.pop_back();
+}
+
+// static
+void HTMLInputElement::CreateScheduledShadowTrees(Document& document) {
+  HeapVector<HTMLInputElement>& waiting =
+      document.InputsWaitingForShadowTrees();
+  while (!waiting.empty()) {
+    HTMLInputElement* const input = waiting.back();
+    input->UnscheduleShadowTreeCreation();
+    input->EnsureInnerEditorElement();
+  }
 }
 
 std::optional<uint32_t> HTMLInputElement::SelectionStartForBinding(
@@ -553,7 +640,6 @@ void HTMLInputElement::SetNonAttributeValue(
   DCHECK_EQ(GetInputType().GetValueMode(), InputType::ValueMode::kValue);
   non_attribute_value_ = sanitized_value;
   has_dirty_value_ = true;
-  PseudoStateChanged(CssPseudoType::kPlaceholderShown);
 }
 
 void HTMLInputElement::SetNonDirtyValue(const std::u16string& value) {
@@ -568,7 +654,7 @@ void HTMLInputElement::SetValueFromRenderer(const std::u16string& value) {
   DCHECK(value == SanitizeValue(value) || SanitizeValue(value).empty());
   non_attribute_value_ = value;
   has_dirty_value_ = true;
-  PseudoStateChanged(CssPseudoType::kPlaceholderShown);
+  UpdatePlaceholderVisibility();
   // The input event that the control fires on its own, a text field's
   // default event handler, is not for a change that no one typed.
 }
@@ -611,6 +697,7 @@ void HTMLInputElement::ValueAttributeChanged(const QualifiedName& name) {
         GetInputType().GetValueMode() == InputType::ValueMode::kValue) {
       non_attribute_value_ = ConvertSanitizedValueToStateValue(
           SanitizeValue(value ? *value : std::u16string()));
+      UpdateInnerEditor();
     }
     GetInputType().WarnIfValueIsInvalidAndElementIsVisible(
         value ? *value : std::u16string());
@@ -637,7 +724,18 @@ void HTMLInputElement::UpdateType() {
   // 7. Let previouslySelectable be true if setRangeText() previously applied
   // to the element, and false otherwise.
   const bool previously_selectable = GetInputType().SupportsSelectionAPI();
+  // DestroyShadowSubtree(). The next update of the layout tree makes the new
+  // one, in which the selection is set again.
+  UnscheduleShadowTreeCreation();
+  if (InnerEditorElement()) {
+    UserAgentShadowRoot()->RemoveChildren();
+    DropInnerEditorElement();
+  }
+  if (GetDocument().FocusedElement() == this) {
+    GetDocument().SetShouldUpdateSelectionAfterLayout(true);
+  }
   input_type_ = new_type;
+  ScheduleShadowTreeCreation();
   SetNeedsNewBoxes();
   // A connected one gets a layout object of its new type, which loads an image
   // button's image.
@@ -707,6 +805,8 @@ void HTMLInputElement::UpdateType() {
       }
     }
   }
+
+  UpdatePlaceholderVisibility();
 
   // 8. Let nowSelectable be true if setRangeText() now applies to the element,
   // and false otherwise.
@@ -859,6 +959,7 @@ Node::InsertionNotificationRequest HTMLInputElement::InsertedInto(
   if (insertion_point.IsConnected() && IsImageButton()) {
     RequestAttach();
   }
+  ScheduleShadowTreeCreation();
   return request;
 }
 
@@ -869,6 +970,7 @@ void HTMLInputElement::RemovedFrom(Node& insertion_point) {
   if (insertion_point.IsConnected() && !Form()) {
     RemoveFromRadioButtonGroup();
   }
+  UnscheduleShadowTreeCreation();
   TextControlElement::RemovedFrom(insertion_point);
 }
 
@@ -1164,6 +1266,7 @@ Node* HTMLInputElement::CloneWithoutChildren(Document& document) const {
   input->is_indeterminate_ = is_indeterminate_;
   // Blink's copy takes its type from the attribute, not the history.
   input->UpdateHasBeenPasswordField();
+  input->UpdatePlaceholderVisibility();
   return copy;
 }
 

@@ -69,11 +69,12 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // The elements of the user agent's shadow trees that a pseudo-element names,
-// such as the one in an input that ::placeholder names.
+// such as the one in a file input that ::file-selector-button names.
 //
-// Blink's controls make these trees themselves. A Page makes none, as no script
-// sees them, so that an element in no tree stands for such a part where its
-// style is asked for.
+// Blink's controls make these trees themselves. A Page makes those of text
+// fields and textareas alone (text_control_element.h), as no script sees them,
+// so that an element in no tree stands for a part of another where its style is
+// asked for.
 //
 // Upstream: third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc
 // Upstream: third_party/blink/renderer/core/html/html_details_element.cc

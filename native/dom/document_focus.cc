@@ -332,6 +332,7 @@ bool Document::SetFocusedElement(Element* new_focused_element,
     if (shifted()) {
       return false;
     }
+    SetShouldUpdateSelectionAfterLayout(false);
     UpdateStyleAndLayout();
     focused_element_->UpdateSelectionOnFocus(params.selection_behavior,
                                              params.options);
@@ -391,9 +392,10 @@ bool Document::RemoveFocusedElementOfSubtree(Node& node,
   if ((focused_element != &node &&
        node.IsInclusiveAncestorOf(*focused_element)) ||
       (!among_children_only && focused_element == &node)) {
-    // moveBefore() keeps the focus, where Blink has the selection's
-    // appearance follow the node once it is laid out.
+    // moveBefore() keeps the focus, and the selection follows the node once it
+    // is laid out.
     if (StatePreservingAtomicMoveInProgress()) {
+      SetShouldUpdateSelectionAfterLayout(true);
       return false;
     }
     // https://html.spec.whatwg.org/C/#node-remove-focus-fixup

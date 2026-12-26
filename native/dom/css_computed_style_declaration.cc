@@ -281,7 +281,7 @@ const LayoutObject* CSSComputedStyleDeclaration::UpdateLayoutFor(
   const PseudoId pseudo_id = PseudoIdOfSelector(pseudo_element_.type);
   const Element* const styled_element =
       pseudo_id == kPseudoIdNone ? element_.Get()
-                                 : element_->GetPseudoElement(pseudo_id);
+                                 : element_->GetStyledPseudoElement(pseudo_id);
   if (!styled_element || !styled_element->GetLayoutObject()) {
     return nullptr;
   }

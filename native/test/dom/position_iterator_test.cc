@@ -3,9 +3,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// Editing's walk over the places in a tree. Blink's tests of what is in the
-// shadow tree that its user agent gives a control are left out, as controls
-// have none here.
+// Editing's walk over the places in a tree.
 //
 // Upstream: third_party/blink/renderer/core/editing/position_iterator_test.cc
 
@@ -21,6 +19,8 @@
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/position.h"
+#include "mitto/dom/text_control_element.h"
+#include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/test/dom/editing_document.h"
 #include "mitto/test/unit_test.h"
 
@@ -189,6 +189,95 @@ TEST(PositionIteratorTest, DecrementWithInlineElement) {
   };
   EXPECT_EQ(ScanBackward(document.Focus()), expected);
   EXPECT_EQ(ScanBackward(ToPositionInFlatTree(document.Focus())), expected);
+}
+
+// What a walk back comes by before the `<input>` of `kInput`.
+constexpr std::u16string_view kInput = u"ABC<input value=123>XYZ";
+
+std::vector<std::string> WithPlacesBeforeInput(std::vector<std::string> from) {
+  for (const char* const place : {
+           "---- BODY BODY@offsetInAnchor[1]",
+           "---E #text \"ABC\"@3 #text \"ABC\"@offsetInAnchor[3]",
+           "---- #text \"ABC\"@2 #text \"ABC\"@offsetInAnchor[2]",
+           "---- #text \"ABC\"@1 #text \"ABC\"@offsetInAnchor[1]",
+           "-S-- #text \"ABC\"@0 #text \"ABC\"@offsetInAnchor[0]",
+           "-S-- BODY BODY@offsetInAnchor[0]",
+           "---- HTML HTML@offsetInAnchor[1]",
+           "-S-E HEAD HEAD@beforeAnchor HEAD@offsetInAnchor[0]",
+           "-S-- HTML HTML@offsetInAnchor[0]",
+       }) {
+    from.push_back(place);
+  }
+  return from;
+}
+
+// The flat tree has "ABC" <input><div>"123"</div></input> "XYZ", and a walk
+// from outside does not go into the control.
+TEST(PositionIteratorTest, DecrementFromInputElement) {
+  const EditingDocument document(kInput);
+  const Node& input = *document->Body()->FirstChild()->NextSibling();
+  const std::vector<std::string> from_end = WithPlacesBeforeInput(
+      {"---E INPUT@1 INPUT@afterAnchor",
+       "-S-E INPUT@0 INPUT@beforeAnchor INPUT@afterAnchor"});
+  EXPECT_EQ(ScanBackward(PositionInFlatTree::LastPositionInNode(input)),
+            from_end);
+  EXPECT_EQ(ScanBackward(PositionInFlatTree::AfterNode(input)), from_end);
+  EXPECT_EQ(ScanBackward(PositionInFlatTree(input, 1)), from_end);
+
+  const std::vector<std::string> from_start = WithPlacesBeforeInput(
+      {"-S-- INPUT@0 INPUT@offsetInAnchor[0] INPUT@beforeAnchor"});
+  EXPECT_EQ(ScanBackward(PositionInFlatTree::BeforeNode(input)), from_start);
+  EXPECT_EQ(ScanBackward(PositionInFlatTree(input, 0)), from_start);
+}
+
+// Nor does one from inside leave it.
+TEST(PositionIteratorTest, DecrementFromInnerEditor) {
+  const EditingDocument document(kInput);
+  auto& input =
+      static_cast<Element&>(*document->Body()->FirstChild()->NextSibling());
+  const std::vector<std::string> expected = {
+      "---E DIV DIV@afterChildren",
+      "---E #text \"123\"@3 #text \"123\"@offsetInAnchor[3]",
+      "---- #text \"123\"@2 #text \"123\"@offsetInAnchor[2]",
+      "---- #text \"123\"@1 #text \"123\"@offsetInAnchor[1]",
+      "-S-- #text \"123\"@0 #text \"123\"@offsetInAnchor[0]",
+      "-S-- DIV DIV@offsetInAnchor[0]",
+  };
+  EXPECT_EQ(ScanBackward(PositionInFlatTree::AfterNode(
+                *AsTextControl(input)->InnerEditorElement())),
+            expected);
+}
+
+TEST(PositionIteratorTest, IncrementFromInputElement) {
+  const EditingDocument document(kInput);
+  const Node& input = *document->Body()->FirstChild()->NextSibling();
+  const std::vector<std::string> from_end = {
+      "---E INPUT@1 INPUT@afterAnchor",
+      "---- BODY BODY@offsetInAnchor[2]",
+      "-S-- #text \"XYZ\"@0 #text \"XYZ\"@offsetInAnchor[0]",
+      "---- #text \"XYZ\"@1 #text \"XYZ\"@offsetInAnchor[1]",
+      "---- #text \"XYZ\"@2 #text \"XYZ\"@offsetInAnchor[2]",
+      "---E #text \"XYZ\"@3 #text \"XYZ\"@offsetInAnchor[3]",
+      "---E BODY BODY@afterChildren",
+      "---E HTML HTML@afterChildren",
+  };
+  EXPECT_EQ(ScanForward(PositionInFlatTree::LastPositionInNode(input)),
+            from_end);
+  EXPECT_EQ(ScanForward(PositionInFlatTree::AfterNode(input)), from_end);
+  EXPECT_EQ(ScanForward(PositionInFlatTree(input, 1)), from_end);
+
+  // One from its start goes into it.
+  const std::vector<std::string> from_start = {
+      "-S-- INPUT@0 INPUT@offsetInAnchor[0] INPUT@beforeAnchor",
+      "-S-- DIV DIV@offsetInAnchor[0]",
+      "-S-- #text \"123\"@0 #text \"123\"@offsetInAnchor[0]",
+      "---- #text \"123\"@1 #text \"123\"@offsetInAnchor[1]",
+      "---- #text \"123\"@2 #text \"123\"@offsetInAnchor[2]",
+      "---E #text \"123\"@3 #text \"123\"@offsetInAnchor[3]",
+      "---E DIV DIV@afterChildren",
+  };
+  EXPECT_EQ(ScanForward(PositionInFlatTree::BeforeNode(input)), from_start);
+  EXPECT_EQ(ScanForward(PositionInFlatTree(input, 0)), from_start);
 }
 
 // For http://crbug.com/695317

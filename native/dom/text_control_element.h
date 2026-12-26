@@ -28,12 +28,12 @@
 // selectionchange events that a change of the selection fires, maxLength and
 // minLength, and the OpaqueRanges of its value, which follow its edits.
 //
-// The selection is always the one that Blink keeps for a control while it
-// has no focus, which its ShouldApplySelectionCache() then reads, as there is
-// no inner editor, whose selection would be the frame's while the control has
-// the focus (a Known Gap): what Blink reads from one is the control's value. A
-// document of a frame takes a selection of no direction as forward, as Chrome
-// on Windows does (EditingBehavior::ShouldConsiderSelectionAsDirectional()).
+// The text is in the inner editor, an element of the user agent's shadow tree
+// of the control: Text nodes, and in a textarea a br for each newline. While
+// the control has the focus its selection is the frame's, in the inner editor,
+// and otherwise the one that the control keeps. A document of a frame takes a
+// selection of no direction as forward, as Chrome on Windows does
+// (EditingBehavior::ShouldConsiderSelectionAsDirectional()).
 //
 // Upstream: third_party/blink/renderer/core/html/forms/text_control_element.h
 // Upstream: third_party/blink/renderer/core/html/forms/text_control_element.cc
@@ -51,11 +51,15 @@
 #include "base/memory/raw_ptr_exclusion.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_form_control_element.h"
+#include "mitto/dom/position.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
 
 class OpaqueRange;
+class TextControlInnerEditorElement;
+class TextOverflowData;
 
 namespace bindings {
 class ExceptionState;
@@ -157,15 +161,54 @@ class TextControlElement : public HTMLFormControlElement {
       uint32_t end,
       TextFieldSelectionDirection direction = kSelectionHasNoDirection);
 
+  // The element of the control's user agent shadow tree that holds its text,
+  // or null for one that has none (yet): an input makes its tree for its
+  // boxes (HTMLInputElement::EnsureShadowSubtree()), and a textarea with
+  // itself.
+  TextControlInnerEditorElement* InnerEditorElement() const {
+    return inner_editor_.Get();
+  }
+  // Makes the tree where the control has a text and no tree yet.
+  TextControlInnerEditorElement* EnsureInnerEditorElement();
+  // The element of the tree that shows the placeholder, or null.
+  Element* PlaceholderElement() const;
+  // Whether the placeholder shows, as `:placeholder-shown` says too.
+  bool PlaceholderShouldBeVisible() const;
+  virtual bool SupportsPlaceholder() const = 0;
+  // The text-overflow of the control, whose style is up to date, or clip while
+  // it has the focus, so that no ellipsis is in the way of the caret.
+  TextOverflowData ValueForTextOverflow() const;
+  // Whether its text can't be edited now.
+  bool IsDisabledOrReadOnly() const;
+
+  // The offset in the value of a position in `inner_editor`, 0 for one
+  // elsewhere, and the position of an offset.
+  static uint32_t IndexForPosition(const Element* inner_editor,
+                                   const Position& position);
+  static Position PositionForIndex(const Element& inner_editor, uint32_t index);
+  // Whether it is the line break after the text that lets the caret go to the
+  // line after a last newline, and that no value has.
+  static bool IsPlaceholderBreakElement(const Node* node);
+  // Has the inner editor end with such a line break where its text needs one.
+  void AdjustPlaceholderBreakElement();
+
+  // The frame's selection, in this control, changed. `user_triggered` says
+  // that a user did it, who then also selects.
+  void SelectionChanged(bool user_triggered);
+  // Fires `selectionchange` at the control in a task, once for all changes
+  // until then.
+  void ScheduleSelectionchangeEvent();
+
   virtual std::u16string Value() const = 0;
   // Sets the value as a script's setting of the value does, which fires no
   // event, and the selection as `selection` says.
   virtual void SetValue(const std::u16string& value,
                         TextControlSetValueSelection selection) = 0;
-  // What Blink's inner editor would hold: the value, as the control shows it,
-  // and its length, which needs no copy of it.
-  virtual std::u16string InnerEditorValue() const = 0;
-  virtual uint32_t InnerEditorValueLength() const = 0;
+  // What the inner editor holds: the value as the control shows it, or what a
+  // user has typed instead, and its length, which needs no copy of it. An
+  // input without one says what its inner editor would hold.
+  virtual std::u16string InnerEditorValue() const;
+  virtual uint32_t InnerEditorValueLength() const;
 
   // The OpaqueRanges of the control's value.
   void RegisterOpaqueRange(OpaqueRange* range);
@@ -182,6 +225,14 @@ class TextControlElement : public HTMLFormControlElement {
   bool ShouldSkipNextSetValueAutoDiff() const {
     return skip_next_set_value_auto_diff_;
   }
+
+  // Element: the placeholder's visibility is up to date for the listeners.
+  void DispatchFocusEvent(Element* old_focused_element,
+                          FocusType type) override;
+  void DispatchBlurEvent(Element* new_focused_element, FocusType type) override;
+  void AttributeChanged(const QualifiedName& name,
+                        const std::u16string* old_value,
+                        const std::u16string* new_value) override;
 
   // Node:
   void RemovedFrom(Node& insertion_point) override;
@@ -201,6 +252,26 @@ class TextControlElement : public HTMLFormControlElement {
   // constraint validation.
   bool ReadOnlyPreventsConstraintValidation() const final;
 
+  // Makes the inner editor, which the caller puts into the tree.
+  TextControlInnerEditorElement& CreateInnerEditorElement();
+  // For a new type of an input, whose tree has gone.
+  void DropInnerEditorElement() { inner_editor_ = nullptr; }
+  // Makes the control's tree unless it is there.
+  virtual void CreateInnerEditorElementIfNecessary() = 0;
+  // Has the inner editor, which is made if need be, hold `value`.
+  void SetInnerEditorValue(const std::u16string& value);
+  // Whether the control has no text to show in place of the placeholder.
+  virtual bool IsInnerEditorValueEmpty() const = 0;
+
+  // Has the tree show the text of the placeholder attribute, or no such
+  // element without the attribute. A control without a tree does nothing.
+  virtual Element* UpdatePlaceholderText() = 0;
+  // The element that shows it, before `next`, which is made and put there
+  // unless it is there.
+  Element& EnsurePlaceholderElement(Node& next);
+  // Shows or hides that element by the value.
+  void UpdatePlaceholderVisibility();
+
   // Sets the selection that Blink's RestoreCachedSelection() sets again,
   // which schedules a select event if it changed.
   void RestoreCachedSelection();
@@ -208,13 +279,24 @@ class TextControlElement : public HTMLFormControlElement {
   void ScheduleSelectEvent();
 
  private:
+  struct ComputedSelection {
+    uint32_t start = 0;
+    uint32_t end = 0;
+    TextFieldSelectionDirection direction = kSelectionHasNoDirection;
+  };
+
+  // The selection of the frame, which is in the inner editor.
+  ComputedSelection ComputeSelection() const;
+  // Whether the selection is the one that the control keeps, not the
+  // frame's: the control has no focus, or a new tree that the frame's
+  // selection is not in yet.
+  bool ShouldApplySelectionCache() const;
   bool CacheSelection(uint32_t start,
                       uint32_t end,
                       TextFieldSelectionDirection direction);
   // A selectionchange event at the control, or at its document for one in a
   // shadow tree, in a task.
   void ScheduleSelectionchangeEventOnThisOrDocument();
-  void ScheduleSelectionchangeEvent();
   // Posts the selectionchange event that has been scheduled to the tasks of
   // the control's document, if it has any, and whether it did.
   bool PostSelectionchangeEvent();
@@ -239,6 +321,9 @@ class TextControlElement : public HTMLFormControlElement {
     base::AutoReset<bool> auto_reset_;
   };
 
+  cppgc::Member<TextControlInnerEditorElement> inner_editor_;
+  // Whether its placeholder shows, as of UpdatePlaceholderVisibility().
+  bool is_placeholder_visible_ = false;
   uint32_t cached_selection_start_ = 0;
   uint32_t cached_selection_end_ = 0;
   TextFieldSelectionDirection cached_selection_direction_;
@@ -256,6 +341,15 @@ class TextControlElement : public HTMLFormControlElement {
   bool selectionchange_posted_ = false;
   HeapVector<OpaqueRange> opaque_ranges_;
 };
+
+// `element` where it is an input or a textarea, whatever its type, or null.
+TextControlElement* AsTextControl(Element& element);
+// The text control that has `node`, or what the position is in, in its user
+// agent shadow tree, or null. In the flat tree a position in the control itself
+// is in it too.
+TextControlElement* EnclosingTextControl(const Node* node);
+TextControlElement* EnclosingTextControl(const Position& position);
+TextControlElement* EnclosingTextControl(const PositionInFlatTree& position);
 
 }  // namespace mitto
 

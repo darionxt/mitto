@@ -86,6 +86,7 @@ class Event;
 class FileList;
 class FormData;
 class HTMLInputElement;
+class ShadowRoot;
 enum class TextControlSetValueSelection;
 
 namespace bindings {
@@ -195,6 +196,16 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   virtual void SetValue(const std::u16string& sanitized_value,
                         bool value_changed,
                         TextControlSetValueSelection selection);
+
+  // The value as a text field shows it: a number's in the form of the locale.
+  // Blink's email field shows the domains of its addresses in Unicode, which
+  // takes the browser's rules against lookalikes, and a Page shows them as the
+  // value has them.
+  virtual std::u16string VisibleValue() const;
+  // Fills `root`, the user agent's shadow root of the element, which is empty.
+  // Only text fields have one: the parts of the others are not nodes yet
+  // (user_agent_part.h).
+  virtual void CreateShadowSubtree(ShadowRoot& root);
 
   // Whether the dir attribute's auto reads the element's value.
   virtual bool IsAutoDirectionalityFormAssociated() const;

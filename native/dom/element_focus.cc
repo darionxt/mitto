@@ -283,9 +283,11 @@ void Element::Blur() {
 }
 
 void Element::SetFocused(bool now_focused, FocusType focus_type) {
-  // The host of each shadow tree that holds the element matches :focus too.
-  if (ContainingShadowRoot()) {
-    OwnerShadowHost()->SetFocused(now_focused, focus_type);
+  // The host of each shadow tree that holds the element matches :focus too,
+  // but for one of the user agent's.
+  if (const ShadowRoot* const root = ContainingShadowRoot();
+      root && !root->IsUserAgent()) {
+    root->Host()->SetFocused(now_focused, focus_type);
   }
   // A move of the page's focus invalidates :focus whatever the state was.
   if (IsFocused() == now_focused && focus_type != FocusType::kPage) {
@@ -538,7 +540,8 @@ Element* Element::GetAutofocusDelegate() const {
 
 Element* Element::GetFocusDelegate() const {
   const ShadowRoot* const shadow_root = GetShadowRoot();
-  if (shadow_root && !shadow_root->DelegatesFocus()) {
+  if (shadow_root && !shadow_root->IsUserAgent() &&
+      !shadow_root->DelegatesFocus()) {
     return nullptr;
   }
   const Node& where_to_look = IsShadowHostWithDelegatesFocus()

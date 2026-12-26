@@ -91,6 +91,7 @@
 #include "mitto/dom/node_traversal.h"
 #include "mitto/dom/range.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/text_control_element.h"
 #include "mitto/dom/window.h"
 
 namespace mitto {
@@ -248,7 +249,8 @@ bool FrameSelection::SetSelectionDeprecated(
 
 void FrameSelection::DidSetSelectionDeprecated(
     const SelectionInDomTree& selection,
-    SelectionFocus focus) {
+    SelectionFocus focus,
+    SetSelectionBy set_selection_by) {
   // Modify() sets it again where it is to stay.
   line_direction_point_.reset();
 
@@ -260,15 +262,19 @@ void FrameSelection::DidSetSelectionDeprecated(
       return;
     }
   }
-  // The event goes to the document: a text control of a Page has no shadow
-  // tree of its own that a selection could be in.
-  GetDocument().ScheduleSelectionchangeEvent();
+  // NotifyTextControlOfSelectionChange().
+  if (TextControlElement* const text_control =
+          EnclosingTextControl(GetSelectionInDomTree().anchor)) {
+    text_control->SelectionChanged(set_selection_by == SetSelectionBy::kUser);
+  }
+  ScheduleSelectionchangeEvent();
 }
 
 void FrameSelection::SetSelection(const SelectionInDomTree& selection,
-                                  SelectionFocus focus) {
+                                  SelectionFocus focus,
+                                  SetSelectionBy set_selection_by) {
   if (SetSelectionDeprecated(selection)) {
-    DidSetSelectionDeprecated(selection, focus);
+    DidSetSelectionDeprecated(selection, focus, set_selection_by);
   }
 }
 
@@ -385,7 +391,17 @@ void FrameSelection::DidFinishTextChange(const Position& anchor,
     return;
   }
   SetPositions(anchor, focus);
-  GetDocument().ScheduleSelectionchangeEvent();
+  ScheduleSelectionchangeEvent();
+}
+
+void FrameSelection::ScheduleSelectionchangeEvent() {
+  TextControlElement* const text_control =
+      EnclosingTextControl(GetSelectionInDomTree().anchor);
+  if (text_control && !text_control->IsInShadowTree()) {
+    text_control->ScheduleSelectionchangeEvent();
+  } else {
+    GetDocument().ScheduleSelectionchangeEvent();
+  }
 }
 
 }  // namespace mitto

@@ -138,6 +138,10 @@ std::u16string NumberInputType::RangeInvalidText(const Decimal& minimum,
                                              LocalizeValue(Serialize(maximum)));
 }
 
+std::u16string NumberInputType::VisibleValue() const {
+  return LocalizeValue(GetElement().Value());
+}
+
 std::u16string NumberInputType::LocalizeValue(
     std::u16string_view proposed) const {
   if (proposed.empty()) {

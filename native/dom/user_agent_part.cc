@@ -103,19 +103,15 @@
 #include "mitto/dom/html_select_element.h"
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/node.h"
-#include "mitto/dom/pseudo_class_state.h"
 #include "mitto/style/computed_style_constants.h"
 
 namespace mitto {
 
 namespace {
 
-CssPropertyValue Declaration(CssPropertyId property,
-                             CssValueId value,
-                             bool important = false) {
+CssPropertyValue Declaration(CssPropertyId property, CssValueId value) {
   return CssPropertyValue(CssPropertyName(property),
-                          base::MakeRefCounted<CssIdentifierValue>(value),
-                          important);
+                          base::MakeRefCounted<CssIdentifierValue>(value));
 }
 
 // Whether no element of that name comes before `child`, or none at all.
@@ -151,13 +147,6 @@ bool HasUserAgentPart(const Element& host, PseudoId id) {
     case kPseudoIdPickerSelect:
       return host.HasHTMLTagName(u"select") &&
              static_cast<const HTMLSelectElement&>(host).UsesMenuList();
-    case kPseudoIdPlaceholder:
-      return host.FindAttribute(u"placeholder") &&
-             (host.HasHTMLTagName(u"textarea") ||
-              (host.HasHTMLTagName(u"input") &&
-               static_cast<const HTMLInputElement&>(host)
-                   .GetInputType()
-                   .SupportsPlaceholder()));
     default:
       return false;
   }
@@ -171,8 +160,6 @@ std::u16string_view ShadowPseudoIdOf(PseudoId id) {
       return u"-webkit-file-upload-button";
     case kPseudoIdPickerSelect:
       return u"picker(select)";
-    case kPseudoIdPlaceholder:
-      return u"-webkit-input-placeholder";
     default:
       NOTREACHED();
   }
@@ -188,12 +175,6 @@ scoped_refptr<const CssPropertyValueSet> InlineStyleOf(
     }
     declarations.push_back(
         Declaration(CssPropertyId::kDisplay, CssValueId::kBlock));
-  } else if (part.id == kPseudoIdPlaceholder) {
-    declarations.push_back(Declaration(
-        CssPropertyId::kDisplay,
-        pseudo_class_state::IsPlaceholderShown(part.host) ? CssValueId::kBlock
-                                                          : CssValueId::kNone,
-        /*important=*/true));
   }
   if (declarations.empty()) {
     return nullptr;
@@ -224,8 +205,6 @@ Element* CreateUserAgentPart(Document& document, PseudoId id) {
           QualifiedName{.local_name = u"popover"}, u"auto");
       return picker;
     }
-    case kPseudoIdPlaceholder:
-      return create(u"div");
     default:
       NOTREACHED();
   }

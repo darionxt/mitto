@@ -60,6 +60,7 @@ class NumberInputType final : public TextFieldInputType {
   void SetValueAsDouble(double value, bindings::ExceptionState& exception_state)
       const override;
   void SetValueAsDecimal(const Decimal& value) const override;
+  std::u16string VisibleValue() const override;
 
  protected:
   // InputType: the messages of numbers.

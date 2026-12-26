@@ -65,6 +65,7 @@
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/layout_theme.h"
 #include "mitto/dom/pseudo_class_state.h"
+#include "mitto/dom/text_control_element.h"
 #include "mitto/dom/user_agent_part.h"
 #include "mitto/dom/window.h"
 #include "mitto/fonts/font.h"
@@ -543,19 +544,6 @@ void AdjustOverflow(ComputedStyleBuilder& builder) {
   }
 }
 
-// Collapsing white space is harmful where only plain text can be edited.
-void AdjustForEditing(ComputedStyleBuilder& builder) {
-  if (builder.UserModify() != EUserModify::kReadWritePlaintextOnly) {
-    return;
-  }
-  const bool wraps = builder.GetTextWrapMode() == TextWrapMode::kWrap;
-  if (builder.GetWhiteSpaceCollapse() == WhiteSpaceCollapse::kCollapse ||
-      (builder.GetWhiteSpaceCollapse() == WhiteSpaceCollapse::kPreserveBreaks &&
-       wraps)) {
-    builder.SetWhiteSpaceCollapse(WhiteSpaceCollapse::kPreserve);
-  }
-}
-
 // Whether the box and what is in it have the look that only CSS gives a
 // control. What has a look of its own and does not choose that one is out of
 // it.
@@ -769,7 +757,7 @@ void AdjustComputedStyle(const Element& element,
 
   AdjustForForcedColorsMode(state, builder);
 
-  AdjustForEditing(builder);
+  AdjustStyleForEditing(builder);
 
   // https://drafts.csswg.org/css-display/#unbox-mathml
   if (is_math_ml && builder.Display() == EDisplay::kContents) {
@@ -787,10 +775,11 @@ void AdjustComputedStyle(const Element& element,
     builder.SetJustifyItems(state.parent_style().JustifyItems());
   }
 
-  if (part && part->id == kPseudoIdPlaceholder &&
-      !builder.TextOverflow().IsClip()) {
-    // TextControlElement::ValueForTextOverflow(), as no control has the focus.
-    builder.SetTextOverflow(state.parent_style().TextOverflow());
+  if (!builder.TextOverflow().IsClip() &&
+      element.ShadowPseudoId() == u"-webkit-input-placeholder") {
+    builder.SetTextOverflow(
+        static_cast<const TextControlElement&>(*element.OwnerShadowHost())
+            .ValueForTextOverflow());
   }
 
   if (builder.ContentVisibility() == EContentVisibility::kAuto) {
@@ -806,6 +795,18 @@ void AdjustComputedStyle(const Element& element,
     builder.SetEffectiveAppearance(AppearanceValue::kNone);
   }
   AdjustForBaseAppearance(state.element(), builder);
+}
+
+void AdjustStyleForEditing(ComputedStyleBuilder& builder) {
+  if (builder.UserModify() != EUserModify::kReadWritePlaintextOnly) {
+    return;
+  }
+  const bool wraps = builder.GetTextWrapMode() == TextWrapMode::kWrap;
+  if (builder.GetWhiteSpaceCollapse() == WhiteSpaceCollapse::kCollapse ||
+      (builder.GetWhiteSpaceCollapse() == WhiteSpaceCollapse::kPreserveBreaks &&
+       wraps)) {
+    builder.SetWhiteSpaceCollapse(WhiteSpaceCollapse::kPreserve);
+  }
 }
 
 void AdjustStyleForTextCombine(ComputedStyleBuilder& builder) {

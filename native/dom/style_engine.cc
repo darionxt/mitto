@@ -104,6 +104,7 @@
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/style_resolver.h"
 #include "mitto/dom/style_version.h"
+#include "mitto/dom/text_control_element.h"
 #include "mitto/dom/user_agent_part.h"
 #include "mitto/dom/web_font_fetches.h"
 #include "mitto/fonts/font_cache.h"
@@ -359,8 +360,21 @@ const ComputedStyle* StyleEngine::EnsurePseudoElementStyle(
     PseudoId pseudo_id,
     std::u16string_view argument) {
   DCHECK_NE(pseudo_id, kPseudoIdNone);
+  // The placeholder is an element, which a script may ask about before the
+  // control has boxes.
+  TextControlElement* const text_control =
+      pseudo_id == kPseudoIdPlaceholder && element.IsConnected()
+          ? AsTextControl(element)
+          : nullptr;
+  if (text_control) {
+    text_control->EnsureInnerEditorElement();
+  }
   if (!EnsureComputedStyle(element)) {
     return nullptr;
+  }
+  if (Element* const placeholder =
+          text_control ? text_control->PlaceholderElement() : nullptr) {
+    return EnsureComputedStyle(*placeholder);
   }
   switch (pseudo_id) {
     case kPseudoIdSearchText:
@@ -1062,10 +1076,13 @@ const ComputedStyle& StyleEngine::UpdateStyle(Element& element) {
   const ComputedStyle& style = *element.LastComputedStyle();
   element.DidRecalcStyle(style);
   // The children also go by the parts of the element that they are in, and
-  // without a box of its own by the style of what it is in.
+  // without a box of its own by the style of what it is in. Those in the user
+  // agent's shadow tree go by the rules for the element, as `input.a` in
+  // `input.a::placeholder`.
   if (last && !leaves_fallback && IsSameForChildren(*last, style) &&
       style.Display() != EDisplay::kContents &&
-      !HasUserAgentPartAroundChildren(element)) {
+      !HasUserAgentPartAroundChildren(element) &&
+      (!element.GetShadowRoot() || !element.GetShadowRoot()->IsUserAgent())) {
     return style;
   }
   marks.children_outdated_from = version_;
@@ -1079,6 +1096,10 @@ const ComputedStyle& StyleEngine::UpdateStyle(Element& element) {
 scoped_refptr<const ComputedStyle> StyleEngine::RecalcStyle(
     Element& element,
     const PositioningContext* positioning) {
+  if (scoped_refptr<const ComputedStyle> style =
+          element.CustomStyleForLayoutObject(*this)) {
+    return style;
+  }
   bool is_in_display_none;
   const StyleParents parents = FindStyleParents(element, is_in_display_none);
   scoped_refptr<const ComputedStyle> style =
@@ -1117,8 +1138,8 @@ KleeneValue StyleEngine::EvaluateContainerStyleFeature(
         .layout_parent = StyleWithBox(&container, parent),
         .root = document_->DocumentElement()->ComputedStyleOf(version_)};
     answer = mitto::EvaluateContainerStyleFeature(
-        *user_agent_parts_[part - kPseudoIdPlaceholder], &user_agent_part,
-        part_style, parents, feature, *this);
+        *user_agent_parts_[part - kPseudoIdFileSelectorButton],
+        &user_agent_part, part_style, parents, feature, *this);
   }
   if (is_outermost) {
     container_answers_.clear();
@@ -1143,7 +1164,7 @@ const ComputedStyle& StyleEngine::EnsureUserAgentPartStyle(Element& host,
       host.EnsurePseudoElementStyles()[{pseudo_id, std::u16string()}];
   if (!style) {
     cppgc::Member<Element>& stand_in =
-        user_agent_parts_[pseudo_id - kPseudoIdPlaceholder];
+        user_agent_parts_[pseudo_id - kPseudoIdFileSelectorButton];
     if (!stand_in) {
       // It is in no tree, so its attributes, which no script sees, change no
       // style that this update has.

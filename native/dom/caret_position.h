@@ -4,10 +4,9 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // CSSOM View's CaretPosition: the node and offset that a document's
-// caretPositionFromPoint() finds, and the rect of a caret there. Blink takes
-// a position in a text control's inner editor to the control and an index in
-// its value; the Runtime gives a text control no inner editor
-// (text_control_element.h), so no position is in one.
+// caretPositionFromPoint() finds, and the rect of a caret there. For a position
+// in the text of a text control these are the control and an index in its
+// value, as no script sees the nodes of that text.
 //
 // Upstream: third_party/blink/renderer/core/css/cssom/caret_position.h
 // Upstream: third_party/blink/renderer/core/css/cssom/caret_position.cc
@@ -36,8 +35,8 @@ class CaretPosition final : public bindings::ScriptWrappable {
 
   // The members of the interface. getClientRect() gives the bounds of a
   // collapsed range at the position, as Range's getBoundingClientRect() does.
-  Node* OffsetNode() const { return node_.Get(); }
-  uint32_t Offset() const { return offset_; }
+  Node* OffsetNode() const;
+  uint32_t Offset() const;
   DOMRect* GetClientRect() const;
 
  private:

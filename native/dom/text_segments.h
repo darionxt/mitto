@@ -7,9 +7,9 @@
 // is one string for a finder to look in, and past its end comes the next
 // block's.
 //
-// The string is CaretText() (text_iterator.h). Blink's TextOffsetMapping, which
-// makes the strings, also takes a text control's by itself. Here none of its
-// text has a node yet, and the finder goes past the control.
+// The string is CaretText() (text_iterator.h). A text control's is one by
+// itself, which a finder that starts in it does not leave, and one that starts
+// outside goes past the control, as Blink's TextOffsetMapping has it.
 //
 // Upstream: third_party/blink/renderer/core/editing/text_segments.h
 // Upstream: third_party/blink/renderer/core/editing/text_segments.cc

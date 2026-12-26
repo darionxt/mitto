@@ -598,7 +598,8 @@ void Selection::DeleteFromDocument() {
   Range* range = DocumentCachedRange();
   if (!range) {
     range = CreateRange(GetVisibleSelection().ToNormalizedEphemeralRange());
-    if (!range) {
+    // The text of a control is not for a script to delete here.
+    if (!range || range->StartContainer()->IsInUserAgentShadowRoot()) {
       return;
     }
   }

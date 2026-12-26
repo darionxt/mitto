@@ -439,6 +439,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(sequential_focus_navigation_starting_point_);
   autofocus_candidates_.Trace(visitor);
   last_focused_radio_buttons_.Trace(visitor);
+  inputs_waiting_for_shadow_trees_.Trace(visitor);
 }
 
 void Document::SetPopoverHintStackParent(HTMLElement* parent) {
@@ -1871,8 +1872,8 @@ Node* FindAnchor(Document& document, std::string_view fragment) {
 // then loses the attribute, and a closed details element opens if the way up
 // goes through its contents, innermost first. It stops at the first ancestor
 // that is no longer connected, or that a listener has already revealed or
-// changed. A Page has no shadow trees, so the node tree stands in for Blink's
-// flat tree, and a details element's contents are the children that Blink's
+// changed. It goes up the node tree where Blink goes up the flat tree, and a
+// details element's contents are the children that Blink's
 // ManuallyAssignSlots() puts in its content slot: all but its first summary.
 void RevealAutoExpandableAncestors(Node& target) {
   enum class AncestorType {
@@ -2003,6 +2004,7 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
     return;
   }
   UpdateAnimationTimingIfNeeded();
+  HTMLInputElement::CreateScheduledShadowTrees(*this);
   if (!box_tree_) {
     box_tree_ = bindings::MakeGarbageCollected<BoxTree>(
         *this, EnsureStyleEngineOfWindow());
@@ -2055,6 +2057,15 @@ void Document::UpdateStyleAndLayout() {
   // focused element that can't have the focus any more loses it.
   ClearFocusedElementIfNeeded();
   DidLayout();
+  if (should_update_selection_after_layout_) {
+    // UpdateSelectionAfterLayout().
+    should_update_selection_after_layout_ = false;
+    Element* const element = FocusedElement();
+    if (element && element->IsFocusable()) {
+      element->UpdateSelectionOnFocus(SelectionBehaviorOnFocus::kRestore,
+                                      bindings::FocusOptions());
+    }
+  }
 }
 
 void Document::DidLayout() {
@@ -2328,7 +2339,7 @@ void Document::UpdateStyleAndLayoutTreeForElement(
   StyleEngine& engine = EnsureStyleEngineOfWindow();
   // CSSComputedStyleDeclaration::StyledElement(): a pseudo-element counts if it
   // had a box so far.
-  const bool has_pseudo_element = element.GetPseudoElement(pseudo_id);
+  const bool has_pseudo_element = element.GetStyledPseudoElement(pseudo_id);
   engine.EnsureComputedStyle(element);
   // Blink brings every style up to date here if that of the element, or of one
   // around it, is out of date, and so loads the images and the fonts before

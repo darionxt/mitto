@@ -497,10 +497,11 @@ class RuleMatcher {
         part_(part),
         engine_(engine),
         pseudo_id_(pseudo_id),
+        tree_root_(element.TreeRoot()),
         target_{.element = &element,
-                .shadow_host = part ? &part->host : nullptr,
-                .shadow_pseudo_id =
-                    part ? ShadowPseudoIdOf(part->id) : std::u16string_view(),
+                .shadow_host = part ? &part->host : UserAgentHostOf(tree_root_),
+                .shadow_pseudo_id = part ? ShadowPseudoIdOf(part->id)
+                                         : element.ShadowPseudoId(),
                 .pseudo_elements = pseudo_id == kPseudoIdNone
                                        ? base::span<const PseudoId>()
                                        : base::span_from_ref(pseudo_id_),
@@ -534,7 +535,7 @@ class RuleMatcher {
     }
 
     // MatchAuthorRules().
-    if (part_) {
+    if (target_.shadow_host) {
       MatchRulesAroundPart();
       return;
     }
@@ -549,6 +550,15 @@ class RuleMatcher {
   }
 
  private:
+  // The host of a shadow tree of the user agent's, or null for any other tree.
+  static const Element* UserAgentHostOf(const Node& tree_root) {
+    if (!tree_root.IsShadowRoot()) {
+      return nullptr;
+    }
+    const auto& shadow_root = static_cast<const ShadowRoot&>(tree_root);
+    return shadow_root.IsUserAgent() ? shadow_root.Host() : nullptr;
+  }
+
   bool is_element() const { return pseudo_id_ == kPseudoIdNone; }
 
   // Leaves `names` without a value for an element that is no part.
@@ -583,9 +593,10 @@ class RuleMatcher {
     }
   }
 
-  // The rules with :host in the element's own shadow tree.
+  // The rules with :host in the element's own shadow tree. The user agent's has
+  // no sheet.
   void MatchHostRules() {
-    ShadowRoot* const shadow_root = element_.GetShadowRoot();
+    ShadowRoot* const shadow_root = element_.AuthorShadowRoot();
     if (!shadow_root) {
       if (is_element() && element_.HasHTMLTagName(u"marquee")) {
         result_.BeginAddingAuthorRulesForTreeScope(element_);
@@ -619,9 +630,8 @@ class RuleMatcher {
   // The rules of the element's own tree, those with :host::part() too, and its
   // style attribute.
   void MatchElementScopeRules(const PartNames* part_names) {
-    Node& tree_root = element_.TreeRoot();
-    const MatchRequest request = engine_.RulesOf(tree_root);
-    result_.BeginAddingAuthorRulesForTreeScope(tree_root);
+    const MatchRequest request = engine_.RulesOf(tree_root_);
+    result_.BeginAddingAuthorRulesForTreeScope(tree_root_);
     collector_.CollectMatchingRules(request);
     if (part_names) {
       collector_.CollectMatchingPartPseudoRules(request, *part_names);
@@ -634,23 +644,32 @@ class RuleMatcher {
     }
   }
 
-  // The rules for a part that the tree of its host has, as its own tree has
-  // none.
+  // The rules for a part, or an element of the user agent's shadow tree, that
+  // the tree of its host has, as its own tree has none.
   void MatchRulesAroundPart() {
-    // MatchSlottedRulesForUAHost().
-    MatchSlottedRules(part_->host);
     const scoped_refptr<const CssPropertyValueSet> inline_style =
-        InlineStyleOf(*part_);
+        part_ ? InlineStyleOf(*part_) : element_.InlineStyle();
     const auto add_inline_style = [this, &inline_style] {
-      collector_.AddElementStyleProperties(inline_style, CascadeOrigin::kAuthor,
-                                           /*is_inline_style=*/true);
+      if (is_element()) {
+        collector_.AddElementStyleProperties(
+            inline_style, CascadeOrigin::kAuthor, /*is_inline_style=*/true);
+      }
     };
-    Node& tree_root = part_->host.TreeRoot();
+    if (target_.shadow_pseudo_id.empty()) {
+      // No selector finds it.
+      result_.BeginAddingAuthorRulesForTreeScope(tree_root_);
+      add_inline_style();
+      return;
+    }
+    const Element& host = *target_.shadow_host;
+    // MatchSlottedRulesForUAHost().
+    MatchSlottedRules(host);
+    Node& tree_root = host.TreeRoot();
     // UAShadowPseudoCascading(): a style attribute loses to rules for a
     // pseudo-element of the standards, and wins over those for an older one.
     const bool is_older = target_.shadow_pseudo_id.starts_with(u'-');
     if (!is_older) {
-      result_.BeginAddingAuthorRulesForTreeScope(element_);
+      result_.BeginAddingAuthorRulesForTreeScope(tree_root_);
       add_inline_style();
     }
     result_.BeginAddingAuthorRulesForTreeScope(tree_root);
@@ -660,7 +679,7 @@ class RuleMatcher {
       add_inline_style();
     }
     std::optional<PartNames> part_names;
-    FindPartNames(part_->host, part_names);
+    FindPartNames(host, part_names);
     if (part_names) {
       MatchOuterScopeRules(*part_names, /*for_part_above=*/true);
     }
@@ -671,7 +690,7 @@ class RuleMatcher {
   // the host that a part of the user agent's is in, as they are for
   // ::part(a)::placeholder.
   void MatchOuterScopeRules(PartNames& part_names, bool for_part_above) {
-    const Element& element = for_part_above ? part_->host : element_;
+    const Element& element = for_part_above ? *target_.shadow_host : element_;
     for (const Element* host = element.OwnerShadowHost(); host;
          host = host->OwnerShadowHost()) {
       Node& tree_root = host->TreeRoot();
@@ -699,6 +718,7 @@ class RuleMatcher {
   const UserAgentPart* const part_;
   StyleEngine& engine_;
   const PseudoId pseudo_id_;
+  Node& tree_root_;
   const StyleTarget target_;
   MatchResult& result_;
   ContainerQueryEvaluator containers_;
@@ -1073,7 +1093,8 @@ bool TakesBoxOfPseudoElement(const Element& element,
   // ::scroll-marker in the scroller's group. Those of a control's parts, which
   // are elements in Chrome, are within the control's own.
   if (pseudo_id == kPseudoIdBackdrop || pseudo_id == kPseudoIdScrollMarker ||
-      HasUserAgentPart(element, pseudo_id)) {
+      HasUserAgentPart(element, pseudo_id) ||
+      element.GetStyledPseudoElement(pseudo_id)) {
     return true;
   }
   // LayoutObject::CreateObject(): an element whose content is one image is an

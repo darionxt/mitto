@@ -194,13 +194,14 @@ TEST(FlatTreeTraversalTest, FallbackContent) {
 }
 
 // Blink's user agent gives these a shadow tree, whose slot, if it has one,
-// leaves nodes out.
+// leaves nodes out. A textarea has it here too, with its text in it.
 TEST(FlatTreeTraversalTest, HiddenByUserAgent) {
   const TestDocument document(
       u"<body><textarea id=textarea>a</textarea>"
       u"<select id=list size=4><option id=o1></option>\n<!-- -->"
       u"<option id=o2></option></select><meter id=meter><b id=b></b></meter>");
-  EXPECT_EQ(Walk(document.ById(u"textarea")), "textarea");
+  EXPECT_EQ(Walk(document.ById(u"textarea")), "textarea(DIV(#text))");
+  ExpectOutside(*document.ById(u"textarea").FirstChild());
   EXPECT_EQ(Walk(document.ById(u"list")), "list(o1 o2)");
   EXPECT_EQ(Walk(document.ById(u"meter")), "meter");
   ExpectOutside(document.ById(u"b"));

@@ -263,6 +263,7 @@ SlotNameMap& ShadowRoot::EnsureSlotNameMap() {
 }
 
 std::u16string ShadowRoot::Mode() const {
+  DCHECK(!IsUserAgent());
   return IsOpen() ? u"open" : u"closed";
 }
 

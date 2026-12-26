@@ -110,6 +110,7 @@
 #include "mitto/dom/style_invalidation.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/text_control_element.h"
 #include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
 #include "mitto/geometry/physical_size.h"
@@ -1868,6 +1869,44 @@ ShadowRoot* Element::OpenShadowRoot() const {
   return shadow_root_ && shadow_root_->IsOpen() ? shadow_root_.Get() : nullptr;
 }
 
+ShadowRoot* Element::AuthorShadowRoot() const {
+  return shadow_root_ && !shadow_root_->IsUserAgent() ? shadow_root_.Get()
+                                                      : nullptr;
+}
+
+ShadowRoot* Element::UserAgentShadowRoot() const {
+  DCHECK(!shadow_root_ || shadow_root_->IsUserAgent());
+  return shadow_root_.Get();
+}
+
+ShadowRoot& Element::EnsureUserAgentShadowRoot() {
+  if (ShadowRoot* const shadow_root = UserAgentShadowRoot()) {
+    return *shadow_root;
+  }
+  // CreateAndAttachShadowRoot(). Its children leave the flat tree, which they
+  // were in no more than they are now (IsHiddenByUserAgent()), so no style of
+  // another element changes.
+  shadow_root_ = bindings::MakeGarbageCollected<ShadowRoot>(
+      *this, ShadowRootMode::kUserAgent, SlotAssignmentMode::kNamed);
+  GetDocument().IncFlatTreeVersion();
+  return *shadow_root_;
+}
+
+scoped_refptr<const ComputedStyle> Element::CustomStyleForLayoutObject(
+    const StyleEngine& engine) {
+  return nullptr;
+}
+
+std::u16string_view Element::ShadowPseudoId() const {
+  const std::u16string* const id = FindAttribute(u"pseudo");
+  return id && IsInUserAgentShadowRoot() ? std::u16string_view(*id)
+                                         : std::u16string_view();
+}
+
+void Element::SetShadowPseudoId(const std::u16string& id) {
+  SetAttributeWithoutValidation(u"pseudo", id);
+}
+
 bool Element::ShadowDisabledByDefinition() const {
   // ErrorMessageForAttachShadow(): an element that may be custom whose
   // registry's definition of its name disables shadow roots.
@@ -2765,6 +2804,15 @@ void Element::SetBoxStyle(scoped_refptr<const ComputedStyle> style) {
 
 PseudoElement* Element::GetPseudoElement(PseudoId pseudo_id) const {
   return pseudo_elements_ ? pseudo_elements_->Get(pseudo_id) : nullptr;
+}
+
+Element* Element::GetStyledPseudoElement(PseudoId pseudo_id) const {
+  if (pseudo_id == kPseudoIdPlaceholder) {
+    const TextControlElement* const text_control =
+        AsTextControl(const_cast<Element&>(*this));
+    return text_control ? text_control->PlaceholderElement() : nullptr;
+  }
+  return GetPseudoElement(pseudo_id);
 }
 
 void Element::SetPseudoElement(PseudoId pseudo_id,

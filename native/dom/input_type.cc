@@ -296,6 +296,12 @@ void InputType::SetValue(const std::u16string& sanitized_value,
   GetElement().SetNonAttributeValue(sanitized_value);
 }
 
+std::u16string InputType::VisibleValue() const {
+  return GetElement().Value();
+}
+
+void InputType::CreateShadowSubtree(ShadowRoot& root) {}
+
 bool InputType::SupportsPlaceholder() const {
   return false;
 }

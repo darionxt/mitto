@@ -9,7 +9,10 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_rect.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/position.h"
 #include "mitto/dom/range.h"
+#include "mitto/dom/text_control_element.h"
+#include "mitto/dom/text_control_inner_elements.h"
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-isolate.h"
 
@@ -27,6 +30,23 @@ const bindings::WrapperTypeInfo* CaretPosition::GetWrapperTypeInfo() const {
 void CaretPosition::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(node_);
   bindings::ScriptWrappable::Trace(visitor);
+}
+
+Node* CaretPosition::OffsetNode() const {
+  if (TextControlElement* const text_control =
+          EnclosingTextControl(node_.Get())) {
+    return text_control;
+  }
+  return node_.Get();
+}
+
+uint32_t CaretPosition::Offset() const {
+  if (const TextControlElement* const text_control =
+          EnclosingTextControl(node_.Get())) {
+    return TextControlElement::IndexForPosition(
+        text_control->InnerEditorElement(), Position(*node_, offset_));
+  }
+  return offset_;
 }
 
 DOMRect* CaretPosition::GetClientRect() const {

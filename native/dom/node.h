@@ -279,6 +279,8 @@ class Node : public EventTarget {
   // ContainingShadowRoot().
   ShadowRoot* ContainingShadowRoot() const;
   bool IsInShadowTree() const { return ContainingShadowRoot(); }
+  // Whether that is one of the user agent's own.
+  bool IsInUserAgentShadowRoot() const;
   // Whether its tree is a document's, as Blink's IsInDocumentTree(): a node
   // of a shadow tree is connected but not in a document tree.
   bool IsInDocumentTree() const { return TreeRoot().IsDocumentNode(); }

@@ -15,6 +15,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
@@ -163,6 +164,50 @@ TEST(TextSegmentsTest, Placeholders) {
   EXPECT_EQ(TextAt(u"foo|<input value=bla>bar"), "foo|,bar");
   EXPECT_EQ(TextAt(u"s {-webkit-text-security:disc;}", u"a<s>b| c</s>d"),
             "ax|xxd");
+}
+
+// The texts that walks from `position` see, in order.
+std::vector<std::string> TextsForward(const PositionInFlatTree& position) {
+  std::vector<std::string> texts;
+  FindTextBoundaryForward(position, [&](std::u16string_view text, size_t) {
+    texts.push_back(base::UTF16ToUTF8(text));
+    return std::optional<TextBoundary>();
+  });
+  return texts;
+}
+
+std::vector<std::string> TextsBackward(const PositionInFlatTree& position) {
+  std::vector<std::string> texts;
+  FindTextBoundaryBackward(position, [&](std::u16string_view text, size_t) {
+    texts.push_back(base::UTF16ToUTF8(text));
+    return std::optional<TextBoundary>();
+  });
+  return texts;
+}
+
+// A walk that starts in a text control stays in it, and one that starts outside
+// sees the control as a mark.
+TEST(TextSegmentsTest, TextControls) {
+  using Texts = std::vector<std::string>;
+  const EditingDocument document(
+      u"<p id=p>foo</p><input id=input value=bla><textarea id=textarea>one&#10;"
+      u"two</textarea><p id=q>bar</p>");
+  const Element& input = document.ById(u"input");
+  const PositionInFlatTree first =
+      PositionInFlatTree::FirstPositionInNode(input);
+  const PositionInFlatTree last = PositionInFlatTree::LastPositionInNode(input);
+  EXPECT_EQ(TextsForward(first), Texts{"bla"});
+  EXPECT_EQ(TextsForward(last), Texts());
+  EXPECT_EQ(TextsBackward(last), Texts{"bla"});
+  EXPECT_EQ(TextsBackward(first), Texts());
+  const Element& textarea = document.ById(u"textarea");
+  EXPECT_EQ(TextsForward(PositionInFlatTree::FirstPositionInNode(textarea)),
+            Texts{"one\ntwo"});
+
+  EXPECT_EQ(TextsForward(PositionInFlatTree(document.ChildOf(u"p"), 1)),
+            (Texts{"foo", ",,", "bar"}));
+  EXPECT_EQ(TextsBackward(PositionInFlatTree(document.ChildOf(u"q"), 1)),
+            (Texts{"bar", ",,", "foo"}));
 }
 
 TEST(TextSegmentsTest, Places) {

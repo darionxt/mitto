@@ -26,6 +26,7 @@
 #include <algorithm>
 #include <limits>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "base/check_op.h"
@@ -36,15 +37,27 @@
 #include "base/strings/string_util.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/css/css_selector.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/form_control_attributes.h"
+#include "mitto/dom/frame_selection.h"
+#include "mitto/dom/html_br_element.h"
+#include "mitto/dom/html_div_element.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/node_traversal.h"
 #include "mitto/dom/opaque_range.h"
+#include "mitto/dom/position.h"
 #include "mitto/dom/pseudo_class_state.h"
+#include "mitto/dom/selection_template.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/text.h"
+#include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/style_text_types.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -82,6 +95,48 @@ std::u16string DirectionString(TextFieldSelectionDirection direction) {
   NOTREACHED();
 }
 
+// The names of shadow_element_names.json5.
+constexpr char16_t kIdPlaceholder[] = u"placeholder";
+constexpr char16_t kIdPlaceholderBreak[] = u"textarea-placeholder-break";
+constexpr char16_t kPseudoInputPlaceholder[] = u"-webkit-input-placeholder";
+
+void AppendText(std::u16string_view value, Node& container) {
+  Document& document = container.GetDocument();
+  constexpr size_t kTextChunkSize = 8192u;
+  for (size_t i = 0; i < value.length(); i += kTextChunkSize) {
+    container.ParserAppendChild(Text::Create(
+        document, std::u16string(value.substr(i, kTextChunkSize))));
+  }
+}
+
+void AppendTextOrBr(std::u16string_view value, Node& container) {
+  Document& document = container.GetDocument();
+  while (!value.empty()) {
+    const size_t i = value.find(u'\n');
+    AppendText(value.substr(0, i), container);
+    if (i == std::u16string_view::npos) {
+      break;
+    }
+    container.ParserAppendChild(HTMLBRElement::Create(document));
+    value.remove_prefix(i + 1);
+  }
+}
+
+HTMLBRElement& CreatePlaceholderBreakElement(Document& document) {
+  HTMLBRElement* const element = HTMLBRElement::Create(document);
+  element->SetAttributeWithoutValidation(u"id", kIdPlaceholderBreak);
+  return *element;
+}
+
+const Text* AsText(const Node* node) {
+  return node && node->IsTextNode() ? static_cast<const Text*>(node) : nullptr;
+}
+
+bool IsBreak(const Node* node) {
+  return node && node->IsElementNode() &&
+         static_cast<const Element*>(node)->HasHTMLTagName(u"br");
+}
+
 }  // namespace
 
 TextControlElement::TextControlElement(Document& document,
@@ -103,7 +158,105 @@ TextControlElement::ScopedSkipValueAutoDiff::~ScopedSkipValueAutoDiff() =
 
 void TextControlElement::Trace(cppgc::Visitor* visitor) const {
   HTMLFormControlElement::Trace(visitor);
+  visitor->Trace(inner_editor_);
   opaque_ranges_.Trace(visitor);
+}
+
+TextControlInnerEditorElement* TextControlElement::EnsureInnerEditorElement() {
+  if (!inner_editor_) {
+    CreateInnerEditorElementIfNecessary();
+  }
+  return inner_editor_.Get();
+}
+
+TextControlInnerEditorElement& TextControlElement::CreateInnerEditorElement() {
+  DCHECK(!inner_editor_);
+  inner_editor_ = TextControlInnerEditorElement::Create(GetDocument());
+  return *inner_editor_;
+}
+
+void TextControlElement::DispatchFocusEvent(Element* old_focused_element,
+                                            FocusType type) {
+  if (SupportsPlaceholder()) {
+    UpdatePlaceholderVisibility();
+  }
+  HTMLFormControlElement::DispatchFocusEvent(old_focused_element, type);
+}
+
+void TextControlElement::DispatchBlurEvent(Element* new_focused_element,
+                                           FocusType type) {
+  if (SupportsPlaceholder()) {
+    UpdatePlaceholderVisibility();
+  }
+  HTMLFormControlElement::DispatchBlurEvent(new_focused_element, type);
+}
+
+void TextControlElement::AttributeChanged(const QualifiedName& name,
+                                          const std::u16string* old_value,
+                                          const std::u16string* new_value) {
+  HTMLFormControlElement::AttributeChanged(name, old_value, new_value);
+  if (!name.namespace_uri && name.local_name == u"placeholder") {
+    UpdatePlaceholderText();
+    UpdatePlaceholderVisibility();
+  }
+}
+
+bool TextControlElement::PlaceholderShouldBeVisible() const {
+  return SupportsPlaceholder() && FindAttribute(u"placeholder") &&
+         IsInnerEditorValueEmpty();
+}
+
+Element* TextControlElement::PlaceholderElement() const {
+  const ShadowRoot* const root = UserAgentShadowRoot();
+  if (!root || !SupportsPlaceholder()) {
+    return nullptr;
+  }
+  return root->GetElementById(kIdPlaceholder);
+}
+
+Element& TextControlElement::EnsurePlaceholderElement(Node& next) {
+  if (Element* const placeholder = PlaceholderElement()) {
+    return *placeholder;
+  }
+  HTMLDivElement* const placeholder = HTMLDivElement::Create(GetDocument());
+  placeholder->SetShadowPseudoId(kPseudoInputPlaceholder);
+  placeholder->SetInlineStyleProperties(is_placeholder_visible_
+                                            ? u"display: block !important"
+                                            : u"display: none !important");
+  placeholder->SetAttributeWithoutValidation(u"id", kIdPlaceholder);
+  next.ParentNode()->ParserInsertBefore(placeholder, next);
+  return *placeholder;
+}
+
+void TextControlElement::UpdatePlaceholderVisibility() {
+  const bool was_visible = is_placeholder_visible_;
+  Element* placeholder = PlaceholderElement();
+  if (!placeholder && InnerEditorElement()) {
+    placeholder = UpdatePlaceholderText();
+  }
+  is_placeholder_visible_ = PlaceholderShouldBeVisible();
+  if (was_visible == is_placeholder_visible_) {
+    // The element has the visibility since it was made or since the last
+    // change.
+    return;
+  }
+  if (placeholder) {
+    placeholder->SetInlineStyleProperties(is_placeholder_visible_
+                                              ? u"display: block !important"
+                                              : u"display: none !important");
+  }
+  PseudoStateChanged(CssPseudoType::kPlaceholderShown);
+}
+
+TextOverflowData TextControlElement::ValueForTextOverflow() const {
+  if (GetDocument().FocusedElement() == this) {
+    return TextOverflowData(TextOverflowData::Type::kClip);
+  }
+  return LastComputedStyle()->TextOverflow();
+}
+
+bool TextControlElement::IsDisabledOrReadOnly() const {
+  return IsDisabledFormControl() || IsReadOnly();
 }
 
 void TextControlElement::SetSelectionStart(uint32_t start) {
@@ -217,6 +370,189 @@ void TextControlElement::SetSelectionRangeForBinding(
   }
 }
 
+// static
+Position TextControlElement::PositionForIndex(const Element& inner_editor,
+                                              uint32_t index) {
+  const Node* node = inner_editor.FirstChild();
+  if (index == 0) {
+    return node && node->IsTextNode() ? Position(*node, 0)
+                                      : Position(inner_editor, 0);
+  }
+  uint32_t remaining_characters_to_move_forward = index;
+  const Node* last_br_or_text = &inner_editor;
+  for (; node; node = node->NextSibling()) {
+    last_br_or_text = node;
+    if (const Text* const text = AsText(node)) {
+      if (remaining_characters_to_move_forward < text->Length()) {
+        return Position(*text, remaining_characters_to_move_forward);
+      }
+      remaining_characters_to_move_forward -= text->Length();
+      continue;
+    }
+    DCHECK(IsBreak(node));
+    if (remaining_characters_to_move_forward == 0) {
+      return Position::BeforeNode(*node);
+    }
+    --remaining_characters_to_move_forward;
+  }
+  return Position::LastPositionInOrAfterNode(*last_br_or_text);
+}
+
+// static
+uint32_t TextControlElement::IndexForPosition(const Element* inner_editor,
+                                              const Position& position) {
+  if (!inner_editor || position.IsNull() ||
+      !inner_editor->Contains(position.AnchorNode())) {
+    return 0;
+  }
+  if (Position::BeforeNode(*inner_editor) == position) {
+    return 0;
+  }
+
+  uint32_t index = 0;
+  const Node* const container = position.ComputeContainerNode();
+  const Node* start_node = position.ComputeNodeBeforePosition();
+  if (!start_node) {
+    start_node = container;
+  }
+  if (start_node == inner_editor && position.IsAfterAnchor()) {
+    start_node = inner_editor->LastChild();
+  }
+  for (const Node* node = start_node; node;
+       node = NodeTraversal::Previous(*node, inner_editor)) {
+    if (const Text* const text = AsText(node)) {
+      const uint32_t length = text->Length();
+      index += node == container
+                   ? std::min(length, position.ComputeOffsetInContainerNode())
+                   : length;
+    } else if (IsBreak(node) && node != inner_editor->LastChild()) {
+      // The last is the placeholder break, which no value has.
+      ++index;
+    }
+  }
+  return index;
+}
+
+// static
+bool TextControlElement::IsPlaceholderBreakElement(const Node* node) {
+  if (!IsBreak(node)) {
+    return false;
+  }
+  const std::u16string* const id =
+      static_cast<const Element*>(node)->FindAttribute(u"id");
+  return id && *id == kIdPlaceholderBreak;
+}
+
+void TextControlElement::AdjustPlaceholderBreakElement() {
+  // Under a `white-space-collapse` that collapses breaks Blink adds none, but
+  // no newline is left there for one to follow (StyleAdjuster::
+  // AdjustStyleForEditing()).
+  Element& inner_editor = *InnerEditorElement();
+  Node* last_child = inner_editor.LastChild();
+
+  // Remove the last empty text.  It prevents from adding the placeholder
+  // break though it produces no height.
+  while (const Text* const text = AsText(last_child)) {
+    if (!text->Data().empty()) {
+      break;
+    }
+    Node& empty_text = *last_child;
+    last_child = last_child->PreviousSibling();
+    inner_editor.ParserRemoveChild(empty_text);
+  }
+
+  if (IsBreak(last_child)) {
+    if (!IsPlaceholderBreakElement(last_child)) {
+      inner_editor.ParserAppendChild(
+          &CreatePlaceholderBreakElement(GetDocument()));
+    } else if (IsPlaceholderBreakElement(last_child->PreviousSibling())) {
+      // Some editing commands removes the placeholder break, and this removal
+      // operation is recorded to UndoStack. If an undo is executed, the
+      // placeholder break is added back even if another placeholder break
+      // exists.
+      inner_editor.ParserRemoveChild(*last_child);
+    }
+    return;
+  }
+  if (!last_child && HasHTMLTagName(u"textarea")) {
+    // We need a placeholder break for an empty value in order to provide one
+    // line-height and a baseline even if this element is not editable.
+    HTMLBRElement& placeholder_break =
+        CreatePlaceholderBreakElement(GetDocument());
+    placeholder_break.SetAttributeWithoutValidation(u"aria-hidden", u"true");
+    inner_editor.ParserAppendChild(&placeholder_break);
+    return;
+  }
+  const Text* const last_text = AsText(last_child);
+  if (last_text && (last_text->Data().ends_with('\n') ||
+                    last_text->Data().ends_with('\r'))) {
+    inner_editor.ParserAppendChild(
+        &CreatePlaceholderBreakElement(GetDocument()));
+  }
+}
+
+void TextControlElement::SetInnerEditorValue(const std::u16string& value) {
+  if (!IsTextControl()) {
+    return;
+  }
+  TextControlInnerEditorElement& inner_editor = *EnsureInnerEditorElement();
+  if (inner_editor.HasChildren() &&
+      value == TextControlElement::InnerEditorValue()) {
+    return;
+  }
+  inner_editor.RemoveChildren();
+  if (HasHTMLTagName(u"input")) {
+    AppendText(value, inner_editor);
+  } else {
+    // For <textarea>, \n is replaced with <br>.
+    AppendTextOrBr(value, inner_editor);
+  }
+
+  // Add a placeholder <br> so that we can put the caret at the next line of
+  // the last newline.
+  AdjustPlaceholderBreakElement();
+}
+
+std::u16string TextControlElement::InnerEditorValue() const {
+  std::u16string value;
+  if (!inner_editor_ || !IsTextControl()) {
+    return value;
+  }
+  value.reserve(TextControlElement::InnerEditorValueLength());
+  for (const Node* child = inner_editor_->FirstChild(); child;
+       child = child->NextSibling()) {
+    if (const Text* const text = AsText(child)) {
+      value += text->Data();
+    } else if (!IsPlaceholderBreakElement(child)) {
+      DCHECK(IsBreak(child));
+      value.push_back('\n');
+    }
+  }
+  return value;
+}
+
+uint32_t TextControlElement::InnerEditorValueLength() const {
+  if (!inner_editor_ || !IsTextControl()) {
+    return 0;
+  }
+  uint32_t length = 0;
+  for (const Node* child = inner_editor_->FirstChild(); child;
+       child = child->NextSibling()) {
+    if (const Text* const text = AsText(child)) {
+      length += text->Length();
+    } else if (!IsPlaceholderBreakElement(child)) {
+      ++length;
+    }
+  }
+  return length;
+}
+
+bool TextControlElement::ShouldApplySelectionCache() const {
+  const Document& document = GetDocument();
+  return document.FocusedElement() != this ||
+         document.ShouldUpdateSelectionAfterLayout();
+}
+
 bool TextControlElement::SetSelectionRange(
     uint32_t start,
     uint32_t end,
@@ -233,13 +569,77 @@ bool TextControlElement::SetSelectionRange(
   }
   const bool did_change = CacheSelection(start, end, direction);
 
-  // ShouldApplySelectionCache(): the cached selection is the selection, as
-  // that of a control with no focus is, since a focused control keeps no
-  // selection of an inner editor in the frame's (a Known Gap).
-  if (did_change) {
-    ScheduleSelectionchangeEventOnThisOrDocument();
+  // Blink makes the inner editor for any selection, and a Page, where no one
+  // could tell, for one that goes into the frame's.
+  if (ShouldApplySelectionCache() || !IsConnected() ||
+      !GetDocument().GetFrame() || !EnsureInnerEditorElement()) {
+    if (did_change) {
+      ScheduleSelectionchangeEventOnThisOrDocument();
+    }
+    return did_change;
   }
+
+  const Element& inner_editor = *InnerEditorElement();
+  const Position start_position = PositionForIndex(inner_editor, start);
+  const Position end_position =
+      start == end ? start_position : PositionForIndex(inner_editor, end);
+  DCHECK_EQ(start, IndexForPosition(&inner_editor, start_position));
+  DCHECK_EQ(end, IndexForPosition(&inner_editor, end_position));
+
+  SelectionInDomTree selection;
+  const bool is_backward = direction == kSelectionHasBackwardDirection;
+  selection.anchor = is_backward ? end_position : start_position;
+  selection.focus = is_backward ? start_position : end_position;
+  GetDocument().EnsureFrameSelection().SetSelection(selection,
+                                                    SelectionFocus::kDoNotSet);
   return did_change;
+}
+
+TextControlElement::ComputedSelection TextControlElement::ComputeSelection()
+    const {
+  DCHECK(IsTextControl());
+  const FrameSelection* const frame_selection =
+      GetDocument().ExistingFrameSelection();
+  if (!frame_selection || !frame_selection->IsAvailable()) {
+    return ComputedSelection();
+  }
+  const SelectionInDomTree selection = frame_selection->GetSelectionInDomTree();
+  ComputedSelection computed;
+  computed.start =
+      IndexForPosition(InnerEditorElement(), selection.ComputeStartPosition());
+  computed.end = selection.IsRange()
+                     ? IndexForPosition(InnerEditorElement(),
+                                        selection.ComputeEndPosition())
+                     : computed.start;
+  if (frame_selection->IsDirectional()) {
+    computed.direction = selection.IsAnchorFirst()
+                             ? kSelectionHasForwardDirection
+                             : kSelectionHasBackwardDirection;
+  }
+  return computed;
+}
+
+void TextControlElement::SelectionChanged(bool user_triggered) {
+  if (!GetLayoutObject() || !IsTextControl()) {
+    return;
+  }
+
+  // The cached selection is authoritative when ShouldApplySelectionCache() is
+  // true, so only refresh it from the live DOM selection otherwise.
+  if (!ShouldApplySelectionCache()) {
+    const ComputedSelection computed = ComputeSelection();
+    CacheSelection(computed.start, computed.end, computed.direction);
+  }
+
+  if (!user_triggered) {
+    return;
+  }
+  const FrameSelection* const frame_selection =
+      GetDocument().ExistingFrameSelection();
+  if (!frame_selection || !frame_selection->GetSelectionInDomTree().IsRange()) {
+    return;
+  }
+  DispatchEvent(CreateBubble(u"select"));
 }
 
 bool TextControlElement::CacheSelection(uint32_t start,
@@ -259,14 +659,16 @@ uint32_t TextControlElement::SelectionStart() const {
   if (!IsTextControl()) {
     return 0;
   }
-  return cached_selection_start_;
+  return ShouldApplySelectionCache() ? cached_selection_start_
+                                     : ComputeSelection().start;
 }
 
 uint32_t TextControlElement::SelectionEnd() const {
   if (!IsTextControl()) {
     return 0;
   }
-  return cached_selection_end_;
+  return ShouldApplySelectionCache() ? cached_selection_end_
+                                     : ComputeSelection().end;
 }
 
 namespace {
@@ -329,7 +731,9 @@ std::u16string TextControlElement::DirectionForFormData() const {
 std::u16string TextControlElement::SelectionDirection() const {
   // Ensured by HTMLInputElement::SelectionDirectionForBinding().
   DCHECK(IsTextControl());
-  return DirectionString(cached_selection_direction_);
+  return DirectionString(ShouldApplySelectionCache()
+                             ? cached_selection_direction_
+                             : ComputeSelection().direction);
 }
 
 int32_t TextControlElement::MaxLength() const {
@@ -560,6 +964,37 @@ void TextControlElement::CommitProgrammaticOpaqueRangeEdit(
 
 bool TextControlElement::ReadOnlyPreventsConstraintValidation() const {
   return true;
+}
+
+TextControlElement* AsTextControl(Element& element) {
+  return element.HasHTMLTagName(u"input") || element.HasHTMLTagName(u"textarea")
+             ? static_cast<TextControlElement*>(&element)
+             : nullptr;
+}
+
+TextControlElement* EnclosingTextControl(const Node* node) {
+  if (!node || !node->IsInUserAgentShadowRoot()) {
+    return nullptr;
+  }
+  TextControlElement* const control = AsTextControl(*node->OwnerShadowHost());
+  return control && control->IsTextControl() ? control : nullptr;
+}
+
+TextControlElement* EnclosingTextControl(const Position& position) {
+  return EnclosingTextControl(position.ComputeContainerNode());
+}
+
+TextControlElement* EnclosingTextControl(const PositionInFlatTree& position) {
+  Node* const container = position.ComputeContainerNode();
+  if (container && container->IsElementNode()) {
+    // For example, #inner-editor@beforeAnchor reaches here.
+    TextControlElement* const control =
+        AsTextControl(static_cast<Element&>(*container));
+    if (control && control->IsTextControl()) {
+      return control;
+    }
+  }
+  return EnclosingTextControl(container);
 }
 
 }  // namespace mitto

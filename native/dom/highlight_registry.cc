@@ -163,8 +163,9 @@ namespace {
 // may not be, which StaticRange::IsValid() checks. A StaticRange keeps no
 // document here, so the document of its start stands for the one whose realm
 // made it, which only a range of another frame's realm tells apart. The
-// OpaqueRange of a text control has no nodes, and no inner editor holds its
-// value here, which Blink would resolve it to, so none paints.
+// OpaqueRange of a text control has no nodes, and what it is of in the
+// control's inner editor, as Blink's ResolveEphemeralRange() finds, comes with
+// the boxes of text controls, so none paints.
 bool IsAbstractRangePaintable(const AbstractRange& abstract_range,
                               const Document& document) {
   Node* const start_container = abstract_range.StartContainer();
@@ -360,7 +361,8 @@ std::vector<v8::Local<v8::Value>> HighlightRegistry::HighlightsFromPoint(
     return {};
   }
 
-  // A text control has no inner editor here, whose text a hit would find.
+  // In a text control only an OpaqueRange has a highlight, which none is
+  // painted for yet (IsAbstractRangePaintable()).
   if (!hit_node->IsTextNode()) {
     return {};
   }

@@ -389,7 +389,8 @@ class MarkupAccumulator {
   // MarkupAccumulator::GetShadowTree(): the element's shadow root, if the
   // markup holds it, as the options of getHTML() say.
   const ShadowRoot* ShadowTreeToWrite(const Element& element) const {
-    const ShadowRoot* const shadow_root = element.GetShadowRoot();
+    // User agent shadow roots are never serialized.
+    const ShadowRoot* const shadow_root = element.AuthorShadowRoot();
     if (!shadow_root) {
       return nullptr;
     }

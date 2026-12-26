@@ -228,9 +228,9 @@ PhysicalRect PhysicalClientRect(const LayoutBox& box) {
 
 // The scroll size of `box`, which HTMLInputElement's scrollWidth() and
 // scrollHeight() take for a text field from the box of its inner editor: its
-// scroll size, with what the field's client rect has around it. A Page builds
-// no inner editor, so a text field's is its client rect's, which Blink's is
-// while the value fits.
+// scroll size, with what the field's client rect has around it. That box is no
+// scroller in a Page yet, so a text field's is its client rect's, which Blink's
+// is while the value fits.
 // A text field with a value reports `member`, as the value may not fit.
 void ReportIfTextFieldWithValue(const LayoutBox& box, std::string_view member) {
   if (IsTextField(box) && static_cast<const HTMLInputElement*>(box.GetElement())

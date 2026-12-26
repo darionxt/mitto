@@ -35,6 +35,8 @@
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/text_control_element.h"
+#include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/casting.h"
@@ -414,7 +416,38 @@ TEST(BoxTreeTest, ControlsWithoutGeneratedBoxes) {
       u"<style>textarea::before, input::before { content: 'x' }</style>"
       u"<body><textarea></textarea><input type=button><input>"
       u"<input type=checkbox>");
-  EXPECT_EQ(document.Boxes(), "textarea input input input(::before('x'))");
+  EXPECT_EQ(document.Boxes(),
+            "textarea(div('\n')) input input input(::before('x'))");
+}
+
+// The user agent's shadow trees of text controls: the placeholder has a box
+// while there is no text.
+TEST(BoxTreeTest, TextControls) {
+  const BoxedDocument document(
+      u"<body><input id=a value=abc placeholder=p><textarea id=b "
+      u"placeholder=q>d&#10;e</textarea>");
+  const auto control = [&document](std::u16string_view id) {
+    return AsTextControl(document.ById(id));
+  };
+  control(u"a")->EnsureInnerEditorElement();
+  EXPECT_EQ(document.Boxes(),
+            "input#a(div('abc')) textarea#b(div('d' '\n' 'e'))");
+  const auto set_value = [&control](std::u16string_view id,
+                                    const std::u16string& value) {
+    control(id)->SetValue(value,
+                          TextControlSetValueSelection::kSetSelectionToEnd);
+  };
+  set_value(u"a", u"");
+  set_value(u"b", u"");
+  EXPECT_EQ(document.Boxes(),
+            "input#a(div#placeholder('p') div) "
+            "textarea#b(div#placeholder('q') div('\n'))");
+  set_value(u"a", u"f");
+  set_value(u"b", u"g\n");
+  EXPECT_EQ(document.Boxes(),
+            "input#a(div('f')) textarea#b(div('g' '\n' '\n'))");
+  document.ById(u"a").SetAttributeWithoutValidation(u"type", u"checkbox");
+  EXPECT_EQ(document.Boxes(), "input#a textarea#b(div('g' '\n' '\n'))");
 }
 
 TEST(BoxTreeTest, ImageInPlaceOfElement) {

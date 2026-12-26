@@ -126,6 +126,13 @@ enum class SelectionFocus : uint8_t {
   kDoNotSet,
 };
 
+// Who changes the selection. A control tells the page of a user's selection of
+// its text with a `select` event.
+enum class SetSelectionBy : uint8_t {
+  kSystem,
+  kUser,
+};
+
 class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
  public:
   explicit FrameSelection(Document& document);
@@ -147,13 +154,18 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
 
   // SetSelectionDeprecated(): whether the selection changed to `selection`,
   // which then drops the cached range. DidSetSelectionDeprecated(): what
-  // follows a change to `selection`: the focus, which fires events, and a
-  // selectionchange event at the document in a task.
+  // follows a change to `selection`: the focus, which fires events, what the
+  // text control that it is in keeps of it, and a selectionchange event in a
+  // task, at that control or at the document.
   bool SetSelectionDeprecated(const SelectionInDomTree& selection);
-  void DidSetSelectionDeprecated(const SelectionInDomTree& selection,
-                                 SelectionFocus focus);
+  void DidSetSelectionDeprecated(
+      const SelectionInDomTree& selection,
+      SelectionFocus focus,
+      SetSelectionBy set_selection_by = SetSelectionBy::kSystem);
   // Both, as Blink's SetSelection() runs them.
-  void SetSelection(const SelectionInDomTree& selection, SelectionFocus focus);
+  void SetSelection(const SelectionInDomTree& selection,
+                    SelectionFocus focus,
+                    SetSelectionBy set_selection_by = SetSelectionBy::kSystem);
   // Moves or extends the selection as Selection.modify() does, if it has a
   // place to go to. The document's layout is up to date.
   void Modify(SelectionModifyAlteration alter,
@@ -211,6 +223,9 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   // The element that a user edits by the selection has the focus, or if it
   // can't have it, the nearest one around it that can.
   void SetFocusedNodeIfNeeded();
+  // The event goes to the text control that the selection is in, unless that is
+  // in a shadow tree itself, else to the document.
+  void ScheduleSelectionchangeEvent();
   // The positions alone: the affinity stays, as in Blink's SelectionEditor.
   void SetPositions(const Position& anchor, const Position& focus);
   // SelectionEditor::DidFinishTextChange(): the selection takes the new
