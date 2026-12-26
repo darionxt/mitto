@@ -94,11 +94,14 @@ void ElementUnderPointer::NodeWillBeRemoved(Node& node) {
                        event_handling_util::OriginatingNodeOf(*element_))) {
     return;
   }
-  Node* const remaining_node = node.ParentNode();
+  Node* remaining_node = node.ParentNode();
   CHECK(remaining_node);
+  if (remaining_node->IsShadowRoot()) {
+    remaining_node = remaining_node->ParentOrShadowHostNode();
+  }
   element_ = remaining_node->IsElementNode()
                  ? static_cast<Element*>(remaining_node)
-                 : remaining_node->ParentOrShadowHostElement();
+                 : nullptr;
   is_original_removed_ = true;
 }
 

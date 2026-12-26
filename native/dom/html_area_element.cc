@@ -65,6 +65,18 @@ bool HTMLAreaElement::IsKeyboardFocusable() const {
   return Element::IsKeyboardFocusable();
 }
 
+void HTMLAreaElement::UpdateSelectionOnFocus(
+    SelectionBehaviorOnFocus behavior,
+    const bindings::FocusOptions& options) {
+  GetDocument().UpdateStyleAndLayoutTreeForElement(*this);
+  if (!IsFocusable()) {
+    return;
+  }
+  if (Element* const image = ImageElement()) {
+    image->UpdateSelectionOnFocus(behavior, options);
+  }
+}
+
 Element* HTMLAreaElement::ImageElement() const {
   const Element* map = nullptr;
   for (const Element* ancestor = ParentElement(); ancestor;
