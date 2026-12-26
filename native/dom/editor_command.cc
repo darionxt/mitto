@@ -33,6 +33,7 @@
 // Upstream: third_party/blink/renderer/core/editing/commands/editor_command.cc
 // Upstream: third_party/blink/renderer/core/editing/commands/style_commands.cc
 // Upstream: third_party/blink/renderer/core/editing/editor.cc
+// Upstream: third_party/blink/renderer/core/editing/commands/insert_commands.cc
 
 #include "mitto/dom/editor_command.h"
 
