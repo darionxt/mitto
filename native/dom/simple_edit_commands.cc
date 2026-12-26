@@ -280,12 +280,8 @@ void SplitElementCommand::Trace(cppgc::Visitor* visitor) const {
 }
 
 void SplitElementCommand::DoApply(EditingState& editing_state) {
-  Node* clone = nullptr;
-  Succeeds([&](bindings::ExceptionState& exception_state) {
-    clone = element2_->CloneNode(/*deep=*/false, exception_state);
-  });
-  element1_ = static_cast<Element*>(clone);
-  DoReapply();
+  element1_ = &element2_->CloneWithoutChildren();
+  ExecuteApply();
 }
 
 void SplitElementCommand::DoUnapply() {
