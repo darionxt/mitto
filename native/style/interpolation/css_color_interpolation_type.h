@@ -10,7 +10,10 @@
 #ifndef MITTO_STYLE_INTERPOLATION_CSS_COLOR_INTERPOLATION_TYPE_H_
 #define MITTO_STYLE_INTERPOLATION_CSS_COLOR_INTERPOLATION_TYPE_H_
 
+#include <optional>
+
 #include "mitto/style/interpolation/css_interpolation_type.h"
+#include "mitto/style/style_color.h"
 
 namespace mitto {
 
@@ -18,6 +21,12 @@ class CssColorInterpolationType final : public CssInterpolationType {
  public:
   constexpr CssColorInterpolationType() = default;
   ~CssColorInterpolationType() = default;
+
+  // The color that a keyframe gives with `value`, or nullopt for one that goes
+  // over in no color space.
+  static std::optional<StyleColor> MaybeConvertColor(
+      const CssValue& value,
+      const InterpolationEnvironment& environment);
 
   // InterpolationType:
   void Composite(InterpolationValue& underlying,

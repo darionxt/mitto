@@ -1,8 +1,11 @@
 // Copyright 2014 The Chromium Authors
 // Copyright 2015 The Chromium Authors
+// Copyright 2016 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
+// Upstream: third_party/blink/renderer/core/animation/css_filter_list_interpolation_type.cc
+// Upstream: third_party/blink/renderer/core/animation/css_shadow_list_interpolation_type.cc
 // Upstream: third_party/blink/renderer/core/animation/interpolable_value.cc
 // Upstream: third_party/blink/renderer/core/animation/list_interpolation_functions.cc
 
@@ -94,6 +97,55 @@ void InterpolableList::Composite(InterpolationValue& underlying,
   for (size_t i = 0; i < length; ++i) {
     list.items_[i]->ScaleAndAdd(underlying_fraction, *items[i % items.size()]);
   }
+}
+
+// static
+PairwiseInterpolationValue InterpolableList::MaybeMergePadded(
+    InterpolationValue start,
+    InterpolationValue end,
+    MakeCompatible make_compatible,
+    CreateNeutral create_neutral) {
+  Items& start_items = From(*start.interpolable_value).items_;
+  Items& end_items = From(*end.interpolable_value).items_;
+  for (size_t i = 0; i < std::min(start_items.size(), end_items.size()); ++i) {
+    if (!make_compatible(*start_items[i], *end_items[i])) {
+      return {};
+    }
+  }
+  while (start_items.size() < end_items.size()) {
+    start_items.push_back(create_neutral(*end_items[start_items.size()]));
+  }
+  while (end_items.size() < start_items.size()) {
+    end_items.push_back(create_neutral(*start_items[end_items.size()]));
+  }
+  return PairwiseInterpolationValue(std::move(start.interpolable_value),
+                                    std::move(end.interpolable_value));
+}
+
+// static
+InterpolationValue InterpolableList::AddTo(const InterpolationValue& underlying,
+                                           InterpolationValue value,
+                                           CompositeOperation composite,
+                                           MakeCompatible make_compatible) {
+  InterpolationValue sum(underlying.interpolable_value->Clone());
+  Items& sum_items = From(*sum.interpolable_value).items_;
+  Items& items = From(*value.interpolable_value).items_;
+  size_t added = 0;
+  if (composite == CompositeOperation::kAccumulate) {
+    added = std::min(sum_items.size(), items.size());
+    for (size_t i = 0; i < added; ++i) {
+      if (!make_compatible(*sum_items[i], *items[i])) {
+        return value;
+      }
+      sum_items[i]->ScaleAndAdd(1, *items[i]);
+    }
+  } else {
+    DCHECK_EQ(composite, CompositeOperation::kAdd);
+  }
+  for (size_t i = added; i < items.size(); ++i) {
+    sum_items.push_back(std::move(items[i]));
+  }
+  return sum;
 }
 
 std::unique_ptr<InterpolableValue> InterpolableList::Clone() const {

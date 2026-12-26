@@ -85,6 +85,12 @@ InterpolableColor::InterpolableColor(std::variant<Sum, Blend> value,
 InterpolableColor::~InterpolableColor() = default;
 
 // static
+std::unique_ptr<InterpolableColor> InterpolableColor::From(
+    std::unique_ptr<InterpolableValue> value) {
+  return base::WrapUnique(static_cast<InterpolableColor*>(value.release()));
+}
+
+// static
 void InterpolableColor::MakeCompatible(InterpolableColor& a,
                                        InterpolableColor& b) {
   auto* const a_sum = std::get_if<Sum>(&a.value_);
@@ -115,6 +121,16 @@ void InterpolableColor::MakeCompatible(InterpolableColor& a,
   }
 }
 
+std::unique_ptr<InterpolableColor> InterpolableColor::CreateNeutral() const {
+  const auto* const sum = std::get_if<Sum>(&value_);
+  auto neutral = base::WrapUnique(new InterpolableColor(
+      sum ? Sum{.space = sum->space} : Sum(), current_color_));
+  if (!sum) {
+    neutral->ConvertToBlend();
+  }
+  return neutral;
+}
+
 Color InterpolableColor::Resolve() const {
   if (const auto* const blend = std::get_if<Blend>(&value_)) {
     return blend->color;
@@ -137,6 +153,17 @@ Color InterpolableColor::Resolve() const {
   }
   return Color::FromColorSpace(sum.space, sum.components[0], sum.components[1],
                                sum.components[2], alpha);
+}
+
+void InterpolableColor::Composite(double scale,
+                                  const InterpolableColor& other) {
+  const auto* const sum = std::get_if<Sum>(&value_);
+  const bool keeps_alpha =
+      sum && sum->alpha == std::get<Sum>(other.value_).alpha;
+  ScaleAndAdd(scale, other);
+  if (keeps_alpha) {
+    std::get<Sum>(value_).alpha = std::get<Sum>(other.value_).alpha;
+  }
 }
 
 std::unique_ptr<InterpolableValue> InterpolableColor::Clone() const {
@@ -196,10 +223,7 @@ void InterpolableColor::ScaleAndAdd(double scale,
   for (size_t i = 0; i < sum.components.size(); ++i) {
     sum.components[i] = sum.components[i] * scale + other_sum.components[i];
   }
-  // As in Blink, where two colors of the same alpha keep it.
-  if (sum.alpha != other_sum.alpha) {
-    sum.alpha = sum.alpha * scale + other_sum.alpha;
-  }
+  sum.alpha = sum.alpha * scale + other_sum.alpha;
   sum.current_color = sum.current_color * scale + other_sum.current_color;
 }
 

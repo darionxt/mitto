@@ -421,6 +421,12 @@ SvgPathCommand AbsoluteCommand(SvgPathCommand command) {
              : command;
 }
 
+bool IsOneAxis(SvgPathCommand command) {
+  const SvgPathCommand absolute = AbsoluteCommand(command);
+  return absolute == SvgPathCommand::kLineToHorizontalAbs ||
+         absolute == SvgPathCommand::kLineToVerticalAbs;
+}
+
 SvgPath AbsoluteSvgPath(const SvgPath& path) {
   SvgPath result = path;
   SvgPathPoint current;

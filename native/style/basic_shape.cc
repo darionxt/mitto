@@ -43,6 +43,7 @@
 #include "mitto/css/css_shape_values.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_value_pair.h"
+#include "mitto/css/svg_path.h"
 #include "mitto/style/css_length_conversion.h"
 #include "mitto/style/css_length_value.h"
 #include "mitto/style/css_to_length_conversion_data.h"
@@ -249,13 +250,6 @@ class ShapeComputer {
         ValueOf(radius.Width()), ValueOf(radius.Height()),
         is_circle ? Policy::kDropIdenticalValues
                   : Policy::kKeepIdenticalValues);
-  }
-
-  static bool IsOneAxis(SvgPathCommand type) {
-    return type == SvgPathCommand::kLineToHorizontalAbs ||
-           type == SvgPathCommand::kLineToHorizontalRel ||
-           type == SvgPathCommand::kLineToVerticalAbs ||
-           type == SvgPathCommand::kLineToVerticalRel;
   }
 
   // Where a horizontal or a vertical line goes, which may be one of the

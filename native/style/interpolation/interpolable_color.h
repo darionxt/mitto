@@ -34,11 +34,22 @@ class InterpolableColor final : public InterpolableValue {
   explicit InterpolableColor(const Color& color);
   ~InterpolableColor() override;
 
+  // `value` as the color that it is.
+  static std::unique_ptr<InterpolableColor> From(
+      std::unique_ptr<InterpolableValue> value);
+
   // Gives both one form and color space, as two that meet in a call of an
   // InterpolableValue have.
   static void MakeCompatible(InterpolableColor& a, InterpolableColor& b);
 
+  // The color that adds nothing to this one, of the same form and color space.
+  std::unique_ptr<InterpolableColor> CreateNeutral() const;
+
   Color Resolve() const;
+
+  // As ScaleAndAdd(), but two colors of the same alpha keep it, as they do in
+  // Blink where a whole value is a color.
+  void Composite(double scale, const InterpolableColor& other);
 
   // InterpolableValue:
   std::unique_ptr<InterpolableValue> Clone() const override;
