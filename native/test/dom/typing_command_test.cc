@@ -105,7 +105,8 @@ TEST(TypingCommandTest, AnotherSelectionEndsTyping) {
 TEST(TypingCommandTest, DeleteWord) {
   const SelectedDocument document(u"<p contenteditable>ab cd| ef</p>");
   TypingCommand::DeleteKeyPressed(*document, TextGranularity::kWord);
-  EXPECT_EQ(document.Markup(), "<p>ab | ef</p>");
+  // Of the two spaces that are left, the first is a no-break one.
+  EXPECT_EQ(document.Markup(), "<p>ab\u00A0| ef</p>");
 }
 
 }  // namespace mitto
