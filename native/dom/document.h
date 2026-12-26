@@ -214,6 +214,10 @@ enum class LayoutReason {
   // An element that has the focus, which loses it once it can't have it any
   // more, as each of Blink's layouts checks.
   kFocusedElement,
+  // A navigation is to scroll the viewport, to the part that the URL's fragment
+  // indicates or to where the entry was, and may do so again until the document
+  // has loaded.
+  kNavigationScroll,
   // A positioned box with position-try-fallbacks, of which what fits at a frame
   // counts from then on.
   kPositionFallbacks,
@@ -222,12 +226,8 @@ enum class LayoutReason {
   // Someone listens for the visual viewport's `resize`, which scrollbars that
   // come or go cause.
   kVisualViewport,
-  // A navigation is to scroll the viewport, to the part that the URL's fragment
-  // indicates or to where the entry was, and may do so again until the document
-  // has loaded.
-  kNavigationScroll,
   kMinValue = kPluginElements,
-  kMaxValue = kNavigationScroll,
+  kMaxValue = kVisualViewport,
 };
 
 class Document : public Node {
