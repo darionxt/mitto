@@ -24,8 +24,37 @@
 
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_keyboard_event.h"
+#include "mitto/dom/input_device_capabilities.h"
+#include "mitto/dom/window.h"
 
 namespace mitto {
+namespace {
+
+const char16_t* EventTypeForKeyboardEventType(WebKeyboardEvent::Type type) {
+  switch (type) {
+    case WebKeyboardEvent::Type::kKeyUp:
+      return u"keyup";
+    case WebKeyboardEvent::Type::kRawKeyDown:
+      return u"keydown";
+    case WebKeyboardEvent::Type::kChar:
+      return u"keypress";
+  }
+}
+
+KeyboardEvent::KeyLocationCode GetKeyLocationCode(const WebKeyboardEvent& key) {
+  if (key.modifiers & WebInputEvent::kIsKeyPad) {
+    return KeyboardEvent::kDomKeyLocationNumpad;
+  }
+  if (key.modifiers & WebInputEvent::kIsLeft) {
+    return KeyboardEvent::kDomKeyLocationLeft;
+  }
+  if (key.modifiers & WebInputEvent::kIsRight) {
+    return KeyboardEvent::kDomKeyLocationRight;
+  }
+  return KeyboardEvent::kDomKeyLocationStandard;
+}
+
+}  // namespace
 
 // static
 KeyboardEvent* KeyboardEvent::Create(const std::u16string& type,
@@ -46,6 +75,41 @@ KeyboardEvent::KeyboardEvent(const std::u16string& type,
     modifiers_ |= WebInputEvent::kIsAutoRepeat;
   }
   InitLocationModifiers(init.location);
+}
+
+// static
+KeyboardEvent* KeyboardEvent::Create(const WebKeyboardEvent& key,
+                                     Window& window) {
+  bindings::UIEventInit init;
+  init.bubbles = true;
+  init.cancelable = true;
+  init.composed = true;
+  init.view = &window;
+  init.source_capabilities =
+      window.GetInputDeviceCapabilities()->FiresTouchEvents(false);
+  auto* const event = bindings::MakeGarbageCollected<KeyboardEvent>(
+      EventTypeForKeyboardEventType(key.type), init, key);
+  event->SetTrusted(true);
+  return event;
+}
+
+KeyboardEvent::KeyboardEvent(const std::u16string& type,
+                             const bindings::UIEventInit& init,
+                             const WebKeyboardEvent& key)
+    : UIEventWithKeyState(type, init, key.modifiers, key.time_stamp),
+      code_(key.code),
+      key_(key.key),
+      location_(GetKeyLocationCode(key)),
+      is_composing_(false),
+      // Firefox: 0 for keydown/keyup events, character code for keypress
+      // We match Firefox
+      char_code_(key.type == WebKeyboardEvent::Type::kChar && !key.text.empty()
+                     ? key.text[0]
+                     : 0),
+      key_code_(key.type == WebKeyboardEvent::Type::kChar
+                    ? char_code_
+                    : static_cast<uint32_t>(key.windows_key_code)) {
+  InitLocationModifiers(location_);
 }
 
 KeyboardEvent::~KeyboardEvent() = default;

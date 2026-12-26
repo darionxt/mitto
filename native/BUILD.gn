@@ -112,6 +112,8 @@ _page_message_sources = [
   "indexed_db_key.h",
   "indexed_db_messages.cc",
   "indexed_db_messages.h",
+  "input_messages.cc",
+  "input_messages.h",
   "message_coding.h",
   "page_messages.cc",
   "page_messages.h",
@@ -124,10 +126,13 @@ _page_message_sources = [
 # with the other end's, because what one writes into a message the other
 # compares with what it works out itself: the storage key that the library puts
 # into each broadcast for a Page, which a Page matches against its contexts'
-# own.
+# own, and the keys of a caller's input, which the library lets through by the
+# table that the Page plays them by.
 _page_message_counterparts = [
   "dom/storage_key.cc",
   "dom/storage_key.h",
+  "dom/us_keyboard.cc",
+  "dom/us_keyboard.h",
   "storage/storage_key.cc",
   "storage/storage_key.h",
 ]
@@ -154,6 +159,16 @@ source_set("policy_allowlist") {
   ]
   deps = [ "//base" ]
   public_deps = [ "//url" ]
+}
+
+# The keys of a US keyboard, which the Page makes its key events of and the
+# library checks a caller's keys by.
+source_set("us_keyboard") {
+  sources = [
+    "dom/us_keyboard.cc",
+    "dom/us_keyboard.h",
+  ]
+  public_deps = [ "//base" ]
 }
 
 # A Content-Security-Policy as Chrome's network service parses and matches it,
@@ -230,6 +245,7 @@ source_set("page_channel") {
   ]
   deps = [
     ":page_protocol_version",
+    ":us_keyboard",
     "//base",
     "//url",
   ]

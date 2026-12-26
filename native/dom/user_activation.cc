@@ -5,30 +5,47 @@
 #include "mitto/dom/user_activation.h"
 
 #include "mitto/bindings/v8_user_activation.h"
+#include "mitto/dom/frame.h"
+#include "mitto/dom/window.h"
 
 namespace mitto {
 
 // static
-UserActivation* UserActivation::CreateSnapshot() {
-  return bindings::MakeGarbageCollected<UserActivation>(
-      /*has_been_active=*/false, /*is_active=*/false);
+UserActivation* UserActivation::CreateSnapshot(const Window& window) {
+  return bindings::MakeGarbageCollected<UserActivation>(SnapshotOf(window));
 }
 
 // static
-bindings::ScriptWrappable* UserActivation::CreateForKnownGap(
-    const bindings::WrapperTypeInfo& info) {
-  return bindings::MakeForKnownGap<UserActivation>(
-      info, bindings::V8UserActivation::kWrapperTypeInfo,
-      /*has_been_active=*/false, /*is_active=*/false);
+UserActivationSnapshot UserActivation::SnapshotOf(const Window& window) {
+  const Frame* const frame = window.GetFrame();
+  return {.has_been_active = frame && frame->HasStickyUserActivation(),
+          .is_active = frame && frame->HasTransientUserActivation()};
 }
 
-UserActivation::UserActivation(bool has_been_active, bool is_active)
-    : has_been_active_(has_been_active), is_active_(is_active) {}
+UserActivation::UserActivation(const UserActivationSnapshot& snapshot)
+    : snapshot_(snapshot) {}
+
+UserActivation::UserActivation(Window* window) : window_(window) {}
 
 UserActivation::~UserActivation() = default;
 
 const bindings::WrapperTypeInfo* UserActivation::GetWrapperTypeInfo() const {
   return &bindings::V8UserActivation::kWrapperTypeInfo;
+}
+
+void UserActivation::Trace(cppgc::Visitor* visitor) const {
+  bindings::ScriptWrappable::Trace(visitor);
+  visitor->Trace(window_);
+}
+
+bool UserActivation::HasBeenActive() const {
+  const Frame* const frame = window_ ? window_->GetFrame() : nullptr;
+  return frame ? frame->HasStickyUserActivation() : snapshot_.has_been_active;
+}
+
+bool UserActivation::IsActive() const {
+  const Frame* const frame = window_ ? window_->GetFrame() : nullptr;
+  return frame ? frame->HasTransientUserActivation() : snapshot_.is_active;
 }
 
 }  // namespace mitto

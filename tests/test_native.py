@@ -57,6 +57,8 @@ void mitto_event_free(void* event) {{}}
 int32_t mitto_page_open(void* session, const char* options, unsigned long size, void** page) {{ return -2; }}
 int32_t mitto_page_process_id(void* page, int64_t* process_id) {{ return -2; }}
 int32_t mitto_page_evaluate(void* page, uint64_t window, const char* script, unsigned long size, uint64_t* call) {{ return -2; }}
+int32_t mitto_page_input(void* page, uint64_t window, uint32_t flags, const char* samples, unsigned long size,
+                         uint64_t* call) {{ return -2; }}
 int32_t mitto_page_next_event(void* page, int64_t timeout_ms, void* event) {{ return -2; }}
 void mitto_page_event_free(void* event) {{}}
 void mitto_page_end_waits(void* page) {{}}
@@ -286,6 +288,11 @@ def test_page_event_type_matches_the_c_header(event_type: _native.PageEventType)
 @pytest.mark.parametrize("error", _native.PageErrorCode)
 def test_page_error_matches_the_c_header(error: _native.PageErrorCode) -> None:
     assert header_constant(f"MITTO_PAGE_ERROR_{error.name}") == error
+
+
+@pytest.mark.parametrize("outcome", _native.PageInputOutcome)
+def test_page_input_outcome_matches_the_c_header(outcome: _native.PageInputOutcome) -> None:
+    assert header_constant(f"MITTO_PAGE_INPUT_{outcome.name}") == outcome
 
 
 @pytest.mark.parametrize("level", _native.ConsoleLevel)
@@ -1616,6 +1623,30 @@ def test_page_evaluate_refuses_a_script_that_is_not_utf8_or_too_long_or_a_window
     assert evaluate(native_library, page_handle, b" " * (MAX_SCRIPT_SIZE + 1)) == (ERR_MSG_TOO_BIG, 0)
     assert evaluate(native_library, page_handle, b"1", window=1) == (ERR_INVALID_ARGUMENT, 0)
     assert native_library.mitto_page_evaluate(page_handle, _native.OWN_WINDOW, b"1", 1, None) == ERR_INVALID_ARGUMENT
+
+
+def test_page_input_refuses_samples_that_a_page_would_or_a_window_that_no_event_gave(
+    native_library: ctypes.CDLL, page_handle: Any
+) -> None:
+    def play(samples: bytes, window: int = _native.OWN_WINDOW, flags: int = 0) -> tuple[int, int]:
+        call = ctypes.c_uint64(99)
+        error: int = native_library.mitto_page_input(
+            page_handle, window, flags, samples, len(samples), ctypes.byref(call)
+        )
+        return error, call.value
+
+    pause = b"\x01" + bytes(4)
+    for samples in (b"", b"\x00" + bytes(4), pause[:-1], b"\x02" + bytes(13), pause * 65_537):
+        assert play(samples) == (ERR_INVALID_ARGUMENT, 0)
+    assert play(pause, window=1) == (ERR_INVALID_ARGUMENT, 0)
+    assert play(pause, flags=2) == (ERR_INVALID_ARGUMENT, 0)
+    error, call = play(pause)
+    assert error == 0
+    assert next_page_event(native_library, page_handle)[:3] == (
+        _native.PageEventType.INPUT_PLAYED,
+        _native.PageErrorCode.NONE,
+        call,
+    )
 
 
 def test_a_call_in_a_popup_that_comes_after_the_page_ended_fails_in_the_popups_window(

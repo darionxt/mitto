@@ -1,0 +1,58 @@
+// What the main thread does with what a caller types: each step of an
+// InputPlayer goes to the widget of its window, and the Session hears how each
+// call went, once.
+
+#ifndef MITTO_PAGE_INPUT_RECEIVER_H_
+#define MITTO_PAGE_INPUT_RECEIVER_H_
+
+#include <stdint.h>
+
+#include <set>
+#include <string>
+
+#include "base/functional/callback.h"
+#include "base/memory/raw_ref.h"
+#include "mitto/input_messages.h"
+#include "mitto/page/input_player.h"
+
+namespace mitto {
+
+class PageWindow;
+class ScriptRunner;
+
+class InputReceiver {
+ public:
+  // Tells the player that the call goes on, or that it has failed.
+  using Answer = base::RepeatingCallback<void(uint64_t call, bool goes_on)>;
+
+  // `runner` outlives this.
+  InputReceiver(ScriptRunner& runner, Answer answer);
+  InputReceiver(const InputReceiver&) = delete;
+  InputReceiver& operator=(const InputReceiver&) = delete;
+  ~InputReceiver();
+
+  // Takes `step`, in a task of its own.
+  void Take(InputStep step);
+
+  // The text of the Page's clipboard, in UTF-8.
+  const std::string& clipboard() const { return clipboard_; }
+
+ private:
+  // The end of a call that a kFocus has no element for.
+  void NeedFocus(uint64_t call,
+                 PageWindow& window,
+                 const std::string& selector);
+  // The call has failed, so that nothing more of it reaches a page.
+  void Fail(uint64_t call, PageInputOutcome outcome, std::string why);
+  void Settle(uint64_t call, PageInputOutcome outcome, std::string why);
+
+  const raw_ref<ScriptRunner> runner_;
+  const Answer answer_;
+  // The calls that have failed and whose End hasn't come.
+  std::set<uint64_t> failed_;
+  std::string clipboard_;
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_PAGE_INPUT_RECEIVER_H_

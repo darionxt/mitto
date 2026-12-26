@@ -33,6 +33,7 @@
 
 #include <string>
 
+#include "base/time/time.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/dom/ui_event.h"
 #include "mitto/dom/web_input_event.h"
@@ -60,6 +61,12 @@ class UIEventWithKeyState : public UIEvent {
  protected:
   UIEventWithKeyState(const std::u16string& type,
                       const bindings::EventModifierInit& init);
+  // For an event of the user's input at `platform_time_stamp`, whose modifiers
+  // are those of the message that it came as.
+  UIEventWithKeyState(const std::u16string& type,
+                      const bindings::UIEventInit& init,
+                      uint32_t modifiers,
+                      base::TimeTicks platform_time_stamp);
 
   void InitModifiers(bool ctrl_key,
                      bool alt_key,

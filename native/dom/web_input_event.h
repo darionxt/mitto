@@ -36,6 +36,7 @@
 //
 // Upstream: third_party/blink/public/common/input/web_input_event.h
 // Upstream: third_party/blink/public/common/input/web_pointer_properties.h
+// Upstream: third_party/blink/public/platform/web_input_event_result.h
 
 #ifndef MITTO_DOM_WEB_INPUT_EVENT_H_
 #define MITTO_DOM_WEB_INPUT_EVENT_H_
@@ -43,6 +44,19 @@
 #include <stdint.h>
 
 namespace mitto {
+
+// Blink's WebInputEventResult.
+enum class WebInputEventResult {
+  // Event was not consumed by application or system.
+  kNotHandled,
+  // Event was consumed but suppressed before dispatched to application.
+  kHandledSuppressed,
+  // Event was consumed by application itself; ie. a script handler calling
+  // preventDefault.
+  kHandledApplication,
+  // Event was consumed by the system; ie. executing the default action.
+  kHandledSystem,
+};
 
 class WebInputEvent {
  public:

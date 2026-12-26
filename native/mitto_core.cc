@@ -2581,10 +2581,58 @@ int32_t mitto_page_evaluate(MittoPage* page,
           host->Evaluate(call, window, std::move(script));
         } else {
           // The Session has gone, and the Page with it.
-          events->PushCallAfterEnd(call, window);
+          events->PushCallAfterEnd(MITTO_PAGE_EVENT_EVALUATED, call, window);
         }
       },
       page->host, page->events, *call, window, std::string(text)));
+  return net::OK;
+}
+
+int32_t mitto_page_input(MittoPage* page,
+                         uint64_t window,
+                         uint32_t flags,
+                         const char* samples,
+                         size_t samples_size,
+                         uint64_t* call) {
+  if (!call) {
+    return net::ERR_INVALID_ARGUMENT;
+  }
+  *call = 0;
+  if (!page || !samples || (flags & ~uint32_t{MITTO_PAGE_INPUT_AFTER}) != 0) {
+    return net::ERR_INVALID_ARGUMENT;
+  }
+  // SAFETY: The C API says `samples` holds `samples_size` bytes.
+  const std::string_view bytes =
+      UNSAFE_BUFFERS(std::string_view(samples, samples_size));
+  if (bytes.size() > mitto::kMaxInputSamplesSize) {
+    return net::ERR_MSG_TOO_BIG;
+  }
+  // By the rules that the Page reads them by, which it ends at one against.
+  if (mitto::InputSamplesRefusal(bytes)) {
+    return net::ERR_INVALID_ARGUMENT;
+  }
+  // A window that no event has given yet.
+  if (window > page->events->LastWindow()) {
+    return net::ERR_INVALID_ARGUMENT;
+  }
+  *call = page->events->NewCall();
+  mitto::PageInput input;
+  input.call = *call;
+  input.window = window;
+  input.after = (flags & MITTO_PAGE_INPUT_AFTER) != 0;
+  input.samples = std::string(bytes);
+  mitto::NetworkCore::Get().PostTask(base::BindOnce(
+      [](base::WeakPtr<mitto::PageHost> host,
+         scoped_refptr<mitto::PageEvents> events, mitto::PageInput input) {
+        if (host) {
+          host->PlayInput(std::move(input));
+        } else {
+          // The Session has gone, and the Page with it.
+          events->PushCallAfterEnd(MITTO_PAGE_EVENT_INPUT_PLAYED, input.call,
+                                   input.window);
+        }
+      },
+      page->host, page->events, std::move(input)));
   return net::OK;
 }
 
@@ -2617,12 +2665,14 @@ int32_t mitto_page_next_event(MittoPage* page,
     event->json_size = next.json.size();
   }
   if (next.error != MITTO_PAGE_ERROR_NONE ||
+      next.outcome != MITTO_PAGE_INPUT_PLAYED ||
       next.type == MITTO_PAGE_EVENT_CONSOLE ||
       next.type == MITTO_PAGE_EVENT_KNOWN_GAP) {
     event->message = mitto::CopyToNewBuffer(next.message);
     event->message_size = next.message.size();
   }
   event->level = next.level;
+  event->outcome = next.outcome;
   if (next.type == MITTO_PAGE_EVENT_NAVIGATED) {
     event->status = next.status;
     event->net_error = next.net_error;
