@@ -194,10 +194,13 @@
 #include "mitto/layout/list/layout_outside_list_marker.h"
 #include "mitto/layout/svg/layout_svg_ellipse.h"
 #include "mitto/layout/svg/layout_svg_hidden_container.h"
+#include "mitto/layout/svg/layout_svg_inline.h"
 #include "mitto/layout/svg/layout_svg_path.h"
 #include "mitto/layout/svg/layout_svg_rect.h"
 #include "mitto/layout/svg/layout_svg_root.h"
+#include "mitto/layout/svg/layout_svg_text.h"
 #include "mitto/layout/svg/layout_svg_transformable_container.h"
+#include "mitto/layout/svg/layout_svg_tspan.h"
 #include "mitto/layout/svg/layout_svg_viewport_container.h"
 #include "mitto/layout/table/layout_table.h"
 #include "mitto/layout/table/layout_table_caption.h"
@@ -473,9 +476,10 @@ LayoutObject* CreateForSelect(HTMLSelectElement& select,
 }
 
 // The elements of SVG that have a box, but for <svg>, by the box of each.
-// Blink's <foreignObject>, <image>, <text> with what is in it and <use> have
-// one too, which are not here yet.
+// Blink's <foreignObject>, <image>, <textPath> and <use> have one too, which
+// are not here yet.
 enum class SvgBox {
+  kAnchor,
   kEllipse,
   kFilterPrimitive,
   kGroup,
@@ -483,11 +487,13 @@ enum class SvgBox {
   kMarker,
   kPath,
   kRect,
+  kText,
   kTransformable,
+  kTSpan,
 };
 
 constexpr auto kSvgBoxes = base::MakeFixedFlatMap<std::u16string_view, SvgBox>({
-    {u"a", SvgBox::kTransformable},
+    {u"a", SvgBox::kAnchor},
     {u"circle", SvgBox::kEllipse},
     {u"clipPath", SvgBox::kHidden},
     {u"defs", SvgBox::kHidden},
@@ -523,6 +529,8 @@ constexpr auto kSvgBoxes = base::MakeFixedFlatMap<std::u16string_view, SvgBox>({
     {u"rect", SvgBox::kRect},
     {u"switch", SvgBox::kTransformable},
     {u"symbol", SvgBox::kHidden},
+    {u"text", SvgBox::kText},
+    {u"tspan", SvgBox::kTSpan},
 });
 
 // SVGSVGElement::LayoutObjectIsNeeded() and CreateLayoutObject().
@@ -560,13 +568,22 @@ LayoutObject* CreateForSvg(SVGElement& element, const ComputedStyle& style) {
       box->second != SvgBox::kMarker) {
     return nullptr;
   }
+  const Node* const parent = element.ParentNode();
   switch (box->second) {
+    case SvgBox::kAnchor:
+      if (IsSVGElement(parent) &&
+          static_cast<const SVGElement*>(parent)->IsSVGTextContentElement()) {
+        return MakeGarbageCollected<LayoutSVGInline>(
+            static_cast<SVGGraphicsElement*>(&element));
+      }
+      return MakeGarbageCollected<LayoutSVGTransformableContainer>(
+          static_cast<SVGGraphicsElement*>(&element));
     case SvgBox::kEllipse:
       return MakeGarbageCollected<LayoutSVGEllipse>(
           static_cast<SVGGeometryElement*>(&element));
     case SvgBox::kFilterPrimitive:
       // Blink's LayoutSVGFilterPrimitive, whose filter paints nothing here.
-      return IsSVGElementNamed(element.ParentNode(), u"filter")
+      return IsSVGElementNamed(parent, u"filter")
                  ? MakeGarbageCollected<LayoutSVGHiddenContainer>(&element)
                  : nullptr;
     case SvgBox::kGroup:
@@ -587,9 +604,21 @@ LayoutObject* CreateForSvg(SVGElement& element, const ComputedStyle& style) {
     case SvgBox::kRect:
       return MakeGarbageCollected<LayoutSVGRect>(
           static_cast<SVGGeometryElement*>(&element));
+    case SvgBox::kText:
+      return MakeGarbageCollected<LayoutSVGText>(
+          static_cast<SVGTextElement*>(&element));
     case SvgBox::kTransformable:
       return MakeGarbageCollected<LayoutSVGTransformableContainer>(
           static_cast<SVGGraphicsElement*>(&element));
+    case SvgBox::kTSpan:
+      // SVGTSpanElement::LayoutObjectIsNeeded().
+      return IsSVGElementNamed(parent, u"a") ||
+                     IsSVGElementNamed(parent, u"text") ||
+                     IsSVGElementNamed(parent, u"textPath") ||
+                     IsSVGElementNamed(parent, u"tspan")
+                 ? MakeGarbageCollected<LayoutSVGTSpan>(
+                       static_cast<SVGTSpanElement*>(&element))
+                 : nullptr;
   }
   NOTREACHED();
 }

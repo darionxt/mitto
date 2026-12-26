@@ -296,6 +296,9 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   // disabled or enabled.
   virtual void ValueAttributeChanged();
   virtual void DisabledAttributeChanged();
+  // What its view does once the list attribute names another <datalist>, or
+  // the options of that one change.
+  virtual void ListAttributeTargetChanged();
   // What its view does with a new src attribute, an attachment of a layout
   // object (HTMLInputElement::RequestAttach()), and the alt text or the image
   // that an image button shows, as only ImageInputType's view does anything

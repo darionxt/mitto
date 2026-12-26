@@ -477,6 +477,8 @@ void InputType::StepAttributeChanged() {}
 
 void InputType::MultipleAttributeChanged() {}
 
+void InputType::ListAttributeTargetChanged() {}
+
 void InputType::SrcAttributeChanged() {}
 
 void InputType::OnAttach() {}

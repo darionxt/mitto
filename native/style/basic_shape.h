@@ -53,6 +53,12 @@ scoped_refptr<const CssValue> ComputeBasicShape(StyleResolverState& state,
 scoped_refptr<const CssValue> ComputeZoomedBasicShape(StyleResolverState& state,
                                                       const CssValue& shape);
 
+// `value`, a computed one, without what an animation leaves in a shape beside
+// its text: a center that nobody wrote, and what an arc has on top of its
+// radii. Blink's computed values have neither, so that an element that inherits
+// one of them at another zoom has neither.
+scoped_refptr<const CssValue> WithoutImpliedShapeParts(const CssValue& value);
+
 }  // namespace mitto
 
 #endif  // MITTO_STYLE_BASIC_SHAPE_H_
