@@ -1,0 +1,237 @@
+// The sizes of images, canvases, videos, frames, objects and image buttons, of the images of styles, and which area of
+// an image's map a point hits, which tests/test_page_replaced_sizes.py runs in the Page program and compares with what
+// Chrome 157 gave for the same script on the same markup, in tests/data/replaced_size_cases.json. Each case builds what
+// it asks about in #work, 400 pixels wide, with #a for the box it reads, and waits until its images, whose URLs are all
+// `data:`, have loaded or failed. Its value is the record as JSON, each case's value or error by name.
+
+(async () => {
+  const cases = {};
+  const work = document.getElementById("work");
+  // Grey, 40 by 30 and 20 by 10 pixels.
+  const large =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAAAAAB7tgMBAAAAGElEQVR4nGNoIBIwjCocVTiqcFThYFYIAME9WB/23J5xAAAAAElFTkSuQmCC";
+  const small =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAAKCAAAAACRPiE6AAAAD0lEQVR4nGNowAIYhrIgAAc5ZAHyxX4TAAAAAElFTkSuQmCC";
+  const broken = "data:image/png,none";
+  const $ = (id) => document.getElementById(id);
+  const frame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  // Until what the frame before asked for has loaded, and boxes have its size.
+  const settle = async () => {
+    await frame();
+    for (const url of [large, small, broken]) {
+      await new Promise((resolve) => {
+        const image = new Image();
+        image.onload = image.onerror = resolve;
+        image.src = url;
+      });
+    }
+    for (let i = 0; i < 3; i++) await frame();
+  };
+  const run = async (name, f) => {
+    work.textContent = "";
+    try {
+      cases[name] = String(await f());
+    } catch (e) {
+      cases[name] = "threw " + e.name + ": " + e.message;
+    }
+  };
+  const build = async (html) => {
+    work.innerHTML = html;
+    await settle();
+  };
+  const number = (value) => String(Math.round(value * 1000) / 1000);
+  const size = (element = $("a")) => {
+    const rect = element.getBoundingClientRect();
+    return `${number(rect.width)}x${number(rect.height)}`;
+  };
+  const natural = (image = $("a")) => `${image.naturalWidth}x${image.naturalHeight}`;
+  const attributes = (element = $("a")) => `${element.width}x${element.height}`;
+  // The size of #a in each markup, by a name of its own.
+  const sizes = async (group, markups) => {
+    for (const [name, html] of Object.entries(markups)) {
+      await run(`${group}: ${name}`, async () => {
+        await build(html);
+        return size();
+      });
+    }
+  };
+
+  await run("image: natural size", async () => {
+    await build(`<img id=a src="${large}">`);
+    return `${size()} ${natural()} ${attributes()}`;
+  });
+  const styles = [
+    "width: 100px", "height: 15px", "width: 100px; height: 10px", "max-width: 20px", "min-width: 80px",
+    "max-width: 20px; max-height: 3px", "width: 50%", "width: 50px; padding: 5px; box-sizing: border-box",
+    "width: 100px; aspect-ratio: 1", "width: 100px; aspect-ratio: auto 1", "width: min-content", "width: stretch",
+    "position: absolute; left: 0; right: 0", "contain: size", "contain: size; contain-intrinsic-size: 7px 5px",
+  ];
+  await sizes("image of a style", Object.fromEntries(
+    styles.map((style) => [style, `<img id=a src="${large}" style="${style}">`])));
+  const markup = ["width=100", "height=15", "width=10 height=60", "width=50%", "width=100 height=50 style='height: auto'"];
+  await sizes("image of attributes", Object.fromEntries(
+    markup.map((names) => [names, `<img id=a src="${large}" ${names}>`])));
+  for (const [name, html] of Object.entries({
+    "2x": `<img id=a srcset="${large} 2x">`,
+    "80w in 40px": `<img id=a srcset="${large} 80w" sizes=40px>`,
+    "80w in 160px": `<img id=a srcset="${large} 80w" sizes=160px>`,
+    "a source's size": `<picture><source srcset="${large}" width=100 height=100><img id=a src="${small}"></picture>`,
+  })) {
+    await run(`image of a source: ${name}`, async () => {
+      await build(html);
+      return `${size()} ${natural()}`;
+    });
+  }
+  await run("image: another src", async () => {
+    await build(`<img id=a src="${large}">`);
+    const before = size();
+    $("a").src = small;
+    await settle();
+    return `${before} ${size()} ${natural()}`;
+  });
+  await run("image: width and height without a box", async () => {
+    await build(`<img id=a src="${large}" style="display: none"><img id=b src="${large}" style="width: 100px">`);
+    const image = new Image(70, 80);
+    const plain = new Image();
+    image.src = plain.src = large;
+    await settle();
+    return `${attributes()} ${attributes($("b"))} ${attributes(image)} ${attributes(plain)}`;
+  });
+
+  for (const names of [
+    "", "width='40' height='20'", "width='40'", "height='20'", "width='40' viewBox='0 0 1 2'", "viewBox='0 0 2 1'",
+    "viewBox='0 0 1 2'", "width='50%' height='20'", "viewBox='0 0 2 1' preserveAspectRatio='none'",
+  ]) {
+    await run(`svg image: ${names || "no attributes"}`, async () => {
+      const url = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" ${names}/>`);
+      work.innerHTML = "<img id=a>";
+      await new Promise((resolve) => {
+        $("a").onload = $("a").onerror = resolve;
+        $("a").src = url;
+      });
+      await frame();
+      return `${size()} ${natural()}`;
+    });
+  }
+
+  await sizes("canvas", {
+    "no attributes": "<canvas id=a></canvas>",
+    "20 by 10": "<canvas id=a width=20 height=10></canvas>",
+    "no width": "<canvas id=a width=0></canvas>",
+    "a style's width": "<canvas id=a width=20 height=10 style='width: 40px'></canvas>",
+    "a style's ratio": "<canvas id=a width=20 height=10 style='height: 50px; aspect-ratio: 1'></canvas>",
+  });
+  await run("canvas: another width", async () => {
+    await build("<canvas id=a width=20 height=10></canvas>");
+    $("a").width = 50;
+    const wide = size();
+    $("a").removeAttribute("height");
+    return `${wide} ${size()}`;
+  });
+
+  await sizes("video", {
+    "no poster": "<video id=a></video>",
+    "controls": "<video id=a controls></video>",
+    "a width": "<video id=a width=100></video>",
+    "the ratio of its attributes": "<video id=a width=100 height=50 style='width: 60px; height: auto'></video>",
+    "a poster": `<video id=a poster="${large}"></video>`,
+    "a poster and a width": `<video id=a width=100 poster="${large}"></video>`,
+    "a poster that fails": `<video id=a poster="${broken}"></video>`,
+    "a lazy video's poster": `<video id=a loading=lazy poster="${large}"></video>`,
+  });
+  await run("video: another poster", async () => {
+    await build("<video id=a></video>");
+    const seen = [size()];
+    for (const url of [large, small, broken, large]) {
+      $("a").poster = url;
+      await settle();
+      seen.push(size());
+    }
+    $("a").removeAttribute("poster");
+    await settle();
+    return [...seen, size()].join(" ");
+  });
+  await run("video: a poster for a lazy video of the document", async () => {
+    await build("<video id=a loading=lazy></video>");
+    const video = $("a");
+    video.poster = large;
+    await settle();
+    const before = size();
+    video.remove();
+    work.append(video);
+    await settle();
+    return `${before} ${size()}`;
+  });
+
+  await sizes("frames and objects", {
+    "iframe": "<iframe id=a></iframe>",
+    "iframe without a border": "<iframe id=a frameborder=0></iframe>",
+    "iframe with a width": "<iframe id=a width=100></iframe>",
+    "object of an image": `<object id=a type=image/png data="${large}"></object>`,
+    "object of a page": "<object id=a type=text/html data='data:text/html,x'></object>",
+    "embed of an image": `<embed id=a type=image/png src="${large}">`,
+    "embed of a page": "<embed id=a type=text/html src='data:text/html,x'>",
+    "image button": `<input id=a type=image src="${large}">`,
+    "image button with a width": `<input id=a type=image width=20 src="${large}">`,
+    "image button with padding": `<input id=a type=image style="padding: 3px" src="${large}">`,
+  });
+
+  await sizes("image of content", {
+    "on an image": `<img id=a src="${large}" style="content: url(${small})">`,
+    "on another element": `<b id=a style="content: url(${small})">x</b>`,
+    "a width": `<b id=a style="content: url(${small}); display: inline-block; width: 50px">x</b>`,
+    "a gradient of a pseudo-element":
+      "<style>#a::before { content: linear-gradient(red, blue); display: block; width: 40px; height: 20px }</style>" +
+      "<div id=a style='width: max-content'></div>",
+  });
+  // The line that holds an image is as high as its font says, so only widths are read.
+  for (const [name, image] of Object.entries({
+    "url()": `url(${large})`,
+    "image-set()": `image-set(url(${large}) 2x)`,
+    "-webkit-cross-fade()": `-webkit-cross-fade(url(${large}), url(${small}), 50%)`,
+  })) {
+    await run(`image of a pseudo-element: ${name}`, async () => {
+      await build(`<style>#a::before { content: ${image} }</style><div id=a style="width: max-content"></div>`);
+      return number($("a").getBoundingClientRect().width);
+    });
+  }
+  for (const position of ["inside", "outside"]) {
+    await run(`image of a marker: ${position}`, async () => {
+      await build(`<ul style="margin: 0; padding: 0; list-style: ${position} url(${large})"><li id=a>x</ul>`);
+      const range = new Range();
+      range.selectNodeContents($("a"));
+      return number(range.getBoundingClientRect().left - $("a").getBoundingClientRect().left);
+    });
+  }
+
+  const hit = (x, y) => document.elementFromPoint(x, y).id;
+  await run("image map: shapes", async () => {
+    const image = (name) => `<img id=a usemap="#${name}" src="${large}" style="display: block; width: 100px; height: 100px">`;
+    const areas = `<area id=rect coords=0,0,20,20><area id=circle shape=circle coords=50,50,10>
+      <area id=poly shape=poly coords=80,0,100,0,100,20><area id=few coords=0,0,100>`;
+    await build(`${image("m")}<map name=m>${areas}</map>`);
+    const hits = () => [[10, 10], [50, 50], [42, 42], [95, 5], [85, 15], [30, 80]].map(([x, y]) => hit(x, y)).join(" ");
+    const before = hits();
+    document.querySelector("map").insertAdjacentHTML("afterbegin", "<area id=default shape=default>");
+    return `${before} | ${hits()}`;
+  });
+  await run("image map: names", async () => {
+    await build(`<img id=a src="${large}" style="display: block; width: 100px; height: 100px">
+      <map name=one><area id=first shape=default></map><map id=two><area id=second shape=default></map>`);
+    const seen = [];
+    for (const name of ["#one", "x#one", "one", "#ONE", "#two", "#"]) {
+      $("a").useMap = name;
+      seen.push(hit(10, 10));
+    }
+    return seen.join(" ");
+  });
+  await run("video: a positioned box before one with controls", async () => {
+    await build(`<div id=over style="position: absolute; width: 50px; height: 50px"></div>
+      <video id=a controls style="display: block"></video>`);
+    const before = hit(10, 10);
+    $("a").style.position = "relative";
+    return `${before} ${hit(10, 10)} ${hit(200, 10)}`;
+  });
+
+  return JSON.stringify(cases);
+})();
