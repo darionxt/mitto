@@ -496,7 +496,7 @@ TEST(PaintLayerTest, LayersAreKeptUntilTheBoxesChange) {
   EXPECT_EQ(&document.View().HitTestLayers(), first.Get());
 
   // A style that no layout is for.
-  document.ById(u"under").SetAttribute(
+  document.ById(u"under").SetAttributeWithoutValidation(
       u"style", u"position: absolute; width: 50px; height: 50px; z-index: 1");
   document.UpdateLayout();
   const cppgc::Persistent<const PaintLayerTree> second =
@@ -505,7 +505,8 @@ TEST(PaintLayerTest, LayersAreKeptUntilTheBoxesChange) {
   EXPECT_EQ(second->RootLayer().PosZOrderList().back(),
             LayerOf(*second, document.Object(u"under")));
 
-  document.ById(u"over").SetAttribute(u"style", u"display: none");
+  document.ById(u"over").SetAttributeWithoutValidation(u"style",
+                                                       u"display: none");
   document.UpdateLayout();
   EXPECT_NE(&document.View().HitTestLayers(), second.Get());
   EXPECT_EQ(document.View().HitTestLayers().RootLayer().PosZOrderList().size(),
