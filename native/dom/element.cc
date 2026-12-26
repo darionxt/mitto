@@ -65,6 +65,7 @@
 #include "mitto/dom/animation/animation.h"
 #include "mitto/dom/animation/document_animations.h"
 #include "mitto/dom/animation/document_timeline.h"
+#include "mitto/dom/animation/element_animations.h"
 #include "mitto/dom/animation/keyframe_effect.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/child_list_mutation_scope.h"
@@ -291,6 +292,7 @@ void Element::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(attribute_map_);
   visitor->Trace(class_list_);
   visitor->Trace(pseudo_elements_);
+  visitor->Trace(element_animations_);
   visitor->Trace(part_);
   visitor->Trace(dataset_);
   visitor->Trace(focusgroup_last_focused_);
@@ -2880,6 +2882,13 @@ Element::PseudoElementStyles& Element::EnsurePseudoElementStyles() {
     pseudo_element_styles_ = std::make_unique<PseudoElementStyles>();
   }
   return *pseudo_element_styles_;
+}
+
+ElementAnimations& Element::EnsureElementAnimations() {
+  if (!element_animations_) {
+    element_animations_ = bindings::MakeGarbageCollected<ElementAnimations>();
+  }
+  return *element_animations_;
 }
 
 std::map<std::u16string, double>& Element::EnsureRandomBaseValues() {

@@ -141,7 +141,8 @@ def _key_events(form: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 def test_type_goes_to_the_element_with_the_focus(page: Any) -> None:
     page.evaluate("document.querySelector('#field').focus()")
-    page.type("#field", "aB", gaps=[0.05], hold=0.01, timeout=_TIMEOUT)
+    # Shift goes down up to 0.12 seconds before the key that takes it, and the key before that is up by then.
+    page.type("#field", "aB", gaps=[0.3], hold=0.01, timeout=_TIMEOUT)
     keys = _keys(page)
     assert [f"{key['type']} {key['key']}" for key in keys] == [
         "keydown a",
