@@ -30,6 +30,8 @@
 #ifndef MITTO_DOM_WEB_FONT_FETCHES_H_
 #define MITTO_DOM_WEB_FONT_FETCHES_H_
 
+#include <stddef.h>
+
 #include <map>
 
 #include "base/memory/scoped_refptr.h"
@@ -70,8 +72,23 @@ class WebFontFetches final : public cppgc::GarbageCollected<WebFontFetches> {
   void DidEndLoad(FontFace& font_face);
 
  private:
-  std::map<scoped_refptr<const CssFontFaceSrcValue>, cppgc::Member<Resource>>
-      resources_;
+  // The resource of a value.
+  class Fetched final : public cppgc::GarbageCollected<Fetched> {
+   public:
+    Fetched(const CssFontFaceSrcValue& source, Resource* resource);
+    Fetched(const Fetched&) = delete;
+    Fetched& operator=(const Fetched&) = delete;
+    ~Fetched();
+
+    void Trace(cppgc::Visitor* visitor) const;
+
+    const scoped_refptr<const CssFontFaceSrcValue> source;
+    const cppgc::Member<Resource> resource;
+  };
+
+  HeapVector<Fetched> fetched_;
+  // Where that of each value is.
+  std::map<const CssFontFaceSrcValue*, size_t> index_;
   HeapVector<FontFace> loading_faces_;
 };
 

@@ -25,8 +25,10 @@
 
 #include "mitto/dom/web_font_fetches.h"
 
+#include <stddef.h>
+
 #include "base/check.h"
-#include "base/memory/scoped_refptr.h"
+#include "mitto/bindings/script_wrappable.h"
 #include "mitto/css/css_uri_value.h"
 #include "mitto/css/css_url_data.h"
 #include "mitto/dom/document.h"
@@ -56,25 +58,28 @@ WebFontFetches::WebFontFetches() = default;
 WebFontFetches::~WebFontFetches() = default;
 
 void WebFontFetches::Trace(cppgc::Visitor* visitor) const {
-  for (const auto& [source, resource] : resources_) {
-    visitor->Trace(resource);
-  }
+  fetched_.Trace(visitor);
   loading_faces_.Trace(visitor);
 }
 
 Resource* WebFontFetches::Fetch(Document& document,
                                 const CssFontFaceSrcValue& source) {
-  const auto [place, is_new] =
-      resources_.try_emplace(base::WrapRefCounted(&source));
-  if (is_new) {
-    place->second = FetchWebFont(document, source);
+  if (const auto found = index_.find(&source); found != index_.end()) {
+    return fetched_[found->second]->resource;
   }
-  return place->second.Get();
+  Resource* const resource = FetchWebFont(document, source);
+  index_[&source] = fetched_.size();
+  fetched_.push_back(bindings::MakeGarbageCollected<Fetched>(source, resource));
+  return resource;
 }
 
 void WebFontFetches::ForgetUnused() {
-  std::erase_if(resources_,
-                [](const auto& entry) { return entry.first->HasOneRef(); });
+  fetched_.EraseIf(
+      [](const Fetched* fetched) { return fetched->source->HasOneRef(); });
+  index_.clear();
+  for (size_t i = 0; i < fetched_.size(); ++i) {
+    index_[fetched_[i]->source.get()] = i;
+  }
 }
 
 void WebFontFetches::KeepWhileLoading(FontFace& font_face) {
@@ -84,6 +89,16 @@ void WebFontFetches::KeepWhileLoading(FontFace& font_face) {
 void WebFontFetches::DidEndLoad(FontFace& font_face) {
   loading_faces_.EraseIf(
       [&font_face](const FontFace* other) { return other == &font_face; });
+}
+
+WebFontFetches::Fetched::Fetched(const CssFontFaceSrcValue& source,
+                                 Resource* resource)
+    : source(&source), resource(resource) {}
+
+WebFontFetches::Fetched::~Fetched() = default;
+
+void WebFontFetches::Fetched::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(resource);
 }
 
 }  // namespace mitto
