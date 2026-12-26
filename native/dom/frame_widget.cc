@@ -302,7 +302,6 @@ void FrameWidget::SendMouseEnterOrLeaveEvents(const WebMouseEvent& event,
   mouse_leave.type = WebMouseEvent::Type::kMouseLeave;
   WebMouseEvent mouse_move = event;
   mouse_move.type = WebMouseEvent::Type::kMouseMove;
-  mouse_move.modifiers |= WebInputEvent::kRelativeMotionEvent;
   // Which frames get what, before script removes one.
   std::vector<std::pair<base::WeakPtr<Frame>, WebMouseEvent>> events;
   // Send MouseLeaves.
@@ -321,7 +320,12 @@ void FrameWidget::SendMouseEnterOrLeaveEvents(const WebMouseEvent& event,
   }
   for (const auto& [frame, frame_event] : events) {
     if (frame) {
-      DispatchMouseEvent(*frame, frame_event, /*coalesced_events=*/{});
+      // A move to a frame around the target is one like any other.
+      std::vector<WebMouseEvent> coalesced_events;
+      if (frame_event.type == WebMouseEvent::Type::kMouseMove) {
+        coalesced_events.push_back(frame_event);
+      }
+      DispatchMouseEvent(*frame, frame_event, coalesced_events);
     }
   }
 }
