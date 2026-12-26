@@ -122,6 +122,11 @@ void FrameScrolling::WillMoveInDocument(const Node& root) {
 void FrameScrolling::DidScroll() {
   has_scrolled_ = true;
   RequestLayouts();
+  const Window* const window = document_->DefaultView();
+  if (AnimationFrameController* const frames =
+          window ? window->GetAnimationFrames() : nullptr) {
+    frames->SetNeedsCommit();
+  }
 }
 
 void FrameScrolling::ClampScrollOffsets() {

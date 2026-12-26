@@ -40,6 +40,11 @@ class PageAnimator {
   // top-level document's rendering has begun.
   void ScheduleAnimationIfNeeded();
 
+  // Blink has a frame for each change of what the display shows, and a Page
+  // only for what waits for one. So as input comes, what changed before it is
+  // on the display, unless a frame is on its way.
+  void AssumeChangesShown();
+
  private:
   void ServiceScriptedAnimations(base::TimeTicks frame_time);
 

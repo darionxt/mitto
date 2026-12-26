@@ -161,6 +161,10 @@ std::vector<StaticRange*> InputEvent::GetTargetRanges() {
   return given_ranges_.ToStdVector();
 }
 
+bool InputEvent::IsInputEvent() const {
+  return true;
+}
+
 DispatchEventResult InputEvent::DispatchEvent(EventDispatcher& dispatcher) {
   const DispatchEventResult result = dispatcher.Dispatch();
   // It's weird to hold and clear live `Range` objects internally, and only

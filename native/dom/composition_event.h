@@ -58,6 +58,9 @@ class CompositionEvent final : public UIEvent {
                             Window* view,
                             const std::u16string& data);
 
+  // Event:
+  bool IsCompositionEvent() const override;
+
  private:
   std::u16string data_;
 };

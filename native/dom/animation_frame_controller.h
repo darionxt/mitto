@@ -103,6 +103,7 @@
 
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "base/containers/span.h"
@@ -121,6 +122,7 @@ class Event;
 class EventTarget;
 class FrameScrolling;
 class PageAnimator;
+class Window;
 
 class AnimationFrameController {
  public:
@@ -169,6 +171,19 @@ class AnimationFrameController {
   // The animations of the window's document need a frame. Its end, which
   // UpdateAnimationsAtEnd() is, does away with the need.
   void RequestFrameForAnimations();
+
+  // LayerTreeHost::SetNeedsCommit(): the display has something else to show of
+  // the window's document than a change of styles, as after a scroll.
+  void SetNeedsCommit() { needs_commit_ = true; }
+  // Whether anything changed since the last frame that the display would show.
+  bool HasUnshownChange() const;
+  // The same at the end of a frame, which shows it.
+  bool TakeUnshownChange() { return std::exchange(needs_commit_, false); }
+  // PageAnimator::AssumeChangesShown().
+  void AssumeChangesShown();
+  // PaintTiming::NotifyPaintFinished(): a frame has painted the document.
+  void NotifyPaintFinished();
+
   // Whether Chrome would have had a frame of the window's document by now: its
   // rendering began in an earlier task, and a frame's time ago.
   bool HasHadTimeForFrame() const;
@@ -265,6 +280,8 @@ class AnimationFrameController {
   struct QueuedEvent;
   struct WorkerFrame;
 
+  // The window whose document has its frames here, or null.
+  Window* GetWindow() const;
   // What scrolls in the window's document, or null while nothing has.
   FrameScrolling* GetFrameScrolling() const;
   // The animator of the page of the window's frame, or null for a worker's
@@ -306,6 +323,10 @@ class AnimationFrameController {
   // StyleChangeCount() where the last frame laid out last, or none before the
   // first frame.
   std::optional<uint64_t> style_change_count_of_frame_;
+  // What HasUnshownChange() goes by: StyleChangeCount() at the last change of
+  // styles that the display shows, and whether anything else changed.
+  std::optional<uint64_t> shown_style_change_count_;
+  bool needs_commit_ = false;
   int32_t last_id_ = 0;
   bool animations_need_frame_ = false;
   bool frame_requested_ = false;

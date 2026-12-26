@@ -120,6 +120,10 @@ class Event : public bindings::ScriptWrappable {
   // PointerEvent and no DragEvent or WheelEvent, though their classes inherit
   // from MouseEvent.
   virtual bool IsMouseEvent() const;
+  // Whether its class is DragEvent, InputEvent or CompositionEvent.
+  virtual bool IsDragEvent() const;
+  virtual bool IsInputEvent() const;
+  virtual bool IsCompositionEvent() const;
   // Whether it is an ErrorEvent, whose error at a window an `onerror`
   // handler takes as five arguments.
   virtual bool IsErrorEvent() const;
@@ -201,6 +205,9 @@ class Event : public bindings::ScriptWrappable {
   // The event that this one stands for, as a click's DOMActivate does.
   void SetUnderlyingEvent(const Event* event);
   const Event* UnderlyingEvent() const { return underlying_event_.Get(); }
+  // Whether it is trusted, and so is the event that it stands for, and that
+  // one's in turn.
+  bool IsFullyTrusted() const;
   // Takes the underlying event's path at the next dispatch, as DOMActivate
   // does at a node that its click's listeners took out of the document.
   void SetCopyEventPathFromUnderlyingEvent() {

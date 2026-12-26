@@ -76,12 +76,17 @@ void PageAnimator::ScheduleAnimationIfNeeded() {
   }
   const std::vector<Frame*> frames = FramesInTreeOrder(*top_);
   // The moves of the mouse that wait ask for a frame too, as
-  // MainThreadEventQueue::SetNeedsMainFrame() does.
-  if (!top_->GetFrameWidget().HasQueuedMoves() &&
-      std::ranges::none_of(frames, [](const Frame* frame) {
+  // MainThreadEventQueue::SetNeedsMainFrame() does. While somebody waits to
+  // hear when the display shows a frame, so does each change that it has yet to
+  // show, as every change does in Blink.
+  const FrameWidget& widget = top_->GetFrameWidget();
+  const bool awaits_presentation = widget.AwaitsPresentation();
+  if (!widget.HasQueuedMoves() && !widget.NeedsVisualUpdate() &&
+      std::ranges::none_of(frames, [awaits_presentation](const Frame* frame) {
         const AnimationFrameController* const controller = ControllerOf(*frame);
         return controller && controller->CanBeginFrames() &&
-               controller->HasScheduledFrameTasks();
+               (controller->HasScheduledFrameTasks() ||
+                (awaits_presentation && controller->HasUnshownChange()));
       })) {
     return;
   }
@@ -90,6 +95,18 @@ void PageAnimator::ScheduleAnimationIfNeeded() {
   CHECK(event_loop);
   event_loop->RequestBeginFrame(base::BindOnce(
       &PageAnimator::ServiceScriptedAnimations, weak_factory_.GetWeakPtr()));
+}
+
+void PageAnimator::AssumeChangesShown() {
+  if (frame_requested_) {
+    return;
+  }
+  for (const Frame* const frame : FramesInTreeOrder(*top_)) {
+    AnimationFrameController* const controller = ControllerOf(*frame);
+    if (controller && controller->CanBeginFrames()) {
+      controller->AssumeChangesShown();
+    }
+  }
 }
 
 void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
@@ -119,7 +136,6 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
   // whose views cannot throttle take part. EventTimingMatchingHTML is on, so
   // each takes part whether or not it waits for anything: a callback that an
   // earlier document's asks of a later one's runs in this frame.
-  const base::WeakPtr<PageAnimator> self = weak_factory_.GetWeakPtr();
   std::vector<base::WeakPtr<AnimationFrameController>> controllers;
   std::vector<base::WeakPtr<AnimationFrameController>> all_controllers;
   for (Frame* const frame : FramesInTreeOrder(*top_)) {
@@ -231,6 +247,15 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
       controller->UpdateAnimationsAtEnd();
     }
   }
+  // LocalFrameView::PaintTree(), which finds what changed.
+  bool needs_commit = false;
+  for (const base::WeakPtr<AnimationFrameController>& controller :
+       controllers) {
+    if (controller) {
+      controller->NotifyPaintFinished();
+      needs_commit |= controller->TakeUnshownChange();
+    }
+  }
   // LocalFrameView::RunPostLifecycleSteps().
   for (const base::WeakPtr<AnimationFrameController>& controller :
        controllers) {
@@ -247,6 +272,9 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
         controller->LetAnimationClockMoveOn();
       }
     }
+  }
+  if (self) {
+    top_->GetFrameWidget().DidFinishFrame(frame_time, needs_commit);
   }
 }
 

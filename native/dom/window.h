@@ -235,6 +235,8 @@ class Window final : public WindowProperties, public ExecutionContext {
   // IsCurrentlyDisplayedInFrame() asks, and null otherwise.
   mitto::Selection* GetSelection() const;
   mitto::Performance* Performance() override;
+  // The same, or null before the first call.
+  mitto::Performance* ExistingPerformance() const { return performance_.Get(); }
   // The document's.
   CacheStorageHost* GetCacheStorageHost() const override;
   IndexedDbHost* GetIndexedDbHost() const override;

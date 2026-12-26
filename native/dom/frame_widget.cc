@@ -40,15 +40,20 @@
 #include <vector>
 
 #include "base/check.h"
+#include "base/functional/bind.h"
 #include "base/functional/function_ref.h"
+#include "base/location.h"
+#include "base/task/single_thread_task_runner.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event_handler.h"
 #include "mitto/dom/event_handling_util.h"
+#include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/focus_controller.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/keyboard_event_manager.h"
 #include "mitto/dom/page_animator.h"
+#include "mitto/dom/style_version.h"
 #include "mitto/dom/us_keyboard.h"
 #include "mitto/dom/web_input_event.h"
 #include "mitto/dom/web_keyboard_event.h"
@@ -192,6 +197,7 @@ FrameWidget::~FrameWidget() {
 
 WebInputEventResult FrameWidget::HandleKeyboardEvent(
     const WebKeyboardEvent& event) {
+  WillHandleInput();
   // What came before a key goes out before it.
   DispatchRafAlignedInput();
   // The default action of a key may run what takes its realm from the current
@@ -287,6 +293,7 @@ WebInputEventResult FrameWidget::HandleCharEvent(
 }
 
 void FrameWidget::HandleMouseEvent(const WebMouseEvent& event) {
+  WillHandleInput();
   if (event.type == WebMouseEvent::Type::kMouseMove) {
     if (g_has_pointerrawupdate_handlers) {
       queued_raw_updates_.push_back(event);
@@ -568,6 +575,72 @@ void FrameWidget::DispatchMouseEvent(
       event_handler.HandleQueuedMouseEvent(event, coalesced_events);
     }
   });
+}
+
+void FrameWidget::NotifyPresentationTime(PresentationCallback callback) {
+  presentation_callbacks_.push_back(std::move(callback));
+  RequestFrameForPresentation();
+}
+
+void FrameWidget::ScheduleVisualUpdate() {
+  needs_visual_update_ = true;
+  if (AwaitsPresentation()) {
+    top_->GetPageAnimator().ScheduleAnimationIfNeeded();
+  }
+}
+
+void FrameWidget::RequestFrameForPresentation() {
+  if (!AwaitsPresentation()) {
+    return;
+  }
+  top_->GetPageAnimator().ScheduleAnimationIfNeeded();
+  if (!observes_style_changes_) {
+    observes_style_changes_ = true;
+    RunAtNextStyleChange(base::BindOnce(
+        [](base::WeakPtr<FrameWidget> widget) {
+          if (widget) {
+            widget->observes_style_changes_ = false;
+            widget->RequestFrameForPresentation();
+          }
+        },
+        weak_factory_.GetWeakPtr()));
+  }
+}
+
+void FrameWidget::DidFinishFrame(base::TimeTicks frame_time,
+                                 bool needs_commit) {
+  needs_visual_update_ = false;
+  if (!AwaitsPresentation()) {
+    return;
+  }
+  // Without a commit, ProxyMain breaks the promises of the frame at its end.
+  const base::TimeTicks now = base::TimeTicks::Now();
+  base::TimeTicks presentation_time = now;
+  base::TimeDelta delay;
+  if (const Window* const window = top_->DomWindow(); window && needs_commit) {
+    // The display shows it at the first vsync after its end, which its process
+    // hears at the next, by the entries of Chrome 157 on Windows 11, 2026-06.
+    const base::TimeDelta vsync_interval =
+        base::Hertz(window->Start().refresh_rate);
+    presentation_time = now.SnappedToNextTick(frame_time, vsync_interval);
+    delay = presentation_time + vsync_interval - now;
+  }
+  EventLoop* const event_loop = EventLoop::Get();
+  CHECK(event_loop);
+  for (PresentationCallback& callback :
+       std::exchange(presentation_callbacks_, {})) {
+    event_loop->TaskRunner(TaskType::kInternalDefault)
+        ->PostDelayedTask(
+            FROM_HERE, base::BindOnce(std::move(callback), presentation_time),
+            delay);
+  }
+}
+
+void FrameWidget::WillHandleInput() {
+  if (!AwaitsPresentation()) {
+    needs_visual_update_ = false;
+    top_->GetPageAnimator().AssumeChangesShown();
+  }
 }
 
 }  // namespace mitto

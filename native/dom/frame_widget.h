@@ -52,6 +52,7 @@
 #include "base/functional/callback.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/weak_ptr.h"
+#include "base/time/time.h"
 #include "mitto/dom/web_input_event.h"
 #include "mitto/dom/web_mouse_event.h"
 
@@ -104,7 +105,32 @@ class FrameWidget {
   // The frame that has the mouse, by the last move, or null.
   Frame* FrameUnderMouse() const;
 
+  // ChromeClient::NotifyPresentationTime(): runs `callback` in a task of its
+  // own with the time when the display showed the next frame of the window, or
+  // the one that runs now. If that frame had nothing new to show, it is the
+  // time when the frame ended. As in Blink, waiting asks for no frame: the
+  // callback runs once something else does.
+  using PresentationCallback =
+      base::OnceCallback<void(base::TimeTicks presentation_time)>;
+  void NotifyPresentationTime(PresentationCallback callback);
+  bool AwaitsPresentation() const { return !presentation_callbacks_.empty(); }
+  // LocalFrameView::ScheduleVisualUpdateForPaintInvalidationIfNeeded(): asks
+  // for a frame that may find nothing new to show, while somebody waits for
+  // one.
+  void ScheduleVisualUpdate();
+  bool NeedsVisualUpdate() const {
+    return needs_visual_update_ && AwaitsPresentation();
+  }
+  // The frame that began at `frame_time` ends, and has something new to show if
+  // `needs_commit`.
+  void DidFinishFrame(base::TimeTicks frame_time, bool needs_commit);
+
  private:
+  // PageAnimator::AssumeChangesShown() as input comes, unless what waits for
+  // the display has yet to see a frame.
+  void WillHandleInput();
+  void RequestFrameForPresentation();
+
   WebInputEventResult HandleKeyEvent(const WebKeyboardEvent& event);
   WebInputEventResult HandleCharEvent(const WebKeyboardEvent& event);
 
@@ -153,6 +179,11 @@ class FrameWidget {
   // gets the mouse until all are up.
   base::WeakPtr<Frame> last_mouse_down_target_;
   base::WeakPtr<Frame> mouse_capture_target_;
+  std::vector<PresentationCallback> presentation_callbacks_;
+  bool needs_visual_update_ = false;
+  // Whether RequestFrameForPresentation() runs at the next change of styles.
+  bool observes_style_changes_ = false;
+  base::WeakPtrFactory<FrameWidget> weak_factory_{this};
 };
 
 }  // namespace mitto
