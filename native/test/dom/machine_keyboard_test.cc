@@ -347,6 +347,44 @@ TEST(InputMessagesTest, TheLimitsOfAnInput) {
             "an input that takes more than an hour");
 }
 
+TEST(InputMessagesTest, TheSamplesThatActivate) {
+  // Moves, waits, what comes up and what sets nothing off.
+  EXPECT_EQ(CountActivatingSamples(Samples()
+                                       .Pause(5)
+                                       .Move(10, 10)
+                                       .MoveToElement(0, 0, "#t")
+                                       .Text(4, "text")
+                                       .Text(5, "#t")
+                                       .Button(18, 0)
+                                       .Key(3, 0x070004)
+                                       .Take()),
+            0u);
+  // Each button that goes down.
+  EXPECT_EQ(CountActivatingSamples(
+                Samples().Move(10, 10).Button(17, 0).Button(18, 0).Take()),
+            1u);
+  EXPECT_EQ(
+      CountActivatingSamples(Samples().Button(17, 1).Button(17, 2).Take()), 2u);
+  // Shift, Control, Caps Lock and Escape, by its key and by its character.
+  EXPECT_EQ(CountActivatingSamples(Samples()
+                                       .Key(2, 0x0700E1)
+                                       .Key(2, 0x0700E0)
+                                       .Key(2, 0x070039)
+                                       .Key(2, 0x070029)
+                                       .Key(2, 0, 0, 0x1B)
+                                       .Take()),
+            0u);
+  // A letter and its repeat, Enter, F1 and a character that no key types.
+  EXPECT_EQ(CountActivatingSamples(Samples()
+                                       .Key(2, 0x070004)
+                                       .Key(2, 0x070004)
+                                       .Key(2, 0x070028)
+                                       .Key(2, 0x07003A)
+                                       .Key(2, 0, 0, 0xE9)
+                                       .Take()),
+            5u);
+}
+
 base::TimeDelta g_later;
 
 TEST(UserActivationStateTest, LastsFiveSecondsOrUntilItIsConsumed) {

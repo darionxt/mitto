@@ -5782,8 +5782,8 @@ void PageHost::PlayInput(PageInput input) {
                                   .window = window});
   if (channel_) {
     input.window = found->first;
+    windows_allowed_ += CountActivatingSamples(input.samples);
     channel_->Send(EncodeInput(input));
-    input_sent_ = true;
   }
 }
 
@@ -6971,12 +6971,16 @@ void PageHost::OnDocumentOpened(uint64_t document, uint64_t opener_id) {
 
 void PageHost::OnWindowOpened(const PageWindowOpened& opened) {
   // Chrome's pop-up blocker lets a page open a window only with the user's
-  // activation, which a Page has only after an input, or where its content
-  // setting allows pop-ups, as a Session that allows them does. How long the
-  // activation holds, and what has used it up, the Page alone knows.
-  if (!options_.start.allow_popups && !input_sent_) {
-    Refuse("a window opened in a Session that blocks pop-ups");
-    return;
+  // activation, which the window uses up, or where its content setting allows
+  // pop-ups, as a Session that allows them does. How long an activation holds,
+  // and what else has used it up, the Page alone knows, so a window that comes
+  // late is no reason to refuse it.
+  if (!options_.start.allow_popups) {
+    if (!windows_allowed_) {
+      Refuse("a window opened without an input that allows it");
+      return;
+    }
+    --windows_allowed_;
   }
   if (opening_window_) {
     Refuse("a window opened before the initial about:blank of the one before");
