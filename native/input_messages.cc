@@ -20,7 +20,7 @@ namespace {
 constexpr uint8_t kAfterFlag = 1;
 
 base::unexpected<std::string> CutShort() {
-  return base::unexpected("an input sample cut short");
+  return base::unexpected(std::string("an input sample cut short"));
 }
 
 }  // namespace
