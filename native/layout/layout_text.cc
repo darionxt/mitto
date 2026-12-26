@@ -31,12 +31,15 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/style_engine.h"
+#include "mitto/dom/text.h"
 #include "mitto/fonts/font.h"
+#include "mitto/layout/casting.h"
 #include "mitto/layout/inline/inline_cursor.h"
 #include "mitto/layout/inline/inline_node_data.h"
 #include "mitto/layout/inline/offset_mapping.h"
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_text_combine.h"
+#include "mitto/layout/layout_text_fragment.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/text/character_break_iterator.h"
 #include "third_party/icu/source/common/unicode/utf16.h"
@@ -119,8 +122,16 @@ uint32_t LayoutText::TextStartOffset() const {
   return 0;
 }
 
+const LayoutText* LayoutText::GetFirstLetterPart() const {
+  return nullptr;
+}
+
 std::u16string LayoutText::PlainText() const {
-  const Node* const node = GetNode();
+  const Node* node = GetNode();
+  if (const auto* const fragment = DynamicTo<LayoutTextFragment>(this)) {
+    // The first letter's part has no node of its own.
+    node = fragment->AssociatedTextNode();
+  }
   const OffsetMapping* const mapping =
       node ? OffsetMapping::GetFor(this) : nullptr;
   if (!mapping) {

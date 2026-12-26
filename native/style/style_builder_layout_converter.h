@@ -78,6 +78,7 @@
 #include "mitto/style/style_color.h"
 #include "mitto/style/style_grid_types.h"
 #include "mitto/style/style_scroll_types.h"
+#include "mitto/style/style_tree_id.h"
 
 namespace mitto {
 
@@ -147,8 +148,10 @@ StyleKeywordOrName ConvertPositionAnchor(StyleResolverState& state,
 // nothing about the other axis.
 PositionArea ConvertPositionArea(const CssValue& value,
                                  bool allow_any_keyword = false);
-// ConvertSinglePositionTryFallback()
+// ConvertSinglePositionTryFallback(): `tree` is that of the sheet with the
+// value.
 PositionTryFallback ConvertPositionTryFallback(const CssValue& value,
+                                               StyleTreeId tree,
                                                bool allow_any_keyword = false);
 // Null for none.
 scoped_refptr<const PositionTryFallbacks> ConvertPositionTryFallbacks(

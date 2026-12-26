@@ -129,7 +129,7 @@ def test_the_page_runs_every_smooth_scroll_that_chrome_ran(
 
 
 _SCROLLER = "<div id=a style='overflow: hidden; height: 100px'><div style='height: 500px'></div></div>"
-_COLUMNS = _SCROLLER + "<div style='columns: 2; height: 9000px'></div>"
+_FITTED_TEXT = _SCROLLER + "<div style='text-fit: grow; height: 9000px'>text</div>"
 
 
 @pytest.mark.parametrize(
@@ -148,12 +148,12 @@ _COLUMNS = _SCROLLER + "<div style='columns: 2; height: 9000px'></div>"
         # A text field's value scrolls in a box that a Page does not build.
         ("<input id=a>", "a.scrollLeft = 5; a.scrollLeft", 0, ()),
         ("<input id=a value=text>", "a.scrollLeft = 5; a.scrollLeft", 0, ("Element.prototype.scrollLeft",)),
-        # Layout only stands in for that of columns, so the content may reach another end.
-        (_COLUMNS, "a.scrollTop = 30; a.scrollTop", 30, ("Element.prototype.scrollTop",)),
-        (_COLUMNS, "scrollTo(0, 30); scrollY", 30, ("Window.prototype.scrollTo",)),
-        (_COLUMNS, "scrollBy(0, 30); scrollY", 30, ("Window.prototype.scrollBy",)),
+        # Layout only stands in for that of text that is fitted, so the content may reach another end.
+        (_FITTED_TEXT, "a.scrollTop = 30; a.scrollTop", 30, ("Element.prototype.scrollTop",)),
+        (_FITTED_TEXT, "scrollTo(0, 30); scrollY", 30, ("Window.prototype.scrollTo",)),
+        (_FITTED_TEXT, "scrollBy(0, 30); scrollY", 30, ("Window.prototype.scrollBy",)),
         # The start needs no layout.
-        (_COLUMNS, "scrollTo(0, 0); scrollY", 0, ()),
+        (_FITTED_TEXT, "scrollTo(0, 0); scrollY", 0, ()),
     ],
 )
 def test_what_a_scroll_cannot_do_yet_is_a_known_gap(

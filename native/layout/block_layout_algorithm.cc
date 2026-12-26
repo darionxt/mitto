@@ -55,6 +55,20 @@ bool HasLineEvenIfEmpty(LayoutBox* box) {
     return block_flow->HasLineIfEmpty() &&
            InlineNode(block_flow).IsBlockLevel();
   }
+  if (block_flow->IsMulticolContainer()) {
+    DCHECK(!block_flow->ChildrenInline());
+    for (const LayoutObject* child = block_flow->FirstChild(); child;
+         child = child->NextSibling()) {
+      if (!child->IsFloatingOrOutOfFlowPositioned()) {
+        // We reach here when we have in-flow child.
+        // <div style="columns: 3"><div style="float:left"><div></div></div>
+        return false;
+      }
+    }
+    // There are no children or all children are floating or out of flow
+    // positioned.
+    return block_flow->HasLineIfEmpty();
+  }
   return false;
 }
 
@@ -277,6 +291,9 @@ BlockLayoutAlgorithm::BlockLayoutAlgorithm(const LayoutAlgorithmParams& params)
   // |container_builder_|.
   if (const BlockNode marker_node = Node().ListMarkerBlockNodeIfListItem();
       marker_node && !marker_node.ListMarkerOccupiesWholeLine() &&
+      // The list item marker of a multicol container should be placed by it,
+      // not by the individual columns.
+      !GetConstraintSpace().IsAnonymous() &&
       (!GetBreakToken() || GetBreakToken()->HasUnpositionedListMarker())) {
     container_builder_.SetUnpositionedListMarker(
         UnpositionedListMarker(marker_node));

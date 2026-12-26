@@ -60,6 +60,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/html_select_element.h"
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/node.h"
 #include "mitto/fonts/font.h"
@@ -68,6 +69,7 @@
 #include "mitto/layout/layout_box_model_object.h"
 #include "mitto/layout/layout_object_child_list.h"
 #include "mitto/layout/layout_text.h"
+#include "mitto/layout/layout_text_fragment.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/table/layout_table.h"
 
@@ -109,6 +111,47 @@ bool NeedsLayoutAfter(const ComputedStyle& old_style,
   return !(*builder.BuildStyle() == new_style);
 }
 
+LayoutObject* FindColumnSpannerContainer(
+    const LayoutObject* spanner,
+    LayoutObject::AncestorSkipInfo* skip_info) {
+  DCHECK(spanner->IsColumnSpanAll());
+  // Blink goes up by containing blocks. Everything between is in the flow, as
+  // a positioned box keeps the boxes in it from being spanners.
+  for (LayoutObject* walker = spanner->Parent(); walker;
+       walker = walker->Parent()) {
+    if (walker->IsMulticolContainer()) {
+      return walker;
+    }
+    if (skip_info) {
+      skip_info->Update(*walker);
+    }
+  }
+  // It's possible to end up here, because this function is also called after
+  // the object has been taken out of the tree, during destruction.
+  return nullptr;
+}
+
+template <typename Predicate>
+LayoutObject* FindAncestorByPredicate(const LayoutObject* descendant,
+                                      LayoutObject::AncestorSkipInfo* skip_info,
+                                      Predicate predicate) {
+  for (LayoutObject* object = descendant->Parent(); object;) {
+    if (predicate(object)) {
+      return object;
+    }
+    if (skip_info) {
+      skip_info->Update(*object);
+    }
+
+    if (object->IsColumnSpanAll()) [[unlikely]] {
+      object = FindColumnSpannerContainer(object, skip_info);
+      continue;
+    }
+    object = object->Parent();
+  }
+  return nullptr;
+}
+
 // Whether an inner width that a change makes dirty leaves one around it dirty
 // even where this box's own was so before.
 bool ShouldInvalidateBeyond(const LayoutObject& object) {
@@ -140,6 +183,10 @@ void LayoutObject::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(next_);
 }
 
+bool LayoutObject::IsValidColumnSpannerInTree() const {
+  return false;
+}
+
 LayoutObject* LayoutObject::SlowFirstChild() const {
   const LayoutObjectChildList* const children = VirtualChildren();
   return children ? children->FirstChild() : nullptr;
@@ -161,6 +208,16 @@ const LayoutObjectChildList* LayoutObject::VirtualChildren() const {
 bool LayoutObject::IsDescendantOf(const LayoutObject* ancestor) const {
   for (const LayoutObject* object = this; object; object = object->Parent()) {
     if (object == ancestor) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool LayoutObject::IsContainedBy(const LayoutObject* object) const {
+  for (const LayoutObject* container = this; container;
+       container = container->Container()) {
+    if (container == object) {
       return true;
     }
   }
@@ -352,6 +409,31 @@ bool LayoutObject::IsButtonOrInputButton() const {
   return element->LocalName() == u"button";
 }
 
+bool LayoutObject::IsMenuList() const {
+  const Element* const element = GetElement();
+  return element && element->HasHTMLTagName(u"select") &&
+         static_cast<const HTMLSelectElement*>(element)->UsesMenuList();
+}
+
+bool LayoutObject::CanHaveFirstLineOrLetter() const {
+  // Only block containers have a first formatted line.
+  if (!IsLayoutBlockFlow() || !Style().IsDisplayBlockContainer()) {
+    return false;
+  }
+  // https://github.com/w3c/csswg-drafts/issues/13926
+  // FirstLineAndLetterExcludeInputTextarea, which 157 has on: a
+  // TextControlElement.
+  const Node* const node = GetNode();
+  if (node && node->IsElementNode()) {
+    const auto& element = static_cast<const Element&>(*node);
+    if (element.HasHTMLTagName(u"input") ||
+        element.HasHTMLTagName(u"textarea")) {
+      return false;
+    }
+  }
+  return true;
+}
+
 bool LayoutObject::IsInTopLayer() const {
   // The boxes in the top layer are children of the view, and beside them only
   // the document element's is.
@@ -412,34 +494,31 @@ LayoutObject* LayoutObject::Container(AncestorSkipInfo* skip_info) const {
     case EPosition::kStatic:
     case EPosition::kRelative:
     case EPosition::kSticky:
-      return Parent();
+      return IsColumnSpanAll() ? ContainerForColumnSpanner(skip_info)
+                               : Parent();
   }
   NOTREACHED();
 }
 
-// FindAncestorByPredicate() of each: no box here spans columns.
 LayoutObject* LayoutObject::ContainerForAbsolutePosition(
     AncestorSkipInfo* skip_info) const {
-  LayoutObject* object = Parent();
-  while (object && !object->CanContainAbsolutePositionObjects()) {
-    if (skip_info) {
-      skip_info->Update(*object);
-    }
-    object = object->Parent();
-  }
-  return object;
+  return FindAncestorByPredicate(
+      this, skip_info, [](const LayoutObject* candidate) {
+        return candidate->CanContainAbsolutePositionObjects();
+      });
 }
 
 LayoutObject* LayoutObject::ContainerForFixedPosition(
     AncestorSkipInfo* skip_info) const {
-  LayoutObject* object = Parent();
-  while (object && !object->CanContainFixedPositionObjects()) {
-    if (skip_info) {
-      skip_info->Update(*object);
-    }
-    object = object->Parent();
-  }
-  return object;
+  return FindAncestorByPredicate(
+      this, skip_info, [](const LayoutObject* candidate) {
+        return candidate->CanContainFixedPositionObjects();
+      });
+}
+
+LayoutObject* LayoutObject::ContainerForColumnSpanner(
+    AncestorSkipInfo* skip_info) const {
+  return FindColumnSpannerContainer(this, skip_info);
 }
 
 LayoutBox* LayoutObject::ContainingBlock() const {
@@ -473,13 +552,62 @@ LayoutBox* LayoutObject::InclusiveContainingBlock() {
   return box ? box : ContainingBlock();
 }
 
+LayoutBox* LayoutObject::ContainingFragmentationContextRoot() const {
+  if (!IsInsideMulticol()) {
+    return nullptr;
+  }
+  bool found_column_spanner = IsColumnSpanAll();
+  for (LayoutBox* ancestor = ContainingBlock(); ancestor;
+       ancestor = ancestor->ContainingBlock()) {
+    if (ancestor->IsMulticolContainer()) {
+      // Column spanners do not participate in the fragmentation context
+      // of their nearest fragmentation context, but rather the next above,
+      // if there is one.
+      return found_column_spanner
+                 ? ancestor->ContainingFragmentationContextRoot()
+                 : ancestor;
+    }
+    if (ancestor->IsColumnSpanAll()) {
+      found_column_spanner = true;
+    }
+  }
+  return nullptr;
+}
+
+void LayoutObject::SetIsInsideMulticolIncludingDescendants(
+    bool inside_multicol) {
+  LayoutObject* next = nullptr;
+  for (LayoutObject* object = this; object; object = next) {
+    const bool was_inside_multicol = object->IsInsideMulticol();
+    object->SetIsInsideMulticol(inside_multicol);
+    // Not changed, or nested multicol (in which case the truth is still in
+    // there). Skip the subtree.
+    next =
+        inside_multicol == was_inside_multicol || object->IsMulticolContainer()
+            ? object->NextInPreOrderAfterChildren(this)
+            : object->NextInPreOrder(this);
+  }
+}
+
+void LayoutObject::SetParent(LayoutObject* parent) {
+  parent_ = parent;
+  const bool inside_multicol =
+      parent && (parent->IsInsideMulticol() || parent->IsMulticolContainer());
+  if (inside_multicol != IsInsideMulticol()) {
+    SetIsInsideMulticolIncludingDescendants(inside_multicol);
+  }
+}
+
 Node* LayoutObject::NonPseudoNode() const {
   Node* const node = GetNode();
   return node && node->GetPseudoId() == kPseudoIdNone ? node : nullptr;
 }
 
 bool LayoutObject::IsStyleGenerated() const {
-  return !GetNode();
+  if (const auto* const fragment = DynamicTo<LayoutTextFragment>(this)) {
+    return !fragment->AssociatedTextNode();
+  }
+  return !NonPseudoNode();
 }
 
 LayoutBox* LayoutObject::EnclosingBox() const {
@@ -573,13 +701,14 @@ void LayoutObject::MarkContainerChainForLayout() {
   }
 }
 
-void LayoutObject::MarkParentForOutOfFlowPositionedChange() {
+void LayoutObject::MarkParentForSpannerOrOutOfFlowPositionedChange() {
   LayoutObject* object = Parent();
   if (!object) {
     return;
   }
 
-  // The lines that the box would be in have a character in its place.
+  // The lines that a positioned box would be in have a character in its place.
+  // A column spanner has none, which makes no difference here.
   object->SetChildNeedsCollectInlines();
 
   const LayoutBox* const containing_block = ContainingBlock();

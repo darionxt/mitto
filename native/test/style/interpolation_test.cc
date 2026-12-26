@@ -446,6 +446,21 @@ TEST(InterpolationTest, RevertGoesBackToQuirkyEms) {
   EXPECT_EQ(cascade.ComputedValue("margin-top"), "30px");
 }
 
+TEST(InterpolationTest, FallbacksOfAnchorFunctions) {
+  TestAnimations animations;
+  animations.Add("top", {"anchor(top, 10px)"}, {"30px"}, 0.5);
+  animations.Add("left", {"calc(anchor(left, anchor(right, 10px)) * 2 + 4px)"},
+                 {"revert-layer"}, 0.5);
+  animations.Add("right", {"anchor(right)"}, {"30px"}, 0.25);
+  // No `auto` goes over into it, so it holds.
+  animations.Add("bottom", {"anchor(top, 10px)"}, {"auto"}, 0.25);
+  constexpr std::string_view kRules = "left:anchor(--a left, 6px)";
+  EXPECT_EQ(animations.Apply(kRules, "top"), "20px");
+  EXPECT_EQ(animations.Apply(kRules, "left"), "15px");
+  EXPECT_EQ(animations.Apply(kRules, "right"), "auto");
+  EXPECT_EQ(animations.Apply(kRules, "bottom"), "10px");
+}
+
 TEST(InterpolationTest, References) {
   TestAnimations animations;
   animations.Add("opacity", {"var(--from)"}, {"var(--none, 1)"}, 0.5);
