@@ -50,7 +50,7 @@ class CascadeMap {
   const CascadePriority* FindOrigin(const CssPropertyRef& property,
                                     CascadeOrigin origin) const;
   // The highest declaration of a layer below that of `revert_from`, or of a
-  // rule below its rule.
+  // rule below its rule, which no animation is.
   const CascadePriority* FindRevertLayer(const CssPropertyRef& property,
                                          CascadePriority revert_from) const;
   const CascadePriority* FindRevertRule(const CssPropertyRef& property,
