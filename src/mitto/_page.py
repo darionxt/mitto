@@ -908,8 +908,9 @@ class Page:
     def popups(self) -> list[PagePopup]:
         """The Popups that the Page's pages opened and that are open, in the order they opened.
 
-        Only a Session that allows pop-ups lets a page open one: Session(_allow_popups=True). The console messages,
-        uncaught errors and Known Gaps of a Popup are the Page's, which hold every window's.
+        A page opens one with the activation that a click or a key gives, as Chrome lets it, and without only in a
+        Session that allows pop-ups, Session(_allow_popups=True). The console messages, uncaught errors and Known Gaps
+        of a Popup are the Page's, which hold every window's.
         """
         with self._lock:
             if self._closed:
