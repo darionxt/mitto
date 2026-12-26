@@ -60,6 +60,8 @@ __all__ = [
     "PageEvaluated",
     "PageEventType",
     "PageFeatures",
+    "PageInputOutcome",
+    "PageInputPlayed",
     "PageLoaded",
     "PageMediaDevices",
     "PageNavigated",
@@ -90,7 +92,7 @@ __all__ = [
 ]
 
 # The MITTO_ABI_VERSION of the C header this module is written against. Change it together with the declarations below.
-ABI_VERSION = 14
+ABI_VERSION = 15
 
 # The MITTO_SETTINGS_VERSION of the C header this module is written against.
 SETTINGS_VERSION = 1
@@ -122,7 +124,8 @@ _ERR_ACCESS_DENIED = -10
 _ERR_FAILED = -2
 
 # What mitto_session_create() returns when a folder has none of Windows' font files, and mitto_page_open() when no Page
-# program lies beside the library, and what mitto_page_evaluate() does for too long a script.
+# program lies beside the library, and what mitto_page_evaluate() does for too long a script and mitto_page_input() for
+# too many bytes of samples.
 _ERR_FILE_NOT_FOUND = -6
 _ERR_MSG_TOO_BIG = -142
 
@@ -132,6 +135,9 @@ _ERR_ABORTED = -3
 # The longest script, in bytes of UTF-8, that a Page takes: what one message over its channel carries beside the call's
 # number and its window's.
 MAX_SCRIPT_SIZE = 16 * 1024 * 1024 - 16
+
+# The C header's MITTO_PAGE_INPUT_AFTER.
+_INPUT_AFTER = 1
 
 # The window of a Page's own document, as the C API names it.
 OWN_WINDOW = 0
@@ -195,6 +201,17 @@ class PageEventType(enum.IntEnum):
     URL_CHANGED = 9
     WINDOW_OPENED = 10
     WINDOW_CLOSED = 11
+    INPUT_PLAYED = 12
+
+
+class PageInputOutcome(enum.IntEnum):
+    """How a Page's input went, with the values of the C header's MITTO_PAGE_INPUT constants."""
+
+    PLAYED = 0
+    NO_ELEMENT = 1
+    BAD_SELECTOR = 2
+    NEEDS_POINTER = 3
+    WINDOW_CLOSED = 4
 
 
 class ConsoleLevel(enum.IntEnum):
@@ -277,6 +294,7 @@ class MittoPageEvent(ctypes.Structure):
         ("url_size", ctypes.c_size_t),
         ("restored", ctypes.c_int32),
         ("window", ctypes.c_uint64),
+        ("outcome", ctypes.c_int32),
     )
 
 
@@ -404,6 +422,15 @@ def load_library() -> ctypes.CDLL:
             ctypes.POINTER(ctypes.c_uint64),
         )
         library.mitto_page_evaluate.restype = ctypes.c_int32
+        library.mitto_page_input.argtypes = (
+            page_pointer,
+            ctypes.c_uint64,
+            ctypes.c_uint32,
+            ctypes.c_char_p,
+            ctypes.c_size_t,
+            ctypes.POINTER(ctypes.c_uint64),
+        )
+        library.mitto_page_input.restype = ctypes.c_int32
         library.mitto_page_next_event.argtypes = (page_pointer, ctypes.c_int64, ctypes.POINTER(MittoPageEvent))
         library.mitto_page_next_event.restype = ctypes.c_int32
         library.mitto_page_event_free.argtypes = (ctypes.POINTER(MittoPageEvent),)
@@ -734,6 +761,25 @@ class PageEvaluated:
 
 
 @dataclass(frozen=True, slots=True)
+class PageInputPlayed:
+    """An input that NativePage.play_input() sent has been played, or some of it has not, or its Page has ended.
+
+    Attributes:
+        call: The number of the call, as NativePage.play_input() returned it.
+        error: PageErrorCode.NONE, or why the Page ended before the input did.
+        outcome: How the input went, if its Page has not ended.
+        message: Why it was not all played or why the Page ended, or empty.
+        window: The window that it was for: OWN_WINDOW, or the number that a PageWindowOpened gave.
+    """
+
+    call: int
+    error: PageErrorCode
+    outcome: PageInputOutcome = PageInputOutcome.PLAYED
+    message: str = ""
+    window: int = OWN_WINDOW
+
+
+@dataclass(frozen=True, slots=True)
 class PageEnded:
     """The Page has ended, and each later call fails with the same error.
 
@@ -886,6 +932,7 @@ class PageWindowClosed:
 
 NativePageEvent = (
     PageEvaluated
+    | PageInputPlayed
     | PageEnded
     | ConsoleMessage
     | UncaughtError
@@ -945,6 +992,34 @@ class NativePage:
             raise ValueError(f"the script is {len(encoded)} bytes of UTF-8, and a Page takes at most {MAX_SCRIPT_SIZE}")
         if result != 0 and self._handle:
             raise ValueError(f"no event of this Page has given the window {window}")
+        if result != 0:
+            raise ValueError("this Page has been closed")
+        return call.value
+
+    def play_input(self, samples: bytes, window: int = OWN_WINDOW, *, after: bool = False) -> int:
+        """Send the samples of an input to the Page, which plays them in `window` after the ones sent before it, without
+        waiting.
+
+        Args:
+            samples: The samples of a message of type 440 (docs/runtime.md), as mitto._input makes them.
+            window: OWN_WINDOW, or the number of a window that a PageWindowOpened gave.
+            after: Whether the first sample's wait counts from the last sample of the input before it, and not from now.
+
+        Returns:
+            The number of the call, which the PageInputPlayed event of its end holds.
+
+        Raises:
+            ValueError: If a Page would refuse `samples`, no event gave `window`, or this Page has been closed.
+        """
+        call = ctypes.c_uint64()
+        flags = _INPUT_AFTER if after else 0
+        result: int = self._library.mitto_page_input(
+            self._handle, window, flags, samples, len(samples), ctypes.byref(call)
+        )
+        if result == _ERR_MSG_TOO_BIG:
+            raise ValueError(f"the samples of the input are {len(samples)} bytes, more than a Page takes")
+        if result != 0 and self._handle:
+            raise ValueError(f"a Page refuses the samples of the input, or no event of it has given the window {window}")
         if result != 0:
             raise ValueError("this Page has been closed")
         return call.value
@@ -1915,6 +1990,14 @@ def _copy_page_event(native: MittoPageEvent) -> NativePageEvent:
                 call=native.call,
                 error=PageErrorCode(native.error),
                 result=result,
+                message=message,
+                window=native.window,
+            )
+        case PageEventType.INPUT_PLAYED:
+            return PageInputPlayed(
+                call=native.call,
+                error=PageErrorCode(native.error),
+                outcome=PageInputOutcome(native.outcome),
                 message=message,
                 window=native.window,
             )

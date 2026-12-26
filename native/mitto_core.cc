@@ -282,9 +282,9 @@ struct MittoRequest {
 MittoRequest::MittoRequest() = default;
 MittoRequest::~MittoRequest() = default;
 
-// The handle the C API hands out for a Page. Whichever thread holds it takes
-// the Page's events from `events`, and has the network thread act on `host`,
-// which goes away when the Page closes or its Session does.
+// The handle the C API hands out for a Page. Whichever thread holds it takes the
+// Page's events from `events`, and has the network thread act on `host`, which
+// goes away when the Page closes or its Session does.
 struct MittoPage {
   MittoPage();
   ~MittoPage();
@@ -327,8 +327,8 @@ constexpr base::TimeDelta kAbandonedSendGrace = base::Seconds(1);
 constexpr int kBodyPipeSize = 2 * 1024 * 1024;
 constexpr int kBodyBucketSize = 64 * 1024;
 
-// The subdirectory of a Session's cache directory that //net owns, with the
-// name that PopulateHttpCacheDirectories() in //content gives it.
+// The subdirectory of a Session's cache directory that //net owns, with the name
+// that PopulateHttpCacheDirectories() in //content gives it.
 constexpr base::FilePath::CharType kCacheDataDirectoryName[] =
     FILE_PATH_LITERAL("Cache_Data");
 
@@ -481,10 +481,10 @@ class RequestJob final : public net::URLRequest::Delegate,
       request_->set_upload(std::move(body_stream));
     }
     if (options_.total_timeout) {
-      total_timer_.Start(
-          FROM_HERE, *options_.total_timeout,
-          base::BindOnce(&RequestJob::Finish, base::Unretained(this),
-                         net::ERR_TIMED_OUT));
+      total_timer_.Start(FROM_HERE, *options_.total_timeout,
+                         base::BindOnce(&RequestJob::Finish,
+                                        base::Unretained(this),
+                                        net::ERR_TIMED_OUT));
     }
     StartConnectTimer();
     first_request_start_ = base::TimeTicks::Now();
@@ -524,8 +524,8 @@ class RequestJob final : public net::URLRequest::Delegate,
     OnReadCompleted(request_.get(), result);
   }
 
-  // Goes on with a read of the stream body that waits for the caller, who has
-  // now answered. This may delete the job, so nothing may touch it afterwards.
+  // Goes on with a read of the stream body that waits for the caller, who has now
+  // answered. This may delete the job, so nothing may touch it afterwards.
   void SendBody() override {
     // A 303 drops the body, and with it the stream.
     if (body_stream_) {
@@ -1081,10 +1081,10 @@ class RequestJob final : public net::URLRequest::Delegate,
       Finish(net::OK);
       return;
     }
-    // Step 11 of https://fetch.spec.whatwg.org/#http-redirect-fetch, which
-    // Chrome does in CorsURLLoader. A stream cannot start again, and a 303 is
-    // the one redirect that needs no body. Once a 303 has dropped it, later
-    // hops have none to send again.
+    // Step 11 of https://fetch.spec.whatwg.org/#http-redirect-fetch, which Chrome
+    // does in CorsURLLoader. A stream cannot start again, and a 303 is the one
+    // redirect that needs no body. Once a 303 has dropped it, later hops have none
+    // to send again.
     if (body_stream_ && request_->GetResponseCode() != net::HTTP_SEE_OTHER) {
       Finish(net::ERR_UPLOAD_STREAM_REWIND_NOT_SUPPORTED);
       return;
@@ -1181,10 +1181,10 @@ class RequestJob final : public net::URLRequest::Delegate,
 
   void StartConnectTimer() {
     if (options_.connect_timeout) {
-      connect_timer_.Start(
-          FROM_HERE, *options_.connect_timeout,
-          base::BindOnce(&RequestJob::Finish, base::Unretained(this),
-                         net::ERR_CONNECTION_TIMED_OUT));
+      connect_timer_.Start(FROM_HERE, *options_.connect_timeout,
+                           base::BindOnce(&RequestJob::Finish,
+                                          base::Unretained(this),
+                                          net::ERR_CONNECTION_TIMED_OUT));
     }
   }
 
@@ -1199,9 +1199,9 @@ class RequestJob final : public net::URLRequest::Delegate,
   }
 
   void OnReadTimerFired() {
-    // A content decoder can take bytes and give nothing back yet, and then
-    // //net does not complete the read, although the server is still sending. A
-    // server that is still taking the body has no reason to answer yet either.
+    // A content decoder can take bytes and give nothing back yet, and then //net
+    // does not complete the read, although the server is still sending. A server
+    // that is still taking the body has no reason to answer yet either.
     if (request_->GetTotalReceivedBytes() !=
             received_bytes_at_read_timer_start_ ||
         request_->GetTotalSentBytes() != sent_bytes_at_read_timer_start_) {
@@ -1258,8 +1258,8 @@ class RequestJob final : public net::URLRequest::Delegate,
     return totals;
   }
 
-  // `result` is net::OK when the body ended, otherwise a net error. This
-  // deletes the job, so nothing may touch it afterwards.
+  // `result` is net::OK when the body ended, otherwise a net error. This deletes
+  // the job, so nothing may touch it afterwards.
   void Finish(int result) {
     // Before the request goes.
     const RequestTotals totals = Totals();
@@ -1451,8 +1451,8 @@ void ActivateDohProbes(MittoSession* session) {
 
 // What CertVerifier::CreateDefault() makes and what NetworkContext wraps
 // Chrome's verifier in, with the trust anchors that a Session adds. //net's own
-// factory still chooses the rest, and rebuilds the verifier's CertVerifyProc
-// for them.
+// factory still chooses the rest, and rebuilds the verifier's CertVerifyProc for
+// them.
 std::unique_ptr<net::CertVerifier> CreateCertVerifier(
     scoped_refptr<net::CertNetFetcher> cert_net_fetcher,
     bssl::ParsedCertificateList additional_trust_anchors) {
@@ -1517,9 +1517,8 @@ int LockStorageDirectory(const base::FilePath& directory, DirectoryLock& lock) {
 //
 // A directory of //net's own keeps the caller's files apart from it, because a
 // cache that //net cannot read makes it rename the whole directory and delete
-// it. Chrome also gives //net a directory for No-Vary-Search, whose writes go
-// on after a Session has gone, so here those entries last as long as the
-// Session.
+// it. Chrome also gives //net a directory for No-Vary-Search, whose writes go on
+// after a Session has gone, so here those entries last as long as the Session.
 void ConfigureHttpCache(net::URLRequestContextBuilder& builder,
                         const SessionSettings& settings) {
   if (!settings.http_cache_in_memory && !settings.http_cache_directory) {
@@ -1532,10 +1531,8 @@ void ConfigureHttpCache(net::URLRequestContextBuilder& builder,
   }
   net::URLRequestContextBuilder::HttpCacheParams params;
   if (settings.http_cache_directory) {
-    params.type =
-        net::URLRequestContextBuilder::HttpCacheParams::DISK_BLOCKFILE;
-    params.path =
-        settings.http_cache_directory->Append(kCacheDataDirectoryName);
+    params.type = net::URLRequestContextBuilder::HttpCacheParams::DISK_BLOCKFILE;
+    params.path = settings.http_cache_directory->Append(kCacheDataDirectoryName);
   }
   builder.EnableHttpCache(params);
 }
@@ -1711,9 +1708,9 @@ class NetworkCore final : public net::SystemDnsConfigChangeNotifier::Observer {
     base::CommandLine::Init(0, nullptr);
     InitFeatureList();
     // What ChromeMainDelegate::CommonEarlyInitialization() does, in its order.
-    // These need the feature list, and have to come before anything asks
-    // whether the cache is split or network state partitioned, and before any
-    // cache exists.
+    // These need the feature list, and have to come before anything asks whether
+    // the cache is split or network state partitioned, and before any cache
+    // exists.
     net::HttpCache::SplitCacheFeatureEnableByDefault();
     net::NetworkAnonymizationKey::PartitionByDefault();
     base::ThreadPoolInstance::CreateAndStartWithDefaultParams("mitto");
@@ -1812,8 +1809,8 @@ class NetworkCore final : public net::SystemDnsConfigChangeNotifier::Observer {
             done->Signal();
             return;
           }
-          auto [from_callback, from_here] =
-              base::SplitOnceCallback(base::BindOnce(
+          auto [from_callback, from_here] = base::SplitOnceCallback(
+              base::BindOnce(
                   [](int* result, base::WaitableEvent* done,
                      net::HttpCache::GetBackendResult backend) {
                     if (backend.first != net::OK) {
@@ -2008,9 +2005,10 @@ class NetworkCore final : public net::SystemDnsConfigChangeNotifier::Observer {
         [](MittoSession* session, CookieFilter filter, uint32_t* deleted,
            base::WaitableEvent* done) {
           session->context->cookie_store()->DeleteMatchingCookiesAsync(
-              base::BindRepeating(&CookieFilter::Matches,
-                                  base::Owned(std::make_unique<CookieFilter>(
-                                      std::move(filter)))),
+              base::BindRepeating(
+                  &CookieFilter::Matches,
+                  base::Owned(
+                      std::make_unique<CookieFilter>(std::move(filter)))),
               base::BindOnce(
                   [](uint32_t* deleted, base::WaitableEvent* done,
                      uint32_t count) {
