@@ -1025,6 +1025,28 @@ TEST(BoxTreeTest, OverflowOfBody) {
   EXPECT_TRUE(document.ById(u"body").GetLayoutObject()->IsScrollContainer());
 }
 
+// How the viewport scrolls is the root element's to say, not the body's.
+TEST(BoxTreeTest, ScrollingOfViewport) {
+  const BoxedDocument document(u"<html id=html><body id=body>");
+  document.Update();
+  document.SetStyle(u"body", u"overscroll-behavior: contain");
+  document.Update();
+  EXPECT_EQ(document.View().Style().OverscrollBehaviorX(),
+            EOverscrollBehavior::kAuto);
+
+  document.SetStyle(u"html", u"overscroll-behavior: auto none");
+  document.Update();
+  EXPECT_EQ(document.View().Style().OverscrollBehaviorX(),
+            EOverscrollBehavior::kAuto);
+  EXPECT_EQ(document.View().Style().OverscrollBehaviorY(),
+            EOverscrollBehavior::kNone);
+
+  document.SetStyle(u"html", u"");
+  document.Update();
+  EXPECT_EQ(document.View().Style().OverscrollBehaviorY(),
+            EOverscrollBehavior::kAuto);
+}
+
 // LayoutReplaced::RespectsCSSOverflow(): the boxes of these elements take the
 // `overflow` that html.css and svg.css give them, and those of the others no
 // `overflow` at all.
