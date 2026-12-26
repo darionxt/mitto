@@ -19,8 +19,10 @@
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_property_value_set.h"
+#include "mitto/css/css_shape_values.h"
 #include "mitto/style/interpolation/active_interpolations.h"
 #include "mitto/style/interpolation/interpolable_value.h"
+#include "mitto/style/interpolation/shape_interpolation_functions.h"
 #include "mitto/test/css/css_test_helpers.h"
 #include "mitto/test/style/test_cascade.h"
 #include "mitto/test/unit_test.h"
@@ -949,6 +951,31 @@ TEST(InterpolationTest, PathsOfAStyleIntoShapes) {
               0.4);
   EXPECT_EQ(neutral.Apply(kPath, "clip-path"),
             "path(\"M 0 0 L 40 0 L 40 40 Z\")");
+}
+
+TEST(InterpolationTest, InheritedShapesAtAnotherZoom) {
+  constexpr TestKeyframe kCircle = {"circle(20px)", kAdd};
+  TestAnimations animations;
+  animations.Add("clip-path", kCircle, kCircle, 0.5);
+  TestCascade parent;
+  parent.Add("clip-path:circle(20px)");
+  parent.ApplyWith(animations.active());
+  const scoped_refptr<const ComputedStyle> parent_style = parent.Style();
+  CascadeOptions options;
+  options.parent_style = parent_style.get();
+  options.root_style = parent_style.get();
+  // Whether the circle has a center, which its text has none of.
+  const auto has_center = [&](std::string_view declarations) {
+    TestCascade cascade(options);
+    cascade.Add(declarations);
+    cascade.Apply();
+    EXPECT_EQ(cascade.ComputedValue("clip-path"), "circle(40px)");
+    const ShapeInBox shape =
+        ShapeInBoxOf(CssPropertyId::kClipPath, *cascade.Style()->ClipPath());
+    return To<CssCircleValue>(*shape.shape).Center().x != nullptr;
+  };
+  EXPECT_TRUE(has_center("clip-path:inherit"));
+  EXPECT_FALSE(has_center("zoom:2;clip-path:inherit"));
 }
 
 TEST(InterpolationTest, Rays) {

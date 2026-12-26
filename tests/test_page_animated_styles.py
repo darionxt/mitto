@@ -330,6 +330,30 @@ def test_what_an_animated_shape_covers(program: Path) -> None:
     ]
 
 
+def test_an_animated_shape_that_a_child_inherits(program: Path) -> None:
+    """It keeps the center at 100% 100% that no text has, but not at another zoom, as Chrome 157 goes by the text there.
+
+    The point is in the parent's circle, which clips the child too, and in the child's own if that is at 50% 50%.
+    """
+    got = _evaluate(
+        program,
+        """
+        const parent = add('position: fixed; left: 0; top: 0; width: 100px; height: 100px; clip-path: circle(20px)');
+        still(parent, { clipPath: ['circle(20px)', 'circle(20px)'], composite: 'add' }, 0.5);
+        return ['left: 100px; top: 100px; width: 100px; height: 100px',
+                'left: 50px; top: 50px; width: 50px; height: 50px; zoom: 2'].map((style) => {
+          const child = add(`position: absolute; clip-path: inherit; ${style}`, parent);
+          const { left, right } = child.getBoundingClientRect();
+          const hit = document.elementFromPoint(125, 125) === child;
+          const text = read(child, 'clip-path');
+          child.remove();
+          return [text, left, right, hit];
+        });
+        """,
+    )
+    assert got == [["circle(40px)", 100, 200, False], ["circle(40px)", 100, 200, True]]
+
+
 def test_a_rotation_that_adds_to_an_animated_one(program: Path) -> None:
     """Chrome 157 adds to the start of the one below, then goes back towards none as far as that one was on its way.
 

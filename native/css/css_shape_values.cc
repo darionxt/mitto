@@ -334,9 +334,9 @@ CssPathValue::~CssPathValue() = default;
 
 std::u16string CssPathValue::CssText() const {
   return (wind_rule_ == WindRule::kEvenOdd ? u"path(evenodd, \"" : u"path(\"") +
-         SvgPathText(serialization_ == Serialization::kAbsolute
-                         ? AbsoluteSvgPath(path_)
-                         : path_) +
+         (serialization_ == Serialization::kAbsolute
+              ? SvgPathText(AbsoluteSvgPath(path_))
+              : SvgPathText(path_)) +
          u"\")";
 }
 
