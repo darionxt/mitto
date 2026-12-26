@@ -58,6 +58,8 @@ class LayoutImageResource : public cppgc::GarbageCollected<LayoutImageResource>,
   virtual bool HasImage() const;
   virtual bool IsSizeAvailable() const;
   virtual bool ErrorOccurred() const;
+  // Whether something tells it once the image changes.
+  virtual bool HearsOfImage() const;
 
   // In layout's units for a zoom of `multiplier`.
   virtual NaturalSizingInfo GetNaturalDimensions(float multiplier) const;

@@ -64,6 +64,7 @@ class LayoutImageResourceStyleImage final : public LayoutImageResource {
   bool HasImage() const override;
   bool IsSizeAvailable() const override;
   bool ErrorOccurred() const override;
+  bool HearsOfImage() const override;
   NaturalSizingInfo GetNaturalDimensions(float multiplier) const override;
   RespectImageOrientationEnum ImageOrientation() const override;
 

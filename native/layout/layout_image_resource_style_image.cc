@@ -288,6 +288,10 @@ bool LayoutImageResourceStyleImage::ErrorOccurred() const {
   return HasFailed(GetStyleImages(), style_image_->Value());
 }
 
+bool LayoutImageResourceStyleImage::HearsOfImage() const {
+  return resources_.size() > 0;
+}
+
 NaturalSizingInfo LayoutImageResourceStyleImage::GetNaturalDimensions(
     float multiplier) const {
   return SizingInfoOf(GetStyleImages(), style_image_->Value(), multiplier,

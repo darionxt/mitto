@@ -83,9 +83,15 @@ void LayoutImage::StyleDidChange(const ComputedStyle* old_style,
                                  const ComputedStyle& new_style) {
   LayoutReplaced::StyleDidChange(old_style, new_style);
 
-  // An image of the style may be there before the first style.
-  if (!old_style || new_style.EffectiveZoom() != old_style->EffectiveZoom() ||
-      new_style.ImageOrientation() != old_style->ImageOrientation()) {
+  const float old_zoom = old_style ? old_style->EffectiveZoom() : 1;
+  const RespectImageOrientationEnum old_orientation =
+      old_style ? old_style->ImageOrientation() : kRespectImageOrientation;
+  // An image may be there before the first style, and Blink's box has heard of
+  // it by then. It never hears of a generated one, which has no size of its own
+  // only once one of the other two changes, and is 0 by 0 until then.
+  if (new_style.EffectiveZoom() != old_zoom ||
+      new_style.ImageOrientation() != old_orientation ||
+      (!old_style && image_resource_ && image_resource_->HearsOfImage())) {
     NaturalSizeChanged();
   }
 }

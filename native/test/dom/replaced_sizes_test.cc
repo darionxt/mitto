@@ -308,16 +308,19 @@ TEST(ReplacedSizesTest, GeneratedImagesOfContent) {
       u" width: 40px; height: 20px }</style>"
       u"<body><p id=p></p><img id=i class=g><b id=b class=g>x</b>"
       u"<video id=v class=g></video>");
-  // It is as large as the pseudo-element, and the default size on an element.
+  // It is as large as the pseudo-element, and 0 by 0 on an element.
   document.Update();
   document.Place(u"p");
   EXPECT_TRUE(BoxIn(document, u"p", kPseudoIdBefore).StitchedSize() ==
               PhysicalSize(LayoutUnit(40), LayoutUnit(20)));
-  EXPECT_EQ(SizeOf(document, u"b"), "300x150");
-  EXPECT_EQ(SizeOf(document, u"i"), "300x150");
+  EXPECT_EQ(SizeOf(document, u"b"), "0x0");
+  EXPECT_EQ(SizeOf(document, u"i"), "0x0");
   EXPECT_TRUE(ImageOf(document, u"i").IsGeneratedContent());
   EXPECT_TRUE(ImageOf(document, u"b").IsGeneratedContent());
   EXPECT_FALSE(document.ById(u"v").GetLayoutObject()->IsLayoutImage());
+  // A zoom alone lets it have the default size.
+  document.SetStyle(u"b", u"zoom: 2");
+  EXPECT_EQ(SizeOf(document, u"b"), "600x300");
   // With another item in its `content`, an img is a box like any other.
   document.SetStyle(u"i", u"content: linear-gradient(red, blue) 'x'");
   document.Update();

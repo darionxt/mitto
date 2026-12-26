@@ -109,6 +109,10 @@ bool LayoutImageResource::ErrorOccurred() const {
   return cached_image_ && cached_image_->ErrorOccurred();
 }
 
+bool LayoutImageResource::HearsOfImage() const {
+  return true;
+}
+
 RespectImageOrientationEnum LayoutImageResource::ImageOrientation() const {
   DCHECK(cached_image_);
   // Always respect the orientation of opaque origin images to avoid leaking
