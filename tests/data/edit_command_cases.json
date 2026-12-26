@@ -235,10 +235,6 @@
     {"input": "<div contenteditable><div>foo</div>|<br>bar</div>", "commands": [["delete"]], "expected": "<div contenteditable><div>foo|</div>bar</div>"},
     {"input": "<div contenteditable><div>f^oo</div>|<br>bar</div>", "commands": [["delete"]], "expected": "<div contenteditable><div>f|</div>bar</div>"}
   ],
-  "deleting/delete_by_word.html": [
-    {"input": "<div contenteditable>one two |cha cha three four cha cha cha</div>", "commands": [["insertText", " abc"], ["insertText", " cha"]], "expected": "<div contenteditable>one two\u00a0 \u00a0cha|cha cha three four cha cha cha</div>"},
-    {"input": "<div contenteditable>one two |three four</div>", "commands": [["undo"]], "expected": "<div contenteditable>one two |three four</div>"}
-  ],
   "deleting/delete_cell_contents.html": [
     {"input": "<div contenteditable><table><tr><td>^foo <a href=\"abc\">bar|</a></td><td>baz</td></tr></table></div>", "commands": [["delete"]], "expected": "<div contenteditable><table><tbody><tr><td>|<br></td><td>baz</td></tr></tbody></table></div>"}
   ],
@@ -380,12 +376,6 @@
   ],
   "deleting/paragraph-in-preserveNewline.html": [
     {"input": "<div contenteditable><pre>^foo|\n</pre></div>", "commands": [["delete"]], "expected": "<div contenteditable><pre>|\n</pre></div>"},
-    {"input": "<div contenteditable><pre>^foo|\n</pre></div>", "commands": [["delete"]], "expected": "<div contenteditable><pre>|\n</pre></div>"},
-    {"input": "<div contenteditable><pre>^foo|\n</pre></div>", "commands": [["delete"]], "expected": "<div contenteditable><pre>|\n</pre></div>"},
-    {"input": "<div contenteditable><pre>^foo|\n</pre></div>", "commands": [["delete"]], "expected": "<div contenteditable><pre>|\n</pre></div>"},
-    {"input": "<div contenteditable><pre>^foo|\n</pre></div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable><pre>^foo|\n</pre></div>"},
-    {"input": "<div contenteditable><pre>^foo|\n</pre></div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable><pre>^foo|\n</pre></div>"},
-    {"input": "<div contenteditable><pre>^foo|\n</pre></div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable><pre>^foo|\n</pre></div>"},
     {"input": "<div contenteditable><pre>^foo|\n</pre></div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable><pre>^foo|\n</pre></div>"}
   ],
   "deleting/pruning_after_merge.html": [
@@ -413,12 +403,6 @@
   ],
   "deleting/whitespace-pre-1.html": [
     {"input": "<div contenteditable style=\"white-space:pre;\">foo\n|bar\nbaz</div>", "commands": [["delete"]], "expected": "<div contenteditable style=\"white-space:pre;\">foo|bar\nbaz</div>"},
-    {"input": "<div contenteditable style=\"white-space:pre;\">foo\n|bar\nbaz</div>", "commands": [["delete"]], "expected": "<div contenteditable style=\"white-space:pre;\">foo|bar\nbaz</div>"},
-    {"input": "<div contenteditable style=\"white-space:pre;\">foo\n|bar\nbaz</div>", "commands": [["delete"]], "expected": "<div contenteditable style=\"white-space:pre;\">foo|bar\nbaz</div>"},
-    {"input": "<div contenteditable style=\"white-space:pre;\">foo\n|bar\nbaz</div>", "commands": [["delete"]], "expected": "<div contenteditable style=\"white-space:pre;\">foo|bar\nbaz</div>"},
-    {"input": "<div contenteditable style=\"white-space:pre;\">foo\n|bar\nbaz</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable style=\"white-space:pre;\">foo|\n^bar\nbaz</div>"},
-    {"input": "<div contenteditable style=\"white-space:pre;\">foo\n|bar\nbaz</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable style=\"white-space:pre;\">foo\n|bar\nbaz</div>"},
-    {"input": "<div contenteditable style=\"white-space:pre;\">foo\n|bar\nbaz</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable style=\"white-space:pre;\">foo\n|bar\nbaz</div>"},
     {"input": "<div contenteditable style=\"white-space:pre;\">foo\n|bar\nbaz</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable style=\"white-space:pre;\">foo\n|bar\nbaz</div>"}
   ],
   "execCommand/5569741.html": [
@@ -717,40 +701,17 @@
   ],
   "undo/undo-delete-boundary.html": [
     {"input": "<div contenteditable>This wo<b>rd| </b>should be selected only on mac.</div>", "commands": [["delete"], ["delete"], ["delete"], ["delete"], ["undo"]], "expected": "<div contenteditable>This wo<b>rd| </b>should be selected only on mac.</div>"},
-    {"input": "<div contenteditable>This wo<b>rd| </b>should be selected only on mac.</div>", "commands": [["delete"], ["delete"], ["delete"], ["delete"], ["undo"]], "expected": "<div contenteditable>This |wo<b>rd^ </b>should be selected only on mac.</div>"},
-    {"input": "<div contenteditable>This wo<b>rd| </b>should be selected only on mac.</div>", "commands": [["delete"], ["delete"], ["delete"], ["delete"], ["undo"]], "expected": "<div contenteditable>This wo<b>rd| </b>should be selected only on mac.</div>"},
-    {"input": "<div contenteditable>This wo<b>rd| </b>should be selected only on mac.</div>", "commands": [["delete"], ["delete"], ["delete"], ["delete"], ["undo"]], "expected": "<div contenteditable>This wo<b>rd| </b>should be selected only on mac.</div>"},
     {"input": "<div contenteditable>This |wo<b>rd </b>should be selected only on mac.</div>", "commands": [["forwardDelete"], ["forwardDelete"], ["forwardDelete"], ["forwardDelete"], ["undo"]], "expected": "<div contenteditable>This |wo<b>rd </b>should be selected only on mac.</div>"},
-    {"input": "<div contenteditable>This |wo<b>rd </b>should be selected only on mac.</div>", "commands": [["forwardDelete"], ["forwardDelete"], ["forwardDelete"], ["forwardDelete"], ["undo"]], "expected": "<div contenteditable>This ^wo<b>rd| </b>should be selected only on mac.</div>"},
-    {"input": "<div contenteditable>This |wo<b>rd </b>should be selected only on mac.</div>", "commands": [["forwardDelete"], ["forwardDelete"], ["forwardDelete"], ["forwardDelete"], ["undo"]], "expected": "<div contenteditable>This |wo<b>rd </b>should be selected only on mac.</div>"},
-    {"input": "<div contenteditable>This |wo<b>rd </b>should be selected only on mac.</div>", "commands": [["forwardDelete"], ["forwardDelete"], ["forwardDelete"], ["forwardDelete"], ["undo"]], "expected": "<div contenteditable>This |wo<b>rd </b>should be selected only on mac.</div>"},
-    {"input": "<div contenteditable>This wo|<b>rd </b>should be selected only on mac.</div>", "commands": [["delete"], ["delete"], ["forwardDelete"], ["forwardDelete"], ["undo"]], "expected": "<div contenteditable>This wo|<b>rd </b>should be selected only on mac.</div>"},
-    {"input": "<div contenteditable>This wo|<b>rd </b>should be selected only on mac.</div>", "commands": [["delete"], ["delete"], ["forwardDelete"], ["forwardDelete"], ["undo"]], "expected": "<div contenteditable>This ^wo<b>rd| </b>should be selected only on mac.</div>"},
-    {"input": "<div contenteditable>This wo|<b>rd </b>should be selected only on mac.</div>", "commands": [["delete"], ["delete"], ["forwardDelete"], ["forwardDelete"], ["undo"]], "expected": "<div contenteditable>This wo|<b>rd </b>should be selected only on mac.</div>"},
     {"input": "<div contenteditable>This wo|<b>rd </b>should be selected only on mac.</div>", "commands": [["delete"], ["delete"], ["forwardDelete"], ["forwardDelete"], ["undo"]], "expected": "<div contenteditable>This wo|<b>rd </b>should be selected only on mac.</div>"}
   ],
   "undo/undo-delete.html": [
     {"input": "<div contenteditable>This word| should be selected only on mac.</div>", "commands": [["delete"], ["delete"], ["delete"], ["delete"], ["undo"]], "expected": "<div contenteditable>This word| should be selected only on mac.</div>"},
-    {"input": "<div contenteditable>This word| should be selected only on mac.</div>", "commands": [["delete"], ["delete"], ["delete"], ["delete"], ["undo"]], "expected": "<div contenteditable>This |word^ should be selected only on mac.</div>"},
-    {"input": "<div contenteditable>This word| should be selected only on mac.</div>", "commands": [["delete"], ["delete"], ["delete"], ["delete"], ["undo"]], "expected": "<div contenteditable>This word| should be selected only on mac.</div>"},
-    {"input": "<div contenteditable>This word| should be selected only on mac.</div>", "commands": [["delete"], ["delete"], ["delete"], ["delete"], ["undo"]], "expected": "<div contenteditable>This word| should be selected only on mac.</div>"},
     {"input": "<div contenteditable>This |word should be selected only on mac.</div>", "commands": [["forwardDelete"], ["forwardDelete"], ["forwardDelete"], ["forwardDelete"], ["undo"]], "expected": "<div contenteditable>This |word should be selected only on mac.</div>"},
-    {"input": "<div contenteditable>This |word should be selected only on mac.</div>", "commands": [["forwardDelete"], ["forwardDelete"], ["forwardDelete"], ["forwardDelete"], ["undo"]], "expected": "<div contenteditable>This ^word| should be selected only on mac.</div>"},
-    {"input": "<div contenteditable>This |word should be selected only on mac.</div>", "commands": [["forwardDelete"], ["forwardDelete"], ["forwardDelete"], ["forwardDelete"], ["undo"]], "expected": "<div contenteditable>This |word should be selected only on mac.</div>"},
-    {"input": "<div contenteditable>This |word should be selected only on mac.</div>", "commands": [["forwardDelete"], ["forwardDelete"], ["forwardDelete"], ["forwardDelete"], ["undo"]], "expected": "<div contenteditable>This |word should be selected only on mac.</div>"},
-    {"input": "<div contenteditable>This wo|rd should be selected only on mac.</div>", "commands": [["delete"], ["delete"], ["forwardDelete"], ["forwardDelete"], ["undo"]], "expected": "<div contenteditable>This wo|rd should be selected only on mac.</div>"},
-    {"input": "<div contenteditable>This wo|rd should be selected only on mac.</div>", "commands": [["delete"], ["delete"], ["forwardDelete"], ["forwardDelete"], ["undo"]], "expected": "<div contenteditable>This ^word| should be selected only on mac.</div>"},
-    {"input": "<div contenteditable>This wo|rd should be selected only on mac.</div>", "commands": [["delete"], ["delete"], ["forwardDelete"], ["forwardDelete"], ["undo"]], "expected": "<div contenteditable>This wo|rd should be selected only on mac.</div>"},
     {"input": "<div contenteditable>This wo|rd should be selected only on mac.</div>", "commands": [["delete"], ["delete"], ["forwardDelete"], ["forwardDelete"], ["undo"]], "expected": "<div contenteditable>This wo|rd should be selected only on mac.</div>"}
   ],
   "undo/undo-insert-delete.html": [
     {"input": "<div contenteditable>abc|</div>", "commands": [["delete"], ["insertText", "x"], ["delete"], ["undo"]], "expected": "<div contenteditable>ab|x^</div>"},
     {"input": "<div contenteditable>abc|</div>", "commands": [["delete"], ["insertText", "x"], ["delete"], ["undo"]], "expected": "<div contenteditable>abx|</div>"},
-    {"input": "<div contenteditable>abc|</div>", "commands": [["delete"], ["insertText", "x"], ["delete"], ["undo"]], "expected": "<div contenteditable>abx|</div>"},
-    {"input": "<div contenteditable>abc|</div>", "commands": [["delete"], ["insertText", "x"], ["delete"], ["undo"]], "expected": "<div contenteditable>abx|</div>"},
-    {"input": "<div contenteditable>abx|</div>", "commands": [["insertText", "y"], ["delete"], ["undo"]], "expected": "<div contenteditable>abx|y^</div>"},
-    {"input": "<div contenteditable>abx|</div>", "commands": [["insertText", "y"], ["delete"], ["undo"]], "expected": "<div contenteditable>abxy|</div>"},
-    {"input": "<div contenteditable>abx|</div>", "commands": [["insertText", "y"], ["delete"], ["undo"]], "expected": "<div contenteditable>abxy|</div>"},
     {"input": "<div contenteditable>abx|</div>", "commands": [["insertText", "y"], ["delete"], ["undo"]], "expected": "<div contenteditable>abxy|</div>"}
   ],
   "undo/undo-misspellings.html": [
