@@ -3,10 +3,9 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // The HTML Standard's UserActivation: whether a window has had a user's
-// activation, and whether it has one now. A Page takes no input until M9, so
-// both are false, as Chrome gives a page that nobody has touched: for
-// navigator.userActivation and for the snapshot that postMessage() takes with
-// includeUserActivation.
+// activation, and whether it has one now. navigator.userActivation reads its
+// window's frame each time, and the snapshot that postMessage() takes with
+// includeUserActivation says how it was then.
 //
 // Upstream: third_party/blink/renderer/core/frame/user_activation.h
 // Upstream: third_party/blink/renderer/core/frame/user_activation.cc
@@ -15,29 +14,34 @@
 #define MITTO_DOM_USER_ACTIVATION_H_
 
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/user_activation_state.h"
+#include "v8/include/cppgc/member.h"
 
 namespace mitto {
 
+class Window;
+
 class UserActivation final : public bindings::ScriptWrappable {
  public:
-  // UserActivation::CreateSnapshot(): the window's state as it is now.
-  static UserActivation* CreateSnapshot();
-  // The one a Known Gap gives, such as navigator.userActivation.
-  static bindings::ScriptWrappable* CreateForKnownGap(
-      const bindings::WrapperTypeInfo& info);
+  // UserActivation::CreateSnapshot(): the state of `window`'s frame as it is
+  // now, in an object, and as another thread's message carries it.
+  static UserActivation* CreateSnapshot(const Window& window);
+  static UserActivationSnapshot SnapshotOf(const Window& window);
 
-  UserActivation(bool has_been_active, bool is_active);
+  explicit UserActivation(const UserActivationSnapshot& snapshot);
+  explicit UserActivation(Window* window);
   ~UserActivation() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  void Trace(cppgc::Visitor* visitor) const override;
 
   // The members of the interface.
-  bool HasBeenActive() const { return has_been_active_; }
-  bool IsActive() const { return is_active_; }
+  bool HasBeenActive() const;
+  bool IsActive() const;
 
  private:
-  const bool has_been_active_;
-  const bool is_active_;
+  const UserActivationSnapshot snapshot_;
+  const cppgc::Member<Window> window_;
 };
 
 }  // namespace mitto

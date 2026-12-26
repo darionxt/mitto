@@ -67,6 +67,7 @@
 #include "mitto/dom/agent_cluster_key.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/serialized_script_value.h"
+#include "mitto/dom/user_activation_state.h"
 #include "url/origin.h"
 #include "v8/include/cppgc/cross-thread-persistent.h"
 #include "v8/include/cppgc/member.h"
@@ -107,8 +108,8 @@ struct TransferableMessage {
   // that sent it, and that context's agent cluster.
   url::Origin sender_origin;
   AgentClusterKey sender_agent_cluster;
-  // Whether the message carries a snapshot of the sender's user activation.
-  bool user_activation = false;
+  // The sender's user activation, if the message carries it.
+  std::optional<UserActivationSnapshot> user_activation;
   // Whether it went to an end in another process than its sender's, or its
   // end, or a message that carries its end, took it to one, as mojo
   // serializes a message that leaves its process, which then keeps no

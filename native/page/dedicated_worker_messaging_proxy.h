@@ -56,6 +56,7 @@
 
 #include <deque>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -69,6 +70,7 @@
 #include "mitto/dom/document_load_timing.h"
 #include "mitto/dom/error_reporting.h"
 #include "mitto/dom/serialized_script_value.h"
+#include "mitto/dom/user_activation_state.h"
 #include "mitto/page/dedicated_worker_thread.h"
 #include "mitto/page/page_requests.h"
 #include "mitto/page/session_sender.h"
@@ -117,9 +119,10 @@ class DedicatedWorkerMessagingProxy final : public WorkerMessagingProxy,
   ~DedicatedWorkerMessagingProxy() override;
 
   // WorkerMessagingProxy:
-  void PostMessageToWorkerGlobalScope(SerializedScriptValue message,
-                                      std::vector<MessagePortChannel> ports,
-                                      bool user_activation) override;
+  void PostMessageToWorkerGlobalScope(
+      SerializedScriptValue message,
+      std::vector<MessagePortChannel> ports,
+      std::optional<UserActivationSnapshot> user_activation) override;
   void Terminate() override;
 
   // PageRequests::Client, for the worker's script:
@@ -145,14 +148,14 @@ class DedicatedWorkerMessagingProxy final : public WorkerMessagingProxy,
   struct QueuedMessage {
     QueuedMessage(SerializedScriptValue message,
                   std::vector<MessagePortChannel> ports,
-                  bool user_activation);
+                  std::optional<UserActivationSnapshot> user_activation);
     QueuedMessage(QueuedMessage&&);
     QueuedMessage& operator=(QueuedMessage&&);
     ~QueuedMessage();
 
     SerializedScriptValue message;
     std::vector<MessagePortChannel> ports;
-    bool user_activation = false;
+    std::optional<UserActivationSnapshot> user_activation;
   };
 
   // Tells the Session of the worker, which `started` describes, and starts

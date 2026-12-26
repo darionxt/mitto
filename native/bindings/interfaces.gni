@@ -2463,6 +2463,8 @@ mitto_bindings_interfaces = [
       "registerProtocolHandler",
       "unregisterProtocolHandler",
       "globalPrivacyControl",
+      "userActivation",
+      "scheduling",
     ]
   },
   {
@@ -3798,6 +3800,10 @@ mitto_bindings_interfaces = [
     ]
   },
   {
+    name = "Scheduling"
+    file = "scheduling"
+  },
+  {
     name = "Screen"
     file = "screen"
 
@@ -4073,7 +4079,6 @@ mitto_bindings_interfaces = [
   {
     name = "UserActivation"
     file = "user_activation"
-    made_by_known_gaps = true
   },
   {
     name = "ValidityState"

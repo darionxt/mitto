@@ -52,6 +52,14 @@ UIEventWithKeyState::UIEventWithKeyState(
   }
 }
 
+UIEventWithKeyState::UIEventWithKeyState(const std::u16string& type,
+                                         const bindings::UIEventInit& init,
+                                         uint32_t modifiers,
+                                         base::TimeTicks platform_time_stamp)
+    : UIEvent(type, init), modifiers_(modifiers) {
+  SetPlatformTimeStamp(platform_time_stamp);
+}
+
 UIEventWithKeyState::~UIEventWithKeyState() = default;
 
 // static

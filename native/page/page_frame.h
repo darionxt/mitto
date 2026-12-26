@@ -1255,6 +1255,8 @@ class PageFrame final : public NavigationClient, public Frame {
   // Whether a sandbox, its frame's or its policies', gives the document an
   // opaque origin in Chrome.
   bool origin_sandboxed_ = false;
+  // The origin of the last page that went into the back/forward cache.
+  url::Origin stored_origin_;
   // What the Session heard of the frame's sandbox as the document committed,
   // whether it withholds the origin and downloads, which a replacement of the
   // document repeats.

@@ -237,12 +237,12 @@ def replay(page: object, steps: Sequence[Step]) -> None:
         index += 1
 
 
-def record_input(item: ReleaseInputBaseline) -> InputRecording:
+def record_input(item: ReleaseInputBaseline, play: Callable[[object, Sequence[Step]], None] = replay) -> InputRecording:
     """Give a Page on a new Session, at a new capture server, the input of a Baseline.
 
     The Session presents the Persona of the Baseline's Chrome Release, with a Machine drawn for the Baseline's display:
     its scale and its viewport, as the box's Chrome had them. Its Page loads the case's page, and once the page is ready
-    gets the input through replay(). If the Page lacks a method for it, or says that it cannot give it, nothing waits for
+    gets the input through `play`, which is replay() for the whole of it. If the Page lacks a method for it, or says that it cannot give it, nothing waits for
     the page's record. Anything else that a method raises is a fault, and goes on to the caller.
 
     Raises:
@@ -270,7 +270,7 @@ def record_input(item: ReleaseInputBaseline) -> InputRecording:
         ):
             _wait(server, case, case.ready_path, "got ready")
             try:
-                replay(page, baseline.steps)
+                play(page, baseline.steps)
             except MissingInputError as error:
                 return InputRecording(None, f"no {error}")
             except NotImplementedError as error:

@@ -41,6 +41,7 @@
 #ifndef MITTO_PAGE_BEGIN_FRAME_SOURCE_H_
 #define MITTO_PAGE_BEGIN_FRAME_SOURCE_H_
 
+#include <optional>
 #include <vector>
 
 #include "base/memory/raw_ptr.h"
@@ -50,6 +51,7 @@
 #include "base/time/time.h"
 #include "base/timer/timer.h"
 #include "mitto/dom/event_loop.h"
+#include "mitto/page/precise_timers.h"
 
 namespace mitto {
 
@@ -132,8 +134,10 @@ class BeginFrameSource final : public base::TaskObserver {
   base::TimeDelta vsync_interval_;
   // What the next frame runs.
   std::vector<EventLoop::BeginFrameCallback> requests_;
-  // Whether frames come, at each vsync, as when a compositor observes them.
+  // Whether frames come, at each vsync, as when a compositor observes them, and
+  // what its timers wake by on Windows while they do.
   bool observing_ = false;
+  std::optional<PreciseTimers> precise_timers_;
   // Whether a frame has been posted and has not begun.
   bool frame_posted_ = false;
   // Whether a frame runs its callbacks now.
