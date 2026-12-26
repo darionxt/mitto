@@ -62,6 +62,10 @@ class ResizeObserverController final
 
   void AddObserver(ResizeObserver& observer);
 
+  // Brings the boxes of every observed element up to date, as Blink has those
+  // of all frames before the first of them runs Notify(). A callback of one
+  // frame that resizes what another observes so counts for the next round.
+  void UpdateLayoutOfTargets();
   // LocalFrameView::NotifyResizeObservers(), for the frame of `window`, whose
   // controller this is, once its boxes are up to date: tells the observers of
   // the least deep targets, and once there are only targets that a callback of

@@ -57,10 +57,12 @@ class ResizeObserver final : public bindings::ScriptWrappable {
 
   // What its window's ResizeObserverController calls.
   //
+  // Brings the boxes of every target's document up to date.
+  void UpdateLayoutOfTargets();
   // Notes the targets that are deeper than `deeper_than` and whose size the
   // callback has not heard of, and gives the depth of the shallowest of them,
-  // or ResizeObserverController::kDepthBottom without any. The boxes of every
-  // target's document are up to date after it.
+  // or ResizeObserverController::kDepthBottom without any. It goes by the boxes
+  // as they are.
   size_t GatherObservations(size_t deeper_than);
   // Whether the last GatherObservations() left out a target that was not deep
   // enough.
@@ -81,8 +83,8 @@ class ResizeObserver final : public bindings::ScriptWrappable {
   // their contexts.
   const CallbackRealms realms_;
   // In the order of observe(), with some that have stopped, which the next
-  // GatherObservations() drops. Weak, as an element holds its observations, and
-  // they their observer, which so lasts while it can hear of a target.
+  // UpdateLayoutOfTargets() drops. Weak, as an element holds its observations,
+  // and they their observer, which so lasts while it can hear of a target.
   WeakHeapVector<ResizeObservation> observations_;
   // Between GatherObservations() and the end of DeliverObservations().
   HeapVector<ResizeObservation> active_observations_;

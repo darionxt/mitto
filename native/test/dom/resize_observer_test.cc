@@ -1,6 +1,10 @@
-// Upstream:
-// third_party/blink/renderer/core/resize_observer/resize_observer_test.cc The
-// frames are those of ShownDocument, which the tests run themselves.
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Upstream: third_party/blink/renderer/core/resize_observer/resize_observer_test.cc
+//
+// The frames are those of ShownDocument, which the tests run themselves.
 // tests/resize_observer_cases.js has what a page's scripts see of them.
 
 #include <stddef.h>
@@ -175,6 +179,7 @@ TEST(ResizeObserverTest, FrameIsGone) {
   Window& window = *(*document).DefaultView();
   window.SetTimers(nullptr);
   window.SetAnimationFrames(nullptr);
+  observer->UpdateLayoutOfTargets();
   EXPECT_EQ(observer->GatherObservations(0), size_t{3});
   observer->DeliverObservations();
   EXPECT_EQ(observer.Calls().size(), size_t{1});

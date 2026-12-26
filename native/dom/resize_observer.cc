@@ -118,27 +118,31 @@ void ResizeObserver::Disconnect() {
   ClearObservations();
 }
 
-size_t ResizeObserver::GatherObservations(size_t deeper_than) {
-  DCHECK(active_observations_.empty());
-  size_t min_observed_depth = ResizeObserverController::kDepthBottom;
-  const Document* last_document = nullptr;
+// Neither this nor GatherObservations() runs script, so only the collector can
+// change the list meanwhile, which leaves the places of what it takes empty.
+void ResizeObserver::UpdateLayoutOfTargets() {
   observations_.EraseIf([](const ResizeObservation* observation) {
     return !observation || !observation->Target();
   });
-  // Nothing here runs script, so only the collector can change the list, which
-  // leaves the places of what it takes empty.
+  const Document* last_document = nullptr;
   for (size_t i = 0; i < observations_.size(); ++i) {
-    ResizeObservation* const observation = observations_[i];
+    const ResizeObservation* const observation = observations_[i];
     Element* const target = observation ? observation->Target() : nullptr;
-    if (!target) {
-      continue;
-    }
-    Document& document = target->GetDocument();
-    if (&document != last_document) {
+    if (target && &target->GetDocument() != last_document) {
+      Document& document = target->GetDocument();
       document.UpdateLayoutForResizeObservers();
       last_document = &document;
     }
-    if (!observation->ObservationSizeOutOfSync()) {
+  }
+}
+
+size_t ResizeObserver::GatherObservations(size_t deeper_than) {
+  DCHECK(active_observations_.empty());
+  size_t min_observed_depth = ResizeObserverController::kDepthBottom;
+  for (size_t i = 0; i < observations_.size(); ++i) {
+    ResizeObservation* const observation = observations_[i];
+    if (!observation || !observation->Target() ||
+        !observation->ObservationSizeOutOfSync()) {
       continue;
     }
     const size_t depth = observation->TargetDepth();

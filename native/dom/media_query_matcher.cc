@@ -54,7 +54,7 @@ void MediaQueryMatcher::Trace(cppgc::Visitor* visitor) const {
 }
 
 void MediaQueryMatcher::AddMediaQueryList(MediaQueryList& list) {
-  media_lists_.push_back(&list);
+  media_lists_.PushBackInPlaceOfGone(&list);
 }
 
 void MediaQueryMatcher::ListenersChanged(MediaQueryList& list) {
