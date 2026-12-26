@@ -1035,12 +1035,13 @@ column
 
 // A <br> that clears a float which goes on in the next columns waits for the
 // column where the float ends, wherever the float is. The places are those of
-// Chrome 157.0.8103.79, with text for the inline block.
+// Chrome 157.0.8103.79.
 TEST(BlockFragmentationTest, BrClearsPastFragmentedFloat) {
   constexpr std::u16string_view kFloat =
       u"<div id='float' style='float:left; width:10px; height:350px'></div>";
   constexpr std::u16string_view kContent =
-      u"<span style='display:inline-block; width:5px'></span>";
+      u"<span style='display:inline-block; width:5px; height:20px;"
+      u"vertical-align:top'></span>";
   for (const std::u16string& block : {
            base::StrCat({kFloat, u"<div id='block'>", kContent}),
            base::StrCat({u"<div id='block'>", kContent, kFloat}),
@@ -1054,6 +1055,41 @@ TEST(BlockFragmentationTest, BrClearsPastFragmentedFloat) {
     EXPECT_EQ(document.SizesInColumns(u"block"),
               "100x100 100x100 100x100 100x50");
     EXPECT_TRUE(columns.ends_with("\n  offset:0,50 size:100x50\n"));
+    // The line before it doesn't wait.
+    const std::string first = columns.substr(0, columns.find("\ncolumn", 1));
+    EXPECT_TRUE(first.contains("\n    offset:10,0 size:5x20\n"));
+  }
+}
+
+// A logical `clear` goes by the direction of the inline box around the <br>
+// when the line breaks before it, and by that of the block for the room after
+// it. So a <br> that clears nothing gets a line of its own, as in Chrome
+// 157.0.8103.79.
+TEST(BlockFragmentationTest, BrClearsByDirectionOfInlineBox) {
+  struct {
+    std::u16string_view direction;
+    std::string_view sizes;
+    std::string_view lines;
+  } const kCases[] = {
+      {u"rtl", "100x60 100x0 100x0 100x0",
+       "\n    offset:0,0 size:5x20\n    offset:0,20 size:0x20"
+       "\n    offset:0,40 size:5x20"},
+      {u"ltr", "100x40 100x0 100x0 100x0",
+       "\n    offset:0,0 size:5x20\n    offset:0,20 size:5x20"},
+  };
+  for (const auto& [direction, sizes, lines] : kCases) {
+    constexpr std::u16string_view kContent =
+        u"<span style='display:inline-block; width:5px; height:20px;"
+        u"vertical-align:top'></span>";
+    const DocumentWithFlows document(base::StrCat(
+        {u"<div id='flow' style='font-size:10px; line-height:20px'>"
+         u"<div id='block'><div style='float:right; width:10px; height:350px'>"
+         u"</div><span style='direction:",
+         direction, u"'>", kContent, u"<br style='clear:inline-start'>",
+         kContent, u"</span></div></div>"}));
+    const std::string columns = document.Break(u"flow", LayoutUnit(100));
+    EXPECT_EQ(document.SizesInColumns(u"block"), sizes);
+    EXPECT_TRUE(columns.contains(lines));
   }
 }
 
