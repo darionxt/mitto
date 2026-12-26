@@ -22,7 +22,7 @@ class LayoutListMarkerImage final : public LayoutImage {
 
   const char* GetName() const override;
 
-  void GeneratedImageFailed() override;
+  void GeneratedImageFailed(bool is_at_once) override;
   PhysicalNaturalSizingInfo GetNaturalDimensions() const override;
 
  private:

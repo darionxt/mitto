@@ -205,11 +205,24 @@ NaturalSizingInfo SizingInfoOf(const StyleImages& images,
   return NaturalSizingInfo::None();
 }
 
+// The cross-fade that `value` is or that the image of an image-set() is, or
+// null.
+const CssCrossfadeValue* CrossfadeOf(const StyleImages& images,
+                                     const CssValue& value) {
+  if (const auto* const set = DynamicTo<CssImageSetValue>(&value)) {
+    const CssImageSetValue::Option* const best = images.BestOptionOf(*set);
+    return best ? CrossfadeOf(images, *best->image) : nullptr;
+  }
+  return DynamicTo<CssCrossfadeValue>(&value);
+}
+
 }  // namespace
 
 LayoutImageResourceStyleImage::LayoutImageResourceStyleImage(
-    scoped_refptr<const StyleImage> style_image)
-    : style_image_(std::move(style_image)) {
+    scoped_refptr<const StyleImage> style_image,
+    bool is_observed)
+    : style_image_(std::move(style_image)),
+      hears_of_present_images_(!is_observed) {
   DCHECK(style_image_);
 }
 
@@ -223,26 +236,42 @@ void LayoutImageResourceStyleImage::Trace(cppgc::Visitor* visitor) const {
 void LayoutImageResourceStyleImage::Initialize(LayoutImage* layout_image) {
   LayoutImageResource::Initialize(layout_image);
 
-  // The box has no style yet, and looks at the size once it gets one.
+  crossfade_ = CrossfadeOf(GetStyleImages(), style_image_->Value());
+  if (!crossfade_) {
+    hears_of_present_images_ = true;
+  } else if (!GetStyleImages().AddClient(*crossfade_)) {
+    hears_of_present_images_ = false;
+  }
   if (!AddResourcesOf(style_image_->Value())) {
     GetStyleImages().AddWaiting(*this);
+  } else if (layout_image->HasStyle() && HearsOfImage()) {
+    // A box without a style looks at the size once it gets one.
+    TellBox();
   }
 }
 
 void LayoutImageResourceStyleImage::Shutdown() {
   GetStyleImages().RemoveWaiting(*this);
   RemoveResources();
+  if (crossfade_) {
+    GetStyleImages().RemoveClient(*crossfade_);
+    crossfade_ = nullptr;
+  }
 }
 
 void LayoutImageResourceStyleImage::DidLoadStyleImages() {
   RemoveResources();
   AddResourcesOf(style_image_->Value());
-  TellBox();
+  if (ErrorOccurred()) {
+    GetLayoutImage().GeneratedImageFailed(/*is_at_once=*/true);
+  } else if (hears_of_present_images_) {
+    GetLayoutImage().ImageChanged();
+  }
 }
 
 void LayoutImageResourceStyleImage::TellBox() {
   if (ErrorOccurred()) {
-    GetLayoutImage().GeneratedImageFailed();
+    GetLayoutImage().GeneratedImageFailed(/*is_at_once=*/false);
   } else {
     GetLayoutImage().ImageChanged();
   }
@@ -289,7 +318,7 @@ bool LayoutImageResourceStyleImage::ErrorOccurred() const {
 }
 
 bool LayoutImageResourceStyleImage::HearsOfImage() const {
-  return resources_.size() > 0;
+  return resources_.size() > 0 && hears_of_present_images_;
 }
 
 NaturalSizingInfo LayoutImageResourceStyleImage::GetNaturalDimensions(

@@ -74,12 +74,12 @@ void UpdateImage(LayoutObject& marker, const StyleImage& image) {
   auto* const layout_image =
       bindings::MakeGarbageCollected<LayoutListMarkerImage>(
           marker.GetDocument());
+  layout_image->SetStyle(
+      CreateAnonymousStyle(marker.Style(), EDisplay::kInline));
   layout_image->SetImageResource(
       bindings::MakeGarbageCollected<LayoutImageResourceStyleImage>(
           base::WrapRefCounted(&image)));
   layout_image->SetIsGeneratedContent();
-  layout_image->SetStyle(
-      CreateAnonymousStyle(marker.Style(), EDisplay::kInline));
   marker.AddChild(layout_image);
 }
 

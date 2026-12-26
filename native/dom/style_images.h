@@ -53,6 +53,29 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
+// Copyright (C) 2008 Apple Inc.  All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 // The images that the styles of a document name, such as that of
 // `background-image`, and the SVG documents that a filter names.
 //
@@ -70,6 +93,7 @@
 //
 // Upstream: third_party/blink/renderer/core/css/resolver/element_style_resources.cc
 // Upstream: third_party/blink/renderer/core/css/css_image_value.cc
+// Upstream: third_party/blink/renderer/core/css/css_image_generator_value.cc
 // Upstream: third_party/blink/renderer/core/css/css_image_set_value.cc
 // Upstream: third_party/blink/renderer/core/css/css_image_set_option_value.cc
 // Upstream: third_party/blink/renderer/core/css/style_image_cache.cc
@@ -148,6 +172,10 @@ class StyleImages final : public cppgc::GarbageCollected<StyleImages> {
   // The next Load() tells `image` that it is done.
   void AddWaiting(LayoutImageResourceStyleImage& image);
   void RemoveWaiting(LayoutImageResourceStyleImage& image);
+  // CSSImageGeneratorValue::AddClient() and RemoveClient(). The first returns
+  // whether `value` had none.
+  bool AddClient(const CssCrossfadeValue& value);
+  void RemoveClient(const CssCrossfadeValue& value);
 
  private:
   class Image;
@@ -226,6 +254,8 @@ class StyleImages final : public cppgc::GarbageCollected<StyleImages> {
   HeapVector<WaitingStyles> waiting_styles_;
   // The images of boxes that are newer than the last Load().
   HeapVector<LayoutImageResourceStyleImage> waiting_images_;
+  // How many clients each has, which keep it alive.
+  absl::flat_hash_map<const CssCrossfadeValue*, size_t> crossfade_clients_;
   // The first and the last place there of what waits in an element, so that a
   // container looks at no other's.
   absl::flat_hash_map<const Element*, std::pair<size_t, size_t>>

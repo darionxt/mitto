@@ -99,8 +99,10 @@ bool IsGeneratedImage(const CssValue& value) {
          !CssCrossfadeValue::Is(value);
 }
 
-// ContentData::CreateLayoutObject(), for a box of `style`.
+// ContentData::CreateLayoutObject(), for a box of `style`. `is_first` says
+// whether no other item comes before.
 LayoutObject& CreateLayoutObjectFor(const ContentData::Item& item,
+                                    bool is_first,
                                     Document& document,
                                     const ComputedStyle& style) {
   if (const auto* const text = std::get_if<std::u16string>(&item)) {
@@ -119,8 +121,6 @@ LayoutObject& CreateLayoutObjectFor(const ContentData::Item& item,
     // An image must inherit the style, so that the width and the height of the
     // pseudo-element don't change its size.
     auto* const box = LayoutImage::CreateAnonymous(document);
-    box->SetImageResource(
-        bindings::MakeGarbageCollected<LayoutImageResourceStyleImage>(*image));
     ComputedStyleBuilder builder(
         *CreateAnonymousStyle(style, EDisplay::kInline));
     if (IsGeneratedImage((*image)->Value())) {
@@ -128,6 +128,11 @@ LayoutObject& CreateLayoutObjectFor(const ContentData::Item& item,
       builder.SetHeight(Length::Percent(100));
     }
     box->SetStyle(builder.BuildStyle());
+    // LayoutObject::UpdateImageObservers(): the pseudo-element's own box
+    // observes an image that its content starts with.
+    box->SetImageResource(
+        bindings::MakeGarbageCollected<LayoutImageResourceStyleImage>(
+            *image, /*is_observed=*/is_first));
     return *box;
   }
   // BoxTree::UpdateCounters() gives it its text.
@@ -207,7 +212,9 @@ void PseudoElement::AttachContent() {
   DCHECK(content);
   DCHECK(!content->IsNone());
   for (const ContentData::Item& item : content->GetItems()) {
-    LayoutObject& child = CreateLayoutObjectFor(item, GetDocument(), style);
+    LayoutObject& child = CreateLayoutObjectFor(
+        item, /*is_first=*/&item == &content->GetItems().front(), GetDocument(),
+        style);
     if (box.IsChildAllowed(&child, style)) {
       box.AddChild(&child);
     } else {

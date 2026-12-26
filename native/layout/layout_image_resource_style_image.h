@@ -37,6 +37,7 @@
 
 namespace mitto {
 
+class CssCrossfadeValue;
 class CssValue;
 class Document;
 class LayoutImage;
@@ -47,8 +48,11 @@ class StyleImages;
 // an update, so one that is new there waits for them.
 class LayoutImageResourceStyleImage final : public LayoutImageResource {
  public:
+  // `is_observed` says whether another box, which was there before that of the
+  // image, observes `style_image` too.
   explicit LayoutImageResourceStyleImage(
-      scoped_refptr<const StyleImage> style_image);
+      scoped_refptr<const StyleImage> style_image,
+      bool is_observed = false);
   ~LayoutImageResourceStyleImage() override;
 
   void Trace(cppgc::Visitor* visitor) const override;
@@ -80,6 +84,13 @@ class LayoutImageResourceStyleImage final : public LayoutImageResource {
   void TellBox();
 
   const scoped_refptr<const StyleImage> style_image_;
+  // StyleCrossfadeImage::AddClient(): the first client of a cross-fade is the
+  // only one that hears of images that are there already. The others hear once
+  // another of its images comes, and are 0 by 0 until then. Any other image
+  // tells each of its clients.
+  bool hears_of_present_images_;
+  // The cross-fade that this is a client of, or null.
+  scoped_refptr<const CssCrossfadeValue> crossfade_;
   HeapVector<Resource> resources_;
   // Whether it adds itself to resources, which may have ended.
   bool is_adding_ = false;

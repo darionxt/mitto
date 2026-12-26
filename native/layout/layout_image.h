@@ -64,8 +64,10 @@ class LayoutImage : public LayoutReplaced {
 
   // The image has another state or another size.
   virtual void ImageChanged();
-  // The image that the style gave has failed.
-  virtual void GeneratedImageFailed();
+  // The image that the style gave has failed. `is_at_once` says whether it did
+  // as it was loaded, as that of a `data:` URL does. Blink loads it before it
+  // makes the box, so its element knows by then.
+  virtual void GeneratedImageFailed(bool is_at_once);
   // Something that the natural size goes by, beside the image, has changed.
   virtual void NaturalSizeChanged();
 

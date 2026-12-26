@@ -17798,6 +17798,8 @@ Files:
   native/dom/selection_modifier.h
   native/dom/selection_modifier_line.cc
   native/dom/selection_modifier_line.h
+  native/dom/style_images.cc
+  native/dom/style_images.h
   native/dom/style_media.cc
   native/dom/style_media.h
   native/dom/text_event.cc

@@ -1,5 +1,5 @@
 {
- "chrome": "157.0.8103.39, headless on Windows, over HTTP from 127.0.0.1",
+ "chrome": "157.0.8103.79, headless on macOS, over HTTP from 127.0.0.1",
  "cases": {
   "image: natural size": "40x30 40x30 40x30",
   "image of a style: width: 100px": "100x75",
@@ -51,6 +51,9 @@
   "video: a poster and a width": "100x75",
   "video: a poster that fails": "300x150",
   "video: a lazy video's poster": "40x30",
+  "video: an image as its content": "20x10",
+  "video: a gradient as its content": "0x0",
+  "video: an image that fails as its content": "300x150",
   "video: another poster": "300x150 40x30 20x10 300x150 40x30 300x150",
   "video: a poster for a lazy video of the document": "300x150 40x30",
   "frames and objects: iframe": "304x154",
@@ -66,6 +69,9 @@
   "image of content: on an image": "20x10",
   "image of content: on another element": "20x10",
   "image of content: a width": "50x25",
+  "image of content: a gradient on an image": "0x0",
+  "image of content: a gradient on another element": "0x0",
+  "image of content: a gradient on a zoomed element": "600x300",
   "image of content: a gradient of a pseudo-element": "40x20",
   "image of a pseudo-element: url()": "40",
   "image of a pseudo-element: image-set()": "20",

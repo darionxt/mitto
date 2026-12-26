@@ -361,16 +361,18 @@ TEST(ReplacedSizesTest, GeneratedImageOfMarker) {
             "ol(li#a(::marker('1. ') 'x') li#b(::marker(*) 'x'))");
 }
 
-// The text of a marker and the image of an img come back once the style's image
-// has failed, as this one does for its URL.
+// The text of a marker, the image of an img and a video come back once the
+// style's image has failed, as this one does at once for its URL.
 TEST(ReplacedSizesTest, StyleImagesThatFail) {
   const BoxedDocument document(
       u"<!DOCTYPE html><style>.g { content: url(http://a:b:c/) }"
       u"ol { list-style-image: url(http://a:b:c/) }</style>"
-      u"<body><ol><li id=a>x</li></ol><img id=i class=g><b id=b class=g>x</b>");
+      u"<body><ol><li id=a>x</li></ol><img id=i class=g><b id=b class=g>x</b>"
+      u"<video id=v class=g></video>");
   document.Update();
   EXPECT_TRUE(BoxIn(document, u"a", kPseudoIdMarker).IsLayoutImage());
   EXPECT_TRUE(ImageOf(document, u"i").IsGeneratedContent());
+  EXPECT_FALSE(ImageOf(document, u"v").IsVideo());
   BoxTree& tree = *document.View().GetBoxTree();
   EXPECT_FALSE(tree.HasFailedImage());
   tree.LoadImages();
@@ -380,7 +382,9 @@ TEST(ReplacedSizesTest, StyleImagesThatFail) {
   EXPECT_FALSE(ImageOf(document, u"i").IsGeneratedContent());
   EXPECT_TRUE(ImageOf(document, u"b").IsGeneratedContent());
   EXPECT_EQ(SizeOf(document, u"b"), "0x0");
-  EXPECT_EQ(document.Boxes(), "ol(li#a(::marker('1. ') 'x')) *(img#i b#b)");
+  EXPECT_EQ(SizeOf(document, u"v"), "300x150");
+  EXPECT_EQ(document.Boxes(),
+            "ol(li#a(::marker('1. ') 'x')) *(img#i b#b video#v)");
 }
 
 TEST(ReplacedSizesTest, ConcreteObjectSizes) {

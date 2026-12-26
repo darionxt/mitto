@@ -96,11 +96,13 @@ void LayoutImage::StyleDidChange(const ComputedStyle* old_style,
   }
 }
 
-void LayoutImage::GeneratedImageFailed() {
+void LayoutImage::GeneratedImageFailed(bool is_at_once) {
   Element* const element = GetElement();
-  if (element && element->HasHTMLTagName(u"img")) {
-    // HTMLImageElement::EnsureFallbackForGeneratedContent(): it goes back to
-    // its own image.
+  // HTMLImageElement::EnsureFallbackForGeneratedContent(): it goes back to its
+  // own image. HTMLVideoElement::CreateLayoutObject(): a video goes by the
+  // image only as its box is made.
+  if (element && (element->HasHTMLTagName(u"img") ||
+                  (is_at_once && element->HasHTMLTagName(u"video")))) {
     SetNeedsReattachLayoutTree(*element);
     View()->GetBoxTree()->StyleImageFailed();
     return;

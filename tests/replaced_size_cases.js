@@ -138,6 +138,9 @@
     "a poster and a width": `<video id=a width=100 poster="${large}"></video>`,
     "a poster that fails": `<video id=a poster="${broken}"></video>`,
     "a lazy video's poster": `<video id=a loading=lazy poster="${large}"></video>`,
+    "an image as its content": `<video id=a poster="${large}" style="content: url(${small})"></video>`,
+    "a gradient as its content": `<video id=a style="content: linear-gradient(red, blue)"></video>`,
+    "an image that fails as its content": `<video id=a style="content: url(${broken})"></video>`,
   });
   await run("video: another poster", async () => {
     await build("<video id=a></video>");
@@ -180,6 +183,9 @@
     "on an image": `<img id=a src="${large}" style="content: url(${small})">`,
     "on another element": `<b id=a style="content: url(${small})">x</b>`,
     "a width": `<b id=a style="content: url(${small}); display: inline-block; width: 50px">x</b>`,
+    "a gradient on an image": `<img id=a src="${large}" style="content: linear-gradient(red, blue)">`,
+    "a gradient on another element": "<b id=a style='content: linear-gradient(red, blue)'>x</b>",
+    "a gradient on a zoomed element": "<b id=a style='content: linear-gradient(red, blue); zoom: 2'>x</b>",
     "a gradient of a pseudo-element":
       "<style>#a::before { content: linear-gradient(red, blue); display: block; width: 40px; height: 20px }</style>" +
       "<div id=a style='width: max-content'></div>",

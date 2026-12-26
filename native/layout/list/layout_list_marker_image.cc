@@ -27,7 +27,7 @@ const char* LayoutListMarkerImage::GetName() const {
   return "LayoutListMarkerImage";
 }
 
-void LayoutListMarkerImage::GeneratedImageFailed() {
+void LayoutListMarkerImage::GeneratedImageFailed(bool is_at_once) {
   // If error occurred, image marker should be replaced by a LayoutText.
   View()->GetBoxTree()->StyleImageFailed();
 }

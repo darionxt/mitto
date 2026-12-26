@@ -1,10 +1,12 @@
 """The sizes of images, canvases, videos, frames, objects and image buttons in the Page program, as in Chrome 157.
 
 tests/replaced_size_cases.js runs on tests/data/replaced_size_page.html, which a local server serves at 127.0.0.1 to a
-Page that a Session opened, and each case's value is compared with what Chrome 157.0.8103.39 on Windows gave twice for
-the same script on the same page, in tests/data/replaced_size_cases.json: the sizes of the boxes with and without a size
-of their style's, of their attributes' and of what they show, also after a change of that, the images that styles give,
-and what a point on an image with a map or on a video with controls hits. No value depends on a font.
+Page that a Session opened, and each case's value is compared with what Chrome for Testing 157.0.8103.79 on macOS gave
+twice for the same script on the same page, in tests/data/replaced_size_cases.json. Chrome 157.0.8103.39 on Windows gave
+the same for all but those of a video's `content` and of a gradient as the whole `content` of an element, which it did
+not run. The cases are the sizes of the boxes with and without a size of their style's, of their attributes' and of what
+they show, also after a change of that, the images that styles give, and what a point on an image with a map or on a
+video with controls hits. No value depends on a font.
 native/test/dom/replaced_sizes_test.cc and native/test/dom/image_map_test.cc look at the boxes and the areas
 themselves. docs/runtime.md, "Layout", says what a Page does.
 """
@@ -29,11 +31,6 @@ _PAGE = (_TESTS / "data" / "replaced_size_page.html").read_bytes()
 _CHROME_CASES: dict[str, str] = json.loads((_TESTS / "data" / "replaced_size_cases.json").read_text(encoding="utf-8"))[
     "cases"
 ]
-# What a Page gives in place of Chrome's value, by the case's name.
-_KNOWN_GAPS = {
-    # Chrome gives such a pseudo-element no size, though Blink's code takes the one between the two images'.
-    "image of a pseudo-element: -webkit-cross-fade()": "30",
-}
 
 
 class _PageHandler(http.server.BaseHTTPRequestHandler):
@@ -75,7 +72,7 @@ def cases() -> dict[str, str]:
 
 @pytest.mark.parametrize("name", list(_CHROME_CASES))
 def test_a_replaced_box_has_the_size_that_chrome_gives_it(cases: dict[str, str], name: str) -> None:
-    assert cases.get(name) == _KNOWN_GAPS.get(name, _CHROME_CASES[name])
+    assert cases.get(name) == _CHROME_CASES[name]
 
 
 def test_the_page_runs_every_case_that_chrome_ran(cases: dict[str, str]) -> None:
