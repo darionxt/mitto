@@ -1113,8 +1113,8 @@ def _resumption_responses(cross_site: str, done: Response, script: Response, tex
 
 # The page lays its text out at once, which is when Chrome starts on the fonts that the text uses, and then waits for
 # them. Their answer is no font, so they fail, after their requests. It passes over a face that has not started, as a Page
-# loads no font from a URL yet. Once it does, with #724's next change, the page fails for such a face again. Until then the
-# recorder alone says that a recording lacks a font's request.
+# loads no font from a url() yet. Once a Page does, such a face has to fail the page again. Until then the recorder alone
+# says that a recording lacks a font's request.
 _DOCUMENTS_START_SCRIPT = """
   const moduleRan = new Promise((resolve) => addEventListener("mitto-module", resolve, {once: true}));
   const fontsLoaded = () => {
