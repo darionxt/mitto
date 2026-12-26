@@ -122,8 +122,9 @@ TEST(FrameSetLayoutTest, BordersOfTheFrameSetAround) {
   EXPECT_EQ(inner(u"border=20", u"border=10"), "395x600@0,0 395x600@405,0");
   EXPECT_EQ(inner(u"frameborder=0", u""), "400x600@0,0 400x600@400,0");
   EXPECT_EQ(inner(u"frameborder=0", u"border=10"), "400x600@0,0 400x600@400,0");
+  // One with a border of its own still has the size of that around, 0.
   EXPECT_EQ(inner(u"frameborder=0", u"frameborder=1"),
-            "397x600@0,0 397x600@403,0");
+            "400x600@0,0 400x600@400,0");
 }
 
 // The size of the outer one is that of the viewport, whatever its style is, and

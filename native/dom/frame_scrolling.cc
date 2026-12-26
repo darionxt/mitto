@@ -55,6 +55,7 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/heap_value_vector.h"
+#include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/visual_viewport.h"
@@ -341,6 +342,9 @@ void FrameScrolling::ResizeListenersChanged() {
   window.AwaitFirstLayoutSize();
   if (window.AwaitsFirstLayoutSize()) {
     document_->RequestLayoutInFrame(LayoutReason::kResize);
+    if (Document* const around = DocumentAround()) {
+      around->RequestLayoutInFrame(LayoutReason::kSizesOfFrames);
+    }
   } else if (document_->LoadEventFinished()) {
     // Blink has laid the document out by now, and this listener hears of what
     // changes from here on, so not of a first layout that only it asks for.
@@ -363,6 +367,9 @@ void FrameScrolling::RequestLayouts() {
   }
   if (AwaitsResize()) {
     document_->RequestLayoutAtNextChange(LayoutReason::kResize);
+    if (Document* const around = DocumentAround()) {
+      around->RequestLayoutAtNextChange(LayoutReason::kSizesOfFrames);
+    }
   }
 }
 
@@ -388,6 +395,13 @@ bool FrameScrolling::VisualViewportAwaitsResize() const {
   const VisualViewport* const visual_viewport =
       window ? window->ExistingVisualViewport() : nullptr;
   return visual_viewport && visual_viewport->HasEventListeners(u"resize");
+}
+
+Document* FrameScrolling::DocumentAround() const {
+  const Window* const window = document_->DefaultView();
+  const Frame* const frame = window ? window->GetFrame() : nullptr;
+  HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr;
+  return owner ? &owner->GetDocument() : nullptr;
 }
 
 bool FrameScrolling::AwaitsResize() const {

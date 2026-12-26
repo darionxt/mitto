@@ -222,8 +222,11 @@ enum class LayoutReason {
   // box of the frame's element, or that of a visual viewport, which scrollbars
   // that come or go cause too.
   kResize,
+  // The same in a frame of the document, whose layout gives that frame its
+  // size, also while the frame's own document does not render yet.
+  kSizesOfFrames,
   kMinValue = kPluginElements,
-  kMaxValue = kResize,
+  kMaxValue = kSizesOfFrames,
 };
 
 class Document : public Node {

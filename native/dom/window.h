@@ -730,8 +730,8 @@ class Window final : public WindowProperties, public ExecutionContext {
   std::optional<gfx::Size> layout_size_;
   bool awaits_first_layout_size_ = false;
   bool is_first_layout_size_known_in_blink_ = false;
-  // When the frame's document came.
-  AnimationClock::Moment document_came_;
+  // When the frame's document came, its initial one with the window.
+  AnimationClock::Moment document_came_ = AnimationClock::CurrentMoment();
 
   cppgc::Member<mitto::Document> document_;
   cppgc::Member<mitto::Performance> performance_;

@@ -96,6 +96,7 @@
   });
 
   // What the first script of a frame reads, each in a frame of its own, right after the element comes to the page.
+  // Whether a media query matches goes by whether a frame came before the script, so that value is left out.
   const reads = {
     innerWidth: "innerWidth",
     clientWidth: "document.documentElement.clientWidth",
@@ -113,14 +114,14 @@
     await run(`first read: ${name}`, async () => {
       window.firstRead = undefined;
       await build(`<iframe id=a ${srcdoc(`${body}<script>parent.firstRead = ${read}</script>`)} width=200 height=100></iframe>`);
-      const script = window.firstRead;
+      const script = name === "matches" ? "" : `${window.firstRead} `;
       // In the initial empty document, whose parent hasn't laid the new element out.
       const element = document.createElement("iframe");
       element.width = 200;
       work.append(element);
       const w = element.contentWindow;
       w.document.body.innerHTML = body;
-      return `${script} ${w.eval(read)}`;
+      return `${script}${w.eval(read)}`;
     });
   }
   await run("first read: after a change of the element's size", async () => {

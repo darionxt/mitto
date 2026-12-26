@@ -166,6 +166,10 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   // has to hear of.
   void RequestLayouts();
 
+  // Whether the visual viewport, or the window of a frame, has a listener for
+  // `resize`.
+  bool AwaitsResize() const;
+
  private:
   // LayoutView::CachedScrollDimensions.
   struct HiddenViewport {
@@ -177,8 +181,8 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   // Whether a layout can move some area, also one that is yet to come back.
   bool IsAnywhereScrolled();
   bool VisualViewportAwaitsResize() const;
-  // The same, or whether the window of a frame does.
-  bool AwaitsResize() const;
+  // The document around that of a frame, or null.
+  Document* DocumentAround() const;
   void EnqueueEvent(Node& target, const char16_t* type);
   // LocalFrameView::UpdateCompositorScrollAnimations(), at the end of a frame.
   void UpdateCompositorScrollAnimations();

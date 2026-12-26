@@ -28,7 +28,7 @@
   "size: frames in frames": "100x40 50x40 150 300x100 true",
   "first read: innerWidth": "200 200",
   "first read: clientWidth": "200 200",
-  "first read: matches": "false true",
+  "first read: matches": "true",
   "first read: visualViewport": "200 200",
   "first read: computed vw": "100px 100px",
   "first read: computed vw of a rule": "7px 7px",

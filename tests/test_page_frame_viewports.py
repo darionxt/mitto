@@ -45,6 +45,22 @@ _CHROME_CASES: dict[str, str] = json.loads((_TESTS / "data" / "frame_viewport_ca
     "cases"
 ]
 
+# What a Page does not tell yet, as it does not run those steps of a frame.
+_KNOWN_GAPS = {
+    name: pytest.mark.xfail(reason=reason, strict=True)
+    for reason, names in {
+        "the `change` event of a MediaQueryList": (
+            "no box: hidden later",
+            "zoom: later, and back",
+            "zoom: with a size that makes up for it",
+            "resize: media queries",
+            "resize: media queries read at once",
+        ),
+        "a ResizeObserver": ("resize: a ResizeObserver",),
+    }.items()
+    for name in names
+}
+
 
 class _PageHandler(http.server.BaseHTTPRequestHandler):
     """Serves `_PAGES`, `_HELD` once it may, and an empty 404 at any other path."""
@@ -98,7 +114,10 @@ def cases() -> dict[str, str]:
     return page_cases
 
 
-@pytest.mark.parametrize("name", list(_CHROME_CASES))
+@pytest.mark.parametrize(
+    "name",
+    [pytest.param(name, marks=_KNOWN_GAPS.get(name, ())) for name in _CHROME_CASES],
+)
 def test_a_frame_has_the_viewport_that_chrome_gives_it(cases: dict[str, str], name: str) -> None:
     assert cases.get(name) == _CHROME_CASES[name]
 

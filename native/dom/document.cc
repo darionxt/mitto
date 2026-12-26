@@ -2170,6 +2170,26 @@ void Document::RequestLayoutAtNextChange(LayoutReason reason) {
   }
 }
 
+namespace {
+
+// Whether someone in a frame of the document in `window` listens for `resize`.
+bool HasFrameThatAwaitsResize(const Window& window) {
+  const Frame* const frame = window.GetFrame();
+  for (size_t i = 0; frame && i < frame->ChildCount(); ++i) {
+    const Window* const child = frame->ChildAt(i)->DomWindow();
+    const FrameScrolling* const scrolling =
+        child && child->HasDocument()
+            ? child->GetDocument().ExistingFrameScrolling()
+            : nullptr;
+    if (scrolling && scrolling->AwaitsResize()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
 void Document::UpdateLayoutInFrame() {
   const LayoutReasons reasons = std::exchange(layout_reasons_, {});
   UpdateStyleAndLayoutTree();
@@ -2213,6 +2233,10 @@ void Document::UpdateLayoutInFrame() {
       reasons.Has(LayoutReason::kResize)) {
     EnsureFrameScrolling().RequestLayouts();
   }
+  if (reasons.Has(LayoutReason::kSizesOfFrames) && window_ &&
+      HasFrameThatAwaitsResize(*window_)) {
+    RequestLayoutAtNextChange(LayoutReason::kSizesOfFrames);
+  }
   if (frame_scrolling_) {
     // What it asked of the end of a frame would come one frame late, as this is
     // that end.
@@ -2231,6 +2255,7 @@ bool Document::NeedsLayoutFor(LayoutReason reason) const {
     case LayoutReason::kPositionFallbacks:
     case LayoutReason::kScrollOffsets:
     case LayoutReason::kResize:
+    case LayoutReason::kSizesOfFrames:
       return true;
     case LayoutReason::kFontFaces:
       return NeedsLayoutForFonts();
