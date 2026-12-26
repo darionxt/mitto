@@ -11,6 +11,7 @@
 #include "mitto/dom/editor.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_element.h"
+#include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/selection_modifier.h"
@@ -100,6 +101,25 @@ TEST(TypingCommandTest, AnotherSelectionEndsTyping) {
   editor.Undo();
   EXPECT_EQ(document.Markup(), "<p>a|bc</p>");
   EXPECT_TRUE(editor.CanUndo());
+}
+
+TEST(TypingCommandTest, RemovalOfANodeEndsTypingOnlyInTheDocument) {
+  const SelectedDocument document(u"<p contenteditable>abcd|</p><i id=i>e</i>");
+  Editor& editor = document->EnsureEditor();
+  Element* const detached = CreateHTMLElement(*document, u"i");
+  detached->ParserAppendChild(Text::Create(*document, u"f"));
+  TypingCommand::DeleteKeyPressed(*document);
+  detached->ParserRemoveChild(*detached->FirstChild());
+  TypingCommand::DeleteKeyPressed(*document);
+  Element& connected = document.ById(u"i");
+  connected.ParserRemoveChild(*connected.FirstChild());
+  TypingCommand::DeleteKeyPressed(*document);
+  EXPECT_EQ(document.Markup(), "<p>a|</p><i></i>");
+  editor.Undo();
+  EXPECT_EQ(document.Markup(), "<p>ab|</p><i></i>");
+  editor.Undo();
+  EXPECT_EQ(document.Markup(), "<p>abcd|</p><i></i>");
+  EXPECT_FALSE(editor.CanUndo());
 }
 
 TEST(TypingCommandTest, DeleteWord) {

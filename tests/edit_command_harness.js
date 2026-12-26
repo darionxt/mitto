@@ -1,3 +1,7 @@
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Runs one of Blink's tests of a command of document.execCommand(): puts markup in the body of a frame, with its
 // selection from a "^", the anchor, and a "|", the focus, runs commands, and gives the markup that is left with the
 // selection in it, as Blink's assert_selection() does.
