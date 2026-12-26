@@ -499,7 +499,9 @@ def test_a_video_loads_its_poster_as_an_image_and_takes_its_size(session: mitto.
                 await new Promise((resolve) => setTimeout(resolve, 20));
               }
               sizes.failed = size(failed);
-              return {events, sizes};
+              const entries = performance.getEntriesByType('resource');
+              const types = Object.fromEntries(entries.map((e) => [new URL(e.name).pathname, e.initiatorType]));
+              return {events, sizes, types};
             })()""",
             timeout=_TIMEOUT_SECONDS,
         )
@@ -513,6 +515,7 @@ def test_a_video_loads_its_poster_as_an_image_and_takes_its_size(session: mitto.
             "lazy": "20x10",
             "failed": "300x150",
         },
+        "types": {"/markup.png": "video", "/set.png": "video", "/lazy.png": "video", "/missing.png": "video"},
     }
     lines = server.headers_of("/set.png")[0]
     assert _value(lines, "Sec-Fetch-Dest") == "image"
