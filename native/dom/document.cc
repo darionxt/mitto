@@ -150,6 +150,7 @@
 #include "mitto/dom/layout_tree_builder.h"
 #include "mitto/dom/mathml_element.h"
 #include "mitto/dom/media_query_list.h"
+#include "mitto/dom/media_query_matcher.h"
 #include "mitto/dom/miscellaneous_operations.h"
 #include "mitto/dom/navigation.h"
 #include "mitto/dom/navigation_client.h"
@@ -427,6 +428,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(plugin_updates_);
   visitor->Trace(style_images_);
   visitor->Trace(frame_scrolling_);
+  visitor->Trace(media_query_matcher_);
   visitor->Trace(render_blocking_resource_manager_);
   visitor->Trace(parser_);
   visitor->Trace(load_timing_);
@@ -2004,9 +2006,14 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
       box_tree_->Detach();
       box_tree_ = nullptr;
     }
+    // A frame without a box still answers its media queries.
+    if (IsCurrentDocumentOfItsWindow()) {
+      EvaluateMediaQueryListIfNeeded();
+    }
     return;
   }
   UpdateAnimationTimingIfNeeded();
+  EvaluateMediaQueryListIfNeeded();
   if (!box_tree_) {
     box_tree_ = bindings::MakeGarbageCollected<BoxTree>(
         *this, EnsureStyleEngineOfWindow());
@@ -2090,7 +2097,7 @@ void Document::RequestLayoutInFrame(LayoutReason reason) {
   const bool is_requested = !layout_reasons_.empty();
   layout_reasons_.Put(reason);
   if (!is_requested) {
-    window_->RequestPostLifecycleSteps(base::BindOnce(
+    window_->RequestLayoutInFrame(base::BindOnce(
         [](const cppgc::WeakPersistent<Document>& document) {
           if (document) {
             document->UpdateLayoutInFrame();
@@ -2149,16 +2156,12 @@ void Document::UpdateLayoutInFrame() {
       RequestLayoutAtNextChange(LayoutReason::kFocusedElement);
     }
   }
-  // RunResizeObserverSteps().
-  while (reasons.Has(LayoutReason::kPositionFallbacks) && box_tree_ &&
-         box_tree_->UpdateLastSuccessfulFallbacks()) {
-    UpdateStyleAndLayout();
+  if (reasons.Has(LayoutReason::kPositionFallbacks)) {
+    updates_position_fallbacks_ = true;
   }
-  // As Chrome lays out each frame, one after a change sees what fits then, also
-  // if no script reads the layout.
-  if (reasons.Has(LayoutReason::kPositionFallbacks) && box_tree_ &&
-      box_tree_->HasPositionTryFallbacks()) {
-    RequestLayoutAtNextChange(LayoutReason::kPositionFallbacks);
+  if (reasons.Has(LayoutReason::kMediaQueriesOfFrames) &&
+      MediaQueryMatcher::IsListenedToInFramesOf(*this)) {
+    RequestLayoutAtNextChange(LayoutReason::kMediaQueriesOfFrames);
   }
   if (reasons.Has(LayoutReason::kScrollOffsets) ||
       reasons.Has(LayoutReason::kVisualViewport)) {
@@ -2171,16 +2174,43 @@ void Document::UpdateLayoutInFrame() {
   }
 }
 
+bool Document::UpdatePositionFallbacksInFrame() {
+  if (!std::exchange(updates_position_fallbacks_, false) || !box_tree_) {
+    return false;
+  }
+  if (box_tree_->UpdateLastSuccessfulFallbacks()) {
+    RequestLayoutInFrame(LayoutReason::kPositionFallbacks);
+    return true;
+  }
+  // As Chrome lays out each frame, one after a change sees what fits then, also
+  // if no script reads the layout.
+  if (box_tree_->HasPositionTryFallbacks()) {
+    RequestLayoutAtNextChange(LayoutReason::kPositionFallbacks);
+  }
+  return false;
+}
+
+void Document::UpdateLayoutForResizeObservers() {
+  const AnimationFrameController* const frames =
+      window_ ? window_->GetAnimationFrames() : nullptr;
+  if (frames && !frames->LifecycleUpdatesDeferred()) {
+    UpdateStyleAndLayout();
+  }
+  RequestLayoutAtNextChange(LayoutReason::kResizeObservers);
+}
+
 bool Document::NeedsLayoutFor(LayoutReason reason) const {
   switch (reason) {
     case LayoutReason::kPluginElements:
     case LayoutReason::kStyleImages:
+    case LayoutReason::kMediaQueriesOfFrames:
     // A scroller's focusability lays the boxes out itself.
     case LayoutReason::kFocusedElement:
       return false;
     case LayoutReason::kPositionFallbacks:
     case LayoutReason::kScrollOffsets:
     case LayoutReason::kVisualViewport:
+    case LayoutReason::kResizeObservers:
       return true;
     case LayoutReason::kFontFaces:
       return NeedsLayoutForFonts();
@@ -2329,6 +2359,7 @@ void Document::UpdateStyleAndLayoutTreeForElement(
   }
   UpdateStyleOfFrameOwner();
   UpdateAnimationTimingIfNeeded();
+  EvaluateMediaQueryListIfNeeded();
   // An animation ends with its pseudo-element, which goes along with the boxes
   // once no rule is for it.
   if (std::ranges::any_of(
@@ -2422,6 +2453,19 @@ bool Document::HasNewStyle(
     }
   }
   return false;
+}
+
+void Document::MediaQueryAffectingValueChanged() {
+  if (media_query_matcher_) {
+    evaluate_media_queries_on_style_recalc_ = true;
+    RequestLayoutInFrame(LayoutReason::kMediaQueriesOfFrames);
+  }
+}
+
+void Document::EvaluateMediaQueryListIfNeeded() {
+  if (std::exchange(evaluate_media_queries_on_style_recalc_, false)) {
+    media_query_matcher_->MediaFeaturesChanged();
+  }
 }
 
 void Document::UpdateAnimationTimingIfNeeded() {
@@ -2738,6 +2782,14 @@ PluginUpdates& Document::GetPluginUpdates() {
     plugin_updates_ = bindings::MakeGarbageCollected<PluginUpdates>(*this);
   }
   return *plugin_updates_;
+}
+
+MediaQueryMatcher& Document::EnsureMediaQueryMatcher() {
+  if (!media_query_matcher_) {
+    media_query_matcher_ =
+        bindings::MakeGarbageCollected<MediaQueryMatcher>(*this);
+  }
+  return *media_query_matcher_;
 }
 
 FrameScrolling& Document::EnsureFrameScrolling() {

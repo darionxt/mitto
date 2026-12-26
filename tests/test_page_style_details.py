@@ -10,8 +10,7 @@ Machine prefers the color scheme that the recording's Chrome did, on a display o
 compared with what Chrome gave for the same script, which tests/data/style_detail_cases.json holds.
 
 tests/frame_color_scheme_cases.js changes the color scheme of an <iframe> while its frame is open, one of another site
-and one of the page's own origin. Chrome also fires `change` at a MediaQueryList of the frame, which the recording has
-and a Page does not (docs/runtime.md), so the tests leave the events out.
+and one of the page's own origin, and hears the `change` events of a MediaQueryList in the frame.
 
 The recording comes from Chrome for Testing 157.0.8103.79 on macOS, headless, twice with the same result.
 """
@@ -63,6 +62,10 @@ _KEPT_ANSWERS = {
     "a sheet",
 }
 _SLOTS = "contenteditable through a slot as the host changes"
+_OTHER_SITE = "another site"
+# Chrome draws a frame of another site in its own process, and none of its frames while it is hidden, so that the event
+# of the first style waits until the second shows it. A Page's frames are all of one process (docs/runtime.md).
+_HIDDEN_AND_SHOWN = ("color-scheme: light; display: none", "color-scheme: dark")
 
 
 @pytest.fixture(scope="module")
@@ -139,8 +142,14 @@ def test_an_open_frame_follows_the_color_scheme_of_its_element() -> None:
 
     assert list(record) == list(_RECORD["frames"])
     for name, steps in _RECORD["frames"].items():
-        states = [[style, state["now"]] for style, state in record[name]]
-        assert states == [[style, state["now"]] for style, state in steps], name
+        given = record[name]
+        if name == _OTHER_SITE:
+            hidden = [style for style, _ in steps].index(_HIDDEN_AND_SHOWN[0])
+            shown = hidden + 1 + [style for style, _ in steps[hidden + 1 :]].index(_HIDDEN_AND_SHOWN[1])
+            assert given[hidden][1]["events"] == steps[shown][1]["events"]
+            assert given[shown][1]["events"] == []
+            given[hidden][1]["events"], given[shown][1]["events"] = [], given[hidden][1]["events"]
+        assert given == steps, name
 
 
 def test_the_cases_are_those_of_the_recording(cases: dict[str, Any]) -> None:

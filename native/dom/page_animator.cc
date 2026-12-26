@@ -41,6 +41,21 @@ std::vector<Frame*> FramesInTreeOrder(Frame& top) {
   return frames;
 }
 
+// LocalFrameView::ForAllNonThrottledLocalFrameViews(): the controllers of the
+// documents that a frame of `top`'s page lays out now. A child frame's view
+// throttles until its document's rendering begins.
+std::vector<base::WeakPtr<AnimationFrameController>> UnthrottledControllers(
+    Frame& top) {
+  std::vector<base::WeakPtr<AnimationFrameController>> controllers;
+  for (Frame* const frame : FramesInTreeOrder(top)) {
+    AnimationFrameController* const controller = ControllerOf(*frame);
+    if (controller && controller->CanBeginFrames()) {
+      controllers.push_back(controller->GetWeakPtr());
+    }
+  }
+  return controllers;
+}
+
 }  // namespace
 
 PageAnimator::PageAnimator(Frame& top) : top_(top) {}
@@ -84,6 +99,7 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
   // whose views cannot throttle take part. EventTimingMatchingHTML is on, so
   // each takes part whether or not it waits for anything: a callback that an
   // earlier document's asks of a later one's runs in this frame.
+  const base::WeakPtr<PageAnimator> self = weak_factory_.GetWeakPtr();
   std::vector<base::WeakPtr<AnimationFrameController>> controllers;
   std::vector<base::WeakPtr<AnimationFrameController>> all_controllers;
   for (Frame* const frame : FramesInTreeOrder(*top_)) {
@@ -139,6 +155,14 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
       controller->DispatchEvents(AnimationFrameController::EventStep::kScroll);
     }
   }
+  // 10: the media queries whose answer changed.
+  for (const base::WeakPtr<AnimationFrameController>& controller :
+       controllers) {
+    if (controller) {
+      controller->DispatchEvents(
+          AnimationFrameController::EventStep::kMediaQuery);
+    }
+  }
   // 11: the smooth scrolls of the main thread and the animations, as
   // LocalFrameView::ServiceScrollAnimations() has them, then the events that
   // they and the DOM queued but those of other steps, such as a dialog's close.
@@ -171,16 +195,23 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
       next_frame_has_callback = true;
     }
   }
-  // LocalFrameView::RunStyleAndLayoutLifecyclePhases(), whose end starts the
-  // animations that wait.
+  if (!self) {
+    return;
+  }
+  // 16 and on: the lifecycle of the documents that there are now, a frame that
+  // a callback made among them, as LocalFrameView::UpdateAllLifecyclePhases()
+  // finds them.
+  controllers = UnthrottledControllers(*top_);
+  AnimationFrameController::UpdateLifecyclePhases(controllers);
+  // DocumentAnimations::UpdateAnimations(), which starts the animations that
+  // wait.
   for (const base::WeakPtr<AnimationFrameController>& controller :
        controllers) {
     if (controller) {
       controller->UpdateAnimationsAtEnd();
     }
   }
-  // LocalFrameView::RunPostLifecycleSteps(), once the page's lifecycle, which
-  // the Page, laying nothing out, does not run, is done.
+  // LocalFrameView::RunPostLifecycleSteps().
   for (const base::WeakPtr<AnimationFrameController>& controller :
        controllers) {
     if (controller) {
