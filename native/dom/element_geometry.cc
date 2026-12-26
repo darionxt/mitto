@@ -106,6 +106,8 @@
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/style_engine.h"
+#include "mitto/dom/svg_element.h"
+#include "mitto/dom/svg_elements.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/adjust_for_absolute_zoom.h"
 #include "mitto/layout/casting.h"
@@ -124,15 +126,6 @@ namespace mitto {
 
 namespace {
 
-// Document::UpdateStyleAndLayoutForNode(): brings the styles and the layout up
-// to date for a read of `node`, which a node outside the document skips, as it
-// has no box to read.
-void UpdateStyleAndLayoutForNode(const Node& node) {
-  if (node.IsConnected()) {
-    node.GetDocument().UpdateStyleAndLayout();
-  }
-}
-
 // Document::UpdateStyleAndLayoutTreeForElement(): the same for the styles and
 // the boxes alone. Blink's brings the boxes up to date too, where the
 // Document's of that name updates the element's style alone.
@@ -149,22 +142,12 @@ bool IsKnownGapOfLayout(const LayoutObject& layout_object) {
   return layout_object.View()->HasStandInLayout();
 }
 
-// Reports `member` as a Known Gap, as getComputedStyle() reports a length
-// that it reads off a box that is not Chrome's. A test's isolate, which has no
-// Page's data, hears of nothing.
-void ReportKnownGap(std::string_view member) {
-  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  if (isolate && bindings::PerIsolateData::FeaturesOf(isolate)) {
-    bindings::PerIsolateData::From(isolate)->ReportKnownGapOfBehaviour(member);
-  }
-}
-
 // The same when what `member` reads off the box of `element` may not be
 // Chrome's.
 void ReportIfKnownGapOfLayout(const Element& element, std::string_view member) {
   if (const LayoutObject* const layout_object = element.GetLayoutObject();
       layout_object && IsKnownGapOfLayout(*layout_object)) {
-    ReportKnownGap(member);
+    ReportKnownGapOfGeometry(member);
   }
 }
 
@@ -178,16 +161,6 @@ bool IsOnKnownGapOfMotionPath(const LayoutObject& layout_object) {
     }
   }
   return false;
-}
-
-// The same for the rects of `element` in the viewport, which a motion path on
-// the way moves too.
-void ReportIfKnownGapOfRects(const Element& element, std::string_view member) {
-  if (const LayoutObject* const layout_object = element.GetLayoutObject();
-      layout_object && (IsKnownGapOfLayout(*layout_object) ||
-                        IsOnKnownGapOfMotionPath(*layout_object))) {
-    ReportKnownGap(member);
-  }
 }
 
 const LayoutBox* GetLayoutBox(const Element& element) {
@@ -235,7 +208,7 @@ PhysicalRect PhysicalClientRect(const LayoutBox& box) {
 void ReportIfTextFieldWithValue(const LayoutBox& box, std::string_view member) {
   if (IsTextField(box) && static_cast<const HTMLInputElement*>(box.GetElement())
                                   ->InnerEditorValueLength() != 0) {
-    ReportKnownGap(member);
+    ReportKnownGapOfGeometry(member);
   }
 }
 LayoutUnit ScrollWidthOfBox(const LayoutBox& box) {
@@ -257,14 +230,24 @@ bool IsViewportScrollElement(const Element& element) {
           document.Body() == &element);
 }
 
-// Element::ClientQuads(). An element of SVG has no box of its own yet, but
-// for the outermost svg, whose box is an ordinary one.
+// Element::ClientQuads().
 std::vector<gfx::QuadF> ClientQuads(const Element& element) {
   std::vector<gfx::QuadF> quads;
   const LayoutObject* const layout_object = element.GetLayoutObject();
   if (!layout_object) {
     return quads;
   }
+  if (layout_object->IsSVGChild()) {
+    // Get the bounding rectangle from the SVG model.
+    const auto& svg_element = static_cast<const SVGElement&>(element);
+    if (svg_element.IsSVGGraphicsElement() &&
+        !static_cast<const SVGGraphicsElement&>(svg_element).IsNonRendered()) {
+      quads.push_back(LocalToAbsoluteQuad(
+          *layout_object, gfx::QuadF(layout_object->ObjectBoundingBox())));
+    }
+    return quads;
+  }
+
   // FIXME: Handle table/inline-table with a caption.
   if (layout_object->IsBoxModelObject() || layout_object->IsBR()) {
     AbsoluteQuads(*layout_object, quads);
@@ -324,9 +307,37 @@ int32_t OffsetTopOrLeft(HTMLElement& element, bool top) {
 
 }  // namespace
 
+void UpdateStyleAndLayoutForNode(const Node& node) {
+  if (node.IsConnected()) {
+    node.GetDocument().UpdateStyleAndLayout();
+  }
+}
+
+void ReportKnownGapOfGeometry(std::string_view member) {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  if (isolate && bindings::PerIsolateData::FeaturesOf(isolate)) {
+    bindings::PerIsolateData::From(isolate)->ReportKnownGapOfBehaviour(member);
+  }
+}
+
+void ReportIfKnownGapOfRects(const Element& element, std::string_view member) {
+  if (const LayoutObject* const layout_object = element.GetLayoutObject();
+      layout_object && (IsKnownGapOfLayout(*layout_object) ||
+                        IsOnKnownGapOfMotionPath(*layout_object))) {
+    ReportKnownGapOfGeometry(member);
+    return;
+  }
+  // What an outermost svg holds has no part in its own rects.
+  if (IsSVGElement(&element) &&
+      !IsOutermostSVGSVGElement(static_cast<const SVGElement&>(element)) &&
+      HoldsSVGElementWithoutBox(element)) {
+    ReportKnownGapOfGeometry(member);
+  }
+}
+
 void ReportIfStandInLayout(const LayoutView& view, std::string_view member) {
   if (view.HasStandInLayout()) {
-    ReportKnownGap(member);
+    ReportKnownGapOfGeometry(member);
   }
 }
 

@@ -287,8 +287,10 @@ const LayoutObject* CSSComputedStyleDeclaration::UpdateLayoutFor(
   }
   // CSSProperty::IsLayoutDependent(): neither does a property of an inline box,
   // so that one that sticks gives the insets that its last layout found.
-  if (goes_by_last_layout || !styled_element->GetLayoutObject()->IsBox()) {
-    return styled_element->GetLayoutObject();
+  const LayoutObject* const layout_object = styled_element->GetLayoutObject();
+  if (goes_by_last_layout ||
+      !(layout_object->IsBox() || layout_object->IsSVG())) {
+    return layout_object;
   }
   document.UpdateStyleAndLayout();
   return styled_element->GetLayoutObject();

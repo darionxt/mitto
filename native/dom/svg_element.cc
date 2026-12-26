@@ -1,21 +1,6 @@
 // Copyright (C) 2004, 2005, 2006, 2008 Nikolas Zimmermann <zimmermann@kde.org>
 // Copyright (C) 2004, 2005, 2006 Rob Buis <buis@kde.org>
 // Copyright (C) 2009, 2014 Apple Inc. All rights reserved.
-// Copyright (C) 2004, 2005, 2006, 2007 Nikolas Zimmermann <zimmermann@kde.org>
-// Copyright (C) 2009 Dirk Schulze <krit@webkit.org>
-// Copyright (C) 2004, 2005, 2007, 2008 Nikolas Zimmermann <zimmermann@kde.org>
-// Copyright (C) 2004, 2005, 2006, 2007, 2008 Nikolas Zimmermann
-// <zimmermann@kde.org>
-// Copyright (C) 2004, 2005, 2006, 2007 Rob Buis <buis@kde.org>
-// Copyright (C) Research In Motion Limited 2009-2010. All rights reserved.
-// Copyright (C) 2004, 2005, 2006 Nikolas Zimmermann <zimmermann@kde.org>
-// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Rob Buis <buis@kde.org>
-// Copyright (C) 2007 Apple Inc. All rights reserved.
-// Copyright (C) 2014 Google, Inc.
-// Copyright (C) 2007 Nikolas Zimmermann <zimmermann@kde.org>
-// Copyright (C) 2010 Rob Buis <rwlbuis@gmail.com>
-// Copyright (C) 2004, 2005, 2007 Nikolas Zimmermann <zimmermann@kde.org>
-// Copyright (C) 2004, 2005, 2006, 2010 Rob Buis <buis@kde.org>
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -61,8 +46,6 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "mitto/dom/svg_element.h"
-
-#include <algorithm>
 
 #include "base/auto_reset.h"
 #include "mitto/bindings/dictionaries.h"
@@ -110,44 +93,10 @@ bool IsSVGElement(const Node* node) {
              html_names::kSvgNamespace;
 }
 
-namespace {
-
 bool IsSVGElementNamed(const Node* node, std::u16string_view local_name) {
   return IsSVGElement(node) &&
          static_cast<const Element*>(node)->LocalName() == local_name;
 }
-
-// The elements that have a layout object in any parent of SVG, but for g,
-// marker and svg.
-constexpr std::u16string_view kRenderedElements[] = {
-    u"a",       u"circle",  u"clipPath",       u"defs",
-    u"ellipse", u"filter",  u"foreignObject",  u"image",
-    u"line",    u"mask",    u"linearGradient", u"path",
-    u"pattern", u"polygon", u"polyline",       u"radialGradient",
-    u"rect",    u"switch",  u"symbol",         u"text",
-    u"use"};
-
-// The classes with SVGFilterPrimitiveStandardAttributes, which have one in a
-// filter.
-constexpr std::u16string_view kFilterPrimitives[] = {u"feBlend",
-                                                     u"feColorMatrix",
-                                                     u"feComponentTransfer",
-                                                     u"feComposite",
-                                                     u"feConvolveMatrix",
-                                                     u"feDiffuseLighting",
-                                                     u"feDisplacementMap",
-                                                     u"feDropShadow",
-                                                     u"feFlood",
-                                                     u"feGaussianBlur",
-                                                     u"feImage",
-                                                     u"feMerge",
-                                                     u"feMorphology",
-                                                     u"feOffset",
-                                                     u"feSpecularLighting",
-                                                     u"feTile",
-                                                     u"feTurbulence"};
-
-}  // namespace
 
 bool IsOutermostSVGSVGElement(const SVGElement& element) {
   if (element.LocalName() != u"svg") {
@@ -219,41 +168,6 @@ void SVGElement::SendSVGLoadEventToSelfAndAncestorChainIfPossible() {
     static_cast<SVGElement*>(parent)
         ->SendSVGLoadEventToSelfAndAncestorChainIfPossible();
   }
-}
-
-bool SVGElement::LayoutObjectIsNeeded(EDisplay display) const {
-  const bool is_displayed =
-      display != EDisplay::kNone && display != EDisplay::kContents;
-  const std::u16string_view name = LocalName();
-  // <svg> elements don't need an SVG parent to render.
-  if (name == u"svg") {
-    return is_displayed;
-  }
-  const Node* const parent = ParentNode();
-  if (!IsSVGElement(parent)) {
-    return false;
-  }
-  // These two have one even if display is set to 'none'.
-  if (name == u"g" || name == u"marker") {
-    return true;
-  }
-  if (!is_displayed) {
-    return false;
-  }
-  if (name == u"tspan") {
-    return IsSVGElementNamed(parent, u"a") ||
-           IsSVGElementNamed(parent, u"text") ||
-           IsSVGElementNamed(parent, u"textPath") ||
-           IsSVGElementNamed(parent, u"tspan");
-  }
-  if (name == u"textPath") {
-    return IsSVGElementNamed(parent, u"a") ||
-           IsSVGElementNamed(parent, u"text");
-  }
-  if (std::ranges::contains(kFilterPrimitives, name)) {
-    return IsSVGElementNamed(parent, u"filter");
-  }
-  return std::ranges::contains(kRenderedElements, name);
 }
 
 SVGSVGElement* SVGElement::OwnerSVGElement() const {
