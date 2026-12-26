@@ -23,6 +23,8 @@ class InterpolableValue {
   InterpolableValue& operator=(const InterpolableValue&) = delete;
   virtual ~InterpolableValue();
 
+  virtual std::unique_ptr<InterpolableValue> Clone() const = 0;
+
   // The value at `progress` of the way to `to`, which may be before 0 or after
   // 1.
   virtual std::unique_ptr<InterpolableValue> Interpolate(
@@ -47,6 +49,7 @@ class InterpolableNumber final : public InterpolableValue {
   double Value() const { return value_; }
 
   // InterpolableValue:
+  std::unique_ptr<InterpolableValue> Clone() const override;
   std::unique_ptr<InterpolableValue> Interpolate(
       const InterpolableValue& to,
       double progress) const override;

@@ -35,6 +35,7 @@
 
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/dom/ui_event_with_key_state.h"
+#include "mitto/dom/web_keyboard_event.h"
 
 namespace mitto {
 
@@ -51,9 +52,14 @@ class KeyboardEvent final : public UIEventWithKeyState {
 
   static KeyboardEvent* Create(const std::u16string& type,
                                const bindings::KeyboardEventInit& init);
+  // The event of a key that the user pressed, which is trusted, in `window`.
+  static KeyboardEvent* Create(const WebKeyboardEvent& key, Window& window);
 
   KeyboardEvent(const std::u16string& type,
                 const bindings::KeyboardEventInit& init);
+  KeyboardEvent(const std::u16string& type,
+                const bindings::UIEventInit& init,
+                const WebKeyboardEvent& key);
   ~KeyboardEvent() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;

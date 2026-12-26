@@ -11,17 +11,19 @@ the requests of Session do, and AsyncPage when the Session's event fd, or its wa
 """
 
 import contextlib
+import functools
 import json
 import threading
 import time
 from collections import deque
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from types import TracebackType
 from typing import Any, Self
 
 from mitto._arguments import require_type
-from mitto._errors import PageEndedError, PageTimeoutError, ScriptError
+from mitto._errors import PageEndedError, PageError, PageInputError, PageTimeoutError, ScriptError
+from mitto._input import Typist, key_samples
 from mitto._native import (
     OWN_WINDOW,
     ConsoleMessage,
@@ -31,6 +33,8 @@ from mitto._native import (
     PageEnded,
     PageErrorCode,
     PageEvaluated,
+    PageInputOutcome,
+    PageInputPlayed,
     PageLoaded,
     PageNavigated,
     PageNavigationStarted,
@@ -44,10 +48,12 @@ from mitto._timeout import to_seconds
 
 __all__ = [
     "EVENTS_PER_TURN",
+    "INPUT_END",
     "KEPT_REPORTS",
     "KEPT_REPORT_TEXT",
     "OPENING_PASSED",
     "ConsoleMessage",
+    "Keyboard",
     "Page",
     "PageNavigation",
     "PagePopup",
@@ -73,6 +79,9 @@ EVENTS_PER_TURN = 100
 # after the start of the navigation that the Popup's open() started, if any, so that the wait can tell a Popup that stays
 # at about:blank from one whose navigation has not arrived yet.
 OPENING_PASSED = "0"
+
+# What a call that plays input waits for, as its timeout says.
+INPUT_END = "the end of the input"
 
 
 class LastReports[T]:
@@ -275,7 +284,7 @@ class PageRecord:
 
     def __init__(self) -> None:
         # The calls that a caller waits for, with their results once they have arrived.
-        self._results: dict[int, PageEvaluated | None] = {}
+        self._results: dict[int, PageEvaluated | PageInputPlayed | None] = {}
         self.console_messages: LastReports[ConsoleMessage] = LastReports(lambda message: message.text)
         self.uncaught_errors: LastReports[str] = LastReports(str)
         self.known_gaps: LastReports[str] = LastReports(str)
@@ -303,14 +312,14 @@ class PageRecord:
         """Stop keeping the result of `call`, which nobody waits for any longer, and drop it if it has arrived."""
         self._results.pop(call, None)
 
-    def take(self, call: int) -> PageEvaluated | None:
+    def take(self, call: int) -> PageEvaluated | PageInputPlayed | None:
         """Return the result of `call` if it has arrived, which forget() then drops, or its failure once the Page has ended.
 
         Each call that has no result when the Page ends fails as the Page ended, and its own event may come later, or with
         nothing to say that it has, as when the Session has closed.
         """
-        if (evaluated := self._results.get(call)) is not None:
-            return evaluated
+        if (result := self._results.get(call)) is not None:
+            return result
         if self.ended is not None:
             return PageEvaluated(call=call, error=self.ended.error, message=self.ended.message)
         return None
@@ -319,7 +328,7 @@ class PageRecord:
         """Sort an event of the Page. A result that nobody waits for any longer goes, and so does an event of a window
         that has closed."""
         match event:
-            case PageEvaluated(call=call) if call in self._results:
+            case PageEvaluated(call=call) | PageInputPlayed(call=call) if call in self._results:
                 self._results[call] = event
             case ConsoleMessage():
                 self.console_messages.append(event)
@@ -342,7 +351,7 @@ class PageRecord:
                 if (popup := self._popups.pop(number, None)) is not None:
                     popup.closed = event
                     self._bound_new_popups()
-            case PageEvaluated():
+            case PageEvaluated() | PageInputPlayed():
                 pass
 
     def _bound_new_popups(self) -> None:
@@ -467,27 +476,107 @@ def navigation_of(native: NativePage, outcome: _OwnNavigation | PageEnded | Page
             raise AssertionError("a navigation that has not ended")
 
 
-def outcome_of(evaluated: PageEvaluated) -> Any:
-    """Return the result of a call, as Python's json reads it, with None for what JSON.stringify() writes nothing for.
+def outcome_of(result: PageEvaluated | PageInputPlayed) -> Any:
+    """Return the result of a call, as Python's json reads a script's, with None for what JSON.stringify() writes nothing
+    for and for an input that has been played.
 
     Raises:
+        PageInputError: If an input found no element that its selector matches.
+        ValueError: If an input's selector is none.
+        NotImplementedError: If an input needs a pointer, which a Page has none of yet.
+        PageError: If the window of an input closed first.
         ScriptError: If the script threw, the promise that it gave was rejected, or its result cannot be read as JSON,
             such as an array nested deeper than Python's json reads.
         PageEndedError: If the Page has ended.
     """
-    match evaluated.error:
-        case PageErrorCode.NONE:
-            if not evaluated.result:
+    match result:
+        case PageInputPlayed(error=PageErrorCode.NONE, outcome=outcome, message=message):
+            _require_played(outcome, message)
+        case PageEvaluated(error=PageErrorCode.NONE, result=text):
+            if not text:
                 return None
             try:
-                return json.loads(evaluated.result)
+                return json.loads(text)
             except (ValueError, RecursionError) as error:
                 # The Page process writes it, so it may be anything.
                 raise ScriptError(f"the result of the script cannot be read as JSON: {error}") from None
-        case PageErrorCode.SCRIPT:
-            raise ScriptError(evaluated.message)
-        case _:
-            raise PageEndedError(evaluated.message)
+        case PageEvaluated(error=PageErrorCode.SCRIPT, message=message):
+            raise ScriptError(message)
+        case PageEvaluated(message=message) | PageInputPlayed(message=message):
+            raise PageEndedError(message)
+
+
+def _require_played(outcome: PageInputOutcome, message: str) -> None:
+    """Return if an input has been played, or raise why it has not, as outcome_of() says."""
+    match outcome:
+        case PageInputOutcome.PLAYED:
+            pass
+        case PageInputOutcome.NO_ELEMENT:
+            raise PageInputError(message)
+        case PageInputOutcome.BAD_SELECTOR:
+            raise ValueError(message)
+        case PageInputOutcome.NEEDS_POINTER:
+            raise NotImplementedError(f"{message}, and a Page cannot click yet: give it the focus with a script")
+        case PageInputOutcome.WINDOW_CLOSED:
+            raise PageError(message)
+
+
+class Keyboard:
+    """The keyboard of a Page's window, a US one, whose keys go to what has the focus there. Page.keyboard and
+    PagePopup.keyboard give it.
+
+    A key that down() presses stays down until up() releases it, for every call and every window of the Page, and does not
+    repeat by itself: another down() of it is a repeat.
+    """
+
+    def __init__(self, typist: Typist, play: Callable[[bytes, float | None, bool], None]) -> None:
+        self._typist = typist
+        self._play = play
+
+    def down(self, key: str, *, after: float | None = None, timeout: float | None = None) -> None:
+        """Press a key, and block until the Page's scripts have had its events.
+
+        Args:
+            key: The key: a KeyboardEvent.code, such as "ShiftRight" or "Numpad1", a character of the US layout, whose
+                case makes no difference, as Shift decides what the key gives, or a KeyboardEvent.key, such as "Enter" or
+                "Control", which is the left one.
+            after: How many seconds after the end of the input before it goes down, or None for now.
+            timeout: How many seconds to wait for its end, or None to wait for as long as it takes.
+
+        Raises:
+            TypeError: As Page.type() does.
+            ValueError: If no US keyboard has the key, and as Page.type() does.
+            PageError: As Page.type() does.
+            PageEndedError: As Page.type() does.
+            PageTimeoutError: As Page.type() does.
+        """
+        self._play(key_samples(key, down=True, after=after), timeout, after is not None)
+
+    def up(self, key: str, *, after: float | None = None, timeout: float | None = None) -> None:
+        """Release a key, as down() presses one.
+
+        Raises:
+            TypeError: As down() does.
+            ValueError: As down() does.
+            PageError: As down() does.
+            PageEndedError: As down() does.
+            PageTimeoutError: As down() does.
+        """
+        self._play(key_samples(key, down=False, after=after), timeout, after is not None)
+
+    def type(
+        self, text: str, *, gaps: Sequence[float] | None = None, hold: float | None = None, timeout: float | None = None
+    ) -> None:
+        """Type `text` into whatever has the focus, as Page.type() does into an element.
+
+        Raises:
+            TypeError: As Page.type() does.
+            ValueError: As Page.type() does.
+            PageError: As Page.type() does.
+            PageEndedError: As Page.type() does.
+            PageTimeoutError: As Page.type() does.
+        """
+        self._play(self._typist.type(text, gaps=gaps, hold=hold), timeout, False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -500,6 +589,9 @@ class _PopupCalls:
         evaluate: Runs a script in a window, with a timeout, and returns its result.
         wait_for_load: Waits, with a timeout, until a Popup's document has loaded.
         wait_for_navigation: Waits, with a timeout, for the next navigation of a window, and returns how it ended.
+        typist: Works out the samples of what a caller types.
+        play: Plays the samples of an input in a window, with a timeout, after a wait that counts from the end of the
+            input before if the last argument says so.
     """
 
     url: Callable[[WindowRecord], str]
@@ -507,6 +599,8 @@ class _PopupCalls:
     evaluate: Callable[[str, float | None, int], Any]
     wait_for_load: Callable[[float | None, WindowRecord], None]
     wait_for_navigation: Callable[[float | None, WindowRecord], PageNavigation]
+    typist: Typist
+    play: Callable[[bytes, float | None, int, bool], None]
 
 
 class PagePopup:
@@ -520,6 +614,9 @@ class PagePopup:
     def __init__(self, record: WindowRecord, calls: _PopupCalls) -> None:
         self._record = record
         self._calls = calls
+        self._keyboard = Keyboard(
+            calls.typist, lambda samples, timeout, after: calls.play(samples, timeout, record.number, after)
+        )
 
     @property
     def url(self) -> str:
@@ -582,6 +679,58 @@ class PagePopup:
         """
         return self._calls.wait_for_navigation(timeout, self._record)
 
+    @property
+    def keyboard(self) -> Keyboard:
+        """The keyboard, whose keys go to what has the focus in the Popup."""
+        return self._keyboard
+
+    def type(
+        self,
+        selector: str,
+        text: str,
+        *,
+        gaps: Sequence[float] | None = None,
+        hold: float | None = None,
+        timeout: float | None = None,
+    ) -> None:
+        """Type `text` into the first element of the Popup's document that `selector` matches, as Page.type() does.
+
+        Raises:
+            TypeError: As Page.type() does.
+            ValueError: As Page.type() does.
+            NotImplementedError: As Page.type() does.
+            PageInputError: As Page.type() does.
+            PageError: As Page.type() does.
+            PageEndedError: As Page.type() does.
+            PageTimeoutError: As Page.type() does.
+        """
+        samples = self._calls.typist.type_into(selector, text, gaps=gaps, hold=hold)
+        self._calls.play(samples, timeout, self._record.number, False)
+
+    def press(self, keys: str, *, hold: float | None = None, timeout: float | None = None) -> None:
+        """Press a key or a chord in the Popup, as Page.press() does in the Page's own window.
+
+        Raises:
+            TypeError: As Page.press() does.
+            ValueError: As Page.press() does.
+            PageError: As Page.press() does.
+            PageEndedError: As Page.press() does.
+            PageTimeoutError: As Page.press() does.
+        """
+        self._calls.play(self._calls.typist.press(keys, hold=hold), timeout, self._record.number, False)
+
+    def paste(self, text: str, *, timeout: float | None = None) -> None:
+        """Paste `text` in the Popup, as Page.paste() does in the Page's own window.
+
+        Raises:
+            TypeError: As Page.paste() does.
+            ValueError: As Page.paste() does.
+            PageError: As Page.paste() does.
+            PageEndedError: As Page.paste() does.
+            PageTimeoutError: As Page.paste() does.
+        """
+        self._calls.play(self._calls.typist.paste(text), timeout, self._record.number, False)
+
 
 class Page:
     """A Page on a Session, whose scripts run in a process of its own. Close it with close() or a with statement.
@@ -590,9 +739,13 @@ class Page:
     hands each the result it waits for.
     """
 
-    def __init__(self, native: NativePage, url: str) -> None:
+    def __init__(self, native: NativePage, url: str, typist: Typist) -> None:
         self._native = native
         self._url = url
+        self._typist = typist
+        self._keyboard = Keyboard(
+            typist, lambda samples, timeout, after: self._play(samples, timeout, OWN_WINDOW, after)
+        )
         self._record = PageRecord()
         self._lock = threading.Lock()
         self._event_taken = threading.Condition(self._lock)
@@ -608,6 +761,8 @@ class Page:
             evaluate=self._evaluate,
             wait_for_load=self._wait_for_popup_load,
             wait_for_navigation=self._wait_for_navigation,
+            typist=typist,
+            play=self._play,
         )
 
     def __enter__(self) -> Self:
@@ -735,24 +890,127 @@ class Page:
         """
         return self._evaluate(expression, timeout, OWN_WINDOW)
 
+    @property
+    def keyboard(self) -> Keyboard:
+        """The keyboard, whose keys go to what has the focus in the Page's own window."""
+        return self._keyboard
+
+    def type(
+        self,
+        selector: str,
+        text: str,
+        *,
+        gaps: Sequence[float] | None = None,
+        hold: float | None = None,
+        timeout: float | None = None,
+    ) -> None:
+        """Type `text` into the first element that `selector` matches, key by key, and block until the last key is up.
+
+        Each character is the press of its key on a US keyboard, with Shift where it takes it, a line feed the Enter key's
+        and a tab the Tab key's. The Page's scripts see the events that Chrome on Windows gives those keys, and a key does
+        what it does there. The element has to have the focus, since nothing gives a Page a click yet that would give it
+        to it: page.evaluate("document.querySelector('#name').focus()") does.
+
+        Args:
+            selector: A CSS selector.
+            text: What to type.
+            gaps: The seconds from each key's press to the next one's, one fewer than the characters, played as they are,
+                or None for the rhythm of the person at the Session's Machine, which differs from call to call.
+            hold: The seconds that each key stays down, or None for that person's.
+            timeout: How many seconds to wait for the end, or None to wait for as long as it takes. The input is played to
+                its end either way.
+
+        Raises:
+            TypeError: If an argument is not of its type.
+            ValueError: If `text` is empty, holds a character that no US key types, which paste() gives a Page, or takes
+                more than an hour or 65,536 presses, releases and pauses to type, `selector` is no selector, the gaps are
+                not as many as they have to be, a time is negative or not finite, `timeout` is not a positive number of at
+                most 2,000,000 seconds, or this Page has been closed, also by another thread while this waited.
+            NotImplementedError: If the element does not have the focus.
+            PageInputError: If no element matches `selector`.
+            PageError: If the window has closed first.
+            PageEndedError: If the Page has ended.
+            PageTimeoutError: If `timeout` passed first.
+        """
+        self._play(self._typist.type_into(selector, text, gaps=gaps, hold=hold), timeout)
+
+    def press(self, keys: str, *, hold: float | None = None, timeout: float | None = None) -> None:
+        """Press a key, or several at once, in what has the focus, and block until the last is up.
+
+        Args:
+            keys: A key as Keyboard.down() takes it, where "A" or "!" alone comes with Shift, or a chord with "+" between
+                its keys, such as "Control+A" or "Shift+Tab", which go down in order and come up in reverse. A chord has
+                Shift only where it names it.
+            hold: The seconds that the last key stays down, or None for the person's at the Session's Machine.
+            timeout: How many seconds to wait for the end, or None to wait for as long as it takes.
+
+        Raises:
+            TypeError: As type() does.
+            ValueError: If no US keyboard has a key, and as type() does.
+            PageError: As type() does.
+            PageEndedError: As type() does.
+            PageTimeoutError: As type() does.
+        """
+        self._play(self._typist.press(keys, hold=hold), timeout)
+
+    def paste(self, text: str, *, timeout: float | None = None) -> None:
+        """Put `text` on the Page's clipboard, which is no other Page's nor the computer's, and press Control and V.
+
+        Args:
+            text: What to paste, which may hold any character.
+            timeout: How many seconds to wait for the end, or None to wait for as long as it takes.
+
+        Raises:
+            TypeError: As type() does.
+            ValueError: If `text` holds a lone surrogate or is longer than a Page takes, and as type() does.
+            PageError: As type() does.
+            PageEndedError: As type() does.
+            PageTimeoutError: As type() does.
+        """
+        self._play(self._typist.paste(text), timeout)
+
+    def _perform_actions(self, sources: Sequence[Mapping[str, object]], *, timeout: float | None = None) -> None:
+        """Play the input sources of WebDriver's Perform Actions, as ChromeDriver does, and block until the last tick is
+        over, for the tests that drive a browser through it.
+
+        Raises:
+            ValueError: If the actions are not WebDriver's, or press a key that no US keyboard has, and as type() does.
+            NotImplementedError: If a source is a pointer or a wheel.
+            PageError: As type() does.
+            PageEndedError: As type() does.
+            PageTimeoutError: As type() does.
+        """
+        # Refuses a wrong timeout before the typist takes the keys for pressed.
+        to_seconds(timeout)
+        self._play(self._typist.perform(sources), timeout)
+
     def _evaluate(self, expression: str, timeout: float | None, window: int) -> Any:
         """Run a script in `window`, as evaluate() does in the Page's own."""
         require_type("expression", expression, str, "text")
+        return self._call(lambda: self._native.evaluate(expression, window), timeout, PageTimeoutError)
+
+    def _play(self, samples: bytes, timeout: float | None, window: int = OWN_WINDOW, after: bool = False) -> None:
+        """Play the samples of an input in `window`, and block until it has ended."""
+        timed_out = functools.partial(PageTimeoutError, what=INPUT_END)
+        self._call(lambda: self._native.play_input(samples, window, after=after), timeout, timed_out)
+
+    def _call(self, start: Callable[[], int], timeout: float | None, timed_out: Callable[[float], PageError]) -> Any:
+        """Send the call that `start` starts, which returns its number, and block until its result has arrived."""
         seconds = to_seconds(timeout)
         deadline = None if seconds is None else time.monotonic() + seconds
         with self._lock:
             self._require_open()
             # Under the lock, so that no thread that takes events can take this result before it is expected.
-            call = self._native.evaluate(expression, window)
+            call = start()
             self._record.expect(call)
             try:
-                evaluated = self._wait_until(lambda: self._record.take(call), deadline)
+                result = self._wait_until(lambda: self._record.take(call), deadline)
             finally:
                 self._record.forget(call)
-        if evaluated is None:
+        if result is None:
             assert seconds is not None
-            raise PageTimeoutError(seconds)
-        return outcome_of(evaluated)
+            raise timed_out(seconds)
+        return outcome_of(result)
 
     def wait_for_load(self, seconds: float | None) -> None:
         """Block until the document that opening the Page navigated to has loaded, and take its URL as the Page's.

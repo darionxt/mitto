@@ -10,6 +10,7 @@
 #include "base/check.h"
 #include "base/check_op.h"
 #include "base/compiler_specific.h"
+#include "base/numerics/safe_conversions.h"
 #include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
@@ -19,6 +20,8 @@
 #include "mitto/layout/constraint_space_builder.h"
 #include "mitto/layout/disable_layout_side_effects_scope.h"
 #include "mitto/layout/flex/flex_layout_algorithm.h"
+#include "mitto/layout/fragment_repeater.h"
+#include "mitto/layout/fragmentation_utils.h"
 #include "mitto/layout/grid/grid_layout_algorithm.h"
 #include "mitto/layout/inline/fragment_item.h"
 #include "mitto/layout/inline/fragment_items.h"
@@ -27,17 +30,20 @@
 #include "mitto/layout/layout_block.h"
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_box_utils.h"
+#include "mitto/layout/layout_replaced.h"
 #include "mitto/layout/layout_result.h"
 #include "mitto/layout/layout_utils.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/layout/logical_fragment.h"
+#include "mitto/layout/natural_sizing_info.h"
 #include "mitto/layout/parts_without_boxes.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/replaced_layout_algorithm.h"
 #include "mitto/layout/scrollbars.h"
 #include "mitto/layout/simplified_layout_algorithm.h"
 #include "mitto/layout/space_utils.h"
+#include "mitto/layout/svg/layout_svg_root.h"
 #include "mitto/layout/table/layout_table_cell.h"
 #include "mitto/layout/table/table_layout_algorithm.h"
 #include "mitto/layout/table/table_row_layout_algorithm.h"
@@ -410,6 +416,69 @@ const LayoutResult* BlockNode::SimplifiedLayout(
   return result;
 }
 
+const LayoutResult* BlockNode::LayoutRepeatableRoot(
+    const ConstraintSpace& constraint_space,
+    const BlockBreakToken* break_token) const {
+  // We read and write the physical fragments vector in LayoutBox here, which
+  // isn't allowed if side-effects are disabled. Call-sites must make sure that
+  // we don't attempt to repeat content if side-effects are disabled.
+  DCHECK(!DisableLayoutSideEffectsScope::IsDisabled());
+
+  // When laying out repeatable content, we cannot at the same time allow it to
+  // break inside.
+  DCHECK(!constraint_space.HasBlockFragmentation());
+
+  // We can't both resume and repeat!
+  DCHECK(!IsBreakInside(break_token));
+
+  const bool is_first = !break_token || !break_token->IsRepeated();
+  const LayoutResult* result;
+  if (is_first) {
+    // We're generating the first fragment for repeated content. Perform regular
+    // layout.
+    result = Layout(constraint_space, break_token);
+    DCHECK(!result->GetPhysicalFragment().GetBreakToken());
+  } else {
+    // We're repeating. Create a shallow clone of the first result. Once we're
+    // at the last fragment, we'll actually create a deep clone.
+    result = LayoutResult::Clone(*box_->GetLayoutResult(0));
+  }
+
+  // We need to create a special "repeat" break token, which will be the
+  // incoming break token when generating the next fragment. This is needed in
+  // order to get the sequence numbers right, which is important when adding the
+  // result to the LayoutBox.
+  const size_t index = FragmentIndex(break_token);
+  auto mutator = To<PhysicalBoxFragment>(result->GetPhysicalFragment())
+                     .GetMutableForCloning();
+  mutator.SetBreakToken(BlockBreakToken::CreateRepeated(
+      *this, base::checked_cast<unsigned>(index)));
+  if (!is_first) {
+    mutator.ClearIsFirstForNode();
+
+    // Any OOFs whose containing block is an ancestor of the repeated section is
+    // not to be repeated.
+    mutator.ClearPropagatedOOFs();
+
+    box_->SetLayoutResult(result, index);
+  }
+
+  if (!constraint_space.ShouldRepeat()) {
+    // This is the last fragment. It won't be repeated again. The last result
+    // has no break token, which is not this one if an attempt at balancing
+    // columns left more copies. Blink keeps those. The copies were shallow, and
+    // all of them become deep now.
+    box_->GetPhysicalFragment(box_->PhysicalFragmentCount() - 1)
+        ->GetMutableForCloning()
+        .SetBreakToken(nullptr);
+    box_->FinalizeLayoutResults();
+    box_->ClearNeedsLayout();
+    FragmentRepeater::DeepCloneRepeatableRoot(*box_);
+  }
+
+  return result;
+}
+
 void BlockNode::FinishLayout(const ConstraintSpace& constraint_space,
                              const BlockBreakToken* break_token,
                              const LayoutResult* layout_result) const {
@@ -428,6 +497,22 @@ void BlockNode::FinishLayout(const ConstraintSpace& constraint_space,
     return;
   }
 
+  const auto& physical_fragment =
+      To<PhysicalBoxFragment>(layout_result->GetPhysicalFragment());
+
+  // The boxes in an svg are laid out here, once its size is known, which does
+  // not go by them.
+  if (auto* const svg_root = DynamicTo<LayoutSVGRoot>(box_.Get())) {
+    // Calculate the new content rect for SVG roots.
+    PhysicalRect content_rect = physical_fragment.LocalRect();
+    content_rect.Contract(physical_fragment.Borders() +
+                          physical_fragment.Padding());
+    if (!svg_root->NeedsLayout()) {
+      svg_root->SetNeedsLayout(kMarkOnlyThis);
+    }
+    svg_root->LayoutRoot(content_rect);
+  }
+
   // If we miss the cache for one result (fragment), we need to clear the
   // remaining ones, to make sure that we don't hit the cache for subsequent
   // fragments. If we re-lay out (which is what we just did), there's no way to
@@ -437,9 +522,6 @@ void BlockNode::FinishLayout(const ConstraintSpace& constraint_space,
   const bool clear_trailing_results =
       break_token || box_->PhysicalFragmentCount() > 1;
   StoreResultInLayoutBox(layout_result, break_token, clear_trailing_results);
-
-  const auto& physical_fragment =
-      To<PhysicalBoxFragment>(layout_result->GetPhysicalFragment());
   UpdateMarginPaddingInfoIfNeeded(constraint_space, physical_fragment);
 
   // If this node doesn't participate in block fragmentation (either because
@@ -477,8 +559,7 @@ void BlockNode::StoreResultInLayoutBox(const LayoutResult* result,
     // token corresponds with the fragment index in the layout object (off by 1,
     // though). When writing back a layout result, we remove any fragments in
     // the layout box at higher indices than that of the one we're writing back.
-    fragment_index =
-        IsBreakInside(break_token) ? break_token->SequenceNumber() + 1 : 0;
+    fragment_index = FragmentIndex(break_token);
     box_->SetLayoutResult(result, fragment_index);
   }
 
@@ -779,6 +860,33 @@ bool BlockNode::UseParentPercentageResolutionBlockSizeForChildren() const {
 
   return !box_->IsTableCell() && !box_->IsOutOfFlowPositioned() &&
          !box_->IsLayoutGrid() && !box_->IsFlexibleBox();
+}
+
+LogicalSize BlockNode::GetReplacedAspectRatio() const {
+  DCHECK(IsReplaced());
+
+  const EAspectRatioType ar_type = Style().AspectRatio().GetType();
+  if (ar_type == EAspectRatioType::kRatio) {
+    return LogicalAspectRatio(Style());
+  }
+
+  // Any size containment should drop the aspect-ratio, however update once the
+  // following CSSWG issue is resolved.
+  //
+  // https://github.com/w3c/csswg-drafts/issues/7583
+  if (!ShouldApplyInlineSizeContainment() &&
+      !ShouldApplyBlockSizeContainment()) {
+    const PhysicalNaturalSizingInfo sizing_info =
+        To<LayoutReplaced>(*box_).ComputeNaturalSizingInfo();
+    if (!sizing_info.aspect_ratio.IsEmpty()) {
+      return ToLogicalSize(sizing_info.aspect_ratio, Style().GetWritingMode());
+    }
+  }
+
+  if (ar_type == EAspectRatioType::kAutoAndRatio) {
+    return LogicalAspectRatio(Style());
+  }
+  return LogicalSize();
 }
 
 bool BlockNode::IsInlineFormattingContextRoot(

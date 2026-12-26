@@ -59,6 +59,16 @@ class BlockNode : public LayoutInputNode {
   const LayoutResult* SimplifiedLayout(
       const PhysicalFragment& previous_fragment) const;
 
+  // Lay out a repeatable node (table headers and footers) for each fragment
+  // that it is repeated in. The first one is laid out as any node, without
+  // block fragmentation, and the others are copies of it.
+  //
+  // The constraint space says with ShouldRepeat() whether another one follows.
+  // Until the last one is there the copies are shallow.
+  const LayoutResult* LayoutRepeatableRoot(
+      const ConstraintSpace& constraint_space,
+      const BlockBreakToken* break_token) const;
+
   BlockNode NextBlockSibling() const;
   LayoutInputNode NextSibling() const { return NextBlockSibling(); }
 
@@ -90,6 +100,10 @@ class BlockNode : public LayoutInputNode {
   // Returns true if this node should pass its percentage resolution block-size
   // to its children. Typically only quirks-mode, auto block-size, block nodes.
   bool UseParentPercentageResolutionBlockSizeForChildren() const;
+
+  // The ratio of a replaced box, by its style or its content, or an empty size
+  // for none.
+  LogicalSize GetReplacedAspectRatio() const;
 
   // Return true if this block node establishes an inline formatting context.
   // This will only be the case if there is actual inline content. Empty nodes

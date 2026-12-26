@@ -19,7 +19,6 @@
 #include "base/rand_util.h"
 #include "base/synchronization/lock.h"
 #include "base/task/single_thread_task_runner.h"
-#include "build/build_config.h"
 #include "mitto/page/idle_helper.h"
 
 namespace mitto {
@@ -32,7 +31,6 @@ constexpr int kDefaultRefreshRate = 60;
 // the longest idle period, so a short idle period never outlasts a long one.
 constexpr int kLeastRefreshRate = 24;
 constexpr int kMostRefreshRate = 1000;
-
 
 // MainThreadSchedulerImpl's kDefaultRenderingStarvationThreshold.
 constexpr base::TimeDelta kRenderingStarvationThreshold =
@@ -95,11 +93,11 @@ void BeginFrameSource::SetObserving(bool observing) {
     return;
   }
   observing_ = observing;
-#if BUILDFLAG(IS_WIN)
-  // A precise timer then wakes within a millisecond, where it would wait for
-  // the next tick of Windows' default timer.
-  base::Time::EnableHighResolutionTimer(observing);
-#endif
+  if (observing) {
+    precise_timers_.emplace();
+  } else {
+    precise_timers_.reset();
+  }
 }
 
 void BeginFrameSource::SetRefreshRate(int hertz) {

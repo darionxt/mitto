@@ -25,6 +25,8 @@ FragmentItems::FragmentItems(FragmentItemsBuilder* builder)
   }
 }
 
+FragmentItems::FragmentItems(const FragmentItems&) = default;
+
 FragmentItems::~FragmentItems() = default;
 
 // static
