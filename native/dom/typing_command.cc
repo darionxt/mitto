@@ -33,10 +33,12 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "base/check.h"
 #include "base/notreached.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/break_blockquote_command.h"
 #include "mitto/dom/delete_selection_command.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/edit_command.h"
@@ -44,9 +46,13 @@
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/editor.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/event_queue_scope.h"
 #include "mitto/dom/frame_selection.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/input_event.h"
+#include "mitto/dom/insert_line_break_command.h"
+#include "mitto/dom/insert_paragraph_separator_command.h"
+#include "mitto/dom/insert_text_command.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/position_units.h"
@@ -113,6 +119,37 @@ SelectionForUndoStep AdjustSelectionForBackwardDelete(
              : SelectionForUndoStep::Backward(adjusted.anchor, adjusted.focus);
 }
 
+// Normalize CRLF and standalone CR to LF for consistent newline handling.
+// See https://infra.spec.whatwg.org/#normalize-newlines
+std::u16string NormalizeTextForInsertion(std::u16string_view text) {
+  std::u16string result;
+  result.reserve(text.size());
+  for (size_t i = 0; i < text.size(); ++i) {
+    if (text[i] != u'\r') {
+      result += text[i];
+    } else if (i + 1 == text.size() || text[i + 1] != u'\n') {
+      result += u'\n';
+    }
+  }
+  return result;
+}
+
+// Whether both ends of `selection` are in the editing host that its anchor is
+// in, or in the anchor's tree if it is in none.
+bool IsWithinScopeOfAnchor(const SelectionInDomTree& selection) {
+  if (selection.IsNone()) {
+    return false;
+  }
+  const Element* const root = RootEditableElementOf(selection.anchor);
+  const Node& scope =
+      root ? *root
+           : selection.anchor.ComputeContainerNode()->GetTreeScope().RootNode();
+  return scope.IsInclusiveAncestorOf(
+             *selection.ComputeStartPosition().ComputeContainerNode()) &&
+         scope.IsInclusiveAncestorOf(
+             *selection.ComputeEndPosition().ComputeContainerNode());
+}
+
 // The visible selection from `selection` as far as `granularity` goes.
 VisibleSelection ExtendSelection(const SelectionInDomTree& selection,
                                  SelectionModifyDirection direction,
@@ -129,10 +166,17 @@ TypingCommand::TypingCommand(Document& document,
                              TextGranularity granularity)
     : CompositeEditCommand(document), type_(type), granularity_(granularity) {}
 
+TypingCommand::TypingCommand(Document& document,
+                             const std::u16string& text_to_insert)
+    : CompositeEditCommand(document),
+      type_(Type::kInsertText),
+      granularity_(TextGranularity::kCharacter),
+      text_to_insert_(NormalizeTextForInsertion(text_to_insert)) {}
+
 TypingCommand::~TypingCommand() = default;
 
 std::optional<std::u16string> TypingCommand::TextDataForInputEvent() const {
-  return Commands().empty() ? std::u16string()
+  return Commands().empty() ? text_to_insert_
                             : Commands().back()->TextDataForInputEvent();
 }
 
@@ -193,6 +237,88 @@ void TypingCommand::ForwardDeleteKeyPressed(Document& document,
 }
 
 // static
+void TypingCommand::InsertText(Document& document,
+                               const std::u16string& text,
+                               const SelectionInDomTree& selection,
+                               EditingState& editing_state) {
+  // Do nothing if no need to delete and insert.
+  if (selection.IsCaret() && text.empty()) {
+    return;
+  }
+  document.UpdateStyleAndLayout();
+  if (!IsWithinScopeOfAnchor(selection)) {
+    return;
+  }
+
+  // Set the starting and ending selection appropriately if we are using a
+  // selection that is different from the current selection.  In the future, we
+  // should change EditCommand to deal with custom selections in a general way
+  // that can be used by all of the commands.
+  const SelectionForUndoStep selection_for_undo_step(selection);
+  if (TypingCommand* const last_command =
+          LastTypingCommandIfStillOpen(document)) {
+    if (last_command->EndingSelection().AsSelection() != selection) {
+      last_command->SetStartingSelection(selection_for_undo_step);
+      last_command->SetEndingSelection(selection_for_undo_step);
+    }
+    const EventQueueScope event_queue_scope;
+    last_command->InsertText(NormalizeTextForInsertion(text), editing_state);
+    return;
+  }
+
+  auto* const command =
+      bindings::MakeGarbageCollected<TypingCommand>(document, text);
+  FrameSelection& frame_selection = document.EnsureFrameSelection();
+  const bool change_selection =
+      frame_selection.GetSelectionInDomTree() != selection;
+  if (change_selection) {
+    command->SetStartingSelection(selection_for_undo_step);
+    command->SetEndingSelection(selection_for_undo_step);
+  }
+  if (!command->Apply()) {
+    editing_state.Abort();
+    return;
+  }
+  if (change_selection) {
+    command->SetEndingSelection(
+        SelectionForUndoStep(frame_selection.GetSelectionInDomTree()));
+  }
+}
+
+// static
+bool TypingCommand::Insert(Document& document,
+                           Type type,
+                           void (TypingCommand::*insert)(EditingState&)) {
+  if (TypingCommand* const last_command =
+          LastTypingCommandIfStillOpen(document)) {
+    EditingState editing_state;
+    const EventQueueScope event_queue_scope;
+    (last_command->*insert)(editing_state);
+    return !editing_state.IsAborted();
+  }
+  return bindings::MakeGarbageCollected<TypingCommand>(document, type)->Apply();
+}
+
+// static
+bool TypingCommand::InsertLineBreak(Document& document) {
+  return Insert(document, Type::kInsertLineBreak,
+                &TypingCommand::InsertLineBreak);
+}
+
+// static
+bool TypingCommand::InsertParagraphSeparator(Document& document) {
+  return Insert(document, Type::kInsertParagraphSeparator,
+                &TypingCommand::InsertParagraphSeparator);
+}
+
+// static
+bool TypingCommand::InsertParagraphSeparatorInQuotedContent(
+    Document& document) {
+  return Insert(document, Type::kInsertParagraphSeparatorInQuotedContent,
+                &TypingCommand::InsertParagraphSeparatorInQuotedContent);
+}
+
+// static
 void TypingCommand::CloseTyping(Document& document) {
   if (TypingCommand* const last_command =
           LastTypingCommandIfStillOpen(document)) {
@@ -244,6 +370,18 @@ void TypingCommand::DoApply(EditingState& editing_state) {
     case Type::kForwardDeleteKey:
       ForwardDeleteKeyPressed(granularity_, editing_state);
       return;
+    case Type::kInsertText:
+      InsertText(text_to_insert_, editing_state);
+      return;
+    case Type::kInsertLineBreak:
+      InsertLineBreak(editing_state);
+      return;
+    case Type::kInsertParagraphSeparator:
+      InsertParagraphSeparator(editing_state);
+      return;
+    case Type::kInsertParagraphSeparatorInQuotedContent:
+      InsertParagraphSeparatorInQuotedContent(editing_state);
+      return;
   }
   NOTREACHED();
 }
@@ -260,6 +398,13 @@ InputEvent::Kind TypingCommand::GetInputType() const {
     case Type::kForwardDeleteKey:
       return DeletionInputTypeFromTextGranularity(DeleteDirection::kForward,
                                                   granularity_);
+    case Type::kInsertText:
+      return InputEvent::Kind::kInsertText;
+    case Type::kInsertLineBreak:
+      return InputEvent::Kind::kInsertLineBreak;
+    case Type::kInsertParagraphSeparator:
+    case Type::kInsertParagraphSeparatorInQuotedContent:
+      return InputEvent::Kind::kInsertParagraph;
   }
   NOTREACHED();
 }
@@ -274,6 +419,90 @@ void TypingCommand::TypingAddedToOpenCommand(Type type) {
   }
   type_ = type;
   AppliedEditing();
+}
+
+void TypingCommand::InsertText(const std::u16string& text,
+                               EditingState& editing_state) {
+  text_to_insert_ = text;
+  // `text` may be the member.
+  const std::u16string lines = text;
+  if (lines.empty()) {
+    InsertTextRunWithoutNewlines(lines, editing_state);
+    return;
+  }
+  size_t offset = 0;
+  for (size_t newline = lines.find(u'\n'); newline != std::u16string::npos;
+       newline = lines.find(u'\n', offset)) {
+    if (newline > offset) {
+      InsertTextRunWithoutNewlines(lines.substr(offset, newline - offset),
+                                   editing_state);
+      if (editing_state.IsAborted()) {
+        return;
+      }
+    }
+    InsertParagraphSeparator(editing_state);
+    if (editing_state.IsAborted()) {
+      return;
+    }
+    offset = newline + 1;
+  }
+  if (offset < lines.size()) {
+    InsertTextRunWithoutNewlines(lines.substr(offset), editing_state);
+  }
+}
+
+void TypingCommand::InsertTextRunWithoutNewlines(const std::u16string& text,
+                                                 EditingState& editing_state) {
+  auto* const command =
+      bindings::MakeGarbageCollected<InsertTextCommand>(GetDocument(), text);
+  command->SetStartingSelection(EndingSelection());
+  command->SetEndingSelection(EndingSelection());
+  ApplyCommandToComposite(*command, editing_state);
+  if (!editing_state.IsAborted()) {
+    TypingAddedToOpenCommand(Type::kInsertText);
+  }
+}
+
+void TypingCommand::InsertLineBreak(EditingState& editing_state) {
+  if (!EndingSelection().RootEditableElement()) {
+    return;
+  }
+  ApplyCommandToComposite(
+      *bindings::MakeGarbageCollected<InsertLineBreakCommand>(GetDocument()),
+      editing_state);
+  if (!editing_state.IsAborted()) {
+    TypingAddedToOpenCommand(Type::kInsertLineBreak);
+  }
+}
+
+void TypingCommand::InsertParagraphSeparator(EditingState& editing_state) {
+  if (!EndingSelection().RootEditableElement()) {
+    return;
+  }
+  ApplyCommandToComposite(
+      *bindings::MakeGarbageCollected<InsertParagraphSeparatorCommand>(
+          GetDocument()),
+      editing_state);
+  if (!editing_state.IsAborted()) {
+    TypingAddedToOpenCommand(Type::kInsertParagraphSeparator);
+  }
+}
+
+void TypingCommand::InsertParagraphSeparatorInQuotedContent(
+    EditingState& editing_state) {
+  // If the selection starts inside a table, just insert the paragraph separator
+  // normally Breaking the blockquote would also break apart the table, which is
+  // unecessary when inserting a newline
+  if (EnclosingNodeOfType(EndingSelection().Start(), &IsTableStructureNode)) {
+    InsertParagraphSeparator(editing_state);
+    return;
+  }
+  ApplyCommandToComposite(
+      *bindings::MakeGarbageCollected<BreakBlockquoteCommand>(GetDocument()),
+      editing_state);
+  if (!editing_state.IsAborted()) {
+    TypingAddedToOpenCommand(Type::kInsertParagraphSeparatorInQuotedContent);
+  }
 }
 
 bool TypingCommand::MakeEditableRootEmpty(EditingState& editing_state) {

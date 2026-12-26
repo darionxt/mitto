@@ -638,6 +638,54 @@ bool CompositeEditCommand::CanRebalance(const Position& position) const {
 }
 
 // Like Blink's, it doesn't go into the texts beside this one.
+Position CompositeEditCommand::PositionAvoidingSpecialElementBoundary(
+    const Position& original) {
+  GetDocument().UpdateStyleAndLayout();
+  const Element* const enclosing_anchor = EnclosingAnchorElement(original);
+  // Don't avoid block level anchors, because that would insert content into the
+  // wrong paragraph.
+  if (!enclosing_anchor || IsEnclosingBlock(*enclosing_anchor)) {
+    return original;
+  }
+  const PositionWithAffinity caret = CreateVisiblePosition(original);
+  const bool is_first =
+      caret.GetPosition() ==
+      CreateVisiblePosition(Position::FirstPositionInNode(*enclosing_anchor))
+          .GetPosition();
+  const bool is_last =
+      caret.GetPosition() ==
+      CreateVisiblePosition(Position::LastPositionInNode(*enclosing_anchor))
+          .GetPosition();
+  if (!is_first && !is_last) {
+    return original;
+  }
+  const Element* const enclosing_block = EnclosingBlock(
+      Position::FirstPositionInOrBeforeNode(*original.AnchorNode()));
+  if (enclosing_block &&
+      NodeTraversal::IsDescendantOf(*enclosing_block, *enclosing_anchor)) {
+    return original;
+  }
+
+  // Don't insert outside an anchor if doing so would skip over a line break.
+  // It would probably be safe to move the line break so that we could still
+  // avoid the anchor here.
+  if (is_last && LineBreakExistsAtVisiblePosition(caret) &&
+      NodeTraversal::IsDescendantOf(
+          *MostForwardCaretPosition(caret.GetPosition()).AnchorNode(),
+          *enclosing_anchor)) {
+    return original;
+  }
+
+  // If visually just after the anchor, insert *inside* the anchor unless it's
+  // the last VisiblePosition in the document, to match NSTextView.
+  // If visually just before an anchor, insert *outside* the anchor unless it's
+  // the first VisiblePosition in a paragraph, to match NSTextView.
+  const Position result = is_first
+                              ? Position::InParentBeforeNode(*enclosing_anchor)
+                              : Position::InParentAfterNode(*enclosing_anchor);
+  return RootEditableElementOf(result) ? result : original;
+}
+
 void CompositeEditCommand::RebalanceWhitespaceAt(const Position& position) {
   if (!CanRebalance(position)) {
     return;

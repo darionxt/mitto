@@ -174,6 +174,10 @@ class CompositeEditCommand : public EditCommand {
   // `position`, or the place beside the tab's span (editing_utilities.h) that
   // it is in, which it splits for one in the middle.
   Position PositionOutsideTabSpan(const Position& position);
+  // `original`, or the place beside the link that it is at an end of, but in
+  // the link where a line break or a block of it would be left out. Blink
+  // splits a link for the blocks in it, which this does not.
+  Position PositionAvoidingSpecialElementBoundary(const Position& original);
 
   // Makes the white space around `position`, or around the ends of the
   // selection, show as it did, by no-break spaces.

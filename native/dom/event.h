@@ -112,6 +112,7 @@ class Event : public bindings::ScriptWrappable {
   // inherits from it.
   virtual bool IsUIEvent() const;
   virtual bool IsKeyboardEvent() const;
+  virtual bool IsTextEvent() const;
   virtual bool IsPointerEvent() const;
   // Whether it is one that a mouse fires: a MouseEvent, or a PointerEvent that
   // Chrome makes of a click, an auxclick or a contextmenu, but no other

@@ -1,3 +1,27 @@
+// Copyright (C) 2005, 2006 Apple Computer, Inc.  All rights reserved.
+// Copyright (C) 2005, 2006, 2008 Apple Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 #include "mitto/dom/insert_paragraph_separator_command.h"
 
 #include <algorithm>
@@ -182,11 +206,11 @@ void InsertParagraphSeparatorCommand::DoApply(EditingState& editing_state) {
       *insertion_position.ParentAnchoredEquivalent().ComputeContainerNode();
   Element* const start_block = EnclosingBlockOf(container);
   Node* const list_child_node = EnclosingListChild(&container);
-  Element* list_child = nullptr;
-  if (list_child_node && list_child_node->IsElementNode() &&
-      static_cast<Element*>(list_child_node)->IsHTMLElement()) {
-    list_child = static_cast<Element*>(list_child_node);
-  }
+  Element* const list_child =
+      list_child_node && list_child_node->IsElementNode() &&
+              static_cast<Element*>(list_child_node)->IsHTMLElement()
+          ? static_cast<Element*>(list_child_node)
+          : nullptr;
   const Position canonical_position =
       CreateVisiblePosition(insertion_position).GetPosition();
   const auto is_line_break_enough = [&] {
@@ -224,22 +248,11 @@ void InsertParagraphSeparatorCommand::DoApply(EditingState& editing_state) {
   }
 
   // Adjust the insertion position after the delete
-  const Position original_insertion_position = insertion_position;
-  const Element* const enclosing_anchor =
-      EnclosingAnchorElement(original_insertion_position);
   insertion_position =
-      PositionAvoidingSpecialElementBoundary(insertion_position, editing_state);
-  if (editing_state.IsAborted()) {
-    return;
-  }
+      PositionAvoidingSpecialElementBoundary(insertion_position);
   if (!start_block->ParentNode()) {
     editing_state.Abort();
     return;
-  }
-  if (list_child == enclosing_anchor) {
-    // |positionAvoidingSpecialElementBoundary()| creates new A element and
-    // move to another place.
-    list_child = EnclosingAnchorElement(original_insertion_position);
   }
 
   //---------------------------------------------------------------------
@@ -378,10 +391,7 @@ void InsertParagraphSeparatorCommand::DoApply(EditingState& editing_state) {
 
     // Recreate the same structure in the new paragraph.
     insertion_position = PositionAvoidingSpecialElementBoundary(
-        PositionOutsideTabSpan(insertion_position), editing_state);
-    if (editing_state.IsAborted()) {
-      return;
-    }
+        PositionOutsideTabSpan(insertion_position));
     Element& placeholder = CloneHierarchyUnderNewBlock(
         *insertion_position.AnchorNode(), *start_block, block_to_insert,
         editing_state);

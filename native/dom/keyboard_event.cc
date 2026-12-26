@@ -108,7 +108,8 @@ KeyboardEvent::KeyboardEvent(const std::u16string& type,
                      : 0),
       key_code_(key.type == WebKeyboardEvent::Type::kChar
                     ? char_code_
-                    : static_cast<uint32_t>(key.windows_key_code)) {
+                    : static_cast<uint32_t>(key.windows_key_code)),
+      text_(key.text) {
   InitLocationModifiers(location_);
 }
 

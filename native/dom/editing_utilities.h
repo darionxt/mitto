@@ -44,6 +44,7 @@
 
 namespace mitto {
 
+class Document;
 class Element;
 class Node;
 

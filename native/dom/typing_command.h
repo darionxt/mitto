@@ -26,8 +26,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // The edit that a user makes by typing, which goes on until the selection
-// changes otherwise, so that one undo takes all of it back. It only deletes
-// yet.
+// changes otherwise, so that one undo takes all of it back.
 //
 // Upstream: third_party/blink/renderer/core/editing/commands/typing_command.h
 // Upstream: third_party/blink/renderer/core/editing/commands/typing_command.cc
@@ -56,17 +55,22 @@ class TypingCommand final : public CompositeEditCommand {
     kDeleteSelection,
     kDeleteKey,
     kForwardDeleteKey,
+    kInsertText,
+    kInsertLineBreak,
+    kInsertParagraphSeparator,
+    kInsertParagraphSeparatorInQuotedContent,
   };
 
   TypingCommand(Document& document,
                 Type type,
                 TextGranularity granularity = TextGranularity::kCharacter);
+  TypingCommand(Document& document, const std::u16string& text_to_insert);
   ~TypingCommand() override;
 
   // That of the last part, or no text if a key only selected something.
   std::optional<std::u16string> TextDataForInputEvent() const override;
 
-  // Each of these three goes on with the edit that the user is typing, or
+  // Each of these goes on with the edit that the user is typing, or
   // starts one. A window's frame shows `document`, whose styles and layout are
   // up to date.
 
@@ -82,6 +86,18 @@ class TypingCommand final : public CompositeEditCommand {
       EditingState& editing_state,
       TextGranularity granularity = TextGranularity::kCharacter);
 
+  // Puts `text`, whose line feeds part paragraphs, in the place of `selection`,
+  // which need not be the document's.
+  static void InsertText(Document& document,
+                         const std::u16string& text,
+                         const SelectionInDomTree& selection,
+                         EditingState& editing_state);
+  // These put a line break or a paragraph in the place of the selection. The
+  // last one parts the quote of a mail that it is in. False if aborted.
+  static bool InsertLineBreak(Document& document);
+  static bool InsertParagraphSeparator(Document& document);
+  static bool InsertParagraphSeparatorInQuotedContent(Document& document);
+
   // The next key starts an edit of its own.
   static void CloseTyping(Document& document);
   // A node leaves `document`, which ends typing unless a script's command did
@@ -91,6 +107,10 @@ class TypingCommand final : public CompositeEditCommand {
  private:
   // The edit that the user is typing in `document`, or null.
   static TypingCommand* LastTypingCommandIfStillOpen(Document& document);
+  // Goes on with it by `insert`, or starts one of `type`.
+  static bool Insert(Document& document,
+                     Type type,
+                     void (TypingCommand::*insert)(EditingState&));
 
   // CompositeEditCommand:
   void DoApply(EditingState& editing_state) override;
@@ -106,6 +126,12 @@ class TypingCommand final : public CompositeEditCommand {
                         EditingState& editing_state);
   void ForwardDeleteKeyPressed(TextGranularity granularity,
                                EditingState& editing_state);
+  void InsertText(const std::u16string& text, EditingState& editing_state);
+  void InsertTextRunWithoutNewlines(const std::u16string& text,
+                                    EditingState& editing_state);
+  void InsertLineBreak(EditingState& editing_state);
+  void InsertParagraphSeparator(EditingState& editing_state);
+  void InsertParagraphSeparatorInQuotedContent(EditingState& editing_state);
   // Deletes `selection`, unless it is a caret, for a key of `type`.
   void DeleteSelectionByKey(const SelectionForUndoStep& selection,
                             Type type,
@@ -118,6 +144,8 @@ class TypingCommand final : public CompositeEditCommand {
   // What was typed last.
   Type type_;
   const TextGranularity granularity_;
+  // Its lines end in line feeds.
+  std::u16string text_to_insert_;
   bool is_open_ = true;
 };
 

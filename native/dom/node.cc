@@ -57,6 +57,7 @@
 #include "mitto/dom/document_fragment.h"
 #include "mitto/dom/document_type.h"
 #include "mitto/dom/dom_tree_version.h"
+#include "mitto/dom/editor_text_input.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_dispatcher.h"
@@ -77,6 +78,7 @@
 #include "mitto/dom/style_invalidation.h"
 #include "mitto/dom/style_version.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/text_event.h"
 #include "mitto/dom/ui_event.h"
 #include "mitto/dom/user_agent_part.h"
 #include "mitto/dom/window.h"
@@ -1806,6 +1808,13 @@ void Node::DefaultEventHandler(Event& event) {
     if (Frame* const frame = GetDocument().GetFrame()) {
       KeyboardEventManager::DefaultKeyboardEventHandler(
           *frame, static_cast<KeyboardEvent&>(event));
+    }
+    return;
+  }
+  if (event.IsTextEvent() && event.Type() == u"textInput") {
+    if (GetDocument().GetFrame()) {
+      DefaultTextInputEventHandler(GetDocument(),
+                                   static_cast<TextEvent&>(event));
     }
     return;
   }

@@ -49,8 +49,8 @@ namespace mitto {
 class Document;
 class KeyboardEvent;
 
-// Whether the editor handled `event`, a keydown in `document`, which a frame
-// shows. The events that a command fires may take the frame away.
+// Whether the editor handled `event`, a keydown or a keypress in `document`,
+// which a frame shows. The events that a command fires may take the frame away.
 bool HandleEditingKeyboardEvent(Document& document, const KeyboardEvent& event);
 
 }  // namespace mitto
