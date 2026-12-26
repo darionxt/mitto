@@ -425,8 +425,9 @@ void PointerEventManager::NodeWillBeRemoved(Node& node) {
 }
 
 void PointerEventManager::PseudoElementWillBeRemoved(
-    PseudoElement& pseudo_element) {
-  element_under_pointer_.PseudoElementWillBeRemoved(pseudo_element);
+    PseudoElement& pseudo_element,
+    Element& parent) {
+  element_under_pointer_.PseudoElementWillBeRemoved(pseudo_element, parent);
 }
 
 }  // namespace mitto
