@@ -90,6 +90,13 @@ bool Path::operator==(const Path& other) const {
   return path_ == other.path_;
 }
 
+bool Path::Contains(const gfx::PointF& point) const {
+  if (!std::isfinite(point.x()) || !std::isfinite(point.y())) {
+    return false;
+  }
+  return path_.contains(point.x(), point.y());
+}
+
 gfx::RectF Path::BoundingRect() const {
   return gfx::SkRectToRectF(path_.getBounds());
 }

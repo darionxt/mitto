@@ -32,9 +32,9 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// A path of Skia's, and how far along it a point lies: what motion paths
-// measure. Blink's Path also fills, strokes and hit tests a path, which SVG
-// adds here when it needs them.
+// A path of Skia's, how far along it a point lies, which motion paths measure,
+// and whether a point is inside it, which hit tests ask. Blink's Path also
+// strokes and joins paths, which SVG adds here when it needs them.
 //
 // Upstream: third_party/blink/renderer/platform/geometry/path.h
 // Upstream: third_party/blink/renderer/platform/geometry/path.cc
@@ -68,6 +68,9 @@ class Path {
   Path(const SkPath&);  // NOLINT(google-explicit-constructor): as Blink's.
   Path& operator=(const Path&);
   bool operator==(const Path&) const;
+
+  // Whether `point` is in what a fill of the path covers, by its fill type.
+  bool Contains(const gfx::PointF& point) const;
 
   gfx::RectF BoundingRect() const;
 

@@ -239,33 +239,36 @@ class StyleImages::Image final : public cppgc::GarbageCollected<Image>,
   const cppgc::Member<Resource> resource_;
 };
 
-class StyleImages::WaitingStyle final
-    : public cppgc::GarbageCollected<WaitingStyle> {
+// Styles that wait for the size of one container, with no other's among them.
+class StyleImages::WaitingStyles final
+    : public cppgc::GarbageCollected<WaitingStyles> {
  public:
-  WaitingStyle(Element& container,
-               Element& element,
-               PseudoId pseudo_id,
-               const ComputedStyle& style)
-      : container_(&container),
-        element_(&element),
-        pseudo_id_(pseudo_id),
-        style_(base::WrapRefCounted(&style)) {}
+  explicit WaitingStyles(Element& container) : container_(&container) {}
 
   void Trace(cppgc::Visitor* visitor) const {
     visitor->Trace(container_);
-    visitor->Trace(element_);
+    visitor->Trace(elements_);
   }
 
   Element& GetContainer() const { return *container_; }
-  Element& GetElement() const { return *element_; }
-  PseudoId GetPseudoId() const { return pseudo_id_; }
-  const ComputedStyle& GetStyle() const { return *style_; }
+
+  void Add(Element& element, PseudoId pseudo_id, const ComputedStyle& style) {
+    elements_.push_back(&element);
+    styles_.emplace_back(pseudo_id, base::WrapRefCounted(&style));
+  }
+
+  void AddFinalTo(StyleImages& images) const {
+    for (size_t i = 0; i < styles_.size(); ++i) {
+      const auto& [pseudo_id, style] = styles_[i];
+      images.AddFinal(*elements_[i], pseudo_id, *style);
+    }
+  }
 
  private:
   const cppgc::Member<Element> container_;
-  const cppgc::Member<Element> element_;
-  const PseudoId pseudo_id_;
-  const scoped_refptr<const ComputedStyle> style_;
+  // Each style's element, and the style.
+  HeapVector<Element> elements_;
+  std::vector<std::pair<PseudoId, scoped_refptr<const ComputedStyle>>> styles_;
 };
 
 StyleImages::Request::Request(scoped_refptr<const CssUriValue> url, Kind kind)
@@ -291,14 +294,21 @@ void StyleImages::Add(Element& element,
                       const ComputedStyle& style,
                       Element* container) {
   if (container) {
-    const size_t place = waiting_styles_.size();
-    waiting_styles_.push_back(bindings::MakeGarbageCollected<WaitingStyle>(
-        *container, element, pseudo_id, style));
-    for (const Element* around = container; around;
-         around = around->FlatTreeParentElement()) {
-      waiting_places_.try_emplace(around, place, place).first->second.second =
-          place;
+    WaitingStyles* waiting =
+        waiting_styles_.empty() ? nullptr : waiting_styles_.back();
+    // Only the first of a container's walks up from it, as a page may have many
+    // elements deep in containers.
+    if (!waiting || &waiting->GetContainer() != container) {
+      const size_t place = waiting_styles_.size();
+      waiting = bindings::MakeGarbageCollected<WaitingStyles>(*container);
+      waiting_styles_.push_back(waiting);
+      for (const Element* around = container; around;
+           around = around->FlatTreeParentElement()) {
+        waiting_places_.try_emplace(around, place, place).first->second.second =
+            place;
+      }
     }
+    waiting->Add(element, pseudo_id, style);
     return;
   }
   AddFinal(element, pseudo_id, style);
@@ -435,7 +445,7 @@ void StyleImages::DidSizeContainer(Element& container, bool has_other_styles) {
   }
   const auto [first, last] = found->second;
   for (size_t i = first; i <= last; ++i) {
-    const WaitingStyle* const waiting = waiting_styles_[i];
+    const WaitingStyles* const waiting = waiting_styles_[i];
     if (!waiting) {
       continue;
     }
@@ -450,8 +460,7 @@ void StyleImages::DidSizeContainer(Element& container, bool has_other_styles) {
         waiting_places_.erase(around);
       }
     } else if (&waits_for == &container) {
-      AddFinal(waiting->GetElement(), waiting->GetPseudoId(),
-               waiting->GetStyle());
+      waiting->AddFinalTo(*this);
     } else {
       continue;
     }
@@ -465,9 +474,8 @@ void StyleImages::DidSizeContainer(Element& container, bool has_other_styles) {
 void StyleImages::Load() {
   AddAftersBefore(nullptr);
   for (size_t i = 0; i < waiting_styles_.size(); ++i) {
-    if (const WaitingStyle* const waiting = waiting_styles_[i]) {
-      AddFinal(waiting->GetElement(), waiting->GetPseudoId(),
-               waiting->GetStyle());
+    if (const WaitingStyles* const waiting = waiting_styles_[i]) {
+      waiting->AddFinalTo(*this);
     }
   }
   waiting_styles_.clear();

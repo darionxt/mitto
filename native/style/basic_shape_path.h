@@ -25,13 +25,23 @@
 // THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 // SUCH DAMAGE.
 //
+// Copyright 2016 The Chromium Authors
+// Copyright 2024 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 //
-// The outline of a computed basic shape in a box, which a motion path follows.
-// Blink's BasicShape classes have it as GetPath() and GetPathFromCenter(); here
-// the shapes stay the values that style computes, which basic_shape.h makes.
+//
+// The outline of a computed basic shape in a box, which a motion path follows
+// and clip-path clips to. Blink's BasicShape classes have it as GetPath() and
+// GetPathFromCenter(); here the shapes stay the values that style computes,
+// which basic_shape.h makes.
 //
 // Upstream: third_party/blink/renderer/core/style/basic_shapes.h
 // Upstream: third_party/blink/renderer/core/style/basic_shapes.cc
+// Upstream: third_party/blink/renderer/core/style/style_path.h
+// Upstream: third_party/blink/renderer/core/style/style_path.cc
+// Upstream: third_party/blink/renderer/core/style/style_shape.h
+// Upstream: third_party/blink/renderer/core/style/style_shape.cc
 
 #ifndef MITTO_STYLE_BASIC_SHAPE_PATH_H_
 #define MITTO_STYLE_BASIC_SHAPE_PATH_H_
@@ -44,17 +54,18 @@
 
 namespace mitto {
 
+class CssPathValue;
 class CssValue;
 
-// Of circle(), ellipse(), polygon() and inset(), which rect() and xywh()
-// compute to, with lengths of a style of `zoom`, in `bounding_box`. nullopt for
-// path(), shape() and ray(), which have no outline here yet.
+// Of a shape with lengths of a style of `zoom`, in `bounding_box`, where rect()
+// and xywh() are the inset() that they compute to. nullopt for ray(), which
+// has none.
 std::optional<Path> GetBasicShapePath(const CssValue& shape,
                                       const gfx::RectF& bounding_box,
                                       float zoom);
 
-// Whether GetBasicShapePath() has an outline of `shape`.
-bool HasBasicShapePath(const CssValue& shape);
+// The outline of a path() as it is written, in pixels of a zoom of 1.
+Path GetUnzoomedPath(const CssPathValue& path);
 
 // Whether a circle() or an ellipse() gives its center: one that doesn't takes
 // the center from what uses it, such as offset-position.

@@ -33,6 +33,7 @@
 #include "mitto/css/media_query.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/css_to_length_conversion_data.h"
 
 namespace mitto {
 
@@ -134,11 +135,14 @@ KleeneValue EvaluateContainerStyleFeature(Element& container,
                                           StyleEngine& engine);
 
 // What a feature of its size in @container comes to for `container`, whose size
-// is `size` and whose style is up to date, as are those around it.
-KleeneValue EvaluateContainerSizeFeature(Element& container,
-                                         const MediaQueryExp& feature,
-                                         const ContainerSizeValues& size,
-                                         StyleEngine& engine);
+// is `size` and whose style is up to date, as are those around it. `flags` gets
+// what its lengths go by.
+KleeneValue EvaluateContainerSizeFeature(
+    Element& container,
+    const MediaQueryExp& feature,
+    const ContainerSizeValues& size,
+    CssToLengthConversionData::Flags& flags,
+    StyleEngine& engine);
 
 // CanHaveGeneratedChildren(): whether the box of `element`, if it has one,
 // takes the box of a pseudo-element of it.

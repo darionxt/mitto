@@ -49,7 +49,13 @@ class LayoutTableCell final : public LayoutBlockFlow {
 
   LayoutBox* CreateAnonymousBoxWithSameTypeAs(
       const LayoutObject* parent) const override;
+  bool CreatesNewFormattingContext() const override;
   bool CanMergeWith(const LayoutBoxModelObject& other) const override;
+  PhysicalBoxStrut BorderOutsets() const override;
+
+  // A cell that was measured anew may be of another size than its row and its
+  // section found, so neither uses the result that it keeps.
+  void InvalidateLayoutResultCacheAfterMeasure() const;
 
  protected:
   void StyleDidChange(const ComputedStyle* old_style,

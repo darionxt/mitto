@@ -2,8 +2,9 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// Paths, which motion paths follow: Blink's case, with lines for its curves,
-// and ours of the points along a path and where its shapes start.
+// Paths, which motion paths follow and clip-path clips to: Blink's case, with
+// lines for its curves, and ours of the points along a path, where its shapes
+// start and what is inside it.
 //
 // Upstream: third_party/blink/renderer/platform/geometry/path_test.cc
 
@@ -17,6 +18,8 @@
 #include "mitto/geometry/float_rounded_rect.h"
 #include "mitto/geometry/path_builder.h"
 #include "mitto/test/unit_test.h"
+#include "third_party/skia/include/core/SkMatrix.h"
+#include "third_party/skia/include/core/SkPathTypes.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/size_f.h"
@@ -84,6 +87,59 @@ TEST(PathTest, WhereShapesStart) {
   const Path empty;
   EXPECT_TRUE(empty.IsEmpty());
   EXPECT_EQ(empty.length(), 0.0f);
+}
+
+TEST(PathTest, WhatIsInside) {
+  // Two squares, one in the other, both clockwise.
+  const auto add_squares = [](PathBuilder& builder) {
+    builder.AddRect(gfx::RectF(0, 0, 100, 100))
+        .AddRect(gfx::RectF(25, 25, 50, 50));
+  };
+  PathBuilder winding;
+  add_squares(winding);
+  EXPECT_TRUE(winding.Finalize().Contains(gfx::PointF(50, 50)));
+
+  PathBuilder even_odd;
+  even_odd.SetFillType(SkPathFillType::kEvenOdd);
+  add_squares(even_odd);
+  even_odd.Transform(SkMatrix::Translate(200, 0).preScale(2, 2));
+  const Path path = even_odd.Finalize();
+  EXPECT_TRUE(path.Contains(gfx::PointF(210, 10)));
+  EXPECT_FALSE(path.Contains(gfx::PointF(300, 100)));
+  EXPECT_FALSE(path.Contains(gfx::PointF(10, 10)));
+  EXPECT_FALSE(path.Contains(gfx::PointF(NAN, 10)));
+}
+
+TEST(PathTest, Curves) {
+  PathBuilder builder;
+  builder.MoveTo(gfx::PointF(0, 0))
+      .QuadTo(gfx::PointF(100, 0), gfx::PointF(100, 100))
+      .Close();
+  // Its middle is at 75,25, over the line back.
+  const Path quad = builder.Finalize();
+  EXPECT_TRUE(quad.Contains(gfx::PointF(70, 30)));
+  EXPECT_FALSE(quad.Contains(gfx::PointF(80, 20)));
+
+  // A half circle over the line, clockwise, and one under it.
+  builder.MoveTo(gfx::PointF(0, 50))
+      .ArcTo(gfx::PointF(100, 50), 50, 50, 0, /*large_arc=*/false,
+             /*sweep=*/true)
+      .Close();
+  const Path above = builder.Finalize();
+  EXPECT_TRUE(above.Contains(gfx::PointF(50, 10)));
+  EXPECT_FALSE(above.Contains(gfx::PointF(50, 90)));
+  builder.MoveTo(gfx::PointF(0, 50))
+      .ArcTo(gfx::PointF(100, 50), 50, 50, 0, /*large_arc=*/false,
+             /*sweep=*/false)
+      .Close();
+  EXPECT_TRUE(builder.Finalize().Contains(gfx::PointF(50, 90)));
+
+  builder.MoveTo(gfx::PointF(0, 0))
+      .CubicTo(gfx::PointF(0, 100), gfx::PointF(100, 100), gfx::PointF(100, 0))
+      .Close();
+  const Path cubic = builder.Finalize();
+  EXPECT_TRUE(cubic.Contains(gfx::PointF(50, 70)));
+  EXPECT_FALSE(cubic.Contains(gfx::PointF(50, 80)));
 }
 
 }  // namespace mitto

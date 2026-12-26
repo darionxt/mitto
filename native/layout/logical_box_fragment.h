@@ -107,6 +107,10 @@ class LogicalBoxFragment final : public LogicalFragment {
   BoxStrut BoxDecorations() const {
     return Borders() + Scrollbar() + Padding();
   }
+
+  bool HasDescendantsForTablePart() const {
+    return GetPhysicalBoxFragment().HasDescendantsForTablePart();
+  }
 };
 
 }  // namespace mitto

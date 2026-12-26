@@ -41,6 +41,11 @@ SimplifiedLayoutAlgorithm::SimplifiedLayoutAlgorithm(
   if (Node().IsGrid()) {
     container_builder_.SetGridLayoutData(result.GetGridLayoutData());
   }
+  container_builder_.SetTableFragmentData(
+      physical_fragment.GetTableFragmentData());
+  if (physical_fragment.IsHiddenDueToLayout()) {
+    container_builder_.SetIsHiddenDueToLayout(true);
+  }
 
   if (is_block_flow) {
     container_builder_.SetIsInlineFormattingContext(

@@ -148,6 +148,10 @@ void StyleCascade::ApplyCollected() {
   if (author_flags & CssProperty::kHighlightColors) {
     state_.builder().SetHasAuthorHighlightColors();
   }
+  if (state_.length_conversion_flags() &
+      CssToLengthConversionData::kGlyphRelative) {
+    state_.builder().SetHasGlyphRelativeUnits();
+  }
 }
 
 void StyleCascade::Collect() {

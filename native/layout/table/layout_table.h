@@ -58,6 +58,7 @@ class LayoutTable final : public LayoutBlock {
   LayoutBox* CreateAnonymousBoxWithSameTypeAs(
       const LayoutObject* parent) const override;
   bool CanMergeWith(const LayoutBoxModelObject& other) const override;
+  PhysicalBoxStrut BorderOutsets() const override;
 
  protected:
   void StyleDidChange(const ComputedStyle* old_style,

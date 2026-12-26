@@ -30,17 +30,30 @@
 
 #include <algorithm>
 #include <array>
+#include <functional>
 #include <limits>
 #include <optional>
 
 #include "base/check_op.h"
 #include "base/containers/span.h"
+#include "base/functional/function_ref.h"
 #include "base/memory/ref_counted.h"
 #include "base/notreached.h"
+#include "mitto/dom/document.h"
+#include "mitto/geometry/physical_size.h"
+#include "mitto/layout/block_layout_algorithm_utils.h"
+#include "mitto/layout/box_fragment_builder.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/constraint_space.h"
+#include "mitto/layout/constraint_space_builder.h"
+#include "mitto/layout/layout_result.h"
+#include "mitto/layout/length_utils.h"
+#include "mitto/layout/logical_box_fragment.h"
+#include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/table/layout_table_column.h"
 #include "mitto/layout/table/layout_table_column_visitor.h"
 #include "mitto/layout/table/table_borders.h"
+#include "mitto/layout/table/table_column_location.h"
 #include "mitto/layout/table/table_node.h"
 #include "mitto/style/computed_style.h"
 #include "v8/include/cppgc/macros.h"
@@ -1195,6 +1208,172 @@ void DistributeExcessBlockSizeToRows(
   }
 }
 
+// What a row asks for: the block size that its cells and its own style need,
+// and the baseline that its cells align at. Lays each cell out to measure it.
+TableTypes::Row ComputeMinimumRowBlockSize(
+    base::FunctionRef<size_t()> row_count_func,
+    const BlockNode& row,
+    LayoutUnit cell_percentage_inline_size,
+    bool is_table_block_size_specified,
+    const std::vector<TableColumnLocation>& column_locations,
+    const TableBorders& table_borders,
+    size_t start_row_index,
+    size_t row_index,
+    size_t section_index,
+    bool is_section_collapsed,
+    TableTypes::CellBlockConstraints* cell_block_constraints,
+    TableTypes::RowspanCells* rowspan_cells,
+    ColspanCellTabulator* colspan_cell_tabulator) {
+  const WritingDirectionMode table_writing_direction =
+      row.Style().GetWritingDirection();
+  const bool has_collapsed_borders = table_borders.IsCollapsed();
+
+  LayoutUnit max_cell_block_size;
+  std::optional<float> row_percent;
+  bool is_constrained = false;
+  bool has_rowspan_start = false;
+  const size_t start_cell_index = cell_block_constraints->size();
+  RowBaselineTabulator row_baseline_tabulator;
+
+  // Gather block sizes of all cells.
+  for (BlockNode cell = To<BlockNode>(row.FirstChild()); cell;
+       cell = To<BlockNode>(cell.NextSibling())) {
+    colspan_cell_tabulator->FindNextFreeColumn();
+    const ComputedStyle& cell_style = cell.Style();
+    const WritingDirectionMode cell_writing_direction =
+        cell_style.GetWritingDirection();
+    const BoxStrut cell_borders = table_borders.CellBorder(
+        cell, row_index, colspan_cell_tabulator->CurrentColumn(), section_index,
+        table_writing_direction);
+
+    // Clamp the rowspan if it exceeds the total section row-count.
+    size_t effective_rowspan = cell.TableCellRowspan();
+    if (effective_rowspan > 1) {
+      const size_t max_rows = row_count_func() - (row_index - start_row_index);
+      effective_rowspan = std::min(max_rows, effective_rowspan);
+    }
+
+    ConstraintSpaceBuilder space_builder(
+        table_writing_direction.GetWritingMode(), cell_writing_direction,
+        /*is_new_fc=*/true);
+
+    // We want these values to match the "layout" pass as close as possible.
+    SetupTableCellConstraintSpaceBuilder(
+        table_writing_direction, cell, cell_borders, column_locations,
+        /*cell_block_size=*/kIndefiniteSize, cell_percentage_inline_size,
+        /*alignment_baseline=*/std::nullopt,
+        colspan_cell_tabulator->CurrentColumn(),
+        /*is_initial_block_size_indefinite=*/true,
+        is_table_block_size_specified, has_collapsed_borders,
+        LayoutResultCacheSlot::kMeasure, &space_builder);
+
+    const ConstraintSpace cell_space = space_builder.ToConstraintSpace();
+    const LayoutResult* const layout_result = cell.Layout(cell_space);
+
+    const LogicalBoxFragment fragment(
+        table_writing_direction,
+        To<PhysicalBoxFragment>(layout_result->GetPhysicalFragment()));
+    const Length& cell_specified_block_length =
+        IsParallelWritingMode(table_writing_direction.GetWritingMode(),
+                              cell_style.GetWritingMode())
+            ? cell_style.LogicalHeight()
+            : cell_style.LogicalWidth();
+
+    const bool has_descendant_that_depends_on_percentage_block_size =
+        layout_result->HasDescendantThatDependsOnPercentageBlockSize();
+    const bool has_effective_rowspan = effective_rowspan > 1;
+
+    const TableTypes::CellBlockConstraint cell_block_constraint = {
+        fragment.BlockSize(),
+        cell_borders,
+        colspan_cell_tabulator->CurrentColumn(),
+        effective_rowspan,
+        cell_specified_block_length.IsFixed(),
+        has_descendant_that_depends_on_percentage_block_size};
+    colspan_cell_tabulator->ProcessCell(cell);
+    cell_block_constraints->push_back(cell_block_constraint);
+    is_constrained |=
+        cell_block_constraint.is_constrained && !has_effective_rowspan;
+    row_baseline_tabulator.ProcessCell(
+        fragment, ComputeContentAlignmentForTableCell(cell_style),
+        has_effective_rowspan,
+        has_descendant_that_depends_on_percentage_block_size);
+
+    // Compute cell's css block size.
+    std::optional<LayoutUnit> cell_css_block_size;
+    std::optional<float> cell_css_percent;
+
+    // As in Blink, a calc() with a percentage counts as `auto`.
+    if (cell_specified_block_length.IsPercent()) {
+      cell_css_percent = cell_specified_block_length.Percent();
+    } else if (cell_specified_block_length.IsFixed()) {
+      // NOTE: Ignore min/max-height for determining the |cell_css_block_size|.
+      const LayoutUnit border_padding =
+          (cell_borders + ComputePadding(cell_space, cell_style)).BlockSum();
+      const LayoutUnit size(cell_specified_block_length.Pixels());
+      // https://quirks.spec.whatwg.org/#the-table-cell-height-box-sizing-quirk
+      if (cell.GetDocument().InQuirksMode() ||
+          cell_style.BoxSizing() == EBoxSizing::kBorderBox) {
+        cell_css_block_size = std::max(border_padding, size);
+      } else {
+        cell_css_block_size = border_padding + size;
+      }
+    }
+
+    if (!has_effective_rowspan) {
+      if (cell_css_block_size || cell_css_percent) {
+        is_constrained = true;
+      }
+      if (cell_css_percent) {
+        row_percent = std::max(row_percent.value_or(0), *cell_css_percent);
+      }
+      // Cell's block layout ignores CSS block size properties. Row must use it
+      // to compute it's minimum block size.
+      max_cell_block_size =
+          std::max({max_cell_block_size, cell_block_constraint.min_block_size,
+                    cell_css_block_size.value_or(LayoutUnit())});
+    } else {
+      has_rowspan_start = true;
+      LayoutUnit min_block_size = cell_block_constraint.min_block_size;
+      if (cell_css_block_size) {
+        min_block_size = std::max(min_block_size, *cell_css_block_size);
+      }
+      rowspan_cells->push_back(TableTypes::RowspanCell{
+          row_index, effective_rowspan, min_block_size});
+    }
+  }
+
+  // Apply row's CSS block size.
+  const Length& row_specified_block_length = row.Style().LogicalHeight();
+  if (row_specified_block_length.IsPercent()) {
+    is_constrained = true;
+    row_percent =
+        std::max(row_percent.value_or(0), row_specified_block_length.Percent());
+  } else if (row_specified_block_length.IsFixed()) {
+    is_constrained = true;
+    max_cell_block_size = std::max(
+        LayoutUnit(row_specified_block_length.Pixels()), max_cell_block_size);
+  }
+
+  const LayoutUnit row_block_size =
+      row_baseline_tabulator.ComputeRowBlockSize(max_cell_block_size);
+  std::optional<LayoutUnit> row_baseline;
+  if (!row_baseline_tabulator.BaselineDependsOnPercentageBlockDescendant()) {
+    row_baseline = row_baseline_tabulator.ComputeBaseline(row_block_size);
+  }
+
+  return TableTypes::Row{
+      row_block_size,
+      start_cell_index,
+      cell_block_constraints->size() - start_cell_index,
+      row_baseline,
+      row_percent,
+      is_constrained,
+      has_rowspan_start,
+      /*is_collapsed=*/is_section_collapsed ||
+          row.Style().Visibility() == EVisibility::kCollapse};
+}
+
 }  // namespace
 
 LogicalSize TableBorderSpacing(const ComputedStyle& table_style) {
@@ -1203,6 +1382,100 @@ LogicalSize TableBorderSpacing(const ComputedStyle& table_style) {
   }
   return LogicalSize(LayoutUnit(table_style.HorizontalBorderSpacing()),
                      LayoutUnit(table_style.VerticalBorderSpacing()));
+}
+
+CellBlockSizeData ComputeCellBlockSize(
+    const TableTypes::CellBlockConstraint& cell_block_constraint,
+    const TableTypes::Rows& rows,
+    size_t row_index,
+    const LogicalSize& border_spacing,
+    bool is_table_block_size_specified) {
+  // NOTE: Confusingly rowspanned cells originating from a collapsed-row also
+  // have no block-size.
+  LayoutUnit cell_block_size;
+  if (!rows[row_index].is_collapsed) {
+    for (size_t i = 0; i < cell_block_constraint.effective_rowspan; ++i) {
+      if (rows[row_index + i].is_collapsed) {
+        continue;
+      }
+      cell_block_size += rows[row_index + i].block_size;
+      if (i != 0) {
+        cell_block_size += border_spacing.block_size;
+      }
+    }
+  }
+
+  const bool has_grown = cell_block_size > cell_block_constraint.min_block_size;
+
+  // Our initial block-size is definite if this cell has a fixed block-size,
+  // or we have grown and the table has a specified block-size.
+  const bool is_initial_block_size_definite =
+      cell_block_constraint.is_constrained ||
+      (has_grown && is_table_block_size_specified);
+
+  return {cell_block_size, !is_initial_block_size_definite};
+}
+
+void SetupTableCellConstraintSpaceBuilder(
+    WritingDirectionMode table_writing_direction,
+    const BlockNode& cell,
+    const BoxStrut& cell_borders,
+    const std::vector<TableColumnLocation>& column_locations,
+    LayoutUnit cell_block_size,
+    LayoutUnit percentage_inline_size,
+    std::optional<LayoutUnit> alignment_baseline,
+    size_t start_column,
+    bool is_initial_block_size_indefinite,
+    bool is_table_block_size_specified,
+    bool has_collapsed_borders,
+    LayoutResultCacheSlot cache_slot,
+    ConstraintSpaceBuilder* builder) {
+  const ComputedStyle& cell_style = cell.Style();
+  const size_t end_column = std::min(start_column + cell.TableCellColspan() - 1,
+                                     column_locations.size() - 1);
+  const LayoutUnit cell_inline_size = column_locations[end_column].offset +
+                                      column_locations[end_column].size -
+                                      column_locations[start_column].offset;
+
+  // A table-cell is hidden if all the columns it spans are collapsed.
+  const bool is_hidden_due_to_layout = std::ranges::all_of(
+      base::span(column_locations)
+          .subspan(start_column, end_column - start_column + 1),
+      &TableColumnLocation::is_collapsed);
+
+  builder->SetIsTableCell(true);
+
+  if (!IsParallelWritingMode(table_writing_direction.GetWritingMode(),
+                             cell_style.GetWritingMode())) {
+    const PhysicalSize icb_size = cell.InitialContainingBlockSize();
+    builder->SetOrthogonalFallbackInlineSize(
+        table_writing_direction.IsHorizontal() ? icb_size.height
+                                               : icb_size.width);
+  }
+
+  builder->SetAvailableSize({cell_inline_size, cell_block_size});
+  builder->SetIsFixedInlineSize(true);
+  if (cell_block_size != kIndefiniteSize) {
+    builder->SetIsFixedBlockSize(true);
+  }
+  builder->SetIsInitialBlockSizeIndefinite(is_initial_block_size_indefinite);
+
+  // https://www.w3.org/TR/css-tables-3/#computing-the-table-height
+  // "the computed height (if definite, percentages being considered 0px)"
+  builder->SetPercentageResolutionSize(
+      {percentage_inline_size, kIndefiniteSize});
+
+  builder->SetTableCellBorders(cell_borders, cell_style.GetWritingDirection(),
+                               table_writing_direction);
+  builder->SetTableCellAlignmentBaseline(alignment_baseline);
+  builder->SetTableCellColumnIndex(start_column);
+  builder->SetIsRestrictedBlockSizeTableCell(
+      is_table_block_size_specified || cell_style.LogicalHeight().IsFixed());
+  builder->SetIsHiddenDueToLayout(is_hidden_due_to_layout);
+  builder->SetIsTableCellWithCollapsedBorders(has_collapsed_borders);
+  builder->SetHideTableCellIfEmpty(
+      !has_collapsed_borders && cell_style.EmptyCells() == EEmptyCells::kHide);
+  builder->SetCacheSlot(cache_slot);
 }
 
 // Computes maximum possible number of non-mergeable columns.
@@ -1266,6 +1539,154 @@ scoped_refptr<TableTypes::Columns> ComputeColumnConstraints(
   return column_constraints;
 }
 
+void ComputeSectionMinimumRowBlockSizes(
+    const BlockNode& section,
+    LayoutUnit cell_percentage_inline_size,
+    bool is_table_block_size_specified,
+    const std::vector<TableColumnLocation>& column_locations,
+    const TableBorders& table_borders,
+    LayoutUnit block_border_spacing,
+    size_t section_index,
+    bool treat_section_as_tbody,
+    TableTypes::Sections* sections,
+    TableTypes::Rows* rows,
+    TableTypes::CellBlockConstraints* cell_block_constraints) {
+  // In rare circumstances we need to know the total row count before we've
+  // visited all them (for computing effective rowspans). We don't want to
+  // perform this unnecessarily.
+  std::optional<size_t> row_count;
+  const auto row_count_func = [&row_count, &section]() -> size_t {
+    if (!row_count) {
+      row_count = 0;
+      for (BlockNode row = To<BlockNode>(section.FirstChild()); row;
+           row = To<BlockNode>(row.NextSibling())) {
+        ++*row_count;
+      }
+    }
+    return *row_count;
+  };
+
+  const size_t start_row = rows->size();
+  size_t current_row = start_row;
+  TableTypes::RowspanCells rowspan_cells;
+  LayoutUnit section_block_size;
+  // Used to compute column index.
+  ColspanCellTabulator colspan_cell_tabulator;
+  // total_row_percent must be under 100%
+  float total_row_percent = 0;
+  // Get minimum block size of each row.
+  for (BlockNode row = To<BlockNode>(section.FirstChild()); row;
+       row = To<BlockNode>(row.NextSibling())) {
+    colspan_cell_tabulator.StartRow();
+    TableTypes::Row row_constraint = ComputeMinimumRowBlockSize(
+        row_count_func, row, cell_percentage_inline_size,
+        is_table_block_size_specified, column_locations, table_borders,
+        start_row, current_row++, section_index,
+        /*is_section_collapsed=*/section.Style().Visibility() ==
+            EVisibility::kCollapse,
+        cell_block_constraints, &rowspan_cells, &colspan_cell_tabulator);
+    if (row_constraint.percent) {
+      row_constraint.percent =
+          std::min(100.0f - total_row_percent, *row_constraint.percent);
+      total_row_percent += *row_constraint.percent;
+    }
+    rows->push_back(row_constraint);
+    section_block_size += row_constraint.block_size;
+    colspan_cell_tabulator.EndRow();
+  }
+
+  // Redistribute rowspanned cell block sizes.
+  std::ranges::stable_sort(rowspan_cells, std::less<>());
+  for (const TableTypes::RowspanCell& rowspan_cell : rowspan_cells) {
+    DistributeRowspanCellToRows(rowspan_cell, block_border_spacing, rows);
+  }
+
+  const size_t block_spacing_count =
+      current_row == start_row ? 0 : current_row - start_row - 1;
+  const LayoutUnit border_spacing_total =
+      block_border_spacing * static_cast<uint32_t>(block_spacing_count);
+  section_block_size += border_spacing_total;
+
+  // Redistribute section's css block size.
+  // As in Blink, a calc() with a percentage counts as `auto`.
+  const Length& section_specified_block_length =
+      section.Style().LogicalHeight();
+  if (section_specified_block_length.IsFixed()) {
+    const LayoutUnit section_fixed_block_size(
+        section_specified_block_length.Pixels());
+    if (section_fixed_block_size > section_block_size) {
+      DistributeSectionFixedBlockSizeToRows(
+          start_row, current_row - start_row, section_fixed_block_size,
+          block_border_spacing, section_fixed_block_size, rows);
+      section_block_size = section_fixed_block_size;
+    }
+  }
+  sections->push_back(
+      TableTypes::CreateSection(section, start_row, current_row - start_row,
+                                section_block_size, treat_section_as_tbody));
+}
+
+void FinalizeTableCellLayout(LayoutUnit unconstrained_intrinsic_block_size,
+                             BoxFragmentBuilder* builder) {
+  const BlockNode node = builder->Node();
+  const ConstraintSpace& space = builder->GetConstraintSpace();
+  const bool has_inflow_children = !builder->Children().empty();
+
+  // Hide table-cells if:
+  //  - They are within a collapsed column(s). These are already marked as
+  //    hidden due to layout in the constraint space, and don't need to be
+  //    marked again in the fragment builder.
+  //  - They have "empty-cells: hide", non-collapsed borders, and no children.
+  if (!space.IsHiddenDueToLayout()) {
+    builder->SetIsHiddenDueToLayout(space.HideTableCellIfEmpty() &&
+                                    !has_inflow_children);
+  }
+  builder->SetIsTablePart();
+
+  LayoutUnit free_space =
+      builder->FragmentBlockSize() - unconstrained_intrinsic_block_size;
+  const BlockContentAlignment alignment =
+      ComputeContentAlignmentForTableCell(node.Style());
+  if (alignment == BlockContentAlignment::kSafeCenter ||
+      alignment == BlockContentAlignment::kSafeEnd) {
+    free_space = free_space.ClampNegativeToZero();
+  }
+  switch (alignment) {
+    case BlockContentAlignment::kStart:
+      // Nothing to do.
+      break;
+    case BlockContentAlignment::kBaseline:
+      // Table-cells (with baseline vertical alignment) always produce a
+      // first/last baseline of their end-content edge (even if the content
+      // doesn't have any baselines).
+      if (!builder->FirstBaseline() || node.ShouldApplyLayoutContainment()) {
+        builder->SetBaselines(unconstrained_intrinsic_block_size -
+                              builder->BorderScrollbarPadding().block_end);
+      }
+
+      // Only adjust if we have *inflow* children. If we only have
+      // OOF-positioned children don't align them to the alignment baseline.
+      if (has_inflow_children) {
+        if (const std::optional<LayoutUnit> alignment_baseline =
+                space.TableCellAlignmentBaseline()) {
+          builder->MoveChildrenInDirection(
+              *alignment_baseline - *builder->FirstBaseline(),
+              /*is_block_direction=*/true);
+        }
+      }
+      break;
+    case BlockContentAlignment::kSafeCenter:
+    case BlockContentAlignment::kUnsafeCenter:
+      builder->MoveChildrenInDirection(free_space / 2,
+                                       /*is_block_direction=*/true);
+      break;
+    case BlockContentAlignment::kSafeEnd:
+    case BlockContentAlignment::kUnsafeEnd:
+      builder->MoveChildrenInDirection(free_space, /*is_block_direction=*/true);
+      break;
+  }
+}
+
 ColspanCellTabulator::ColspanCellTabulator() = default;
 
 ColspanCellTabulator::~ColspanCellTabulator() = default;
@@ -1306,6 +1727,74 @@ void ColspanCellTabulator::ProcessCell(const BlockNode& cell) {
                                  .remaining_rows = rowspan});
   }
   current_column_ += colspan;
+}
+
+void RowBaselineTabulator::ProcessCell(
+    const LogicalBoxFragment& fragment,
+    BlockContentAlignment align,
+    bool is_rowspanned,
+    bool descendant_depends_on_percentage_block_size) {
+  if (align == BlockContentAlignment::kBaseline &&
+      fragment.HasDescendantsForTablePart() && fragment.FirstBaseline()) {
+    max_cell_baseline_depends_on_percentage_block_descendant_ |=
+        descendant_depends_on_percentage_block_size;
+    const LayoutUnit cell_baseline = *fragment.FirstBaseline();
+    max_cell_ascent_ =
+        std::max(max_cell_ascent_.value_or(LayoutUnit::Min()), cell_baseline);
+    if (is_rowspanned) {
+      if (!max_cell_descent_) {
+        max_cell_descent_ = LayoutUnit();
+      }
+    } else {
+      max_cell_descent_ =
+          std::max(max_cell_descent_.value_or(LayoutUnit::Min()),
+                   fragment.BlockSize() - cell_baseline);
+    }
+  }
+
+  // https://www.w3.org/TR/css-tables-3/#row-layout "If there is no such
+  // line box or table-row, the baseline is the bottom of content edge of
+  // the cell box."
+  if (!max_cell_ascent_) {
+    fallback_cell_depends_on_percentage_block_descendant_ |=
+        descendant_depends_on_percentage_block_size;
+    const LayoutUnit cell_block_end_border_padding =
+        fragment.Padding().block_end + fragment.Borders().block_end;
+    fallback_cell_descent_ =
+        std::min(fallback_cell_descent_.value_or(LayoutUnit::Max()),
+                 cell_block_end_border_padding);
+  }
+}
+
+LayoutUnit RowBaselineTabulator::ComputeRowBlockSize(
+    LayoutUnit max_cell_block_size) const {
+  if (max_cell_ascent_) {
+    return std::max(max_cell_block_size,
+                    *max_cell_ascent_ + *max_cell_descent_);
+  }
+  return max_cell_block_size;
+}
+
+LayoutUnit RowBaselineTabulator::ComputeBaseline(
+    LayoutUnit row_block_size) const {
+  if (max_cell_ascent_) {
+    return *max_cell_ascent_;
+  }
+  if (fallback_cell_descent_) {
+    return (row_block_size - *fallback_cell_descent_).ClampNegativeToZero();
+  }
+  // Empty row's baseline is top.
+  return LayoutUnit();
+}
+
+bool RowBaselineTabulator::BaselineDependsOnPercentageBlockDescendant() const {
+  if (max_cell_ascent_) {
+    return max_cell_baseline_depends_on_percentage_block_descendant_;
+  }
+  if (fallback_cell_descent_) {
+    return fallback_cell_depends_on_percentage_block_descendant_;
+  }
+  return false;
 }
 
 MinMaxSizes ComputeGridInlineMinMax(
