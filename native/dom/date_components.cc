@@ -102,6 +102,7 @@
 
 #include <limits.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdlib>
@@ -669,7 +670,9 @@ int ToMillisecondsSinceMidnight(double ms) {
 
 void DateComponents::SetMillisecondsSinceMidnightInternal(int ms_in_day) {
   DCHECK_GE(ms_in_day, 0);
-  DCHECK_LT(ms_in_day, base::Time::kMillisecondsPerDay);
+  // Blink wants less than a day, but a time just below zero, such as -1e-10,
+  // rounds up to a whole one. It gives 24:00 in both, which is no valid time.
+  DCHECK_LE(ms_in_day, base::Time::kMillisecondsPerDay);
   const std::div_t seconds =
       std::div(ms_in_day, static_cast<int>(base::Time::kMillisecondsPerSecond));
   millisecond_ = seconds.rem;
@@ -789,13 +792,17 @@ bool DateComponents::SetMillisecondsSinceEpochForWeek(double ms) {
   }
   ms = round(ms);
 
-  // Not in Blink: a year past the range anyway, which MsToYear() would convert
-  // to an int that overflows far beyond, as Blink returns false for it below.
-  if (std::fabs(ms) > 1e18) {
+  // Not in Blink, which gives MsToYear() what a Date can't have too: a DCHECK
+  // there ends a debug build, and an int overflows far beyond. All of it is
+  // past the years and weeks that are valid, but for the two days that the
+  // last valid week has after the last Date.
+  constexpr double kEndOfMaximumWeekInMs =
+      kMaximumEcmaDateInMs + 2.0 * base::Time::kMillisecondsPerDay;
+  if (ms < kMinimumEcmaDateInMs || ms >= kEndOfMaximumWeekInMs) {
     return false;
   }
 
-  year_ = MsToYear(ms);
+  year_ = MsToYear(std::min(ms, kMaximumEcmaDateInMs));
   if (year_ < MinimumYear() || year_ > MaximumYear()) {
     return false;
   }
