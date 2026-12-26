@@ -16858,6 +16858,7 @@ Files:
   native/dom/user_agent_part.h
   native/dom/visibility_state_entry.cc
   native/dom/visibility_state_entry.h
+  native/dom/web_input_event.h
   native/dom/websocket.cc
   native/dom/websocket.h
   native/dom/week_input_type.cc
@@ -17671,6 +17672,8 @@ Files:
   native/dom/animation_frame_controller.h
   native/dom/compare_positions.cc
   native/dom/compare_positions.h
+  native/dom/composition_event.cc
+  native/dom/composition_event.h
   native/dom/create_window.cc
   native/dom/create_window.h
   native/dom/css_font_face.cc
@@ -17776,6 +17779,8 @@ Files:
   native/dom/style_media.h
   native/dom/svg_transforms.cc
   native/dom/svg_transforms.h
+  native/dom/text_event.cc
+  native/dom/text_event.h
   native/dom/text_iterator.cc
   native/dom/text_iterator.h
   native/dom/visible_position.cc
@@ -17875,6 +17880,7 @@ Copyright (C) 2006, 2007, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2008 Apple Inc. All rights reserved.
+Copyright (C) 2009 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008, 2010, 2011 Apple Inc. All rights reserved.
 (C) 2007, 2008 Nikolas Zimmermann <zimmermann@kde.org>
@@ -17931,7 +17937,6 @@ Copyright (C) 2012 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2011, 2012 Apple Inc.
     All rights reserved.
 Copyright (C) 2009 Torch Mobile, Inc.
-Copyright (C) 2009 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006 Apple Computer, Inc.  All rights reserved.
     2010 Dirk Schulze <krit@webkit.org>
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012 Apple Inc. All
@@ -18228,6 +18233,8 @@ Files:
   native/dom/dom_token_list.h
   native/dom/error_reporting.cc
   native/dom/error_reporting.h
+  native/dom/focus_event.cc
+  native/dom/focus_event.h
   native/dom/font_face_cache.cc
   native/dom/font_face_set.cc
   native/dom/font_face_set.h
@@ -18271,8 +18278,8 @@ Copyright (C) 2011, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2011 Google Inc. All Rights Reserved.
 Copyright (C) 2010 Apple Inc. All rights reserved.
 Copyright (C) 2010 Google Inc. All rights reserved.
-Copyright (C) 2017 Apple Inc. All rights reserved.
 Copyright (C) 2013 Google Inc. All rights reserved.
+Copyright (C) 2017 Apple Inc. All rights reserved.
 Copyright (C) 2011, Google Inc. All rights reserved.
 Copyright (C) 2014, Samsung Electronics. All rights reserved.
 Copyright (C) 2012, Samsung Electronics. All rights reserved.
@@ -19279,6 +19286,8 @@ Files:
   native/dom/inline_style_sheet_cache.h
   native/dom/input_type.cc
   native/dom/input_type.h
+  native/dom/keyboard_event.cc
+  native/dom/keyboard_event.h
   native/dom/labels_node_list.cc
   native/dom/labels_node_list.h
   native/dom/layout_theme.cc
@@ -19296,6 +19305,8 @@ Files:
   native/dom/media_list.cc
   native/dom/media_list.h
   native/dom/media_query_list.h
+  native/dom/mouse_event.cc
+  native/dom/mouse_event.h
   native/dom/mouse_event_geometry.cc
   native/dom/mouse_event_geometry.h
   native/dom/mutation_observer.cc
@@ -19413,12 +19424,18 @@ Files:
   native/dom/transform_source.h
   native/dom/tree_walker.cc
   native/dom/tree_walker.h
+  native/dom/ui_event.cc
+  native/dom/ui_event.h
+  native/dom/ui_event_with_key_state.cc
+  native/dom/ui_event_with_key_state.h
   native/dom/url_search_params.cc
   native/dom/url_search_params.h
   native/dom/user_agent_part.cc
   native/dom/user_agent_part.h
   native/dom/validity_state.cc
   native/dom/validity_state.h
+  native/dom/wheel_event.cc
+  native/dom/wheel_event.h
   native/dom/window_messaging.cc
   native/dom/xml_dom_builder.cc
   native/dom/xml_dom_builder.h
@@ -19849,6 +19866,7 @@ Copyright (C) 2004, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2005 Alexander Kellett <lypanov@kde.org>
 Copyright (C) 2008 Rob Buis <buis@kde.org>
 Copyright (C) 2009, 2010, 2011, 2012 Google Inc. All rights reserved.
+Copyright (C) 2003, 2005, 2006, 2007 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2010 Nokia Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2007 Apple Inc. All rights reserved.
@@ -19916,6 +19934,10 @@ Copyright (C) 2010 Rob Buis <rwlbuis@gmail.com>
 Copyright (C) 2011 Cosmin Truta <ctruta@gmail.com>
 Copyright (C) 2009, 2010, 2011 Google Inc. All rights reserved.
 Copyright (C) 2009 Jakub Wieczorek <faw217@gmail.com>
+Copyright (C) 2003, 2005, 2006, 2008, 2010 Apple Inc. All rights reserved.
+Copyright (C) 2013 Samsung Electronics. All rights reserved.
+Copyright (C) 2003, 2004, 2005, 2006, 2008, 2010 Apple Inc. All rights
+    reserved.
 Copyright (C) 2025 The Chromium Authors
 This file is part of the XSL implementation.
 Copyright (C) 2004, 2007, 2008 Apple, Inc. All rights reserved.
@@ -23109,6 +23131,8 @@ Files of mitto:
   native/dom/inline_style_sheet_cache.h
   native/dom/input_type.cc
   native/dom/input_type.h
+  native/dom/keyboard_event.cc
+  native/dom/keyboard_event.h
   native/dom/labels_node_list.cc
   native/dom/labels_node_list.h
   native/dom/layout_theme.cc
@@ -23130,6 +23154,8 @@ Files of mitto:
   native/dom/mime_type.h
   native/dom/mime_type_array.cc
   native/dom/mime_type_array.h
+  native/dom/mouse_event.cc
+  native/dom/mouse_event.h
   native/dom/mouse_event_geometry.cc
   native/dom/mouse_event_geometry.h
   native/dom/mutation_observer.cc
@@ -23254,12 +23280,18 @@ Files of mitto:
   native/dom/transform_source.h
   native/dom/tree_walker.cc
   native/dom/tree_walker.h
+  native/dom/ui_event.cc
+  native/dom/ui_event.h
+  native/dom/ui_event_with_key_state.cc
+  native/dom/ui_event_with_key_state.h
   native/dom/url_search_params.cc
   native/dom/url_search_params.h
   native/dom/user_agent_part.cc
   native/dom/user_agent_part.h
   native/dom/validity_state.cc
   native/dom/validity_state.h
+  native/dom/wheel_event.cc
+  native/dom/wheel_event.h
   native/dom/window_messaging.cc
   native/dom/xml_dom_builder.cc
   native/dom/xml_dom_builder.h

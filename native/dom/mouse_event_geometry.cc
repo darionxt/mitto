@@ -25,7 +25,9 @@
 #include "mitto/layout/adjust_for_absolute_zoom.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/map_coordinates.h"
+#include "mitto/layout/paint_layer.h"
 #include "mitto/style/computed_style.h"
+#include "ui/gfx/geometry/vector2d_f.h"
 
 namespace mitto {
 
@@ -68,6 +70,39 @@ std::optional<gfx::PointF> MouseEventOffsetInTarget(
   const float inverse_zoom_factor = 1 / zoom_factor;
   return gfx::PointF(local_pos.x() * inverse_zoom_factor,
                      local_pos.y() * inverse_zoom_factor);
+}
+
+std::optional<gfx::PointF> MouseEventLocationInLayer(
+    Node& target,
+    const gfx::PointF& client_point) {
+  // Adjust layerLocation to be relative to the layer.
+  // FIXME: event.layerX and event.layerY are poorly defined,
+  // and probably don't always correspond to PaintLayer offsets.
+  // https://bugs.webkit.org/show_bug.cgi?id=21868
+  const Node* node = &target;
+  while (node && !node->GetLayoutObject()) {
+    node = node->ParentNode();
+  }
+  if (!node) {
+    return std::nullopt;
+  }
+
+  // EnclosingLayer() and EnclosingSelfPaintingLayer(): the view, at the top,
+  // has a layer that paints itself.
+  const LayoutObject* layer_object = node->GetLayoutObject();
+  while (!HasSelfPaintingLayer(*layer_object) && layer_object->Parent()) {
+    layer_object = layer_object->Parent();
+  }
+
+  // DocumentToFrame() turns Blink's page coordinates into the viewport's.
+  const float zoom_factor =
+      AdjustForAbsoluteZoom::GetAbsoluteZoom(*layer_object);
+  gfx::PointF layer_location = client_point;
+  layer_location.Scale(zoom_factor);
+  layer_location -=
+      gfx::Vector2dF(LocalToAbsolutePoint(*layer_object, PhysicalOffset()));
+  layer_location.Scale(1 / zoom_factor);
+  return layer_location;
 }
 
 }  // namespace mitto

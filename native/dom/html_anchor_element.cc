@@ -59,6 +59,7 @@
 #include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/mixed_content_checker.h"
+#include "mitto/dom/mouse_event.h"
 #include "mitto/dom/navigation_policy.h"
 #include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/render_blocking_resource_manager.h"
@@ -195,11 +196,9 @@ void HTMLAnchorElementBase::DefaultEventHandler(Event& event) {
 }
 
 bool HTMLAnchorElementBase::IsLinkClick(const Event& event) const {
-  // AnchorElementUtils::IsLinkClick() and IsLiveLink(): a click of a mouse
-  // event at a link. Its button is the left one, as click() gives: a Known
-  // Gap for a page's own MouseEvent of another button.
-  return event.Type() == u"click" && event.IsMouseEvent() &&
-         FindAttribute(u"href");
+  // AnchorElementUtils::IsLinkClick() and IsLiveLink(): a click of the left or
+  // the middle button at a link.
+  return MouseEvent::IsLinkClick(event) && FindAttribute(u"href");
 }
 
 namespace {

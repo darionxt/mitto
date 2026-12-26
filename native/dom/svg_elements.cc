@@ -99,6 +99,7 @@
 #include "mitto/dom/html_anchor_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/mouse_event.h"
 #include "mitto/dom/script_loader.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/window.h"
@@ -356,15 +357,14 @@ bool SVGAElement::HasActivationBehavior() const {
 }
 
 void SVGAElement::DefaultEventHandler(Event& event) {
-  // A click of a mouse event at a link, which IsLink() says it is with href,
-  // or else xlink:href, as AnchorElementUtils::IsLinkClick() has it, which
-  // dispatches no DOMActivate of its own. Its button is the left one, as
-  // click() gives: a Known Gap for a page's own MouseEvent of another button.
+  // A click of the left or the middle button at a link, which IsLink() says it
+  // is with href, or else xlink:href, as AnchorElementUtils::IsLinkClick() has
+  // it, which dispatches no DOMActivate of its own.
   std::optional<std::u16string> href = GetAttributeNS(std::nullopt, u"href");
   if (!href) {
     href = GetAttributeNS(std::u16string(html_names::kXlinkNamespace), u"href");
   }
-  if (!href || event.Type() != u"click" || !event.IsMouseEvent()) {
+  if (!href || !MouseEvent::IsLinkClick(event)) {
     SVGGraphicsElement::DefaultEventHandler(event);
     return;
   }

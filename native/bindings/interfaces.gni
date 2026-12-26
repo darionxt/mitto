@@ -244,6 +244,10 @@ mitto_bindings_interfaces = [
     implemented = []
   },
   {
+    name = "CompositionEvent"
+    file = "composition_event"
+  },
+  {
     name = "CookieChangeEvent"
     file = "cookie_change_event"
   },
@@ -1015,6 +1019,10 @@ mitto_bindings_interfaces = [
     ]
   },
   {
+    name = "DragEvent"
+    file = "drag_event"
+  },
+  {
     name = "Element"
     file = "element"
     implemented = [
@@ -1193,6 +1201,10 @@ mitto_bindings_interfaces = [
   {
     name = "FileReaderSync"
     file = "file_reader_sync"
+  },
+  {
+    name = "FocusEvent"
+    file = "focus_event"
   },
   {
     name = "FontFace"
@@ -2201,11 +2213,19 @@ mitto_bindings_interfaces = [
     file = "idle_deadline"
   },
   {
+    name = "InputDeviceCapabilities"
+    file = "input_device_capabilities"
+  },
+  {
     name = "InputDeviceInfo"
     file = "input_device_info"
 
     # The capabilities of a device that a page may not capture.
     missing = [ "getCapabilities" ]
+  },
+  {
+    name = "InputEvent"
+    file = "input_event"
   },
   {
     name = "InterestEvent"
@@ -2220,6 +2240,10 @@ mitto_bindings_interfaces = [
       "lock",
       "unlock",
     ]
+  },
+  {
+    name = "KeyboardEvent"
+    file = "keyboard_event"
   },
   {
     name = "KeyboardLayoutMap"
@@ -2311,6 +2335,10 @@ mitto_bindings_interfaces = [
   {
     name = "MimeTypeArray"
     file = "mime_type_array"
+  },
+  {
+    name = "MouseEvent"
+    file = "mouse_event"
   },
   {
     name = "MutationObserver"
@@ -2677,6 +2705,10 @@ mitto_bindings_interfaces = [
 
     # refresh(true) reloads the page in Chrome, which a Page cannot do yet.
     missing = [ "refresh" ]
+  },
+  {
+    name = "PointerEvent"
+    file = "pointer_event"
   },
   {
     name = "PopStateEvent"
@@ -3947,6 +3979,10 @@ mitto_bindings_interfaces = [
     file = "text_encoder_stream"
   },
   {
+    name = "TextEvent"
+    file = "text_event"
+  },
+  {
     name = "TimestampTrigger"
     file = "timestamp_trigger"
     made_by_known_gaps = true
@@ -4003,6 +4039,10 @@ mitto_bindings_interfaces = [
   {
     name = "TrustedTypePolicyFactory"
     file = "trusted_type_policy_factory"
+  },
+  {
+    name = "UIEvent"
+    file = "ui_event"
   },
   {
     name = "URL"
@@ -4085,6 +4125,10 @@ mitto_bindings_interfaces = [
   {
     name = "WebTransportError"
     file = "web_transport_error"
+  },
+  {
+    name = "WheelEvent"
+    file = "wheel_event"
   },
   {
     name = "Window"
