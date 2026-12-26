@@ -1,6 +1,7 @@
 // Columns, which tests/test_page_columns.py runs in the Page program and compares with what Chrome 157 gave for the
 // same script, in tests/data/column_cases.json. Its value is the record as JSON: what each case gave, by name. No case
-// has text, only lines that a `br` makes, or a scrollbar.
+// has text but for list markers, only lines that a `br` makes, or a scrollbar. Where the rects of an inline box are
+// read, its font has no size, as each platform has another one.
 
 (() => {
   const cases = {};
@@ -81,6 +82,15 @@
     box("a", "height: 20px") + box("b", "height: 30px; break-before: column") +
       box("c", "height: 10px; break-after: column") + box("d", "height: 50px") + box("e", "height: 15px"),
   ));
+  places("forced breaks beside boxes that stay whole", balanced(
+    box("a", "height: 10px; break-after: column") + box("b", "contain: size; height: 20px") +
+      box("c", "contain: size; height: 30px; break-before: column") +
+      box("d", "overflow: hidden; height: 40px; break-before: column") + box("e", "height: 15px; break-before: column"),
+  ));
+  places("a forced break in a box that stays whole", columns(
+    box("a", "height: 10px") + box("b", "contain: size; height: 20px", box("in", "height: 5px; break-before: column")) +
+      box("c", "height: 30px"),
+  ));
   places("avoided breaks", columns(
     box("a", "height: 50px") + box("b", "height: 30px; break-after: avoid") + box("c", "height: 40px") +
       box("d", "height: 50px") + box("e", "height: 20px; break-before: avoid"),
@@ -95,7 +105,7 @@
       ><b id=before style="display: inline-block; width: 30px; height: 20px; vertical-align: top"></b><br
       ><b id=wide style="display: inline-block; width: 70px; height: 50px; vertical-align: top"></b><br
       ><b id=after style="display: inline-block; width: 20px; height: 10px; vertical-align: top"></b></span>`,
-    "height: 90px",
+    "height: 90px; font-size: 0",
   ), offsets);
 
   places("spanners", balanced(
@@ -161,7 +171,7 @@
   places("a positioned box of an inline box", columns(
     `${lines(4)}<span id=span style="position: relative">${lines(2)}<b id=in_span
       style="position: absolute; top: 5px; left: 3px; width: 10px; height: 40px"></b></span>`,
-    "height: 90px",
+    "height: 90px; font-size: 0",
   ));
   places("anchors in columns", columns(
     box("a", "height: 80px") + box("anchor", "anchor-name: --a; height: 50px; width: 40px") +
@@ -227,6 +237,25 @@
     const names = "width height padding-top margin-left top left bottom column-count column-width".split(" ");
     return each((e) => names.map((name) => getComputedStyle(e).getPropertyValue(name)).join(" "));
   });
+
+  // A marker is left of its item, whose left edge is 10 pixels from that of its column. It has the item's line height.
+  const list = (content) => `<ul id=list style="margin: 0; padding: 0 0 0 10px; list-style: 'WWWW'">${content}</ul>`;
+  const item = (content, style = "") => `<li id=item style="${style}">${content}</li>`;
+  const markers = (name, content, ...points) =>
+    run(name, ({ root, rects, each, at }) => {
+      root.innerHTML = columns(content);
+      return { ...each(rects), at: at(...points) };
+    });
+  markers("a list item without lines over columns", list(item(box("a", "height: 110px"))), [7, 10], [117, 10], [117, 30]);
+  markers("a list item whose line is in the next column", list(item(`${box("a", "height: 110px")}<br>`)),
+    [7, 10], [117, 5], [117, 25]);
+  markers("a list item over columns that begins with a line", list(item(lines(7))), [7, 10], [7, 30], [117, 10]);
+  markers("a list item pushed to the next column",
+    box("a", "height: 90px") + list(item(lines(2), "break-inside: avoid")), [7, 95], [117, 10], [117, 30]);
+  markers("a list item with columns", list(item(lines(4), "columns: 2; column-gap: 10px")), [7, 10], [7, 30]);
+  markers("a list item with columns that begins with a spanner",
+    list(item(`${box("a", "column-span: all; padding-top: 15px", "<br>")}${lines(2)}`, "columns: 2")), [7, 10], [7, 25]);
+  markers("a list item with columns and no line", list(item(box("a", "height: 10px"), "columns: 1")), [7, 5], [7, 15]);
 
   // One change after another, each read after its own layout.
   run("changes", ({ root, element, rects }) => {

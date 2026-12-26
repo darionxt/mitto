@@ -35,7 +35,9 @@ struct MarginStrut;
 // without a height, such as 1px, keeps Chrome from ever finishing the page.
 // The number is that of the pages Chrome prints at most, which are
 // fragmentainers too (kMaxNumberOfPages in printing/page_number.cc). The
-// largest container of web-platform-tests makes about 4,240 columns.
+// largest container of web-platform-tests, that of
+// css-multicol/large-actual-column-count.html, makes about 4,240 columns by its
+// styles.
 inline constexpr int kMaxColumns = 100'000;
 
 // Multicol layout algorithm.
