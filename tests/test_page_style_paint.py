@@ -3,8 +3,8 @@
 tests/style_paint_cases.js runs in the Page program, and what it gives is compared with what Chrome gave for the same
 script, which tests/data/style_paint_cases.json holds.
 
-The recording comes from Chrome for Testing 157.0.8103.79 on macOS, headless, twice with the same result. No value of
-it needs the element's box, which a Page has not yet, but in the cases of _KNOWN_GAPS.
+The recording comes from Chrome for Testing 157.0.8103.79 on macOS, headless, twice with the same result. Only the text
+beside a float needs the boxes of its elements.
 """
 
 import json
@@ -21,10 +21,6 @@ _TESTS = Path(__file__).resolve().parent
 _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
 _SCRIPT = (_TESTS / "style_paint_cases.js").read_text(encoding="utf-8")
 _CASES: dict[str, Any] = json.loads((_TESTS / "data" / "style_paint_cases.json").read_text(encoding="utf-8"))["cases"]
-# The cases that a Page does not give as Chrome does, with why.
-_KNOWN_GAPS = {
-    "text beside a float that inherits its shape at another zoom": "a Page lays out no box yet",
-}
 
 
 @pytest.fixture(scope="module")
@@ -47,14 +43,6 @@ def cases() -> dict[str, Any]:
     return record
 
 
-@pytest.mark.parametrize(
-    "name",
-    [
-        pytest.param(name, marks=pytest.mark.xfail(reason=_KNOWN_GAPS[name], strict=True))
-        if name in _KNOWN_GAPS
-        else name
-        for name in _CASES
-    ],
-)
+@pytest.mark.parametrize("name", _CASES)
 def test_a_case_gives_what_chrome_gives(cases: dict[str, Any], name: str) -> None:
     assert cases[name] == _CASES[name]
