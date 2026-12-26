@@ -114,6 +114,11 @@ void UpdateHadKeyboardEvent(Node& node) {
     return;
   }
   document.SetHadKeyboardEvent(true);
+  // A document whose boxes nothing has asked for yet has none, while Blink's
+  // has those of its first frame.
+  if (!document.GetLayoutView()) {
+    document.UpdateStyleAndLayoutTree();
+  }
   // Changes to HadKeyboardEvent may affect :focus-visible matching.
   if (node.GetLayoutObject() && node.IsElementNode()) {
     static_cast<Element&>(node).FocusVisibleStateChanged();
