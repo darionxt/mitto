@@ -58,6 +58,129 @@
       return all($("a").contentWindow);
     });
   }
+  // An SVG document in an object or an embed gives it its size, and fills the frame.
+  const svg = (attributes) =>
+    `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" ${attributes}><rect width="9" height="9"/></svg>`)}`;
+  const box = (id) => {
+    const rect = $(id).getBoundingClientRect();
+    return `${rect.width}x${rect.height}`;
+  };
+  for (const [name, attributes] of Object.entries({
+    "no size": "",
+    "a width": 'width="100"',
+    "a height": 'height="60"',
+    "both": 'width="100" height="60"',
+    "a ratio": 'viewBox="0 0 10 8"',
+    "a width and a ratio": 'width="100" viewBox="0 0 10 8"',
+    "percentages and a ratio": 'width="50%" height="50%" viewBox="0 0 10 8"',
+    "a size of its style": 'style="width: 70px; height: 40px"',
+    "ems": 'width="5em" height="3em" style="font-size: 10px"',
+    "no width": 'width="0" height="40"',
+  })) {
+    await run(`size: an svg document with ${name}`, async () => {
+      await build(`<div style="width: 500px"><object id=a data="${svg(attributes)}"></object><embed id=b src="${svg(attributes)}">` +
+        `<object id=c data="${svg(attributes)}" width=50></object><iframe id=d src="${svg(attributes)}" frameborder=0></iframe></div>`);
+      return ["a", "b", "c", "d"].map(box).join(" ");
+    });
+  }
+  await run("size: an svg document in boxes of other styles", async () => {
+    const source = svg('width="100" height="60"');
+    const styles = ["padding: 3px; border: 2px solid", "height: 30px", "max-width: 40px", "zoom: 2", "object-fit: contain; width: 200px",
+      "display: block; width: 50%", "width: min-content", "contain: size", "writing-mode: vertical-rl", "aspect-ratio: 1; width: 80px"];
+    await build(`<div style="width: 500px">${styles.map((style, i) => `<object id=o${i} data="${source}" style="${style}"></object>`).join("")}</div>`);
+    return styles.map((_, i) => box(`o${i}`)).join(" ");
+  });
+  // A frame of the page's site, whose document the page reads and changes.
+  const buildSvg = async (attributes, tag = "object") => {
+    await build(`<div style="width: 500px"><${tag} id=a ${tag === "object" ? "data" : "src"}="/svg"></${tag}></div>`);
+    const root = $("a").getSVGDocument().documentElement;
+    for (const [name, value] of Object.entries(attributes)) root.setAttribute(name, value);
+    return root;
+  };
+  const inner = () => `${view($("a").contentWindow ?? $("a").getSVGDocument().defaultView)}`;
+  for (const tag of ["object", "embed", "iframe"]) {
+    await run(`size: ${tag}, as the svg document changes`, async () => {
+      const root = await buildSvg({}, tag);
+      const results = [box("a")];
+      for (const [name, value] of [["width", "100"], ["height", "60"], ["viewBox", "0 0 40 30"], ["width", null], ["height", null],
+        ["viewBox", "0 0 50 10"], ["width", "50%"], ["viewBox", null], ["width", null]]) {
+        if (value === null) root.removeAttribute(name);
+        else root.setAttribute(name, value);
+        results.push(box("a"));
+      }
+      return results.join(" ");
+    });
+  }
+  await run("size: what the svg document reads", async () => {
+    const root = await buildSvg({ width: "100", height: "60" });
+    const results = [inner()];
+    root.setAttribute("width", "120");
+    results.push(inner());
+    const rect = root.getBoundingClientRect();
+    results.push(`${rect.width}x${rect.height}`);
+    root.setAttribute("style", "border: 2px solid; padding: 1px");
+    const second = root.getBoundingClientRect();
+    return [...results, `${second.width}x${second.height}`, box("a")].join(" ");
+  });
+  await run("size: the svg document's `resize`", async () => {
+    const root = await buildSvg({ width: "100", height: "60" });
+    await frames();
+    const log = [];
+    const w = root.ownerDocument.defaultView;
+    w.addEventListener("resize", () => log.push(view(w)));
+    root.setAttribute("width", "130");
+    await frames();
+    root.setAttribute("viewBox", "0 0 1 1");
+    await frames();
+    return log.join(" ");
+  });
+  await run("size: what a script of the svg document sees first", async () => {
+    const log = [];
+    window.report = (w) => log.push(view(w));
+    await build('<div style="width: 500px"><object id=a data="/talking-svg"></object></div>');
+    return `${log.join(" ")}, ${box("a")}`;
+  });
+  await run("size: a font of the svg document that changes", async () => {
+    const root = await buildSvg({ width: "10em", height: "20", style: "font-size: 10px" });
+    await frames();
+    const before = box("a");
+    root.style.fontSize = "15px";
+    await frames();
+    return `${before} ${box("a")}`;
+  });
+  await run("size: another root in the svg document", async () => {
+    const root = await buildSvg({ width: "100", height: "60" });
+    const other = root.cloneNode(true);
+    other.setAttribute("width", "80");
+    root.replaceWith(other);
+    await frames();
+    return box("a");
+  });
+  await run("size: an svg document hidden and shown", async () => {
+    await buildSvg({ width: "100", height: "60" });
+    $("a").style.display = "none";
+    await frames();
+    $("a").style.display = "";
+    await frames();
+    return box("a");
+  });
+  await run("size: an svg document's place taken by a page's", async () => {
+    await buildSvg({ width: "100", height: "60" });
+    const before = box("a");
+    const loaded = new Promise((resolve) => $("a").addEventListener("load", resolve, { once: true }));
+    $("a").data = "/empty";
+    await loaded;
+    await frames();
+    const after = box("a");
+    $("a").style.margin = "1px";
+    return `${before} ${after} ${box("a")}`;
+  });
+  await run("size: scrollbars of an svg document", async () => {
+    const root = await buildSvg({ width: "100", height: "60", style: "width: 400px; height: 300px; overflow: scroll" });
+    const element = root.ownerDocument.documentElement;
+    return `${inner()} ${element.clientWidth}x${element.clientHeight} ${root.ownerDocument.scrollingElement?.scrollWidth}`;
+  });
+
   await run("size: an object", async () => {
     await build('<object id=a data="/empty" type="text/html" width=120 height=60></object><object id=b data="/empty" type="text/html"></object>');
     return `${all($("a").contentWindow)} ${all($("b").contentWindow)}`;

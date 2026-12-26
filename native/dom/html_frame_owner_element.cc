@@ -61,7 +61,6 @@
 #include "mitto/dom/window.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_embedded_content.h"
-#include "mitto/mime_types.h"
 #include "mitto/style/computed_style.h"
 #include "url/gurl.h"
 #include "url/url_constants.h"
@@ -195,11 +194,7 @@ mitto::Document* HTMLFrameOwnerElement::ContentDocument() const {
 
 mitto::Document* HTMLFrameOwnerElement::GetSVGDocument() const {
   mitto::Document* const document = ContentDocument();
-  return document &&
-                 DocumentKindOf(base::UTF16ToUTF8(document->ContentType())) ==
-                     DocumentKind::kSvg
-             ? document
-             : nullptr;
+  return document && document->IsSVGDocument() ? document : nullptr;
 }
 
 void HTMLFrameOwnerElement::DispatchLoad() {

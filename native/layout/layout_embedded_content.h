@@ -73,6 +73,8 @@ class LayoutEmbeddedContent : public LayoutReplaced {
   // last layout: its content box, rounded, so that no fraction of a pixel lays
   // out the frame again.
   gfx::Size FrameSize() const;
+  // Whether it is that of an <object> or an <embed>.
+  virtual bool IsEmbeddedObject() const;
 };
 
 template <>
@@ -100,16 +102,29 @@ class LayoutIFrame final : public LayoutEmbeddedContent {
   const char* GetName() const override;
 };
 
-// That of an <object> or an <embed> that shows no image. In Blink it takes the
-// natural size of the SVG document that its frame shows.
+// That of an <object> or an <embed> that shows no image. It takes the natural
+// size of the SVG document that its frame shows.
 class LayoutEmbeddedObject final : public LayoutEmbeddedContent {
  public:
   explicit LayoutEmbeddedObject(Element* element);
 
   const char* GetName() const override;
 
+  // The natural size of the SVG document in its frame has changed.
+  void NaturalSizeChanged();
+  PhysicalNaturalSizingInfo GetNaturalDimensions() const override;
+  bool IsEmbeddedObject() const override;
+
  protected:
   bool ShouldApplyObjectViewBox() const override;
+};
+
+template <>
+struct DowncastTraits<LayoutEmbeddedObject> {
+  static bool AllowFrom(const LayoutObject& object) {
+    const auto* const box = DynamicTo<LayoutEmbeddedContent>(object);
+    return box && box->IsEmbeddedObject();
+  }
 };
 
 }  // namespace mitto

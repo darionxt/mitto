@@ -3,10 +3,10 @@
 tests/frame_viewport_cases.js runs on tests/data/frame_viewport_page.html, which a local server serves at 127.0.0.1 to a
 Page that a Session opened, and each case's value is compared with what Chrome for Testing 157.0.8103.79 on macOS gave
 twice for the same script on the same page, in tests/data/frame_viewport_cases.json. The cases are the sizes of frames by
-the boxes of their elements, what a frame reads before the document around it has laid out, without a box and after a
-navigation, the zoom of those elements, and what another size does and in which order: `resize`, media queries and
-viewport units. Each frame has the page's site. No value depends on a font or a scrollbar. docs/runtime.md, "Frames",
-says what a Page does.
+the boxes of their elements, those of objects by the SVG documents in them, what a frame reads before the document around
+it has laid out, without a box and after a navigation, the zoom of those elements, and what another size does and in
+which order: `resize`, media queries and viewport units. Each frame has the page's site. No value depends on a font or a
+scrollbar. docs/runtime.md, "Frames", says what a Page does.
 """
 
 import http.server
@@ -34,6 +34,11 @@ _PAGES = {
     "/page": (_TESTS / "data" / "frame_viewport_page.html").read_bytes(),
     "/empty": b"<!DOCTYPE html><style>html, body { margin: 0; scrollbar-width: none }</style>",
     "/frameset": b'<frameset cols="25%,*" border=0><frame src="/empty"><frame src="/empty"></frameset>',
+}
+_SVG_DOCUMENTS = {
+    "/svg": b'<svg xmlns="http://www.w3.org/2000/svg"/>',
+    "/talking-svg": b'<svg xmlns="http://www.w3.org/2000/svg" width="100" height="60"><script>'
+    b"addEventListener('resize', () => parent.report(window)); parent.report(window)</script></svg>",
 }
 # What "/held/<kind>/<number>" answers once "/release/<number>" is asked for.
 _HELD = {
@@ -77,6 +82,8 @@ class _PageHandler(http.server.BaseHTTPRequestHandler):
         elif kind == "held":
             content_type, page = _HELD[rest[0]]
             self._event(rest[1]).wait(_TIMEOUT_SECONDS)
+        elif self.path in _SVG_DOCUMENTS:
+            content_type, page = "image/svg+xml", _SVG_DOCUMENTS[self.path]
         self.send_response(404 if page is None else 200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(page or b"")))

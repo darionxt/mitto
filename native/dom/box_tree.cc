@@ -196,6 +196,7 @@
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/list/list_marker.h"
 #include "mitto/layout/scrollbars.h"
+#include "mitto/layout/svg/layout_svg_root.h"
 #include "mitto/style/anchor_evaluator.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
@@ -1256,6 +1257,13 @@ bool BoxTree::ForbidsScrollbars() const {
   const Element* const body = document_->Body();
   if (body && body->GetLayoutObject() &&
       body->GetLayoutObject()->IsFrameSet()) {
+    return true;
+  }
+  // Overflow is always hidden when stand-alone SVG documents are embedded.
+  const Element* const root = document_->DocumentElement();
+  if (const auto* const svg_root =
+          root ? DynamicTo<LayoutSVGRoot>(root->GetLayoutObject()) : nullptr;
+      svg_root && svg_root->IsEmbeddedThroughFrameContainingSVGDocument()) {
     return true;
   }
   const Window* const window = document_->DefaultView();

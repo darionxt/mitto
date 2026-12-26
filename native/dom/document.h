@@ -925,6 +925,8 @@ class Document : public Node {
 
   // What the DOM and the parser use.
   bool IsHTMLDocument() const { return is_html_; }
+  // Whether it is one that an image/svg+xml response made.
+  bool IsSVGDocument() const;
   // A number that changes with each change to a child list, an attribute or
   // a character data node of the document's nodes, as Blink's per document,
   // which an XPathResult's iterator compares.
@@ -1750,6 +1752,9 @@ class Document : public Node {
   void UpdateLayoutTreeAndImages(bool is_for_one_element);
   // LocalFrameView::UpdateStyleAndLayoutInternal() from its layout on.
   void LayOutBoxTree();
+  // Brings the boxes of the SVG documents in its objects and embeds up to
+  // date, whose size those take. Chrome's last frame has done so.
+  void UpdateSVGDocumentsInFrames();
   // What RequestLayoutInFrame() asked for.
   void UpdateLayoutInFrame();
   // Whether `reason` takes the geometry of the boxes, which are up to date, and
@@ -1939,6 +1944,7 @@ class Document : public Node {
   bool names_font_sources_ = false;
   bool has_new_font_sources_ = false;
   bool rendering_has_begun_ = false;
+  bool updates_svg_documents_in_frames_ = false;
   // Those that the next frame updates the boxes for.
   LayoutReasons layout_reasons_;
   // Those of RequestLayoutAtNextChange().

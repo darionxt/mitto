@@ -187,7 +187,10 @@
 #include "mitto/encoding/text_codec.h"
 #include "mitto/encoding/text_encoding_registry.h"
 #include "mitto/encoding/url_with_encoding.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/layout_embedded_content.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/mime_types.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
@@ -1254,6 +1257,10 @@ std::u16string Document::BodyAttribute(std::u16string_view name) const {
   return value ? *value : u"";
 }
 
+bool Document::IsSVGDocument() const {
+  return DocumentKindOf(base::UTF16ToUTF8(content_type_)) == DocumentKind::kSvg;
+}
+
 bool Document::IsFrameSet() const {
   const HTMLElement* const body = Body();
   return IsHTMLDocument() && body && body->HasHTMLTagName(u"frameset");
@@ -2035,7 +2042,35 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
   }
 }
 
+void Document::UpdateSVGDocumentsInFrames() {
+  if (updates_svg_documents_in_frames_) {
+    // The first style engine of one asks for the style of its element here.
+    return;
+  }
+  const base::AutoReset<bool> updates_svg_documents(
+      &updates_svg_documents_in_frames_, true);
+  const Frame* const frame = window_ ? window_->GetFrame() : nullptr;
+  for (size_t i = 0; frame && i < frame->ChildCount(); ++i) {
+    HTMLFrameOwnerElement* const owner = frame->ChildAt(i)->Owner();
+    const Window* const window = frame->ChildAt(i)->DomWindow();
+    if (owner && DynamicTo<LayoutEmbeddedObject>(owner->GetLayoutObject()) &&
+        window && window->HasDocument() &&
+        window->GetDocument().IsSVGDocument()) {
+      if (!window->HasLayoutSize()) {
+        // Chrome has laid out the box before the document came, whose size may
+        // go by its viewport.
+        box_tree_->Layout(style_engine_->InitialContainingBlockSize());
+        owner->UpdateFrameGeometry();
+      }
+      // UpdateStyleAndLayoutTree(), as the style of `owner` is up to date.
+      window->GetDocument().UpdateLayoutTreeAndImages(
+          /*is_for_one_element=*/false);
+    }
+  }
+}
+
 void Document::LayOutBoxTree() {
+  UpdateSVGDocumentsInFrames();
   const PhysicalSize size = style_engine_->InitialContainingBlockSize();
   box_tree_->Layout(size);
   // Chrome has laid out the same at the last frame, if nothing has changed
