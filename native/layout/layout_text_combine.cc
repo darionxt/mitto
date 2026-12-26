@@ -55,7 +55,7 @@ LayoutTextCombine* LayoutTextCombine::CreateAnonymous(LayoutText* text_child) {
 // static
 bool LayoutTextCombine::ShouldBeParentOf(const LayoutObject& layout_object) {
   if (!IsSupportedMode(layout_object.Style().GetWritingMode()) ||
-      !layout_object.IsText()) [[likely]] {
+      !layout_object.IsText() || layout_object.IsSVGInlineText()) [[likely]] {
     return false;
   }
   return layout_object.Style().HasTextCombine();

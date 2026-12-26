@@ -785,7 +785,7 @@ void LayoutObject::SetNeedsCollectInlines() {
   if (NeedsCollectInlines()) {
     return;
   }
-  if (IsSVGChild()) [[unlikely]] {
+  if (IsSVGChild() && !IsSVGTextOrInTextContent()) [[unlikely]] {
     return;
   }
   needs_collect_inlines_ = true;
@@ -809,7 +809,7 @@ void LayoutObject::InvalidateLayoutForFontUpdates() {
   // Unlike in Blink, a font that has no list yet does not count as valid:
   // SetStyle() may have taken an equal style with a new font after the box was
   // laid out by the font of the old one.
-  if (!HasStyle() || Style().GetFont()->GetFont().HasValidFallbackList()) {
+  if (!HasStyle() || IsFontFallbackValid()) {
     return;
   }
   // The lines of a block have a strut of its font.
@@ -817,6 +817,10 @@ void LayoutObject::InvalidateLayoutForFontUpdates() {
     SetNeedsCollectInlines();
   }
   SetNeedsLayoutAndIntrinsicWidthsRecalc();
+}
+
+bool LayoutObject::IsFontFallbackValid() const {
+  return Style().GetFont()->GetFont().HasValidFallbackList();
 }
 
 LayoutObject::PositionedState LayoutObject::ToPositionedState(

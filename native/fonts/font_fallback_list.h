@@ -76,6 +76,8 @@ class FontFallbackList : public base::LinkNode<FontFallbackList> {
   void BeginLoadIfNeeded(const SimpleFontData& font);
 
   bool HasLoadingFallback() const { return has_loading_fallback_; }
+  // Whether a face that is still to come leaves the text unpainted for now.
+  bool ShouldSkipDrawing() const;
   bool HasCustomFont() const { return has_custom_font_; }
 
   bool IsValid() const { return !is_invalid_; }

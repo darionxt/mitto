@@ -11,6 +11,10 @@
 //           (C) 2000 Antti Koivisto (koivisto@kde.org)
 //           (C) 2000 Dirk Mueller (mueller@kde.org)
 // Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
+// All rights reserved.
+// Copyright (C) 2013 Google Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -55,6 +59,7 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Upstream: third_party/blink/renderer/core/css/resolver/element_style_resources.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_image_resource_style_image.cc
 // Upstream: third_party/blink/renderer/core/style/style_crossfade_image.cc
 // Upstream: third_party/blink/renderer/core/style/style_fetched_image.cc

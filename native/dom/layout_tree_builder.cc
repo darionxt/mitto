@@ -105,6 +105,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/svg_element.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/whitespace_attacher.h"
 #include "mitto/layout/casting.h"
@@ -114,6 +115,7 @@
 #include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_text_fragment.h"
 #include "mitto/layout/layout_view.h"
+#include "mitto/layout/svg/layout_svg_inline_text.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 
@@ -148,7 +150,8 @@ bool CanHaveWhitespaceChildren(const ComputedStyle& style,
   const LayoutObject& parent = *context.parent;
   if (parent.IsTable() || parent.IsTableRow() || parent.IsTableSection() ||
       parent.IsLayoutTableCol() || parent.IsFrameSet() ||
-      parent.IsFlexibleBox() || parent.IsLayoutGrid() || parent.IsSVG()) {
+      parent.IsFlexibleBox() || parent.IsLayoutGrid() ||
+      (parent.IsSVG() && !parent.IsSVGTextOrInTextContent())) {
     if (!context.use_previous_in_flow || !context.previous_in_flow ||
         !context.previous_in_flow->IsText()) {
       return false;
@@ -288,6 +291,16 @@ LayoutObject* CreateInlineWrapperForDisplayContents(
   return inline_wrapper;
 }
 
+// Text::CreateLayoutObject().
+LayoutText* MakeLayoutText(Text& text) {
+  const Node* const parent = text.ParentOrShadowHostNode();
+  if (IsSVGElement(parent) && !IsSVGElementNamed(parent, u"foreignObject")) {
+    return bindings::MakeGarbageCollected<LayoutSVGInlineText>(&text,
+                                                               text.Data());
+  }
+  return bindings::MakeGarbageCollected<LayoutText>(&text, text.Data());
+}
+
 // LayoutTreeBuilderForText::CreateLayoutObject().
 void CreateLayoutObjectFor(Text& text,
                            const ComputedStyle& style_from_parent,
@@ -310,8 +323,7 @@ void CreateLayoutObjectFor(Text& text,
     }
   }
 
-  LayoutText* const new_layout_object =
-      bindings::MakeGarbageCollected<LayoutText>(&text, text.Data());
+  LayoutText* const new_layout_object = MakeLayoutText(text);
   if (!parent->IsChildAllowed(new_layout_object, *style)) {
     new_layout_object->Destroy();
     return;
