@@ -112,8 +112,10 @@ void AnchorMap::Entry::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(first);
 }
 
-const AnchorReference* AnchorMap::Find(const LayoutBox& query_box,
-                                       const AnchorKey& key) const {
+const AnchorReference* AnchorMap::Find(
+    const LayoutBox& query_box,
+    const LayoutObject* actual_containing_block,
+    const AnchorKey& key) const {
   const std::optional<size_t> index = Find(key);
   if (!index) {
     return nullptr;
@@ -121,10 +123,20 @@ const AnchorReference* AnchorMap::Find(const LayoutBox& query_box,
   for (const AnchorReference* reference = entries_[*index].first.Get();
        reference; reference = reference->Next()) {
     const LayoutObject* const anchor = reference->GetLayoutObject();
-    if (anchor && anchor != &query_box &&
-        (!reference->IsOutOfFlow() || anchor->IsBeforeInPreOrder(query_box))) {
-      return reference;
+    if (!anchor || anchor == &query_box ||
+        (reference->IsOutOfFlow() && !anchor->IsBeforeInPreOrder(query_box))) {
+      continue;
     }
+
+    // If an actual containing block has been specified, it means that we may
+    // have found an anchor that isn't acceptable, due to an inconsistency
+    // between the actual (CSS) containing block chain, and the physical
+    // fragment tree structure. This happens for OOFs in block fragmentation.
+    if (actual_containing_block &&
+        !anchor->Container()->IsContainedBy(actual_containing_block)) {
+      continue;
+    }
+    return reference;
   }
   return nullptr;
 }
@@ -182,6 +194,21 @@ void AnchorMap::Set(const AnchorKey& key, AnchorReference* reference) {
     previous->next_ = reference;
   } else {
     entry.first = reference;
+  }
+}
+
+void AnchorMap::Merge(const AnchorMap& other) {
+  for (const Entry& entry : other.entries_) {
+    for (const AnchorReference* reference = entry.first.Get(); reference;
+         reference = reference->Next()) {
+      const LayoutObject* const layout_object = reference->GetLayoutObject();
+      DCHECK(layout_object);
+      if (layout_object) {
+        Set(entry.key, *layout_object, reference->Rect(),
+            reference->IsOutOfFlow() ? SetOptions::kOutOfFlow
+                                     : SetOptions::kInFlow);
+      }
+    }
   }
 }
 

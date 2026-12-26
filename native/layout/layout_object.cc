@@ -211,6 +211,16 @@ bool LayoutObject::IsDescendantOf(const LayoutObject* ancestor) const {
   return false;
 }
 
+bool LayoutObject::IsContainedBy(const LayoutObject* object) const {
+  for (const LayoutObject* container = this; container;
+       container = container->Container()) {
+    if (container == object) {
+      return true;
+    }
+  }
+  return false;
+}
+
 bool LayoutObject::IsBeforeInPreOrder(const LayoutObject& other) const {
   DCHECK_NE(this, &other);
   const auto depth = [](const LayoutObject* object) {

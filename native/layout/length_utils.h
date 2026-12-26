@@ -502,6 +502,14 @@ LayoutUnit ResolveColumnGapForMulticol(const ComputedStyle&,
 LayoutUnit ResolveRowGapForMulticol(const ComputedStyle&,
                                     LayoutUnit available_size);
 
+// Return the used inline-size of a column.
+LayoutUnit ResolveUsedColumnInlineSize(const ComputedStyle&,
+                                       LayoutUnit available_size);
+
+// How far the inline-start of a column is from that of the next one.
+LayoutUnit ColumnInlineProgression(const ComputedStyle&,
+                                   LayoutUnit available_size);
+
 // Adds to the axes whose scrollbars are frozen those that have got one between
 // two layouts. One that has come is not to go again in the next layout, as it
 // may come again then, and so on.

@@ -104,7 +104,13 @@ class AnchorMap final : public cppgc::GarbageCollected<AnchorMap> {
 
   // The anchor of `key` for `query_box`: the last one that is laid out before
   // it. Null for none, and one returned has a box.
+  //
+  // In columns, positioned boxes are children of the columns rather than of
+  // their containing blocks, so that the map may have anchors that `query_box`
+  // cannot use. If its containing block is given, the containing block of the
+  // anchor has to be in it.
   const AnchorReference* Find(const LayoutBox& query_box,
+                              const LayoutObject* actual_containing_block,
                               const AnchorKey& key) const;
 
   // Adds the anchor whose box is `layout_object`, or another fragment of it.
@@ -112,6 +118,8 @@ class AnchorMap final : public cppgc::GarbageCollected<AnchorMap> {
            const LayoutObject& layout_object,
            const PhysicalRect& rect,
            SetOptions options);
+  // Adds those of `other`.
+  void Merge(const AnchorMap& other);
   // Adds those in a child at `offset`.
   void SetFromChild(const PhysicalFragment& child,
                     PhysicalOffset offset,

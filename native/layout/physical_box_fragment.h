@@ -186,7 +186,7 @@ class PhysicalBoxFragment final : public PhysicalFragment {
 
   bool HasDescendantsForTablePart() const {
     DCHECK(IsTablePart() || IsTableCell());
-    return !children_.empty() || HasOutOfFlowPositionedDescendants();
+    return !children_.empty() || NeedsOOFPositionedInfoPropagation();
   }
 
   // Null for what is no table.
@@ -197,6 +197,17 @@ class PhysicalBoxFragment final : public PhysicalFragment {
   // The margins belong to the container, which says what they came to once it
   // has laid the box out, so they are set on a fragment that exists.
   void SetMarginsFromContainer(const PhysicalBoxStrut& margins) const;
+
+  // The positioned boxes in columns are laid out when the columns are there
+  // already, and these put them in.
+  //
+  // Takes over what the positioned boxes of a column came to, from a temporary
+  // column that has nothing else.
+  void MergeOutOfFlow(const PhysicalBoxFragment& placeholder_column) const;
+  // Adds a column that has nothing but positioned boxes to an inner multicol
+  // container. UpdateScrollableOverflow() has to follow.
+  void AddColumn(const PhysicalBoxFragment& column, LogicalOffset offset) const;
+  void UpdateScrollableOverflow() const;
 
 #if DCHECK_IS_ON()
   // Checks that a fragment that simplified layout made is the one that a whole
@@ -220,6 +231,9 @@ class PhysicalBoxFragment final : public PhysicalFragment {
   };
 
   RareData& EnsureRareData();
+
+  // From the children.
+  void SetScrollableOverflow();
 
   const bool is_inline_formatting_context_ : 1;
   const bool is_first_for_node_ : 1;

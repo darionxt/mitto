@@ -389,6 +389,8 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // inline box. Null for the view, and in a tree that has none. `skip_info`
   // learns whether the walk went past its ancestor.
   LayoutObject* Container(AncestorSkipInfo* skip_info = nullptr) const;
+  // Whether `object` is the object itself or on the way up by Container().
+  bool IsContainedBy(const LayoutObject* object) const;
   // The box that Container() is or is in.
   LayoutBox* ContainingBlock() const;
   // The block whose fragment items hold this object's: the block of the

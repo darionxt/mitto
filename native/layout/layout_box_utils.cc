@@ -5,10 +5,16 @@
 
 #include "mitto/layout/layout_box_utils.h"
 
+#include <stddef.h>
+
 #include "base/check.h"
+#include "base/check_op.h"
 #include "mitto/dom/heap_value_vector.h"
 #include "mitto/geometry/physical_offset.h"
+#include "mitto/geometry/physical_size.h"
+#include "mitto/layout/block_break_token.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/geometry/logical_size.h"
 #include "mitto/layout/inline/fragment_item.h"
 #include "mitto/layout/inline/fragment_items.h"
 #include "mitto/layout/layout_box.h"
@@ -209,6 +215,42 @@ void UpdateFragmentedDescendants(const PhysicalBoxFragment& fragment,
 }
 
 }  // namespace
+
+LayoutUnit BoxInlineSize(const LayoutBox& box) {
+  DCHECK_GT(box.PhysicalFragmentCount(), 0u);
+
+  // The fragments may differ in it, for which Blink has nothing either.
+  return ToLogicalSize(box.GetPhysicalFragment(0)->Size(),
+                       box.Style().GetWritingMode())
+      .inline_size;
+}
+
+LayoutUnit BoxTotalBlockSize(const LayoutBox& box) {
+  size_t num_fragments = box.PhysicalFragmentCount();
+  DCHECK_GT(num_fragments, 0u);
+
+  // Calculate the total block size by looking at the last two block fragments
+  // with a non-zero block-size.
+  LayoutUnit total_block_size;
+  while (num_fragments > 0) {
+    const LayoutUnit block_size =
+        ToLogicalSize(box.GetPhysicalFragment(num_fragments - 1)->Size(),
+                      box.Style().GetWritingMode())
+            .block_size;
+    if (block_size > LayoutUnit()) {
+      total_block_size += block_size;
+      break;
+    }
+    num_fragments--;
+  }
+
+  if (num_fragments > 1) {
+    total_block_size += box.GetPhysicalFragment(num_fragments - 2)
+                            ->GetBreakToken()
+                            ->ConsumedBlockSize();
+  }
+  return total_block_size;
+}
 
 void UpdateChildLayoutBoxLocations(const PhysicalBoxFragment& fragment) {
   // The children of a locked box keep what its last layout gave them.

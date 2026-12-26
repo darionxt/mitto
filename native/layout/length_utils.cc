@@ -1073,6 +1073,21 @@ LayoutUnit ResolveRowGapForMulticol(const ComputedStyle& style,
       .value_or(LayoutUnit(style.GetFontDescription().ComputedPixelSize()));
 }
 
+LayoutUnit ResolveUsedColumnInlineSize(const ComputedStyle& style,
+                                       LayoutUnit available_size) {
+  const LayoutUnit gap = ResolveColumnGapForMulticol(style, available_size);
+  return ((available_size + gap) /
+              ResolveUsedColumnCount(style, available_size) -
+          gap)
+      .ClampNegativeToZero();
+}
+
+LayoutUnit ColumnInlineProgression(const ComputedStyle& style,
+                                   LayoutUnit available_size) {
+  return ResolveUsedColumnInlineSize(style, available_size) +
+         ResolveColumnGapForMulticol(style, available_size);
+}
+
 void AddScrollbarFreeze(const BoxStrut& scrollbars_before,
                         const BoxStrut& scrollbars_after,
                         WritingDirectionMode writing_direction,

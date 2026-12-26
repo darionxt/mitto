@@ -97,6 +97,13 @@ bool StaysInFragmentainer(const LayoutResult& cached_result,
     return false;
   }
 
+  // Columns behave differently between the initial column balancing pass, and
+  // the regular pass, when OOFs are present.
+  if (old_space.IsInitialColumnBalancingPass() &&
+      fragment.HasOutOfFlowInFragmentainerSubtree()) {
+    return false;
+  }
+
   // Returns true if there are any floats added by `cached_result` which will
   // end up crossing the fragmentation line.
   const auto do_floats_cross_fragmentation_line = [&] {
@@ -819,6 +826,23 @@ const LayoutResult* LayoutBox::CachedLayoutResult(
     // growing in block-size. When fragmentation is present we can't hit the
     // cache for these cases as we may grow past the fragmentation line.
     if (cache_status != LayoutCacheStatus::kHit) {
+      return nullptr;
+    }
+
+    // Miss the cache if we have nested multicol containers inside that also
+    // have OOF descendants. OOFs in nested multicol containers are handled in a
+    // special way during layout: When we have returned to the outermost
+    // fragmentation context root, we'll go through the nested multicol
+    // containers and lay out the OOFs inside. If we do that after having hit
+    // the cache (and thus kept the fragment with the OOF), we'd end up with
+    // extraneous OOF fragments.
+    //
+    // Any fragmented out-of-flow positioned items will be placed once we reach
+    // the fragmentation context root rather than the containing block, so we
+    // should miss the cache in this case to ensure that such OOF descendants
+    // are laid out correctly.
+    if (physical_fragment.HasNestedMulticolsWithOOFs() ||
+        physical_fragment.HasOutOfFlowFragmentChild()) {
       return nullptr;
     }
 

@@ -28,8 +28,12 @@
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/layout/logical_box_fragment.h"
+#include "mitto/layout/logical_fragment_link.h"
 #include "mitto/layout/multicol_break_token_data.h"
+#include "mitto/layout/oof_node_for_fragmentation.h"
+#include "mitto/layout/out_of_flow_layout_part.h"
 #include "mitto/layout/physical_box_fragment.h"
+#include "mitto/layout/simplified_oof_layout_algorithm.h"
 #include "mitto/layout/space_utils.h"
 #include "mitto/layout/table/table_layout_utils.h"
 #include "mitto/style/length.h"
@@ -40,17 +44,6 @@
 namespace mitto {
 
 namespace {
-
-// How many columns the layout of an outermost multicol container makes at
-// most, over all its rows and passes, with those of the containers in it. What
-// is left of the content goes into the last one.
-//
-// Blink has no such limit, so that a tall content in columns that are almost
-// without a height, such as 1px, keeps Chrome from ever finishing the page.
-// The number is that of the pages Chrome prints at most, which are
-// fragmentainers too (kMaxNumberOfPages in printing/page_number.cc). The
-// largest container of web-platform-tests makes about 4,240 columns.
-constexpr int kMaxColumns = 100'000;
 
 // An itinerary of multicol container parts to walk separately for layout. A
 // part is either a chunk of regular column content, or a column spanner.
@@ -120,6 +113,19 @@ class MulticolPartWalker {
     *this = MulticolPartWalker(multicol_container_, nullptr);
     next_column_token_ = &next_column_token;
     UpdateCurrent();
+  }
+
+  // If a column was added for an OOF before a spanner, we need to update the
+  // column break token so that the content is resumed at the correct spot.
+  void UpdateNextColumnBreakToken(
+      const FragmentBuilder::ChildrenVector& children) {
+    if (children.empty() || !children.back()->IsColumnBox()) {
+      return;
+    }
+    if (const auto* const child_break_token =
+            To<BlockBreakToken>(children.back()->GetBreakToken())) {
+      next_column_token_ = child_break_token;
+    }
   }
 
  private:
@@ -442,6 +448,14 @@ const LayoutResult* ColumnLayoutAlgorithm::LayoutWithinColumnLimit() {
     // fragmentation context.
     FinishFragmentation(&container_builder_);
 
+    // OOF positioned elements inside a nested fragmentation context are laid
+    // out at the outermost context. If this multicol has OOF positioned
+    // elements pending layout, store its node for later use.
+    if (container_builder_.HasOutOfFlowFragmentainerDescendants()) {
+      container_builder_.AddMulticolWithPendingOOFs(
+          {.multicol = Node().GetLayoutBox()});
+    }
+
     // Read the intrinsic block-size back, since it may have been reduced due to
     // fragmentation.
     intrinsic_block_size_ = container_builder_.IntrinsicBlockSize();
@@ -538,6 +552,29 @@ MinMaxSizesResult ColumnLayoutAlgorithm::ComputeMinMaxSizes(
 
   result.sizes += BorderScrollbarPadding().InlineSum();
   return result;
+}
+
+// static
+const PhysicalBoxFragment& ColumnLayoutAlgorithm::CreateEmptyColumn(
+    const BlockNode& node,
+    const ConstraintSpace& parent_space,
+    const PhysicalBoxFragment& previous_column) {
+  DCHECK(previous_column.IsColumnBox());
+  const BlockBreakToken* const break_token = previous_column.GetBreakToken();
+  const LogicalSize column_size =
+      ToLogicalSize(previous_column.Size(), parent_space.GetWritingMode());
+  const ConstraintSpace child_space = CreateConstraintSpaceForFragmentainer(
+      parent_space, kFragmentColumn, column_size,
+      /*percentage_resolution_size=*/column_size, /*balance_columns=*/false,
+      kBreakAppealLastResort);
+  const FragmentGeometry fragment_geometry =
+      CalculateInitialFragmentGeometry(child_space, node, break_token);
+  LayoutAlgorithmParams params(node, fragment_geometry, child_space);
+  params.break_token = break_token;
+  SimplifiedOofLayoutAlgorithm child_algorithm(params, previous_column);
+  child_algorithm.ResumeColumnLayout(break_token);
+  return To<PhysicalBoxFragment>(
+      child_algorithm.Layout()->GetPhysicalFragment());
 }
 
 MinMaxSizesResult ColumnLayoutAlgorithm::ComputeSpannersMinMaxSizes(
@@ -646,6 +683,11 @@ BreakStatus ColumnLayoutAlgorithm::LayoutChildren() {
         IsEarlyBreakTarget(*early_break_, container_builder_, spanner_node)) {
       break;
     }
+
+    // Handle any OOF fragmentainer descendants that were found before the
+    // spanner.
+    OutOfFlowLayoutPart(&container_builder_).HandleFragmentation();
+    walker.UpdateNextColumnBreakToken(container_builder_.Children());
 
     BreakStatus break_status =
         LayoutSpanner(spanner_node, entry.break_token, &margin_strut);
@@ -859,6 +901,7 @@ const LayoutResult* ColumnLayoutAlgorithm::LayoutLine(
   HeapValueVector<ResultWithOffset> new_columns;
 
   bool is_empty_spanner_parent = false;
+  bool has_oof_fragmentainer_descendants = false;
 
   // Avoid suboptimal breaks (and overflow from monolithic content) inside a
   // nested multicol container if we can. If this multicol container may
@@ -936,6 +979,12 @@ const LayoutResult* ColumnLayoutAlgorithm::LayoutLine(
             std::min(intrinsic_block_size_contribution,
                      result->BlockSizeForFragmentation());
         shrink_to_fit_column_block_size = false;
+      }
+
+      if (balance_columns &&
+          FragmentedOofData::HasOutOfFlowPositionedFragmentainerDescendants(
+              column)) {
+        has_oof_fragmentainer_descendants = true;
       }
 
       // Add the new column fragment to the list, but don't commit anything to
@@ -1046,6 +1095,53 @@ const LayoutResult* ColumnLayoutAlgorithm::LayoutLine(
 
       // Balancing not enabled. We're done.
       break;
+    }
+
+    // Any OOFs contained within this multicol get laid out once all columns
+    // complete layout. However, OOFs should affect column balancing. Pass the
+    // current set of columns into OutOfFlowLayoutPart to determine if OOF
+    // layout will affect column balancing in any way (without actually adding
+    // the OOF results to the builder - this will be handled at a later point).
+    if (has_oof_fragmentainer_descendants) {
+      // If, for example, the columns get split by a column spanner, the offset
+      // of an OOF's containing block will be relative to the first
+      // fragmentainer in the first line. However, we are only concerned about
+      // the current line of columns, so we should adjust the containing block
+      // offsets to be relative to the first column in the current column line.
+      const LayoutUnit containing_block_adjustment = -TotalColumnBlockSize();
+
+      OutOfFlowLayoutPart::ColumnBalancingInfo column_balancing_info;
+      FragmentBuilder::ChildrenVector columns;
+      for (const ResultWithOffset& new_column : new_columns) {
+        columns.push_back(
+            LogicalFragmentLink(new_column.Fragment(), new_column.offset));
+
+        // Because the current set of columns haven't been added to the builder
+        // yet, any OOF descendants won't have been propagated up yet. Instead,
+        // propagate any OOF descendants up to |column_balancing_info| so that
+        // they can be passed into OutOfFlowLayoutPart (without affecting the
+        // builder).
+        container_builder_.PropagateOOFFragmentainerDescendants(
+            new_column.Fragment(), new_column.offset,
+            /*relative_offset=*/LogicalOffset(), containing_block_adjustment,
+            /*containing_block=*/nullptr,
+            /*fixedpos_containing_block=*/nullptr,
+            &column_balancing_info.fragmentainer_descendants);
+      }
+
+      // A previous attempt may have had some where this one has none.
+      if (!column_balancing_info.fragmentainer_descendants.empty()) {
+        OutOfFlowLayoutPart oof_part(&container_builder_);
+        oof_part.SetColumnBalancingInfo(&column_balancing_info, &columns);
+        oof_part.HandleFragmentation();
+        actual_column_count += column_balancing_info.num_new_columns;
+        if (column_balancing_info.minimal_space_shortage > LayoutUnit()) {
+          UpdateMinimalSpaceShortage(
+              column_balancing_info.minimal_space_shortage,
+              &minimal_space_shortage);
+        }
+        has_violating_break |= column_balancing_info.has_violating_break;
+      }
     }
 
     // We're balancing columns. Check if the column block-size that we laid out
@@ -1619,6 +1715,18 @@ LayoutUnit ColumnLayoutAlgorithm::RowHeight() const {
   return LayoutUnit(Style().ColumnHeight());
 }
 
+LayoutUnit ColumnLayoutAlgorithm::TotalColumnBlockSize() const {
+  LayoutUnit total_block_size;
+  const WritingMode writing_mode = Style().GetWritingMode();
+  for (const LogicalFragmentLink& child : container_builder_.Children()) {
+    if (child->IsFragmentainerBox()) {
+      total_block_size += ClampedToValidFragmentainerCapacity(
+          ToLogicalSize(child->Size(), writing_mode).block_size);
+    }
+  }
+  return total_block_size;
+}
+
 LayoutUnit ColumnLayoutAlgorithm::OffsetInCurrentRow(
     LayoutUnit line_offset) const {
   LayoutUnit row_stride = RowHeight() + row_gap_size_;
@@ -1628,8 +1736,7 @@ LayoutUnit ColumnLayoutAlgorithm::OffsetInCurrentRow(
   }
 
   if (const BlockBreakToken* const break_token = GetBreakToken()) {
-    if (const auto* data =
-            break_token->TokenData()) {
+    if (const auto* data = break_token->TokenData()) {
       // Add row progress from previous outer fragmentainers.
       line_offset += data->consumed_row_block_size;
     }

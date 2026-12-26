@@ -8,6 +8,8 @@
 #include "base/dcheck_is_on.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/node.h"
+#include "mitto/layout/anchor_map.h"
+#include "mitto/layout/block_node.h"
 #include "mitto/layout/box_fragment_builder.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/geometry/writing_mode_converter.h"
@@ -86,34 +88,14 @@ PhysicalBoxFragment::PhysicalBoxFragment(PassKey,
     rare_data.scrollbar = scrollbar;
     rare_data.padding = padding;
   }
-  std::optional<PhysicalRect> inflow_bounds;
   if (builder->inflow_bounds_) {
-    inflow_bounds = WritingModeConverter(writing_direction, Size())
-                        .ToPhysical(*builder->inflow_bounds_);
-    EnsureRareData().inflow_bounds = inflow_bounds;
+    EnsureRareData().inflow_bounds =
+        WritingModeConverter(writing_direction, Size())
+            .ToPhysical(*builder->inflow_bounds_);
   }
 
   if (builder->node_ && !builder->node_.IsReplaced()) {
-    ScrollableOverflowCalculator calculator(
-        To<BlockNode>(builder->node_),
-        /*is_css_box=*/!builder->IsFragmentainerBoxType(), borders, scrollbar,
-        padding, Size());
-    if (items_) {
-      calculator.AddItems(GetLayoutObject(), items_->Items());
-    }
-    for (const PhysicalFragmentLink& child : children_) {
-      if (const auto* const box_fragment =
-              DynamicTo<PhysicalBoxFragment>(child.fragment.Get())) {
-        calculator.AddChild(*box_fragment, child.offset);
-      }
-    }
-    if (table_fragment_data_ && table_fragment_data_->HasCollapsedBorders()) {
-      calculator.AddTableSelfRect();
-    }
-    const PhysicalRect scrollable_overflow = calculator.Result(inflow_bounds);
-    if (scrollable_overflow != LocalRect()) {
-      EnsureRareData().scrollable_overflow = scrollable_overflow;
-    }
+    SetScrollableOverflow();
   }
 
   if (!layout_object_->ShouldApplyLayoutContainment() ||
@@ -207,6 +189,51 @@ void PhysicalBoxFragment::SetPlaceInFragmentationContext(
   fragment.fragmentainer_ = fragmentainer;
 }
 
+void PhysicalBoxFragment::MergeOutOfFlow(
+    const PhysicalBoxFragment& placeholder_column) const {
+  DCHECK(IsFragmentainerBox());
+  DCHECK(placeholder_column.IsFragmentainerBox());
+  auto& fragment = const_cast<PhysicalBoxFragment&>(*this);
+
+  // Copy all child fragments.
+  for (const PhysicalFragmentLink& child : placeholder_column.Children()) {
+    DCHECK(child.fragment->IsOutOfFlowPositioned());
+    fragment.children_.push_back(child);
+    fragment.has_out_of_flow_fragment_child_ = true;
+  }
+
+  if (!GetBreakToken()) {
+    fragment.break_token_ = placeholder_column.GetBreakToken();
+  }
+
+  // Copy over any additional anchors.
+  if (const AnchorMap* const anchors = placeholder_column.GetAnchorMap()) {
+    auto* const anchor_map = bindings::MakeGarbageCollected<AnchorMap>();
+    if (GetAnchorMap()) {
+      anchor_map->Merge(*GetAnchorMap());
+    }
+    anchor_map->Merge(*anchors);
+    fragment.anchor_map_ = anchor_map;
+  }
+
+  UpdateScrollableOverflow();
+}
+
+void PhysicalBoxFragment::AddColumn(const PhysicalBoxFragment& column,
+                                    LogicalOffset offset) const {
+  // We should only end up here when updating a nested multicol container that
+  // has already being laid out, to add new fragmentainers to hold OOFs.
+  DCHECK(IsFragmentationContextRoot());
+  DCHECK(column.IsFragmentainerBox());
+  const WritingModeConverter converter(Style().GetWritingDirection(), Size());
+  const_cast<PhysicalBoxFragment*>(this)->children_.push_back(
+      {&column, converter.ToPhysical(offset, column.Size())});
+}
+
+void PhysicalBoxFragment::UpdateScrollableOverflow() const {
+  const_cast<PhysicalBoxFragment*>(this)->SetScrollableOverflow();
+}
+
 #if DCHECK_IS_ON()
 void PhysicalBoxFragment::CheckSameForSimplifiedLayout(
     const PhysicalBoxFragment& other) const {
@@ -258,6 +285,29 @@ void PhysicalBoxFragment::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(table_fragment_data_);
   visitor->Trace(fragmentainer_);
   PhysicalFragment::Trace(visitor);
+}
+
+void PhysicalBoxFragment::SetScrollableOverflow() {
+  // That of a multicol container, for a column.
+  ScrollableOverflowCalculator calculator(
+      BlockNode(To<LayoutBox>(layout_object_.Get())),
+      /*is_css_box=*/IsCSSBox(), Borders(), Scrollbar(), Padding(), Size());
+  if (items_) {
+    calculator.AddItems(GetLayoutObject(), items_->Items());
+  }
+  for (const PhysicalFragmentLink& child : children_) {
+    if (const auto* const box_fragment =
+            DynamicTo<PhysicalBoxFragment>(child.fragment.Get())) {
+      calculator.AddChild(*box_fragment, child.offset);
+    }
+  }
+  if (table_fragment_data_ && table_fragment_data_->HasCollapsedBorders()) {
+    calculator.AddTableSelfRect();
+  }
+  const PhysicalRect scrollable_overflow = calculator.Result(InflowBounds());
+  if (scrollable_overflow != ScrollableOverflow()) {
+    EnsureRareData().scrollable_overflow = scrollable_overflow;
+  }
 }
 
 PhysicalBoxFragment::RareData& PhysicalBoxFragment::EnsureRareData() {

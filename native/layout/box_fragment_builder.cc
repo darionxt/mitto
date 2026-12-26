@@ -166,11 +166,12 @@ void BoxFragmentBuilder::AddBreakBeforeChild(LayoutInputNode child,
       InlineBreakToken::kDefault);
 }
 
-void BoxFragmentBuilder::AddResult(const LayoutResult& child_layout_result,
-                                   LogicalOffset offset,
-                                   std::optional<const BoxStrut> margins,
-                                   std::optional<LogicalOffset> relative_offset,
-                                   const LayoutInline* inline_container) {
+void BoxFragmentBuilder::AddResult(
+    const LayoutResult& child_layout_result,
+    LogicalOffset offset,
+    std::optional<const BoxStrut> margins,
+    std::optional<LogicalOffset> relative_offset,
+    const OofInlineContainer<LogicalOffset>* inline_container) {
   const PhysicalFragment& fragment = child_layout_result.GetPhysicalFragment();
 
   // We'll normally propagate info from child_layout_result here, but if that's
@@ -218,12 +219,13 @@ void BoxFragmentBuilder::AddResult(const LayoutResult& child_layout_result,
   PropagateFromLayoutResult(*result_for_propagation);
 }
 
-void BoxFragmentBuilder::AddChild(const PhysicalFragment& child,
-                                  LogicalOffset child_offset,
-                                  const MarginStrut* margin_strut,
-                                  bool is_self_collapsing,
-                                  std::optional<LogicalOffset> relative_offset,
-                                  const LayoutInline* inline_container) {
+void BoxFragmentBuilder::AddChild(
+    const PhysicalFragment& child,
+    LogicalOffset child_offset,
+    const MarginStrut* margin_strut,
+    bool is_self_collapsing,
+    std::optional<LogicalOffset> relative_offset,
+    const OofInlineContainer<LogicalOffset>* inline_container) {
 #if DCHECK_IS_ON()
   needs_inflow_bounds_explicitly_set_ = !!relative_offset;
   needs_may_have_descendant_above_block_start_explicitly_set_ =
@@ -415,6 +417,19 @@ void BoxFragmentBuilder::MoveChildrenInDirection(LayoutUnit offset,
   for (LogicalOofPositionedNode& candidate : oof_positioned_candidates_) {
     candidate.IncreaseStaticPositionOffset(increase);
   }
+  for (LogicalOofNodeForFragmentation& descendant :
+       oof_positioned_fragmentainer_descendants_) {
+    // If we have already returned past (above) the containing block of the OOF
+    // (but not all the way the outermost fragmentainer), the containing block
+    // is affected by this shift that we just decided to make. This shift wasn't
+    // known at the time of normal propagation. So shift accordingly now.
+    descendant.containing_block.IncreaseBlockOffset(increase.block_offset);
+    descendant.containing_block.IncreaseInlineOffset(increase.inline_offset);
+    descendant.fixedpos_containing_block.IncreaseBlockOffset(
+        increase.block_offset);
+    descendant.fixedpos_containing_block.IncreaseInlineOffset(
+        increase.inline_offset);
+  }
 
   if (FragmentItemsBuilder* items_builder = ItemsBuilder()) {
     items_builder->MoveChildrenInDirection(offset, is_block_direction);
@@ -509,6 +524,11 @@ void BoxFragmentBuilder::PropagateBreakInfo(
   } else {
     DCHECK(!child_layout_result.GetColumnSpannerPath());
   }
+
+  if (!child_box_fragment->IsFragmentainerBox() &&
+      child_box_fragment->HasOutOfFlowInFragmentainerSubtree()) {
+    SetHasOutOfFlowInFragmentainerSubtree(true);
+  }
 }
 
 void BoxFragmentBuilder::PropagateChildBreakValues(
@@ -543,6 +563,68 @@ void BoxFragmentBuilder::PropagateChildBreakValues(
   // class A break point that it affects.
   SetPreviousBreakAfter(JoinFragmentainerBreakValues(
       child_layout_result.FinalBreakAfter(), child_style.BreakAfter()));
+}
+
+void BoxFragmentBuilder::AdjustFragmentainerDescendant(
+    LogicalOofNodeForFragmentation& descendant,
+    bool only_fixedpos_containing_block) {
+  LayoutUnit previous_consumed_block_size;
+  if (PreviousBreakToken()) {
+    previous_consumed_block_size = PreviousBreakToken()->ConsumedBlockSize();
+  }
+
+  // If the containing block is fragmented, adjust the offset to be from the
+  // first containing block fragment to the fragmentation context root. Also,
+  // adjust the static position to be relative to the adjusted containing block
+  // offset.
+  if (!only_fixedpos_containing_block &&
+      !descendant.containing_block.Fragment()) {
+    descendant.containing_block.IncreaseBlockOffset(
+        -previous_consumed_block_size);
+    descendant.IncreaseStaticPositionOffset(
+        LogicalOffset(LayoutUnit(), previous_consumed_block_size));
+  }
+
+  // If the fixedpos containing block is fragmented, adjust the offset to be
+  // from the first containing block fragment to the fragmentation context root.
+  if (!descendant.fixedpos_containing_block.Fragment() &&
+      (node_.IsFixedContainer() ||
+       descendant.fixedpos_inline_container.Container())) {
+    descendant.fixedpos_containing_block.IncreaseBlockOffset(
+        -previous_consumed_block_size);
+  }
+}
+
+void BoxFragmentBuilder::
+    AdjustFixedposContainingBlockForFragmentainerDescendants() {
+  for (LogicalOofNodeForFragmentation& descendant :
+       oof_positioned_fragmentainer_descendants_) {
+    AdjustFragmentainerDescendant(descendant,
+                                  /*only_fixedpos_containing_block=*/true);
+  }
+}
+
+void BoxFragmentBuilder::AdjustFixedposContainingBlockForInnerMulticols() {
+  if (!PreviousBreakToken()) {
+    return;
+  }
+
+  // If the fixedpos containing block is fragmented, adjust the offset to be
+  // from the first containing block fragment to the fragmentation context root.
+  // Also, update the multicol offset such that it is relative to the fixedpos
+  // containing block.
+  const LayoutUnit previous_consumed_block_size =
+      PreviousBreakToken()->ConsumedBlockSize();
+  for (MulticolWithPendingOofs<LogicalOffset>& multicol :
+       multicols_with_pending_oofs_) {
+    if (!multicol.fixedpos_containing_block.Fragment() &&
+        (node_.IsFixedContainer() ||
+         multicol.fixedpos_inline_container.Container())) {
+      multicol.fixedpos_containing_block.IncreaseBlockOffset(
+          -previous_consumed_block_size);
+      multicol.multicol_offset.block_offset += previous_consumed_block_size;
+    }
+  }
 }
 
 void BoxFragmentBuilder::HandleOofsAndSpecialDescendants() {

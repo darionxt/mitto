@@ -27,6 +27,17 @@ class LayoutResult;
 class PhysicalBoxFragment;
 struct MarginStrut;
 
+// How many columns the layout of an outermost multicol container makes at
+// most, over all its rows and passes, with those of the containers in it. What
+// is left of the content goes into the last one.
+//
+// Blink has no such limit, so that a tall content in columns that are almost
+// without a height, such as 1px, keeps Chrome from ever finishing the page.
+// The number is that of the pages Chrome prints at most, which are
+// fragmentainers too (kMaxNumberOfPages in printing/page_number.cc). The
+// largest container of web-platform-tests makes about 4,240 columns.
+inline constexpr int kMaxColumns = 100'000;
+
 // Multicol layout algorithm.
 //
 // Establishes a fragmentation context and produces columns as child fragments.
@@ -54,6 +65,14 @@ class ColumnLayoutAlgorithm
   const LayoutResult* Layout();
 
   MinMaxSizesResult ComputeMinMaxSizes(const MinMaxSizesInput&);
+
+  // Create an empty column fragment, modeled after an existing column. The
+  // resulting column may then be used and mutated by the out-of-flow layout
+  // code, to add out-of-flow descendants.
+  static const PhysicalBoxFragment& CreateEmptyColumn(
+      const BlockNode& node,
+      const ConstraintSpace& parent_space,
+      const PhysicalBoxFragment& previous_column);
 
  private:
   const LayoutResult* LayoutWithinColumnLimit();
@@ -194,6 +213,9 @@ class ColumnLayoutAlgorithm
   LayoutUnit RemainingRowHeightAtOffset(LayoutUnit line_offset) const {
     return RowHeight() - OffsetInCurrentRow(line_offset);
   }
+
+  // Return the block-size of all columns so far, as if they were stacked.
+  LayoutUnit TotalColumnBlockSize() const;
 
   // Return the offset from the specified line offset to the start of the next
   // row, including any row-gap.

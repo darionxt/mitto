@@ -12,9 +12,18 @@
 #ifndef MITTO_LAYOUT_LAYOUT_BOX_UTILS_H_
 #define MITTO_LAYOUT_LAYOUT_BOX_UTILS_H_
 
+#include "mitto/geometry/layout_unit.h"
+
 namespace mitto {
 
+class LayoutBox;
 class PhysicalBoxFragment;
+
+// The inline-size of a box that may be broken, by its first fragment.
+LayoutUnit BoxInlineSize(const LayoutBox& box);
+
+// The total block-size of all fragments of a box, as if it were not broken.
+LayoutUnit BoxTotalBlockSize(const LayoutBox& box);
 
 // Set the LayoutBox location for direct children of the specified fragment, or,
 // if the specified fragment establishes a root fragmentation context (i.e. when
