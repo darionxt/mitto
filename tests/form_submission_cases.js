@@ -645,8 +645,9 @@
         const options = {bubbles: true, cancelable: true, ...init};
         $("a").dispatchEvent(new MouseEvent("click", options));
         $("b").dispatchEvent(new MouseEvent("click", options));
-        $("j").dispatchEvent(new MouseEvent("click", options));
         const where = await Promise.all(landings);
+        // Once /linked is there: its commit drops a javascript: URL that still waits in the frame, and can come first.
+        $("j").dispatchEvent(new MouseEvent("click", options));
         await wait(100);
         results.push((Object.keys(init).join("+") || "none") + ":" + where.join(",") + "," +
           (window.jsRan.length - ran));
