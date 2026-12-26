@@ -190,7 +190,7 @@ Element* EnclosingAnchorElement(const Position& position) {
   for (Node* node = position.AnchorNode(); node; node = node->ParentNode()) {
     if (node->IsElementNode()) {
       Element* const element = static_cast<Element*>(node);
-      if (IsLink(*element)) {
+      if (pseudo_class_state::IsLink(*element)) {
         return element;
       }
     }
