@@ -155,6 +155,7 @@
 #include "mitto/layout/constraint_space_builder.h"
 #include "mitto/layout/geometry/logical_size.h"
 #include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_box_model_object.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_quote.h"
 #include "mitto/layout/layout_view.h"
@@ -392,7 +393,7 @@ void BoxTree::Layout(const PhysicalSize& size) {
     bool has_sticky_boxes = false;
     for (LayoutObject* object = view_; object;
          object = object->NextInPreOrder()) {
-      if (auto* const box = DynamicTo<LayoutBox>(object)) {
+      if (auto* const box = DynamicTo<LayoutBoxModelObject>(object)) {
         box->UpdateStickyPosition();
         has_sticky_boxes = has_sticky_boxes || box->IsStickyPositioned();
       }

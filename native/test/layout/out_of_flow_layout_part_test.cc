@@ -10,7 +10,13 @@
 
 #include "mitto/layout/out_of_flow_layout_part.h"
 
+#include <string>
+#include <string_view>
+
 #include "base/containers/span.h"
+#include "base/strings/strcat.h"
+#include "base/strings/string_util.h"
+#include "mitto/layout/casting.h"
 #include "mitto/layout/geometry/box_strut.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_result.h"
@@ -18,11 +24,28 @@
 #include "mitto/layout/physical_fragment.h"
 #include "mitto/test/layout/box_tree_for_test.h"
 #include "mitto/test/layout/geometry_for_test.h"
+#include "mitto/test/layout/inline_tree_for_test.h"
 #include "mitto/test/unit_test.h"
 
 namespace mitto {
 
 namespace {
+
+// Where the box "a" goes in a block 100px wide whose lines hold `markup`. A
+// star there is an inline-block of 30px by 10px, as no font decides a size.
+std::string PlaceInLines(std::u16string_view markup,
+                         std::u16string_view block_style = u"") {
+  std::u16string html =
+      base::StrCat({u"<div style='width: 100px; font-size: 0; line-height: 0; ",
+                    block_style, u"'>", markup, u"</div>"});
+  base::ReplaceSubstringsAfterOffset(
+      &html, 0, u"*",
+      u"<i style='display: inline-block; vertical-align: top; width: 30px;"
+      u"height: 10px'></i>");
+  const InlineTreeForTest tree(html);
+  tree.Update();
+  return Place(&To<LayoutBox>(tree.BoxOf(u"a")));
+}
 
 // Fixed blocks inside absolute blocks trigger otherwise unused while loop
 // inside OutOfFlowLayoutPart::Run.
@@ -175,6 +198,114 @@ TEST(OutOfFlowLayoutPartTest, ScrollableOverflow) {
               "height: 10px");
   tree.LayOutView();
   EXPECT_EQ(container->ScrollableOverflowRect(), PhysicalRect(0, 0, 140, 200));
+}
+
+// The places of Chrome 157 for the same markup.
+TEST(OutOfFlowLayoutPartTest, InlineContainer) {
+  // On one line.
+  EXPECT_EQ(
+      PlaceInLines(u"*<span style='position: relative; padding: 4px 3px;"
+                   u"border-width: 1px 2px'>*<div id=a style='position:"
+                   u"absolute; top: 0; right: 0; bottom: 0; left: 0'></div>"
+                   u"</span>*"),
+      "36x8@32,-4");
+  // On two, where the end is after the start.
+  EXPECT_EQ(
+      PlaceInLines(u"<span style='position: relative; padding: 4px 3px;"
+                   u"border-width: 1px 2px'>*****<div id=a style='position:"
+                   u"absolute; top: 0; right: 0; bottom: 0; left: 0'></div>"
+                   u"</span>"),
+      "61x18@2,-4");
+  // On three, where it is before it, so that there is no room.
+  EXPECT_EQ(PlaceInLines(
+                u"**<span style='position: relative; padding: 4px 3px'>"
+                u"*****<div id=a style='position: absolute; top: 0; right: 0;"
+                u"bottom: 0; left: 0'></div></span>"),
+            "0x28@60,-4");
+  // Percentages, and the end alone.
+  EXPECT_EQ(
+      PlaceInLines(u"*<span style='position: relative; padding: 5px'>*"
+                   u"<div id=a style='position: absolute; top: 10%; left: 20%;"
+                   u"width: 50%; height: 50%'></div></span>"),
+      "20x5@38,-4");
+  EXPECT_EQ(
+      PlaceInLines(u"*<span style='position: relative; padding: 5px'>*"
+                   u"<div id=a style='position: absolute; bottom: 1px;"
+                   u"right: 2px; width: 8px; height: 6px'></div></span>*"),
+      "8x6@60,-2");
+}
+
+TEST(OutOfFlowLayoutPartTest, InlineContainerThatMoves) {
+  EXPECT_EQ(PlaceInLines(
+                u"*<span style='position: relative; top: 7px; left: 3px;"
+                u"padding: 5px'>*<div id=a style='position: absolute; top: 0;"
+                u"left: 0; width: 8px; height: 6px'></div></span>"),
+            "8x6@33,2");
+  // The place that it would have in the flow moves too.
+  EXPECT_EQ(
+      PlaceInLines(u"*<span style='position: relative; top: 7px; left: 3px;"
+                   u"padding: 5px'>*<div id=a style='position: absolute;"
+                   u"width: 8px; height: 6px'></div></span>"),
+      "8x6@3,17");
+}
+
+TEST(OutOfFlowLayoutPartTest, NearestInlineContainer) {
+  // The inner one of two.
+  EXPECT_EQ(
+      PlaceInLines(u"<span style='position: relative; padding: 5px'>*"
+                   u"<span style='position: relative; padding: 2px'>*<div id=a"
+                   u" style='position: absolute; top: 0; right: 0; bottom: 0;"
+                   u"left: 0'></div></span></span>"),
+      "34x4@35,-2");
+  // Through boxes that contain none: an inline-block, a block and a float.
+  EXPECT_EQ(
+      PlaceInLines(u"*<span style='position: relative; padding: 5px'>*<i"
+                   u" style='display: inline-block; vertical-align: top;"
+                   u"width: 20px; height: 10px'><div id=a style='position:"
+                   u"absolute; top: 0; right: 0; bottom: 0; left: 0'></div></i>"
+                   u"</span>"),
+      "60x10@30,-5");
+  EXPECT_EQ(PlaceInLines(
+                u"*<span style='position: relative; padding: 5px'>*<div"
+                u" style='height: 12px'><div id=a style='position: absolute;"
+                u"top: 0; right: 0; bottom: 0; left: 0'></div></div>*</span>"),
+            "5x32@30,-5");
+  EXPECT_EQ(
+      PlaceInLines(u"*<span style='position: relative; padding: 5px'>*<div"
+                   u" style='float: right; width: 9px; height: 12px'><div id=a"
+                   u" style='position: absolute; top: 0; right: 0; bottom: 0;"
+                   u"left: 0'></div></div></span>"),
+      "40x10@30,-5");
+  // One that holds nothing else.
+  EXPECT_EQ(
+      PlaceInLines(u"*<span style='position: relative; padding: 5px'><div id=a"
+                   u" style='position: absolute; top: 0; right: 0; bottom: 0;"
+                   u"left: 0'></div></span>"),
+      "10x10@30,-5");
+}
+
+TEST(OutOfFlowLayoutPartTest, DirectionsOfInlineContainers) {
+  // The borders at the start and the end count only where both go one way.
+  EXPECT_EQ(PlaceInLines(
+                u"*<span style='position: relative; padding: 4px 3px;"
+                u"border-width: 1px 2px 1px 6px'>***<div id=a style='position:"
+                u"absolute; top: 0; right: 0; bottom: 0; left: 0'></div>"
+                u"</span>",
+                u"direction: rtl"),
+            "1x18@67,-4");
+  EXPECT_EQ(
+      PlaceInLines(u"*<span dir=rtl style='position: relative; padding: 4px"
+                   u" 3px; border-width: 1px 2px 1px 6px'>*<div id=a"
+                   u" style='position: absolute; top: 0; right: 0; bottom: 0;"
+                   u"left: 0'></div></span>"),
+      "44x8@30,-4");
+  EXPECT_EQ(
+      PlaceInLines(u"*<span style='position: relative; padding: 4px 3px;"
+                   u"border-width: 1px 2px 1px 6px'>*<div id=a style='position:"
+                   u"absolute; top: 0; right: 0; bottom: 0; left: 0'></div>"
+                   u"</span>",
+                   u"writing-mode: vertical-rl; height: 90px"),
+      "6x18@97,11");
 }
 
 }  // namespace
