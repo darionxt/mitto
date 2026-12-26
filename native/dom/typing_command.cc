@@ -59,6 +59,7 @@
 #include "mitto/dom/selection_for_undo_step.h"
 #include "mitto/dom/selection_modifier.h"
 #include "mitto/dom/selection_template.h"
+#include "mitto/dom/tree_scope.h"
 #include "mitto/dom/visible_position.h"
 #include "mitto/dom/visible_selection.h"
 #include "mitto/dom/visible_units.h"
@@ -142,8 +143,7 @@ bool IsWithinScopeOfAnchor(const SelectionInDomTree& selection) {
   }
   const Element* const root = RootEditableElementOf(selection.anchor);
   const Node& scope =
-      root ? *root
-           : selection.anchor.ComputeContainerNode()->GetTreeScope().RootNode();
+      root ? *root : TreeScopeOf(*selection.anchor.ComputeContainerNode());
   return scope.IsInclusiveAncestorOf(
              *selection.ComputeStartPosition().ComputeContainerNode()) &&
          scope.IsInclusiveAncestorOf(
