@@ -95,8 +95,7 @@ void TextControlInnerEditorElement::NotifyEditableContentChanged() {
 }
 
 scoped_refptr<const ComputedStyle>
-TextControlInnerEditorElement::CustomStyleForLayoutObject(
-    const StyleEngine& engine) {
+TextControlInnerEditorElement::CustomStyleForLayoutObject(StyleEngine& engine) {
   Element* const host = OwnerShadowHost();
   DCHECK(host);
   const auto& control = static_cast<const TextControlElement&>(*host);

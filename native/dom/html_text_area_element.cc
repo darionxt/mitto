@@ -218,6 +218,8 @@ void HTMLTextAreaElement::SetValueCommon(
 
   value_ = normalized_value;
   SetInnerEditorValue(value_);
+  PseudoStateChanged(CssPseudoType::kValid);
+  PseudoStateChanged(CssPseudoType::kInvalid);
 
   // Programmatic value changes trigger a full-replace update so
   // OpaqueRange offsets are recomputed against the new text. Callers that

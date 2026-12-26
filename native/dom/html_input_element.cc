@@ -693,6 +693,8 @@ void HTMLInputElement::SetValueFromRenderer(const std::u16string& value) {
     needs_to_update_view_value_ = false;
   }
   CheckIfValueWasReverted(value);
+  PseudoStateChanged(CssPseudoType::kValid);
+  PseudoStateChanged(CssPseudoType::kInvalid);
   UpdatePlaceholderVisibility();
   // The command that changes a text field fires its input event.
   if (!IsTextControl()) {

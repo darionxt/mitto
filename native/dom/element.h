@@ -821,7 +821,7 @@ class Element : public Node {
   // host has its own of the engine's version, or null for one that the rules
   // style.
   virtual scoped_refptr<const ComputedStyle> CustomStyleForLayoutObject(
-      const StyleEngine& engine);
+      StyleEngine& engine);
 
   // The inline style of an element of HTML, SVG or MathML.
   //

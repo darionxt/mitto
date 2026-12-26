@@ -201,6 +201,33 @@ void DidChangeControls(StyleEngine& engine, Element* parent) {
   }
 }
 
+// The value of a control changed, or whether it is valid for another reason.
+// The states below are its own, but for the forms and fieldsets that are valid
+// with it, so a script that sets the values of many fields renews no style of
+// the others.
+void DidChangeValue(StyleEngine& engine, Element& control) {
+  // The buttons of a radio button's group are valid with it, and the text of a
+  // field can give it a direction.
+  if (!IsControl(control) || engine.AsksForTextDirection()) {
+    engine.DidChangeEverything();
+    return;
+  }
+  const RuleFeatures& features = engine.Features();
+  StyleReach reach = StyleReach::kNone;
+  for (const CssPseudoType type :
+       {CssPseudoType::kInRange, CssPseudoType::kInvalid,
+        CssPseudoType::kOutOfRange, CssPseudoType::kPlaceholderShown,
+        CssPseudoType::kUserInvalid, CssPseudoType::kUserValid,
+        CssPseudoType::kValid}) {
+    reach = std::max(reach, features.OfPseudoClass(type));
+  }
+  engine.DidChange(control, reach);
+  if (Element* const form = static_cast<HTMLElement&>(control).FormOwner()) {
+    engine.DidChange(*form, ReachOfValidity(features));
+  }
+  DidChangeControls(engine, control.ParentElement());
+}
+
 // How far a change of the attribute's value reaches through the selectors that
 // ask for it and through attr().
 StyleReach ReachOfAttribute(const StyleEngine& engine,
@@ -369,6 +396,13 @@ void DidChangePseudoClass(Element& element, CssPseudoType type) {
     case CssPseudoType::kDefined:
     case CssPseudoType::kState:
       engine->DidChange(element, engine->Features().OfPseudoClass(type));
+      return;
+    case CssPseudoType::kInvalid:
+    case CssPseudoType::kPlaceholderShown:
+    case CssPseudoType::kUserInvalid:
+    case CssPseudoType::kUserValid:
+    case CssPseudoType::kValid:
+      DidChangeValue(*engine, element);
       return;
     default:
       engine->DidChangeEverything();
