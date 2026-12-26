@@ -2183,7 +2183,13 @@ bool Document::UpdatePositionFallbacksInFrame() {
 void Document::UpdateLayoutForResizeObservers() {
   const AnimationFrameController* const frames =
       window_ ? window_->GetAnimationFrames() : nullptr;
-  if (frames && !frames->LifecycleUpdatesDeferred()) {
+  if (!frames) {
+    // Document::Shutdown(): it has no boxes any more, now that its frame is
+    // gone.
+    UpdateStyleAndLayoutTree();
+    return;
+  }
+  if (!frames->LifecycleUpdatesDeferred()) {
     UpdateStyleAndLayout();
   }
   RequestLayoutAtNextChange(LayoutReason::kResizeObservers);

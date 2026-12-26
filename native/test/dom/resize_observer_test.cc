@@ -159,6 +159,29 @@ TEST(ResizeObserverTest, BoxOverwrite) {
   EXPECT_EQ(observer->GatherObservations(0), kDepthBottom);
 }
 
+// A target whose document lost its frame has no size any more, which nobody can
+// be told of.
+TEST(ResizeObserverTest, FrameIsGone) {
+  const ShownDocument document(
+      u"<div id=a style='width: 100px; height: 100px'></div>");
+  const ShownDocument other(
+      u"<div id=b style='width: 100px; height: 100px'></div>");
+  const CountingObserver observer(document);
+  observer->Observe(&other.ById(u"b"));
+  (*other).UpdateStyleAndLayout();
+  EXPECT_EQ(observer->GatherObservations(0), size_t{3});
+  observer->DeliverObservations();
+  EXPECT_EQ(observer.Calls().size(), size_t{1});
+  EXPECT_EQ(observer->GatherObservations(0), kDepthBottom);
+  // As PageFrame::DetachWindow() leaves it.
+  (*other).DefaultView()->SetTimers(nullptr);
+  (*other).DefaultView()->SetAnimationFrames(nullptr);
+  EXPECT_EQ(observer->GatherObservations(0), size_t{3});
+  observer->DeliverObservations();
+  EXPECT_EQ(observer.Calls().size(), size_t{1});
+  EXPECT_EQ(observer->GatherObservations(0), size_t{3});
+}
+
 TEST(ResizeObserverTest, NonBoxTarget) {
   const ShownDocument document(u"<span id=a>yo</span>");
   (*document).UpdateStyleAndLayout();
