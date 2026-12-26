@@ -680,7 +680,6 @@ CASES = [
 # What a Page does otherwise than Chrome, each a Known Gap that docs/runtime.md names.
 _KNOWN_GAPS = {
     "containers-hidden": "a script that measures hidden content does not have it laid out",
-    "which-marker": "layout has no box for a ::marker",
     "which-first-letter": "layout has no box for a ::first-letter",
     "which-controls": "layout has no text in a control",
 }

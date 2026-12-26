@@ -1552,7 +1552,7 @@ Until the font is there, its text has the next font of its style, and is laid ou
 Known Gaps of a document's faces:
 
 - A worker has no `self.fonts`, and neither a `url()` nor `local()` gives a font to a face that a worker makes.
-- The text of a `::marker`, of a `::first-letter` and of a control, such as the value of an `<input>`, loads no font, as layout has no boxes for it yet: [#727](https://github.com/darionxt/mitto/issues/727) brings those of the two pseudo-elements, and [#731](https://github.com/darionxt/mitto/issues/731) those of controls. Nor does the text of a closed `<details>`, whose font Chrome asks for some time after the page has loaded.
+- The text of a `::first-letter` and of a control, such as the value of an `<input>`, loads no font, as layout has no boxes for it yet: [#727](https://github.com/darionxt/mitto/issues/727) brings that of the pseudo-element, and [#731](https://github.com/darionxt/mitto/issues/731) those of controls. Nor does the text of a closed `<details>`, whose font Chrome asks for some time after the page has loaded.
 - Two `<style>` elements with the same text have each their own faces, where Chrome, which parses such a text once, gives them the same ones.
 
 **Known Gaps**. The first three, and those of variation selectors and of emoji, are gaps of the numbers, which the caller's copy of a font fills. By the files of Windows 11 26H2, `fonts_test` found every text of the test as in Chrome: at the four scales below all 118,456 widths and all 243,880 heights in vertical lines, and all 13,787 widths of letters as they join. The files of Windows 10 were not compared.
