@@ -87,6 +87,11 @@ class MachineMouse {
   // Whether the mouse is in the viewport of `window`, whose page has the events
   // of the wheel.
   bool IsIn(uint64_t window) const;
+  // Where it is there, in the pixels of the display, or nothing if it is not.
+  std::optional<gfx::Point> PlaceIn(uint64_t window) const;
+  // The size of each window's viewport in the pixels of the display, with those
+  // at its end that are in it only in part.
+  gfx::Size ViewportInPixels() const;
   // The wheel turns by `delta`, positive to the right and down, in the 120th
   // parts of a notch that Windows counts. A turn both ways is an event for
   // each.

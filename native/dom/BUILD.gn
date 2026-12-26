@@ -390,6 +390,8 @@ source_set("dom") {
     "editor_key_bindings.h",
     "element.cc",
     "element.h",
+    "element_finder.cc",
+    "element_finder.h",
     "element_focus.cc",
     "element_from_point.cc",
     "element_from_point.h",

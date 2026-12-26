@@ -4,6 +4,9 @@
 #define MITTO_DOM_ELEMENT_GEOMETRY_H_
 
 #include <string_view>
+#include <vector>
+
+#include "ui/gfx/geometry/quad_f.h"
 
 namespace mitto {
 
@@ -15,6 +18,10 @@ class Node;
 // to date for a read of `node`, which a node outside the document skips, as it
 // has no box to read.
 void UpdateStyleAndLayoutForNode(const Node& node);
+
+// Element::ClientQuads(): the border boxes of `element`, whose layout is up to
+// date, in the viewport, in layout's pixels.
+std::vector<gfx::QuadF> ClientQuads(const Element& element);
 
 // Reports `member` as a Known Gap, as getComputedStyle() reports a length
 // that it reads off a box that is not Chrome's. A test's isolate, which has no

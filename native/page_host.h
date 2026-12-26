@@ -258,8 +258,10 @@ struct PageEvent {
   int32_t level = 0;
   int32_t status = 0;
   int32_t net_error = 0;
-  // INPUT_PLAYED: how it went, one of the MITTO_PAGE_INPUT values.
+  // INPUT_PLAYED and LOCATED: how it went, one of the MITTO_PAGE_INPUT values.
   int32_t outcome = 0;
+  // LOCATED.
+  PagePlaces places;
   std::string url;
   // NAVIGATED: whether the back/forward cache restored the document.
   bool restored = false;
@@ -407,6 +409,11 @@ class PageHost final : public PageChannel::Delegate {
   // Plays `input` in the window of its `window`, a number as Evaluate() takes
   // it, whose samples InputSamplesRefusal() finds nothing wrong with.
   void PlayInput(PageInput input);
+
+  // Asks the Page where the element of `locate` is, in the window of its
+  // `window`, a number as Evaluate() takes it. SelectorRefusal() finds nothing
+  // wrong with its selector.
+  void Locate(PageLocate locate);
 
   // Ends each call in progress and the Page, because its Session is being
   // destroyed, and closes the channel.
@@ -1716,8 +1723,15 @@ class PageHost final : public PageChannel::Delegate {
   std::optional<std::string> refused_by_library_;
   bool waiting_for_exit_ = false;
   bool ended_ = false;
-  // A call in progress: the type of the event that ends it, EVALUATED or
-  // INPUT_PLAYED, and the number of the window that it is for.
+  // Starts a call that an event of `type` ends, INPUT_PLAYED or LOCATED, in the
+  // window that the caller knows by the number `window`. Returns what the Page
+  // knows it by, or nullopt once the event says that the window or the Page has
+  // gone.
+  std::optional<uint64_t> BeginInputCall(int32_t type,
+                                         uint64_t call,
+                                         uint64_t window);
+  // A call in progress: the type of the event that ends it, EVALUATED,
+  // INPUT_PLAYED or LOCATED, and the number of the window that it is for.
   struct Call {
     int32_t event = 0;
     uint64_t window = 0;

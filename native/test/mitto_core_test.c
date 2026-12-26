@@ -1108,6 +1108,33 @@ static int PageInput(const char* url) {
   if (Evaluate("keys.join()", &call) != 0 || PrintResult(call) != 0) {
     return 1;
   }
+  // No selector, half a character, and a window that no event gave.
+  if (mitto_page_locate(g_page, 0, "", 0, &call) != ERR_INVALID_ARGUMENT ||
+      mitto_page_locate(g_page, 0, "\xc3", 1, &call) != ERR_INVALID_ARGUMENT ||
+      mitto_page_locate(g_page, 1, "html", 4, &call) != ERR_INVALID_ARGUMENT ||
+      call != 0) {
+    fprintf(stderr, "a wrong selector is not refused\n");
+    return 1;
+  }
+  const int32_t locate_error = mitto_page_locate(g_page, 0, "p", 1, &call);
+  if (locate_error != 0) {
+    fprintf(stderr, "the question failed with net error %" PRId32 "\n",
+            locate_error);
+    return 1;
+  }
+  for (int located = 0; !located;) {
+    MittoPageEvent event;
+    if (NextPageEvent(&event) != 0) {
+      return 1;
+    }
+    located = event.type == MITTO_PAGE_EVENT_LOCATED && event.call == call;
+    if (located) {
+      printf("located with outcome %" PRId32 " and the mouse at %" PRId32
+             ",%" PRId32 "\n",
+             event.outcome, event.place.mouse_x, event.place.mouse_y);
+    }
+    mitto_page_event_free(&event);
+  }
   return ClosePage();
 }
 

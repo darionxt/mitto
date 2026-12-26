@@ -537,9 +537,7 @@ def test_page_errors_survive_a_pickle() -> None:
             PageInputPlayed(1, PageErrorCode.NONE, PageInputOutcome.BAD_SELECTOR), ValueError, id="bad-selector"
         ),
         pytest.param(
-            PageInputPlayed(1, PageErrorCode.NONE, PageInputOutcome.NEEDS_POINTER),
-            NotImplementedError,
-            id="needs-pointer",
+            PageInputPlayed(1, PageErrorCode.NONE, PageInputOutcome.NEEDS_POINTER), PageInputError, id="needs-pointer"
         ),
         pytest.param(
             PageInputPlayed(1, PageErrorCode.NONE, PageInputOutcome.WINDOW_CLOSED), PageError, id="window-closed"

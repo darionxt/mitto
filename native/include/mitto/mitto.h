@@ -13,7 +13,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MITTO_ABI_VERSION 15
+#define MITTO_ABI_VERSION 16
 
 // The version of the settings that mitto_session_create() reads. Adding a
 // setting changes neither this nor MITTO_ABI_VERSION. Increase this one when an
@@ -117,6 +117,8 @@
 #define MITTO_PAGE_EVENT_WINDOW_CLOSED 11
 // Input that mitto_page_input() sent has been played, or some of it has not.
 #define MITTO_PAGE_EVENT_INPUT_PLAYED 12
+// The answer to a mitto_page_locate().
+#define MITTO_PAGE_EVENT_LOCATED 13
 
 // How the input of a MITTO_PAGE_EVENT_INPUT_PLAYED went: all of it was played;
 // no element matches a selector of it; a selector of it doesn't parse; an
@@ -124,6 +126,12 @@
 // window has closed; a button of the mouse was to go down outside the window's
 // viewport; or a button was to go down that is down, or up that is up. What
 // came after the sample that failed was not played.
+//
+// Or what a MITTO_PAGE_EVENT_LOCATED found: 0 for an element that shows or that
+// the wheel can bring into view; the same three for no element, no selector and
+// no window; OUTSIDE_VIEWPORT for an element that nobody can see; or COVERED
+// for one that has the mouse in its area, but with another element over it
+// there, which `message` names.
 #define MITTO_PAGE_INPUT_PLAYED 0
 #define MITTO_PAGE_INPUT_NO_ELEMENT 1
 #define MITTO_PAGE_INPUT_BAD_SELECTOR 2
@@ -131,6 +139,7 @@
 #define MITTO_PAGE_INPUT_WINDOW_CLOSED 4
 #define MITTO_PAGE_INPUT_OUTSIDE_VIEWPORT 5
 #define MITTO_PAGE_INPUT_BUTTON_STATE 6
+#define MITTO_PAGE_INPUT_COVERED 7
 
 // A flag of mitto_page_input(): the first sample's wait counts from the last
 // sample of the input before.
@@ -230,6 +239,27 @@ typedef struct MittoEvent {
 // process of its own, and its requests are its Session's.
 typedef struct MittoPage MittoPage;
 
+// Where things are in the viewport of a window, from its top left corner, in
+// the pixels of the display.
+typedef struct MittoPagePlace {
+  int32_t viewport_width;
+  int32_t viewport_height;
+  // The mouse, or -1 and -1 while it is outside the viewport.
+  int32_t mouse_x;
+  int32_t mouse_y;
+  // What shows of the element, or if `scroll_x` or `scroll_y` is not 0, of the
+  // box that has to scroll to show it. Empty with an outcome other than
+  // MITTO_PAGE_INPUT_PLAYED.
+  int32_t area_x;
+  int32_t area_y;
+  int32_t area_width;
+  int32_t area_height;
+  // How far that box has to scroll to the right and down. Another box may have
+  // to scroll then.
+  int32_t scroll_x;
+  int32_t scroll_y;
+} MittoPagePlace;
+
 // One event of a Page. mitto_page_next_event() allocates the buffers and the
 // caller releases them with mitto_page_event_free(). A buffer that this event
 // does not use is null. Each other one ends with a NUL byte that its size does
@@ -240,8 +270,8 @@ typedef struct MittoPageEvent {
   // One of the MITTO_PAGE_ERROR values: why the call failed, or why the Page
   // ended.
   int32_t error;
-  // EVALUATED and INPUT_PLAYED: the call that mitto_page_evaluate() or
-  // mitto_page_input() stored.
+  // EVALUATED, INPUT_PLAYED and LOCATED: the call that mitto_page_evaluate(),
+  // mitto_page_input() or mitto_page_locate() stored.
   uint64_t call;
   // EVALUATED with no error: the result as JSON, as JSON.stringify() writes it,
   // in UTF-8. Empty if it writes nothing, as for undefined, a function or a
@@ -254,7 +284,7 @@ typedef struct MittoPageEvent {
   // 9". CONSOLE: the message, in UTF-8, with its arguments written as V8's
   // inspector writes them for Chrome's log, separated by spaces. KNOWN_GAP:
   // the member's name, such as "URL.prototype.href" or "new
-  // SpeechRecognition". INPUT_PLAYED with an outcome other than
+  // SpeechRecognition". INPUT_PLAYED and LOCATED with an outcome other than
   // MITTO_PAGE_INPUT_PLAYED: why. The Page process writes these, so a caller
   // reads them as it would read text from a server, and they may hold a NUL
   // character, which `message_size` counts.
@@ -280,15 +310,17 @@ typedef struct MittoPageEvent {
   // the document that the navigation goes to, a traversal of the session
   // history, with no request, and 0 otherwise.
   int32_t restored;
-  // EVALUATED, INPUT_PLAYED, NAVIGATED, LOADED, NAVIGATION_STARTED, URL_CHANGED,
-  // WINDOW_OPENED and WINDOW_CLOSED: the window that it concerns, 0 for the
-  // Page's own and otherwise the number that a WINDOW_OPENED gave. 0 for the
-  // others, whose console messages, uncaught errors and Known Gaps are of any
-  // window.
+  // EVALUATED, INPUT_PLAYED, LOCATED, NAVIGATED, LOADED, NAVIGATION_STARTED,
+  // URL_CHANGED, WINDOW_OPENED and WINDOW_CLOSED: the window that it concerns, 0
+  // for the Page's own and otherwise the number that a WINDOW_OPENED gave. 0 for
+  // the others, whose console messages, uncaught errors and Known Gaps are of
+  // any window.
   uint64_t window;
-  // INPUT_PLAYED with no error: one of the MITTO_PAGE_INPUT values that say how
-  // it went.
+  // INPUT_PLAYED and LOCATED with no error: one of the MITTO_PAGE_INPUT values
+  // that say how it went.
   int32_t outcome;
+  // LOCATED with no error, and a window that has not closed.
+  MittoPagePlace place;
 } MittoPageEvent;
 
 // Returns the ABI version of the loaded library. Callers compare it with the
@@ -1136,6 +1168,25 @@ MITTO_EXPORT int32_t mitto_page_input(MittoPage* page,
                                       const char* samples,
                                       size_t samples_size,
                                       uint64_t* call);
+
+// Asks where a person sees the first element that `selector`, `selector_size`
+// bytes of UTF-8, matches in the document of `window`, which is what
+// mitto_page_evaluate() takes, and where the mouse is, and returns without
+// waiting for the answer. May be called from any thread.
+//
+// The Page answers at once, whatever input plays, but while something that the
+// element is in scrolls, which it waits for up to three seconds. The page's
+// scripts hear nothing of the question. A MITTO_PAGE_EVENT_LOCATED event with
+// the number that this stores in `call` is the answer. Each call gets one.
+//
+// Returns 0 on success. On failure, returns -4 (ERR_INVALID_ARGUMENT) for an
+// invalid argument, such as a selector that is empty, longer than 65,536 bytes
+// or not UTF-8, or a window that no event gave, and stores 0.
+MITTO_EXPORT int32_t mitto_page_locate(MittoPage* page,
+                                       uint64_t window,
+                                       const char* selector,
+                                       size_t selector_size,
+                                       uint64_t* call);
 
 // Takes the Page's next event into `event`, which the caller then passes to
 // mitto_page_event_free(). May be called from any thread.

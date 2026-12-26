@@ -30,6 +30,7 @@
 #include "mitto/input_messages.h"
 #include "mitto/page/precise_timers.h"
 #include "ui/gfx/geometry/point.h"
+#include "ui/gfx/geometry/size.h"
 #include "ui/gfx/geometry/vector2d.h"
 
 namespace mitto {
@@ -71,6 +72,18 @@ struct InputStep {
   };
   // The last sample's events have all gone before it.
   struct End {};
+  // No input, but a kLocate, which comes behind no call: where is the first
+  // element that `selector` matches?
+  struct Locate {
+    std::string selector;
+    // In the pixels of the display, and nothing for a mouse outside the
+    // viewport of the step's window.
+    gfx::Size viewport;
+    std::optional<gfx::Point> mouse;
+    // When the main thread stops to wait for the end of a scroll, once it has
+    // begun to.
+    base::TimeTicks deadline;
+  };
 
   InputStep();
   InputStep(InputStep&&);
@@ -87,7 +100,8 @@ struct InputStep {
                Refuse,
                Mouse,
                Wheel,
-               End>
+               End,
+               Locate>
       what;
 };
 
@@ -114,6 +128,8 @@ class InputPlayer {
   // Plays `input`, whose samples InputSamplesRefusal() found nothing wrong
   // with, once the calls before it have played.
   void Play(PageInput input);
+  // Hands `locate` on with where the mouse is now.
+  void Locate(PageLocate locate);
 
   // The main thread's answers. An element that `call` waits for has the focus,
   // so it goes on, and the next wait counts from now.
@@ -161,6 +177,8 @@ class InputPlayer {
   MachineKeyboard keyboard_;
   MachineMouse mouse_;
   std::deque<PageInput> waiting_;
+  // Those that came before Start().
+  std::vector<PageLocate> waiting_locates_;
   std::unique_ptr<Playing> playing_;
   std::set<uint64_t> closed_windows_;
   // When the last sample was played, or a call ended before its last one, or

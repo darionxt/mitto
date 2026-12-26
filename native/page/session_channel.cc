@@ -235,6 +235,13 @@ class SessionLink final : public PageChannel::Delegate
         }
         input_player_->Play(std::move(frame->input));
         return;
+      case PageMessage::kLocate:
+        if (!started_) {
+          Refuse("a question for an element came before the start");
+          return;
+        }
+        input_player_->Locate(std::move(frame->locate));
+        return;
       case PageMessage::kResponseStarted:
       case PageMessage::kResponseBody:
       case PageMessage::kResponseEnded:
@@ -464,6 +471,7 @@ class SessionLink final : public PageChannel::Delegate
       case PageMessage::kRefused:
       case PageMessage::kEvaluated:
       case PageMessage::kInputPlayed:
+      case PageMessage::kLocated:
       case PageMessage::kConsole:
       case PageMessage::kUncaughtError:
       case PageMessage::kRequest:

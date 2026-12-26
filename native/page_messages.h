@@ -64,6 +64,8 @@ inline constexpr size_t kMaxEvaluatedTextSize = kMaxPayloadSize - 9;
 // one kInputPlayed.
 inline constexpr size_t kMaxInputSamplesSize = kMaxPayloadSize - 17;
 inline constexpr size_t kMaxInputPlayedMessageSize = kMaxPayloadSize - 9;
+// The longest reason of one kLocated.
+inline constexpr size_t kMaxLocatedMessageSize = kMaxPayloadSize - 49;
 
 // The longest text that one kConsole carries.
 inline constexpr size_t kMaxConsoleTextSize = kMaxPayloadSize - 1;
@@ -406,6 +408,12 @@ enum class PageMessage : uint32_t {
   // To the Session: how a kInput went, once the page has run the events and
   // the default actions of its last sample, as input_messages.h says.
   kInputPlayed = 441,
+  // To the Page: a question for where in the viewport a person sees the first
+  // element that a selector matches, and the mouse, as input_messages.h says.
+  // It waits behind no kInput, but until a scroll has ended.
+  kLocate = 442,
+  // To the Session: the answer to a kLocate, as input_messages.h says.
+  kLocated = 443,
 };
 
 // The quota of an area of localStorage or sessionStorage, as Blink's
@@ -1815,6 +1823,8 @@ struct FrameFromPage {
   PageEvaluated evaluated;
   // kInputPlayed.
   PageInputPlayed input_played;
+  // kLocated.
+  PageLocated located;
   // kConsole.
   PageConsoleMessage console;
   // kUncaughtError.
@@ -1955,6 +1965,8 @@ struct FrameFromSession {
   PageFontTables font_tables;
   // kInput.
   PageInput input;
+  // kLocate.
+  PageLocate locate;
   // kRequestBodyCredit.
   PageCredit request_body_credit;
   // kUploadProgress.
@@ -2095,6 +2107,9 @@ std::string EncodeFontTables(const PageFontTables& answer);
 // at most kMaxInputSamplesSize bytes.
 std::string EncodeInput(const PageInput& input);
 std::string EncodeInputPlayed(const PageInputPlayed& played);
+// `locate.selector` is one that SelectorRefusal() finds nothing wrong with.
+std::string EncodeLocate(const PageLocate& locate);
+std::string EncodeLocated(const PageLocated& located);
 std::string EncodeBroadcastReceived(const PageBroadcast& broadcast);
 std::string EncodeDocumentCommitted(const PageDocumentCommitted& committed);
 // `csp_attribute` is at most kMaxCspAttributeSize bytes.

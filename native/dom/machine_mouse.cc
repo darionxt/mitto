@@ -189,6 +189,15 @@ bool MachineMouse::IsIn(uint64_t window) const {
   return window_ == window && IsInViewport(place_);
 }
 
+std::optional<gfx::Point> MachineMouse::PlaceIn(uint64_t window) const {
+  return IsIn(window) ? std::optional(place_) : std::nullopt;
+}
+
+gfx::Size MachineMouse::ViewportInPixels() const {
+  return gfx::ScaleToCeiledSize(display_.viewport,
+                                static_cast<float>(display_.scale));
+}
+
 std::vector<WebMouseWheelEvent> MachineMouse::Turn(const gfx::Vector2d& delta,
                                                    uint32_t modifiers) const {
   std::vector<WebMouseWheelEvent> events;

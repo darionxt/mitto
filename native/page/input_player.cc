@@ -58,6 +58,9 @@ InputPlayer::~InputPlayer() = default;
 void InputPlayer::Start(const MachineMouse::Display& display) {
   mouse_.SetDisplay(display);
   started_ = true;
+  for (PageLocate& locate : std::exchange(waiting_locates_, {})) {
+    Locate(std::move(locate));
+  }
   Run();
 }
 
@@ -75,6 +78,21 @@ void InputPlayer::Play(PageInput input) {
   if (started_ && !playing_) {
     Run();
   }
+}
+
+void InputPlayer::Locate(PageLocate locate) {
+  if (!started_) {
+    waiting_locates_.push_back(std::move(locate));
+    return;
+  }
+  InputStep step;
+  step.call = locate.call;
+  step.window = locate.window;
+  step.what = InputStep::Locate{.selector = std::move(locate.selector),
+                                .viewport = mouse_.ViewportInPixels(),
+                                .mouse = mouse_.PlaceIn(locate.window),
+                                .deadline = base::TimeTicks()};
+  post_.Run(std::move(step));
 }
 
 void InputPlayer::Continue(uint64_t call) {
