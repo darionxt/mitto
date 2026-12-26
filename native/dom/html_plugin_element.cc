@@ -52,6 +52,7 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/flash_embed_rewrite.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/image_loader.h"
@@ -67,6 +68,7 @@
 #include "url/gurl.h"
 #include "url/third_party/mozilla/url_parse.h"
 #include "url/url_constants.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-isolate.h"
@@ -178,7 +180,7 @@ std::vector<cppgc::Persistent<ElementType>> InTreeOrder(
     const WeakHeapVector<ElementType>& elements,
     const Document& document) {
   // Each once, before any is placed.
-  std::vector<ElementType*> unique = elements.ToVector();
+  std::vector<ElementType*> unique = elements.ToStdVector();
   std::erase_if(unique, [&document](const ElementType* element) {
     return !element || !element->IsConnected() ||
            &element->GetDocument() != &document;
@@ -748,7 +750,8 @@ void PluginUpdates::CollectSubtreeAttaches() {
   // The object, embed and image button elements of each root's flat tree,
   // which the reattach takes: those of its shadow trees and those that its
   // slots take, at their places now.
-  const std::vector<Node*> roots = awaiting_subtree_attach_.ToVector();
+  const HeapValueVector<cppgc::Member<Node>> roots =
+      awaiting_subtree_attach_.ToVector();
   awaiting_subtree_attach_.clear();
   NodeVector pending;
   for (Node* const root : roots) {
@@ -806,7 +809,7 @@ void PluginUpdates::UpdateLayoutTree() {
     return element.IsConnected() && &element.GetDocument() == document_;
   };
   const auto take_awaiting = [&] {
-    std::vector<HTMLPlugInElement*> elements = awaiting_attach_.ToVector();
+    std::vector<HTMLPlugInElement*> elements = awaiting_attach_.ToStdVector();
     awaiting_attach_.clear();
     std::erase_if(elements, [&](HTMLPlugInElement* element) {
       return !element || !in_document(*element) ||

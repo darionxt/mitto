@@ -78,6 +78,7 @@ struct Pools {
   // Where a letter ends goes by no locale.
   std::vector<std::unique_ptr<icu::BreakIterator>> character;
   std::unique_ptr<icu::BreakIterator> word;
+  std::unique_ptr<icu::BreakIterator> sentence;
 };
 
 Pools& GetPools() {
@@ -181,6 +182,18 @@ icu::BreakIterator* WordBreakIterator(std::u16string_view text) {
   }
   CHECK(SetText(*word, text));
   return word.get();
+}
+
+icu::BreakIterator* SentenceBreakIterator(std::u16string_view text) {
+  std::unique_ptr<icu::BreakIterator>& sentence = GetPools().sentence;
+  if (!sentence) {
+    UErrorCode status = U_ZERO_ERROR;
+    sentence = base::WrapUnique(
+        icu::BreakIterator::createSentenceInstance(DefaultLocale(), status));
+    CHECK(U_SUCCESS(status) && sentence);
+  }
+  CHECK(SetText(*sentence, text));
+  return sentence.get();
 }
 
 }  // namespace mitto::text

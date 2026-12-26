@@ -27,11 +27,11 @@
 #include "mitto/dom/id_target_observer.h"
 
 #include <utility>
-#include <vector>
 
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/shadow_root.h"
 
@@ -130,13 +130,10 @@ void IdTargetObserverRegistry::NotifyObservers(const std::u16string& id) {
   if (found == bucket_of_.end()) {
     return;
   }
-  // A copy of the bucket, which the collector traces from the stack, so that
-  // an observer that an earlier one unregisters stays alive to be skipped.
-  HeapVector<IdTargetObserver> copy;
-  for (IdTargetObserver* const observer :
-       buckets_[found->second]->observers.ToVector()) {
-    copy.push_back(observer);
-  }
+  // A copy of the bucket, which holds an observer that an earlier one
+  // unregisters, so that it stays alive to be skipped.
+  const HeapValueVector<cppgc::Member<IdTargetObserver>> copy =
+      buckets_[found->second]->observers.ToVector();
   // An observer that hears may tell those of another ID, after which the
   // element that the others of this one found stays theirs.
   std::optional<std::u16string> outer_id =
@@ -144,7 +141,7 @@ void IdTargetObserverRegistry::NotifyObservers(const std::u16string& id) {
   const bool outer_known = std::exchange(notifying_target_known_, false);
   Element* const outer_target = notifying_target_.Get();
   notifying_target_ = nullptr;
-  for (IdTargetObserver* const observer : copy.ToVector()) {
+  for (IdTargetObserver* const observer : copy) {
     if (observer->registered()) {
       observer->IdTargetChanged();
     }

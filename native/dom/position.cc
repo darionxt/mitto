@@ -269,6 +269,29 @@ Node* PositionTemplate<Strategy>::NodeAsRangePastLastNode() const {
 }
 
 template <typename Strategy>
+Node* PositionTemplate<Strategy>::NodeAsRangeLastNode() const {
+  if (!anchor_node_) {
+    return nullptr;
+  }
+  if (const Node* const past_last_node = NodeAsRangePastLastNode()) {
+    return Strategy::Previous(*past_last_node);
+  }
+  Node* last = ComputeContainerNode();
+  while (Node* const child = Strategy::LastChild(*last)) {
+    last = child;
+  }
+  return last;
+}
+
+template <typename Strategy>
+bool PositionTemplate<Strategy>::IsBeforeChildren() const {
+  if (IsBeforeAnchor()) {
+    return !Strategy::PreviousSibling(*anchor_node_);
+  }
+  return IsOffsetInAnchor() && !offset_;
+}
+
+template <typename Strategy>
 Document* PositionTemplate<Strategy>::GetDocument() const {
   return anchor_node_ ? &anchor_node_->GetDocument() : nullptr;
 }
@@ -303,6 +326,26 @@ bool PositionTemplate<Strategy>::IsEquivalent(
     return *this == other;
   }
   return ToOffsetInAnchor() == other.ToOffsetInAnchor();
+}
+
+template <typename Strategy>
+bool PositionTemplate<Strategy>::AtStartOfTree() const {
+  if (!anchor_node_) {
+    return true;
+  }
+  if (Strategy::Parent(*anchor_node_)) {
+    return false;
+  }
+  switch (anchor_type_) {
+    case PositionAnchorType::kAfterChildren:
+      return !Strategy::HasChildren(*anchor_node_);
+    case PositionAnchorType::kOffsetInAnchor:
+      return !offset_ || !Strategy::ChildAt(*anchor_node_, offset_ - 1);
+    case PositionAnchorType::kBeforeAnchor:
+      return !Strategy::PreviousSibling(*anchor_node_);
+    case PositionAnchorType::kAfterAnchor:
+      return false;
+  }
 }
 
 template <typename Strategy>

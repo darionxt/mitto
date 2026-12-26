@@ -27,8 +27,16 @@
 
 #include "mitto/dom/selection.h"
 
+#include <stddef.h>
+
+#include <algorithm>
+#include <optional>
+#include <string_view>
+#include <utility>
+
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/strings/string_util.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/per_isolate_data.h"
@@ -43,9 +51,11 @@
 #include "mitto/dom/node_traversal.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/range.h"
-#include "mitto/dom/selection_in_dom_tree.h"
+#include "mitto/dom/selection_modifier.h"
+#include "mitto/dom/selection_template.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/static_range.h"
+#include "mitto/dom/text_iterator.h"
 #include "mitto/dom/tree_scope.h"
 #include "mitto/dom/visible_selection.h"
 #include "mitto/dom/window.h"
@@ -99,6 +109,19 @@ Position Rescope(const Position& position,
     offset = NodeTraversal::Index(*host) + (is_end ? 1 : 0);
   }
   return Position();
+}
+
+// What Selection.modify() takes `name`, in any case, for.
+template <typename Value, size_t kSize>
+std::optional<Value> ValueOfName(
+    const std::pair<std::string_view, Value> (&values)[kSize],
+    std::u16string_view name) {
+  for (const auto& [value_name, value] : values) {
+    if (base::EqualsCaseInsensitiveASCII(name, value_name)) {
+      return value;
+    }
+  }
+  return std::nullopt;
 }
 
 // The first and the last boundary point of `range`.
@@ -645,15 +668,7 @@ std::u16string Selection::ToString() const {
   if (!AvailableSelection()) {
     return std::u16string();
   }
-  const EphemeralRange range =
-      GetVisibleSelection().ToNormalizedEphemeralRange();
-  if (range.IsCollapsed()) {
-    return std::u16string();
-  }
-  // Blink's PlainText() of the selection gives the text that layout renders.
-  bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
-      ->ReportKnownGapOfBehaviour("Selection.prototype.toString");
-  return CreateRange(range)->ToString();
+  return PlainText(GetVisibleSelection().ToNormalizedEphemeralRange());
 }
 
 std::vector<StaticRange*> Selection::GetComposedRanges(
@@ -675,6 +690,52 @@ std::vector<StaticRange*> Selection::GetComposedRanges(
       start.ComputeContainerNode(), start.ComputeOffsetInContainerNode(),
       end.ComputeContainerNode(), end.ComputeOffsetInContainerNode()));
   return ranges;
+}
+
+void Selection::Modify(const std::u16string& alter,
+                       const std::u16string& direction,
+                       const std::u16string& granularity) const {
+  FrameSelection* const selection = AvailableSelection();
+  if (!selection) {
+    return;
+  }
+
+  static constexpr std::pair<std::string_view, SelectionModifyAlteration>
+      kAlterations[] = {{"extend", SelectionModifyAlteration::kExtend},
+                        {"move", SelectionModifyAlteration::kMove}};
+  static constexpr std::pair<std::string_view, SelectionModifyDirection>
+      kDirections[] = {{"forward", SelectionModifyDirection::kForward},
+                       {"backward", SelectionModifyDirection::kBackward},
+                       {"left", SelectionModifyDirection::kLeft},
+                       {"right", SelectionModifyDirection::kRight}};
+  static constexpr std::pair<std::string_view, TextGranularity>
+      kGranularities[] = {
+          {"character", TextGranularity::kCharacter},
+          {"word", TextGranularity::kWord},
+          {"sentence", TextGranularity::kSentence},
+          {"sentenceboundary", TextGranularity::kSentenceBoundary},
+          {"documentboundary", TextGranularity::kDocumentBoundary}};
+  const std::optional alteration_value = ValueOfName(kAlterations, alter);
+  const std::optional direction_value = ValueOfName(kDirections, direction);
+  if (!alteration_value || !direction_value) {
+    return;
+  }
+  const std::optional granularity_value =
+      ValueOfName(kGranularities, granularity);
+  if (!granularity_value) {
+    static constexpr std::string_view kKnownGaps[] = {
+        "line", "lineboundary", "paragraph", "paragraphboundary"};
+    if (std::ranges::any_of(kKnownGaps, [&](std::string_view name) {
+          return base::EqualsCaseInsensitiveASCII(granularity, name);
+        })) {
+      bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+          ->ReportKnownGapOfBehaviour("Selection.prototype.modify");
+    }
+    return;
+  }
+
+  GetDocument().UpdateStyleAndLayout();
+  selection->Modify(*alteration_value, *direction_value, *granularity_value);
 }
 
 Node* Selection::ShadowAdjustedNode(const Position& position) const {

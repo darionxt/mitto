@@ -226,6 +226,46 @@ Node* FlatTreeTraversal::NextSkippingChildren(const Node& node) {
 }
 
 // static
+Node* FlatTreeTraversal::Next(const Node& node, const Node* stay_within) {
+  if (Node* const child = FirstChild(node)) {
+    return child;
+  }
+  for (const Node* runner = &node; runner && runner != stay_within;
+       runner = Parent(*runner)) {
+    if (Node* const next = NextSibling(*runner)) {
+      return next;
+    }
+  }
+  return nullptr;
+}
+
+// static
+Node* FlatTreeTraversal::Previous(const Node& node, const Node* stay_within) {
+  if (&node == stay_within) {
+    return nullptr;
+  }
+  Node* previous = PreviousSibling(node);
+  if (!previous) {
+    return Parent(node);
+  }
+  while (Node* const child = LastChild(*previous)) {
+    previous = child;
+  }
+  return previous;
+}
+
+// static
+Node* FlatTreeTraversal::CommonAncestor(const Node& a, const Node& b) {
+  for (Node* ancestor = const_cast<Node*>(&a); ancestor;
+       ancestor = Parent(*ancestor)) {
+    if (Contains(*ancestor, b)) {
+      return ancestor;
+    }
+  }
+  return nullptr;
+}
+
+// static
 bool FlatTreeTraversal::Contains(const Node& container, const Node& node) {
   for (const Node* ancestor = &node; ancestor; ancestor = Parent(*ancestor)) {
     if (ancestor == &container) {

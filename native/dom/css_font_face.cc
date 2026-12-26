@@ -83,7 +83,7 @@ void CssFontFace::UpdateRanges(std::vector<fonts::UnicodeRange> ranges) {
 
 void CssFontFace::AddSegmentedFontFace(
     CssSegmentedFontFace& segmented_font_face) {
-  DCHECK(!std::ranges::contains(segmented_font_faces_.ToVector(),
+  DCHECK(!std::ranges::contains(segmented_font_faces_.ToStdVector(),
                                 &segmented_font_face));
   segmented_font_faces_.push_back(&segmented_font_face);
 }
