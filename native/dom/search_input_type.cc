@@ -30,9 +30,43 @@
 
 #include "mitto/dom/search_input_type.h"
 
+#include "mitto/dom/element.h"
+#include "mitto/dom/html_div_element.h"
+#include "mitto/dom/html_input_element.h"
+#include "mitto/dom/shadow_element_utils.h"
+#include "mitto/dom/shadow_root.h"
+
 namespace mitto {
 
 SearchInputType::SearchInputType(HTMLInputElement& element)
     : BaseTextInputType(Type::kSearch, element) {}
+
+bool SearchInputType::NeedsContainer() const {
+  return true;
+}
+
+void SearchInputType::CreateShadowSubtree(ShadowRoot& root) {
+  BaseTextInputType::CreateShadowSubtree(root);
+  // What a press of it does comes with input (roadmap, M9).
+  HTMLDivElement* const cancel_button =
+      HTMLDivElement::Create(GetElement().GetDocument());
+  cancel_button->SetShadowPseudoId(u"-webkit-search-cancel-button");
+  cancel_button->SetAttributeWithoutValidation(u"id", kIdSearchClearButton);
+  // It is the last one, after the box of the inner editor.
+  root.GetElementById(kIdTextFieldContainer)->ParserAppendChild(cancel_button);
+}
+
+void SearchInputType::UpdateView() {
+  BaseTextInputType::UpdateView();
+  // UpdateCancelButtonVisibility().
+  const ShadowRoot* const root = GetElement().UserAgentShadowRoot();
+  Element* const button =
+      root ? root->GetElementById(kIdSearchClearButton) : nullptr;
+  if (button) {
+    button->SetInlineStyleProperties(GetElement().Value().empty()
+                                         ? u"opacity: 0; pointer-events: none"
+                                         : u"");
+  }
+}
 
 }  // namespace mitto

@@ -11,6 +11,9 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_opaque_range.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/position.h"
+#include "mitto/dom/selection_template.h"
+#include "mitto/dom/text.h"
 #include "mitto/dom/text_control_element.h"
 
 namespace mitto {
@@ -135,6 +138,29 @@ void OpaqueRange::Disconnect() {
   }
   start_offset_in_value_ = 0;
   end_offset_in_value_ = 0;
+}
+
+EphemeralRange OpaqueRange::GetRangeForValue() const {
+  if (!element_ || !element_->IsConnected()) {
+    return EphemeralRange();
+  }
+
+  element_->GetDocument().UpdateStyleAndLayout();
+
+  if (!element_->GetLayoutObject()) {
+    return EphemeralRange();
+  }
+
+  const auto [start_node, start_local] =
+      element_->ResolveValueOffset(start_offset_in_value_);
+  const auto [end_node, end_local] =
+      element_->ResolveValueOffset(end_offset_in_value_);
+  if (!start_node || !end_node) {
+    return EphemeralRange();
+  }
+
+  return EphemeralRange(Position(start_node, start_local),
+                        Position(end_node, end_local));
 }
 
 }  // namespace mitto

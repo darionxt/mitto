@@ -98,6 +98,7 @@
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/listed_element.h"
 #include "mitto/dom/mouse_event.h"
+#include "mitto/dom/shadow_element_utils.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/dom/window.h"
@@ -459,6 +460,7 @@ bool HTMLInputElement::SupportsPlaceholder() const {
 void HTMLInputElement::UpdateInnerEditor() {
   if (InnerEditorElement()) {
     SetInnerEditorValue(GetInputType().VisibleValue());
+    GetInputType().UpdateView();
   }
   UpdatePlaceholderVisibility();
 }
@@ -483,7 +485,11 @@ Element* HTMLInputElement::UpdatePlaceholderText() {
     }
     return nullptr;
   }
-  Element& placeholder = EnsurePlaceholderElement(*InnerEditorElement());
+  // It is before all of the text, with the buttons beside it.
+  Element* const container =
+      UserAgentShadowRoot()->GetElementById(kIdTextFieldContainer);
+  Element& placeholder =
+      EnsurePlaceholderElement(container ? *container : *InnerEditorElement());
   // StrippedPlaceholder(): according to the HTML5 specification, we need to
   // remove CR and LF from the attribute value.
   std::u16string stripped;

@@ -86,6 +86,7 @@
 #include "mitto/dom/position.h"
 #include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/selection_template.h"
+#include "mitto/dom/shadow_element_utils.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/text_control_inner_elements.h"
@@ -131,7 +132,6 @@ std::u16string DirectionString(TextFieldSelectionDirection direction) {
 }
 
 // The names of shadow_element_names.json5.
-constexpr char16_t kIdPlaceholder[] = u"placeholder";
 constexpr char16_t kIdPlaceholderBreak[] = u"textarea-placeholder-break";
 constexpr char16_t kPseudoInputPlaceholder[] = u"-webkit-input-placeholder";
 
@@ -142,6 +142,10 @@ void AppendText(std::u16string_view value, Node& container) {
     container.ParserAppendChild(Text::Create(
         document, std::u16string(value.substr(i, kTextChunkSize))));
   }
+}
+
+Text* AsText(Node* node) {
+  return node && node->IsTextNode() ? static_cast<Text*>(node) : nullptr;
 }
 
 const Text* AsText(const Node* node) {
@@ -471,6 +475,35 @@ HTMLBRElement* TextControlElement::CreatePlaceholderBreakElement() const {
 }
 
 // static
+std::pair<Text*, uint32_t> TextControlElement::ResolveValueOffset(
+    uint32_t target) const {
+  if (!inner_editor_) {
+    return {nullptr, 0};
+  }
+
+  uint32_t offset = 0;
+  Text* last_text = nullptr;
+  for (Node* child = inner_editor_->FirstChild(); child;
+       child = child->NextSibling()) {
+    if (Text* const text = AsText(child)) {
+      const uint32_t node_end = offset + text->Length();
+      if (target <= node_end) {
+        return {text, target - offset};
+      }
+      last_text = text;
+      offset = node_end;
+    } else if (IsBreak(child) && !IsPlaceholderBreakElement(child)) {
+      if (last_text && target <= offset) {
+        return {last_text, last_text->Length()};
+      }
+      // A hard line break serializes to a single "\n" code unit in the value
+      // string, so it advances the offset by one.
+      ++offset;
+    }
+  }
+  return {last_text, last_text ? last_text->Length() : 0};
+}
+
 bool TextControlElement::IsPlaceholderBreakElement(const Node* node) {
   if (!IsBreak(node)) {
     return false;

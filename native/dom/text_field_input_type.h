@@ -60,6 +60,10 @@ class TextFieldInputType : public InputType {
 
  protected:
   TextFieldInputType(Type type, HTMLInputElement& element);
+
+  // Whether its inner editor is in a box of its own beside buttons, even
+  // without a spin button.
+  virtual bool NeedsContainer() const;
 };
 
 }  // namespace mitto

@@ -30,6 +30,13 @@
 // Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc.
 //               All rights reserved.
 // Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2007 Samuel Weinig (sam@webkit.org)
+// Copyright (C) 2008 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2012 Samsung Electronics. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -83,6 +90,7 @@
 // scale.
 //
 // Upstream: third_party/blink/renderer/core/dom/element.cc
+// Upstream: third_party/blink/renderer/core/html/forms/html_input_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_image_element.cc
 // Upstream: third_party/blink/renderer/core/dom/document.cc
@@ -171,21 +179,11 @@ const LayoutBoxModelObject* GetLayoutBoxModelObject(const Element& element) {
   return DynamicTo<LayoutBoxModelObject>(element.GetLayoutObject());
 }
 
-// LayoutObject::IsTextField(): the box of an input whose type is a text
-// field, which is Blink's LayoutTextControlSingleLine.
-bool IsTextField(const LayoutBox& box) {
-  const Element* const element = box.GetElement();
-  return element && element->HasHTMLTagName(u"input") &&
-         static_cast<const HTMLInputElement*>(element)
-             ->GetInputType()
-             .IsTextFieldInputType();
-}
-
 // Element::PhysicalClientRect(): the padding box, and of a text field the
 // content box in the inline axis, as text fields clip their text there.
 PhysicalRect PhysicalClientRect(const LayoutBox& box) {
   PhysicalRect rect = box.PhysicalPaddingBoxRect();
-  if (!IsTextField(box)) {
+  if (!box.IsTextField()) {
     return rect;
   }
   const PhysicalRect content_rect = PhysicalContentBoxRect(box);
@@ -201,23 +199,33 @@ PhysicalRect PhysicalClientRect(const LayoutBox& box) {
 
 // The scroll size of `box`, which HTMLInputElement's scrollWidth() and
 // scrollHeight() take for a text field from the box of its inner editor: its
-// scroll size, with what the field's client rect has around it. That box is no
-// scroller in a Page yet, so a text field's is its client rect's, which Blink's
-// is while the value fits.
-// A text field with a value reports `member`, as the value may not fit.
-void ReportIfTextFieldWithValue(const LayoutBox& box, std::string_view member) {
-  if (IsTextField(box) && static_cast<const HTMLInputElement*>(box.GetElement())
-                                  ->InnerEditorValueLength() != 0) {
-    ReportKnownGapOfGeometry(member);
+// scroll size, with what the field's client rect has around it.
+const LayoutBox* InnerEditorBoxOfTextField(const LayoutBox& box) {
+  if (!box.IsTextField()) {
+    return nullptr;
   }
+  const Element* const inner_editor =
+      static_cast<const HTMLInputElement*>(box.GetElement())
+          ->InnerEditorElement();
+  return inner_editor ? GetLayoutBox(*inner_editor) : nullptr;
 }
 LayoutUnit ScrollWidthOfBox(const LayoutBox& box) {
-  return IsTextField(box) ? PhysicalClientRect(box).Width()
-                          : mitto::ScrollWidth(box);
+  const LayoutBox* const editor_box = InnerEditorBoxOfTextField(box);
+  if (!editor_box) {
+    return mitto::ScrollWidth(box);
+  }
+  const LayoutUnit adjustment = PhysicalClientRect(box).Width() -
+                                editor_box->PhysicalPaddingBoxRect().Width();
+  return mitto::ScrollWidth(*editor_box) + adjustment;
 }
 LayoutUnit ScrollHeightOfBox(const LayoutBox& box) {
-  return IsTextField(box) ? PhysicalClientRect(box).Height()
-                          : mitto::ScrollHeight(box);
+  const LayoutBox* const editor_box = InnerEditorBoxOfTextField(box);
+  if (!editor_box) {
+    return mitto::ScrollHeight(box);
+  }
+  const LayoutUnit adjustment = PhysicalClientRect(box).Height() -
+                                editor_box->PhysicalPaddingBoxRect().Height();
+  return mitto::ScrollHeight(*editor_box) + adjustment;
 }
 
 // Element::IsViewportScrollElement(): the element whose client size is the
@@ -436,7 +444,6 @@ int32_t Element::ScrollWidth() {
   }
 
   if (const LayoutBox* box = GetLayoutBox(*this)) {
-    ReportIfTextFieldWithValue(*box, "Element.prototype.scrollWidth");
     return AdjustForAbsoluteZoom::AdjustLayoutUnit(ScrollWidthOfBox(*box),
                                                    box->Style())
         .Round();
@@ -458,7 +465,6 @@ int32_t Element::ScrollHeight() {
   }
 
   if (const LayoutBox* box = GetLayoutBox(*this)) {
-    ReportIfTextFieldWithValue(*box, "Element.prototype.scrollHeight");
     return AdjustForAbsoluteZoom::AdjustLayoutUnit(ScrollHeightOfBox(*box),
                                                    box->Style())
         .Round();

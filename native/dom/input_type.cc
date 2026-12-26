@@ -34,6 +34,7 @@
 
 #include "base/check_op.h"
 #include "base/notreached.h"
+#include "base/numerics/safe_conversions.h"
 #include "base/strings/string_util.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/per_isolate_data.h"
@@ -301,6 +302,13 @@ std::u16string InputType::VisibleValue() const {
 }
 
 void InputType::CreateShadowSubtree(ShadowRoot& root) {}
+
+void InputType::UpdateView() {}
+
+InputType::SizeWithDecoration InputType::GetSizeWithDecoration() const {
+  return {.size = base::checked_cast<int>(GetElement().Size()),
+          .includes_decoration = false};
+}
 
 bool InputType::SupportsPlaceholder() const {
   return false;

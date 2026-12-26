@@ -5,8 +5,7 @@
 // The DOM's OpaqueRange, as Blink's: two offsets in the value of a textarea or
 // a text field, which createValueRange() makes, and which follow the edits of
 // the value until disconnect() or the control's removal from a document.
-// getClientRects() and getBoundingClientRect() need layout, and are Known Gaps
-// (roadmap, M9).
+// range_geometry.cc has its rects.
 //
 // Upstream: third_party/blink/renderer/core/dom/opaque_range.h
 // Upstream: third_party/blink/renderer/core/dom/opaque_range.cc
@@ -17,11 +16,14 @@
 #include <stdint.h>
 
 #include "mitto/dom/abstract_range.h"
+#include "mitto/dom/editing_forward.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
 
+class DOMRect;
+class DOMRectList;
 class Document;
 class TextControlElement;
 
@@ -60,8 +62,18 @@ class OpaqueRange final : public AbstractRange {
   // After calling disconnect(), startOffset/endOffset return 0.
   void Disconnect();
 
+  // The rects of what the range holds of the control's text, after the
+  // document's style and layout are up to date: none for a collapsed one.
+  DOMRectList* GetClientRects() const;
+  DOMRect* GetBoundingClientRect() const;
+
+  // The range in the text of the control's inner editor, whose style and layout
+  // it brings up to date, or a null one while the control has no box.
+  EphemeralRange GetRangeForValue() const;
+
   // Returns the associated text control element, or nullptr if disconnected.
   TextControlElement* GetElement() const { return element_.Get(); }
+  Document& OwnerDocument() const { return *owner_document_; }
 
  private:
   cppgc::Member<Document> owner_document_;

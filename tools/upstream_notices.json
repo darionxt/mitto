@@ -2324,7 +2324,8 @@
 },
 "third_party/blink/renderer/core/html/shadow":{
 "shadow_element_names.json5":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
-"shadow_element_utils.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]]
+"shadow_element_utils.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"shadow_element_utils.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]]
 },
 "third_party/blink/renderer/core/input":{
 "event_handling_util.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
@@ -2523,7 +2524,14 @@
 "line_flexer.h":[["0a940c1a","Copyright 2024 The Chromium Authors"]]
 },
 "third_party/blink/renderer/core/layout/forms":{
-"layout_text_control.cc":[["874c456c","Copyright (C) 2006, 2007 Apple Inc. All rights reserved.","          (C) 2008 Torch Mobile Inc. All rights reserved.","              (http://www.torchmobile.com/)"]]
+"layout_text_control.cc":[["874c456c","Copyright (C) 2006, 2007 Apple Inc. All rights reserved.","          (C) 2008 Torch Mobile Inc. All rights reserved.","              (http://www.torchmobile.com/)"]],
+"layout_text_control.h":[["874c456c","Copyright (C) 2006, 2007 Apple Inc. All rights reserved.","          (C) 2008 Torch Mobile Inc. All rights reserved.","              (http://www.torchmobile.com/)"]],
+"layout_text_control_inner_editor.cc":[["0a940c1a","Copyright 2025 The Chromium Authors"]],
+"layout_text_control_inner_editor.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"layout_text_control_multi_line.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"layout_text_control_multi_line.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"layout_text_control_single_line.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"layout_text_control_single_line.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]]
 },
 "third_party/blink/renderer/core/layout/geometry":{
 "axis.h":[["0a940c1a","Copyright 2021 The Chromium Authors"]],

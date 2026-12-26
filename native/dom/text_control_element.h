@@ -47,6 +47,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "base/auto_reset.h"
 #include "base/memory/raw_ptr_exclusion.h"
@@ -188,6 +189,9 @@ class TextControlElement : public HTMLFormControlElement {
   static uint32_t IndexForPosition(const Element* inner_editor,
                                    const Position& position);
   static Position PositionForIndex(const Element& inner_editor, uint32_t index);
+  // The Text node of the inner editor that an offset in the value is in, or at
+  // the end of, and the offset in it, or null for no text.
+  std::pair<Text*, uint32_t> ResolveValueOffset(uint32_t target) const;
   // Appends `value` to a textarea's inner editor, or to what goes into one, as
   // Text nodes and a br for each newline.
   static void AppendTextOrBr(std::u16string_view value, Node& container);

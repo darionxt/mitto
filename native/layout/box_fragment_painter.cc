@@ -134,6 +134,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
+#include "mitto/layout/forms/layout_text_control.h"
 #include "mitto/layout/geometry/box_strut.h"
 #include "mitto/layout/geometry/contoured_border_geometry.h"
 #include "mitto/layout/hit_test_location.h"
@@ -952,6 +953,19 @@ bool BoxFragmentPainter::NodeAtPoint(HitTestResult& result,
 
 bool BoxFragmentPainter::NodeAtPoint(const HitTestContext& hit_test,
                                      const PhysicalOffset& physical_offset) {
+  const bool stop_hit_testing = HitTestFragment(hit_test, physical_offset);
+  // The text controls have a NodeAtPoint() of their own in Blink.
+  const LayoutObject* const layout_object = box_fragment_.GetLayoutObject();
+  if (layout_object && layout_object->IsTextControl()) {
+    HandHitToInnerEditor(To<LayoutBox>(*layout_object), hit_test.location,
+                         physical_offset, *hit_test.result);
+  }
+  return stop_hit_testing;
+}
+
+bool BoxFragmentPainter::HitTestFragment(
+    const HitTestContext& hit_test,
+    const PhysicalOffset& physical_offset) {
   const PhysicalBoxFragment& fragment = box_fragment_;
   // Creating a BoxFragmentPainter is a significant cost, especially in broad
   // trees. Should check before getting here, whether the fragment might
@@ -1667,8 +1681,8 @@ bool BoxFragmentPainter::HitTestClippedOutByBorder(
   const ComputedStyle& style = box_fragment_.Style();
   PhysicalRect rect(PhysicalOffset(), box_fragment_.Size());
   rect.Move(border_box_location);
-  return !hit_test_location.Intersects(PixelSnappedContouredBorder(
-      style, rect, box_fragment_.SidesToInclude()));
+  return !hit_test_location.Intersects(
+      PixelSnappedContouredBorder(style, rect, box_fragment_.SidesToInclude()));
 }
 
 PhysicalOffset BoxFragmentPainter::PixelSnappedScrollOffset() const {

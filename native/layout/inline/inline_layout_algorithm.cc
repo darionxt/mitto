@@ -255,9 +255,8 @@ bool CanApplyTextOverflow(const LayoutObject& object) {
 
 // Blink's LayoutBlockFlow::ShouldTruncateOverflowingText().
 //
-// Blink takes the box that scrolls the text from the inner editor of a text
-// control, which comes with the boxes of text controls, and does not truncate
-// the text that holds the selection's focus; neither is here yet.
+// Blink does not truncate the text that holds the selection's focus, which is
+// not here yet.
 bool ShouldTruncateOverflowingText(const LayoutBlockFlow& block) {
   // The object owning the text-overflow style and the object that actually
   // scrolls the text are usually the same, but not for a <textarea>.
@@ -269,7 +268,8 @@ bool ShouldTruncateOverflowingText(const LayoutBlockFlow& block) {
     }
     style_object = parent;
   }
-  const LayoutObject* scroll_object = style_object;
+  const LayoutObject* const scroll_object =
+      style_object->ScrollerForTextOverflow();
   if (!scroll_object->HasNonVisibleOverflow() ||
       style_object->Style().TextOverflow().IsClip()) {
     return false;
