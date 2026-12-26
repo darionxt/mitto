@@ -37,6 +37,7 @@
 #include <variant>
 
 #include "base/numerics/angle_conversions.h"
+#include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/style/length.h"
 #include "mitto/style/rotation.h"
@@ -147,6 +148,14 @@ TEST(TransformBlendingTest, MatricesThatWaitForTheBox) {
       std::holds_alternative<Operation::Interpolated>(blended[0].parts));
   EXPECT_TRUE(blended[0].DependsOnBoxSize());
   EXPECT_TRUE(blended[0].Is3dFunction());
+
+  // Its value is the matrix for a box, which has no translation if it is empty.
+  EXPECT_EQ(blended[0].Value(/*zoom=*/1, kBox)->CssText(),
+            MatrixValue(TransformOf(blended, kBox), /*zoom=*/1)->CssText());
+  EXPECT_EQ(blended[0].Value(/*zoom=*/1, gfx::SizeF())->CssText(),
+            MatrixValue(TransformOf(TransformOperations{Rotate(45)}, kBox),
+                        /*zoom=*/1)
+                ->CssText());
 
   // It goes over into nothing as any other does, in both directions.
   const gfx::Transform expected = TransformOf(

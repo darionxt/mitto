@@ -79,13 +79,13 @@
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/computed_value.h"
 #include "mitto/style/computed_value_conversion.h"
+#include "mitto/style/computed_value_paint.h"
 #include "mitto/style/length.h"
 #include "mitto/style/length_functions.h"
 #include "mitto/style/logical_property.h"
 #include "mitto/style/style_grid_types.h"
 #include "mitto/style/style_paint_types.h"
 #include "mitto/style/transform_operations.h"
-#include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/transform.h"
 
 namespace mitto {
@@ -439,12 +439,8 @@ scoped_refptr<const CssValue> BoxUsedLengths::TransformValueOf(
   using computed_value_conversion::PixelValue;
   using computed_value_conversion::SpaceSeparated;
 
-  // ComputedStyleUtils::ReferenceBoxForTransform(): the border box of a box,
-  // and nothing of another object, which SVG's would have otherwise.
   const auto* const layout_box = DynamicTo<LayoutBox>(layout_object_);
-  const gfx::RectF reference_box =
-      layout_box ? gfx::RectF(PhysicalBorderBoxRect(*layout_box))
-                 : gfx::RectF();
+  const gfx::RectF reference_box = ReferenceBoxForTransform();
   switch (longhand) {
     case CssPropertyId::kTransform: {
       // ComputedStyleUtils::ResolvedTransform().
@@ -491,6 +487,17 @@ scoped_refptr<const CssValue> BoxUsedLengths::TransformValueOf(
     default:
       return nullptr;
   }
+}
+
+scoped_refptr<const CssValue> BoxUsedLengths::ComputedTransformList(
+    const ComputedStyle& style) const {
+  return computed_value_conversion::ComputedTransformList(
+      style, ReferenceBoxForTransform().size());
+}
+
+gfx::RectF BoxUsedLengths::ReferenceBoxForTransform() const {
+  const auto* const box = DynamicTo<LayoutBox>(layout_object_);
+  return box ? gfx::RectF(PhysicalBorderBoxRect(*box)) : gfx::RectF();
 }
 
 std::optional<float> BoxUsedLengths::LengthOf(CssPropertyId longhand) const {

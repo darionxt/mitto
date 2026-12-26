@@ -390,7 +390,9 @@ bool TransformOperation::DependsOnBoxSize() const {
   return std::holds_alternative<Interpolated>(parts);
 }
 
-scoped_refptr<const CssValue> TransformOperation::Value(float zoom) const {
+scoped_refptr<const CssValue> TransformOperation::Value(
+    float zoom,
+    const gfx::SizeF& box_size) const {
   if (const auto* const matrix = std::get_if<Matrix>(&parts)) {
     return MatrixValue(matrix->matrix, zoom,
                        /*force_matrix3d=*/function == CssValueId::kMatrix3d);
@@ -399,7 +401,7 @@ scoped_refptr<const CssValue> TransformOperation::Value(float zoom) const {
   if ((rotate && rotate->origin) ||
       std::holds_alternative<Interpolated>(parts)) {
     gfx::Transform matrix;
-    Apply(gfx::SizeF(), matrix);
+    Apply(box_size, matrix);
     return MatrixValue(matrix, zoom);
   }
   CssValueList::Values values = std::visit(

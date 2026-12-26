@@ -55,6 +55,7 @@
 #include "base/memory/stack_allocated.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/style/computed_value.h"
+#include "ui/gfx/geometry/rect_f.h"
 
 namespace mitto {
 
@@ -86,12 +87,20 @@ class BoxUsedLengths final : public UsedLengths {
       CssPropertyId longhand,
       const ComputedStyle& style) const;
 
+  // The computed value of transform, for which
+  // ComputedStyleUtils::ComputedTransformList() goes by the same box.
+  scoped_refptr<const CssValue> ComputedTransformList(
+      const ComputedStyle& style) const;
+
   // UsedLengths.
   std::optional<float> LengthOf(CssPropertyId longhand) const override;
   std::optional<UsedGridTracks> GridTracksOf(
       CssPropertyId longhand) const override;
 
  private:
+  // ComputedStyleUtils::ReferenceBoxForTransform(): the border box of a box,
+  // and nothing of another object, which SVG's would have otherwise.
+  gfx::RectF ReferenceBoxForTransform() const;
   // ComputedStyleUtils::ValueForPositionOffset().
   std::optional<float> PositionOffset(CssPropertyId property) const;
 

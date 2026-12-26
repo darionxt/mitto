@@ -53,6 +53,7 @@
 #include "mitto/dom/animation/animation_effect.h"
 #include "mitto/dom/animation/animation_playback_event.h"
 #include "mitto/dom/animation/animation_timeline.h"
+#include "mitto/dom/animation/animation_utils.h"
 #include "mitto/dom/animation/document_animations.h"
 #include "mitto/dom/animation/document_timeline.h"
 #include "mitto/dom/animation/keyframe_effect.h"
@@ -68,8 +69,6 @@
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
 #include "mitto/style/computed_style.h"
-#include "mitto/style/computed_value.h"
-#include "mitto/style/custom_property.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-exception.h"
@@ -1233,18 +1232,15 @@ void Animation::CommitStylesTo(Element& target) {
     MutableCssPropertyValueSet& declarations = target.InlineStyleToChange();
     SetResult result = SetResult::kUnchanged;
     for (const CssPropertyName& property : properties) {
-      const bool is_custom = property.IsCustomProperty();
       const scoped_refptr<const CssValue> value =
-          is_custom
-              ? CustomPropertyValue(*style, property.custom_property_name())
-              : ComputedValue(property.id(), *style,
-                              CssValuePhase::kComputedValue);
+          KeyframeValueFromComputedStyle(property, *style,
+                                         target.GetLayoutObject());
       if (!value) {
         continue;
       }
       result = std::max(
           result,
-          is_custom
+          property.IsCustomProperty()
               ? ParseCssValueForCustomProperty(
                     declarations, property.custom_property_name(),
                     value->CssText(), /*important=*/false, *context,

@@ -47,6 +47,8 @@ source_set("dom") {
     "animation/animation_time_delta.h",
     "animation/animation_timeline.cc",
     "animation/animation_timeline.h",
+    "animation/animation_utils.cc",
+    "animation/animation_utils.h",
     "animation/document_animations.cc",
     "animation/document_animations.h",
     "animation/document_timeline.cc",

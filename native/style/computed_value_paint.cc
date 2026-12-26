@@ -402,6 +402,19 @@ scoped_refptr<const CssValue> ValueOf(const StyleOffsetRotation& rotation,
              : SpaceSeparated({Degrees(rotation.angle)});
 }
 
+scoped_refptr<const CssValue> ComputedTransformList(
+    const ComputedStyle& style,
+    const gfx::SizeF& box_size) {
+  if (style.Transform().empty()) {
+    return KeywordValue(CssValueId::kNone);
+  }
+  CssValueList::Values values;
+  for (const TransformOperation& operation : style.Transform()) {
+    values.push_back(operation.Value(style.EffectiveZoom(), box_size));
+  }
+  return SpaceSeparated(std::move(values));
+}
+
 scoped_refptr<const CssValue> ValueOf(const SharedTransformOperation* operation,
                                       const ComputedStyle& style) {
   if (!operation) {
@@ -539,6 +552,7 @@ namespace computed_value_functions {
 
 using computed_value_conversion::AutoValue;
 using computed_value_conversion::CommaSeparated;
+using computed_value_conversion::ComputedTransformList;
 using computed_value_conversion::KeywordValue;
 using computed_value_conversion::LayerPositionValue;
 using computed_value_conversion::LayerValue;
@@ -577,15 +591,8 @@ scoped_refptr<const CssValue> ValueOfStrokeWidth(const ComputedStyle& style,
 scoped_refptr<const CssValue> ValueOfTransform(const ComputedStyle& style,
                                                CssValuePhase phase) {
   const TransformOperations& operations = style.Transform();
-  if (operations.empty()) {
-    return KeywordValue(CssValueId::kNone);
-  }
-  if (phase == CssValuePhase::kComputedValue) {
-    CssValueList::Values values;
-    for (const TransformOperation& operation : operations) {
-      values.push_back(operation.Value(style.EffectiveZoom()));
-    }
-    return SpaceSeparated(std::move(values));
+  if (operations.empty() || phase == CssValuePhase::kComputedValue) {
+    return ComputedTransformList(style, gfx::SizeF());
   }
   // An element without a box resolves to none, which the caller knows of, and
   // one with a box by its size, which BoxUsedLengths::TransformValueOf() gives.

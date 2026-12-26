@@ -22,6 +22,7 @@
 #include "mitto/style/style_font.h"
 #include "mitto/style/style_paint_types.h"
 #include "mitto/style/transform_operations.h"
+#include "ui/gfx/geometry/size_f.h"
 
 namespace mitto {
 
@@ -67,6 +68,10 @@ scoped_refptr<const CssValue> ValueOf(const TransformOrigin& origin,
                                       const ComputedStyle& style);
 scoped_refptr<const CssValue> ValueOf(const StyleOffsetRotation& rotation,
                                       const ComputedStyle& style);
+// ComputedStyleUtils::ComputedTransformList(): the functions of `transform`,
+// where one that is no function of CSS goes by a box of `box_size`.
+scoped_refptr<const CssValue> ComputedTransformList(const ComputedStyle& style,
+                                                    const gfx::SizeF& box_size);
 // Of translate, rotate and scale.
 scoped_refptr<const CssValue> ValueOf(const SharedTransformOperation* operation,
                                       const ComputedStyle& style);

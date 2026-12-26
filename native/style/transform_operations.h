@@ -199,8 +199,9 @@ struct TransformOperation {
   bool DependsOnBoxSize() const;
 
   // The function with its values, where lengths are for a style of `zoom`, or
-  // the matrix that an empty box gets where CSS has no function.
-  scoped_refptr<const CssValue> Value(float zoom) const;
+  // the matrix that a box of `box_size` gets where CSS has no function.
+  scoped_refptr<const CssValue> Value(float zoom,
+                                      const gfx::SizeF& box_size) const;
 
   // As its name in CSS, such as kTranslateX. translate, rotate and scale have
   // kTranslate3d, kRotate3d and kScale3d, and an interpolated one kInvalid.

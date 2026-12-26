@@ -667,6 +667,22 @@ def test_commit_styles_of_transforms(program: Path) -> None:
     assert got == [halfway for _, _, halfway in cases]
 
 
+def test_commit_styles_of_a_transform_that_goes_by_the_box(program: Path) -> None:
+    """Functions that do not match have only a matrix between them, which web-animations/interfaces/Animation/
+    commitStyles.html of the web-platform-tests holds to the size of the box."""
+    got = _evaluate(
+        program,
+        """
+        const element = add('width: 200px; height: 200px');
+        const animation = still(element, { transform: ['translate(100%, 0%)', 'scale(3)'] }, 0.5);
+        animation.commitStyles();
+        animation.cancel();
+        return getComputedStyle(element).transform;
+        """,
+    )
+    assert got == "matrix(2, 0, 0, 2, 100, 0)"
+
+
 def test_commit_styles_of_an_animation_at_its_end(program: Path) -> None:
     """One that has just ended commits its last value without filling, and one that was removed still its own."""
     got = _evaluate(
