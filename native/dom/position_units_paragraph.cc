@@ -27,6 +27,7 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // Upstream: third_party/blink/renderer/core/editing/position_units_paragraph.cc
+// Upstream: third_party/blink/renderer/core/editing/visible_units_paragraph.cc
 
 #include <algorithm>
 #include <cstdint>
