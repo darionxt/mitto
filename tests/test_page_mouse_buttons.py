@@ -372,8 +372,9 @@ def test_a_capture_needs_a_pointer_that_is_there(page: Any) -> None:
     script = """((id, element) => {
       try { element.setPointerCapture(id); return "taken"; } catch (error) { return `${error.name}: ${error.message}`; }
     })"""
-    missing = "NotFoundError: No active pointer with the given id is found."
-    assert page.evaluate(f"{script}(2, a)", timeout=_TIMEOUT).endswith(missing)
+    assert page.evaluate(f"{script}(2, a)", timeout=_TIMEOUT) == (
+        "NotFoundError: Failed to execute 'setPointerCapture' on 'Element': No active pointer with the given id is found."
+    )
     detached = page.evaluate(f"{script}(1, document.createElement('div'))", timeout=_TIMEOUT)
     assert detached.startswith("InvalidStateError")
     # Without a button that is down, it takes nothing.
