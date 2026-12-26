@@ -16,6 +16,7 @@
 
 #include "base/check.h"
 #include "base/check_op.h"
+#include "base/functional/function_ref.h"
 #include "base/memory/stack_allocated.h"
 #include "mitto/dom/compare_positions.h"
 #include "mitto/dom/editing_utilities.h"
@@ -25,6 +26,7 @@
 #include "mitto/dom/position.h"
 #include "mitto/dom/selection_template.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/text_control_element.h"
 #include "mitto/dom/text_iterator.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_block.h"
@@ -263,7 +265,39 @@ InlineContents ComputeInlineContentsFromNode(const Node& node) {
   if (!block_flow) {
     return InlineContents();
   }
+  // If the node is inside a user agent shadow root and `block_flow` is
+  // anonymous and outside the shadow root, the shadow host's object counts.
+  if (node.IsInUserAgentShadowRoot() && block_flow->IsAnonymous()) {
+    const LayoutObject* const host_object =
+        node.OwnerShadowHost()->GetLayoutObject();
+    return host_object
+               ? CreateInlineContentsFromBlockFlow(*block_flow, *host_object)
+               : InlineContents();
+  }
   return CreateInlineContentsFromBlockFlow(*block_flow, *layout_object);
+}
+
+// The first contents that `node` or one that `next` gives after it has.
+InlineContents FindInlineContents(
+    const Node* node,
+    base::FunctionRef<const Node*(const Node&)> next) {
+  for (; node; node = next(*node)) {
+    const InlineContents contents = ComputeInlineContentsFromNode(*node);
+    if (contents.block_flow) {
+      return contents;
+    }
+  }
+  return InlineContents();
+}
+
+// The node before `node`, which is in no text control, where a control, or what
+// else has a shadow tree of the user agent's, stands for all that is in it.
+const Node* PreviousNodeSkippingTextControl(const Node& node) {
+  DCHECK(!EnclosingTextControl(&node));
+  const Node* const previous = PreviousNodeSkippingAncestors(node);
+  return previous && previous->IsInUserAgentShadowRoot()
+             ? previous->OwnerShadowHost()
+             : previous;
 }
 
 EphemeralRangeInFlatTree InlineContents::Range() const {
@@ -328,31 +362,54 @@ PositionInFlatTree InlineContents::FirstPositionAfterBlockFlow() const {
 }
 
 // The contents that `position` is in, or the nearest before or after it, or
-// none.
+// none. Those of a position in a text control are in the control.
 InlineContents FindBackwardInlineContents(const PositionInFlatTree& position) {
-  for (const Node* node = position.IsNotNull() ? position.NodeAsRangeLastNode()
-                                               : nullptr;
-       node; node = PreviousNodeSkippingAncestors(*node)) {
-    const InlineContents contents = ComputeInlineContentsFromNode(*node);
-    if (contents.block_flow) {
-      return contents;
-    }
+  const Node* const previous_node =
+      position.IsNotNull() ? position.NodeAsRangeLastNode() : nullptr;
+  if (!previous_node) {
+    return InlineContents();
   }
-  return InlineContents();
+  if (const TextControlElement* const control =
+          EnclosingTextControl(position)) {
+    // The first position in a text control has a node before the control.
+    return FlatTreeTraversal::IsDescendantOf(*previous_node, *control)
+               ? FindInlineContents(previous_node,
+                                    [control](const Node& node) {
+                                      return FlatTreeTraversal::Previous(
+                                          node, control);
+                                    })
+               : InlineContents();
+  }
+  // As of span@beforeAnchor in <input value=foo><span>bar</span>.
+  const TextControlElement* const last_control =
+      EnclosingTextControl(previous_node);
+  return FindInlineContents(last_control ? last_control : previous_node,
+                            &PreviousNodeSkippingTextControl);
 }
 
 InlineContents FindForwardInlineContents(const PositionInFlatTree& position) {
-  for (const Node* node = position.IsNotNull() ? position.NodeAsRangeFirstNode()
-                                               : nullptr;
-       node; node = ShouldSkipChildren(*node)
-                        ? FlatTreeTraversal::NextSkippingChildren(*node)
-                        : FlatTreeTraversal::Next(*node)) {
-    const InlineContents contents = ComputeInlineContentsFromNode(*node);
-    if (contents.block_flow) {
-      return contents;
-    }
+  const Node* const next_node =
+      position.IsNotNull() ? position.NodeAsRangeFirstNode() : nullptr;
+  if (!next_node) {
+    return InlineContents();
   }
-  return InlineContents();
+  if (const TextControlElement* const control =
+          EnclosingTextControl(position)) {
+    // The last position in a text control has a node after the control.
+    return FlatTreeTraversal::IsDescendantOf(*next_node, *control)
+               ? FindInlineContents(next_node,
+                                    [control](const Node& node) {
+                                      return FlatTreeTraversal::Next(node,
+                                                                     control);
+                                    })
+               : InlineContents();
+  }
+  DCHECK(!EnclosingTextControl(next_node));
+  return FindInlineContents(next_node, [](const Node& node) {
+    return ShouldSkipChildren(node)
+               ? FlatTreeTraversal::NextSkippingChildren(node)
+               : FlatTreeTraversal::Next(node);
+  });
 }
 
 // How much of the text of `range`, which is `length` long, comes before

@@ -32,6 +32,8 @@
 #include "mitto/dom/text_field_input_type.h"
 
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/text_control_inner_elements.h"
 
 namespace mitto {
 
@@ -74,6 +76,8 @@ void TextFieldInputType::SetValue(const std::u16string& sanitized_value,
   // none.
   const std::u16string old_value = GetElement().Value();
   GetElement().SetNonAttributeValue(sanitized_value);
+  // Even an unchanged value replaces what a user has typed that is none.
+  GetElement().UpdateInnerEditor();
   // The following early-return can't be moved to the beginning of this
   // function. We need to update non-attribute value even if the value is not
   // changed.
@@ -92,11 +96,13 @@ void TextFieldInputType::SetValue(const std::u16string& sanitized_value,
   }
 
   if (selection == TextControlSetValueSelection::kSetSelectionToEnd) {
-    // VisibleValue(), which is the value but for a number's localized form
-    // and an email address's domains, neither of which has the selection API.
-    const uint32_t max = static_cast<uint32_t>(GetElement().Value().length());
+    const uint32_t max = static_cast<uint32_t>(VisibleValue().length());
     GetElement().SetSelectionRange(max, max);
   }
+}
+
+void TextFieldInputType::CreateShadowSubtree(ShadowRoot& root) {
+  root.ParserAppendChild(&GetElement().CreateInnerEditorElement());
 }
 
 bool TextFieldInputType::SupportsReadOnly() const {

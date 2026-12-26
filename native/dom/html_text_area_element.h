@@ -78,8 +78,7 @@ class HTMLTextAreaElement final : public TextControlElement {
   std::u16string Value() const override;
   void SetValue(const std::u16string& value,
                 TextControlSetValueSelection selection) override;
-  std::u16string InnerEditorValue() const override;
-  uint32_t InnerEditorValueLength() const override;
+  bool SupportsPlaceholder() const override;
 
   // Node:
   void ChildrenChanged(ChildrenChangeType type,
@@ -105,6 +104,10 @@ class HTMLTextAreaElement final : public TextControlElement {
   void AppendToFormData(FormData& form_data) override;
 
  protected:
+  // TextControlElement: it has its shadow tree from the start.
+  void CreateInnerEditorElementIfNecessary() override;
+  bool IsInnerEditorValueEmpty() const override;
+  Element* UpdatePlaceholderText() override;
   // Node: a copy keeps the value, which puts its selection at its start, and
   // whether it is dirty, as Blink's CloneNonAttributePropertiesFrom() has it.
   Node* CloneWithoutChildren(Document& document) const override;

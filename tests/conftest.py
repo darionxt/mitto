@@ -1,6 +1,7 @@
 """Fixtures shared by the tests of the native core's binding and of the public API."""
 
 import ctypes
+import dataclasses
 import faulthandler
 import os
 import subprocess
@@ -116,3 +117,14 @@ def both_apis(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -
     yield request.param
     for session in created:
         session.end_of_test()
+
+
+@pytest.fixture
+def exposed_gc(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Have each Page that starts give its scripts V8's gc()."""
+    to_option = _native.PageFeatures.to_option
+
+    def with_gc(features: _native.PageFeatures) -> dict[str, object]:
+        return to_option(dataclasses.replace(features, v8_flags=(*features.v8_flags, "--expose-gc")))
+
+    monkeypatch.setattr(_native.PageFeatures, "to_option", with_gc)

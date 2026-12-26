@@ -67,6 +67,7 @@
 //
 // Upstream: third_party/blink/renderer/core/html/forms/html_input_element.h
 // Upstream: third_party/blink/renderer/core/html/forms/html_input_element.cc
+// Upstream: third_party/blink/renderer/core/html/forms/text_field_input_type.cc
 // Upstream: third_party/blink/renderer/core/html/forms/checkbox_input_type.cc
 // Upstream: third_party/blink/renderer/core/html/forms/radio_input_type.cc
 // Upstream: third_party/blink/renderer/core/html/forms/radio_button_group_scope.cc
@@ -328,10 +329,19 @@ class HTMLInputElement final : public TextControlElement {
   void SetChecked(bool checked);
 
   // TextControlElement: a type of a text field, number among them, keeps a
-  // selection. What Blink's inner editor would hold is the value.
+  // selection. Before it has its inner editor, what that would hold is the
+  // value as the type shows it.
   bool IsTextControl() const override;
   std::u16string InnerEditorValue() const override;
   uint32_t InnerEditorValueLength() const override;
+  bool SupportsPlaceholder() const override;
+  // UpdateView(): the inner editor, if it is there, holds the value, and the
+  // placeholder shows without one.
+  void UpdateInnerEditor();
+  // Document::ProcessScheduledShadowTreeCreationsNow(): a text field gets its
+  // shadow tree with its boxes. One that no one lays out or gives the focus
+  // needs none.
+  static void CreateScheduledShadowTrees(Document& document);
 
   // Element: a text field and a date or time brings up a keyboard, which
   // :focus-visible reads. A text field that takes the focus selects its text
@@ -416,6 +426,9 @@ class HTMLInputElement final : public TextControlElement {
   void DidDetachBoxes() override;
 
  protected:
+  void CreateInnerEditorElementIfNecessary() override;
+  bool IsInnerEditorValueEmpty() const override;
+  Element* UpdatePlaceholderText() override;
   // Node: a copy keeps the checkedness, whether it is dirty, and the
   // indeterminate flag, as Blink's CloneNonAttributePropertiesFrom() has it.
   Node* CloneWithoutChildren(Document& document) const override;
@@ -429,6 +442,8 @@ class HTMLInputElement final : public TextControlElement {
  private:
   friend class HTMLFormElement;
   friend class PluginUpdates;
+  // Its shadow tree starts with CreateInnerEditorElement().
+  friend class TextFieldInputType;
 
   enum class CheckableType { kCheckbox, kRadio, kOther };
 
@@ -486,8 +501,16 @@ class HTMLInputElement final : public TextControlElement {
   std::u16string ConvertSanitizedValueToStateValue(
       const std::u16string& sanitized_value) const;
 
+  // Document::ScheduleShadowTreeCreation(), for a connected text field that
+  // has no tree, in a document that may have boxes, and
+  // UnscheduleShadowTreeCreation().
+  void ScheduleShadowTreeCreation();
+  void UnscheduleShadowTreeCreation();
+
   // Its type, which the parser makes once it has set every attribute.
   cppgc::Member<InputType> input_type_;
+  // Its place among its document's InputsWaitingForShadowTrees().
+  std::optional<size_t> shadow_tree_creation_place_;
   // Its own value, the value of the value mode, and whether it is dirty.
   std::u16string non_attribute_value_;
   bool has_dirty_value_ = false;
