@@ -22,6 +22,7 @@
 #include "mitto/style/style_font.h"
 #include "mitto/style/style_paint_types.h"
 #include "mitto/style/transform_operations.h"
+#include "ui/gfx/geometry/size_f.h"
 
 namespace mitto {
 
@@ -51,6 +52,11 @@ scoped_refptr<const CssValue> ValueOf(const ContentData* content,
 scoped_refptr<const CssValue> LayersValue(const FillLayers& layers,
                                           FillLayer::Property property,
                                           const ComputedStyle& style);
+// The same for the layers alone that have a value of their own, and do not
+// repeat that of another.
+scoped_refptr<const CssValue> OwnLayersValue(const FillLayers& layers,
+                                             FillLayer::Property property,
+                                             const ComputedStyle& style);
 // The two axes of each layer's position.
 scoped_refptr<const CssValue> LayerPositionsValue(const FillLayers& layers,
                                                   const ComputedStyle& style);
@@ -62,6 +68,10 @@ scoped_refptr<const CssValue> ValueOf(const TransformOrigin& origin,
                                       const ComputedStyle& style);
 scoped_refptr<const CssValue> ValueOf(const StyleOffsetRotation& rotation,
                                       const ComputedStyle& style);
+// ComputedStyleUtils::ComputedTransformList(): the functions of `transform`,
+// where one that is no function of CSS goes by a box of `box_size`.
+scoped_refptr<const CssValue> ComputedTransformList(const ComputedStyle& style,
+                                                    const gfx::SizeF& box_size);
 // Of translate, rotate and scale.
 scoped_refptr<const CssValue> ValueOf(const SharedTransformOperation* operation,
                                       const ComputedStyle& style);

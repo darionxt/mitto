@@ -10,14 +10,50 @@
 #include "base/check.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_property.h"
+#include "mitto/css/css_property_id.h"
+#include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_wide_keyword_value.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/computed_value.h"
+#include "mitto/style/computed_value_paint.h"
+#include "mitto/style/fill_layers.h"
+#include "mitto/style/interpolation/composite_operation.h"
 #include "mitto/style/interpolation/interpolation.h"
 #include "mitto/style/interpolation/interpolation_environment.h"
 #include "mitto/style/style_resolver_state.h"
 
 namespace mitto {
+
+namespace {
+
+// Of a background or a mask without the layers that repeat values, as only the
+// others go over.
+scoped_refptr<const CssValue> ComputedValueOf(CssPropertyId property_id,
+                                              const ComputedStyle& style) {
+  using computed_value_conversion::OwnLayersValue;
+  using Property = FillLayer::Property;
+  switch (property_id) {
+    case CssPropertyId::kBackgroundPositionX:
+      return OwnLayersValue(style.BackgroundLayers(), Property::kPositionX,
+                            style);
+    case CssPropertyId::kBackgroundPositionY:
+      return OwnLayersValue(style.BackgroundLayers(), Property::kPositionY,
+                            style);
+    case CssPropertyId::kBackgroundSize:
+      return OwnLayersValue(style.BackgroundLayers(), Property::kSize, style);
+    case CssPropertyId::kMaskSize:
+      return OwnLayersValue(style.MaskLayers(), Property::kSize, style);
+    case CssPropertyId::kWebkitMaskPositionX:
+      return OwnLayersValue(style.MaskLayers(), Property::kPositionX, style);
+    case CssPropertyId::kWebkitMaskPositionY:
+      return OwnLayersValue(style.MaskLayers(), Property::kPositionY, style);
+    default:
+      return ComputedValue(property_id, style, CssValuePhase::kComputedValue);
+  }
+}
+
+}  // namespace
 
 InterpolationValue CssInterpolationType::MaybeConvertSingle(
     const KeyframeValue& keyframe,
@@ -26,14 +62,25 @@ InterpolationValue CssInterpolationType::MaybeConvertSingle(
   InterpolationValue value =
       MaybeConvertKeyframe(keyframe, underlying, environment);
   return value && keyframe.composite != CompositeOperation::kReplace
-             ? AddBeforeInterpolation(std::move(value), underlying)
+             ? AddBeforeInterpolation(std::move(value), underlying,
+                                      keyframe.composite)
              : std::move(value);
 }
 
 InterpolationValue CssInterpolationType::AddBeforeInterpolation(
     InterpolationValue value,
-    const InterpolationValue& underlying) const {
+    const InterpolationValue& underlying,
+    CompositeOperation composite) const {
   return value;
+}
+
+InterpolationValue CssInterpolationType::MaybeConvertStyle(
+    const ComputedStyle& style,
+    const InterpolationEnvironment& environment) const {
+  const scoped_refptr<const CssValue> value =
+      ComputedValueOf(environment.property().id(), style);
+  DCHECK(value);
+  return MaybeConvertValue(*value, environment);
 }
 
 InterpolationValue CssInterpolationType::MaybeConvertKeyframe(

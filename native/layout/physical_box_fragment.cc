@@ -105,7 +105,45 @@ PhysicalBoxFragment::PhysicalBoxFragment(PassKey,
   }
 }
 
+// static
+const PhysicalBoxFragment* PhysicalBoxFragment::Clone(
+    const PhysicalBoxFragment& other) {
+  return bindings::MakeGarbageCollected<PhysicalBoxFragment>(PassKey(), other);
+}
+
+PhysicalBoxFragment::PhysicalBoxFragment(PassKey,
+                                         const PhysicalBoxFragment& other)
+    : PhysicalFragment(other),
+      is_inline_formatting_context_(other.is_inline_formatting_context_),
+      is_first_for_node_(other.is_first_for_node_),
+      is_fragmentation_context_root_(other.is_fragmentation_context_root_),
+      is_monolithic_(other.is_monolithic_),
+      has_moved_children_(other.has_moved_children_),
+      use_last_baseline_for_inline_baseline_(
+          other.use_last_baseline_for_inline_baseline_),
+      sides_to_include_(other.sides_to_include_),
+      first_baseline_(other.first_baseline_),
+      last_baseline_(other.last_baseline_),
+      rare_data_(other.rare_data_
+                     ? std::make_unique<RareData>(*other.rare_data_)
+                     : nullptr),
+      children_(other.children_),
+      items_(other.items_
+                 ? bindings::MakeGarbageCollected<FragmentItems>(*other.items_)
+                 : nullptr),
+      reading_flow_nodes_(other.reading_flow_nodes_),
+      table_fragment_data_(other.table_fragment_data_),
+      fragmentainer_(other.fragmentainer_) {
+  DCHECK(other.children_valid_);
+}
+
 PhysicalBoxFragment::~PhysicalBoxFragment() = default;
+
+void PhysicalBoxFragment::MutableForCloning::ClearPropagatedOOFs() {
+  // The anchors stay.
+  fragment_.oof_positioned_descendants_.clear();
+  fragment_.fragmented_oof_data_ = nullptr;
+}
 
 void PhysicalBoxFragment::SetChildrenInvalid() const {
   if (!children_valid_) {
@@ -181,9 +219,13 @@ PhysicalOffset PhysicalBoxFragment::OffsetFromOwnerLayoutBox() const {
 
 void PhysicalBoxFragment::SetPlaceInFragmentationContext(
     PhysicalOffset offset,
-    const PhysicalBoxFragment* fragmentainer) const {
+    const PhysicalBoxFragment* fragmentainer,
+    bool is_in_whole_box) const {
   auto& fragment = const_cast<PhysicalBoxFragment&>(*this);
-  if (offset != OffsetFromRootFragmentationContext()) {
+  if (offset != PaintOffsetInFragmentationContext()) {
+    fragment.EnsureRareData().paint_offset_in_fragmentation_context = offset;
+  }
+  if (!is_in_whole_box && offset != OffsetFromRootFragmentationContext()) {
     fragment.EnsureRareData().offset_from_root_fragmentation_context = offset;
   }
   fragment.fragmentainer_ = fragmentainer;
