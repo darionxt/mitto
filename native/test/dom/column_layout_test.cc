@@ -4658,10 +4658,119 @@ TEST(ColumnLayoutTest, HitTestFragments) {
   }
 }
 
+// The parts of a table that breaks, with the sizes that web-platform-tests'
+// css/css-break/table/table-parts-offsetheight.html checks.
+TEST(ColumnLayoutTest, PartsOfTableThatBreaks) {
+  const DocumentWithColumns document(
+      uR"HTML(
+    <style>
+      #multicol {
+        position:absolute; top:0; left:0; columns:3; column-fill:auto;
+        column-gap:0; width:300px; height:70px;
+      }
+    </style>
+    <div id="multicol">
+      <div id="table" style="display:table; border-spacing:7px; border:2px solid; padding:1px;">
+        <div id="colgroup" style="display:table-column-group;">
+          <div id="col" style="display:table-column;"></div>
+        </div>
+        <div id="rowgroup" style="display:table-row-group;">
+          <div id="row" style="display:table-row;">
+            <div id="cell" style="display:table-cell;">
+              <div style="width:50px; height:100px;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )HTML");
+  EXPECT_FALSE(document.View().HasStandInLayout());
+
+  EXPECT_EQ(document.Rects(u"table"), "0,0 70x70; 100,0 70x50");
+  for (const std::u16string_view id :
+       {u"colgroup", u"col", u"rowgroup", u"row", u"cell"}) {
+    SCOPED_TRACE(base::UTF16ToUTF8(id));
+    EXPECT_EQ(document.Rects(id), "10,10 50x60; 110,0 50x40");
+    EXPECT_EQ(document.Box(id).StitchedSize(),
+              PhysicalSize(LayoutUnit(50), LayoutUnit(100)));
+  }
+  EXPECT_EQ(document.Box(u"colgroup").PhysicalLocation(),
+            PhysicalOffset(LayoutUnit(10), LayoutUnit(10)));
+  EXPECT_EQ(document.Box(u"col").PhysicalLocation(), PhysicalOffset());
+}
+
+// web-platform-tests' css/css-break/table/border-spacing.html.
+TEST(ColumnLayoutTest, BorderSpacingOfTableThatBreaks) {
+  EXPECT_EQ(Columns(uR"HTML(
+    <div id="container">
+      <div style="columns:2; column-fill:auto; gap:0; height:70px; width:200px;">
+        <div style="display:table; border-spacing:10px;">
+          <div style="display:table-cell; width:30px;">
+            <div style="height:20px;"></div>
+            <div style="height:20px;"></div>
+            <div style="height:20px;"></div>
+            <div style="height:20px;"></div>
+            <div style="height:20px;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )HTML"),
+            R"(
+size:1000x70
+  offset:0,0 size:200x70
+    offset:0,0 size:100x70
+      offset:0,0 size:50x70
+        offset:10,10 size:30x60
+          offset:0,0 size:30x60
+            offset:0,0 size:30x60
+              offset:0,0 size:30x20
+              offset:0,20 size:30x20
+              offset:0,40 size:30x20
+    offset:100,0 size:100x70
+      offset:0,0 size:50x50
+        offset:10,0 size:30x40
+          offset:0,0 size:30x40
+            offset:0,0 size:30x40
+              offset:0,0 size:30x20
+              offset:0,20 size:30x20
+)");
+}
+
+// The cells of a row go on beside each other, and the next row follows the
+// tallest.
+TEST(ColumnLayoutTest, CellsThatBreakBesideEachOther) {
+  const DocumentWithColumns document(
+      uR"HTML(
+    <style>
+      #multicol {
+        position:absolute; top:0; left:0; columns:3; column-fill:auto;
+        column-gap:0; width:300px; height:100px;
+      }
+      table { border-spacing:0; }
+      td { padding:0; }
+      td > div { width:10px; }
+    </style>
+    <div id="multicol">
+      <table>
+        <tr id="first">
+          <td id="tall"><div style="height:250px;"></div></td>
+          <td id="short"><div style="height:30px;"></div></td>
+        </tr>
+        <tr><td id="next"><div style="height:20px;"></div></td></tr>
+      </table>
+    </div>
+  )HTML");
+  EXPECT_EQ(document.Rects(u"first"), "0,0 20x100; 100,0 20x100; 200,0 20x50");
+  EXPECT_EQ(document.Rects(u"tall"), "0,0 10x100; 100,0 10x100; 200,0 10x50");
+  EXPECT_EQ(document.Rects(u"short"), "10,0 10x100; 110,0 10x100; 210,0 10x50");
+  EXPECT_EQ(document.Rects(u"next"), "200,50 10x20");
+}
+
 // Blink breaks these across the columns, where they stay whole here, so that a
 // page is told. One that fits is as in Chrome.
 TEST(ColumnLayoutTest, BoxesThatLackBreaks) {
-  for (const std::u16string_view display : {u"flex", u"grid", u"table"}) {
+  for (const std::u16string_view display : {u"flex", u"grid"}) {
     for (const std::u16string_view style :
          {u"height: 150px", u"margin-top: 60px; height: 50px",
           u"position: absolute; top: 60px; height: 50px"}) {

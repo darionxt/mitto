@@ -520,13 +520,15 @@ TEST(TableLayoutTest, ColumnsThatCollapse) {
   const auto& group = To<LayoutTableColumn>(document.Box(u"group"));
   EXPECT_EQ(group.PhysicalLocation(),
             PhysicalOffset(LayoutUnit(11), LayoutUnit(11)));
-  EXPECT_EQ(group.SizeAlongSections(),
+  ASSERT_EQ(group.PartsRelativeToFirst().size(), 1u);
+  EXPECT_EQ(group.PartsRelativeToFirst()[0].size,
             PhysicalSize(LayoutUnit(10), LayoutUnit(36)));
   // A column without a width has no height either.
   const auto& two = To<LayoutTableColumn>(document.Box(u"two"));
   EXPECT_EQ(two.PhysicalLocation(),
             PhysicalOffset(LayoutUnit(10), LayoutUnit()));
-  EXPECT_EQ(two.SizeAlongSections(), PhysicalSize());
+  ASSERT_EQ(two.PartsRelativeToFirst().size(), 1u);
+  EXPECT_EQ(two.PartsRelativeToFirst()[0].size, PhysicalSize());
   // But a cell in it has.
   EXPECT_EQ(document.Box(u"b").StitchedSize(),
             PhysicalSize(LayoutUnit(), LayoutUnit(10)));

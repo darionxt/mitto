@@ -306,10 +306,13 @@ PhysicalOffset AdjustedPositionRelativeTo(const LayoutBoxModelObject& object,
 
 // LayoutBox::BoundingBoxRelativeToFirstFragment().
 PhysicalRect BoundingBoxRelativeToFirstFragment(const LayoutBox& box) {
-  if (const auto* const column = DynamicTo<LayoutTableColumn>(box)) {
-    return PhysicalRect(PhysicalOffset(), column->SizeAlongSections());
-  }
   PhysicalRect bounding_rect;
+  if (const auto* const column = DynamicTo<LayoutTableColumn>(box)) {
+    for (const PhysicalRect& part : column->PartsRelativeToFirst()) {
+      bounding_rect.UniteEvenIfEmpty(part);
+    }
+    return bounding_rect;
+  }
   for (size_t i = 0; i < box.PhysicalFragmentCount(); ++i) {
     const PhysicalBoxFragment& fragment = *box.GetPhysicalFragment(i);
     bounding_rect.UniteEvenIfEmpty(
@@ -1069,12 +1072,17 @@ void QuadsInAncestor(const LayoutObject& object,
         ancestor, mode));
     return;
   }
-  // LayoutTableColumn::QuadsInAncestorInternal(): one quad, as if the column
-  // had a fragment. It is empty where the table has no sections.
+  // LayoutTableColumn::QuadsInAncestorInternal(): one quad for each fragment of
+  // the table that has its cells, as if the column had fragments, or an empty
+  // one.
   if (const auto* const column = DynamicTo<LayoutTableColumn>(object)) {
-    quads.push_back(LocalRectToAncestorQuad(
-        object, PhysicalRect(PhysicalOffset(), column->SizeAlongSections()),
-        ancestor, mode));
+    std::vector<PhysicalRect> parts = column->PartsRelativeToFirst();
+    if (parts.empty()) {
+      parts.emplace_back();
+    }
+    for (const PhysicalRect& part : parts) {
+      quads.push_back(LocalRectToAncestorQuad(object, part, ancestor, mode));
+    }
     return;
   }
   // LayoutInline::QuadsForSelfInternal() of the border box: the rect of each

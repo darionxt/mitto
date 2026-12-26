@@ -122,6 +122,7 @@ class LayoutAlgorithm {
     kRelayoutIgnoringChildScrollbarChanges = 1 << 2,
     kRelayoutForEarlyBreak = 1 << 3,
     kRelayoutWithoutFragmentation = 1 << 4,
+    kRelayoutAsLastTableBox = 1 << 5,
   };
   // Bitmask of active relayout types (`RelayoutType`).
   using RelayoutMode = int;
@@ -188,6 +189,16 @@ class LayoutAlgorithm {
     return ::mitto::MovePastBreakpoint(
         GetConstraintSpace(), child, layout_result, fragmentainer_block_offset,
         FragmentainerCapacityForChildren(), appeal_before, &container_builder_);
+  }
+
+  BreakStatus BreakBeforeChildIfNeeded(LayoutInputNode child,
+                                       const LayoutResult& layout_result,
+                                       LayoutUnit fragmentainer_block_offset,
+                                       bool has_container_separation) {
+    return ::mitto::BreakBeforeChildIfNeeded(
+        child, layout_result, fragmentainer_block_offset,
+        FragmentainerCapacityForChildren(), has_container_separation,
+        &container_builder_);
   }
 
   // Copy data from the previous layout algorithm that's causing us to relayout,

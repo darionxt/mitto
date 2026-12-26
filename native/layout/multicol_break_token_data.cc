@@ -10,6 +10,7 @@ namespace mitto {
 
 MulticolBreakTokenData::MulticolBreakTokenData(
     LayoutUnit consumed_row_block_size)
-    : consumed_row_block_size(consumed_row_block_size) {}
+    : BreakTokenAlgorithmData(kMulticolData),
+      consumed_row_block_size(consumed_row_block_size) {}
 
 }  // namespace mitto

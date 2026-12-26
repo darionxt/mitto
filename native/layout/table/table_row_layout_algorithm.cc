@@ -6,22 +6,47 @@
 
 #include <stddef.h>
 
+#include <algorithm>
 #include <optional>
 
 #include "base/check_op.h"
+#include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/geometry/layout_unit.h"
+#include "mitto/layout/block_break_token.h"
+#include "mitto/layout/block_child_iterator.h"
 #include "mitto/layout/block_layout_algorithm_utils.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/constraint_space.h"
 #include "mitto/layout/constraint_space_builder.h"
+#include "mitto/layout/fragmentation_utils.h"
 #include "mitto/layout/geometry/logical_offset.h"
 #include "mitto/layout/layout_result.h"
 #include "mitto/layout/logical_box_fragment.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/table/table_constraint_space_data.h"
 #include "mitto/layout/table/table_layout_utils.h"
+#include "mitto/layout/table/table_row_break_token_data.h"
+#include "mitto/style/computed_style.h"
+#include "v8/include/cppgc/macros.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
+
+namespace {
+
+struct ResultWithOffset {
+  CPPGC_DISALLOW_NEW();
+
+ public:
+  void Trace(cppgc::Visitor* visitor) const { visitor->Trace(result); }
+
+  cppgc::Member<const LayoutResult> result;
+  LogicalOffset offset;
+};
+
+}  // namespace
 
 TableRowLayoutAlgorithm::TableRowLayoutAlgorithm(
     const LayoutAlgorithmParams& params)
@@ -35,71 +60,234 @@ const LayoutResult* TableRowLayoutAlgorithm::Layout() {
   DCHECK_EQ(table_data.table_writing_direction.GetWritingMode(),
             GetConstraintSpace().GetWritingMode());
 
-  // Lays the cells out, and adds them to the row if its baseline is known.
-  auto place_cells = [&](std::optional<LayoutUnit> row_baseline) {
-    RowBaselineTabulator row_baseline_tabulator;
-    size_t cell_index = row.start_cell_index;
-    for (BlockNode cell = To<BlockNode>(Node().FirstChild()); cell;
-         cell = To<BlockNode>(cell.NextSibling())) {
-      const TableConstraintSpaceData::Cell& cell_data =
-          table_data.cells[cell_index++];
-      const bool has_rowspan = cell_data.rowspan_block_size != kIndefiniteSize;
+  const bool has_block_fragmentation =
+      GetConstraintSpace().HasBlockFragmentation();
+  const bool should_propagate_child_break_values =
+      GetConstraintSpace().ShouldPropagateChildBreakValues();
 
-      ConstraintSpaceBuilder space_builder(GetConstraintSpace(),
-                                           cell.Style().GetWritingDirection(),
-                                           /*is_new_fc=*/true);
-      SetupTableCellConstraintSpaceBuilder(
-          table_data.table_writing_direction, cell, cell_data.borders,
-          table_data.column_locations,
-          has_rowspan ? cell_data.rowspan_block_size : row.block_size,
-          container_builder_.InlineSize(), row_baseline, cell_data.start_column,
-          cell_data.is_initial_block_size_indefinite,
-          table_data.is_table_block_size_specified,
-          table_data.has_collapsed_borders, LayoutResultCacheSlot::kLayout,
-          &space_builder);
+  auto create_cell_constraint_space =
+      [&](const BlockNode& cell, const BlockBreakToken* cell_break_token,
+          const TableConstraintSpaceData::Cell& cell_data,
+          LayoutUnit row_block_size, std::optional<LayoutUnit> row_baseline,
+          bool min_block_size_should_encompass_intrinsic_size) {
+        const bool has_rowspan =
+            cell_data.rowspan_block_size != kIndefiniteSize;
+        LayoutUnit cell_block_size =
+            has_rowspan ? cell_data.rowspan_block_size : row_block_size;
+
+        if (IsBreakInside(cell_break_token) && IsBreakInside(GetBreakToken()) &&
+            !has_rowspan) {
+          // The table row may have consumed more space than the cell, if some
+          // sibling cell has overflowed the fragmentainer. Subtract this
+          // difference, so that this cell won't overflow the row - unless the
+          // cell is rowspanned. In that case it doesn't make sense to
+          // compensate against just the current row.
+          cell_block_size -= GetBreakToken()->ConsumedBlockSize() -
+                             cell_break_token->ConsumedBlockSize();
+        }
+
+        ConstraintSpaceBuilder builder(GetConstraintSpace(),
+                                       cell.Style().GetWritingDirection(),
+                                       /*is_new_fc=*/true);
+        SetupTableCellConstraintSpaceBuilder(
+            table_data.table_writing_direction, cell, cell_data.borders,
+            table_data.column_locations, cell_block_size,
+            container_builder_.InlineSize(), row_baseline,
+            cell_data.start_column, cell_data.is_initial_block_size_indefinite,
+            table_data.is_table_block_size_specified,
+            table_data.has_collapsed_borders, LayoutResultCacheSlot::kLayout,
+            &builder);
+
+        if (has_block_fragmentation) {
+          SetupSpaceBuilderForFragmentation(
+              container_builder_, cell,
+              /*fragmentainer_offset_delta=*/LayoutUnit(), &builder);
+
+          if (min_block_size_should_encompass_intrinsic_size) {
+            builder.SetMinBlockSizeShouldEncompassIntrinsicSize();
+          }
+        }
+
+        return builder.ToConstraintSpace();
+      };
+
+  auto min_block_size_should_encompass_intrinsic_size =
+      [&](const BlockNode& cell,
+          const TableConstraintSpaceData::Cell& cell_data) {
+        if (!has_block_fragmentation) {
+          return false;
+        }
+
+        if (cell.IsMonolithic()) {
+          return false;
+        }
+
+        // If this item has (any) descendant that is percentage based, we can
+        // end up in a situation where we'll constantly try and expand the row.
+        // E.g.
+        // <div style="display: table-cell; height: 100px;">
+        //   <div style="height: 200%;"></div>
+        // </div>
+        if (cell_data.has_descendant_that_depends_on_percentage_block_size) {
+          return false;
+        }
+
+        // If we have a cell which has rowspan - only disable encompassing if it
+        // (actually) spans more than one non-empty row.
+        return cell_data.rowspan_block_size == kIndefiniteSize ||
+               cell_data.rowspan_block_size == row.block_size;
+      };
+
+  LayoutUnit max_cell_block_size;
+  EBreakBetween row_break_before = EBreakBetween::kAuto;
+  EBreakBetween row_break_after = EBreakBetween::kAuto;
+  RowBaselineTabulator row_baseline_tabulator;
+  HeapValueVector<ResultWithOffset> results;
+  bool has_inflow_break_inside = false;
+
+  // Lays the cells out. Adds them to the row if its baseline is known, and
+  // keeps them in `results` otherwise, as it does in block fragmentation.
+  auto place_cells = [&](LayoutUnit row_block_size,
+                         std::optional<LayoutUnit> row_baseline) {
+    // Reset our state.
+    max_cell_block_size = LayoutUnit();
+    row_break_before = EBreakBetween::kAuto;
+    row_break_after = EBreakBetween::kAuto;
+    row_baseline_tabulator = RowBaselineTabulator();
+    results.clear();
+    has_inflow_break_inside = false;
+
+    BlockChildIterator child_iterator(Node().FirstChild(), GetBreakToken(),
+                                      /*calculate_child_idx=*/true);
+    for (auto entry = child_iterator.NextChild();
+         BlockNode cell = To<BlockNode>(entry.block_node);
+         entry = child_iterator.NextChild()) {
+      const auto* const cell_break_token = To<BlockBreakToken>(entry.token);
+      const ComputedStyle& cell_style = cell.Style();
+      const TableConstraintSpaceData::Cell& cell_data =
+          table_data.cells[row.start_cell_index + *entry.index];
+
+      const bool encompass_intrinsic_size =
+          min_block_size_should_encompass_intrinsic_size(cell, cell_data);
       const LayoutResult* const cell_result =
-          cell.Layout(space_builder.ToConstraintSpace());
+          cell.Layout(create_cell_constraint_space(
+                          cell, cell_break_token, cell_data, row_block_size,
+                          row_baseline, encompass_intrinsic_size),
+                      cell_break_token);
       DCHECK_EQ(cell_result->Status(), LayoutResult::kSuccess);
 
-      if (row_baseline) {
-        container_builder_.AddResult(
-            *cell_result,
-            LogicalOffset(
-                table_data.column_locations[cell_data.start_column].offset -
-                    table_data.table_border_spacing.inline_size,
-                LayoutUnit()));
+      const LogicalOffset offset(
+          table_data.column_locations[cell_data.start_column].offset -
+              table_data.table_border_spacing.inline_size,
+          LayoutUnit());
+      if (has_block_fragmentation || !row_baseline) {
+        results.push_back({cell_result, offset});
+      } else {
+        container_builder_.AddResult(*cell_result, offset);
       }
 
+      if (should_propagate_child_break_values) {
+        const EBreakBetween cell_break_before = JoinFragmentainerBreakValues(
+            cell_style.BreakBefore(), cell_result->InitialBreakBefore());
+        const EBreakBetween cell_break_after = JoinFragmentainerBreakValues(
+            cell_style.BreakAfter(), cell_result->FinalBreakAfter());
+        row_break_before =
+            JoinFragmentainerBreakValues(row_break_before, cell_break_before);
+        row_break_after =
+            JoinFragmentainerBreakValues(row_break_after, cell_break_after);
+      }
+
+      const bool has_rowspan = cell_data.rowspan_block_size != kIndefiniteSize;
+      const auto& physical_fragment =
+          To<PhysicalBoxFragment>(cell_result->GetPhysicalFragment());
+      const LogicalBoxFragment fragment(table_data.table_writing_direction,
+                                        physical_fragment);
       row_baseline_tabulator.ProcessCell(
-          LogicalBoxFragment(
-              table_data.table_writing_direction,
-              To<PhysicalBoxFragment>(cell_result->GetPhysicalFragment())),
-          ComputeContentAlignmentForTableCell(cell.Style()), has_rowspan,
+          fragment, ComputeContentAlignmentForTableCell(cell_style),
+          has_rowspan,
           cell_data.has_descendant_that_depends_on_percentage_block_size);
+      if (encompass_intrinsic_size) {
+        max_cell_block_size =
+            std::max(max_cell_block_size, fragment.BlockSize());
+      }
+
+      if (const BlockBreakToken* const outgoing_break_token =
+              physical_fragment.GetBreakToken();
+          outgoing_break_token && !has_inflow_break_inside && !has_rowspan) {
+        has_inflow_break_inside = !outgoing_break_token->IsAtBlockEnd();
+      }
     }
-    return row_baseline_tabulator;
   };
 
   // Determine the baseline for the table-row if we haven't been provided a
   // cached one. This can happen if we have a %-block-size descendant which may
   // adjust the position of the baseline.
-  std::optional<LayoutUnit> row_baseline = row.baseline;
-  if (!row_baseline) {
-    row_baseline = place_cells(std::nullopt).ComputeBaseline(row.block_size);
+  //
+  // We also don't perform baseline alignment if block-fragmentation is
+  // present, as the alignment baseline may end up in another fragmentainer.
+  std::optional<LayoutUnit> row_baseline;
+  if (!has_block_fragmentation) {
+    row_baseline = row.baseline;
+    if (!row_baseline) {
+      place_cells(row.block_size, std::nullopt);
+      row_baseline = row_baseline_tabulator.ComputeBaseline(row.block_size);
+    }
   }
-  const RowBaselineTabulator row_baseline_tabulator = place_cells(row_baseline);
+
+  place_cells(row.block_size, row_baseline);
+
+  LayoutUnit previous_consumed_row_block_size;
+  if (IsBreakInside(GetBreakToken())) {
+    previous_consumed_row_block_size =
+        To<TableRowBreakTokenData>(GetBreakToken()->TokenData())
+            ->previous_consumed_row_block_size;
+  }
+
+  // The total block-size of the row is (at a minimum) the size which we
+  // calculated while defining the table-grid, but also allowing for any
+  // expansion due to fragmentation.
+  const LayoutUnit row_block_size = std::max(
+      max_cell_block_size + previous_consumed_row_block_size, row.block_size);
+
+  if (has_block_fragmentation) {
+    // If we've expanded due to fragmentation, relayout with the new block-size.
+    if (row.block_size != row_block_size) {
+      place_cells(row_block_size, std::nullopt);
+    }
+
+    for (const ResultWithOffset& result : results) {
+      container_builder_.AddResult(*result.result, result.offset);
+    }
+  }
 
   // Since we always visit all cells in a row (cannot break halfway through;
   // each cell establishes a parallel flows that needs to be examined
   // separately), we have seen all children by now.
   container_builder_.SetHasSeenAllChildren();
 
-  container_builder_.SetIntrinsicBlockSize(LayoutUnit());
-  container_builder_.SetFragmentsTotalBlockSize(row.block_size);
+  container_builder_.SetIsKnownToFitInFragmentainer(!has_inflow_break_inside);
+  container_builder_.SetIntrinsicBlockSize(max_cell_block_size);
+  container_builder_.SetFragmentsTotalBlockSize(row_block_size);
   if (row.is_collapsed) {
     container_builder_.SetIsHiddenDueToLayout(true);
   }
   container_builder_.SetIsTablePart();
+
+  if (should_propagate_child_break_values) {
+    container_builder_.SetInitialBreakBefore(row_break_before);
+    container_builder_.SetPreviousBreakAfter(row_break_after);
+  }
+
+  if (InvolvedInBlockFragmentation(container_builder_)) [[unlikely]] {
+    const BreakStatus status = FinishFragmentation(&container_builder_);
+    // TODO(mstensho): Deal with early-breaks.
+    DCHECK_EQ(status, BreakStatus::kContinue);
+
+    container_builder_.SetBreakTokenData(
+        bindings::MakeGarbageCollected<TableRowBreakTokenData>(
+            previous_consumed_row_block_size +
+            container_builder_.FragmentBlockSize()));
+  }
 
   // NOTE: When we support "align-content: last baseline" for tables there may
   // be two baseline alignment contexts.

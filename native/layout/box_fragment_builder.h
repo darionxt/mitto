@@ -29,11 +29,11 @@
 
 namespace mitto {
 
+class BreakTokenAlgorithmData;
 class ColumnSpannerPath;
 class EarlyBreak;
 class FragmentItemsBuilder;
 class GridLayoutData;
-class MulticolBreakTokenData;
 class TableFragmentData;
 
 class BoxFragmentBuilder final : public FragmentBuilder {
@@ -339,6 +339,9 @@ class BoxFragmentBuilder final : public FragmentBuilder {
     return has_inflow_child_break_inside_;
   }
 
+  void SetInitialBreakBefore(EBreakBetween break_before) {
+    initial_break_before_ = break_before;
+  }
   void SetInitialBreakBeforeIfNeeded(EBreakBetween break_before) {
     if (!initial_break_before_) {
       initial_break_before_ = break_before;
@@ -494,7 +497,7 @@ class BoxFragmentBuilder final : public FragmentBuilder {
   }
 
   // What the break token is to keep for the layout algorithm.
-  void SetBreakTokenData(const MulticolBreakTokenData* data) {
+  void SetBreakTokenData(const BreakTokenAlgorithmData* data) {
     break_token_data_ = data;
   }
 
@@ -592,7 +595,7 @@ class BoxFragmentBuilder final : public FragmentBuilder {
   EBreakBetween previous_break_after_ = EBreakBetween::kAuto;
 
   const ColumnSpannerPath* column_spanner_path_ = nullptr;
-  const MulticolBreakTokenData* break_token_data_ = nullptr;
+  const BreakTokenAlgorithmData* break_token_data_ = nullptr;
 
   bool has_seen_all_children_ = false;
   bool has_subsequent_children_ = false;

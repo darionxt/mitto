@@ -23,8 +23,8 @@
 namespace mitto {
 
 class BoxFragmentBuilder;
+class BreakTokenAlgorithmData;
 class LayoutBox;
-class MulticolBreakTokenData;
 
 // Represents a break token for a block node.
 class BlockBreakToken final : public BreakToken {
@@ -59,7 +59,7 @@ class BlockBreakToken final : public BreakToken {
   BlockNode InputNode() const { return BlockNode(box_.Get()); }
 
   // Data specific to the layout algorithm, if it has kept any.
-  const MulticolBreakTokenData* TokenData() const { return data_.Get(); }
+  const BreakTokenAlgorithmData* TokenData() const { return data_.Get(); }
 
   // A unique identifier for a fragment that generates a break token. This is
   // unique within the generating layout input node. The break token of the
@@ -130,7 +130,7 @@ class BlockBreakToken final : public BreakToken {
 
  private:
   const cppgc::Member<LayoutBox> box_;
-  const cppgc::Member<const MulticolBreakTokenData> data_;
+  const cppgc::Member<const BreakTokenAlgorithmData> data_;
   const BreakTokenVector child_break_tokens_;
   const LayoutUnit consumed_block_size_;
   const unsigned sequence_number_ = 0;

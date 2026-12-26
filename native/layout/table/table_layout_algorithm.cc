@@ -17,10 +17,14 @@
 #include "base/memory/scoped_refptr.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
+#include "mitto/layout/break_token_algorithm_data.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/constraint_space.h"
 #include "mitto/layout/constraint_space_builder.h"
 #include "mitto/layout/disable_layout_side_effects_scope.h"
+#include "mitto/layout/early_break.h"
+#include "mitto/layout/fragmentation_utils.h"
+#include "mitto/layout/geometry/box_sides.h"
 #include "mitto/layout/geometry/logical_offset.h"
 #include "mitto/layout/geometry/logical_rect.h"
 #include "mitto/layout/length_utils.h"
@@ -31,6 +35,8 @@
 #include "mitto/layout/table/layout_table_column.h"
 #include "mitto/layout/table/layout_table_column_visitor.h"
 #include "mitto/layout/table/table_borders.h"
+#include "mitto/layout/table/table_break_token_data.h"
+#include "mitto/layout/table/table_child_iterator.h"
 #include "mitto/layout/table/table_constraint_space_data.h"
 #include "mitto/layout/table/table_fragment_data.h"
 #include "mitto/layout/table/table_layout_utils.h"
@@ -103,7 +109,8 @@ ConstraintSpace CreateCaptionConstraintSpace(
     const ConstraintSpace& table_constraint_space,
     const ComputedStyle& table_style,
     const BlockNode& caption,
-    LogicalSize available_size) {
+    LogicalSize available_size,
+    std::optional<LayoutUnit> block_offset = std::nullopt) {
   ConstraintSpaceBuilder builder(table_constraint_space,
                                  caption.Style().GetWritingDirection(),
                                  /*is_new_fc=*/true);
@@ -111,6 +118,21 @@ ConstraintSpace CreateCaptionConstraintSpace(
   builder.SetAvailableSize(available_size);
   builder.SetPercentageResolutionSize(available_size);
   builder.SetInlineAutoBehavior(AutoSizeBehavior::kStretchImplicit);
+
+  // If a block-offset is specified, it means that table captions are laid out
+  // as part of normal table child layout (rather than in initial table
+  // block-size calculation). That is normally only necessary if block
+  // fragmentation is enabled, but may also occur if block fragmentation *was*
+  // enabled for previous fragments, but is disabled for this fragment, because
+  // of overflow clipping.
+  if (block_offset && table_constraint_space.HasBlockFragmentation()) {
+    SetupSpaceBuilderForFragmentation(
+        table_constraint_space, caption,
+        table_constraint_space.FragmentainerOffset() + *block_offset,
+        table_constraint_space.FragmentainerBlockSize(),
+        /*requires_content_before_breaking=*/false, &builder);
+  }
+
   return builder.ToConstraintSpace();
 }
 
@@ -120,9 +142,11 @@ TableCaptionResult LayoutCaption(
     LayoutUnit table_inline_size,
     const ConstraintSpace& caption_constraint_space,
     const BlockNode& caption,
-    BoxStrut margins) {
+    BoxStrut margins,
+    const BlockBreakToken* break_token = nullptr,
+    const EarlyBreak* early_break = nullptr) {
   const LayoutResult* const layout_result =
-      caption.Layout(caption_constraint_space);
+      caption.Layout(caption_constraint_space, break_token, early_break);
   DCHECK_EQ(layout_result->Status(), LayoutResult::kSuccess);
 
   const LogicalFragment fragment(table_constraint_space.GetWritingDirection(),
@@ -131,6 +155,23 @@ TableCaptionResult LayoutCaption(
                            fragment.InlineSize(), &margins);
 
   return {caption, layout_result, margins};
+}
+
+// Compute the margins of a caption as best as we can before layout (we need to
+// lay out before we can resolve auto inline-margins). Remember that captions
+// aren't actually inside the table, so its the *border-box* size of the table
+// that matters here (not the content-box) when it comes to resolving
+// percentages.
+BoxStrut ComputeCaptionMargins(
+    const ConstraintSpace& table_constraint_space,
+    const BlockNode& caption,
+    LayoutUnit table_border_box_inline_size,
+    const BlockBreakToken* caption_break_token = nullptr) {
+  BoxStrut margins =
+      ComputeMarginsFor(caption.Style(), table_border_box_inline_size,
+                        table_constraint_space.GetWritingDirection());
+  AdjustMarginsForFragmentation(caption_break_token, &margins);
+  return margins;
 }
 
 // Lays out the captions and adds their block sizes up. `captions` is null if
@@ -145,22 +186,20 @@ void ComputeCaptionFragments(const BoxFragmentBuilder& table_builder,
   const LayoutUnit table_inline_size = table_builder.InlineSize();
   const LogicalSize available_size = {table_inline_size, kIndefiniteSize};
   for (const BlockNode& caption : grouped_children.captions) {
-    // Compute the margins of a caption as best as we can before layout (we need
-    // to lay out before we can resolve auto inline-margins). Remember that
-    // captions aren't actually inside the table, so its the *border-box* size
-    // of the table that matters here (not the content-box) when it comes to
-    // resolving percentages.
-    const BoxStrut margins =
-        ComputeMarginsFor(caption.Style(), table_inline_size,
-                          table_constraint_space.GetWritingDirection());
+    const BoxStrut margins = ComputeCaptionMargins(table_constraint_space,
+                                                   caption, table_inline_size);
     const ConstraintSpace caption_constraint_space =
         CreateCaptionConstraintSpace(table_constraint_space, table_style,
                                      caption, available_size);
 
     // If we are discarding the results (compute-only) and we are after layout
-    // (|!NeedsLayout|), make sure not to update the cached layout results.
+    // (|!NeedsLayout|), or if we are in block fragmentation, make sure not to
+    // update the cached layout results. If we are block fragmented, a node may
+    // generate multiple fragments, so make sure that we keep the fragments
+    // generated and stored in the actual layout pass.
     std::optional<DisableLayoutSideEffectsScope> disable_side_effects;
-    if (!captions && !caption.GetLayoutBox()->NeedsLayout()) {
+    if ((!captions && !caption.GetLayoutBox()->NeedsLayout()) ||
+        InvolvedInBlockFragmentation(table_builder)) {
       disable_side_effects.emplace();
     }
 
@@ -523,7 +562,25 @@ LayoutUnit TableLayoutAlgorithm::ComputeCaptionBlockSize() {
   return captions_block_size;
 }
 
+void TableLayoutAlgorithm::SetupRelayoutData(
+    const TableLayoutAlgorithm& previous,
+    RelayoutType relayout_type) {
+  LayoutAlgorithm::SetupRelayoutData(previous, relayout_type);
+  is_known_to_be_last_table_box_ = relayout_type == kRelayoutAsLastTableBox ||
+                                   previous.is_known_to_be_last_table_box_;
+}
+
 const LayoutResult* TableLayoutAlgorithm::Layout() {
+  if (is_known_to_be_last_table_box_) {
+    // This is the last table box fragment. Shouldn't reserve space for cloned
+    // block-end box decorations.
+    container_builder_.SetShouldCloneBoxEndDecorations(false);
+    // And since this is the last table box fragment, be sure *not* to break
+    // before any trailing decorations (even if that would cause it to overflow
+    // the fragmentainer).
+    container_builder_.SetShouldPreventBreakBeforeBlockEndDecorations(true);
+  }
+
   const bool is_fixed_layout = Style().IsFixedTableLayout();
   const LogicalSize border_spacing = TableBorderSpacing(Style());
   const TableGroupedChildren grouped_children(Node());
@@ -625,11 +682,24 @@ const LayoutResult* TableLayoutAlgorithm::Layout() {
   }
 #endif
 
-  return GenerateFragment(container_builder_.InlineSize(),
-                          minimal_table_grid_block_size, grouped_children,
-                          column_locations, rows, cell_block_constraints,
-                          sections, captions, *table_borders,
-                          is_grid_empty ? LogicalSize() : border_spacing);
+  const LayoutResult* const result = GenerateFragment(
+      container_builder_.InlineSize(), minimal_table_grid_block_size,
+      grouped_children, column_locations, rows, cell_block_constraints,
+      sections, captions, *table_borders,
+      is_grid_empty ? LogicalSize() : border_spacing);
+
+  if (result->Status() == LayoutResult::kNeedsRelayoutAsLastTableBox) {
+    DCHECK(!is_known_to_be_last_table_box_);
+    return Relayout<TableLayoutAlgorithm>(kRelayoutAsLastTableBox);
+  }
+  if (result->Status() == LayoutResult::kNeedsEarlierBreak) {
+    // We shouldn't insert early-breaks when we're relaying out as the last
+    // table-box fragment. That should take place *first*.
+    DCHECK(!is_known_to_be_last_table_box_);
+    return RelayoutAndBreakEarlier<TableLayoutAlgorithm>(
+        *result->GetEarlyBreak());
+  }
+  return result;
 }
 
 MinMaxSizesResult TableLayoutAlgorithm::ComputeMinMaxSizes(
@@ -679,16 +749,31 @@ void TableLayoutAlgorithm::ComputeRows(
   DCHECK(rows->empty());
   DCHECK(cell_block_constraints->empty());
 
-  LayoutUnit total_table_min_block_size;
-  const bool is_table_block_size_specified = !Style().LogicalHeight().IsAuto();
-  size_t section_index = 0;
-  for (auto it = grouped_children.begin(); it != grouped_children.end(); ++it) {
-    ComputeSectionMinimumRowBlockSizes(
-        *it, table_grid_inline_size, is_table_block_size_specified,
-        column_locations, table_borders, border_spacing.block_size,
-        section_index++, it.TreatAsTBody(), sections, rows,
-        cell_block_constraints);
-    total_table_min_block_size += sections->back().block_size;
+  const TableBreakTokenData* table_break_data = nullptr;
+  if (GetBreakToken()) {
+    table_break_data =
+        DynamicTo<TableBreakTokenData>(GetBreakToken()->TokenData());
+  }
+  if (table_break_data) {
+    DCHECK(IsBreakInside(GetBreakToken()));
+    *rows = table_break_data->rows;
+    *cell_block_constraints = table_break_data->cell_block_constraints;
+    *sections = table_break_data->sections;
+    total_table_min_block_size_ = table_break_data->total_table_min_block_size;
+  } else {
+    DCHECK_EQ(total_table_min_block_size_, LayoutUnit());
+    const bool is_table_block_size_specified =
+        !Style().LogicalHeight().IsAuto();
+    size_t section_index = 0;
+    for (auto it = grouped_children.begin(); it != grouped_children.end();
+         ++it) {
+      ComputeSectionMinimumRowBlockSizes(
+          *it, table_grid_inline_size, is_table_block_size_specified,
+          column_locations, table_borders, border_spacing.block_size,
+          section_index++, it.TreatAsTBody(), sections, rows,
+          cell_block_constraints);
+      total_table_min_block_size_ += sections->back().block_size;
+    }
   }
 
   const ConstraintSpace& space = GetConstraintSpace();
@@ -735,7 +820,7 @@ void TableLayoutAlgorithm::ComputeRows(
     *minimal_table_grid_block_size = css_table_block_size;
     const LayoutUnit distributable_block_size = std::max(
         LayoutUnit(), css_table_block_size - table_border_padding.BlockSum());
-    if (distributable_block_size > total_table_min_block_size) {
+    if (distributable_block_size > total_table_min_block_size_) {
       DistributeTableBlockSizeToSections(
           border_spacing.block_size, distributable_block_size, sections, rows);
     }
@@ -782,18 +867,73 @@ const LayoutResult* TableLayoutAlgorithm::GenerateFragment(
     const HeapValueVector<TableCaptionResult>& captions,
     const TableBorders& table_borders,
     const LogicalSize& border_spacing) {
+  const TableBreakTokenData* incoming_table_break_data = nullptr;
+  LogicalBoxSides border_padding_sides_to_include;
   const ConstraintSpace& constraint_space = GetConstraintSpace();
+  const LayoutUnit fragmentainer_space_at_start =
+      FragmentainerSpaceLeftForChildren();
+  LayoutUnit previously_consumed_block_size;
+  LayoutUnit previously_consumed_table_box_block_size;
+
+  // border-spacing that is to be added before the first table section (if any)
+  // in this fragment. We will omit this when resuming table box layout in a
+  // subsequent fragment.
+  LayoutUnit border_spacing_before_first_section = border_spacing.block_size;
+
+  bool is_past_table_box = false;
+  if (GetBreakToken()) {
+    previously_consumed_block_size = GetBreakToken()->ConsumedBlockSize();
+    incoming_table_break_data =
+        DynamicTo<TableBreakTokenData>(GetBreakToken()->TokenData());
+    if (incoming_table_break_data) {
+      previously_consumed_table_box_block_size =
+          incoming_table_break_data->consumed_table_box_block_size;
+      minimal_table_grid_block_size -= previously_consumed_table_box_block_size;
+      is_past_table_box = incoming_table_break_data->is_past_table_box;
+      if (incoming_table_break_data->has_entered_table_box) {
+        // The block-start border won't be in this fragment when resuming in the
+        // slicing box decoration break model (and also not in the cloning
+        // model, if we're already past the table box (and just dealing with
+        // bottom captions, essentially)).
+        if (Style().BoxDecorationBreak() == EBoxDecorationBreak::kSlice ||
+            is_past_table_box) {
+          border_padding_sides_to_include.block_start = false;
+        }
+        border_spacing_before_first_section = LayoutUnit();
+      }
+      if (is_past_table_box) {
+        border_padding_sides_to_include.block_end = false;
+      }
+    }
+  }
+
   const WritingDirectionMode table_writing_direction =
       Style().GetWritingDirection();
   const scoped_refptr<const TableConstraintSpaceData> constraint_space_data =
       CreateConstraintSpaceData(Style(), column_locations, sections, rows,
                                 cell_block_constraints, border_spacing);
   const BoxStrut border_padding = container_builder_.BorderScrollbarPadding();
+  const bool has_collapsed_borders = table_borders.IsCollapsed();
 
   // The current layout position.
   LayoutUnit child_block_offset;
 
+  // border-spacing to add after the last table section in this fragment. We may
+  // want to omit it in some cases, in which case it will be set to 0.
+  LayoutUnit border_spacing_after_last_section;
+
+  bool has_container_separation = false;
+
+  // We have already laid out the captions, in order to calculate the table grid
+  // size. We can re-use these results now, unless we're in block fragmentation.
+  // In that case we need to lay them out again now, so that they fragment and
+  // resume properly.
+  const bool is_fragmented = InvolvedInBlockFragmentation(container_builder_);
+
   auto add_captions = [&](ECaptionSide side) {
+    if (is_fragmented) {
+      return;
+    }
     for (const TableCaptionResult& caption : captions) {
       if (caption.node.Style().CaptionSide() != side) {
         continue;
@@ -819,90 +959,301 @@ const LayoutResult* TableLayoutAlgorithm::GenerateFragment(
        border_spacing.inline_size * 2)
           .ClampNegativeToZero();
 
-  auto create_section_constraint_space = [&](size_t section_index) {
-    ConstraintSpaceBuilder section_space_builder(
-        constraint_space, table_writing_direction, /*is_new_fc=*/true);
+  auto create_section_constraint_space =
+      [&](const BlockNode& section, LayoutUnit fragmentainer_block_offset,
+          size_t section_index) {
+        ConstraintSpaceBuilder section_space_builder(
+            constraint_space, table_writing_direction, /*is_new_fc=*/true);
 
-    LogicalSize available_size = {section_available_inline_size,
-                                  kIndefiniteSize};
+        LogicalSize available_size = {section_available_inline_size,
+                                      kIndefiniteSize};
 
-    // Sections without rows can receive redistributed height from the table.
-    if (constraint_space_data->sections[section_index].row_count == 0) {
-      section_space_builder.SetIsFixedBlockSize(true);
-      available_size.block_size = sections[section_index].block_size;
-    }
+        // Sections without rows can receive redistributed height from the
+        // table.
+        if (constraint_space_data->sections[section_index].row_count == 0) {
+          section_space_builder.SetIsFixedBlockSize(true);
+          available_size.block_size = sections[section_index].block_size;
+        }
 
-    section_space_builder.SetAvailableSize(available_size);
-    section_space_builder.SetIsFixedInlineSize(true);
-    section_space_builder.SetPercentageResolutionSize(
-        {section_available_inline_size, kIndefiniteSize});
-    section_space_builder.SetTableSectionData(constraint_space_data,
-                                              section_index);
-    return section_space_builder.ToConstraintSpace();
+        section_space_builder.SetAvailableSize(available_size);
+        section_space_builder.SetIsFixedInlineSize(true);
+        section_space_builder.SetPercentageResolutionSize(
+            {section_available_inline_size, kIndefiniteSize});
+        section_space_builder.SetTableSectionData(constraint_space_data,
+                                                  section_index);
+
+        if (constraint_space.HasBlockFragmentation()) {
+          SetupSpaceBuilderForFragmentation(container_builder_, section,
+                                            fragmentainer_block_offset,
+                                            &section_space_builder);
+        }
+        return section_space_builder.ToConstraintSpace();
+      };
+
+  auto block_start_border_padding = [&]() {
+    return border_padding_sides_to_include.block_start
+               ? border_padding.block_start
+               : LayoutUnit();
   };
 
   const LayoutUnit section_inline_offset =
       border_padding.inline_start + border_spacing.inline_size;
 
-  TableBoxExtent table_box_extent =
-      BeginTableBoxLayout(child_block_offset, border_padding.block_start);
-  child_block_offset = table_box_extent.end;
-
-  // border-spacing to add after the last table section, which a table without
-  // sections has none of.
-  LayoutUnit border_spacing_after_last_section;
+  std::optional<TableBoxExtent> table_box_extent;
   std::optional<LayoutUnit> first_baseline;
   std::optional<LayoutUnit> last_baseline;
 
-  // Generate section fragments.
-  size_t section_index = 0;
-  for (const BlockNode section : grouped_children) {
-    // We need to lay the section out before we can tell whether it should be
-    // preceded by border-spacing (if there is nothing inside, it should be
-    // omitted).
-    const LayoutUnit offset_for_childless_section = child_block_offset;
-    child_block_offset += border_spacing.block_size;
+  LayoutUnit grid_block_size_inflation;
+  bool broke_inside = false;
+  bool has_ended_table_box_layout = false;
+  TableChildIterator child_iterator(grouped_children, GetBreakToken());
+  // Generate section fragments; and also caption fragments, if we need to
+  // regenerate them (block fragmentation).
+  for (auto entry = child_iterator.NextChild(); entry;
+       entry = child_iterator.NextChild()) {
+    const BlockNode child = entry.GetNode();
+    DCHECK(child.IsTableCaption() || child.IsTableSection());
 
-    const LayoutResult* const section_result =
-        section.Layout(create_section_constraint_space(section_index++));
-    border_spacing_after_last_section = border_spacing.block_size;
-
-    const auto& physical_fragment =
-        To<PhysicalBoxFragment>(section_result->GetPhysicalFragment());
-    if (!physical_fragment.HasDescendantsForTablePart()) {
-      // There were no children inside. Omit the border-spacing previously
-      // added.
-      child_block_offset = offset_for_childless_section;
+    const EarlyBreak* early_break_in_child = nullptr;
+    if (early_break_) [[unlikely]] {
+      if (IsEarlyBreakTarget(*early_break_, container_builder_, child)) {
+        container_builder_.AddBreakBeforeChild(child, kBreakAppealPerfect,
+                                               /*is_forced_break=*/false);
+        broke_inside = true;
+        break;
+      }
+      early_break_in_child = EnterEarlyBreakInChild(child, *early_break_);
     }
 
-    const LogicalBoxFragment fragment(table_writing_direction,
-                                      physical_fragment);
-    if (!first_baseline) {
-      if (const std::optional<LayoutUnit> section_first_baseline =
-              fragment.FirstBaseline()) {
-        first_baseline = child_block_offset + *section_first_baseline;
+    const BlockBreakToken* const child_break_token = entry.GetBreakToken();
+    const LayoutResult* child_result;
+    LayoutUnit child_inline_offset;
+
+    // Captions allow margins.
+    LayoutUnit child_block_start_margin;
+    LayoutUnit child_block_end_margin;
+
+    std::optional<TableBoxExtent> new_table_box_extent;
+
+    if (child.IsTableCaption()) {
+      if (!is_fragmented) {
+        continue;
+      }
+      if (child.Style().CaptionSide() == ECaptionSide::kBottom &&
+          !is_past_table_box) {
+        DCHECK(!has_ended_table_box_layout);
+        // We found the first bottom caption, which means that we're done with
+        // all the sections (if any). We need to calculate the grid size now, so
+        // that we set the block-offset for the caption correctly.
+        if (!table_box_extent) {
+          // There was no section to kick off "table box" extent calculation. Do
+          // it now.
+          table_box_extent = BeginTableBoxLayout(child_block_offset,
+                                                 block_start_border_padding());
+        }
+
+        child_block_offset = EndTableBoxLayout(
+            border_padding.block_end, border_spacing_after_last_section,
+            minimal_table_grid_block_size, &*table_box_extent,
+            &grid_block_size_inflation);
+        has_ended_table_box_layout = true;
+
+        // We're done with the table box if it fits inside the fragmentainer.
+        is_past_table_box =
+            !constraint_space.HasKnownFragmentainerBlockSize() ||
+            table_box_extent->end <= fragmentainer_space_at_start;
+      }
+
+      const LogicalSize available_size(container_builder_.InlineSize(),
+                                       kIndefiniteSize);
+      const BoxStrut margins = ComputeCaptionMargins(
+          constraint_space, child, container_builder_.InlineSize(),
+          child_break_token);
+      child_block_start_margin = margins.block_start;
+      child_block_end_margin = margins.block_end;
+
+      const ConstraintSpace child_space = CreateCaptionConstraintSpace(
+          constraint_space, Style(), child, available_size,
+          child_block_offset + child_block_start_margin);
+      const TableCaptionResult caption = LayoutCaption(
+          constraint_space, Style(), container_builder_.InlineSize(),
+          child_space, child, margins, child_break_token, early_break_in_child);
+      child_result = caption.layout_result;
+      child_inline_offset = caption.margins.inline_start;
+    } else {
+      LayoutUnit collapsible_border_spacing;
+      if (table_box_extent) {
+        // This is not the first section. Just add border-spacing.
+        collapsible_border_spacing = border_spacing.block_size;
+      } else {
+        // Entering the first section in this fragment. This is where the "table
+        // box" starts.
+        new_table_box_extent = BeginTableBoxLayout(
+            child_block_offset, block_start_border_padding());
+        child_block_offset += block_start_border_padding();
+
+        // We need to lay the section out before we can tell whether it should
+        // be preceded by border-spacing (if there is nothing inside, it should
+        // be omitted).
+        collapsible_border_spacing = border_spacing_before_first_section;
+      }
+
+      const LayoutUnit offset_for_childless_section = child_block_offset;
+
+      child_block_offset += collapsible_border_spacing;
+
+      const ConstraintSpace child_space = create_section_constraint_space(
+          child, child_block_offset, entry.GetSectionIndex());
+      child_result =
+          child.Layout(child_space, child_break_token, early_break_in_child);
+      child_inline_offset = section_inline_offset;
+
+      border_spacing_after_last_section = border_spacing.block_size;
+      if (To<PhysicalBoxFragment>(child_result->GetPhysicalFragment())
+              .HasDescendantsForTablePart()) {
+        // We want to add border-spacing after this section, but not if the
+        // current fragment is past the block-end of the section. This might
+        // happen if there are overflowing descendants, and this section should
+        // just create an zero-sized fragment.
+        if (child_break_token && child_break_token->IsAtBlockEnd()) {
+          border_spacing_after_last_section = LayoutUnit();
+        }
+      } else {
+        // There were no children inside. Omit the border-spacing previously
+        // added. Note that we should ideally re-lay out now if we're
+        // block-fragmented and ran out of space (the section may have had a
+        // non-zero block-size, for instance), since that would mean that we've
+        // used less space than actually turned out to be available. However,
+        // nobody will probably notice, and besides, our "empty section
+        // handling" isn't identical to other engines anyway.
+        child_block_offset = offset_for_childless_section;
       }
     }
-    if (const std::optional<LayoutUnit> section_last_baseline =
-            fragment.LastBaseline()) {
-      last_baseline = child_block_offset + *section_last_baseline;
+
+    if (constraint_space.HasBlockFragmentation()) {
+      const LayoutUnit fragmentainer_block_offset =
+          FragmentainerOffsetForChildren() + child_block_start_margin +
+          child_block_offset;
+      const BreakStatus break_status = BreakBeforeChildIfNeeded(
+          child, *child_result, fragmentainer_block_offset,
+          has_container_separation);
+      if (break_status == BreakStatus::kNeedsEarlierBreak) {
+        return container_builder_.Abort(LayoutResult::kNeedsEarlierBreak);
+      }
+      if (break_status == BreakStatus::kBrokeBefore) {
+        broke_inside = true;
+        break;
+      }
+      DCHECK_EQ(break_status, BreakStatus::kContinue);
     }
 
+    const LogicalBoxFragment fragment(
+        table_writing_direction,
+        To<PhysicalBoxFragment>(child_result->GetPhysicalFragment()));
+    if (child.IsTableSection()) {
+      if (!first_baseline) {
+        if (const std::optional<LayoutUnit> section_first_baseline =
+                fragment.FirstBaseline()) {
+          first_baseline = child_block_offset + *section_first_baseline;
+        }
+      }
+      if (const std::optional<LayoutUnit> section_last_baseline =
+              fragment.LastBaseline()) {
+        last_baseline = child_block_offset + *section_last_baseline;
+      }
+    }
+
+    child_block_offset += child_block_start_margin;
     container_builder_.AddResult(
-        *section_result,
-        LogicalOffset(section_inline_offset, child_block_offset));
-    child_block_offset += fragment.BlockSize();
+        *child_result, LogicalOffset(child_inline_offset, child_block_offset));
+    child_block_offset += fragment.BlockSize() + child_block_end_margin;
 
-    // Update the "table box" extent, now that we're past one section.
-    table_box_extent.end = child_block_offset;
+    if (child.IsTableSection()) {
+      if (new_table_box_extent) {
+        // The first section was added successfully. We're officially inside the
+        // table box!
+        DCHECK(!table_box_extent);
+        table_box_extent = new_table_box_extent;
+      }
+      // Update the "table box" extent, now that we're past one section.
+      table_box_extent->end = child_block_offset;
+    } else if (child.Style().CaptionSide() == ECaptionSide::kBottom) {
+      // We've successfully added bottom caption content, so we're past the
+      // table box.
+      is_past_table_box = true;
+    }
+
+    if (constraint_space.HasBlockFragmentation()) {
+      has_container_separation = true;
+      if (container_builder_.HasInflowChildBreakInside()) {
+        broke_inside = true;
+        break;
+      }
+    }
   }
-  container_builder_.SetHasSeenAllChildren();
 
-  LayoutUnit grid_block_size_inflation;
-  child_block_offset = EndTableBoxLayout(
-      border_padding.block_end, border_spacing_after_last_section,
-      minimal_table_grid_block_size, &table_box_extent,
-      &grid_block_size_inflation);
+  if (!table_box_extent && !is_past_table_box && !broke_inside) {
+    // We're not past the table box, we didn't break inside, but there was no
+    // section to kick off "table box" extent calculation. Do it now.
+    table_box_extent =
+        BeginTableBoxLayout(child_block_offset, block_start_border_padding());
+  }
+
+  const bool table_box_will_continue =
+      table_box_extent && !is_past_table_box && broke_inside;
+
+  if (!child_iterator.NextChild()) {
+    container_builder_.SetHasSeenAllChildren();
+  }
+
+  if (table_box_extent && !is_past_table_box) {
+    // If we had (any) break inside, we don't need end border-spacing, and
+    // should be at-least the fragmentainer size (if definite).
+    if (broke_inside) {
+      if (constraint_space.HasKnownFragmentainerBlockSize()) {
+        table_box_extent->end =
+            std::max(table_box_extent->end, fragmentainer_space_at_start);
+      }
+      border_spacing_after_last_section = LayoutUnit();
+    } else if (constraint_space.HasKnownFragmentainerBlockSize()) {
+      // Truncate trailing border-spacing to fit within the fragmentainer.
+      const LayoutUnit new_border_spacing_after_last_section =
+          std::min(border_spacing_after_last_section,
+                   fragmentainer_space_at_start - child_block_offset -
+                       border_padding.block_end)
+              .ClampNegativeToZero();
+      if (border_spacing_after_last_section !=
+          new_border_spacing_after_last_section) {
+        container_builder_.SetIsTruncatedByFragmentationLine();
+        border_spacing_after_last_section =
+            new_border_spacing_after_last_section;
+      }
+    }
+
+    if (!has_ended_table_box_layout) {
+      child_block_offset = EndTableBoxLayout(
+          border_padding.block_end, border_spacing_after_last_section,
+          minimal_table_grid_block_size, &*table_box_extent,
+          &grid_block_size_inflation);
+      has_ended_table_box_layout = true;
+
+      if (!broke_inside) {
+        // If the table box fits inside the fragmentainer, we're past it.
+        is_past_table_box =
+            !constraint_space.HasKnownFragmentainerBlockSize() ||
+            table_box_extent->end <= fragmentainer_space_at_start;
+      }
+    }
+  }
+
+  if (!table_box_extent) {
+    border_padding_sides_to_include.block_start = false;
+  }
+  if (!is_past_table_box &&
+      (!container_builder_.ShouldCloneBoxEndDecorations() ||
+       !table_box_extent)) {
+    border_padding_sides_to_include.block_end = false;
+  }
 
   add_captions(ECaptionSide::kBottom);
 
@@ -911,15 +1262,32 @@ const LayoutResult* TableLayoutAlgorithm::GenerateFragment(
   // as their margins are negative and larger than they are, break it. Chrome's
   // release builds, which have no such checks, go on with a negative intrinsic
   // block-size, which nothing reads of a table that is inflated.
-  const LayoutUnit captions_block_size =
-      child_block_offset - (table_box_extent.end - table_box_extent.start);
   DCHECK(block_size >= grid_block_size_inflation ||
-         captions_block_size < LayoutUnit());
-  container_builder_.SetIntrinsicBlockSize(block_size -
-                                           grid_block_size_inflation);
+         child_block_offset < table_box_extent->end - table_box_extent->start);
 
+  LayoutUnit intrinsic_block_size = block_size - grid_block_size_inflation;
+  if (!has_ended_table_box_layout && !is_past_table_box) {
+    // Include block-end border/padding/border-spacing when setting the
+    // block-size. Even if we're positive at this point that we're going to
+    // break inside, the fragmentation machinery expects this to be part of the
+    // block-size. The reason is that the algorithms themselves don't really
+    // know enough to tell for sure that we're *not* going to break inside. In
+    // order for FinishFragmentation() to make that decision correctly, add
+    // this, if it hasn't already been added.
+    const LayoutUnit table_block_end_fluff =
+        border_padding.block_end + border_spacing_after_last_section;
+    intrinsic_block_size += table_block_end_fluff;
+    block_size += table_block_end_fluff;
+  }
+  container_builder_.SetIntrinsicBlockSize(intrinsic_block_size);
+
+  block_size += previously_consumed_block_size;
   if (constraint_space.IsFixedBlockSize()) {
     block_size = constraint_space.AvailableSize().block_size;
+    if (constraint_space.MinBlockSizeShouldEncompassIntrinsicSize()) {
+      block_size = std::max(
+          block_size, previously_consumed_block_size + intrinsic_block_size);
+    }
   }
   container_builder_.SetFragmentsTotalBlockSize(block_size);
 
@@ -931,18 +1299,71 @@ const LayoutResult* TableLayoutAlgorithm::GenerateFragment(
   }
   container_builder_.SetIsTablePart();
 
+  if (is_fragmented) [[unlikely]] {
+    const BreakStatus status = FinishFragmentation(&container_builder_);
+    if (status == BreakStatus::kNeedsEarlierBreak) {
+      return container_builder_.Abort(LayoutResult::kNeedsEarlierBreak);
+    }
+    DCHECK_EQ(status, BreakStatus::kContinue);
+
+    // Which side to include is normally handled by FinishFragmentation(), but
+    // that function doesn't know about table weirdness (table captions flow
+    // before and after table borders and padding).
+    container_builder_.SetSidesToInclude(border_padding_sides_to_include);
+
+    // Finishing fragmentation may have shrunk the fragment size. Reflect such
+    // changes in the table box extent, so that we set the correct grid
+    // block-size further below.
+    if (table_box_extent) {
+      table_box_extent->end = std::min(table_box_extent->end,
+                                       container_builder_.FragmentBlockSize());
+    }
+  }
+
+  LogicalRect table_grid_rect;
+  if (table_box_extent) {
+    table_grid_rect = LogicalRect(
+        LayoutUnit(), table_box_extent->start, container_builder_.InlineSize(),
+        table_box_extent->end - table_box_extent->start);
+  }
+
+  bool has_entered_table_box = false;
+  if (is_fragmented) {
+    has_entered_table_box =
+        table_box_extent || (incoming_table_break_data &&
+                             incoming_table_break_data->has_entered_table_box);
+    container_builder_.SetBreakTokenData(
+        bindings::MakeGarbageCollected<TableBreakTokenData>(
+            rows, cell_block_constraints, sections, total_table_min_block_size_,
+            previously_consumed_table_box_block_size +
+                table_grid_rect.size.block_size,
+            has_entered_table_box, is_past_table_box));
+  }
+
   ColumnGeometriesBuilder geometry_builder(column_locations);
   VisitLayoutTableColumn(grouped_children.columns, column_locations.size(),
                          &geometry_builder);
   container_builder_.SetTableFragmentData(
       bindings::MakeGarbageCollected<TableFragmentData>(
-          LogicalRect(LayoutUnit(), table_box_extent.start,
-                      container_builder_.InlineSize(),
-                      table_box_extent.end - table_box_extent.start),
+          table_grid_rect,
           /*has_collapsed_borders=*/!table_borders.IsEmpty(),
           geometry_builder.TakeColumnGeometries()));
 
   container_builder_.HandleOofsAndSpecialDescendants();
+
+  if (container_builder_.ShouldCloneBoxEndDecorations() &&
+      has_entered_table_box && !table_box_will_continue &&
+      !is_known_to_be_last_table_box_) {
+    // The table's border box ends in this fragment. We started off without
+    // knowing this (unlike for all other box types, we cannot know this
+    // up-front for tables). Cloned block-end box decorations reduce available
+    // fragmentainer space available, to prevent child content from overlapping
+    // with this area. Since the border box ends here, we shouldn't have
+    // reserved space for this, so that we need to relayout with the new
+    // information in mind.
+    return container_builder_.Abort(LayoutResult::kNeedsRelayoutAsLastTableBox);
+  }
+
   return container_builder_.ToBoxFragment();
 }
 

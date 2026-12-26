@@ -257,6 +257,127 @@
     list(item(`${box("a", "column-span: all; padding-top: 15px", "<br>")}${lines(2)}`, "columns: 2")), [7, 10], [7, 25]);
   markers("a list item with columns and no line", list(item(box("a", "height: 10px"), "columns: 1")), [7, 5], [7, 15]);
 
+  // Tables. Their cells are 10 pixels wide or more, and have no padding.
+  const filler = (height) => `<div style="width: 10px; height: ${height}px"></div>`;
+  const cell = (id, height, content = filler(height), style = "", attributes = "") =>
+    `<td id=${id} style="padding: 0; ${style}" ${attributes}>${content}`;
+  const row = (id, ...cells) => `<tr id=${id}>${cells.join("")}</tr>`;
+  const table = (content, style = "", spacing = 4) =>
+    `<table id=table style="border-spacing: ${spacing}px; ${style}">${content}</table>`;
+  places("a table over columns", columns(
+    box("before", "height: 30px") + table(
+      `<tbody id=one>${row("r1", cell("c1", 40), cell("c2", 20))}${row("r2", cell("c3", 60), cell("c4", 10))}</tbody>
+       <tbody id=two>${row("r3", cell("c5", 25), cell("c6", 25))}${row("r4", cell("c7", 15))}</tbody>`,
+      "border: 3px solid; padding: 5px") + box("after", "height: 10px"),
+  ), offsets);
+  places("cells that go on in other columns", columns(
+    table(row("r1", cell("c1", 250), cell("c2", 30), cell("c3", 130)) + row("r2", cell("c4", 20)),
+      "border: 2px solid"),
+  ), offsets);
+  places("a table with collapsed borders over columns", columns(
+    table(row("r1", cell("c1", 60, undefined, "border: 4px solid"), cell("c2", 60, undefined, "border: 10px solid")) +
+      row("r2", cell("c3", 60, undefined, "border: 6px solid"), cell("c4", 20)) +
+      row("r3", cell("c5", 60), cell("c6", 60)),
+    "border-collapse: collapse; border: 8px solid"),
+  ), offsets);
+  places("cells of several rows over columns", columns(
+    table(
+      row("r1", cell("c1", 180, undefined, "", "rowspan=3"), cell("c2", 50)) + row("r2", cell("c3", 50)) +
+        row("r3", cell("c4", 50)) + row("r4", cell("c5", 30), cell("c6", 30)),
+    ),
+  ), offsets);
+  places("captions over columns", columns(
+    box("before", "height: 40px") + table(
+      `<caption id=top style="margin-bottom: 5px">${box("t", "height: 80px")}</caption>
+       <caption id=bottom style="caption-side: bottom; margin-top: 7px">${box("b", "height: 90px")}</caption>
+       ${row("r1", cell("c1", 30))}${row("r2", cell("c2", 30))}`,
+      "border: 1px solid"),
+  ), offsets);
+  places("the columns of a table over columns", columns(
+    box("before", "height: 50px") + table(
+      `<colgroup id=group><col id=first style="width: 20px"><col id=second style="width: 30px"></colgroup>
+       <col id=third><col id=missing>
+       <tbody>${row("r1", cell("c1", 60), cell("c2", 10), cell("c3", 10))}${row("r2", cell("c4", 80))}</tbody>
+       <tbody>${row("r3", cell("c5", 30))}</tbody>`,
+      "border: 2px solid; padding: 3px"),
+  ), (e) => (e.offsetParent ? offsets(e) : ""));
+  places("rows that grow at breaks", columns(
+    table(
+      row("r1", cell("c1", 50)) +
+        row("r2", cell("c2", 0, box("whole", "height: 60px; break-inside: avoid")), cell("c3", 70)) +
+        row("r3",
+          cell("c4", 0, box("a", "height: 40px") + box("b", "height: 30px; break-before: column")), cell("c5", 5)),
+    ),
+  ), offsets);
+  places("breaks that a table forces or avoids", columns(
+    table(
+      `<tbody id=one>${row("r1", cell("c1", 20))}${row("r2", cell("c2", 20, undefined, "break-after: column"))}</tbody>
+       <tbody id=two style="break-inside: avoid">${row("r3", cell("c3", 45))}${row("r4", cell("c4", 45))}</tbody>
+       <tbody id=three style="break-before: avoid">${row("r5", cell("c5", 10))}</tbody>`,
+    ),
+  ), offsets);
+  places("rows that stay whole", columns(
+    table([1, 2, 3, 4, 5].map((i) =>
+      `<tr id=r${i} style="break-inside: avoid">${cell(`c${i}`, 35)}${cell(`d${i}`, 10)}</tr>`).join("")),
+  ), offsets);
+  places("a table in balanced columns", balanced(
+    table([1, 2, 3, 4, 5, 6].map((i) => row(`r${i}`, cell(`c${i}`, 10 * i))).join(""), "border: 1px solid"),
+  ), offsets);
+  places("tables with a height over columns", columns(
+    table(row("r1", cell("c1", 10)) + `<tr id=r2 style="height: 50%">${cell("c2", 10)}</tr>`, "height: 170px"),
+  ), offsets);
+  places("a table in a cell over columns", columns(
+    table(row("r1", cell("c1", 30), cell("c2", 0, `<table id=inner style="border-spacing: 2px; border: 1px solid">
+      ${row("i1", cell("j1", 70))}${row("i2", cell("j2", 70))}</table>`)) + row("r2", cell("c3", 20))),
+  ), offsets);
+  places("aligned cells over columns", columns(
+    table(["baseline", "top", "middle", "bottom"].map((align) =>
+      cell(align, 0, box(`${align}-box`, "width: 10px; height: 30px"), `vertical-align: ${align}`)).join("") +
+      cell("tall", 160)),
+  ));
+  places("percentages in cells over columns", columns(
+    table(row("r1", cell("c1", 140), cell("c2", 0, box("half", "height: 50%; width: 10px"), "height: 100%"))),
+  ), offsets);
+  places("boxes out of flow in a broken table", columns(
+    table(
+      row("r1", cell("c1", 0, box("float", "float: left; width: 10px; height: 130px") + box("a", "height: 20px"))) +
+        `<tr id=r2 style="position: relative">${cell("c2", 0, box("b", "height: 90px") +
+          child("bottom", "bottom: 0; width: 8px; height: 20px") + child("static", "width: 6px; height: 6px"))}</tr>`,
+      "position: relative"),
+  ), offsets);
+  places("collapsed rows and columns over columns", columns(
+    table(
+      `<col id=gone style="visibility: collapse"><col id=kept>` + row("r1", cell("c1", 60), cell("c2", 60)) +
+        `<tr id=r2 style="visibility: collapse">${cell("c3", 60)}${cell("c4", 60)}</tr>` +
+        row("r3", cell("c5", 60), cell("c6", 60)),
+    ),
+  ), (e) => (e.offsetParent ? offsets(e) : ""));
+  places("cloned decorations of a table", columns(
+    table(
+      row("r1", cell("c1", 80)) + row("r2", cell("c2", 60, undefined, "border: 2px solid; box-decoration-break: clone")),
+      "border: 5px solid; padding: 3px; box-decoration-break: clone",
+    ),
+  ), offsets);
+  places("a table from right to left over columns", columns(
+    table(
+      `<col id=first style="width: 20px"><col id=second>` + row("r1", cell("c1", 70), cell("c2", 30)) +
+        row("r2", cell("c3", 70)),
+    ),
+    "height: 100px; direction: rtl",
+  ), (e) => (e.offsetParent ? offsets(e) : ""));
+  places("vertical tables over columns", ["vertical-lr", "vertical-rl"].map((mode, i) =>
+    `<div style="writing-mode: ${mode}; columns: 3; column-gap: 10px; column-fill: auto; width: 100px; height: 320px">
+      <table id=table${i} style="border-spacing: 4px; border: 2px solid"><col id=col${i}>
+        ${row(`r${i}`, cell(`c${i}`, 0, box(`a${i}`, "width: 90px; height: 10px")))}
+        ${row(`s${i}`, cell(`d${i}`, 0, box(`b${i}`, "width: 60px; height: 20px")))}</table></div>`).join(""),
+    (e) => (e.offsetParent ? offsets(e) : ""));
+  run("hits in a table over columns", ({ root, at }) => {
+    root.innerHTML = columns(
+      table(row("r1", cell("c1", 60), cell("c2", 20)) + row("r2", cell("c3", 90), cell("c4", 90)), "", 5),
+    );
+    return at([10, 10], [25, 50], [10, 70], [10, 90], [120, 10], [135, 40], [120, 68], [10, 2]);
+  });
+
   // One change after another, each read after its own layout.
   run("changes", ({ root, element, rects }) => {
     root.innerHTML = columns(

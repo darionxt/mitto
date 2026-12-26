@@ -1353,8 +1353,7 @@ BreakStatus ColumnLayoutAlgorithm::LayoutSpanner(
 
     BreakStatus break_status = BreakBeforeChildIfNeeded(
         spanner_node, *result, fragmentainer_block_offset,
-        FragmentainerCapacityForChildren(), has_processed_first_child_,
-        &container_builder_);
+        has_processed_first_child_);
 
     if (break_status != BreakStatus::kContinue) {
       // We need to break, either before the spanner, or even earlier.
@@ -1761,7 +1760,8 @@ LayoutUnit ColumnLayoutAlgorithm::OffsetInCurrentRow(
   }
 
   if (const BlockBreakToken* const break_token = GetBreakToken()) {
-    if (const auto* data = break_token->TokenData()) {
+    if (const auto* const data =
+            DynamicTo<MulticolBreakTokenData>(break_token->TokenData())) {
       // Add row progress from previous outer fragmentainers.
       line_offset += data->consumed_row_block_size;
     }
