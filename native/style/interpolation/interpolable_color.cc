@@ -157,13 +157,20 @@ Color InterpolableColor::Resolve() const {
 
 void InterpolableColor::Composite(double scale,
                                   const InterpolableColor& other) {
-  const auto* const sum = std::get_if<Sum>(&value_);
-  const bool keeps_alpha =
-      sum && sum->alpha == std::get<Sum>(other.value_).alpha;
-  ScaleAndAdd(scale, other);
-  if (keeps_alpha) {
-    std::get<Sum>(value_).alpha = std::get<Sum>(other.value_).alpha;
+  auto* const sum = std::get_if<Sum>(&value_);
+  const auto* const other_sum = std::get_if<Sum>(&other.value_);
+  if (sum && other_sum) {
+    const bool keeps_alpha = sum->alpha == other_sum->alpha;
+    ScaleAndAddSum(scale, *other_sum, other.current_color_);
+    if (keeps_alpha) {
+      sum->alpha = other_sum->alpha;
+    }
+    return;
   }
+  InterpolableColor other_blend(other.value_, other.current_color_);
+  ConvertToBlend();
+  other_blend.ConvertToBlend();
+  ScaleAndAdd(scale, other_blend);
 }
 
 std::unique_ptr<InterpolableValue> InterpolableColor::Clone() const {
@@ -214,17 +221,23 @@ void InterpolableColor::ScaleAndAdd(double scale,
     return;
   }
 
-  Sum& sum = std::get<Sum>(value_);
   const Sum& other_sum = std::get<Sum>(other_color.value_);
-  DCHECK(sum.space == other_sum.space);
+  DCHECK(std::get<Sum>(value_).space == other_sum.space);
+  ScaleAndAddSum(scale, other_sum, other_color.current_color_);
+}
+
+void InterpolableColor::ScaleAndAddSum(double scale,
+                                       const Sum& other,
+                                       const Color& current_color) {
+  Sum& sum = std::get<Sum>(value_);
   if (sum.current_color == 0) {
-    current_color_ = other_color.current_color_;
+    current_color_ = current_color;
   }
   for (size_t i = 0; i < sum.components.size(); ++i) {
-    sum.components[i] = sum.components[i] * scale + other_sum.components[i];
+    sum.components[i] = sum.components[i] * scale + other.components[i];
   }
-  sum.alpha = sum.alpha * scale + other_sum.alpha;
-  sum.current_color = sum.current_color * scale + other_sum.current_color;
+  sum.alpha = sum.alpha * scale + other.alpha;
+  sum.current_color = sum.current_color * scale + other.current_color;
 }
 
 // static

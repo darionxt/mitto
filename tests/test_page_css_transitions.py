@@ -189,6 +189,23 @@ def test_a_change_starts_a_transition(program: Path) -> None:
         ),
         pytest.param("all 1s", "color: red", "color: blue", ["color"], id="currentcolor stays"),
         pytest.param("all 1s", "zoom: 1; width: 9px", "zoom: 2", ["zoom"], id="a zoomed length stays"),
+        pytest.param(
+            "all 1s",
+            "grid-template-rows: 0fr",
+            "grid-template-rows: 1fr",
+            ["grid-template-rows"],
+            id="the tracks of a grid",
+        ),
+        pytest.param(
+            "all 1s", "grid-template-rows: 1fr", "grid-template-rows: 1fr 1fr", [], id="another number of tracks"
+        ),
+        pytest.param(
+            "column-rule 1s",
+            "column-rule: 1px solid red",
+            "column-rule: 2px dotted blue",
+            ["column-rule-color", "column-rule-width"],
+            id="the rule of a gap",
+        ),
         pytest.param("--x 1s", "--x: a", "--x: b", [], id="a custom property"),
         pytest.param("--x 1s allow-discrete", "--x: a", "--x: b", ["--x"], id="a jump of a custom property"),
         pytest.param("--x 1s allow-discrete", "", "--x: b", ["--x"], id="a custom property that had none"),

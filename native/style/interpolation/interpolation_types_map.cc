@@ -8,6 +8,9 @@
 #include "mitto/style/interpolation/css_color_interpolation_type.h"
 #include "mitto/style/interpolation/css_default_interpolation_type.h"
 #include "mitto/style/interpolation/css_filter_list_interpolation_type.h"
+#include "mitto/style/interpolation/css_gap_color_list_interpolation_type.h"
+#include "mitto/style/interpolation/css_gap_length_list_interpolation_type.h"
+#include "mitto/style/interpolation/css_grid_template_property_interpolation_type.h"
 #include "mitto/style/interpolation/css_keyword_interpolation_type.h"
 #include "mitto/style/interpolation/css_length_interpolation_type.h"
 #include "mitto/style/interpolation/css_length_list_interpolation_type.h"
@@ -38,6 +41,9 @@ constexpr CssLengthListInterpolationType kDashes(/*is_additive=*/false);
 constexpr CssDefaultInterpolationType kDefault;
 constexpr CssKeywordInterpolationType kDisplay(CssPropertyId::kDisplay);
 constexpr CssFilterListInterpolationType kFilterList;
+constexpr CssGapColorListInterpolationType kGapColorList;
+constexpr CssGapLengthListInterpolationType kGapLengthList;
+constexpr CssGridTemplatePropertyInterpolationType kGridTemplate;
 constexpr CssLengthInterpolationType kLength;
 constexpr CssLengthListInterpolationType kLengthList(/*is_additive=*/true);
 constexpr CssLengthOrKeywordListInterpolationType kLengthOrKeywordList;
@@ -68,6 +74,12 @@ constexpr const InterpolationType* kDefaultTypes[] = {&kDefault};
 constexpr const InterpolationType* kDisplayTypes[] = {&kDisplay, &kDefault};
 constexpr const InterpolationType* kFilterListTypes[] = {&kFilterList,
                                                          &kDefault};
+constexpr const InterpolationType* kGapColorListTypes[] = {&kGapColorList,
+                                                           &kDefault};
+constexpr const InterpolationType* kGapLengthListTypes[] = {&kGapLengthList,
+                                                            &kDefault};
+constexpr const InterpolationType* kGridTemplateTypes[] = {&kGridTemplate,
+                                                           &kDefault};
 constexpr const InterpolationType* kLengthListTypes[] = {&kLengthList,
                                                          &kDefault};
 constexpr const InterpolationType* kLengthOrKeywordListTypes[] = {
@@ -227,6 +239,15 @@ base::span<const InterpolationType* const> InterpolationTypesOf(
     case CssPropertyId::kBackdropFilter:
     case CssPropertyId::kFilter:
       return kFilterListTypes;
+    case CssPropertyId::kColumnRuleColor:
+    case CssPropertyId::kRowRuleColor:
+      return kGapColorListTypes;
+    case CssPropertyId::kColumnRuleWidth:
+    case CssPropertyId::kRowRuleWidth:
+      return kGapLengthListTypes;
+    case CssPropertyId::kGridTemplateColumns:
+    case CssPropertyId::kGridTemplateRows:
+      return kGridTemplateTypes;
     case CssPropertyId::kBackgroundSize:
     case CssPropertyId::kClip:
     case CssPropertyId::kMaskSize:

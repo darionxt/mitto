@@ -3,6 +3,7 @@
 
 #include "mitto/style/interpolation/interpolation.h"
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <string>
@@ -1234,6 +1235,218 @@ TEST(InterpolationTest, TransitionsWinOverImportantRules) {
   animations.BeginTransitions();
   animations.Add("order", {"1"}, {"1"}, 0);
   EXPECT_EQ(animations.Apply("order:10 !important", "order"), "1");
+}
+
+// As grid-template-columns-interpolation.html in css/css-grid/animation of
+// web-platform-tests has them.
+TEST(InterpolationTest, GridTracks) {
+  struct Case {
+    std::string_view start;
+    std::string_view end;
+    double fraction;
+    std::string_view value;
+  };
+  constexpr Case kCases[] = {
+      {"10px 20px 30px", "20px 30px 40px", 0.4, "14px 24px 34px"},
+      {"10px 20px", "20% 40px", 0.4, "calc(8% + 6px) 28px"},
+      {"1fr 1fr", "2fr 3fr", 0.6, "1.6fr 2.2fr"},
+      {"minmax(10px, 1fr)", "minmax(20px, 2fr)", 0.4, "minmax(14px, 1.4fr)"},
+      {"fit-content(10px)", "fit-content(20px)", 0.4, "fit-content(14px)"},
+      {"repeat(2, 1fr 10px)", "repeat(2, 2fr 20px)", 0.4,
+       "repeat(2, 1.4fr 14px)"},
+      // A track that does not go over changes halfway, and only that one.
+      {"1fr 1fr 1fr", "2fr auto 2fr", 0.4, "1.4fr 1fr 1.4fr"},
+      {"1fr 1fr 1fr", "2fr auto 2fr", 0.6, "1.6fr auto 1.6fr"},
+      {"auto auto", "auto min-content", 0.4, "auto auto"},
+      {"minmax(20px, 2fr)", "minmax(30px, auto)", 0.6, "minmax(26px, auto)"},
+      {"10px 10px", "1fr fit-content(20px)", 0.4, "10px 10px"},
+      {"10px 10px", "1fr fit-content(20px)", 0.6, "1fr fit-content(20px)"},
+      // The names of the lines do too.
+      {"1fr [a b] 1fr [d] 1fr", "2fr [c] auto 2fr", 0.4,
+       "1.4fr [a b] 1fr [d] 1.4fr"},
+      {"1fr [a b] 1fr [d] 1fr", "2fr [c] auto 2fr", 0.6,
+       "1.6fr [c] auto 1.6fr"},
+      // No track of these goes over.
+      {"10px 20px 30px", "20px 30px", 0.4, "10px 20px 30px"},
+      {"10px 20px 30px", "20px 30px", 0.6, "20px 30px"},
+      {"none", "20px 30px", 0.4, "none"},
+      {"1fr repeat(2, 1fr 10px)", "2fr repeat(3, 2fr 20px)", 0.4,
+       "1fr repeat(2, 1fr 10px)"},
+      {"1fr 1fr", "repeat(2, 2fr)", 0.4, "1fr 1fr"},
+      {"10px repeat(auto-fill, 20px)", "20px repeat(auto-fill, 40px)", 0.4,
+       "10px repeat(auto-fill, 20px)"},
+      {"subgrid [a]", "subgrid [b]", 0.4, "subgrid [a]"},
+  };
+  for (const Case& test : kCases) {
+    SCOPED_TRACE(test.end);
+    EXPECT_EQ(
+        Between("grid-template-columns", test.start, test.end, test.fraction),
+        test.value);
+    EXPECT_EQ(
+        Between("grid-template-rows", test.start, test.end, test.fraction),
+        test.value);
+  }
+}
+
+// As grid-template-columns-composition.html and the tests of neutral keyframes
+// beside it have them.
+TEST(InterpolationTest, GridTracksAddToWhatIsUnderneath) {
+  constexpr std::string_view kColumns = "grid-template-columns";
+  EXPECT_EQ(OnTopOf("50px 10%", kColumns, {"100px 100px", kAdd},
+                    {"200px 20%", kAdd}, 0.5),
+            "200px calc(20% + 50px)");
+  EXPECT_EQ(
+      OnTopOf("1fr 1fr", kColumns, {"1fr 2fr", kAdd}, {"2fr 1fr", kAdd}, 0.5),
+      "2.5fr 2.5fr");
+  EXPECT_EQ(OnTopOf("1fr", kColumns, {"1fr", kAdd}, {"3fr"}, 0.5), "2.5fr");
+  // A track that does not go with the one underneath takes its place, with the
+  // names of the lines.
+  EXPECT_EQ(
+      OnTopOf("1fr 1fr", kColumns, {"1fr auto", kAdd}, {"3fr 3fr", kAdd}, 0),
+      "2fr auto");
+  EXPECT_EQ(OnTopOf("[x] 1fr 1fr", kColumns, {"1fr [a b] 1fr [d]", kAdd},
+                    {"3fr [c] 3fr", kAdd}, 0),
+            "2fr [a b] 2fr [d]");
+  EXPECT_EQ(OnTopOf("[x] 1fr 1fr", kColumns, {"1fr [a b] 1fr [d]", kAdd},
+                    {"3fr [c] 3fr", kAdd}, 0.5),
+            "3fr [c] 3fr");
+  EXPECT_EQ(OnTopOf("1fr 1fr 1fr", kColumns, {"1fr 1fr", kAdd},
+                    {"3fr 3fr", kAdd}, 0.5),
+            "2fr 2fr");
+  EXPECT_EQ(OnTopOf("1fr 1fr", kColumns, {"none", kAdd}, {"1fr 1fr", kAdd}, 0),
+            "none");
+
+  EXPECT_EQ(OnTopOf("[a] 10px minmax(10px, 1fr)", kColumns, {},
+                    {"30px [b] minmax(30px, 3fr)"}, 0.25),
+            "[a] 15px minmax(15px, 1.5fr)");
+  EXPECT_EQ(OnTopOf("10px fit-content(10px)", kColumns, {},
+                    {"30px minmax(30px, 3fr)"}, 0.5),
+            "20px minmax(30px, 3fr)");
+  EXPECT_EQ(OnTopOf("none", kColumns, {}, {"30px"}, 0.4), "none");
+}
+
+// As css/css-gaps/animation of web-platform-tests has them.
+TEST(InterpolationTest, ColorsOfGapRules) {
+  constexpr std::string_view kColumns = "column-rule-color";
+  EXPECT_EQ(Between(kColumns, "black", "red", 0.3), "rgb(77, 0, 0)");
+  EXPECT_EQ(
+      Between("row-rule-color", "black, red, blue", "red, blue, red", 0.3),
+      "rgb(77, 0, 0), rgb(179, 0, 77), rgb(77, 0, 179)");
+  // repeat() with a number is as many values as it comes to.
+  EXPECT_EQ(Between(kColumns, "repeat(2, red)", "blue", 0.3),
+            "rgb(179, 0, 77), rgb(179, 0, 77)");
+  // The values of an automatic one go over among each other.
+  EXPECT_EQ(
+      Between(kColumns, "repeat(auto, red)", "repeat(auto, blue, blue)", 0.3),
+      "repeat(auto, rgb(179, 0, 77), rgb(179, 0, 77))");
+  EXPECT_EQ(Between(kColumns, "repeat(2, red), repeat(auto, red), red",
+                    "blue, blue, repeat(auto, blue), blue", 0.6),
+            "rgb(102, 0, 153), rgb(102, 0, 153), "
+            "repeat(auto, rgb(102, 0, 153)), rgb(102, 0, 153)");
+  EXPECT_EQ(Between(kColumns, "red, repeat(auto, red)",
+                    "blue, blue, repeat(auto, blue)", 0.4),
+            "rgb(255, 0, 0), repeat(auto, rgb(255, 0, 0))");
+  EXPECT_EQ(Between(kColumns, "red, repeat(auto, red)",
+                    "blue, repeat(auto, blue), blue", 0.6),
+            "rgb(0, 0, 255), repeat(auto, rgb(0, 0, 255)), rgb(0, 0, 255)");
+
+  TestAnimations animations;
+  animations.Add(kColumns, {"currentcolor"}, {"rgb(0, 0, 100)"}, 0.5);
+  EXPECT_EQ(animations.Apply("color:rgb(100, 0, 0)", kColumns),
+            "rgb(50, 0, 50)");
+}
+
+TEST(InterpolationTest, ColorsOfGapRulesAddToWhatIsUnderneath) {
+  constexpr std::string_view kRows = "row-rule-color";
+  EXPECT_EQ(OnTopOf("repeat(2, black, black), red", kRows, {},
+                    {"repeat(2, red, red), black"}, 0.5),
+            "rgb(128, 0, 0), rgb(128, 0, 0), rgb(128, 0, 0), rgb(128, 0, 0), "
+            "rgb(128, 0, 0)");
+  EXPECT_EQ(OnTopOf("repeat(auto, black)", kRows, {},
+                    {"repeat(auto, red, blue)"}, 0.5),
+            "repeat(auto, rgb(128, 0, 0), rgb(0, 0, 128))");
+  EXPECT_EQ(OnTopOf("rgb(10, 20, 30)", kRows, {"rgb(1, 2, 3)", kAdd},
+                    {"rgb(3, 2, 1)", kAdd}, 0.5),
+            "rgb(12, 22, 32)");
+  EXPECT_EQ(
+      OnTopOf("rgb(10, 20, 30)", kRows, {"repeat(auto, rgb(1, 2, 3))", kAdd},
+              {"repeat(auto, rgb(3, 2, 1))", kAdd}, 0.5),
+      "repeat(auto, rgb(2, 2, 2))");
+  // Unlike for a property of one color, Blink adds the components of two color
+  // spaces as they are, of which those in Oklab are next to nothing in sRGB.
+  EXPECT_EQ(OnTopOf("rgb(100, 0, 0)", kRows, {}, {"oklab(0.5 0.1 0.1)"}, 0.5),
+            "rgb(50, 0, 0)");
+}
+
+// As css/css-gaps/animation of web-platform-tests has them.
+TEST(InterpolationTest, WidthsOfGapRules) {
+  constexpr std::string_view kColumns = "column-rule-width";
+  EXPECT_EQ(Between(kColumns, "10px", "20px", 0.3), "13px");
+  EXPECT_EQ(Between(kColumns, "thin, thick", "medium, 1em", 0.5), "2px, 10px");
+  EXPECT_EQ(Between("row-rule-width", "10px, 20px", "20px, 40px", 0.3),
+            "13px, 26px");
+  EXPECT_EQ(Between(kColumns, "10px, 20px", "20px, 30px, 40px", 0.5),
+            "15px, 25px, 25px, 20px, 20px, 30px");
+  EXPECT_EQ(Between(kColumns, "repeat(1, 20px)", "repeat(2, 30px, 30px)", 0.6),
+            "26px, 26px, 26px, 26px");
+  EXPECT_EQ(
+      Between(kColumns, "repeat(auto, 20px)", "repeat(auto, 30px, 30px)", -0.3),
+      "repeat(auto, 17px, 17px)");
+  EXPECT_EQ(Between(kColumns, "repeat(2, 20px), repeat(auto, 20px), 20px",
+                    "30px, 30px, repeat(auto, 30px), 30px", 0.3),
+            "23px, 23px, repeat(auto, 23px), 23px");
+  EXPECT_EQ(Between(kColumns, "20px, repeat(auto, 20px)",
+                    "30px, 30px, repeat(auto, 30px)", 0.4),
+            "20px, repeat(auto, 20px)");
+  EXPECT_EQ(Between(kColumns, "10px", "20px", -2), "0px");
+  // Part of a pixel is lost, with no regard to those of the screen.
+  EXPECT_EQ(Between(kColumns, "0px", "1px", 0.9), "0px");
+  EXPECT_EQ(Between(kColumns, "10px", "11px", 0.9), "10px");
+
+  // A list repeats up to 1000 values, however many its repeat() asks for.
+  const std::string many =
+      Between(kColumns, "repeat(100000, 10px, 20px)", "30px", 0.5);
+  EXPECT_EQ(std::ranges::count(many, ','), 999);
+  EXPECT_TRUE(many.ends_with("20px, 25px"));
+}
+
+TEST(InterpolationTest, WidthsOfGapRulesAddToWhatIsUnderneath) {
+  constexpr std::string_view kRows = "row-rule-width";
+  EXPECT_EQ(OnTopOf("repeat(2, 20px, 20px), repeat(1, 30px)", kRows, {},
+                    {"repeat(2, 40px, 40px), repeat(1, 40px)"}, 0.5),
+            "30px, 30px, 30px, 30px, 35px");
+  EXPECT_EQ(
+      OnTopOf("10px", kRows, {"5px, 10px", kAdd}, {"15px, 20px", kAdd}, 0.5),
+      "20px, 25px");
+  EXPECT_EQ(
+      OnTopOf("repeat(auto, 10px)", kRows, {"repeat(auto, 5px, 10px)", kAdd},
+              {"repeat(auto, 15px, 20px)", kAdd}, 0.5),
+      "repeat(auto, 20px, 25px)");
+  EXPECT_EQ(
+      OnTopOf("repeat(auto, 10px)", kRows, {"5px", kAdd}, {"15px", kAdd}, 0.5),
+      "10px");
+}
+
+TEST(InterpolationTest, WidthsOfGapRulesOfAZoomedElement) {
+  TestAnimations animations;
+  animations.Add("column-rule-width", {}, {"30px"}, 0.5);
+  animations.Add("row-rule-width", {"repeat(auto, 10px)"},
+                 {"repeat(auto, 30px)"}, 0.5);
+  constexpr std::string_view kDeclarations = "zoom:2;column-rule-width:10px";
+  EXPECT_EQ(animations.Apply(kDeclarations, "column-rule-width"), "20px");
+  // Blink zooms the values of an automatic repeat() twice.
+  EXPECT_EQ(animations.Apply(kDeclarations, "row-rule-width"),
+            "repeat(auto, 40px)");
+
+  // And those of the parent.
+  const scoped_refptr<const ComputedStyle> parent_style =
+      TestStyle("zoom:2;column-rule-width:10px");
+  CascadeOptions options;
+  options.parent_style = parent_style.get();
+  options.root_style = parent_style.get();
+  TestAnimations inherited;
+  inherited.Add("column-rule-width", {"inherit"}, {"inherit"}, 0.5);
+  EXPECT_EQ(inherited.Apply("", "column-rule-width", options), "20px");
 }
 
 TEST(InterpolationTest, TransitionsGiveWayToAnimations) {

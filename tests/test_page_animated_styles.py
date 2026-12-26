@@ -142,6 +142,17 @@ _VALUE_CASES: list[tuple[str, str, str, dict[float, str]]] = [
     ("filter", "['none', 'opacity(0.5) blur(10px)']", "", {0.5: "opacity(0.75) blur(5px)"}),
     ("filter", "['blur(4px)', 'sepia(1)']", "", {0.4: "blur(4px)", 0.5: "sepia(1)"}),
     ("backdrop-filter", "['hue-rotate(0deg)', 'hue-rotate(180deg)']", "", {0.25: "hue-rotate(45deg)"}),
+    # The tracks of a grid, and the rules in its gaps.
+    (
+        "grid-template-columns",
+        "['1fr [a] 10px auto', '2fr [b] 20px min-content']",
+        "",
+        {0.4: "1.4fr [a] 14px auto", 0.5: "1.5fr [b] 15px min-content"},
+    ),
+    ("grid-template-columns", "['10px 30px', '30px 40px']", "display: grid", {0.5: "20px 35px"}),
+    ("grid-template-rows", "['10px 20px', '10px']", "", {0.4: "10px 20px", 0.5: "10px"}),
+    ("column-rule-color", "['repeat(2, red)', 'blue']", "", {0.3: "rgb(179, 0, 77), rgb(179, 0, 77)"}),
+    ("row-rule-width", "['10px, 20px', '30px']", "row-rule-style: solid", {0.5: "20px, 25px"}),
 ]
 
 
@@ -206,6 +217,12 @@ def test_values_that_add_to_what_is_underneath(program: Path) -> None:
           filter: values('filter', 'filter: brightness(0.5)', {
             filter: ['brightness(1)', 'brightness(1.5)'], composite: 'accumulate',
           }, [0, 0.5, 1]),
+          tracks: values('grid-template-columns', 'grid-template-columns: 1fr [x] 1fr', {
+            gridTemplateColumns: ['1fr [a] 1fr', '3fr [b] auto'], composite: 'add',
+          }, [0, 0.5, 1]),
+          rule: values('column-rule-color', 'column-rule-color: rgb(10, 20, 30)', {
+            columnRuleColor: ['rgb(1, 1, 1), rgb(2, 2, 2)', 'rgb(3, 3, 3), rgb(4, 4, 4)'], composite: 'add',
+          }, [0.5]),
         };
         """,
     )
@@ -222,6 +239,8 @@ def test_values_that_add_to_what_is_underneath(program: Path) -> None:
         "shadow": ["rgb(10, 20, 30) 1px 2px 3px 4px, rgb(1, 1, 1) 15px 30px 0px 0px"],
         # Where a filter is at 1, it changes nothing, so amounts add up from there.
         "filter": ["brightness(0.5)", "brightness(0.75)", "brightness(1)"],
+        "tracks": ["2fr [a] 2fr", "3fr [b] auto", "4fr [b] auto"],
+        "rule": ["rgb(12, 22, 32), rgb(13, 23, 33)"],
     }
 
 
@@ -360,6 +379,27 @@ def test_an_animated_transform_moves_a_box(program: Path) -> None:
         """,
     )
     assert got == [[10, 20, 100], [60, 20, 100], [110, 20, 100], [60, 20, 50], [10, 20, 50]]
+
+
+def test_an_animated_row_opens_and_closes(program: Path) -> None:
+    """A grid whose row's factor of `fr` is on its way from 0 to 1 has that part of its content's height. As in Blink,
+    the row then has the same part of the grid's height."""
+    got = _evaluate(
+        program,
+        """
+        const element = add('display: grid; grid-template-rows: 0fr');
+        const inner = add('overflow: hidden', element);
+        add('height: 100px', inner);
+        const animation = still(element, { gridTemplateRows: '1fr' }, 0);
+        const heights = [0, 0.25, 0.5, 1].map((progress) => {
+          animation.currentTime = progress * 1000;
+          return [element.offsetHeight, read(element, 'grid-template-rows')];
+        });
+        animation.cancel();
+        return [...heights, [element.offsetHeight, read(element, 'grid-template-rows')]];
+        """,
+    )
+    assert got == [[0, "0px"], [25, "6.25px"], [50, "25px"], [100, "100px"], [0, "0px"]]
 
 
 def test_an_animation_changes_the_style_only_while_it_is_in_effect(program: Path) -> None:

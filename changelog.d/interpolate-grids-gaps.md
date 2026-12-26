@@ -1,0 +1,1 @@
+- A Page, whose API stays private, takes the tracks of a grid and the rules in its gaps step by step from one keyframe of an animation, or one style of a transition, to the next: `grid-template-columns` and `grid-template-rows`, so that a row opens from `0fr` to `1fr`, and the colors and widths of `column-rule` and `row-rule` ([runtime.md](docs/runtime.md#web-animations)).

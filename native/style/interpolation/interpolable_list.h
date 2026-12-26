@@ -31,12 +31,20 @@ class InterpolableList final : public InterpolableValue {
  public:
   using Items = std::vector<std::unique_ptr<InterpolableValue>>;
 
+  // The most items that a list repeats up to. The rest of a longer one is lost.
+  static constexpr size_t kMaxRepeatedLength = 1000;
+
   // How two items go over into each other, or no value if they do not.
   using MergeItems = base::FunctionRef<PairwiseInterpolationValue(
       std::unique_ptr<InterpolableValue> start,
       std::unique_ptr<InterpolableValue> end)>;
   using AreCompatible = base::FunctionRef<bool(const InterpolableValue& a,
                                                const InterpolableValue& b)>;
+  // Puts `other` on top of `item`, of which `scale` stays.
+  using CompositeItems =
+      base::FunctionRef<void(InterpolableValue& item,
+                             double scale,
+                             const InterpolableValue& other)>;
   // Gives two items the form in which they go over into each other or add up,
   // or returns false if they do neither.
   using MakeCompatible =
@@ -64,6 +72,12 @@ class InterpolableList final : public InterpolableValue {
                         double underlying_fraction,
                         InterpolationValue value,
                         AreCompatible are_compatible);
+  // As above, for items that do not simply add up.
+  static void Composite(InterpolationValue& underlying,
+                        double underlying_fraction,
+                        InterpolationValue value,
+                        AreCompatible are_compatible,
+                        CompositeItems composite_items);
 
   // The two functions for lists that do not repeat, such as one of shadows. Any
   // list may be empty.

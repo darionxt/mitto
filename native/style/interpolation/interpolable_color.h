@@ -48,7 +48,8 @@ class InterpolableColor final : public InterpolableValue {
   Color Resolve() const;
 
   // As ScaleAndAdd(), but two colors of the same alpha keep it, as they do in
-  // Blink where a whole value is a color.
+  // Blink where a whole value or an item of a list is a color. That adds the
+  // components of two color spaces too, as they are.
   void Composite(double scale, const InterpolableColor& other);
 
   // InterpolableValue:
@@ -81,6 +82,10 @@ class InterpolableColor final : public InterpolableValue {
 
   static Sum SumOf(Color color);
 
+  // `current_color` is that of `other`.
+  void ScaleAndAddSum(double scale,
+                      const Sum& other,
+                      const Color& current_color);
   void ConvertToBlend();
 
   std::variant<Sum, Blend> value_;
