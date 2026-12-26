@@ -89,6 +89,9 @@ class LayoutResult final : public cppgc::GarbageCollected<LayoutResult> {
                const PhysicalFragment* physical_fragment,
                LineBoxFragmentBuilder* builder);
 
+  // A copy whose fragment is one too, for content that repeats.
+  static const LayoutResult* Clone(const LayoutResult& other);
+
   LayoutResult(const LayoutResult&) = delete;
   LayoutResult& operator=(const LayoutResult&) = delete;
   ~LayoutResult();
@@ -423,7 +426,7 @@ class LayoutResult final : public cppgc::GarbageCollected<LayoutResult> {
 #endif
 
   mutable ConstraintSpace space_;
-  const cppgc::Member<const PhysicalFragment> physical_fragment_;
+  cppgc::Member<const PhysicalFragment> physical_fragment_;
   // Blink keeps it in its rare data, which is on its heap. This rare data is
   // not, so the result traces it itself.
   cppgc::Member<const GridLayoutData> grid_layout_data_;

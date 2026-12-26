@@ -14,8 +14,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include <optional>
+#include <vector>
 
+#include "base/functional/function_ref.h"
 #include "mitto/geometry/physical_offset.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/geometry/physical_rect.h"
@@ -57,9 +58,10 @@ class LayoutTableColumn final : public LayoutBox {
   // cells. All are zero where the table has no column for it.
   PhysicalSize StitchedSize() const override;
   PhysicalOffset PhysicalLocation() const override;
-  // Its size from the first section to the end of the last one, which
-  // StitchedSize() does not go by.
-  PhysicalSize SizeAlongSections() const;
+  // Its part in each fragment of the table that has sections, from the start of
+  // the first of those to the end of the last one, which StitchedSize() does
+  // not go by. Relative to the first part.
+  std::vector<PhysicalRect> PartsRelativeToFirst() const;
 
   bool CanHaveChildren() const override;
   bool IsChildAllowed(LayoutObject* child,
@@ -72,8 +74,16 @@ class LayoutTableColumn final : public LayoutBox {
   void WillBeRemovedFromTree() override;
 
  private:
-  // In the group that it is in, or in the table.
-  std::optional<PhysicalRect> RectInParent() const;
+  // The part of the column in a fragment of the table.
+  struct SynthesizedFragment {
+    // In the part of the group that it is in, or in the fragment of the table.
+    PhysicalRect rect;
+    PhysicalOffset offset_from_root_fragmentation_context;
+  };
+
+  // Calls `callback` for each part, until it returns false.
+  void ForAllSynthesizedFragments(
+      base::FunctionRef<bool(const SynthesizedFragment&)> callback) const;
 
   LayoutObjectChildList* VirtualChildren() override;
   const LayoutObjectChildList* VirtualChildren() const override;
