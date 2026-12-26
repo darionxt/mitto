@@ -171,6 +171,10 @@ LayoutBox::LayoutBox(Node* node) : LayoutBoxModelObject(node) {
 
 LayoutBox::~LayoutBox() = default;
 
+LayoutBox* LayoutBox::ContentLayoutBox() {
+  return this;
+}
+
 void LayoutBox::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(scrollable_area_);
   visitor->Trace(layout_results_);

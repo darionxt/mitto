@@ -390,9 +390,10 @@ bool ScrollableArea::EnqueueScrollEventIfNeeded() {
 }
 
 Node* ScrollableArea::EventTargetNode() const {
-  // Blink takes the fieldset for the box around its content, which no fieldset
-  // has here yet.
-  Node* const node = box_->GetNode();
+  Node* node = box_->GetNode();
+  if (!node && box_->Parent() && box_->Parent()->IsFieldset()) {
+    node = box_->Parent()->GetNode();
+  }
   if (node && node->IsElementNode() &&
       !static_cast<const Element*>(node)->GetLayoutBoxForScrolling()) {
     return nullptr;

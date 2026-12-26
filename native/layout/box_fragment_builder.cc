@@ -65,7 +65,12 @@ void BoxFragmentBuilder::SetInitialFragmentGeometry(
   // Table rows and sections have no borders or padding of their own.
   if (!node_ || (!node_.IsTableSection() && !node_.IsTableRow())) {
     border_scrollbar_padding_ =
-        border_padding_ + initial_fragment_geometry.scrollbar;
+        initial_fragment_geometry.border + initial_fragment_geometry.scrollbar;
+    // Padding doesn't take up layout space in fieldset containers (that's
+    // done inside the anonymous child wrapper).
+    if (!node_ || !node_.IsFieldsetContainer()) {
+      border_scrollbar_padding_ += initial_fragment_geometry.padding;
+    }
   }
   original_border_scrollbar_padding_block_start_ =
       border_scrollbar_padding_.block_start;

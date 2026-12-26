@@ -97,6 +97,11 @@ class BlockNode : public LayoutInputNode {
 
   LayoutInputNode FirstChild() const;
 
+  // The two children of a fieldset. Without a rendered legend, or for any other
+  // node, there is none.
+  BlockNode GetRenderedLegend() const;
+  BlockNode GetFieldsetContent() const;
+
   // Returns true if this node should pass its percentage resolution block-size
   // to its children. Typically only quirks-mode, auto block-size, block nodes.
   bool UseParentPercentageResolutionBlockSizeForChildren() const;

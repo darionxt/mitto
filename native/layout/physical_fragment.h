@@ -66,6 +66,7 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
     kFloating,
     kOutOfFlowPositioned,
     kBlockFlowRoot,
+    kRenderedLegend,
     // When adding new values, make sure the bit size of |sub_type_| is large
     // enough to store.
 
@@ -166,6 +167,17 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
   }
 
   bool IsTablePart() const { return is_table_part_; }
+
+  // Return true if this fragment is a container established by a fieldset
+  // element. Such a fragment contains an optional rendered legend fragment and
+  // an optional fieldset contents wrapper fragment (which holds everything
+  // inside the fieldset except the rendered legend).
+  bool IsFieldsetContainer() const { return is_fieldset_container_; }
+  // Return true if this is the legend child of a fieldset that gets special
+  // treatment (i.e. placed over the block-start border).
+  bool IsRenderedLegend() const {
+    return IsBox() && GetBoxType() == BoxType::kRenderedLegend;
+  }
 
   bool IsTable() const { return IsTablePart() && layout_object_->IsTable(); }
 
@@ -376,6 +388,7 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
   const bool is_hidden_due_to_layout_ : 1;
   const bool may_have_descendant_above_block_start_ : 1;
   bool is_table_part_ : 1 = false;
+  bool is_fieldset_container_ : 1 = false;
   bool has_out_of_flow_fragment_child_ : 1;
   const bool has_out_of_flow_in_fragmentainer_subtree_ : 1;
 

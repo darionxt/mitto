@@ -360,7 +360,10 @@ LayoutBox* Element::GetLayoutBoxForScrolling() const {
       return DynamicTo<LayoutBox>(inner_editor->GetLayoutObject());
     }
   }
-  LayoutBox* const box = DynamicTo<LayoutBox>(GetLayoutObject());
+  LayoutBox* box = DynamicTo<LayoutBox>(GetLayoutObject());
+  if (box) {
+    box = box->ContentLayoutBox();
+  }
   return box && box->IsScrollContainer() ? box : nullptr;
 }
 

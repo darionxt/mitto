@@ -56,6 +56,7 @@ PhysicalBoxFragment::PhysicalBoxFragment(PassKey,
   DCHECK(layout_object_->IsBoxModelObject());
   DCHECK(!builder->break_token_ || builder->break_token_->IsBlockType());
   is_table_part_ = builder->is_table_part_;
+  is_fieldset_container_ = builder->is_fieldset_container_;
 
   const WritingModeConverter converter(
       {block_or_line_writing_mode, builder->Direction()}, Size());
@@ -303,6 +304,7 @@ void PhysicalBoxFragment::CheckSameForSimplifiedLayout(
 
   DCHECK_EQ(is_hidden_due_to_layout_, other.is_hidden_due_to_layout_);
   DCHECK_EQ(is_table_part_, other.is_table_part_);
+  DCHECK_EQ(is_fieldset_container_, other.is_fieldset_container_);
   DCHECK_EQ(is_inline_formatting_context_, other.is_inline_formatting_context_);
   DCHECK_EQ(is_fragmentation_context_root_,
             other.is_fragmentation_context_root_);
