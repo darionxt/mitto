@@ -35,8 +35,8 @@ struct WebMouseEvent {
     return (modifiers & kMouseButtonModifiers) != 0;
   }
 
-  // Whether nothing moved but the page under the mouse: Blink then says what the
-  // mouse leaves and enters, and fires no move.
+  // Whether nothing moved but the page under the mouse: Blink then says what
+  // the mouse leaves and enters, and fires no move.
   bool IsFake() const {
     return (modifiers & WebInputEvent::kRelativeMotionEvent) != 0;
   }

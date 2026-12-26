@@ -82,10 +82,16 @@ const HTMLFrameOwnerElement* AsFrameOwner(const Node& node) {
 }
 
 // LocalFrameView::DidFirstLayout(). Chrome lays a document out in its first
-// frame, where the Page does it for whoever first asks, so one that Chrome has
-// had the time for counts.
+// frame, or at the end of its load event if that is earlier, as
+// DispatchLoadEventAndFinalize() does. The Page does it for whoever first asks,
+// so one that Chrome has laid out by now counts.
 bool DidFirstLayout(const Document& document) {
   const Window* const window = document.DefaultView();
+  const Frame* const frame = window ? window->GetFrame() : nullptr;
+  if (frame && document.LoadEventFinished() &&
+      (!frame->Parent() || !document.IsInitialEmptyDocument())) {
+    return true;
+  }
   const AnimationFrameController* const frames =
       window ? window->GetAnimationFrames() : nullptr;
   return document.DidFirstLayout() || (frames && frames->HasHadTimeForFrame());
