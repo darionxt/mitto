@@ -30,64 +30,30 @@
 
 #include "mitto/dom/navigation_policy.h"
 
-#include "mitto/bindings/interfaces_without_class.h"
-#include "mitto/bindings/known_gap.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/mouse_event.h"
 #include "mitto/dom/sandbox_flags.h"
+#include "mitto/dom/ui_event_with_key_state.h"
 #include "mitto/dom/window.h"
-#include "v8/include/v8-context.h"
-#include "v8/include/v8-isolate.h"
-#include "v8/include/v8-local-handle.h"
-#include "v8/include/v8-value.h"
 
 namespace mitto {
 
 namespace {
 
-// Whether `event` is of the interface `info` or one that inherits from it.
-bool IsEventOf(const Event& event, const bindings::WrapperTypeInfo& info) {
-  for (const bindings::WrapperTypeInfo* type = event.GetWrapperTypeInfo(); type;
-       type = type->parent) {
-    if (type == &info) {
-      return true;
-    }
-  }
-  return false;
-}
-
 // NavigationPolicyFromEventInternal(): a MouseEvent's button and keys, or a
 // KeyboardEvent's keys, which simulate a click of the first button.
 NavigationPolicy NavigationPolicyFromEventInternal(const Event* event,
                                                    bool mac) {
-  if (!event) {
+  if (!event || (!event->IsMouseEvent() && !event->IsKeyboardEvent())) {
     return NavigationPolicy::kCurrentTab;
   }
-  const bool mouse =
-      IsEventOf(*event, bindings::V8MouseEvent::kWrapperTypeInfo);
-  if (!mouse &&
-      !IsEventOf(*event, bindings::V8KeyboardEvent::kWrapperTypeInfo)) {
-    return NavigationPolicy::kCurrentTab;
-  }
-  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  const v8::Local<v8::Context> context = isolate->GetCurrentContext();
-  // Reading an attribute may make the event's wrapper, which leaves the event
-  // as it was.
-  Event& source = const_cast<Event&>(*event);
-  const auto flag = [&](const char* name) {
-    return bindings::EventOfInterfaceAttribute(isolate, source, name)
-        ->BooleanValue(isolate);
-  };
-  int16_t button = 0;
-  if (mouse) {
-    button = static_cast<int16_t>(
-        bindings::EventOfInterfaceAttribute(isolate, source, "button")
-            ->Int32Value(context)
-            .FromMaybe(0));
-  }
-  return NavigationPolicyFromEventModifiers(button, flag("ctrlKey"),
-                                            flag("shiftKey"), flag("altKey"),
-                                            flag("metaKey"), mac);
+  const auto& keys = static_cast<const UIEventWithKeyState&>(*event);
+  const int16_t button =
+      event->IsMouseEvent() ? static_cast<const MouseEvent&>(keys).Button() : 0;
+  return NavigationPolicyFromEventModifiers(button, keys.CtrlKey(),
+                                            keys.ShiftKey(), keys.AltKey(),
+                                            keys.MetaKey(), mac);
 }
 
 }  // namespace

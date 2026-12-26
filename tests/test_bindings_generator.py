@@ -3117,6 +3117,25 @@ def test_a_known_gap_may_make_an_object_of_a_class_that_makes_one_for_it() -> No
     assert not gaps.refuses(_interface(name="HTMLCollection"), None)
 
 
+def test_an_interface_without_a_class_that_inherits_from_an_event_class_has_an_event_behind_it() -> None:
+    # The hook that makes an event gives TouchEvent a UIEvent, its nearest class, and TransitionEvent an Event.
+    parents = {
+        "EventTarget": None,
+        "FileReader": "EventTarget",
+        "Event": None,
+        "TransitionEvent": "Event",
+        "UIEvent": "Event",
+        "TouchEvent": "UIEvent",
+    }
+    classes = {"EventTarget", "Event", "UIEvent"}
+    gaps = KnownGaps(parents, classes.__contains__, set(parents).__contains__)
+
+    assert gaps.object_behind("FileReader") == "kEventTarget"
+    assert gaps.object_behind("TransitionEvent") == "kEvent"
+    assert gaps.object_behind("TouchEvent") == "kEvent"
+    assert gaps.default_is_safe(IdlType(TypeKind.INTERFACE, "TouchEvent"))
+
+
 def _made(*implemented: str, constructor: bool = True) -> str:
     """The bindings of a class that a Known Gap may make, with a constructor that takes a boolean."""
     group = None

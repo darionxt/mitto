@@ -156,9 +156,6 @@ class BlockNode : public LayoutInputNode {
                               const BlockBreakToken*,
                               bool clear_trailing_results = false) const;
 
-  // Tells the boxes in the fragment where in this one they are.
-  void UpdateChildLocations(const PhysicalBoxFragment& fragment) const;
-
   // Sets the margins of the box on a fragment of it, and on a box in a grid
   // what the percentages of its margins and padding are of.
   void UpdateMarginPaddingInfoIfNeeded(const ConstraintSpace&,

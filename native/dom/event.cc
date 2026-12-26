@@ -22,19 +22,12 @@
 
 #include "mitto/dom/event.h"
 
-#include "mitto/bindings/interfaces_without_class.h"
-#include "mitto/bindings/known_gap.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
-#include "mitto/bindings/v8_command_event.h"
-#include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_event.h"
-#include "mitto/bindings/v8_event_target.h"
-#include "mitto/bindings/v8_interest_event.h"
-#include "mitto/bindings/v8_toggle_event.h"
-#include "mitto/bindings/v8_submit_event.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/event_dispatcher.h"
 #include "mitto/dom/event_path.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/execution_context.h"
@@ -45,72 +38,26 @@
 
 namespace mitto {
 
-Event::RelatedTargetKind Event::GetRelatedTargetKind() const {
-  // By the interface itself, as each of Blink's classes decides.
-  const bindings::WrapperTypeInfo* const info = GetWrapperTypeInfo();
-  if (info == &bindings::V8MouseEvent::kWrapperTypeInfo ||
-      info == &bindings::V8PointerEvent::kWrapperTypeInfo ||
-      info == &bindings::V8DragEvent::kWrapperTypeInfo ||
-      info == &bindings::V8WheelEvent::kWrapperTypeInfo ||
-      info == &bindings::V8FocusEvent::kWrapperTypeInfo) {
-    return RelatedTargetKind::kRelatedTarget;
-  }
-  if (info == &bindings::V8ToggleEvent::kWrapperTypeInfo ||
-      info == &bindings::V8CommandEvent::kWrapperTypeInfo ||
-      info == &bindings::V8InterestEvent::kWrapperTypeInfo ||
-      info == &bindings::V8SubmitEvent::kWrapperTypeInfo) {
-    return RelatedTargetKind::kReferenceTarget;
-  }
-  return RelatedTargetKind::kNone;
-}
-
-bool Event::ShapesPathByRelatedTarget() const {
-  return GetRelatedTargetKind() != RelatedTargetKind::kNone &&
-         GetWrapperTypeInfo() != &bindings::V8WheelEvent::kWrapperTypeInfo;
-}
-
 EventTarget* Event::ReferenceSource() const {
-  // The source of an event of an interface that has no class, whose own
-  // classes override this.
-  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  return bindings::ToWrappableOf<EventTarget>(
-      isolate, bindings::V8EventTarget::kWrapperTypeInfo,
-      bindings::EventOfInterfaceAttribute(isolate, const_cast<Event&>(*this),
-                                          "source"));
+  return nullptr;
 }
 
 EventTarget* Event::RelatedTarget() const {
-  switch (GetRelatedTargetKind()) {
-    case RelatedTargetKind::kNone:
-      return nullptr;
-    case RelatedTargetKind::kRelatedTarget: {
-      v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-      return bindings::ToWrappableOf<EventTarget>(
-          isolate, bindings::V8EventTarget::kWrapperTypeInfo,
-          bindings::EventOfInterfaceAttribute(
-              isolate, const_cast<Event&>(*this), "relatedTarget"));
-    }
-    case RelatedTargetKind::kReferenceTarget:
-      return reference_related_target_taken_ ? reference_related_target_.Get()
-                                             : ReferenceSource();
-  }
+  return reference_related_target_taken_ ? reference_related_target_.Get()
+                                         : ReferenceSource();
 }
 
 void Event::SetRelatedTarget(EventTarget* target) {
-  switch (GetRelatedTargetKind()) {
-    case RelatedTargetKind::kNone:
-      return;
-    case RelatedTargetKind::kRelatedTarget: {
-      v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-      bindings::SetEventOfInterfaceAttribute(isolate, *this, "relatedTarget",
-                                             bindings::ToV8(isolate, target));
-      return;
-    }
-    case RelatedTargetKind::kReferenceTarget:
-      reference_related_target_taken_ = true;
-      reference_related_target_ = target;
-      return;
+  reference_related_target_taken_ = true;
+  reference_related_target_ = target;
+}
+
+DispatchEventResult Event::DispatchEvent(EventDispatcher& dispatcher) {
+  if (EventTarget* const related_target = RelatedTarget()) {
+    GetEventPath()->AdjustForReferenceTarget(dispatcher.GetNode(),
+                                             related_target);
   }
+  return dispatcher.Dispatch();
 }
 
 Node* Event::Retarget(Node* node) const {
@@ -265,6 +212,18 @@ void Event::SetCancelBubble(bool value) {
   }
 }
 
+bool Event::IsUIEvent() const {
+  return false;
+}
+
+bool Event::IsKeyboardEvent() const {
+  return false;
+}
+
+bool Event::IsPointerEvent() const {
+  return false;
+}
+
 bool Event::IsMouseEvent() const {
   return false;
 }
@@ -278,7 +237,13 @@ bool Event::IsBeforeUnloadEvent() const {
 }
 
 void Event::SetTarget(EventTarget* target) {
+  if (target_ == target) {
+    return;
+  }
   target_ = target;
+  if (target_) {
+    ReceivedTarget();
+  }
 }
 
 void Event::SetCurrentTarget(EventTarget* target) {
