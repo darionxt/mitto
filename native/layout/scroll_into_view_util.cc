@@ -233,13 +233,13 @@ ScrollOffset GetScrollOffsetToExpose(
       offset_along(PhysicalAxis::kVertical, current_offset.y(), align_y));
 }
 
-void ScrollRectToVisible(const LayoutObject& target,
+bool ScrollRectToVisible(const LayoutObject& target,
                          const PhysicalRect& absolute_rect,
                          const ScrollIntoViewParams& params,
                          ScrollPromiseResolver* resolver) {
   LayoutBox* const enclosing_box = target.EnclosingBox();
   if (!enclosing_box) {
-    return;
+    return false;
   }
   // If we've already skipped the layout object, we shouldn't skip scrolling
   // an ancestor scrolling container.
@@ -254,9 +254,10 @@ void ScrollRectToVisible(const LayoutObject& target,
   // nearest scroller, but its scroll ends with the frames of its process.
   const bool stops_at_scroller =
       params.only_nearest_container && !target.IsDocumentElement();
+  bool has_stand_in_layout = target.View()->HasStandInLayout();
   PhysicalRect rect = absolute_rect;
   LayoutBox* box = enclosing_box;
-  while (box) {
+  while (true) {
     AdjustRectToNotEmpty(rect);
     ScrollableArea* const area =
         include_self || box != enclosing_box ? ScrollableAreaOf(*box) : nullptr;
@@ -271,7 +272,7 @@ void ScrollRectToVisible(const LayoutObject& target,
     if (!is_fixed_to_frame) {
       LayoutBox* const containing_block = box->ContainingBlock();
       if (stops_at_scroller && (area || !containing_block)) {
-        return;
+        return has_stand_in_layout;
       }
       if (containing_block) {
         box = containing_block;
@@ -281,23 +282,33 @@ void ScrollRectToVisible(const LayoutObject& target,
 
     // Otherwise, we're bubbling across a frame boundary, which the origins of
     // the frames do not prevent.
-    HTMLFrameOwnerElement* const owner = FrameOwnerOf(box->GetDocument());
+    const Document* document = &box->GetDocument();
+    HTMLFrameOwnerElement* owner = FrameOwnerOf(*document);
+    if (is_fixed_to_frame) {
+      // The frames around it could still show more of the box, but Blink stops
+      // here, for the pages that go by it (https://crbug.com/1334265). What it
+      // asks another process for comes from the outermost frame of this one,
+      // which takes the rect for its own.
+      while (owner && AreInSameProcess(*document, owner->GetDocument())) {
+        document = &owner->GetDocument();
+        owner = FrameOwnerOf(*document);
+      }
+    }
     if (!owner) {
-      return;
+      return has_stand_in_layout;
     }
     const bool is_in_same_process =
-        AreInSameProcess(box->GetDocument(), owner->GetDocument());
-    if (is_in_same_process &&
-        (is_fixed_to_frame || params.only_nearest_container)) {
-      // The frames around it could still show more of a fixed box, but Blink
-      // stops here, for the pages that go by it (https://crbug.com/1334265).
-      return;
+        AreInSameProcess(*document, owner->GetDocument());
+    if (is_in_same_process && params.only_nearest_container) {
+      return has_stand_in_layout;
     }
     owner->GetDocument().UpdateStyleAndLayout();
     auto* const owner_box = DynamicTo<LayoutBox>(owner->GetLayoutObject());
-    if (!owner_box) {
-      return;
+    const LayoutView* const view = document->GetLayoutView();
+    if (!owner_box || !view) {
+      return has_stand_in_layout;
     }
+    has_stand_in_layout |= owner_box->View()->HasStandInLayout();
     if (!is_in_same_process) {
       // RemoteFrame::ScrollRectToVisible(), which the parent's process runs a
       // little later: the owner is what it shows, with its own margin, and the
@@ -305,16 +316,16 @@ void ScrollRectToVisible(const LayoutObject& target,
       // The browser has cut it to the frame by then, as
       // ScrollRectToVisibleInParentFrame() does, which leaves the frame's
       // corner of one that is beyond it. The promise does not wait for this.
-      rect = Intersection(
-          rect, PhysicalRect(PhysicalOffset(),
-                             box->View()->InitialContainingBlockSize()));
+      rect = Intersection(rect,
+                          PhysicalRect(PhysicalOffset(),
+                                       view->InitialContainingBlockSize()));
       ScrollIntoViewParams parent_params = params;
       parent_params.include_self = true;
       parent_params.only_nearest_container = false;
-      ScrollRectToVisible(
+      has_stand_in_layout |= ScrollRectToVisible(
           *owner_box, LocalToAncestorRect(*owner_box, rect, owner_box->View()),
           parent_params);
-      return;
+      return has_stand_in_layout;
     }
     rect.Move(PhysicalContentBoxRect(*owner_box).offset);
     rect = LocalToAncestorRect(*owner_box, rect, owner_box->View());

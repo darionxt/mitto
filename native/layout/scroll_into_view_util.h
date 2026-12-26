@@ -138,8 +138,9 @@ ScrollOffset GetScrollOffsetToExpose(
 // Scrolls all that `target` is in so that `absolute_rect` of it shows, which is
 // in the coordinates of its frame. The layout has to be up to date, and that of
 // the frames around it is brought up to date here. The promise of `resolver`,
-// if there is one, waits for each scroll.
-void ScrollRectToVisible(const LayoutObject& target,
+// if there is one, waits for each scroll. Returns whether layout only stands in
+// for that of a frame that it came by, so the place may not be Chrome's.
+bool ScrollRectToVisible(const LayoutObject& target,
                          const PhysicalRect& absolute_rect,
                          const ScrollIntoViewParams& params,
                          ScrollPromiseResolver* resolver = nullptr);

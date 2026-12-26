@@ -251,6 +251,58 @@ def test_a_document_element_scrolls_into_view_in_the_process_around_its_own() ->
     ]
 
 
+def test_a_fixed_box_two_frames_deep_scrolls_into_view_in_another_process() -> None:
+    # The value follows from Blink's ScrollRectToVisible(): the scroll ends at the fixed box, and the outermost frame of
+    # its process asks the parent's to show the box's rect, which counts from the inner frame.
+    result, gaps = _evaluate(
+        """(async () => {
+          const inner = `<!doctype html>
+            <div id=t style="position: fixed; left: 150px; top: 70px; width: 30px; height: 20px"></div>
+            <script>onmessage = () => { t.scrollIntoView(); parent.postMessage("scrolled", "*") }</script>`;
+          const middle = `<!doctype html><body style="margin: 0"><div style="height: 40px"></div>
+            <iframe id=f></iframe><div style="height: 1000px"></div>
+            <script>
+              f.srcdoc = ${JSON.stringify(inner).replaceAll("<", "\\\\x3c")};
+              onmessage = ({ data }) =>
+                data === "scroll" ? f.contentWindow.postMessage("", "*") : parent.postMessage(scrollY, "*");
+            </script>`;
+          const outer = document.createElement("iframe");
+          outer.setAttribute("sandbox", "allow-scripts");
+          outer.style.cssText = "display: block; border: 0";
+          outer.srcdoc = middle;
+          const loaded = new Promise((resolve) => outer.addEventListener("load", resolve, { once: true }));
+          a.after(outer);
+          await loaded;
+          const said = new Promise((resolve) => addEventListener("message", resolve, { once: true }));
+          outer.contentWindow.postMessage("scroll", "*");
+          const { data } = await said;
+          return JSON.stringify([data, scrollY]);
+        })()""",
+        body="<div id=a style='height: 3000px'></div><div style='height: 3000px'></div>",
+    )
+    assert gaps == ()
+    assert json.loads(result) == [0, 3070]
+
+
+def test_a_scroll_through_a_frame_with_stand_in_layout_is_a_known_gap() -> None:
+    result, gaps = _evaluate(
+        """(async () => {
+          const frame = document.createElement("iframe");
+          frame.srcdoc = "<!doctype html><body style='margin: 0; height: 1000px'><div id=t></div>";
+          const loaded = new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
+          document.body.prepend(frame);
+          await loaded;
+          const target = frame.contentDocument.getElementById("t");
+          // The nearest scroller is the frame's viewport, whose layout is Chrome's.
+          target.scrollIntoView({ container: "nearest" });
+          target.scrollIntoViewIfNeeded();
+          return frame.contentWindow.scrollY;
+        })()""",
+        body=_FITTED_TEXT,
+    )
+    assert (result, gaps) == (0, ("Element.prototype.scrollIntoViewIfNeeded",))
+
+
 def test_the_result_of_a_scroll_is_of_the_realm_of_its_receiver() -> None:
     result, _ = _evaluate(
         """(async () => {

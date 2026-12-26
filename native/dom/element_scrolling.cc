@@ -334,14 +334,6 @@ ScrollIntoViewParams ToParams(const bindings::ScrollIntoViewOptions& options,
           .only_nearest_container = options.container == u"nearest"};
 }
 
-// Reports `member` where the place of `element` may not be Chrome's.
-void ReportIfKnownGapOfPlace(const Element& element, std::string_view member) {
-  const LayoutObject* const layout_object = element.GetLayoutObject();
-  if (layout_object && layout_object->View()->HasStandInLayout()) {
-    FrameScrolling::ReportKnownGap(member);
-  }
-}
-
 // Element::InActiveDocument().
 bool InActiveDocument(const Element& element) {
   return element.IsConnected() &&
@@ -457,10 +449,11 @@ v8::Local<v8::Promise> Element::ScrollIntoView(
   // scrollIntoViewWithOptions().
   if (InActiveDocument(*this)) {
     GetDocument().UpdateStyleAndLayout();
-    ReportIfKnownGapOfPlace(*this, "Element.prototype.scrollIntoView");
-    if (const LayoutObject* const layout_object = GetLayoutObject()) {
-      ScrollIntoViewNoVisualUpdate(ToParams(options, layout_object->Style()),
-                                   &resolver);
+    const LayoutObject* const layout_object = GetLayoutObject();
+    if (layout_object &&
+        ScrollIntoViewNoVisualUpdate(ToParams(options, layout_object->Style()),
+                                     &resolver)) {
+      FrameScrolling::ReportKnownGap("Element.prototype.scrollIntoView");
     }
   }
   return resolver.CreateScriptPromise();
@@ -471,29 +464,29 @@ void Element::ScrollIntoViewIfNeeded(std::optional<bool> center_if_needed) {
     return;
   }
   GetDocument().UpdateStyleAndLayout();
-  ReportIfKnownGapOfPlace(*this, "Element.prototype.scrollIntoViewIfNeeded");
-  if (center_if_needed.value_or(true)) {
-    ScrollRectToVisible(ScrollIntoViewParams());
-  } else {
-    ScrollToNearestEdge();
+  const bool is_known_gap = center_if_needed.value_or(true)
+                                ? ScrollRectToVisible(ScrollIntoViewParams())
+                                : ScrollToNearestEdge();
+  if (is_known_gap) {
+    FrameScrolling::ReportKnownGap("Element.prototype.scrollIntoViewIfNeeded");
   }
 }
 
-void Element::ScrollToNearestEdge() {
+bool Element::ScrollToNearestEdge() {
   if (!InActiveDocument(*this)) {
-    return;
+    return false;
   }
   GetDocument().UpdateStyleAndLayout();
-  ScrollRectToVisible({.align_x = ScrollAlignment::ToEdgeIfNeeded(),
-                       .align_y = ScrollAlignment::ToEdgeIfNeeded()});
+  return ScrollRectToVisible({.align_x = ScrollAlignment::ToEdgeIfNeeded(),
+                              .align_y = ScrollAlignment::ToEdgeIfNeeded()});
 }
 
-void Element::ScrollIntoViewNoVisualUpdate(const ScrollIntoViewParams& params,
+bool Element::ScrollIntoViewNoVisualUpdate(const ScrollIntoViewParams& params,
                                            ScrollPromiseResolver* resolver) {
   if (!GetLayoutObject()) {
-    return;
+    return false;
   }
-  ScrollRectToVisible(params, resolver);
+  const bool is_known_gap = ScrollRectToVisible(params, resolver);
   // Avoid creating a starting point before the first sequential focus
   // navigation.
   Document& document = GetDocument();
@@ -501,16 +494,17 @@ void Element::ScrollIntoViewNoVisualUpdate(const ScrollIntoViewParams& params,
       document.HasSequentialFocusNavigationStartingPoint()) {
     document.SetSequentialFocusNavigationStartingPoint(this);
   }
+  return is_known_gap;
 }
 
-void Element::ScrollRectToVisible(const ScrollIntoViewParams& params,
+bool Element::ScrollRectToVisible(const ScrollIntoViewParams& params,
                                   ScrollPromiseResolver* resolver) {
   const LayoutObject* const layout_object = GetLayoutObject();
   if (!layout_object) {
-    return;
+    return false;
   }
   // Node::BoundingBoxForScrollIntoView().
-  scroll_into_view_util::ScrollRectToVisible(
+  return scroll_into_view_util::ScrollRectToVisible(
       *layout_object,
       AbsoluteBoundingBoxRectHandlingEmptyInline(*layout_object), params,
       resolver);
