@@ -265,6 +265,12 @@ TEST(SvgBoxesTest, ConditionalAttributes) {
   document.SetAttribute(u"rect", u"requiredExtensions",
                         u"http://www.w3.org/1999/xhtml");
   EXPECT_EQ(document.BoxOf(u"rect"), "SVGRect");
+
+  // It has no style to make a box with, until something else gives it one.
+  document.SetAttribute(u"first", u"requiredExtensions",
+                        u"http://www.w3.org/1999/xhtml");
+  EXPECT_EQ(document.BoxOf(u"first"), "none");
+  EXPECT_EQ(document.BoxOf(u"second"), "SVGRect");
 }
 
 TEST(SvgBoxesTest, SizesOfIcons) {

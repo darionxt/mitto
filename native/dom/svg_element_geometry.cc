@@ -319,7 +319,7 @@ AffineTransform SVGElement::LocalCoordinateSpaceTransform(CTMScope scope) {
 
 bool SVGElement::AreTestsValid() {
   if (FindAttribute(u"systemLanguage")) {
-    // A document whose elements ask for boxes has a window.
+    // A document whose elements ask for styles has a window.
     const std::vector<std::u16string>& languages =
         GetDocument().DefaultView()->Navigator()->LanguageList();
     if (std::ranges::none_of(SystemLanguage()->Values(),

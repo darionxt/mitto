@@ -719,10 +719,16 @@ ComputedStyleBuilder::ShadowBoundary ShadowBoundaryOf(
 // ShouldStoreComputedStyle() for an element of SVG. A <g> or <marker> in an svg
 // and an svg that is the document have a box with `display: none` too, and a
 // <stop> keeps its style, which its gradient reads.
-bool HasSvgBoxOrContents(const Element& element, EDisplay display) {
+bool HasSvgBoxOrContents(SVGElement& element, EDisplay display) {
   const bool has_svg_parent = IsSVGElement(element.FlatTreeParentElement());
   if (display == EDisplay::kContents) {
     return has_svg_parent;
+  }
+  // One whose `requiredExtensions` or `systemLanguage` does not match keeps no
+  // style, and so gets no box when they come to match, but with a new style.
+  if (!element.IsValid() &&
+      element.GetDocument().DocumentElement() != &element) {
+    return false;
   }
   return display != EDisplay::kNone ||
          (has_svg_parent && (IsSVGElementNamed(&element, u"g") ||
@@ -734,9 +740,9 @@ bool HasSvgBoxOrContents(const Element& element, EDisplay display) {
 
 // Element::ShouldStoreComputedStyle(): whether the element has a box, or what
 // is in it can have one.
-bool HasBoxOrContents(const Element& element, EDisplay display) {
+bool HasBoxOrContents(Element& element, EDisplay display) {
   if (IsSVGElement(&element)) {
-    return HasSvgBoxOrContents(element, display);
+    return HasSvgBoxOrContents(static_cast<SVGElement&>(element), display);
   }
   if (display != EDisplay::kNone) {
     return true;
