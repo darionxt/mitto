@@ -86,6 +86,7 @@
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/style_resolver.h"
 #include "mitto/dom/svg_element.h"
+#include "mitto/dom/svg_elements.h"
 #include "mitto/dom/window.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/svg/svg_length_functions.h"
@@ -964,6 +965,12 @@ void SVGLength::ConvertToSpecifiedUnits(
       *unit));
 }
 
+float UserUnitsOf(const SVGLengthValue& value,
+                  const SVGElement& element,
+                  SVGLengthMode mode) {
+  return ResolveToUserUnits(value, &element, mode);
+}
+
 // static
 SVGAnimatedLength* SVGAnimatedLength::Create(SVGElement& element,
                                              std::u16string_view attribute,
@@ -998,6 +1005,15 @@ void SVGAnimatedLength::Trace(cppgc::Visitor* visitor) const {
 }
 
 SVGLength* SVGAnimatedLength::BaseVal() {
+  if (text_length_) {
+    // SVGAnimatedTextLength::baseVal().
+    auto& element = static_cast<SVGTextContentElement&>(Element());
+    if (!element.TextLengthIsSpecifiedByUser()) {
+      const float text_length = element.GetComputedTextLength();
+      EnsureFresh();
+      value_ = SVGLengthValue::UnknownNumber(text_length);
+    }
+  }
   if (!base_val_) {
     base_val_ = SVGLength::CreateTearOff(*this, /*is_anim_val=*/false);
   }
@@ -1027,10 +1043,6 @@ void SVGAnimatedLength::SetBaseValue(const SVGLengthValue& value) {
 }
 
 void SVGAnimatedLength::Parse(const std::u16string* value) {
-  if (!value && text_length_) {
-    value_ = SVGLengthValue::UnknownNumber(0);
-    return;
-  }
   if (value) {
     if (std::optional<SVGLengthValue> parsed = SVGLengthValue::Parse(
             *value, bindings::PerIsolateData::From(v8::Isolate::GetCurrent())

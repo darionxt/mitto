@@ -12,6 +12,7 @@
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/svg/layout_svg_container.h"
 #include "mitto/layout/svg/layout_svg_shape.h"
+#include "mitto/layout/svg/layout_svg_text.h"
 
 namespace mitto {
 
@@ -38,6 +39,9 @@ bool HasValidBoundingBoxForContainer(const LayoutObject& object) {
     return container->IsObjectBoundingBoxValid() &&
            !container->IsSVGHiddenContainer();
   }
+  if (const auto* const text = DynamicTo<LayoutSVGText>(object)) {
+    return text->IsObjectBoundingBoxValid();
+  }
   return false;
 }
 
@@ -57,7 +61,7 @@ bool SVGContentContainer::IsChildAllowed(const LayoutObject& child) {
   //
   // An outermost svg can be a child for a foreign element around it with
   // `display: contents`.
-  return child.IsSVGChild();
+  return child.IsSVGChild() && !child.IsSVGInline() && !child.IsSVGInlineText();
 }
 
 SVGLayoutResult SVGContentContainer::Layout(const SVGLayoutInfo& layout_info) {
