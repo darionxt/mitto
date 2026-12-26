@@ -48,15 +48,20 @@ class MediaQueryMatcher final
   void AddMediaQueryList(MediaQueryList& list);
   // The `change` listeners of `list` changed. While it has any, the matcher
   // holds it, as Blink's HasPendingActivity() does, and the frames of the
-  // documents around this one bring their styles up to date.
+  // documents around this one call UpdateStylesOfFramesIn().
   void ListenersChanged(MediaQueryList& list);
   // Queues an event for each list with another answer than before that has a
   // listener for it. It runs no script, and updates no styles.
   void MediaFeaturesChanged();
 
+  bool IsListenedTo() const { return !listened_to_.empty(); }
   // Whether a list of a document in a frame of `document`, or in one of the
   // frames in that, has a listener.
   static bool IsListenedToInFramesOf(const Document& document);
+  // Brings the styles of the elements up to date that hold those frames of
+  // `document`, by which the answers in them go. Blink's frame does so with
+  // every style.
+  static void UpdateStylesOfFramesIn(Document& document);
 
  private:
   const cppgc::Member<Document> document_;
