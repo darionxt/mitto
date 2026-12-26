@@ -1317,7 +1317,7 @@ Known Gap: `execCommand()`, which the Page lacks, holds nothing.
 
 | Media features | From |
 | --- | --- |
-| `width`, `height`, `aspect-ratio`, `orientation`, and the units `vw`, `vh`, `vmin` and the rest | The viewport |
+| `width`, `height`, `aspect-ratio`, `orientation`, and the units `vw`, `vh`, `vmin` and the rest | The viewport, in whole pixels of the display over the scale, which `innerWidth` and `innerHeight` round: a maximised window on a display of 1920 by 1080 at 125% is 729.6 high, and its `innerHeight` is 730 |
 | `device-width`, `device-height`, `device-aspect-ratio` | The display, over the scale, as `screen.width` and `screen.height` are |
 | `resolution`, `-webkit-device-pixel-ratio` | The scale |
 | `prefers-color-scheme`, `prefers-reduced-motion`, `prefers-reduced-transparency` | The three settings, but for the first in a frame, which goes by the element that holds it: the color scheme that the element uses, or for `normal` the one that its own document prefers. It is `light` until the element has its first style, as in Chrome |
@@ -1804,7 +1804,7 @@ Known Gaps of scrolling:
 - Scroll markers and scroll buttons are not ported yet.
 - The value of a text field scrolls in no box, as a Page does not build the field's inner editor. A script that scrolls a field with a value reports the member, as does one that scrolls in a document with a box that layout only stands in for ([Geometry](#geometry)).
 - An element that scrolls and gets `content-visibility: hidden` itself loses its offset, which Chrome gives back once it lays the content out again.
-- Where a side of the Machine's viewport comes to half a pixel of the display, such as 730 at 125%, which is 912.5 of them, a Page takes the whole number above. Chrome's `innerHeight` is the same for both, and a maximised window of Chrome's has the one below, as its page area is a whole number of device-independent pixels, 729 here.
+- Where a side of the viewport of a window that is not maximised comes to half a pixel of the display, such as 610 at 125%, which is 762.5 of them, a Page takes the whole number above. Chrome gives an `innerHeight` of 610 for both, by how high its window is.
 - No user scrolls, and there are no pinch gestures, so nothing moves the visual viewport in the layout viewport.
 - Chrome has laid a loaded page out before a script adds the first `resize` listener of its `visualViewport`, and a Page may not have, as it lays out when something asks for it. Then the listener does not hear of a change that a script made since the last frame, before it added the listener.
 

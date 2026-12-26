@@ -43,12 +43,12 @@ _CHROME_SMOOTH_CASES: dict[float, dict[str, Any]] = {
 }
 
 
-def _evaluate(script: str, *, scale: float = 1, body: str = "") -> tuple[Any, tuple[str, ...]]:
+def _evaluate(script: str, *, scale: float = 1, body: str = "", **display: Any) -> tuple[Any, tuple[str, ...]]:
     """Return what `script` gives in a Page of a display at `scale`, and the known gaps that the Page reports."""
     library_path = _native.find_library()
     if library_path is None or not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
         pytest.skip("no native library with a Page program beside it")
-    machine = mitto.Machine.draw(seed=0, scale=scale)
+    machine = mitto.Machine.draw(seed=0, scale=scale, **display)
     with RecordingServer() as server, mitto.Session(persona=WINDOWS_PERSONAS["157"], machine=machine) as session:
         url = server.page("/", _PAGE + body)
         with session._open_page(url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
@@ -238,6 +238,23 @@ def test_the_visual_viewport_is_resized_by_the_scrollbars_alone(style: str, befo
         body=f"<style>html {{ {style} }}</style><div id=a style='height: {before}'></div>",
     )
     assert json.loads(result) == [0, 1, 15]
+
+
+def test_a_maximised_window_at_125_percent_is_912_pixels_high() -> None:
+    script = """
+      (() => {
+        const box = document.body.appendChild(document.createElement("div"));
+        box.style.height = "100vh";
+        document.documentElement.style.height = "100%";
+        const {height} = document.documentElement.getBoundingClientRect();
+        return JSON.stringify([innerHeight, visualViewport.height, box.getBoundingClientRect().height, height]);
+      })()
+    """
+    result, gaps = _evaluate(script, scale=1.25, display_width=1920, display_height=1080, window_state="maximised")
+    assert gaps == ()
+    inner, *heights = json.loads(result)
+    assert inner == 730
+    assert heights == pytest.approx([729.6, 729.6, 729.6], abs=0.01)
 
 
 def test_the_page_program_alone_has_a_viewport_that_scrolls() -> None:

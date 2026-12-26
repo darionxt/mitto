@@ -127,6 +127,9 @@
 "chrome/browser/top_level_storage_access_api":{
 "top_level_storage_access_permission_context.cc":[["0a940c1a","Copyright 2023 The Chromium Authors"]]
 },
+"chrome/browser/ui":{
+"layout_constants.cc":[["0a940c1a","Copyright 2015 The Chromium Authors"]]
+},
 "chrome/browser/ui/prefs":{
 "prefs_tab_helper.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
 },
@@ -328,7 +331,8 @@
 "policy_container_host.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "randomized_confidence_utils.cc":[["0a940c1a","Copyright 2025 The Chromium Authors"]],
 "render_frame_host_csp_context.cc":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
-"render_frame_host_impl.cc":[["0a940c1a","Copyright 2013 The Chromium Authors"]]
+"render_frame_host_impl.cc":[["0a940c1a","Copyright 2013 The Chromium Authors"]],
+"render_widget_host_view_base.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
 },
 "content/browser/renderer_host/media":{
 "media_devices_manager.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
