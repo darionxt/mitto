@@ -25,6 +25,9 @@ _HARNESS = (_TESTS / "edit_command_harness.js").read_text(encoding="utf-8")
 _CASES: dict[str, list[dict[str, Any]]] = json.loads(
     (_TESTS / "data" / "edit_command_cases.json").read_text(encoding="utf-8")
 )
+# The cases in which Chrome keeps the style that a text had in the block or the element that it left, by their place in
+# the file. A Page does not: docs/runtime.md, "Known Gaps".
+_WITHOUT_KEPT_STYLES: dict[str, set[int]] = {}
 _PAGE = b"<!DOCTYPE html><html><head><title>t</title></head><body></body></html>"
 
 
@@ -67,4 +70,9 @@ def test_a_command_leaves_what_blinks_test_expects(session_and_url: tuple[mitto.
     with session._open_page(url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
         results = json.loads(page.evaluate(script, timeout=_TIMEOUT_SECONDS))
 
-    assert results == [case["expected"] for case in cases]
+    unlike_chrome = {
+        index: {"page": result, "chrome": case["expected"]}
+        for index, (case, result) in enumerate(zip(cases, results, strict=True))
+        if result != case["expected"]
+    }
+    assert unlike_chrome.keys() == _WITHOUT_KEPT_STYLES.get(source, set()), json.dumps(unlike_chrome, indent=1)
