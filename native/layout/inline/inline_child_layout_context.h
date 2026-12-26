@@ -13,15 +13,17 @@
 #include <optional>
 
 #include "base/memory/raw_ptr.h"
-#include "mitto/layout/inline/fragment_items_builder.h"
-
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/geometry/layout_unit.h"
+#include "mitto/layout/break_token.h"
+#include "mitto/layout/inline/fragment_items_builder.h"
 #include "mitto/layout/inline/inline_box_state.h"
 #include "mitto/layout/inline/inline_node.h"
 #include "mitto/layout/inline/line_info.h"
 #include "mitto/layout/inline/line_info_list.h"
 #include "mitto/layout/inline/score_line_break_context.h"
 #include "v8/include/cppgc/macros.h"
+#include "v8/include/cppgc/member.h"
 
 namespace mitto {
 
@@ -33,8 +35,8 @@ class LogicalLineItems;
 // that a line can take what the previous line left: the open inline boxes,
 // and the buffers it lays its items out in.
 //
-// Blink's context also keeps the break tokens of parallel flows and measures
-// the scale of `text-fit`; neither is laid out here yet.
+// Blink's context also measures the scale of `text-fit`, which is not laid out
+// here yet.
 class InlineChildLayoutContext {
   CPPGC_STACK_ALLOCATED();
 
@@ -53,6 +55,17 @@ class InlineChildLayoutContext {
   // breaker broke ahead, then `is_cached_out` is true, or one to break.
   LineInfo& GetLineInfo(const InlineBreakToken* break_token,
                         bool& is_cached_out);
+
+  // Break tokens of the floats and the blocks in inlines that broke in the
+  // line, which the block that holds it goes on with in the next fragmentainer.
+  const HeapValueVector<cppgc::Member<const BreakToken>>&
+  ParallelFlowBreakTokens() const {
+    return parallel_flow_break_tokens_;
+  }
+  void ClearParallelFlowBreakTokens() { parallel_flow_break_tokens_.clear(); }
+  void PropagateParallelFlowBreakToken(const BreakToken* token) {
+    parallel_flow_break_tokens_.push_back(token);
+  }
 
   // Acquire/release temporary |LogicalLineItems|.
   LogicalLineItems& AcquireTempLogicalLineItems();
@@ -106,6 +119,8 @@ class InlineChildLayoutContext {
 
   // Used by `ParagraphLineBreaker`.
   std::optional<LayoutUnit> balanced_available_width_;
+
+  HeapValueVector<cppgc::Member<const BreakToken>> parallel_flow_break_tokens_;
 };
 
 // A subclass of `InlineChildLayoutContext` for when the algorithm requires

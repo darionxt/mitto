@@ -10,14 +10,20 @@
 #include <utility>
 
 #include "base/check.h"
+#include "base/check_op.h"
 #include "base/memory/scoped_refptr.h"
+#include "mitto/layout/block_break_token.h"
+#include "mitto/layout/break_appeal.h"
+#include "mitto/layout/casting.h"
 #include "mitto/layout/constraint_space.h"
 #include "mitto/layout/constraint_space_builder.h"
 #include "mitto/layout/exclusions/exclusion_area.h"
 #include "mitto/layout/exclusions/exclusion_space.h"
+#include "mitto/layout/fragmentation_utils.h"
 #include "mitto/layout/layout_result.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/layout/logical_fragment.h"
+#include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/shapes/shape_outside.h"
 #include "mitto/layout/space_utils.h"
 #include "mitto/layout/unpositioned_float.h"
@@ -63,8 +69,12 @@ LayoutOpportunity FindLayoutOpportunityForFloat(
       inline_size + fragment_margins.InlineSum() /* minimum_inline_size */);
 }
 
+// Creates a constraint space for an unpositioned float. origin_block_offset
+// should only be set when we want to fragmentation to occur.
 ConstraintSpace CreateConstraintSpaceForFloat(
-    const UnpositionedFloat& unpositioned_float) {
+    const UnpositionedFloat& unpositioned_float,
+    std::optional<LayoutUnit> origin_block_offset = std::nullopt,
+    std::optional<BoxStrut> margins = std::nullopt) {
   const ComputedStyle& style = unpositioned_float.node.Style();
   const ConstraintSpace& parent_space = unpositioned_float.parent_space;
   ConstraintSpaceBuilder builder(parent_space, style.GetWritingDirection(),
@@ -73,7 +83,31 @@ ConstraintSpace CreateConstraintSpaceForFloat(
                                           unpositioned_float.node, &builder);
   builder.SetIsPaintedAtomically(true);
 
-  builder.SetFragmentationType(FragmentationType::kFragmentNone);
+  if (origin_block_offset) {
+    DCHECK(margins);
+    DCHECK(parent_space.HasBlockFragmentation());
+    DCHECK_EQ(style.GetWritingMode(), parent_space.GetWritingMode());
+
+    SetupSpaceBuilderForFragmentation(
+        parent_space, unpositioned_float.node,
+        unpositioned_float.fragmentainer_block_offset + *origin_block_offset,
+        unpositioned_float.fragmentainer_block_size,
+        /*requires_content_before_breaking=*/false, &builder);
+
+    // For other node types, what matters is whether the block-start border edge
+    // is at the fragmentainer start, but for floats, it's the block start
+    // *margin* edge, since float margins are unbreakable and are never
+    // truncated.
+    const LayoutUnit margin_edge_offset =
+        unpositioned_float.fragmentainer_block_offset + *origin_block_offset -
+        margins->block_start;
+    if (margin_edge_offset <= LayoutUnit()) {
+      builder.SetIsAtFragmentainerStart();
+    }
+  } else {
+    builder.SetFragmentationType(FragmentationType::kFragmentNone);
+  }
+
   builder.SetAvailableSize(unpositioned_float.available_size);
   builder.SetPercentageResolutionSize(unpositioned_float.percentage_size);
   return builder.ToConstraintSpace();
@@ -158,8 +192,9 @@ scoped_refptr<const ExclusionArea> CreateExclusionArea(
       CreateExclusionShapeData(fragment.Size(), margins, unpositioned_float));
 }
 
-// Performs layout on a float and stores the result on the UnpositionedFloat.
-void LayoutFloat(UnpositionedFloat* unpositioned_float) {
+// Performs layout on a float, without fragmentation, and stores the result on
+// the UnpositionedFloat data-structure.
+void LayoutFloatWithoutFragmentation(UnpositionedFloat* unpositioned_float) {
   if (unpositioned_float->layout_result) {
     return;
   }
@@ -167,7 +202,12 @@ void LayoutFloat(UnpositionedFloat* unpositioned_float) {
   const ConstraintSpace space =
       CreateConstraintSpaceForFloat(*unpositioned_float);
 
-  unpositioned_float->layout_result = unpositioned_float->node.Layout(space);
+  // Pass in the break token if one exists. This can happen when we relayout
+  // without fragmentation to handle clipping. We still want to look at the
+  // break token so that layout is resumed correctly. See
+  // InvolvedInBlockFragmentation() in fragmentation_utils.h for more details.
+  unpositioned_float->layout_result =
+      unpositioned_float->node.Layout(space, unpositioned_float->token);
   unpositioned_float->margins =
       ComputeMarginsFor(space, unpositioned_float->node.Style(),
                         unpositioned_float->parent_space.GetWritingDirection());
@@ -177,7 +217,7 @@ void LayoutFloat(UnpositionedFloat* unpositioned_float) {
 
 LayoutUnit ComputeMarginBoxInlineSizeForUnpositionedFloat(
     UnpositionedFloat* unpositioned_float) {
-  LayoutFloat(unpositioned_float);
+  LayoutFloatWithoutFragmentation(unpositioned_float);
   DCHECK(unpositioned_float->layout_result);
 
   const auto& fragment =
@@ -194,38 +234,270 @@ LayoutUnit ComputeMarginBoxInlineSizeForUnpositionedFloat(
 
 PositionedFloat PositionFloat(UnpositionedFloat* unpositioned_float,
                               ExclusionSpace* exclusion_space) {
-  const TextDirection direction = unpositioned_float->parent_space.Direction();
+  DCHECK(unpositioned_float);
+  const ConstraintSpace& parent_space = unpositioned_float->parent_space;
+  BlockNode node = unpositioned_float->node;
+  bool is_same_writing_mode =
+      node.Style().GetWritingMode() == parent_space.GetWritingMode();
 
-  // We may be able to re-use the fragment from when we calculated the
-  // inline-size.
-  LayoutFloat(unpositioned_float);
-  const LayoutResult* layout_result = unpositioned_float->layout_result;
-  const BoxStrut& margins = unpositioned_float->margins;
-  const LogicalFragment fragment(
-      unpositioned_float->parent_space.GetWritingDirection(),
-      layout_result->GetPhysicalFragment());
+  bool is_fragmentable =
+      is_same_writing_mode && parent_space.HasBlockFragmentation();
 
-  // Find a layout opportunity that will fit our float.
-  const LayoutOpportunity opportunity = FindLayoutOpportunityForFloat(
-      *unpositioned_float, *exclusion_space, margins, fragment.InlineSize());
+  const LayoutResult* layout_result = nullptr;
+  BoxStrut fragment_margins;
+  LayoutOpportunity opportunity;
+  LayoutUnit fragmentainer_block_size =
+      unpositioned_float->fragmentainer_block_size;
+  bool need_break_before = false;
+
+  if (!is_fragmentable) {
+    // We may be able to re-use the fragment from when we calculated the
+    // inline-size, if there is no block fragmentation.
+    LayoutFloatWithoutFragmentation(unpositioned_float);
+    layout_result = unpositioned_float->layout_result;
+    fragment_margins = unpositioned_float->margins;
+
+    LogicalFragment float_fragment(parent_space.GetWritingDirection(),
+                                   layout_result->GetPhysicalFragment());
+
+    // Find a layout opportunity that will fit our float.
+    opportunity = FindLayoutOpportunityForFloat(
+        *unpositioned_float, *exclusion_space, fragment_margins,
+        float_fragment.InlineSize());
+  } else {
+    fragment_margins = ComputeMarginsFor(
+        node.Style(), unpositioned_float->percentage_size.inline_size,
+        parent_space.GetWritingDirection());
+    AdjustMarginsForFragmentation(unpositioned_float->token, &fragment_margins);
+
+    // When fragmenting, we need to set the block-offset of the node before
+    // laying it out. This is a float, and in order to calculate its offset, we
+    // first need to know its inline-size.
+
+    LayoutUnit fragmentainer_delta;
+    bool optimistically_placed = false;
+    if (unpositioned_float->layout_result) {
+      // We have already laid out the float to find its inline-size.
+      LogicalFragment float_fragment(
+          parent_space.GetWritingDirection(),
+          unpositioned_float->layout_result->GetPhysicalFragment());
+      // We can find a layout opportunity and set the fragmentainer offset right
+      // away.
+      opportunity = FindLayoutOpportunityForFloat(
+          *unpositioned_float, *exclusion_space, fragment_margins,
+          float_fragment.InlineSize());
+      fragmentainer_delta = opportunity.rect.start_offset.block_offset +
+                            fragment_margins.block_start;
+    } else {
+      // If we don't know the inline-size yet, we'll estimate the offset to be
+      // the one we'd get if the float isn't affected by any other floats in the
+      // block formatting context. If this turns out to be wrong, we'll need to
+      // lay out again.
+      fragmentainer_delta = unpositioned_float->origin_bfc_offset.block_offset +
+                            fragment_margins.block_start;
+      optimistically_placed = true;
+    }
+
+    bool is_at_fragmentainer_start;
+    do {
+      ConstraintSpace space = CreateConstraintSpaceForFloat(
+          *unpositioned_float,
+          fragmentainer_delta - parent_space.ExpectedBfcBlockOffset(),
+          fragment_margins);
+
+      is_at_fragmentainer_start = space.IsAtFragmentainerStart();
+
+      layout_result = node.Layout(space, unpositioned_float->token);
+      DCHECK_EQ(layout_result->Status(), LayoutResult::kSuccess);
+
+      // If we knew the right block-offset up front, we're done.
+      if (!optimistically_placed) {
+        break;
+      }
+
+      LogicalFragment float_fragment(parent_space.GetWritingDirection(),
+                                     layout_result->GetPhysicalFragment());
+
+      // Find a layout opportunity that will fit our float, and see if our
+      // initial estimate was correct.
+      opportunity = FindLayoutOpportunityForFloat(
+          *unpositioned_float, *exclusion_space, fragment_margins,
+          float_fragment.InlineSize());
+
+      LayoutUnit new_fragmentainer_delta =
+          opportunity.rect.start_offset.block_offset +
+          fragment_margins.block_start;
+
+      // We can only stay where we are, or go down.
+      DCHECK_LE(fragmentainer_delta, new_fragmentainer_delta);
+
+      if (fragmentainer_delta < new_fragmentainer_delta) {
+        // The float got pushed down. We need to lay out again.
+        fragmentainer_delta = new_fragmentainer_delta;
+        optimistically_placed = false;
+        continue;
+      }
+      break;
+    } while (true);
+
+    // Note that we don't check if we're at a valid class A, B or C breakpoint
+    // (we only check that we're not at the start of the fragmentainer (in which
+    // case breaking typically wouldn't eliminate the unappealing break inside
+    // the float)). While no other browsers do this either, we should consider
+    // doing this in the future. But for now, don't let the float affect the
+    // appeal of breaking inside this container.
+    //
+    // If we're past the fragmentainer start, we can consider breaking before
+    // this float. Otherwise we cannot, or there'd be no content
+    // progression. The common fragmentation machinery assumes that margins can
+    // collapse with fragmentainer boundaries, but this isn't the case for
+    // floats. We don't allow float margins to collapse with anything, nor be
+    // split into multiple fragmentainers. Hence this additional check. Note
+    // that we might want to reconsider this behavior, since browsers disagree
+    // (what we do now is relatively similar to legacy Blink, though). Should we
+    // split a margin in cases where it helps prevent fragmentainer overflow?
+    // Should we always split them if they occur at fragmentainer boundaries? Or
+    // even allow them to collapse with the fragmentainer boundary? Exact
+    // behavior is currently unspecified.
+    if (!is_at_fragmentainer_start) {
+      LayoutUnit fragmentainer_block_offset =
+          unpositioned_float->FragmentainerOffsetAtBfc() +
+          opportunity.rect.start_offset.block_offset +
+          fragment_margins.block_start;
+      const auto* break_token = To<BlockBreakToken>(
+          layout_result->GetPhysicalFragment().GetBreakToken());
+      bool is_at_block_end = !break_token || break_token->IsAtBlockEnd();
+      if (!is_at_block_end) {
+        // We need to resume in the next fragmentainer (or even push the whole
+        // thing there), which means that there'll be no block-end margin here.
+        fragment_margins.block_end = LayoutUnit();
+      }
+
+      if (!MovePastBreakpoint(parent_space, node, *layout_result,
+                              fragmentainer_block_offset,
+                              fragmentainer_block_size, kBreakAppealPerfect,
+                              /*builder=*/nullptr)) {
+        need_break_before = true;
+      } else if (is_at_block_end &&
+                 parent_space.HasKnownFragmentainerBlockSize()) {
+        LogicalFragment float_fragment(parent_space.GetWritingDirection(),
+                                       layout_result->GetPhysicalFragment());
+        LayoutUnit outer_block_end = fragmentainer_block_offset +
+                                     float_fragment.BlockSize() +
+                                     fragment_margins.block_end;
+        if (outer_block_end > fragmentainer_block_size &&
+            !IsBreakInside(unpositioned_float->token)) {
+          // Avoid breaking inside the block-end margin of a float. They are not
+          // to collapse with the fragmentainer boundary, unlike margins on
+          // regular boxes.
+          need_break_before = true;
+        }
+      }
+    }
+  }
+
+  const auto& physical_fragment =
+      To<PhysicalBoxFragment>(layout_result->GetPhysicalFragment());
+  LogicalFragment float_fragment(parent_space.GetWritingDirection(),
+                                 physical_fragment);
 
   // Calculate the float's margin box BFC offset.
-  BfcOffset margin_bfc_offset = opportunity.rect.start_offset;
-  if (unpositioned_float->IsLineRight(direction)) {
-    margin_bfc_offset.line_offset +=
-        opportunity.rect.InlineSize() -
-        (fragment.InlineSize() + margins.InlineSum());
+  BfcOffset float_margin_bfc_offset = opportunity.rect.start_offset;
+  if (unpositioned_float->IsLineRight(parent_space.Direction())) {
+    LayoutUnit float_margin_box_inline_size =
+        float_fragment.InlineSize() + fragment_margins.InlineSum();
+    float_margin_bfc_offset.line_offset +=
+        (opportunity.rect.InlineSize() - float_margin_box_inline_size);
+  }
+
+  if (parent_space.HasBlockFragmentation() && !need_break_before &&
+      !IsBreakInside(unpositioned_float->token) &&
+      exclusion_space->NeedsBreakBeforeFloat(
+          unpositioned_float->ClearType(parent_space.Direction()))) {
+    need_break_before = true;
   }
 
   // Add the float as an exclusion.
-  exclusion_space->Add(CreateExclusionArea(
-      fragment, margin_bfc_offset, margins, *unpositioned_float,
-      unpositioned_float->node.Style().Floating(direction)));
+  const auto float_type = node.Style().Floating(parent_space.Direction());
+  if (need_break_before) {
+    // Create a special exclusion past everything, so that the container(s) may
+    // grow to encompass the floats, if appropriate.
+    BfcOffset past_everything(LayoutUnit(),
+                              unpositioned_float->FragmentainerSpaceLeft() +
+                                  parent_space.ExpectedBfcBlockOffset());
+    scoped_refptr<const ExclusionArea> exclusion = ExclusionArea::Create(
+        BfcRect(past_everything, past_everything), float_type);
+    exclusion_space->Add(std::move(exclusion));
 
-  // The offset of the border box, and not of the margin box.
-  return {layout_result,
-          BfcOffset(margin_bfc_offset.line_offset + margins.LineLeft(direction),
-                    margin_bfc_offset.block_offset + margins.block_start)};
+    // Also specify that there will be a fragmentainer break before this
+    // float. This means that we cannot add any more floats to the current
+    // fragmentainer (a float cannot start above any preceding float), and it
+    // may also affect clearance.
+    exclusion_space->SetHasBreakBeforeFloat(float_type);
+  } else {
+    scoped_refptr<const ExclusionArea> exclusion =
+        CreateExclusionArea(float_fragment, float_margin_bfc_offset,
+                            fragment_margins, *unpositioned_float, float_type);
+    exclusion_space->Add(std::move(exclusion));
+
+    // If the float broke inside and will continue to take up layout space in
+    // the next fragmentainer, it means that we cannot fit any subsequent
+    // content that wants clearance past this float.
+    if (const BlockBreakToken* break_token =
+            physical_fragment.GetBreakToken()) {
+      if (!break_token->IsAtBlockEnd()) {
+        exclusion_space->SetHasBreakInsideFloat(float_type);
+      }
+    }
+  }
+
+  // Adjust the float's bfc_offset to its border-box (instead of margin-box).
+  BfcOffset float_bfc_offset(
+      float_margin_bfc_offset.line_offset +
+          fragment_margins.LineLeft(parent_space.Direction()),
+      float_margin_bfc_offset.block_offset + fragment_margins.block_start);
+
+  const BlockBreakToken* break_before_token = nullptr;
+  if (need_break_before) {
+    break_before_token =
+        BlockBreakToken::CreateBreakBefore(node, /* is_forced_break */ false);
+  }
+
+  LayoutUnit minimum_space_shortage;
+  LayoutUnit tallest_unbreakable_block_size;
+  if (parent_space.HasBlockFragmentation() &&
+      parent_space.BlockFragmentationType() == kFragmentColumn) {
+    LayoutUnit fragmentainer_block_offset =
+        unpositioned_float->FragmentainerOffsetAtBfc() +
+        float_bfc_offset.block_offset;
+
+    if (parent_space.HasKnownFragmentainerBlockSize()) {
+      if (break_before_token || physical_fragment.GetBreakToken()) {
+        // Broke before or inside the float. Figure out how much more space we
+        // would need to prevent that.
+        minimum_space_shortage = CalculateSpaceShortage(
+            parent_space, layout_result, fragmentainer_block_offset,
+            fragmentainer_block_size);
+      }
+    } else if (ShouldAvoidBreakInside(parent_space, *layout_result)) {
+      // Make sure the columns become at least as tall as the largest piece of
+      // unbreakable content. Keep in mind that margins are an unbreakble part
+      // of a float. Subtract block-start margin from the fragmentainer offset,
+      // so that we don't make room for the the parts that end up before the
+      // fragmentainer start.
+      DCHECK(parent_space.IsInitialColumnBalancingPass());
+      PhysicalBoxStrut margins = physical_fragment.Margins();
+      BoxStrut logical_margins =
+          margins.ConvertToLogical(parent_space.GetWritingDirection());
+      tallest_unbreakable_block_size = CalculateUnbreakableBlockSize(
+          parent_space, *layout_result,
+          fragmentainer_block_offset - logical_margins.block_start);
+    }
+  }
+
+  return PositionedFloat(layout_result, break_before_token, float_bfc_offset,
+                         tallest_unbreakable_block_size,
+                         minimum_space_shortage);
 }
 
 }  // namespace mitto
