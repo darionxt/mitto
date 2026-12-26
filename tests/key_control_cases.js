@@ -32,6 +32,9 @@ keyCases.add((() => {
   });
   const input = (attributes, keys, more) => one(`<input id="a" ${attributes}>`, keys, more);
   const area = (inside, keys, more) => one(`<textarea id="a">${inside}</textarea>`, keys, more);
+  // Longer than a search field waits for the next letter.
+  const later = () => new Promise((resolve) => setTimeout(resolve, 700));
+  const become = (...types) => () => { for (const type of types) find("a").type = type; };
 
   return {
     "typing in a field": input("", ["x", "y"]),
@@ -99,6 +102,13 @@ keyCases.add((() => {
     "Escape in a search field": input(`type="search" value="abc"`, ["Escape"]),
     "Enter in a search field": input(`type="search" incremental value="abc"`, ["Enter"]),
     "typing in a search field": input(`type="search" incremental`, ["x"]),
+    // Chrome for Testing 157 on a Mac played these three, which go by a timer alone. That of the first search field asks
+    // the element, whatever it is by then.
+    "typing in a search field until it searches": input(`type="search" incremental`, ["x"], { still: later }),
+    "a search field that becomes a text field": input(`type="search" incremental`, ["x"],
+      { still: later, on: { input: become("text") } }),
+    "a search field that becomes a text field and one again": input(`type="search" incremental`, ["x"],
+      { still: later, on: { input: become("text", "search") } }),
     "typing a time": input(`type="time"`, ["0", "1", "0", "2", "a", "Tab"]),
 
     // Text areas.
