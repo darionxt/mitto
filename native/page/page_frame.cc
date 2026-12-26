@@ -716,8 +716,8 @@ void PageFrame::StartFrom(const PageConnection& connection,
   // Its agent cluster and process are its creator's, as Blink gives a frame's
   // initial empty document its creator's agent, unless a sandbox gives it an
   // opaque origin, whose agent cluster is its own.
-  window_->SetAgentClusterOriginKeyed(
-      !creator || origin.opaque() || creator_window->AgentClusterOriginKeyed());
+  window_->SetAgentClusterOriginKeyed(!creator || origin.opaque() ||
+                                      creator_window->AgentClusterOriginKeyed());
   window_->SetInOriginKeyedProcess(creator &&
                                    creator_window->Process().origin_keyed);
   window_->BindToContext(isolate, context());
@@ -1117,20 +1117,21 @@ void PageFrame::CloseSoon() {
   const scoped_refptr<base::SingleThreadTaskRunner> task_runner =
       EventLoop::Get()->TaskRunner(TaskType::kInternalDefault);
   task_runner->PostTask(
-      FROM_HERE, base::BindOnce(
-                     [](scoped_refptr<base::SingleThreadTaskRunner> task_runner,
-                        base::WeakPtr<PageFrame> top) {
-                       task_runner->PostTask(
-                           FROM_HERE, base::BindOnce(
-                                          [](base::WeakPtr<PageFrame> top) {
-                                            if (top) {
-                                              top->runner_->CloseWindow(
-                                                  top->page_window());
-                                            }
-                                          },
-                                          top));
-                     },
-                     task_runner, top.weak_factory_.GetWeakPtr()));
+      FROM_HERE,
+      base::BindOnce(
+          [](scoped_refptr<base::SingleThreadTaskRunner> task_runner,
+             base::WeakPtr<PageFrame> top) {
+            task_runner->PostTask(
+                FROM_HERE, base::BindOnce(
+                               [](base::WeakPtr<PageFrame> top) {
+                                 if (top) {
+                                   top->runner_->CloseWindow(
+                                       top->page_window());
+                                 }
+                               },
+                               top));
+          },
+          task_runner, top.weak_factory_.GetWeakPtr()));
 }
 
 PageWindow& PageFrame::page_window() {
@@ -1775,8 +1776,8 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   }
   // The session history holds its origin now, but an opaque one.
   if (MayAskForOriginAgentCluster(origin)) {
-    runner_->groups().origin_agent_clusters().NoteCommitted(
-        Top().browsing_instance_, origin);
+    runner_->groups().origin_agent_clusters().NoteCommitted(Top().browsing_instance_,
+                                               origin);
   }
   // The frame's entry in the session history, a new one, or in place of the
   // current one for a replace or a reload, with the frame's first. A reload
@@ -2351,8 +2352,9 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
     if (first && page_window().opened_by_dom() && !request.post_body &&
         (request.url.is_empty() || request.url.IsAboutBlank()) &&
         window_->GetDocument().IsInitialEmptyDocument()) {
-      CommitAboutBlankSynchronously(
-          request.url.is_empty() ? GURL(url::kAboutBlankURL) : request.url);
+      CommitAboutBlankSynchronously(request.url.is_empty()
+                                        ? GURL(url::kAboutBlankURL)
+                                        : request.url);
       return;
     }
   }
@@ -4147,8 +4149,9 @@ void PageFrame::ResetNavigations() {
   // about:blank's or a srcdoc's that waits for the Session's answer or for
   // its task too, but for one that began after the page asked for the
   // traversal, which Chrome's browser has not heard of yet.
-  if (Traverses() || (navigation_began_at_ask_ < Top().running_traversal_ask_ &&
-                      HasProvisionalNavigation())) {
+  if (Traverses() ||
+      (navigation_began_at_ask_ < Top().running_traversal_ask_ &&
+       HasProvisionalNavigation())) {
     CancelProvisionalNavigation();
     CheckParentLoadSoon();
   }
@@ -4644,8 +4647,9 @@ Document* PageFrame::CommitNavigation(
       parent_ ? Top().browsing_instance_ : next_browsing_instance;
   RegisterOriginAgentClusterResponse(url, origin_agent_cluster,
                                      agent_browsing_instance);
-  const SandboxFlags committing_sandbox = SandboxToCommit(
-      provisional_sandbox_, committing->content_security_policies());
+  const SandboxFlags committing_sandbox =
+      SandboxToCommit(provisional_sandbox_,
+                      committing->content_security_policies());
   const url::Origin committing_origin = SandboxedOrigin(
       parent_ && url.SchemeIs(url::kDataScheme)
           ? url::Origin::Resolve(url, provisional_request_.initiator_origin)
@@ -4719,8 +4723,8 @@ Document* PageFrame::CommitNavigation(
   }
   // The session history holds its origin now, but an opaque one.
   if (MayAskForOriginAgentCluster(committing_origin)) {
-    runner_->groups().origin_agent_clusters().NoteCommitted(
-        agent_browsing_instance, committing_origin);
+    runner_->groups().origin_agent_clusters().NoteCommitted(agent_browsing_instance,
+                                               committing_origin);
   }
   const GURL old_url(old_document.UrlForBinding());
   const base::TimeTicks unload_event_start = old_document.UnloadEventStart();
@@ -4989,7 +4993,7 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
   window.SetNavigationClient(this);
   window.SetBackForwardCacheEviction(base::RepeatingClosure());
   runner_->sender()->SendDocumentRestored(page_window_->id(),
-                                          window.DocumentId());
+                                         window.DocumentId());
   // ContentFaviconDriver::DidFinishNavigation() of the top-level frame.
   if (!parent_) {
     DidCommitNavigation(window.GetDocument());
@@ -5365,8 +5369,8 @@ void PageFrame::RegisterOriginAgentClusterResponse(
     uint64_t browsing_instance) {
   const url::Origin origin = url::Origin::Create(url);
   if (MayAskForOriginAgentCluster(origin)) {
-    runner_->groups().origin_agent_clusters().RegisterResponse(
-        browsing_instance, origin, requested);
+    runner_->groups().origin_agent_clusters().RegisterResponse(browsing_instance, origin,
+                                                  requested);
   }
 }
 
@@ -5374,8 +5378,7 @@ OriginAgentClusterIsolation PageFrame::DecideOriginAgentCluster(
     const url::Origin& origin,
     OriginAgentClusterValue requested,
     uint64_t browsing_instance) {
-  const OriginAgentClusters& clusters =
-      runner_->groups().origin_agent_clusters();
+  const OriginAgentClusters& clusters = runner_->groups().origin_agent_clusters();
   if (MayAskForOriginAgentCluster(origin)) {
     return clusters.Determine(browsing_instance, origin, requested);
   }

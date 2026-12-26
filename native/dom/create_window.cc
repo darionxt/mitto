@@ -138,8 +138,9 @@ WindowFeatures GetWindowFeaturesFromString(std::u16string_view features) {
     }
     const std::u16string_view key =
         std::u16string_view(buffer).substr(key_begin, key_end - key_begin);
-    const std::u16string_view value_string = std::u16string_view(buffer).substr(
-        value_begin, value_end - value_begin);
+    const std::u16string_view value_string =
+        std::u16string_view(buffer).substr(value_begin,
+                                           value_end - value_begin);
     // A key with no value is short for key=yes.
     const int value = value_string.empty() || value_string == u"yes" ||
                               value_string == u"true"
