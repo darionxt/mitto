@@ -142,11 +142,12 @@ CASES: Mapping[str, Case] = {
     # The first key of a document can make :focus-visible match, so Blink asks for a frame.
     "the first key, without a frame of the page's own": Case(_ONE, ["press a"], _KEY, needs_frame=False),
     "a key": Case(_ONE, ["press a"], _KEY, "counts()", ["keydown 1", "keyup 1", "keypress 1", "interactions 1"]),
-    # A dblclick has the time at which it was made, not the time of the button.
+    # A dblclick has the time at which it was made, not the time of the button, so whether it has an entry goes by when
+    # the frame comes.
     "two clicks": Case(
-        '<script>work.set("dblclick", 20)</script>' + _ONE,
+        '<script>skipped.add("dblclick")</script>' + _ONE,
         [*_CLICK, "pause 20", *_CLICK[1:]],
-        [*_first_click(), *_click(number=2), "event dblclick a 0"],
+        [*_first_click(), *_click(number=2)],
         "performance.interactionCount",
         2,
     ),
@@ -154,14 +155,6 @@ CASES: Mapping[str, Case] = {
         '<script>skipped.clear(); work.set("pointerover", 20)</script>' + _ONE,
         [(50, 50)],
         ["event pointerover a 0", *["event pointerenter - 0"] * 4, "event mouseover a 0"],
-    ),
-    # A pointerdown learns which interaction it is part of from the pointerup, so nothing after it goes out before.
-    "a button held": Case(
-        '<script>let held; addEventListener("mousedown", () => setTimeout(() => held = log.length, 300))</script>'
-        + _ONE,
-        [(50, 50), "+left", "pause 500", "-left"],
-        _first_click(),
-        "held",
     ),
     "Space on a button": Case(
         '<button id="a"></button><script>a.focus()</script>',

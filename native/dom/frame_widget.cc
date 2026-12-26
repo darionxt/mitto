@@ -72,6 +72,9 @@ namespace {
 // which alone has nodes and windows.
 bool g_has_pointerrawupdate_handlers = false;
 
+// How long before a vsync a frame has to end for the display to show it then.
+constexpr base::TimeDelta kPresentationDeadline = base::Milliseconds(2);
+
 using event_handling_util::LocalRootOf;
 
 // Whether a frame under `frame` is in another process than its parent.
@@ -618,11 +621,13 @@ void FrameWidget::DidFinishFrame(base::TimeTicks frame_time,
   base::TimeTicks presentation_time = now;
   base::TimeDelta delay;
   if (const Window* const window = top_->DomWindow(); window && needs_commit) {
-    // The display shows it at the first vsync after its end, which its process
-    // hears at the next, by the entries of Chrome 157 on Windows 11, 2026-06.
+    // The display shows it at the first vsync that comes 2 ms or more after its
+    // end, which its process hears at the next. Measured with Chrome 157 on
+    // Windows 11 at 60 Hz, 2026-12.
     const base::TimeDelta vsync_interval =
         base::Hertz(window->Start().refresh_rate);
-    presentation_time = now.SnappedToNextTick(frame_time, vsync_interval);
+    presentation_time = (now + kPresentationDeadline)
+                            .SnappedToNextTick(frame_time, vsync_interval);
     delay = presentation_time + vsync_interval - now;
   }
   EventLoop* const event_loop = EventLoop::Get();
