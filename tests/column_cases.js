@@ -248,6 +248,23 @@
     };
   });
 
+  run("columns that stay whole in a broken box", ({ root, rects, each, at }) => {
+    const content = (style) => {
+      root.innerHTML = columns(
+        box("broken", `height: 150px; ${style}`,
+          box("a", "height: 110px") +
+            box("whole", "columns: 2; column-gap: 0; column-fill: auto; height: 20px; overflow: hidden",
+              box("layer", "position: relative; height: 30px"))),
+      );
+      return [each(rects), at([10, 30], [120, 5], [120, 15], [170, 15], [170, 25], [120, 35], [120, 60])];
+    };
+    return {
+      relative: content("position: relative"),
+      moved: content("transform: translate(5px, 0)"),
+      clipped: content("overflow: clip"),
+    };
+  });
+
   run("sizes in a style", ({ root, each }) => {
     root.innerHTML = columns(
       box("a", "height: 60px") + box("b", "height: 90px; padding: 10%; margin-left: 5%") +
