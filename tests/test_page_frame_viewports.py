@@ -98,9 +98,8 @@ class _PageHandler(http.server.BaseHTTPRequestHandler):
         pass
 
 
-@pytest.fixture(scope="module")
-def cases() -> dict[str, str]:
-    """Return what each case gave in a Session's Page, or skip if no Page program lies beside the native library."""
+def _run(script: str) -> str:
+    """Return what a script says in a Session's Page, or skip if no Page program lies beside the native library."""
     library_path = _native.find_library()
     if library_path is None:
         pytest.skip(f"no native library; set {_native.LIBRARY_ENV_VAR} to run this test")
@@ -112,12 +111,18 @@ def cases() -> dict[str, str]:
     try:
         url = f"http://127.0.0.1:{server.server_port}/page"
         with mitto.Session(machine=_MACHINE) as session, session._open_page(url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
-            result = page.evaluate(_CASES, timeout=_TIMEOUT_SECONDS)
+            result = page.evaluate(script, timeout=_TIMEOUT_SECONDS)
     finally:
         server.shutdown()
         server.server_close()
     assert isinstance(result, str)
-    page_cases: dict[str, str] = json.loads(result)
+    return result
+
+
+@pytest.fixture(scope="module")
+def cases() -> dict[str, str]:
+    """Return what each case gave in the Page."""
+    page_cases: dict[str, str] = json.loads(_run(_CASES))
     return page_cases
 
 
@@ -131,3 +136,22 @@ def test_a_frame_has_the_viewport_that_chrome_gives_it(cases: dict[str, str], na
 
 def test_the_page_runs_every_case_that_chrome_ran(cases: dict[str, str]) -> None:
     assert list(cases) == list(_CHROME_CASES)
+
+
+def test_a_scrollbar_is_no_wider_in_a_frame_with_a_zoom() -> None:
+    script = """(async () => {
+        const said = [];
+        for (const zoom of [1, 2, 0.5]) {
+            const frame = document.createElement("iframe");
+            frame.style.cssText = `width: 200px; height: 100px; border: 0; zoom: ${zoom}`;
+            frame.srcdoc = "<!DOCTYPE html><style>html { overflow: scroll }</style>";
+            const loaded = new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
+            document.body.append(frame);
+            await loaded;
+            const root = frame.contentDocument.documentElement;
+            said.push(`${frame.contentWindow.innerWidth}: ${root.getBoundingClientRect().width} ${root.clientWidth}`);
+            frame.remove();
+        }
+        return said.join(", ");
+    })()"""
+    assert _run(script) == "200: 185 185, 200: 192.5 192, 200: 170 170"

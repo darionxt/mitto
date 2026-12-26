@@ -174,8 +174,10 @@ int Scrollbars::Thickness(const LayoutBox& box) {
   if (width == EScrollbarWidth::kNone) {
     return 0;
   }
+  // ScrollableArea::ScaleFromDIP(): the display's scale alone. The zoom of a
+  // frame's element makes no scrollbar in the frame wider.
   const Window* const window = box.GetDocument().DefaultView();
-  const float scale = window ? window->LayoutZoomFactor() : 1;
+  const float scale = window ? static_cast<float>(window->Start().scale) : 1;
   return base::ClampRound(
       kThickness * (width == EScrollbarWidth::kThin ? kThinProportion : 1) *
       scale);
