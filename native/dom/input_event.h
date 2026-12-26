@@ -91,10 +91,17 @@ class InputEvent final : public UIEvent {
   static InputEvent* Create(const std::u16string& type,
                             const bindings::InputEventInit& init,
                             bindings::ExceptionState& exception_state);
+  // The input event that tells of an edit.
+  static InputEvent* CreateInput(Kind kind,
+                                 const std::optional<std::u16string>& data);
 
   InputEvent(const std::u16string& type,
              const bindings::InputEventInit& init,
              bindings::ExceptionState& exception_state);
+  InputEvent(const std::u16string& type,
+             const bindings::UIEventInit& init,
+             Kind kind,
+             const std::optional<std::u16string>& data);
   ~InputEvent() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;

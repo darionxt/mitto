@@ -247,6 +247,18 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool IsSVGHiddenContainer() const {
     return GetSvgType() == SvgType::kHiddenContainer;
   }
+  // The box of a <text>, a block whose lines hold the inline boxes in it and
+  // the texts.
+  bool IsSVGText() const { return GetSvgType() == SvgType::kText; }
+  bool IsSVGInline() const {
+    return GetSvgType() == SvgType::kInline || IsSVGTSpan();
+  }
+  bool IsSVGTSpan() const { return GetSvgType() == SvgType::kTSpan; }
+  bool IsSVGInlineText() const { return GetSvgType() == SvgType::kInlineText; }
+  // Whether it is one of a <text> or in one, which CSS's layout lays out.
+  bool IsSVGTextOrInTextContent() const {
+    return IsSVGText() || IsSVGInline() || IsSVGInlineText();
+  }
 
   bool IsTablePart() const {
     return IsTableCell() || IsLayoutTableCol() || IsTableCaption() ||
@@ -571,11 +583,13 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
 
   bool NeedsCollectInlines() const { return needs_collect_inlines_; }
   void SetNeedsCollectInlines();
+  // Marks this box alone, and none that it is in.
+  void SetSelfNeedsCollectInlines() { needs_collect_inlines_ = true; }
   void SetChildNeedsCollectInlines();
 
   // InvalidateSubtreeLayoutForFontUpdates() for one box: marks it for layout
   // unless its font has been in use since the page's faces last changed.
-  void InvalidateLayoutForFontUpdates();
+  virtual void InvalidateLayoutForFontUpdates();
   void ClearNeedsCollectInlines() { needs_collect_inlines_ = false; }
 
   // Whether the lines of a block hold it, as the last layout of them left it.
@@ -634,6 +648,10 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
     kTransformableContainer,
     kViewportContainer,
     kHiddenContainer,
+    kText,
+    kInline,
+    kTSpan,
+    kInlineText,
     // More than 15 take more bits of `svg_type_`.
   };
   void SetSvgType(SvgType type) { svg_type_ = static_cast<unsigned>(type); }
@@ -705,6 +723,10 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // somewhere else.
   void PropagateStyleToAnonymousChildren();
   virtual bool AnonymousHasStylePropagationOverride() const;
+
+  // Whether each font that it is laid out by has been in use since the page's
+  // faces last changed.
+  virtual bool IsFontFallbackValid() const;
 
   virtual void InsertedIntoTree();
   virtual void WillBeRemovedFromTree() {}

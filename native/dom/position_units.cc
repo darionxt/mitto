@@ -99,6 +99,13 @@ PositionInFlatTreeWithAffinity NextPositionOf(
       SkipToEndOfEditingBoundary(next.GetPosition(), position.GetPosition()));
 }
 
+PositionWithAffinity NextPositionOf(const PositionWithAffinity& position) {
+  return CreateVisiblePosition(
+      NextVisuallyDistinctCandidate(position.GetPosition(),
+                                    EditingBoundaryCrossingRule::kCanCross),
+      position.Affinity());
+}
+
 PositionInFlatTreeWithAffinity PreviousPositionOf(
     const PositionInFlatTree& position) {
   const PositionInFlatTree previous_position =

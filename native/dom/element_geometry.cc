@@ -339,7 +339,7 @@ void ReportIfKnownGapOfRects(const Element& element, std::string_view member) {
   // What an outermost svg holds has no part in its own rects.
   if (IsSVGElement(&element) &&
       !IsOutermostSVGSVGElement(static_cast<const SVGElement&>(element)) &&
-      HoldsSVGElementWithoutBox(element)) {
+      HasKnownGapOfSVGBounds(element)) {
     ReportKnownGapOfGeometry(member);
   }
 }

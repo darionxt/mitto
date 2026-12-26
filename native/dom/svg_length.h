@@ -84,6 +84,7 @@
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_token.h"
 #include "mitto/dom/svg_animated_values.h"
+#include "mitto/dom/svg_length_mode.h"
 #include "v8/include/cppgc/member.h"
 
 namespace mitto {
@@ -212,6 +213,12 @@ class SVGLength final : public bindings::ScriptWrappable {
   cppgc::Member<SVGAnimatedListBase> binding_;
 };
 
+// Blink's SVGLength::Value(): `value` in user units, as a length of `element`
+// (SVGAnimatedLength::UserUnits()).
+float UserUnitsOf(const SVGLengthValue& value,
+                  const SVGElement& element,
+                  SVGLengthMode mode);
+
 class SVGAnimatedLength final : public SVGAnimatedPropertyBase {
  public:
   // Blink's SVGLength::Initial.
@@ -225,8 +232,8 @@ class SVGAnimatedLength final : public SVGAnimatedPropertyBase {
     kNumber3,
   };
 
-  // `text_length` makes textLength's, whose base value with no attribute is
-  // the text's computed length, which a Page with no layout has as 0.
+  // `text_length` makes textLength's, whose base value is the computed length
+  // of the text, as each read of baseVal finds it, until one is set.
   static SVGAnimatedLength* Create(SVGElement& element,
                                    std::u16string_view attribute,
                                    SVGLengthMode mode,
