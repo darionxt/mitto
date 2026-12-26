@@ -54,10 +54,7 @@ void Post(base::OnceClosure task) {
 v8::Local<v8::Context> ContextOf(v8::Isolate* isolate,
                                  ExecutionContext& context) {
   v8::Local<v8::Context> of_proxy;
-  return context.ErrorEventTarget()
-                 ->ToV8(isolate)
-                 ->GetCreationContext(isolate)
-                 .ToLocal(&of_proxy)
+  return context.V8Context(isolate).ToLocal(&of_proxy)
              ? of_proxy
              : isolate->GetCurrentContext();
 }

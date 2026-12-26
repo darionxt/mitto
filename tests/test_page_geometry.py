@@ -188,12 +188,11 @@ _READS = (
             "<div style='position: fixed; position-anchor: --a; position-area: center'><p id=target></p></div></div>",
             (),
         ),
-        # Layout does not place a box by an inline box yet, nor move a sticky inline box.
         (
             "<span style='position: relative'><div style='position: absolute'><p id=target></p></div></span>",
-            _READS,
+            (),
         ),
-        ("<p><span style='position: sticky; top: 0'><img id=target></span></p>", _READS),
+        ("<p><span style='position: sticky; top: 0'><img id=target></span></p>", ()),
         # An inline box has rects, and an offset counts from one.
         ("<span id=target></span>", ()),
         ("<p style='position: relative'><span style='position: relative'><img id=target></span></p>", ()),
