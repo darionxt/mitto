@@ -77,7 +77,7 @@ class CloseWatcher final : public EventTarget {
   // `new CloseWatcher(options)`, in the current window.
   static CloseWatcher* Create(const bindings::CloseWatcherOptions& options,
                               bindings::ExceptionState& exception_state);
-  // One for `window`, or null once that has lost its frame.
+  // One for `window`, or null once that has lost its context.
   static CloseWatcher* Create(Window& window);
 
   explicit CloseWatcher(Window& window);

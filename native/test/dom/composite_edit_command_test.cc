@@ -26,6 +26,7 @@
 #include "mitto/dom/position.h"
 #include "mitto/dom/selection_for_undo_step.h"
 #include "mitto/dom/selection_template.h"
+#include "mitto/dom/stored_position.h"
 #include "mitto/dom/text.h"
 #include "mitto/test/dom/editing_document.h"
 #include "mitto/test/dom/test_frame.h"
@@ -566,6 +567,21 @@ TEST(SelectionForUndoStepTest, EndThatLeft) {
 
   EXPECT_TRUE(SelectionForUndoStep().IsValidFor(*document));
   EXPECT_TRUE(SelectionForUndoStep().AsSelection().IsNone());
+}
+
+// A command that keeps a place after a node may remove the node, as deleting an
+// image does, and asks later whether the place is still in the document.
+TEST(StoredPositionTest, NodeThatLeft) {
+  const EditedDocument document(
+      u"<div id=host contenteditable>a<br id=br></div>");
+  Element& line_break = document.ById(u"br");
+  const StoredPosition stored(Position::AfterNode(line_break));
+  EXPECT_TRUE(stored.ToPosition() == Position::AfterNode(line_break));
+  document.ById(u"host").ParserRemoveChild(line_break);
+  EXPECT_FALSE(stored.IsConnected());
+  EXPECT_FALSE(stored.ToPosition().IsConnected());
+  EXPECT_TRUE(stored.ToPosition().IsAfterAnchor());
+  EXPECT_TRUE(stored.ToPosition().AnchorNode() == &line_break);
 }
 
 TEST(EditingCommandsUtilitiesTest, LineBreakExistsAtPosition) {

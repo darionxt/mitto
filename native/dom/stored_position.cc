@@ -20,7 +20,7 @@ Position StoredPosition::ToPosition() const {
     return Position();
   }
   if (anchor_type_ != PositionAnchorType::kOffsetInAnchor) {
-    return Position(anchor_node_.Get(), anchor_type_);
+    return Position::CreateWithoutValidation(*anchor_node_, anchor_type_);
   }
   return Position::CreateWithoutValidation(*anchor_node_, offset_);
 }
