@@ -26,9 +26,8 @@ enum class ReplacedSizeMode {
   kIgnoreBlockLengths    // Used for determining the "intrinsic" block-size.
 };
 
-// The border box of a replaced element. It is as if it had no content: what an
-// image or a canvas would give is not taken into account yet, so that a size
-// that the style leaves open comes to the borders and the padding.
+// The border box of a replaced element, by its style and by the size and the
+// ratio of its content, which LayoutReplaced::GetNaturalDimensions() tells.
 LogicalSize ComputeReplacedSize(const BlockNode&,
                                 const ConstraintSpace&,
                                 const BoxStrut& border_padding,

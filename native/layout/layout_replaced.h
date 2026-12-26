@@ -30,6 +30,7 @@
 #define MITTO_LAYOUT_LAYOUT_REPLACED_H_
 
 #include "mitto/layout/layout_box.h"
+#include "mitto/layout/natural_sizing_info.h"
 
 namespace mitto {
 
@@ -40,6 +41,14 @@ class LayoutReplaced : public LayoutBox {
   const char* GetName() const override;
 
   bool RespectsCSSOverflow() const override;
+
+  // The size that the content has, in layout's units, where the style has no
+  // say. A size of zero for what has a natural size in Chrome that mitto does
+  // not know yet: an image, a canvas, a video, a frame and a plugin.
+  virtual PhysicalNaturalSizingInfo GetNaturalDimensions() const;
+  // The same with an `object-view-box` applied, which is not taken into account
+  // yet either.
+  PhysicalNaturalSizingInfo ComputeNaturalSizingInfo() const;
 };
 
 // LayoutObject::IsImage(). Blink makes a LayoutImage for an image, an image
