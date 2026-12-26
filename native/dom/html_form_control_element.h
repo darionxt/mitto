@@ -119,6 +119,8 @@ class HTMLFormControlElement : public HTMLElement, public ListedElement {
   // gives.
   Element* PopoverTargetElement() const;
   void SetPopoverTargetElement(Element* element);
+  // The popover that a click of the control shows or hides, or null.
+  HTMLElement* TriggeredPopover() const { return GetPopoverTarget().popover; }
   // Whether it can show or hide a popover, as Blink's
   // SupportsPopoverTriggering() says: a button, and an input of a button
   // type.

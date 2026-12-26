@@ -34,7 +34,9 @@
 
 #include <string_view>
 
+#include "base/memory/stack_allocated.h"
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/dom/pointer_event_factory.h"
 #include "mitto/dom/web_input_event.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "v8/include/cppgc/garbage-collected.h"
@@ -45,6 +47,8 @@ namespace mitto {
 
 class Document;
 class Element;
+class InputDeviceCapabilities;
+class MouseEvent;
 class Node;
 class PseudoElement;
 class Window;
@@ -86,15 +90,53 @@ class MouseEventManager final
 
   void Trace(cppgc::Visitor* visitor) const;
 
+  struct Dispatched {
+    STACK_ALLOCATED();
+
+   public:
+    // Null if none was.
+    MouseEvent* event = nullptr;
+    WebInputEventResult result = WebInputEventResult::kNotHandled;
+  };
+
   // `type` at `target`, unless that is null, or, with `check_for_listener`, has
   // no listener for it itself. The event's movement counts from
   // `last_position` on the screen, or is 0 without one.
-  WebInputEventResult DispatchMouseEvent(Node* target,
-                                         std::u16string_view type,
-                                         const WebMouseEvent& mouse_event,
-                                         const gfx::PointF* last_position,
-                                         Node* related_target,
-                                         bool check_for_listener = false);
+  Dispatched DispatchMouseEvent(Node* target,
+                                std::u16string_view type,
+                                const WebMouseEvent& mouse_event,
+                                const gfx::PointF* last_position,
+                                Node* related_target,
+                                bool check_for_listener = false);
+  // "click", or "auxclick" for another button than the left one, once the
+  // button is up over `mouse_release_target`: at `captured_click_target`, if
+  // the mouse was captured, or else at the innermost element around it that the
+  // button went down on too. It first closes what a click there closes.
+  WebInputEventResult DispatchMouseClickIfNeeded(
+      Element* mouse_release_target,
+      Element* captured_click_target,
+      const WebMouseEvent& mouse_event,
+      const PointerEventFactory::PointerTarget& pointer_down_target,
+      const PointerEventFactory::PointerTarget& pointer_up_target);
+
+  // What a press does behind its events, unless they were canceled: the element
+  // under the mouse gets the focus, or the nearest one around it that a click
+  // focuses. Without one, the document's focused element loses it.
+  WebInputEventResult HandleMouseFocus(
+      InputDeviceCapabilities* source_capabilities);
+  // And what comes then, with the mouse over `inner_node`.
+  WebInputEventResult HandleMousePressEvent(const WebMouseEvent& mouse_event,
+                                            Node* inner_node);
+  void HandleMousePressEventUpdateStates(const WebMouseEvent& mouse_event);
+  void HandleMouseReleaseEventUpdateStates();
+
+  // Whether a button went down in the document and is not up yet.
+  bool MousePressed() const { return mouse_pressed_; }
+  void ReleaseMousePress() { mouse_pressed_ = false; }
+  // The press of which the next release ends a click.
+  void SetMouseDown(Element* element, int click_count);
+  // No click comes of it.
+  void InvalidateClick();
 
   // Fires the events of the elements that the mouse leaves and enters.
   void SetElementUnderMouse(Element* target, const WebMouseEvent& mouse_event);
@@ -126,6 +168,11 @@ class MouseEventManager final
  private:
   const cppgc::Member<Document> document_;
   ElementUnderPointer element_under_mouse_;
+  bool mouse_pressed_ = false;
+  int click_count_ = 0;
+  // The element that the button went down on, until that goes out of the
+  // document or the button is up.
+  cppgc::Member<Element> mousedown_element_;
   // Until the first event, and once the mouse has left the document.
   bool is_mouse_position_unknown_ = true;
   bool hover_state_dirty_ = false;

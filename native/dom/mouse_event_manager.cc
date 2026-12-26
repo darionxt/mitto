@@ -124,6 +124,7 @@ MouseEventManager::~MouseEventManager() = default;
 void MouseEventManager::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
   element_under_mouse_.Trace(visitor);
+  visitor->Trace(mousedown_element_);
 }
 
 // static
@@ -141,7 +142,7 @@ void MouseEventManager::SetCoordinates(const WebMouseEvent& mouse_event,
   init.screen_y = mouse_event.position_in_screen.y();
 }
 
-WebInputEventResult MouseEventManager::DispatchMouseEvent(
+MouseEventManager::Dispatched MouseEventManager::DispatchMouseEvent(
     Node* target,
     std::u16string_view type,
     const WebMouseEvent& mouse_event,
@@ -149,18 +150,21 @@ WebInputEventResult MouseEventManager::DispatchMouseEvent(
     Node* related_target,
     bool check_for_listener) {
   if (!target || (check_for_listener && !target->HasEventListeners(type))) {
-    return WebInputEventResult::kNotHandled;
+    return {};
   }
 
   // SetMouseEventAttributes().
   Window* const window = target->GetDocument().DefaultView();
   const bool is_enter_or_leave = type == u"mouseenter" || type == u"mouseleave";
-  bindings::MouseEventInit init;
+  const bool is_click = type == u"click" || type == u"auxclick";
+  bindings::PointerEventInit init;
   init.bubbles = !is_enter_or_leave;
   init.cancelable = !is_enter_or_leave;
   init.composed = !is_enter_or_leave;
   init.view = window;
-  init.detail = 0;
+  init.detail = is_click || type == u"mousedown" || type == u"mouseup"
+                    ? click_count_
+                    : 0;
   init.related_target = related_target;
   SetCoordinates(mouse_event, window, init);
   if (last_position && mouse_event.type == WebMouseEvent::Type::kMouseMove) {
@@ -182,12 +186,181 @@ WebInputEventResult MouseEventManager::DispatchMouseEvent(
       window ? window->GetInputDeviceCapabilities()->FiresTouchEvents(false)
              : nullptr;
 
-  MouseEvent* const event =
-      bindings::MakeGarbageCollected<MouseEvent>(std::u16string(type), init);
+  MouseEvent* event = nullptr;
+  if (is_click || type == u"contextmenu") {
+    init.pointer_id = PointerEventFactory::kMouseId;
+    init.pointer_type = u"mouse";
+    event = bindings::MakeGarbageCollected<PointerEvent>(
+        std::u16string(type), init, MouseEvent::kRealOrIndistinguishable);
+  } else {
+    event =
+        bindings::MakeGarbageCollected<MouseEvent>(std::u16string(type), init);
+  }
   event->SetPlatformTimeStamp(mouse_event.time_stamp);
   event->SetTrusted(true);
-  return event_handling_util::ToWebInputEventResult(
-      target->DispatchEventWithResult(event));
+  return {.event = event,
+          .result = event_handling_util::ToWebInputEventResult(
+              target->DispatchEventWithResult(event))};
+}
+
+WebInputEventResult MouseEventManager::DispatchMouseClickIfNeeded(
+    Element* mouse_release_target,
+    Element* captured_click_target,
+    const WebMouseEvent& mouse_event,
+    const PointerEventFactory::PointerTarget& pointer_down_target,
+    const PointerEventFactory::PointerTarget& pointer_up_target) {
+  const bool should_dispatch_click_event =
+      click_count_ > 0 && mousedown_element_ && mouse_release_target &&
+      event_handling_util::IsInDocument(mousedown_element_.Get());
+  if (!should_dispatch_click_event) {
+    return WebInputEventResult::kNotHandled;
+  }
+
+  Node* click_target_node = nullptr;
+  if (captured_click_target) {
+    click_target_node = captured_click_target;
+  } else if (mousedown_element_.Get() == mouse_release_target) {
+    click_target_node = mouse_release_target;
+  } else if (&mousedown_element_->GetDocument() ==
+             &mouse_release_target->GetDocument()) {
+    click_target_node = FlatTreeTraversal::CommonAncestor(
+        event_handling_util::OriginatingNodeOf(*mouse_release_target),
+        event_handling_util::OriginatingNodeOf(*mousedown_element_));
+  }
+
+  if (!click_target_node) {
+    return WebInputEventResult::kNotHandled;
+  }
+
+  const bool is_click = mouse_event.button == WebPointerProperties::Button::kLeft;
+  // In order to match the logic in NodeWillBeRemoved(), don't do anything if
+  // the clicked node was removed.
+  if (is_click && pointer_down_target.node &&
+      pointer_down_target.node->IsConnected() && pointer_up_target.node &&
+      pointer_up_target.node->IsConnected()) {
+    HTMLElement::HandlePopoverLightDismissForClick(*pointer_down_target.node,
+                                                   *pointer_up_target.node);
+    HTMLDialogElement::HandleLightDismissForClick(pointer_down_target,
+                                                  pointer_up_target);
+  }
+  return DispatchMouseEvent(click_target_node, is_click ? u"click" : u"auxclick",
+                            mouse_event, /*last_position=*/nullptr,
+                            /*related_target=*/nullptr)
+      .result;
+}
+
+WebInputEventResult MouseEventManager::HandleMouseFocus(
+    InputDeviceCapabilities* source_capabilities) {
+  // The layout needs to be up to date to determine if an element is focusable.
+  document_->UpdateStyleAndLayout();
+
+  Element* element =
+      element_under_mouse_.Get()
+          ? static_cast<Element*>(&event_handling_util::OriginatingNodeOf(
+                *element_under_mouse_.Get()))
+          : nullptr;
+  while (element) {
+    const bool is_mouse_focusable = element->IsMouseFocusable();
+    if (is_mouse_focusable &&
+        element->GetDocument().FocusedElement() == element) {
+      return WebInputEventResult::kNotHandled;
+    }
+    if (is_mouse_focusable || element->IsShadowHostWithDelegatesFocus()) {
+      break;
+    }
+    element = element->FlatTreeParentElement();
+  }
+
+  // To fix <rdar://problem/4895428> Can't drag selected ToDo, we don't focus
+  // a node on mouse down if it's selected and inside a focused node. It will
+  // be focused if the user does a mouseup over it, however, because the
+  // mouseup will set a selection inside it, which will call
+  // FrameSelection::setFocusedNodeIfNeeded.
+  if (element && IsSelectedInsideFocusedElement(*element)) {
+    return WebInputEventResult::kNotHandled;
+  }
+
+  Frame* const frame = document_->GetFrame();
+  if (!frame) {
+    return WebInputEventResult::kNotHandled;
+  }
+
+  // If focus shift is blocked, we eat the event. Note we should never
+  // clear swallowEvent if the page already set it (e.g., by canceling
+  // default behavior).
+  if (element && !element->IsMouseFocusable()) {
+    if (Element* const delegated_target = element->GetFocusableArea()) {
+      // If element has a shadow host with a delegated target, we should slide
+      // focus on this target only if it is not already focused.
+      if (delegated_target->GetDocument().FocusedElement() ==
+          delegated_target) {
+        return WebInputEventResult::kNotHandled;
+      }
+      // Use FocusType::kMouse instead of FocusType::kForward
+      // in order to prevent :focus-visible from being set
+      delegated_target->Focus(FocusParams(SelectionBehaviorOnFocus::kReset,
+                                          FocusType::kMouse, {},
+                                          FocusTrigger::kUserGesture));
+      // If the delegated target is a text control element such as input text,
+      // the event is handled.
+      if (IsTextControl(*delegated_target)) {
+        return WebInputEventResult::kHandledSystem;
+      }
+      // Else, we should mark it not handled so its selection can be set.
+      return WebInputEventResult::kNotHandled;
+    }
+  }
+
+  // We call setFocusedElement even with !element in order to blur
+  // current focus element when a link is clicked; this is expected by
+  // some sites that rely on onChange handlers running from form
+  // fields before the button click is processed.
+  if (!frame->GetFocusController().SetFocusedElement(
+          element, frame,
+          FocusParams(SelectionBehaviorOnFocus::kNone, FocusType::kMouse, {},
+                      FocusTrigger::kScript, /*initiator_frame=*/nullptr,
+                      source_capabilities))) {
+    return WebInputEventResult::kHandledSystem;
+  }
+  return WebInputEventResult::kNotHandled;
+}
+
+WebInputEventResult MouseEventManager::HandleMousePressEvent(
+    const WebMouseEvent& mouse_event,
+    Node* inner_node) {
+  document_->UpdateStyleAndLayout();
+
+  // We don't do this at the start of mouse down handling,
+  // because we don't want to do it until we know we didn't hit a widget.
+  if (mouse_event.click_count <= 1) {
+    if (Frame* const frame = document_->GetFrame()) {
+      frame->GetFocusController().FocusDocumentView(frame);
+    }
+  }
+
+  document_->SetSequentialFocusNavigationStartingPoint(inner_node);
+  mouse_pressed_ = true;
+  return WebInputEventResult::kNotHandled;
+}
+
+void MouseEventManager::HandleMousePressEventUpdateStates(
+    const WebMouseEvent& mouse_event) {
+  mouse_pressed_ = true;
+  SetLastKnownMousePosition(mouse_event);
+}
+
+void MouseEventManager::HandleMouseReleaseEventUpdateStates() {
+  mouse_pressed_ = false;
+  InvalidateClick();
+}
+
+void MouseEventManager::SetMouseDown(Element* element, int click_count) {
+  mousedown_element_ = element;
+  click_count_ = click_count;
+}
+
+void MouseEventManager::InvalidateClick() {
+  SetMouseDown(/*element=*/nullptr, /*click_count=*/0);
 }
 
 void MouseEventManager::SetElementUnderMouse(Element* target,
@@ -225,6 +398,10 @@ void MouseEventManager::RecomputeMouseHoverStateIfNeeded() {
   // and no drag stops this here.
   WebMouseEvent fake_mouse_move_event;
   fake_mouse_move_event.modifiers = WebInputEvent::kRelativeMotionEvent;
+  if (mouse_pressed_) {
+    fake_mouse_move_event.button = WebPointerProperties::Button::kLeft;
+    fake_mouse_move_event.modifiers |= WebInputEvent::kLeftButtonDown;
+  }
   fake_mouse_move_event.time_stamp = base::TimeTicks::Now();
   fake_mouse_move_event.position_in_widget = last_known_mouse_position_;
   fake_mouse_move_event.position_in_screen = last_known_mouse_screen_position_;
@@ -234,11 +411,22 @@ void MouseEventManager::RecomputeMouseHoverStateIfNeeded() {
 
 void MouseEventManager::NodeWillBeRemoved(Node& node) {
   element_under_mouse_.NodeWillBeRemoved(node);
+  if (mousedown_element_ &&
+      node.IsShadowIncludingInclusiveAncestorOf(
+          event_handling_util::OriginatingNodeOf(*mousedown_element_))) {
+    // We don't dispatch click events if the mousedown node is removed
+    // before a mouseup event. It is compatible with IE and Firefox.
+    mousedown_element_ = nullptr;
+  }
 }
 
 void MouseEventManager::PseudoElementWillBeRemoved(
     PseudoElement& pseudo_element) {
   element_under_mouse_.PseudoElementWillBeRemoved(pseudo_element);
+  if (mousedown_element_.Get() == &pseudo_element) {
+    mousedown_element_ = static_cast<Element*>(
+        &event_handling_util::OriginatingNodeOf(pseudo_element));
+  }
 }
 
 }  // namespace mitto

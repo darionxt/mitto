@@ -433,6 +433,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(parser_);
   visitor->Trace(load_timing_);
   top_layer_elements_.Trace(visitor);
+  all_open_dialogs_.Trace(visitor);
   popover_auto_stack_.Trace(visitor);
   popover_hint_stack_.Trace(visitor);
   visitor->Trace(popover_hint_stack_parent_);
@@ -440,6 +441,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(popover_removal_root_);
   visitor->Trace(focused_element_);
   visitor->Trace(hover_element_);
+  visitor->Trace(active_element_);
   visitor->Trace(sequential_focus_navigation_starting_point_);
   autofocus_candidates_.Trace(visitor);
   last_focused_radio_buttons_.Trace(visitor);

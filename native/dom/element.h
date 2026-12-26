@@ -440,18 +440,30 @@ class Element : public Node {
   // The element gets the focus or loses it, as `focus_type` moved it, and so
   // does the host of each shadow tree that it is in.
   virtual void SetFocused(bool now_focused, FocusType focus_type);
-  // Whether the user holds the element down, as Space does a button: what
-  // :active matches.
+  // Whether the user holds the element down, as Space does a button, or a
+  // button of the mouse it and those around it in the flat tree: what :active
+  // matches. A label's control has the label's state.
   bool IsActive() const { return is_active_; }
-  void SetActive(bool active);
+  virtual void SetActive(bool active);
+  // Whether a button of the mouse went down on the element or on one inside it
+  // in the flat tree, until it comes up.
+  bool InActiveChain() const { return in_active_chain_; }
+  void SetInActiveChain(bool in_active_chain) {
+    in_active_chain_ = in_active_chain;
+  }
   // Whether the mouse is over the element or over one inside it in the flat
   // tree, up to the top layer: what :hover matches. A label's control has the
   // label's state.
   bool IsHovered() const { return is_hovered_; }
   virtual void SetHovered(bool hovered);
   // UserActionElementSet::DidDetach(): the element has left the flat tree, with
-  // the mouse no longer over it. No style is told, as it has none any more.
-  void ClearHovered() { is_hovered_ = false; }
+  // the mouse no longer over it nor holding it down. No style is told, as it
+  // has none any more.
+  void ClearHoveredAndActive() {
+    is_hovered_ = false;
+    is_active_ = false;
+    in_active_chain_ = false;
+  }
   // Element::FocusStateChanged(): :focus, :focus-visible and :focus-within may
   // match the element now where they did not, or the other way round, as it or
   // its frame got the focus or lost it.
@@ -1276,6 +1288,7 @@ class Element : public Node {
   bool is_focused_ = false;
   bool has_focus_within_ = false;
   bool is_active_ = false;
+  bool in_active_chain_ = false;
   bool is_hovered_ = false;
   FocusgroupData focusgroup_data_;
   cppgc::WeakMember<Element> focusgroup_last_focused_;

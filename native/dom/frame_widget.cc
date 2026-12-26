@@ -250,6 +250,11 @@ void FrameWidget::SetHasPointerRawUpdateEventHandlers() {
   g_has_pointerrawupdate_handlers = true;
 }
 
+// static
+bool FrameWidget::HasPointerRawUpdateEventHandlers() {
+  return g_has_pointerrawupdate_handlers;
+}
+
 void FrameWidget::DispatchRawUpdates() {
   DispatchCoalesced(std::exchange(queued_raw_updates_, {}),
                     /*is_raw_update=*/true);

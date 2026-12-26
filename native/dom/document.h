@@ -166,6 +166,7 @@ class HTMLElement;
 class HTMLHeadElement;
 class HTMLInputElement;
 class HTMLScriptElement;
+class HitTestRequest;
 class HttpRefreshScheduler;
 class IdTargetObserverRegistry;
 class LayoutView;
@@ -498,19 +499,24 @@ class Document : public Node {
   // After a layout: a focused element that can't have the focus any more
   // loses it, with a blur event, in a task.
   void ClearFocusedElementIfNeeded();
-  // The elements that the mouse is over, which :hover matches, as Blink's
-  // Document has them (document_user_action.cc).
+  // The elements that the mouse is over, which :hover matches, and those that a
+  // button of it holds down, which :active does, as Blink's Document has them
+  // (document_user_action.cc).
   //
-  // Blink's UpdateHoverState(): the mouse is over `inner_element`, as a hit
-  // test found it, or over nothing in the document for null. Neither this nor
-  // the others here fire an event.
-  void UpdateHoverState(Element* inner_element);
+  // Blink's UpdateHoverActiveState(): the mouse is over `inner_element`, as a
+  // hit test for `request` found it, or over nothing in the document for null,
+  // and goes down on it, comes up or moves. Neither this nor the others here
+  // fire an event.
+  void UpdateHoverActiveState(const HitTestRequest& request,
+                              Element* inner_element);
   // The boxes of a hovered element have gone with it from the flat tree: the
   // nearest one around it that is left is what the mouse is over, until a task
   // has looked again.
   void HoveredElementDetached(Element& element);
-  // Element::SetIsInTopLayer() for the hovered elements, around `change`, which
-  // takes `element` into the top layer or out of it.
+  // The same for the innermost of the elements that a button holds down.
+  void ActiveChainNodeDetached(Element& element);
+  // Element::SetIsInTopLayer() for these elements, around `change`, which takes
+  // `element` into the top layer or out of it.
   void ChangeIsInTopLayer(const Element& element,
                           base::FunctionRef<void()> change);
   // EventHandler::MarkHoverStateDirty() of the topmost document around this one
@@ -1662,6 +1668,8 @@ class Document : public Node {
   // popover that the hint stack opened from, if any.
   HeapVector<HTMLElement>& PopoverAutoStack() { return popover_auto_stack_; }
   HeapVector<HTMLElement>& PopoverHintStack() { return popover_hint_stack_; }
+  // The dialogs that are open in the document, the last to open last.
+  HeapVector<HTMLDialogElement>& AllOpenDialogs() { return all_open_dialogs_; }
   // The modal dialogs and the open popovers, the topmost last. The backdrop of
   // each, which Blink has here too, is right below it.
   const HeapVector<Element>& TopLayerElements() const {
@@ -2005,6 +2013,7 @@ class Document : public Node {
   // Whether its freeze event runs.
   bool freezing_in_progress_ = false;
   HeapVector<Element> top_layer_elements_;
+  HeapVector<HTMLDialogElement> all_open_dialogs_;
   HeapVector<HTMLElement> popover_auto_stack_;
   HeapVector<HTMLElement> popover_hint_stack_;
   cppgc::Member<HTMLElement> popover_hint_stack_parent_;
@@ -2017,6 +2026,8 @@ class Document : public Node {
   cppgc::Member<Element> focused_element_;
   // The innermost of the hovered elements, or null.
   cppgc::Member<Element> hover_element_;
+  // The innermost of those that a button of the mouse holds down, or null.
+  cppgc::Member<Element> active_element_;
   std::optional<bindings::FocusOptions> focus_options_;
   cppgc::Member<Range> sequential_focus_navigation_starting_point_;
   WeakHeapVector<HTMLInputElement> last_focused_radio_buttons_;

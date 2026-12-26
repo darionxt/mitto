@@ -89,6 +89,7 @@ class FrameWidget {
   // of HandleMouseEvent() runs behind the input that has already come, or for
   // what sends the moves out.
   static void SetHasPointerRawUpdateEventHandlers();
+  static bool HasPointerRawUpdateEventHandlers();
   bool HasQueuedRawUpdates() const { return !queued_raw_updates_.empty(); }
   void DispatchRawUpdates();
 

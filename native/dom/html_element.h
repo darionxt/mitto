@@ -184,6 +184,11 @@ class HTMLElement : public Element {
       Document& document,
       HidePopoverFocusBehavior focus_behavior,
       HidePopoverTransitionBehavior transition_behavior);
+  // Blink's HandlePopoverLightDismissForClick(): the mouse was clicked, going
+  // down at the one node and up at the other, which hides the popovers above
+  // the one that both are in or invoke, or all if they are in none.
+  static void HandlePopoverLightDismissForClick(const Node& pointer_down_target,
+                                                const Node& pointer_up_target);
   // The open popover that an element entering the top layer, such as a
   // dialog that shows, is nested in, whose stack keeps its popovers open.
   static const HTMLElement* TopLayerElementPopoverAncestor(

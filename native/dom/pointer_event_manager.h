@@ -11,6 +11,8 @@
 #ifndef MITTO_DOM_POINTER_EVENT_MANAGER_H_
 #define MITTO_DOM_POINTER_EVENT_MANAGER_H_
 
+#include <stdint.h>
+
 #include <string_view>
 #include <vector>
 
@@ -25,6 +27,7 @@ namespace mitto {
 
 class Document;
 class Element;
+class MouseEvent;
 class Node;
 class PointerEvent;
 class PseudoElement;
@@ -41,8 +44,8 @@ class PointerEventManager final
   void Trace(cppgc::Visitor* visitor) const;
 
   // The events of a move of the mouse to `target`, or of its leaving the
-  // document for null. A fake move fires what the mouse leaves and enters
-  // alone.
+  // document for null, or of a button that goes down or comes up there, the
+  // click among them. A fake move fires what the mouse leaves and enters alone.
   WebInputEventResult SendMousePointerEvent(
       Element* target,
       const WebMouseEvent& mouse_event,
@@ -60,6 +63,21 @@ class PointerEventManager final
   void SendMouseAndPointerBoundaryEvents(Element* entered_element,
                                          const WebMouseEvent& mouse_event);
 
+  // The pointer of `pointer_id`, 1 for the mouse, which a document has from its
+  // start, sends its events to `target` from the next on, if a button is down.
+  // False if it does not.
+  bool IsActive(int32_t pointer_id) const;
+  bool SetPointerCapture(int32_t pointer_id, Element& target);
+  // And no longer, if it did.
+  bool ReleasePointerCapture(int32_t pointer_id, const Element& target);
+  bool HasPointerCapture(int32_t pointer_id, const Element& target) const;
+  void ReleaseMousePointerCapture() { pending_capture_target_ = nullptr; }
+  // The element that gets the mouse's next event by SetPointerCapture(), or
+  // null.
+  Element* GetMouseCaptureTarget() const {
+    return pending_capture_target_.Get();
+  }
+
   // `event` at `target`, unless that is null, or, with `check_for_listener`,
   // has no listener for it itself.
   WebInputEventResult DispatchPointerEvent(Node* target,
@@ -70,15 +88,32 @@ class PointerEventManager final
   void PseudoElementWillBeRemoved(PseudoElement& pseudo_element);
 
  private:
-  // ProcessCaptureAndPositionOfPointerEvent().
+  // Whether the mouse was last over an element of the document itself.
+  bool IsPointerIdActiveOnFrame(int32_t pointer_id) const;
+  // Tells the element that has the mouse no longer, and the one that has it
+  // from now on.
+  void ProcessPendingPointerCapture(const PointerEvent& pointer_event);
+  // The element that gets the event, once the events before it are out: the one
+  // that has the mouse, or else `hit_test_target`.
+  Element* ProcessCaptureAndPositionOfPointerEvent(
+      const PointerEvent& pointer_event,
+      Element* hit_test_target,
+      const WebMouseEvent& mouse_event);
   void SetElementUnderPointer(const PointerEvent& pointer_event,
-                              Element* target,
-                              const WebMouseEvent& mouse_event);
+                              Element* target);
 
   const cppgc::Member<Document> document_;
   const cppgc::Member<MouseEventManager> mouse_event_manager_;
   PointerEventFactory pointer_event_factory_;
   ElementUnderPointer element_under_pointer_;
+  // The element that has the mouse, and the one that gets its next event.
+  cppgc::Member<Element> capture_target_;
+  cppgc::Member<Element> pending_capture_target_;
+  // Whether a listener canceled the "pointerdown", after which no events of the
+  // mouse come until the button is up, but those of what it leaves and enters.
+  bool prevent_mouse_event_ = false;
+  PointerEventFactory::PointerTarget pointer_down_target_;
+  PointerEventFactory::PointerTarget pointer_up_target_;
 };
 
 }  // namespace mitto
