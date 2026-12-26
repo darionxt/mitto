@@ -59,12 +59,16 @@ def empty_page() -> Generator[Any]:
 
 
 def _play(page: Any, keys: str) -> None:
-    """Press a chord, or let a key go down or come up alone, such as "down:Space"."""
+    """Press a key or a chord, or let a key go down or come up alone, such as "down:Space".
+
+    What an event has posted, such as a toggle event, runs before the next key moves, as Chrome's keys came one by one.
+    """
     way, _, key = keys.partition(":")
-    if key:
-        {"down": page.keyboard.down, "up": page.keyboard.up}[way](key, timeout=_TIMEOUT_SECONDS)
-    else:
-        page.press(keys, hold=0, timeout=_TIMEOUT_SECONDS)
+    chord = keys.split("+")
+    moves = [(way, key)] if key else [("down", name) for name in chord] + [("up", name) for name in reversed(chord)]
+    for way, name in moves:
+        {"down": page.keyboard.down, "up": page.keyboard.up}[way](name, timeout=_TIMEOUT_SECONDS)
+        page.evaluate("new Promise((resolve) => setTimeout(resolve, 0))", timeout=_TIMEOUT_SECONDS)
 
 
 def _run(page: Any, name: str) -> str:

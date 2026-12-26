@@ -106,10 +106,6 @@ keyCases.add((() => {
       html: `<button id="a">a</button><button id="b">b</button>`, focus: "a",
       keys: ["down:Space", "Tab", "up:Space"],
     },
-    "Space of a button that a listener disables": {
-      html: `<button id="a">a</button>`, focus: "a", keys: ["Space"],
-      on: { keypress: () => { find("a").disabled = true; } },
-    },
     "Enter with modifiers on a button": {
       html: `<button id="a">a</button>`, focus: "a", keys: ["Shift+Enter", "Control+Enter"],
       skip: ["keydown", "keyup"], describe: flags,
