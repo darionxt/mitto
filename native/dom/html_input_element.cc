@@ -89,14 +89,18 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_dispatcher.h"
 #include "mitto/dom/event_loop.h"
+#include "mitto/dom/event_path.h"
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/heap_vector.h"
+#include "mitto/dom/html_collection.h"
 #include "mitto/dom/html_data_list_element.h"
 #include "mitto/dom/html_form_element.h"
+#include "mitto/dom/html_option_element.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_plugin_element.h"
+#include "mitto/dom/id_target_observer.h"
 #include "mitto/dom/image_loader.h"
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/keyboard_event.h"
@@ -145,6 +149,12 @@ class ClickHandlingState final : public EventDispatchHandlingState {
   cppgc::Member<HTMLInputElement> checked_radio_button;
 };
 
+// Whether `element` has a list attribute that names an ID.
+bool HasNonEmptyList(const Element& element) {
+  const std::u16string* const list = element.FindAttribute(u"list");
+  return list && !list->empty();
+}
+
 // Blink's GetName(): the name attribute of no namespace, or none.
 std::optional<std::u16string_view> NameOf(const Element& element) {
   const std::u16string* const name = element.FindAttribute(u"name");
@@ -157,6 +167,24 @@ std::optional<std::u16string_view> NameOf(const Element& element) {
 HTMLInputElement* HTMLInputElement::Create(Document& document) {
   return bindings::MakeGarbageCollected<HTMLInputElement>(document);
 }
+
+class ListAttributeTargetObserver final : public IdTargetObserver {
+ public:
+  ListAttributeTargetObserver(const std::u16string& id,
+                              HTMLInputElement& element)
+      : IdTargetObserver(EventPath::TreeScopeRootOf(element), id),
+        element_(&element) {}
+
+  void Trace(cppgc::Visitor* visitor) const override {
+    IdTargetObserver::Trace(visitor);
+    visitor->Trace(element_);
+  }
+
+  void IdTargetChanged() override { element_->ListAttributeTargetChanged(); }
+
+ private:
+  cppgc::Member<HTMLInputElement> element_;
+};
 
 HTMLInputElement::HTMLInputElement(Document& document)
     : TextControlElement(document, u"input"),
@@ -180,6 +208,7 @@ void HTMLInputElement::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(input_type_);
   visitor->Trace(radio_button_group_form_);
   visitor->Trace(image_loader_);
+  visitor->Trace(list_attribute_target_observer_);
 }
 
 InputType& HTMLInputElement::GetInputType() const {
@@ -274,6 +303,41 @@ HTMLDataListElement* HTMLInputElement::DataList() const {
   return target && target->HasHTMLTagName(u"datalist")
              ? static_cast<HTMLDataListElement*>(target)
              : nullptr;
+}
+
+bool HTMLInputElement::HasValidDataListOptions() const {
+  HTMLDataListElement* const data_list = DataList();
+  if (!data_list) {
+    return false;
+  }
+  HTMLCollection& options = *data_list->Options();
+  for (uint32_t i = 0; Element* const element = options.Item(i); ++i) {
+    const auto& option = static_cast<const HTMLOptionElement&>(*element);
+    if (!option.Value().empty() && !option.IsDisabledFormControl()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void HTMLInputElement::ListAttributeTargetChanged() {
+  GetInputType().ListAttributeTargetChanged();
+}
+
+void HTMLInputElement::SetListAttributeTargetObserver(
+    ListAttributeTargetObserver* observer) {
+  if (list_attribute_target_observer_) {
+    list_attribute_target_observer_->Unregister();
+  }
+  list_attribute_target_observer_ = observer;
+}
+
+void HTMLInputElement::ResetListAttributeTargetObserver() {
+  SetListAttributeTargetObserver(
+      IsConnected() && HasNonEmptyList(*this)
+          ? bindings::MakeGarbageCollected<ListAttributeTargetObserver>(
+                *FindAttribute(u"list"), *this)
+          : nullptr);
 }
 
 HTMLElement* HTMLInputElement::ListForBinding() const {
@@ -1020,7 +1084,19 @@ Node::InsertionNotificationRequest HTMLInputElement::InsertedInto(
     RequestAttach();
   }
   ScheduleShadowTreeCreation();
-  return request;
+  if (insertion_point.IsConnected()) {
+    ResetListAttributeTargetObserver();
+  }
+  // DidNotifySubtreeInsertionsToDocument() finds the target of the list
+  // attribute again, which cannot have changed without one.
+  return HasNonEmptyList(*this)
+             ? InsertionNotificationRequest::
+                   kInsertionShouldCallDidNotifySubtreeInsertions
+             : request;
+}
+
+void HTMLInputElement::DidNotifySubtreeInsertionsToDocument() {
+  ListAttributeTargetChanged();
 }
 
 void HTMLInputElement::RemovedFrom(Node& insertion_point) {
@@ -1032,6 +1108,7 @@ void HTMLInputElement::RemovedFrom(Node& insertion_point) {
   }
   UnscheduleShadowTreeCreation();
   TextControlElement::RemovedFrom(insertion_point);
+  SetListAttributeTargetObserver(nullptr);
 }
 
 void HTMLInputElement::DidMoveToNewDocument(Document& old_document) {
@@ -1254,6 +1331,12 @@ void HTMLInputElement::AttributeChanged(const QualifiedName& name,
       UpdateType();
     }
     AddToRadioButtonGroup();
+  } else if (name.local_name == u"list") {
+    ResetListAttributeTargetObserver();
+    // The parser's comes before the type, and so before its tree.
+    if (input_type_) {
+      ListAttributeTargetChanged();
+    }
   } else if (input_type_) {
     ValueAttributeChanged(name);
   }

@@ -24,15 +24,21 @@
 
 #include "mitto/layout/svg/svg_layout_support.h"
 
+#include <cmath>
+
 #include "base/check.h"
+#include "mitto/css/css_value_clamping.h"
 #include "mitto/geometry/stroke_data.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/svg/layout_svg_inline_text.h"
 #include "mitto/layout/svg/layout_svg_root.h"
 #include "mitto/layout/svg/svg_length_functions.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/style_paint_types.h"
 #include "third_party/skia/include/core/SkPaint.h"
+#include "ui/gfx/geometry/rect_f.h"
 
 namespace mitto::svg_layout_support {
 
@@ -63,12 +69,47 @@ bool IsOverflowHidden(const ComputedStyle& style) {
          style.OverflowX() == EOverflow::kScroll;
 }
 
+bool HasStroke(const ComputedStyle& style) {
+  return style.StrokePaint().type != SvgPaint::Type::kNone;
+}
+
 StrokeData StrokeDataFor(const LayoutObject& object) {
   const ComputedStyle& style = object.Style();
   return {.thickness = StrokeWidthFor(object),
           .line_cap = static_cast<SkPaint::Cap>(style.CapStyle()),
           .line_join = static_cast<SkPaint::Join>(style.JoinStyle()),
           .miter_limit = style.StrokeMiterLimit()};
+}
+
+gfx::RectF ExtendTextBBoxWithStroke(const LayoutObject& object,
+                                    const gfx::RectF& text_bounds) {
+  DCHECK(object.IsSVGText() || object.IsSVGInline());
+  gfx::RectF bounds = text_bounds;
+  if (HasStroke(object.Style())) {
+    bounds.Outset(StrokeWidthFor(object));
+  }
+  return bounds;
+}
+
+bool IsLayoutableTextNode(const LayoutObject& text) {
+  DCHECK(text.IsText());
+  // <br> is marked as text, but is not handled by the SVG layout code-path.
+  const auto* const svg_inline_text = DynamicTo<LayoutSVGInlineText>(text);
+  return svg_inline_text && !svg_inline_text->HasEmptyText();
+}
+
+float CalculateScreenFontSizeScalingFactor(const LayoutObject& object) {
+  // DeprecatedCalculateTransformToLayer().
+  AffineTransform transform;
+  for (const LayoutObject* current = &object; current;
+       current = current->Parent()) {
+    transform.PostConcat(current->LocalToSVGParentTransform());
+    if (current->IsSVGRoot()) {
+      break;
+    }
+  }
+  return ClampToFloat(
+      std::sqrt((transform.XScaleSquared() + transform.YScaleSquared()) / 2));
 }
 
 }  // namespace mitto::svg_layout_support

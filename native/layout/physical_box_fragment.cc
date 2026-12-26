@@ -73,7 +73,7 @@ PhysicalBoxFragment::PhysicalBoxFragment(PassKey,
       items_builder && items_builder->Size()) {
     DCHECK_EQ(items_builder->GetWritingMode(), block_or_line_writing_mode);
     DCHECK_EQ(items_builder->Direction(), builder->Direction());
-    items_ = items_builder->ToFragmentItems(Size());
+    items_ = items_builder->ToFragmentItems(size_);
   }
 
   const auto writing_direction = builder->GetWritingDirection();

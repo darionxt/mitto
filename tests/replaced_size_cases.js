@@ -241,10 +241,53 @@
   });
   // Blink's image of a cross-fade tells only the first of the boxes that show it that its images are there.
   const fade = `-webkit-cross-fade(url(${large}), url(${small}), 50%)`;
+  const grey = "linear-gradient(grey, grey)";
   const turn = async () => {
     work.append(Object.assign(document.createElement("style"), { textContent: "#work * { image-orientation: none }" }));
     await settle();
   };
+  // An image without a size of its own has one once the box hears of a change.
+  for (const [name, image] of Object.entries({
+    "a gradient": grey,
+    "a gradient of an image-set()": `image-set(${grey} 1x)`,
+    "a cross-fade of an image-set()": `image-set(${fade} 1x)`,
+    "a cross-fade of gradients of an image-set()": `image-set(-webkit-cross-fade(${grey}, ${grey}, 50%) 1x)`,
+    "a paint() of an image-set()": "image-set(paint(a) 1x)",
+    "a cross-fade of none": `-webkit-cross-fade(none, url(${large}), 50%)`,
+    "a cross-fade of a paint()": `-webkit-cross-fade(paint(a), url(${large}), 50%)`,
+  })) {
+    await run(`content of another kind: ${name}`, async () => {
+      await build(`<b id=a style="content: ${image}">x</b>`);
+      const before = size();
+      await turn();
+      return `${before} ${size()}`;
+    });
+  }
+  await run("content of another kind: a gradient, and another srcset", async () => {
+    await build(`<img id=a srcset="${large} 1x" style="content: ${grey}">`);
+    const seen = [size()];
+    for (const srcset of [`${small} 1x`, `${small} 2x`]) {
+      $("a").srcset = srcset;
+      await settle();
+      seen.push(size());
+    }
+    return seen.join(" ");
+  });
+  // An embed has the type of its first data: URL for good, so the second page shows the image as a document.
+  for (const page of ["about:blank", "data:text/html,x"]) {
+    await run(`embed of ${page} that becomes an image`, async () => {
+      await build(`<embed id=a src="${page}">`);
+      const before = size();
+      $("a").src = large;
+      await settle();
+      const after = size();
+      $("a").style.display = "none";
+      await settle();
+      $("a").style.display = "";
+      await settle();
+      return `${before} ${after} ${size()}`;
+    });
+  }
   await run("cross-fade: two elements of one rule", async () => {
     await build(`<style>.x { content: ${fade} }</style><b id=a class=x>x</b><b id=b class=x>x</b>`);
     const before = `${size()} ${size($("b"))}`;
@@ -316,6 +359,13 @@
     $("a").style.position = "relative";
     return `${before} ${hit(10, 10)} ${hit(200, 10)}`;
   });
+  for (const controls of ["controls", ""]) {
+    await run(`video: a z-index in a grid ${controls ? "with" : "without"} controls`, async () => {
+      await build(`<div style="display: grid"><video id=a ${controls} style="grid-area: 1 / 1; z-index: 2"></video>
+        <div id=over style="grid-area: 1 / 1; z-index: 1"></div></div>`);
+      return hit(10, 10);
+    });
+  }
 
   return JSON.stringify(cases);
 })();

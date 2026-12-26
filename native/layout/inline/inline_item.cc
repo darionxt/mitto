@@ -9,7 +9,9 @@
 #include "mitto/dom/document.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_inline.h"
+#include "mitto/layout/svg/layout_svg_inline_text.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/style_font.h"
 
 namespace mitto {
 
@@ -152,6 +154,14 @@ bool InlineItem::ShouldCreateBoxFragment() const {
 bool InlineItem::IsImage() const {
   const LayoutObject* const object = GetLayoutObject();
   return object && object->IsLayoutImage();
+}
+
+const StyleFont& InlineItem::FontWithSvgScaling() const {
+  if (const auto* const svg_text =
+          DynamicTo<LayoutSVGInlineText>(GetLayoutObject())) {
+    return svg_text->ScaledFont();
+  }
+  return *Style().GetFont();
 }
 
 void InlineItem::UpdateIndex(InlineItems& items) {

@@ -83,6 +83,7 @@
 #include "mitto/dom/dom_string_map.h"
 #include "mitto/dom/dom_token_list.h"
 #include "mitto/dom/dom_tree_version.h"
+#include "mitto/dom/editor.h"
 #include "mitto/dom/event_handler_attributes.h"
 #include "mitto/dom/fragment_parser.h"
 #include "mitto/dom/html_element_factory.h"
@@ -934,6 +935,9 @@ void Element::RemovedFrom(Node& insertion_point) {
   // still has the box by now, and here UnlinkChild() has saved its offset.
   if (!GetDocument().StatePreservingAtomicMoveInProgress()) {
     saved_layer_scroll_offset_ = gfx::Vector2dF();
+  }
+  if (has_undo_stack_) [[unlikely]] {
+    GetDocument().EnsureEditor().ElementRemoved(*this);
   }
   // NodeRareData::ClearFocusgroupData().
   focusgroup_data_ = FocusgroupData();
@@ -2648,6 +2652,13 @@ mitto::CustomElementRegistry* Element::CloneFallbackRegistryScope::Current() {
   return g_clone_fallback_registry_scope
              ? g_clone_fallback_registry_scope->fallback_.Get()
              : nullptr;
+}
+
+Element& Element::CloneWithoutChildren() const {
+  const cppgc::Persistent<Element> copy(
+      static_cast<Element*>(CloneWithoutChildren(GetDocument())));
+  CloningSteps(*copy, /*deep=*/false);
+  return *copy;
 }
 
 Node* Element::CloneWithoutChildren(Document& document) const {

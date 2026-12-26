@@ -32,6 +32,7 @@
 
 #include <stddef.h>
 
+#include <algorithm>
 #include <array>
 #include <optional>
 #include <utility>
@@ -42,7 +43,9 @@
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_shape_values.h"
 #include "mitto/css/css_value_id.h"
+#include "mitto/css/css_value_list.h"
 #include "mitto/css/css_value_pair.h"
+#include "mitto/css/svg_path.h"
 #include "mitto/style/css_length_conversion.h"
 #include "mitto/style/css_length_value.h"
 #include "mitto/style/css_to_length_conversion_data.h"
@@ -110,10 +113,11 @@ class ShapeComputer {
       return base::MakeRefCounted<CssShapeValue>(
           custom->wind_rule(), Point(custom->Origin()), std::move(commands));
     }
-    // Its numbers are pixels already.
+    // Its numbers are pixels already. It keeps its commands, as one that goes
+    // over into a shape() needs the same ones.
     const auto& path = To<CssPathValue>(shape);
-    return base::MakeRefCounted<CssPathValue>(AbsoluteSvgPath(path.path()),
-                                              path.wind_rule());
+    return base::MakeRefCounted<CssPathValue>(
+        path.path(), path.wind_rule(), CssPathValue::Serialization::kAbsolute);
   }
 
  private:
@@ -147,7 +151,9 @@ class ShapeComputer {
     if (!center.x) {
       return center;
     }
-    return {.x = PositionValue(*center.x), .y = PositionValue(*center.y)};
+    return {.x = PositionValue(*center.x),
+            .y = PositionValue(*center.y),
+            .is_implied = center.is_implied};
   }
 
   scoped_refptr<const CssValuePair> Point(const CssValuePair& point) const {
@@ -233,6 +239,9 @@ class ShapeComputer {
     if (command.arc.angle) {
       command.arc.angle = AngleValue(*command.arc.angle);
       command.arc.radius = ArcRadius(*command.arc.radius);
+      if (command.arc.added_radius) {
+        command.arc.added_radius = LengthValue(*command.arc.added_radius);
+      }
     }
     return command;
   }
@@ -249,13 +258,6 @@ class ShapeComputer {
         ValueOf(radius.Width()), ValueOf(radius.Height()),
         is_circle ? Policy::kDropIdenticalValues
                   : Policy::kKeepIdenticalValues);
-  }
-
-  static bool IsOneAxis(SvgPathCommand type) {
-    return type == SvgPathCommand::kLineToHorizontalAbs ||
-           type == SvgPathCommand::kLineToHorizontalRel ||
-           type == SvgPathCommand::kLineToVerticalAbs ||
-           type == SvgPathCommand::kLineToVerticalRel;
   }
 
   // Where a horizontal or a vertical line goes, which may be one of the
@@ -299,6 +301,50 @@ scoped_refptr<const CssValue> ComputeBasicShape(StyleResolverState& state,
 scoped_refptr<const CssValue> ComputeZoomedBasicShape(StyleResolverState& state,
                                                       const CssValue& shape) {
   return ShapeComputer(state, /*output_zoom=*/1).Compute(shape);
+}
+
+scoped_refptr<const CssValue> WithoutImpliedShapeParts(const CssValue& value) {
+  if (const auto* const list = DynamicTo<CssValueList>(&value)) {
+    CssValueList::Values values;
+    for (const scoped_refptr<const CssValue>& item : *list) {
+      values.push_back(WithoutImpliedShapeParts(*item));
+    }
+    return std::ranges::equal(values, *list)
+               ? base::WrapRefCounted(&value)
+               : base::MakeRefCounted<CssValueList>(list->separator(),
+                                                    std::move(values));
+  }
+  if (const auto* const circle = DynamicTo<CssCircleValue>(&value);
+      circle && circle->Center().is_implied) {
+    return base::MakeRefCounted<CssCircleValue>(
+        base::WrapRefCounted(circle->Radius()), CssPosition());
+  }
+  if (const auto* const ellipse = DynamicTo<CssEllipseValue>(&value);
+      ellipse && ellipse->Center().is_implied) {
+    return base::MakeRefCounted<CssEllipseValue>(
+        base::WrapRefCounted(ellipse->RadiusX()),
+        base::WrapRefCounted(ellipse->RadiusY()), CssPosition());
+  }
+  if (const auto* const ray = DynamicTo<CssRayValue>(&value);
+      ray && ray->Center().is_implied) {
+    return base::MakeRefCounted<CssRayValue>(
+        base::WrapRefCounted(&ray->Angle()), ray->Size(), ray->Contain(),
+        CssPosition());
+  }
+  if (const auto* const shape = DynamicTo<CssShapeValue>(&value);
+      shape && std::ranges::any_of(shape->Commands(),
+                                   [](const CssShapeCommand& command) {
+                                     return command.arc.added_radius != nullptr;
+                                   })) {
+    std::vector<CssShapeCommand> commands = shape->Commands();
+    for (CssShapeCommand& command : commands) {
+      command.arc.added_radius = nullptr;
+    }
+    return base::MakeRefCounted<CssShapeValue>(
+        shape->wind_rule(), base::WrapRefCounted(&shape->Origin()),
+        std::move(commands));
+  }
+  return base::WrapRefCounted(&value);
 }
 
 }  // namespace mitto

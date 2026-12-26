@@ -30,10 +30,12 @@ class Font;
 class BreakToken;
 class ConstraintSpace;
 class InlineChildLayoutContext;
+class InlineItemsBuilder;
 class LayoutResult;
 class OffsetMapping;
 struct InlineItemsData;
 struct InlineNodeData;
+struct SvgInlineNodeData;
 
 // Represents an anonymous block box to be laid out, that contains consecutive
 // inline nodes and their descendants.
@@ -111,6 +113,10 @@ class InlineNode : public LayoutInputNode {
   // another font.
   bool UseFirstLineStyleItemsData() const;
 
+  // Where the attributes of a <text> and of what is in it put its characters.
+  // Only for the block of a <text>.
+  const SvgInlineNodeData& SvgNodeData() const;
+
   // The direction of the block's text, for the bidi algorithm.
   TextDirection BaseDirection() const;
   // True if the text has characters that need bidi reordering.
@@ -131,9 +137,11 @@ class InlineNode : public LayoutInputNode {
       LayoutBlockFlow* layout_block_flow);
 
  private:
-  // Scans the children, and gives their text in `data` as one, as the
-  // directions and the glyphs of a part depend on what is around it.
-  void CollectInlines(InlineNodeData& data) const;
+  // Scans the children, and gives their text as one, as the directions and the
+  // glyphs of a part depend on what is around it.
+  InlineNodeData* CollectInlines() const;
+  // The same into `data` alone, with `builder` for its items.
+  void CollectInlines(InlineItemsBuilder& builder, InlineNodeData& data) const;
   // Splits the items where the direction of the text changes.
   void SegmentBidiRuns(InlineNodeData& data) const;
   // Cuts the script runs of vertical text in `text-orientation: mixed` where

@@ -532,7 +532,12 @@ const CssImageSetValue::Option* StyleImages::BestOptionOf(
       best_resolution = resolution;
     }
   }
-  return best;
+  // StyleImageLoader::ResolveImageSet() takes no other image than a url() or a
+  // gradient.
+  return best && !CssCrossfadeValue::Is(*best->image) &&
+                 !CssPaintValue::Is(*best->image)
+             ? best
+             : nullptr;
 }
 
 double StyleImages::ResolutionOf(const CssImageSetValue::Option& option) {

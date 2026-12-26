@@ -36,6 +36,7 @@
 #include <string>
 #include <string_view>
 
+#include "mitto/bindings/dictionaries.h"
 #include "mitto/css/svg_path.h"
 #include "mitto/dom/script_element_base.h"
 #include "mitto/dom/svg_element.h"
@@ -169,9 +170,47 @@ class SVGTextContentElement : public SVGGraphicsElement {
   // The members of the interface.
   SVGAnimatedLength* TextLength();
   SVGAnimatedEnumeration* LengthAdjust();
+  int32_t GetNumberOfChars();
+  float GetComputedTextLength();
+  float GetSubStringLength(uint32_t charnum,
+                           uint32_t nchars,
+                           bindings::ExceptionState& exception_state);
+  SVGPoint* GetStartPositionOfChar(uint32_t charnum,
+                                   bindings::ExceptionState& exception_state);
+  SVGPoint* GetEndPositionOfChar(uint32_t charnum,
+                                 bindings::ExceptionState& exception_state);
+  SVGRect* GetExtentOfChar(uint32_t charnum,
+                           bindings::ExceptionState& exception_state);
+  float GetRotationOfChar(uint32_t charnum,
+                          bindings::ExceptionState& exception_state);
+  int32_t GetCharNumAtPosition(const bindings::DOMPointInit& point);
+  void SelectSubString(uint32_t charnum,
+                       uint32_t nchars,
+                       bindings::ExceptionState& exception_state);
+
+  // Whether textLength has been set, even where it is gone again.
+  bool TextLengthIsSpecifiedByUser() const;
+  // Whether textLength stretches the glyphs, and not only what is between them.
+  bool AdjustsLengthOfGlyphs();
+
+  // SVGElement:
+  bool SelfHasRelativeLengths() override;
+  bool IsSVGTextContentElement() const override;
 
  protected:
   SVGTextContentElement(Document& document, const std::u16string& local_name);
+
+  // SVGElement:
+  void SvgAttributeChanged(const QualifiedName& name) override;
+
+ private:
+  // Brings the layout up to date for `member`, and returns whether the text has
+  // the character, or else throws.
+  bool CheckCharacterIndex(uint32_t charnum,
+                           std::string_view member,
+                           bindings::ExceptionState& exception_state);
+
+  bool text_length_was_set_ = false;
 };
 
 class SVGTextPositioningElement : public SVGTextContentElement {
@@ -188,6 +227,9 @@ class SVGTextPositioningElement : public SVGTextContentElement {
  protected:
   SVGTextPositioningElement(Document& document,
                             const std::u16string& local_name);
+
+  // SVGElement:
+  void SvgAttributeChanged(const QualifiedName& name) override;
 };
 
 class SVGAElement final : public SVGGraphicsElement {
@@ -948,6 +990,7 @@ class SVGSVGElement final : public SVGGraphicsElement {
   SVGRect* CreateSVGRect();
   SVGTransform* CreateSVGTransform();
   SVGTransform* CreateSVGTransformFromMatrix(SVGMatrix* matrix);
+  void DeselectAll();
 
   // Its natural size, of each axis whose attribute is no percentage.
   std::optional<float> IntrinsicWidth();

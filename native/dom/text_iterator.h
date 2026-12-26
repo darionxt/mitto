@@ -63,6 +63,11 @@ namespace mitto {
 // for a null range.
 std::u16string PlainText(const EphemeralRange& range);
 
+// The DOM's own text of what of `range`, both ends of which are in one tree
+// scope, shows: without the white space that collapses, and as it is before
+// text-transform.
+std::u16string OriginalText(const EphemeralRange& range);
+
 // The text that the caret's moves look for words and sentences in, which has a
 // character for each place that a caret may be at: besides those of
 // PlainText(), a comma for an image or a control, and a space at each end of a

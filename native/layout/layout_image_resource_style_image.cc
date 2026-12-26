@@ -11,6 +11,10 @@
 //           (C) 2000 Antti Koivisto (koivisto@kde.org)
 //           (C) 2000 Dirk Mueller (mueller@kde.org)
 // Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
+// All rights reserved.
+// Copyright (C) 2013 Google Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -55,6 +59,7 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Upstream: third_party/blink/renderer/core/css/resolver/element_style_resources.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_image_resource_style_image.cc
 // Upstream: third_party/blink/renderer/core/style/style_crossfade_image.cc
 // Upstream: third_party/blink/renderer/core/style/style_fetched_image.cc
@@ -124,6 +129,13 @@ NaturalSizingInfo SizingInfoOf(const StyleImages& images,
                                float multiplier,
                                RespectImageOrientationEnum orientation);
 
+// Whether a cross-fade has no image of `value`: of `none`, and of a paint(),
+// which StyleImageLoader::CrossfadeArgument() leaves out.
+bool IsNoImageOfCrossfade(const CssValue& value) {
+  return value.type() == CssValue::Type::kIdentifier ||
+         CssPaintValue::Is(value);
+}
+
 // StyleFetchedImage. `resolution` is what an image-set() gives it, or 0.
 NaturalSizingInfo SizingInfoOfUrl(const StyleImages& images,
                                   const CssUriValue& url,
@@ -148,8 +160,8 @@ NaturalSizingInfo SizingInfoOfUrl(const StyleImages& images,
 NaturalSizingInfo SizingInfoOfCrossfade(const StyleImages& images,
                                         const CssCrossfadeValue& pair,
                                         float multiplier) {
-  if (pair.FromImage().type() == CssValue::Type::kIdentifier ||
-      pair.ToImage().type() == CssValue::Type::kIdentifier) {
+  if (IsNoImageOfCrossfade(pair.FromImage()) ||
+      IsNoImageOfCrossfade(pair.ToImage())) {
     return NaturalSizingInfo::None();
   }
   const NaturalSizingInfo from = SizingInfoOf(
@@ -205,17 +217,6 @@ NaturalSizingInfo SizingInfoOf(const StyleImages& images,
   return NaturalSizingInfo::None();
 }
 
-// The cross-fade that `value` is or that the image of an image-set() is, or
-// null.
-const CssCrossfadeValue* CrossfadeOf(const StyleImages& images,
-                                     const CssValue& value) {
-  if (const auto* const set = DynamicTo<CssImageSetValue>(&value)) {
-    const CssImageSetValue::Option* const best = images.BestOptionOf(*set);
-    return best ? CrossfadeOf(images, *best->image) : nullptr;
-  }
-  return DynamicTo<CssCrossfadeValue>(&value);
-}
-
 }  // namespace
 
 LayoutImageResourceStyleImage::LayoutImageResourceStyleImage(
@@ -236,7 +237,7 @@ void LayoutImageResourceStyleImage::Trace(cppgc::Visitor* visitor) const {
 void LayoutImageResourceStyleImage::Initialize(LayoutImage* layout_image) {
   LayoutImageResource::Initialize(layout_image);
 
-  crossfade_ = CrossfadeOf(GetStyleImages(), style_image_->Value());
+  crossfade_ = DynamicTo<CssCrossfadeValue>(&style_image_->Value());
   if (!crossfade_) {
     hears_of_present_images_ = true;
   } else if (!GetStyleImages().AddClient(*crossfade_)) {

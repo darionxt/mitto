@@ -297,6 +297,45 @@ TEST(TextControlBoxesTest, Buttons) {
   EXPECT_EQ(document.InnerEditor(u"g"), "300x20@0,0");
 }
 
+// The arrow of a field with a list takes 1.34em from the text, before a spin
+// button and after a search field's.
+TEST(TextControlBoxesTest, ListArrows) {
+  const TextControlDocument document(
+      u"<style>input { width: 300px }</style><body>"
+      u"<input id=a list=l><input id=b type=number list=l>"
+      u"<input id=c type=search list=l><input id=d type=password list=l>"
+      u"<input id=e list=empty><input id=f value=abc>"
+      u"<datalist id=l><option id=o>1</datalist><datalist "
+      u"id=empty></datalist>");
+  EXPECT_EQ(document.Part(u"a", kIdTextFieldContainer),
+            "300x21.4375@0,-0.71875");
+  EXPECT_EQ(document.Part(u"a", kIdEditingViewPort), "278.578125x20@0,0");
+  EXPECT_EQ(document.Part(u"a", kIdPickerIndicator),
+            "21.421875x21.4375@278.578125,-0.71875");
+  EXPECT_EQ(document.Part(u"b", kIdPickerIndicator),
+            "21.421875x21.4375@263.578125,-0.71875");
+  EXPECT_EQ(document.Part(u"b", kIdSpinButton).substr(0, 3), "15x");
+  EXPECT_EQ(document.Part(u"c", kIdSearchClearButton).substr(0, 17),
+            "11x11@264.578125,");
+  EXPECT_EQ(document.Part(u"c", kIdPickerIndicator),
+            "21.421875x21.4375@278.578125,-0.71875");
+  EXPECT_EQ(document.Part(u"d", kIdPickerIndicator), "none");
+  EXPECT_EQ(document.Part(u"e", kIdTextFieldContainer), "none");
+
+  // A list that comes later puts the inner editor in a container, which stays
+  // when the arrow goes.
+  EXPECT_EQ(document.InnerEditor(u"f"), "300x20@0,0");
+  document.ById(u"f").SetAttributeWithoutValidation(u"list", u"l");
+  EXPECT_EQ(document.Part(u"f", kIdPickerIndicator),
+            "21.421875x21.4375@278.578125,-0.71875");
+  EXPECT_EQ(document.InnerEditor(u"f"), "278.578125x20@0,0");
+  document.ById(u"o").SetAttributeWithoutValidation(u"value", u"");
+  EXPECT_EQ(document.Part(u"a", kIdPickerIndicator), "none");
+  EXPECT_EQ(document.Part(u"f", kIdPickerIndicator), "none");
+  EXPECT_EQ(document.Part(u"f", kIdTextFieldContainer), "300x20@0,0");
+  EXPECT_EQ(document.InnerEditor(u"f"), "300x20@0,0");
+}
+
 // The line height of the text goes by the height of the control, which nothing
 // between the two inherits.
 TEST(TextControlBoxesTest, HeightChangesLineHeight) {

@@ -28,6 +28,7 @@
 
 #include "mitto/fonts/font_fallback_list.h"
 
+#include <algorithm>
 #include <utility>
 
 #include "base/auto_reset.h"
@@ -78,6 +79,14 @@ const FontData* FontFallbackList::FontDataAt(size_t index) {
   has_loading_fallback_ |= font->IsLoadingFallback();
   has_custom_font_ |= font->IsCustomFont();
   return fonts_.emplace_back(std::move(font)).get();
+}
+
+bool FontFallbackList::ShouldSkipDrawing() const {
+  DCHECK(IsValid());
+  return has_loading_fallback_ &&
+         std::ranges::any_of(fonts_, [](const auto& font) {
+           return font->ShouldSkipDrawing();
+         });
 }
 
 const SimpleFontData& FontFallbackList::PrimaryFontWithSpace() {
