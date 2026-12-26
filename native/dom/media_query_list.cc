@@ -22,6 +22,7 @@
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/window.h"
+#include "ui/gfx/geometry/size_f.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 

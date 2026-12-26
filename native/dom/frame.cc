@@ -64,6 +64,7 @@
 #include "mitto/dom/remote_window.h"
 #include "mitto/dom/window.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
+#include "ui/gfx/geometry/size.h"
 
 namespace mitto {
 namespace {
@@ -110,6 +111,8 @@ void Frame::DidShowDocument(Window& window) {
                              parent_window->GetSecurityOrigin())) {
       owner->SetDeferredFetchPolicy(DeferredFetchPolicy::kDisabled);
     }
+    window.SetInitialLayoutSize(
+        owner->LaidOutFrameSize().value_or(gfx::Size()));
   }
   const RendererProcess process = window.Process();
   std::erase_if(remote_windows_,

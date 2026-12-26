@@ -59,6 +59,8 @@
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/style_version.h"
 #include "mitto/dom/window.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/layout_embedded_content.h"
 #include "mitto/mime_types.h"
 #include "mitto/style/computed_style.h"
 #include "url/gurl.h"
@@ -244,10 +246,16 @@ void HTMLFrameOwnerElement::DidRecalcStyle(const ComputedStyle& style) {
 }
 
 void HTMLFrameOwnerElement::UpdateFrameGeometry() {
-  const auto* const box = DynamicTo<LayoutEmbeddedContent>(GetLayoutObject());
-  if (Window* const window = ContentWindow(); box && window) {
-    window->SetLayoutSize(box->FrameSize());
+  const std::optional<gfx::Size> size = LaidOutFrameSize();
+  if (Window* const window = ContentWindow(); size && window) {
+    window->SetLayoutSize(*size);
   }
+}
+
+std::optional<gfx::Size> HTMLFrameOwnerElement::LaidOutFrameSize() const {
+  const auto* const box = DynamicTo<LayoutEmbeddedContent>(GetLayoutObject());
+  return box && !box->NeedsLayout() ? std::optional(box->FrameSize())
+                                    : std::nullopt;
 }
 
 void HTMLFrameOwnerElement::DidNotifySubtreeInsertionsToDocument() {

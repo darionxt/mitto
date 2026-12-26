@@ -590,6 +590,9 @@ class Window final : public WindowProperties, public ExecutionContext {
   // LocalFrameView::SetLayoutSizeInternal(): the element of the window's frame
   // gives it a viewport of `size`, in layout's pixels. It has none before.
   void SetLayoutSize(const gfx::Size& size);
+  // LocalFrame::CreateView(): the viewport of the frame's new document, which
+  // has a size before the document is there, and so tells it nothing.
+  void SetInitialLayoutSize(const gfx::Size& size) { layout_size_ = size; }
   // Document::EnqueueResizeEvent() and EnqueueVisualViewportResizeEvent(): the
   // next frame dispatches `resize` at the window and at its visual viewport.
   void EnqueueResizeEvents();

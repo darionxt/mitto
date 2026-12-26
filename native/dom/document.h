@@ -648,8 +648,8 @@ class Document : public Node {
   // Document::UpdateStyleAndLayout(): the same, and lays out the boxes that
   // need it, so that their geometry can be read.
   void UpdateStyleAndLayout();
-  // Document::LayoutViewportWasResized(): the viewport of a frame's document has
-  // another size than before, by a layout around it.
+  // Document::LayoutViewportWasResized(): the viewport of a frame's document
+  // has another size than before, by a layout around it.
   void LayoutViewportWasResized();
   // LocalFrameView::DidFirstLayout(): whether the last has run while the window
   // showed the document, which a frame that loses its box does not change.

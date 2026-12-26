@@ -301,7 +301,7 @@ StyleEngine::StyleEngine(Document& document,
       zoom_(static_cast<float>(start.scale)),
       system_theme_(SystemThemeOf(start, features_)),
       media_values_(media),
-      evaluator_(media_values_) {
+      evaluator_(media_values_, &media_query_result_flags_) {
   if (const FontFaceSet* const fonts = document.FontsIfAny()) {
     fonts->AddFontFacesTo(*font_face_cache_);
   }
@@ -815,10 +815,22 @@ void StyleEngine::SetPrefersDark(bool prefers_dark) {
 void StyleEngine::SetViewportSize(const gfx::SizeF& size) {
   media_values_.viewport_width = size.width();
   media_values_.viewport_height = size.height();
-  viewport_size_ = CssToLengthConversionData::ViewportSize(size.width(), size.height());
+  viewport_size_ =
+      CssToLengthConversionData::ViewportSize(size.width(), size.height());
   CollectRulesAgain();
   DidChangeEverything();
   RunStyleChangeCallbacks();
+}
+
+bool StyleEngine::MayHaveViewportDependentMediaQueries() {
+  RulesOf(*document_);
+  return media_query_result_flags_.is_viewport_dependent;
+}
+
+bool StyleEngine::HasViewportDependentPropertyRegistrations() {
+  RulesOf(*document_);
+  UpdateInitialData();
+  return initial_data_goes_by_viewport_;
 }
 
 double StyleEngine::RandomBaseValue(const CssRandomKey& key,
@@ -965,10 +977,13 @@ void StyleEngine::UpdateDeclaredProperties() {
 
 void StyleEngine::UpdateInitialData() {
   const PropertyRegistry* const registry = document_->GetPropertyRegistry();
-  if (!registry || initial_data_version_ == registry->Version()) {
+  if (!registry || (initial_data_version_ == registry->Version() &&
+                    !(initial_data_goes_by_viewport_ &&
+                      initial_data_viewport_size_ != viewport_size_))) {
     return;
   }
   initial_data_version_ = registry->Version();
+  initial_data_goes_by_viewport_ = false;
   if (registry->IsEmpty()) {
     initial_data_ = nullptr;
     return;
@@ -988,6 +1003,11 @@ void StyleEngine::UpdateInitialData() {
                    .text_link_colors = document_->GetTextLinkColors(),
                    .system_theme = system_theme_},
       *document_->ElementSheetParserContext());
+  initial_data_goes_by_viewport_ =
+      (flags & (CssToLengthConversionData::kViewport |
+                CssToLengthConversionData::kSmallLargeViewport |
+                CssToLengthConversionData::kDynamicViewport)) != 0;
+  initial_data_viewport_size_ = viewport_size_;
 }
 
 void StyleEngine::UpdateInitialStyles() {

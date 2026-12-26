@@ -50,6 +50,7 @@
 #include <optional>
 #include <string_view>
 
+#include "base/containers/fixed_flat_set.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
@@ -900,10 +901,34 @@ KleeneValue ApplyRestrictor(MediaQuery::RestrictorType restrictor,
   return value;
 }
 
+// MediaQueryExp::IsViewportDependent(), with the features that Blink names
+// there and no others, so without min-resolution and max-resolution.
+bool IsViewportDependent(std::u16string_view feature) {
+  static constexpr auto kFeatures =
+      base::MakeFixedFlatSet<std::u16string_view>({
+          u"-webkit-device-pixel-ratio",
+          u"-webkit-max-device-pixel-ratio",
+          u"-webkit-min-device-pixel-ratio",
+          u"aspect-ratio",
+          u"height",
+          u"max-aspect-ratio",
+          u"max-height",
+          u"max-width",
+          u"min-aspect-ratio",
+          u"min-height",
+          u"min-width",
+          u"orientation",
+          u"resolution",
+          u"width",
+      });
+  return kFeatures.contains(feature);
+}
+
 }  // namespace
 
-MediaQueryEvaluator::MediaQueryEvaluator(const MediaValues& media_values)
-    : media_values_(media_values) {}
+MediaQueryEvaluator::MediaQueryEvaluator(const MediaValues& media_values,
+                                         MediaQueryResultFlags* result_flags)
+    : media_values_(media_values), result_flags_(result_flags) {}
 
 MediaQueryEvaluator::~MediaQueryEvaluator() = default;
 
@@ -964,6 +989,9 @@ KleeneValue MediaQueryEvaluator::EvalFeature(const MediaQueryExp& exp) const {
   }
   if (!func) {
     return KleeneValue::kFalse;
+  }
+  if (result_flags_) {
+    result_flags_->is_viewport_dependent |= IsViewportDependent(exp.feature);
   }
   return EvalBounds(exp.bounds, [&](const MediaQueryExpValue& value, Op op) {
     return func(value, op, *media_values_);

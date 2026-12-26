@@ -68,9 +68,9 @@ class LayoutEmbeddedContent : public LayoutReplaced {
   bool IsLayoutEmbeddedContent() const final;
   PhysicalNaturalSizingInfo GetNaturalDimensions() const override;
 
-  // The size of the viewport of the frame in it, in layout's pixels, by the last
-  // layout: its content box, rounded, so that no fraction of a pixel lays out
-  // the frame again.
+  // The size of the viewport of the frame in it, in layout's pixels, by the
+  // last layout: its content box, rounded, so that no fraction of a pixel lays
+  // out the frame again.
   gfx::Size FrameSize() const;
 };
 

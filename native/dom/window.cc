@@ -69,6 +69,7 @@
 #include "base/functional/bind.h"
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/idl_member_installer.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -129,6 +130,7 @@
 #include "mitto/dom/viewport.h"
 #include "mitto/dom/visual_viewport.h"
 #include "mitto/dom/window_tasks.h"
+#include "mitto/layout/adjust_for_absolute_zoom.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
 #include "url/gurl.h"
 #include "url/origin.h"
@@ -1102,15 +1104,16 @@ gfx::Size Window::GetViewportSize() {
     owner->GetDocument().UpdateStyleAndLayout();
   }
   const float zoom = static_cast<float>(Start().scale);
-  return gfx::Size(AdjustForAbsoluteZoom::AdjustInt(layout_size_.width(), zoom),
-                   AdjustForAbsoluteZoom::AdjustInt(layout_size_.height(), zoom));
+  return gfx::Size(
+      AdjustForAbsoluteZoom::AdjustInt(layout_size_.width(), zoom),
+      AdjustForAbsoluteZoom::AdjustInt(layout_size_.height(), zoom));
 }
 
 gfx::SizeF Window::ViewportSize() const {
-  return IsInFrame() ? gfx::ScaleSize(gfx::SizeF(layout_size_),
-                                      1 / static_cast<float>(Start().scale))
-                     : gfx::SizeF(Start().viewport_width,
-                                  Start().viewport_height);
+  return IsInFrame()
+             ? gfx::ScaleSize(gfx::SizeF(layout_size_),
+                              1 / static_cast<float>(Start().scale))
+             : gfx::SizeF(Start().viewport_width, Start().viewport_height);
 }
 
 void Window::EnqueueResizeEvents() {

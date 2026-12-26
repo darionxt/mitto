@@ -36,6 +36,7 @@
 
 #include <optional>
 
+#include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/media_query.h"
@@ -55,9 +56,16 @@ struct ContainerSizeValues {
   bool strict_mode = true;
 };
 
+// What the features that an evaluator was asked go by.
+struct MediaQueryResultFlags {
+  bool is_viewport_dependent = false;
+};
+
 class MediaQueryEvaluator {
  public:
-  explicit MediaQueryEvaluator(const MediaValues& media_values);
+  // Adds to `result_flags`, if it is given one.
+  explicit MediaQueryEvaluator(const MediaValues& media_values,
+                               MediaQueryResultFlags* result_flags = nullptr);
   MediaQueryEvaluator(const MediaQueryEvaluator&) = delete;
   MediaQueryEvaluator& operator=(const MediaQueryEvaluator&) = delete;
   ~MediaQueryEvaluator();
@@ -86,6 +94,7 @@ class MediaQueryEvaluator {
   bool MediaTypeMatch(const std::u16string& media_type) const;
 
   const raw_ref<const MediaValues> media_values_;
+  const raw_ptr<MediaQueryResultFlags> result_flags_;
 };
 
 }  // namespace mitto

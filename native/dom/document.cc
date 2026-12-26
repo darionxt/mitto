@@ -1976,6 +1976,9 @@ std::vector<Animation*> Document::GetAnimations() {
 }
 
 void Document::UpdateStyleAndLayoutTree() {
+  if (IsCurrentDocumentOfItsWindow()) {
+    UpdateStyleOfFrameOwner();
+  }
   UpdateLayoutTreeAndImages(/*is_for_one_element=*/false);
 }
 
@@ -2062,9 +2065,11 @@ void Document::LayoutViewportWasResized() {
   if (style_engine_) {
     style_engine_->SetViewportSize(window_->ViewportSize());
   }
-  // The size that a frame starts with is none that it changes to.
+  // `load_event_progress_` starts as completed, so it does not say whether the
+  // document has loaded.
   if (did_first_layout_ ||
-      load_event_progress_ >= LoadEventProgress::kLoadEventInProgress) {
+      load_event_progress_ == LoadEventProgress::kLoadEventInProgress ||
+      readiness_ == Readiness::kComplete) {
     window_->EnqueueResizeEvents();
   }
 }
@@ -2419,7 +2424,17 @@ StyleEngine& Document::EnsureStyleEngineOfWindow() {
 
 void Document::UpdateStyleOfFrameOwner() {
   const Frame* const frame = window_->GetFrame();
-  if (HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr) {
+  HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr;
+  if (!owner) {
+    return;
+  }
+  // ParentLayoutUpgrade::ShouldUpgrade(), whose last question the update for
+  // the element asks itself.
+  StyleEngine& engine = EnsureStyleEngineOfWindow();
+  if (engine.MayHaveViewportDependentMediaQueries() ||
+      engine.HasViewportDependentPropertyRegistrations()) {
+    owner->GetDocument().UpdateStyleAndLayout();
+  } else {
     owner->GetDocument().UpdateStyleAndLayoutTreeForElement(*owner);
   }
 }

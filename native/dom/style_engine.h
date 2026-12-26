@@ -75,6 +75,7 @@
 #include "mitto/style/style_tree_id.h"
 #include "mitto/style/system_colors.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
+#include "ui/gfx/geometry/size_f.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -292,6 +293,11 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // The viewport of the document of a frame has another size, in CSS pixels:
   // what goes by it is out of date.
   void SetViewportSize(const gfx::SizeF& size);
+  // Whether the viewport's size can decide which rules count, or what a
+  // registered property starts with: ParentLayoutUpgrade::ShouldUpgrade() asks
+  // both of a frame's document.
+  bool MayHaveViewportDependentMediaQueries();
+  bool HasViewportDependentPropertyRegistrations();
   SystemTheme GetSystemTheme() const { return system_theme_; }
   ColorSchemeFlags PageColorSchemes() const { return page_color_schemes_; }
   // StyleEngine::GetCachedRandomBaseValue(): the same for the same key, and for
@@ -403,6 +409,8 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   const float zoom_;
   const SystemTheme system_theme_;
   MediaValues media_values_;
+  // Of every query so far, as no rule that goes takes its own back.
+  MediaQueryResultFlags media_query_result_flags_;
   const MediaQueryEvaluator evaluator_;
 
   uint64_t version_ = 0;
@@ -441,6 +449,9 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // `initial_data_version_` of the registry.
   scoped_refptr<const StyleInitialData> initial_data_;
   uint64_t initial_data_version_ = 0;
+  // Whether an initial value in it has a unit of the viewport.
+  bool initial_data_goes_by_viewport_ = false;
+  CssToLengthConversionData::ViewportSize initial_data_viewport_size_;
 
   // None before the first update.
   std::optional<InitialStyleInputs> initial_style_inputs_;
