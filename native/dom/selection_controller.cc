@@ -142,12 +142,11 @@ bool IsOverImage(const HitTestResult& result) {
   const ImageLoader* loader = nullptr;
   if (IsSVGElementNamed(node, u"image")) {
     loader = static_cast<const SVGImageElement*>(node)->GetImageLoader();
-  } else if (IsImage(*node->GetLayoutObject())) {
-    if (IsHTMLElementNamed(*node, u"img")) {
-      loader = static_cast<const HTMLImageElement*>(node)->GetImageLoader();
-    } else if (IsHTMLElementNamed(*node, u"input")) {
-      loader = static_cast<const HTMLInputElement*>(node)->GetImageLoader();
-    }
+  } else if (IsHTMLElementNamed(*node, u"img")) {
+    // Its box is one of an image once that has loaded, which is asked below.
+    loader = static_cast<const HTMLImageElement*>(node)->GetImageLoader();
+  } else if (IsHTMLElementNamed(*node, u"input")) {
+    loader = static_cast<const HTMLInputElement*>(node)->GetImageLoader();
   }
   const Resource* const image = loader ? loader->GetContent() : nullptr;
   return image && !image->ErrorOccurred() && image->HasImage();
