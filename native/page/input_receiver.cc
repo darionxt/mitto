@@ -148,8 +148,6 @@ void InputReceiver::EndCall(uint64_t call, PageWindow& window) {
 Element* InputReceiver::FindElement(uint64_t call,
                                     PageWindow& window,
                                     const std::string& selector) {
-  // The moves before the call may change the element, its place and the focus.
-  window.frame().GetFrameWidget().DispatchRafAlignedInput();
   v8::Isolate* const isolate = runner_->isolate();
   const v8::TryCatch try_catch(isolate);
   bindings::ExceptionState exception_state(isolate);
@@ -171,6 +169,8 @@ Element* InputReceiver::FindElement(uint64_t call,
 void InputReceiver::NeedPlace(uint64_t call,
                               PageWindow& window,
                               const InputStep::NeedPlace& place) {
+  // The moves before the call may change where the element is.
+  window.frame().GetFrameWidget().DispatchRafAlignedInput();
   const v8::Context::Scope context_scope(window.frame().context());
   Element* const element = FindElement(call, window, place.selector);
   if (!element) {
@@ -208,6 +208,8 @@ void InputReceiver::NeedPlace(uint64_t call,
 void InputReceiver::NeedFocus(uint64_t call,
                               PageWindow& window,
                               const std::string& selector) {
+  // The moves before the call may change the element and the focus.
+  window.frame().GetFrameWidget().DispatchRafAlignedInput();
   const v8::Context::Scope context_scope(window.frame().context());
   Document& document = window.frame().DomWindow()->GetDocument();
   const Element* const element = FindElement(call, window, selector);
