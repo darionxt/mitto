@@ -426,9 +426,10 @@ bool MatchesFocusVisiblePseudoClass(const Element& element) {
   if (!element.IsFocused() || !IsFrameFocused(element)) {
     return false;
   }
-  // Not a host that the focus is inside the shadow tree of.
+  // Not a host that the focus is inside the shadow tree of, unless that is the
+  // user agent's.
   const Document& document = element.GetDocument();
-  if (document.FocusedElement() != &element && element.GetShadowRoot()) {
+  if (document.FocusedElement() != &element && element.AuthorShadowRoot()) {
     return false;
   }
   // The accessibility setting that always shows the focus is off, and the

@@ -37,6 +37,8 @@
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/text_control_element.h"
+#include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/casting.h"
@@ -417,7 +419,54 @@ TEST(BoxTreeTest, ControlsWithoutGeneratedBoxes) {
       u"<style>textarea::before, input::before { content: 'x' }</style>"
       u"<body><textarea></textarea><input type=button><input>"
       u"<input type=checkbox>");
-  EXPECT_EQ(document.Boxes(), "textarea input input input(::before('x'))");
+  EXPECT_EQ(document.Boxes(),
+            "textarea(div('\n')) input input input(::before('x'))");
+}
+
+// The user agent's shadow trees of text controls: the placeholder has a box
+// while there is no text.
+TEST(BoxTreeTest, TextControls) {
+  const BoxedDocument document(
+      u"<body><input id=a value=abc placeholder=p><textarea id=b "
+      u"placeholder=q>d&#10;e</textarea>");
+  const auto control = [&document](std::u16string_view id) {
+    return AsTextControl(document.ById(id));
+  };
+  control(u"a")->EnsureInnerEditorElement();
+  EXPECT_EQ(document.Boxes(),
+            "input#a(div('abc')) textarea#b(div('d' '\n' 'e'))");
+  const auto set_value = [&control](std::u16string_view id,
+                                    const std::u16string& value) {
+    control(id)->SetValue(value,
+                          TextControlSetValueSelection::kSetSelectionToEnd);
+  };
+  set_value(u"a", u"");
+  set_value(u"b", u"");
+  EXPECT_EQ(document.Boxes(),
+            "input#a(div#placeholder('p') div) "
+            "textarea#b(div#placeholder('q') div('\n'))");
+  set_value(u"a", u"f");
+  set_value(u"b", u"g\n");
+  EXPECT_EQ(document.Boxes(),
+            "input#a(div('f')) textarea#b(div('g' '\n' '\n'))");
+  document.ById(u"a").SetAttributeWithoutValidation(u"type", u"checkbox");
+  EXPECT_EQ(document.Boxes(), "input#a textarea#b(div('g' '\n' '\n'))");
+}
+
+// Neither a control's own ::first-letter nor that of the block around it takes
+// a letter of the control's text.
+TEST(BoxTreeTest, FirstLettersOfTextControls) {
+  const BoxedDocument document(
+      u"<style>p::first-letter, input::first-letter, textarea::first-letter { "
+      u"color: red }</style><body><p id=p><input id=a value=abc></p>"
+      u"<p id=q><input id=b value=def style='display: block'></p>"
+      u"<p id=r><textarea id=c>ghi</textarea></p>");
+  for (const std::u16string_view id : {u"a", u"b"}) {
+    AsTextControl(document.ById(id))->EnsureInnerEditorElement();
+  }
+  EXPECT_EQ(document.Boxes(),
+            "p#p(input#a(div('abc'))) p#q(input#b(div('def'))) "
+            "p#r(textarea#c(div('ghi')))");
 }
 
 TEST(BoxTreeTest, ImageInPlaceOfElement) {
@@ -974,6 +1023,28 @@ TEST(BoxTreeTest, OverflowOfBody) {
   EXPECT_EQ((*document).ViewportDefiningElement(), &document.ById(u"html"));
   EXPECT_EQ(document.View().Style().OverflowY(), EOverflow::kAuto);
   EXPECT_TRUE(document.ById(u"body").GetLayoutObject()->IsScrollContainer());
+}
+
+// How the viewport scrolls is the root element's to say, not the body's.
+TEST(BoxTreeTest, ScrollingOfViewport) {
+  const BoxedDocument document(u"<html id=html><body id=body>");
+  document.Update();
+  document.SetStyle(u"body", u"overscroll-behavior: contain");
+  document.Update();
+  EXPECT_EQ(document.View().Style().OverscrollBehaviorX(),
+            EOverscrollBehavior::kAuto);
+
+  document.SetStyle(u"html", u"overscroll-behavior: auto none");
+  document.Update();
+  EXPECT_EQ(document.View().Style().OverscrollBehaviorX(),
+            EOverscrollBehavior::kAuto);
+  EXPECT_EQ(document.View().Style().OverscrollBehaviorY(),
+            EOverscrollBehavior::kNone);
+
+  document.SetStyle(u"html", u"");
+  document.Update();
+  EXPECT_EQ(document.View().Style().OverscrollBehaviorY(),
+            EOverscrollBehavior::kAuto);
 }
 
 // LayoutReplaced::RespectsCSSOverflow(): the boxes of these elements take the
