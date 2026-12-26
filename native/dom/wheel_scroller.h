@@ -62,6 +62,9 @@ class WheelScroller {
   void BeginFrame(base::TimeTicks frame_time);
   bool NeedsFrame() const { return waiting_update_.has_value(); }
 
+  // Forgets what belongs to the document that the window showed until now.
+  void Reset();
+
  private:
   // The part of the scroll that an event asks for.
   struct Update {
@@ -84,14 +87,12 @@ class WheelScroller {
   };
 
   void EndSequence();
-  // Forgets what belongs to the document that the window showed before.
-  void ResetForNewDocument();
 
   void QueueEvent(const WebMouseWheelEvent& event);
   void TryForwardNextEvent();
   void ProcessAnswer(bool consumed);
   // HasBlockingWheelEventHandlerAt(): whether a listener that can cancel the
-  // event is on something at `place`.
+  // event is on something at `place` of the window's viewport.
   bool HasBlockingHandlerAt(const gfx::PointF& place) const;
 
   void BeginScroll(const WebMouseWheelEvent& event, const Update& update);

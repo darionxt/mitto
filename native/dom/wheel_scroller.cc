@@ -38,6 +38,7 @@ namespace {
 using event_handling_util::DocumentOf;
 using event_handling_util::LocalRootOf;
 using event_handling_util::PerformMouseEventHitTest;
+using event_handling_util::PositionIn;
 using event_handling_util::RunInContextOf;
 
 // kDefaultMouseWheelLatchingTransaction and kWheelLatchingSlopRegion, in CSS
@@ -119,7 +120,7 @@ WheelScroller::~WheelScroller() = default;
 void WheelScroller::HandleWheelEvent(WebMouseWheelEvent event) {
   if (Document* const document = DocumentOf(*top_);
       document_.Get() != document) {
-    ResetForNewDocument();
+    Reset();
     document_ = document;
   }
 
@@ -191,7 +192,7 @@ void WheelScroller::EndSequence() {
   QueueEvent(event);
 }
 
-void WheelScroller::ResetForNewDocument() {
+void WheelScroller::Reset() {
   end_timer_.Stop();
   sequence_.reset();
   queue_.clear();
@@ -281,7 +282,7 @@ void WheelScroller::ProcessAnswer(bool consumed) {
 }
 
 bool WheelScroller::HasBlockingHandlerAt(const gfx::PointF& place) const {
-  return target_ && HasBlockingHandlerIn(*target_, place);
+  return target_ && HasBlockingHandlerIn(*target_, PositionIn(*target_, place));
 }
 
 void WheelScroller::BeginFrame(base::TimeTicks frame_time) {
@@ -370,11 +371,13 @@ ScrollableArea* WheelScroller::FindAreaToLatch(
   Frame* frame = &*top_;
   const Node* node = nullptr;
   while (true) {
+    const gfx::PointF place_in_root_frame =
+        PositionIn(LocalRootOf(*frame), place);
     Frame* subframe = nullptr;
     node = nullptr;
     RunInContextOf(*frame, [&](Document& document) {
-      const HitTestResult result =
-          PerformMouseEventHitTest(document, place, HitTestRequest::kReadOnly);
+      const HitTestResult result = PerformMouseEventHitTest(
+          document, place_in_root_frame, HitTestRequest::kReadOnly);
       node = result.InnerNode();
       subframe = event_handling_util::GetTargetSubframe(result);
     });

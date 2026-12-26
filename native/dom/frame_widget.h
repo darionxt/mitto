@@ -55,6 +55,7 @@
 
 #include "base/containers/span.h"
 #include "base/functional/callback.h"
+#include "base/functional/function_ref.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/weak_ptr.h"
 #include "base/time/time.h"
@@ -78,6 +79,10 @@ class FrameWidget {
   FrameWidget& operator=(const FrameWidget&) = delete;
   ~FrameWidget();
 
+  // The window closes: no move that waits goes out any more, and those who wait
+  // for that hear so now.
+  void Close();
+
   // HandleKeyEvent() and HandleCharEvent().
   WebInputEventResult HandleKeyboardEvent(const WebKeyboardEvent& event);
 
@@ -94,9 +99,9 @@ class FrameWidget {
   bool HasQueuedInput() const {
     return HasQueuedForFrame() || wheel_scroller_.HasQueuedEvents();
   }
-  // The places of the moves and the turns of the wheel that the page is to get
-  // in its next frame.
-  std::vector<gfx::PointF> QueuedPositions() const;
+  // Whether `matches` is true of the frame of one of the moves and turns of the
+  // wheel that no frame has got yet, as FrameAt() has it.
+  bool HasQueuedInputFor(base::FunctionRef<bool(const Frame&)> matches) const;
 
   // A frame of Chrome's compositor begins, right before the main thread's.
   void BeginCompositorFrame(base::TimeTicks frame_time) {
@@ -129,7 +134,7 @@ class FrameWidget {
   void DispatchRawUpdates();
 
   // Runs `done` with true once no move and no turn of the wheel waits, or with
-  // false as the window goes.
+  // false in Close().
   void CallWhenInputDispatched(base::OnceCallback<void(bool dispatched)> done);
 
   // InputHandlerProxy::PerformEventAttribution(): the innermost frame, of any
@@ -140,17 +145,28 @@ class FrameWidget {
  private:
   // An event on its way from the browser process.
   struct RoutedEvent {
-    RoutedEvent(base::WeakPtr<Frame> local_root,
-                std::variant<WebMouseEvent, WebMouseWheelEvent> event);
+    // Makes of `sent`, whose place is in the window's viewport, the event that
+    // `target` gets, the topmost frame of its process. Its place there goes by
+    // where the frames are now, as the browser process works it out, whatever
+    // a script moves before the event goes out.
+    RoutedEvent(Frame& target, const WebMouseEvent& sent);
+    // A turn of the wheel, whose target may have gone.
+    RoutedEvent(base::WeakPtr<Frame> target, const WebMouseWheelEvent& sent);
     RoutedEvent(const RoutedEvent&);
     RoutedEvent(RoutedEvent&&);
     RoutedEvent& operator=(const RoutedEvent&);
     RoutedEvent& operator=(RoutedEvent&&);
     ~RoutedEvent();
 
-    // The topmost frame of the process that gets it.
+    // Makes this stand for `later` too, an event of the same kind for the same
+    // process, if it may.
+    bool Join(const RoutedEvent& later);
+
     base::WeakPtr<Frame> local_root;
     std::variant<WebMouseEvent, WebMouseWheelEvent> event;
+    // The innermost frame at the place of the mouse, of any process, if that
+    // was looked for.
+    base::WeakPtr<Frame> frame;
   };
 
   WebInputEventResult HandleKeyEvent(const WebKeyboardEvent& event);
@@ -162,18 +178,20 @@ class FrameWidget {
   void SetNeedsMainFrame();
 
   // MouseContextMenu(): the contextmenu event of the button that came up in the
-  // process of `local_root`, for the frame of it under the mouse.
+  // process of `local_root`, which got `event`, for the frame of it under the
+  // mouse.
   void MouseContextMenu(Frame& local_root, const WebMouseEvent& event);
 
   // RenderWidgetHostInputEventRouter::FindMouseEventTarget(): the topmost frame
   // of the process that gets the event: the one that has the mouse captured, or
-  // the one whose document is at the place.
-  Frame& FindMouseEventTarget(const WebMouseEvent& event);
+  // `local_root`, whose document is at the place.
+  Frame& FindMouseEventTarget(const WebMouseEvent& event, Frame& local_root);
   // What DispatchMouseEvent() of the router does first with an event for
   // `target`: the mouse is no longer captured once a button comes up, or none
-  // is down.
+  // is down, and goes on into `local_root`.
   void ReleaseMouseCaptureBefore(const WebMouseEvent& event,
                                  Frame& target,
+                                 Frame& local_root,
                                  std::vector<RoutedEvent>& events);
   // RenderWidgetHostInputEventRouter::DispatchMouseEvent(): appends to `events`
   // what each frame gets, the target the last.
@@ -200,21 +218,17 @@ class FrameWidget {
   // CoalesceWith() has it.
   void DispatchRoutedEvents(const std::vector<RoutedEvent>& events,
                             bool is_raw_update);
-  // Of those, the one at `first` with the later ones that join it, which
-  // `has_joined` then says of them.
-  void DispatchMovesFrom(const std::vector<RoutedEvent>& events,
-                         size_t first,
-                         std::vector<bool>& has_joined,
-                         bool is_raw_update);
-  void DispatchWheelsFrom(const std::vector<RoutedEvent>& events,
-                          size_t first,
-                          std::vector<bool>& has_joined);
+  // The innermost frame at the place of `routed`, or null if it has gone.
+  base::WeakPtr<Frame> FrameOf(const RoutedEvent& routed) const;
   // What wheel_scroller_ sends.
   void QueueWheelEvent(const WebMouseWheelEvent& event,
                        base::WeakPtr<Frame> target);
   bool HasQueuedForFrame() const {
     return !queued_moves_.empty() || !routed_events_.empty();
   }
+  // The turn of the wheel in the document of `local_root`, and of those in it,
+  // or in none if that has gone, and the answer to it.
+  void DispatchWheelEvent(Frame* local_root, const WebMouseWheelEvent& event);
   // The event in the document of `local_root`, and of those in it.
   void DispatchMouseEvent(Frame& local_root,
                           const WebMouseEvent& event,
@@ -234,6 +248,9 @@ class FrameWidget {
   std::vector<RoutedEvent> routed_events_;
   // Those of the moves whose raw update is about to go out.
   std::vector<RoutedEvent> raw_updates_;
+  // The frames of the moves and the turns of the wheel that
+  // DispatchRoutedEvents() has yet to hand out, the next at the end.
+  std::vector<base::WeakPtr<Frame>> undelivered_targets_;
   // MainThreadEventQueue's raf_fallback_timer_.
   base::OneShotTimer raf_fallback_timer_;
   std::vector<base::OnceCallback<void(bool dispatched)>> when_dispatched_;
