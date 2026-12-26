@@ -502,15 +502,20 @@ TEST(PaintLayerTest, LayersAreKeptUntilTheBoxesChange) {
   const cppgc::Persistent<const PaintLayerTree> second =
       &document.View().HitTestLayers();
   EXPECT_NE(second.Get(), first.Get());
-  EXPECT_EQ(second->RootLayer().PosZOrderList().back(),
+  // The root element's layer is the only one in that of the viewport.
+  const PaintLayer* const root = second->RootLayer().FirstChild();
+  ASSERT_TRUE(root);
+  EXPECT_EQ(root->PosZOrderList().size(), 2u);
+  EXPECT_EQ(root->PosZOrderList().back(),
             LayerOf(*second, document.Object(u"under")));
 
   document.ById(u"over").SetAttributeWithoutValidation(u"style",
                                                        u"display: none");
   document.UpdateLayout();
-  EXPECT_NE(&document.View().HitTestLayers(), second.Get());
-  EXPECT_EQ(document.View().HitTestLayers().RootLayer().PosZOrderList().size(),
-            1u);
+  const PaintLayerTree& third = document.View().HitTestLayers();
+  EXPECT_NE(&third, second.Get());
+  ASSERT_TRUE(third.RootLayer().FirstChild());
+  EXPECT_EQ(third.RootLayer().FirstChild()->PosZOrderList().size(), 1u);
 }
 
 TEST(PaintLayerTest, HitTestStackingOrder) {
