@@ -39,23 +39,10 @@
 #include "mitto/dom/focus_controller.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/pending_user_input.h"
+#include "mitto/dom/remote_window.h"
 #include "mitto/dom/window.h"
-#include "net/base/registry_controlled_domains/registry_controlled_domain.h"
-#include "url/origin.h"
 
 namespace mitto {
-namespace {
-
-// Whether `a` and `b` are of one site, as net::SchemefulSite compares them.
-bool IsSameSite(const url::Origin& a, const url::Origin& b) {
-  return a.IsSameOriginWith(b) ||
-         (!a.opaque() && !b.opaque() && a.scheme() == b.scheme() &&
-          net::registry_controlled_domains::SameDomainOrHost(
-              a, b,
-              net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES));
-}
-
-}  // namespace
 
 Scheduling::Scheduling(Window* window) : window_(window) {}
 
@@ -83,16 +70,16 @@ bool Scheduling::IsInputPending(
     return true;
   }
   // Blink counts the events of its whole process, so also those that wait for
-  // the other windows there: the ones of this frame's browsing context group
-  // whose frame that has the focus is of its site.
-  const url::Origin origin = window_->GetSecurityOrigin();
-  return std::ranges::any_of(frame->RelatedPages(), [&origin](Frame* top) {
+  // the other windows of this frame's browsing context group, where the frame
+  // that has the focus is in this one's process.
+  const RendererProcess process = window_->Process();
+  return std::ranges::any_of(frame->RelatedPages(), [&process](Frame* top) {
     if (!PendingUserInput::HasPending(top->SessionStorageNamespace())) {
       return false;
     }
     const Window* const focused =
         top->GetFocusController().FocusedOrMainFrame().DomWindow();
-    return focused && IsSameSite(focused->GetSecurityOrigin(), origin);
+    return focused && IsInSameProcess(focused->Process(), process);
   });
 }
 
