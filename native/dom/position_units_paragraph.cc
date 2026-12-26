@@ -40,6 +40,7 @@
 #include "mitto/dom/node_traversal.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/position_units.h"
+#include "mitto/dom/visible_position.h"
 #include "mitto/dom/visible_units.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_object.h"
