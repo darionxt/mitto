@@ -160,8 +160,10 @@ _READS = (
         ("<div><p id=target></p></div>", ()),
         ("<div style='display: flex'><p id=target></p></div>", ()),
         ("<div style='display: grid'><p id=target></p></div>", ()),
-        # Layout only stands in for that of a table.
-        ("<div style='display: table'><p id=target></p></div>", _READS),
+        ("<div style='display: table'><p id=target></p></div>", ()),
+        ("<table><tr><td id=target></table>", ()),
+        # Layout only stands in for that of a box with columns.
+        ("<div style='columns: 2'><p id=target></p></div>", _READS),
         # Layout does not fit text yet. In a block with a float, Chrome does not either.
         ("<p id=target style='text-fit: grow'>text</p>", _READS),
         ("<p id=target style='text-fit: grow'>text<b style='float: left'></b></p>", ()),
@@ -226,7 +228,7 @@ def test_a_read_of_layout_that_is_not_chromes_is_a_known_gap(markup: str, known_
     assert tuple(name for name in _READS if name in reported) == known_gaps
 
 
-@pytest.mark.parametrize(("display", "stands_in"), [("flex", False), ("table", True)])
+@pytest.mark.parametrize(("display", "stands_in"), [("flex", False), ("table", False), ("block; columns: 2", True)])
 def test_a_hit_test_or_range_of_layout_that_is_not_chromes_is_a_known_gap(display: str, stands_in: bool) -> None:
     reads, reported = _evaluate(
         f"""((display) => {{

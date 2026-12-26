@@ -2493,6 +2493,7 @@
 "layout_table_row.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "layout_table_section.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "layout_table_section.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"layout_table_section_test.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "layout_table_test.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "table_borders.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "table_borders.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
@@ -2500,6 +2501,8 @@
 "table_child_iterator.h":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
 "table_column_location.h":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
 "table_constraint_space_data.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"table_fragment_data.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"table_layout_algorithm.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "table_layout_algorithm.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "table_layout_algorithm_types.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "table_layout_algorithm_types.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
@@ -2508,7 +2511,9 @@
 "table_layout_utils_test.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "table_node.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "table_node.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"table_row_layout_algorithm.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "table_row_layout_algorithm.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"table_section_layout_algorithm.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "table_section_layout_algorithm.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]]
 },
 "third_party/blink/renderer/core/loader":{

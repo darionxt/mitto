@@ -179,6 +179,12 @@ void LayoutResult::SetOutOfFlowPosition(
   rare_data.oof_insets_for_get_computed_style = insets_for_get_computed_style;
 }
 
+void LayoutResult::ReplaceTableRowData(
+    const TableConstraintSpaceData& table_data,
+    size_t row_index) const {
+  space_.ReplaceTableRowData(table_data, row_index);
+}
+
 LayoutResult::RareData& LayoutResult::EnsureRareData() const {
   if (!rare_data_) {
     rare_data_ = std::make_unique<RareData>();
