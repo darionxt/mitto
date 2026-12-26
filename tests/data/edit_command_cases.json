@@ -664,6 +664,26 @@
     {"input": "<div contenteditable>ab |<span>  </span><img> cd</div>", "commands": [["forwardDelete"]], "expected": "<div contenteditable>ab |\u00a0cd</div>"},
     {"input": "<div contenteditable>ab <img><span> </span>| cd</div>", "commands": [["delete"]], "expected": "<div contenteditable>ab <img>|cd</div>"}
   ],
+  "mitto/insert_over_a_range_that_ends_in_an_element": [
+    {"input": "<div contenteditable>ab ^cd <span> </span>|<img> ef</div>", "commands": [["insertText", "x"]], "expected": "<div contenteditable>ab x|<span> </span><img> ef</div>"},
+    {"input": "<div contenteditable>ab ^cd <span> </span>|<img> ef</div>", "commands": [["insertText", "x"], ["undo"]], "expected": "<div contenteditable>ab ^cd |<span> </span><img> ef</div>"},
+    {"input": "<div contenteditable>ab ^cd <span> </span>|<img> ef</div>", "commands": [["insertLineBreak"]], "expected": "<div contenteditable>ab <br>|<img> ef</div>"},
+    {"input": "<div contenteditable>ab ^cd <span> </span>|<img> ef</div>", "commands": [["insertLineBreak"], ["undo"]], "expected": "<div contenteditable>ab ^cd |<span> </span><img> ef</div>"},
+    {"input": "<div contenteditable>ab ^cd <span> </span>|<img> ef</div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable>ab\u00a0<div>|<img> ef</div></div>"},
+    {"input": "<div contenteditable>ab ^cd <span> </span>|<img> ef</div>", "commands": [["insertParagraph"], ["undo"]], "expected": "<div contenteditable>ab ^cd |<span> </span><img> ef</div>"},
+    {"input": "<div contenteditable>ab ^cd  <!--|-->  ef</div>", "commands": [["insertText", "x"]], "expected": "<div contenteditable>ab x|   ef</div>"},
+    {"input": "<div contenteditable>ab ^cd  <!--|-->  ef</div>", "commands": [["insertText", "x"], ["undo"]], "expected": "<div contenteditable>ab ^cd |   ef</div>"},
+    {"input": "<div contenteditable>ab ^cd  <!--|-->  ef</div>", "commands": [["insertLineBreak"]], "expected": "<div contenteditable>ab <br>|ef</div>"},
+    {"input": "<div contenteditable>ab ^cd  <!--|-->  ef</div>", "commands": [["insertLineBreak"], ["undo"]], "expected": "<div contenteditable>ab ^cd |   ef</div>"},
+    {"input": "<div contenteditable>ab ^cd  <!--|-->  ef</div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable>ab\u00a0<div>|ef</div></div>"},
+    {"input": "<div contenteditable>ab ^cd  <!--|-->  ef</div>", "commands": [["insertParagraph"], ["undo"]], "expected": "<div contenteditable>ab ^cd |   ef</div>"},
+    {"input": "<div contenteditable>ab |<span>  </span><img> cd</div>", "commands": [["insertText", "x"]], "expected": "<div contenteditable>ab x|<span></span><img> cd</div>"},
+    {"input": "<div contenteditable>ab |<span>  </span><img> cd</div>", "commands": [["insertText", "x"], ["undo"]], "expected": "<div contenteditable>ab |<span>  </span><img> cd</div>"},
+    {"input": "<div contenteditable>ab |<span>  </span><img> cd</div>", "commands": [["insertLineBreak"]], "expected": "<div contenteditable>ab <br><span>  </span>|<img> cd</div>"},
+    {"input": "<div contenteditable>ab |<span>  </span><img> cd</div>", "commands": [["insertLineBreak"], ["undo"]], "expected": "<div contenteditable>ab |<span>  </span><img> cd</div>"},
+    {"input": "<div contenteditable>ab |<span>  </span><img> cd</div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable>ab\u00a0<div><span>  </span>|<img> cd</div></div>"},
+    {"input": "<div contenteditable>ab |<span>  </span><img> cd</div>", "commands": [["insertParagraph"], ["undo"]], "expected": "<div contenteditable>ab |<span>  </span><img> cd</div>"}
+  ],
   "mitto/undo_a_deletion_of_several_parts": [
     {"input": "<div contenteditable>ab ^cd <span> </span>|<img> ef</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>ab ^cd |<span> </span><img> ef</div>"},
     {"input": "<div contenteditable>ab ^cd <span> </span>|<span> </span> ef</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>ab ^cd |<span> </span><span> </span> ef</div>"},
