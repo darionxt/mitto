@@ -1525,6 +1525,11 @@ LayoutUnit ColumnLayoutAlgorithm::ResolveColumnAutoBlockSizeInternal(
   // of unbreakable content.
   if (tallest_unbreakable_block_size_ >=
       content_runs.TallestContentBlockSize()) {
+    if (balance_columns && used_column_count_ > 1 &&
+        tallest_unbreakable_block_size_ > LayoutUnit() &&
+        HasBoxThatLacksBreaks()) {
+      Node().GetLayoutBox()->View()->SetHasStandInLayout();
+    }
     return ConstrainColumnBlockSize(tallest_unbreakable_block_size_,
                                     line_offset, available_outer_space);
   }
@@ -1532,9 +1537,29 @@ LayoutUnit ColumnLayoutAlgorithm::ResolveColumnAutoBlockSizeInternal(
   if (balance_columns) {
     // We should create as many columns as specified by column-count.
     content_runs.DistributeImplicitBreaks(used_column_count_);
+    if (tallest_unbreakable_block_size_ >
+            content_runs.TallestColumnBlockSize() &&
+        HasBoxThatLacksBreaks()) {
+      Node().GetLayoutBox()->View()->SetHasStandInLayout();
+    }
   }
   return ConstrainColumnBlockSize(content_runs.TallestColumnBlockSize(),
                                   line_offset, available_outer_space);
+}
+
+bool ColumnLayoutAlgorithm::HasBoxThatLacksBreaks() const {
+  const LayoutBox* const container = Node().GetLayoutBox();
+  const LayoutObject* object = container->NextInPreOrder(container);
+  while (object) {
+    const auto* const box = DynamicTo<LayoutBox>(object);
+    if (box && box->LacksBreaks()) {
+      return true;
+    }
+    object = box && box->IsMonolithic()
+                 ? object->NextInPreOrderAfterChildren(container)
+                 : object->NextInPreOrder(container);
+  }
+  return false;
 }
 
 LayoutUnit ColumnLayoutAlgorithm::ConstrainColumnBlockSize(

@@ -146,6 +146,8 @@ class ColumnLayoutAlgorithm
 
   // Constrain a balanced column block size to not overflow the multicol
   // container.
+  // Whether a box in the columns has to stay whole that Blink breaks.
+  bool HasBoxThatLacksBreaks() const;
   LayoutUnit ConstrainColumnBlockSize(LayoutUnit size,
                                       LayoutUnit line_offset,
                                       LayoutUnit available_outer_space) const;

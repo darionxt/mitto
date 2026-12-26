@@ -13,6 +13,8 @@
 #include "mitto/layout/geometry/box_sides.h"
 #include "mitto/layout/geometry/fragment_geometry.h"
 #include "mitto/layout/geometry/logical_size.h"
+#include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_view.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/layout/logical_fragment.h"
 #include "mitto/layout/physical_box_fragment.h"
@@ -1104,6 +1106,11 @@ bool MovePastBreakpoint(const ConstraintSpace& space,
   LayoutUnit block_size =
       BlockSizeForFragmentation(layout_result, space.GetWritingDirection());
   BreakAppeal appeal_inside = CalculateBreakAppealInside(space, layout_result);
+
+  if (block_size > space_left && physical_fragment.IsCSSBox() &&
+      To<LayoutBox>(physical_fragment.GetLayoutObject())->LacksBreaks()) {
+    physical_fragment.GetLayoutObject()->View()->SetHasStandInLayout();
+  }
 
   // If breaking before is impossible, we have to move past.
   bool move_past = refuse_break_before;

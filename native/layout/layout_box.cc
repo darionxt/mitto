@@ -210,12 +210,15 @@ bool LayoutBox::IsWritingModeRoot() const {
          Parent()->Style().GetWritingMode() != Style().GetWritingMode();
 }
 
-bool LayoutBox::IsMonolithic() const {
+bool LayoutBox::LacksBreaks() const {
+  return (IsFlexibleBox() || IsLayoutGrid() || IsTable()) &&
+         !IsMonolithicInBlink();
+}
+
+bool LayoutBox::IsMonolithicInBlink() const {
   return IsInline() || IsSemiReplaced() || IsLayoutReplaced() ||
          IsScrollContainer() || (Parent() && IsWritingModeRoot()) ||
-         ShouldApplySizeContainment() || Style().HasLineClamp() ||
-         // Blink breaks these, whose layout algorithms here know no breaks.
-         IsFlexibleBox() || IsLayoutGrid() || IsTable();
+         ShouldApplySizeContainment() || Style().HasLineClamp();
 }
 
 bool LayoutBox::CreatesNewFormattingContext() const {

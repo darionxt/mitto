@@ -119,7 +119,10 @@ class LayoutBox : public LayoutBoxModelObject {
   bool IsValidColumnSpannerInTree(const ComputedStyle& style) const;
 
   // Whether no break may be in it.
-  bool IsMonolithic() const;
+  bool IsMonolithic() const { return LacksBreaks() || IsMonolithicInBlink(); }
+  // Whether Blink breaks it, but its layout algorithm here knows no breaks. If
+  // it would have to, SetHasStandInLayout() says so.
+  bool LacksBreaks() const;
 
   virtual bool CreatesNewFormattingContext() const;
 
@@ -290,6 +293,8 @@ class LayoutBox : public LayoutBoxModelObject {
 
  private:
   friend class LayoutView;
+
+  bool IsMonolithicInBlink() const;
 
   bool ShouldBeHandledAsFloating(const ComputedStyle& style) const;
 

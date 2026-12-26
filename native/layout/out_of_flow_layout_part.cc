@@ -1806,6 +1806,13 @@ void OutOfFlowLayoutPart::AddOOFToFragmentainer(
   // Apply the relative positioned offset now that fragmentation is complete.
   const NodeInfo& node_info = descendant.node_info;
   const LogicalOffset oof_offset = result->OutOfFlowPositionedOffset();
+  if (node_info.box->LacksBreaks() &&
+      oof_offset.block_offset +
+              BlockSizeForFragmentation(
+                  *result, fragmentainer_space.GetWritingDirection()) >
+          fragmentainer_space.FragmentainerBlockSize()) {
+    node_info.box->View()->SetHasStandInLayout();
+  }
   const LogicalOffset relative_offset =
       node_info.container_info.relative_offset;
   result->SetOutOfFlowPosition(

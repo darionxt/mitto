@@ -4,9 +4,10 @@
 //
 // The geometry of boxes that scripts read: how points, quads and visual rects
 // map between boxes, and the sizes and offsets of CSSOM View, through the
-// members of elements that give them. Blink's cases of boxes in the flow, of
-// positioned boxes and of transforms, and ours. Nothing scrolls here, and the
-// cases of transforms that are in positioned boxes are in the flow.
+// members of elements that give them. Blink's cases of boxes in the flow and in
+// columns, of positioned boxes and of transforms, and ours. Nothing scrolls
+// here, and the cases of transforms that are in positioned boxes are in the
+// flow.
 //
 // Upstream: third_party/blink/renderer/core/layout/map_coordinates_test.cc
 
@@ -447,6 +448,211 @@ TEST(MapCoordinatesTest, FixedPosInContainPaint) {
             "0,100");
   EXPECT_EQ(ToText(AncestorToLocalPoint(target, &view, Offset(0, 100))), "0,0");
   ExpectSteps(target, {{&container, "0,0"}, {&view, "0,100"}});
+}
+
+TEST(MapCoordinatesTest, MulticolWithText) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <div id='multicol' style='columns:2; column-gap:20px; width:400px;
+    line-height:50px; padding:5px; orphans:1; widows:1;'>
+        <br id='sibling'>
+        text
+    </div>
+  )HTML");
+
+  const LayoutObject& target = *document.Object(u"sibling").NextSibling();
+  ASSERT_TRUE(target.IsText());
+  const LayoutBox& container = document.Box(u"multicol");
+  const PhysicalOffset mapped_point =
+      LocalToAncestorPoint(target, Offset(220, 20), &container);
+  EXPECT_EQ(ToText(mapped_point), "225,25");
+  EXPECT_EQ(ToText(AncestorToLocalPoint(target, &container, mapped_point)),
+            "220,20");
+}
+
+TEST(MapCoordinatesTest, MulticolWithInline) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <div id='multicol' style='columns:2; column-gap:20px; width:400px;
+    line-height:50px; padding:5px; orphans:1; widows:1;'>
+        <span id='target'><br>text</span>
+    </div>
+  )HTML");
+
+  const LayoutObject& target = document.Object(u"target");
+  const LayoutBox& container = document.Box(u"multicol");
+  const PhysicalOffset mapped_point =
+      LocalToAncestorPoint(target, Offset(220, 20), &container);
+  EXPECT_EQ(ToText(mapped_point), "225,25");
+  EXPECT_EQ(ToText(AncestorToLocalPoint(target, &container, mapped_point)),
+            "220,20");
+}
+
+TEST(MapCoordinatesTest, MulticolWithBlock) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <div id='container' style='-webkit-columns:3; -webkit-column-gap:0;
+    column-fill:auto; width:300px; height:100px; border:8px solid;
+    padding:7px;'>
+        <div style='height:110px;'></div>
+        <div id='target' style='margin:10px; border:13px;
+    padding:13px;'></div>
+    </div>
+  )HTML");
+
+  const LayoutObject& target = document.Object(u"target");
+  const LayoutBox& container = document.Box(u"container");
+  const PhysicalOffset mapped_point =
+      LocalToAncestorPoint(target, PhysicalOffset(), &container);
+  EXPECT_EQ(ToText(mapped_point), "125,35");
+  EXPECT_EQ(ToText(AncestorToLocalPoint(target, &container, mapped_point)),
+            "0,0");
+}
+
+TEST(MapCoordinatesTest, MulticolWithBlockAbove) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <div id='container' style='columns:3; column-gap:0;
+    column-fill:auto; width:300px; height:200px;'>
+        <div id='target' style='margin-top:-50px; height:100px;'></div>
+    </div>
+  )HTML");
+
+  const LayoutObject& target = document.Object(u"target");
+  const LayoutBox& container = document.Box(u"container");
+  const PhysicalOffset mapped_point =
+      LocalToAncestorPoint(target, PhysicalOffset(), &container);
+  EXPECT_EQ(ToText(mapped_point), "0,-50");
+  EXPECT_EQ(ToText(AncestorToLocalPoint(target, &container, mapped_point)),
+            "0,0");
+}
+
+TEST(MapCoordinatesTest, NestedMulticolWithBlock) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <div id='outerMulticol' style='columns:2; column-gap:0;
+    column-fill:auto; width:560px; height:215px; border:8px solid;
+    padding:7px;'>
+        <div style='height:10px;'></div>
+        <div id='innerMulticol' style='columns:2; column-gap:0; border:8px
+    solid; padding:7px;'>
+            <div style='height:630px;'></div>
+            <div id='target' style='width:50px; height:50px;'></div>
+        </div>
+    </div>
+  )HTML");
+
+  ExpectSteps(document.Box(u"target"),
+              {{&document.Box(u"outerMulticol"), "435,115"}});
+  ExpectSteps(document.Box(u"target"),
+              {{&document.Box(u"innerMulticol"), "420,90"},
+               {&document.Box(u"outerMulticol"), "435,115"}});
+}
+
+TEST(MapCoordinatesTest, MulticolWithAbsPosInRelPos) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <div id='multicol' style='-webkit-columns:3; -webkit-column-gap:0;
+    column-fill:auto; width:300px; height:100px; border:8px solid;
+    padding:7px;'>
+        <div style='height:110px;'></div>
+        <div id='relpos' style='position:relative; left:4px; top:4px;'>
+            <div id='target' style='position:absolute; left:15px; top:15px;
+    margin:10px; border:13px; padding:13px;'></div>
+        </div>
+    </div>
+  )HTML");
+
+  ExpectSteps(document.Box(u"target"),
+              {{&document.Box(u"multicol"), "144,54"}});
+  ExpectSteps(document.Box(u"target"),
+              {{&document.Box(u"relpos"), "25,25"},
+               {&document.Box(u"multicol"), "144,54"}});
+}
+
+TEST(MapCoordinatesTest, MulticolWithAbsPosInInlineRelPos) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <div id='multicol' style='columns:3; column-gap:0; column-fill:auto;
+    width:300px; height:100px; border:8px solid; padding:7px;'>
+        <div style='height:110px;'></div>
+        <div id='container'>
+          <span id='relpos' style='position:relative; left:4px; top:4px;'>
+              <div id='target' style='position:absolute; left:15px; top:15px;
+               margin:10px; border:13px; padding:13px;'></div>
+          </span>
+        </div>
+    </div>
+  )HTML");
+
+  ExpectSteps(document.Box(u"target"),
+              {{&document.Box(u"multicol"), "144,54"}});
+  ExpectSteps(document.Box(u"target"),
+              {{&document.Box(u"container"), "29,29"},
+               {&document.Box(u"multicol"), "144,54"}});
+}
+
+// The multicol container isn't in the containing block chain of the abspos
+// #target.
+TEST(MapCoordinatesTest, MulticolWithAbsPosNotContained) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <div id='container' style='position:relative; margin:666px; border:7px
+    solid; padding:3px;'>
+        <div id='multicol' style='-webkit-columns:3; -webkit-column-gap:0;
+    column-fill:auto; width:300px; height:100px; border:8px solid;
+    padding:7px;'>
+            <div style='height:110px;'></div>
+            <div id='target' style='position:absolute; left:-1px; top:-1px;
+    margin:10px; border:13px; padding:13px;'></div>
+        </div>
+    </div>
+  )HTML");
+
+  ExpectSteps(document.Box(u"target"),
+              {{&document.Box(u"container"), "16,16"}});
+  ExpectSteps(document.Box(u"target"),
+              {{&document.Box(u"multicol"), "6,6"},
+               {&document.Box(u"container"), "16,16"}});
+}
+
+TEST(MapCoordinatesTest, MulticolRtl) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <div id='container' style='columns:4; column-gap:0; column-fill:auto;
+    width:400px; height:200px; direction:rtl;'>
+        <div style='height:200px;'></div>
+        <div id='target' style='height:50px;'></div>
+    </div>
+  )HTML");
+
+  const LayoutObject& target = document.Object(u"target");
+  const LayoutBox& container = document.Box(u"container");
+  const PhysicalOffset mapped_point =
+      LocalToAncestorPoint(target, PhysicalOffset(), &container);
+  EXPECT_EQ(ToText(mapped_point), "200,0");
+  EXPECT_EQ(ToText(AncestorToLocalPoint(target, &container, mapped_point)),
+            "0,0");
+}
+
+TEST(MapCoordinatesTest, MulticolWithLargeBorder) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <div id='container' style='columns:3; column-gap:0; column-fill:auto;
+    width:300px; height:200px; border:200px solid;'>
+        <div style='height:200px;'></div>
+        <div id='target' style='height:50px;'></div>
+        <div style='height:200px;'></div>
+    </div>
+  )HTML");
+
+  const LayoutObject& target = document.Object(u"target");
+  const LayoutBox& container = document.Box(u"container");
+  const PhysicalOffset mapped_point =
+      LocalToAncestorPoint(target, PhysicalOffset(), &container);
+  EXPECT_EQ(ToText(mapped_point), "300,200");
+  EXPECT_EQ(ToText(AncestorToLocalPoint(target, &container, mapped_point)),
+            "0,0");
 }
 
 TEST(MapCoordinatesTest, QuadsOfABox) {
