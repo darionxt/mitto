@@ -44,6 +44,8 @@ class AnimationTimeline : public bindings::ScriptWrappable {
   // is, so an animation of it waits to start.
   static bindings::ScriptWrappable* CreateForKnownGap(
       const bindings::WrapperTypeInfo& info);
+  // One like that for a style that names a timeline without behaviour.
+  static AnimationTimeline* CreateInactive(Document& document);
 
   ~AnimationTimeline() override;
 

@@ -84,6 +84,9 @@ class StyleResolverState {
 
     // The document, or null in a test without one.
     virtual const Node* Document() const = 0;
+    // What TreeIdOf() has the ID for, or null for null and for a tree that is
+    // no longer around the element.
+    virtual const Node* FindTreeRoot(StyleTreeId tree) const = 0;
     // The attribute that attr(`name`) asks for, or null: one without a
     // namespace, of the element itself even for a pseudo-element of it.
     virtual const std::u16string* FindAttribute(

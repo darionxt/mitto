@@ -73,6 +73,22 @@ class CssImageNames : public base::RefCounted<CssImageNames> {
   bool is_paused_ = false;
 };
 
+// Hears whether the CSS of a document may start an animation.
+class CssAnimationUse : public base::RefCounted<CssAnimationUse> {
+ public:
+  // `on_use` runs the first time.
+  explicit CssAnimationUse(base::OnceClosure on_use);
+
+  void DidUseAnimation();
+  bool HasUse() const { return !on_use_; }
+
+ private:
+  friend class base::RefCounted<CssAnimationUse>;
+  ~CssAnimationUse();
+
+  base::OnceClosure on_use_;
+};
+
 class CssParserContext : public base::RefCounted<CssParserContext> {
  public:
   struct Options {
@@ -100,6 +116,8 @@ class CssParserContext : public base::RefCounted<CssParserContext> {
     // Runs at each source of an @font-face rule. That is while text is parsed,
     // so it only asks for something later. Null for no one that asks.
     base::RepeatingClosure on_font_source;
+    // Told of each animation-name but `none`. May be null too.
+    scoped_refptr<CssAnimationUse> animation_use;
     // Whether script may read the rules:
     // https://drafts.csswg.org/cssom/#concept-css-style-sheet-origin-clean-flag
     bool origin_clean = true;
@@ -138,6 +156,8 @@ class CssParserContext : public base::RefCounted<CssParserContext> {
   void DidNameImage() const;
   // The text names a font by a url() or local() of an @font-face rule.
   void DidNameFontSource() const;
+  // The text names an animation, or may do so in the same way.
+  void DidUseAnimation() const;
 
   // `url` resolved against the base URL. See ResolveCssUrl().
   GURL CompleteUrl(std::u16string_view url) const;
