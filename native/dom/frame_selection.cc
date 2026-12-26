@@ -96,6 +96,7 @@
 #include "mitto/dom/node_traversal.h"
 #include "mitto/dom/range.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/text_control_element.h"
 #include "mitto/dom/typing_command.h"
 #include "mitto/dom/window.h"
 
@@ -373,7 +374,8 @@ bool FrameSelection::ChangeSelection(const SelectionInDomTree& selection) {
 
 void FrameSelection::DidSetSelectionDeprecated(
     const SelectionInDomTree& selection,
-    SelectionFocus focus) {
+    SelectionFocus focus,
+    SetSelectionBy set_selection_by) {
   // Modify() sets it again where it is to stay.
   line_direction_point_.reset();
 
@@ -385,15 +387,19 @@ void FrameSelection::DidSetSelectionDeprecated(
       return;
     }
   }
-  // The event goes to the document: a text control of a Page has no shadow
-  // tree of its own that a selection could be in.
-  GetDocument().ScheduleSelectionchangeEvent();
+  // NotifyTextControlOfSelectionChange().
+  if (TextControlElement* const text_control =
+          EnclosingTextControl(GetSelectionInDomTree().anchor)) {
+    text_control->SelectionChanged(set_selection_by == SetSelectionBy::kUser);
+  }
+  ScheduleSelectionchangeEvent();
 }
 
 void FrameSelection::SetSelection(const SelectionInDomTree& selection,
-                                  SelectionFocus focus) {
+                                  SelectionFocus focus,
+                                  SetSelectionBy set_selection_by) {
   if (SetSelectionDeprecated(selection)) {
-    DidSetSelectionDeprecated(selection, focus);
+    DidSetSelectionDeprecated(selection, focus, set_selection_by);
   }
 }
 
@@ -434,7 +440,7 @@ bool FrameSelection::Modify(SelectionModifyAlteration alter,
     GetDocument().UpdateStyleAndLayout();
     selection = VisibleSelection(selection).AsSelection();
   }
-  SetSelection(selection, SelectionFocus::kSet);
+  SetSelection(selection, SelectionFocus::kSet, set_selection_by);
   // This stays, in Blink too, where a listener to a focus event has put the
   // selection into another column.
   if (modified->line_direction_point) {
@@ -451,7 +457,7 @@ bool FrameSelection::ModifyByPage(SelectionModifyAlteration alter,
   if (!modified) {
     return false;
   }
-  SetSelection(*modified, SelectionFocus::kSet);
+  SetSelection(*modified, SelectionFocus::kSet, SetSelectionBy::kUser);
   return true;
 }
 
@@ -598,7 +604,17 @@ void FrameSelection::DidFinishTextChange(const Position& anchor,
     return;
   }
   SetPositions(anchor, focus);
-  GetDocument().ScheduleSelectionchangeEvent();
+  ScheduleSelectionchangeEvent();
+}
+
+void FrameSelection::ScheduleSelectionchangeEvent() {
+  TextControlElement* const text_control =
+      EnclosingTextControl(GetSelectionInDomTree().anchor);
+  if (text_control && !text_control->IsInShadowTree()) {
+    text_control->ScheduleSelectionchangeEvent();
+  } else {
+    GetDocument().ScheduleSelectionchangeEvent();
+  }
 }
 
 }  // namespace mitto

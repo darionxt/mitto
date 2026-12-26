@@ -87,3 +87,17 @@ def test_a_command_leaves_what_chrome_leaves(session_and_url: tuple[mitto.Sessio
         if result != case["expected"]
     }
     assert unlike_chrome.keys() == _WITHOUT_KEPT_STYLES.get(source, set()), json.dumps(unlike_chrome, indent=1)
+
+
+@pytest.mark.parametrize("control", ["<input value=abc>", "<textarea>abc</textarea>"])
+def test_a_command_leaves_a_text_control_alone(session_and_url: tuple[mitto.Session, str], control: str) -> None:
+    session, url = session_and_url
+    script = f"""(() => {{
+        document.body.innerHTML = {json.dumps(control)};
+        const control = document.body.firstChild;
+        control.focus();
+        control.setSelectionRange(1, 2);
+        return [document.execCommand("delete"), document.execCommand("forwardDelete"), control.value].join();
+    }})()"""
+    with session._open_page(url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        assert page.evaluate(script, timeout=_TIMEOUT_SECONDS) == "false,false,abc"

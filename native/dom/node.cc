@@ -1320,6 +1320,11 @@ ShadowRoot* Node::ContainingShadowRoot() const {
   return root.IsShadowRoot() ? static_cast<ShadowRoot*>(&root) : nullptr;
 }
 
+bool Node::IsInUserAgentShadowRoot() const {
+  const ShadowRoot* const shadow_root = ContainingShadowRoot();
+  return shadow_root && shadow_root->IsUserAgent();
+}
+
 void Node::CollectShadowIncludingInclusiveDescendants(NodeVector& nodes) {
   for (Node* node = this; node; node = node->NextInTree(this)) {
     nodes.emplace_back(node);

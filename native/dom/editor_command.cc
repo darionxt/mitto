@@ -60,6 +60,7 @@
 #include "mitto/dom/range.h"
 #include "mitto/dom/selection_modifier.h"
 #include "mitto/dom/selection_template.h"
+#include "mitto/dom/text_control_element.h"
 #include "mitto/dom/typing_command.h"
 #include "mitto/dom/visible_position.h"
 #include "mitto/dom/visible_selection.h"
@@ -458,7 +459,11 @@ bool EditorCommand::Execute(const std::u16string& value) const {
       !(entry_ && entry_->can_execute && entry_->can_execute(document_))) {
     return false;
   }
-  if (!entry_->execute) {
+  // The value of a text control does not follow an edit of the text that it
+  // shows yet, so no command changes that.
+  if (!entry_->execute ||
+      (entry_->is_enabled == EnabledInEditableText &&
+       EnclosingTextControl(VisibleSelectionOf(document_).Anchor()))) {
     ReportKnownGap("Document.prototype.execCommand");
     return false;
   }
