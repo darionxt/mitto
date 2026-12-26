@@ -41,6 +41,8 @@
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/window.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
@@ -222,6 +224,34 @@ void HTMLOptionElement::DidCloneAttributes() {
   }
 }
 
+void HTMLOptionElement::SetMultiSelectFocusedState(bool focused) {
+  if (is_multi_select_focused_ == focused) {
+    return;
+  }
+  is_multi_select_focused_ = focused;
+  PseudoStateChanged(CssPseudoType::kMultiSelectFocus);
+}
+
+bool HTMLOptionElement::IsDisplayNone() {
+  // Chrome keeps the styles of a drop-down's options for its closed picker,
+  // which is in `display: none`. A Page has them once they are asked for.
+  const HTMLSelectElement* const select = OwnerSelectElement();
+  for (Element* element = this; element && element != select;
+       element = element->FlatTreeParentElement()) {
+    const ComputedStyle* const style = element->EnsureComputedStyle();
+    if (!style || style->Display() == EDisplay::kNone) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void HTMLOptionElement::AccessKeyAction() {
+  if (HTMLSelectElement* const select = OwnerSelectElement()) {
+    select->SelectOptionByAccessKey(this);
+  }
+}
+
 std::u16string HTMLOptionElement::Value() const {
   if (const std::u16string* const value = FindAttribute(u"value")) {
     return *value;
@@ -334,6 +364,13 @@ std::u16string HTMLOptionElement::Label() const {
     return *label;
   }
   return CollapsedText();
+}
+
+std::u16string HTMLOptionElement::DisplayLabel() const {
+  // If the label attribute is set and is not an empty string, then use its
+  // value. Otherwise, use inner text.
+  const std::u16string* const label = FindAttribute(u"label");
+  return label && !label->empty() ? *label : CollapsedText();
 }
 
 void HTMLOptionElement::SetLabel(const std::u16string& label) {

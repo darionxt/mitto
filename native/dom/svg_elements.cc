@@ -99,6 +99,7 @@
 #include "mitto/dom/html_anchor_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/mouse_event.h"
 #include "mitto/dom/script_loader.h"
 #include "mitto/dom/shadow_root.h"
@@ -363,6 +364,11 @@ void SVGAElement::DefaultEventHandler(Event& event) {
   std::optional<std::u16string> href = GetAttributeNS(std::nullopt, u"href");
   if (!href) {
     href = GetAttributeNS(std::u16string(html_names::kXlinkNamespace), u"href");
+  }
+  if (href && IsFocused() && KeyboardEvent::IsEnterKeyKeydownEvent(event)) {
+    event.SetDefaultHandled();
+    DispatchSimulatedClick(event);
+    return;
   }
   if (!href || !MouseEvent::IsLinkClick(event)) {
     SVGGraphicsElement::DefaultEventHandler(event);

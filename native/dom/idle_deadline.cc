@@ -23,7 +23,8 @@ const bindings::WrapperTypeInfo* IdleDeadline::GetWrapperTypeInfo() const {
 }
 
 double IdleDeadline::TimeRemaining() const {
-  // A Page has no input or frames, so no high priority work makes it yield.
+  // MainThreadSchedulerImpl::ShouldYieldForHighPriorityWork(): only touches and
+  // gestures make it yield, which a Page has none of, and no key does.
   const base::TimeDelta time_remaining = deadline_ - base::TimeTicks::Now();
   if (time_remaining.is_negative()) {
     return 0;

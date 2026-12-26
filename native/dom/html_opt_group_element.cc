@@ -45,6 +45,14 @@ const bindings::WrapperTypeInfo* HTMLOptGroupElement::GetWrapperTypeInfo()
   return &bindings::V8HTMLOptGroupElement::kWrapperTypeInfo;
 }
 
+void HTMLOptGroupElement::AccessKeyAction() {
+  HTMLSelectElement* const select = OwnerSelectElement();
+  // Send to the parent to bring focus to the list box.
+  if (select && !select->IsFocused()) {
+    select->AccessKeyAction();
+  }
+}
+
 void HTMLOptGroupElement::Trace(cppgc::Visitor* visitor) const {
   HTMLElement::Trace(visitor);
   visitor->Trace(owner_select_);
