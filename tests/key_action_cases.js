@@ -605,5 +605,30 @@ keyCases.add((() => {
       html: `${LINES}ab|c</div><button id="b">b</button>`, last: () => find("b").focus(),
       keys: ["ArrowLeft"], report: () => tree(find("e")),
     },
+    "Enter in a search field without a form": {
+      html: `<input type="search" id="a">`, focus: "a", keys: ["Enter"],
+    },
+    "Enter in a search field of a form": {
+      html: `<form id="f"><input type="search" id="a"></form>`, focus: "a", keys: ["Enter"],
+    },
+    "Enter in a search field that is read-only": {
+      html: `<input type="search" id="a" readonly>`, focus: "a", keys: ["Enter"],
+    },
+    "a canceled keypress of Enter in a search field": {
+      html: `<input type="search" id="a">`, focus: "a", keys: ["Enter"], cancel: ["keypress"],
+    },
+    "a button is active in quirks mode": {
+      html: `<iframe id="f"></iframe>`, keys: ["down:Space"],
+      setup: () => { find("f").contentDocument.body.innerHTML = `<button id="b" class="c">b</button>`; },
+      last: () => { find("f").contentDocument.getElementById("b").focus(); },
+      report: () => {
+        const { compatMode, activeElement: button } = find("f").contentDocument;
+        const selectors = [
+          ":active", "*:active", "button:active", ".c:active", ":active.c", "#b:active", ":focus:active", ":active:focus",
+          ":active:hover", ":hover:active", ":is(:active)", ":not(:active)", "body :active", "body button:active",
+        ];
+        return `${compatMode} ${selectors.filter((selector) => button.matches(selector)).join(" ")}`;
+      },
+    },
   };
 })());

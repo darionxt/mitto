@@ -155,6 +155,11 @@
   "Control and A whose selectstart a listener cancels": "down:body selectstart:body up:body | at body, None",
   "Shift and an arrow of a range that is not editable": "down:body up:body | at body, <p>a^bc|d</p>",
   "Shift and an arrow of a caret that is not editable": "down:body up:body down:body up:body | at body, <p>ab|cd</p>",
-  "an arrow of a caret whose editing host lost the focus": "down:b up:b | at b, ab|c"
+  "an arrow of a caret whose editing host lost the focus": "down:b up:b | at b, ab|c",
+  "Enter in a search field without a form": "down:a press:a beforeinput:a search:a up:a | at a",
+  "Enter in a search field of a form": "down:a press:a beforeinput:a submit:f search:a up:a | at a",
+  "Enter in a search field that is read-only": "down:a press:a search:a up:a | at a",
+  "a canceled keypress of Enter in a search field": "down:a press:a up:a | at a",
+  "a button is active in quirks mode": " | at f, BackCompat button:active .c:active :active.c #b:active :focus:active :active:focus :is(:active) body button:active"
  }
 }

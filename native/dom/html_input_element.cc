@@ -70,11 +70,13 @@
 #include <string_view>
 #include <vector>
 
+#include "base/functional/bind.h"
 #include "base/notreached.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/per_isolate_data.h"
@@ -86,6 +88,7 @@
 #include "mitto/dom/email_input_type.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_dispatcher.h"
+#include "mitto/dom/event_loop.h"
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/frame.h"
@@ -100,6 +103,7 @@
 #include "mitto/dom/listed_element.h"
 #include "mitto/dom/mouse_event.h"
 #include "mitto/dom/window.h"
+#include "mitto/dom/window_tasks.h"
 #include "mitto/string_hasher.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
@@ -1422,6 +1426,14 @@ void HTMLInputElement::DefaultEventHandler(Event& event) {
   }
 
   if (input_type_->ShouldSubmitImplicitly(event)) {
+    if (input_type_->FormControlTypeAsString() == u"search") {
+      if (WindowTasks* const tasks = GetDocument().GetTasks()) {
+        tasks->PostTask(
+            TaskType::kUserInteraction,
+            base::BindOnce(&HTMLInputElement::OnSearch,
+                           cppgc::Persistent<HTMLInputElement>(this)));
+      }
+    }
     if (HTMLFormElement* const form = Form()) {
       form->SubmitImplicitly(event, CanTriggerImplicitSubmission());
     }
@@ -1432,6 +1444,18 @@ void HTMLInputElement::DefaultEventHandler(Event& event) {
   if (!call_base_class_early && !event.DefaultHandled()) {
     TextControlElement::DefaultEventHandler(event);
   }
+}
+
+void HTMLInputElement::OnSearch() {
+  // The type may have changed since the key went down.
+  if (input_type_->FormControlTypeAsString() != u"search") {
+    return;
+  }
+  bindings::EventInit init;
+  init.bubbles = true;
+  const cppgc::Persistent<Event> event(Event::Create(u"search", init));
+  event->SetTrusted(true);
+  DispatchEvent(event.Get());
 }
 
 bool HTMLInputElement::CanTriggerImplicitSubmission() const {

@@ -23,6 +23,8 @@ from tests.local_server import QuietServer
 _TIMEOUT_SECONDS = 60
 _TESTS = Path(__file__).resolve().parent
 _PAGE = b"<!DOCTYPE html><html><head><title>t</title></head><body></body></html>"
+# Settles in a task after the next animation frame.
+_NEXT_FRAME = "new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))"
 
 
 class _EmptyPageHandler(http.server.BaseHTTPRequestHandler):
@@ -61,14 +63,15 @@ def empty_page() -> Generator[Any]:
 def _play(page: Any, keys: str) -> None:
     """Press a key or a chord, or let a key go down or come up alone, such as "down:Space".
 
-    What an event has posted, such as a toggle event, runs before the next key moves, as Chrome's keys came one by one.
+    What an event has posted, such as a toggle event, and what waits for the next frame, such as a dialog's close event,
+    run before the next key moves, as Chrome's keys came one by one.
     """
     way, _, key = keys.partition(":")
     chord = keys.split("+")
     moves = [(way, key)] if key else [("down", name) for name in chord] + [("up", name) for name in reversed(chord)]
     for way, name in moves:
         {"down": page.keyboard.down, "up": page.keyboard.up}[way](name, timeout=_TIMEOUT_SECONDS)
-        page.evaluate("new Promise((resolve) => setTimeout(resolve, 0))", timeout=_TIMEOUT_SECONDS)
+        page.evaluate(_NEXT_FRAME, timeout=_TIMEOUT_SECONDS)
 
 
 def _run(page: Any, name: str) -> str:
