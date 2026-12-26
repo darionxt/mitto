@@ -122,7 +122,9 @@ struct HtmlSettingOptions;
 class TrustedHTMLParserOptions;
 class WritableStream;
 
-enum class ShadowRootMode { kOpen, kClosed };
+// kUserAgent is the mode of the tree that Chrome puts into a control of its
+// own, such as a text field, which no script ever sees.
+enum class ShadowRootMode { kOpen, kClosed, kUserAgent };
 enum class SlotAssignmentMode { kNamed, kManual };
 // How a shadow root came by its custom element registry, as Blink's
 // CustomElementRegistryAssignment: one it was given, the window's of whatever
@@ -137,7 +139,8 @@ class ShadowRoot final : public DocumentFragment {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
 
-  // The members of the interface.
+  // The members of the interface. No script gets hold of the user agent's root,
+  // which has no mode to tell.
   std::u16string Mode() const;
   // DocumentFragment's Host() is the host.
   bool DelegatesFocus() const { return delegates_focus_; }
@@ -289,6 +292,7 @@ class ShadowRoot final : public DocumentFragment {
   // What the DOM uses.
   ShadowRootMode GetMode() const { return mode_; }
   bool IsOpen() const { return mode_ == ShadowRootMode::kOpen; }
+  bool IsUserAgent() const { return mode_ == ShadowRootMode::kUserAgent; }
   SlotAssignmentMode GetSlotAssignmentMode() const { return slotting_; }
   void SetDelegatesFocus(bool delegates_focus) {
     delegates_focus_ = delegates_focus;
