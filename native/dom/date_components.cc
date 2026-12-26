@@ -102,6 +102,7 @@
 
 #include <limits.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdlib>
@@ -789,13 +790,17 @@ bool DateComponents::SetMillisecondsSinceEpochForWeek(double ms) {
   }
   ms = round(ms);
 
-  // Not in Blink: a year past the range anyway, which MsToYear() would convert
-  // to an int that overflows far beyond, as Blink returns false for it below.
-  if (std::fabs(ms) > 1e18) {
+  // Not in Blink, which gives MsToYear() what a Date can't have too: a DCHECK
+  // there ends a debug build, and an int overflows far beyond. All of it is
+  // past the years and weeks that are valid, but for the two days that the
+  // last valid week has after the last Date.
+  constexpr double kEndOfMaximumWeekInMs =
+      kMaximumEcmaDateInMs + 2.0 * base::Time::kMillisecondsPerDay;
+  if (ms < kMinimumEcmaDateInMs || ms >= kEndOfMaximumWeekInMs) {
     return false;
   }
 
-  year_ = MsToYear(ms);
+  year_ = MsToYear(std::min(ms, kMaximumEcmaDateInMs));
   if (year_ < MinimumYear() || year_ > MaximumYear()) {
     return false;
   }

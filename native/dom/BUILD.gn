@@ -1443,6 +1443,7 @@ executable("dom_test") {
     "//mitto/test/dom/compute_font_test.cc",
     "//mitto/test/dom/counters_test.cc",
     "//mitto/test/dom/css_math_value_test.cc",
+    "//mitto/test/dom/date_components_test.cc",
     "//mitto/test/dom/dom_matrix_test.cc",
     "//mitto/test/dom/dom_test_helpers.cc",
     "//mitto/test/dom/dom_test_helpers.h",
