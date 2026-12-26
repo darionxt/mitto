@@ -98,7 +98,7 @@ def test_the_page_runs_every_case_that_chrome_ran(compared: tuple[dict[str, Any]
 
 
 def test_a_srcdoc_that_reloads_comes_back_to_its_offset() -> None:
-    # The values follow from Blink's SetHistoryItemStateForCommit(), which gives a reload the old entry's scroll state.
+    # As Chrome 157 gives it: a reload's entry takes the old one's scroll state.
     script = """
       (async () => {
         const values = [];
@@ -131,8 +131,8 @@ def test_a_srcdoc_that_reloads_comes_back_to_its_offset() -> None:
 
 
 def test_a_fragment_that_goes_during_the_parse_leaves_no_target() -> None:
-    # The values follow from Blink's FrameLoader::FinishedParsing(), which looks for the fragment of the URL once more,
-    # and without one the document itself is the indicated part.
+    # As Chrome 157 gives it: the end of the parse looks for the fragment of the URL once more, and without one the
+    # document itself is the indicated part.
     document = b"""<!doctype html><body style="margin: 0"><div style="height: 1000px"></div><p id=t>t</p>
       <div style="height: 3000px"></div>
       <script>

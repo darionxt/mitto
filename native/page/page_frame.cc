@@ -1784,10 +1784,10 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   // within the document's origin, of a frame that has loaded more than its
   // initial about:blank, keeps the entry's ID, its Navigation API state as
   // the pagehide listeners left it, and at the same URL but for the fragment
-  // its document sequence and its scroll state, as
-  // SetHistoryItemStateForCommit() has it, with a new key, which the opaque
-  // origin of a URL such as about:srcdoc keeps from it, and its activation
-  // comes from the old entry as it was before them, as
+  // its document sequence and its scroll state, and with the fragment its
+  // state and its own sequence, as SetHistoryItemStateForCommit() has it, with
+  // a new key, which the opaque origin of a URL such as about:srcdoc keeps from
+  // it, and its activation comes from the old entry as it was before them, as
   // Chrome 157 gives a srcdoc's reload. The Navigation API's entries are made
   // again for a window that its initial about:blank left to it, as a
   // response's document has them. An error page's is at the URL that failed,
@@ -1825,6 +1825,11 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
         // CopyViewStateFrom().
         item.scroll_offset = old_history_item->scroll_offset;
         item.scroll_restoration = old_history_item->scroll_restoration;
+      }
+      // The same entry, at the same URL.
+      if (old_history_item->url == url) {
+        item.state = old_history_item->state;
+        item.item_sequence_number = old_history_item->item_sequence_number;
       }
       Navigation::ApiEntry previous;
       previous.key = from_item->navigation_api_key;
