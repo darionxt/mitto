@@ -394,7 +394,7 @@ TEST(ReplacedSizesTest, GeneratedImagesOfContent) {
 TEST(ReplacedSizesTest, GeneratedImageOfMarker) {
   const BoxedDocument document(
       u"<!DOCTYPE html><style>ol { list-style-image:"
-      u" linear-gradient(red, blue) }</style>"
+      u" linear-gradient(red, blue) } .y::marker { content: 'y' }</style>"
       u"<body><ol><li id=a>x</li><li id=b style='list-style-position: inside'>"
       u"x</li></ol>");
   document.Place(u"a");
@@ -415,6 +415,19 @@ TEST(ReplacedSizesTest, GeneratedImageOfMarker) {
   document.SetStyle(u"a", u"list-style-image: none");
   EXPECT_EQ(document.Boxes(),
             "ol(li#a(::marker('1. ') 'x') li#b(::marker(*) 'x'))");
+
+  // The margin that an image has inside goes with the image.
+  const auto margin = [&document] {
+    document.Update();
+    return document.ById(u"b")
+        .GetPseudoElement(kPseudoIdMarker)
+        ->GetLayoutObject()
+        ->Style()
+        .MarginRight();
+  };
+  EXPECT_TRUE(margin() == Length::Fixed(7));
+  document.ById(u"b").SetAttributeWithoutValidation(u"class", u"y");
+  EXPECT_TRUE(margin() == Length::Fixed(0));
 }
 
 // The text of a marker, the image of an img and a video come back once the
