@@ -82,7 +82,7 @@ class Case:
     Attributes:
         body: What the page's body holds.
         steps: What happens, in turn: a place that the mouse moves to, a button that goes down ("+left") or comes up
-            ("-left"), "pause" and milliseconds, a key ("press Space") or a script.
+            ("-left"), "pause" and milliseconds, a key ("press Space"), "settle" for some frames, or a script.
         log: What the observers get: the type of the entry, the event, its target and the number of its interaction, 0
             for none.
         result: What `script` gives in the end.
@@ -139,15 +139,17 @@ CASES: Mapping[str, Case] = {
     "a click that changes a style, without a frame of the page's own": Case(
         _ACTIVE_RULE + _ONE, _CLICK, _first_click(), needs_frame=False
     ),
-    # The first key of a document can make :focus-visible match, so Blink asks for a frame.
+    # Every key asks for a frame, whether it changes something or not.
     "the first key, without a frame of the page's own": Case(_ONE, ["press a"], _KEY, needs_frame=False),
+    "a later key, without a frame of the page's own": Case(
+        _ONE, ["press a", "settle", "log.length = 0", "press a"], _KEY[1:], needs_frame=False
+    ),
     "a key": Case(_ONE, ["press a"], _KEY, "counts()", ["keydown 1", "keyup 1", "keypress 1", "interactions 1"]),
-    # A dblclick has the time at which it was made, not the time of the button, so whether it has an entry goes by when
-    # the frame comes.
+    # A dblclick has the time at which it was made, not the time of the button, so it has an entry for its own work.
     "two clicks": Case(
-        '<script>skipped.add("dblclick")</script>' + _ONE,
+        '<script>work.set("dblclick", 20)</script>' + _ONE,
         [*_CLICK, "pause 20", *_CLICK[1:]],
-        [*_first_click(), *_click(number=2)],
+        [*_first_click(), *_click(number=2), "event dblclick a 0"],
         "performance.interactionCount",
         2,
     ),
@@ -155,6 +157,14 @@ CASES: Mapping[str, Case] = {
         '<script>skipped.clear(); work.set("pointerover", 20)</script>' + _ONE,
         [(50, 50)],
         ["event pointerover a 0", *["event pointerenter - 0"] * 4, "event mouseover a 0"],
+    ),
+    # A pointerdown learns which interaction it is part of from the pointerup, so nothing after it goes out before.
+    "a button held": Case(
+        '<script>let held; addEventListener("mousedown", () => setTimeout(() => held = log.length, 300))</script>'
+        + _ONE,
+        [(50, 50), "+left", "pause 500", "-left"],
+        _first_click(),
+        "held",
     ),
     "Space on a button": Case(
         '<button id="a"></button><script>a.focus()</script>',
@@ -334,6 +344,8 @@ def _do(page: Any, step: tuple[int, int] | str) -> None:
         page.evaluate(f"wait({step.removeprefix('pause ')})", timeout=_TIMEOUT)
     elif step.startswith("press "):
         page.press(step.removeprefix("press "), hold=0, timeout=_TIMEOUT)
+    elif step == "settle":
+        page.evaluate("settled()", timeout=_TIMEOUT)
     else:
         page.evaluate(f"{{ {step} }} 0", timeout=_TIMEOUT)
 
