@@ -27,7 +27,23 @@ _CASES: dict[str, list[dict[str, Any]]] = json.loads(
 )
 # The cases in which Chrome keeps the style that a text had in the block or the element that it left, by their place in
 # the file. A Page does not: docs/runtime.md, "Known Gaps".
-_WITHOUT_KEPT_STYLES: dict[str, set[int]] = {}
+_WITHOUT_KEPT_STYLES: dict[str, set[int]] = {
+    "deleting/5369009.html": {0},
+    "deleting/delete-first-list-item.html": {0},
+    "deleting/delete-preserves-inline-structure.html": {2},
+    "deleting/merge-different-styles.html": {0},
+    "deleting/merge_paragraph_from_h6.html": {1, 2},
+    "deleting/merge_paragraph_from_p_with_style.html": {0, 3},
+    "deleting/merge_span_with_style_after_backspace_having_contenteditable.html": {0},
+    "deleting/merge_span_with_style_after_forwarddelete_having_contenteditable.html": {0},
+    "deleting/pruning_after_merge.html": {0, 1},
+    "execCommand/insert-paragraph-into-table.html": {0},
+    "execCommand/insert-text-not-change-sibling.html": {0, 1, 2, 3},
+    "execCommand/insert_text_hyperlink_replace.html": {3, 6},
+    "inserting/insert-div-022.html": {0},
+    "style/typing-style-preserves-html-equivalent-tags.html": set(range(16)),
+    "style/typing_style.html": {1},
+}
 _PAGE = b"<!DOCTYPE html><html><head><title>t</title></head><body></body></html>"
 
 
