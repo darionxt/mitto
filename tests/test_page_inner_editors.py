@@ -46,9 +46,8 @@ class _PageHandler(http.server.BaseHTTPRequestHandler):
         pass
 
 
-@pytest.fixture(scope="module")
-def cases() -> dict[str, str]:
-    """Return what each case gave in a Session's Page, or skip if no Page program lies beside the native library."""
+def _evaluate(script: str) -> str:
+    """Return what a script gives in a Session's Page, or skip if no Page program lies beside the native library."""
     library_path = _native.find_library()
     if library_path is None:
         pytest.skip(f"no native library; set {_native.LIBRARY_ENV_VAR} to run this test")
@@ -60,12 +59,18 @@ def cases() -> dict[str, str]:
     try:
         url = f"http://127.0.0.1:{server.server_port}/page"
         with mitto.Session() as session, session._open_page(url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
-            result = page.evaluate(_CASES, timeout=_TIMEOUT_SECONDS)
+            result = page.evaluate(script, timeout=_TIMEOUT_SECONDS)
     finally:
         server.shutdown()
         server.server_close()
     assert isinstance(result, str)
-    page_cases: dict[str, str] = json.loads(result)
+    return result
+
+
+@pytest.fixture(scope="module")
+def cases() -> dict[str, str]:
+    """Return what each case gave in the Page."""
+    page_cases: dict[str, str] = json.loads(_evaluate(_CASES))
     return page_cases
 
 
@@ -76,3 +81,19 @@ def test_an_inner_editor_case_gives_what_chrome_gives(cases: dict[str, str], nam
 
 def test_the_page_runs_every_case_that_chrome_ran(cases: dict[str, str]) -> None:
     assert list(cases) == list(_CHROME_CASES)
+
+
+def test_a_caret_over_a_placeholder_is_at_the_start_of_the_value() -> None:
+    """Hits of two controls, and one below a third in the block around it, whose nearest box is the placeholder's."""
+    script = """(() => {
+      document.getElementById("work").innerHTML = `<input id=a placeholder=hint>
+        <textarea id=b placeholder=hint></textarea>
+        <div style="position: absolute; left: 300px; top: 100px; width: 200px; height: 200px">
+          <input id=c placeholder=hint style="display: block; position: static">
+        </div>`;
+      return [[22, 130], [215, 130], [22, 210], [215, 250], [310, 110], [310, 290], [490, 290]].map(([x, y]) => {
+        const { offsetNode, offset } = document.caretPositionFromPoint(x, y);
+        return `${offsetNode.id}@${offset}`;
+      }).join(" ");
+    })()"""
+    assert _evaluate(script) == "a@0 a@0 b@0 b@0 c@0 c@0 c@0"
