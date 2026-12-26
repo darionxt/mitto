@@ -57,6 +57,41 @@
     return record;
   });
 
+  // A block that comes right before the text parts the letter's box from the rest, so that the search ends there too.
+  run("a block before the text", ({ root, element }) => {
+    root.innerHTML = `<style>${SHEET}</style><p id=p>111</p>`;
+    const p = element("p");
+    const record = [read(p)];
+    const block = document.createElement("div");
+    block.textContent = "11";
+    p.prepend(block);
+    record.push(read(p));
+    p.style.color = "red";
+    record.push(read(p));
+    return record;
+  });
+
+  // Where layout gives a text in a size container another font, the letter keeps its own until the block that it is of
+  // has another update, unless there is another box to make as well. Each is how wide the letter and the next are.
+  run("a letter in a size container", ({ root, element }) => {
+    const read = () => {
+      const text = element("s").firstChild;
+      return [0, 1].map((i) => Math.round((rects(text, i, i + 1)[0].width / one) * 10) / 10);
+    };
+    return [false, true].map((comes) => {
+      root.innerHTML = `<style>#p { ${TEXT}; width: 300px } #p::first-letter { padding-left: 10px }
+        #c { container-type: inline-size; width: 100px } i { display: ${comes ? "none" : "inline"} }
+        @container (min-width: 200px) { #s { font-size: 40px } i { display: inline } }</style>
+        <div id=p><div id=c><span id=s>111</span><i>1</i></div></div>`;
+      const record = [read()];
+      element("c").style.width = "250px";
+      record.push(read());
+      element("p").style.color = "red";
+      record.push(read());
+      return record;
+    });
+  });
+
   // Generated text does not get back the letter that it has lost to a text before it. A node's text does.
   run("a text before another", ({ root, element }) => {
     const record = [];
