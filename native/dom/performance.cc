@@ -273,7 +273,7 @@ PerformanceNavigationTiming* Performance::NavigationTiming() {
 Performance::EntryList Performance::EntriesOfFrame(
     const std::optional<std::u16string>& name) {
   EntryList entries =
-      Merge(EntryList(), resource_timing_buffer_.ToVector(), name);
+      Merge(EntryList(), resource_timing_buffer_.ToStdVector(), name);
   if (PerformanceNavigationTiming* const navigation = NavigationTiming();
       navigation && HasName(navigation, name)) {
     // InsertEntryIntoSortedBuffer() on a plain list.
@@ -284,7 +284,7 @@ Performance::EntryList Performance::EntriesOfFrame(
     }
     entries.insert(at, navigation);
   }
-  entries = Merge(entries, visibility_state_buffer_.ToVector(), name);
+  entries = Merge(entries, visibility_state_buffer_.ToStdVector(), name);
   entries = Merge(entries, Named(marks_, name), std::nullopt);
   entries = Merge(entries, Named(measures_, name), std::nullopt);
   return entries;
@@ -308,7 +308,7 @@ Performance::EntryList Performance::EntriesOfKind(
   EntryList entries;
   switch (kind) {
     case PerformanceEntry::kResource:
-      entries = resource_timing_buffer_.ToVector();
+      entries = resource_timing_buffer_.ToStdVector();
       break;
     case PerformanceEntry::kNavigation:
       if (PerformanceNavigationTiming* const navigation = NavigationTiming()) {
@@ -320,7 +320,7 @@ Performance::EntryList Performance::EntriesOfKind(
     case PerformanceEntry::kMeasure:
       return Named(measures_, name);
     case PerformanceEntry::kVisibilityState:
-      entries = visibility_state_buffer_.ToVector();
+      entries = visibility_state_buffer_.ToStdVector();
       break;
     default:
       // Paint, first input, the back/forward cache, soft navigations and long

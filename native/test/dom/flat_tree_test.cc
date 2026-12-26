@@ -135,6 +135,43 @@ TEST(FlatTreeTraversalTest, NodesOfSlotsAmongEachOther) {
   ExpectOutside(document.ById(u"u1"));
 }
 
+// Next() and Previous() take the order that Walk() has.
+TEST(FlatTreeTraversalTest, Order) {
+  const TestDocument document(
+      u"<div id=before></div>"
+      u"<div id=host><template shadowrootmode=open>"
+      u"<p id=p><slot id=slot></slot></p><b id=b></b></template>"
+      u"<i id=i><u id=u></u></i><s id=s slot=none></s></div>"
+      u"<div id=after></div>");
+  const Element& host = document.ById(u"host");
+  EXPECT_EQ(Walk(host), "host(p(slot(i(u))) b)");
+
+  std::string names;
+  const Node* last = nullptr;
+  for (const Node* node = &host; node;
+       node = FlatTreeTraversal::Next(*node, &host)) {
+    base::StrAppend(&names, {last ? " " : "", NameOf(*node)});
+    if (last) {
+      EXPECT_TRUE(FlatTreeTraversal::Previous(*node) == last);
+      EXPECT_TRUE(FlatTreeTraversal::Previous(*node, &host) == last);
+    }
+    EXPECT_EQ(FlatTreeTraversal::IsDescendantOf(*node, host), node != &host);
+    last = node;
+  }
+  EXPECT_EQ(names, "host p slot i u b");
+  EXPECT_EQ(NameOf(*FlatTreeTraversal::Next(*last)), "after");
+  EXPECT_EQ(NameOf(*FlatTreeTraversal::Previous(host)), "before");
+  EXPECT_TRUE(FlatTreeTraversal::Previous(host, &host) == nullptr);
+
+  const Element& u = document.ById(u"u");
+  EXPECT_TRUE(FlatTreeTraversal::CommonAncestor(
+                  u, document.ById(u"host", u"b")) == &host);
+  EXPECT_TRUE(FlatTreeTraversal::CommonAncestor(u, host) == &host);
+  EXPECT_TRUE(FlatTreeTraversal::CommonAncestor(u, u) == &u);
+  EXPECT_TRUE(FlatTreeTraversal::CommonAncestor(u, document.ById(u"s")) ==
+              nullptr);
+}
+
 TEST(FlatTreeTraversalTest, SlotInDocumentTree) {
   const TestDocument document(
       u"<div id=parent><slot id=slot><div id=child1></div>"

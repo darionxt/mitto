@@ -275,7 +275,8 @@ TEST(StyleImagesTest, WaitsForSizesOfContainers) {
   }
 }
 
-// What is in a container in another one waits for the size of both.
+// What is in a container in another one waits for the size of both, and what is
+// on either side of it for that of the outer one.
 TEST(StyleImagesTest, WaitsForSizesOfNestedContainers) {
   const StyledDocument document(
       u"<!DOCTYPE html><style>.c { container-type: inline-size }"
@@ -283,16 +284,23 @@ TEST(StyleImagesTest, WaitsForSizesOfNestedContainers) {
       u"@container (min-width: 40px) { .e { background: url(http://a:b:c/2) } }"
       u"@container (min-width: 100px) { .i { width: 90px } }"
       u"@container (min-width: 80px) { .e { background: url(http://a:b:c/3) } }"
-      u"</style><div class=c style='width: 200px'><div class='c i'>"
-      u"<p class=e id=e>x</p></div></div>"
+      u"#first, .f { background: url(http://a:b:c/4) }"
+      u"#last, .l { background: url(http://a:b:c/5) }"
+      u"@container (min-width: 80px) { #first, #last { background: none } }"
+      u"</style><div class=c style='width: 200px'><p id=first>x</p>"
+      u"<div class='c i'><p class=e id=e>x</p></div><p id=last>x</p></div>"
       u"<div class=c style='width: 60px'><p class=e id=narrow>x</p></div>"
-      u"<div style='display: none'><p class=e id=fallback>x</p></div>");
+      u"<div style='display: none'><p class=e id=fallback>x</p>"
+      u"<p class=f id=f>x</p><p class=l id=l>x</p></div>");
   const cppgc::Persistent<BoxTree> tree = NewBoxTree(document);
   UpdateWithLayout(*tree);
   const StyleImages& images = document->EnsureStyleImages();
   EXPECT_FALSE(images.NamesNew(document.StyleOf(u"e")));
   EXPECT_FALSE(images.NamesNew(document.StyleOf(u"narrow")));
-  EXPECT_TRUE(images.NamesNew(document.StyleOf(u"fallback")));
+  for (const std::u16string_view id : {u"fallback", u"f", u"l"}) {
+    SCOPED_TRACE(id);
+    EXPECT_TRUE(images.NamesNew(document.StyleOf(id)));
+  }
 }
 
 // 256 images are enough for a look at which of them are still used. Those that

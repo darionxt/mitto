@@ -494,6 +494,9 @@ enum class PageRequestKind : uint8_t {
   kTrack = 24,
   // What a module imports with `with {type: "css"}`.
   kModuleCss = 25,
+  // A module of a paint worklet, whose destination is paintworklet, and what
+  // it imports.
+  kPaintWorklet = 26,
 };
 
 // Whether `kind` is that of a frame's navigation, an iframe's, an object's or

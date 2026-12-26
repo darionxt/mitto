@@ -138,6 +138,7 @@ Chrome sends `sec-ch-ua`, `sec-ch-ua-mobile` and `sec-ch-ua-platform` to everyon
 | One of those on a redirect | Keeps what it has within its page's origin. Elsewhere it loses them, and does not get them back if it returns |
 | An `iframe` | What its page's origin has asked for, to that origin alone, as a subresource, and on each hop in a navigation's way and order. Its own origin's `Accept-CH`, `Critical-CH` and frame in ALPS count for nothing, because only the outermost main frame parses them |
 | A `worker` | None: Chrome's browser asks for a worker's script with no hint |
+| A `paint_worklet` | None: Blink adds the hints to what a document fetches, and a worklet has a fetcher of its own |
 
 Over plain HTTP to a host that is not local, a request sends no client hints at all.
 
@@ -219,6 +220,7 @@ The kinds after the first four come from [the cases of documents](baselines.md#d
 | `track` | `preload_track` | None | `client_hints_script` |
 | `module_json` | `module_json` | None | `client_hints_script` |
 | `module_css` | `css_module` | None | `client_hints_script` |
+| `paint_worklet` | `paint_worklet` | None | None |
 | `prefetch` | `prefetch` | None | `client_hints_script` |
 | `xslt` | `xslt_import`, and `xslt_processing_instruction`, which does not wait as the imports do, for the priority | None | `client_hints_script` |
 | `ping` | `ping`, with `<ping-to>` and `<ping-from>` for the values of `Ping-To` and `Ping-From` | `ping`, whose `text/ping` goes with the body `PING` that the Session makes | `client_hints_fetch_post` |
@@ -678,7 +680,7 @@ The **Runtime** reads the same machine, or a page could tell that its scripts an
 | The times of `requestAnimationFrame()`'s callbacks | The refresh rate | Frames a period apart, which Chrome works out from it, [as runtime.md says](runtime.md#animation-frames) |
 | `Date`, and `Intl`'s time zone | The time zone | As the Machine holds it |
 | `Intl`'s locale | The Persona's locale | The first language of the Persona's `Accept-Language` |
-| The size of text, and which fonts there are | [The fonts](#the-fonts) that every installation of its Windows has | Text is as wide as in those fonts, but for [Known Gaps](runtime.md#fonts-and-text). `document.fonts.check()` says `false` of every font, until M9's web fonts |
+| The size of text, and which fonts there are | [The fonts](#the-fonts) that every installation of its Windows has | Text is as wide as in those fonts, but for [Known Gaps](runtime.md#fonts-and-text), and `document.fonts.check()` goes by them too |
 | The GPU through WebGL | Nothing yet, until M10 | |
 
 A Page gets these values, the network's too, in [its start message](runtime.md#the-messages), and its `navigator`, `screen` and window give them ([runtime.md](runtime.md#the-window)). `matchMedia()` reads them too ([runtime.md](runtime.md#media-queries)). [The Normal Form of a Script Fingerprint](capture.md#the-normal-form-of-a-script-fingerprint) hides each value of the machine as `<machine>`, with a check of its form in real Chrome's recordings and in what a Machine gives, as on the wire, and [its Parity Checks](parity.md#the-machines-values) hold each such value of a Page to the Page's Machine.

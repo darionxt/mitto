@@ -60,6 +60,7 @@
 #include "mitto/layout/length_utils.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/style_font.h"
+#include "mitto/style/style_text_types.h"
 #include "mitto/text/bidi_paragraph.h"
 #include "mitto/text/tab_size.h"
 #include "third_party/icu/source/common/unicode/uscript.h"
@@ -786,6 +787,12 @@ bool InlineNode::HasStandInLayout() const {
   if (data.has_stand_in_items) {
     return true;
   }
+  // Blink's ShouldApplyTextFit() leaves out the same blocks, and those with an
+  // initial letter, which ::first-letter counts for below.
+  if (Style().GetTextFit().type != TextFitType::kNone && !data.has_floats &&
+      !data.has_ruby) {
+    return true;
+  }
   // ::first-line, ::first-letter and text-box-trim reach into the first and
   // the last lines of the blocks inside, which this does not tell apart.
   for (const LayoutObject* object = GetLayoutBox(); object;
@@ -891,6 +898,11 @@ void InlineNode::CollectInlines(InlineNodeData& data) const {
         builder.AppendFloating(*object);
       } else if (object->IsOutOfFlowPositioned()) {
         builder.AppendOutOfFlowPositioned(*object);
+      } else if (object->IsLayoutOutsideListMarker()) {
+        // LayoutListItem produces the 'outside' list marker as an inline
+        // block. This is an out-of-flow item whose position is computed
+        // automatically.
+        builder.AppendListMarker(*object);
       } else if (object->IsAtomicInline()) {
         builder.AppendAtomicInline(*object);
       } else {

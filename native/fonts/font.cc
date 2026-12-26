@@ -49,6 +49,10 @@ FontFallbackList& Font::EnsureFontFallbackList() const {
   return *fallback_list_;
 }
 
+bool Font::HasValidFallbackList() const {
+  return fallback_list_ && fallback_list_->IsValid();
+}
+
 const SimpleFontData& Font::PrimaryFont() const {
   return EnsureFontFallbackList().PrimaryFontWithSpace();
 }
@@ -66,7 +70,9 @@ const SimpleFontData& Font::PrimaryFontForTabSize() const {
 }
 
 void Font::WillUseFontData(std::u16string_view text) const {
-  EnsureFontFallbackList().WillUseFontData(text);
+  if (selector_ && selector_->HasFaces()) {
+    EnsureFontFallbackList().WillUseFontData(text);
+  }
 }
 
 float Font::TabWidth(const text::TabSize& tab_size) const {

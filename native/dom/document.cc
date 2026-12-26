@@ -126,6 +126,8 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_factory.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/font_face_cache.h"
+#include "mitto/dom/font_face_set.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_loader.h"
 #include "mitto/dom/frame_scrolling.h"
@@ -404,6 +406,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(applets_);
   visitor->Trace(all_);
   visitor->Trace(style_sheets_);
+  visitor->Trace(fonts_);
   visitor->Trace(scoped_style_resolver_);
   visitor->Trace(style_engine_);
   visitor->Trace(box_tree_);
@@ -1941,6 +1944,13 @@ StyleSheetList* Document::StyleSheets() {
   return style_sheets_.Get();
 }
 
+FontFaceSet* Document::Fonts() {
+  if (!fonts_) {
+    fonts_ = bindings::MakeGarbageCollected<FontFaceSet>(this);
+  }
+  return fonts_.Get();
+}
+
 ScopedStyleResolver& Document::EnsureScopedStyleResolver() {
   if (!scoped_style_resolver_) {
     scoped_style_resolver_ =
@@ -2001,13 +2011,14 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
   if (style_image_names_) {
     style_image_names_->ForgetNewNames();
   }
+  has_new_font_sources_ = false;
   box_tree_->Update();
   const bool goes_by_layout =
       style_engine_->StyleAffectedByLayout() &&
       (!is_for_one_element || box_tree_->HasImagesThatWait());
   if (goes_by_layout) {
     // As UpdateStyleAndLayout() goes on, which Blink calls here.
-    box_tree_->Layout(style_engine_->InitialContainingBlockSize());
+    LayOutBoxTree();
     did_first_layout_ = true;
   }
   box_tree_->LoadImages();
@@ -2015,12 +2026,28 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
     ClearFocusedElementIfNeeded();
     DidLayout();
   }
+  if (fonts_ && LoadEventFinished()) {
+    fonts_->DidLayout();
+  }
+}
+
+void Document::LayOutBoxTree() {
+  const PhysicalSize size = style_engine_->InitialContainingBlockSize();
+  box_tree_->Layout(size);
+  // Chrome has laid out the same at the last frame, if nothing has changed
+  // since then, so what fitted there counts by now.
+  if (layout_reasons_.Has(LayoutReason::kPositionFallbacks) &&
+      window_->HadFrameSinceStyleChange()) {
+    while (box_tree_->UpdateLastSuccessfulFallbacks()) {
+      box_tree_->Layout(size);
+    }
+  }
 }
 
 void Document::UpdateStyleAndLayout() {
   UpdateStyleAndLayoutTree();
   if (box_tree_) {
-    box_tree_->Layout(style_engine_->InitialContainingBlockSize());
+    LayOutBoxTree();
   }
   // In a frame without a box, Blink lays out the view alone.
   did_first_layout_ |= IsCurrentDocumentOfItsWindow();
@@ -2043,22 +2070,6 @@ namespace {
 scoped_refptr<const CssReferrer> InlineStyleReferrer() {
   return base::MakeRefCounted<CssReferrer>(kClientReferrer,
                                            FetchReferrerPolicy::kDefault);
-}
-
-// Whether `reason` takes the geometry of the boxes, and not the boxes alone.
-bool NeedsLayoutFor(LayoutReason reason) {
-  switch (reason) {
-    case LayoutReason::kPluginElements:
-    case LayoutReason::kStyleImages:
-    // A scroller's focusability lays the boxes out itself.
-    case LayoutReason::kFocusedElement:
-      return false;
-    case LayoutReason::kPositionFallbacks:
-    case LayoutReason::kScrollOffsets:
-    case LayoutReason::kVisualViewport:
-      return true;
-  }
-  NOTREACHED();
 }
 
 }  // namespace
@@ -2108,10 +2119,17 @@ void Document::RequestLayoutAtNextChange(LayoutReason reason) {
 
 void Document::UpdateLayoutInFrame() {
   const LayoutReasons reasons = std::exchange(layout_reasons_, {});
-  if (std::ranges::any_of(reasons, NeedsLayoutFor)) {
+  UpdateStyleAndLayoutTree();
+  if (std::ranges::any_of(reasons, [this](LayoutReason reason) {
+        return NeedsLayoutFor(reason);
+      })) {
     UpdateStyleAndLayout();
-  } else {
-    UpdateStyleAndLayoutTree();
+  }
+  if (reasons.Has(LayoutReason::kFontFaces)) {
+    if (style_engine_) {
+      style_engine_->GetFontFaceCache().DidPaint();
+    }
+    RequestLayoutAtNextChange(LayoutReason::kFontFaces);
   }
   if (reasons.Has(LayoutReason::kPluginElements)) {
     GetPluginUpdates().UpdateLayout();
@@ -2149,6 +2167,44 @@ void Document::UpdateLayoutInFrame() {
   }
 }
 
+bool Document::NeedsLayoutFor(LayoutReason reason) const {
+  switch (reason) {
+    case LayoutReason::kPluginElements:
+    case LayoutReason::kStyleImages:
+    // A scroller's focusability lays the boxes out itself.
+    case LayoutReason::kFocusedElement:
+      return false;
+    case LayoutReason::kPositionFallbacks:
+    case LayoutReason::kScrollOffsets:
+    case LayoutReason::kVisualViewport:
+      return true;
+    case LayoutReason::kFontFaces:
+      return NeedsLayoutForFonts();
+  }
+  NOTREACHED();
+}
+
+bool Document::NeedsLayoutForFonts() const {
+  return style_engine_ && (style_engine_->MayLoadFonts() ||
+                           (fonts_ && fonts_->HasLoadingFaceOfAnotherWindow()));
+}
+
+void Document::DidNameFontSource() {
+  names_font_sources_ = true;
+  has_new_font_sources_ = true;
+  RequestLayoutInFrame(LayoutReason::kFontFaces);
+}
+
+base::RepeatingClosure Document::FontSourceCallback() {
+  return base::BindRepeating(
+      [](const cppgc::WeakPersistent<Document>& document) {
+        if (document) {
+          document->DidNameFontSource();
+        }
+      },
+      cppgc::WeakPersistent<Document>(this));
+}
+
 scoped_refptr<CssImageNames> Document::StyleImageNames() {
   if (!style_image_names_) {
     style_image_names_ =
@@ -2174,8 +2230,9 @@ StyleImages& Document::EnsureStyleImages() {
   return *style_images_;
 }
 
-void Document::UpdateStyleImages() {
-  if (NamesStyleImages() && MayUpdateLayoutTreeAtLoad()) {
+void Document::UpdateStylesForLoads() {
+  if ((NamesStyleImages() || NamesFontSources()) &&
+      MayUpdateLayoutTreeAtLoad()) {
     UpdateStyleAndLayoutTree();
   }
 }
@@ -2205,7 +2262,7 @@ bool Document::MayUpdateLayoutTreeAtLoad() const {
 }
 
 void Document::AddToTopLayer(Element& element) {
-  if (std::ranges::contains(top_layer_elements_.ToVector(), &element)) {
+  if (std::ranges::contains(top_layer_elements_.ToStdVector(), &element)) {
     return;
   }
   top_layer_elements_.push_back(&element);
@@ -2274,10 +2331,23 @@ void Document::UpdateStyleAndLayoutTreeForElement(
   const bool has_pseudo_element = element.GetPseudoElement(pseudo_id);
   engine.EnsureComputedStyle(element);
   // Blink brings every style up to date here if that of the element, or of one
-  // around it, is out of date, and so loads the images before whatever its
-  // caller, a script, asks for next. It lays out only as told below.
-  if (NamesStyleImages() &&
-      (style_image_names_->HasNewNames() || HasNewStyleImages(element))) {
+  // around it, is out of date, and so loads the images and the fonts before
+  // whatever its caller, a script, asks for next. It lays out only as told
+  // below.
+  const bool has_new_images =
+      NamesStyleImages() &&
+      (style_image_names_->HasNewNames() ||
+       HasNewStyle(element, [this](const ComputedStyle& style) {
+         return EnsureStyleImages().NamesNew(style);
+       }));
+  const auto has_new_fonts = [this, &element] {
+    return has_new_font_sources_ ||
+           (!style_engine_->GetFontFaceCache().IsEmpty() &&
+            HasNewStyle(element, [this](const ComputedStyle& style) {
+              return style_engine_->MayLoadFontsOf(style);
+            }));
+  };
+  if (has_new_images || has_new_fonts()) {
     UpdateLayoutTreeAndImages(/*is_for_one_element=*/true);
     engine.EnsureComputedStyle(element);
   }
@@ -2320,15 +2390,16 @@ void Document::UpdateStyleOfFrameOwner() {
   }
 }
 
-bool Document::HasNewStyleImages(const Element& element) {
+bool Document::HasNewStyle(
+    const Element& element,
+    base::FunctionRef<bool(const ComputedStyle&)> asks_for_load) const {
   const uint64_t version = style_engine_->Version();
   for (const Element* styled = &element; styled;
        styled = styled->FlatTreeParentElement()) {
     const ComputedStyle* const style = styled->ComputedStyleOf(version);
     // An update gives no style to what is in display: none.
     if (style && style != styled->BoxStyle() &&
-        !style->IsEnsuredInDisplayNone() &&
-        EnsureStyleImages().NamesNew(*style)) {
+        !style->IsEnsuredInDisplayNone() && asks_for_load(*style)) {
       return true;
     }
   }
@@ -2916,6 +2987,7 @@ scoped_refptr<const CssParserContext> Document::ElementSheetParserContext() {
     options.base_url = base_url_;
     options.referrer = InlineStyleReferrer();
     options.image_names = StyleImageNames();
+    options.on_font_source = FontSourceCallback();
     options.is_html_document = IsHTMLDocument();
     options.is_secure_context = window && window->IsSecureContext();
     element_sheet_parser_context_ =
@@ -3208,7 +3280,7 @@ void Document::FinishedParsing() {
   // of its URL indicates its target, then it may complete.
   if (window_) {
     if (!IsInitialEmptyDocument()) {
-      UpdateStyleImages();
+      UpdateStylesForLoads();
     }
     if (PluginUpdates* const plugin_updates = plugin_updates_.Get()) {
       plugin_updates->DidFinishParsing();
@@ -3321,6 +3393,7 @@ void Document::BeginLifecycleUpdatesIfRenderingReady() {
   if (!window_ || !HaveRenderBlockingResourcesLoaded()) {
     return;
   }
+  rendering_has_begun_ = true;
   window_->BeginLifecycleUpdates();
 }
 
@@ -3432,7 +3505,7 @@ void Document::DispatchLoadEventAndFinalize() {
     // The layout after the load event, while the window still has its frame,
     // which attaches what its listeners inserted.
     if (window->GetFrame()) {
-      UpdateStyleImages();
+      UpdateStylesForLoads();
     }
     if (PluginUpdates* const plugin_updates = plugin_updates_.Get();
         plugin_updates && window->GetFrame()) {
@@ -3440,6 +3513,9 @@ void Document::DispatchLoadEventAndFinalize() {
     }
   }
   load_event_progress_ = LoadEventProgress::kLoadEventCompleted;
+  if (fonts_ && IsCurrentDocumentOfItsWindow()) {
+    fonts_->DidLayout();
+  }
   load_event_dispatched_ = true;
   if (window_ && !did_dispatch_load_event_.is_null()) {
     did_dispatch_load_event_.Run();

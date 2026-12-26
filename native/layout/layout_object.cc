@@ -62,6 +62,7 @@
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/node.h"
+#include "mitto/fonts/font.h"
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_box_model_object.h"
@@ -472,6 +473,11 @@ LayoutBox* LayoutObject::InclusiveContainingBlock() {
   return box ? box : ContainingBlock();
 }
 
+Node* LayoutObject::NonPseudoNode() const {
+  Node* const node = GetNode();
+  return node && node->GetPseudoId() == kPseudoIdNone ? node : nullptr;
+}
+
 bool LayoutObject::IsStyleGenerated() const {
   return !GetNode();
 }
@@ -632,6 +638,20 @@ void LayoutObject::SetChildNeedsCollectInlines() {
       break;
     }
   }
+}
+
+void LayoutObject::InvalidateLayoutForFontUpdates() {
+  // Unlike in Blink, a font that has no list yet does not count as valid:
+  // SetStyle() may have taken an equal style with a new font after the box was
+  // laid out by the font of the old one.
+  if (!HasStyle() || Style().GetFont()->GetFont().HasValidFallbackList()) {
+    return;
+  }
+  // The lines of a block have a strut of its font.
+  if (IsText() || IsLayoutInline()) {
+    SetNeedsCollectInlines();
+  }
+  SetNeedsLayoutAndIntrinsicWidthsRecalc();
 }
 
 LayoutObject::PositionedState LayoutObject::ToPositionedState(

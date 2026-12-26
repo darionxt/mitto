@@ -733,6 +733,10 @@ class Element : public Node {
   // Those of the element's pseudo-elements that were asked for since the
   // element got its style, by which they go.
   PseudoElementStyles& EnsurePseudoElementStyles();
+  // Null for none.
+  const PseudoElementStyles* GetPseudoElementStyles() const {
+    return pseudo_element_styles_.get();
+  }
   // The numbers of the element's own random() functions, by their names.
   std::map<std::u16string, double>& EnsureRandomBaseValues();
   // For the tree of boxes: the style that its last update built the element's

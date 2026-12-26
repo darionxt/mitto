@@ -23,6 +23,8 @@ void RunAtNextStyleChange(base::OnceClosure callback);
 // What IncrementDomTreeVersion() and Document::IncFlatTreeVersion() run for
 // it.
 void RunStyleChangeCallbacks();
+// How many such changes there were.
+uint64_t StyleChangeCount();
 
 }  // namespace mitto
 

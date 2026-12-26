@@ -61,6 +61,7 @@ class InlineItem final : public cppgc::GarbageCollected<InlineItem> {
     kCloseTag,
     kFloating,
     kOutOfFlowPositioned,
+    kListMarker,
     kBidiControl,
     // The base of a ruby text and the text itself are between these two.
     kOpenRubyColumn,

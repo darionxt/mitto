@@ -144,7 +144,7 @@ void UpdateStyleAndLayoutTreeForNode(const Node& node) {
 
 // Whether the geometry that layout gives `layout_object` may not be Chrome's:
 // once a box of the document is laid out by what only stands in for its kind
-// of layout, as a table is.
+// of layout, as one with columns is.
 bool IsKnownGapOfLayout(const LayoutObject& layout_object) {
   return layout_object.View()->HasStandInLayout();
 }

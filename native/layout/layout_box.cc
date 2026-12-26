@@ -52,6 +52,7 @@
 #include "mitto/layout/measure_cache.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/scrollable_area.h"
+#include "mitto/layout/table/layout_table_cell.h"
 #include "mitto/style/computed_style.h"
 
 namespace mitto {
@@ -316,6 +317,10 @@ LayoutUnit LayoutBox::OverrideIntrinsicContentBlockSize() const {
              : kIndefiniteSize;
 }
 
+PhysicalOffset LayoutBox::PhysicalLocation() const {
+  return location_;
+}
+
 PhysicalSize LayoutBox::StitchedSize() const {
   if (!has_valid_size_) {
     size_ = ComputeSize();
@@ -427,6 +432,9 @@ void LayoutBox::SetCachedLayoutResult(const LayoutResult* result,
     // We don't early return here, when setting the "measure" result we also
     // set the "layout" result.
     AddMeasureLayoutResult(result);
+    if (const auto* const cell = DynamicTo<LayoutTableCell>(this)) {
+      cell->InvalidateLayoutResultCacheAfterMeasure();
+    }
   } else if (measure_cache_ && NeedsLayout() && !NeedsSimplifiedLayoutOnly()) {
     // We have a "layout" result, and we may need to clear the old "measure"
     // result if we needed non-simplified layout.
@@ -744,6 +752,13 @@ const LayoutResult* LayoutBox::CachedLayoutResult(
   }
 
   physical_fragment.CheckType();
+
+  // The data of a table can be large, and its rows share it. A row that is
+  // reused takes the one that the others have now, so the old one can go.
+  if (IsTableRow()) {
+    cached_layout_result->ReplaceTableRowData(*new_space.TableData(),
+                                              new_space.TableRowIndex());
+  }
 
   // We can safely reuse this result if our BFC and "input" exclusion spaces
   // were equal.

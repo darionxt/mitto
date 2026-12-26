@@ -64,10 +64,8 @@ NOINLINE void DetermineAlgorithmAndRun(const LayoutAlgorithmParams& params,
   const LayoutBox& box = *params.node.GetLayoutBox();
   if (((box.IsFlexibleBox() || box.IsLayoutGrid()) &&
        HasPartsWithoutBoxes(box)) ||
-      box.IsTable() || box.IsTableRow() || box.IsTableSection() ||
       (box.IsLayoutBlockFlow() && box.Style().SpecifiesColumns())) {
-    // Their algorithms are the one for blocks, or for a flexible box or a grid,
-    // the box lacks the parts that Chrome lays out in it, or its content is not
+    // The box lacks the parts that Chrome lays out in it, or its content is not
     // laid out in columns yet.
     box.View()->SetHasStandInLayout();
   }
@@ -840,6 +838,7 @@ const LayoutResult* BlockNode::LayoutAtomicInline(
 
   builder.SetIsPaintedAtomically(true);
   builder.SetUseFirstLineStyle(use_first_line_style);
+  builder.SetIsHiddenDueToLayout(parent_constraint_space.IsHiddenDueToLayout());
   builder.SetBaselineAlgorithmType(baseline_algorithm_type);
 
   builder.SetAvailableSize(parent_constraint_space.AvailableSize());

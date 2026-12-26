@@ -484,6 +484,16 @@ def _container_cases() -> Iterator[Case]:
             "<div id=x class=c><div id=y class=c><div class=e>x</div></div></div>",
         ),
     )
+    yield Case(
+        "containers-nested-between",
+        _styled(
+            ".c { container-type: inline-size; width: 200px } #y { width: 50px }"
+            "#in { background: url(in.png) } #first { background: url(first.png) } #last { background: url(last.png) }"
+            "@container (min-width: 100px) { #in { background: url(in-wide.png) }"
+            "#first { background: url(first-wide.png) } #last { background: url(last-wide.png) } }",
+            "<div class=c><div id=first>x</div><div id=y class=c><div id=in>x</div></div><div id=last>x</div></div>",
+        ),
+    )
     for name, style in {
         "inline": "display: inline",
         "contents": "display: contents",
@@ -862,7 +872,9 @@ def _when_cases() -> Iterator[Case]:
     yield Case(
         "when-late-sheet-in-head",
         late + "<link rel=stylesheet href=sheets/late.css><div id=x>x</div>",
-        loaded,
+        # The frame that starts the image and the link's load event, which the page's waits for, are two tasks, and either
+        # can run first. The page's load event waits for the image only if the frame did.
+        loaded.replace("page.loadEventStart, image.responseEnd", "page.loadEventStart === image.responseEnd"),
         sheets={"/sheets/late.css": "#x { background: url(../image.png) }"},
         held_path="/sheets/late.css",
         released_by="/release",

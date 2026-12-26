@@ -45,7 +45,6 @@
 
 #include <algorithm>
 #include <utility>
-#include <vector>
 
 #include "base/functional/bind.h"
 #include "mitto/bindings/dictionaries.h"
@@ -54,6 +53,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/visual_viewport.h"
@@ -61,6 +61,7 @@
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 
@@ -159,7 +160,7 @@ void FrameScrolling::RestoreHiddenViewport(LayoutView& view) {
 }
 
 void FrameScrolling::SetNeedsEnqueueDeferredScrollEvent(ScrollableArea& area) {
-  if (std::ranges::contains(deferred_scroll_events_.ToVector(), &area)) {
+  if (std::ranges::contains(deferred_scroll_events_.ToStdVector(), &area)) {
     return;
   }
   RequestDeferredScrollEvents();
@@ -182,7 +183,9 @@ void FrameScrolling::RequestDeferredScrollEvents() {
 }
 
 void FrameScrolling::ProcessDeferredScrollEvents() {
-  const std::vector<ScrollableArea*> areas = deferred_scroll_events_.ToVector();
+  // Holds the areas while their events are made, as the list no longer does.
+  const HeapValueVector<cppgc::Member<ScrollableArea>> areas =
+      deferred_scroll_events_.ToVector();
   deferred_scroll_events_.clear();
   for (ScrollableArea* const area : areas) {
     area->ProcessDeferredScrollEvents();

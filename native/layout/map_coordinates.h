@@ -100,6 +100,7 @@
 // version of this file under any of the LGPL, the MPL or the GPL.
 //
 // Copyright 2023 The Chromium Authors
+// Copyright 2020 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -129,6 +130,7 @@
 // Upstream: third_party/blink/renderer/core/layout/layout_inline.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_text.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
+// Upstream: third_party/blink/renderer/core/layout/table/layout_table.cc
 // Upstream: third_party/blink/renderer/core/layout/transform_utils.cc
 // Upstream: third_party/blink/renderer/core/paint/paint_layer.cc
 // Upstream: third_party/blink/renderer/core/paint/paint_layer_scrollable_area.cc
@@ -165,6 +167,7 @@ class LayoutBoxModelObject;
 class LayoutObject;
 class Node;
 class PhysicalBoxFragment;
+class PhysicalFragment;
 
 // Mapping between boxes. An ancestor of null is the view, whose coordinates
 // are called absolute, as in Blink.
@@ -217,9 +220,7 @@ void ApplyTransform(const ComputedStyle& style,
                     ComputedStyle::ApplyIndependentTransformProperties
                         apply_independent_transform_properties);
 // Whether `object` has a motion path that ApplyTransform() does not follow as
-// Blink does, which is a Known Gap: a path(), shape(), ray() or url(), which
-// moves nothing, or its containing block's own box with a corner shape that is
-// not round, which it follows as though it were.
+// Blink does, which is a Known Gap: a ray() or url(), which moves nothing.
 bool HasKnownGapOfMotionPath(const LayoutObject& object);
 // LayoutObject::ShouldUseTransformFromContainer() and
 // GetTransformFromContainer(): whether `object` maps to `container` by more
@@ -243,6 +244,14 @@ std::optional<gfx::Transform> GetTransformForChildFragment(
     const PhysicalBoxFragment& child_fragment,
     const LayoutObject& container_object,
     PhysicalSize container_size);
+// UpdateTransformState() of transform_utils.cc: carries `transform_state` on
+// from the coordinates of `child_fragment` to those of `container_object`, as
+// above, in which the fragment is at `child_offset`.
+void UpdateTransformState(const PhysicalFragment& child_fragment,
+                          PhysicalOffset child_offset,
+                          const LayoutObject& container_object,
+                          PhysicalSize container_size,
+                          TransformState& transform_state);
 
 // LayoutObject::MapLocalToAncestor() and MapAncestorToLocal(): what
 // `transform_state` carries, mapped from `object`'s coordinates to

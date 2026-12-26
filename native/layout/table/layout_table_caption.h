@@ -19,6 +19,7 @@ class LayoutTableCaption final : public LayoutBlockFlow {
   explicit LayoutTableCaption(Node* node);
 
   const char* GetName() const override;
+  bool CreatesNewFormattingContext() const override;
 };
 
 template <>

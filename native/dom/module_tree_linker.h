@@ -15,6 +15,7 @@
 #define MITTO_DOM_MODULE_TREE_LINKER_H_
 
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -32,9 +33,12 @@ namespace mitto {
 
 class ModuleTreeLinker final : public SingleModuleClient {
  public:
-  ModuleTreeLinker(Modulator& modulator,
-                   ModuleTreeClient& client,
-                   FetchDestination destination);
+  // `worklet_settings` are those of a worklet's graph alone.
+  ModuleTreeLinker(
+      Modulator& modulator,
+      ModuleTreeClient& client,
+      FetchDestination destination,
+      std::optional<WorkletOutsideSettings> worklet_settings = std::nullopt);
   ~ModuleTreeLinker() override;
 
   void Trace(cppgc::Visitor* visitor) const override;
@@ -78,6 +82,7 @@ class ModuleTreeLinker final : public SingleModuleClient {
   cppgc::Member<Modulator> modulator_;
   cppgc::Member<ModuleTreeClient> client_;
   const FetchDestination destination_;
+  const std::optional<WorkletOutsideSettings> worklet_settings_;
   State state_ = State::kInitial;
   cppgc::Member<ModuleScript> result_;
   bool found_parse_error_ = false;

@@ -119,8 +119,10 @@
 #include "mitto/layout/geometry/logical_rect.h"
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/geometry/writing_mode_converter.h"
+#include "mitto/layout/inline/bidi_adjustment.h"
 #include "mitto/layout/inline/fragment_item.h"
 #include "mitto/layout/inline/fragment_items.h"
+#include "mitto/layout/inline/inline_caret_position.h"
 #include "mitto/layout/inline/inline_cursor.h"
 #include "mitto/layout/inline/offset_mapping.h"
 #include "mitto/layout/layout_block.h"
@@ -154,6 +156,41 @@ Node* NonPseudoNode(const LayoutObject& object) {
 Node* NonPseudoNode(const PhysicalBoxFragment& fragment) {
   return fragment.IsCSSBox() ? NonPseudoNode(*fragment.GetLayoutObject())
                              : nullptr;
+}
+
+// InlineCaretPosition::ToPositionInDOMTreeWithAffinity().
+PositionWithAffinity ToPositionInDomTreeWithAffinity(
+    const InlineCaretPosition& caret_position) {
+  const InlineCursorPosition& current = caret_position.cursor.Current();
+  if (caret_position.position_type != InlineCaretPositionType::kAtTextOffset) {
+    const Node* const node = NonPseudoNode(*current.GetLayoutObject());
+    if (!node) {
+      return PositionWithAffinity();
+    }
+    return caret_position.position_type == InlineCaretPositionType::kBeforeBox
+               ? PositionWithAffinity(Position::BeforeNode(*node))
+               : PositionWithAffinity(Position::AfterNode(*node),
+                                      TextAffinity::kUpstream);
+  }
+
+  const OffsetMapping* const mapping =
+      OffsetMapping::GetFor(current.GetLayoutObject());
+  if (!mapping) {
+    return PositionWithAffinity();
+  }
+  const uint32_t text_offset = caret_position.text_offset;
+  const TextAffinity affinity = text_offset == current.TextEndOffset()
+                                    ? TextAffinity::kUpstream
+                                    : TextAffinity::kDownstream;
+  const std::optional<OffsetMapping::DOMPosition> position =
+      affinity == TextAffinity::kDownstream
+          ? mapping->GetLastPosition(text_offset)
+          : mapping->GetFirstPosition(text_offset);
+  if (!position) {
+    return PositionWithAffinity();
+  }
+  return PositionWithAffinity(Position(position->node, position->offset),
+                              affinity);
 }
 
 // LayoutBox::ResolvedDirection(): the direction of the line's run that holds
@@ -1285,26 +1322,12 @@ PositionWithAffinity PositionForPointInText(const FragmentItem& item,
   DCHECK_EQ(item.Type(), FragmentItem::kText);
   DCHECK_EQ(cursor.CurrentItem(), &item);
   DCHECK_LE(text_offset, item.EndOffset());
-  // InlineCaretPosition::ToPositionInDOMTreeWithAffinity() of a caret at
-  // `text_offset`, which BidiAdjustment::AdjustForHitTest() does not move
-  // here at the item's edges.
-  const OffsetMapping* const mapping =
-      OffsetMapping::GetFor(cursor.Current().GetLayoutObject());
-  if (!mapping) {
-    return PositionWithAffinity();
+  const InlineCaretPosition unadjusted_position{
+      cursor, InlineCaretPositionType::kAtTextOffset, text_offset};
+  if (text_offset > item.StartOffset() && text_offset < item.EndOffset()) {
+    return ToPositionInDomTreeWithAffinity(unadjusted_position);
   }
-  const TextAffinity affinity = text_offset == item.EndOffset()
-                                    ? TextAffinity::kUpstream
-                                    : TextAffinity::kDownstream;
-  const std::optional<OffsetMapping::DOMPosition> position =
-      affinity == TextAffinity::kDownstream
-          ? mapping->GetLastPosition(text_offset)
-          : mapping->GetFirstPosition(text_offset);
-  if (!position) {
-    return PositionWithAffinity();
-  }
-  return PositionWithAffinity(Position(position->node, position->offset),
-                              affinity);
+  return ToPositionInDomTreeWithAffinity(AdjustForHitTest(unadjusted_position));
 }
 
 uint32_t TextOffsetForPoint(const FragmentItem& item,

@@ -73,6 +73,7 @@
 #include "mitto/dom/page_animator.h"
 #include "mitto/dom/performance.h"
 #include "mitto/dom/scheduler_task_context.h"
+#include "mitto/dom/style_version.h"
 #include "mitto/dom/time_clamper.h"
 #include "mitto/dom/window.h"
 #include "v8/include/cppgc/persistent.h"
@@ -495,7 +496,12 @@ void AnimationFrameController::SetHasAutofocusCandidates(bool has) {
 
 // The frame's post-lifecycle steps, after the lifecycle that the Page, laying
 // nothing out, does not run.
+bool AnimationFrameController::HadFrameSinceStyleChange() const {
+  return style_change_count_of_frame_ == StyleChangeCount();
+}
+
 void AnimationFrameController::RunPostLifecycleSteps() {
+  style_change_count_of_frame_ = StyleChangeCount();
   if (post_lifecycle_steps_.empty()) {
     return;
   }

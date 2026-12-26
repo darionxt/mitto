@@ -160,11 +160,16 @@ _READS = (
         ("<div><p id=target></p></div>", ()),
         ("<div style='display: flex'><p id=target></p></div>", ()),
         ("<div style='display: grid'><p id=target></p></div>", ()),
-        # Layout only stands in for that of a table.
-        ("<div style='display: table'><p id=target></p></div>", _READS),
+        ("<div style='display: table'><p id=target></p></div>", ()),
+        ("<table><tr><td id=target></table>", ()),
+        # Layout only stands in for that of a box with columns.
+        ("<div style='columns: 2'><p id=target></p></div>", _READS),
+        # Layout does not fit text yet. In a block with a float, Chrome does not either.
+        ("<p id=target style='text-fit: grow'>text</p>", _READS),
+        ("<p id=target style='text-fit: grow'>text<b style='float: left'></b></p>", ()),
         ("<div style='position: absolute'><p id=target></p></div>", ()),
         ("<div style='position: sticky; top: 0'><p id=target></p></div>", ()),
-        # A transform of an anchor, or around it, does not count.
+        # A box goes by an anchor with its transforms, but for a motion path that the mappings do not follow.
         (
             "<i style='position: absolute; anchor-name: --a'></i>"
             "<div style='position: absolute; top: anchor(--a bottom)'><p id=target></p></div>",
@@ -173,17 +178,17 @@ _READS = (
         (
             "<i style='position: absolute; anchor-name: --a; scale: 2'></i>"
             "<div style='position: absolute; top: anchor(--a bottom)'><p id=target></p></div>",
+            (),
+        ),
+        (
+            "<i style='position: absolute; anchor-name: --a; offset-path: ray(0deg)'></i>"
+            "<div style='position: absolute; top: anchor(--a bottom)'><p id=target></p></div>",
             _READS,
         ),
         (
-            "<div style='transform: translateX(5px)'><i style='position: absolute; anchor-name: --a'></i></div>"
+            "<div style='offset-path: ray(0deg)'><i style='position: absolute; anchor-name: --a'></i></div>"
             "<div style='position: fixed; width: anchor-size(--a width, 5px)'><p id=target></p></div>",
             _READS,
-        ),
-        (
-            "<div style='transform: translateX(5px)'><i style='position: absolute; anchor-name: --a'></i>"
-            "<div style='position: fixed; position-anchor: --a; position-area: center'><p id=target></p></div></div>",
-            (),
         ),
         (
             "<span style='position: relative'><div style='position: absolute'><p id=target></p></div></span>",
@@ -196,17 +201,15 @@ _READS = (
         # The mappings apply transforms, and motion paths but for these, which move a box's rects and not its sizes.
         ("<div style='transform: translateX(5px)'><p id=target></p></div>", ()),
         ("<div style='offset-path: circle(5px)'><p id=target></p></div>", ()),
-        (
-            "<div style='offset-path: path(\"M0 0H5\")'><p id=target></p></div>",
-            ("Element.prototype.getBoundingClientRect",),
-        ),
+        ("<div style='offset-path: path(\"M0 0H5\")'><p id=target></p></div>", ()),
+        ("<div style='offset-path: ray(0deg)'><p id=target></p></div>", ("Element.prototype.getBoundingClientRect",)),
         ("<div style='border-radius: 5px'><p id=target style='offset-path: border-box'></p></div>", ()),
         (
             "<div style='border-radius: 5px; corner-shape: bevel'><p id=target style='offset-path: border-box'></p></div>",
-            ("Element.prototype.getBoundingClientRect",),
+            (),
         ),
         # An inline box ignores one.
-        ("<p><span style='offset-path: path(\"M0 0H5\")'><img id=target></span></p>", ()),
+        ("<p><span style='offset-path: ray(0deg)'><img id=target></span></p>", ()),
         # A text field's scroll size is its client size, which Chrome's is while its value fits.
         ("<input id=target>", ()),
         ("<input id=target value=text>", ("Element.prototype.scrollWidth",)),
@@ -225,7 +228,7 @@ def test_a_read_of_layout_that_is_not_chromes_is_a_known_gap(markup: str, known_
     assert tuple(name for name in _READS if name in reported) == known_gaps
 
 
-@pytest.mark.parametrize(("display", "stands_in"), [("flex", False), ("table", True)])
+@pytest.mark.parametrize(("display", "stands_in"), [("flex", False), ("table", False), ("block; columns: 2", True)])
 def test_a_hit_test_or_range_of_layout_that_is_not_chromes_is_a_known_gap(display: str, stands_in: bool) -> None:
     reads, reported = _evaluate(
         f"""((display) => {{

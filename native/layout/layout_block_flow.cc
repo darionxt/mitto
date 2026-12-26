@@ -52,6 +52,15 @@ bool IsMergeableAnonymousBlock(const LayoutBlockFlow& block) {
   return block.IsAnonymousBlockFlow() && !block.BeingDestroyed();
 }
 
+const LayoutObject* PreviousSiblingIgnoringOutsideListMarker(
+    const LayoutObject& object) {
+  const LayoutObject* sibling = object.PreviousSibling();
+  while (sibling && sibling->IsLayoutOutsideListMarker()) {
+    sibling = sibling->PreviousSibling();
+  }
+  return sibling;
+}
+
 // Moves the floats and positioned boxes from `next` on to the end of `to`.
 void ReparentSubsequentFloatingOrOutOfFlow(LayoutBlockFlow* from,
                                            LayoutBlockFlow* to,
@@ -80,11 +89,21 @@ void ReparentPrecedingFloatingOrOutOfFlow(LayoutBlockFlow* from,
 // Finds the first run of children from `start` on that holds something inline,
 // and may hold floats and positioned boxes too. It ends before `boundary`.
 // Both ends are null where there is no such run.
+// Whether an anonymous block has to hold it among block-level boxes. An outside
+// marker stands there as a positioned box does, though it is an inline one.
+bool IsInlineLevel(const LayoutObject& object) {
+  return object.IsInline() && !object.IsLayoutOutsideListMarker();
+}
+
 void GetInlineRun(LayoutObject* start,
                   LayoutObject* boundary,
                   LayoutObject*& inline_run_start,
                   LayoutObject*& inline_run_end) {
   LayoutObject* current = start;
+  // An outside marker, the first child, is none of the inline ones.
+  if (current && current->IsLayoutOutsideListMarker()) {
+    current = current->NextSibling();
+  }
   bool saw_inline = false;
   do {
     while (current && !current->IsInline() &&
@@ -177,7 +196,7 @@ void LayoutBlockFlow::AddChild(LayoutObject* new_child,
       after_child->AddChild(new_child);
       return;
     }
-    if (new_child->IsInline()) {
+    if (IsInlineLevel(*new_child)) {
       auto* const new_block = To<LayoutBlockFlow>(CreateAnonymousBlock());
       LayoutBox::AddChild(new_block, before_child);
       // The floats and positioned boxes beside it go with the lines.
@@ -218,7 +237,8 @@ void LayoutBlockFlow::AddChildBeforeDescendant(
   CHECK(container->IsAnonymous());
 
   if (container->IsAnonymousBlockFlow()) {
-    if (new_child->IsInline() || new_child->IsFloatingOrOutOfFlowPositioned() ||
+    if (IsInlineLevel(*new_child) ||
+        new_child->IsFloatingOrOutOfFlowPositioned() ||
         before_descendant->PreviousSibling()) {
       container->AddChild(new_child, before_descendant);
     } else {
@@ -278,10 +298,8 @@ bool LayoutBlockFlow::CanContainFirstFormattedLine() const {
   // line of an element. For example, the first line of an anonymous block
   // box is only affected if it is the first child of its parent element.
   // https://drafts.csswg.org/css-text-3/#text-indent-property
-  //
-  // Blink looks past an outside list marker before it, which there is none of
-  // here yet.
-  return !IsAnonymousBlockFlow() || !PreviousSibling() || IsFlexItem() ||
+  return !IsAnonymousBlockFlow() ||
+         !PreviousSiblingIgnoringOutsideListMarker(*this) || IsFlexItem() ||
          IsGridItem();
 }
 
@@ -331,9 +349,15 @@ void LayoutBlockFlow::MakeChildrenInlineIfPossible() {
   if (IsAnonymousBlockFlow()) {
     return;
   }
+  // Blink keeps the anonymous blocks of an item with an outside marker, which
+  // are laid out the same.
+  const auto may_stay = [](const LayoutObject& child) {
+    return child.IsFloatingOrOutOfFlowPositioned() ||
+           child.IsLayoutOutsideListMarker();
+  };
   for (LayoutObject* child = FirstChild(); child;
        child = child->NextSibling()) {
-    if (child->IsFloatingOrOutOfFlowPositioned()) {
+    if (may_stay(*child)) {
       continue;
     }
     if (!child->IsAnonymousBlockFlow() || child->BeingDestroyed() ||
@@ -344,7 +368,7 @@ void LayoutBlockFlow::MakeChildrenInlineIfPossible() {
 
   for (LayoutObject* child = FirstChild(); child;) {
     LayoutObject* const next_sibling = child->NextSibling();
-    if (!child->IsFloatingOrOutOfFlowPositioned()) {
+    if (!may_stay(*child)) {
       CollapseAnonymousBlockChild(To<LayoutBlockFlow>(child));
     }
     child = next_sibling;

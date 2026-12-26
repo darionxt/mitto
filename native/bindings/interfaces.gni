@@ -325,6 +325,7 @@ mitto_bindings_interfaces = [
       "mm",
       "ms",
       "number",
+      "paintWorklet",
       "pc",
       "percent",
       "pt",
@@ -881,6 +882,7 @@ mitto_bindings_interfaces = [
       "defaultView",
       "cookie",
       "readyState",
+      "fonts",
       "firstElementChild",
       "lastElementChild",
       "childElementCount",
@@ -1199,10 +1201,26 @@ mitto_bindings_interfaces = [
     file = "file_reader_sync"
   },
   {
+    name = "FontFace"
+    file = "font_face"
+  },
+  {
     name = "FontFaceSet"
     file = "font_face_set"
     made_by_known_gaps = true
-    implemented = [ "status" ]
+
+    # The bindings run its event handler attributes.
+    implemented = [
+      "setlike",
+      "load",
+      "check",
+      "ready",
+      "status",
+    ]
+  },
+  {
+    name = "FontFaceSetLoadEvent"
+    file = "font_face_set_load_event"
   },
   {
     name = "FormData"
@@ -2728,10 +2746,6 @@ mitto_bindings_interfaces = [
     name = "Range"
     file = "range"
     made_by_known_gaps = true
-
-    # expand() moves the boundary points by units of text, as caret
-    # movement does.
-    missing = [ "expand" ]
   },
   {
     name = "ReadableByteStreamController"
@@ -3781,11 +3795,6 @@ mitto_bindings_interfaces = [
   {
     name = "Selection"
     file = "selection"
-
-    # modify() needs layout, which is M9's.
-    missing = [
-      "modify",
-    ]
   },
   {
     # What needs style or the CSSOM waits for M9.
@@ -4251,6 +4260,12 @@ mitto_bindings_interfaces = [
       "btoa",
       "reportError",
     ]
+  },
+  {
+    name = "Worklet"
+    file = "worklet"
+    made_by_known_gaps = true
+    implemented = [ "addModule" ]
   },
   {
     name = "WorkletGlobalScope"

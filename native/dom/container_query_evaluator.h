@@ -20,6 +20,7 @@
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/geometry/axis.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/css_to_length_conversion_data.h"
 
 namespace mitto {
 
@@ -39,6 +40,9 @@ struct ContainerSize {
     // Keep the query.
     scoped_refptr<const ContainerQuerySet> queries;
     bool matches = false;
+    // The container's style then, if the glyphs of its font count for the
+    // result and nothing around the container does.
+    scoped_refptr<const ComputedStyle> glyph_style;
   };
 
   ContainerSize();
@@ -60,6 +64,9 @@ struct ContainerSize {
   // Those of the queries in it that ask for the size. Another size that gives
   // the same ones leaves the styles as they are.
   std::map<const ContainerQuery*, Result> results;
+  // Whether the container's line height counts for one of the queries, which
+  // then has all of them evaluated again once it changes.
+  bool uses_line_height = false;
   // Whether a unit in it asked for the size, so that any other one counts.
   bool is_referenced_by_unit = false;
   // Whether the styles in it can go by a size that it has lost.
@@ -85,8 +92,9 @@ class ContainerQueryEvaluator {
   ~ContainerQueryEvaluator();
 
   // ComputeSizeChange(): whether a query that asked for the size of `container`
-  // comes to something else now.
-  static bool HasOtherResults(Element& container, StyleEngine& engine);
+  // comes to something else now. If none does, all of them hold for the style
+  // that the container has now.
+  static bool UpdateResults(Element& container, StyleEngine& engine);
 
   // Whether the rule applies, and all that it is in.
   bool Matches(const StyleContainer& container);
@@ -111,7 +119,10 @@ class ContainerQueryEvaluator {
 
   // Whether `query`, one of `queries`, holds.
   bool Matches(const ContainerQuery& query, const ContainerQuerySet& queries);
-  bool Matches(const ConditionalExpNode& condition, const Candidate& container);
+  // `flags` gets what the lengths in `condition` go by.
+  bool Matches(const ConditionalExpNode& condition,
+               const Candidate& container,
+               CssToLengthConversionData::Flags& flags);
   // The next one up from `candidate`.
   static Candidate Next(const Candidate& candidate);
   const ComputedStyle& StyleOf(const Candidate& candidate);
@@ -121,7 +132,8 @@ class ContainerQueryEvaluator {
   ContainerSize& SizeForStyles(Element& container);
   // The answer of a container to a feature of a query.
   KleeneValue EvaluateFeature(const MediaQueryExp& feature,
-                              const Candidate& container);
+                              const Candidate& container,
+                              CssToLengthConversionData::Flags& flags);
 
   // The nearest that can be the container, with a null element for none.
   const Candidate start_;

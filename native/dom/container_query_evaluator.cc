@@ -66,7 +66,9 @@
 
 #include <algorithm>
 #include <string_view>
+#include <utility>
 
+#include "base/memory/values_equivalent.h"
 #include "base/strings/strcat.h"
 #include "mitto/css/container_query.h"
 #include "mitto/css/css_variable_parser.h"
@@ -77,9 +79,11 @@
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/user_agent_part.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/font_size_style.h"
 #include "mitto/style/rule_set.h"
 #include "mitto/style/style_anchor_types.h"
 #include "mitto/style/style_builder_layout_converter.h"
+#include "mitto/style/style_font.h"
 
 namespace mitto {
 
@@ -167,6 +171,12 @@ class ContainerSelector {
     return has_width_ || has_height_ || (type_ & kContainerTypeSize);
   }
 
+  // Whether it asks for nothing else than a size.
+  bool SelectsSizeContainersAlone() const {
+    return SelectsSizeContainers() && !has_style_ &&
+           !(type_ & (kContainerTypeScrollState | kContainerTypeAnchored));
+  }
+
  private:
   class FeatureCollector final : public ConditionalExpNodeVisitor {
     STACK_ALLOCATED();
@@ -176,7 +186,9 @@ class ContainerSelector {
         : selector_(selector) {}
 
     KleeneValue EvaluateFeature(const MediaQueryExp& feature) override {
-      if (!IsStyleFeature(feature)) {
+      if (IsStyleFeature(feature)) {
+        selector_.has_style_ = true;
+      } else {
         selector_.AddFeature(feature.feature);
       }
       return KleeneValue::kUnknown;
@@ -214,6 +226,7 @@ class ContainerSelector {
   unsigned type_ = kContainerTypeNormal;
   bool has_width_ = false;
   bool has_height_ = false;
+  bool has_style_ = false;
 };
 
 // Whether the box of the pseudo-element stands beside that of the element and
@@ -239,6 +252,48 @@ bool IsLayoutSiblingOfOriginatingElement(const Element& element,
   }
 }
 
+// Whether `flags` are of a result that Blink keeps although the glyphs of the
+// container's font count for it.
+bool KeepsResultOfGlyphs(CssToLengthConversionData::Flags flags) {
+  using enum CssToLengthConversionData::Flag;
+  return (flags & kGlyphRelative) &&
+         !(flags & (kRootFontRelative | kViewport | kSmallLargeViewport |
+                    kDynamicViewport | kContainerRelative | kSiblingRelative));
+}
+
+// Notes in `size` what `result`, one of its results, goes by: `flags` are those
+// of the query that `selector` is of, and `style` is the container's.
+void SetDependencies(CssToLengthConversionData::Flags flags,
+                     const ContainerSelector& selector,
+                     const ComputedStyle& style,
+                     ContainerSize::Result& result,
+                     ContainerSize& size) {
+  result.glyph_style =
+      selector.SelectsSizeContainersAlone() && KeepsResultOfGlyphs(flags)
+          ? base::WrapRefCounted(&style)
+          : nullptr;
+  size.uses_line_height |= !!(flags & CssToLengthConversionData::kLhRelative);
+}
+
+// ApplyScrollStateAndStyleChanges(): whether `result`, one of those of `size`,
+// holds for the container with the style that it has now, if it has the size
+// that it had.
+bool IsCurrent(const ContainerSize::Result& result,
+               const ContainerSize& size,
+               const ComputedStyle& style) {
+  if (!result.glyph_style || style.IsEnsuredInDisplayNone() ||
+      style.Display() == EDisplay::kContents) {
+    return false;
+  }
+  const ComputedStyle& old_style = *result.glyph_style;
+  return style.ContainerType() == old_style.ContainerType() &&
+         style.GetWritingDirection() == old_style.GetWritingDirection() &&
+         base::ValuesEquivalent(style.GetFont(), old_style.GetFont()) &&
+         (!size.uses_line_height ||
+          style.GetFontSizeStyle().ComputedLineHeight() ==
+              old_style.GetFontSizeStyle().ComputedLineHeight());
+}
+
 }  // namespace
 
 ContainerSize::ContainerSize() = default;
@@ -247,6 +302,7 @@ ContainerSize::~ContainerSize() = default;
 
 void ContainerSize::ClearResults() {
   results.clear();
+  uses_line_height = false;
   is_referenced_by_unit = false;
   is_outdated = false;
 }
@@ -267,17 +323,23 @@ ContainerQueryEvaluator::ContainerQueryEvaluator(Element& element,
 ContainerQueryEvaluator::~ContainerQueryEvaluator() = default;
 
 // static
-bool ContainerQueryEvaluator::HasOtherResults(Element& container,
-                                              StyleEngine& engine) {
+bool ContainerQueryEvaluator::UpdateResults(Element& container,
+                                            StyleEngine& engine) {
   ContainerQueryEvaluator evaluator(container, /*part=*/nullptr, kPseudoIdNone,
                                     engine);
   const Candidate candidate{&container, kPseudoIdNone};
-  return std::ranges::any_of(
-      container.EnsureContainerSize().results, [&](const auto& entry) {
-        const auto& [query, result] = entry;
-        return evaluator.Matches(*query->Condition(), candidate) !=
-               result.matches;
-      });
+  ContainerSize& size = container.EnsureContainerSize();
+  for (auto& [query, result] : size.results) {
+    CssToLengthConversionData::Flags flags = 0;
+    if (evaluator.Matches(*query->Condition(), candidate, flags) !=
+        result.matches) {
+      return true;
+    }
+    // Without a size the query did not come to its lengths.
+    SetDependencies(flags, ContainerSelector(*query),
+                    evaluator.StyleOf(candidate), result, size);
+  }
+  return false;
 }
 
 bool ContainerQueryEvaluator::Matches(const StyleContainer& container) {
@@ -313,36 +375,50 @@ bool ContainerQueryEvaluator::Matches(const ContainerQuery& query,
   if (!container.element || !condition) {
     return !!container.element;
   }
-  const bool matches = Matches(*condition, container);
+  CssToLengthConversionData::Flags flags = 0;
   // Layout keeps the sizes of elements alone.
-  if (selector.SelectsSizeContainers() && container.part == kPseudoIdNone) {
-    SizeForStyles(*container.element)
-        .results.insert_or_assign(
-            &query,
-            ContainerSize::Result{.queries = base::WrapRefCounted(&queries),
-                                  .matches = matches});
+  if (!selector.SelectsSizeContainers() || container.part != kPseudoIdNone) {
+    return Matches(*condition, container, flags);
   }
+  // EvalAndAdd(): only another size or style of the container has its queries
+  // evaluated again, not another font face for the same style.
+  ContainerSize& size = SizeForStyles(*container.element);
+  const auto known = size.results.find(&query);
+  if (known != size.results.end() && !size.is_outdated &&
+      IsCurrent(known->second, size, StyleOf(container))) {
+    engine_.SetStyleAffectedByLayout();
+    return known->second.matches;
+  }
+  const bool matches = Matches(*condition, container, flags);
+  ContainerSize::Result result{.queries = base::WrapRefCounted(&queries),
+                               .matches = matches};
+  SetDependencies(flags, selector, StyleOf(container), result, size);
+  size.results.insert_or_assign(&query, std::move(result));
   return matches;
 }
 
 bool ContainerQueryEvaluator::Matches(const ConditionalExpNode& condition,
-                                      const Candidate& container) {
+                                      const Candidate& container,
+                                      CssToLengthConversionData::Flags& flags) {
   class Visitor final : public ConditionalExpNodeVisitor {
     STACK_ALLOCATED();
 
    public:
-    Visitor(ContainerQueryEvaluator& evaluator, const Candidate& container)
-        : evaluator_(evaluator), container_(container) {}
+    Visitor(ContainerQueryEvaluator& evaluator,
+            const Candidate& container,
+            CssToLengthConversionData::Flags& flags)
+        : evaluator_(evaluator), container_(container), flags_(flags) {}
 
     KleeneValue EvaluateFeature(const MediaQueryExp& feature) override {
-      return evaluator_.EvaluateFeature(feature, container_);
+      return evaluator_.EvaluateFeature(feature, container_, flags_);
     }
 
    private:
     ContainerQueryEvaluator& evaluator_;
     const Candidate& container_;
+    CssToLengthConversionData::Flags& flags_;
   };
-  Visitor visitor(*this, container);
+  Visitor visitor(*this, container, flags);
   return condition.Evaluate(visitor) == KleeneValue::kTrue;
 }
 
@@ -367,7 +443,8 @@ const ComputedStyle& ContainerQueryEvaluator::StyleOf(
 
 KleeneValue ContainerQueryEvaluator::EvaluateFeature(
     const MediaQueryExp& feature,
-    const Candidate& container) {
+    const Candidate& container,
+    CssToLengthConversionData::Flags& flags) {
   if (IsStyleFeature(feature)) {
     return engine_.EvaluateContainerStyleFeature(*container.element,
                                                  container.part, feature);
@@ -393,7 +470,7 @@ KleeneValue ContainerQueryEvaluator::EvaluateFeature(
   Element& element = *container.element;
   return engine_.EvaluateContainerSizeFeature(
       element, feature,
-      SizeOf(element, *element.ComputedStyleOf(engine_.Version())));
+      SizeOf(element, *element.ComputedStyleOf(engine_.Version())), flags);
 }
 
 ContainerSizeValues ContainerQueryEvaluator::SizeOf(
@@ -437,6 +514,7 @@ ContainerSize& ContainerQueryEvaluator::SizeForStyles(Element& container) {
     // All styles are made again since then, so what older ones asked for no
     // longer counts, such as the queries of a sheet that is gone.
     size.results.clear();
+    size.uses_line_height = false;
     size.is_referenced_by_unit = false;
   }
   return size;

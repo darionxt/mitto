@@ -1,10 +1,9 @@
 // The geometry that CSSOM View gives scripts, which tests/test_page_geometry.py runs in the Page program and compares
 // with what Chrome 157 gave for the same script, in tests/data/geometry_cases.json. Its value is the record as JSON:
 // what each case gave, by name. No case has a scrollbar or a form control. Images without a source have a size in CSS,
-// as Chrome shows their fallback content, whose line would go by the platform's fonts. Motion paths follow basic shapes
-// and boxes alone, as path(), shape(), ray() and url() are Known Gaps. The cases of text read where its characters are
-// from the rects that each browser gives of them, and give what is found there and how rects relate, so that they hold
-// whatever the widths of the font's glyphs.
+// as Chrome shows their fallback content, whose line would go by the platform's fonts. Motion paths follow no ray()
+// or url(), which are Known Gaps. The cases of text read where its characters are from the rects that each browser gives
+// of them, and give what is found there and how rects relate, so that they hold whatever the widths of the font's glyphs.
 
 (() => {
   const cases = {};
@@ -414,6 +413,51 @@
      </div>`,
     (e) => nearRect(e.getBoundingClientRect()),
   );
+  markup(
+    "motion paths along paths",
+    `<style>.box { width: 20px; height: 20px }</style>
+     <div style="width: 200px; height: 100px; padding: 10px; border: 5px solid">
+       <div id=path class=box style="offset-path: path('M0 0H100V50'); offset-distance: 120px"></div>
+       <div id=path_percent class=box style="offset-path: path('M10 10C20 80 90 80 100 10'); offset-distance: 30%"></div>
+       <div id=path_end class=box style="offset-path: path('M0 0H100'); offset-distance: 300px"></div>
+       <div id=path_before class=box style="offset-path: path('M10 0H100'); offset-distance: -30px"></div>
+       <div id=path_around class=box style="offset-path: path('M0 0H100V20H0Z'); offset-distance: 290px"></div>
+       <div id=path_backwards class=box style="offset-path: path('M0 0H100V20H0Z'); offset-distance: -30px"></div>
+       <div id=path_arc class=box style="offset-path: path('M0 0a50 50 0 0 1 100 0'); offset-distance: 50%;
+         offset-rotate: 0deg"></div>
+       <div id=path_zoomed style="width: 10px; height: 10px; zoom: 2; offset-path: path('M0 0H100');
+         offset-distance: 50px"></div>
+       <div id=path_position class=box style="offset-path: path('M0 0H100'); offset-distance: 50px;
+         offset-position: 50px 50px; offset-anchor: 0 0"></div>
+       <div id=shape class=box style="offset-path: shape(from 0 0, hline to 100%); offset-distance: 50%"></div>
+       <div id=shape_curve class=box style="offset-path: shape(from 10% 10%, curve to 90% 90% with 90% 0, close);
+         offset-distance: 40%"></div>
+       <div id=shape_content class=box style="offset-path: shape(from 0 0, line to 100% 100%) content-box;
+         offset-distance: 100px"></div>
+     </div>`,
+    (e) => nearRect(e.getBoundingClientRect()),
+  );
+  markup(
+    "motion paths along corner shapes",
+    `<style>.box { position: absolute; width: 150px; height: 100px; padding: 10px; border: 5px solid; border-radius: 50px }
+       .box > div { width: 20px; height: 20px; offset-path: border-box; offset-distance: 23% }</style>
+     <div class=box style="corner-shape: bevel"><div id=bevel></div></div>
+     <div class=box style="corner-shape: scoop"><div id=scoop></div></div>
+     <div class=box style="corner-shape: notch"><div id=notch></div></div>
+     <div class=box style="corner-shape: squircle"><div id=squircle></div></div>
+     <div class=box style="corner-shape: square"><div id=square style="offset-distance: 60px"></div></div>
+     <div class=box style="corner-shape: superellipse(1.5)"><div id=between></div></div>
+     <div class=box style="corner-shape: superellipse(-0.5)"><div id=concave></div></div>
+     <div class=box style="corner-shape: round bevel scoop notch">
+       <div id=mixed style="offset-distance: 70%; offset-rotate: 0deg"></div></div>
+     <div class=box style="corner-shape: bevel; border-radius: 0"><div id=no_radius></div></div>
+     <div class=box style="corner-shape: bevel"><div id=padding_box style="offset-path: padding-box"></div></div>
+     <div class=box style="corner-shape: bevel"><div id=content_box style="offset-path: content-box;
+       offset-distance: -40px"></div></div>
+     <div class=box style="corner-shape: bevel; zoom: 2; border-radius: 30px"><div id=zoomed></div></div>
+     <div class=box style="corner-shape: scoop"><div id=shape style="offset-path: inset(0 round 50px)"></div></div>`,
+    (e) => nearRect(e.getBoundingClientRect()),
+  );
   run("scroll sizes under a perspective", ({ root, element }) => {
     // Blink adds the place of the child after the perspective in the overflow, and before it in the rect.
     root.innerHTML = `<div id=parent style="width: 100px; height: 50px; overflow: hidden; perspective: 100px;
@@ -561,6 +605,123 @@
       [3, 293],
       [30, 320],
     ]);
+  });
+  // Where each box of 100px, or what is in it, takes hits: a word for each row of points, from outside the box on one
+  // side to outside it on the other, with + for the box itself where it has data-inside. No point is on the edge of a
+  // shape.
+  const gridHits = (name, boxes) =>
+    run(name, ({ root }) => {
+      root.innerHTML = `<style>#boxes { width: 760px }
+          #boxes > div { float: left; width: 100px; height: 100px; margin: 20px }</style>
+        <div id=boxes>${boxes}</div>`;
+      const places = [-13, 4, 17, 31, 47, 58, 73, 86, 95, 113];
+      const rows = (box) => {
+        const { x, y } = box.getBoundingClientRect();
+        const mark = (hit) => (!box.contains(hit) ? "." : hit === box && "inside" in box.dataset ? "+" : "#");
+        const row = (py) => places.map((px) => mark(document.elementFromPoint(x + px, y + py))).join("");
+        return places.map(row).join(" ");
+      };
+      return Object.fromEntries([...root.querySelectorAll("#boxes > div")].map((box) => [box.id, rows(box)]));
+    });
+  gridHits(
+    "hit tests of clip-path shapes",
+    `<div id=polygon style="clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%)">
+        <div style="position: relative; height: 50px"></div></div>
+      <div id=circle style="clip-path: circle(40px)"></div>
+      <div id=ellipse style="clip-path: ellipse(40px 20px at 50% 30px)"></div>
+      <div id=inset style="clip-path: inset(10px 20px 30px 5px round 15px)"></div>
+      <div id=path style="clip-path: path('M0 0H100L0 100Z')"></div>
+      <div id=path_even_odd style="clip-path: path(evenodd, 'M0 0H100V100H0ZM25 25h50v50h-50z')"></div>
+      <div id=path_curves style="clip-path: path('M0 50Q25 0 50 50T100 50V80C90 95 70 95 60 80S40 65 30 80A15 15 0 0 1 0 80z')">
+        </div>
+      <div id=even_odd style="clip-path: polygon(evenodd, 0 0, 100px 0, 100px 100px, 0 100px, 0 0, 25px 25px, 75px 25px,
+        75px 75px, 25px 75px, 25px 25px)"></div>
+      <div id=non_zero style="clip-path: polygon(0 0, 100px 0, 100px 100px, 0 100px, 0 0, 25px 25px, 75px 25px,
+        75px 75px, 25px 75px, 25px 25px)"></div>
+      <div id=zoomed style="width: 50px; height: 50px; margin: 10px; zoom: 2; clip-path: path('M0 0H50L0 50Z')"></div>`,
+  );
+  gridHits(
+    "hit tests of clip-path shape()",
+    `<div id=lines style="clip-path: shape(from 0 0, hline to 50%, line by 50% 50px, vline to 100%,
+        hline by -100%, close)"></div>
+      <div id=curve style="clip-path: shape(from 0 0, hline to 100%, curve to 0 100% with 100% 100%, close)"></div>
+      <div id=curve_by style="clip-path: shape(from 0 0, hline to 100%,
+        curve by -100% 100% with 0 0 from end / 0 100% from start, close)"></div>
+      <div id=smooth style="clip-path: shape(from 0 50%, curve to 50% 50% with 25% 0, smooth to 100% 50%, close)"></div>
+      <div id=smooth_with style="clip-path: shape(from 0 50%, curve to 50% 50% with 10% 0 / 40% 0,
+        smooth by 50% 0 with 40% 50% from start, vline to 100%, hline to 0, close)"></div>
+      <div id=arc style="clip-path: shape(from 0 50%, arc to 100% 50% of 50% cw, vline to 100%, hline to 0, close)"></div>
+      <div id=arc_by style="clip-path: shape(from 20px 50%, arc by 60px 0 of 40px 20px large rotate 30deg, close)"></div>
+      <div id=move style="clip-path: shape(evenodd from 0 0, hline to 100%, vline to 100%, hline to 0, close,
+        move to 25% 25%, hline to 75%, vline to 75%, hline to 25%, close)"></div>
+      <div id=in_box style="box-sizing: border-box; padding: 10px; border: 5px solid;
+        clip-path: shape(from 0 0, line to 100% 0, line to 0 100%) content-box"></div>
+      <div id=zoomed style="width: 50px; height: 50px; margin: 10px; zoom: 2;
+        clip-path: shape(from 0 0, line to 50px 0, line to 0 50px, close)"></div>`,
+  );
+  gridHits(
+    "hit tests of clip-path boxes",
+    `<div id=border style="border-radius: 50px; clip-path: border-box">
+        <div style="height: 100px"></div></div>
+      <div id=content style="box-sizing: border-box; padding: 20px; clip-path: content-box"></div>
+      <div id=padding style="box-sizing: border-box; border: 20px solid; border-radius: 40px; clip-path: padding-box">
+        <div style="height: 60px"></div></div>
+      <div id=shape_in_padding style="box-sizing: border-box; border: 20px solid;
+        clip-path: inset(0 50% 0 0) padding-box"></div>
+      <div id=margin style="border-radius: 30px; clip-path: margin-box">
+        <div style="position: relative; top: -20px; left: -20px; width: 140px; height: 140px"></div></div>
+      <div id=moved style="transform: translateX(30px); clip-path: inset(0 50% 0 0)"></div>
+      <div id=nothing style="clip-path: url(#nothing_there)"></div>`,
+  );
+  gridHits(
+    "hit tests of corner shapes",
+    `<div id=bevel style="border-radius: 48px; corner-shape: bevel"></div>
+      <div id=scoop style="border-radius: 48px; corner-shape: scoop"></div>
+      <div id=notch style="border-radius: 40px; corner-shape: notch"></div>
+      <div id=squircle style="border-radius: 48px; corner-shape: squircle"></div>
+      <div id=between style="border-radius: 45px; corner-shape: superellipse(1.5)"></div>
+      <div id=concave style="border-radius: 45px; corner-shape: superellipse(-0.5)"></div>
+      <div id=mixed style="border-radius: 45px 30px; corner-shape: bevel scoop notch round"></div>
+      <div id=kept_apart style="border-radius: 100px 0; corner-shape: scoop"></div>
+      <div id=elliptic style="border-radius: 60px 30px / 20px 70px; corner-shape: bevel"></div>
+      <div id=turned style="border-radius: 48px; corner-shape: bevel; transform: rotate(45deg)"></div>`,
+  );
+  gridHits(
+    "hit tests inside the borders of corner shapes",
+    `<style>#boxes > div { box-sizing: border-box; border: 20px solid; border-radius: 48px; overflow: hidden }
+        #boxes > div > div { height: 100px }</style>
+      <div id=bevel data-inside style="corner-shape: bevel"><div></div></div>
+      <div id=scoop data-inside style="corner-shape: scoop"><div></div></div>
+      <div id=notch data-inside style="corner-shape: notch; border-radius: 35px"><div></div></div>
+      <div id=squircle data-inside style="corner-shape: squircle"><div></div></div>
+      <div id=concave data-inside style="corner-shape: superellipse(-0.5)"><div></div></div>
+      <div id=uneven data-inside style="corner-shape: superellipse(1.5); border-width: 6px 30px 15px 10px; border-radius: 45px">
+        <div></div></div>
+      <div id=uneven_scoop data-inside style="corner-shape: scoop; border-width: 6px 30px 15px 10px"><div></div></div>
+      <div id=thick data-inside style="corner-shape: bevel; border-width: 40px; border-radius: 35px"><div></div></div>
+      <div id=layer data-inside style="corner-shape: bevel"><div style="position: relative"></div></div>
+      <div id=margin data-inside style="corner-shape: bevel; overflow: clip; overflow-clip-margin: 12px">
+        <div style="position: relative; top: -30px; left: -30px; width: 120px; height: 120px"></div></div>`,
+  );
+  gridHits(
+    "hit tests of clip-path boxes of corner shapes",
+    `<style>#boxes > div { box-sizing: border-box; padding: 10px; border: 15px solid; border-radius: 48px }
+        #boxes > div > div { position: relative; top: -45px; left: -45px; width: 140px; height: 140px }</style>
+      <div id=border style="corner-shape: bevel; clip-path: border-box"><div></div></div>
+      <div id=padding style="corner-shape: bevel; clip-path: padding-box"><div></div></div>
+      <div id=content style="corner-shape: bevel; clip-path: content-box"><div></div></div>
+      <div id=margin style="corner-shape: bevel; clip-path: margin-box"><div></div></div>
+      <div id=scoop_padding style="corner-shape: scoop; clip-path: padding-box"><div></div></div>
+      <div id=scoop_margin style="corner-shape: scoop; clip-path: margin-box"><div></div></div>
+      <div id=squircle_content style="corner-shape: squircle; clip-path: content-box"><div></div></div>
+      <div id=concave_margin style="corner-shape: superellipse(-0.5); clip-path: margin-box"><div></div></div>`,
+  );
+  run("hit tests of the clip-path of an inline box", ({ root, element }) => {
+    root.innerHTML = `<p style="margin: 6px">
+        <b style="display: inline-block; width: 30px; height: 20px"></b><span id=inline style="padding: 0 10px;
+          clip-path: inset(0 50% 0 0)"><b id=inside style="display: inline-block; width: 60px; height: 20px"></b></span></p>`;
+    const { x, y, height } = element("inside").getBoundingClientRect();
+    return [-8, 2, 25, 35, 58, 68].map((dx) => name(document.elementFromPoint(x + dx, y + height / 2))).join(" ");
   });
   // What sticks out of a layer that clips it is hit only inside the clip, also if it has no layer of its own.
   run("hit tests outside the clip of a layer", ({ root }) => {

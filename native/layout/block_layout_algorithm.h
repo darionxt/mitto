@@ -240,6 +240,17 @@ class BlockLayoutAlgorithm
   // Where the baseline of a line with nothing in it is.
   LayoutUnit BaselineForEmptyLine() const;
 
+  // Positions a list marker for the specified block content.
+  // Return false if it aborts when resolving BFC block offset for LI.
+  bool PositionListMarker(const LayoutResult& layout_result,
+                          LogicalOffset* content_offset,
+                          PreviousInflowPosition* previous_inflow_position);
+
+  // Positions a list marker when the block does not have any line boxes.
+  // Return false if it aborts when resolving BFC block offset for LI.
+  bool PositionListMarkerWithoutLineBoxes(
+      PreviousInflowPosition* previous_inflow_position);
+
   // Propagates the baseline from the given |child| if needed.
   void PropagateBaselineFromLineBox(const PhysicalFragment& child,
                                     LayoutUnit block_offset);

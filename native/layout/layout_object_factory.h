@@ -54,6 +54,10 @@
 // Copyright (C) 2003, 2005, 2006, 2007, 2008, 2010 Apple Inc. All rights
 // reserved.
 // Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+// Copyright (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -164,6 +168,7 @@
 // Upstream: third_party/blink/renderer/core/html/forms/text_field_input_type.cc
 // Upstream: third_party/blink/renderer/core/html/media/html_media_element.cc
 // Upstream: third_party/blink/renderer/core/html/media/html_video_element.cc
+// Upstream: third_party/blink/renderer/core/style/computed_style.cc
 // Upstream: third_party/blink/renderer/core/style/content_data.h
 // Upstream: third_party/blink/renderer/core/svg/svg_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_svg_element.cc

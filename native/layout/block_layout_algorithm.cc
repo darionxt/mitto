@@ -23,10 +23,12 @@
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/length_utils.h"
+#include "mitto/layout/list/unpositioned_list_marker.h"
 #include "mitto/layout/logical_box_fragment.h"
 #include "mitto/layout/logical_fragment.h"
 #include "mitto/layout/positioned_float.h"
 #include "mitto/layout/space_utils.h"
+#include "mitto/layout/table/table_layout_utils.h"
 #include "mitto/layout/unpositioned_float.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/style_font.h"
@@ -245,6 +247,14 @@ BlockLayoutAlgorithm::BlockLayoutAlgorithm(const LayoutAlgorithmParams& params)
   replaced_child_percentage_size_ = CalculateReplacedChildPercentageSize(
       GetConstraintSpace(), Node(), ChildAvailableSize(),
       BorderScrollbarPadding(), BorderPadding());
+
+  // If |this| is a list item, keep track of the unpositioned list marker in
+  // |container_builder_|.
+  if (const BlockNode marker_node = Node().ListMarkerBlockNodeIfListItem();
+      marker_node && !marker_node.ListMarkerOccupiesWholeLine()) {
+    container_builder_.SetUnpositionedListMarker(
+        UnpositionedListMarker(marker_node));
+  }
 }
 
 BlockLayoutAlgorithm::~BlockLayoutAlgorithm() = default;
@@ -679,6 +689,10 @@ inline const LayoutResult* BlockLayoutAlgorithm::Layout(
       HandleOutOfFlowPositioned(previous_inflow_position, To<BlockNode>(child));
     } else if (child.IsFloating()) {
       HandleFloat(previous_inflow_position, To<BlockNode>(child));
+    } else if (child.IsListMarker() && !child.ListMarkerOccupiesWholeLine()) {
+      // Ignore outside list markers because they are already set to
+      // |container_builder_.UnpositionedListMarker| in the constructor, unless
+      // |ListMarkerOccupiesWholeLine|, which is handled like a regular child.
     } else {
       LayoutResult::EStatus status;
       if (child.CreatesNewFormattingContext()) {
@@ -868,21 +882,14 @@ const LayoutResult* BlockLayoutAlgorithm::FinishLayout(
   }
 
   LayoutUnit unconstrained_intrinsic_block_size = intrinsic_block_size_;
-  // Tables, their sections and rows come here only until they have their own
-  // algorithms. The padding of the latter two takes no space.
-  const BoxStrut border_padding = Node().IsTableRow() || Node().IsTableSection()
-                                      ? BoxStrut()
-                                      : BorderPadding();
-  if (!Node().IsTable()) {
-    intrinsic_block_size_ = ClampIntrinsicBlockSize(
-        constraint_space, Node(), GetBreakToken(), BorderScrollbarPadding(),
-        intrinsic_block_size_,
-        CalculateQuirkyBodyMarginBlockSum(end_margin_strut));
-  }
+  intrinsic_block_size_ = ClampIntrinsicBlockSize(
+      constraint_space, Node(), GetBreakToken(), BorderScrollbarPadding(),
+      intrinsic_block_size_,
+      CalculateQuirkyBodyMarginBlockSum(end_margin_strut));
 
   // Recompute the block-axis size now that we know our content size.
   border_box_size.block_size = ComputeBlockSizeForFragment(
-      constraint_space, Node(), border_padding, intrinsic_block_size_,
+      constraint_space, Node(), BorderPadding(), intrinsic_block_size_,
       border_box_size.inline_size);
   container_builder_.SetFragmentsTotalBlockSize(border_box_size.block_size);
 
@@ -928,6 +935,14 @@ const LayoutResult* BlockLayoutAlgorithm::FinishLayout(
     }
   }
 
+  // List markers should have been positioned if we had line boxes, or boxes
+  // that have line boxes. If there were no line boxes, position without line
+  // boxes.
+  if (container_builder_.GetUnpositionedListMarker() &&
+      !PositionListMarkerWithoutLineBoxes(previous_inflow_position)) {
+    return container_builder_.Abort(LayoutResult::kBfcBlockOffsetResolved);
+  }
+
   container_builder_.SetEndMarginStrut(end_margin_strut);
   container_builder_.SetIntrinsicBlockSize(intrinsic_block_size_);
 
@@ -953,8 +968,10 @@ const LayoutResult* BlockLayoutAlgorithm::FinishLayout(
     }
   }
 
-  // The content of a cell moves by the baseline of its row, with the table.
-  if (!constraint_space.IsTableCell()) {
+  // At this point, perform any final table-cell adjustments needed.
+  if (constraint_space.IsTableCell()) {
+    FinalizeTableCellLayout(intrinsic_block_size_, &container_builder_);
+  } else {
     AlignBlockContent(Style(), unconstrained_intrinsic_block_size,
                       container_builder_);
   }
@@ -1282,6 +1299,11 @@ LayoutResult::EStatus BlockLayoutAlgorithm::HandleNewFormattingContext(
       child_bfc_offset, ContainerBfcOffset(), fragment.InlineSize(),
       container_builder_.InlineSize(), constraint_space.Direction());
 
+  if (!PositionListMarker(*layout_result, &logical_offset,
+                          previous_inflow_position)) {
+    return LayoutResult::kBfcBlockOffsetResolved;
+  }
+
   PropagateBaselineFromBlockChild(physical_fragment, resolved_margins,
                                   logical_offset.block_offset);
 
@@ -1422,12 +1444,33 @@ const LayoutResult* BlockLayoutAlgorithm::LayoutNewFormattingContext(
     BoxStrut auto_margins = child_data.margins;
     LayoutUnit text_align_offset;
     bool has_auto_margins = false;
-    if (child_style.LogicalMargins(style.GetWritingDirection())
-            .InlineStart()
-            .IsAuto() ||
-        child_style.LogicalMargins(style.GetWritingDirection())
-            .InlineEnd()
-            .IsAuto()) {
+    if (child.IsListMarker()) {
+      // Deal with marker's margin. It happens only when marker needs to occupy
+      // the whole line.
+      DCHECK(child.ListMarkerOccupiesWholeLine());
+      // Because the marker is laid out as a normal block child, its inline
+      // size is extended to fill up the space. Compute the regular marker size
+      // from the first child.
+      const auto& marker_fragment =
+          To<PhysicalBoxFragment>(layout_result->GetPhysicalFragment());
+      LayoutUnit marker_inline_size;
+      if (!marker_fragment.Children().empty()) {
+        marker_inline_size =
+            LogicalFragment(writing_direction,
+                            *marker_fragment.Children().front())
+                .InlineSize();
+      }
+      auto_margins.inline_start = UnpositionedListMarker(To<BlockNode>(child))
+                                      .InlineOffset(marker_inline_size);
+      auto_margins.inline_end = opportunity.rect.InlineSize() -
+                                fragment.InlineSize() -
+                                auto_margins.inline_start;
+    } else if (child_style.LogicalMargins(style.GetWritingDirection())
+                   .InlineStart()
+                   .IsAuto() ||
+               child_style.LogicalMargins(style.GetWritingDirection())
+                   .InlineEnd()
+                   .IsAuto()) {
       has_auto_margins = true;
       ResolveInlineAutoMargins(child_style, style, child_available_inline_size,
                                fragment.InlineSize(), &auto_margins);
@@ -1827,6 +1870,11 @@ LayoutResult::EStatus BlockLayoutAlgorithm::FinishInflow(
 
   LogicalOffset logical_offset = CalculateLogicalOffset(
       fragment, layout_result->BfcLineOffset(), child_bfc_block_offset);
+
+  if (!PositionListMarker(*layout_result, &logical_offset,
+                          previous_inflow_position)) {
+    return LayoutResult::kBfcBlockOffsetResolved;
+  }
 
   if (physical_fragment.IsLineBox()) {
     PropagateBaselineFromLineBox(physical_fragment,
@@ -2412,6 +2460,64 @@ LayoutUnit BlockLayoutAlgorithm::BaselineForEmptyLine() const {
   const LayoutUnit baseline = Borders().block_start + Padding().block_start +
                               offset + (line_height - metrics.LineHeight()) / 2;
   return LayoutUnit(baseline.ToInt());
+}
+
+bool BlockLayoutAlgorithm::PositionListMarker(
+    const LayoutResult& layout_result,
+    LogicalOffset* content_offset,
+    PreviousInflowPosition* previous_inflow_position) {
+  const UnpositionedListMarker list_marker =
+      container_builder_.GetUnpositionedListMarker();
+  if (!list_marker) {
+    return true;
+  }
+  const ConstraintSpace& space = GetConstraintSpace();
+  const std::optional<LayoutUnit> content_baseline =
+      list_marker.ContentAlignmentBaseline(space,
+                                           layout_result.GetPhysicalFragment());
+  if (!content_baseline) {
+    // If the list marker could not be positioned against this child because it
+    // does not have the baseline to align to, keep it as unpositioned and try
+    // the next child.
+    return true;
+  }
+  container_builder_.ClearUnpositionedListMarker();
+
+  const LayoutResult* const marker_layout_result =
+      list_marker.Layout(space, Style());
+  // If the BFC block-offset of li is still not resolved, resolved it now.
+  if (!container_builder_.BfcBlockOffset() &&
+      marker_layout_result->BfcBlockOffset() &&
+      !ResolveBfcBlockOffset(previous_inflow_position)) {
+    return false;
+  }
+  list_marker.AddToBox(space, Style().GetFontBaseline(),
+                       BorderScrollbarPadding(), *marker_layout_result,
+                       *content_baseline, &content_offset->block_offset,
+                       &container_builder_);
+  return true;
+}
+
+bool BlockLayoutAlgorithm::PositionListMarkerWithoutLineBoxes(
+    PreviousInflowPosition* previous_inflow_position) {
+  const UnpositionedListMarker list_marker =
+      container_builder_.GetUnpositionedListMarker();
+  container_builder_.ClearUnpositionedListMarker();
+
+  const ConstraintSpace& space = GetConstraintSpace();
+  const LayoutResult* const marker_layout_result =
+      list_marker.Layout(space, Style());
+  // If the BFC block-offset of li is still not resolved, resolve it now.
+  if (!container_builder_.BfcBlockOffset() &&
+      marker_layout_result->BfcBlockOffset() &&
+      !ResolveBfcBlockOffset(previous_inflow_position)) {
+    return false;
+  }
+  // Position the list marker without aligning to line boxes.
+  list_marker.AddToBoxWithoutLineBoxes(space, *marker_layout_result,
+                                       &container_builder_,
+                                       &intrinsic_block_size_);
+  return true;
 }
 
 void BlockLayoutAlgorithm::PropagateBaselineFromLineBox(

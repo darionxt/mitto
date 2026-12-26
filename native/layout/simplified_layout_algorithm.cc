@@ -41,6 +41,11 @@ SimplifiedLayoutAlgorithm::SimplifiedLayoutAlgorithm(
   if (Node().IsGrid()) {
     container_builder_.SetGridLayoutData(result.GetGridLayoutData());
   }
+  container_builder_.SetTableFragmentData(
+      physical_fragment.GetTableFragmentData());
+  if (physical_fragment.IsHiddenDueToLayout()) {
+    container_builder_.SetIsHiddenDueToLayout(true);
+  }
 
   if (is_block_flow) {
     container_builder_.SetIsInlineFormattingContext(
@@ -148,6 +153,12 @@ const LayoutResult* SimplifiedLayoutAlgorithm::Layout() {
     // We'll add OOF-positioned candidates below.
     if (child_fragment.IsOutOfFlowPositioned())
       continue;
+
+    // We don't need to relayout list-markers.
+    if (child_fragment.IsListMarker()) {
+      AddChildFragment(child_link, child_fragment);
+      continue;
+    }
 
     // Add the (potentially updated) layout result.
     const LayoutResult* result =

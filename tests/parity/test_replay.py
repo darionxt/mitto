@@ -68,12 +68,12 @@ _MADE_BY_A_PAGE_OF_M9: dict[str, int | None] = {
             "style_image_not_rendered",
             "style_font",
             "style_font_unused",
-            "paint_worklet",
-            "paint_worklet_import",
-            "paint_worklet_cross_site",
         ),
         724,
     ),
+    "paint_worklet": None,
+    "paint_worklet_import": None,
+    "paint_worklet_cross_site": None,
     "css_module": None,
     "css_module_cross_site": None,
     "priority_image_in_viewport": 735,
@@ -154,7 +154,7 @@ def test_the_replay_of_a_case_of_style_or_clicks_goes_through_a_page_of_its_run_
     # So that each issue can clear its marks whether or not the others have.
     assert makers_of_each_part == {
         STYLE_IMAGES_AND_FONTS_DONE_PATH: {724},
-        STYLE_PAINT_WORKLETS_DONE_PATH: {724},
+        STYLE_PAINT_WORKLETS_DONE_PATH: {None},
         STYLE_CSS_MODULES_DONE_PATH: {None},
     }
     assert {name for name, steps in REPLAYS.items() if name in _NAMES_OF_STYLE and steps.host == CROSS_SITE_HOST} == {
@@ -211,6 +211,17 @@ def test_a_page_replays_its_navigations_traversal_forms_workers_requests_and_wha
         *iframe_forms,
         *markup,
     }
+
+
+def test_a_page_that_waits_for_its_last_request_waits_for_the_end_of_it_too() -> None:
+    """The server has a request before the Page has its answer. Closing the Page then cancels it, which over HTTP/3 opens
+    the QPACK decoder stream that Chrome's run never opened. An XML document loads only once its style sheet has come, so
+    opening the Page has waited for that one."""
+    closes_too_soon = [
+        name for name, steps in REPLAYS.items() if steps.until is not None and not (steps.settles or steps.shows_next)
+    ]
+
+    assert closes_too_soon == ["xslt_processing_instruction"]
 
 
 def test_a_case_that_carries_a_header_counts_any_request_to_its_path_when_none_has_it() -> None:

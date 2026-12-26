@@ -109,6 +109,7 @@ FragmentItem::FragmentItem(const PhysicalLineBoxFragment& line)
       type_(kLine),
       sub_type_(static_cast<unsigned>(line.GetLineBoxType())),
       style_variant_(static_cast<unsigned>(line.GetStyleVariant())),
+      is_hidden_due_to_layout_(line.IsHiddenDueToLayout()),
       text_direction_(static_cast<unsigned>(line.BaseDirection())) {
   DCHECK(!IsFormattingContextRoot());
 }
@@ -133,9 +134,7 @@ FragmentItem::FragmentItem(const PhysicalBoxFragment& box,
       layout_object_(box.GetLayoutObject()),
       type_(kBox),
       style_variant_(static_cast<unsigned>(box.GetStyleVariant())),
-      // Blink's PhysicalFragment::IsHiddenDueToLayout() also tells whether
-      // `-webkit-line-clamp` hides the box, which its lines are not yet.
-      is_hidden_due_to_layout_(box.GetLayoutObject()->IsTruncated()),
+      is_hidden_due_to_layout_(box.IsHiddenDueToLayout()),
       text_direction_(static_cast<unsigned>(resolved_direction)) {
   DCHECK_EQ(IsFormattingContextRoot(), box.IsFormattingContextRoot());
 }
@@ -329,7 +328,7 @@ bool FragmentItem::IsGeneratedText() const {
 }
 
 bool FragmentItem::IsListMarker() const {
-  return false;
+  return layout_object_ && layout_object_->IsLayoutOutsideListMarker();
 }
 
 LayoutObject& FragmentItem::BlockInInline() const {

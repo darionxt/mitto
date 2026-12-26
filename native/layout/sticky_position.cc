@@ -1,4 +1,5 @@
 // Copyright 2016 The Chromium Authors
+// Copyright 2020 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -92,6 +93,9 @@
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/scrollable_area.h"
+#include "mitto/layout/table/layout_table.h"
+#include "mitto/layout/table/layout_table_cell.h"
+#include "mitto/layout/table/layout_table_row.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/length.h"
 #include "mitto/style/length_functions.h"
@@ -163,9 +167,17 @@ LayoutUnit ScrollOffsetOf(const LayoutBoxModelObject& object,
   return horizontal ? offset.left : offset.top;
 }
 
-// LayoutBoxModelObject::StickyContainer(), without the anonymous ones.
+// LayoutBoxModelObject::StickyContainer(), without the anonymous ones. That of
+// a cell or a row is the table.
 const LayoutBox& StickyContainerOf(const LayoutBoxModelObject& object) {
-  const LayoutBox* container = object.ContainingBlock();
+  const LayoutBox* container;
+  if (const auto* const cell = DynamicTo<LayoutTableCell>(object)) {
+    container = cell->Table();
+  } else if (const auto* const row = DynamicTo<LayoutTableRow>(object)) {
+    container = row->Table();
+  } else {
+    container = object.ContainingBlock();
+  }
   while (container->IsAnonymous()) {
     container = container->ContainingBlock();
   }

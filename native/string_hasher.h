@@ -88,6 +88,8 @@
 
 #include <string_view>
 
+#include "base/containers/span.h"
+
 namespace mitto {
 
 // HashString24() with PlainHashReader: what StringImpl::GetHash() gives a
@@ -104,6 +106,9 @@ uint32_t CaseFoldingHashString24(std::string_view name);
 // units, such as an attribute's name. One of Latin-1 characters hashes as its
 // 8-bit form does, and any other as the bytes of its UTF-16.
 uint32_t HashWideString24(std::u16string_view data);
+
+// rapidhash(), whose lower half is Blink's hash of keys that are plain numbers.
+uint64_t RapidHash(base::span<const uint8_t> data);
 
 }  // namespace mitto
 

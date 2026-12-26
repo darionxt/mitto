@@ -1171,10 +1171,11 @@ bool EventTarget::FireEventListeners(Event* event) {
       }
       continue;
     }
-    // JSBasedEventListener::Invoke(): the listener runs in its own realm,
-    // where the event gets its wrapper if it has none yet, whose window's
-    // current event is the event while it runs, which window.event gives,
-    // unless the listener is in a shadow tree, and then what it was before.
+    // JSBasedEventListener::Invoke(): the listener runs in its own realm, whose
+    // window's current event is the event while it runs, which window.event
+    // gives, unless the listener is in a shadow tree, and then what it was
+    // before. The event gets its wrapper in the target's realm if it has none
+    // yet.
     const v8::Local<v8::Value> listener = entry->attribute_handler()
                                               ? HandlerOf(isolate, *entry)
                                               : entry->callback(isolate);
@@ -1237,7 +1238,16 @@ bool EventTarget::FireEventListeners(Event* event) {
       }
     }
     const v8::Local<v8::Value> current_target = ToV8(isolate);
-    const v8::Local<v8::Value> event_wrapper = event->ToV8(isolate);
+    v8::Local<v8::Context> event_context;
+    if (!ExecutionContext::V8ContextOf(isolate, target_context)
+             .ToLocal(&event_context)) {
+      event_context = listener_context;
+    }
+    v8::Local<v8::Value> event_wrapper;
+    {
+      const bindings::ReceiverRealmScope event_scope(isolate, event_context);
+      event_wrapper = event->ToV8(isolate);
+    }
     event->SetHandlingPassive(PassiveModeOf(*entry));
     const cppgc::Persistent<Event> previous_event(
         window ? window->CurrentEvent() : nullptr);

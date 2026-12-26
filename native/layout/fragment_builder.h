@@ -28,6 +28,7 @@
 #include "mitto/layout/geometry/margin_strut.h"
 #include "mitto/layout/layout_input_node.h"
 #include "mitto/layout/layout_result.h"
+#include "mitto/layout/list/unpositioned_list_marker.h"
 #include "mitto/layout/logical_fragment_link.h"
 #include "mitto/layout/oof_positioned_node.h"
 #include "mitto/layout/physical_fragment.h"
@@ -126,6 +127,18 @@ class FragmentBuilder {
   ExclusionSpace& GetExclusionSpace() { return exclusion_space_; }
   void SetExclusionSpace(const ExclusionSpace& exclusion_space) {
     exclusion_space_ = exclusion_space;
+  }
+
+  // The outside marker of a list item, while it waits for a place.
+  const UnpositionedListMarker& GetUnpositionedListMarker() const {
+    return unpositioned_list_marker_;
+  }
+  void SetUnpositionedListMarker(const UnpositionedListMarker& marker) {
+    DCHECK(!unpositioned_list_marker_ || !marker);
+    unpositioned_list_marker_ = marker;
+  }
+  void ClearUnpositionedListMarker() {
+    unpositioned_list_marker_ = UnpositionedListMarker();
   }
 
   // See |ConstraintSpace::LinesUntilClamp()|.
@@ -237,6 +250,9 @@ class FragmentBuilder {
   // inline boxes around a block in an inline are.
   void SetIsOpaque() { is_opaque_ = true; }
 
+  // See ConstraintSpace::IsHiddenDueToLayout(), which this starts with.
+  void SetIsHiddenDueToLayout(bool value) { is_hidden_due_to_layout_ = value; }
+
   // Takes over what an inline formatting context's child has to give its
   // container, at `child_offset` with `relative_offset` from `position:
   // relative`.
@@ -298,6 +314,8 @@ class FragmentBuilder {
   ExclusionSpace exclusion_space_;
   std::optional<int> lines_until_clamp_;
 
+  UnpositionedListMarker unpositioned_list_marker_;
+
   // See LayoutResult::BlockEndAnnotationSpace().
   LayoutUnit block_end_annotation_space_;
 
@@ -322,6 +340,7 @@ class FragmentBuilder {
   bool is_new_fc_ = false;
   bool is_block_in_inline_ = false;
   bool is_opaque_ = false;
+  bool is_hidden_due_to_layout_ = false;
   bool has_descendant_that_depends_on_percentage_block_size_ = false;
   bool has_orthogonal_fallback_size_descendant_ = false;
   bool may_have_descendant_above_block_start_ = false;

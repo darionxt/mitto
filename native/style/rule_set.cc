@@ -362,6 +362,11 @@ void RuleSet::AddChildRules(const StyleRuleList& rules,
         function_rules_.push_back(
             {base::WrapRefCounted(&To<StyleRuleFunction>(*rule)), place.layer});
         break;
+      case StyleRuleBase::Type::kCounterStyle:
+        counter_style_rules_.push_back(
+            {base::WrapRefCounted(&To<StyleRuleCounterStyle>(*rule)),
+             place.layer});
+        break;
       case StyleRuleBase::Type::kPositionTry:
         position_try_rules_.push_back(
             {base::WrapRefCounted(&To<StyleRulePositionTry>(*rule)),
@@ -387,7 +392,6 @@ void RuleSet::AddChildRules(const StyleRuleList& rules,
         break;
       }
       // These are for what asks for them by name, which is not here yet.
-      case StyleRuleBase::Type::kCounterStyle:
       case StyleRuleBase::Type::kFontFeatureValues:
       case StyleRuleBase::Type::kFontPaletteValues:
       case StyleRuleBase::Type::kViewTransition:

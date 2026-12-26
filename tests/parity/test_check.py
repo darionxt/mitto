@@ -7,6 +7,7 @@ import pytest
 
 from mitto._native import RequestError
 from tests.parity.conftest import SAMPLE_RELEASE, ChangeBaseline, sample_form
+from tools.capture import RecordingError
 from tools.capture.recording import Json
 from tools.parity import Baseline, BaselineError, Gap, find_gaps, fingerprint, load_baselines, mismatches
 
@@ -100,6 +101,16 @@ def test_a_request_without_a_response_is_one_gap() -> None:
     baseline = Baseline("157", "fetch", "h3", {"protocol": "h3", "tls": {}})
 
     assert find_gaps([baseline], refused) == [Gap("157", "fetch", "h3", "response", "a response", "net error -102")]
+
+
+def test_a_recording_with_no_single_normal_form_names_its_baseline() -> None:
+    def unlike(_baseline: Baseline) -> dict[str, Json]:
+        raise RecordingError("connections 1 and 2 carried requests but look different: http3.streams [] and []")
+
+    baseline = Baseline("157", "document_style", "h3", {"protocol": "h3"})
+
+    with pytest.raises(RecordingError, match="Chrome 157, document_style, h3: connections 1 and 2"):
+        find_gaps([baseline], unlike)
 
 
 def test_a_changed_baseline_is_a_mismatch_with_the_list_made_before_the_change(

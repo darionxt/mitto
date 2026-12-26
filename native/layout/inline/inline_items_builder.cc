@@ -699,6 +699,10 @@ void InlineItemsBuilder::AppendOutOfFlowPositioned(
   has_out_of_flow_positioned_ = true;
 }
 
+void InlineItemsBuilder::AppendListMarker(LayoutObject& layout_object) {
+  AppendOpaque(InlineItem::kListMarker, &layout_object);
+}
+
 void InlineItemsBuilder::RemoveTrailingCollapsibleSpaceIfExists() {
   InlineItem* const item = LastItemToCollapseWith();
   if (item && item->EndCollapseType() == InlineItem::kCollapsible) {

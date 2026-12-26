@@ -10,7 +10,7 @@ from typing import cast
 
 from mitto import RequestError, Session
 from mitto._persona import WINDOWS_PERSONAS
-from tools.capture import CaptureServer, Case, Recording, normal_form
+from tools.capture import CaptureServer, Case, Recording, RecordingError, normal_form
 from tools.capture.recording import Json
 from tools.parity.gaps import Gap, differences
 from tools.parity.replay import (
@@ -225,7 +225,7 @@ def find_gaps(baselines: Iterable[Baseline], recorder: Recorder = record) -> lis
 
     Raises:
         BaselineError: No Persona presents the Chrome Release of a Baseline, or no run records its Recording Case.
-        RecordingError: The connections that carried a Baseline's requests do not look the same.
+        RecordingError: The connections that carried a Baseline's requests do not look the same. It names the Baseline.
         NativeLibraryError: The native library cannot be used.
     """
     replayed = [baseline for baseline in baselines if made_by_a_page(baseline.case) is None]
@@ -235,6 +235,9 @@ def find_gaps(baselines: Iterable[Baseline], recorder: Recorder = record) -> lis
             recorded = recorder(baseline)
         except RequestError as error:
             found = [(_RESPONSE_FIELD, _A_RESPONSE, f"net error {error.net_error}")]
+        except RecordingError as error:
+            name = f"Chrome {baseline.release}, {baseline.case}, {baseline.protocol}"
+            raise RecordingError(f"{name}: {error}") from error
         else:
             found = differences(baseline.fingerprint, recorded)
         return [Gap(baseline.release, baseline.case, baseline.protocol, *difference) for difference in found]

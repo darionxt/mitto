@@ -27,11 +27,10 @@
 
 #include "mitto/dom/attached_traversals.h"
 
-#include <vector>
-
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/node_iterator.h"
 #include "mitto/dom/range.h"
@@ -149,10 +148,10 @@ void AttachedTraversals::DidMergeText(Text& node, Text& next, uint32_t offset) {
 
 void AttachedTraversals::DidMoveTreeToNewDocument(Node& root,
                                                   Document& document) {
-  // On the stack, where the collector finds them, since moving one changes
-  // the lists.
-  std::vector<Range*> ranges;
-  std::vector<NodeIterator*> iterators;
+  // Held here, since the entries hold them weakly, moving one changes the
+  // lists, and a new entry may run the collector.
+  HeapValueVector<cppgc::Member<Range>> ranges;
+  HeapValueVector<cppgc::Member<NodeIterator>> iterators;
   ForEach([&](Range* range, NodeIterator* iterator) {
     if (range) {
       ranges.push_back(range);

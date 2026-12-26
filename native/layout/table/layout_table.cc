@@ -9,6 +9,8 @@
 #include "base/check.h"
 #include "base/check_op.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/layout/block_node.h"
+#include "mitto/layout/table/layout_table_cell.h"
 #include "mitto/layout/table/layout_table_section.h"
 #include "mitto/layout/table/table_borders.h"
 
@@ -145,6 +147,26 @@ const char* LayoutTable::GetName() const {
 
 bool LayoutTable::CanMergeWith(const LayoutBoxModelObject& other) const {
   return other.IsTable();
+}
+
+bool LayoutTable::IsFirstCell(const LayoutTableCell& cell) const {
+  const LayoutObject* const row = cell.Parent();
+  if (cell.PreviousSibling() || row->PreviousSibling()) {
+    return false;
+  }
+  const TableGroupedChildren grouped_children(
+      BlockNode(const_cast<LayoutTable*>(this)));
+  const TableGroupedChildrenIterator first_section = grouped_children.begin();
+  return first_section != grouped_children.end() &&
+         (*first_section).GetLayoutBox() == row->Parent();
+}
+
+PhysicalBoxStrut LayoutTable::BorderOutsets() const {
+  if (HasCollapsedBorders() && cached_table_borders_) {
+    return cached_table_borders_->TableBorder().ConvertToPhysical(
+        Style().GetWritingDirection());
+  }
+  return LayoutBlock::BorderOutsets();
 }
 
 }  // namespace mitto

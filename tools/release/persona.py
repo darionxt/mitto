@@ -190,6 +190,9 @@ _KINDS = {
     "module_css": _KindSource(
         credentials_mode="same-origin", lines="css_module", hints="client_hints_script", own="css_module"
     ),
+    # And so does a module of a paint worklet, with the Sec-Fetch-Dest of its destination. A worklet's fetches are not its
+    # document's, and Blink adds the hints to a document's alone.
+    "paint_worklet": _KindSource(credentials_mode="same-origin", lines="paint_worklet"),
     # What a link prefetches goes in mode no-cors with credentials, as an element's request does.
     "prefetch": _KindSource(credentials_mode="include", lines="prefetch", hints="client_hints_script"),
     # A style sheet of XSLT goes in mode same-origin with credentials. Its imports and includes wait as a synchronous

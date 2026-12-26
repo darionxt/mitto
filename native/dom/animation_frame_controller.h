@@ -132,6 +132,9 @@ class AnimationFrameController {
   // what came near the viewport: `steps` runs at the end of the next frame,
   // after its callbacks.
   void RequestPostLifecycleSteps(base::OnceClosure steps);
+  // Whether the lifecycle of a frame has seen the last change that
+  // StyleChangeCount() counts.
+  bool HadFrameSinceStyleChange() const;
 
   // The animations of the window's document need a frame. Its end, which
   // UpdateAnimationsAtEnd() is, does away with the need.
@@ -242,6 +245,8 @@ class AnimationFrameController {
   std::vector<base::OnceClosure> tasks_;
   bool has_autofocus_candidates_ = false;
   std::vector<base::OnceClosure> post_lifecycle_steps_;
+  // StyleChangeCount() at the last frame, or none before the first.
+  std::optional<uint64_t> style_change_count_of_frame_;
   int32_t last_id_ = 0;
   bool animations_need_frame_ = false;
   bool frame_requested_ = false;
