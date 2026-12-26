@@ -180,6 +180,42 @@ def test_the_result_of_a_scroll_is_of_the_realm_of_its_receiver() -> None:
     assert json.loads(result) == [[1, 1], [1, 1], [0, 0]]
 
 
+def test_a_smooth_scroll_ends_as_its_scroller_goes() -> None:
+    # What Chrome gives in web-platform-tests' css/cssom-view/element-scroll-promise-after-removal.html, which counts
+    # as many frames: with its frame gone, a promise stays as it is.
+    result, gaps = _evaluate(
+        """(async () => {
+          const a_scroller = (document) => {
+            const scroller = document.body.appendChild(document.createElement("div"));
+            scroller.style.cssText = "overflow: scroll; height: 100px";
+            scroller.appendChild(document.createElement("div")).style.height = "2000px";
+            return scroller;
+          };
+          const outcome = async (promise) => {
+            const frames = async () => {
+              for (let i = 0; i < 120; ++i) await new Promise((resolve) => requestAnimationFrame(resolve));
+              return "waits";
+            };
+            return Promise.race([promise.then(() => "resolved"), frames()]);
+          };
+          const outcomes = [];
+          for (const method of ["scrollTo", "scrollBy"]) {
+            const scroller = a_scroller(document);
+            const promise = scroller[method]({top: 1000, behavior: "smooth"});
+            scroller.remove();
+            outcomes.push(await outcome(promise));
+          }
+          const frame = document.body.appendChild(document.createElement("iframe"));
+          const promise = a_scroller(frame.contentDocument).scrollBy({top: 1000, behavior: "smooth"});
+          frame.remove();
+          outcomes.push(await outcome(promise));
+          return JSON.stringify(outcomes);
+        })()"""
+    )
+    assert gaps == ()
+    assert json.loads(result) == ["resolved", "resolved", "waits"]
+
+
 # The values of the next three follow from Blink's code: DOMVisualViewport::width() and scale(), the size that
 # LocalFrameView::UpdateStyleAndLayout() compares, and a frame's, which is 0 by 0 until it first shows.
 
