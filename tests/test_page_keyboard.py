@@ -2,9 +2,8 @@
 they come, how a call ends, and what a key lets a page do.
 
 What Chrome gave is in the Baselines of input, tests/baselines/157/input/, whose keys are replayed here from the first one
-on: what is typed into an editing host, and of what is typed into a field only the keys' own events, since a key types
-nothing there yet. What the other keys do by themselves is in tests/test_page_key_actions.py. docs/runtime.md, "Input",
-says what a Page does.
+on. What the keys that type nothing do by themselves is in tests/test_page_key_actions.py. docs/runtime.md, "Input", says
+what a Page does.
 """
 
 import concurrent.futures
@@ -107,8 +106,8 @@ def _seen(page: Any) -> list[str]:
     return [f"{key['type']} {key['key']}" for key in _keys(page)]
 
 
-def _type_as_chrome(monkeypatch: pytest.MonkeyPatch, name: str, element: str) -> list[list[dict[str, Any]]]:
-    """Give `element` the keys of a Baseline, and return what the page saw of them and what the Baseline has of them."""
+@pytest.mark.parametrize(("name", "element"), [("type_field", "field"), ("type_editing_host", "edit")])
+def test_typing_is_chromes(page_program: None, monkeypatch: pytest.MonkeyPatch, name: str, element: str) -> None:
     monkeypatch.setattr(input_check, "Session", mitto.Session)
     [baseline] = [
         item
@@ -125,7 +124,7 @@ def _type_as_chrome(monkeypatch: pytest.MonkeyPatch, name: str, element: str) ->
     recorded = record_input(baseline, play).record
 
     assert recorded is not None
-    return [_from_first_key(form) for form in (input_normal_form(recorded), baseline.baseline.form)]
+    assert _from_first_key(input_normal_form(recorded)) == _from_first_key(baseline.baseline.form)
 
 
 def _from_first_key(form: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -139,25 +138,6 @@ def _from_first_key(form: Mapping[str, Any]) -> list[dict[str, Any]]:
         state = event.get("state", state)
         events.append({**event, "state": {name: value for name, value in state.items() if name != "hover"}})
     return list(itertools.dropwhile(lambda event: event["type"] != "keydown", events))
-
-
-def test_typing_into_an_editing_host_is_chromes(page_program: None, monkeypatch: pytest.MonkeyPatch) -> None:
-    seen, chromes = _type_as_chrome(monkeypatch, "type_editing_host", "edit")
-    assert seen == chromes
-
-
-def test_the_events_of_keys_in_a_field_are_chromes(page_program: None, monkeypatch: pytest.MonkeyPatch) -> None:
-    seen, chromes = _type_as_chrome(monkeypatch, "type_field", "field")
-    assert _key_events(seen) == _key_events(chromes)
-
-
-def _key_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The events of keys and of the focus, without the page's state."""
-    return [
-        {name: value for name, value in event.items() if name != "state"}
-        for event in events
-        if event["type"] in ("keydown", "keypress", "keyup", "blur", "focusout", "focus", "focusin")
-    ]
 
 
 def test_type_goes_to_the_element_with_the_focus(page: Any) -> None:

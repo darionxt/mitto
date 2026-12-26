@@ -62,8 +62,8 @@
 // first. The element keeps one object of a subclass for its type, and a new
 // one when its type attribute names another. Of Blink's InputTypeView, the
 // half that draws the control and handles its events, the same object has the
-// default actions of the keys that type nothing; typing comes later (roadmap,
-// M9), and nothing draws in a Page.
+// default actions of keys and what typing makes of the value; nothing draws in
+// a Page.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/input_type.h
 // Upstream: third_party/blink/renderer/core/html/forms/input_type.cc
