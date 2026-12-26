@@ -161,6 +161,7 @@
 #include "mitto/dom/counters_attachment_context.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/html_slot_element.h"
@@ -185,7 +186,6 @@
 #include "mitto/layout/constraint_space_builder.h"
 #include "mitto/layout/geometry/logical_size.h"
 #include "mitto/layout/layout_box.h"
-#include "mitto/layout/layout_box_model_object.h"
 #include "mitto/layout/layout_counter.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_quote.h"
@@ -462,19 +462,13 @@ void BoxTree::Layout(const PhysicalSize& size) {
     LoadFontsIn(*view_);
   }
 
-  // LocalFrameView::ExecutePendingStickyUpdates(). A container comes before
-  // what is in it.
-  if (view_->HasStickyBoxes()) {
-    bool has_sticky_boxes = false;
-    for (LayoutObject* object = view_; object;
-         object = object->NextInPreOrder()) {
-      if (auto* const box = DynamicTo<LayoutBoxModelObject>(object)) {
-        box->UpdateStickyPosition();
-        has_sticky_boxes = has_sticky_boxes || box->IsStickyPositioned();
-      }
-    }
-    view_->SetHasStickyBoxes(has_sticky_boxes);
+  // DelayScrollOffsetClampScope's end.
+  if (FrameScrolling* const frame_scrolling =
+          document_->ExistingFrameScrolling()) {
+    frame_scrolling->RestoreHiddenViewport(*view_);
+    frame_scrolling->ClampScrollOffsets();
   }
+  view_->UpdateStickyPositions(*view_);
 }
 
 void BoxTree::UpdateForSizeContainer(Element& container,
@@ -695,6 +689,7 @@ void BoxTree::FontsDidChange(fonts::FontInvalidationReason reason) {
 }
 
 void BoxTree::Detach() {
+  view_->DisposeScrollableArea();
   if (Element* const root = document_->DocumentElement()) {
     DetachLayoutTree(*root);
   }
@@ -1213,6 +1208,7 @@ void BoxTree::PropagateStyleToViewport() {
                            : OverflowOfViewport(overflow_style.OverflowY()));
   builder.SetScrollbarGutter(from_root.ScrollbarGutter());
   builder.SetScrollbarWidth(from_root.ScrollbarWidth());
+  builder.SetScrollBehavior(from_root.GetScrollBehavior());
   view_->SetStyle(builder.BuildStyle());
 }
 

@@ -28,6 +28,10 @@ _TIMEOUT_SECONDS = 60
 _TESTS = Path(__file__).resolve().parent
 _CASES = (_TESTS / "ui_event_cases.js").read_text(encoding="utf-8")
 _PAGE = b"<!DOCTYPE html><html><head><title>t</title></head><body></body></html>"
+_SCROLLED_PAGE = (
+    b"<!DOCTYPE html><div style='height: 5000px'></div>"
+    b"<script>scrollTo(0, 300); parent.postMessage(scrollY, '*')</script>"
+)
 _CHROME_CASES: dict[str, str] = json.loads((_TESTS / "data" / "ui_event_cases.json").read_text(encoding="utf-8"))[
     "cases"
 ]
@@ -36,14 +40,15 @@ _ANGLE = re.compile(r"\d\.\d{12,}")
 
 
 class _EmptyPageHandler(http.server.BaseHTTPRequestHandler):
-    """Gives the empty page at every path."""
+    """Gives a page that scrolls itself at /scrolled, and the empty page at every other path."""
 
     def do_GET(self) -> None:
+        body = _SCROLLED_PAGE if self.path == "/scrolled" else _PAGE
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Content-Length", str(len(_PAGE)))
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(_PAGE)
+        self.wfile.write(body)
 
     def log_message(self, format: str, *args: Any) -> None:
         pass
@@ -97,6 +102,24 @@ def test_a_ui_event_case_gives_what_chrome_gives(cases: dict[str, str], name: st
 
 def test_the_page_runs_every_case_that_chrome_ran(cases: dict[str, str]) -> None:
     assert list(cases) == list(_CHROME_CASES)
+
+
+@pytest.mark.parametrize(("host", "page_y"), [("127.0.0.1", 305), ("localhost", 5)])
+def test_a_view_adds_its_scroll_offset_unless_it_is_of_another_site(page: Any, host: str, page_y: int) -> None:
+    # As Blink's InitCoordinates() asks a LocalDOMWindow alone. localhost is another site than 127.0.0.1, so Chrome has its
+    # frame in another process, and the page's script has a RemoteDOMWindow for it.
+    script = """(async (host) => {
+      const frame = document.createElement("iframe");
+      const scrolled = new Promise((resolve) => addEventListener("message", (e) => resolve(e.data), { once: true }));
+      frame.src = `http://${host}:${location.port}/scrolled`;
+      document.body.append(frame);
+      const scrollY = await scrolled;
+      const event = new MouseEvent("click", { clientX: 4, clientY: 5, view: frame.contentWindow });
+      const place = [scrollY, event.pageX, event.pageY];
+      frame.remove();
+      return place;
+    })"""
+    assert page.evaluate(f"{script}({json.dumps(host)})", timeout=_TIMEOUT_SECONDS) == [300, 4, page_y]
 
 
 def test_accel_is_the_control_key_on_windows(page: Any) -> None:

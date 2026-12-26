@@ -117,6 +117,20 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
       controller->FlushAutofocusCandidates();
     }
   }
+  // 8: resize, also of the documents whose views throttle.
+  for (const base::WeakPtr<AnimationFrameController>& controller :
+       all_controllers) {
+    if (controller) {
+      controller->DispatchEvents(AnimationFrameController::EventStep::kResize);
+    }
+  }
+  // 9: the scroll steps.
+  for (const base::WeakPtr<AnimationFrameController>& controller :
+       controllers) {
+    if (controller) {
+      controller->DispatchEvents(AnimationFrameController::EventStep::kScroll);
+    }
+  }
   // 11: the animations, then the events that they and the DOM queued but those
   // of other steps, such as a dialog's close.
   for (const base::WeakPtr<AnimationFrameController>& controller :

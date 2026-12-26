@@ -2,6 +2,14 @@
 // Copyright (C) 2001 Tobias Anton (anton@stud.fbi.fh-darmstadt.de)
 // Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)
 // Copyright (C) 2003, 2005, 2006, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+//                     1999 Lars Knoll <knoll@kde.org>
+//                     1999 Antti Koivisto <koivisto@kde.org>
+//                     2000 Dirk Mueller <mueller@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+//           (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2009 Google Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -27,8 +35,10 @@
 #include "mitto/dom/window.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/paint_layer.h"
+#include "mitto/layout/scrollable_area.h"
 #include "mitto/style/computed_style.h"
 #include "ui/gfx/geometry/vector2d_f.h"
 
@@ -72,6 +82,12 @@ float LayoutZoomFactor(const Window* window) {
              : 1;
 }
 
+gfx::Vector2dF LayoutViewportScrollOffset(const Document& document) {
+  const LayoutView* const view = document.GetLayoutView();
+  const ScrollableArea* const area = view ? view->GetScrollableArea() : nullptr;
+  return area ? area->GetScrollOffset() : gfx::Vector2dF();
+}
+
 std::optional<gfx::PointF> MouseEventOffsetInTarget(
     Node& target,
     const gfx::PointF& absolute_location,
@@ -113,7 +129,7 @@ std::optional<gfx::PointF> MouseEventOffsetInTarget(
 
 std::optional<gfx::PointF> MouseEventLocationInLayer(
     Node& target,
-    const gfx::PointF& client_point,
+    const gfx::PointF& page_point,
     float zoom_factor) {
   // Adjust layerLocation to be relative to the layer.
   // FIXME: event.layerX and event.layerY are poorly defined,
@@ -134,9 +150,10 @@ std::optional<gfx::PointF> MouseEventLocationInLayer(
     layer_object = layer_object->Parent();
   }
 
-  // DocumentToFrame() turns Blink's page coordinates into the viewport's.
-  gfx::PointF layer_location = client_point;
+  gfx::PointF layer_location = page_point;
   layer_location.Scale(zoom_factor);
+  // LocalFrameView::DocumentToFrame().
+  layer_location -= LayoutViewportScrollOffset(node->GetDocument());
   layer_location -=
       gfx::Vector2dF(LocalToAbsolutePoint(*layer_object, PhysicalOffset()));
   layer_location.Scale(1 / zoom_factor);

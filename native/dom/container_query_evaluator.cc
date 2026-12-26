@@ -457,7 +457,7 @@ KleeneValue ContainerQueryEvaluator::EvaluateFeature(
                                    StyleOf(container));
   }
   if (IsScrollStateFeature(feature.feature)) {
-    // Nothing is stuck, snapped or scrolled while nothing scrolls.
+    // What is stuck, snapped or scrolled is not looked at yet, so nothing is.
     const MediaQueryExpValue& value = feature.bounds.right.value;
     return value.IsId() && value.Id() == u"none" ? KleeneValue::kTrue
                                                  : KleeneValue::kFalse;
