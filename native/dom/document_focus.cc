@@ -273,14 +273,15 @@ bool Document::SetFocusedElement(Element* new_focused_element,
     // being removed with OmitBlurEventOnElementRemoval, which is not in
     // Chrome 157.
     if (params.blur_event_behavior == BlurEventBehavior::kFire) {
-      old_focused_element->DispatchBlurEvent(new_focused_element, params.type);
+      old_focused_element->DispatchBlurEvent(new_focused_element, params.type,
+                                             params.source_capabilities);
       if (focused_element_) {
         handler_shifted_focus();
       }
-      old_focused_element->DispatchFocusOutEvent(u"focusout",
-                                                 new_focused_element);
-      old_focused_element->DispatchFocusOutEvent(u"DOMFocusOut",
-                                                 new_focused_element);
+      old_focused_element->DispatchFocusOutEvent(
+          u"focusout", new_focused_element, params.source_capabilities);
+      old_focused_element->DispatchFocusOutEvent(
+          u"DOMFocusOut", new_focused_element, params.source_capabilities);
       if (focused_element_) {
         handler_shifted_focus();
       }
@@ -337,17 +338,20 @@ bool Document::SetFocusedElement(Element* new_focused_element,
     focused_element_->UpdateSelectionOnFocus(params.selection_behavior,
                                              params.options);
 
-    focused_element_->DispatchFocusEvent(old_focused_element, params.type);
+    focused_element_->DispatchFocusEvent(old_focused_element, params.type,
+                                         params.source_capabilities);
     if (shifted()) {
       return false;
     }
     focused_element_->DispatchFocusInEvent(u"focusin", old_focused_element,
-                                           params.type);
+                                           params.type,
+                                           params.source_capabilities);
     if (shifted()) {
       return false;
     }
     focused_element_->DispatchFocusInEvent(u"DOMFocusIn", old_focused_element,
-                                           params.type);
+                                           params.type,
+                                           params.source_capabilities);
     if (shifted()) {
       return false;
     }

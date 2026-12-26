@@ -71,11 +71,13 @@ BeginFrameSource::BeginFrameSource(
     base::sequence_manager::SequenceManager* sequence_manager,
     base::sequence_manager::TaskQueue* compositor_queue,
     Priorities priorities,
-    IdleHelper* idle_helper)
+    IdleHelper* idle_helper,
+    base::RepeatingClosure did_process_frame)
     : sequence_manager_(sequence_manager),
       compositor_queue_(compositor_queue),
       priorities_(priorities),
       idle_helper_(idle_helper),
+      did_process_frame_(std::move(did_process_frame)),
       frame_timer_(compositor_queue->task_runner()),
       stop_observing_timer_(compositor_queue->task_runner()) {
   compositor_queue_->SetQueuePriority(priorities_.normal);
@@ -249,6 +251,7 @@ void BeginFrameSource::DidProcessTask(const base::PendingTask& pending_task) {
       rendering_starved_ = false;
       compositor_queue_->SetQueuePriority(priorities_.normal);
     }
+    did_process_frame_.Run();
     return;
   }
   if (!rendering_starved_ &&

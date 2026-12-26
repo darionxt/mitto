@@ -60,6 +60,17 @@ std::string Modify(std::u16string_view body,
   return modified ? document.Markup(modified->selection) : "unchanged";
 }
 
+// The same by a page of `distance` pixels.
+std::string ModifyByPage(std::u16string_view body,
+                         SelectionModifyAlteration alter,
+                         int32_t distance,
+                         SelectionModifyDirection direction) {
+  const EditingDocument document(body);
+  const std::optional<SelectionInDomTree> modified =
+      ModifySelectionByPage(document.Selection(), alter, distance, direction);
+  return modified ? document.Markup(*modified) : "unchanged";
+}
+
 // The same after each of `steps` changes in turn, on lines of their own, where
 // each goes on from the one before as in a page.
 std::string ModifyInSteps(std::u16string_view body,
@@ -389,6 +400,36 @@ TEST(SelectionModifierTest, ParagraphBoundaries) {
             "<div>ab<b>cd</b>ef|</div>");
   EXPECT_EQ(Modify(kMixed, kExtend, kForward, kParagraphBoundary),
             "<div>a^b|<b>cd</b>ef</div>");
+}
+
+// By page, which Blink has no test of.
+
+TEST(SelectionModifierTest, Pages) {
+  // Lines that are 20 pixels apart.
+  constexpr std::u16string_view kTop =
+      u"<p style='line-height: 20px'>|ab<br>ab<br>ab<br>ab</p>";
+  EXPECT_EQ(ModifyByPage(kTop, kMove, 39, kForward),
+            "<p>ab<br>|ab<br>ab<br>ab</p>");
+  EXPECT_EQ(ModifyByPage(kTop, kMove, 40, kForward),
+            "<p>ab<br>ab<br>|ab<br>ab</p>");
+  EXPECT_EQ(ModifyByPage(kTop, kExtend, 40, kForward),
+            "<p>^ab<br>ab<br>|ab<br>ab</p>");
+  EXPECT_EQ(ModifyByPage(kTop, kMove, 0, kForward), "unchanged");
+  // Less than a line.
+  EXPECT_EQ(ModifyByPage(kTop, kMove, 19, kForward), "unchanged");
+  // Past the last line, to the end of it.
+  EXPECT_EQ(ModifyByPage(kTop, kMove, 100, kForward),
+            "<p>ab<br>ab<br>ab<br>ab|</p>");
+  // A range starts from its end on the side that it goes to. From the first
+  // and the last line it goes on to their start and end, no farther away.
+  constexpr std::u16string_view kRange =
+      u"<p style='line-height: 20px'>ab<br>a^b<br>a|b<br>ab</p>";
+  EXPECT_EQ(ModifyByPage(kRange, kMove, 20, kBackward),
+            "<p>|ab<br>ab<br>ab<br>ab</p>");
+  EXPECT_EQ(ModifyByPage(kRange, kMove, 20, kForward),
+            "<p>ab<br>ab<br>ab<br>ab|</p>");
+  EXPECT_EQ(ModifyByPage(kRange, kExtend, 20, kBackward),
+            "<p>ab<br>a|b<br>ab<br>ab</p>");
 }
 
 }  // namespace
