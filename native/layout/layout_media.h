@@ -29,6 +29,7 @@
 #define MITTO_LAYOUT_LAYOUT_MEDIA_H_
 
 #include "mitto/layout/layout_image.h"
+#include "mitto/layout/layout_object.h"
 #include "mitto/layout/natural_sizing_info.h"
 
 namespace mitto {
@@ -53,6 +54,7 @@ class LayoutVideo final : public LayoutMedia {
   explicit LayoutVideo(HTMLVideoElement* element);
 
   const char* GetName() const override;
+  bool IsVideo() const override;
 
   // The element calls it too as it gets the box, as Blink's
   // UpdateFromElement() does.
@@ -66,6 +68,11 @@ class LayoutVideo final : public LayoutMedia {
 
  private:
   const HTMLVideoElement& VideoElement() const;
+};
+
+template <>
+struct DowncastTraits<LayoutVideo> {
+  static bool AllowFrom(const LayoutObject& object) { return object.IsVideo(); }
 };
 
 }  // namespace mitto

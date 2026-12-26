@@ -111,6 +111,9 @@ class HTMLVideoElement final : public HTMLMediaElement {
   void StartMonitoring();
   void LoadDeferredMediaIfNeeded();
   void OnLazyLoadResumed();
+  // Has the next frame give a lazy element without a poster its box, as each of
+  // Blink's frames does.
+  void RequestBoxIfLazy();
 
   // Runs the member `method` as a microtask of the document's agent, while the
   // element lives.

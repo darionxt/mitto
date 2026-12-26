@@ -629,6 +629,10 @@ bool LayoutObject::IsCanvas() const {
   return false;
 }
 
+bool LayoutObject::IsVideo() const {
+  return false;
+}
+
 bool LayoutObject::IsReplacedNormalFlowStackingContext() const {
   return false;
 }

@@ -45,6 +45,7 @@
 #include "mitto/dom/image_loader.h"
 #include "mitto/dom/miscellaneous_operations.h"
 #include "mitto/dom/window.h"
+#include "mitto/layout/casting.h"
 #include "mitto/layout/layout_media.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
@@ -105,6 +106,7 @@ Node::InsertionNotificationRequest HTMLVideoElement::InsertedInto(
     lazy_media_load_state_ = LazyMediaLoadState::kDeferred;
     StartMonitoring();
   }
+  RequestBoxIfLazy();
   return request;
 }
 
@@ -134,9 +136,9 @@ void HTMLVideoElement::DidCloneAttributes() {
 }
 
 void HTMLVideoElement::DidAttachBoxes() {
-  // The box of a video is always a LayoutVideo.
-  if (LayoutObject* const box = GetLayoutObject()) {
-    static_cast<LayoutVideo*>(box)->UpdateNaturalSize();
+  // An image of its style may take the place of the video.
+  if (auto* const box = DynamicTo<LayoutVideo>(GetLayoutObject())) {
+    box->UpdateNaturalSize();
   }
   if (image_loader_) {
     image_loader_->OnAttachLayoutTree();
@@ -159,6 +161,7 @@ void HTMLVideoElement::VideoAttributeChanged(const QualifiedName& name,
     if (IsLazy(old_value) && !IsLazy(new_value)) {
       LoadDeferredMediaIfNeeded();
     }
+    RequestBoxIfLazy();
   } else if (name.local_name == u"src" && new_value) {
     // InvokeLoadAlgorithm(), which selects the film later.
     lazy_media_load_state_ = LazyMediaLoadState::kNone;
@@ -275,20 +278,23 @@ void HTMLVideoElement::OnLazyLoadResumed() {
   }
 }
 
-void HTMLVideoElement::EnqueueMicrotaskOf(void (HTMLVideoElement::*method)()) {
-  v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
-  if (!isolate) {
-    // A document that nothing runs scripts for loads nothing.
-    return;
+void HTMLVideoElement::RequestBoxIfLazy() {
+  if (IsConnected() && HasLazyLoadingAttribute() && !FindAttribute(u"poster")) {
+    GetDocument().RequestLayoutInFrame(LayoutReason::kLazyVideos);
   }
+}
+
+void HTMLVideoElement::EnqueueMicrotaskOf(void (HTMLVideoElement::*method)()) {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const v8::HandleScope handle_scope(isolate);
   v8::Local<v8::Context> context;
   Window* const window = GetDocument().ContextWindow();
-  if (!window ||
+  if (!window || !window->HasContext() ||
       !ExecutionContext::V8ContextOf(isolate, window).ToLocal(&context)) {
     context = isolate->GetCurrentContext();
   }
   if (context.IsEmpty()) {
+    // Nothing runs scripts for the document, so it loads nothing either.
     return;
   }
   const v8::Context::Scope context_scope(context);

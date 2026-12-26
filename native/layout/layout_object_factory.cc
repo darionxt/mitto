@@ -610,6 +610,11 @@ LayoutObject* CreateLayoutObject(Element& element, const ComputedStyle& style) {
       return image;
     }
     case Tag::kVideo:
+      // HTMLVideoElement::CreateLayoutObject().
+      if (const StyleImage* const content = FirstImageOf(style.Content());
+          content && !HasStyleImageFailed(*content, element.GetDocument())) {
+        return CreateForDisplay(element, style);
+      }
       return MakeGarbageCollected<LayoutVideo>(
           static_cast<HTMLVideoElement*>(&element));
     case Tag::kFencedFrame:

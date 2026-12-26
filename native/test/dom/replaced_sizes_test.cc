@@ -317,7 +317,9 @@ TEST(ReplacedSizesTest, GeneratedImagesOfContent) {
   EXPECT_EQ(SizeOf(document, u"i"), "0x0");
   EXPECT_TRUE(ImageOf(document, u"i").IsGeneratedContent());
   EXPECT_TRUE(ImageOf(document, u"b").IsGeneratedContent());
-  EXPECT_FALSE(document.ById(u"v").GetLayoutObject()->IsLayoutImage());
+  EXPECT_EQ(SizeOf(document, u"v"), "0x0");
+  EXPECT_TRUE(ImageOf(document, u"v").IsGeneratedContent());
+  EXPECT_FALSE(ImageOf(document, u"v").IsVideo());
   // A zoom alone lets it have the default size.
   document.SetStyle(u"b", u"zoom: 2");
   EXPECT_EQ(SizeOf(document, u"b"), "600x300");
@@ -328,6 +330,9 @@ TEST(ReplacedSizesTest, GeneratedImagesOfContent) {
   document.SetStyle(u"i", u"content: normal");
   EXPECT_FALSE(ImageOf(document, u"i").IsGeneratedContent());
   EXPECT_EQ(SizeOf(document, u"i"), "0x0");
+  document.SetStyle(u"v", u"content: normal");
+  EXPECT_TRUE(ImageOf(document, u"v").IsVideo());
+  EXPECT_EQ(SizeOf(document, u"v"), "300x150");
 }
 
 TEST(ReplacedSizesTest, GeneratedImageOfMarker) {

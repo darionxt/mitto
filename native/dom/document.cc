@@ -2167,6 +2167,7 @@ bool Document::NeedsLayoutFor(LayoutReason reason) const {
   switch (reason) {
     case LayoutReason::kPluginElements:
     case LayoutReason::kStyleImages:
+    case LayoutReason::kLazyVideos:
     // A scroller's focusability lays the boxes out itself.
     case LayoutReason::kFocusedElement:
       return false;

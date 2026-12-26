@@ -49,6 +49,10 @@ const char* LayoutVideo::GetName() const {
   return "LayoutVideo";
 }
 
+bool LayoutVideo::IsVideo() const {
+  return true;
+}
+
 void LayoutVideo::NaturalSizeChanged() {
   // Blink asks whether the poster still shows, which it always does here.
   LayoutMedia::NaturalSizeChanged();
