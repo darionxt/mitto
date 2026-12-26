@@ -20,6 +20,7 @@ on:
       - .github/fuzz.sh
       - .github/workflows/sanitizers.yml
       - native/**
+      - tests/anchor_cases.js
       - tests/button_command_cases.js
       - tests/computed_style_cases.js
       - tests/computed_style_map_cases.js
@@ -34,6 +35,7 @@ on:
       - tests/cssom_more_rules_cases.js
       - tests/custom_element_cases.js
       - tests/custom_element_reaction_cases.js
+      - tests/data/anchor_cases.json
       - tests/data/button_command_cases.json
       - tests/data/button_command_page.html
       - tests/data/computed_style_cases.json
@@ -53,6 +55,7 @@ on:
       - tests/data/declarative_shadow_dom_cases.json
       - tests/data/document_encodings.json
       - tests/data/file_list_cases.json
+      - tests/data/first_letter_cases.json
       - tests/data/file_list_page.html
       - tests/data/focus_cases.json
       - tests/data/focus_steps_cases.json
@@ -110,6 +113,7 @@ on:
       - tests/data/typed_om_value_cases.json
       - tests/declarative_shadow_dom_cases.js
       - tests/file_list_cases.js
+      - tests/first_letter_cases.js
       - tests/focus_cases.js
       - tests/focus_steps_cases.js
       - tests/form_associated_cases.js

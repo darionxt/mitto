@@ -583,6 +583,29 @@ TEST(MapCoordinatesTest, RectsOfARangeOverAFirstLetter) {
   }
 }
 
+// A text whose first letter has become another text's gives its rects twice, as
+// in Chrome 157: once as the letter and once as the rest.
+TEST(MapCoordinatesTest, RectsOfARangeOverAFormerFirstLetter) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <style>div::first-letter { padding-right: 10px }</style>
+    <div id='block'>Abcd<b id='other'>X</b></div>
+  )HTML");
+
+  Element& block = document.ById(u"block");
+  Node& text = *block.FirstChild();
+  bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+  block.InsertBefore(&document.ById(u"other"), &text, exception_state);
+  Range& range = *text.GetDocument().CreateRange();
+  range.SetStart(&text, 0, exception_state);
+  range.SetEnd(&text, 4, exception_state);
+  const DOMRectList& rects = *range.GetClientRects();
+  ASSERT_EQ(rects.Length(), 2u);
+  EXPECT_TRUE(rects.Item(0)->Width() > 0);
+  EXPECT_EQ(rects.Item(0)->X(), rects.Item(1)->X());
+  EXPECT_EQ(rects.Item(0)->Width(), rects.Item(1)->Width());
+}
+
 // A ruby that is culled leaves out the quads of its annotations, which an
 // inline box around it has. The ruby's and the annotation's are Chrome 157's,
 // which had a web font with Consolas' numbers.

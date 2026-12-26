@@ -509,6 +509,16 @@
     const style = (id) => getComputedStyle(shadow.querySelector(id));
     return [style("#x").top, style("#y").left];
   });
+  // An anchor() in a rule of the page that an element of a shadow tree falls back to finds that tree's anchors.
+  run("a fallback of the tree around", ({ root }) =>
+    ["<div style='left: 200px; anchor-name: --a'></div>", ""].map((anchor) => {
+      root.innerHTML = `<style>@position-try --r { left: anchor(--a left, 1px) }</style>${ANCHOR}<div id=h></div>`;
+      const shadow = root.querySelector("#h").attachShadow({ mode: "open" });
+      shadow.innerHTML = `<style>div { position: absolute; top: 0; width: 10px; height: 10px }
+        #x { left: 500px; position-try-fallbacks: --r }</style>${anchor}<div id=x></div>`;
+      return getComputedStyle(shadow.querySelector("#x")).left;
+    }),
+  );
 
   return JSON.stringify(cases);
 })();

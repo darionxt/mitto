@@ -41,6 +41,8 @@ class BoxedDocument {
   // What the body's box has in it, after an update. It must be the same as in
   // boxes that are all new.
   std::string Boxes() const;
+  // The same as the updates so far have left them, where new boxes differ.
+  std::string InBody() const;
 
   const ComputedStyle& StyleOf(std::u16string_view id) const {
     return document_.StyleOf(id);
@@ -72,7 +74,6 @@ class BoxedDocument {
   BoxTree& GetBoxTree() const { return *tree_; }
 
  private:
-  std::string InBody() const;
   std::string PlaceOf(const Element& element, int width) const;
   std::string StyleOfView() const;
 

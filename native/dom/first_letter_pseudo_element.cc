@@ -26,6 +26,7 @@
 #include "mitto/dom/first_letter_pseudo_element.h"
 
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "base/check.h"
@@ -163,8 +164,13 @@ uint32_t LengthOfGraphemeCluster(std::u16string_view text, uint32_t offset) {
   return text::LengthOfGraphemeCluster(text, offset);
 }
 
-// The text that `layout_text` is the whole or a part of.
-const std::u16string& CompleteTextOf(const LayoutText& layout_text) {
+// The text that `layout_text` is the whole or a part of. Blink's
+// LayoutText::OriginalText() is that of a node, so a counter, which has none
+// and is no fragment, gives no first letter.
+std::u16string_view CompleteTextOf(const LayoutText& layout_text) {
+  if (layout_text.IsCounter()) {
+    return {};
+  }
   return layout_text.IsTextFragment()
              ? To<LayoutTextFragment>(layout_text).CompleteText()
              : layout_text.OriginalText();
@@ -363,7 +369,7 @@ LayoutText* FirstLetterPseudoElement::FirstLetterTextLayoutObject(
         if (layout_text->IsBR() || layout_text->IsWordBreak()) {
           return nullptr;
         }
-        const std::u16string& str = CompleteTextOf(*layout_text);
+        const std::u16string_view str = CompleteTextOf(*layout_text);
         const bool preserve_breaks =
             ShouldPreserveBreaks(inline_child->Style().GetWhiteSpaceCollapse());
 
@@ -508,7 +514,7 @@ void FirstLetterPseudoElement::AttachFirstLetterTextLayoutObjects(
   // DOM node's string. We want the original string before it got transformed in
   // case first-letter has no text-transform or a different text-transform
   // applied to it.
-  const std::u16string old_text = CompleteTextOf(*first_letter_text);
+  const std::u16string old_text(CompleteTextOf(*first_letter_text));
 
   // FIXME: This would already have been calculated in firstLetterLayoutObject.
   // Can we pass the length through?

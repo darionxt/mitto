@@ -1,0 +1,11 @@
+{
+ "chrome": "157.0.8103.79",
+ "cases": {
+  "a letter that goes": ["the text", "a letter, 4 wide", "none, 1 wide", "a letter, 1 wide", "the inline box", "a letter, 4 wide", "a letter, 1 wide", "a letter, 1 wide"],
+  "a text before another": ["a letter, 3 wide", "a letter, 3 wide", "a letter, 3 wide", "a letter, 3 wide", "a letter, 4 wide", "a letter, 4 wide"],
+  "counters": {"counter(n) ": ["none, 1 wide", "none, 1 wide", "none, 4 wide"], "counter(n) 11": ["a letter, 3 wide", "a letter, 3 wide", "a letter, 6 wide"], "counter(n) '11' ": ["a letter, 3 wide", "a letter, 3 wide", "a letter, 6 wide"], "'11' counter(n) ": ["a letter, 3 wide", "a letter, 3 wide", "a letter, 6 wide"]},
+  "the rects of a range": [[2, 1, 2, 1, 1, 1, 1], 0, true],
+  "a hit on a letter": ["s", "q"],
+  "innerText": ["111", "111"]
+ }
+}

@@ -694,6 +694,23 @@ TEST(BoxTreeTest, FirstLetterOfRemovedText) {
   EXPECT_EQ(document.Boxes(), "p#p(::first-letter('c') 'd')");
 }
 
+// As in Chrome, whose search for the letter ends at the box that the text has
+// left behind.
+TEST(BoxTreeTest, FirstLetterOfTextRemovedFromInline) {
+  const BoxedDocument document(
+      u"<style>p::first-letter { color: red }</style>"
+      u"<body><p id=p><span id=s>ab</span>cd</p>");
+  EXPECT_EQ(document.Boxes(), "p#p(span#s(::first-letter('a') 'b') 'cd')");
+  Element& s = document.ById(u"s");
+  bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+  s.RemoveChild(s.FirstChild(), exception_state);
+  document.Update();
+  EXPECT_EQ(document.InBody(), "p#p(span#s 'cd')");
+  EXPECT_FALSE(document.ById(u"p").GetPseudoElement(kPseudoIdFirstLetter));
+  document.SetStyle(u"p", u"color: blue");
+  EXPECT_EQ(document.Boxes(), "p#p(span#s ::first-letter('c') 'd')");
+}
+
 TEST(BoxTreeTest, FirstLetterOfInnermostBlock) {
   const BoxedDocument document(
       u"<style>div::first-letter, p::first-letter { color: red }</style>"
@@ -764,6 +781,49 @@ TEST(BoxTreeTest, FirstLetterOfGeneratedContent) {
   EXPECT_EQ(document.Boxes(),
             "p#a(::before(::first-letter('a') 'b') '1') "
             "p#b(::before(*(::first-letter('\u201c') '') 'x') '2')");
+}
+
+// Generated text that loses its letter to a text before it stays without it, as
+// in Chrome: only a node's text comes back whole.
+TEST(BoxTreeTest, FirstLetterBeforeGeneratedContent) {
+  const BoxedDocument document(
+      u"<style>p::first-letter { color: red } p::after { content: 'ab' }"
+      u"</style><body><p id=p></p><p id=q>x</p>");
+  EXPECT_EQ(document.Boxes(),
+            "p#p(::after(::first-letter('a') 'b')) "
+            "p#q(::first-letter('x') '' ::after('ab'))");
+  Element& p = document.ById(u"p");
+  Element& q = document.ById(u"q");
+  bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+  p.AppendChild(q.FirstChild(), exception_state);
+  document.Update();
+  EXPECT_EQ(document.InBody(),
+            "p#p(::first-letter('x') '' ::after('b')) "
+            "p#q(::after(::first-letter('a') 'b'))");
+}
+
+// A counter gives no first letter, and does not end the search for it, as in
+// Chrome 157.
+TEST(BoxTreeTest, FirstLetterAfterCounter) {
+  const BoxedDocument document(
+      u"<style>p::first-letter { color: red } #d { counter-reset: n 1 }"
+      u"#a::before, #b::before { content: counter(n) }"
+      u"#c::before { content: counter(n) 'xy' }"
+      u"#e::before { content: '(' counter(n) }</style>"
+      u"<body><div id=d><p id=a></p><p id=b>xy</p><p id=c></p><p id=e>xy</p>"
+      u"</div>");
+  EXPECT_EQ(document.Boxes(),
+            "div#d(p#a(::before('1')) "
+            "p#b(::before('1') ::first-letter('x') 'y') "
+            "p#c(::before('1' ::first-letter('x') 'y')) "
+            "p#e(::before(::first-letter('(') '' '1') 'xy'))");
+  // The counters still count.
+  document.SetStyle(u"d", u"counter-reset: n 23");
+  EXPECT_EQ(document.Boxes(),
+            "div#d(p#a(::before('23')) "
+            "p#b(::before('23') ::first-letter('x') 'y') "
+            "p#c(::before('23' ::first-letter('x') 'y')) "
+            "p#e(::before(::first-letter('(') '' '23') 'xy'))");
 }
 
 TEST(BoxTreeTest, FirstLetterOfQuotesInStyleContainment) {

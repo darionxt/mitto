@@ -1112,6 +1112,29 @@ TEST(AnchorPositioningTest, FallbacksOfShadowTrees) {
   EXPECT_EQ(document.Place(u"i"), "10x10@9999,0");
 }
 
+// An anchor() in a @position-try rule is one of the tree whose rules came last
+// for the element, as in Chrome 157, and not of the rule's own.
+TEST(AnchorPositioningTest, AnchorOfFallbackOfOuterTree) {
+  const struct {
+    std::u16string_view anchor;
+    std::string_view place;
+  } kCases[] = {
+      {u"<div style='left: 200px; anchor-name: --a'></div>", "10x10@200,0"},
+      {u"", "10x10@1,0"},
+  };
+  for (const auto& each : kCases) {
+    SCOPED_TRACE(base::UTF16ToUTF8(each.anchor));
+    const BoxedDocument document(Page(base::StrCat(
+        {u"<style>@position-try --r { left: anchor(--a left, 1px) }</style>"
+         u"<div class=b style='left: 100px; anchor-name: --a'></div>"
+         u"<div id=h><template shadowrootmode=open><style>"
+         u"div { position: absolute; top: 0; width: 10px; height: 10px }"
+         u"#b { left: 9999px; position-try-fallbacks: --r }</style>",
+         each.anchor, u"<div id=b></div></template></div>"})));
+    EXPECT_EQ(document.Place(u"h", u"b"), each.place);
+  }
+}
+
 TEST(AnchorPositioningTest, AnchoredQueries) {
   // Above the anchor is room for 80px.
   const struct {
