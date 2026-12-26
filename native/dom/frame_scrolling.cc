@@ -49,6 +49,7 @@
 #include "base/functional/bind.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/per_isolate_data.h"
+#include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event.h"
@@ -75,6 +76,7 @@ void FrameScrolling::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
   scrollable_areas_.Trace(visitor);
   deferred_scroll_events_.Trace(visitor);
+  animating_scrollable_areas_.Trace(visitor);
   hidden_scrollers_.Trace(visitor);
 }
 
@@ -101,6 +103,7 @@ void FrameScrolling::RemoveScrollableArea(const ScrollableArea& area) {
   };
   scrollable_areas_.EraseIf(is_area);
   deferred_scroll_events_.EraseIf(is_area);
+  animating_scrollable_areas_.EraseIf(is_area);
 }
 
 void FrameScrolling::DidHideScroller(Element& element) {
@@ -216,6 +219,68 @@ void FrameScrolling::EnqueueEvent(Node& target, const char16_t* type) {
   Event* const event = Event::Create(type, init);
   event->SetTrusted(true);
   window->EnqueuePerFrameEvent(target, *event);
+}
+
+bool FrameScrolling::AddAnimatingScrollableArea(ScrollableArea& area) {
+  const Window* const window = document_->DefaultView();
+  if (!window || !window->GetAnimationFrames()) {
+    return false;
+  }
+  if (!std::ranges::contains(animating_scrollable_areas_.ToStdVector(),
+                             &area)) {
+    animating_scrollable_areas_.push_back(&area);
+  }
+  RequestAnimationSteps();
+  return true;
+}
+
+void FrameScrolling::ApplyCompositorUpdate(base::TimeTicks frame_time) {
+  for (ScrollableArea* const area : animating_scrollable_areas_.ToVector()) {
+    area->ApplyCompositorUpdate(frame_time);
+  }
+}
+
+void FrameScrolling::ServiceScrollAnimations(base::TimeTicks frame_time) {
+  for (ScrollableArea* const area : animating_scrollable_areas_.ToVector()) {
+    area->ServiceScrollAnimations(frame_time);
+  }
+}
+
+void FrameScrolling::RequestAnimationSteps() {
+  Window* const window = document_->DefaultView();
+  if (has_requested_animation_steps_ || !window) {
+    return;
+  }
+  has_requested_animation_steps_ = true;
+  window->RequestPostLifecycleSteps(base::BindOnce(
+      [](const cppgc::WeakPersistent<FrameScrolling>& frame_scrolling) {
+        if (frame_scrolling) {
+          frame_scrolling->UpdateCompositorScrollAnimations();
+        }
+      },
+      cppgc::WeakPersistent<FrameScrolling>(this)));
+}
+
+void FrameScrolling::UpdateCompositorScrollAnimations() {
+  has_requested_animation_steps_ = false;
+  const Window* const window = document_->DefaultView();
+  const AnimationFrameController* const frames =
+      window ? window->GetAnimationFrames() : nullptr;
+  if (!frames || animating_scrollable_areas_.empty()) {
+    return;
+  }
+  // Each frame of Blink's ends with a layout, which may take a box away or
+  // leave it less to scroll. Its events are due as for UpdateLayoutInFrame().
+  document_->UpdateStyleAndLayout();
+  ProcessDeferredScrollEvents();
+  for (ScrollableArea* const area : animating_scrollable_areas_.ToVector()) {
+    area->UpdateCompositorScrollAnimations(frames->FrameTime());
+  }
+  animating_scrollable_areas_.EraseIf(
+      [](const ScrollableArea* area) { return !area->NeedsFrames(); });
+  if (!animating_scrollable_areas_.empty()) {
+    RequestAnimationSteps();
+  }
 }
 
 // static

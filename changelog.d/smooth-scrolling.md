@@ -1,0 +1,1 @@
+- A Page, whose API stays private, scrolls smoothly as Chrome 157 does, by `behavior: "smooth"` and by `scroll-behavior`: the same offset in each frame, the `scroll` and `scrollend` events and the promise in Chrome's order, and a scroll that another one interrupts ([runtime.md](docs/runtime.md#scrolling)). Before, a smooth scroll was at its end at once.

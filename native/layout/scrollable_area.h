@@ -148,6 +148,11 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright 2015 The Chromium Authors
+// Copyright 2020 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // How far what is in a scroll container has scrolled, and what moves it: what
 // Blink splits into a ScrollableArea and the one of a paint layer, without the
 // compositor, the scrollbars that are painted, and the scrolling by input. How
@@ -161,16 +166,22 @@
 // Upstream: third_party/blink/renderer/core/layout/layout_box.cc
 // Upstream: third_party/blink/renderer/core/paint/paint_layer_scrollable_area.cc
 // Upstream: third_party/blink/renderer/core/paint/paint_layer_scrollable_area.h
+// Upstream: third_party/blink/renderer/core/paint/paint_property_tree_builder.cc
 // Upstream: third_party/blink/renderer/core/scroll/scroll_types.h
 // Upstream: third_party/blink/renderer/core/scroll/scrollable_area.cc
 // Upstream: third_party/blink/renderer/core/scroll/scrollable_area.h
+// Upstream: third_party/blink/renderer/platform/graphics/compositing/paint_artifact_compositor.cc
+// Upstream: third_party/blink/renderer/platform/widget/widget_base.cc
 
 #ifndef MITTO_LAYOUT_SCROLLABLE_AREA_H_
 #define MITTO_LAYOUT_SCROLLABLE_AREA_H_
 
+#include "base/functional/callback.h"
+#include "base/time/time.h"
 #include "mitto/layout/geometry/axis.h"
 #include "mitto/style/computed_style_constants.h"
 #include "ui/gfx/geometry/point.h"
+#include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/size.h"
 #include "ui/gfx/geometry/vector2d.h"
 #include "ui/gfx/geometry/vector2d_f.h"
@@ -184,6 +195,7 @@ class FrameScrolling;
 class LayoutBox;
 class LayoutView;
 class Node;
+class ProgrammaticScrollAnimator;
 
 using ScrollOffset = gfx::Vector2dF;
 
@@ -193,6 +205,8 @@ enum class ScrollType {
   kProgrammatic,
   // A layout after which the content does not reach as far any more.
   kClamping,
+  // A frame of a smooth scroll that Chrome's compositor runs.
+  kCompositor,
 };
 
 // The axes along which `box` scrolls, whether or not something overflows it.
@@ -215,6 +229,24 @@ gfx::Size ViewportClientSize(const LayoutView& view);
 // 0. It ends with the box, or once the box is no scroll container any more.
 class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
  public:
+  enum class ScrollCompletionMode {
+    kFinished,
+    // Another scroll came, or the box went.
+    kInterruptedByScroll,
+  };
+  // What runs as a scroll ends. A scroll that goes nowhere drops it.
+  using ScrollCallback = base::OnceCallback<void(ScrollCompletionMode)>;
+
+  // What moves the box in a smooth scroll in Chrome.
+  enum class ScrollThread {
+    // ShouldScrollOnMainThread().
+    kMain,
+    kCompositor,
+    // The compositor, which then draws the content again: a scroll that is
+    // raster-inducing.
+    kCompositorWithRaster,
+  };
+
   // A new box of an element starts at the offset that its last one had.
   explicit ScrollableArea(LayoutBox& box);
   ScrollableArea(const ScrollableArea&) = delete;
@@ -226,7 +258,8 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   // Whether `box` is a new one that starts at another offset than 0.
   static bool HasSavedOffset(const LayoutBox& box);
 
-  // DisposeImpl(): leaves the offset to the element, for its next box.
+  // DisposeImpl(): leaves the offset to the element, for its next box, and ends
+  // a smooth scroll.
   void Dispose();
 
   // Null once it is disposed of.
@@ -237,10 +270,16 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   // The nearest offset to `offset` that the content reaches.
   ScrollOffset ClampScrollOffset(const ScrollOffset& offset) const;
 
+  // The same place as the compositor counts it, from the corner of what can be
+  // scrolled to.
+  gfx::PointF ScrollOffsetToPosition(const ScrollOffset& offset) const;
+  ScrollOffset ScrollPositionToOffset(const gfx::PointF& position) const;
+
   // A script's scroll to `offset`, or as near as the content reaches. Returns
-  // whether that is another offset than now. A smooth one jumps there yet.
+  // whether that is another offset than now.
   bool SetProgrammaticScrollOffset(const ScrollOffset& offset,
-                                   ScrollBehavior behavior);
+                                   ScrollBehavior behavior,
+                                   ScrollCallback on_finish = ScrollCallback());
 
   // Once a layout is done, of the whole document rather than of the box alone,
   // as DelayScrollOffsetClampScope has it: goes back to where the content still
@@ -257,7 +296,17 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   // frame's lifecycle is done, so that the next frame dispatches them.
   void ProcessDeferredScrollEvents();
 
+  // The steps of a frame while a smooth scroll runs: what the compositor did
+  // since the last one, then the main thread's, and at the end of the frame
+  // which of the two goes on with it.
+  void ApplyCompositorUpdate(base::TimeTicks frame_time);
+  void ServiceScrollAnimations(base::TimeTicks frame_time);
+  void UpdateCompositorScrollAnimations(base::TimeTicks frame_time);
+  bool NeedsFrames() const;
+
  private:
+  friend class ProgrammaticScrollAnimator;
+
   gfx::Vector2d MinimumScrollOffset() const;
   gfx::Vector2d MaximumScrollOffset() const;
   // How much further than what shows of it the content goes.
@@ -269,6 +318,15 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   void ScrollOffsetChanged(const ScrollOffset& offset, ScrollType type);
   void UpdateScrollOffset(const ScrollOffset& new_offset, ScrollType type);
   void OnScrollFinished();
+  bool HasRunningAnimation() const;
+  // Asks for the steps above in the next frames. Returns false if none come.
+  bool RegisterForAnimation();
+  void DidCompositorScroll(const ScrollOffset& offset);
+  // PaintLayerScrollableArea's: whether the user can scroll to something, and
+  // whether a box around it scrolls on where its own content ends.
+  bool ScrollsOverflow() const;
+  bool CanPropagateScroll() const;
+  ScrollThread GetScrollThread() const;
   // Returns whether there was something to tell of.
   bool EnqueueScrollEventIfNeeded();
 
@@ -279,6 +337,8 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   cppgc::Member<LayoutBox> box_;
   // That of the box's document.
   const cppgc::Member<FrameScrolling> frame_scrolling_;
+  // Null until the first smooth scroll.
+  cppgc::Member<ProgrammaticScrollAnimator> programmatic_scroll_animator_;
   ScrollOffset scroll_offset_;
   // The offset that the last `scroll` event was for.
   ScrollOffset last_committed_scroll_offset_;

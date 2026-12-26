@@ -4,8 +4,9 @@ tests/scroll_cases.js runs in a Page at an empty page that a local server gives,
 what Chrome 157.0.8103.39 on Windows gave for the same script on the same page, in tests/data/scroll_cases.json: how
 far a script scrolls a box and the viewport, the scroll and scrollend events and the frames that they fire in, the
 promises, what keeps an offset, sticky boxes, the scrollbars' sizes and visualViewport. The recording is Windows'
-because the Persona's scrollbars are, and holds each scale of a display that Chrome was started with. docs/runtime.md,
-"Scrolling", says what a Page does.
+because the Persona's scrollbars are, and holds each scale of a display that Chrome was started with. In the same way
+tests/smooth_scroll_cases.js scrolls smoothly, and each frame is compared with Chrome's in
+tests/data/smooth_scroll_cases.json. docs/runtime.md, "Scrolling", says what a Page does.
 """
 
 import json
@@ -25,12 +26,20 @@ from tests.page_server import RecordingServer
 _TIMEOUT_SECONDS = 60.0
 _TESTS = Path(__file__).resolve().parent
 _CASES = (_TESTS / "scroll_cases.js").read_text(encoding="utf-8")
+_SMOOTH_CASES = (_TESTS / "smooth_scroll_cases.js").read_text(encoding="utf-8")
 _PAGE = "<!doctype html><meta charset=utf-8><title>t</title><body style='margin: 0'>"
 _CHROME: dict[str, Any] = json.loads((_TESTS / "data" / "scroll_cases.json").read_text(encoding="utf-8"))
 # What Chrome gave at each scale: at a scale of 1, and the cases that another scale gives another value.
 _AT_ONE: dict[str, Any] = _CHROME["cases"]
 _CHROME_CASES: dict[float, dict[str, Any]] = {1: _AT_ONE} | {
     float(scale): _AT_ONE | changed for scale, changed in _CHROME["scales"].items()
+}
+# At the scale of 1 a scroller's background says how Chrome's compositor scrolls it, and at 1.5 it does not.
+_CHROME_SMOOTH_CASES: dict[float, dict[str, Any]] = {
+    float(scale): cases
+    for scale, cases in json.loads((_TESTS / "data" / "smooth_scroll_cases.json").read_text(encoding="utf-8"))[
+        "scales"
+    ].items()
 }
 
 
@@ -65,6 +74,60 @@ def test_the_page_runs_every_case_that_chrome_ran(compared: tuple[dict[str, Any]
     assert list(page) == list(chrome)
 
 
+@pytest.fixture(scope="module", params=list(_CHROME_SMOOTH_CASES), ids=lambda scale: f"scale {scale:g}")
+def compared_smooth(request: pytest.FixtureRequest) -> tuple[dict[str, Any], dict[str, Any], float]:
+    """Return what each smooth scroll gave in a Page, and in Chrome, at a scale, and how far a pixel is there."""
+    result, _ = _evaluate(_SMOOTH_CASES, scale=request.param)
+    return json.loads(result), _CHROME_SMOOTH_CASES[request.param], 1 / request.param
+
+
+@pytest.mark.parametrize("name", list(_CHROME_SMOOTH_CASES[1]))
+def test_a_smooth_scroll_goes_as_in_chrome(
+    compared_smooth: tuple[dict[str, Any], dict[str, Any], float], name: str
+) -> None:
+    page, chrome, pixel = (compared_smooth[0][name], compared_smooth[1][name], compared_smooth[2])
+    assert page is not None, "frames were missing each time that the case ran"
+    # Chrome recorded these without a window, where a frame takes 16,666 µs. A Page's takes 16,667 µs, as on a display
+    # of 60 Hz, so an offset may round to the next pixel, and a scroll of a whole number of frames ends one earlier.
+    at_most = pixel * 1.01
+
+    def is_near(offset: list[float], expected: list[float]) -> bool:
+        return all(abs(a - b) <= at_most for a, b in zip(offset, expected, strict=True))
+
+    frames: list[tuple[int, list[float]]] = page["frames"]
+    chrome_frames: list[list[float]] = chrome["frames"]
+    for index, offset in frames:
+        expected = chrome_frames[min(index, len(chrome_frames) - 1)]
+        assert is_near(offset, expected), f"frame {index}: {offset}, not {expected}"
+
+    def without_scrolls(heard: list[list[Any]]) -> list[str]:
+        return [what for what, *_ in heard if what != "scroll"]
+
+    assert without_scrolls(page["heard"]) == without_scrolls(chrome["heard"])
+    # An event tells of the frame's own offset where the compositor scrolls, and of the last one's elsewhere.
+    page_scrolls, chrome_scrolls = (
+        {index: rest[0] for what, index, *rest in heard if what == "scroll"}
+        for heard in (page["heard"], chrome["heard"])
+    )
+    assert min(page_scrolls) == min(chrome_scrolls)
+    for index in page_scrolls.keys() & chrome_scrolls.keys():
+        assert is_near(page_scrolls[index], chrome_scrolls[index]), f"the event of frame {index}"
+    page_ends, chrome_ends = (
+        [index for what, index, *_ in heard if what == "scrollend"] for heard in (page["heard"], chrome["heard"])
+    )
+    shown = {index for index, _ in frames}
+    for page_end, chrome_end in zip(page_ends, chrome_ends, strict=True):
+        missing = sum(index not in shown for index in range(page_end))
+        assert chrome_end - 1 <= page_end <= chrome_end + missing
+
+
+def test_the_page_runs_every_smooth_scroll_that_chrome_ran(
+    compared_smooth: tuple[dict[str, Any], dict[str, Any], float],
+) -> None:
+    page, chrome, _ = compared_smooth
+    assert list(page) == list(chrome)
+
+
 _SCROLLER = "<div id=a style='overflow: hidden; height: 100px'><div style='height: 500px'></div></div>"
 _COLUMNS = _SCROLLER + "<div style='columns: 2; height: 9000px'></div>"
 
@@ -73,16 +136,15 @@ _COLUMNS = _SCROLLER + "<div style='columns: 2; height: 9000px'></div>"
     ("body", "script", "value", "known_gaps"),
     [
         (_SCROLLER, "a.scrollTo(0, 30); a.scrollTop", 30, ()),
-        # A smooth scroll is at its end at once.
-        (_SCROLLER, "a.scrollTo({top: 30, behavior: 'smooth'}); a.scrollTop", 30, ("scroll-behavior: smooth",)),
+        # A smooth scroll starts with the next frame, and the behavior of a call comes before the style's.
+        (_SCROLLER, "a.scrollTo({top: 30, behavior: 'smooth'}); a.scrollTop", 0, ()),
+        ("<style>#a { scroll-behavior: smooth }</style>" + _SCROLLER, "a.scrollTop = 30; a.scrollTop", 0, ()),
         (
             "<style>#a { scroll-behavior: smooth }</style>" + _SCROLLER,
-            "a.scrollTop = 30; a.scrollTop",
+            "a.scrollTo({top: 30, behavior: 'instant'}); a.scrollTop",
             30,
-            ("scroll-behavior: smooth",),
+            (),
         ),
-        # One that goes nowhere is none.
-        (_SCROLLER, "a.scrollTo({top: -30, behavior: 'smooth'}); a.scrollTop", 0, ()),
         # A text field's value scrolls in a box that a Page does not build.
         ("<input id=a>", "a.scrollLeft = 5; a.scrollLeft", 0, ()),
         ("<input id=a value=text>", "a.scrollLeft = 5; a.scrollLeft", 0, ("Element.prototype.scrollLeft",)),
