@@ -91,7 +91,6 @@
 #include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/map_coordinates.h"
-#include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/table/layout_table.h"
 #include "mitto/layout/table/layout_table_cell.h"
 #include "mitto/layout/table/layout_table_row.h"
@@ -182,17 +181,12 @@ PhysicalRect StickyBoxRect(const LayoutBoxModelObject& object,
   return PhysicalRect(OffsetIn(scroll_container, box), box.StitchedSize());
 }
 
-PhysicalBoxStrut PaddingOutsets(const LayoutBox& box) {
-  return box.PhysicalFragmentCount() ? box.GetPhysicalFragment(0)->Padding()
-                                     : PhysicalBoxStrut();
-}
-
 // The area in `scroll_container` that `object` may move in, whose containing
 // block is `sticky_container`.
 PhysicalRect ContainingBlockRect(const LayoutBoxModelObject& object,
                                  const LayoutBox& sticky_container,
                                  const LayoutBox& scroll_container) {
-  const PhysicalBoxStrut padding = PaddingOutsets(sticky_container);
+  const PhysicalBoxStrut padding = sticky_container.PaddingOutsets();
   PhysicalRect rect;
   if (&sticky_container == &scroll_container) {
     rect = sticky_container.ScrollableOverflowRect();
@@ -278,7 +272,7 @@ StickyPosition::Axis ComputeAxis(const LayoutBoxModelObject& object,
 
   // LayoutBox::ComputeStickyConstrainingRect().
   PhysicalRect constraining_rect = OverflowClipRect(*scroll_container);
-  constraining_rect.Contract(PaddingOutsets(*scroll_container));
+  constraining_rect.Contract(scroll_container->PaddingOutsets());
   const Range constraining = RangeOf(constraining_rect, axis);
   Range containing_block = RangeOf(
       ContainingBlockRect(object, sticky_container, *scroll_container), axis);

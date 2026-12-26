@@ -181,12 +181,6 @@ PhysicalOffset StickyPositionOffset(const LayoutObject& object) {
   return sticky_position ? sticky_position->Offset() : PhysicalOffset();
 }
 
-// LayoutBox::PaddingOutsets(): the padding that layout gave the box.
-PhysicalBoxStrut PaddingOutsets(const LayoutBox& box) {
-  return box.PhysicalFragmentCount() ? box.GetPhysicalFragment(0)->Padding()
-                                     : PhysicalBoxStrut();
-}
-
 bool IsTableOrTableCell(const Node& node) {
   if (!node.IsElementNode()) {
     return false;
@@ -1176,7 +1170,7 @@ PhysicalRect PhysicalBorderBoxRect(const LayoutBox& box) {
 
 PhysicalRect PhysicalContentBoxRect(const LayoutBox& box) {
   PhysicalRect rect = box.PhysicalPaddingBoxRect();
-  rect.Contract(PaddingOutsets(box));
+  rect.Contract(box.PaddingOutsets());
   rect.size.ClampNegativeToZero();
   return rect;
 }
@@ -1678,7 +1672,7 @@ PhysicalRect BoxOverflowClipRect(const LayoutBox& box) {
         case StyleOverflowClipMargin::ReferenceBox::kPaddingBox:
           break;
         case StyleOverflowClipMargin::ReferenceBox::kContentBox:
-          clip_rect.Contract(PaddingOutsets(box));
+          clip_rect.Contract(box.PaddingOutsets());
           break;
       }
       clip_rect.Inflate(LayoutUnit(margin.GetMargin()));

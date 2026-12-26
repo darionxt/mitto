@@ -188,6 +188,8 @@ class LayoutBox : public LayoutBoxModelObject {
   virtual PhysicalBoxStrut BorderOutsets() const;
   // The padding box, less the scrollbars, as the last layout left it.
   PhysicalRect PhysicalPaddingBoxRect() const;
+  // The padding that layout gave it.
+  PhysicalBoxStrut PaddingOutsets() const;
   // That, or what of the content goes beyond it and can be scrolled to, if
   // something does.
   PhysicalRect ScrollableOverflowRect() const {

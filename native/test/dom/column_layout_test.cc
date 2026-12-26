@@ -3,6 +3,7 @@
 // Copyright 2021 The Chromium Authors
 // Copyright 2014 The Chromium Authors
 // Copyright 2015 The Chromium Authors
+// Copyright 2016 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -16,6 +17,7 @@
 // Upstream: third_party/blink/renderer/core/layout/layout_box_test.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_object_test.cc
 // Upstream: third_party/blink/renderer/core/layout/out_of_flow_layout_part_test.cc
+// Upstream: third_party/blink/renderer/core/paint/paint_layer_test.cc
 
 #include "mitto/layout/column_layout_algorithm.h"
 
@@ -4582,6 +4584,26 @@ TEST(ColumnLayoutTest, QuadsInAncestor) {
             "100,370 50x30; 150,350 50x50; 200,200 50x40; 250,200 50x10");
   EXPECT_EQ(document.Rects(u"target", u"scroller"),
             "110,390 50x30; 160,370 50x50; 210,220 50x40; 260,220 50x10");
+}
+
+TEST(ColumnLayoutTest, FragmentedHitTest) {
+  const DocumentWithColumns document(
+      uR"HTML(
+    <style>
+    div {
+      break-inside: avoid-column;
+      width: 50px;
+      height: 50px;
+      position: relative;
+    }
+    </style>
+    <ul style="column-count: 4; position: relative">
+      <div></div>
+      <div id=target style=" position: relative; transform: translateY(0px);">
+      </div>
+    </ul>
+  )HTML");
+  EXPECT_EQ(document.HitTest(280, 30), "target");
 }
 
 // Each fragment of a box has a quad of its own.

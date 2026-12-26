@@ -147,9 +147,7 @@ bool NeedsContainerSize(const ComputedStyle& style, CssPropertyId property) {
 // The room in the box beside its border, padding and scrollbars.
 PhysicalSize ContentSize(const LayoutBox& box) {
   PhysicalRect rect = box.PhysicalPaddingBoxRect();
-  if (box.PhysicalFragmentCount()) {
-    rect.Contract(box.GetPhysicalFragment(0)->Padding());
-  }
+  rect.Contract(box.PaddingOutsets());
   return rect.size;
 }
 

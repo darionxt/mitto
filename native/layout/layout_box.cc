@@ -255,6 +255,35 @@ bool LayoutBox::HasLeftOverflow() const {
   }
 }
 
+namespace {
+
+// What `get` gives for a fragment of `box`, each side from the fragment that
+// has that edge of the box, as FragmentForEdge() finds it: the block-end edge
+// is in the last fragment that does not just hold overflowing children, and the
+// others are in the first.
+template <typename Get>
+PhysicalBoxStrut SidesOf(const LayoutBox& box, const Get& get) {
+  const size_t count = box.PhysicalFragmentCount();
+  if (!count) {
+    return PhysicalBoxStrut();
+  }
+  const PhysicalBoxStrut first = get(*box.GetPhysicalFragment(0));
+  for (size_t i = count - 1; i > 0; --i) {
+    if (!box.GetPhysicalFragment(i - 1)->GetBreakToken()->IsAtBlockEnd()) {
+      const WritingDirectionMode writing_direction =
+          box.Style().GetWritingDirection();
+      BoxStrut sides = first.ConvertToLogical(writing_direction);
+      sides.block_end = get(*box.GetPhysicalFragment(i))
+                            .ConvertToLogical(writing_direction)
+                            .block_end;
+      return sides.ConvertToPhysical(writing_direction);
+    }
+  }
+  return first;
+}
+
+}  // namespace
+
 PhysicalBoxStrut LayoutBox::BorderOutsets() const {
   return {LayoutUnit(Style().BorderTopWidth()),
           LayoutUnit(Style().BorderRightWidth()),
@@ -264,23 +293,19 @@ PhysicalBoxStrut LayoutBox::BorderOutsets() const {
 
 PhysicalRect LayoutBox::PhysicalPaddingBoxRect() const {
   PhysicalRect rect(PhysicalOffset(), StitchedSize());
-  if (!layout_results_.empty()) {
-    const PhysicalBoxFragment& first_fragment = *GetPhysicalFragment(0);
-    const PhysicalBoxFragment& last_fragment =
-        *GetPhysicalFragment(PhysicalFragmentCount() - 1);
-    const WritingDirectionMode writing_direction =
-        Style().GetWritingDirection();
-    BoxStrut insets = (first_fragment.Borders() + first_fragment.Scrollbar())
-                          .ConvertToLogical(writing_direction);
-    insets.block_end = (last_fragment.Borders() + last_fragment.Scrollbar())
-                           .ConvertToLogical(writing_direction)
-                           .block_end;
-    rect.Contract(insets.ConvertToPhysical(writing_direction));
-  }
+  rect.Contract(SidesOf(*this, [](const PhysicalBoxFragment& fragment) {
+    return fragment.Borders() + fragment.Scrollbar();
+  }));
   // This may be called in a layout, before the box has its new size. A
   // scrollbar may be wider than the padding box, too.
   rect.size.ClampNegativeToZero();
   return rect;
+}
+
+PhysicalBoxStrut LayoutBox::PaddingOutsets() const {
+  return SidesOf(*this, [](const PhysicalBoxFragment& fragment) {
+    return fragment.Padding();
+  });
 }
 
 bool LayoutBox::HasScrollbarGutter() const {

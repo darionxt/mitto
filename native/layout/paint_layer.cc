@@ -233,10 +233,7 @@ FloatRoundedRect InnerBorderRadiusClipRect(const LayoutBox& box,
     case StyleOverflowClipMargin::ReferenceBox::kPaddingBox:
       break;
     case StyleOverflowClipMargin::ReferenceBox::kContentBox:
-      // LayoutBox::PaddingOutsets(): the padding that layout gave the box.
-      if (box.PhysicalFragmentCount()) {
-        outsets = -box.GetPhysicalFragment(0)->Padding();
-      }
+      outsets = -box.PaddingOutsets();
       break;
   }
   outsets.Inflate(LayoutUnit(overflow_clip_margin->GetMargin()));
