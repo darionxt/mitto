@@ -105,6 +105,7 @@
 #include "mitto/dom/style_resolver.h"
 #include "mitto/dom/style_version.h"
 #include "mitto/dom/user_agent_part.h"
+#include "mitto/dom/web_font_fetches.h"
 #include "mitto/fonts/font_cache.h"
 #include "mitto/fonts/font_copies.h"
 #include "mitto/fonts/font_table.h"
@@ -293,6 +294,7 @@ StyleEngine::StyleEngine(Document& document,
                     ->features()),
       font_cache_(FontCacheOf(start)),
       font_face_cache_(bindings::MakeGarbageCollected<FontFaceCache>()),
+      web_font_fetches_(bindings::MakeGarbageCollected<WebFontFetches>()),
       font_selector_(base::MakeRefCounted<CssFontSelector>(*font_face_cache_)),
       viewport_size_(start.viewport_width, start.viewport_height),
       zoom_(static_cast<float>(start.scale)),
@@ -314,6 +316,7 @@ void StyleEngine::SetFontCopies(scoped_refptr<fonts::FontCopies> copies) {
 void StyleEngine::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
   visitor->Trace(font_face_cache_);
+  visitor->Trace(web_font_fetches_);
   for (const cppgc::Member<Element>& part : user_agent_parts_) {
     visitor->Trace(part);
   }
@@ -615,7 +618,21 @@ fonts::FontSelector* StyleEngine::GetFontSelector() const {
   return font_selector_.get();
 }
 
+bool StyleEngine::MayLoadFonts() const {
+  return font_face_cache_->MayLoadFonts();
+}
+
+bool StyleEngine::MayLoadFontsOf(const ComputedStyle& style) const {
+  return font_face_cache_->MayLoadFontsOf(
+      style.GetFontDescription().ToFontDescription());
+}
+
 void StyleEngine::FontsNeedUpdate(fonts::FontInvalidationReason reason) {
+  InvalidateFonts(reason);
+  RunStyleChangeCallbacks();
+}
+
+void StyleEngine::InvalidateFonts(fonts::FontInvalidationReason reason) {
   font_selector_->FontFaceInvalidated(reason);
   fonts_need_update_ = true;
   has_changed_ = true;
@@ -664,7 +681,8 @@ void StyleEngine::UpdateFontFaces(const MatchRequest& request) {
   font_face_rule_sets_ = std::move(rule_sets);
   font_face_rules_ = std::move(rules);
   if (has_changed) {
-    FontsNeedUpdate(fonts::FontInvalidationReason::kGeneralInvalidation);
+    web_font_fetches_->ForgetUnused();
+    InvalidateFonts(fonts::FontInvalidationReason::kGeneralInvalidation);
   }
 }
 

@@ -21,11 +21,13 @@
 // Boston, MA 02110-1301, USA.
 //
 // Copyright 2015 The Chromium Authors
+// Copyright 2014 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
 // Parses the value of a declaration, for the property that it names.
 //
+// Upstream: third_party/blink/renderer/core/css/parser/css_parser.cc
 // Upstream: third_party/blink/renderer/core/css/parser/css_property_parser.h
 // Upstream: third_party/blink/renderer/core/css/parser/css_property_parser.cc
 
@@ -80,6 +82,13 @@ class CssPropertyParser {
   static scoped_refptr<const CssValue> ParseSingleValue(
       CssPropertyId unresolved_property,
       CssTokenStream& stream,
+      const CssParserContext& context);
+
+  // CSSParser::ParseFont(): what `text` sets as a value of the font shorthand,
+  // which a script gives to name a font, or nothing for any other text. It
+  // takes neither a CSS-wide keyword nor references.
+  static std::vector<CssPropertyValue> ParseFont(
+      std::u16string_view text,
       const CssParserContext& context);
 
   // A CSS-wide keyword that is all the stream has but for `!important`, which

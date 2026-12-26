@@ -58,6 +58,10 @@ bool CssFontFaceSource::IsInFailurePeriod() const {
   return false;
 }
 
+bool CssFontFaceSource::AwaitsFallback() const {
+  return false;
+}
+
 scoped_refptr<const fonts::SimpleFontData> CssFontFaceSource::GetFontData(
     const fonts::FontDescription& description,
     const fonts::FontSelectionCapabilities& capabilities) {

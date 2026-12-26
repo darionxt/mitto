@@ -8,18 +8,23 @@
 
 #include <string>
 
+#include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/time/time.h"
+#include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_load_timing.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_loop.h"
+#include "mitto/dom/font_face.h"
 #include "mitto/dom/html_link_element.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
+#include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/persistent.h"
+#include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
 
@@ -83,7 +88,7 @@ bool RenderBlockingResourceManager::HasNonFontRenderBlockingResources() const {
 }
 
 bool RenderBlockingResourceManager::HasRenderBlockingFonts() const {
-  return HoldsAny(pending_font_preloads_);
+  return imperative_font_loading_count_ > 0 || HoldsAny(pending_font_preloads_);
 }
 
 bool RenderBlockingResourceManager::HasPendingStylesheets() const {
@@ -205,6 +210,55 @@ void RenderBlockingResourceManager::WillInsertDocumentBody() {
   }
 }
 
+class RenderBlockingResourceManager::ImperativeFontLoadFinishedCallback final
+    : public cppgc::GarbageCollected<ImperativeFontLoadFinishedCallback>,
+      public FontFace::LoadFontCallback {
+ public:
+  explicit ImperativeFontLoadFinishedCallback(
+      RenderBlockingResourceManager& manager)
+      : manager_(&manager) {}
+  ImperativeFontLoadFinishedCallback(
+      const ImperativeFontLoadFinishedCallback&) = delete;
+  ImperativeFontLoadFinishedCallback& operator=(
+      const ImperativeFontLoadFinishedCallback&) = delete;
+
+  void Trace(cppgc::Visitor* visitor) const override {
+    visitor->Trace(manager_);
+  }
+
+ private:
+  void NotifyLoaded(FontFace& font_face) override {
+    manager_->RemoveImperativeFontLoading();
+  }
+  void NotifyError(FontFace& font_face) override {
+    manager_->RemoveImperativeFontLoading();
+  }
+
+  const cppgc::Member<RenderBlockingResourceManager> manager_;
+};
+
+void RenderBlockingResourceManager::AddImperativeFontLoading(
+    FontFace& font_face) {
+  if (font_face.GetLoadStatus() != FontFace::LoadStatus::kLoading ||
+      font_preload_timer_has_fired_ || document_->Body()) {
+    return;
+  }
+  font_face.AddCallback(
+      *bindings::MakeGarbageCollected<ImperativeFontLoadFinishedCallback>(
+          *this));
+  ++imperative_font_loading_count_;
+  EnsureStartFontPreloadMaxBlockingTimer();
+}
+
+void RenderBlockingResourceManager::RemoveImperativeFontLoading() {
+  if (font_preload_timer_has_fired_) {
+    return;
+  }
+  DCHECK(imperative_font_loading_count_);
+  --imperative_font_loading_count_;
+  RenderBlockingResourceUnblocked();
+}
+
 void RenderBlockingResourceManager::RenderBlockingResourceUnblocked() {
   document_->RenderBlockingResourceUnblocked();
   if (!HasNonFontRenderBlockingResources() && HasRenderBlockingFonts() &&
@@ -270,6 +324,7 @@ void RenderBlockingResourceManager::FontPreloadingTimerFired() {
   }
   font_preload_timer_has_fired_ = true;
   pending_font_preloads_.clear();
+  imperative_font_loading_count_ = 0;
   document_->RenderBlockingResourceUnblocked();
 }
 

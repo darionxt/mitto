@@ -41,10 +41,14 @@ CssFontSelector::CssFontSelector(FontFaceCache& cache) : cache_(&cache) {}
 
 CssFontSelector::~CssFontSelector() = default;
 
+bool CssFontSelector::HasFaces() const {
+  return cache_ && !cache_->IsEmpty();
+}
+
 scoped_refptr<const fonts::SegmentedFontData> CssFontSelector::GetFontData(
     const fonts::FontDescription& description,
     std::u16string_view family) {
-  if (!cache_ || cache_->IsEmpty()) {
+  if (!HasFaces()) {
     return nullptr;
   }
   CssSegmentedFontFace* const faces =
@@ -55,7 +59,7 @@ scoped_refptr<const fonts::SegmentedFontData> CssFontSelector::GetFontData(
 void CssFontSelector::WillUseFontData(const fonts::FontDescription& description,
                                       std::u16string_view family,
                                       std::u16string_view text) {
-  if (!cache_ || cache_->IsEmpty()) {
+  if (!HasFaces()) {
     return;
   }
   if (CssSegmentedFontFace* const faces =

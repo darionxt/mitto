@@ -33,6 +33,7 @@
 // Copyright (C) 2009 Google Inc. All rights reserved.
 // Copyright (C) 2006, 2007, 2008 Apple Inc. All rights reserved.
 // Copyright (C) 2009 Torch Mobile, Inc.
+// Copyright (C) 2007, 2008 Apple Inc. All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
@@ -66,6 +67,7 @@
 // Upstream: third_party/blink/renderer/core/loader/resource/svg_document_resource.cc
 // Upstream: third_party/blink/renderer/core/loader/preload_helper.cc
 // Upstream: third_party/blink/renderer/core/loader/resource/script_resource.cc
+// Upstream: third_party/blink/renderer/core/loader/resource/font_resource.h
 // Upstream: third_party/blink/renderer/core/loader/resource/font_resource.cc
 // Upstream: third_party/blink/renderer/bindings/core/v8/script_streamer.cc
 
@@ -79,6 +81,7 @@
 #include <vector>
 
 #include "base/functional/callback.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/time/time.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/heap_vector.h"
@@ -91,6 +94,11 @@
 
 namespace mitto {
 
+namespace fonts {
+class FontCustomPlatformData;
+}  // namespace fonts
+
+class ExecutionContext;
 class Resource;
 class ResourceFetcher;
 
@@ -127,6 +135,8 @@ enum class ResourceType {
 
 // Blink's ResourceStatus.
 enum class ResourceStatus {
+  // A font's that a rule or a script names, until text uses it.
+  kNotStarted,
   kPending,
   kCached,
   kLoadError,
@@ -145,6 +155,18 @@ class ResourceClient : public cppgc::GarbageCollectedMixin {
   // Each time more of its body has come, as ImageResourceContent tells its
   // observers that the image changed.
   virtual void DataReceived(Resource& resource) {}
+  // FontResourceClient: 100 ms, and then 3 s, have passed since text first
+  // asked for the font, which still loads.
+  virtual void FontLoadShortLimitExceeded(Resource& resource) {}
+  virtual void FontLoadLongLimitExceeded(Resource& resource) {}
+};
+
+// FontResource's LoadLimitState: how long text has waited for a font.
+enum class FontLoadLimit {
+  kLoadNotStarted,
+  kUnderLimit,
+  kShortLimitExceeded,
+  kLongLimitExceeded,
 };
 
 class Resource : public cppgc::GarbageCollected<Resource> {
@@ -165,8 +187,9 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   FetchMode Mode() const { return mode_; }
   FetchCredentialsMode Credentials() const { return credentials_; }
   ResourceStatus GetStatus() const { return status_; }
+  bool StillNeedsLoad() const { return status_ == ResourceStatus::kNotStarted; }
   bool IsLoading() const { return status_ == ResourceStatus::kPending; }
-  bool IsLoaded() const { return status_ != ResourceStatus::kPending; }
+  bool IsLoaded() const { return !StillNeedsLoad() && !IsLoading(); }
   bool ErrorOccurred() const {
     return status_ == ResourceStatus::kLoadError ||
            status_ == ResourceStatus::kDecodeError || failed_by_import_;
@@ -215,6 +238,16 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   base::Time ResponseTime() const { return response_time_; }
   const std::string& MimeType() const { return mime_type_; }
   const std::string& Body() const { return body_; }
+
+  // FontResource::GetCustomFontData(): the font of the body, which the first
+  // call makes once all of it has come, or null for a load that failed. A body
+  // that no font can be made of makes it a decode error, and
+  // OtsParsingMessage() then says why, if it was not empty.
+  const scoped_refptr<const fonts::FontCustomPlatformData>& GetCustomFontData();
+  const std::string& OtsParsingMessage() const { return ots_parsing_message_; }
+  // FontResource::StartLoadLimitTimersIfNecessary(), once text asks for the
+  // font, which a preload may have loaded for a while by then.
+  void StartLoadLimitTimersIfNecessary(ExecutionContext& context);
 
   // An image's header, once it has loaded without a decode error.
   const std::optional<ImageHeader>& Image() const { return image_; }
@@ -316,6 +349,13 @@ class Resource : public cppgc::GarbageCollected<Resource> {
     cancel_load_ = std::move(cancel);
   }
   base::OnceClosure TakeCancelLoad() { return std::move(cancel_load_); }
+  // Has the load wait for StartLoadIfNeeded(), which runs `start_load`.
+  using LoadStarter = base::OnceCallback<void(ResourceFetcher&, Resource&)>;
+  void DeferLoad(LoadStarter start_load);
+  // ResourceFetcher::StartLoad() of a deferred load, or nothing once it has
+  // started or its document has no window. Layout may ask for it, so the
+  // clients of one that ends at once hear of it from a task.
+  void StartLoadIfNeeded();
 
   // Ends it before its request goes, with kBlockedByClient, and whether it
   // ended so, where one that a redirect ended with that has had a request.
@@ -347,6 +387,7 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   void AppendBody(const std::string& bytes);
   void NotifyDataReceived();
   void NotifyFinished();
+  void DidPassLoadLimit(FontLoadLimit limit);
   // BackgroundJSStreamManager::TryStartStreaming(), once the first 4 bytes of
   // the body have come: whether V8 streams the script in its encoding.
   bool StreamerTakesEncoding() const;
@@ -369,6 +410,9 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   bool image_in_parts_ = false;
   std::string body_;
   std::optional<ImageHeader> image_;
+  scoped_refptr<const fonts::FontCustomPlatformData> font_;
+  std::string ots_parsing_message_;
+  FontLoadLimit load_limit_ = FontLoadLimit::kLoadNotStarted;
   IntegrityMetadataSet integrity_;
   std::string charset_;
   FetchReferrerPolicy referrer_policy_ = FetchReferrerPolicy::kDefault;
@@ -387,6 +431,10 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   WeakHeapVector<ResourceClient> clients_;
   cppgc::WeakMember<ResourceFetcher> fetcher_;
   base::OnceClosure cancel_load_;
+  LoadStarter start_load_;
+  bool is_starting_load_ = false;
+  // Whether it ended meanwhile, which the clients hear of from a task.
+  bool has_untold_end_ = false;
 };
 
 // Blink's IntegrityMetadata::SetsEqual(): the same hashes and public keys,

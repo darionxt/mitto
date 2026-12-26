@@ -5,7 +5,6 @@ docs/parity.md, "The Script Fingerprint", says how a gap reads and how its kind 
 
 import difflib
 import functools
-import hashlib
 import json
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
@@ -13,19 +12,17 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Final, cast
 
-from tools.capture.probe import FONTS_CHECK, STYLE, RecordValue
+from tools.capture.probe import STYLE, RecordValue
 from tools.capture.script_normal_form import HIGH_ENTROPY_VALUES, MACHINE_PLACES, Computed, Getter, Place, Styled
 from tools.parity.gaps import KnownGapsError
 
 __all__ = [
-    "GROUPED_UNTIL",
     "PERSONA_PLACES",
     "SCRIPT_KNOWN_GAPS_FILE_NAME",
     "GapKind",
     "ScriptDifference",
     "ScriptGap",
     "field_of",
-    "group_digest",
     "loads_script_known_gaps",
     "place_kind",
     "same_json",
@@ -82,20 +79,6 @@ PERSONA_PLACES: Final[tuple[Place, ...]] = (
 )
 """Each place whose value the Persona decides, and with it each place within it, but those of MACHINE_PLACES, such as
 the platform version among the high entropy values or the time zone among Intl's resolved options."""
-
-GROUPED_UNTIL: Final[Mapping[str, str]] = {
-    FONTS_CHECK: "#724",
-}
-"""The groups of the probe's fourth step that a Page does not give yet, by the start of their keys, each with the
-ticket that gives them: a bridge until those tickets, which goes with its last row.
-
-A group here differs as a whole, in one gap: how many values the Baseline has, with a digest of them, and how many of
-them the Page gives the same, with a digest of the Page's values in the group (group_digest()). So the gap changes with
-any value that changes on either side: one of the Page's that comes right as another goes wrong, or that goes wrong in
-another way, and one of a Baseline recorded again. While
-a Page gives a Known Gap's default for most of a group, nearly each of its values would be a gap in each Recording Case.
-The ticket that gives a group takes its row out, and its values are then compared part by part, as the third step's
-are."""
 
 _PERSONA_GETTERS = frozenset(place for place in PERSONA_PLACES if isinstance(place, Getter))
 _PERSONA_VALUES = tuple(place for place in PERSONA_PLACES if isinstance(place, Computed))
@@ -215,10 +198,9 @@ def script_differences(
 
     Objects compare by their path: one that a side lacks is one difference, with its kind, tag and prototype. Within an
     object, each key compares whole but its lists, whose items compare by their key, with one more difference for the
-    order of the items both have. The values of the third and fourth steps compare key by key, into their objects, but
-    a group of GROUPED_UNTIL, which compares as a whole where its first key is. Each is in the order of the Baseline,
-    then what only the Page has. The places of the machine where the probe ran, machine_places,
-    decide which gaps are the machine's.
+    order of the items both have. The values of the third and fourth steps compare key by key, into their objects. Each
+    is in the order of the Baseline, then what only the Page has. The places of the machine where the probe ran,
+    machine_places, decide which gaps are the machine's.
     """
     kind = functools.partial(place_kind, machine_places=tuple(machine_places))
     baseline_objects = _objects(baseline)
@@ -419,14 +401,7 @@ def _moved(baseline: list[str], mitto: list[str]) -> tuple[RecordValue, RecordVa
 def _values_differences(
     baseline: dict[str, RecordValue], mitto: dict[str, RecordValue], kind: _PlaceKind
 ) -> Iterator[ScriptDifference]:
-    groups_seen: set[str] = set()
     for key in _keys(baseline, mitto):
-        group = next((group for group in GROUPED_UNTIL if key.startswith(group)), None)
-        if group is not None:
-            if group not in groups_seen:
-                groups_seen.add(group)
-                yield from _group_differences(group, baseline, mitto)
-            continue
         baseline_entry, mitto_entry = baseline.get(key), mitto.get(key)
         if same_json(baseline_entry, mitto_entry):
             continue
@@ -434,34 +409,6 @@ def _values_differences(
             yield from _value_differences(key, (), _dict(baseline_entry)["value"], _dict(mitto_entry)["value"], kind)
         else:
             yield ScriptDifference(_value_field(key, ()), kind(Computed(key)), baseline_entry, mitto_entry)
-
-
-def _group_differences(
-    group: str, baseline: dict[str, RecordValue], mitto: dict[str, RecordValue]
-) -> Iterator[ScriptDifference]:
-    keys = [key for key in _keys(baseline, mitto) if key.startswith(group)]
-    same = sorted(key for key in keys if key in baseline and key in mitto and same_json(baseline[key], mitto[key]))
-    if len(same) == len(keys):
-        return
-    in_baseline = sum(key in baseline for key in keys)
-    yield ScriptDifference(
-        _value_field(f"{group}...", ()),
-        GapKind.BEHAVIOUR,
-        f"{in_baseline} values, {group_digest(baseline, group)}",
-        f"{len(same)} of them the same, {group_digest(mitto, group)}",
-    )
-
-
-def group_digest(values: Mapping[str, RecordValue], group: str) -> str:
-    """Return the digest of the values of a group of the fourth step, those whose keys start with it, as the group's gap
-    gives the Baseline's and the Page's."""
-    return _digest({key: value for key, value in values.items() if key.startswith(group)})
-
-
-def _digest(value: object) -> str:
-    """Return the first 12 hexadecimal digits of the SHA-256 of a value's JSON, with each object's keys sorted, since
-    same_json() takes them in any order. JSON's true is not its 1, as same_json() has it."""
-    return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:12]
 
 
 def _is_value(entry: RecordValue) -> bool:

@@ -16739,6 +16739,8 @@ Files:
   native/dom/file_reader_sync.h
   native/dom/font_face.cc
   native/dom/font_face.h
+  native/dom/font_face_set_load_event.cc
+  native/dom/font_face_set_load_event.h
   native/dom/form_control_attributes.cc
   native/dom/form_control_attributes.h
   native/dom/form_data.cc
@@ -17782,6 +17784,8 @@ Files:
   native/dom/visible_selection.h
   native/dom/visible_units.cc
   native/dom/visible_units.h
+  native/dom/web_font_fetches.cc
+  native/dom/web_font_fetches.h
   native/dom/window.h
   native/dom/window_messaging.cc
   native/dom/window_open.cc
@@ -19337,6 +19341,7 @@ Files:
   native/dom/range_geometry.cc
   native/dom/reading_flow.cc
   native/dom/reading_flow.h
+  native/dom/remote_font_face_source.cc
   native/dom/resource.cc
   native/dom/resource.h
   native/dom/resource_fetcher.cc
@@ -19893,9 +19898,9 @@ Copyright (C) 2012 Renata Hodovan <reni@webkit.org>
 Copyright (C) 2005, 2006, 2009 Apple Inc. All rights reserved.
 (C) 2000 Gunnstein Lye (gunnstein@netcom.no)
 (C) 2000 Frederik Holljen (frederik.holljen@hig.no)
+Copyright (C) 2013 Google, Inc.
 Copyright (C) 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2009 Apple Inc. All rights reserved.
-Copyright (C) 2013 Google, Inc.
 Copyright (C) 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2006, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
@@ -23177,6 +23182,7 @@ Files of mitto:
   native/dom/range_geometry.cc
   native/dom/reading_flow.cc
   native/dom/reading_flow.h
+  native/dom/remote_font_face_source.cc
   native/dom/resource.cc
   native/dom/resource.h
   native/dom/resource_fetcher.cc

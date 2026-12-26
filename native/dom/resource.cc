@@ -33,6 +33,7 @@
 // Copyright (C) 2009 Google Inc. All rights reserved.
 // Copyright (C) 2006, 2007, 2008 Apple Inc. All rights reserved.
 // Copyright (C) 2009 Torch Mobile, Inc.
+// Copyright (C) 2007, 2008 Apple Inc. All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
@@ -65,20 +66,29 @@
 #include <utility>
 #include <vector>
 
+#include "base/auto_reset.h"
 #include "base/check.h"
 #include "base/containers/span.h"
+#include "base/functional/bind.h"
+#include "base/memory/ref_counted_memory.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/time/time.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
+#include "mitto/dom/event_loop.h"
+#include "mitto/dom/execution_context.h"
 #include "mitto/dom/pending_script.h"
 #include "mitto/dom/resource_fetcher.h"
+#include "mitto/dom/window_task.h"
 #include "mitto/encoding/content_type.h"
 #include "mitto/encoding/text_resource_decoder.h"
 #include "mitto/encoding/text_resource_decoder_builder.h"
+#include "mitto/fonts/font_custom_platform_data.h"
 #include "mitto/header_rules.h"
 #include "mitto/mime_types.h"
+#include "mitto/web_fonts/web_font_decoder.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -88,9 +98,14 @@ namespace {
 // which may hold a byte order mark.
 constexpr size_t kMaximumLengthOfBom = 4;
 
+// FontResource's durations of the periods of font-display:
+// https://drafts.csswg.org/css-fonts-4/#font-display-desc
+constexpr base::TimeDelta kFontLoadWaitShort = base::Milliseconds(100);
+constexpr base::TimeDelta kFontLoadWaitLong = base::Milliseconds(3000);
+
 // The Page's features, or those of stable with no isolate that has the
 // bindings' data.
-bindings::RuntimeFeatureSet PageFeatures() {
+bindings::RuntimeFeatureSet FeaturesOfPage() {
   v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
   const bindings::RuntimeFeatureSet* const features =
       isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
@@ -216,9 +231,22 @@ void Resource::Trace(cppgc::Visitor* visitor) const {
 void Resource::AddClient(ResourceClient* client) {
   clients_.push_back(client);
   // A client of a resource that has ended hears of it at once, as Blink's
-  // ImageResourceContent::AddObserver() tells it.
+  // ImageResourceContent::AddObserver() tells it. One whose end the others
+  // still have to hear of tells it with them.
+  if (has_untold_end_) {
+    return;
+  }
   if (IsLoaded()) {
     client->NotifyFinished(*this);
+    return;
+  }
+  // FontResource::DidAddClient().
+  if (load_limit_ == FontLoadLimit::kShortLimitExceeded ||
+      load_limit_ == FontLoadLimit::kLongLimitExceeded) {
+    client->FontLoadShortLimitExceeded(*this);
+  }
+  if (load_limit_ == FontLoadLimit::kLongLimitExceeded) {
+    client->FontLoadLongLimitExceeded(*this);
   }
 }
 
@@ -430,7 +458,7 @@ void Resource::Finish(int net_error) {
     body_.shrink_to_fit();
   } else if (type_ == ResourceType::kImage) {
     // An image fails as a decode error when no decoder reads its header.
-    image_ = ReadImageHeader(body_, mime_type_, PageFeatures());
+    image_ = ReadImageHeader(body_, mime_type_, FeaturesOfPage());
     status_ = image_ ? ResourceStatus::kCached : ResourceStatus::kDecodeError;
     // The Page decodes no pixels, so nothing reads the body again.
     body_.clear();
@@ -443,7 +471,7 @@ void Resource::Finish(int net_error) {
     // whatever it holds. The Page builds no instance tree of it, so nothing
     // reads the body.
     if (!passed_integrity_checks_ &&
-        PageFeatures().IsEnabled(
+        FeaturesOfPage().IsEnabled(
             bindings::RuntimeFeature::kCSSResourceIntegrityEnforcement)) {
       status_ = ResourceStatus::kLoadError;
     } else {
@@ -470,7 +498,96 @@ void Resource::FinishAsDecodeError() {
   NotifyFinished();
 }
 
+const scoped_refptr<const fonts::FontCustomPlatformData>&
+Resource::GetCustomFontData() {
+  DCHECK(type_ == ResourceType::kFont);
+  if (font_ || ErrorOccurred() || !IsLoaded()) {
+    return font_;
+  }
+  if (!body_.empty()) {
+    auto file = fonts::DecodeWebFont(base::as_byte_span(body_));
+    if (file.has_value()) {
+      font_ = fonts::FontCustomPlatformData::Create(*std::move(file));
+    } else {
+      ots_parsing_message_ = std::move(file).error();
+    }
+  }
+  if (!font_) {
+    status_ = ResourceStatus::kDecodeError;
+  }
+  body_.clear();
+  body_.shrink_to_fit();
+  return font_;
+}
+
+void Resource::StartLoadLimitTimersIfNecessary(ExecutionContext& context) {
+  if (!IsLoading() || load_limit_ != FontLoadLimit::kLoadNotStarted) {
+    return;
+  }
+  load_limit_ = FontLoadLimit::kUnderLimit;
+  for (const auto [limit, delay] :
+       {std::pair(FontLoadLimit::kShortLimitExceeded, kFontLoadWaitShort),
+        std::pair(FontLoadLimit::kLongLimitExceeded, kFontLoadWaitLong)}) {
+    PostDelayedTaskInContext(
+        &context, TaskType::kInternalLoading,
+        base::BindOnce(
+            [](const cppgc::WeakPersistent<Resource>& resource,
+               FontLoadLimit limit) {
+              if (resource && resource->IsLoading()) {
+                resource->DidPassLoadLimit(limit);
+              }
+            },
+            cppgc::WeakPersistent<Resource>(this), limit),
+        delay);
+  }
+}
+
+void Resource::DidPassLoadLimit(FontLoadLimit limit) {
+  load_limit_ = limit;
+  for (ResourceClient* client : clients_.ToVector()) {
+    if (!client) {
+      continue;
+    }
+    if (limit == FontLoadLimit::kShortLimitExceeded) {
+      client->FontLoadShortLimitExceeded(*this);
+    } else {
+      client->FontLoadLongLimitExceeded(*this);
+    }
+  }
+}
+
+void Resource::DeferLoad(LoadStarter start_load) {
+  DCHECK(IsLoading());
+  status_ = ResourceStatus::kNotStarted;
+  start_load_ = std::move(start_load);
+}
+
+void Resource::StartLoadIfNeeded() {
+  ResourceFetcher* const fetcher = fetcher_.Get();
+  if (!StillNeedsLoad() || !fetcher || !fetcher->MayStartLoads()) {
+    return;
+  }
+  status_ = ResourceStatus::kPending;
+  const base::AutoReset<bool> starting(&is_starting_load_, true);
+  std::move(start_load_).Run(*fetcher, *this);
+}
+
 void Resource::NotifyFinished() {
+  // A load that ends as it starts, such as that of a data: URL, tells them from
+  // a task, as ResourceLoader::RequestAsynchronously() has it. So none hears of
+  // an end while the style engine or layout runs, which start fonts' loads.
+  if (is_starting_load_) {
+    if (ResourceFetcher* const fetcher = fetcher_.Get()) {
+      has_untold_end_ = true;
+      fetcher->PostTask(base::BindOnce(
+          [](const cppgc::Persistent<Resource>& resource) {
+            resource->has_untold_end_ = false;
+            resource->NotifyFinished();
+          },
+          cppgc::Persistent<Resource>(this)));
+    }
+    return;
+  }
   for (ResourceClient* client : clients_.ToVector()) {
     if (client) {
       client->NotifyFinished(*this);

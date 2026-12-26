@@ -2061,6 +2061,24 @@
     "half"
    ]
   ],
+  "text-of-a-face-renamed-to-a-family-there-is": [
+   [
+    "half",
+    "whole"
+   ],
+   [
+    "half",
+    "whole"
+   ],
+   true,
+   [
+    "y"
+   ],
+   [
+    "half",
+    "whole"
+   ]
+  ],
   "text-same-descriptors": [
    "whole",
    36,
@@ -2300,6 +2318,50 @@
     "another"
    ],
    "whole"
+  ],
+  "text-of-two-documents-as-a-face-changes": [
+   [
+    [
+     "whole",
+     "another",
+     "another",
+     "another"
+    ],
+    [
+     "whole",
+     "another",
+     "half",
+     "another"
+    ]
+   ],
+   [
+    [
+     "another",
+     "whole",
+     "another",
+     "another"
+    ],
+    [
+     "whole",
+     "another",
+     "half",
+     "another"
+    ]
+   ],
+   [
+    [
+     "another",
+     "whole",
+     "another",
+     "another"
+    ],
+    [
+     "another",
+     "another",
+     "another",
+     "another"
+    ]
+   ]
   ],
   "text-in-a-shadow-tree": 80
  }
