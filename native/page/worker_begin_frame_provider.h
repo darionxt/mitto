@@ -24,8 +24,8 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
-#include "base/timer/timer.h"
 #include "mitto/dom/event_loop.h"
+#include "mitto/page/frame_timer.h"
 
 namespace mitto {
 
@@ -48,8 +48,7 @@ class WorkerBeginFrameProvider {
   void PostBeginFrame(base::TimeTicks frame_time, base::TimeTicks arrival);
   void OnBeginFrame(base::TimeTicks frame_time);
 
-  const scoped_refptr<base::SingleThreadTaskRunner> compositor_;
-  base::DeadlineTimer timer_;
+  FrameTimer timer_;
   // What the next frame runs.
   std::vector<EventLoop::BeginFrameCallback> requests_;
   // Whether BeginFrames come, as when the frame sink needs them.

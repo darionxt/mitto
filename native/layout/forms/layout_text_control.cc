@@ -32,7 +32,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdint>
 #include <string_view>
 #include <vector>
 
@@ -48,15 +47,10 @@
 #include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/font_description.h"
-#include "mitto/fonts/font_orientation.h"
-#include "mitto/fonts/harfbuzz_shaper.h"
-#include "mitto/fonts/run_segmenter.h"
-#include "mitto/fonts/shape_result.h"
 #include "mitto/fonts/simple_font_data.h"
 #include "mitto/layout/box_fragment_painter.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/geometry/box_strut.h"
-#include "mitto/layout/geometry/physical_offset.h"
 #include "mitto/layout/hit_test_location.h"
 #include "mitto/layout/hit_test_request.h"
 #include "mitto/layout/hit_test_result.h"
@@ -64,6 +58,7 @@
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/scrollbars.h"
+#include "mitto/layout/text_utils.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/length.h"
@@ -111,23 +106,6 @@ constexpr auto kFamiliesWithInvalidCharWidth =
         u"#PCMyungjo",
         u"#PilGi",
     });
-
-// ComputeTextWidth() of "0".
-float ZeroTextWidth(const fonts::Font& font) {
-  constexpr std::u16string_view kZero = u"0";
-  if (font.description().orientation !=
-      fonts::FontOrientation::kVerticalMixed) {
-    return font.Shape(kZero).Width();
-  }
-  // Blink cuts the text by the orientation of its characters, as it is in
-  // 16-bit storage. The shaper here does not cut a text all of Latin-1.
-  const std::vector<fonts::RunSegmenter::Range> segments =
-      fonts::RunSegmenter::Segment(kZero,
-                                   fonts::FontOrientation::kVerticalMixed);
-  return fonts::HarfBuzzShaper(font.cache(), kZero, segments)
-      .Shape(font, TextDirection::kLtr, 0, static_cast<uint32_t>(kZero.size()))
-      .Width();
-}
 
 // The room that a number field's spin button takes beside its text.
 LayoutUnit AddSpinButton(const HTMLInputElement& input,
@@ -190,7 +168,7 @@ bool HasValidAvgCharWidth(const fonts::Font& font) {
 float GetAvgCharWidth(const ComputedStyle& style) {
   const fonts::Font& font = style.GetFont()->GetFont();
   if (!HasValidAvgCharWidth(font)) {
-    return ZeroTextWidth(font);
+    return ComputeTextWidth(u"0", style);
   }
   const float width = font.PrimaryFont().avg_char_width();
   // We apply round() only if the fractional part of `width` is >= 0.5
@@ -286,11 +264,10 @@ void HandHitToInnerEditor(const LayoutBox& control_box,
   // A hit of a text field's own box, as one over its border or padding, of any
   // region outside of its buttons, and of what is in the inner editor. Of a
   // <textarea>, the nodes of the text stay the ones hit.
-  const bool is_editor_hit =
-      node == control || node == inner_editor ||
-      (control_box.IsTextField() &&
-       (IsTextControlContainer(node) ||
-        inner_editor->IsInclusiveAncestorOf(*node)));
+  const bool is_editor_hit = node == control || node == inner_editor ||
+                             (control_box.IsTextField() &&
+                              (IsTextControlContainer(node) ||
+                               inner_editor->IsInclusiveAncestorOf(*node)));
   if (is_editor_hit) {
     // HitInnerEditorElement().
     result.SetNodeAndPosition(

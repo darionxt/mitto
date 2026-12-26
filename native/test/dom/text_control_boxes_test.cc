@@ -18,9 +18,9 @@
 #include "mitto/dom/text_control_element.h"
 #include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/geometry/layout_unit.h"
+#include "mitto/geometry/physical_offset.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/casting.h"
-#include "mitto/layout/geometry/physical_offset.h"
 #include "mitto/layout/hit_test_location.h"
 #include "mitto/layout/hit_test_request.h"
 #include "mitto/layout/hit_test_result.h"
@@ -167,6 +167,18 @@ TEST(TextControlBoxesTest, TextFieldSizes) {
   EXPECT_EQ(document.Width(u"a"), width - 45);
 }
 
+// A font whose average width does not count is measured by its "0", with the
+// letter spacing that a text has.
+TEST(TextControlBoxesTest, LetterSpacing) {
+  const TextControlDocument document(
+      u"<style>.zero { font-family: Courier, Consolas }"
+      u" .spaced { letter-spacing: 2px }</style><body>"
+      u"<input id=a size=10 class=zero><input id=b size=10 class='zero spaced'>"
+      u"<input id=c size=10><input id=d size=10 class=spaced>");
+  EXPECT_EQ(document.Width(u"b"), document.Width(u"a") + 20);
+  EXPECT_EQ(document.Width(u"d"), document.Width(u"c"));
+}
+
 // As wide as the longest number that the attributes allow, and the button.
 TEST(TextControlBoxesTest, NumberFieldSizes) {
   const TextControlDocument document(
@@ -283,6 +295,30 @@ TEST(TextControlBoxesTest, Buttons) {
 
   EXPECT_EQ(document.Part(u"g", kIdTextFieldContainer), "none");
   EXPECT_EQ(document.InnerEditor(u"g"), "300x20@0,0");
+}
+
+// The line height of the text goes by the height of the control, which nothing
+// between the two inherits.
+TEST(TextControlBoxesTest, HeightChangesLineHeight) {
+  const TextControlDocument document(
+      u"<style>input { font: 16px/50px Consolas; height: 40px }</style><body>"
+      u"<input id=a><input id=b type=search>"
+      u"<input id=c style='height: 100px'>"
+      u"<input id=d type=search style='height: 100px'>");
+  const auto height = [&document](std::u16string_view id) {
+    document.LaidOutBox(id);
+    return To<LayoutBox>(
+               document.Control(id).InnerEditorElement()->GetLayoutObject())
+        ->StitchedSize()
+        .height;
+  };
+  EXPECT_EQ(height(u"a"), 50);
+  EXPECT_EQ(height(u"b"), 50);
+  EXPECT_TRUE(height(u"d") < 50);
+  document.SetStyle(u"a", u"height: 100px");
+  document.SetStyle(u"b", u"height: 100px");
+  EXPECT_EQ(height(u"a"), height(u"c"));
+  EXPECT_EQ(height(u"b"), height(u"d"));
 }
 
 // The text is in the middle of a field that is higher than a line.

@@ -120,27 +120,28 @@
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/frame/local_dom_window.cc
 // Upstream: third_party/blink/renderer/core/html/forms/html_input_element.cc
-// Upstream: third_party/blink/renderer/core/scroll/scroll_promise_resolver.cc
 // Upstream: third_party/blink/renderer/core/scroll/scrollable_area.cc
 // Upstream: third_party/blink/renderer/core/scroll/scrollable_area.h
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <tuple>
+#include <utility>
 
 #include "base/functional/bind.h"
 #include "base/numerics/safe_conversions.h"
 #include "mitto/bindings/dictionaries.h"
-#include "mitto/bindings/script_promise.h"
+#include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/input_type.h"
+#include "mitto/dom/scroll_promise_resolver.h"
 #include "mitto/dom/style_engine.h"
+#include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/dom/window.h"
-#include "mitto/dom/window_tasks.h"
 #include "mitto/layout/adjust_for_absolute_zoom.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_box.h"
@@ -149,11 +150,7 @@
 #include "mitto/style/computed_style.h"
 #include "ui/gfx/geometry/vector2d_conversions.h"
 #include "ui/gfx/geometry/vector2d_f.h"
-#include "v8/include/cppgc/persistent.h"
-#include "v8/include/v8-context.h"
-#include "v8/include/v8-isolate.h"
-#include "v8/include/v8-object.h"
-#include "v8/include/v8-primitive.h"
+#include "v8/include/v8-local-handle.h"
 #include "v8/include/v8-promise.h"
 
 namespace mitto {
@@ -197,31 +194,22 @@ bindings::ScrollToOptions OptionsOf(double x, double y) {
   return options;
 }
 
-// ScrollPromiseResolver, for a scroll that is over by now: a promise of the
-// receiver's realm that a task of its window resolves, which makes the result
-// in that realm too.
-v8::Local<v8::Promise> PromiseOfFinishedScroll() {
-  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  auto* const resolver =
-      bindings::MakeGarbageCollected<bindings::ScriptPromiseResolver>(isolate);
-  if (WindowTasks* const tasks = Window::OfReceiver().GetTasks()) {
-    tasks->PostTask(
-        TaskType::kDOMManipulation,
-        base::BindOnce(
-            [](const cppgc::Persistent<bindings::ScriptPromiseResolver>&
-                   resolver) {
-              v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-              // ScrollResult.
-              const v8::Local<v8::Object> result = v8::Object::New(isolate);
-              std::ignore = result->CreateDataProperty(
-                  isolate->GetCurrentContext(),
-                  v8::String::NewFromUtf8Literal(isolate, "interrupted"),
-                  v8::False(isolate));
-              resolver->Resolve(isolate, result);
-            },
-            cppgc::Persistent<bindings::ScriptPromiseResolver>(resolver)));
-  }
-  return resolver->Promise(isolate);
+// The promise of a scroll that a script asks for, for the member's call.
+ScrollPromiseResolver& MakeScrollPromiseResolver() {
+  return *bindings::MakeGarbageCollected<ScrollPromiseResolver>();
+}
+
+// Has the promise wait for a scroll, which drops this if it goes nowhere.
+ScrollableArea::ScrollCallback OnFinishOf(ScrollPromiseResolver& resolver) {
+  return base::BindOnce(
+      [](std::unique_ptr<ScrollPromiseResolver::ActiveScrollTracker> tracker,
+         ScrollableArea::ScrollCompletionMode mode) {
+        if (mode ==
+            ScrollableArea::ScrollCompletionMode::kInterruptedByScroll) {
+          tracker->MarkInterrupted();
+        }
+      },
+      resolver.CreateActiveScrollTracker());
 }
 
 // Whether something in `document` may be scrolled. If so, its layout is up to
@@ -273,7 +261,10 @@ gfx::Vector2dF ScrollOffsetOf(const Element& element) {
 // Element::ScrollLayoutBoxTo(), and ScrollFrameTo() for the viewport's box: to
 // the offset that `request` gives, and along an axis that it does not name to
 // where the box is.
-void ScrollBoxTo(LayoutBox& box, float zoom, const ScrollRequest& request) {
+void ScrollBoxTo(LayoutBox& box,
+                 float zoom,
+                 const ScrollRequest& request,
+                 ScrollableArea::ScrollCallback on_finish) {
   ScrollableArea& area = box.EnsureScrollableArea();
   ScrollOffset offset = area.GetScrollOffset();
   if (request.left) {
@@ -284,22 +275,26 @@ void ScrollBoxTo(LayoutBox& box, float zoom, const ScrollRequest& request) {
   }
   // SnapScrollOffsetToPhysicalPixels().
   area.SetProgrammaticScrollOffset(ScrollOffset(gfx::ToRoundedVector2d(offset)),
-                                   request.behavior);
+                                   request.behavior, std::move(on_finish));
 }
 
 // The same for ScrollLayoutBoxBy() and ScrollFrameBy().
-void ScrollBoxBy(LayoutBox& box, float zoom, const ScrollRequest& request) {
+void ScrollBoxBy(LayoutBox& box,
+                 float zoom,
+                 const ScrollRequest& request,
+                 ScrollableArea::ScrollCallback on_finish) {
   ScrollableArea& area = box.EnsureScrollableArea();
   gfx::Vector2dF displacement(request.left.value_or(0),
                               request.top.value_or(0));
   displacement.Scale(zoom);
   area.SetProgrammaticScrollOffset(area.GetScrollOffset() + displacement,
-                                   request.behavior);
+                                   request.behavior, std::move(on_finish));
 }
 
 using ScrollBox = void(LayoutBox& box,
                        float zoom,
-                       const ScrollRequest& request);
+                       const ScrollRequest& request,
+                       ScrollableArea::ScrollCallback on_finish);
 
 // Reports the call named `member` if what it scrolls may not reach as far as
 // in Chrome.
@@ -314,9 +309,11 @@ void ReportIfKnownGapOfLayout(const Document& document,
 // The viewport of `document`, which nothing scrolls while it has no box.
 void ScrollViewport(const Document& document,
                     ScrollBox& scroll,
-                    const ScrollRequest& request) {
+                    const ScrollRequest& request,
+                    ScrollableArea::ScrollCallback on_finish) {
   if (LayoutView* const view = document.GetLayoutView()) {
-    scroll(*view, AdjustForAbsoluteZoom::GetAbsoluteZoom(*view), request);
+    scroll(*view, AdjustForAbsoluteZoom::GetAbsoluteZoom(*view), request,
+           std::move(on_finish));
   }
 }
 
@@ -338,14 +335,15 @@ bool IsTextField(const Element& element) {
 void ScrollElement(Element& element,
                    ScrollBox& scroll,
                    const ScrollRequest& request,
-                   std::string_view member) {
+                   std::string_view member,
+                   ScrollableArea::ScrollCallback on_finish) {
   Document& document = element.GetDocument();
   document.UpdateStyleAndLayout();
   ReportIfKnownGapOfLayout(document, member);
   if (document.ScrollingElementNoLayout() == &element) {
-    ScrollViewport(document, scroll, request);
+    ScrollViewport(document, scroll, request, std::move(on_finish));
   } else if (LayoutBox* const box = element.GetLayoutBoxForScrolling()) {
-    scroll(*box, box->Style().EffectiveZoom(), request);
+    scroll(*box, box->Style().EffectiveZoom(), request, std::move(on_finish));
   }
 }
 
@@ -382,14 +380,16 @@ double Element::ScrollTop() {
 void Element::SetScrollLeft(double left) {
   if (InActiveDocument(*this)) {
     ScrollElement(*this, ScrollBoxTo, {.left = ToFiniteFloat(left)},
-                  "Element.prototype.scrollLeft");
+                  "Element.prototype.scrollLeft",
+                  ScrollableArea::ScrollCallback());
   }
 }
 
 void Element::SetScrollTop(double top) {
   if (InActiveDocument(*this)) {
     ScrollElement(*this, ScrollBoxTo, {.top = ToFiniteFloat(top)},
-                  "Element.prototype.scrollTop");
+                  "Element.prototype.scrollTop",
+                  ScrollableArea::ScrollCallback());
   }
 }
 
@@ -399,11 +399,12 @@ v8::Local<v8::Promise> Element::ScrollTo(double x, double y) {
 
 v8::Local<v8::Promise> Element::ScrollTo(
     const bindings::ScrollToOptions& options) {
+  ScrollPromiseResolver& resolver = MakeScrollPromiseResolver();
   if (InActiveDocument(*this)) {
     ScrollElement(*this, ScrollBoxTo, ToRequest(options),
-                  "Element.prototype.scrollTo");
+                  "Element.prototype.scrollTo", OnFinishOf(resolver));
   }
-  return PromiseOfFinishedScroll();
+  return resolver.CreateScriptPromise();
 }
 
 v8::Local<v8::Promise> Element::ScrollBy(double x, double y) {
@@ -412,11 +413,12 @@ v8::Local<v8::Promise> Element::ScrollBy(double x, double y) {
 
 v8::Local<v8::Promise> Element::ScrollBy(
     const bindings::ScrollToOptions& options) {
+  ScrollPromiseResolver& resolver = MakeScrollPromiseResolver();
   if (InActiveDocument(*this)) {
     ScrollElement(*this, ScrollBoxBy, ToRequest(options),
-                  "Element.prototype.scrollBy");
+                  "Element.prototype.scrollBy", OnFinishOf(resolver));
   }
-  return PromiseOfFinishedScroll();
+  return resolver.CreateScriptPromise();
 }
 
 double Window::ScrollX() {
@@ -437,11 +439,12 @@ v8::Local<v8::Promise> Window::ScrollTo(double x, double y) {
 
 v8::Local<v8::Promise> Window::ScrollTo(
     const bindings::ScrollToOptions& options) {
+  ScrollPromiseResolver& resolver = MakeScrollPromiseResolver();
   if (!LostFrame()) {
     mitto::Document& document = *Document();
     // It is only necessary to have an up-to-date layout if the position may be
     // clamped, which is never the case for (0, 0). There it stays while
-    // nothing has scrolled.
+    // nothing has scrolled and nothing is about to.
     const FrameScrolling* const frame_scrolling =
         document.ExistingFrameScrolling();
     const bool may_be_clamped = options.left != 0 || options.top != 0;
@@ -449,11 +452,14 @@ v8::Local<v8::Promise> Window::ScrollTo(
       document.UpdateStyleAndLayout();
       ReportIfKnownGapOfLayout(document, "Window.prototype.scrollTo");
     }
-    if (may_be_clamped || (frame_scrolling && frame_scrolling->HasScrolled())) {
-      ScrollViewport(document, ScrollBoxTo, ToRequest(options));
+    if (may_be_clamped ||
+        (frame_scrolling && (frame_scrolling->HasScrolled() ||
+                             frame_scrolling->HasAnimatingScrollableAreas()))) {
+      ScrollViewport(document, ScrollBoxTo, ToRequest(options),
+                     OnFinishOf(resolver));
     }
   }
-  return PromiseOfFinishedScroll();
+  return resolver.CreateScriptPromise();
 }
 
 v8::Local<v8::Promise> Window::ScrollBy(double x, double y) {
@@ -462,12 +468,14 @@ v8::Local<v8::Promise> Window::ScrollBy(double x, double y) {
 
 v8::Local<v8::Promise> Window::ScrollBy(
     const bindings::ScrollToOptions& options) {
+  ScrollPromiseResolver& resolver = MakeScrollPromiseResolver();
   if (!LostFrame()) {
     Document()->UpdateStyleAndLayout();
     ReportIfKnownGapOfLayout(*Document(), "Window.prototype.scrollBy");
-    ScrollViewport(*Document(), ScrollBoxBy, ToRequest(options));
+    ScrollViewport(*Document(), ScrollBoxBy, ToRequest(options),
+                   OnFinishOf(resolver));
   }
-  return PromiseOfFinishedScroll();
+  return resolver.CreateScriptPromise();
 }
 
 }  // namespace mitto
