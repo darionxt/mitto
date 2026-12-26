@@ -1012,7 +1012,8 @@ TEST(MapCoordinatesTest, BoundsToScrollIntoViewOfWhatIsInAnInlineBox) {
 // A column has a fragment but no box of its own. One that overflows its
 // container counts. What has a layer in a column counts from the view, as Blink
 // has no box there to count from, so the place of the lines counts twice. An
-// inline box with a layer gives the rects of its lines in every column.
+// inline box with a layer gives the rects of its lines in every column. Chrome
+// scrolls to the edges of these bounds.
 TEST(MapCoordinatesTest, BoundsToScrollIntoViewOfColumnsInAnInlineBox) {
   const LaidOutDocument document(
       uR"HTML(<!doctype html>

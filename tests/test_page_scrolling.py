@@ -217,8 +217,9 @@ def test_what_a_scroll_cannot_do_yet_is_a_known_gap(
 
 
 def test_a_document_element_scrolls_into_view_in_the_process_around_its_own() -> None:
-    # The values follow from Blink's PerformBubblingScrollIntoViewWithResult(): no scroller is the nearest container of
-    # a document element, so the scroll goes on to the end of the frames in its process, and from there to the parent's.
+    # The values are Chrome's, which scrolls another process' frame a little after the call. No scroller is the nearest
+    # container of a document element, so the scroll goes on to the end of the frames in its process, and from there to
+    # the parent's, as in Blink's PerformBubblingScrollIntoViewWithResult().
     room = "<div style='height: 3000px'></div>"
     frame = (
         "<iframe {} style='display: block; border: 0' srcdoc=\"<!doctype html><body style='margin: 0; height: 1000px'>"
@@ -252,8 +253,8 @@ def test_a_document_element_scrolls_into_view_in_the_process_around_its_own() ->
 
 
 def test_a_scroll_into_view_goes_by_the_direction_that_the_element_computes() -> None:
-    # The value follows from Blink's Element::scrollIntoViewWithOptions(). The document element's box has the direction
-    # of the body, so its right edge is the viewport's to start with, but `start` is the left one of its own direction.
+    # The value is Chrome's. The document element's box has the direction of the body, so its right edge is the
+    # viewport's to start with, but `start` is the left one of its own direction.
     result, gaps = _evaluate(
         """(() => {
           document.documentElement.style.width = "3000px";
@@ -268,8 +269,8 @@ def test_a_scroll_into_view_goes_by_the_direction_that_the_element_computes() ->
 
 
 def test_a_fixed_box_two_frames_deep_scrolls_into_view_in_another_process() -> None:
-    # The value follows from Blink's ScrollRectToVisible(): the scroll ends at the fixed box, and the outermost frame of
-    # its process asks the parent's to show the box's rect, which counts from the inner frame.
+    # The value is Chrome's: the scroll ends at the fixed box, and the outermost frame of its process asks the parent's to
+    # show the box's rect, which counts from the inner frame.
     result, gaps = _evaluate(
         """(async () => {
           const inner = `<!doctype html>
