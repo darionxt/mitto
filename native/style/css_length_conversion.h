@@ -63,6 +63,7 @@
 #ifndef MITTO_STYLE_CSS_LENGTH_CONVERSION_H_
 #define MITTO_STYLE_CSS_LENGTH_CONVERSION_H_
 
+#include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/style/length.h"
 
@@ -71,11 +72,18 @@ namespace mitto {
 class CalculationValue;
 class CssLengthResolver;
 
+// Whether there is an anchor() or an anchor-size() in the value.
+bool HasAnchorFunctions(const CssMathFunctionValue& value);
 // Whether an anchor() or anchor-size() in `value` has nothing to stand for it,
 // which makes the property invalid at computed-value time. `resolver` hears of
 // the anchors, as the value is not converted if it is invalid.
 bool HasInvalidAnchorFunctions(const CssPrimitiveValue& value,
                                const CssLengthResolver& resolver);
+// `value`, whose anchor functions are valid, with what they come to in their
+// place, for one that is converted where names are of another tree.
+scoped_refptr<const CssMathFunctionValue> ResolveAnchorFunctions(
+    const CssMathFunctionValue& value,
+    const CssLengthResolver& resolver);
 
 // `value` is a length, a percentage or a calculation of both, whose anchor
 // functions are valid.

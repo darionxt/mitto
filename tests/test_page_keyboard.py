@@ -279,10 +279,10 @@ def _end_while_waiting(page: Any, end: Callable[[], None]) -> BaseException | No
     with concurrent.futures.ThreadPoolExecutor(1) as pool:
         waiting = pool.submit(page.keyboard.down, "a", after=_AN_HOUR)
         time.sleep(0.3)
-        started = time.monotonic()
+        started = time.perf_counter()
         end()
         error = waiting.exception(_TIMEOUT)
-        assert time.monotonic() - started < _TIMEOUT / 2
+        assert time.perf_counter() - started < _TIMEOUT / 2
         return error
 
 

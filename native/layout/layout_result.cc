@@ -86,6 +86,16 @@ LayoutResult::LayoutResult(const LayoutResult& other,
   }
 }
 
+// static
+const LayoutResult* LayoutResult::Clone(const LayoutResult& other) {
+  auto* const clone = bindings::MakeGarbageCollected<LayoutResult>(
+      other, other.space_, other.EndMarginStrut(), other.BfcLineOffset(),
+      other.BfcBlockOffset(), /*block_offset_delta=*/LayoutUnit());
+  clone->physical_fragment_ = PhysicalBoxFragment::Clone(
+      To<PhysicalBoxFragment>(other.GetPhysicalFragment()));
+  return clone;
+}
+
 LayoutResult::LayoutResult(base::PassKey<FragmentBuilder>,
                            EStatus status,
                            FragmentBuilder* builder)

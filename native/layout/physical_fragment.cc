@@ -124,6 +124,8 @@ PhysicalFragment::PhysicalFragment(FragmentBuilder* builder,
       WritingModeConverter(builder->Style().GetWritingDirection(), size_));
 }
 
+PhysicalFragment::PhysicalFragment(const PhysicalFragment& other) = default;
+
 bool PhysicalFragment::HasNestedMulticolsWithOOFs() const {
   const FragmentedOofData* const oof_data = GetFragmentedOofData();
   return oof_data && !oof_data->multicols_with_pending_oofs.empty();
