@@ -105,6 +105,7 @@
 #include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/subresource_integrity.h"
 #include "url/gurl.h"
+#include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
 
@@ -122,6 +123,8 @@ enum class FetchDestination {
   kText,
   // A module of a module worker's graph.
   kWorker,
+  // A module of a paint worklet, of the Request Kind paint_worklet.
+  kPaintWorklet,
   // Not the Fetch Standard's: what the browser's favicon driver fetches, an
   // image of the Request Kind favicon.
   kFavicon,
@@ -360,6 +363,9 @@ struct FetchRequestData {
   // its creator's: a module of the worker's top-level graph, whatever its
   // module type makes its destination.
   bool csp_outside_settings = false;
+  // The policies of the worklet whose module a window's settings fetch, which
+  // hold it in place of the window's own, or null.
+  cppgc::Persistent<ContentSecurityPolicy> csp_of_worklet;
   // Whether a srcset or a picture element chose an image's URL, whose
   // request context is IMAGE_SET, which mixed content blocks.
   bool image_set = false;
@@ -393,8 +399,15 @@ struct FetchRedirectChecks {
   // settings, whose policies are its creator's: the request of a module of
   // the worker's top-level graph.
   bool outside_settings = false;
+  // The policies of a worklet, FetchRequestData's.
+  cppgc::Persistent<ContentSecurityPolicy> csp_of_worklet;
 };
 FetchRedirectChecks RedirectChecksOf(const FetchRequestData& data);
+
+// The policies that hold a request of `checks` that `context` makes: its own,
+// or those of its outside settings, or of its worklet.
+ContentSecurityPolicy* PoliciesOf(ExecutionContext& context,
+                                  const FetchRedirectChecks& checks);
 
 // ResourceLoader::WillFollowRedirect(): whether the policies of `context`, or
 // of its outside settings, let a request of `checks` follow its redirect to

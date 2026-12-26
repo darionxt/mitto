@@ -12,15 +12,22 @@
 #include "mitto/bindings/v8_worklet_global_scope.h"
 #include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/modulator.h"
+#include "mitto/dom/script_fetch_options.h"
 #include "mitto/dom/storage_key.h"
 #include "mitto/dom/window.h"
+#include "mitto/dom/worklet.h"
+#include "mitto/dom/worklet_module_responses_map.h"
+#include "mitto/dom/worklet_module_tree_client.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-object.h"
 
 namespace mitto {
 
-WorkletGlobalScope::WorkletGlobalScope(Window& window)
+WorkletGlobalScope::WorkletGlobalScope(
+    Window& window,
+    WorkletModuleResponsesMap& module_responses_map)
     : window_(&window),
+      module_responses_map_(&module_responses_map),
       url_(base::UTF16ToUTF8(window.Url())),
       referrer_policy_(window.GetReferrerPolicy()) {}
 
@@ -35,6 +42,7 @@ void WorkletGlobalScope::Trace(cppgc::Visitor* visitor) const {
   ScriptWrappable::Trace(visitor);
   ExecutionContext::Trace(visitor);
   visitor->Trace(window_);
+  visitor->Trace(module_responses_map_);
   visitor->Trace(content_security_policy_);
   visitor->Trace(modulator_);
 }
@@ -137,6 +145,22 @@ void WorkletGlobalScope::AssociateWithContext(v8::Isolate* isolate,
 void WorkletGlobalScope::InitContentSecurityPolicy(
     std::vector<network::ContentSecurityPolicy> policies) {
   GetContentSecurityPolicy()->AddPolicies(std::move(policies));
+}
+
+void WorkletGlobalScope::FetchAndInvokeScript(
+    const GURL& module_url,
+    FetchCredentialsMode credentials_mode,
+    const WorkletOutsideSettings& outside_settings,
+    WorkletPendingTasks& pending_tasks) {
+  // Step 2: "Let script by the result of fetch a worklet script".
+  // WorkerOrWorkletGlobalScope::FetchModuleScript(): options that name nothing
+  // but the credentials mode.
+  ScriptFetchOptions options;
+  options.credentials_mode = credentials_mode;
+  GetModulator()->FetchWorkletScriptTree(
+      module_url, options, outside_settings,
+      bindings::MakeGarbageCollected<WorkletModuleTreeClient>(*this, module_url,
+                                                              pending_tasks));
 }
 
 }  // namespace mitto

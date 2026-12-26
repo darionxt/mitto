@@ -43,6 +43,7 @@
 // Upstream: third_party/blink/renderer/core/css/dom_window_css.cc
 // Upstream: third_party/blink/renderer/core/css/property_registration.cc
 // Upstream: third_party/blink/renderer/core/highlight/css_highlight_registry.cc
+// Upstream: third_party/blink/renderer/modules/csspaint/css_paint_worklet.cc
 
 #ifndef MITTO_DOM_CSS_H_
 #define MITTO_DOM_CSS_H_
@@ -53,6 +54,7 @@ namespace mitto {
 
 class CSSUnitValue;
 class HighlightRegistry;
+class Worklet;
 
 namespace bindings {
 class ExceptionState;
@@ -77,6 +79,10 @@ class CSS final {
   // the current window's registry, as Blink's
   // CSSHighlightRegistry::highlights() gives it.
   static HighlightRegistry* Highlights();
+
+  // CSS.paintWorklet, of the partial namespace of the CSS Painting API: the
+  // current window's, as Blink's CSSPaintWorklet::paintWorklet() gives it.
+  static Worklet* PaintWorklet();
 
   // CSS.registerProperty(), of the partial namespace of the Properties and
   // Values API, in the current window's document, as Blink's
