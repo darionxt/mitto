@@ -769,8 +769,10 @@ class PopoverCloseWatcherEventListener final : public NativeEventListener {
   void Invoke(ExecutionContext* target_context, Event* event) override {
     if (popover_) {
       popover_->HidePopoverInternal(
-          /*invoker=*/nullptr, HidePopoverFocusBehavior::kFocusPreviousElement,
-          HidePopoverTransitionBehavior::kFireEventsAndWaitForTransitions,
+          /*invoker=*/nullptr,
+          HTMLElement::HidePopoverFocusBehavior::kFocusPreviousElement,
+          HTMLElement::HidePopoverTransitionBehavior::
+              kFireEventsAndWaitForTransitions,
           /*exception_state=*/nullptr);
     }
   }

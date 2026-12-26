@@ -53,6 +53,7 @@
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_view.h"
+#include "mitto/layout/scrollable_area.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/writing_direction_mode.h"
