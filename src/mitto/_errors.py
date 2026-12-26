@@ -12,6 +12,7 @@ __all__ = [
     "NativeLibraryError",
     "PageEndedError",
     "PageError",
+    "PageInputError",
     "PageTimeoutError",
     "ProtocolError",
     "ProxyError",
@@ -117,21 +118,28 @@ class PageEndedError(PageError):
     """
 
 
+class PageInputError(PageError):
+    """Input found nothing in the Page to go to: no element matches its selector. Wait for the element, or fix the selector.
+
+    What came before it in the same call has been played, and what comes after it has not.
+    """
+
+
 class PageTimeoutError(PageError, TimeoutError):
-    """The timeout passed before the script's result arrived. Wait longer, or close the Page.
+    """The timeout passed before the script's result, or the end of an input, arrived. Wait longer, or close the Page.
 
     The script may still be running: one that never ends keeps the Page busy, and later calls wait behind it. A promise
-    that it gave may still settle, which nothing waits for then.
+    that it gave may still settle, which nothing waits for then. An input is played to its end.
 
     Attributes:
         timeout: How many seconds the call waited.
     """
 
-    def __init__(self, timeout: float) -> None:
+    def __init__(self, timeout: float, what: str = "the result of the script") -> None:
         # Exception pickles its args, so they have to be what __init__ takes, and OSError, which this also is, would
         # take a message and more for an errno.
-        message = f"the result of the script did not arrive within {timeout} seconds"
-        Exception.__init__(self, timeout)
+        message = f"{what} did not arrive within {timeout} seconds"
+        Exception.__init__(self, timeout, what)
         self.message = message
         self.timeout = timeout
 

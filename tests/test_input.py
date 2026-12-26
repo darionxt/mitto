@@ -1,0 +1,392 @@
+"""Tests of the samples that a caller's typing makes, which need no native library: src/mitto/_input.py."""
+
+import itertools
+import math
+import random
+import re
+import statistics
+import struct
+from collections.abc import Callable, Iterator, Sequence
+from pathlib import Path
+from typing import Any, NamedTuple, cast
+
+import pytest
+
+from mitto._input import (
+    MAX_INPUT_SAMPLES,
+    MAX_INPUT_SECONDS,
+    TypingStyle,
+    Typist,
+    find_key,
+    key_samples,
+    us_keys,
+)
+
+_NATIVE = Path(__file__).resolve().parent.parent / "native"
+_STYLE = TypingStyle(gap=0.2, hold=0.1)
+_CODES = {key.usage: key.code for key in us_keys()}
+
+
+class _Event(NamedTuple):
+    """A sample as a Page's process reads it, with its time from the input's start instead of its wait."""
+
+    at: float
+    what: str
+    flags: int = 0
+    character: str = ""
+
+
+def _read(samples: bytes) -> Iterator[_Event]:
+    at = 0
+    offset = 0
+
+    def take(layout: str) -> tuple[Any, ...]:
+        nonlocal offset
+        fields = struct.unpack_from(layout, samples, offset)
+        offset += struct.calcsize(layout)
+        return fields
+
+    while offset < len(samples):
+        kind, wait = take("<BI")
+        at += wait
+        match kind:
+            case 1:
+                yield _Event(at / 1e6, "pause")
+            case 2 | 3:
+                usage, flags, character = take("<IBI")
+                what = f"{'+' if kind == 2 else '-'}{_CODES.get(usage, '')}"
+                yield _Event(at / 1e6, what, flags, chr(character) if character else "")
+            case 4 | 5:
+                (size,) = take("<I")
+                text = samples[offset : offset + size].decode()
+                offset += size
+                yield _Event(at / 1e6, f"{'copy' if kind == 4 else 'focus'} {text}")
+            case _:
+                raise AssertionError(f"no kind {kind}")
+
+
+def _whats(samples: bytes) -> str:
+    return " ".join(event.what for event in _read(samples))
+
+
+def _times(samples: bytes) -> list[float]:
+    return [event.at for event in _read(samples)]
+
+
+@pytest.fixture
+def typist() -> Typist:
+    return Typist(_STYLE, random.Random(1))
+
+
+def test_the_keys_are_those_of_the_page_process() -> None:
+    source = (_NATIVE / "dom" / "us_keyboard.cc").read_text(encoding="utf-8")
+    rows = re.findall(
+        r"""\{(0x[0-9A-F]{6}),\s*u"(\w+)",\s*[^{}]*?,\s*(\{\}|u"\w+"),\s*(u'\\?.'|0x\w\w|0),\s*(u'\\?.'|0x\w\w|0)""",
+        source,
+    )
+
+    def character(value: str) -> str:
+        return value[-2] if value.startswith("u'") else ""
+
+    native = {
+        code: (int(usage, 16), character(plain), character(shifted), "" if name == "{}" else name[2:-1])
+        for usage, code, name, plain, shifted in rows
+    }
+    assert native == {key.code: (key.usage, key.character, key.shifted, key.name) for key in us_keys()}
+
+
+def test_the_limits_are_those_of_the_page_process() -> None:
+    header = (_NATIVE / "input_messages.h").read_text(encoding="utf-8")
+    assert f"kMaxInputSamples = {MAX_INPUT_SAMPLES};" in header
+    assert f"kMaxInputDuration = {MAX_INPUT_SECONDS * 1_000_000:_};".replace("_", "'") in header
+
+
+@pytest.mark.parametrize(
+    ("name", "code"),
+    [
+        ("a", "KeyA"),
+        ("A", "KeyA"),
+        ("KeyA", "KeyA"),
+        ("!", "Digit1"),
+        ("1", "Digit1"),
+        ("Numpad1", "Numpad1"),
+        ("*", "Digit8"),
+        ("+", "Equal"),
+        ("\\", "Backslash"),
+        (" ", "Space"),
+        ("Enter", "Enter"),
+        ("Control", "ControlLeft"),
+        ("ShiftRight", "ShiftRight"),
+        ("ArrowLeft", "ArrowLeft"),
+        ("F13", "F13"),
+    ],
+)
+def test_find_key_takes_a_code_a_character_or_a_name(name: str, code: str) -> None:
+    assert find_key(name).code == code
+
+
+@pytest.mark.parametrize("name", ["", "é", "enter", "Return", "ab"])
+def test_find_key_refuses_what_no_us_keyboard_has(name: str) -> None:
+    with pytest.raises(ValueError, match="no key of a US keyboard"):
+        find_key(name)
+
+
+def test_typing_presses_shift_where_a_character_takes_it(typist: Typist) -> None:
+    samples = typist.type("aB!c*", gaps=[1, 1, 1, 1], hold=0.5)
+    assert _whats(samples) == (
+        "+KeyA -KeyA +ShiftLeft +KeyB -KeyB +Digit1 -Digit1 -ShiftLeft +KeyC -KeyC "
+        "+ShiftLeft +Digit8 -Digit8 -ShiftLeft"
+    )
+    assert {(event.flags, event.character) for event in _read(samples)} == {(0, "")}
+
+
+def test_shift_comes_up_before_a_key_that_does_not_take_it(typist: Typist) -> None:
+    samples = typist.type("Ab", gaps=[0.05], hold=0.2)
+    assert _whats(samples) == "+ShiftLeft +KeyA -ShiftLeft +KeyB -KeyA -KeyB"
+    shift, first, shift_up, second, *_ = _times(samples)
+    assert shift < first < shift_up == second
+
+
+def test_a_first_capital_waits_for_shift(typist: Typist) -> None:
+    shift, key, *_ = _times(typist.type("A"))
+    assert shift == 0
+    assert 0 < key < 0.2
+
+
+def test_a_key_that_types_twice_comes_up_between(typist: Typist) -> None:
+    assert _whats(typist.type("aa", gaps=[0.05], hold=1)) == "+KeyA -KeyA +KeyA -KeyA"
+    assert _whats(typist.type("aba", gaps=[0, 0], hold=1)) == "+KeyA -KeyA +KeyB +KeyA -KeyB -KeyA"
+
+
+def test_line_feeds_tabs_and_spaces_have_keys(typist: Typist) -> None:
+    assert _whats(typist.type("\n\t ", gaps=[1, 1], hold=0.1)) == "+Enter -Enter +Tab -Tab +Space -Space"
+
+
+def test_every_character_of_the_keyboard_can_be_typed(typist: Typist) -> None:
+    text = "".join(map(chr, range(0x20, 0x7F)))
+    presses = [event.what for event in _read(typist.type(text)) if event.what.startswith("+")]
+    assert len(presses) > len(text)
+    assert not any("Numpad" in what or "Intl" in what for what in presses)
+
+
+def test_given_times_are_played_as_they_are(typist: Typist) -> None:
+    samples = typist.type("abc", gaps=[0.1, 0.05], hold=0.12)
+    assert [(event.what, event.at) for event in _read(samples)] == [
+        ("+KeyA", 0),
+        ("+KeyB", 0.1),
+        ("-KeyA", 0.12),
+        ("+KeyC", 0.15),
+        ("-KeyB", 0.22),
+        ("-KeyC", 0.27),
+    ]
+
+
+def test_rounding_does_not_add_up(typist: Typist) -> None:
+    downs = [
+        event.at for event in _read(typist.type("ab" * 3000, gaps=[1e-6 / 3] * 5999, hold=0)) if event.what[0] == "+"
+    ]
+    assert downs[-1] == pytest.approx(5999e-6 / 3, abs=1e-6)
+
+
+def test_a_selector_comes_first(typist: Typist) -> None:
+    assert _whats(typist.type("a", selector="#näme")) == "focus #näme +KeyA -KeyA"
+
+
+@pytest.mark.parametrize(
+    ("keys", "whats"),
+    [
+        ("a", "+KeyA -KeyA"),
+        ("A", "+ShiftLeft +KeyA -KeyA -ShiftLeft"),
+        ("+", "+ShiftLeft +Equal -Equal -ShiftLeft"),
+        ("Enter", "+Enter -Enter"),
+        ("Control+A", "+ControlLeft +KeyA -KeyA -ControlLeft"),
+        ("Control+Shift+ArrowLeft", "+ControlLeft +ShiftLeft +ArrowLeft -ArrowLeft -ShiftLeft -ControlLeft"),
+        ("Control++", "+ControlLeft +Equal -Equal -ControlLeft"),
+    ],
+)
+def test_press_takes_a_key_or_a_chord(typist: Typist, keys: str, whats: str) -> None:
+    samples = typist.press(keys)
+    assert _whats(samples) == whats
+    times = _times(samples)
+    assert times[0] == 0
+    assert times == sorted(times)
+
+
+def test_press_holds_its_last_key(typist: Typist) -> None:
+    _, down, up, _ = _times(typist.press("Control+A", hold=2))
+    assert up - down == pytest.approx(2)
+
+
+@pytest.mark.parametrize("keys", ["", "+A", "Control+", "Control+é", "++"])
+def test_press_refuses_what_is_no_chord(typist: Typist, keys: str) -> None:
+    with pytest.raises(ValueError, match="no key of a US keyboard"):
+        typist.press(keys)
+
+
+def test_paste_copies_first(typist: Typist) -> None:
+    assert _whats(typist.paste("né\n")) == "copy né\n +ControlLeft +KeyV -KeyV -ControlLeft"
+
+
+@pytest.mark.parametrize("down", [True, False])
+def test_a_key_waits_as_long_as_the_caller_says(down: bool) -> None:
+    [event] = _read(key_samples("Shift", down=down, after=0.25))
+    assert event == _Event(0.25, "+ShiftLeft" if down else "-ShiftLeft")
+    assert _times(key_samples("a", down=down, after=None)) == [0]
+
+
+_WRONG_ARGUMENTS: dict[str, tuple[Callable[[Any], bytes], type[Exception], str]] = {
+    "no-text": (lambda typist: typist.type(""), ValueError, "has to hold a character"),
+    "no-key": (lambda typist: typist.type("né"), ValueError, r"'é': paste the text"),
+    "text-type": (lambda typist: typist.type(1), TypeError, "text has to be"),
+    "gaps": (lambda typist: typist.type("ab", gaps=[]), ValueError, "1 gaps between them, not 0"),
+    "negative-gap": (lambda typist: typist.type("ab", gaps=[-1]), ValueError, "a gap has to be"),
+    "nan-gap": (lambda typist: typist.type("ab", gaps=[math.nan]), ValueError, "a gap has to be"),
+    "gap-type": (lambda typist: typist.type("ab", gaps=["1"]), TypeError, "a gap has to be"),
+    "hold": (lambda typist: typist.type("a", hold=math.inf), ValueError, "hold has to be"),
+    "hold-type": (lambda typist: typist.type("a", hold=True), TypeError, "hold has to be"),
+    "selector": (lambda typist: typist.type("a", selector=""), ValueError, "selector has to be"),
+    "selector-type": (lambda typist: typist.type("a", selector=1), TypeError, "selector has to be"),
+    "long-selector": (lambda typist: typist.type("a", selector="é" * 32_769), ValueError, "65538"),
+    "bad-selector": (lambda typist: typist.type("a", selector="\ud800"), ValueError, "surrogate"),
+    "many": (lambda typist: typist.type("a" * 32_769), ValueError, "65538 times"),
+    "long": (lambda typist: typist.type("ab", gaps=[3600]), ValueError, "3600 seconds"),
+    "bad-paste": (lambda typist: typist.paste("\udfff"), ValueError, "surrogate"),
+    "keys-type": (lambda typist: typist.press(None), TypeError, "keys has to be"),
+    "after": (lambda _: key_samples("a", down=True, after=-1), ValueError, "after has to be"),
+    "key-type": (lambda _: key_samples(cast(str, 1), down=True, after=None), TypeError, "key has to be"),
+}
+
+
+@pytest.mark.parametrize(("call", "error", "message"), _WRONG_ARGUMENTS.values(), ids=_WRONG_ARGUMENTS)
+def test_wrong_arguments_say_what_is_wrong(
+    typist: Typist, call: Callable[[Any], bytes], error: type[Exception], message: str
+) -> None:
+    with pytest.raises(error, match=message):
+        call(typist)
+
+
+def test_an_error_does_not_show_a_text(typist: Typist) -> None:
+    with pytest.raises(ValueError, match="surrogate") as raised:
+        typist.paste("secret\ud800")
+    assert "secret" not in str(raised.value)
+
+
+def test_a_seed_gives_one_style_and_none_gives_any() -> None:
+    assert TypingStyle.draw(7) == TypingStyle.draw(7)
+    assert TypingStyle.draw(7) != TypingStyle.draw(8)
+    assert TypingStyle.draw(None) != TypingStyle.draw(None)
+
+
+def test_the_style_of_a_seed_stays() -> None:
+    # What a Machine saved with one version types like in the next.
+    assert (round(TypingStyle.draw(1).gap, 6), round(TypingStyle.draw(1).hold, 6)) == (0.242085, 0.095134)
+
+
+def test_people_type_as_fast_as_the_study_says() -> None:
+    styles = [TypingStyle.draw(seed) for seed in range(4000)]
+    words_a_minute = [60 / (style.gap * 5) for style in styles]
+    assert statistics.fmean(words_a_minute) == pytest.approx(52, abs=1)
+    assert min(words_a_minute) >= 20
+    assert max(words_a_minute) <= 120.001
+    assert statistics.median(style.hold for style in styles) == pytest.approx(0.1, abs=0.005)
+
+
+def test_the_rhythm_is_the_persons_and_never_the_same() -> None:
+    text = "the quick brown fox " * 50
+    typists = [Typist(_STYLE) for _ in range(2)]
+
+    def gaps(typist: Typist) -> Sequence[float]:
+        downs = [event.at for event in _read(typist.type(text)) if event.what.startswith("+")]
+        return [after - before for before, after in itertools.pairwise(downs)]
+
+    first, second = map(gaps, typists)
+    assert first != second
+    for drawn in (first, second):
+        assert statistics.median(drawn) == pytest.approx(_STYLE.gap, rel=0.1)
+        assert min(drawn) > 0
+
+
+def _action(kind: str, value: str) -> dict[str, object]:
+    return {"type": kind, "value": value}
+
+
+def _keys(*actions: dict[str, object], kind: str = "key") -> dict[str, object]:
+    return {"type": kind, "id": kind, "actions": actions}
+
+
+def _pause(milliseconds: object) -> dict[str, object]:
+    return {"type": "pause", "duration": milliseconds}
+
+
+def test_actions_are_played_tick_by_tick(typist: Typist) -> None:
+    sources = [
+        _keys(_action("keyDown", "\ue008"), _pause(20), _action("keyDown", "a"), _action("keyUp", "a")),
+        _keys(_pause(10), _pause(30), _pause(0), {"type": "pause"}, _pause(50), kind="none"),
+    ]
+    assert list(_read(typist.perform(sources))) == [
+        _Event(0, "+ShiftLeft", 2),
+        _Event(0.04, "+KeyA", 2, "a"),
+        _Event(0.04, "-KeyA", 2, "a"),
+        _Event(0.09, "pause"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("value", "event"),
+    [
+        ("a", _Event(0, "+KeyA", 2, "a")),
+        ("A", _Event(0, "+KeyA", 3, "A")),
+        ("*", _Event(0, "+Digit8", 3, "*")),
+        ("é", _Event(0, "+", 2, "é")),
+        ("\ue007", _Event(0, "+NumpadEnter", 2)),
+        ("\ue01b", _Event(0, "+Numpad1", 2, "1")),
+        ("\ue056", _Event(0, "+Numpad1", 2)),
+        ("\ue050", _Event(0, "+ShiftRight", 2)),
+        ("\ue05d", _Event(0, "+NumpadDecimal", 2)),
+        ("\n", _Event(0, "+Enter", 2)),
+    ],
+)
+def test_actions_take_the_values_that_chromedriver_does(typist: Typist, value: str, event: _Event) -> None:
+    [pressed, _] = _read(typist.perform([_keys(_action("keyDown", value))]))
+    assert pressed == event
+
+
+def test_actions_release_only_what_is_down(typist: Typist) -> None:
+    release = [_keys(_action("keyUp", "a"))]
+    assert _whats(typist.perform(release)) == "pause"
+    typist.perform([_keys(_action("keyDown", "a"))])
+    assert _whats(typist.perform(release)) == "-KeyA pause"
+    assert _whats(typist.perform(release)) == "pause"
+
+
+def test_refused_actions_press_nothing(typist: Typist) -> None:
+    with pytest.raises(ValueError, match="U\\+E000"):
+        typist.perform([_keys(_action("keyDown", "a"), _action("keyDown", "\ue000"))])
+    assert _whats(typist.perform([_keys(_action("keyUp", "a"))])) == "pause"
+
+
+def test_no_actions_play_nothing(typist: Typist) -> None:
+    assert _whats(typist.perform([])) == "pause"
+    assert _whats(typist.perform([_keys(_action("keyDown", "\r"))])) == "pause"
+
+
+@pytest.mark.parametrize("kind", ["pointer", "wheel"])
+def test_actions_of_a_pointer_wait_for_one(typist: Typist, kind: str) -> None:
+    with pytest.raises(NotImplementedError, match=kind):
+        typist.perform([_keys(kind=kind)])
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param(_keys(kind="touch"), id="source"),
+        pytest.param(_keys(_action("keyPress", "a")), id="action"),
+        pytest.param(_keys({"type": "keyDown"}), id="no-value"),
+        pytest.param(_keys(_action("keyDown", "ab")), id="two-characters"),
+        pytest.param(_keys(_pause("1")), id="duration"),
+        pytest.param(_keys(_pause(-1)), id="negative"),
+    ],
+)
+def test_actions_that_are_not_webdrivers_are_refused(typist: Typist, source: dict[str, object]) -> None:
+    with pytest.raises(ValueError, match=r"\w"):
+        typist.perform([source])

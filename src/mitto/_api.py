@@ -7,6 +7,7 @@ from types import TracebackType
 from typing import Self, Unpack
 
 from mitto._arguments import require_type
+from mitto._input import Typist
 from mitto._machine import Machine
 from mitto._native import PrivateSettings, encode_url, iter_body, wait_for_response
 from mitto._page import Page
@@ -271,7 +272,7 @@ class Session:
         require_type("url", url, str, "text")
         encode_url(url)
         seconds = to_seconds(timeout)
-        page = Page(self._state.open_page(url), url)
+        page = Page(self._state.open_page(url), url, Typist(self._state.typing_style))
         if url == ABOUT_BLANK:
             return page
         try:

@@ -153,6 +153,16 @@ TEST(MachineKeyboardTest, TheNumericPadWithNumLock) {
   EXPECT_EQ(Press(keyboard, kNumpad1), "down Numpad1 End 35 num pad");
 }
 
+TEST(MachineKeyboardTest, AKeyOfTheNumericPadThatIsACharacter) {
+  // WebDriver's keys of the pad are their digits whatever Num Lock says.
+  MachineKeyboard keyboard;
+  EXPECT_EQ(Play(keyboard, {.usage = kNumpad1, .character = U'1'}),
+            "down Numpad1 1 97 pad, char Numpad1 1 49 U+49 pad");
+  EXPECT_EQ(
+      Play(keyboard, {.usage = kNumpad1, .down = false, .character = U'1'}),
+      "up Numpad1 1 97 pad");
+}
+
 TEST(MachineKeyboardTest, ControlAndAlt) {
   MachineKeyboard keyboard;
   Press(keyboard, kControlLeft);

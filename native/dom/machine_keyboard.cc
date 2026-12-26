@@ -65,7 +65,9 @@ std::vector<WebKeyboardEvent> MachineKeyboard::Play(const KeyStroke& stroke) {
 
   KeyState state = State();
   state.shift |= stroke.says_shift;
-  const bool navigates = key && IsNavigationKey(*key, state);
+  // A key that is a character is that whatever Num Lock says.
+  const bool navigates =
+      key && !stroke.character && IsNavigationKey(*key, state);
 
   // RenderWidgetHostViewEventHandler::OnKeyEvent()
   if (key && key->key_code == VKEY_RETURN) {

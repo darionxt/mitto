@@ -23,6 +23,7 @@ from collections.abc import (
     Callable,
     Iterable,
     Iterator,
+    Mapping,
     Sequence,
 )
 from contextlib import asynccontextmanager
@@ -34,7 +35,8 @@ from mitto import _native
 from mitto._arguments import require_type
 from mitto._body import ReadableFile, StreamBody, async_stream_chunks
 from mitto._cookies import AsyncCookies
-from mitto._errors import PageEndedError, PageTimeoutError, ScriptError, request_error
+from mitto._errors import PageEndedError, PageError, PageTimeoutError, ScriptError, request_error
+from mitto._input import Typist, key_samples
 from mitto._machine import Machine
 from mitto._native import (
     OWN_WINDOW,
@@ -54,6 +56,7 @@ from mitto._native import (
     finished_response,
 )
 from mitto._page import (
+    INPUT_END,
     KEPT_REPORTS,
     OPENING_PASSED,
     PageNavigation,
@@ -71,7 +74,7 @@ from mitto._response import AsyncResponseStream, Response, join_chunks, to_async
 from mitto._session_state import ABOUT_BLANK, SessionState
 from mitto._timeout import Timeout, to_seconds
 
-__all__ = ["AsyncPage", "AsyncPagePopup", "AsyncSession"]
+__all__ = ["AsyncKeyboard", "AsyncPage", "AsyncPagePopup", "AsyncSession"]
 
 # What a request on a closed Session ends with, as in Session.
 _ERR_INVALID_ARGUMENT = -4
@@ -292,6 +295,55 @@ class _Driver:
             self._unsent_body = self._unsent_body[written:]
 
 
+class AsyncKeyboard:
+    """The keyboard of an AsyncPage's window: what Keyboard has, with each call awaited."""
+
+    def __init__(self, typist: Typist, play: Callable[[bytes, float | None, bool], Awaitable[None]]) -> None:
+        self._typist = typist
+        self._play = play
+
+    async def down(self, key: str, *, after: float | None = None, timeout: float | None = None) -> None:
+        """Press a key, as Keyboard.down() does.
+
+        Raises:
+            TypeError: As Keyboard.down() does.
+            ValueError: As Keyboard.down() does.
+            PageError: As Keyboard.down() does.
+            PageEndedError: As Keyboard.down() does.
+            PageTimeoutError: As Keyboard.down() does.
+            RuntimeError: If this runs on another event loop than its AsyncSession's.
+        """
+        await self._play(key_samples(key, down=True, after=after), timeout, after is not None)
+
+    async def up(self, key: str, *, after: float | None = None, timeout: float | None = None) -> None:
+        """Release a key, as Keyboard.up() does.
+
+        Raises:
+            TypeError: As Keyboard.up() does.
+            ValueError: As Keyboard.up() does.
+            PageError: As Keyboard.up() does.
+            PageEndedError: As Keyboard.up() does.
+            PageTimeoutError: As Keyboard.up() does.
+            RuntimeError: If this runs on another event loop than its AsyncSession's.
+        """
+        await self._play(key_samples(key, down=False, after=after), timeout, after is not None)
+
+    async def type(
+        self, text: str, *, gaps: Sequence[float] | None = None, hold: float | None = None, timeout: float | None = None
+    ) -> None:
+        """Type `text` into whatever has the focus, as Keyboard.type() does.
+
+        Raises:
+            TypeError: As Keyboard.type() does.
+            ValueError: As Keyboard.type() does.
+            PageError: As Keyboard.type() does.
+            PageEndedError: As Keyboard.type() does.
+            PageTimeoutError: As Keyboard.type() does.
+            RuntimeError: If this runs on another event loop than its AsyncSession's.
+        """
+        await self._play(self._typist.type(text, gaps=gaps, hold=hold), timeout, False)
+
+
 @dataclass(frozen=True, slots=True)
 class _AsyncPopupCalls:
     """What an AsyncPagePopup asks of its AsyncPage, which takes the events of every window of the Page.
@@ -302,6 +354,8 @@ class _AsyncPopupCalls:
         evaluate: Runs a script in a window, with a timeout, and returns its result.
         wait_for_load: Waits, with a timeout, until a Popup's document has loaded.
         wait_for_navigation: Waits, with a timeout, for the next navigation of a window, and returns how it ended.
+        typist: Works out the samples of what a caller types.
+        play: Plays the samples of an input in a window, as _PopupCalls.play says.
     """
 
     url: Callable[[WindowRecord], str]
@@ -309,6 +363,8 @@ class _AsyncPopupCalls:
     evaluate: Callable[[str, float | None, int], Awaitable[Any]]
     wait_for_load: Callable[[float | None, WindowRecord], Awaitable[None]]
     wait_for_navigation: Callable[[float | None, WindowRecord], Awaitable[PageNavigation]]
+    typist: Typist
+    play: Callable[[bytes, float | None, int, bool], Awaitable[None]]
 
 
 class AsyncPagePopup:
@@ -319,6 +375,9 @@ class AsyncPagePopup:
     def __init__(self, record: WindowRecord, calls: _AsyncPopupCalls) -> None:
         self._record = record
         self._calls = calls
+        self._keyboard = AsyncKeyboard(
+            calls.typist, lambda samples, timeout, after: calls.play(samples, timeout, record.number, after)
+        )
 
     @property
     def url(self) -> str:
@@ -370,6 +429,61 @@ class AsyncPagePopup:
         """
         return await self._calls.wait_for_navigation(timeout, self._record)
 
+    @property
+    def keyboard(self) -> AsyncKeyboard:
+        """The keyboard, as PagePopup.keyboard says."""
+        return self._keyboard
+
+    async def type(
+        self,
+        selector: str,
+        text: str,
+        *,
+        gaps: Sequence[float] | None = None,
+        hold: float | None = None,
+        timeout: float | None = None,
+    ) -> None:
+        """Type `text` into an element of the Popup's document, as PagePopup.type() does.
+
+        Raises:
+            TypeError: As Page.type() does.
+            ValueError: As Page.type() does.
+            NotImplementedError: As Page.type() does.
+            PageInputError: As Page.type() does.
+            PageError: As Page.type() does.
+            PageEndedError: As Page.type() does.
+            PageTimeoutError: As Page.type() does.
+            RuntimeError: If this runs on another event loop than its AsyncSession's.
+        """
+        samples = self._calls.typist.type(text, selector=selector, gaps=gaps, hold=hold)
+        await self._calls.play(samples, timeout, self._record.number, False)
+
+    async def press(self, keys: str, *, hold: float | None = None, timeout: float | None = None) -> None:
+        """Press a key or a chord in the Popup, as PagePopup.press() does.
+
+        Raises:
+            TypeError: As Page.press() does.
+            ValueError: As Page.press() does.
+            PageError: As Page.press() does.
+            PageEndedError: As Page.press() does.
+            PageTimeoutError: As Page.press() does.
+            RuntimeError: If this runs on another event loop than its AsyncSession's.
+        """
+        await self._calls.play(self._calls.typist.press(keys, hold=hold), timeout, self._record.number, False)
+
+    async def paste(self, text: str, *, timeout: float | None = None) -> None:
+        """Paste `text` in the Popup, as PagePopup.paste() does.
+
+        Raises:
+            TypeError: As Page.paste() does.
+            ValueError: As Page.paste() does.
+            PageError: As Page.paste() does.
+            PageEndedError: As Page.paste() does.
+            PageTimeoutError: As Page.paste() does.
+            RuntimeError: If this runs on another event loop than its AsyncSession's.
+        """
+        await self._calls.play(self._calls.typist.paste(text), timeout, self._record.number, False)
+
 
 class AsyncPage:
     """A Page on an AsyncSession: what Page has, with each call awaited. Close it with an async with statement or close().
@@ -378,9 +492,15 @@ class AsyncPage:
     its events arrive, and closing it waits for its process to end on a thread of its own. Private until the Runtime ships.
     """
 
-    def __init__(self, native: NativePage, url: str, events: _Events, loop: asyncio.AbstractEventLoop) -> None:
+    def __init__(
+        self, native: NativePage, url: str, typist: Typist, events: _Events, loop: asyncio.AbstractEventLoop
+    ) -> None:
         self._native = native
         self._url = url
+        self._typist = typist
+        self._keyboard = AsyncKeyboard(
+            typist, lambda samples, timeout, after: self._play(samples, timeout, OWN_WINDOW, after)
+        )
         self._events = events
         self._loop = loop
         self._record = PageRecord()
@@ -393,6 +513,8 @@ class AsyncPage:
             evaluate=self._evaluate,
             wait_for_load=self._wait_for_popup_load,
             wait_for_navigation=self._wait_for_navigation,
+            typist=typist,
+            play=self._play,
         )
 
     async def __aenter__(self) -> Self:
@@ -478,22 +600,102 @@ class AsyncPage:
         """
         return await self._evaluate(expression, timeout, OWN_WINDOW)
 
+    @property
+    def keyboard(self) -> AsyncKeyboard:
+        """The keyboard, as Page.keyboard says."""
+        return self._keyboard
+
+    async def type(
+        self,
+        selector: str,
+        text: str,
+        *,
+        gaps: Sequence[float] | None = None,
+        hold: float | None = None,
+        timeout: float | None = None,
+    ) -> None:
+        """Type `text` into the first element that `selector` matches, as Page.type() does.
+
+        Cancelling the task stops the wait, and the input is played to its end, as a timeout leaves it.
+
+        Raises:
+            TypeError: As Page.type() does.
+            ValueError: As Page.type() does.
+            NotImplementedError: As Page.type() does.
+            PageInputError: As Page.type() does.
+            PageError: As Page.type() does.
+            PageEndedError: As Page.type() does.
+            PageTimeoutError: As Page.type() does.
+            RuntimeError: If this runs on another event loop than its AsyncSession's.
+        """
+        await self._play(self._typist.type(text, selector=selector, gaps=gaps, hold=hold), timeout)
+
+    async def press(self, keys: str, *, hold: float | None = None, timeout: float | None = None) -> None:
+        """Press a key or a chord, as Page.press() does.
+
+        Raises:
+            TypeError: As Page.press() does.
+            ValueError: As Page.press() does.
+            PageError: As Page.press() does.
+            PageEndedError: As Page.press() does.
+            PageTimeoutError: As Page.press() does.
+            RuntimeError: If this runs on another event loop than its AsyncSession's.
+        """
+        await self._play(self._typist.press(keys, hold=hold), timeout)
+
+    async def paste(self, text: str, *, timeout: float | None = None) -> None:
+        """Paste `text`, as Page.paste() does.
+
+        Raises:
+            TypeError: As Page.paste() does.
+            ValueError: As Page.paste() does.
+            PageError: As Page.paste() does.
+            PageEndedError: As Page.paste() does.
+            PageTimeoutError: As Page.paste() does.
+            RuntimeError: If this runs on another event loop than its AsyncSession's.
+        """
+        await self._play(self._typist.paste(text), timeout)
+
+    async def _perform_actions(self, sources: Sequence[Mapping[str, object]], *, timeout: float | None = None) -> None:
+        """Play the input sources of WebDriver's Perform Actions, as Page._perform_actions() does.
+
+        Raises:
+            ValueError: As Page._perform_actions() does.
+            NotImplementedError: As Page._perform_actions() does.
+            PageError: As Page._perform_actions() does.
+            PageEndedError: As Page._perform_actions() does.
+            PageTimeoutError: As Page._perform_actions() does.
+            RuntimeError: If this runs on another event loop than its AsyncSession's.
+        """
+        await self._play(self._typist.perform(sources), timeout)
+
     async def _evaluate(self, expression: str, timeout: float | None, window: int) -> Any:
         """Run a script in `window`, as evaluate() does in the Page's own."""
         require_type("expression", expression, str, "text")
+        return await self._call(lambda: self._native.evaluate(expression, window), timeout, PageTimeoutError)
+
+    async def _play(self, samples: bytes, timeout: float | None, window: int = OWN_WINDOW, after: bool = False) -> None:
+        """Play the samples of an input in `window`, and return once it has ended."""
+        timed_out = functools.partial(PageTimeoutError, what=INPUT_END)
+        await self._call(lambda: self._native.play_input(samples, window, after=after), timeout, timed_out)
+
+    async def _call(
+        self, start: Callable[[], int], timeout: float | None, timed_out: Callable[[float], PageError]
+    ) -> Any:
+        """Send the call that `start` starts, which returns its number, and return its result once it has arrived."""
         seconds = to_seconds(timeout)
         self._require_open()
-        call = self._native.evaluate(expression, window)
+        call = start()
         self._record.expect(call)
         try:
             async with asyncio.timeout(seconds):
-                evaluated = await self._wait_until(lambda: self._record.take(call))
+                result = await self._wait_until(lambda: self._record.take(call))
         except TimeoutError:
             assert seconds is not None
-            raise PageTimeoutError(seconds) from None
+            raise timed_out(seconds) from None
         finally:
             self._record.forget(call)
-        return outcome_of(evaluated)
+        return outcome_of(result)
 
     async def wait_for_load(self, seconds: float | None) -> None:
         """Return once the document that opening the Page navigated to has loaded, as Page.wait_for_load() does.
@@ -947,7 +1149,13 @@ class AsyncSession:
         if self._closing is not None or self._opening is None:
             raise ValueError("this AsyncSession has been closed")
         opened = self._opening.result()
-        page = AsyncPage(opened.state.open_page(url), url, opened.events, asyncio.get_running_loop())
+        page = AsyncPage(
+            opened.state.open_page(url),
+            url,
+            Typist(opened.state.typing_style),
+            opened.events,
+            asyncio.get_running_loop(),
+        )
         if url == ABOUT_BLANK:
             return page
         try:

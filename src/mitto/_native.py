@@ -1019,7 +1019,9 @@ class NativePage:
         if result == _ERR_MSG_TOO_BIG:
             raise ValueError(f"the samples of the input are {len(samples)} bytes, more than a Page takes")
         if result != 0 and self._handle:
-            raise ValueError(f"a Page refuses the samples of the input, or no event of it has given the window {window}")
+            raise ValueError(
+                f"a Page refuses the samples of the input, or no event of it has given the window {window}"
+            )
         if result != 0:
             raise ValueError("this Page has been closed")
         return call.value
