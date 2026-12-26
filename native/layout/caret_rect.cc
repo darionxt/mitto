@@ -231,11 +231,7 @@ LayoutUnit FontHeightOf(const LayoutObject& object) {
 // counts as none.
 PhysicalBoxStrut BorderPaddingOf(const LayoutObject& object) {
   if (const auto* const box = DynamicTo<LayoutBox>(object)) {
-    PhysicalBoxStrut result = box->BorderOutsets();
-    if (box->PhysicalFragmentCount()) {
-      result += box->GetPhysicalFragment(0)->Padding();
-    }
-    return result;
+    return box->BorderOutsets() + box->PaddingOutsets();
   }
   const ComputedStyle& style = object.Style();
   const auto border_padding = [](int border, const Length& padding) {
@@ -308,9 +304,7 @@ LayoutUnit TextIndentOffset(const LayoutBlock& block) {
   }
   // ContentLogicalWidth().
   PhysicalRect content_box = block.PhysicalPaddingBoxRect();
-  if (block.PhysicalFragmentCount()) {
-    content_box.Contract(block.GetPhysicalFragment(0)->Padding());
-  }
+  content_box.Contract(block.PaddingOutsets());
   return MinimumValueForLength(length, style.IsHorizontalWritingMode()
                                            ? content_box.Width()
                                            : content_box.Height());

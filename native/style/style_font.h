@@ -239,6 +239,10 @@ struct StyleFontDescription {
   // Whether the family is the keyword monospace alone, whose default size is
   // another.
   bool IsMonospace() const;
+  // The computed size in whole pixels.
+  int ComputedPixelSize() const {
+    return static_cast<int>(computed_size + 0.5f);
+  }
   // The spacing in pixels, of whose percentages the computed size is the base.
   float LetterSpacing() const;
   float WordSpacing() const;
