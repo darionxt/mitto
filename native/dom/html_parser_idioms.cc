@@ -204,8 +204,7 @@ std::vector<double> ParseHTMLListOfFloatingPointNumbers(
     skip(&IsNotSpaceDelimiterOrNumberStart);
     const auto end = std::ranges::find_if(input, &IsSpaceOrDelimiter);
     const auto length = static_cast<size_t>(end - input.begin());
-    numbers.push_back(
-        ParseLeadingDouble(input.substr(0, length)).value_or(0));
+    numbers.push_back(ParseLeadingDouble(input.substr(0, length)).value_or(0));
     input.remove_prefix(length);
     skip(&IsSpaceOrDelimiter);
   }

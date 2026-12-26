@@ -91,10 +91,9 @@ TEST(ImageMapTest, Shapes) {
       {u"shape=default", "aaaaaaaaaaaa"},
       {u"shape=default coords='2,2,10,10'", "aaaaaaaaaaaa"},
   };
-  static constexpr Point kPoints[] = {{3, 3},   {9, 9},     {1, 3},
-                                      {11, 9},  {20, 31},   {20, 49},
-                                      {12, 32}, {101, 101}, {119, 101},
-                                      {118, 118}, {150, 51}, {150, 125}};
+  static constexpr Point kPoints[] = {
+      {3, 3},   {9, 9},     {1, 3},     {11, 9},    {20, 31},  {20, 49},
+      {12, 32}, {101, 101}, {119, 101}, {118, 118}, {150, 51}, {150, 125}};
   for (const auto& test : kCases) {
     SCOPED_TRACE(base::UTF16ToUTF8(test.attributes));
     const BoxedDocument document(
@@ -108,18 +107,19 @@ TEST(ImageMapTest, Shapes) {
     EXPECT_EQ(hits, test.hits);
   }
   for (const Point point : kAll) {
-    const BoxedDocument document(base::StrCat(
-        {kStyle, u"<img id=i usemap=#x><map name=x></map>"}));
+    const BoxedDocument document(
+        base::StrCat({kStyle, u"<img id=i usemap=#x><map name=x></map>"}));
     EXPECT_EQ(HitTest(document, point), "i");
   }
 }
 
 TEST(ImageMapTest, OrderOfAreas) {
-  const BoxedDocument document(base::StrCat(
-      {kStyle, u"<img id=i usemap=#x><map name=x><area id=d shape=default>"
-               u"<p><area id=a coords='0,0,20,20'></p>"
-               u"<area id=b coords='0,0,40,40'>"
-               u"<area id=e shape=default></map>"}));
+  const BoxedDocument document(
+      base::StrCat({kStyle,
+                    u"<img id=i usemap=#x><map name=x><area id=d shape=default>"
+                    u"<p><area id=a coords='0,0,20,20'></p>"
+                    u"<area id=b coords='0,0,40,40'>"
+                    u"<area id=e shape=default></map>"}));
   EXPECT_EQ(HitTest(document, {10, 10}), "a");
   EXPECT_EQ(HitTest(document, {30, 30}), "b");
   // A second default area is one like the others, and the first one the last
