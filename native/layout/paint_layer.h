@@ -178,12 +178,12 @@
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/hit_test_location.h"
 #include "mitto/layout/hit_test_phase.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
 #include "ui/gfx/geometry/transform.h"
 #include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
-class FragmentsByColumn;
 class HitTestResult;
 class HitTestingTransformState;
 class LayoutBox;
@@ -270,6 +270,30 @@ struct PaintLayerFragment {
 
 class PaintLayerTree;
 
+// Which fragments of boxes are in which columns, for one hit test. Blink asks
+// its property trees instead. The columns of a box are listed the first time
+// that it is asked for, as many layers, and each fragment of one, ask for the
+// same boxes.
+class FragmentsByColumn {
+  CPPGC_STACK_ALLOCATED();
+
+ public:
+  FragmentsByColumn();
+  FragmentsByColumn(const FragmentsByColumn&) = delete;
+  FragmentsByColumn& operator=(const FragmentsByColumn&) = delete;
+  ~FragmentsByColumn();
+
+  // Which fragment of the box is in `column` or in a column that this is in, or
+  // nothing if none is.
+  std::optional<size_t> Around(const LayoutBox& box,
+                               const PhysicalBoxFragment* column);
+
+ private:
+  absl::flat_hash_map<const LayoutBox*,
+                      absl::flat_hash_map<const PhysicalBoxFragment*, size_t>>
+      boxes_;
+};
+
 // A layer of a box. It lives in the PaintLayerTree that made it, which a
 // hit test keeps on the stack, and so it points at the box plainly, which
 // the document keeps.
@@ -277,7 +301,9 @@ class PaintLayer {
   CPPGC_STACK_ALLOCATED();
 
  public:
-  PaintLayer(const LayoutBoxModelObject& layout_object, PaintLayer* parent);
+  PaintLayer(const LayoutBoxModelObject& layout_object,
+             PaintLayer* parent,
+             FragmentsByColumn& fragments_by_column);
   PaintLayer(const PaintLayer&) = delete;
   PaintLayer& operator=(const PaintLayer&) = delete;
   ~PaintLayer();
@@ -463,17 +489,16 @@ class PaintLayer {
   // PaintLayerClipper::CalculateBackgroundClipRectInternal(): the clips of
   // the boxes that contain this layer's, from it up to `root_layer`, whose
   // own clips count with kRespectOverflowClip, in the space of `root_layer`.
-  // `fragment` is the one of this layer's that they are for, and `by_column`
-  // is one for all of them.
+  // `fragment` is the one of this layer's that they are for.
   ClipRect BackgroundClipRect(
       const PaintLayer& root_layer,
       const PaintLayerFragment* root_fragment,
       const PaintLayerFragment& fragment,
-      ShouldRespectOverflowClipType respect_overflow_clip,
-      FragmentsByColumn& by_column) const;
+      ShouldRespectOverflowClipType respect_overflow_clip) const;
 
   const LayoutBoxModelObject* const layout_object_;
   PaintLayer* const parent_;
+  FragmentsByColumn* const fragments_by_column_;
   PaintLayer* first_ = nullptr;
   PaintLayer* last_ = nullptr;
   PaintLayer* next_ = nullptr;
@@ -512,6 +537,7 @@ class PaintLayerTree {
   PaintLayer& RootLayer() { return layers_.front(); }
 
  private:
+  FragmentsByColumn fragments_by_column_;
   // Where each layer stays put as the others are made.
   std::deque<PaintLayer> layers_;
 };
