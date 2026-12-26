@@ -1395,6 +1395,7 @@ executable("dom_test") {
     "//mitto/test/dom/presentational_hints_test.cc",
     "//mitto/test/dom/pseudo_element_style_test.cc",
     "//mitto/test/dom/selector_checker_test.cc",
+    "//mitto/test/dom/shape_outside_test.cc",
     "//mitto/test/dom/style_adjuster_test.cc",
     "//mitto/test/dom/style_engine_test.cc",
     "//mitto/test/dom/style_images_test.cc",

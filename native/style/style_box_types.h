@@ -19,6 +19,8 @@
 
 #include <stdint.h>
 
+#include <algorithm>
+#include <cmath>
 #include <limits>
 #include <optional>
 
@@ -132,6 +134,12 @@ class Superellipse {
   // zero-size rather than consider its size and curvature.
   constexpr bool IsDegenerate() const {
     return parameter_ >= kHighCurvatureThreshold;
+  }
+
+  // The exponent of the curve: 2 for a round corner, 1 for a bevel.
+  double Exponent() const {
+    return std::pow(2, std::clamp<double>(parameter_, -kHighCurvatureThreshold,
+                                          kHighCurvatureThreshold));
   }
 
  private:
