@@ -72,7 +72,8 @@ class AnimationTimeline : public bindings::ScriptWrappable {
   // An animation of the timeline comes or goes.
   void AnimationAttached(Animation& animation);
   void AnimationDetached(Animation& animation);
-  // Those there are, which the timeline does not keep alive.
+  // Those there are, which neither the timeline nor the list keeps alive: the
+  // caller allocates nothing until something holds them.
   std::vector<Animation*> GetAnimations() const;
 
   // An animation has become outdated, and the next frame brings it up to
