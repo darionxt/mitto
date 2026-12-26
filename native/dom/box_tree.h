@@ -125,9 +125,9 @@
 #include <vector>
 
 #include "base/memory/scoped_refptr.h"
-#include "mitto/fonts/font_selector.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/dom/layout_tree_builder.h"
+#include "mitto/fonts/font_selector.h"
 #include "mitto/layout/geometry/axis.h"
 #include "mitto/style/try_value_flips.h"
 #include "v8/include/cppgc/garbage-collected.h"
