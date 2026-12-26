@@ -590,6 +590,48 @@
         return [...results, ...events];
       }));
 
+  // Chrome's comes within each change, and a Page's within those that insert a node, else in the next frame.
+  await run("a blur listener that takes a node out of the fieldset that changes", async () => {
+    const isWhole = (parent) => {
+      const nodes = [];
+      for (let node = parent.firstChild; node; node = node.nextSibling) nodes.push(node);
+      return nodes.length === parent.childNodes.length && (nodes.at(-1) ?? null) === parent.lastChild &&
+        nodes.every((node, i) => node.parentNode === parent && node.previousSibling === (nodes[i - 1] ?? null));
+    };
+    const added = () => document.createElement("p");
+    const results = [];
+    for (const [name, change] of Object.entries({
+      append: ($) => $("f").append(added()),
+      insertBefore: ($) => $("f").insertBefore(added(), $("next")),
+      replaceChild: ($) => $("f").replaceChild(added(), $("old")),
+      replaceWith: ($) => $("old").replaceWith(added(), "text"),
+      remove: ($) => $("old").remove(),
+      normalize: ($) => $("f").normalize(),
+      deleteContents: ($) => {
+        const range = new Range();
+        range.selectNode($("old"));
+        range.deleteContents();
+      },
+    })) {
+      await holding("<fieldset id=f><legend><button id=a>a</button></legend><i id=old>old</i><b id=next>next</b>" +
+        "</fieldset><div id=elsewhere></div>", async ($) => {
+          const next = $("next");
+          if (name === "normalize") $("old").replaceWith("a", "b");
+          $("a").focus();
+          $("a").disabled = true;
+          $("a").addEventListener("blur", () => $("elsewhere").append(next));
+          try {
+            change($);
+          } catch (e) {
+            // Chrome's replaceChild() finds that its next sibling has gone.
+          }
+          await frames();
+          results.push([name, isWhole($("f")), isWhole($("elsewhere")), named(next.parentNode), active()].join(":"));
+        });
+    }
+    return results;
+  });
+
   await run("a link whose href goes", () =>
     holding("<a id=a href=#x>a</a><a id=b href=#y tabindex=0>b</a>", async ($, events) => {
       $("a").focus();
