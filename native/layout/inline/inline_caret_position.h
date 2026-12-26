@@ -20,11 +20,15 @@
 
 #include <stdint.h>
 
+#include <optional>
+
 #include "base/memory/stack_allocated.h"
 #include "mitto/dom/editing_forward.h"
 #include "mitto/layout/inline/inline_cursor.h"
 
 namespace mitto {
+
+class LayoutBlockFlow;
 
 enum class InlineCaretPositionType : uint8_t {
   kBeforeBox,
@@ -49,6 +53,13 @@ struct InlineCaretPosition {
 // where no line holds that. The layout is up to date.
 InlineCaretPosition ComputeInlineCaretPosition(
     const PositionWithAffinity& position);
+
+// NGInlineFormattingContextOf(): the block whose lines hold the text that
+// `position` is in or the atomic inline that it is beside, or null.
+const LayoutBlockFlow* InlineFormattingContextOf(const Position& position);
+// How far into the text of that block `position` is, or none where the lines
+// do not hold it.
+std::optional<uint32_t> TextContentOffsetOf(const Position& position);
 
 }  // namespace mitto
 

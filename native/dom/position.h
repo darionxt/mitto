@@ -135,6 +135,10 @@ class PositionTemplate {
   // The last node of a range that ends at the position.
   Node* NodeAsRangeLastNode() const;
 
+  // The nodes that it is right after and right before, or null.
+  Node* ComputeNodeBeforePosition() const;
+  Node* ComputeNodeAfterPosition() const;
+
   // The offset of a position known to be anchored in its node.
   uint32_t OffsetInContainerNode() const {
     DCHECK(IsOffsetInAnchor());
@@ -231,6 +235,10 @@ extern template class PositionTemplate<EditingInFlatTreeStrategy>;
 // is after its children.
 PositionInFlatTree ToPositionInFlatTree(const Position& position);
 Position ToPositionInDomTree(const PositionInFlatTree& position);
+PositionInFlatTreeWithAffinity ToPositionInFlatTree(
+    const PositionWithAffinity& position);
+PositionWithAffinity ToPositionInDomTree(
+    const PositionInFlatTreeWithAffinity& position);
 
 }  // namespace mitto
 

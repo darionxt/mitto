@@ -100,10 +100,13 @@
 
 #include <stdint.h>
 
+#include <optional>
+
 #include "mitto/dom/position.h"
 #include "mitto/dom/selection_modifier.h"
 #include "mitto/dom/selection_template.h"
 #include "mitto/dom/visible_selection.h"
+#include "mitto/geometry/layout_unit.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
@@ -208,6 +211,7 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   // The element that a user edits by the selection has the focus, or if it
   // can't have it, the nearest one around it that can.
   void SetFocusedNodeIfNeeded();
+  // The positions alone: the affinity stays, as in Blink's SelectionEditor.
   void SetPositions(const Position& anchor, const Position& focus);
   // SelectionEditor::DidFinishTextChange(): the selection takes the new
   // positions, and a selectionchange event follows if they moved.
@@ -216,6 +220,10 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   cppgc::Member<Document> document_;
   End anchor_;
   End focus_;
+  TextAffinity affinity_ = TextAffinity::kDefault;
+  // The column that changes by line or paragraph have kept to since the
+  // selection was set otherwise.
+  std::optional<LayoutUnit> line_direction_point_;
   cppgc::Member<Range> cached_range_;
 };
 

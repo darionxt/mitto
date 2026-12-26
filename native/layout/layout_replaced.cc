@@ -38,4 +38,14 @@ bool LayoutReplaced::RespectsCSSOverflow() const {
   return element && element->IsReplacedElementRespectingCSSOverflow();
 }
 
+bool IsImage(const LayoutObject& object) {
+  const Node* const node = object.GetNode();
+  if (!object.IsLayoutReplaced() || !node || !node->IsElementNode()) {
+    return false;
+  }
+  const auto& element = static_cast<const Element&>(*node);
+  return element.HasHTMLTagName(u"img") || element.HasHTMLTagName(u"input") ||
+         element.HasHTMLTagName(u"video") || element.HasHTMLTagName(u"audio");
+}
+
 }  // namespace mitto

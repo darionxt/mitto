@@ -216,8 +216,10 @@ uint32_t FlatTreeTraversal::Index(const Node& node) {
 }
 
 // static
-Node* FlatTreeTraversal::NextSkippingChildren(const Node& node) {
-  for (const Node* ancestor = &node; ancestor; ancestor = Parent(*ancestor)) {
+Node* FlatTreeTraversal::NextSkippingChildren(const Node& node,
+                                              const Node* stay_within) {
+  for (const Node* ancestor = &node; ancestor && ancestor != stay_within;
+       ancestor = Parent(*ancestor)) {
     if (Node* const sibling = NextSibling(*ancestor)) {
       return sibling;
     }
@@ -240,6 +242,20 @@ Node* FlatTreeTraversal::Next(const Node& node, const Node* stay_within) {
 }
 
 // static
+Node* FlatTreeTraversal::PreviousPostOrder(const Node& node,
+                                           const Node* stay_within) {
+  if (Node* const last_child = LastChild(node)) {
+    return last_child;
+  }
+  for (const Node* ancestor = &node; ancestor && ancestor != stay_within;
+       ancestor = Parent(*ancestor)) {
+    if (Node* const sibling = PreviousSibling(*ancestor)) {
+      return sibling;
+    }
+  }
+  return nullptr;
+}
+
 Node* FlatTreeTraversal::Previous(const Node& node, const Node* stay_within) {
   if (&node == stay_within) {
     return nullptr;

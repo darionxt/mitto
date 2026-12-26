@@ -24,13 +24,13 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Where the caret goes from a place by a unit of text: a character, a word, a
-// sentence or the whole document. Units of lines and paragraphs are not here
-// yet.
+// sentence, a line, a paragraph or the whole document.
 //
 // Each function takes and gives positions of the flat tree, in which Blink's
-// moves work, gives null for null, and wants the layout up to date. None but
-// NextPositionOf() and PreviousPositionOf() gives a canonical position, which
-// Blink then makes of it (CanonicalPositionOf() in visible_units.h).
+// moves work, gives null for null, and wants the layout up to date. Those of
+// paragraphs work in the DOM tree too, for Range.expand(). None but
+// NextPositionOf() and PreviousPositionOf() gives a visible position, which
+// Blink then makes of it (visible_position.h).
 //
 // Blink takes the rules of the platform for words. They are those of Windows
 // here, by which a word has the spaces after it.
@@ -42,14 +42,17 @@
 #define MITTO_DOM_POSITION_UNITS_H_
 
 #include "mitto/dom/editing_forward.h"
+#include "mitto/dom/visible_units.h"
 
 namespace mitto {
 
-// The canonical position of the next character on or back that looks different,
+// The visible position of the next character on or back that looks different,
 // or null at the end. One from an editing host goes past what is not editable
 // in it and does not leave it, and one from outside goes past the host.
-PositionInFlatTree NextPositionOf(const PositionInFlatTree& position);
-PositionInFlatTree PreviousPositionOf(const PositionInFlatTree& position);
+PositionInFlatTreeWithAffinity NextPositionOf(
+    const PositionInFlatTreeWithAffinity& position);
+PositionInFlatTreeWithAffinity PreviousPositionOf(
+    const PositionInFlatTree& position);
 
 // `position`, if one may go there from `anchor`: both are in one editing host,
 // or neither is in any. Else the nearest place further on, or back, that one
@@ -81,6 +84,41 @@ PositionInFlatTree PreviousSentencePosition(const PositionInFlatTree& start);
 // The ends of the sentence that `position` is in, with the space after it.
 PositionInFlatTree StartOfSentencePosition(const PositionInFlatTree& position);
 PositionInFlatTree EndOfSentence(const PositionInFlatTree& position);
+
+// Whether carets at both positions are on one line, and in one editing host or
+// in none. False for null. The positions have boxes.
+bool InSameLine(const PositionInFlatTreeWithAffinity& position1,
+                const PositionInFlatTreeWithAffinity& position2);
+// The start of the line that a caret at `position` is on, or else the nearest
+// place after it that one may go to from `position`, or null. The position has
+// a box.
+PositionInFlatTreeWithAffinity StartOfLine(
+    const PositionInFlatTreeWithAffinity& position);
+// Where Home and End go from a place that has a box: to the ends of its line,
+// or of the editing host where the line goes beyond that.
+PositionInFlatTreeWithAffinity LogicalStartOfLine(
+    const PositionInFlatTreeWithAffinity& position);
+PositionInFlatTreeWithAffinity LogicalEndOfLine(
+    const PositionInFlatTreeWithAffinity& position);
+
+// The ends of the paragraph that `position` is in: of what is between two edges
+// of blocks, `<br>`s or preserved line breaks. By `rule` it also ends where
+// something is editable and the rest is not, or goes past what is not editable
+// up to the end of the outermost editing host.
+Position StartOfParagraph(const Position& position,
+                          EditingBoundaryCrossingRule rule =
+                              EditingBoundaryCrossingRule::kCannotCross);
+PositionInFlatTree StartOfParagraph(
+    const PositionInFlatTree& position,
+    EditingBoundaryCrossingRule rule =
+        EditingBoundaryCrossingRule::kCannotCross);
+Position EndOfParagraph(const Position& position,
+                        EditingBoundaryCrossingRule rule =
+                            EditingBoundaryCrossingRule::kCannotCross);
+PositionInFlatTree EndOfParagraph(
+    const PositionInFlatTree& position,
+    EditingBoundaryCrossingRule rule =
+        EditingBoundaryCrossingRule::kCannotCross);
 
 }  // namespace mitto
 

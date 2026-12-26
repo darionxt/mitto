@@ -225,7 +225,7 @@ bool FrameSelection::IsAvailable() const {
 }
 
 SelectionInDomTree FrameSelection::GetSelectionInDomTree() const {
-  return {anchor_.ToPosition(), focus_.ToPosition()};
+  return {anchor_.ToPosition(), focus_.ToPosition(), affinity_};
 }
 
 VisibleSelection FrameSelection::ComputeVisibleSelectionInDomTree() const {
@@ -242,12 +242,16 @@ bool FrameSelection::SetSelectionDeprecated(
   // SelectionEditor::SetSelectionAndEndTyping().
   ClearDocumentCachedRange();
   SetPositions(selection.anchor, selection.focus);
+  affinity_ = selection.affinity;
   return true;
 }
 
 void FrameSelection::DidSetSelectionDeprecated(
     const SelectionInDomTree& selection,
     SelectionFocus focus) {
+  // Modify() sets it again where it is to stay.
+  line_direction_point_.reset();
+
   if (!selection.IsNone() && focus == SelectionFocus::kSet) {
     SetFocusedNodeIfNeeded();
     // The focus events' listeners may have taken the frame away, or its
@@ -271,9 +275,17 @@ void FrameSelection::SetSelection(const SelectionInDomTree& selection,
 void FrameSelection::Modify(SelectionModifyAlteration alter,
                             SelectionModifyDirection direction,
                             TextGranularity granularity) {
-  if (const std::optional<SelectionInDomTree> selection = ModifySelection(
-          GetSelectionInDomTree(), alter, direction, granularity)) {
-    SetSelection(*selection, SelectionFocus::kSet);
+  const std::optional<ModifiedSelection> modified =
+      ModifySelection(GetSelectionInDomTree(), alter, direction, granularity,
+                      line_direction_point_);
+  if (!modified) {
+    return;
+  }
+  SetSelection(modified->selection, SelectionFocus::kSet);
+  // This stays, in Blink too, where a listener to a focus event has put the
+  // selection into another column.
+  if (modified->line_direction_point) {
+    line_direction_point_ = modified->line_direction_point;
   }
 }
 
@@ -284,6 +296,7 @@ void FrameSelection::Clear() {
 void FrameSelection::ContextDestroyed() {
   ClearDocumentCachedRange();
   SetPositions(Position(), Position());
+  affinity_ = TextAffinity::kDefault;
 }
 
 void FrameSelection::NodeWillBeRemoved(Node& node) {
@@ -368,7 +381,7 @@ void FrameSelection::SetPositions(const Position& anchor,
 
 void FrameSelection::DidFinishTextChange(const Position& anchor,
                                          const Position& focus) {
-  if (SelectionInDomTree{anchor, focus} == GetSelectionInDomTree()) {
+  if (anchor == anchor_.ToPosition() && focus == focus_.ToPosition()) {
     return;
   }
   SetPositions(anchor, focus);

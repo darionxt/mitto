@@ -157,9 +157,8 @@ class Range final : public NodeRange {
   // layout are up to date, in the viewport's coordinates without the zoom.
   gfx::RectF BoundingRect() const;
 
-  // To the ends of the "word", "sentence" or "document" that each end is in.
-  // Does nothing for any other `unit`: "block", Blink's fourth, is not here
-  // yet.
+  // To the ends of the "word", "sentence", "block", which is a paragraph, or
+  // "document" that each end is in. Does nothing for any other `unit`.
   void Expand(const std::u16string& unit,
               bindings::ExceptionState& exception_state);
 

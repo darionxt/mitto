@@ -57,6 +57,20 @@ uint32_t NodeTraversal::Index(const Node& node) {
   return index;
 }
 
+Node* NodeTraversal::PreviousPostOrder(const Node& node,
+                                       const Node* stay_within) {
+  if (Node* const last_child = node.LastChild()) {
+    return last_child;
+  }
+  for (const Node* ancestor = &node; ancestor && ancestor != stay_within;
+       ancestor = ancestor->ParentNode()) {
+    if (Node* const sibling = ancestor->PreviousSibling()) {
+      return sibling;
+    }
+  }
+  return nullptr;
+}
+
 Node* NodeTraversal::Previous(const Node& node, const Node* stay_within) {
   if (&node == stay_within) {
     return nullptr;

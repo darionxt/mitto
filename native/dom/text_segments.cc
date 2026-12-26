@@ -426,4 +426,9 @@ PositionInFlatTree FindTextBoundaryBackward(const PositionInFlatTree& position,
   return last_position;
 }
 
+const LayoutBlockFlow* InlineContentsBlockOf(
+    const PositionInFlatTree& position) {
+  return FindForwardInlineContents(position).block_flow;
+}
+
 }  // namespace mitto

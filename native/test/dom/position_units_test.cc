@@ -87,47 +87,53 @@ std::string PreviousWord(std::u16string_view body) {
 
 // By character.
 
+PositionInFlatTree NextPosition(const PositionInFlatTree& position) {
+  return NextPositionOf(PositionInFlatTreeWithAffinity(position)).GetPosition();
+}
+PositionInFlatTree PreviousPosition(const PositionInFlatTree& position) {
+  return PreviousPositionOf(position).GetPosition();
+}
+
 TEST(PositionUnitsTest, NextPosition) {
-  EXPECT_EQ(Go(NextPositionOf, u"<p>|abc</p>"), "<p>a|bc</p>");
-  EXPECT_EQ(Go(NextPositionOf, u"<p>a|bc</p>"), "<p>ab|c</p>");
+  EXPECT_EQ(Go(NextPosition, u"<p>|abc</p>"), "<p>a|bc</p>");
+  EXPECT_EQ(Go(NextPosition, u"<p>a|bc</p>"), "<p>ab|c</p>");
   // There is none at the end.
-  EXPECT_EQ(Go(NextPositionOf, u"<p>x|</p>"), "<p>x</p>");
+  EXPECT_EQ(Go(NextPosition, u"<p>x|</p>"), "<p>x</p>");
 }
 
 TEST(PositionUnitsTest, PreviousPosition) {
-  EXPECT_EQ(Go(PreviousPositionOf, u"<p>abc|</p>"), "<p>ab|c</p>");
-  EXPECT_EQ(Go(PreviousPositionOf, u"<p>a|bc</p>"), "<p>|abc</p>");
-  EXPECT_EQ(Go(PreviousPositionOf, u"<p>|x</p>"), "<p>x</p>");
+  EXPECT_EQ(Go(PreviousPosition, u"<p>abc|</p>"), "<p>ab|c</p>");
+  EXPECT_EQ(Go(PreviousPosition, u"<p>a|bc</p>"), "<p>|abc</p>");
+  EXPECT_EQ(Go(PreviousPosition, u"<p>|x</p>"), "<p>x</p>");
 }
 
 TEST(PositionUnitsTest, PreviousPositionOfStartOfDocument) {
   const EditingDocument document(u"<p>abc</p>");
-  EXPECT_EQ(Dump(PreviousPositionOf(PositionInFlatTree::FirstPositionInNode(
+  EXPECT_EQ(Dump(PreviousPosition(PositionInFlatTree::FirstPositionInNode(
                 *document->DocumentElement()))),
             "null");
 }
 
 TEST(PositionUnitsTest, EditingBoundaries) {
   // One stays in its host.
+  EXPECT_EQ(Go(NextPosition, u"<div contenteditable>abc|</div><div>def</div>"),
+            "<div>abc</div><div>def</div>");
   EXPECT_EQ(
-      Go(NextPositionOf, u"<div contenteditable>abc|</div><div>def</div>"),
-      "<div>abc</div><div>def</div>");
-  EXPECT_EQ(
-      Go(PreviousPositionOf, u"<div>abc</div><div contenteditable>|def</div>"),
+      Go(PreviousPosition, u"<div>abc</div><div contenteditable>|def</div>"),
       "<div>abc</div><div>def</div>");
   // It goes past what is not editable in it.
-  EXPECT_EQ(Go(NextPositionOf,
+  EXPECT_EQ(Go(NextPosition,
                u"<div contenteditable>abc|<span contenteditable=false>NE</span>"
                u"xyz</div>"),
             "<div>abc<span>NE</span>|xyz</div>");
-  EXPECT_EQ(Go(PreviousPositionOf,
+  EXPECT_EQ(Go(PreviousPosition,
                u"<div contenteditable>abc<span contenteditable=false>NE</span>"
                u"|xyz</div>"),
             "<div>abc|<span>NE</span>xyz</div>");
   // From what is not editable, an empty host is no place of its own.
-  EXPECT_EQ(Go(NextPositionOf, u"<p>a|<span contenteditable></span>b</p>"),
+  EXPECT_EQ(Go(NextPosition, u"<p>a|<span contenteditable></span>b</p>"),
             "<p>a<span></span>b|</p>");
-  EXPECT_EQ(Go(PreviousPositionOf, u"<p>a<span contenteditable></span>|b</p>"),
+  EXPECT_EQ(Go(PreviousPosition, u"<p>a<span contenteditable></span>|b</p>"),
             "<p>|a<span></span>b</p>");
 }
 

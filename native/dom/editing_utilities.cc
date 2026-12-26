@@ -160,6 +160,7 @@
 #include "mitto/dom/tree_scope.h"
 #include "mitto/dom/visible_units.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_replaced.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
@@ -180,6 +181,29 @@ const ComputedStyle* StyleForEditing(const Node& node) {
     if (const LayoutView* const view =
             static_cast<const Document&>(node).GetLayoutView()) {
       return &view->Style();
+    }
+  }
+  return nullptr;
+}
+
+template <typename Strategy>
+const Element* EnclosingBlockAlgorithm(
+    const PositionTemplate<Strategy>& position) {
+  const Element* const root = RootEditableElementOf(position);
+  for (const Node* node = position.AnchorNode(); node;
+       node = Strategy::Parent(*node)) {
+    // Don't return a non-editable node if the input position was editable,
+    // since the callers from editing will no doubt want to perform editing
+    // inside the returned node.
+    if (root && !IsEditable(*node)) {
+      continue;
+    }
+    if (IsEnclosingBlock(*node)) {
+      return node->IsElementNode() ? static_cast<const Element*>(node)
+                                   : nullptr;
+    }
+    if (node == root) {
+      return nullptr;
     }
   }
   return nullptr;
@@ -282,6 +306,10 @@ const Element* RootEditableElementOf(const PositionInFlatTree& position) {
 }
 
 const Node* HighestEditableRoot(const PositionInFlatTree& position) {
+  return HighestEditableRoot(ToPositionInDomTree(position));
+}
+
+const Node* HighestEditableRoot(const Position& position) {
   const Node* highest_root = RootEditableElementOf(position);
   if (!highest_root || IsHTMLElementNamed(*highest_root, u"body")) {
     return highest_root;
@@ -414,28 +442,35 @@ const Element* EnclosingBlockFlowElement(const Node& node) {
   return nullptr;
 }
 
+bool IsEnclosingBlock(const Node& node) {
+  const LayoutObject* const layout_object = node.GetLayoutObject();
+  return layout_object && !layout_object->IsInline();
+}
+
+bool IsRenderedAsNonInlineTableImageOrHR(const Node& node) {
+  if (!IsEnclosingBlock(node)) {
+    return false;
+  }
+  const LayoutObject& layout_object = *node.GetLayoutObject();
+  return layout_object.IsTable() || IsImage(layout_object) ||
+         IsHTMLElementNamed(node, u"hr");
+}
+
+const Element* EnclosingBlock(const Position& position) {
+  return EnclosingBlockAlgorithm(position);
+}
+
+const Element* EnclosingBlock(const PositionInFlatTree& position) {
+  return EnclosingBlockAlgorithm(position);
+}
+
 TextDirection DirectionOfEnclosingBlockOf(const PositionInFlatTree& position) {
   DCHECK(position.IsNotNull());
-  // EnclosingBlock().
-  const auto start = PositionInFlatTree::FirstPositionInOrBeforeNode(
-      *position.ComputeContainerNode());
-  const Element* const root = RootEditableElementOf(start);
-  for (const Node* node = start.AnchorNode(); node;
-       node = FlatTreeTraversal::Parent(*node)) {
-    // Don't return a non-editable node if the input position was editable.
-    if (root && !IsEditable(*node)) {
-      continue;
-    }
-    const LayoutObject* const layout_object = node->GetLayoutObject();
-    if (layout_object && !layout_object->IsInline()) {
-      return node->IsElementNode() ? layout_object->Style().Direction()
-                                   : TextDirection::kLtr;
-    }
-    if (node == root) {
-      break;
-    }
-  }
-  return TextDirection::kLtr;
+  const Element* const block =
+      EnclosingBlock(PositionInFlatTree::FirstPositionInOrBeforeNode(
+          *position.ComputeContainerNode()));
+  return block ? block->GetLayoutObject()->Style().Direction()
+               : TextDirection::kLtr;
 }
 
 uint32_t PreviousGraphemeBoundaryOf(const Node& node, uint32_t current) {

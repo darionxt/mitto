@@ -64,9 +64,17 @@ class VisibleSelectionTemplate {
     return anchor_is_first_ ? Focus() : Anchor();
   }
   bool IsAnchorFirst() const { return anchor_is_first_; }
+  const SelectionTemplate<Strategy>& AsSelection() const { return selection_; }
   bool IsNone() const { return selection_.IsNone(); }
   bool IsCaret() const { return selection_.IsCaret(); }
   bool IsRange() const { return selection_.IsRange(); }
+
+  // Where a caret at each end stands (visible_position.h). At a line break, a
+  // range's ends are on the lines that hold some of it, but the focus is on the
+  // other one.
+  PositionWithAffinityTemplate<Strategy> VisibleStart() const;
+  PositionWithAffinityTemplate<Strategy> VisibleEnd() const;
+  PositionWithAffinityTemplate<Strategy> VisibleFocus() const;
 
   // The least range that holds the selection, or for a caret the place after
   // the character before it, or null for none.

@@ -10,10 +10,12 @@
 
 #include <stdint.h>
 
+#include <initializer_list>
 #include <optional>
 #include <string>
 #include <string_view>
 
+#include "base/strings/strcat.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_element.h"
@@ -40,7 +42,11 @@ constexpr auto kRight = SelectionModifyDirection::kRight;
 constexpr auto kCharacter = TextGranularity::kCharacter;
 constexpr auto kWord = TextGranularity::kWord;
 constexpr auto kSentence = TextGranularity::kSentence;
+constexpr auto kLine = TextGranularity::kLine;
+constexpr auto kParagraph = TextGranularity::kParagraph;
 constexpr auto kSentenceBoundary = TextGranularity::kSentenceBoundary;
+constexpr auto kLineBoundary = TextGranularity::kLineBoundary;
+constexpr auto kParagraphBoundary = TextGranularity::kParagraphBoundary;
 constexpr auto kDocumentBoundary = TextGranularity::kDocumentBoundary;
 
 // The markup of `body` with what its selection becomes, or "unchanged".
@@ -49,9 +55,31 @@ std::string Modify(std::u16string_view body,
                    SelectionModifyDirection direction,
                    TextGranularity granularity) {
   const EditingDocument document(body);
-  const std::optional<SelectionInDomTree> selection =
+  const std::optional<ModifiedSelection> modified =
       ModifySelection(document.Selection(), alter, direction, granularity);
-  return selection ? document.Markup(*selection) : "unchanged";
+  return modified ? document.Markup(modified->selection) : "unchanged";
+}
+
+// The same after each of `steps` changes in turn, on lines of their own, where
+// each goes on from the one before as in a page.
+std::string ModifyInSteps(std::u16string_view body,
+                          SelectionModifyAlteration alter,
+                          std::initializer_list<SelectionModifyDirection> steps,
+                          TextGranularity granularity) {
+  const EditingDocument document(body);
+  ModifiedSelection last{document.Selection()};
+  std::string result;
+  for (const SelectionModifyDirection direction : steps) {
+    const std::optional<ModifiedSelection> modified =
+        ModifySelection(last.selection, alter, direction, granularity,
+                        last.line_direction_point);
+    if (!modified) {
+      return result + "unchanged";
+    }
+    last = *modified;
+    result += document.Markup(last.selection) + "\n";
+  }
+  return result;
 }
 
 TEST(SelectionModifierTest, None) {
@@ -153,13 +181,13 @@ std::string Walk(const Position& start,
                  SelectionModifyDirection direction,
                  TextGranularity granularity) {
   std::string places;
-  std::optional<SelectionInDomTree> selection =
-      SelectionInDomTree::Collapsed(start);
+  std::optional<ModifiedSelection> modified(
+      ModifiedSelection{SelectionInDomTree::Collapsed(start)});
   Position last;
-  while ((selection =
-              ModifySelection(*selection, kMove, direction, granularity)) &&
-         !(selection->focus == last)) {
-    last = selection->focus;
+  while ((modified = ModifySelection(modified->selection, kMove, direction,
+                                     granularity)) &&
+         !(modified->selection.focus == last)) {
+    last = modified->selection.focus;
     places += Dump(last) + "\n";
   }
   return places;
@@ -204,6 +232,163 @@ TEST(SelectionModifierTest, MoveCaretWithShadow) {
   EXPECT_EQ(Walk(end, kBackward, kWord),
             at(f, 2) + at(f, 0) + at(e, 3) + at(e, 2) + at(d, 2) + at(c, 2) +
                 at(b, 2) + before_b + at(a, 3) + at(a, 2) + at(a, 0));
+}
+
+// By line. All letters of a test are the same, so that no font matters to where
+// the columns are.
+
+TEST(SelectionModifierTest, MoveByLine) {
+  for (const std::u16string_view writing_mode :
+       {u"horizontal-tb", u"vertical-rl", u"vertical-lr"}) {
+    const std::u16string body =
+        base::StrCat({u"<style>p {padding: 10px; writing-mode: ", writing_mode,
+                      u"}</style><p>aa|a<br>a<br><br>aaa</p>"});
+    EXPECT_EQ(ModifyInSteps(body, kMove,
+                            {kForward, kForward, kForward, kBackward, kBackward,
+                             kBackward},
+                            kLine),
+              "<p>aaa<br>a|<br><br>aaa</p>\n"
+              "<p>aaa<br>a<br>|<br>aaa</p>\n"
+              "<p>aaa<br>a<br><br>aa|a</p>\n"
+              "<p>aaa<br>a<br>|<br>aaa</p>\n"
+              "<p>aaa<br>a|<br><br>aaa</p>\n"
+              "<p>aa|a<br>a<br><br>aaa</p>\n");
+  }
+}
+
+// http://crbug.com/1300781
+TEST(SelectionModifierTest, MoveByLineBlockInInline) {
+  EXPECT_EQ(ModifyInSteps(
+                u"<div>aa|a<b><p>aaa</p><p>aaa</p>aaa</b></div>", kMove,
+                {kForward, kForward, kForward, kBackward, kBackward, kBackward},
+                kLine),
+            "<div>aaa<b><p>aa|a</p><p>aaa</p>aaa</b></div>\n"
+            "<div>aaa<b><p>aaa</p><p>aa|a</p>aaa</b></div>\n"
+            "<div>aaa<b><p>aaa</p><p>aaa</p>aa|a</b></div>\n"
+            "<div>aaa<b><p>aaa</p><p>aa|a</p>aaa</b></div>\n"
+            "<div>aaa<b><p>aa|a</p><p>aaa</p>aaa</b></div>\n"
+            "<div>aa|a<b><p>aaa</p><p>aaa</p>aaa</b></div>\n");
+}
+
+TEST(SelectionModifierTest, MoveByLineMultiColumn) {
+  EXPECT_EQ(ModifyInSteps(u"<div style='column-count: 3; width: 600px'>"
+                          u"|a<br>a<br>a<br>a<br>a<br>a</div>",
+                          kMove,
+                          {kForward, kForward, kForward, kForward, kForward,
+                           kForward, kBackward, kBackward},
+                          kLine),
+            "<div>a<br>|a<br>a<br>a<br>a<br>a</div>\n"
+            "<div>a<br>a<br>|a<br>a<br>a<br>a</div>\n"
+            "<div>a<br>a<br>a<br>|a<br>a<br>a</div>\n"
+            "<div>a<br>a<br>a<br>a<br>|a<br>a</div>\n"
+            "<div>a<br>a<br>a<br>a<br>a<br>|a</div>\n"
+            "<div>a<br>a<br>a<br>a<br>a<br>a|</div>\n"
+            "<div>a<br>a<br>a<br>a<br>|a<br>a</div>\n"
+            "<div>a<br>a<br>a<br>|a<br>a<br>a</div>\n");
+}
+
+// See https://crbug.com/40980028: consecutive Shift+Up operations each make
+// progress through soft-wrapped text.
+TEST(SelectionModifierTest, ExtendByLineThroughSoftWrap) {
+  constexpr std::u16string_view kStyle =
+      u"<style>p {width: 0; word-break: break-all}</style>";
+  EXPECT_EQ(
+      ModifyInSteps(base::StrCat({kStyle, u"<p contenteditable>aaa|</p>"}),
+                    kExtend, {kBackward, kBackward, kBackward}, kLine),
+      "<p>aa|a^</p>\n<p>a|aa^</p>\n<p>|aaa^</p>\n");
+  EXPECT_EQ(
+      ModifyInSteps(base::StrCat({kStyle, u"<p contenteditable>|aaa</p>"}),
+                    kExtend, {kForward, kForward, kForward}, kLine),
+      "<p>^a|aa</p>\n<p>^aa|a</p>\n<p>^aaa|</p>\n");
+}
+
+TEST(SelectionModifierTest, PreviousLineWithDisplayNone) {
+  EXPECT_EQ(Modify(u"<div contenteditable><div>aaa aaa</div>"
+                   u"<div>aaa <b style='display: none'>a</b> aaa|</div></div>",
+                   kMove, kBackward, kLine),
+            "<div><div>aaa aaa|</div><div>aaa <b>a</b> aaa</div></div>");
+}
+
+// Skips the line that has only the pseudo-element.
+TEST(SelectionModifierTest, ExtendByLineWithInlineBlockPseudoAfterBr) {
+  EXPECT_EQ(Modify(u"<style>.after::after {content: ''; display: inline-block}"
+                   u"</style><div class=after>aa|<br></div><div>aaa</div>",
+                   kExtend, kForward, kLine),
+            "<div>aa^<br></div><div>aa|a</div>");
+}
+
+TEST(SelectionModifierTest, LinesInEditingHost) {
+  // The last line and the first go to its ends.
+  EXPECT_EQ(Modify(u"<p>aaa</p><p contenteditable>a|aa</p><p>aaa</p>", kMove,
+                   kForward, kLine),
+            "<p>aaa</p><p>aaa|</p><p>aaa</p>");
+  EXPECT_EQ(Modify(u"<p>aaa</p><p contenteditable>a|aa</p><p>aaa</p>", kMove,
+                   kBackward, kLine),
+            "<p>aaa</p><p>|aaa</p><p>aaa</p>");
+  // Lines that cannot be edited are skipped.
+  EXPECT_EQ(Modify(u"<div contenteditable><p>a|aa</p>"
+                   u"<p contenteditable=false>aaa</p><p>aaa</p></div>",
+                   kMove, kForward, kLine),
+            "<div><p>aaa</p><p>aaa</p><p>a|aa</p></div>");
+}
+
+TEST(SelectionModifierTest, LineBoundaries) {
+  constexpr std::u16string_view kStyle =
+      u"<style>p {width: 0; overflow-wrap: normal !important}</style>";
+  EXPECT_EQ(
+      ModifyInSteps(base::StrCat({kStyle, u"<p>ab c|d ef</p>"}), kMove,
+                    {kForward, kForward, kBackward, kBackward}, kLineBoundary),
+      "<p>ab cd| ef</p>\n<p>ab cd| ef</p>\n"
+      "<p>ab |cd ef</p>\n<p>ab |cd ef</p>\n");
+  // After the space that the line breaks at, and still on that line.
+  EXPECT_EQ(
+      ModifyInSteps(base::StrCat({kStyle, u"<p contenteditable>ab c|d ef</p>"}),
+                    kMove, {kForward, kForward, kBackward, kBackward},
+                    kLineBoundary),
+      "<p>ab cd |ef</p>\n<p>ab cd |ef</p>\n"
+      "<p>ab |cd ef</p>\n<p>ab |cd ef</p>\n");
+  // Left and right go by the direction of the block.
+  EXPECT_EQ(Modify(u"<p dir=rtl>ab|c</p>", kMove, kLeft, kLineBoundary),
+            "<p>abc|</p>");
+  EXPECT_EQ(Modify(u"<p dir=rtl>ab|c</p>", kExtend, kRight, kLineBoundary),
+            "<p>|ab^c</p>");
+  EXPECT_EQ(Modify(u"<p>ab|c</p>", kExtend, kRight, kLineBoundary),
+            "<p>ab^c|</p>");
+}
+
+// By paragraph.
+
+TEST(SelectionModifierTest, Paragraphs) {
+  EXPECT_EQ(ModifyInSteps(u"<p style='width: 0; word-break: break-all'>|aaa</p>"
+                          u"<p>aaa<br>aaa</p>",
+                          kMove, {kForward, kForward, kBackward, kBackward},
+                          kParagraph),
+            "<p>aaa</p><p>|aaa<br>aaa</p>\n"
+            "<p>aaa</p><p>aaa<br>|aaa</p>\n"
+            "<p>aaa</p><p>|aaa<br>aaa</p>\n"
+            "<p>aa|a</p><p>aaa<br>aaa</p>\n");
+}
+
+// For https://crbug.com/1155342 and https://crbug.com/1155309
+TEST(SelectionModifierTest, PreviousParagraphOfObject) {
+  EXPECT_EQ(Modify(u"<object>|</object>", kMove, kBackward, kParagraph),
+            "|<object></object>");
+}
+
+TEST(SelectionModifierTest, ParagraphBoundaries) {
+  EXPECT_EQ(Modify(u"<p>ab<br>c|d ef</p><p>gh</p>", kMove, kForward,
+                   kParagraphBoundary),
+            "<p>ab<br>cd ef|</p><p>gh</p>");
+  EXPECT_EQ(Modify(u"<p>ab<br>c|d ef</p><p>gh</p>", kExtend, kBackward,
+                   kParagraphBoundary),
+            "<p>ab<br>|c^d ef</p><p>gh</p>");
+  // A move in an editing host goes past what is not editable in it.
+  constexpr std::u16string_view kMixed =
+      u"<div contenteditable>a|b<b contenteditable=false>cd</b>ef</div>";
+  EXPECT_EQ(Modify(kMixed, kMove, kForward, kParagraphBoundary),
+            "<div>ab<b>cd</b>ef|</div>");
+  EXPECT_EQ(Modify(kMixed, kExtend, kForward, kParagraphBoundary),
+            "<div>a^b|<b>cd</b>ef</div>");
 }
 
 }  // namespace

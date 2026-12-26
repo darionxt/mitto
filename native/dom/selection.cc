@@ -29,7 +29,6 @@
 
 #include <stddef.h>
 
-#include <algorithm>
 #include <optional>
 #include <string_view>
 #include <utility>
@@ -713,24 +712,17 @@ void Selection::Modify(const std::u16string& alter,
           {"character", TextGranularity::kCharacter},
           {"word", TextGranularity::kWord},
           {"sentence", TextGranularity::kSentence},
+          {"line", TextGranularity::kLine},
+          {"paragraph", TextGranularity::kParagraph},
+          {"lineboundary", TextGranularity::kLineBoundary},
           {"sentenceboundary", TextGranularity::kSentenceBoundary},
+          {"paragraphboundary", TextGranularity::kParagraphBoundary},
           {"documentboundary", TextGranularity::kDocumentBoundary}};
   const std::optional alteration_value = ValueOfName(kAlterations, alter);
   const std::optional direction_value = ValueOfName(kDirections, direction);
-  if (!alteration_value || !direction_value) {
-    return;
-  }
   const std::optional granularity_value =
       ValueOfName(kGranularities, granularity);
-  if (!granularity_value) {
-    static constexpr std::string_view kKnownGaps[] = {
-        "line", "lineboundary", "paragraph", "paragraphboundary"};
-    if (std::ranges::any_of(kKnownGaps, [&](std::string_view name) {
-          return base::EqualsCaseInsensitiveASCII(granularity, name);
-        })) {
-      bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
-          ->ReportKnownGapOfBehaviour("Selection.prototype.modify");
-    }
+  if (!alteration_value || !direction_value || !granularity_value) {
     return;
   }
 

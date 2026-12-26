@@ -300,42 +300,62 @@ InlineCaretPosition ComputeInlineCaretPositionIn(
   return AdjustInlineCaretPositionForBidiText(candidate);
 }
 
+// ToNodeOffsetPair(): a node that is not a text has a position on each side.
+uint32_t NodeOffsetOf(const Position& position) {
+  if (position.IsOffsetInAnchor()) {
+    return position.OffsetInContainerNode();
+  }
+  if (!position.IsAfterAnchor()) {
+    return 0;
+  }
+  const Node& node = *position.AnchorNode();
+  return node.IsTextNode() ? static_cast<const Text&>(node).Length() : 1;
+}
+
 }  // namespace
 
-InlineCaretPosition ComputeInlineCaretPosition(
-    const PositionWithAffinity& position_with_affinity) {
-  const Position& position = position_with_affinity.GetPosition();
+const LayoutBlockFlow* InlineFormattingContextOf(const Position& position) {
   if (position.IsNull()) {
-    return {};
+    return nullptr;
   }
-
   const Node& node = *position.AnchorNode();
   const LayoutObject* const layout_object = node.GetLayoutObject();
   if (!layout_object || !layout_object->IsInInlineFormattingContext() ||
       !(layout_object->IsText() || layout_object->IsAtomicInline()) ||
       !(node.IsTextNode() || position.IsBeforeAnchor() ||
         position.IsAfterAnchor())) {
+    return nullptr;
+  }
+  return layout_object->FragmentItemsContainer();
+}
+
+std::optional<uint32_t> TextContentOffsetOf(const Position& position) {
+  if (!InlineFormattingContextOf(position)) {
+    return std::nullopt;
+  }
+  const Node& node = *position.AnchorNode();
+  const OffsetMapping* const mapping =
+      OffsetMapping::GetFor(node.GetLayoutObject());
+  return mapping ? mapping->GetTextContentOffset(node, NodeOffsetOf(position))
+                 : std::nullopt;
+}
+
+InlineCaretPosition ComputeInlineCaretPosition(
+    const PositionWithAffinity& position_with_affinity) {
+  const Position& position = position_with_affinity.GetPosition();
+  const LayoutBlockFlow* const context = InlineFormattingContextOf(position);
+  if (!context) {
+    return {};
+  }
+  const Node& node = *position.AnchorNode();
+  const OffsetMapping* const mapping =
+      OffsetMapping::GetFor(node.GetLayoutObject());
+  if (!mapping) {
     return {};
   }
 
-  const LayoutBlockFlow* const context =
-      layout_object->FragmentItemsContainer();
-  const OffsetMapping* const mapping = OffsetMapping::GetFor(layout_object);
-  if (!context || !mapping) {
-    return {};
-  }
-
-  // ToNodeOffsetPair(): a node that is not a text has a position on each side.
-  uint32_t node_offset = 0;
-  if (position.IsOffsetInAnchor()) {
-    node_offset = position.OffsetInContainerNode();
-  } else if (position.IsAfterAnchor()) {
-    node_offset =
-        node.IsTextNode() ? static_cast<const Text&>(node).Length() : 1;
-  }
   // There is none for an empty text node.
-  uint32_t offset =
-      mapping->GetTextContentOffset(node, node_offset).value_or(0);
+  uint32_t offset = TextContentOffsetOf(position).value_or(0);
 
   // For upstream position, we use offset before ZWS to distinguish downstream
   // and upstream position when line breaking before ZWS.
@@ -350,7 +370,8 @@ InlineCaretPosition ComputeInlineCaretPosition(
   return ComputeInlineCaretPositionIn(
       *context, *mapping, text_content, offset, affinity,
       position.IsOffsetInAnchor()
-          ? DynamicTo<LayoutText>(AssociatedLayoutObjectOf(node, node_offset))
+          ? DynamicTo<LayoutText>(
+                AssociatedLayoutObjectOf(node, NodeOffsetOf(position)))
           : nullptr);
 }
 
