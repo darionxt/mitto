@@ -139,19 +139,26 @@
 #include "mitto/dom/editing_utilities.h"
 
 #include <algorithm>
+#include <string>
 #include <string_view>
 
 #include "mitto/dom/document.h"
+#include "mitto/dom/editing_strategy.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_output_element.h"
 #include "mitto/dom/html_plugin_element.h"
+#include "mitto/dom/node_traversal.h"
 #include "mitto/dom/position.h"
+#include "mitto/dom/position_iterator.h"
 #include "mitto/dom/slot_assignment.h"
+#include "mitto/dom/text.h"
+#include "mitto/dom/visible_units.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/text/grapheme_boundary.h"
 
 namespace mitto {
 namespace {
@@ -171,6 +178,18 @@ const ComputedStyle* StyleForEditing(const Node& node) {
     }
   }
   return nullptr;
+}
+
+// Blink's IsBlockFlowElement().
+bool IsBlockFlowElement(const Node& node) {
+  const LayoutObject* const layout_object = node.GetLayoutObject();
+  return node.IsElementNode() && layout_object &&
+         layout_object->IsLayoutBlockFlow();
+}
+
+// The node that says whether a position in `node` is editable.
+const Node* NodeForEditability(const Node* node) {
+  return IsDisplayInsideTable(node) ? node->ParentNode() : node;
 }
 
 }  // namespace
@@ -239,6 +258,24 @@ const Element* RootEditableElementOf(const Node& node) {
   return result;
 }
 
+bool IsEditablePosition(const Position& position) {
+  const Node* const node = NodeForEditability(position.ComputeContainerNode());
+  return node && !node->IsDocumentNode() && IsEditable(*node);
+}
+
+bool IsEditablePosition(const PositionInFlatTree& position) {
+  return IsEditablePosition(ToPositionInDomTree(position));
+}
+
+const Element* RootEditableElementOf(const Position& position) {
+  const Node* const node = NodeForEditability(position.ComputeContainerNode());
+  return node ? RootEditableElementOf(*node) : nullptr;
+}
+
+const Element* RootEditableElementOf(const PositionInFlatTree& position) {
+  return RootEditableElementOf(ToPositionInDomTree(position));
+}
+
 bool CanContainRangeEndPoint(const Node& node) {
   if (node.IsTextNode() || node.IsDocumentNode() ||
       node.IsDocumentFragmentNode()) {
@@ -286,9 +323,27 @@ bool EditingIgnoresContent(const Node& node) {
           IsEditable(*node.ParentNode()));
 }
 
+bool CanHaveChildrenForEditing(const Node& node) {
+  return !node.IsTextNode() && CanContainRangeEndPoint(node);
+}
+
+bool IsAtomicNode(const Node& node) {
+  return !node.HasChildren() || EditingIgnoresContent(node);
+}
+
+bool IsUserSelectContain(const Node& node) {
+  return IsHTMLElementNamed(node, u"textarea") ||
+         IsHTMLElementNamed(node, u"input") ||
+         IsHTMLElementNamed(node, u"select");
+}
+
+bool IsHTMLElementNamed(const Node& node, std::u16string_view name) {
+  return node.IsElementNode() &&
+         static_cast<const Element&>(node).HasHTMLTagName(name);
+}
+
 bool IsDisplayInsideTable(const Node* node) {
-  return node && node->GetLayoutObject() && node->IsElementNode() &&
-         static_cast<const Element*>(node)->HasHTMLTagName(u"table");
+  return node && node->GetLayoutObject() && IsHTMLElementNamed(*node, u"table");
 }
 
 PositionWithAffinity AdjustForEditingBoundary(
@@ -313,6 +368,89 @@ PositionWithAffinity AdjustForEditingBoundary(
 
 PositionWithAffinity AdjustForEditingBoundary(const Position& position) {
   return AdjustForEditingBoundary(PositionWithAffinity(position));
+}
+
+const Element* EnclosingBlockFlowElement(const Node& node) {
+  if (IsBlockFlowElement(node)) {
+    return static_cast<const Element*>(&node);
+  }
+
+  for (const Node* ancestor = node.ParentNode(); ancestor;
+       ancestor = ancestor->ParentNode()) {
+    if (IsBlockFlowElement(*ancestor) ||
+        IsHTMLElementNamed(*ancestor, u"body")) {
+      return static_cast<const Element*>(ancestor);
+    }
+  }
+  return nullptr;
+}
+
+uint32_t PreviousGraphemeBoundaryOf(const Node& node, uint32_t current) {
+  // TODO(yosin): Need to support grapheme crossing `Node` boundary.
+  if (current <= 1 || !node.IsTextNode()) {
+    return current - 1;
+  }
+  const std::u16string& data = static_cast<const Text&>(node).Data();
+  // TODO(yosin): Replace with DCHECK for out-of-range request.
+  if (current > data.size()) {
+    return current - 1;
+  }
+  return static_cast<uint32_t>(text::PreviousGraphemeBoundary(data, current));
+}
+
+uint32_t NextGraphemeBoundaryOf(const Node& node, uint32_t current) {
+  // TODO(yosin): Need to support grapheme crossing `Node` boundary.
+  if (!node.IsTextNode()) {
+    return current + 1;
+  }
+  const std::u16string& data = static_cast<const Text&>(node).Data();
+  if (current + 1 >= data.size()) {
+    return current + 1;
+  }
+  return static_cast<uint32_t>(text::NextGraphemeBoundary(data, current));
+}
+
+Position NextCandidate(const Position& position) {
+  PositionIterator iterator(position);
+  iterator.Increment();
+  while (!iterator.AtEnd()) {
+    const Position candidate = iterator.ComputePosition();
+    if (IsVisuallyEquivalentCandidate(candidate)) {
+      return candidate;
+    }
+    iterator.Increment();
+  }
+  return Position();
+}
+
+Position PreviousCandidate(const Position& position) {
+  PositionIterator iterator(position);
+  iterator.Decrement();
+  while (!iterator.AtStart()) {
+    const Position candidate = iterator.ComputePosition();
+    if (IsVisuallyEquivalentCandidate(candidate)) {
+      return candidate;
+    }
+    iterator.Decrement();
+  }
+  return Position();
+}
+
+Position ComputePositionForNodeRemoval(const Position& position,
+                                       const Node& node) {
+  if (position.IsNull()) {
+    return position;
+  }
+  if (position.IsOffsetInAnchor() &&
+      position.AnchorNode() == node.ParentNode() &&
+      position.OffsetInContainerNode() > NodeTraversal::Index(node)) {
+    return Position(position.AnchorNode(),
+                    position.OffsetInContainerNode() - 1);
+  }
+  if (!node.IsShadowIncludingInclusiveAncestorOf(*position.AnchorNode())) {
+    return position;
+  }
+  return Position::InParentBeforeNode(node);
 }
 
 }  // namespace mitto

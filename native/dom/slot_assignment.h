@@ -174,6 +174,15 @@ HTMLSlotElement* AssignedSlotForBinding(const Node& node);
 // What `slot` takes of its shadow tree's host's children, in order.
 std::vector<Node*> FindSlottables(const HTMLSlotElement& slot);
 
+// One of these at a time, so that a walk over them does not list them all at
+// each step, but in manual slot assignment: the first and the last that `slot`
+// takes, and those beside `node` that the slot which takes it takes. Null where
+// there is none.
+Node* FirstSlottable(const HTMLSlotElement& slot);
+Node* LastSlottable(const HTMLSlotElement& slot);
+Node* NextSlottable(const Node& node);
+Node* PreviousSlottable(const Node& node);
+
 // Blink's HasAssignedNodesSlow(), by which a slot's own children show: in
 // named slot assignment, whether it is the first slot of its name and the
 // host has a slottable of that name, and in manual slot assignment never.

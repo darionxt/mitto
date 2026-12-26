@@ -1,6 +1,14 @@
 // (C) 1999 Lars Knoll (knoll@kde.org)
 // (C) 2000 Dirk Mueller (mueller@kde.org)
 // Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+//               (http://www.torchmobile.com/)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -27,6 +35,7 @@
 //
 // Upstream: third_party/blink/renderer/core/layout/layout_text_fragment.h
 // Upstream: third_party/blink/renderer/core/layout/layout_text_fragment.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_object.cc
 
 #ifndef MITTO_LAYOUT_LAYOUT_TEXT_FRAGMENT_H_
 #define MITTO_LAYOUT_LAYOUT_TEXT_FRAGMENT_H_
@@ -98,6 +107,7 @@ class LayoutTextFragment : public LayoutText {
  private:
   UChar32 PreviousCharacter() const override;
   void TextDidChange() override;
+  const Node* NodeOfText() const override;
 
   uint32_t start_;
   uint32_t fragment_length_;
@@ -114,6 +124,21 @@ struct DowncastTraits<LayoutTextFragment> {
     return text.IsTextFragment();
   }
 };
+
+// Which of the two texts that `::first-letter` cuts a node's text into has the
+// place between them.
+enum class LayoutObjectSide {
+  kRemainingTextIfOnBoundary,
+  kFirstLetterIfOnBoundary
+};
+
+// The box that shows what is at `offset_in_node` in `node`: its own, or for a
+// text the first letter's, and null if there is none.
+const LayoutObject* AssociatedLayoutObjectOf(
+    const Node& node,
+    uint32_t offset_in_node,
+    LayoutObjectSide object_side =
+        LayoutObjectSide::kRemainingTextIfOnBoundary);
 
 }  // namespace mitto
 
