@@ -424,6 +424,25 @@ def test_animations_of_a_pseudo_element(program: Path) -> None:
     assert got == [["5", "15", "0"], ["5", "0", "0"], ["5", "1", "0"], ["15", "1", "0"], ["5", "1", "0"]]
 
 
+def test_animations_of_a_marker(program: Path) -> None:
+    """They change only the properties that apply to one."""
+    got = _evaluate(
+        program,
+        """
+        const element = add('display: list-item; opacity: 0.5');
+        const keyframes = { color: ['rgb(0, 100, 200)', 'rgb(200, 0, 100)'], opacity: ['0.2', '0.8'] };
+        const animation = still(element, keyframes, 0.5, { pseudoElement: '::marker' });
+        const values = () => ['::marker', null].map(
+            (pseudo) => [read(element, 'color', pseudo), read(element, 'opacity', pseudo)]);
+        const animated = values();
+        animation.cancel();
+        return [animated, values()];
+        """,
+    )
+    own = ["rgb(0, 0, 0)", "0.5"]
+    assert got == [[["rgb(100, 50, 150)", "1"], own], [["rgb(0, 0, 0)", "1"], own]]
+
+
 @pytest.mark.parametrize("hidden", ["display: none", "content: none"])
 def test_an_animated_pseudo_element_goes_with_its_box(program: Path, hidden: str) -> None:
     """Where a rule takes its box away, the animation is not of the one that comes in its place."""

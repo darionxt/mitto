@@ -340,8 +340,8 @@ void KeyframeEffect::RefreshTarget(Element* target, PseudoId pseudo_id) {
 }
 
 Element* KeyframeEffect::StyledElement() const {
-  // No element stands for the other pseudo-elements, such as `::marker`, whose
-  // effects the target has.
+  // No element stands for the other pseudo-elements, such as `::placeholder`,
+  // whose effects the target has.
   return std::ranges::contains(kElementChildPseudoOrder, pseudo_id_)
              ? effect_target_.Get()
              : target_.Get();

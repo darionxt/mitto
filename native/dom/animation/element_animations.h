@@ -51,8 +51,8 @@ namespace mitto {
 class KeyframeEffect;
 
 // The animations of an element. A pseudo-element that is an element here has
-// one of its own, as in Blink, and the others, such as `::marker`, share that
-// of the element that they are of.
+// one of its own, as in Blink, and the others, such as `::placeholder`, share
+// that of the element that they are of.
 class ElementAnimations final
     : public cppgc::GarbageCollected<ElementAnimations> {
  public:
