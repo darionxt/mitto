@@ -42,8 +42,6 @@
 // Upstream: third_party/blink/renderer/core/input/event_handling_util.cc
 // Upstream: third_party/blink/renderer/core/dom/document.cc
 // Upstream: third_party/blink/renderer/core/dom/node.cc
-// Upstream: third_party/blink/renderer/core/dom/document.cc
-// Upstream: third_party/blink/renderer/core/dom/node.cc
 
 #ifndef MITTO_DOM_KEYBOARD_EVENT_MANAGER_H_
 #define MITTO_DOM_KEYBOARD_EVENT_MANAGER_H_
