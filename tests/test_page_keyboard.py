@@ -129,7 +129,7 @@ def test_typing_is_chromes(page_program: None, monkeypatch: pytest.MonkeyPatch, 
 
 def _from_first_key(form: Mapping[str, Any]) -> list[dict[str, Any]]:
     """The events in a Normal Form from the first key on, before which the mouse has moved, and the end, each with the
-    page's state then, but for what the mouse is over."""
+    page's state then, but for what the mouse is over and the user activation that its click gave: Shift gives none."""
     events: list[dict[str, Any]] = []
     state: dict[str, Any] = {}
     end: dict[str, Any] = {"type": "end", "state": form["end"]}
@@ -137,7 +137,11 @@ def _from_first_key(form: Mapping[str, Any]) -> list[dict[str, Any]]:
         # An event has a state only where that differs from the one before.
         state = event.get("state", state)
         events.append({**event, "state": {name: value for name, value in state.items() if name != "hover"}})
-    return list(itertools.dropwhile(lambda event: event["type"] != "keydown", events))
+    typed = list(itertools.dropwhile(lambda event: event["type"] != "keydown", events))
+    # At its second listener an event has only what differs.
+    for event in itertools.takewhile(lambda event: event.get("key", "Shift") == "Shift", typed):
+        del event["state"]["activation"]
+    return typed
 
 
 def test_type_goes_to_the_element_with_the_focus(page: Any) -> None:
