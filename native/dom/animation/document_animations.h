@@ -138,6 +138,9 @@ class DocumentAnimations final
   // Whether those of `animations` that start in this frame do so at its own
   // time and not at that of their timelines, where these differ.
   bool StartAtFrameTime(const std::vector<Animation*>& animations);
+  // Whether another animation keeps `animation`, which has an effect, off the
+  // compositor.
+  bool HasIncompatibleAnimations(const Animation& animation) const;
 
   const cppgc::Member<Document> document_;
   AnimationClock clock_;
