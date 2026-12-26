@@ -85,13 +85,18 @@ LogicalSize ResizeObservation::ComputeTargetSize() const {
   const Element* const target = target_.Get();
   const LayoutObject* const layout_object =
       target ? target->GetLayoutObject() : nullptr;
-  const auto* const layout_box =
-      layout_object ? DynamicTo<LayoutBox>(layout_object) : nullptr;
-  if (!layout_box) {
+  if (!layout_object) {
     return LogicalSize();
   }
-  const gfx::SizeF size =
-      ComputeZoomAdjustedBox(observed_box_, *layout_box, layout_box->Style());
+  gfx::SizeF size;
+  if (layout_object->IsSVGChild()) {
+    size = ComputeZoomAdjustedSVGBox(observed_box_, *layout_object)
+               .value_or(gfx::SizeF());
+  } else if (const auto* const layout_box =
+                 DynamicTo<LayoutBox>(layout_object)) {
+    size =
+        ComputeZoomAdjustedBox(observed_box_, *layout_box, layout_box->Style());
+  }
   return LogicalSize(LayoutUnit(size.width()), LayoutUnit(size.height()));
 }
 

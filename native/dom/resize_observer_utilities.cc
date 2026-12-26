@@ -8,13 +8,17 @@
 #include <algorithm>
 #include <optional>
 
+#include "base/check.h"
 #include "base/notreached.h"
 #include "mitto/css/css_property_id.h"
+#include "mitto/dom/node.h"
+#include "mitto/dom/svg_element.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_offset.h"
 #include "mitto/layout/adjust_for_absolute_zoom.h"
 #include "mitto/layout/geometry/logical_size.h"
 #include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_object.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/style/computed_style.h"
 #include "ui/gfx/geometry/transform.h"
@@ -108,6 +112,28 @@ gfx::SizeF ComputeZoomAdjustedBox(ResizeObserverBoxOptions box_option,
           PhysicalContentBoxRect(layout_box).size, layout_box, style);
   }
   NOTREACHED();
+}
+
+std::optional<gfx::SizeF> ComputeZoomAdjustedSVGBox(
+    ResizeObserverBoxOptions box_option,
+    const LayoutObject& layout_object) {
+  DCHECK(layout_object.IsSVGChild());
+  const Node* const node = layout_object.GetNode();
+  if (!IsSVGElement(node) ||
+      !static_cast<const SVGElement*>(node)->IsSVGGraphicsElement()) {
+    return std::nullopt;
+  }
+  const gfx::SizeF size = layout_object.ObjectBoundingBox().size();
+  if (box_option != ResizeObserverBoxOptions::kDevicePixelContentBox) {
+    return size;
+  }
+  // The paint offset is that of nothing: the transform of the outermost svg has
+  // it for what is in there.
+  const gfx::SizeF scaled =
+      gfx::ScaleSize(size, layout_object.Style().EffectiveZoom());
+  const int width = SnapSizeToPixel(LayoutUnit(scaled.width()), LayoutUnit());
+  const int height = SnapSizeToPixel(LayoutUnit(scaled.height()), LayoutUnit());
+  return gfx::SizeF(width, height);
 }
 
 gfx::RectF ZoomAdjustedPhysicalRect(const PhysicalRect& content_rect,

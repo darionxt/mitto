@@ -4,16 +4,23 @@
 
 #include "mitto/dom/resize_observer_entry.h"
 
+#include <optional>
+#include <string_view>
+
+#include "base/check.h"
 #include "mitto/bindings/v8_resize_observer_entry.h"
 #include "mitto/dom/dom_rect_read_only.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/element_geometry.h"
 #include "mitto/dom/resize_observer_size.h"
 #include "mitto/dom/resize_observer_utilities.h"
 #include "mitto/dom/script_values.h"
+#include "mitto/dom/svg_element.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/style/computed_style.h"
 #include "ui/gfx/geometry/rect_f.h"
@@ -33,6 +40,19 @@ ResizeObserverSize* SizeOf(ResizeObserverBoxOptions box_option,
                                                             size.height());
 }
 
+// Reports a Known Gap where the sizes of `target` may not be Chrome's.
+void ReportIfKnownGapOfSizes(const Element& target) {
+  constexpr std::string_view kMember = "ResizeObserver.prototype.observe";
+  if (const LayoutObject* const layout_object = target.GetLayoutObject()) {
+    ReportIfStandInLayout(*layout_object->View(), kMember);
+  }
+  if (IsSVGElement(&target) &&
+      !IsOutermostSVGSVGElement(static_cast<const SVGElement&>(target)) &&
+      HoldsSVGElementWithoutBox(target)) {
+    ReportKnownGapOfGeometry(kMember);
+  }
+}
+
 }  // namespace
 
 void ResizeObserverEntry::SizeArray::Trace(cppgc::Visitor* visitor) const {
@@ -49,13 +69,18 @@ v8::Local<v8::Value> ResizeObserverEntry::SizeArray::ToV8() {
 }
 
 ResizeObserverEntry::ResizeObserverEntry(Element& target) : target_(&target) {
-  const LayoutObject* const layout_object = target.GetLayoutObject();
-  if (const auto* const layout_box =
-          layout_object ? DynamicTo<LayoutBox>(layout_object) : nullptr) {
-    PopulateFromLayoutBox(*layout_box);
+  ReportIfKnownGapOfSizes(target);
+  if (const LayoutObject* const layout_object = target.GetLayoutObject()) {
+    if (layout_object->IsSVGChild()) {
+      PopulateFromSVGChild(*layout_object);
+    } else if (const auto* const layout_box =
+                   DynamicTo<LayoutBox>(layout_object)) {
+      PopulateFromLayoutBox(*layout_box);
+    }
+  }
+  if (content_rect_) {
     return;
   }
-  // PopulateFromSVGChild() waits for the boxes of SVG, which are not here.
   content_rect_ = DOMRectReadOnly::Create(0, 0, 0, 0);
   for (SizeArray* const sizes : {&content_box_size_, &border_box_size_,
                                  &device_pixel_content_box_size_}) {
@@ -105,6 +130,29 @@ void ResizeObserverEntry::PopulateFromLayoutBox(const LayoutBox& layout_box) {
       SizeOf(ResizeObserverBoxOptions::kBorderBox, layout_box);
   device_pixel_content_box_size_.size =
       SizeOf(ResizeObserverBoxOptions::kDevicePixelContentBox, layout_box);
+}
+
+void ResizeObserverEntry::PopulateFromSVGChild(
+    const LayoutObject& layout_object) {
+  DCHECK(layout_object.IsSVGChild());
+  const std::optional<gfx::SizeF> size = ComputeZoomAdjustedSVGBox(
+      ResizeObserverBoxOptions::kContentBox, layout_object);
+  if (!size) {
+    return;
+  }
+  content_rect_ = DOMRectReadOnly::Create(0, 0, size->width(), size->height());
+  // Both have the same object in Blink too.
+  auto* const box = bindings::MakeGarbageCollected<ResizeObserverSize>(
+      size->width(), size->height());
+  content_box_size_.size = box;
+  border_box_size_.size = box;
+  const gfx::SizeF pixels =
+      ComputeZoomAdjustedSVGBox(
+          ResizeObserverBoxOptions::kDevicePixelContentBox, layout_object)
+          .value_or(gfx::SizeF());
+  device_pixel_content_box_size_.size =
+      bindings::MakeGarbageCollected<ResizeObserverSize>(pixels.width(),
+                                                         pixels.height());
 }
 
 }  // namespace mitto

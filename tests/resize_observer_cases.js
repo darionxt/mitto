@@ -115,6 +115,53 @@
         overflow_clip: `<div id=t style="overflow: hidden; width: 100px; height: 50px"><div style="height: 90px"></div></div>`,
       }),
 
+    // The elements of an SVG image, whose size is their bounding box's, and which of their changes are heard of.
+    svg: async () => {
+      const image = (content, attributes = "") => `<svg width=200 height=200 ${attributes}>${content}</svg>`;
+      const results = await each({
+        circle: image(`<circle id=t cx=100 cy=100 r=50 stroke=black stroke-width=4 />`),
+        ellipse: image(`<ellipse id=t cx=5 cy=5 rx=2.25 ry=5 />`, `viewBox="0 0 20 20"`),
+        line: image(`<line id=t x1=0 y1=0 x2=10 y2=0 stroke=black />`),
+        turned: image(`<rect id=t width=10 height=20 transform="rotate(45)" />`),
+        group: image(
+          `<g id=t><rect x=10 y=10 width=30 height=20 /><rect x=100 y=5 width=10 height=10 transform="scale(2)" /></g>`,
+        ),
+        empty_group: image(`<g id=t></g>`),
+        inner_svg: image(`<svg id=t x=10 width=50 height=40><rect width=20 height=10 /></svg>`),
+        gradient: image(`<linearGradient id=t><stop offset=0 /></linearGradient>`),
+        no_box: image(`<circle id=t r=50 style="display: none" />`),
+        zoomed: `<div style="zoom: 2">${image(`<rect id=t width=10.25 height=10 />`)}</div>`,
+        // Its place counts for no pixel, where a box's would.
+        at_half: `<div style="padding: 0.5px">${image(`<rect id=t width=10.5 height=10.5 />`)}</div>`,
+      });
+      const svg = add(image(`<circle r=50 />`));
+      const circle = svg.firstChild;
+      const heard = [];
+      let change = "start";
+      let same = null;
+      const observer = new ResizeObserver(([entry]) => {
+        heard.push(change);
+        same ??= entry.contentBoxSize[0] === entry.borderBoxSize[0];
+      });
+      observer.observe(circle);
+      await settle(2);
+      for (const [name, value] of [
+        ["r", "60"],
+        ["cx", "10"],
+        ["stroke-width", "5"],
+        ["transform", "scale(2)"],
+        ["display", "none"],
+        ["display", "inline"],
+      ]) {
+        change = `${name}: ${value}`;
+        circle.setAttribute(name, value);
+        await settle(2);
+      }
+      observer.disconnect();
+      svg.remove();
+      return { ...results, heard, same };
+    },
+
     // Where between two pixels a box is decides how many it has.
     pixels: async () => {
       const box = `<div id=t style="width: 10.5px; height: 10.5px"></div>`;

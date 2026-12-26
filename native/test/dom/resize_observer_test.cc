@@ -106,11 +106,16 @@ bindings::ResizeObserverOptions BorderBox() {
 TEST(ResizeObserverTest, ContentBox) {
   const ShownDocument document(
       u"<div id=a style='width: 100px; height: 100px'>yo</div>"
-      u"<svg id=b height=200 width=200></svg>");
+      u"<svg height=200 width=200><circle id=b cx=100 cy=100 r=100 /></svg>");
   const CountingObserver observer(document);
   (*document).UpdateStyleAndLayout();
-  ExpectNewSize(*Observe(document, u"a", observer), 100, 100);
-  ExpectNewSize(*Observe(document, u"b", observer), 200, 200);
+  const cppgc::Persistent<ResizeObservation> a =
+      Observe(document, u"a", observer);
+  const cppgc::Persistent<ResizeObservation> b =
+      Observe(document, u"b", observer);
+  ExpectNewSize(*a, 100, 100);
+  ExpectNewSize(*b, 200, 200);
+  EXPECT_EQ(b->TargetDepth() - a->TargetDepth(), 1u);
 }
 
 TEST(ResizeObserverTest, BorderBox) {

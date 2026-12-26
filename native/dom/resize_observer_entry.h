@@ -23,6 +23,7 @@ namespace mitto {
 class DOMRectReadOnly;
 class Element;
 class LayoutBox;
+class LayoutObject;
 class ResizeObserverSize;
 
 class ResizeObserverEntry final : public bindings::ScriptWrappable {
@@ -53,6 +54,7 @@ class ResizeObserverEntry final : public bindings::ScriptWrappable {
   };
 
   void PopulateFromLayoutBox(const LayoutBox& layout_box);
+  void PopulateFromSVGChild(const LayoutObject& layout_object);
 
   const cppgc::Member<Element> target_;
   cppgc::Member<DOMRectReadOnly> content_rect_;
