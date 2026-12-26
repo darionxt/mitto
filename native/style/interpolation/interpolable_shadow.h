@@ -43,8 +43,12 @@ class InterpolableShadow final : public InterpolableValue {
   static InterpolableShadow& From(InterpolableValue& value);
   static const InterpolableShadow& From(const InterpolableValue& value);
 
-  // Gives both colors one form, or returns false for an inner shadow and an
-  // outer one, which do not go over into each other.
+  // Whether both are inner shadows or both are outer ones, as only those go
+  // together.
+  static bool AreCompatible(const InterpolableShadow& a,
+                            const InterpolableShadow& b);
+  // Gives both colors one form to go over into each other, or returns false for
+  // shadows that do not go together.
   static bool MakeCompatible(InterpolableShadow& a, InterpolableShadow& b);
 
   // The shadow that adds nothing to this one.

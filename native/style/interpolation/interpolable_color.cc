@@ -208,6 +208,12 @@ std::unique_ptr<InterpolableValue> InterpolableColor::Interpolate(
 void InterpolableColor::ScaleAndAdd(double scale,
                                     const InterpolableValue& other) {
   const InterpolableColor& other_color = ToColor(other);
+  if (value_.index() != other_color.value_.index()) {
+    InterpolableColor blend(other_color.value_, other_color.current_color_);
+    MakeCompatible(*this, blend);
+    ScaleAndAdd(scale, blend);
+    return;
+  }
   if (auto* const blend = std::get_if<Blend>(&value_)) {
     blend->color = AddColors(blend->first,
                              std::get<Blend>(other_color.value_).color, scale);
@@ -216,7 +222,6 @@ void InterpolableColor::ScaleAndAdd(double scale,
 
   Sum& sum = std::get<Sum>(value_);
   const Sum& other_sum = std::get<Sum>(other_color.value_);
-  DCHECK(sum.space == other_sum.space);
   if (sum.current_color == 0) {
     current_color_ = other_color.current_color_;
   }

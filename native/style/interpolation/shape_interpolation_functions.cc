@@ -109,7 +109,7 @@ class ShapeWriter {
       AddLength(axis ? InterpolableLength::ConvertPositionAxis(*axis)
                      : InterpolableLength::CreatePercent(50));
     }
-    AddNumber(center.x ? 1 : 0);
+    AddNumber(center.IsExplicit() ? 1 : 0);
   }
 
   // One axis of a point of shape().
@@ -176,7 +176,8 @@ class ShapeReader {
   }
   CssPosition NextCenter() {
     CssPosition center = NextPosition();
-    return NextNumber() != 0 ? center : CssPosition();
+    center.is_implied = NextNumber() == 0;
+    return center;
   }
 
   scoped_refptr<const CssPrimitiveValue> ValueOf(const Length& length) const {
@@ -370,7 +371,11 @@ InterpolationValue ConvertCommands(const CssShapeValue& shape,
       if (arc.radius->KeepIdenticalValues()) {
         writer.AddLength(&arc.radius->First());
         writer.AddLength(&arc.radius->Second());
-        writer.AddPixels(0);
+        if (arc.added_radius) {
+          writer.AddLength(arc.added_radius.get());
+        } else {
+          writer.AddPixels(0);
+        }
       } else {
         writer.AddPixels(0);
         writer.AddPixels(0);
@@ -396,6 +401,9 @@ CssShapeCommand::Arc ReadArc(ShapeReader& reader) {
       reader.ValueOf(is_circle ? radius : radius_y),
       is_circle ? PairPolicy::kDropIdenticalValues
                 : PairPolicy::kKeepIdenticalValues);
+  if (!is_circle && !radius.IsZero()) {
+    arc.added_radius = reader.ValueOf(radius);
+  }
   arc.angle =
       CssNumericLiteralValue::Create(reader.NextNumber(), CssUnit::kDegrees);
   arc.is_large = reader.NextNumber() > 0;

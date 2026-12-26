@@ -37,8 +37,8 @@ class InterpolableList final : public InterpolableValue {
       std::unique_ptr<InterpolableValue> end)>;
   using AreCompatible = base::FunctionRef<bool(const InterpolableValue& a,
                                                const InterpolableValue& b)>;
-  // Gives two items the form in which they go over into each other or add up,
-  // or returns false if they do neither.
+  // Gives two items the form in which they go over into each other, or returns
+  // false if they do not.
   using MakeCompatible =
       base::FunctionRef<bool(InterpolableValue& a, InterpolableValue& b)>;
   // One that goes over into `item` from nothing.
@@ -81,7 +81,7 @@ class InterpolableList final : public InterpolableValue {
   static InterpolationValue AddTo(const InterpolationValue& underlying,
                                   InterpolationValue value,
                                   CompositeOperation composite,
-                                  MakeCompatible make_compatible);
+                                  AreCompatible are_compatible);
 
   const Items& items() const { return items_; }
 

@@ -33,6 +33,11 @@ InterpolationValue ValueOf(InterpolableList::Items filters) {
       std::make_unique<InterpolableList>(std::move(filters)));
 }
 
+bool AreCompatible(const InterpolableValue& a, const InterpolableValue& b) {
+  return InterpolableFilter::AreCompatible(InterpolableFilter::From(a),
+                                           InterpolableFilter::From(b));
+}
+
 bool MakeCompatible(InterpolableValue& a, InterpolableValue& b) {
   return InterpolableFilter::MakeCompatible(InterpolableFilter::From(a),
                                             InterpolableFilter::From(b));
@@ -48,14 +53,18 @@ InterpolationValue CssFilterListInterpolationType::MaybeConvertNeutral(
 InterpolationValue CssFilterListInterpolationType::MaybeConvertStyle(
     const ComputedStyle& style,
     const InterpolationEnvironment& environment) const {
+  // An inherited filter keeps its zoomed pixels, as `filter: inherit` does
+  // without an animation, so the zoom to take off them is the element's.
+  const float zoom = &style == environment.ParentStyle()
+                         ? environment.state().builder().EffectiveZoom()
+                         : style.EffectiveZoom();
   InterpolableList::Items filters;
   for (const FilterOperation& operation :
        environment.property().id() == CssPropertyId::kFilter
            ? style.Filter()
            : style.BackdropFilter()) {
     std::unique_ptr<InterpolableFilter> filter =
-        InterpolableFilter::MaybeConvertOperation(
-            operation, style.EffectiveZoom(), environment);
+        InterpolableFilter::MaybeConvertOperation(operation, zoom, environment);
     if (!filter) {
       return {};
     }
@@ -99,7 +108,7 @@ InterpolationValue CssFilterListInterpolationType::AddBeforeInterpolation(
     CompositeOperation composite) const {
   // One of a filter of SVG's has no value.
   return underlying ? InterpolableList::AddTo(underlying, std::move(value),
-                                              composite, &MakeCompatible)
+                                              composite, &AreCompatible)
                     : InterpolationValue();
 }
 

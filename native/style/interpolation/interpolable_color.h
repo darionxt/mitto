@@ -56,6 +56,9 @@ class InterpolableColor final : public InterpolableValue {
   std::unique_ptr<InterpolableValue> Interpolate(
       const InterpolableValue& to,
       double progress) const override;
+  // As Blink's, which adds up the components of two color spaces as they are
+  // and keeps this color's: only colors that are made compatible before give a
+  // color between the two.
   void ScaleAndAdd(double scale, const InterpolableValue& other) override;
 
  private:

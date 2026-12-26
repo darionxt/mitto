@@ -111,10 +111,11 @@ class ShapeComputer {
       return base::MakeRefCounted<CssShapeValue>(
           custom->wind_rule(), Point(custom->Origin()), std::move(commands));
     }
-    // Its numbers are pixels already.
+    // Its numbers are pixels already. It keeps its commands, as one that goes
+    // over into a shape() needs the same ones.
     const auto& path = To<CssPathValue>(shape);
-    return base::MakeRefCounted<CssPathValue>(AbsoluteSvgPath(path.path()),
-                                              path.wind_rule());
+    return base::MakeRefCounted<CssPathValue>(
+        path.path(), path.wind_rule(), CssPathValue::Serialization::kAbsolute);
   }
 
  private:
@@ -148,7 +149,9 @@ class ShapeComputer {
     if (!center.x) {
       return center;
     }
-    return {.x = PositionValue(*center.x), .y = PositionValue(*center.y)};
+    return {.x = PositionValue(*center.x),
+            .y = PositionValue(*center.y),
+            .is_implied = center.is_implied};
   }
 
   scoped_refptr<const CssValuePair> Point(const CssValuePair& point) const {
@@ -234,6 +237,9 @@ class ShapeComputer {
     if (command.arc.angle) {
       command.arc.angle = AngleValue(*command.arc.angle);
       command.arc.radius = ArcRadius(*command.arc.radius);
+      if (command.arc.added_radius) {
+        command.arc.added_radius = LengthValue(*command.arc.added_radius);
+      }
     }
     return command;
   }

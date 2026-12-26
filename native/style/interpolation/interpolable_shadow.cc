@@ -88,9 +88,15 @@ const InterpolableShadow& InterpolableShadow::From(
 }
 
 // static
+bool InterpolableShadow::AreCompatible(const InterpolableShadow& a,
+                                       const InterpolableShadow& b) {
+  return a.style_ == b.style_;
+}
+
+// static
 bool InterpolableShadow::MakeCompatible(InterpolableShadow& a,
                                         InterpolableShadow& b) {
-  if (a.style_ != b.style_) {
+  if (!AreCompatible(a, b)) {
     return false;
   }
   InterpolableColor::MakeCompatible(*a.color_, *b.color_);

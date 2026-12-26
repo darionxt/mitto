@@ -44,8 +44,10 @@ class InterpolableFilter final : public InterpolableValue {
   static InterpolableFilter& From(InterpolableValue& value);
   static const InterpolableFilter& From(const InterpolableValue& value);
 
-  // Whether both are of one function, which this readies to go over into each
-  // other.
+  // Whether both are of one function, as only those go together.
+  static bool AreCompatible(const InterpolableFilter& a,
+                            const InterpolableFilter& b);
+  // The same, which readies two of one function to go over into each other.
   static bool MakeCompatible(InterpolableFilter& a, InterpolableFilter& b);
 
   // The filter of the same function that changes nothing, such as opacity(1).

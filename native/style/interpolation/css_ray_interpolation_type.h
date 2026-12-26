@@ -35,6 +35,9 @@ class CssRayInterpolationType final : public CssInterpolationType {
   // CssInterpolationType:
   InterpolationValue MaybeConvertNeutral(
       const InterpolationValue& underlying) const override;
+  InterpolationValue MaybeConvertStyle(
+      const ComputedStyle& style,
+      const InterpolationEnvironment& environment) const override;
   InterpolationValue MaybeConvertValue(
       const CssValue& value,
       const InterpolationEnvironment& environment) const override;

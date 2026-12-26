@@ -37,6 +37,11 @@ InterpolationValue ValueOf(InterpolableList::Items shadows) {
       std::make_unique<InterpolableList>(std::move(shadows)));
 }
 
+bool AreCompatible(const InterpolableValue& a, const InterpolableValue& b) {
+  return InterpolableShadow::AreCompatible(InterpolableShadow::From(a),
+                                           InterpolableShadow::From(b));
+}
+
 bool MakeCompatible(InterpolableValue& a, InterpolableValue& b) {
   return InterpolableShadow::MakeCompatible(InterpolableShadow::From(a),
                                             InterpolableShadow::From(b));
@@ -102,7 +107,7 @@ InterpolationValue CssShadowListInterpolationType::AddBeforeInterpolation(
     const InterpolationValue& underlying,
     CompositeOperation composite) const {
   return underlying ? InterpolableList::AddTo(underlying, std::move(value),
-                                              composite, &MakeCompatible)
+                                              composite, &AreCompatible)
                     : InterpolationValue();
 }
 

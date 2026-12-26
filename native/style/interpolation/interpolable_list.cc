@@ -126,7 +126,7 @@ PairwiseInterpolationValue InterpolableList::MaybeMergePadded(
 InterpolationValue InterpolableList::AddTo(const InterpolationValue& underlying,
                                            InterpolationValue value,
                                            CompositeOperation composite,
-                                           MakeCompatible make_compatible) {
+                                           AreCompatible are_compatible) {
   InterpolationValue sum(underlying.interpolable_value->Clone());
   Items& sum_items = From(*sum.interpolable_value).items_;
   Items& items = From(*value.interpolable_value).items_;
@@ -134,9 +134,11 @@ InterpolationValue InterpolableList::AddTo(const InterpolationValue& underlying,
   if (composite == CompositeOperation::kAccumulate) {
     added = std::min(sum_items.size(), items.size());
     for (size_t i = 0; i < added; ++i) {
-      if (!make_compatible(*sum_items[i], *items[i])) {
+      if (!are_compatible(*sum_items[i], *items[i])) {
         return value;
       }
+    }
+    for (size_t i = 0; i < added; ++i) {
       sum_items[i]->ScaleAndAdd(1, *items[i]);
     }
   } else {

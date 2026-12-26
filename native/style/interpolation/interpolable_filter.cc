@@ -12,10 +12,12 @@
 
 #include "base/check_op.h"
 #include "mitto/css/css_function_value.h"
+#include "mitto/css/css_math_expression.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_text_values.h"
 #include "mitto/css/css_uri_value.h"
+#include "mitto/css/css_value_clamping.h"
 #include "mitto/style/css_length_conversion.h"
 #include "mitto/style/css_to_length_conversion_data.h"
 #include "mitto/style/interpolation/color_property_functions.h"
@@ -45,6 +47,16 @@ double NeutralNumberOf(CssValueId function) {
     default:
       return 0;
   }
+}
+
+// The number that a page gives a function, which may be out of the function's
+// range: only what comes of the keyframes is brought into it.
+double ConvertNumber(const CssPrimitiveValue& value,
+                     const CssLengthResolver& resolver) {
+  const auto* const math = DynamicTo<CssMathFunctionValue>(&value);
+  const double number = math ? math->function().ComputeUnclampedValue(resolver)
+                             : value.ComputeValueInCanonicalUnit(resolver);
+  return ClampCssNumber(value.IsPercentage() ? number / 100 : number);
 }
 
 double ClampNumber(CssValueId function, double number) {
@@ -100,9 +112,7 @@ std::unique_ptr<InterpolableFilter> InterpolableFilter::MaybeConvertCssValue(
   if (argument && function == CssValueId::kHueRotate) {
     number = ComputeDegrees(*argument, conversion);
   } else if (argument) {
-    number = argument->IsPercentage()
-                 ? ComputePercentage(*argument, conversion) / 100
-                 : ComputeNumber(*argument, conversion);
+    number = ConvertNumber(*argument, conversion);
   }
   return std::make_unique<InterpolableFilter>(
       function, std::make_unique<InterpolableNumber>(number));
@@ -143,9 +153,15 @@ const InterpolableFilter& InterpolableFilter::From(
 }
 
 // static
+bool InterpolableFilter::AreCompatible(const InterpolableFilter& a,
+                                       const InterpolableFilter& b) {
+  return a.function_ == b.function_;
+}
+
+// static
 bool InterpolableFilter::MakeCompatible(InterpolableFilter& a,
                                         InterpolableFilter& b) {
-  if (a.function_ != b.function_) {
+  if (!AreCompatible(a, b)) {
     return false;
   }
   return a.function_ != CssValueId::kDropShadow ||

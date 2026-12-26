@@ -926,6 +926,21 @@ TEST(InterpolationTest, Paths) {
             "path(evenodd, \"M 0 0 H 10\")");
 }
 
+TEST(InterpolationTest, PathsOfAStyleIntoShapes) {
+  // The style's path keeps its relative commands, which its text has none of.
+  constexpr std::string_view kPath = "path('m 0 0 l 40 0 l 0 40 z')";
+  EXPECT_EQ(OnTopOf(kPath, "clip-path", {},
+                    {"shape(from 0px 0px, line by 80px 0px, line by 0px 80px, "
+                     "close)"},
+                    0.5),
+            "shape(from 0px 0px, line by 60px 0px, line by 0px 60px, close)");
+  EXPECT_EQ(OnTopOf(kPath, "clip-path", {},
+                    {"shape(from 0px 0px, line to 80px 0px, line to 80px "
+                     "80px, close)"},
+                    0.4),
+            "path(\"M 0 0 L 40 0 L 40 40 Z\")");
+}
+
 TEST(InterpolationTest, Rays) {
   // As css/motion/animation/offset-path-interpolation-005.html has them.
   EXPECT_EQ(Between("offset-path", "ray(10deg closest-side)",
@@ -939,6 +954,27 @@ TEST(InterpolationTest, Rays) {
             "ray(0deg closest-corner)");
   EXPECT_EQ(Between("offset-path", "ray(0deg)", "path('M 0 0 H 3')", 0.4),
             "ray(0deg)");
+}
+
+TEST(InterpolationTest, RaysOfAZoomedElement) {
+  // A center in a keyframe takes the element's own zoom twice.
+  TestAnimations animations;
+  animations.Add("offset-path", {"ray(0deg at 10px 10%)"},
+                 {"ray(0deg at 30px 30%)"}, 0.5);
+  EXPECT_EQ(animations.Apply("zoom:2", "offset-path"), "ray(0deg at 40px 20%)");
+  TestAnimations neutral;
+  neutral.Add("offset-path", {}, {"ray(0deg at 30px 30%)"}, 0.5);
+  EXPECT_EQ(
+      neutral.Apply("zoom:2;offset-path:ray(0deg at 10px 10%)", "offset-path"),
+      "ray(0deg at 35px 20%)");
+
+  // The parent's zoom counts once, as any length's.
+  const scoped_refptr<const ComputedStyle> parent_style = TestStyle("zoom:2");
+  CascadeOptions options;
+  options.parent_style = parent_style.get();
+  options.root_style = parent_style.get();
+  EXPECT_EQ(animations.Apply("", "offset-path", options),
+            "ray(0deg at 20px 20%)");
 }
 
 TEST(InterpolationTest, ShapesOfBorders) {
@@ -1019,6 +1055,26 @@ TEST(InterpolationTest, Shadows) {
       "rgb(11, 21, 31) 2px 3px 3px 4px");
 }
 
+TEST(InterpolationTest, ShadowsOfTwoColorSpacesThatAccumulate) {
+  // As in Blink, the components add up as they are, in the space of the one
+  // underneath.
+  constexpr TestKeyframe kOklab = {"oklab(0.4 0.1 0.1) 1px 1px", kAccumulate};
+  EXPECT_EQ(OnTopOf("rgb(100, 0, 0) 1px 1px", "box-shadow", kOklab, kOklab, 0),
+            "rgb(100, 0, 0) 2px 2px 0px 0px");
+  EXPECT_EQ(
+      OnTopOf("drop-shadow(rgb(100, 0, 0) 1px 1px)", "filter",
+              {"drop-shadow(oklab(0.4 0.1 0.1) 1px 1px)", kAccumulate},
+              {"drop-shadow(oklab(0.4 0.1 0.1) 1px 1px)", kAccumulate}, 0),
+      "drop-shadow(rgb(100, 0, 0) 2px 2px 0px)");
+
+  // Where a later shadow does not go with the one underneath, the first one
+  // stays as it is too.
+  constexpr TestKeyframe kTwo = {"red 3px 3px, black 3px 3px", kAccumulate};
+  EXPECT_EQ(OnTopOf("oklab(0.4 0.1 0.1) 1px 1px, black 1px 1px inset",
+                    "box-shadow", kTwo, kTwo, 0),
+            "rgb(255, 0, 0) 3px 3px 0px 0px, rgb(0, 0, 0) 3px 3px 0px 0px");
+}
+
 TEST(InterpolationTest, ShadowsOfAZoomedElement) {
   TestAnimations animations;
   animations.Add("box-shadow", {}, {"rgb(1, 2, 3) 30px 30px"}, 0.5);
@@ -1028,6 +1084,20 @@ TEST(InterpolationTest, ShadowsOfAZoomedElement) {
   EXPECT_EQ(animations.Apply(kDeclarations, "box-shadow"),
             "rgb(1, 2, 3) 20px 20px 0px 0px");
   EXPECT_EQ(animations.Apply(kDeclarations, "filter"), "blur(20px)");
+}
+
+TEST(InterpolationTest, InheritedFiltersOfAZoomedElement) {
+  // One of the parent's keeps its zoomed pixels, with an animation or without.
+  const scoped_refptr<const ComputedStyle> parent_style =
+      TestStyle("filter:blur(10px)");
+  CascadeOptions options;
+  options.parent_style = parent_style.get();
+  options.root_style = parent_style.get();
+  TestAnimations animations;
+  EXPECT_EQ(animations.Apply("zoom:2;filter:inherit", "filter", options),
+            "blur(5px)");
+  animations.Add("filter", {"inherit"}, {"blur(30px)"}, 0.5);
+  EXPECT_EQ(animations.Apply("zoom:2", "filter", options), "blur(17.5px)");
 }
 
 // As css/filter-effects/animation/filter-interpolation-00*.html of
@@ -1052,6 +1122,10 @@ TEST(InterpolationTest, Filters) {
       {"blur(6px)", "blur(10px) hue-rotate(180deg)", 0.5,
        "blur(8px) hue-rotate(90deg)"},
       {"contrast(50%)", "contrast(100%)", 0.5, "contrast(0.75)"},
+      // An amount out of the range counts on the way.
+      {"brightness(calc(-1))", "brightness(1)", 0.5, "brightness(0)"},
+      {"brightness(calc(-1))", "brightness(1)", 0.75, "brightness(0.5)"},
+      {"saturate(calc(-100%))", "saturate(100%)", 0.75, "saturate(0.5)"},
       {"none", "drop-shadow(20px 10px green)", 0.5,
        "drop-shadow(rgba(0, 128, 0, 0.5) 10px 5px 0px)"},
       // What does not go over.

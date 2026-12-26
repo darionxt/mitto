@@ -78,7 +78,7 @@ bool IsZeroPx(const CssValue& value) {
 // " at 1px 2px", or nothing without a position. `result` ends with a "(" or
 // with what comes before the position.
 void AppendCenter(const CssPosition& center, std::u16string& result) {
-  if (!center.x) {
+  if (!center.IsExplicit()) {
     return;
   }
   if (!result.ends_with(u'(')) {
@@ -181,7 +181,7 @@ std::u16string_view StartOf(SvgPathCommand command) {
 
 bool CssPosition::operator==(const CssPosition& other) const {
   return base::ValuesEquivalent(x, other.x) &&
-         base::ValuesEquivalent(y, other.y);
+         base::ValuesEquivalent(y, other.y) && is_implied == other.is_implied;
 }
 
 CssCircleValue::CssCircleValue(scoped_refptr<const CssValue> radius,
@@ -322,14 +322,22 @@ bool CssRectangleValue::EqualsSameType(const CssValue& other) const {
          (!radii_ || std::ranges::equal(*radii_, *rectangle.radii_, are_equal));
 }
 
-CssPathValue::CssPathValue(SvgPath path, WindRule wind_rule)
-    : CssValue(Type::kPath), path_(std::move(path)), wind_rule_(wind_rule) {}
+CssPathValue::CssPathValue(SvgPath path,
+                           WindRule wind_rule,
+                           Serialization serialization)
+    : CssValue(Type::kPath),
+      path_(std::move(path)),
+      wind_rule_(wind_rule),
+      serialization_(serialization) {}
 
 CssPathValue::~CssPathValue() = default;
 
 std::u16string CssPathValue::CssText() const {
   return (wind_rule_ == WindRule::kEvenOdd ? u"path(evenodd, \"" : u"path(\"") +
-         SvgPathText(path_) + u"\")";
+         SvgPathText(serialization_ == Serialization::kAbsolute
+                         ? AbsoluteSvgPath(path_)
+                         : path_) +
+         u"\")";
 }
 
 bool CssPathValue::EqualsSameType(const CssValue& other) const {
