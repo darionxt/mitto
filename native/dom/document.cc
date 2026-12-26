@@ -126,6 +126,7 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_factory.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/font_face_set.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_loader.h"
 #include "mitto/dom/frame_selection.h"
@@ -402,6 +403,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(applets_);
   visitor->Trace(all_);
   visitor->Trace(style_sheets_);
+  visitor->Trace(fonts_);
   visitor->Trace(scoped_style_resolver_);
   visitor->Trace(style_engine_);
   visitor->Trace(box_tree_);
@@ -1920,6 +1922,13 @@ StyleSheetList* Document::StyleSheets() {
     style_sheets_ = bindings::MakeGarbageCollected<StyleSheetList>(*this);
   }
   return style_sheets_.Get();
+}
+
+FontFaceSet* Document::Fonts() {
+  if (!fonts_) {
+    fonts_ = bindings::MakeGarbageCollected<FontFaceSet>(this);
+  }
+  return fonts_.Get();
 }
 
 ScopedStyleResolver& Document::EnsureScopedStyleResolver() {

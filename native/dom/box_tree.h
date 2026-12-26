@@ -125,6 +125,7 @@
 #include <vector>
 
 #include "base/memory/scoped_refptr.h"
+#include "mitto/fonts/font_selector.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/dom/layout_tree_builder.h"
 #include "mitto/layout/geometry/axis.h"
@@ -178,6 +179,9 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   // LocalFrameView::UpdateLayout(), after Update(). The viewport has `size`, in
   // layout's pixels.
   void Layout(const PhysicalSize& size);
+  // The page's faces are others, or one of them gives another font: marks the
+  // boxes that were laid out with a font which may not be the right one now.
+  void FontsDidChange(fonts::FontInvalidationReason reason);
   // StyleEngine::UpdateStyleAndLayoutTreeForSizeContainer(): `container` keeps
   // `size` for its content, in layout's pixels, along `contained_axes`. The
   // styles in it that go by that are made again before they are laid out.
@@ -316,6 +320,8 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   cppgc::Member<const Element> positioned_element_;
   // The StyleEngine::Version() that the boxes are of.
   uint64_t version_ = 0;
+  // Whether every box is marked for its font since the last layout.
+  bool are_fonts_marked_ = false;
   // Whether no layout yet had a body.
   bool is_first_layout_with_body_ = true;
   bool has_position_try_fallbacks_ = false;
