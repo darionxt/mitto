@@ -454,20 +454,25 @@ class ShapeCommandEmitter {
 
   void EmitArc(const CssShapeCommand& command) {
     const CssShapeCommand::Arc& arc = command.arc;
+    // https://drafts.csswg.org/css-shapes-2/#direction-agnostic-size:
+    // The direction-agnostic size of a box is equal to the length of the
+    // diagonal of the box, divided by sqrt(2).
+    const float direction_agnostic_size =
+        std::hypot(box_size_.width(), box_size_.height()) / std::numbers::sqrt2;
     SvgPathPoint radius;
     if (arc.radius->KeepIdenticalValues()) {
       radius = {.x = lengths_.Resolve(arc.radius->First(), box_size_.width()),
                 .y = lengths_.Resolve(arc.radius->Second(),
                                       box_size_.height())};
     } else {
-      // https://drafts.csswg.org/css-shapes-2/#direction-agnostic-size:
-      // The direction-agnostic size of a box is equal to the length of the
-      // diagonal of the box, divided by sqrt(2).
-      const float direction_agnostic_size = lengths_.Resolve(
-          arc.radius->First(),
-          std::hypot(box_size_.width(), box_size_.height()) /
-              std::numbers::sqrt2);
-      radius = {.x = direction_agnostic_size, .y = direction_agnostic_size};
+      radius.x = radius.y =
+          lengths_.Resolve(arc.radius->First(), direction_agnostic_size);
+    }
+    if (arc.added_radius) {
+      const float added_radius =
+          lengths_.Resolve(*arc.added_radius, direction_agnostic_size);
+      radius.x += added_radius;
+      radius.y += added_radius;
     }
     builder_.EmitSegment(
         {.command = command.type,
@@ -557,9 +562,9 @@ Path GetUnzoomedPath(const CssPathValue& path) {
 
 bool BasicShapeHasExplicitCenter(const CssValue& shape) {
   if (const auto* const circle = DynamicTo<CssCircleValue>(&shape)) {
-    return circle->Center().x != nullptr;
+    return circle->Center().IsExplicit();
   }
-  return To<CssEllipseValue>(shape).Center().x != nullptr;
+  return To<CssEllipseValue>(shape).Center().IsExplicit();
 }
 
 Path GetBasicShapePathFromCenter(const CssValue& shape,
