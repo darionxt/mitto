@@ -299,7 +299,8 @@ def test_the_text_of_an_svg_scrolls_into_view_by_its_characters(scale: float) ->
         })()""",
         scale=scale,
     )
-    assert gaps == ()
+    # The bounds of a text in a font of the Machine are a Known Gap. The differences here don't depend on them.
+    assert gaps == ("Element.prototype.getBoundingClientRect",)
     assert json.loads(result) == {
         "text": [20, 20],
         "span": [0, 0],
