@@ -36,7 +36,7 @@ from mitto._arguments import require_type
 from mitto._body import ReadableFile, StreamBody, async_stream_chunks
 from mitto._cookies import AsyncCookies
 from mitto._errors import PageEndedError, PageError, PageTimeoutError, ScriptError, request_error
-from mitto._input import Typist, button_samples, key_samples, move_samples
+from mitto._input import Typist, button_samples, key_samples, move_samples, wheel_samples
 from mitto._machine import Machine
 from mitto._native import (
     OWN_WINDOW,
@@ -390,6 +390,22 @@ class AsyncMouse:
             RuntimeError: If this runs on another event loop than its AsyncSession's.
         """
         await self._play(button_samples(button, down=False, after=after), timeout, after is not None)
+
+    async def wheel(
+        self, dx: float = 0, dy: float = 0, *, after: float | None = None, timeout: float | None = None
+    ) -> None:
+        """Turn the wheel of the mouse, as Mouse.wheel() does.
+
+        Raises:
+            TypeError: As Mouse.wheel() does.
+            ValueError: As Mouse.wheel() does.
+            PageInputError: As Mouse.wheel() does.
+            PageError: As Mouse.wheel() does.
+            PageEndedError: As Mouse.wheel() does.
+            PageTimeoutError: As Mouse.wheel() does.
+            RuntimeError: If this runs on another event loop than its AsyncSession's.
+        """
+        await self._play(wheel_samples(dx, dy, after=after), timeout, after is not None)
 
 
 @dataclass(frozen=True, slots=True)

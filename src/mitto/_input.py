@@ -30,6 +30,7 @@ __all__ = [
     "key_samples",
     "move_samples",
     "us_keys",
+    "wheel_samples",
 ]
 
 MAX_INPUT_SAMPLES: Final = 65_536
@@ -46,6 +47,7 @@ _FOCUS = 5
 _MOUSE_MOVE = 16
 _MOUSE_DOWN = 17
 _MOUSE_UP = 18
+_MOUSE_WHEEL = 19
 _MOUSE_MOVE_TO_ELEMENT = 20
 
 _SAYS_SHIFT = 1
@@ -60,6 +62,13 @@ _MOUSE_PLACES = range(-32_768, 32_768)
 # 4, for its own Back and Forward on Windows, and only WebDriver's actions give them to a page.
 _MOUSE_BUTTONS: Final = {"left": 0, "middle": 1, "right": 2}
 _WEBDRIVER_BUTTONS = range(5)
+
+# How many CSS pixels a notch of the wheel scrolls by with Windows' defaults, how many parts Windows counts in it, how far
+# a Page's process lets the wheel turn at once, and its flag for WebDriver's, which turns by CSS pixels.
+_WHEEL_PIXELS = 100
+_WHEEL_UNITS = 120
+_WHEEL_DELTAS = range(-120_000, 120_001)
+_WHEEL_IN_CSS_PIXELS = 1
 
 # The page of the USB HID tables that a keyboard's usages are on.
 _KEYBOARD_PAGE = 0x070000
@@ -307,6 +316,22 @@ def button_samples(button: str, *, down: bool, after: float | None) -> bytes:
     return _packed([_button(at, down, number)])
 
 
+def wheel_samples(dx: float, dy: float, *, after: float | None) -> bytes:
+    """Return the samples of the mouse's wheel that turns where the mouse is, `after` seconds from the input before, or at
+    once.
+
+    Raises:
+        TypeError: If `dx` or `dy` is no number, or `after` is neither a number nor None.
+        ValueError: If the wheel turns by less than Windows counts or further than a Page takes, or `after` is negative,
+            not finite or longer than an input may take.
+    """
+    deltas = _wheel_units("dx", dx), _wheel_units("dy", dy)
+    if not any(deltas):
+        raise ValueError(f"the wheel has to turn by {_WHEEL_PIXELS / _WHEEL_UNITS:.2f} CSS pixels or more")
+    at = 0.0 if after is None else _require_seconds("after", after)
+    return _packed([_wheel(at, *deltas)])
+
+
 def move_samples(path: Sequence[tuple[float, float, float]], scale: float) -> bytes:
     """Return the samples of a mouse that goes through the places of `path`, on a display of this scale.
 
@@ -340,6 +365,26 @@ def move_samples(path: Sequence[tuple[float, float, float]], scale: float) -> by
 
 def _button(at: float, down: bool, number: int) -> _Sample:
     return _Sample(at, _MOUSE_DOWN if down else _MOUSE_UP, struct.pack("<B", number))
+
+
+def _wheel(at: float, dx: int, dy: int, *, flags: int = 0) -> _Sample:
+    return _Sample(at, _MOUSE_WHEEL, struct.pack("<iiB", dx, dy, flags))
+
+
+def _wheel_units(name: str, value: object) -> int:
+    """Return how far the wheel turns for so many CSS pixels, as Windows counts it.
+
+    Raises:
+        TypeError: If `value` is no number.
+        ValueError: If it is not finite, or further than a Page takes.
+    """
+    if not is_number(value):
+        raise TypeError(f"{name} has to be a number of CSS pixels, not {type(value).__name__}")
+    units = float(cast(float, value)) * _WHEEL_UNITS / _WHEEL_PIXELS
+    if not math.isfinite(units) or round(units) not in _WHEEL_DELTAS:
+        furthest = _WHEEL_DELTAS[-1] * _WHEEL_PIXELS // _WHEEL_UNITS
+        raise ValueError(f"{name} has to be from -{furthest} to {furthest} CSS pixels, not {value}")
+    return round(units)
 
 
 def _move(at: float, x: object, y: object, scale: float) -> _Sample:
@@ -543,7 +588,8 @@ class Typist:
     def perform(self, sources: Sequence[Mapping[str, object]], scale: float) -> bytes:
         """Return the samples of WebDriver's actions, as ChromeDriver takes them, tick by tick.
 
-        A pointer moves once at the start of its tick, however long that takes, as ChromeDriver moves one.
+        A pointer moves and a wheel turns once at the start of its tick, however long that takes, as ChromeDriver has it.
+        The mouse goes to where a wheel turns, of which the page has the events of a move too.
 
         Args:
             sources: The input sources, each with its "type" and its "actions", whose durations are in milliseconds. The
@@ -553,7 +599,7 @@ class Typist:
 
         Raises:
             ValueError: If the actions are not WebDriver's, or press a key that no US keyboard has.
-            NotImplementedError: If a source is a wheel, or a pointer that is no mouse.
+            NotImplementedError: If a source is a pointer that is no mouse.
         """
         pressed = {source: set(values) for source, values in self._pressed.items()}
         places = dict(self._places)
@@ -575,6 +621,12 @@ class Typist:
                     case {"type": "pointerMove"} if column.is_pointer:
                         places[column.source] = _webdriver_place(action, places.get(column.source, _Place()))
                         samples.append(places[column.source].move(at, scale))
+                        longest = max(longest, _action_seconds(action))
+                    case {"type": "scroll", "deltaX": int(dx), "deltaY": int(dy)} if column.is_wheel:
+                        if action.get("origin") == "pointer":
+                            raise ValueError("no wheel turns at the pointer")
+                        samples.append(_webdriver_place(action, _Place()).move(at, scale))
+                        samples += _webdriver_wheel(at, dx, dy)
                         longest = max(longest, _action_seconds(action))
                     case {"type": "pointerDown" | "pointerUp" as kind, "button": int(button)} if (
                         column.is_pointer and button in _WEBDRIVER_BUTTONS
@@ -645,7 +697,7 @@ class _SourceActions:
 
     Attributes:
         source: The ID of the source.
-        kind: "key", "pointer" or "none".
+        kind: "key", "pointer", "wheel" or "none".
         actions: Its action of each tick.
     """
 
@@ -657,14 +709,16 @@ class _SourceActions:
     def is_pointer(self) -> bool:
         return self.kind == "pointer"
 
+    @property
+    def is_wheel(self) -> bool:
+        return self.kind == "wheel"
+
 
 def _source_actions(source: Mapping[str, object]) -> _SourceActions:
     """Return the actions of an input source, with the errors that Typist.perform() names."""
     match source.get("type"):
-        case "key" | "none" | "pointer" as kind:
+        case "key" | "none" | "pointer" | "wheel" as kind:
             pass
-        case "wheel":
-            raise NotImplementedError("a Page takes no wheel yet")
         case kind:
             raise ValueError(f"no input source is of the type {kind!r}")
     parameters = source.get("parameters")
@@ -723,6 +777,13 @@ def _webdriver_place(action: Mapping[str, object], before: _Place) -> _Place:
             return _Place(x, y, selector)
         case origin:
             raise ValueError(f"no pointer moves from {origin!r}")
+
+
+def _webdriver_wheel(at: float, dx: int, dy: int) -> list[_Sample]:
+    """Return the sample of a WebDriver scroll action, or none for one that goes nowhere."""
+    if dx not in _WHEEL_DELTAS or dy not in _WHEEL_DELTAS:
+        raise ValueError(f"{dx},{dy} is too far for the wheel")
+    return [_wheel(at, dx, dy, flags=_WHEEL_IN_CSS_PIXELS)] if dx or dy else []
 
 
 def _webdriver_button(at: float, down: bool, button: int, pressed: set[str]) -> list[_Sample]:

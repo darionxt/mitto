@@ -23,7 +23,7 @@ from typing import Any, Self
 
 from mitto._arguments import require_type
 from mitto._errors import PageEndedError, PageError, PageInputError, PageTimeoutError, ScriptError
-from mitto._input import Typist, button_samples, key_samples, move_samples
+from mitto._input import Typist, button_samples, key_samples, move_samples, wheel_samples
 from mitto._native import (
     OWN_WINDOW,
     ConsoleMessage,
@@ -648,6 +648,30 @@ class Mouse:
         """
         self._play(button_samples(button, down=False, after=after), timeout, after is not None)
 
+    def wheel(self, dx: float = 0, dy: float = 0, *, after: float | None = None, timeout: float | None = None) -> None:
+        """Turn the wheel of the mouse where that is, and block until the Page's scripts have had its event.
+
+        What is under the mouse then scrolls, unless a script cancels the event, smoothly as in Chrome, which this does
+        not wait for. Turns up to half a second apart go on scrolling the same thing.
+
+        Args:
+            dx: How far to scroll to the right in CSS pixels, as WheelEvent.deltaX has it. A notch of a mouse's wheel is
+                100, and less is a finer wheel's.
+            dy: How far to scroll down, as WheelEvent.deltaY has it.
+            after: How many seconds after the end of the input before it turns, or None for now.
+            timeout: How many seconds to wait for its end, or None to wait for as long as it takes.
+
+        Raises:
+            TypeError: If `dx` or `dy` is no number, or `after` or `timeout` is neither a number nor None.
+            ValueError: If both are 0 or nearly so, one is over 100,000, `after` is negative or over an hour, and as
+                Page.type() does.
+            PageInputError: If the mouse is not in the window's viewport, where move() takes it.
+            PageError: As Page.type() does.
+            PageEndedError: As Page.type() does.
+            PageTimeoutError: As Page.type() does.
+        """
+        self._play(wheel_samples(dx, dy, after=after), timeout, after is not None)
+
 
 @dataclass(frozen=True, slots=True)
 class _PopupCalls:
@@ -1063,9 +1087,9 @@ class Page:
 
         Raises:
             ValueError: If the actions are not WebDriver's, or press a key that no US keyboard has, and as type() does.
-            NotImplementedError: If a source is a wheel, or a pointer that is no mouse.
+            NotImplementedError: If a source is a pointer that is no mouse.
             PageInputError: If no element matches the selector that a pointer moves from, or the pointer goes to a place
-                outside the viewport from there or presses a button outside it.
+                outside the viewport from there, or presses a button or turns a wheel outside it.
             PageError: As type() does.
             PageEndedError: As type() does.
             PageTimeoutError: As type() does.
