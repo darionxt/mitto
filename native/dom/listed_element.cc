@@ -486,6 +486,7 @@ bool ListedElement::ValidationAnchorOrHostIsFocusable() const {
 void ListedElement::ShowValidationMessage() {
   Element& anchor = ValidationAnchor();
   const cppgc::Persistent<Element> held(&anchor);
+  anchor.ScrollToNearestEdge();
   if (anchor.IsFocusable()) {
     anchor.Focus();
   } else {
