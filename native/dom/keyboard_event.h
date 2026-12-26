@@ -54,6 +54,8 @@ class KeyboardEvent final : public UIEventWithKeyState {
                                const bindings::KeyboardEventInit& init);
   // The event of a key that the user pressed, which is trusted, in `window`.
   static KeyboardEvent* Create(const WebKeyboardEvent& key, Window& window);
+  // Whether `event` is the keydown of Enter, but not one of its repeats.
+  static bool IsEnterKeyKeydownEvent(const Event& event);
 
   KeyboardEvent(const std::u16string& type,
                 const bindings::KeyboardEventInit& init);
