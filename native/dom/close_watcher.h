@@ -100,7 +100,7 @@ class CloseWatcher final : public EventTarget {
   bool RequestClose(AllowCancel allow_cancel);
 
   // The members of the interface.
-  void RequestClose() { RequestClose(AllowCancel::kAlways); }
+  void RequestCloseForBinding() { RequestClose(AllowCancel::kAlways); }
   void Close();
   void Destroy();
 
