@@ -31,12 +31,15 @@
 #include "base/numerics/safe_conversions.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_mouse_event.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/event_dispatcher.h"
 #include "mitto/dom/event_path.h"
 #include "mitto/dom/event_target.h"
+#include "mitto/dom/execution_context.h"
 #include "mitto/dom/mouse_event_geometry.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/window.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 
@@ -71,16 +74,22 @@ uint32_t ButtonsToWebInputEventModifiers(uint16_t buttons) {
 // static
 MouseEvent* MouseEvent::Create(const std::u16string& type,
                                const bindings::MouseEventInit& init) {
-  return bindings::MakeGarbageCollected<MouseEvent>(type, init);
+  // If we don't have a view, we'll have to get a fallback dom window in
+  // order to properly account for device scale factor.
+  const Window* fallback_window = nullptr;
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  if (!init.view && isolate && isolate->InContext() &&
+      ExecutionContext::Current().IsWindow()) {
+    fallback_window = &Window::Current();
+  }
+  return bindings::MakeGarbageCollected<MouseEvent>(
+      type, init, kRealOrIndistinguishable, fallback_window);
 }
 
 MouseEvent::MouseEvent(const std::u16string& type,
-                       const bindings::MouseEventInit& init)
-    : MouseEvent(type, init, SyntheticEventType::kRealOrIndistinguishable) {}
-
-MouseEvent::MouseEvent(const std::u16string& type,
                        const bindings::MouseEventInit& init,
-                       SyntheticEventType synthetic_event_type)
+                       SyntheticEventType synthetic_event_type,
+                       const Window* fallback_window)
     : UIEventWithKeyState(type, init),
       screen_x_(init.screen_x),
       screen_y_(init.screen_y),
@@ -90,7 +99,7 @@ MouseEvent::MouseEvent(const std::u16string& type,
       button_(init.button),
       buttons_(init.buttons),
       synthetic_event_type_(synthetic_event_type) {
-  InitCoordinates(init.client_x, init.client_y);
+  InitCoordinates(init.client_x, init.client_y, fallback_window);
   modifiers_ |= ButtonsToWebInputEventModifiers(buttons_);
 }
 
@@ -232,13 +241,19 @@ bool MouseEvent::IsLinkClick(const Event& event) {
          static_cast<const MouseEvent&>(event).IsLinkClickButton();
 }
 
-void MouseEvent::InitCoordinates(double client_x, double client_y) {
+void MouseEvent::InitCoordinates(double client_x,
+                                 double client_y,
+                                 const Window* fallback_window) {
   client_x_ = client_x;
   client_y_ = client_y;
   // Blink adds the scroll offset of the view's layout viewport, which is 0 as
   // nothing scrolls yet.
   page_x_ = client_x;
   page_y_ = client_y;
+
+  // It is not an API value. It's in layout space.
+  absolute_location_ = gfx::PointF(client_x, client_y);
+  absolute_location_.Scale(LayoutZoomFactor(View() ? View() : fallback_window));
 
   // Correct values of the following are computed lazily, see
   // EnsureRelativePosition().
@@ -357,13 +372,16 @@ void MouseEvent::EnsureRelativePosition() const {
   }
 
   // Compute coordinates that are based on the target.
-  const gfx::PointF client_point(client_x_, client_y_);
+  const float zoom_factor = LayoutZoomFactor(
+      View() ? View() : target_node->GetDocument().DefaultView());
   const std::optional<gfx::PointF> offset =
-      MouseEventOffsetInTarget(*target_node, client_point);
+      MouseEventOffsetInTarget(*target_node, absolute_location_, zoom_factor);
   offset_x_ = offset ? offset->x() : page_x_;
   offset_y_ = offset ? offset->y() : page_y_;
-  layer_location_ = MouseEventLocationInLayer(*target_node, client_point)
-                        .value_or(gfx::PointF(page_x_, page_y_));
+  layer_location_ =
+      MouseEventLocationInLayer(*target_node, gfx::PointF(client_x_, client_y_),
+                                zoom_factor)
+          .value_or(gfx::PointF(page_x_, page_y_));
   has_cached_relative_position_ = true;
 }
 

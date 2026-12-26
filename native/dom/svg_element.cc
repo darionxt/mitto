@@ -1,6 +1,21 @@
 // Copyright (C) 2004, 2005, 2006, 2008 Nikolas Zimmermann <zimmermann@kde.org>
 // Copyright (C) 2004, 2005, 2006 Rob Buis <buis@kde.org>
 // Copyright (C) 2009, 2014 Apple Inc. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2009 Dirk Schulze <krit@webkit.org>
+// Copyright (C) 2004, 2005, 2007, 2008 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Nikolas Zimmermann
+// <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007 Rob Buis <buis@kde.org>
+// Copyright (C) Research In Motion Limited 2009-2010. All rights reserved.
+// Copyright (C) 2004, 2005, 2006 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Rob Buis <buis@kde.org>
+// Copyright (C) 2007 Apple Inc. All rights reserved.
+// Copyright (C) 2014 Google, Inc.
+// Copyright (C) 2007 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2010 Rob Buis <rwlbuis@gmail.com>
+// Copyright (C) 2004, 2005, 2007 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2010 Rob Buis <buis@kde.org>
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public

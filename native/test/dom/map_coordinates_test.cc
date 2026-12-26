@@ -851,12 +851,12 @@ TEST(MapCoordinatesTest, MouseEventOffsetFromThePaddingBox) {
     <span id='none' style='display:none'></span>
   )HTML");
 
-  const std::optional<gfx::PointF> offset =
-      MouseEventOffsetInTarget(document.ById(u"target"), gfx::PointF(20, 20));
+  const std::optional<gfx::PointF> offset = MouseEventOffsetInTarget(
+      document.ById(u"target"), gfx::PointF(20, 20), 1);
   ASSERT_TRUE(offset);
   EXPECT_EQ(offset->ToString(), "6,6");
   EXPECT_FALSE(
-      MouseEventOffsetInTarget(document.ById(u"none"), gfx::PointF(20, 20)));
+      MouseEventOffsetInTarget(document.ById(u"none"), gfx::PointF(20, 20), 1));
 }
 
 TEST(MapCoordinatesTest, MouseEventOffsetFromASharedBorder) {
@@ -872,8 +872,8 @@ TEST(MapCoordinatesTest, MouseEventOffsetFromASharedBorder) {
 
   // The table's half of the border, the first cell's 48 and the target's own
   // half are 56.
-  const std::optional<gfx::PointF> offset =
-      MouseEventOffsetInTarget(document.ById(u"target"), gfx::PointF(60, 20));
+  const std::optional<gfx::PointF> offset = MouseEventOffsetInTarget(
+      document.ById(u"target"), gfx::PointF(60, 20), 1);
   ASSERT_TRUE(offset);
   EXPECT_EQ(offset->x(), 4);
 }
@@ -896,7 +896,7 @@ TEST(MapCoordinatesTest, MouseEventOffsetInAnSvg) {
 
   const auto offset_in = [&document](const char16_t* id) {
     const std::optional<gfx::PointF> offset =
-        MouseEventOffsetInTarget(document.ById(id), gfx::PointF(20, 30));
+        MouseEventOffsetInTarget(document.ById(id), gfx::PointF(20, 30), 1);
     return offset ? offset->ToString() : "none";
   };
   EXPECT_EQ(offset_in(u"shape"), "6,16");

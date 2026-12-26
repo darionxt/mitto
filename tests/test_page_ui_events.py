@@ -9,6 +9,7 @@ on its platform, which Chrome's Mac is not a Page's, so that case is apart. docs
 Page does.
 """
 
+import contextlib
 import http.server
 import json
 import re
@@ -48,25 +49,33 @@ class _EmptyPageHandler(http.server.BaseHTTPRequestHandler):
         pass
 
 
-@pytest.fixture(scope="module")
-def page() -> Iterator[Any]:
-    """Open a Page at the empty page, or skip without the library and a Page program."""
+@contextlib.contextmanager
+def _open_page(scale: float) -> Iterator[Any]:
+    """Open a Page at the empty page on a display of `scale`, or skip without the library and a Page program."""
     library_path = _native.find_library()
     if library_path is None or not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
         pytest.skip("no native library with a Page program beside it")
     server = QuietServer(("127.0.0.1", 0), _EmptyPageHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
+    machine = mitto.Machine.draw(seed=1, scale=scale)
     try:
         url = f"http://127.0.0.1:{server.server_port}/"
         with (
-            mitto.Session() as session,
+            mitto.Session(machine=machine) as session,
             session._open_page(url, timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
         ):
             yield page
     finally:
         server.shutdown()
         server.server_close()
+
+
+@pytest.fixture(scope="module")
+def page() -> Iterator[Any]:
+    """Open a Page on a display of the scale that Chrome was asked on."""
+    with _open_page(scale=1.0) as page:
+        yield page
 
 
 @pytest.fixture(scope="module")
@@ -120,3 +129,28 @@ def test_a_pointer_event_with_no_type_reaches_no_listener(page: Any) -> None:
     )
 
     assert dispatched == [True, False, ["MouseEvent"]]
+
+
+def test_only_a_plain_mouse_event_without_a_view_is_in_its_windows_zoom() -> None:
+    # Blink keeps an event's point in layout's units from when it is made, and the event classes that inherit from
+    # MouseEvent don't take the script's window for the view that they lack.
+    script = """(() => {
+      const box = document.createElement("div");
+      box.style.cssText = "position: absolute; left: 10px; top: 20px; width: 100px; height: 100px";
+      document.body.append(box);
+      const offset = (Type, init) => {
+        const event = new Type("move", {clientX: 50, clientY: 60, ...init});
+        box.dispatchEvent(event);
+        return [event.offsetX, event.offsetY, event.layerX, event.layerY];
+      };
+      const types = [MouseEvent, PointerEvent, WheelEvent, DragEvent];
+      return types.map((Type) => [offset(Type, {}), offset(Type, {view: window})]);
+    })()"""
+
+    with _open_page(scale=1.25) as page:
+        offsets = page.evaluate(script, timeout=_TIMEOUT_SECONDS)
+
+    with_zoom = [40, 40, 40, 40]
+    # 50 and 60 of layout's units are 40 and 48 pixels.
+    without_zoom = [30, 28, 40, 40]
+    assert offsets == [[with_zoom, with_zoom], *([[without_zoom, with_zoom]] * 3)]

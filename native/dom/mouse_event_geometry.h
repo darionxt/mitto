@@ -35,22 +35,30 @@
 namespace mitto {
 
 class Node;
+class Window;
 
-// The point at `client_point`, in CSS pixels of the viewport, from the
-// padding box of `target`'s box, in CSS pixels and not yet rounded, as
-// offsetX() and offsetY() round it; null where `target` has no box, for which
-// they are the event's page coordinates.
+// The zoom between CSS pixels and layout's units in `window`'s frame, which is
+// 1 for a window without one or for none.
+float LayoutZoomFactor(const Window* window);
+
+// The point at `absolute_location`, in layout's units of the viewport, from
+// the padding box of `target`'s box, divided by `zoom_factor` and not yet
+// rounded, as offsetX() and offsetY() round it; null where `target` has no
+// box, for which they are the event's page coordinates.
 std::optional<gfx::PointF> MouseEventOffsetInTarget(
     Node& target,
-    const gfx::PointF& client_point);
+    const gfx::PointF& absolute_location,
+    float zoom_factor);
 
-// The point from the corner of the layer that paints `target`, or else its
-// nearest ancestor with a box, as layerX() and layerY() floor it; null where
+// The point at `client_point`, in CSS pixels of the viewport, from the corner
+// of the layer that paints `target`, or else its nearest ancestor with a box,
+// in CSS pixels too, as layerX() and layerY() floor it; null where
 // none has a box, for which they are the event's page coordinates too. Layout
 // is as MouseEventOffsetInTarget() left it.
 std::optional<gfx::PointF> MouseEventLocationInLayer(
     Node& target,
-    const gfx::PointF& client_point);
+    const gfx::PointF& client_point,
+    float zoom_factor);
 
 }  // namespace mitto
 
