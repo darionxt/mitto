@@ -33,16 +33,32 @@
 #include "base/time/time.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/boundary_event_dispatcher.h"
+#include "mitto/dom/compare_positions.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/editing_forward.h"
+#include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_handler.h"
 #include "mitto/dom/event_handling_util.h"
+#include "mitto/dom/flat_tree.h"
+#include "mitto/dom/focus_controller.h"
+#include "mitto/dom/focus_params.h"
+#include "mitto/dom/frame.h"
+#include "mitto/dom/frame_selection.h"
+#include "mitto/dom/html_dialog_element.h"
+#include "mitto/dom/html_element.h"
 #include "mitto/dom/input_device_capabilities.h"
 #include "mitto/dom/mouse_event.h"
 #include "mitto/dom/mouse_event_geometry.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/node_traversal.h"
+#include "mitto/dom/pointer_event.h"
+#include "mitto/dom/pointer_event_factory.h"
+#include "mitto/dom/position.h"
 #include "mitto/dom/pseudo_element.h"
+#include "mitto/dom/selection_template.h"
 #include "mitto/dom/ui_event_with_key_state.h"
+#include "mitto/dom/visible_selection.h"
 #include "mitto/dom/web_input_event.h"
 #include "mitto/dom/web_mouse_event.h"
 #include "mitto/dom/window.h"
@@ -78,6 +94,33 @@ class MouseBoundaryDispatcher final : public BoundaryEventDispatcher {
   MouseEventManager& manager_;
   const WebMouseEvent& mouse_event_;
 };
+
+// Whether the selection of the document holds all of `element`, which is in the
+// element that has the focus.
+bool IsSelectedInsideFocusedElement(Element& element) {
+  const Document& document = element.GetDocument();
+  const Element* const focused_element = document.FocusedElement();
+  const FrameSelection* const frame_selection =
+      document.ExistingFrameSelection();
+  if (!focused_element || focused_element == &element || !frame_selection ||
+      !focused_element->Contains(&element)) {
+    return false;
+  }
+  const VisibleSelection selection =
+      frame_selection->ComputeVisibleSelectionInDomTree();
+  if (!selection.IsRange()) {
+    return false;
+  }
+  // IsNodeFullyContained().
+  const EphemeralRange range = selection.ToNormalizedEphemeralRange();
+  return !range.IsNull() &&
+         NodeTraversal::CommonAncestor(*range.StartPosition().AnchorNode(),
+                                       element) &&
+         ComparePositions(range.StartPosition(),
+                          Position::BeforeNode(element)) <= 0 &&
+         ComparePositions(Position::AfterNode(element), range.EndPosition()) <=
+             0;
+}
 
 }  // namespace
 

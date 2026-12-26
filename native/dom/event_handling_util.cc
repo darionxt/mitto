@@ -200,19 +200,26 @@ HitTestResult PerformMouseEventHitTest(
   return result;
 }
 
-Frame* GetTargetSubframe(const HitTestResult& result) {
-  const Node* const node = result.InnerNode();
+Frame* SubframeForTargetNode(const Node* node) {
   const HTMLFrameOwnerElement* const owner =
       node ? AsFrameOwner(*node) : nullptr;
-  const auto* const box =
-      owner ? DynamicTo<LayoutBox>(owner->GetLayoutObject()) : nullptr;
-  // Check to see if we are really over the frame itself (and not just in the
-  // border/padding area).
-  if (!box || !PhysicalContentBoxRect(*box).Contains(result.LocalPoint())) {
+  if (!owner || !DynamicTo<LayoutBox>(owner->GetLayoutObject())) {
     return nullptr;
   }
   Frame* const frame = owner->ContentFrame();
   return frame && DocumentOf(*frame) ? frame : nullptr;
+}
+
+Frame* GetTargetSubframe(const HitTestResult& result) {
+  Frame* const frame = SubframeForTargetNode(result.InnerNode());
+  // Check to see if we are really over the frame itself (and not just in the
+  // border/padding area).
+  return frame && PhysicalContentBoxRect(*DynamicTo<LayoutBox>(
+                                             result.InnerNode()
+                                                 ->GetLayoutObject()))
+                      .Contains(result.LocalPoint())
+             ? frame
+             : nullptr;
 }
 
 }  // namespace mitto::event_handling_util

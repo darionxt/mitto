@@ -26,6 +26,15 @@ struct WebMouseEvent {
     return type == Type::kMouseDown || type == Type::kMouseUp;
   }
 
+  // IsMouseButtonDown().
+  bool HasButtonDown() const {
+    constexpr uint32_t kMouseButtonModifiers =
+        WebInputEvent::kLeftButtonDown | WebInputEvent::kMiddleButtonDown |
+        WebInputEvent::kRightButtonDown | WebInputEvent::kBackButtonDown |
+        WebInputEvent::kForwardButtonDown;
+    return (modifiers & kMouseButtonModifiers) != 0;
+  }
+
   // Whether nothing moved but the page under the mouse: Blink then says what the
   // mouse leaves and enters, and fires no move.
   bool IsFake() const {

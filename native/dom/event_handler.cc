@@ -36,16 +36,18 @@
 #include "mitto/dom/event_handling_util.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/frame_widget.h"
+#include "mitto/dom/html_frame_owner_element.h"
+#include "mitto/dom/input_device_capabilities.h"
 #include "mitto/dom/mouse_event_manager.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/pointer_event_manager.h"
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/remote_window.h"
+#include "mitto/dom/web_input_event.h"
 #include "mitto/dom/web_mouse_event.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
-#include "mitto/geometry/physical_offset.h"
-#include "mitto/layout/hit_test_location.h"
 #include "mitto/layout/hit_test_request.h"
 #include "mitto/layout/hit_test_result.h"
 #include "v8/include/cppgc/persistent.h"
@@ -81,14 +83,24 @@ void EventHandler::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
   visitor->Trace(mouse_event_manager_);
   visitor->Trace(pointer_event_manager_);
+  visitor->Trace(capturing_subframe_element_);
 }
 
 WebInputEventResult EventHandler::HandleQueuedMouseEvent(
     const WebMouseEvent& mouse_event,
     const std::vector<WebMouseEvent>& coalesced_events) {
-  return HandleMouseMoveOrLeaveEvent(
-      mouse_event, coalesced_events,
-      event_prediction_.HandleEvents(mouse_event, coalesced_events));
+  const std::vector<WebMouseEvent> predicted_events =
+      event_prediction_.HandleEvents(mouse_event, coalesced_events);
+  switch (mouse_event.type) {
+    case WebMouseEvent::Type::kMouseDown:
+      return HandleMousePressEvent(mouse_event);
+    case WebMouseEvent::Type::kMouseUp:
+      return HandleMouseReleaseEvent(mouse_event);
+    case WebMouseEvent::Type::kMouseMove:
+    case WebMouseEvent::Type::kMouseLeave:
+      return HandleMouseMoveOrLeaveEvent(mouse_event, coalesced_events,
+                                         predicted_events);
+  }
 }
 
 WebInputEventResult EventHandler::HandlePointerRawUpdate(
@@ -110,26 +122,33 @@ WebInputEventResult EventHandler::HandleMouseMoveOrLeaveEvent(
   mouse_event_manager_->SetLastKnownMousePosition(mouse_event);
   hover_task_ = 0;
 
+  // Mouse states need to be reset when mouse move with no button down.
+  // This is for popup/context_menu opened at mouse_down event and
+  // mouse_release is not handled in page.
+  // crbug.com/527582
+  if (mouse_event.button == WebPointerProperties::Button::kNoButton &&
+      !mouse_event.IsFake()) {
+    mouse_event_manager_->ReleaseMousePress();
+    ReleaseMouseCaptureFromLocalRoot();
+  }
+
+  HitTestRequest::HitTestRequestType hit_type = HitTestRequest::kMove;
+  if (mouse_event_manager_->MousePressed()) {
+    hit_type |= HitTestRequest::kActive;
+  }
+
   // We don't want to do a hit-test in MouseLeave scenarios because there
   // might actually be some other frame above this one at the specified
   // coordinate. So we avoid the hit test but still clear the hover/active
   // state.
-  const HitTestResult result =
-      mouse_event.type == WebMouseEvent::Type::kMouseLeave
-          ? HitTestResult(HitTestRequest(HitTestRequest::kMove),
-                          HitTestLocation(PhysicalOffset()))
-          : event_handling_util::PerformMouseEventHitTest(
-                *document_, mouse_event.position_in_widget,
-                HitTestRequest::kMove);
-  Element* const target = result.InnerPossiblyPseudoElement();
-  document_->UpdateHoverState(target);
-  Frame* current_subframe = event_handling_util::GetTargetSubframe(result);
-  // A frame of another process gets the mouse from the browser process.
-  if (current_subframe &&
-      !IsInSameProcess(window->Process(),
-                       current_subframe->DomWindow()->Process())) {
-    current_subframe = nullptr;
+  MouseEventTarget mouse_event_target;
+  if (mouse_event.type == WebMouseEvent::Type::kMouseLeave) {
+    document_->UpdateHoverActiveState(HitTestRequest(hit_type), nullptr);
+  } else {
+    mouse_event_target = GetMouseEventTarget(hit_type, mouse_event);
   }
+  Element* const target = mouse_event_target.element;
+  Frame* const current_subframe = mouse_event_target.subframe;
   const base::WeakPtr<Frame> subframe =
       current_subframe ? current_subframe->GetWeakPtr() : nullptr;
 
@@ -150,8 +169,8 @@ WebInputEventResult EventHandler::HandleMouseMoveOrLeaveEvent(
   WebInputEventResult event_result = WebInputEventResult::kNotHandled;
   if (current_subframe) {
     // Update over/out state before passing the event to the subframe.
-    pointer_event_manager_->SendMouseAndPointerBoundaryEvents(target,
-                                                              mouse_event);
+    pointer_event_manager_->SendMouseAndPointerBoundaryEvents(
+        EffectiveMouseEventTargetElement(target), mouse_event);
 
     // Event dispatch in sendMouseAndPointerBoundaryEvents may have caused the
     // subframe of the target node to be detached from its LocalFrameView, in
@@ -174,11 +193,258 @@ WebInputEventResult EventHandler::HandleMouseMoveOrLeaveEvent(
     return event_result;
   }
   event_result = pointer_event_manager_->SendMousePointerEvent(
-      target, mouse_event, coalesced_events, predicted_events);
+      EffectiveMouseEventTargetElement(target), mouse_event, coalesced_events,
+      predicted_events);
   if (mouse_event.type == WebMouseEvent::Type::kMouseLeave) {
     pointer_event_manager_->RemoveLastMousePosition();
   }
   return event_result;
+}
+
+WebInputEventResult EventHandler::HandleMousePressEvent(
+    const WebMouseEvent& mouse_event) {
+  mouse_event_manager_->HandleMousePressEventUpdateStates(mouse_event);
+  Window* const window = document_->DefaultView();
+  Frame* const frame = window ? window->GetFrame() : nullptr;
+  if (!frame) {
+    return WebInputEventResult::kNotHandled;
+  }
+  const base::WeakPtr<Frame> weak_frame = frame->GetWeakPtr();
+
+  MouseEventTarget target =
+      GetMouseEventTarget(HitTestRequest::kActive, mouse_event);
+  if (!target.node) {
+    mouse_event_manager_->InvalidateClick();
+    return WebInputEventResult::kNotHandled;
+  }
+
+  document_->SetSequentialFocusNavigationStartingPoint(target.node);
+
+  if (target.subframe) {
+    // PassMousePressEventToSubframe().
+    const base::WeakPtr<Frame> subframe = target.subframe->GetWeakPtr();
+    WebInputEventResult result =
+        event_handling_util::DocumentOf(*subframe)
+            ->EnsureEventHandler()
+            .HandleMousePressEvent(mouse_event);
+    if (result == WebInputEventResult::kNotHandled) {
+      result = WebInputEventResult::kHandledSystem;
+    }
+    if (mouse_event_manager_->MousePressed()) {
+      Element* const subframe_owner =
+          subframe ? subframe->Owner() : nullptr;
+      capturing_subframe_element_ =
+          subframe_owner ? subframe_owner : target.element;
+    }
+
+    mouse_event_manager_->InvalidateClick();
+    return result;
+  }
+
+  frame->NotifyUserActivation();
+
+  mouse_event_manager_->SetMouseDown(target.element, mouse_event.click_count);
+
+  WebInputEventResult event_result =
+      pointer_event_manager_->SendMousePointerEvent(
+          EffectiveMouseEventTargetElement(target.element), mouse_event,
+          /*coalesced_events=*/{}, /*predicted_events=*/{});
+
+  if (event_result == WebInputEventResult::kNotHandled) {
+    event_result = mouse_event_manager_->HandleMouseFocus(
+        window->GetInputDeviceCapabilities()->FiresTouchEvents(
+            /*fires_touch=*/false));
+  }
+
+  if (event_result == WebInputEventResult::kNotHandled) {
+    // Outermost main frames don't implicitly capture mouse input on MouseDown,
+    // all subframes do (regardless of whether local or remote or fenced).
+    if (weak_frame && weak_frame->Parent()) {
+      CaptureMouseEventsToWidget(true);
+    }
+
+    // ShouldRefetchEventTarget().
+    if (!target.node->ParentNode()) {
+      target = HitTestForMouseEvent(
+          HitTestRequest::kReadOnly | HitTestRequest::kActive, mouse_event);
+    }
+    event_result =
+        mouse_event_manager_->HandleMousePressEvent(mouse_event, target.node);
+  }
+  return event_result;
+}
+
+WebInputEventResult EventHandler::HandleMouseReleaseEvent(
+    const WebMouseEvent& mouse_event) {
+  mouse_event_manager_->ReleaseMousePress();
+  mouse_event_manager_->SetLastKnownMousePosition(mouse_event);
+
+  const MouseEventTarget target =
+      GetMouseEventTarget(HitTestRequest::kRelease, mouse_event);
+  if (target.subframe) {
+    return event_handling_util::DocumentOf(*target.subframe)
+        ->EnsureEventHandler()
+        .HandleMouseReleaseEvent(mouse_event);
+  }
+
+  const WebInputEventResult event_result =
+      pointer_event_manager_->SendMousePointerEvent(
+          EffectiveMouseEventTargetElement(target.element), mouse_event,
+          /*coalesced_events=*/{}, /*predicted_events=*/{});
+
+  mouse_event_manager_->HandleMouseReleaseEventUpdateStates();
+
+  // crbug.com/1053385 release mouse capture only if there are no more mouse
+  // buttons depressed
+  if (!mouse_event.HasButtonDown()) {
+    ReleaseMouseCaptureFromLocalRoot();
+  }
+  return event_result;
+}
+
+WebInputEventResult EventHandler::SendContextMenuEvent(
+    const WebMouseEvent& mouse_event,
+    Element* override_target_element) {
+  // Clear mouse press state to avoid initiating a drag while context menu is
+  // up.
+  mouse_event_manager_->ReleaseMousePress();
+
+  // This hit test must not modify the hover/active state. The input event
+  // handler calling into this method should have done it by now
+  // (https://crbug.com/358393574).
+  Element* const target_element =
+      override_target_element
+          ? override_target_element
+          : HitTestForMouseEvent(
+                HitTestRequest::kActive | HitTestRequest::kReadOnly,
+                mouse_event)
+                .element;
+  document_->UpdateStyleAndLayout();
+  return mouse_event_manager_
+      ->DispatchMouseEvent(EffectiveMouseEventTargetElement(target_element),
+                           u"contextmenu", mouse_event,
+                           /*last_position=*/nullptr,
+                           /*related_target=*/nullptr)
+      .result;
+}
+
+EventHandler::MouseEventTarget EventHandler::GetMouseEventTarget(
+    HitTestRequest::HitTestRequestType request_type,
+    const WebMouseEvent& mouse_event) {
+  if (mouse_event.type == WebMouseEvent::Type::kMouseDown) {
+    return HitTestForMouseEvent(request_type, mouse_event);
+  }
+  Frame* const subframe =
+      LocalSubframeOf(event_handling_util::SubframeForTargetNode(
+          capturing_subframe_element_.Get()));
+  Element* const capture_target =
+      subframe ? capturing_subframe_element_.Get()
+               : pointer_event_manager_->GetMouseCaptureTarget();
+  if (!capture_target) {
+    return HitTestForMouseEvent(request_type, mouse_event);
+  }
+  document_->UpdateHoverActiveState(HitTestRequest(request_type),
+                                    capture_target);
+  return {.element = capture_target,
+          .node = capture_target,
+          .subframe = subframe};
+}
+
+EventHandler::MouseEventTarget EventHandler::HitTestForMouseEvent(
+    HitTestRequest::HitTestRequestType request_type,
+    const WebMouseEvent& mouse_event) {
+  const HitTestResult result = event_handling_util::PerformMouseEventHitTest(
+      *document_, mouse_event.position_in_widget, request_type);
+  Element* const element = result.InnerPossiblyPseudoElement();
+  if (!result.GetHitTestRequest().ReadOnly()) {
+    document_->UpdateHoverActiveState(result.GetHitTestRequest(), element);
+  }
+  return {.element = element,
+          .node = result.InnerNode(),
+          .subframe =
+              LocalSubframeOf(event_handling_util::GetTargetSubframe(result))};
+}
+
+Element* EventHandler::EffectiveMouseEventTargetElement(
+    Element* target_element) const {
+  Element* const capture_target =
+      pointer_event_manager_->GetMouseCaptureTarget();
+  return capture_target ? capture_target : target_element;
+}
+
+Frame* EventHandler::LocalSubframeOf(Frame* frame) const {
+  const Window* const window = document_->DefaultView();
+  // A frame of another process gets the mouse from the browser process.
+  return frame && window &&
+                 IsInSameProcess(window->Process(),
+                                 frame->DomWindow()->Process())
+             ? frame
+             : nullptr;
+}
+
+bool EventHandler::IsPointerEventActive(int32_t pointer_id) const {
+  return pointer_event_manager_->IsActive(pointer_id);
+}
+
+void EventHandler::SetPointerCapture(int32_t pointer_id, Element& target) {
+  if (pointer_event_manager_->SetPointerCapture(pointer_id, target)) {
+    CaptureMouseEventsToWidget(true);
+  }
+}
+
+void EventHandler::ReleasePointerCapture(int32_t pointer_id,
+                                         const Element& target) {
+  if (pointer_event_manager_->ReleasePointerCapture(pointer_id, target)) {
+    CaptureMouseEventsToWidget(false);
+  }
+}
+
+bool EventHandler::HasPointerCapture(int32_t pointer_id,
+                                     const Element& target) const {
+  return pointer_event_manager_->HasPointerCapture(pointer_id, target);
+}
+
+void EventHandler::CaptureMouseEventsToWidget(bool capture) {
+  Frame* const frame = document_->GetFrame();
+  if (!frame) {
+    return;
+  }
+  Frame& local_root = event_handling_util::LocalRootOf(*frame);
+  Document* const document = event_handling_util::DocumentOf(local_root);
+  if (!document) {
+    return;
+  }
+  EventHandler& event_handler = document->EnsureEventHandler();
+  if (capture == event_handler.is_widget_capturing_mouse_events_) {
+    return;
+  }
+  local_root.Top().GetFrameWidget().SetMouseCapture(local_root, capture);
+  event_handler.is_widget_capturing_mouse_events_ = capture;
+}
+
+void EventHandler::ReleaseMouseCaptureFromLocalRoot() {
+  CaptureMouseEventsToWidget(false);
+
+  Frame* const frame = document_->GetFrame();
+  Document* const document =
+      frame ? event_handling_util::DocumentOf(
+                  event_handling_util::LocalRootOf(*frame))
+            : nullptr;
+  if (document) {
+    document->EnsureEventHandler().ReleaseMouseCaptureFromCurrentFrame();
+  }
+}
+
+void EventHandler::ReleaseMouseCaptureFromCurrentFrame() {
+  if (Frame* const subframe =
+          LocalSubframeOf(event_handling_util::SubframeForTargetNode(
+              capturing_subframe_element_.Get()))) {
+    event_handling_util::DocumentOf(*subframe)
+        ->EnsureEventHandler()
+        .ReleaseMouseCaptureFromCurrentFrame();
+  }
+  pointer_event_manager_->ReleaseMousePointerCapture();
+  capturing_subframe_element_ = nullptr;
 }
 
 void EventHandler::ScheduleHoverStateUpdate() {
@@ -201,11 +467,11 @@ void EventHandler::ScheduleHoverStateUpdate() {
 }
 
 void EventHandler::HoverTimerFired() {
-  document_->UpdateHoverState(
-      event_handling_util::PerformMouseEventHitTest(
-          *document_, mouse_event_manager_->LastKnownMousePosition(),
-          HitTestRequest::kMove)
-          .InnerPossiblyPseudoElement());
+  const HitTestResult result = event_handling_util::PerformMouseEventHitTest(
+      *document_, mouse_event_manager_->LastKnownMousePosition(),
+      HitTestRequest::kMove);
+  document_->UpdateHoverActiveState(result.GetHitTestRequest(),
+                                    result.InnerPossiblyPseudoElement());
 }
 
 void EventHandler::MarkHoverStateDirty() {
