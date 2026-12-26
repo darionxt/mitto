@@ -54,6 +54,7 @@ class BaseCheckableInputType : public InputType {
                 bool value_changed,
                 TextControlSetValueSelection selection) override;
   bool IsCheckable() const override;
+  bool NeedsShadowSubtree() const override;
   // Its name and value while it is checked.
   void AppendToFormData(FormData& form_data) const override;
 

@@ -457,21 +457,51 @@ bool HTMLInputElement::SupportsPlaceholder() const {
   return input_type_ && input_type_->SupportsPlaceholder();
 }
 
-void HTMLInputElement::UpdateInnerEditor() {
+void HTMLInputElement::UpdateView() {
   if (InnerEditorElement()) {
     SetInnerEditorValue(GetInputType().VisibleValue());
+  }
+  if (GetInputType().HasCreatedShadowSubtree()) {
     GetInputType().UpdateView();
   }
   UpdatePlaceholderVisibility();
+}
+
+ShadowRoot* HTMLInputElement::EnsureShadowSubtree() {
+  UnscheduleShadowTreeCreation();
+  GetInputType().CreateShadowSubtreeIfNeeded();
+  return UserAgentShadowRoot();
+}
+
+std::u16string HTMLInputElement::ValueOrDefaultLabel() const {
+  if (FindAttribute(u"value")) {
+    return Value();
+  }
+  return GetInputType().DefaultLabel().value_or(std::u16string());
+}
+
+Decimal HTMLInputElement::RatioValue() const {
+  DCHECK_EQ(GetInputType().type(), InputType::Type::kRange);
+  const StepRange step_range(GetInputType().CreateStepRange(kRejectAny));
+  const Decimal old_value =
+      GetInputType().ParseToNumber(Value(), step_range.DefaultValue());
+  return step_range.ProportionFromValue(step_range.ClampValue(old_value));
+}
+
+void HTMLInputElement::AdjustStyle(ComputedStyleBuilder& builder) const {
+  GetInputType().AdjustStyle(builder);
+}
+
+void HTMLInputElement::DisabledAttributeChanged() {
+  TextControlElement::DisabledAttributeChanged();
+  GetInputType().DisabledAttributeChanged();
 }
 
 void HTMLInputElement::CreateInnerEditorElementIfNecessary() {
   if (InnerEditorElement() || !IsTextControl()) {
     return;
   }
-  UnscheduleShadowTreeCreation();
-  GetInputType().CreateShadowSubtree(EnsureUserAgentShadowRoot());
-  UpdateInnerEditor();
+  EnsureShadowSubtree();
 }
 
 Element* HTMLInputElement::UpdatePlaceholderText() {
@@ -499,8 +529,9 @@ Element* HTMLInputElement::UpdatePlaceholderText() {
 }
 
 void HTMLInputElement::ScheduleShadowTreeCreation() {
-  if (shadow_tree_creation_place_ || InnerEditorElement() || !IsConnected() ||
-      !IsTextControl() || !GetDocument().DefaultView()) {
+  if (shadow_tree_creation_place_ || !IsConnected() ||
+      !GetInputType().NeedsShadowSubtree() ||
+      GetInputType().HasCreatedShadowSubtree() || !GetDocument().DefaultView()) {
     return;
   }
   HeapVector<HTMLInputElement>& waiting =
@@ -528,9 +559,7 @@ void HTMLInputElement::CreateScheduledShadowTrees(Document& document) {
   HeapVector<HTMLInputElement>& waiting =
       document.InputsWaitingForShadowTrees();
   while (!waiting.empty()) {
-    HTMLInputElement* const input = waiting.back();
-    input->UnscheduleShadowTreeCreation();
-    input->EnsureInnerEditorElement();
+    waiting.back()->EnsureShadowSubtree();
   }
 }
 
@@ -712,10 +741,13 @@ void HTMLInputElement::ValueAttributeChanged(const QualifiedName& name) {
         GetInputType().GetValueMode() == InputType::ValueMode::kValue) {
       non_attribute_value_ = ConvertSanitizedValueToStateValue(
           SanitizeValue(value ? *value : std::u16string()));
-      UpdateInnerEditor();
+      UpdateView();
     }
     GetInputType().WarnIfValueIsInvalidAndElementIsVisible(
         value ? *value : std::u16string());
+    GetInputType().ValueAttributeChanged();
+  } else if (name.local_name == u"disabled") {
+    GetInputType().DisabledAttributeChanged();
   } else if (name.local_name == u"min" || name.local_name == u"max") {
     GetInputType().SanitizeValueInResponseToMinOrMaxAttributeChange();
   } else if (name.local_name == u"multiple") {
@@ -742,7 +774,7 @@ void HTMLInputElement::UpdateType() {
   // DestroyShadowSubtree(). The next update of the layout tree makes the new
   // one, in which the selection is set again.
   UnscheduleShadowTreeCreation();
-  if (InnerEditorElement()) {
+  if (GetInputType().HasCreatedShadowSubtree()) {
     UserAgentShadowRoot()->RemoveChildren();
     DropInnerEditorElement();
   }
@@ -1428,8 +1460,8 @@ HTMLInputElement* HTMLInputElement::CheckedRadioButtonForGroup() {
 
 bool HTMLInputElement::HasActivationBehavior() const {
   // Every input element has activation behaviour in Blink, which for most
-  // types comes with forms.
-  return true;
+  // types comes with forms, but a file input's button leaves it to the input.
+  return ShadowPseudoId() != kPseudoFileUploadButton;
 }
 
 EventDispatchHandlingState* HTMLInputElement::LegacyPreActivationBehavior(

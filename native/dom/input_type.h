@@ -82,6 +82,7 @@
 
 namespace mitto {
 
+class ComputedStyleBuilder;
 class Event;
 class FileList;
 class FormData;
@@ -202,13 +203,21 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   // takes the browser's rules against lookalikes, and a Page shows them as the
   // value has them.
   virtual std::u16string VisibleValue() const;
-  // Fills `root`, the user agent's shadow root of the element, which is empty.
-  // Only text fields have one: the parts of the others are not nodes yet
-  // (user_agent_part.h).
-  virtual void CreateShadowSubtree(ShadowRoot& root);
-
-  // What its view does when the inner editor shows a value anew.
+  // Whether the element has parts in a shadow tree of the user agent's. Those
+  // of dates and times are not nodes yet.
+  virtual bool NeedsShadowSubtree() const;
+  bool HasCreatedShadowSubtree() const { return has_created_shadow_subtree_; }
+  // Makes that tree if it needs one and has none.
+  void CreateShadowSubtreeIfNeeded();
+  // What its view does when the element shows a value anew, once it has such a
+  // tree.
   virtual void UpdateView();
+  // The button of a file input that has its tree, or null.
+  virtual HTMLInputElement* UploadButton() const;
+  // The text of a button without a value attribute, or null.
+  virtual std::optional<std::u16string> DefaultLabel() const;
+  // Element::AdjustStyle() of the element.
+  virtual void AdjustStyle(ComputedStyleBuilder& builder) const;
   // How many characters wide a text field is by default, and whether that is
   // the width of its text alone, beside its spin button.
   struct SizeWithDecoration {
@@ -262,6 +271,10 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   // What a new multiple attribute does to the value, as the email type's
   // view has it.
   virtual void MultipleAttributeChanged();
+  // What the view does as the value attribute changes, and as the element gets
+  // disabled or enabled.
+  virtual void ValueAttributeChanged();
+  virtual void DisabledAttributeChanged();
   // What its view does with a new src attribute, an attachment of a layout
   // object (HTMLInputElement::RequestAttach()), and the alt text or the image
   // that an image button shows, as only ImageInputType's view does anything
@@ -371,6 +384,9 @@ class InputType : public cppgc::GarbageCollected<InputType> {
 
   HTMLInputElement& GetElement() const { return *element_; }
 
+  // Fills `root`, the user agent's shadow root of the element, which is empty.
+  virtual void CreateShadowSubtree(ShadowRoot& root);
+
   // Blink's CreateReversibleStepRange()-free part of CreateStepRange(): the
   // range from the element's min, max and step attributes, with the type's
   // defaults.
@@ -398,6 +414,7 @@ class InputType : public cppgc::GarbageCollected<InputType> {
                  bindings::ExceptionState& exception_state);
 
   const Type type_;
+  bool has_created_shadow_subtree_ = false;
   cppgc::Member<HTMLInputElement> element_;
 };
 

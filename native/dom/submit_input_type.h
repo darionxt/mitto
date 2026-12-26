@@ -36,6 +36,9 @@
 #ifndef MITTO_DOM_SUBMIT_INPUT_TYPE_H_
 #define MITTO_DOM_SUBMIT_INPUT_TYPE_H_
 
+#include <optional>
+#include <string>
+
 #include "mitto/dom/base_button_input_type.h"
 
 namespace mitto {
@@ -46,6 +49,7 @@ class SubmitInputType final : public BaseButtonInputType {
 
   // InputType:
   bool SupportsRequired() const override;
+  std::optional<std::u16string> DefaultLabel() const override;
   // As the submitter, its name and its value, or "Submit" without a value
   // attribute.
   void AppendToFormData(FormData& form_data) const override;

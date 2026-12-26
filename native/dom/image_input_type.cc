@@ -43,6 +43,12 @@ bool ImageInputType::IsAutoDirectionalityFormAssociated() const {
   return false;
 }
 
+bool ImageInputType::NeedsShadowSubtree() const {
+  return false;
+}
+
+void ImageInputType::AdjustStyle(ComputedStyleBuilder& builder) const {}
+
 bool ImageInputType::IsFormDataAppendable() const {
   return true;
 }

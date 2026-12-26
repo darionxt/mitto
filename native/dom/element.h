@@ -82,6 +82,7 @@ class CSSStyleDeclaration;
 class CustomElementDefinition;
 class CustomElementReactionQueue;
 class ComputedStyle;
+class ComputedStyleBuilder;
 class CssPropertyValueSet;
 class DOMRect;
 class DOMRectList;
@@ -797,6 +798,8 @@ class Element : public Node {
   // style.
   virtual scoped_refptr<const ComputedStyle> CustomStyleForLayoutObject(
       StyleEngine& engine);
+  // What the element itself adds to its style after the rules and the theme.
+  virtual void AdjustStyle(ComputedStyleBuilder& builder) const {}
 
   // The inline style of an element of HTML, SVG or MathML.
   //

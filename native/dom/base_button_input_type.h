@@ -28,7 +28,8 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // The input types of buttons, as Blink's BaseButtonInputType has them:
-// their value is their value attribute, which setting the value sets.
+// their value is their value attribute, which setting the value sets, and a
+// text in their shadow tree shows it.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/base_button_input_type.h
 // Upstream: third_party/blink/renderer/core/html/forms/base_button_input_type.cc
@@ -55,9 +56,15 @@ class BaseButtonInputType : public InputType {
   // None: a submit or an image button gives its entries as the submitter.
   void AppendToFormData(FormData& form_data) const override;
   bool SupportsPopoverTriggering() const override;
+  void ValueAttributeChanged() override;
+  // What submit, reset and button inputs do. An image is none of these.
+  void AdjustStyle(ComputedStyleBuilder& builder) const override;
 
  protected:
   BaseButtonInputType(Type type, HTMLInputElement& element);
+
+  // InputType:
+  void CreateShadowSubtree(ShadowRoot& root) override;
 };
 
 }  // namespace mitto

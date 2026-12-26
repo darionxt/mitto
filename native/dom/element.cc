@@ -92,6 +92,7 @@
 #include "mitto/dom/html_template_element.h"
 #include "mitto/dom/html_tree_builder.h"
 #include "mitto/dom/id_target_observer.h"
+#include "mitto/dom/input_type.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/dom/libxml_tree_builder.h"
 #include "mitto/dom/markup_serializer.h"
@@ -2824,6 +2825,13 @@ Element* Element::GetStyledPseudoElement(PseudoId pseudo_id) const {
     const TextControlElement* const text_control =
         AsTextControl(const_cast<Element&>(*this));
     return text_control ? text_control->PlaceholderElement() : nullptr;
+  }
+  if (pseudo_id == kPseudoIdFileSelectorButton) {
+    return HasHTMLTagName(u"input")
+               ? static_cast<const HTMLInputElement*>(this)
+                     ->GetInputType()
+                     .UploadButton()
+               : nullptr;
   }
   return GetPseudoElement(pseudo_id);
 }

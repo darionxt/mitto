@@ -80,7 +80,7 @@ void TextFieldInputType::SetValue(const std::u16string& sanitized_value,
   const std::u16string old_value = GetElement().Value();
   GetElement().SetNonAttributeValue(sanitized_value);
   // Even an unchanged value replaces what a user has typed that is none.
-  GetElement().UpdateInnerEditor();
+  GetElement().UpdateView();
   // The following early-return can't be moved to the beginning of this
   // function. We need to update non-attribute value even if the value is not
   // changed.

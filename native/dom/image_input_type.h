@@ -75,6 +75,9 @@ class ImageInputType final : public BaseButtonInputType {
 
   // InputType:
   bool IsAutoDirectionalityFormAssociated() const override;
+  // The image has none, and the alt text's is not here yet.
+  bool NeedsShadowSubtree() const override;
+  void AdjustStyle(ComputedStyleBuilder& builder) const override;
   // Never a candidate for constraint validation.
   bool SupportsValidation() const override;
   std::optional<std::u16string> ResultForDialogSubmit() const override;

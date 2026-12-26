@@ -206,6 +206,10 @@ std::u16string BaseTemporalInputType::SanitizeValue(
                                          : std::u16string(proposed_value);
 }
 
+bool BaseTemporalInputType::NeedsShadowSubtree() const {
+  return false;
+}
+
 bool BaseTemporalInputType::SupportsReadOnly() const {
   return true;
 }

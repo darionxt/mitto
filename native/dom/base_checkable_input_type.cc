@@ -60,6 +60,10 @@ void BaseCheckableInputType::SetValue(const std::u16string& sanitized_value,
   GetElement().SetAttributeWithoutValidation(u"value", sanitized_value);
 }
 
+bool BaseCheckableInputType::NeedsShadowSubtree() const {
+  return false;
+}
+
 bool BaseCheckableInputType::IsCheckable() const {
   return true;
 }

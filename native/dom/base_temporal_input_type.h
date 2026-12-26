@@ -59,6 +59,8 @@ class BaseTemporalInputType : public InputType {
   ValueMode GetValueMode() const override;
   std::u16string SanitizeValue(std::u16string_view proposed) const override;
   bool SupportsReadOnly() const override;
+  // Its fields are not nodes yet.
+  bool NeedsShadowSubtree() const override;
   double ValueAsDate() const override;
   void SetValueAsDate(const std::optional<base::Time>& value,
                       bindings::ExceptionState& exception_state) const override;

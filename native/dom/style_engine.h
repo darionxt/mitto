@@ -460,10 +460,10 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // Those that all elements share.
   RandomBaseValues random_base_values_;
 
-  // What stands for each part of a control from kPseudoIdFileSelectorButton to
+  // What stands for each part of a control from kPseudoIdDetailsContent to
   // kPseudoIdPickerSelect, once it was asked for.
   std::array<cppgc::Member<Element>,
-             kPseudoIdPickerSelect - kPseudoIdFileSelectorButton + 1>
+             kPseudoIdPickerSelect - kPseudoIdDetailsContent + 1>
       user_agent_parts_;
 };
 
