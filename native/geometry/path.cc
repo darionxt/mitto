@@ -48,10 +48,13 @@
 #include "base/memory/stack_allocated.h"
 #include "base/numerics/angle_conversions.h"
 #include "mitto/geometry/path_builder.h"
+#include "mitto/geometry/stroke_data.h"
+#include "third_party/skia/include/core/SkPathBuilder.h"
 #include "third_party/skia/include/core/SkPathTypes.h"
 #include "third_party/skia/include/core/SkPoint.h"
 #include "third_party/skia/include/core/SkRect.h"
 #include "third_party/skia/include/core/SkSpan.h"
+#include "third_party/skia/include/core/SkStrokeRec.h"
 #include "ui/gfx/geometry/skia_conversions.h"
 
 namespace mitto {
@@ -126,8 +129,7 @@ double DistanceToLine(const DoublePoint& point,
   if (squared_length == 0) {
     return Distance(point, a);
   }
-  const double t =
-      ((point.x - a.x) * x + (point.y - a.y) * y) / squared_length;
+  const double t = ((point.x - a.x) * x + (point.y - a.y) * y) / squared_length;
   return Distance(point, Between(a, b, std::clamp(t, 0.0, 1.0)));
 }
 
@@ -404,8 +406,8 @@ class PathQuadOverlap {
 
   // Whether the point in the quad is in the path and in no clip-out.
   bool IsInPathOnly(const DoublePoint& point) const {
-    const auto rounded = SkPoint::Make(static_cast<float>(point.x),
-                                       static_cast<float>(point.y));
+    const auto rounded =
+        SkPoint::Make(static_cast<float>(point.x), static_cast<float>(point.y));
     // In a long and thin quad, that can be on a side. One without a length has
     // every point on it.
     for (size_t i = 0; i < corners_.size(); ++i) {
@@ -477,6 +479,41 @@ gfx::RectF Path::BoundingRect() const {
   return gfx::SkRectToRectF(path_.getBounds());
 }
 
+gfx::RectF Path::TightBoundingRect() const {
+  return gfx::SkRectToRectF(path_.computeTightBounds());
+}
+
+gfx::RectF Path::StrokeBoundingRect(const StrokeData& stroke_data) const {
+  // Skia stroke resolution scale for reduced-precision requirements.
+  constexpr float kStrokePrecision = 0.3f;
+  return gfx::SkRectToRectF(
+      StrokePath(stroke_data, kStrokePrecision).computeTightBounds());
+}
+
+SkPath Path::StrokePath(const StrokeData& stroke_data,
+                        float stroke_precision) const {
+  // skpathutils::FillPathWithPaint() of cc::PaintFlags::getFillPath(), without
+  // a path effect.
+  if (!path_.isFinite()) {
+    return SkPath();
+  }
+  SkStrokeRec stroke(SkStrokeRec::kHairline_InitStyle);
+  stroke.setStrokeStyle(stroke_data.thickness);
+  stroke.setStrokeParams(stroke_data.line_cap, stroke_data.line_join,
+                         stroke_data.miter_limit);
+  // SkMatrixPriv::ComputeResScaleForStroking().
+  stroke.setResScale(stroke_precision > 0 && std::isfinite(stroke_precision)
+                         ? stroke_precision
+                         : 1);
+  SkPathBuilder builder;
+  if (!stroke.applyToPath(&builder, path_)) {
+    // A stroke of no width is a hairline, which is the path itself.
+    return path_;
+  }
+  const SkPath stroke_path = builder.detach();
+  return stroke_path.isFinite() ? stroke_path : SkPath();
+}
+
 float Path::length() const {
   float length = 0;
   SkPathMeasure measure(path_, false);
@@ -531,6 +568,10 @@ bool Path::IsEmpty() const {
 
 bool Path::IsClosed() const {
   return path_.isLastContourClosed();
+}
+
+bool Path::IsLine() const {
+  return path_.isLine(nullptr);
 }
 
 Path Path::MakeRect(const gfx::RectF& rect) {
