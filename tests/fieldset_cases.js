@@ -158,6 +158,29 @@
     () => $("m").remove(),
     () => $("f").insertAdjacentHTML("beforeend", l()),
     () => $("f").prepend($("a")));
+  const second = '<legend id=m style="height: 25px"></legend>';
+  await show("change: a legend in display: contents",
+    f("", `<span id=s style="display: contents">${l("padding: 0; width: 50px; height: 20px")}</span>` + second + b()),
+    () => ($("l").style.float = "left"),
+    () => ($("l").style.float = ""),
+    () => ($("s").style.display = "block"),
+    () => ($("s").style.display = "contents"),
+    () => $("s").remove());
+  await show("change: the legends of a fieldset in another",
+    f("", l() + `<fieldset id=g class=f>${second}<legend id=n></legend>${b()}</fieldset>`),
+    () => ($("m").style.float = "left"),
+    () => ($("l").style.position = "absolute"),
+    () => $("n").remove(),
+    () => ($("m").style.float = ""));
+  // The fieldset is being laid out as these styles change.
+  for (const style of ["", "display: flex", "overflow: hidden; height: 60px"]) {
+    await show(`change: the legend floats in a container ${style}`,
+      "<style>@container (width < 250px) { #l { float: left } #a { height: 20px } }</style>" +
+      f(`container-type: inline-size; ${style}`, l() + second + b() + b("b")),
+      () => ($("f").style.width = "200px"),
+      () => ($("f").style.width = "300px"),
+      () => $("l").remove());
+  }
   await show("change: the display of the fieldset", f("", l() + items),
     () => ($("f").style.display = "flex"),
     () => ($("f").style.display = "grid"),
@@ -203,6 +226,14 @@
     scroller("auto", b("b"));
     $("b").scrollIntoView({ block: "nearest" });
     return `${scrolled()} ${places()}`;
+  });
+  await run("scroll: after another legend", () => {
+    scroller("auto", '<legend id=m style="height: 25px"></legend>');
+    $("f").scrollTo(50, 70);
+    $("l").style.float = "left";
+    const floats = `${scrolled()} ${places()}`;
+    $("l").remove();
+    return `${floats}|${scrolled()} ${places()}`;
   });
   await run("scroll: the target of the event", async () => {
     scroller("auto");

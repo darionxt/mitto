@@ -81,6 +81,7 @@
 // Upstream: third_party/blink/renderer/core/dom/first_letter_pseudo_element.cc
 // Upstream: third_party/blink/renderer/core/dom/node.cc
 // Upstream: third_party/blink/renderer/core/dom/text.cc
+// Upstream: third_party/blink/renderer/core/html/forms/html_legend_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_slot_element.cc
 
 #include "mitto/dom/layout_tree_builder.h"
@@ -660,6 +661,10 @@ void Detach(Node& node, DetachKind kind, LayoutObject*& parent) {
     element.DidDetachBoxes();
   }
   if (const LayoutObject* const layout_object = node.GetLayoutObject()) {
+    // HTMLLegendElement::DetachLayoutTree(): another one may take its place.
+    if (kind != DetachKind::kHidden && layout_object->IsRenderedLegend()) {
+      SetNeedsReattachLayoutTree(*layout_object->Parent()->GetElement());
+    }
     parent = layout_object->Parent();
     while (parent && parent->IsAnonymous()) {
       parent = parent->Parent();
@@ -739,6 +744,27 @@ void AttachLayoutTree(Node& node, AttachContext& context) {
   }
   node.BoxState().child_needs_reattach = false;
   node.BoxState().text_changed = false;
+}
+
+void ReattachLayoutTreeChildren(Element& element) {
+  DCHECK(element.GetLayoutObject());
+  DetachFirstLetterOf(element);
+  for (Node* const child : traversal::Children(element)) {
+    DestroyBoxesIn(*child);
+  }
+  AttachContext context;
+  context.parent = element.GetLayoutObject();
+  context.next_sibling_valid = true;
+  context.use_previous_in_flow = true;
+  for (Node* const child : traversal::Children(element)) {
+    AttachLayoutTree(*child, context);
+  }
+  if (element.GetPseudoId() == kPseudoIdNone) {
+    UpdateFirstLetterPseudoElement(element,
+                                   StyleUpdatePhase::kAttachLayoutTree);
+  }
+  element.BoxState().needs_reattach = false;
+  element.BoxState().child_needs_reattach = false;
 }
 
 void DetachLayoutTree(Node& node, DetachKind kind) {
