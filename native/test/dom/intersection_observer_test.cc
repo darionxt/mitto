@@ -40,6 +40,7 @@
 #include "mitto/dom/dom_rect_read_only.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_loop.h"
+#include "mitto/dom/html_element.h"
 #include "mitto/dom/intersection_observer_entry.h"
 #include "mitto/dom/node.h"
 #include "mitto/test/dom/shown_document.h"

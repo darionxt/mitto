@@ -21,6 +21,7 @@
 #include <optional>
 #include <unordered_map>
 
+#include "base/memory/raw_ptr.h"
 #include "mitto/geometry/physical_offset.h"
 #include "mitto/layout/map_coordinates_flags.h"
 #include "ui/gfx/geometry/rect_f.h"
@@ -58,14 +59,14 @@ class PaintProperties {
  public:
   // TransformPaintPropertyNode, with its GeometryMapperTransformCache.
   struct TransformNode {
-    const TransformNode* parent = nullptr;
+    raw_ptr<const TransformNode> parent = nullptr;
     // To the space of the parent, with the origin applied.
     gfx::Transform matrix;
     bool flattens_inherited_transform = false;
 
     // The nearest ancestor, or the node itself, that is not known to be in one
     // plane with its parent, and the transforms to it and from it.
-    const TransformNode* plane_root = nullptr;
+    raw_ptr<const TransformNode> plane_root = nullptr;
     gfx::Transform to_plane_root;
     gfx::Transform from_plane_root;
 
@@ -80,15 +81,15 @@ class PaintProperties {
 
   // ClipPaintPropertyNode, whose rect is LayoutClipRect().
   struct ClipNode {
-    const ClipNode* parent = nullptr;
-    const TransformNode* local_transform_space = nullptr;
+    raw_ptr<const ClipNode> parent = nullptr;
+    raw_ptr<const TransformNode> local_transform_space = nullptr;
     gfx::RectF rect;
   };
 
   // PropertyTreeState, and where a box is in it.
   struct State {
-    const TransformNode* transform = nullptr;
-    const ClipNode* clip = nullptr;
+    raw_ptr<const TransformNode> transform = nullptr;
+    raw_ptr<const ClipNode> clip = nullptr;
     PhysicalOffset paint_offset;
   };
 
@@ -140,7 +141,7 @@ class PaintProperties {
     State local_border_box;
     State contents;
     // ObjectPaintProperties::ClipPathClip().
-    const ClipNode* clip_path_clip = nullptr;
+    raw_ptr<const ClipNode> clip_path_clip = nullptr;
     Context context_for_children;
   };
 

@@ -192,12 +192,6 @@ bool ShouldClipOverflowAlongBothAxis(const LayoutBox& box) {
   return box.GetOverflowClipAxes() == kOverflowClipBothAxis;
 }
 
-// LayoutObject::HasClip(): the `clip` property, which only a box that is out
-// of flow takes.
-bool HasCSSClip(const LayoutObject& object) {
-  return object.IsOutOfFlowPositioned() && !object.Style().HasAutoClip();
-}
-
 // Whether Blink's paint properties give `box` an InnerBorderRadiusClip, as
 // NeedsInnerBorderRadiusClip() in paint_property_tree_builder.cc decides:
 // a box that clips its overflow along both axes at its rounded corners. A
