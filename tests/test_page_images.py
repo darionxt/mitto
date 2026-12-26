@@ -185,8 +185,8 @@ def test_srcset_density_divides_the_natural_size(session: mitto.Session, server:
         20,
         10,
     )
-    # width and height without layout are the natural size at a density of 1.
-    assert (settled["width"], settled["height"]) == (40, 20)
+    # width and height are those of its box, which the density divides too.
+    assert (settled["width"], settled["height"]) == (20, 10)
 
 
 def test_a_picture_takes_the_first_source_that_matches_and_that_a_decoder_takes(
