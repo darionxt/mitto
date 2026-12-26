@@ -40,6 +40,8 @@ executable("mitto_page") {
     "document_loader.h",
     "favicon_loader.cc",
     "favicon_loader.h",
+    "frame_timer.cc",
+    "frame_timer.h",
     "idle_helper.cc",
     "idle_helper.h",
     "input_player.cc",

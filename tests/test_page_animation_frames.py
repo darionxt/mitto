@@ -7,10 +7,13 @@ beside it, as tests/test_page.py does. What they hold a Page to is what Chrome 1
 Times are checked against each other, never against the wall clock, since a busy runner can make a frame late.
 """
 
+import ctypes
 import itertools
 import json
 import os
 import subprocess
+import sys
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -312,3 +315,76 @@ def test_frames_come_at_the_machines_refresh_rate(machine_page: tuple[mitto.Mach
     # Even a display faster than a frame takes to start, such as one of 1000 Hz, gets the next vsync's frame.
     machine, page = machine_page
     _assert_frames_a_period_apart(page.evaluate(_FRAMES_SCRIPT % (60, 0)), _period_ms(machine.refresh_rate))
+
+
+class _Usage(ctypes.Structure):
+    """What macOS counts for a process: struct rusage_info_v0 of <sys/resource.h>."""
+
+    _fields_ = (
+        ("uuid", ctypes.c_uint8 * 16),
+        *(
+            (name, ctypes.c_uint64)
+            for name in (
+                "user_time",
+                "system_time",
+                "idle_wakeups",
+                "interrupt_wakeups",
+                "pageins",
+                "wired_size",
+                "resident_size",
+                "footprint",
+                "start",
+                "exit",
+            )
+        ),
+    )
+
+
+def _wakeups(pid: int) -> int:
+    """Return how often timers and the like have woken a process so far."""
+    usage = _Usage()
+    assert ctypes.CDLL("/usr/lib/libproc.dylib").proc_pid_rusage(pid, 0, ctypes.byref(usage)) == 0
+    return usage.interrupt_wakeups
+
+
+def _fewest_wakeups_in_a_second(pid: int) -> int:
+    """Return the fewest of three seconds, as something else may wake a process once."""
+    counts: list[int] = []
+    for _ in range(3):
+        before = _wakeups(pid)
+        time.sleep(1)
+        counts.append(_wakeups(pid) - before)
+    return min(counts)
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="counts what the frames' strict timer does on macOS")
+def test_a_page_wakes_for_frames_only_while_something_asks_for_them(page_program: None) -> None:
+    machine = mitto.Machine.draw(seed=4, refresh_rate=60)
+    with mitto.Session(machine=machine) as session, session._open_page("about:blank") as page:  # pyright: ignore[reportPrivateUsage]
+        [pid] = map(
+            int,
+            subprocess.run(
+                ["pgrep", "-P", str(os.getpid()), "-x", "mitto_page"], capture_output=True, text=True, check=True
+            ).stdout.split(),
+        )
+        woken = {"a new page": _fewest_wakeups_in_a_second(pid)}
+        for name, script in {
+            "after callbacks": """(async () => {
+              for (let i = 0; i < 10; ++i) await new Promise(requestAnimationFrame);
+            })()""",
+            "after an animation": "document.body.animate([{ opacity: 0 }, { opacity: 1 }], 100).finished.then(() => {})",
+            "after a smooth scroll": """(async () => {
+              document.body.style.height = "5000px";
+              const ended = new Promise((resolve) => addEventListener("scrollend", resolve, { once: true }));
+              scrollTo({ top: 300, behavior: "smooth" });
+              await ended;
+            })()""",
+            "with callbacks": "(() => { const frame = () => { requestAnimationFrame(frame); }; frame(); })()",
+        }.items():
+            page.evaluate(script)
+            time.sleep(0.5)
+            woken[name] = _fewest_wakeups_in_a_second(pid)
+
+    # One for each frame, 60 in a second, of which a busy Mac misses some.
+    assert woken.pop("with callbacks") >= 20, woken
+    assert all(count < 5 for count in woken.values()), woken

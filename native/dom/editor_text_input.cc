@@ -38,6 +38,7 @@
 #include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/selection_template.h"
+#include "mitto/dom/text_control_element.h"
 #include "mitto/dom/text_event.h"
 #include "mitto/dom/typing_command.h"
 #include "mitto/dom/visible_selection.h"
@@ -98,6 +99,11 @@ bool HandleTextInputEvent(Document& document,
 }
 
 void DefaultTextInputEventHandler(Document& document, TextEvent& event) {
+  // As for a script's command, a text control's text stays as it is for now
+  // (editor_command.cc).
+  if (EnclosingTextControl(VisibleSelectionOf(document).Anchor())) {
+    return;
+  }
   if (event.Data() == u"\n" ? InsertNewline(document, event.IsLineBreak())
                             : InsertText(document, event.Data())) {
     event.SetDefaultHandled();

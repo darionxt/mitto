@@ -62,6 +62,7 @@
 #include <optional>
 #include <string_view>
 
+#include "base/time/time.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/scrollable_area.h"
@@ -126,6 +127,25 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   void EnqueueScrollEvent(Node& target);
   void EnqueueScrollEndEvent(Node& target);
 
+  // LocalFrameView::AddAnimatingScrollableArea(): a smooth scroll of `area`
+  // needs the steps of the next frames, until ScrollableArea::NeedsFrames()
+  // says no. Returns false if the document has no frames to come.
+  bool AddAnimatingScrollableArea(ScrollableArea& area);
+  // Whether a smooth scroll is on its way, which may not have moved anything
+  // yet.
+  bool HasAnimatingScrollableAreas() const {
+    return !animating_scrollable_areas_.empty();
+  }
+  // The document's frames end, as its window goes or has another document. The
+  // smooth scrolls end too, as Document::Shutdown() takes their boxes away in
+  // Blink: who waits for the end of one keeps the window alive until then.
+  void CancelScrollAnimations();
+  // The start of a frame, before any event: what Chrome's compositor scrolled
+  // since the last one.
+  void ApplyCompositorUpdate(base::TimeTicks frame_time);
+  // LocalFrameView::ServiceScrollAnimations().
+  void ServiceScrollAnimations(base::TimeTicks frame_time);
+
   // LocalFrameView::GetScrollableArea()->VisibleContentRect(): the size of the
   // viewport of `document` without its scrollbars, as the last layout left
   // them, in layout's pixels. A frame's leaves out a reserved
@@ -156,12 +176,17 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   bool IsAnywhereScrolled();
   bool VisualViewportAwaitsResize() const;
   void EnqueueEvent(Node& target, const char16_t* type);
+  // LocalFrameView::UpdateCompositorScrollAnimations(), at the end of a frame.
+  void UpdateCompositorScrollAnimations();
+  // Has the end of the next frame call that.
+  void RequestAnimationSteps();
   // Has the end of the next frame call ProcessDeferredScrollEvents().
   void RequestDeferredScrollEvents();
 
   const cppgc::Member<Document> document_;
   HeapVector<ScrollableArea> scrollable_areas_;
   HeapVector<ScrollableArea> deferred_scroll_events_;
+  HeapVector<ScrollableArea> animating_scrollable_areas_;
   // Those without a box, and some that keep no offset any more.
   HeapVector<Element> hidden_scrollers_;
   // Set while the frame has no box, if its viewport had scrolled.
@@ -173,6 +198,7 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   // the first, once a listener waits for that one.
   std::optional<gfx::Size> viewport_size_;
   bool has_scrolled_ = false;
+  bool has_requested_animation_steps_ = false;
 };
 
 }  // namespace mitto

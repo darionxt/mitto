@@ -484,7 +484,8 @@ FirstLetterPseudoElement* CreateFirstLetterIfNeeded(Element& element) {
       bindings::MakeGarbageCollected<FirstLetterPseudoElement>(element);
   element.SetPseudoElement(kPseudoIdFirstLetter, first_letter);
   scoped_refptr<const ComputedStyle> pseudo_style =
-      first_letter->CustomStyleForLayoutObject();
+      first_letter->CustomStyleForLayoutObject(
+          *element.GetDocument().GetStyleEngine());
   if (!FirstLetterLayoutObjectIsNeeded(pseudo_style.get())) {
     element.SetPseudoElement(kPseudoIdFirstLetter, nullptr);
     return nullptr;
@@ -564,7 +565,8 @@ void UpdateFirstLetterPseudoElement(Element& element, StyleUpdatePhase phase) {
     DCHECK(!first_letter->RemainingTextLayoutObject());
     DCHECK(text_node_changed);
     scoped_refptr<const ComputedStyle> pseudo_style =
-        first_letter->CustomStyleForLayoutObject();
+        first_letter->CustomStyleForLayoutObject(
+            *element.GetDocument().GetStyleEngine());
     if (!FirstLetterLayoutObjectIsNeeded(pseudo_style.get())) {
       ClearFirstLetter(element);
       return;
@@ -582,7 +584,8 @@ void UpdateFirstLetterPseudoElement(Element& element, StyleUpdatePhase phase) {
 
   // FirstLetterPseudoElement::RecalcStyle().
   scoped_refptr<const ComputedStyle> pseudo_style =
-      first_letter->CustomStyleForLayoutObject();
+      first_letter->CustomStyleForLayoutObject(
+          *element.GetDocument().GetStyleEngine());
   if (!FirstLetterLayoutObjectIsNeeded(pseudo_style.get())) {
     ClearFirstLetter(element);
     return;

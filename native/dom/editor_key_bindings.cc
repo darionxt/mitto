@@ -238,8 +238,8 @@ bool HandleKeypress(Document& document,
 
 bool HandleEditingKeyboardEvent(Document& document,
                                 const KeyboardEvent& event) {
-  // A text control has no caret yet, and its keys are not for the document
-  // around it.
+  // No key moves the caret of a text control yet, and none that goes to one is
+  // for the document around it.
   if (const Element* const focused_element = document.FocusedElement();
       focused_element && IsTextControl(*focused_element)) {
     return false;
