@@ -78,23 +78,34 @@ bool HasRemoteFrames(const Frame& frame) {
   return false;
 }
 
+// The frame in the document of `frame` that is at the place of the event, if
+// there is one. No script asks for this hit test, which may lay the document
+// out and start what its boxes load, so it enters the window's context itself.
+Frame* FindSubframe(const Frame& frame, const WebMouseEvent& event) {
+  Document* const document = event_handling_util::DocumentOf(frame);
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::HandleScope handle_scope(isolate);
+  v8::Local<v8::Context> context;
+  if (!document ||
+      !ExecutionContext::V8ContextOf(isolate, document->DefaultView())
+           .ToLocal(&context)) {
+    return nullptr;
+  }
+  const v8::Context::Scope context_scope(context);
+  return event_handling_util::GetTargetSubframe(
+      event_handling_util::PerformMouseEventHitTest(
+          *document, event.position_in_widget,
+          HitTestRequest::kReadOnly | HitTestRequest::kMove));
+}
+
 // RenderWidgetTargeter's answer: the topmost frame of the process whose
 // document is at the place of the event.
 Frame& FindMouseEventTarget(Frame& top, const WebMouseEvent& event) {
   Frame* frame = &top;
-  while (true) {
-    Document* const document = event_handling_util::DocumentOf(*frame);
-    Frame* const subframe =
-        document ? event_handling_util::GetTargetSubframe(
-                       event_handling_util::PerformMouseEventHitTest(
-                           *document, event.position_in_widget,
-                           HitTestRequest::kReadOnly | HitTestRequest::kMove))
-                 : nullptr;
-    if (!subframe) {
-      return LocalRootOf(*frame);
-    }
+  while (Frame* const subframe = FindSubframe(*frame, event)) {
     frame = subframe;
   }
+  return LocalRootOf(*frame);
 }
 
 // The frames whose processes hold `local_root` and those around it, the
