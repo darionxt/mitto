@@ -29,9 +29,11 @@
 #include <optional>
 #include <string>
 
+#include "base/check_op.h"
 #include "base/notreached.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_text_area_element.h"
+#include "mitto/css/css_selector.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/form_control_attributes.h"
@@ -41,6 +43,7 @@
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/text_control_inner_elements.h"
+#include "third_party/icu/source/common/unicode/utf16.h"
 
 namespace mitto {
 
@@ -58,6 +61,32 @@ inline uint32_t ComputeLengthForAPIValue(const std::u16string& text) {
     }
   }
   return static_cast<uint32_t>(text.length()) - crlf_count;
+}
+
+// The first code units of `proposed_value` that `max_length` has room for, a CR
+// LF counting as one, and no half of a surrogate pair at the end.
+std::u16string SanitizeUserInputValue(const std::u16string& proposed_value,
+                                      uint32_t max_length) {
+  uint32_t submission_length = 0;
+  size_t i = 0;
+  for (; i < proposed_value.size(); ++i) {
+    if (proposed_value[i] == '\r' && i + 1 < proposed_value.size() &&
+        proposed_value[i + 1] == '\n') {
+      continue;
+    }
+    ++submission_length;
+    if (submission_length == max_length) {
+      ++i;
+      break;
+    }
+    if (submission_length > max_length) {
+      break;
+    }
+  }
+  if (i > 0 && U16_IS_LEAD(proposed_value[i - 1])) {
+    --i;
+  }
+  return proposed_value.substr(0, i);
 }
 
 // WTF's NormalizeLineEndingsToLF(): each CR LF and each CR alone as an LF.
@@ -200,6 +229,7 @@ void HTMLTextAreaElement::SetValueCommon(
         old_value, /*old_sel_start=*/0u,
         /*old_sel_end=*/static_cast<uint32_t>(old_value.length()));
   }
+  SetLastChangeWasNotUserEdit();
   UpdatePlaceholderVisibility();
   if (selection == TextControlSetValueSelection::kSetSelectionToEnd) {
     // Set the caret to the end of the text value except for initialize.
@@ -213,6 +243,52 @@ void HTMLTextAreaElement::SetValueCommon(
     SetSelectionRange(std::min(end_of_string, selection_start),
                       std::min(end_of_string, selection_end));
   }
+}
+
+void HTMLTextAreaElement::SubtreeHasChanged() {
+  AdjustPlaceholderBreakElement();
+  SetValueBeforeFirstUserEditIfNotSet();
+  value_ = InnerEditorValue();
+  is_dirty_ = true;
+  CheckIfValueWasReverted(Value());
+  UpdatePlaceholderVisibility();
+  PseudoStateChanged(CssPseudoType::kValid);
+  PseudoStateChanged(CssPseudoType::kInvalid);
+  PseudoStateChanged(CssPseudoType::kUserValid);
+  PseudoStateChanged(CssPseudoType::kUserInvalid);
+  CommitOpaqueRangeEdit();
+}
+
+std::u16string HTMLTextAreaElement::FilterBeforeTextInserted(
+    const std::u16string& text) {
+  if (!GetLayoutObject()) {
+    return text;
+  }
+  const int32_t signed_max_length = MaxLength();
+  if (signed_max_length < 0) {
+    return text;
+  }
+  const uint32_t max_length = static_cast<uint32_t>(signed_max_length);
+
+  const uint32_t current_length = ComputeLengthForAPIValue(InnerEditorValue());
+  if (current_length + ComputeLengthForAPIValue(text) < max_length) {
+    return text;
+  }
+
+  const uint32_t selection_length = LengthToReplace();
+  DCHECK_GE(current_length, selection_length);
+  const uint32_t base_length = current_length - selection_length;
+  return SanitizeUserInputValue(
+      text, max_length > base_length ? max_length - base_length : 0);
+}
+
+void HTMLTextAreaElement::SetFocused(bool now_focused, FocusType focus_type) {
+  // As HTMLInputElement::SetFocused() has it, but before the change event, and
+  // as it gets the focus too.
+  if (UserHasEditedTheField()) {
+    SetUserHasEditedTheFieldAndBlurred();
+  }
+  TextControlElement::SetFocused(now_focused, focus_type);
 }
 
 std::u16string HTMLTextAreaElement::DefaultValue() const {
@@ -341,6 +417,7 @@ Node* HTMLTextAreaElement::CloneWithoutChildren(Document& document) const {
   textarea->SetValueCommon(Value(),
                            TextControlSetValueSelection::kSetSelectionToStart);
   textarea->is_dirty_ = is_dirty_;
+  textarea->CopyUserEditStateFrom(*this);
   textarea->UpdatePlaceholderVisibility();
   return copy;
 }
@@ -358,7 +435,39 @@ std::u16string HTMLTextAreaElement::ValidationMessage() const {
     return Locale::DefaultLocale().QueryString(Locale::StringId::kValueMissing);
   }
 
+  if (TooLong()) {
+    return Locale::DefaultLocale().ValidationMessageTooLongText(
+        Value().length(), MaxLength());
+  }
+
+  if (TooShort()) {
+    return Locale::DefaultLocale().ValidationMessageTooShortText(
+        Value().length(), MinLength());
+  }
+
   return std::u16string();
+}
+
+bool HTMLTextAreaElement::TooLong() const {
+  // Return false for the default value or value set by script even if it is
+  // longer than maxLength.
+  if (!WillValidate() || !LastChangeWasUserEdit()) {
+    return false;
+  }
+  const int32_t max = MaxLength();
+  return max >= 0 && Value().length() > static_cast<size_t>(max);
+}
+
+bool HTMLTextAreaElement::TooShort() const {
+  // Return false for the default value or value set by script even if it is
+  // shorter than minLength.
+  if (!WillValidate() || !LastChangeWasUserEdit()) {
+    return false;
+  }
+  // An empty string is excluded from minlength check.
+  const int32_t min = MinLength();
+  const size_t length = Value().length();
+  return min > 0 && length > 0 && length < static_cast<size_t>(min);
 }
 
 bool HTMLTextAreaElement::ValueMissing() const {

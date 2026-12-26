@@ -80,6 +80,11 @@ class HTMLTextAreaElement final : public TextControlElement {
                 TextControlSetValueSelection selection) override;
   bool SupportsPlaceholder() const override;
 
+  // What of `text` the maxlength attribute leaves room for, whose line breaks
+  // count as one.
+  std::u16string FilterBeforeTextInserted(const std::u16string& text) override;
+  void SetFocused(bool now_focused, FocusType focus_type) override;
+
   // Node:
   void ChildrenChanged(ChildrenChangeType type,
                        Node& child,
@@ -93,9 +98,12 @@ class HTMLTextAreaElement final : public TextControlElement {
   // HTMLElement:
   bool IsLabelable() const override;
   bool IsInteractiveContent() const override;
-  // ListedElement: required, mutable and empty, and the message of that.
-  // tooLong and tooShort come only from a user's edit, as for an input.
+  // ListedElement: required, mutable and empty; longer or shorter than the
+  // maxlength and minlength attributes let a value be that the user has edited
+  // last, as for an input; and the message of the first of them.
   bool ValueMissing() const override;
+  bool TooLong() const override;
+  bool TooShort() const override;
   std::u16string ValidationMessage() const override;
   // Its name and its value, as Blink's AppendToFormData() gives them, with
   // the dirname attribute's entry. Blink's value with the line breaks of
@@ -108,6 +116,7 @@ class HTMLTextAreaElement final : public TextControlElement {
   void CreateInnerEditorElementIfNecessary() override;
   bool IsInnerEditorValueEmpty() const override;
   Element* UpdatePlaceholderText() override;
+  void SubtreeHasChanged() override;
   // Node: a copy keeps the value, which puts its selection at its start, and
   // whether it is dirty, as Blink's CloneNonAttributePropertiesFrom() has it.
   Node* CloneWithoutChildren(Document& document) const override;

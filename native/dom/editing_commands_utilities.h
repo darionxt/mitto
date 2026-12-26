@@ -169,8 +169,10 @@ bool DispatchBeforeInput(Node& target,
                          const std::optional<std::u16string>& data,
                          Range* target_range);
 
-// Fires the input event of an edit at the editing hosts that the selection was
-// in before and after it, or once if they are the same. Null for none.
+// Tells the editing hosts that the selection was in before and after an edit
+// that their content has changed, which the value of a text control follows,
+// and fires its input event at them, or once if they are the same. Null for
+// none.
 void DispatchInputEventEditableContentChanged(
     Element* start_root,
     Element* end_root,

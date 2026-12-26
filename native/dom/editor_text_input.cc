@@ -38,6 +38,7 @@
 #include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/selection_template.h"
+#include "mitto/dom/text_control_element.h"
 #include "mitto/dom/text_event.h"
 #include "mitto/dom/typing_command.h"
 #include "mitto/dom/visible_selection.h"
@@ -52,6 +53,28 @@ VisibleSelection VisibleSelectionOf(Document& document) {
   return document.EnsureFrameSelection().ComputeVisibleSelectionInDomTree();
 }
 
+// Editor::SelectionForCommand(): when an event handler has moved the selection
+// outside of a text control we should use the target control's selection for
+// this editing operation.
+VisibleSelection SelectionForTextEvent(Document& document,
+                                       const TextEvent& event) {
+  document.UpdateStyleAndLayout();
+  const SelectionInDomTree selection =
+      document.EnsureFrameSelection().GetSelectionInDomTree();
+  const Node* const target =
+      event.Target() ? event.Target()->ToNode() : nullptr;
+  if (target && IsTextControl(*target) &&
+      (selection.IsNone() ||
+       EnclosingTextControl(selection.anchor) != target)) {
+    const SelectionInDomTree selection_of_target =
+        static_cast<const TextControlElement*>(target)->Selection();
+    if (!selection_of_target.IsNone()) {
+      return VisibleSelection(selection_of_target);
+    }
+  }
+  return VisibleSelection(selection);
+}
+
 // Editor::InsertLineBreak() and Editor::InsertParagraphSeparator().
 bool InsertNewline(Document& document, bool is_line_break) {
   const VisibleSelection selection = VisibleSelectionOf(document);
@@ -64,13 +87,13 @@ bool InsertNewline(Document& document, bool is_line_break) {
 }
 
 // Editor::InsertTextWithoutSendingTextEvent().
-bool InsertText(Document& document, const std::u16string& text) {
-  const VisibleSelection selection = VisibleSelectionOf(document);
+bool InsertText(Document& document, const TextEvent& event) {
+  const VisibleSelection selection = SelectionForTextEvent(document, event);
   if (!selection.RootEditableElement()) {
     return false;
   }
   EditingState editing_state;
-  TypingCommand::InsertText(document, text, selection.AsSelection(),
+  TypingCommand::InsertText(document, event.Data(), selection.AsSelection(),
                             editing_state);
   return !editing_state.IsAborted();
 }
@@ -99,7 +122,7 @@ bool HandleTextInputEvent(Document& document,
 
 void DefaultTextInputEventHandler(Document& document, TextEvent& event) {
   if (event.Data() == u"\n" ? InsertNewline(document, event.IsLineBreak())
-                            : InsertText(document, event.Data())) {
+                            : InsertText(document, event)) {
     event.SetDefaultHandled();
   }
 }

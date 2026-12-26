@@ -47,6 +47,7 @@
 #include "mitto/dom/position.h"
 #include "mitto/dom/selection_modifier.h"
 #include "mitto/dom/selection_template.h"
+#include "mitto/dom/text_control_element.h"
 #include "mitto/dom/us_keyboard.h"
 #include "mitto/dom/visible_position.h"
 #include "mitto/dom/visible_selection.h"
@@ -164,14 +165,17 @@ WritingMode WritingModeOfFocus(const Document& document,
 // Blink's EnabledInTextControlOrEditableText(), without the caret browsing that
 // a user turns on in Chrome.
 bool IsMoveEnabled(const FrameSelection& selection) {
-  return selection.SelectionHasFocus() &&
-         RootEditableElementOf(
-             CreateVisiblePosition(selection.GetSelectionInDomTree().anchor)
-                 .GetPosition());
+  if (!selection.SelectionHasFocus()) {
+    return false;
+  }
+  const Position anchor =
+      CreateVisiblePosition(selection.GetSelectionInDomTree().anchor)
+          .GetPosition();
+  return RootEditableElementOf(anchor) || EnclosingTextControl(anchor);
 }
 
-// EnabledVisibleSelection(): for a caret in editable text and for a range in
-// any text.
+// EnabledVisibleSelection(): for a caret in editable text or in a text control,
+// a read-only one too, and for a range in any text.
 bool IsExtendEnabled(const FrameSelection& selection) {
   if (!selection.SelectionHasFocus()) {
     return false;
@@ -180,7 +184,8 @@ bool IsExtendEnabled(const FrameSelection& selection) {
       selection.ComputeVisibleSelectionInDomTree();
   return visible_selection.IsRange() ||
          (visible_selection.IsCaret() &&
-          IsEditablePosition(visible_selection.Start()));
+          (IsEditablePosition(visible_selection.Start()) ||
+           EnclosingTextControl(visible_selection.Anchor())));
 }
 
 // MoveCommands::VerticalScrollDistance(): how far Page Up and Page Down go in

@@ -53,6 +53,7 @@
 #include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/text_control_element.h"
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-local-handle.h"
@@ -204,7 +205,9 @@ void RemoveNodeCommand::DoApply(EditingState& editing_state) {
   }
 
   parent_ = parent;
-  ref_child_ = node_->NextSibling();
+  Node* const next = node_->NextSibling();
+  ref_child_ =
+      TextControlElement::IsPlaceholderBreakElement(next) ? nullptr : next;
   Remove(*node_);
   // Removing a node can fire events at once, such as the unload events of an
   // iframe, whose listeners may break the document.
@@ -221,6 +224,10 @@ void RemoveNodeCommand::DoUnapply() {
   ref_child_ = nullptr;
   if (!parent || !IsEditable(*parent)) {
     return;
+  }
+  if (Node* const last_child = parent->LastChild();
+      !ref_child && TextControlElement::IsPlaceholderBreakElement(last_child)) {
+    Remove(*last_child);
   }
   Insert(*parent, *node_, ref_child);
 }

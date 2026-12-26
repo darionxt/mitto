@@ -70,6 +70,7 @@
 #include <string_view>
 #include <vector>
 
+#include "base/functional/bind.h"
 #include "base/notreached.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_split.h"
@@ -86,6 +87,8 @@
 #include "mitto/dom/email_input_type.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_dispatcher.h"
+#include "mitto/dom/event_loop.h"
+#include "mitto/dom/event_queue_scope.h"
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/frame.h"
@@ -102,6 +105,7 @@
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/dom/window.h"
+#include "mitto/dom/window_tasks.h"
 #include "mitto/string_hasher.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
@@ -383,14 +387,21 @@ void HTMLInputElement::StepDown(int32_t n,
 }
 
 void HTMLInputElement::SetValue(const std::u16string& value,
+                                TextFieldEventBehavior event_behavior,
                                 TextControlSetValueSelection selection) {
   GetInputType().WarnIfValueIsInvalidAndElementIsVisible(value);
   if (!GetInputType().CanSetValue(value)) {
     return;
   }
+  const EventQueueScope scope;
   const std::u16string sanitized_value = SanitizeValue(value);
   const bool value_changed = sanitized_value != Value();
-  GetInputType().SetValue(sanitized_value, value_changed, selection);
+
+  SetLastChangeWasNotUserEdit();
+  needs_to_update_view_value_ = true;
+
+  GetInputType().SetValue(sanitized_value, value_changed, event_behavior,
+                          selection);
   if (value_changed) {
     PseudoStateChanged(CssPseudoType::kValid);
     PseudoStateChanged(CssPseudoType::kInvalid);
@@ -454,8 +465,13 @@ bool HTMLInputElement::SupportsPlaceholder() const {
 }
 
 void HTMLInputElement::UpdateInnerEditor() {
-  if (InnerEditorElement()) {
+  // Update the view only if `needs_to_update_view_value_` is true. It protects
+  // an unacceptable view value from being overwritten with the DOM value.
+  //
+  // e.g. <input type=number> has a view value "abc", and input.max is updated.
+  if (InnerEditorElement() && needs_to_update_view_value_) {
     SetInnerEditorValue(GetInputType().VisibleValue());
+    needs_to_update_view_value_ = false;
   }
   UpdatePlaceholderVisibility();
 }
@@ -466,6 +482,7 @@ void HTMLInputElement::CreateInnerEditorElementIfNecessary() {
   }
   UnscheduleShadowTreeCreation();
   GetInputType().CreateShadowSubtree(EnsureUserAgentShadowRoot());
+  needs_to_update_view_value_ = true;
   UpdateInnerEditor();
 }
 
@@ -646,6 +663,13 @@ void HTMLInputElement::SetNonAttributeValue(
   has_dirty_value_ = true;
 }
 
+void HTMLInputElement::SetNonAttributeValueByUserEdit(
+    const std::u16string& sanitized_value) {
+  SetValueBeforeFirstUserEditIfNotSet();
+  SetNonAttributeValue(sanitized_value);
+  CheckIfValueWasReverted(sanitized_value);
+}
+
 void HTMLInputElement::SetNonDirtyValue(const std::u16string& value) {
   SetValue(value);
   has_dirty_value_ = false;
@@ -655,12 +679,33 @@ void HTMLInputElement::SetValueFromRenderer(const std::u16string& value) {
   // File upload controls will never use this.
   DCHECK(!GetInputType().IsFileInputType());
   // Renderer and our event handler are responsible for sanitizing values.
-  DCHECK(value == SanitizeValue(value) || SanitizeValue(value).empty());
+  DCHECK(value == GetInputType().SanitizeUserInputValue(value) ||
+         GetInputType().SanitizeUserInputValue(value).empty());
+  SetValueBeforeFirstUserEditIfNotSet();
   non_attribute_value_ = value;
   has_dirty_value_ = true;
+  if (InnerEditorElement()) {
+    needs_to_update_view_value_ = false;
+  }
+  CheckIfValueWasReverted(value);
   UpdatePlaceholderVisibility();
-  // The input event that the control fires on its own, a text field's
-  // default event handler, is not for a change that no one typed.
+  // The command that changes a text field fires its input event.
+  if (!IsTextControl()) {
+    DispatchInputEvent();
+  }
+}
+
+std::u16string HTMLInputElement::FilterBeforeTextInserted(
+    const std::u16string& text) {
+  return GetInputType().FilterBeforeTextInserted(text);
+}
+
+void HTMLInputElement::SubtreeHasChanged() {
+  GetInputType().SubtreeHasChanged();
+}
+
+void HTMLInputElement::OnSearch() {
+  GetInputType().DispatchSearchEvent();
 }
 
 std::u16string HTMLInputElement::SanitizeValue(
@@ -701,6 +746,7 @@ void HTMLInputElement::ValueAttributeChanged(const QualifiedName& name) {
         GetInputType().GetValueMode() == InputType::ValueMode::kValue) {
       non_attribute_value_ = ConvertSanitizedValueToStateValue(
           SanitizeValue(value ? *value : std::u16string()));
+      needs_to_update_view_value_ = true;
       UpdateInnerEditor();
     }
     GetInputType().WarnIfValueIsInvalidAndElementIsVisible(
@@ -738,6 +784,8 @@ void HTMLInputElement::UpdateType() {
   if (GetDocument().FocusedElement() == this) {
     GetDocument().SetShouldUpdateSelectionAfterLayout(true);
   }
+  needs_to_update_view_value_ = true;
+  ClearValueBeforeFirstUserEdit();
   input_type_ = new_type;
   ScheduleShadowTreeCreation();
   SetNeedsNewBoxes();
@@ -1041,6 +1089,7 @@ void HTMLInputElement::DidAttachBoxes() {
 }
 
 void HTMLInputElement::DidDetachBoxes() {
+  needs_to_update_view_value_ = true;
   if (IsImageButton() && IsConnected() && GetDocument().DefaultView()) {
     GetDocument().GetPluginUpdates().WaitForBox(*this);
   }
@@ -1268,6 +1317,7 @@ Node* HTMLInputElement::CloneWithoutChildren(Document& document) const {
   input->is_checked_ = Checked();
   input->dirty_checkedness_ = dirty_checkedness_;
   input->is_indeterminate_ = is_indeterminate_;
+  input->CopyUserEditStateFrom(*this);
   // Blink's copy takes its type from the attribute, not the history.
   input->UpdateHasBeenPasswordField();
   input->UpdatePlaceholderVisibility();
@@ -1426,6 +1476,12 @@ bool HTMLInputElement::HasActivationBehavior() const {
 
 EventDispatchHandlingState* HTMLInputElement::LegacyPreActivationBehavior(
     Event& event) {
+  // A line break that the user types goes to no listener.
+  if (event.Type() == u"textInput" &&
+      input_type_->ShouldSubmitImplicitly(event)) {
+    event.StopPropagation();
+    return nullptr;
+  }
   // Blink's: only for a click of a MouseEvent with the primary button.
   if (event.Type() != u"click" || !event.IsMouseEvent() ||
       !static_cast<const MouseEvent&>(event).IsLeftButton()) {
@@ -1525,6 +1581,19 @@ void HTMLInputElement::DefaultEventHandler(Event& event) {
   }
 
   if (input_type_->ShouldSubmitImplicitly(event)) {
+    if (input_type_->FormControlTypeAsString() == u"search") {
+      if (WindowTasks* const tasks = GetDocument().GetTasks()) {
+        tasks->PostTask(
+            TaskType::kUserInteraction,
+            base::BindOnce(&HTMLInputElement::OnSearch,
+                           cppgc::Persistent<HTMLInputElement>(this)));
+      }
+    }
+    // Form submission finishes editing, just as loss of focus does.
+    // If there was a change, send the event now.
+    DispatchFormControlChangeEvent();
+    // Form may never have been present, or may have been destroyed by code
+    // responding to the change event.
     if (HTMLFormElement* const form = Form()) {
       form->SubmitImplicitly(event, CanTriggerImplicitSubmission());
     }
@@ -1725,6 +1794,10 @@ bool HTMLInputElement::TooLong() const {
 
 bool HTMLInputElement::TooShort() const {
   return input_type_->TooShort();
+}
+
+bool HTMLInputElement::HasBadInput() const {
+  return input_type_->HasBadInput();
 }
 
 bool HTMLInputElement::TypeMismatch() const {

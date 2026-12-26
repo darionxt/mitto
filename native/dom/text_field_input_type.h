@@ -36,6 +36,8 @@
 #ifndef MITTO_DOM_TEXT_FIELD_INPUT_TYPE_H_
 #define MITTO_DOM_TEXT_FIELD_INPUT_TYPE_H_
 
+#include <stdint.h>
+
 #include <string>
 #include <string_view>
 
@@ -52,14 +54,31 @@ class TextFieldInputType : public InputType {
   std::u16string SanitizeValue(std::u16string_view proposed) const override;
   void SetValue(const std::u16string& sanitized_value,
                 bool value_changed,
+                TextFieldEventBehavior event_behavior,
                 TextControlSetValueSelection selection) override;
   void CreateShadowSubtree(ShadowRoot& root) override;
+  // The text without line breaks at its end, a space for each before that, and
+  // cut to what the maxlength attribute leaves, which only the types of text
+  // have.
+  std::u16string FilterBeforeTextInserted(const std::u16string& text) override;
+  void SubtreeHasChanged() override;
+  // A line break that the user types too, whose textInput event a listener may
+  // have stopped the propagation of.
+  bool ShouldSubmitImplicitly(const Event& event) const override;
   bool SupportsReadOnly() const override;
   // A required text field whose value is empty, if it is mutable.
   bool ValueMissing(std::u16string_view value) const override;
 
  protected:
   TextFieldInputType(Type type, HTMLInputElement& element);
+
+  // The maxlength attribute, or -1 without one or for a type that has none.
+  virtual int32_t MaxLength() const;
+  // DidSetValueByUserEdit(): a type does more after a user's edit.
+  virtual void DidSetValueByUserEdit();
+  // The keys of a spin button: the arrow to the top of the line steps up and
+  // the one to its bottom steps down, but with Alt.
+  void HandleKeydownEventForSpinButton(KeyboardEvent& event);
 };
 
 }  // namespace mitto
