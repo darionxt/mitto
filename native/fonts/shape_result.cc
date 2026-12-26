@@ -1122,7 +1122,9 @@ ShapeResult::GlyphIndexResult ShapeResult::OffsetForPosition(
 }
 
 uint32_t ShapeResult::OffsetForPosition(float x) const {
-  const GlyphIndexResult result = OffsetForPosition(x, /*break_glyphs=*/true);
+  // Blink asks to break the glyphs, but of a copy that has no graphemes yet, so
+  // it never does. Here EnsureGraphemes() may have been called before.
+  const GlyphIndexResult result = OffsetForPosition(x, /*break_glyphs=*/false);
 
   // For LTR, the offset is always the left one. For RTL the offset is the right
   // one, except that the interval is open on other side. So in case we are

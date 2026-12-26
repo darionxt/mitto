@@ -237,8 +237,9 @@ class ShapeResult {
   uint32_t NextSafeToBreakOffset(uint32_t index) const;
   uint32_t PreviousSafeToBreakOffset(uint32_t index) const;
 
-  // Returns the offset whose character is at `x`. For x <= 0 that is the
-  // left-most one, for x >= Width() the one after the right-most.
+  // Returns the offset whose character is at `x`, of a ligature the first one.
+  // For x <= 0 that is the left-most one, for x >= Width() the one after the
+  // right-most.
   uint32_t OffsetForPosition(float x) const;
   // Returns the offset whose (origin + advance) is closest to `x`, where a
   // caret goes. `text` is the result's.
