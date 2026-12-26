@@ -259,6 +259,8 @@ class HTMLInputElement final : public TextControlElement {
   void DefaultEventHandler(Event& event) override;
   // HTMLFormControlElement: a text field's.
   bool CanTriggerImplicitSubmission() const override;
+  // Fires the search event of a search input.
+  void OnSearch();
   bool IsRadioButton() const {
     return GetCheckableType() == CheckableType::kRadio;
   }

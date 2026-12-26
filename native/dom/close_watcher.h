@@ -59,7 +59,6 @@ class CloseWatcherStack final
 
  private:
   bool AnyEnabledWatchers() const;
-  size_t GroupCount() const;
   // A close request.
   void Signal();
 
@@ -67,6 +66,7 @@ class CloseWatcherStack final
   // The watchers of all groups, from the bottom up. Those of one group stand
   // together and have its number.
   HeapVector<CloseWatcher> watchers_;
+  size_t group_count_ = 0;
   size_t last_group_ = 0;
   bool next_user_interaction_creates_a_new_allowed_group_ = true;
   size_t allowed_groups_ = 1;

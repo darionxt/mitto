@@ -51,8 +51,9 @@ void CloseWatcherStack::Trace(cppgc::Visitor* visitor) const {
 }
 
 void CloseWatcherStack::Add(CloseWatcher& watcher) {
-  if (GroupCount() < allowed_groups_) {
+  if (group_count_ < allowed_groups_) {
     watcher.group_ = ++last_group_;
+    ++group_count_;
   } else {
     // There is a group, as `allowed_groups_` is always at least 1.
     watcher.group_ = watchers_.back()->group_;
@@ -62,8 +63,18 @@ void CloseWatcherStack::Add(CloseWatcher& watcher) {
 }
 
 void CloseWatcherStack::Remove(CloseWatcher& watcher) {
+  const size_t size = watchers_.size();
   watchers_.EraseIf(
       [&watcher](const CloseWatcher* other) { return other == &watcher; });
+  if (watchers_.size() == size) {
+    return;
+  }
+  for (size_t i = 0; i < watchers_.size(); ++i) {
+    if (watchers_[i]->group_ == watcher.group_) {
+      return;
+    }
+  }
+  --group_count_;
 }
 
 void CloseWatcherStack::SetHadUserInteraction(bool had_user_interaction) {
@@ -89,7 +100,7 @@ void CloseWatcherStack::SetHadUserInteraction(bool had_user_interaction) {
 
 bool CloseWatcherStack::CancelEventCanBeCancelable() const {
   const Frame* const frame = window_->GetFrame();
-  return GroupCount() < allowed_groups_ && frame &&
+  return group_count_ < allowed_groups_ && frame &&
          frame->IsHistoryUserActivationActive();
 }
 
@@ -107,16 +118,6 @@ bool CloseWatcherStack::AnyEnabledWatchers() const {
     }
   }
   return false;
-}
-
-size_t CloseWatcherStack::GroupCount() const {
-  size_t count = 0;
-  for (size_t i = 0; i < watchers_.size(); ++i) {
-    if (i == 0 || watchers_[i]->group_ != watchers_[i - 1]->group_) {
-      ++count;
-    }
-  }
-  return count;
 }
 
 void CloseWatcherStack::Signal() {
