@@ -15,6 +15,7 @@ from mitto._persona import ENGINE_RELEASE_PERSONA, WINDOWS_PERSONAS, load_person
 from tests.local_certificates import TlsServer, generate_leaf, generate_root, serving
 from tests.local_proxy import DIGEST_CHALLENGE, LocalProxy
 from tests.local_server import refused_port
+from tests.windows_refusals import CONNECT_ATTEMPTS, PROXY_CONNECT_FAILED, past_a_refusal_of_windows
 from tools.capture import CASE_HOST, CASES, HTTP1, HTTP2, SAME_SITE_HOST, CaptureServer, normal_form
 from tools.parity import BASELINES_DIRECTORY, differences, fingerprint, load_baselines
 
@@ -337,10 +338,13 @@ def test_a_connect_to_a_socks5_proxy_that_the_system_refuses_is_tried_again_befo
         CaptureServer() as server,
         mitto.Session(
             proxy=_socks5_with_credentials(proxy),
-            _settings=PrivateSettings(ignore_certificate_errors_spki_list=[server.spki_hash], refused_connects=2),
+            _settings=PrivateSettings(
+                ignore_certificate_errors_spki_list=[server.spki_hash], refused_connects=CONNECT_ATTEMPTS - 1
+            ),
         ) as session,
     ):
-        response = session.get(server.url(protocol, host=CASE_HOST))
+        url = server.url(protocol, host=CASE_HOST)
+        response = past_a_refusal_of_windows(lambda: session.get(url), PROXY_CONNECT_FAILED)
 
     assert response.status == 200
     assert response.protocol == protocol
