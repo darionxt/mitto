@@ -276,7 +276,11 @@ void HTMLVideoElement::OnLazyLoadResumed() {
 }
 
 void HTMLVideoElement::EnqueueMicrotaskOf(void (HTMLVideoElement::*method)()) {
-  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+  if (!isolate) {
+    // A document that nothing runs scripts for loads nothing.
+    return;
+  }
   const v8::HandleScope handle_scope(isolate);
   v8::Local<v8::Context> context;
   Window* const window = GetDocument().ContextWindow();
