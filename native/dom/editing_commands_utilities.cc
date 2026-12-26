@@ -1,4 +1,8 @@
 // Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
+// Copyright (C) 2005 Apple Computer, Inc.  All rights reserved.
+// Copyright (C) 2005, 2006, 2007 Apple, Inc.  All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
+// reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
@@ -26,6 +30,10 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // Upstream: third_party/blink/renderer/core/editing/commands/editing_commands_utilities.cc
+// Upstream: third_party/blink/renderer/core/editing/commands/delete_selection_command.cc
+// Upstream: third_party/blink/renderer/core/editing/commands/edit_command.cc
+// Upstream: third_party/blink/renderer/core/editing/editing_utilities.cc
+// Upstream: third_party/blink/renderer/core/editing/visible_units.cc
 
 #include "mitto/dom/editing_commands_utilities.h"
 

@@ -33,6 +33,7 @@
 // Upstream: third_party/blink/renderer/core/editing/commands/editor_command.cc
 // Upstream: third_party/blink/renderer/core/editing/commands/style_commands.cc
 // Upstream: third_party/blink/renderer/core/editing/editor.cc
+// Upstream: third_party/blink/renderer/core/editing/commands/insert_commands.cc
 
 #include "mitto/dom/editor_command.h"
 
@@ -600,7 +601,10 @@ bool DeleteByKey(Document& document,
 
   // DeleteWithDirection(), whose outcome the key does not wait for.
   const VisibleSelection selection = VisibleSelectionOf(document);
-  if (!selection.RootEditableElement()) {
+  // A listener may have moved the selection into a text control, whose value
+  // does not follow an edit of the text that it shows yet.
+  if (!selection.RootEditableElement() ||
+      EnclosingTextControl(selection.Anchor())) {
     return true;
   }
   if (selection.IsRange() && granularity != TextGranularity::kCharacter) {

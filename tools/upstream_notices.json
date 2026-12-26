@@ -1858,6 +1858,7 @@
 "editing_state.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "editor_command.cc":[["69563e15","Copyright (C) 2006, 2007, 2008 Apple Inc. All rights reserved.","Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)","Copyright (C) 2009 Igalia S.L."]],
 "editor_command.h":[["69563e15","Copyright (C) 2006, 2007, 2008 Apple Inc. All rights reserved."],["0a940c1a","Copyright 2018 The Chromium Authors"]],
+"insert_commands.cc":[["69563e15","Copyright (C) 2006, 2007, 2008 Apple Inc. All rights reserved.","Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)","Copyright (C) 2009 Igalia S.L."],["0a940c1a","Copyright 2018 The Chromium Authors"]],
 "insert_line_break_command.cc":[["69563e15","Copyright (C) 2005, 2006 Apple Computer, Inc.  All rights reserved."]],
 "insert_line_break_command.h":[["69563e15","Copyright (C) 2005, 2006, 2008 Apple Inc. All rights reserved."]],
 "insert_line_break_command_test.cc":[["0a940c1a","Copyright 2025 The Chromium Authors"]],
