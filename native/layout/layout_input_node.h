@@ -15,6 +15,8 @@
 
 #include <stddef.h>
 
+#include <optional>
+
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/geometry/axis.h"
@@ -229,6 +231,11 @@ class LayoutInputNode {
     return box_->OverrideIntrinsicContentBlockSize();
   }
 
+  // The natural size of a replaced box, or nullopt for a direction in which its
+  // content has none.
+  void IntrinsicSize(std::optional<LayoutUnit>* computed_inline_size,
+                     std::optional<LayoutUnit>* computed_block_size) const;
+
   bool ChildLayoutBlockedByDisplayLock() const {
     return box_->ChildLayoutBlockedByDisplayLock();
   }
@@ -242,6 +249,11 @@ class LayoutInputNode {
   void Trace(cppgc::Visitor* visitor) const { visitor->Trace(box_); }
 
  protected:
+  // What size containment and `contain-intrinsic-size` make of that.
+  void GetOverrideIntrinsicSize(
+      std::optional<LayoutUnit>* computed_inline_size,
+      std::optional<LayoutUnit>* computed_block_size) const;
+
   LayoutInputNode(LayoutBox* box, LayoutInputNodeType type)
       : box_(box), type_(type) {}
 

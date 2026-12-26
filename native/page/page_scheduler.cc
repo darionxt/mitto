@@ -175,8 +175,8 @@ TaskPriority PriorityOf(EventLoop::Queue queue) {
 
 PageScheduler::PageScheduler() {
   // CreatePrioritySettings(): Blink's priorities, the normal one by default.
-  SequenceManager::PrioritySettings priorities(
-      TaskPriority::kPriorityCount, TaskPriority::kNormalPriority);
+  SequenceManager::PrioritySettings priorities(TaskPriority::kPriorityCount,
+                                               TaskPriority::kNormalPriority);
   sequence_manager_ = base::sequence_manager::CreateUnboundSequenceManager(
       SequenceManager::Settings::Builder()
           .SetMessagePumpType(base::MessagePumpType::DEFAULT)
@@ -195,6 +195,8 @@ PageScheduler::PageScheduler() {
   default_queue_ =
       make_queue(QueueName::DEFAULT_TQ, TaskPriority::kNormalPriority);
   v8_queue_ = make_queue(QueueName::V8_TQ, TaskPriority::kNormalPriority);
+  input_queue_ =
+      make_queue(QueueName::INPUT_TQ, TaskPriority::kHighestPriority);
   compositor_queue_ =
       make_queue(QueueName::COMPOSITOR_TQ, TaskPriority::kNormalPriority);
   for (size_t i = 0; i < kFrameQueueCount; ++i) {
@@ -246,6 +248,11 @@ const scoped_refptr<base::SingleThreadTaskRunner>& PageScheduler::task_runner()
 scoped_refptr<base::SingleThreadTaskRunner> PageScheduler::V8TaskRunner()
     const {
   return v8_queue_->task_runner();
+}
+
+scoped_refptr<base::SingleThreadTaskRunner> PageScheduler::InputTaskRunner()
+    const {
+  return input_queue_->task_runner();
 }
 
 base::sequence_manager::TaskQueue* PageScheduler::CompositorTaskQueue() const {

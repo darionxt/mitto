@@ -44,6 +44,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/form_data.h"
+#include "mitto/dom/frame.h"
 #include "mitto/dom/html_collection.h"
 #include "mitto/dom/html_elements.h"
 #include "mitto/dom/html_opt_group_element.h"
@@ -56,6 +57,7 @@
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/select_type.h"
 #include "mitto/dom/window.h"
+#include "mitto/layout/layout_object.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
@@ -945,9 +947,23 @@ void HTMLSelectElement::ShowPicker(bindings::ExceptionState& exception_state) {
     return;
   }
 
-  // LocalFrame::HasTransientUserActivation(): a Page has no user activation.
-  exception_state.ThrowDOMException("NotAllowedError",
-                                    "showPicker() requires user activation.");
+  Frame* const activated = document.GetFrame();
+  if (!activated || !activated->HasTransientUserActivation()) {
+    exception_state.ThrowDOMException("NotAllowedError",
+                                      "showPicker() requires user activation.");
+    return;
+  }
+
+  document.UpdateStyleAndLayout();
+  const LayoutObject* const layout_object = GetLayoutObject();
+  if (!layout_object || !layout_object->IsBox()) {
+    exception_state.ThrowDOMException(
+        "NotSupportedError", "showPicker() requires the select is rendered.");
+    return;
+  }
+
+  // A Page has no pickers, so this opens none.
+  activated->ConsumeTransientUserActivation();
 }
 
 void HTMLSelectElement::ChangeRendering() {

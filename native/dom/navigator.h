@@ -134,8 +134,10 @@ class NavigatorUAData;
 class NetworkInformation;
 class Permissions;
 class PluginArray;
+class Scheduling;
 class StorageBucketManager;
 class StorageManager;
+class UserActivation;
 class Window;
 
 class Navigator final : public bindings::ScriptWrappable {
@@ -169,6 +171,7 @@ class Navigator final : public bindings::ScriptWrappable {
   std::u16string Language() const;
   // The same frozen array each time, as [CachedAttribute] keeps it.
   v8::Local<v8::Value> Languages();
+  const std::vector<std::u16string>& LanguageList() const { return languages_; }
   bool OnLine() const;
   bool Webdriver() const;
   bool PdfViewerEnabled() const;
@@ -195,6 +198,10 @@ class Navigator final : public bindings::ScriptWrappable {
   // The Credential Management API's container, [SameObject], made the first
   // time a page asks.
   CredentialsContainer* Credentials();
+  // [SameObject]: whether the user has activated the window, and what waits of
+  // the user's input.
+  mitto::UserActivation* UserActivation();
+  mitto::Scheduling* Scheduling();
   // Whether the browser holds a WebAuthn request of the container's.
   bool HasPublicKeyRequest() const;
   // How many of navigator.geolocation's requests wait on a timer.
@@ -260,6 +267,8 @@ class Navigator final : public bindings::ScriptWrappable {
   cppgc::Member<mitto::MediaDevices> media_devices_object_;
   cppgc::Member<mitto::LockManager> locks_;
   cppgc::Member<CredentialsContainer> credentials_;
+  cppgc::Member<mitto::UserActivation> user_activation_;
+  cppgc::Member<mitto::Scheduling> scheduling_;
 };
 
 }  // namespace mitto

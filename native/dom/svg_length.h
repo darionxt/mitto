@@ -78,9 +78,10 @@
 #include <string>
 #include <string_view>
 
+#include "base/memory/scoped_refptr.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/script_wrappable.h"
-#include "mitto/css/css_math_expression.h"
+#include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_token.h"
 #include "mitto/dom/svg_animated_values.h"
 #include "v8/include/cppgc/member.h"
@@ -120,13 +121,18 @@ class SVGLengthValue {
   // The interface's unit type: SVG_LENGTHTYPE_UNKNOWN for a unit that it has
   // no constant for, a math function or var().
   uint16_t UnitType() const;
+  // Blink's IsPercentage(): a percentage, or a math function that comes to one.
+  bool IsPercentage() const;
   // Blink's IsRelative(): a percentage, or a literal of a relative unit.
   bool IsRelative() const;
+  // Whether it is a literal of a unit that goes by a font.
+  bool IsFontRelative() const;
+  // The math function, or null for anything else.
+  const CssMathFunctionValue* Math() const { return math_.get(); }
   std::u16string CssText() const;
-  // A math function's value in user units, or 0 for anything else.
+  // A math function's value in user units, or 0 for anything else. Its
+  // percentages are of nothing.
   double ComputeMath(const CssLengthResolver& resolver) const;
-  // Whether ComputeMath() needs the element's siblings.
-  bool HasSiblingFunctions() const;
 
  private:
   enum class Kind { kLiteral, kMath, kUnparsed };
@@ -137,7 +143,7 @@ class SVGLengthValue {
   double value_ = 0;
   CssUnit unit_ = CssUnit::kNumber;
   bool unknown_number_ = false;
-  std::optional<CssMathFunction> math_;
+  scoped_refptr<const CssMathFunctionValue> math_;
   std::u16string unparsed_;
 };
 
@@ -242,6 +248,10 @@ class SVGAnimatedLength final : public SVGAnimatedPropertyBase {
   SVGLength* AnimVal();
 
   const SVGLengthValue& BaseValue();
+  // Blink's SVGLength::Value(): the base value in user units. A percentage is
+  // of the viewport that the element's box is in, and any other relative unit
+  // goes by the style of the nearest box, so layout comes first, or asks.
+  float UserUnits();
   // Sets the base value and writes it to the attribute.
   void SetBaseValue(const SVGLengthValue& value);
   SVGElement& Element() const { return ContextElement(); }

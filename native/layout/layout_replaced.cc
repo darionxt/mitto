@@ -21,7 +21,9 @@
 
 #include "mitto/layout/layout_replaced.h"
 
+#include "base/check.h"
 #include "mitto/dom/element.h"
+#include "mitto/geometry/physical_size.h"
 
 namespace mitto {
 
@@ -36,6 +38,15 @@ const char* LayoutReplaced::GetName() const {
 bool LayoutReplaced::RespectsCSSOverflow() const {
   const Element* const element = GetElement();
   return element && element->IsReplacedElementRespectingCSSOverflow();
+}
+
+PhysicalNaturalSizingInfo LayoutReplaced::GetNaturalDimensions() const {
+  return PhysicalNaturalSizingInfo::MakeFixed(PhysicalSize());
+}
+
+PhysicalNaturalSizingInfo LayoutReplaced::ComputeNaturalSizingInfo() const {
+  DCHECK(!ShouldApplySizeContainment());
+  return GetNaturalDimensions();
 }
 
 bool IsImage(const LayoutObject& object) {
