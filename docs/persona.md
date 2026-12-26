@@ -677,7 +677,7 @@ The **Runtime** reads the same machine, or a page could tell that its scripts an
 | The times of `requestAnimationFrame()`'s callbacks | The refresh rate | Frames a period apart, which Chrome works out from it, [as runtime.md says](runtime.md#animation-frames) |
 | `Date`, and `Intl`'s time zone | The time zone | As the Machine holds it |
 | `Intl`'s locale | The Persona's locale | The first language of the Persona's `Accept-Language` |
-| The size of text, and which fonts there are | [The fonts](#the-fonts) that every installation of its Windows has | Text is as wide as in those fonts, but for [Known Gaps](runtime.md#fonts-and-text). `document.fonts.check()` says `false` of every font, until M9's web fonts |
+| The size of text, and which fonts there are | [The fonts](#the-fonts) that every installation of its Windows has | Text is as wide as in those fonts, but for [Known Gaps](runtime.md#fonts-and-text), and `document.fonts.check()` goes by them too |
 | The GPU through WebGL | Nothing yet, until M10 | |
 
 A Page gets these values, the network's too, in [its start message](runtime.md#the-messages), and its `navigator`, `screen` and window give them ([runtime.md](runtime.md#the-window)). `matchMedia()` reads them too ([runtime.md](runtime.md#media-queries)). [The Normal Form of a Script Fingerprint](capture.md#the-normal-form-of-a-script-fingerprint) hides each value of the machine as `<machine>`, with a check of its form in real Chrome's recordings and in what a Machine gives, as on the wire, and [its Parity Checks](parity.md#the-machines-values) hold each such value of a Page to the Page's Machine.

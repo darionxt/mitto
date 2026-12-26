@@ -170,7 +170,6 @@ A gap is one field in which the two Normal Forms differ, named by the path at wh
 | `PATH calls NAME` | What a check gave on a new plain object, such as `CookieStore.prototype calls set` | The outcome |
 | `PATH own <order>`, `PATH get <order>`, `PATH calls <order>` | The order of the keys both sides have | Each key that moved, with its place among those keys, as a longest run of keys that keep their order leaves them |
 | `values["KEY"]["PART"]` | A value of the probe's third or fourth step, compared into its objects, such as `values["new Intl.NumberFormat().resolvedOptions()"]["locale"]` | The value, or the whole entry where one side threw |
-| `values["START..."]` | A group of the fourth step that a Page does not give yet, such as `values["document.fonts.check(): ..."]`, [below](#a-group-that-a-page-does-not-give-yet) | How many values the Baseline has, and how many of them the Page gives the same, each with a digest of its side's values |
 | `reports` | What the walk made the page report | The reports |
 
 A failure names the Chrome Release, the Recording Case, the kind of gap and the field, with both values:
@@ -181,10 +180,6 @@ Chrome 157, page, behaviour, history get length
   mitto:    0
 ```
 
-### A group that a Page does not give yet
-
-The fourth step records style and text, of which a Page lacks parts until M9's tickets give them: a Known Gap's default, `false`, stands for each answer of `document.fonts.check()`. Compared value by value, nearly each of these answers would be a gap in each Recording Case of a window. So `GROUPED_UNTIL` in [`script_gaps.py`](../tools/parity/script_gaps.py) names each group by the start of its keys, with the ticket that gives it: `document.fonts.check(): ` [#724](https://github.com/darionxt/mitto/issues/724). A group there is one gap where it differs: how many values the Baseline has, and how many of them the Page gives the same, each side with a digest of its values in the group, the first 12 hexadecimal digits of a SHA-256. So the gap changes with any value that changes on either side: one of the Page's that comes right as another goes wrong, or that goes wrong in another way, and one of a Baseline recorded again. [`tests/test_page_probe.py`](../tests/test_page_probe.py) holds the digest of each group of a Page's values, so that it shows that they are the same on every Host and through both APIs, and a ticket that changes what a Page gives of a group writes its digest there again. The table is a bridge until those tickets: the ticket that gives a group takes its row out, and its values are then compared part by part, as the third step's are. The widths of text are, by family and size: those of two families differ, by [Known Gaps of the fonts' numbers](runtime.md#fonts-and-text).
-
 ### The kind of a gap
 
 Each gap has a kind, which says who closes it. The exit of M7 has Known Gaps for missing behaviour only, and for what a Persona of an older Chrome Release cannot turn off, such as members that its release installed in another order ([persona.md](persona.md#what-an-older-persona-cannot-turn-off)). Any other shape or value is for mitto to match, and the list only holds one until it does:
@@ -193,7 +188,7 @@ Each gap has a kind, which says who closes it. The exit of M7 has Known Gaps for
 | --- | --- |
 | `machine` | A place that the Normal Form hides as `<machine>` where the case's probe runs (`MACHINE_PLACES` in [`script_normal_form.py`](../tools/capture/script_normal_form.py), and in a frame or a worker its own places), in either comparison, such as a width that Blink snaps to device pixels in a style of the fourth step. A frame's own viewport, such as its `innerWidth`, is behaviour |
 | `persona` | A place that the Persona decides (`PERSONA_PLACES` in [`script_gaps.py`](../tools/parity/script_gaps.py)): `navigator`'s `userAgent`, `appVersion`, `platform`, `language` and `languages`, `navigator.userAgentData`'s `brands`, `mobile` and `platform`, the high entropy values, and what follows the locale in Intl and `toLocaleString()` |
-| `behaviour` | Any other value that a getter or the third or fourth step gave, a group of the fourth step, an index of an object that a getter gave or what an array or a plain object that a getter gave holds, an object that the walk reached through a getter, and the reports |
+| `behaviour` | Any other value that a getter or the third or fourth step gave, an index of an object that a getter gave or what an array or a plain object that a getter gave holds, an object that the walk reached through a getter, and the reports |
 | `shape` | Everything else: the own properties of interface objects, prototypes and the platform's objects, their flags, names, lengths and order, prototypes, tags, the outcome of a constructor without `new` and of the checks, and an object that the walk reached through own properties and prototypes alone |
 
 An object, and what it holds as data, takes the kind of the nearest getter on the way that the walk reached it: `navigator.languages own 0` is the Persona's, because the getter `languages` of `navigator` gave the array, and `viewport.segments["0"]` is behaviour, because the getter `segments` gave the array that holds it.

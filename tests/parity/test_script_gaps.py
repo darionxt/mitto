@@ -4,7 +4,6 @@ They change the Baseline of Chrome 157 on purpose and need no native library.
 """
 
 import copy
-import hashlib
 import json
 from typing import Any
 
@@ -242,123 +241,24 @@ def test_a_gap_at_a_place_has_the_field_that_the_comparison_names() -> None:
 
 _DIV = f"{STYLE}<div>, where nothing is rendered"
 _HR = f"{STYLE}<hr>, where it differs from <div>"
-_SERIF = f"{TEXT}the widths in device pixels in serif"
-_ARIAL = f"{FONTS_CHECK}Arial"
-_BATANG = f"{FONTS_CHECK}Batang"
 
 
-def _fourth_step() -> Form:
-    """A Normal Form of format 2 with a few values of the fourth step, as a Baseline of Chrome has them."""
+def test_what_the_fourth_step_says_of_each_font_compares_font_by_font() -> None:
+    serif = f"{TEXT}the widths in device pixels in serif"
+    names = f"{FONTS_CHECK}of each name"
     values = {
-        f"{STYLE}the properties in order": {"value": ["border-top-width", "color"]},
-        _DIV: {"value": {"border-top-width": "<machine>", "color": "rgb(0, 0, 0)"}},
-        _HR: {"value": {"border-top-width": "<machine>", "color": "gray"}},
-        f"{TEXT}the runs, at 16 and 72 device pixels": {"value": ["mmmmmmmmmmlli"]},
-        _SERIF: {"value": {"16": [107.203125], "72": [482.3125]}},
-        f"{FONTS_CHECK}the names": {"value": ["Arial", "Batang"]},
-        _ARIAL: {"value": [True, True]},
-        _BATANG: {"value": [True, False]},
-        "Number: toLocaleString() of 1234567.891": {"value": "1,234,567.891"},
+        serif: {"value": {"16": [107.203125], "72": [482.3125]}},
+        names: {"value": {"Arial": [True, True], "Helvetica": [True, True]}},
     }
-    return {"format": 2, "objects": [], "values": values, "reports": []}
-
-
-def _digest(value: Any) -> str:
-    return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:12]
-
-
-_CHECK_FIELD = 'values["document.fonts.check(): ..."]'
-
-
-def _values_of(form: Form, group: str) -> dict[str, Any]:
-    return {key: value for key, value in form["values"].items() if key.startswith(group)}
-
-
-def _gap(field: str, baseline: Form, page: Form, group: str, same: int) -> tuple[str, GapKind, str, str]:
-    """A group's gap: how many values the Baseline has and how many of them the Page gives the same, each side with a
-    digest of its values in the group."""
-    in_baseline = _values_of(baseline, group)
-    return (
-        field,
-        GapKind.BEHAVIOUR,
-        f"{len(in_baseline)} values, {_digest(in_baseline)}",
-        f"{same} of them the same, {_digest(_values_of(page, group))}",
-    )
-
-
-def test_a_group_that_a_page_does_not_give_is_one_gap_with_how_many_of_its_values_are_the_same() -> None:
-    baseline = _fourth_step()
+    baseline: Form = {"format": 2, "objects": [], "values": values, "reports": []}
     page = copy.deepcopy(baseline)
-    page["values"][_ARIAL]["value"] = [False, False]
-    page["values"][_BATANG]["value"] = [False, False]
-    page["values"]["Number: toLocaleString() of 1234567.891"]["value"] = "1234567.891"
+    page["values"][serif]["value"]["72"] = [482.328125]
+    page["values"][names]["value"]["Helvetica"] = [True, False]
 
     assert differences(baseline, page) == [
-        _gap(_CHECK_FIELD, baseline, page, FONTS_CHECK, 1),
-        ('values["Number: toLocaleString() of 1234567.891"]', GapKind.PERSONA, "1,234,567.891", "1234567.891"),
+        (f'values["{serif}"]["72"]', GapKind.BEHAVIOUR, [482.3125], [482.328125]),
+        (f'values["{names}"]["Helvetica"]', GapKind.BEHAVIOUR, [True, True], [True, False]),
     ]
-
-
-def test_a_value_of_a_group_that_comes_right_as_another_goes_wrong_changes_its_gap() -> None:
-    baseline = _fourth_step()
-    page = copy.deepcopy(baseline)
-    page["values"][_ARIAL]["value"] = []
-    fixed = copy.deepcopy(baseline)
-    fixed["values"][_BATANG]["value"] = []
-
-    assert differences(baseline, page) == [_gap(_CHECK_FIELD, baseline, page, FONTS_CHECK, 2)]
-    assert differences(baseline, fixed) == [_gap(_CHECK_FIELD, baseline, fixed, FONTS_CHECK, 2)]
-    assert differences(baseline, page) != differences(baseline, fixed)
-
-
-def test_a_value_of_a_group_that_goes_wrong_in_another_way_changes_its_gap() -> None:
-    baseline = _fourth_step()
-    page = copy.deepcopy(baseline)
-    page["values"][_ARIAL]["value"] = []
-    throws = copy.deepcopy(page)
-    throws["values"][_ARIAL] = {"throws": "TypeError: Illegal invocation"}
-
-    assert differences(baseline, page) == [_gap(_CHECK_FIELD, baseline, page, FONTS_CHECK, 2)]
-    assert differences(baseline, throws) == [_gap(_CHECK_FIELD, baseline, throws, FONTS_CHECK, 2)]
-    assert differences(baseline, page) != differences(baseline, throws)
-
-
-def test_a_baseline_recorded_again_changes_its_gap_also_where_the_page_already_differs() -> None:
-    baseline = _fourth_step()
-    page = copy.deepcopy(baseline)
-    page["values"][_ARIAL]["value"] = []
-    # One value comes right and another goes wrong, and the Page's are as they were.
-    flipped = copy.deepcopy(baseline)
-    flipped["values"][_ARIAL]["value"] = []
-    flipped["values"][_BATANG]["value"] = [False, True]
-    # A value that the Page already gives wrong is another.
-    other = copy.deepcopy(baseline)
-    other["values"][_ARIAL]["value"] = [False, True]
-
-    gap = differences(baseline, page)
-
-    assert gap == [_gap(_CHECK_FIELD, baseline, page, FONTS_CHECK, 2)]
-    assert differences(flipped, page) == [_gap(_CHECK_FIELD, flipped, page, FONTS_CHECK, 2)] != gap
-    assert differences(other, page) == [_gap(_CHECK_FIELD, other, page, FONTS_CHECK, 2)] != gap
-
-
-def test_a_group_whose_values_are_all_the_same_has_no_gap_and_a_key_only_a_page_has_breaks_it() -> None:
-    baseline = _fourth_step()
-    page = copy.deepcopy(baseline)
-
-    assert differences(baseline, page) == []
-
-    page["values"][f"{FONTS_CHECK}Calibri"] = {"value": []}
-    assert differences(baseline, page) == [_gap(_CHECK_FIELD, baseline, page, FONTS_CHECK, 3)]
-
-
-def test_the_widths_of_text_compare_by_family_and_size() -> None:
-    baseline = _fourth_step()
-    page = copy.deepcopy(baseline)
-    page["values"][_SERIF]["value"]["72"] = [482.328125]
-
-    field = f'values["{_SERIF}"]["72"]'
-    assert differences(baseline, page) == [(field, GapKind.BEHAVIOUR, [482.3125], [482.328125])]
 
 
 def test_a_snapped_width_in_each_style_is_the_machines_where_a_window_has_style() -> None:
