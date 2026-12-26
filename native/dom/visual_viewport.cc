@@ -58,8 +58,6 @@
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/window.h"
 #include "mitto/layout/adjust_for_absolute_zoom.h"
-#include "mitto/layout/layout_view.h"
-#include "mitto/layout/scrollable_area.h"
 
 namespace mitto {
 
@@ -97,49 +95,49 @@ double VisualViewport::PageTop() const {
 }
 
 double VisualViewport::Width() const {
-  if (!window_ || !window_->GetFrame()) {
+  if (!HasFrame()) {
     return 0;
   }
   return AdjustForZoom(SizeAfterLayout().width());
 }
 
 double VisualViewport::Height() const {
-  if (!window_ || !window_->GetFrame()) {
+  if (!HasFrame()) {
     return 0;
   }
   return AdjustForZoom(SizeAfterLayout().height());
 }
 
 double VisualViewport::Scale() const {
-  return window_ && window_->GetFrame() ? 1 : 0;
+  return HasFrame() ? 1 : 0;
 }
 
 void VisualViewport::ListenersChanged(std::u16string_view type) {
-  if (type == u"resize" && window_ && window_->GetFrame()) {
+  if (type == u"resize" && HasFrame()) {
     window_->Document()
         ->EnsureFrameScrolling()
         .VisualViewportListenersChanged();
   }
 }
 
+bool VisualViewport::HasFrame() const {
+  return window_ && !window_->LostFrame();
+}
+
 gfx::Size VisualViewport::SizeAfterLayout() const {
   Document& document = *window_->Document();
   document.UpdateStyleAndLayout();
-  const LayoutView* const view = document.GetLayoutView();
-  if (!view) {
-    // A frame with no box, whose size is what it was.
-    return ToRoundedSize(
-        document.GetStyleEngine()->InitialContainingBlockSize());
-  }
-  return window_->GetFrame()->Parent() ? VisibleContentSize(*view)
-                                       : ViewportClientSize(*view);
+  return FrameScrolling::VisibleViewportSize(document);
 }
 
 double VisualViewport::AdjustForZoom(int length) const {
-  const float zoom = window_->Document()->GetStyleEngine()->InitialZoom();
+  // A frame that never had a box has no style engine, and no size.
+  const StyleEngine* const engine = window_->Document()->GetStyleEngine();
+  const float zoom = engine ? engine->InitialZoom() : 1;
+  const Frame* const frame = window_->GetFrame();
   // Whole pixels in the frame of another document, as its layout viewport has
   // them, and otherwise VisualViewport::VisibleWidthCSSPx() and its kin.
-  return window_->GetFrame()->Parent()
+  return frame && frame->Parent()
              ? AdjustForAbsoluteZoom::AdjustInt(length, zoom)
              : length / zoom;
 }

@@ -115,7 +115,6 @@
 #include "mitto/dom/permissions_policy_state.h"
 #include "mitto/dom/sandbox_flags.h"
 #include "mitto/style/system_colors.h"
-#include "ui/gfx/geometry/size.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "v8/include/cppgc/member.h"
@@ -1660,10 +1659,9 @@ class Document : public Node {
   void UpdateLayoutTreeAndImages(bool is_for_one_element);
   // What RequestLayoutInFrame() asked for.
   void UpdateLayoutInFrame();
-  // The size of the viewport's content that shows, while someone may wait for
-  // it to change, and what a layout does after which it may have changed.
-  std::optional<gfx::Size> VisibleViewportSize() const;
-  void DidLayout(std::optional<gfx::Size> old_viewport_size);
+  // What a layout does at its end, after which the viewport may show less or
+  // more of its content.
+  void DidLayout();
   // Whether `element` or one around it has got a style since the last update
   // that names an image of the document's styles that was not asked for yet.
   bool HasNewStyleImages(const Element& element);

@@ -189,12 +189,13 @@ bindings::ScrollToOptions OptionsOf(double x, double y) {
 }
 
 // ScrollPromiseResolver, for a scroll that is over by now: a promise of the
-// current context that a task resolves.
+// receiver's realm that a task of its window resolves, which makes the result
+// in that realm too.
 v8::Local<v8::Promise> PromiseOfFinishedScroll() {
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   auto* const resolver =
       bindings::MakeGarbageCollected<bindings::ScriptPromiseResolver>(isolate);
-  if (WindowTasks* const tasks = Window::Current().GetTasks()) {
+  if (WindowTasks* const tasks = Window::OfReceiver().GetTasks()) {
     tasks->PostTask(
         TaskType::kDOMManipulation,
         base::BindOnce(
@@ -291,6 +292,16 @@ using ScrollBox = void(LayoutBox& box,
                        float zoom,
                        const ScrollRequest& request);
 
+// Reports the call named `member` if what it scrolls may not reach as far as
+// in Chrome.
+void ReportIfKnownGapOfLayout(const Document& document,
+                              std::string_view member) {
+  const LayoutView* const view = document.GetLayoutView();
+  if (view && view->HasStandInLayout()) {
+    FrameScrolling::ReportKnownGap(member);
+  }
+}
+
 // The viewport of `document`, which nothing scrolls while it has no box.
 void ScrollViewport(const Document& document,
                     ScrollBox& scroll,
@@ -313,18 +324,15 @@ bool IsTextField(const Element& element) {
              .IsTextFieldInputType();
 }
 
-// What scrolls for `element`: the viewport or its box. A call named `member`
-// reports what may not reach as far as in Chrome.
+// What scrolls for `element`: the viewport or its box, for the call named
+// `member`.
 void ScrollElement(Element& element,
                    ScrollBox& scroll,
                    const ScrollRequest& request,
                    std::string_view member) {
   Document& document = element.GetDocument();
   document.UpdateStyleAndLayout();
-  const LayoutView* const view = document.GetLayoutView();
-  if (view && view->HasStandInLayout()) {
-    FrameScrolling::ReportKnownGap(member);
-  }
+  ReportIfKnownGapOfLayout(document, member);
   if (document.ScrollingElementNoLayout() == &element) {
     ScrollViewport(document, scroll, request);
   } else if (LayoutBox* const box = element.GetLayoutBoxForScrolling()) {
@@ -399,13 +407,13 @@ v8::Local<v8::Promise> Element::ScrollBy(
 }
 
 double Window::ScrollX() {
-  return GetFrame() && UpdateIfScrolled(*Document())
+  return !LostFrame() && UpdateIfScrolled(*Document())
              ? ViewportScrollOffset(*Document()).x()
              : 0;
 }
 
 double Window::ScrollY() {
-  return GetFrame() && UpdateIfScrolled(*Document())
+  return !LostFrame() && UpdateIfScrolled(*Document())
              ? ViewportScrollOffset(*Document()).y()
              : 0;
 }
@@ -416,7 +424,7 @@ v8::Local<v8::Promise> Window::ScrollTo(double x, double y) {
 
 v8::Local<v8::Promise> Window::ScrollTo(
     const bindings::ScrollToOptions& options) {
-  if (GetFrame()) {
+  if (!LostFrame()) {
     mitto::Document& document = *Document();
     // It is only necessary to have an up-to-date layout if the position may be
     // clamped, which is never the case for (0, 0). There it stays while
@@ -426,6 +434,7 @@ v8::Local<v8::Promise> Window::ScrollTo(
     const bool may_be_clamped = options.left != 0 || options.top != 0;
     if (may_be_clamped) {
       document.UpdateStyleAndLayout();
+      ReportIfKnownGapOfLayout(document, "Window.prototype.scrollTo");
     }
     if (may_be_clamped || (frame_scrolling && frame_scrolling->HasScrolled())) {
       ScrollViewport(document, ScrollBoxTo, ToRequest(options));
@@ -440,8 +449,9 @@ v8::Local<v8::Promise> Window::ScrollBy(double x, double y) {
 
 v8::Local<v8::Promise> Window::ScrollBy(
     const bindings::ScrollToOptions& options) {
-  if (GetFrame()) {
+  if (!LostFrame()) {
     Document()->UpdateStyleAndLayout();
+    ReportIfKnownGapOfLayout(*Document(), "Window.prototype.scrollBy");
     ScrollViewport(*Document(), ScrollBoxBy, ToRequest(options));
   }
   return PromiseOfFinishedScroll();

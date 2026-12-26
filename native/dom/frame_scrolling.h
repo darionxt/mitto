@@ -126,13 +126,15 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   void EnqueueScrollEvent(Node& target);
   void EnqueueScrollEndEvent(Node& target);
 
-  // The size of the viewport without its scrollbars, as the last layout left
-  // them, in layout's pixels.
-  gfx::Size VisibleViewportSize() const;
+  // LocalFrameView::GetScrollableArea()->VisibleContentRect(): the size of the
+  // viewport of `document` without its scrollbars, as the last layout left
+  // them, in layout's pixels. A frame's leaves out a reserved
+  // scrollbar-gutter too, and a top-level one's, the visual viewport, does
+  // not.
+  static gfx::Size VisibleViewportSize(const Document& document);
   // LocalFrameView::PerformPostLayoutTasks() and
-  // Document::EnqueueVisualViewportResizeEvent(): a layout is done before
-  // which that size was `old_size`.
-  void DidLayout(const gfx::Size& old_size);
+  // Document::EnqueueVisualViewportResizeEvent(): a layout is done.
+  void DidLayout();
 
   // The visual viewport has got its first listener for `resize`, or lost its
   // last one.
@@ -167,6 +169,9 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   // Whether the viewport owes the events of the move to its start as the frame
   // lost its box, for which no area is left.
   bool hidden_viewport_owes_events_ = false;
+  // VisibleViewportSize() after the last layout that told of itself, or before
+  // the first, once a listener waits for that one.
+  std::optional<gfx::Size> viewport_size_;
   bool has_scrolled_ = false;
 };
 

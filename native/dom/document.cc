@@ -1960,7 +1960,6 @@ void Document::UpdateStyleAndLayoutTree() {
 }
 
 void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
-  const std::optional<gfx::Size> old_viewport_size = VisibleViewportSize();
   if (!IsCurrentDocumentOfItsWindow() || IsInFrameWithoutBox()) {
     // Shutdown() drops them once the window has another document, which shows
     // only here, as does the loss of the box around them.
@@ -1992,12 +1991,11 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
   box_tree_->LoadImages();
   if (goes_by_layout) {
     ClearFocusedElementIfNeeded();
-    DidLayout(old_viewport_size);
+    DidLayout();
   }
 }
 
 void Document::UpdateStyleAndLayout() {
-  const std::optional<gfx::Size> old_viewport_size = VisibleViewportSize();
   UpdateStyleAndLayoutTree();
   if (box_tree_) {
     box_tree_->Layout(style_engine_->InitialContainingBlockSize());
@@ -2007,18 +2005,12 @@ void Document::UpdateStyleAndLayout() {
   // LocalFrameView::UpdateStyleAndLayout(): once the layout is done, a
   // focused element that can't have the focus any more loses it.
   ClearFocusedElementIfNeeded();
-  DidLayout(old_viewport_size);
+  DidLayout();
 }
 
-std::optional<gfx::Size> Document::VisibleViewportSize() const {
-  return frame_scrolling_
-             ? std::optional(frame_scrolling_->VisibleViewportSize())
-             : std::nullopt;
-}
-
-void Document::DidLayout(std::optional<gfx::Size> old_viewport_size) {
-  if (old_viewport_size) {
-    frame_scrolling_->DidLayout(*old_viewport_size);
+void Document::DidLayout() {
+  if (frame_scrolling_) {
+    frame_scrolling_->DidLayout();
   }
 }
 

@@ -96,8 +96,11 @@ class VisualViewport final : public EventTarget {
  private:
   void ListenersChanged(std::u16string_view type) override;
 
+  // Whether its window has a frame in Blink, as its members ask, so that it has
+  // not lost it.
+  bool HasFrame() const;
   // The size in layout's pixels, once the layout is up to date, and a length
-  // of it in CSS pixels. Only for a window that its frame shows.
+  // of it in CSS pixels. Only while HasFrame().
   gfx::Size SizeAfterLayout() const;
   double AdjustForZoom(int length) const;
 

@@ -9,6 +9,8 @@ because the Persona's scrollbars are, and holds each scale of a display that Chr
 """
 
 import json
+import os
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -64,6 +66,7 @@ def test_the_page_runs_every_case_that_chrome_ran(compared: tuple[dict[str, Any]
 
 
 _SCROLLER = "<div id=a style='overflow: hidden; height: 100px'><div style='height: 500px'></div></div>"
+_COLUMNS = _SCROLLER + "<div style='columns: 2; height: 9000px'></div>"
 
 
 @pytest.mark.parametrize(
@@ -83,9 +86,112 @@ _SCROLLER = "<div id=a style='overflow: hidden; height: 100px'><div style='heigh
         # A text field's value scrolls in a box that a Page does not build.
         ("<input id=a>", "a.scrollLeft = 5; a.scrollLeft", 0, ()),
         ("<input id=a value=text>", "a.scrollLeft = 5; a.scrollLeft", 0, ("Element.prototype.scrollLeft",)),
+        # Layout only stands in for that of columns, so the content may reach another end.
+        (_COLUMNS, "a.scrollTop = 30; a.scrollTop", 30, ("Element.prototype.scrollTop",)),
+        (_COLUMNS, "scrollTo(0, 30); scrollY", 30, ("Window.prototype.scrollTo",)),
+        (_COLUMNS, "scrollBy(0, 30); scrollY", 30, ("Window.prototype.scrollBy",)),
+        # The start needs no layout.
+        (_COLUMNS, "scrollTo(0, 0); scrollY", 0, ()),
     ],
 )
 def test_what_a_scroll_cannot_do_yet_is_a_known_gap(
     body: str, script: str, value: int, known_gaps: tuple[str, ...]
 ) -> None:
     assert _evaluate(script, body=body) == (value, known_gaps)
+
+
+def test_the_result_of_a_scroll_is_of_the_realm_of_its_receiver() -> None:
+    result, _ = _evaluate(
+        """(async () => {
+          const frame = document.body.appendChild(document.createElement("iframe"));
+          const w = frame.contentWindow;
+          const promises = [
+            Element.prototype.scrollTo.call(w.document.body, 0, 0),
+            scrollTo.call(w, 0, 0),
+            w.Element.prototype.scrollTo.call(document.body, 0, 0),
+          ];
+          const results = await Promise.all(promises);
+          const realm = (object, name) => [window, w].findIndex((w) => object instanceof w[name]);
+          return JSON.stringify(promises.map((p, i) => [realm(p, "Promise"), realm(results[i], "Object")]));
+        })()"""
+    )
+    assert json.loads(result) == [[1, 1], [1, 1], [0, 0]]
+
+
+# The values of the next three follow from Blink's code: DOMVisualViewport::width() and scale(), the size that
+# LocalFrameView::UpdateStyleAndLayout() compares, and a frame's, which is 0 by 0 until it first shows.
+
+
+def test_the_visual_viewport_of_a_frame_that_has_not_shown_yet_is_empty() -> None:
+    result, _ = _evaluate(
+        """(async () => {
+          const frame = document.createElement("iframe");
+          frame.style.display = "none";
+          frame.srcdoc = "<p>";
+          await new Promise((resolve) => {
+            frame.onload = resolve;
+            document.body.append(frame);
+          });
+          const viewport = frame.contentWindow.visualViewport;
+          let resizes = 0;
+          viewport.addEventListener("resize", () => ++resizes);
+          const read = () => [viewport.width, viewport.height, viewport.scale];
+          const before = read();
+          frame.style.display = "";
+          const after = read();
+          for (let i = 0; i < 4; ++i) await new Promise((resolve) => requestAnimationFrame(resolve));
+          return JSON.stringify([before, after, resizes]);
+        })()"""
+    )
+    assert json.loads(result) == [[0, 0, 1], [300, 150, 1], 1]
+
+
+@pytest.mark.parametrize(
+    ("style", "before", "after"),
+    [
+        # The first layout, which the listener brings, is one that Chrome has done long before.
+        ("", "9000px", "0"),
+        ("", "0", "9000px"),
+        # The visual viewport goes by the scrollbars, whatever the space that the layout keeps for them.
+        ("scrollbar-gutter: stable", "0", "9000px"),
+    ],
+)
+def test_the_visual_viewport_is_resized_by_the_scrollbars_alone(style: str, before: str, after: str) -> None:
+    result, _ = _evaluate(
+        f"""(async () => {{
+          let resizes = 0;
+          const frames = async () => {{
+            for (let i = 0; i < 4; ++i) await new Promise((resolve) => requestAnimationFrame(resolve));
+            return resizes;
+          }};
+          visualViewport.addEventListener("resize", () => ++resizes);
+          const first = await frames();
+          const width = visualViewport.width;
+          a.style.height = "{after}";
+          return JSON.stringify([first, await frames(), Math.abs(visualViewport.width - width)]);
+        }})()""",
+        body=f"<style>html {{ {style} }}</style><div id=a style='height: {before}'></div>",
+    )
+    assert json.loads(result) == [0, 1, 15]
+
+
+def test_the_page_program_alone_has_a_viewport_that_scrolls() -> None:
+    program = os.environ.get("MITTO_PAGE_PROGRAM")
+    if not program:
+        pytest.skip("no Page program; set MITTO_PAGE_PROGRAM to run this test")
+    script = """
+      const {width, height, scale} = visualViewport;
+      scrollTo(0, 30);
+      JSON.stringify([width, height, scale, scrollY, visualViewport.pageTop]);
+    """
+    markup = "<!DOCTYPE html><body style='margin: 0'><div style='height: 9000px'></div>"
+    result = subprocess.run(
+        [program, f"--html={markup}", "--viewport=800x600", "-"],
+        input=script,
+        capture_output=True,
+        encoding="utf-8",
+        timeout=_TIMEOUT_SECONDS,
+        check=False,
+    )
+    assert (result.returncode, result.stderr) == (0, "")
+    assert json.loads(result.stdout) == [785, 600, 1, 30, 30]

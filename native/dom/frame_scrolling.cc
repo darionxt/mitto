@@ -53,6 +53,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/frame.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/visual_viewport.h"
@@ -214,17 +215,25 @@ void FrameScrolling::EnqueueEvent(Node& target, const char16_t* type) {
   window->EnqueuePerFrameEvent(target, *event);
 }
 
-gfx::Size FrameScrolling::VisibleViewportSize() const {
-  if (const LayoutView* const view = document_->GetLayoutView()) {
-    return VisibleContentSize(*view);
+// static
+gfx::Size FrameScrolling::VisibleViewportSize(const Document& document) {
+  if (const LayoutView* const view = document.GetLayoutView()) {
+    const Window* const window = document.DefaultView();
+    const Frame* const frame = window ? window->GetFrame() : nullptr;
+    return frame && frame->Parent() ? VisibleContentSize(*view)
+                                    : ViewportClientSize(*view);
   }
-  const StyleEngine* const engine = document_->GetStyleEngine();
+  // A frame without a box has the size that it had, which is none before it
+  // first gets one.
+  const StyleEngine* const engine = document.GetStyleEngine();
   return engine ? ToRoundedSize(engine->InitialContainingBlockSize())
                 : gfx::Size();
 }
 
-void FrameScrolling::DidLayout(const gfx::Size& old_size) {
-  if (VisualViewportAwaitsResize() && VisibleViewportSize() != old_size) {
+void FrameScrolling::DidLayout() {
+  const gfx::Size size = VisibleViewportSize(*document_);
+  const std::optional<gfx::Size> old_size = std::exchange(viewport_size_, size);
+  if (old_size && *old_size != size && VisualViewportAwaitsResize()) {
     Window& window = *document_->DefaultView();
     Event* const event = Event::Create(u"resize", bindings::EventInit());
     event->SetTrusted(true);
@@ -238,9 +247,19 @@ void FrameScrolling::VisualViewportListenersChanged() {
   }
   if (document_->LoadEventFinished()) {
     // Blink has laid the document out by now, and this listener hears of what
-    // changes from here on.
+    // changes from here on, so not of a first layout that only it asks for.
+    if (!viewport_size_ && document_->DidFirstLayout()) {
+      viewport_size_ = VisibleViewportSize(*document_);
+    }
     document_->UpdateStyleAndLayout();
   } else {
+    if (!viewport_size_) {
+      // The size that the first layout starts with.
+      if (!document_->IsInFrameWithoutBox()) {
+        document_->EnsureStyleEngineOfWindow();
+      }
+      viewport_size_ = VisibleViewportSize(*document_);
+    }
     document_->RequestLayoutInFrame(LayoutReason::kVisualViewport);
   }
   RequestLayouts();
