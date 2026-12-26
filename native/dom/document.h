@@ -566,6 +566,20 @@ class Document : public Node {
   WeakHeapVector<HTMLInputElement>& LastFocusedRadioButtons() {
     return last_focused_radio_buttons_;
   }
+  // The inputs that wait for their user agent shadow trees, which the next
+  // update of the layout tree makes (HTMLInputElement::
+  // CreateScheduledShadowTrees()).
+  HeapVector<HTMLInputElement>& InputsWaitingForShadowTrees() {
+    return inputs_waiting_for_shadow_trees_;
+  }
+  // Whether the next layout sets the selection of the focused text control
+  // again, whose tree is a new one that the frame's selection is not in.
+  bool ShouldUpdateSelectionAfterLayout() const {
+    return should_update_selection_after_layout_;
+  }
+  void SetShouldUpdateSelectionAfterLayout(bool flag) {
+    should_update_selection_after_layout_ = flag;
+  }
   // The options that the focused element got the focus with.
   const bindings::FocusOptions* GetFocusOptions() const {
     return focus_options_ ? &*focus_options_ : nullptr;
@@ -1992,6 +2006,8 @@ class Document : public Node {
   std::optional<bindings::FocusOptions> focus_options_;
   cppgc::Member<Range> sequential_focus_navigation_starting_point_;
   WeakHeapVector<HTMLInputElement> last_focused_radio_buttons_;
+  HeapVector<HTMLInputElement> inputs_waiting_for_shadow_trees_;
+  bool should_update_selection_after_layout_ = false;
   FocusType last_focus_type_ = FocusType::kNone;
   bool had_keyboard_event_ = false;
   // Blink's clear_focused_element_timer_: whether its task is posted, and the

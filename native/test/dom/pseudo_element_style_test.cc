@@ -568,16 +568,16 @@ TEST(PseudoElementStyleTest, FollowsChanges) {
 // control before.
 TEST(PseudoElementStyleTest, PartsOfTwoControls) {
   const StyledDocument document(
-      PageOf(u"<style>#a::placeholder { color: red }</style>"
-             u"<input id=a placeholder=a><input id=b placeholder=b value=b>"));
-  const auto values_of = [&document](std::u16string_view id) {
+      PageOf(u"<style>#a::file-selector-button { color: red }</style>"
+             u"<input id=a type=file><input id=b type=file disabled>"));
+  const auto color_of = [&document](std::u16string_view id) {
     return ValuesOf(*document.Engine().EnsurePseudoElementStyle(
-                        document.ById(id), kPseudoIdPlaceholder, {}),
-                    "color: ; display: ");
+                        document.ById(id), kPseudoIdFileSelectorButton, {}),
+                    "color: ");
   };
-  EXPECT_EQ(values_of(u"a"), "color: rgb(255, 0, 0); display: block");
-  EXPECT_EQ(values_of(u"b"), "color: rgb(117, 117, 117); display: none");
-  EXPECT_EQ(values_of(u"a"), "color: rgb(255, 0, 0); display: block");
+  EXPECT_EQ(color_of(u"a"), "color: rgb(255, 0, 0)");
+  EXPECT_EQ(color_of(u"b"), "color: rgba(16, 16, 16, 0.3)");
+  EXPECT_EQ(color_of(u"a"), "color: rgb(255, 0, 0)");
 }
 
 TEST(PseudoElementStyleTest, RulesOfShadowTrees) {
@@ -645,13 +645,13 @@ TEST(PseudoElementStyleTest, PartsOfControlsInTheirOwnTree) {
 // the part in all.
 TEST(PseudoElementStyleTest, RandomValuesOfParts) {
   const StyledDocument document(PageOf(
-      u"<style>input::placeholder { width: random(--a element-scoped, 0px, "
-      u"1000000px); height: random(--a, 0px, 1000000px) }</style>"
-      u"<input id=a placeholder=a><input id=b placeholder=b>"));
+      u"<style>input::file-selector-button { width: random(--a "
+      u"element-scoped, 0px, 1000000px); height: random(--a, 0px, 1000000px) "
+      u"}</style><input id=a type=file><input id=b type=file>"));
   const auto value_of = [&document](std::u16string_view id,
                                     std::string_view name) {
     return ValuesOf(*document.Engine().EnsurePseudoElementStyle(
-                        document.ById(id), kPseudoIdPlaceholder, {}),
+                        document.ById(id), kPseudoIdFileSelectorButton, {}),
                     name);
   };
   EXPECT_NE(value_of(u"a", "width: "), value_of(u"b", "width: "));

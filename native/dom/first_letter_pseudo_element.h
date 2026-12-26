@@ -47,6 +47,7 @@ class Element;
 class LayoutObject;
 class LayoutText;
 class LayoutTextFragment;
+class StyleEngine;
 
 class FirstLetterPseudoElement final : public PseudoElement {
  public:
@@ -106,7 +107,8 @@ class FirstLetterPseudoElement final : public PseudoElement {
   LayoutObject* CreateLayoutObject(const ComputedStyle& style);
   // Its style, which inherits from the box around its text, or null where it
   // has no text.
-  scoped_refptr<const ComputedStyle> CustomStyleForLayoutObject();
+  scoped_refptr<const ComputedStyle> CustomStyleForLayoutObject(
+      StyleEngine& engine) override;
 
  private:
   cppgc::Member<LayoutTextFragment> remaining_text_layout_object_;
