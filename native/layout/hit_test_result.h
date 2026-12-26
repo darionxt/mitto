@@ -118,7 +118,7 @@ class HitTestResult {
     local_point_ = p;
     SetInnerNode(node);
   }
-  // A box has one fragment, so `position` is in the box too.
+  // `position` is in the fragment.
   void SetNodeAndPosition(Node*,
                           const PhysicalBoxFragment*,
                           const PhysicalOffset& position);

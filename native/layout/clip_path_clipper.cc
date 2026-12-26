@@ -117,8 +117,7 @@ PhysicalBoxStrut BorderOutsets(const LayoutBoxModelObject& object) {
 
 PhysicalBoxStrut PaddingOutsets(const LayoutBoxModelObject& object) {
   if (const auto* const box = DynamicTo<LayoutBox>(object)) {
-    return box->PhysicalFragmentCount() ? box->GetPhysicalFragment(0)->Padding()
-                                        : PhysicalBoxStrut();
+    return box->PaddingOutsets();
   }
   const ComputedStyle& style = object.Style();
   const LayoutUnit percentage_size =
