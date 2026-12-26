@@ -46,9 +46,10 @@ const Element* DocumentElementOf(const PositionInFlatTree& position) {
                               : nullptr;
 }
 
-PositionInFlatTree SkipToEndOfEditingBoundary(
-    const PositionInFlatTree& position,
-    const PositionInFlatTree& anchor) {
+template <typename Strategy>
+PositionTemplate<Strategy> SkipToEndOfEditingBoundary(
+    const PositionTemplate<Strategy>& position,
+    const PositionTemplate<Strategy>& anchor) {
   if (position.IsNull()) {
     return position;
   }
@@ -60,15 +61,16 @@ PositionInFlatTree SkipToEndOfEditingBoundary(
   }
 
   if (!highest_root) {
-    return PositionInFlatTree::AfterNode(*highest_root_of_position)
+    return PositionTemplate<Strategy>::AfterNode(*highest_root_of_position)
         .ParentAnchoredEquivalent();
   }
   return FirstEditablePositionAfterPositionInRoot(position, *highest_root);
 }
 
-PositionInFlatTree SkipToStartOfEditingBoundary(
-    const PositionInFlatTree& position,
-    const PositionInFlatTree& anchor) {
+template <typename Strategy>
+PositionTemplate<Strategy> SkipToStartOfEditingBoundary(
+    const PositionTemplate<Strategy>& position,
+    const PositionTemplate<Strategy>& anchor) {
   if (position.IsNull()) {
     return position;
   }
@@ -81,56 +83,16 @@ PositionInFlatTree SkipToStartOfEditingBoundary(
 
   if (!highest_root) {
     return PreviousVisuallyDistinctCandidate(
-        PositionInFlatTree::BeforeNode(*highest_root_of_position)
+        PositionTemplate<Strategy>::BeforeNode(*highest_root_of_position)
             .ParentAnchoredEquivalent());
   }
   return LastEditablePositionBeforePositionInRoot(position, *highest_root);
 }
 
-}  // namespace
-
-PositionInFlatTreeWithAffinity NextPositionOf(
-    const PositionInFlatTreeWithAffinity& position) {
-  const PositionInFlatTreeWithAffinity next = CreateVisiblePosition(
-      NextVisuallyDistinctCandidate(position.GetPosition(),
-                                    EditingBoundaryCrossingRule::kCanSkipOver),
-      position.Affinity());
-  return CreateVisiblePosition(
-      SkipToEndOfEditingBoundary(next.GetPosition(), position.GetPosition()));
-}
-
-PositionWithAffinity NextPositionOf(const PositionWithAffinity& position) {
-  return CreateVisiblePosition(
-      NextVisuallyDistinctCandidate(position.GetPosition(),
-                                    EditingBoundaryCrossingRule::kCanCross),
-      position.Affinity());
-}
-
-PositionInFlatTreeWithAffinity PreviousPositionOf(
-    const PositionInFlatTree& position) {
-  const PositionInFlatTree previous_position =
-      PreviousVisuallyDistinctCandidate(
-          position, EditingBoundaryCrossingRule::kCanSkipOver);
-  // return null visible position if there is no previous visible position
-  if (previous_position.AtStartOfTree()) {
-    return PositionInFlatTreeWithAffinity();
-  }
-
-  // we should always be able to make the affinity downstream, because going
-  // previous from an upstream position can never yield another upstream
-  // position (unless line wrap length is 0!).
-  const PositionInFlatTree previous =
-      CreateVisiblePosition(previous_position).GetPosition();
-  if (previous == position) {
-    return PositionInFlatTreeWithAffinity();
-  }
-  return CreateVisiblePosition(
-      SkipToStartOfEditingBoundary(previous, position));
-}
-
-PositionInFlatTree AdjustForwardPositionToAvoidCrossingEditingBoundaries(
-    const PositionInFlatTree& position,
-    const PositionInFlatTree& anchor) {
+template <typename Strategy>
+PositionTemplate<Strategy> AdjustForwardAlgorithm(
+    const PositionTemplate<Strategy>& position,
+    const PositionTemplate<Strategy>& anchor) {
   if (position.IsNull()) {
     return position;
   }
@@ -144,12 +106,12 @@ PositionInFlatTree AdjustForwardPositionToAvoidCrossingEditingBoundaries(
     const Node& last_editable = *anchor.ComputeContainerNode();
     if (last_editable.IsTextNode()) {
       const auto last_position =
-          PositionInFlatTree::LastPositionInNode(last_editable);
+          PositionTemplate<Strategy>::LastPositionInNode(last_editable);
       if (anchor != last_position) {
         return last_position;
       }
     }
-    return PositionInFlatTree();
+    return PositionTemplate<Strategy>();
   }
 
   // Return `position` itself if the two are from the very same editable region,
@@ -163,14 +125,15 @@ PositionInFlatTree AdjustForwardPositionToAvoidCrossingEditingBoundaries(
   // Returns the last position in the highest non-editable ancestor of `anchor`.
   if (!highest_root) {
     const Node* last_non_editable = anchor.ComputeContainerNode();
-    for (const Node* ancestor = FlatTreeTraversal::Parent(*last_non_editable);
-         ancestor; ancestor = FlatTreeTraversal::Parent(*ancestor)) {
+    for (const Node* ancestor = Strategy::Parent(*last_non_editable); ancestor;
+         ancestor = Strategy::Parent(*ancestor)) {
       if (IsEditable(*ancestor)) {
-        return PositionInFlatTree::LastPositionInNode(*last_non_editable);
+        return PositionTemplate<Strategy>::LastPositionInNode(
+            *last_non_editable);
       }
       last_non_editable = ancestor;
     }
-    return PositionInFlatTree();
+    return PositionTemplate<Strategy>();
   }
 
   // Return the next position after `position` that is in the same editable
@@ -178,9 +141,10 @@ PositionInFlatTree AdjustForwardPositionToAvoidCrossingEditingBoundaries(
   return FirstEditablePositionAfterPositionInRoot(position, *highest_root);
 }
 
-PositionInFlatTree AdjustBackwardPositionToAvoidCrossingEditingBoundaries(
-    const PositionInFlatTree& position,
-    const PositionInFlatTree& anchor) {
+template <typename Strategy>
+PositionTemplate<Strategy> AdjustBackwardAlgorithm(
+    const PositionTemplate<Strategy>& position,
+    const PositionTemplate<Strategy>& anchor) {
   if (position.IsNull()) {
     return position;
   }
@@ -194,12 +158,12 @@ PositionInFlatTree AdjustBackwardPositionToAvoidCrossingEditingBoundaries(
     const Node& first_editable = *anchor.ComputeContainerNode();
     if (first_editable.IsTextNode()) {
       const auto first_position =
-          PositionInFlatTree::FirstPositionInNode(first_editable);
+          PositionTemplate<Strategy>::FirstPositionInNode(first_editable);
       if (anchor != first_position) {
         return first_position;
       }
     }
-    return PositionInFlatTree();
+    return PositionTemplate<Strategy>();
   }
 
   // Return `position` itself if the two are from the very same editable region,
@@ -214,12 +178,100 @@ PositionInFlatTree AdjustBackwardPositionToAvoidCrossingEditingBoundaries(
   // editable.
   // TODO(yosin) Move to the previous non-editable region.
   if (!highest_root) {
-    return PositionInFlatTree();
+    return PositionTemplate<Strategy>();
   }
 
   // Return the last position before `position` that is in the same editable
   // region as this position
   return LastEditablePositionBeforePositionInRoot(position, *highest_root);
+}
+
+template <typename Strategy>
+PositionWithAffinityTemplate<Strategy> NextPositionOfAlgorithm(
+    const PositionWithAffinityTemplate<Strategy>& position,
+    EditingBoundaryCrossingRule rule) {
+  const PositionWithAffinityTemplate<Strategy> next = CreateVisiblePosition(
+      NextVisuallyDistinctCandidate(position.GetPosition(), rule),
+      position.Affinity());
+  switch (rule) {
+    case EditingBoundaryCrossingRule::kCanCross:
+      return next;
+    case EditingBoundaryCrossingRule::kCannotCross:
+      return CreateVisiblePosition(
+          AdjustForwardAlgorithm(next.GetPosition(), position.GetPosition()));
+    case EditingBoundaryCrossingRule::kCanSkipOver:
+      return CreateVisiblePosition(SkipToEndOfEditingBoundary(
+          next.GetPosition(), position.GetPosition()));
+  }
+  NOTREACHED();
+}
+
+template <typename Strategy>
+PositionWithAffinityTemplate<Strategy> PreviousPositionOfAlgorithm(
+    const PositionTemplate<Strategy>& position,
+    EditingBoundaryCrossingRule rule) {
+  const PositionTemplate<Strategy> previous_position =
+      PreviousVisuallyDistinctCandidate(position, rule);
+  // return null visible position if there is no previous visible position
+  if (previous_position.AtStartOfTree()) {
+    return PositionWithAffinityTemplate<Strategy>();
+  }
+
+  // we should always be able to make the affinity downstream, because going
+  // previous from an upstream position can never yield another upstream
+  // position (unless line wrap length is 0!).
+  const PositionWithAffinityTemplate<Strategy> previous =
+      CreateVisiblePosition(previous_position);
+  if (previous.GetPosition() == position) {
+    return PositionWithAffinityTemplate<Strategy>();
+  }
+  switch (rule) {
+    case EditingBoundaryCrossingRule::kCanCross:
+      return previous;
+    case EditingBoundaryCrossingRule::kCannotCross:
+      return CreateVisiblePosition(
+          AdjustBackwardAlgorithm(previous.GetPosition(), position));
+    case EditingBoundaryCrossingRule::kCanSkipOver:
+      return CreateVisiblePosition(
+          SkipToStartOfEditingBoundary(previous.GetPosition(), position));
+  }
+  NOTREACHED();
+}
+
+}  // namespace
+
+PositionInFlatTreeWithAffinity NextPositionOf(
+    const PositionInFlatTreeWithAffinity& position) {
+  return NextPositionOfAlgorithm(position,
+                                 EditingBoundaryCrossingRule::kCanSkipOver);
+}
+
+PositionWithAffinity NextPositionOf(const PositionWithAffinity& position,
+                                    EditingBoundaryCrossingRule rule) {
+  return NextPositionOfAlgorithm(position, rule);
+}
+
+PositionInFlatTreeWithAffinity PreviousPositionOf(
+    const PositionInFlatTree& position) {
+  return PreviousPositionOfAlgorithm(position,
+                                     EditingBoundaryCrossingRule::kCanSkipOver);
+}
+
+PositionWithAffinity PreviousPositionOf(const Position& position,
+                                        EditingBoundaryCrossingRule rule) {
+  return PreviousPositionOfAlgorithm(position, rule);
+}
+
+PositionInFlatTree AdjustForwardPositionToAvoidCrossingEditingBoundaries(
+    const PositionInFlatTree& position,
+    const PositionInFlatTree& anchor) {
+  return AdjustForwardAlgorithm(position, anchor);
+}
+
+PositionInFlatTree AdjustBackwardPositionToAvoidCrossingEditingBoundaries(
+    const PositionInFlatTree& position,
+    const PositionInFlatTree& anchor) {
+  return AdjustBackwardAlgorithm(position, anchor);
 }
 
 PositionInFlatTree StartOfDocument(const PositionInFlatTree& position) {

@@ -631,29 +631,34 @@ PositionTemplate<Strategy> VisuallyDistinctCandidate(
 
 // The host in the tree scope of `highest_root` of the shadow tree that holds
 // the anchor of `position`, or the anchor itself, or null.
+template <typename Strategy>
 const Node* AnchorInTreeScopeOf(const Node& highest_root,
-                                const PositionInFlatTree& position) {
+                                const PositionTemplate<Strategy>& position) {
   return AncestorInTreeScope(TreeScopeOf(highest_root), position.AnchorNode());
 }
 
+template <typename Strategy>
 bool IsInTreeScopeOf(const Node& highest_root,
-                     const PositionInFlatTree& position) {
+                     const PositionTemplate<Strategy>& position) {
   return &TreeScopeOf(*position.AnchorNode()) == &TreeScopeOf(highest_root);
 }
 
+template <typename Strategy>
 bool IsNonEditableIn(const Node& highest_root,
-                     const PositionInFlatTree& position) {
+                     const PositionTemplate<Strategy>& position) {
   return position.IsNotNull() && !IsEditablePosition(position) &&
          NodeTraversal::IsDescendantOf(*position.AnchorNode(), highest_root);
 }
 
 // `position`, or null if it is outside `highest_root`.
-PositionInFlatTree IfWithin(const Node& highest_root,
-                            const PositionInFlatTree& position) {
+template <typename Strategy>
+PositionTemplate<Strategy> IfWithin(
+    const Node& highest_root,
+    const PositionTemplate<Strategy>& position) {
   return position.IsNotNull() &&
                  highest_root.IsInclusiveAncestorOf(*position.AnchorNode())
              ? position
-             : PositionInFlatTree();
+             : PositionTemplate<Strategy>();
 }
 
 }  // namespace
@@ -691,29 +696,38 @@ PositionInFlatTree NextVisuallyDistinctCandidate(
   return VisuallyDistinctCandidate(position, rule, WalkDirection::kForward);
 }
 
+Position PreviousVisuallyDistinctCandidate(const Position& position,
+                                           EditingBoundaryCrossingRule rule) {
+  return VisuallyDistinctCandidate(position, rule, WalkDirection::kBackward);
+}
+
 PositionInFlatTree PreviousVisuallyDistinctCandidate(
     const PositionInFlatTree& position,
     EditingBoundaryCrossingRule rule) {
   return VisuallyDistinctCandidate(position, rule, WalkDirection::kBackward);
 }
 
-PositionInFlatTree FirstEditablePositionAfterPositionInRoot(
-    const PositionInFlatTree& position,
+namespace {
+
+template <typename Strategy>
+PositionTemplate<Strategy> FirstEditablePositionAfterAlgorithm(
+    const PositionTemplate<Strategy>& position,
     const Node& highest_root) {
   // position falls before highestRoot.
-  const auto root_start = PositionInFlatTree::FirstPositionInNode(highest_root);
+  const auto root_start =
+      PositionTemplate<Strategy>::FirstPositionInNode(highest_root);
   if (IsEditable(highest_root) && ComparePositions(position, root_start) < 0) {
     return root_start;
   }
 
-  PositionInFlatTree editable_position = position;
+  PositionTemplate<Strategy> editable_position = position;
   if (!IsInTreeScopeOf(highest_root, position)) {
     const Node* const shadow_ancestor =
         AnchorInTreeScopeOf(highest_root, position);
     if (!shadow_ancestor) {
-      return PositionInFlatTree();
+      return PositionTemplate<Strategy>();
     }
-    editable_position = PositionInFlatTree::AfterNode(*shadow_ancestor);
+    editable_position = PositionTemplate<Strategy>::AfterNode(*shadow_ancestor);
   }
 
   const Node* non_editable_node = nullptr;
@@ -721,7 +735,7 @@ PositionInFlatTree FirstEditablePositionAfterPositionInRoot(
     non_editable_node = editable_position.AnchorNode();
     editable_position =
         IsAtomicNode(*non_editable_node)
-            ? PositionInFlatTree::InParentAfterNode(*non_editable_node)
+            ? PositionTemplate<Strategy>::InParentAfterNode(*non_editable_node)
             : NextVisuallyDistinctCandidate(editable_position);
   }
 
@@ -732,12 +746,14 @@ PositionInFlatTree FirstEditablePositionAfterPositionInRoot(
   if (non_editable_node && editable_position.IsNotNull() &&
       non_editable_node == editable_position.AnchorNode()->LastChild()) {
     // Make sure not to move out of `highest_root`.
-    const auto boundary = PositionInFlatTree::LastPositionInNode(highest_root);
+    const auto boundary =
+        PositionTemplate<Strategy>::LastPositionInNode(highest_root);
     // `NextVisuallyDistinctCandidate` is similar to `NextCandidate`, but
     // it skips the next visually equivalent of `editable_position`.
     // `editable_position` is already "visually distinct" relative to
     // `position`, so use `NextCandidate` here.
-    const PositionInFlatTree next_candidate = NextCandidate(editable_position);
+    const PositionTemplate<Strategy> next_candidate =
+        NextCandidate(editable_position);
     editable_position = next_candidate.IsNotNull() &&
                                 ComparePositions(next_candidate, boundary) < 0
                             ? next_candidate
@@ -746,35 +762,61 @@ PositionInFlatTree FirstEditablePositionAfterPositionInRoot(
   return editable_position;
 }
 
-PositionInFlatTree LastEditablePositionBeforePositionInRoot(
-    const PositionInFlatTree& position,
+template <typename Strategy>
+PositionTemplate<Strategy> LastEditablePositionBeforeAlgorithm(
+    const PositionTemplate<Strategy>& position,
     const Node& highest_root) {
   // When position falls after highestRoot, the result is easy to compute.
-  const auto root_end = PositionInFlatTree::LastPositionInNode(highest_root);
+  const auto root_end =
+      PositionTemplate<Strategy>::LastPositionInNode(highest_root);
   if (ComparePositions(position, root_end) > 0) {
     return root_end;
   }
 
-  PositionInFlatTree editable_position = position;
+  PositionTemplate<Strategy> editable_position = position;
   if (!IsInTreeScopeOf(highest_root, position)) {
     const Node* const shadow_ancestor =
         AnchorInTreeScopeOf(highest_root, position);
     if (!shadow_ancestor) {
-      return PositionInFlatTree();
+      return PositionTemplate<Strategy>();
     }
-    editable_position =
-        PositionInFlatTree::FirstPositionInOrBeforeNode(*shadow_ancestor);
+    editable_position = PositionTemplate<Strategy>::FirstPositionInOrBeforeNode(
+        *shadow_ancestor);
   }
 
   while (IsNonEditableIn(highest_root, editable_position)) {
     const Node& node = *editable_position.AnchorNode();
     editable_position =
         IsAtomicNode(node)
-            ? PositionInFlatTree::InParentBeforeNode(node)
+            ? PositionTemplate<Strategy>::InParentBeforeNode(node)
             : PreviousVisuallyDistinctCandidate(editable_position);
   }
 
   return IfWithin(highest_root, editable_position);
+}
+
+}  // namespace
+
+Position FirstEditablePositionAfterPositionInRoot(const Position& position,
+                                                  const Node& highest_root) {
+  return FirstEditablePositionAfterAlgorithm(position, highest_root);
+}
+
+PositionInFlatTree FirstEditablePositionAfterPositionInRoot(
+    const PositionInFlatTree& position,
+    const Node& highest_root) {
+  return FirstEditablePositionAfterAlgorithm(position, highest_root);
+}
+
+Position LastEditablePositionBeforePositionInRoot(const Position& position,
+                                                  const Node& highest_root) {
+  return LastEditablePositionBeforeAlgorithm(position, highest_root);
+}
+
+PositionInFlatTree LastEditablePositionBeforePositionInRoot(
+    const PositionInFlatTree& position,
+    const Node& highest_root) {
+  return LastEditablePositionBeforeAlgorithm(position, highest_root);
 }
 
 bool IsWhitespace(char16_t character) {

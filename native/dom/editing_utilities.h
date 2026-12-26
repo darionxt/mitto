@@ -157,6 +157,10 @@ PositionInFlatTree NextVisuallyDistinctCandidate(
     const PositionInFlatTree& position,
     EditingBoundaryCrossingRule rule =
         EditingBoundaryCrossingRule::kCannotCross);
+Position PreviousVisuallyDistinctCandidate(
+    const Position& position,
+    EditingBoundaryCrossingRule rule =
+        EditingBoundaryCrossingRule::kCannotCross);
 PositionInFlatTree PreviousVisuallyDistinctCandidate(
     const PositionInFlatTree& position,
     EditingBoundaryCrossingRule rule =
@@ -165,9 +169,13 @@ PositionInFlatTree PreviousVisuallyDistinctCandidate(
 // The nearest editable position in `highest_root` from `position` on or back,
 // or null. One outside goes to the root's start or end if the root is on its
 // way.
+Position FirstEditablePositionAfterPositionInRoot(const Position& position,
+                                                  const Node& highest_root);
 PositionInFlatTree FirstEditablePositionAfterPositionInRoot(
     const PositionInFlatTree& position,
     const Node& highest_root);
+Position LastEditablePositionBeforePositionInRoot(const Position& position,
+                                                  const Node& highest_root);
 PositionInFlatTree LastEditablePositionBeforePositionInRoot(
     const PositionInFlatTree& position,
     const Node& highest_root);

@@ -53,9 +53,15 @@ PositionInFlatTreeWithAffinity NextPositionOf(
     const PositionInFlatTreeWithAffinity& position);
 PositionInFlatTreeWithAffinity PreviousPositionOf(
     const PositionInFlatTree& position);
-// The next visible position in the DOM tree, in an editing host or not, or
-// null.
-PositionWithAffinity NextPositionOf(const PositionWithAffinity& position);
+// The next visible position in the DOM tree and the one before, or null. By
+// `rule` they leave an editing host, or stay in it, or go past what is not
+// editable in it.
+PositionWithAffinity NextPositionOf(
+    const PositionWithAffinity& position,
+    EditingBoundaryCrossingRule rule = EditingBoundaryCrossingRule::kCanCross);
+PositionWithAffinity PreviousPositionOf(
+    const Position& position,
+    EditingBoundaryCrossingRule rule = EditingBoundaryCrossingRule::kCanCross);
 
 // `position`, if one may go there from `anchor`: both are in one editing host,
 // or neither is in any. Else the nearest place further on, or back, that one
