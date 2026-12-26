@@ -15,6 +15,10 @@
 // Upstream: components/input/native_web_keyboard_event_aura.cc
 // Upstream: ui/base/ime/win/input_method_win_base.cc
 // Upstream: content/browser/renderer_host/render_widget_host_view_aura.cc
+// Upstream: content/browser/renderer_host/render_widget_host_view_event_handler.cc
+// Upstream: ui/events/event.cc
+// Upstream: content/browser/renderer_host/render_widget_host_view_event_handler.cc
+// Upstream: ui/events/event.cc
 
 #ifndef MITTO_DOM_MACHINE_KEYBOARD_H_
 #define MITTO_DOM_MACHINE_KEYBOARD_H_

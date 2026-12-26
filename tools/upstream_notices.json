@@ -326,7 +326,8 @@
 "randomized_confidence_utils.cc":[["0a940c1a","Copyright 2025 The Chromium Authors"]],
 "render_frame_host_csp_context.cc":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
 "render_frame_host_impl.cc":[["0a940c1a","Copyright 2013 The Chromium Authors"]],
-"render_widget_host_view_aura.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
+"render_widget_host_view_aura.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]],
+"render_widget_host_view_event_handler.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
 },
 "content/browser/renderer_host/media":{
 "media_devices_manager.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
@@ -1930,6 +1931,7 @@
 "dom_visual_viewport.cc":[["e4ed6f92","Copyright (C) 2016 Google Inc. All rights reserved."]],
 "dom_window.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "dom_window.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"frame.cc":[["874c456c","Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>","                    1999 Lars Knoll <knoll@kde.org>","                    1999 Antti Koivisto <koivisto@kde.org>","                    2000 Simon Hausmann <hausmann@kde.org>","                    2000 Stefan Schimanski <1Stein@gmx.de>","                    2001 George Staikos <staikos@kde.org>","Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All","rights reserved.","Copyright (C) 2005 Alexey Proskuryakov <ap@nypop.com>","Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)","Copyright (C) 2008 Eric Seidel <eric@webkit.org>","Copyright (C) 2008 Google Inc."]],
 "frame.h":[["874c456c","Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>","                    1999-2001 Lars Knoll <knoll@kde.org>","                    1999-2001 Antti Koivisto <koivisto@kde.org>","                    2000-2001 Simon Hausmann <hausmann@kde.org>","                    2000-2001 Dirk Mueller <mueller@kde.org>","                    2000 Stefan Schimanski <1Stein@gmx.de>","Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights","reserved.","Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)","Copyright (C) 2008 Eric Seidel <eric@webkit.org>"]],
 "history.cc":[["69563e15","Copyright (C) 2007 Apple Inc.  All rights reserved."]],
 "history_util.cc":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
@@ -4046,6 +4048,9 @@
 },
 "ui/display/win":{
 "screen_win.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
+},
+"ui/events":{
+"event.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
 },
 "ui/events/blink":{
 "web_input_event.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]]

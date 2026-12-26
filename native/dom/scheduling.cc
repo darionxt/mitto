@@ -32,14 +32,30 @@
 
 #include "mitto/dom/scheduling.h"
 
+#include <algorithm>
+
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/v8_scheduling.h"
 #include "mitto/dom/focus_controller.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/pending_user_input.h"
 #include "mitto/dom/window.h"
+#include "net/base/registry_controlled_domains/registry_controlled_domain.h"
+#include "url/origin.h"
 
 namespace mitto {
+namespace {
+
+// Whether `a` and `b` are of one site, as net::SchemefulSite compares them.
+bool IsSameSite(const url::Origin& a, const url::Origin& b) {
+  return a.IsSameOriginWith(b) ||
+         (!a.opaque() && !b.opaque() && a.scheme() == b.scheme() &&
+          net::registry_controlled_domains::SameDomainOrHost(
+              a, b,
+              net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES));
+}
+
+}  // namespace
 
 Scheduling::Scheduling(Window* window) : window_(window) {}
 
@@ -57,13 +73,27 @@ void Scheduling::Trace(cppgc::Visitor* visitor) const {
 bool Scheduling::IsInputPending(
     const bindings::IsInputPendingOptions& options) const {
   Frame* const frame = window_ ? window_->GetFrame() : nullptr;
-  if (!frame || !PendingUserInput::HasPending()) {
-    return false;
-  }
   // LocalFrame::CanAccessEvent() for a key, whose attribution is the focused
   // frame. None of the events that a Page has yet is a continuous one, which
   // `options` would ask for.
-  return frame->GetFocusController().FocusedFrame() == frame;
+  if (!frame || frame->GetFocusController().FocusedFrame() != frame) {
+    return false;
+  }
+  if (PendingUserInput::HasPending(frame->SessionStorageNamespace())) {
+    return true;
+  }
+  // Blink counts the events of its whole process, so also those that wait for
+  // the other windows there: the ones of this frame's browsing context group
+  // whose frame that has the focus is of its site.
+  const url::Origin origin = window_->GetSecurityOrigin();
+  return std::ranges::any_of(frame->RelatedPages(), [&origin](Frame* top) {
+    if (!PendingUserInput::HasPending(top->SessionStorageNamespace())) {
+      return false;
+    }
+    const Window* const focused =
+        top->GetFocusController().FocusedOrMainFrame().DomWindow();
+    return focused && IsSameSite(focused->GetSecurityOrigin(), origin);
+  });
 }
 
 }  // namespace mitto

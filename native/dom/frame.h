@@ -10,6 +10,16 @@
 // Copyright (C) 2008 Eric Seidel <eric@webkit.org>
 // Copyright (C) Research In Motion Limited 2010. All rights reserved.
 // Copyright (C) 2006 Apple Computer, Inc.
+// Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+//                     1999 Lars Knoll <knoll@kde.org>
+//                     1999 Antti Koivisto <koivisto@kde.org>
+//                     2000 Simon Hausmann <hausmann@kde.org>
+//                     2000 Stefan Schimanski <1Stein@gmx.de>
+//                     2001 George Staikos <staikos@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2005 Alexey Proskuryakov <ap@nypop.com>
+// Copyright (C) 2008 Google Inc.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -32,6 +42,7 @@
 // program's frames are its frames (page_frame.h).
 //
 // Upstream: third_party/blink/renderer/core/frame/frame.h
+// Upstream: third_party/blink/renderer/core/frame/frame.cc
 // Upstream: third_party/blink/renderer/core/page/frame_tree.cc
 
 #ifndef MITTO_DOM_FRAME_H_

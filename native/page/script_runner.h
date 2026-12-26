@@ -130,6 +130,12 @@ class ScriptRunner final : public base::TaskObserver {
   v8::Isolate* isolate() const { return isolate_; }
   const PageStart& start() const { return start_; }
   const scoped_refptr<SessionSender>& sender() const { return sender_; }
+  // Runs `on_window_closed` with the ID of each window that closes, right
+  // after the Session has been told.
+  void SetWindowClosedCallback(
+      base::RepeatingCallback<void(uint64_t)> on_window_closed) {
+    on_window_closed_ = std::move(on_window_closed);
+  }
   const SendFrame& send() const { return send_; }
   const base::RepeatingCallback<void(std::string why)>& refuse() const {
     return refuse_;
@@ -270,6 +276,7 @@ class ScriptRunner final : public base::TaskObserver {
   // context.
   std::vector<std::unique_ptr<PageWindow>> windows_;
   std::set<uint64_t> closed_windows_;
+  base::RepeatingCallback<void(uint64_t)> on_window_closed_;
   // The frames removed and the windows closed in the current task, which go
   // once it ends, as a script of theirs may still run until then.
   std::vector<std::unique_ptr<PageFrame>> removed_frames_;

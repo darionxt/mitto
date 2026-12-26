@@ -594,6 +594,14 @@ class SessionLink final : public PageChannel::Delegate
                                                       call, goes_on));
                       },
                       io_thread, base::Unretained(this)));
+    runner_->SetWindowClosedCallback(base::BindRepeating(
+        [](scoped_refptr<base::SingleThreadTaskRunner> io_thread,
+           SessionLink* link, uint64_t window) {
+          io_thread->PostTask(FROM_HERE,
+                              base::BindOnce(&SessionLink::EndInputOf,
+                                             base::Unretained(link), window));
+        },
+        io_thread, base::Unretained(this)));
     // Input goes before what the start is posted with.
     io_thread->PostTask(FROM_HERE, base::BindOnce(&SessionLink::StartInput,
                                                   base::Unretained(this)));
@@ -676,6 +684,7 @@ class SessionLink final : public PageChannel::Delegate
 
   // What the main thread tells the player, on the I/O thread.
   void StartInput() { input_player_->Start(); }
+  void EndInputOf(uint64_t window) { input_player_->OnWindowClosed(window); }
   void AnswerInput(uint64_t call, bool goes_on) {
     if (goes_on) {
       input_player_->Continue(call);
