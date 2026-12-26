@@ -1861,6 +1861,7 @@ Known Gaps of scrolling:
 - A scroll to a URL's fragment and to what a traversal of the session history restores does nothing.
 - `scrollIntoView()` and `scrollIntoViewIfNeeded()` in a document with a box that layout only stands in for, or in a frame of one that they scroll, may show another place than Chrome, and report the member. So may what takes the focus there and `reportValidity()`, which report nothing.
 - The caret of a text field, a textarea or an editing host that takes the focus does not scroll into view. The box of a text field does, but a textarea and an editing host stay where they are.
+- A list box does not scroll to the option that a script or a key selects.
 - A frame of another process in Chrome asks its parent's to scroll, which does so a little later. In a Page the parent has scrolled once the call returns.
 - Scroll snapping, `scroll-initial-target` and scroll anchoring change no offset, and a container's `scroll-state()` is unknown.
 - Scroll markers and scroll buttons are not ported yet.
