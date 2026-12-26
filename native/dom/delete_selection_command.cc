@@ -51,7 +51,6 @@
 #include "mitto/dom/local_caret_rect.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/node_traversal.h"
-#include "mitto/dom/node_vector.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/position_units.h"
 #include "mitto/dom/relocatable_position.h"
