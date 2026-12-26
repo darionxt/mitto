@@ -35,6 +35,7 @@
 
 #include <stdint.h>
 
+#include <string>
 #include <string_view>
 
 #include "mitto/dom/editing_forward.h"
@@ -51,6 +52,12 @@ class Node;
 // inert one is read-only, and so is one with an inert attribute and no
 // style. False for a pseudo-element, and in a document that no frame shows.
 bool IsEditable(const Node& node);
+// Whether a user may put more than text there too: not in a
+// `contenteditable=plaintext-only`.
+bool IsRichlyEditable(const Node& node);
+// Whether an edit may change the children of `parent`: it is editable, or no
+// window shows it, as what an edit puts together before it goes in.
+bool CanEditChildrenOf(const Node& parent);
 // Blink's IsRootEditableElement(): an editable element whose parent is not,
 // or the body: an editing host.
 bool IsRootEditableElement(const Element& element);
@@ -91,6 +98,11 @@ bool IsTextControl(const Node& node);
 bool IsUserSelectContain(const Node& node);
 // Whether `node` is an HTML element whose local name is `name`.
 bool IsHTMLElementNamed(const Node& node, std::u16string_view name);
+// Whether `node` is a span that holds a tab, as edits make them:
+// `<span style="white-space:pre">`. Brings the styles up to date.
+bool IsTabSpanElement(const Node& node);
+// The one that `node`, a text, is in, or null.
+Element* TabSpanElementOf(const Node& node);
 // Whether `node` is a table with a box.
 bool IsDisplayInsideTable(const Node* node);
 // Whether `node` has a box that is not in a line, and whether that is a
@@ -119,6 +131,10 @@ const Element* EnclosingBlock(const PositionInFlatTree& position);
 // which is not null.
 TextDirection DirectionOfEnclosingBlockOf(const PositionInFlatTree& position);
 
+// The offset of the first place in `node` where a caret may stand, if it is a
+// text that shows, and 0 of any other node.
+uint32_t CaretMinOffset(const Node& node);
+
 // The next place past or before the offset `current` in `node` that is not in
 // a grapheme cluster, for a text, or the next offset for any other node.
 uint32_t PreviousGraphemeBoundaryOf(const Node& node, uint32_t current);
@@ -133,6 +149,10 @@ PositionInFlatTree PreviousCandidate(const PositionInFlatTree& position);
 // The nearest one that does not look the same as `position`, or null. With
 // kCanSkipOver, one from an editable position goes past what is not editable in
 // the same editing host.
+Position NextVisuallyDistinctCandidate(
+    const Position& position,
+    EditingBoundaryCrossingRule rule =
+        EditingBoundaryCrossingRule::kCannotCross);
 PositionInFlatTree NextVisuallyDistinctCandidate(
     const PositionInFlatTree& position,
     EditingBoundaryCrossingRule rule =
@@ -151,6 +171,16 @@ PositionInFlatTree FirstEditablePositionAfterPositionInRoot(
 PositionInFlatTree LastEditablePositionBeforePositionInRoot(
     const PositionInFlatTree& position,
     const Node& highest_root);
+
+// What an edit takes for white space: a space, a no-break space, a line feed or
+// a tab.
+bool IsWhitespace(char16_t character);
+// `text` with its white space as spaces and no-break spaces in turn, so that
+// each of them shows, and with no-break ones where it starts a paragraph or, if
+// `should_emit_nbsp_before_end`, ends.
+std::u16string StringWithRebalancedWhitespace(std::u16string_view text,
+                                              bool start_is_start_of_paragraph,
+                                              bool should_emit_nbsp_before_end);
 
 // Where `position` goes as `node`, which has a parent, is about to be removed:
 // to the place of `node` if it is in there, through the shadow trees too, and
