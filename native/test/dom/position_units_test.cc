@@ -197,8 +197,8 @@ TEST(PositionUnitsTest, WordInTextThatTextTransformMakesLonger) {
             "<p>a\u00DF |b</p>");
   EXPECT_EQ(EndOfWord(base::StrCat({kUpperCase, u"<p>|a\u00DF</p>"})),
             "<p>a\u00DF|</p>");
-  EXPECT_EQ(StartOfWord(base::StrCat({kUpperCase, u"<p>a\u00DF b|</p>"})),
-            "<p>a\u00DF |b</p>");
+  EXPECT_EQ(StartOfWord(base::StrCat({kUpperCase, u"<p>a\u00DF b|c</p>"})),
+            "<p>a\u00DF |bc</p>");
 }
 
 // https://crbug.com/40848794
