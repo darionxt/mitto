@@ -194,6 +194,7 @@
 
 namespace mitto {
 
+class CompositorScroll;
 class FrameScrolling;
 class LayoutBox;
 class LayoutView;
@@ -259,6 +260,13 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   // What runs as a scroll ends. A script's that goes nowhere drops it.
   using ScrollCallback = base::OnceCallback<void(ScrollCompletionMode)>;
 
+  // A frame of the compositor.
+  struct CompositorFrame {
+    base::TimeTicks time;
+    // The time from one frame of the display to the next.
+    base::TimeDelta interval;
+  };
+
   // What moves the box in a smooth scroll in Chrome.
   enum class ScrollThread {
     // ShouldScrollOnMainThread().
@@ -310,6 +318,13 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
                   ScrollDirectionPhysical direction,
                   ScrollCallback on_finish);
 
+  // InputHandler::FindNodeToLatch(): whether a sequence of wheel events whose
+  // first is one of `delta` scrolls this box, and not one around it: if it can
+  // go that way, or keeps the user's scrolls to itself.
+  bool LatchesTo(const gfx::Vector2dF& delta);
+  // The scroll of the wheel, for a box that is not disposed of.
+  CompositorScroll& EnsureCompositorScroll();
+
   // Tells the page that a scroll has ended.
   void OnScrollFinished();
 
@@ -341,6 +356,7 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   void CancelProgrammaticScrollAnimation();
 
  private:
+  friend class CompositorScroll;
   friend class ProgrammaticScrollAnimator;
   friend class ScrollAnimator;
 
@@ -357,6 +373,10 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   gfx::Vector2d ComputeScrollableSize() const;
   gfx::Vector2d ClampNonScrollableAxesOffsets(gfx::Vector2d offset) const;
 
+  // The box has moved by `adjustment`, but for a smooth scroll of the user's
+  // that runs, which goes on by as much as it had left.
+  void AdjustAnimations(const gfx::Vector2d& adjustment);
+
   // Whether a scroll to `offset` would leave the content where it is.
   bool ScrollOffsetIsNoop(const ScrollOffset& offset) const;
   void ScrollOffsetChanged(const ScrollOffset& offset, ScrollType type);
@@ -369,6 +389,10 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   // whether a box around it scrolls on where its own content ends.
   bool ScrollsOverflow() const;
   bool CanPropagateScroll() const;
+  // The same for one axis, as the compositor's scroll node has it.
+  bool CanPropagateScroll(Axis axis) const;
+  // NeedsScrollAndScrollTranslation(): whether the compositor knows of the box.
+  bool HasScrollNode() const;
   ScrollThread GetScrollThread() const;
   // Returns whether there was something to tell of.
   bool EnqueueScrollEventIfNeeded();
@@ -384,6 +408,8 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   cppgc::Member<ProgrammaticScrollAnimator> programmatic_scroll_animator_;
   // Null until the first scroll of a key.
   cppgc::Member<ScrollAnimator> scroll_animator_;
+  // Null until the first scroll of the wheel.
+  cppgc::Member<CompositorScroll> compositor_scroll_;
   ScrollOffset scroll_offset_;
   // The offset that the last `scroll` event was for.
   ScrollOffset last_committed_scroll_offset_;

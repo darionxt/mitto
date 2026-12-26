@@ -169,6 +169,7 @@
 #include "mitto/dom/window.h"
 #include "mitto/geometry/physical_offset.h"
 #include "mitto/geometry/physical_size.h"
+#include "mitto/layout/compositor_scroll.h"
 #include "mitto/layout/geometry/box_strut.h"
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/layout_box.h"
@@ -186,6 +187,13 @@ namespace {
 
 // From which scale on Chrome composites text without its subpixels.
 constexpr double kHighDPIDeviceScaleFactor = 1.5;
+
+// Whether a scroll of the user's that the box can't take goes on to the one
+// around it.
+bool Propagates(EOverscrollBehavior behavior) {
+  return behavior == EOverscrollBehavior::kAuto ||
+         behavior == EOverscrollBehavior::kChain;
+}
 
 // Those of cc/input/scroll_utils.h, of which only a Mac limits how much of the
 // last page a new one shows.
@@ -266,6 +274,7 @@ void ScrollableArea::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(frame_scrolling_);
   visitor->Trace(programmatic_scroll_animator_);
   visitor->Trace(scroll_animator_);
+  visitor->Trace(compositor_scroll_);
 }
 
 // static
@@ -290,6 +299,7 @@ void ScrollableArea::Dispose() {
     scroll_animator_->CancelAnimation();
     scroll_animator_ = nullptr;
   }
+  compositor_scroll_ = nullptr;
   frame_scrolling_->RemoveScrollableArea(*this);
   box_ = nullptr;
 }
@@ -359,9 +369,7 @@ bool ScrollableArea::SetProgrammaticScrollOffset(const ScrollOffset& offset,
   }
   // If the programmatic scroll was not animated, we should adjust, but not
   // cancel, a user scroll animation already in progress.
-  if (scroll_animator_) {
-    scroll_animator_->AdjustAnimation(adjustment);
-  }
+  AdjustAnimations(adjustment);
   OnScrollFinished();
   if (on_finish) {
     std::move(on_finish).Run(ScrollCompletionMode::kFinished);
@@ -414,10 +422,47 @@ void ScrollableArea::ClampScrollOffsetAfterOverflowChange() {
     const gfx::Vector2d adjustment = gfx::ToRoundedVector2d(clamped_offset) -
                                      gfx::ToRoundedVector2d(scroll_offset_);
     ScrollOffsetChanged(clamped_offset, ScrollType::kClamping);
-    if (scroll_animator_) {
-      scroll_animator_->AdjustAnimation(adjustment);
-    }
+    AdjustAnimations(adjustment);
   }
+}
+
+void ScrollableArea::AdjustAnimations(const gfx::Vector2d& adjustment) {
+  if (scroll_animator_) {
+    scroll_animator_->AdjustAnimation(adjustment);
+  }
+  if (compositor_scroll_) {
+    compositor_scroll_->AdjustAnimation(adjustment);
+  }
+}
+
+bool ScrollableArea::LatchesTo(const gfx::Vector2dF& delta) {
+  if (!HasScrollNode()) {
+    return false;
+  }
+  const bool can_propagate_x = CanPropagateScroll(Axis::kHorizontal);
+  const bool can_propagate_y = CanPropagateScroll(Axis::kVertical);
+  if (!UserInputScrollable(Axis::kHorizontal) &&
+      !UserInputScrollable(Axis::kVertical) && can_propagate_x &&
+      can_propagate_y) {
+    return false;
+  }
+  // CanConsumeDelta().
+  if (!EnsureCompositorScroll().ComputeScrollDelta(delta).IsZero()) {
+    return true;
+  }
+  // If we reach a node with non-auto overscroll-behavior and we still haven't
+  // latched, we must latch to it.
+  return (delta.x() != 0 && !can_propagate_x) ||
+         (delta.y() != 0 && !can_propagate_y);
+}
+
+CompositorScroll& ScrollableArea::EnsureCompositorScroll() {
+  CHECK(box_);
+  if (!compositor_scroll_) {
+    compositor_scroll_ =
+        bindings::MakeGarbageCollected<CompositorScroll>(*this);
+  }
+  return *compositor_scroll_;
 }
 
 void ScrollableArea::ProcessDeferredScrollEvents() {
@@ -434,6 +479,9 @@ void ScrollableArea::ApplyCompositorUpdate(base::TimeTicks frame_time) {
   }
   if (programmatic_scroll_animator_) {
     programmatic_scroll_animator_->ApplyCompositorUpdate(frame_time);
+  }
+  if (compositor_scroll_) {
+    compositor_scroll_->ApplyCompositorUpdate(frame_time);
   }
 }
 
@@ -456,12 +504,16 @@ void ScrollableArea::UpdateCompositorScrollAnimations(
   if (scroll_animator_) {
     scroll_animator_->UpdateCompositorAnimations();
   }
+  if (compositor_scroll_) {
+    compositor_scroll_->UpdateAnimationState();
+  }
 }
 
 bool ScrollableArea::NeedsFrames() const {
   return (programmatic_scroll_animator_ &&
           programmatic_scroll_animator_->NeedsFrames()) ||
-         (scroll_animator_ && scroll_animator_->NeedsFrames());
+         (scroll_animator_ && scroll_animator_->NeedsFrames()) ||
+         (compositor_scroll_ && compositor_scroll_->NeedsFrames());
 }
 
 bool ScrollableArea::UserInputScrollable(Axis axis) const {
@@ -579,7 +631,8 @@ void ScrollableArea::OnScrollFinished() {
 bool ScrollableArea::HasRunningAnimation() const {
   return (programmatic_scroll_animator_ &&
           programmatic_scroll_animator_->HasRunningAnimation()) ||
-         (scroll_animator_ && scroll_animator_->HasRunningAnimation());
+         (scroll_animator_ && scroll_animator_->HasRunningAnimation()) ||
+         (compositor_scroll_ && compositor_scroll_->IsScrolling());
 }
 
 bool ScrollableArea::RegisterForAnimation() {
@@ -602,12 +655,28 @@ bool ScrollableArea::ScrollsOverflow() const {
 
 bool ScrollableArea::CanPropagateScroll() const {
   const ComputedStyle& style = box_->Style();
-  const auto propagates = [](EOverscrollBehavior behavior) {
-    return behavior == EOverscrollBehavior::kAuto ||
-           behavior == EOverscrollBehavior::kChain;
-  };
-  return propagates(style.OverscrollBehaviorX()) &&
-         propagates(style.OverscrollBehaviorY());
+  return Propagates(style.OverscrollBehaviorX()) &&
+         Propagates(style.OverscrollBehaviorY());
+}
+
+bool ScrollableArea::CanPropagateScroll(Axis axis) const {
+  const bool horizontal = axis == Axis::kHorizontal;
+  if (!(ScrollableAxes(*box_) &
+        (horizontal ? kPhysicalAxesHorizontal : kPhysicalAxesVertical))) {
+    return true;
+  }
+  const ComputedStyle& style = box_->Style();
+  return Propagates(horizontal ? style.OverscrollBehaviorX()
+                               : style.OverscrollBehaviorY());
+}
+
+bool ScrollableArea::HasScrollNode() const {
+  // Until a box has scrolled, the compositor only knows of one whose content is
+  // out of reach along an axis that the user can scroll, or that keeps the
+  // user's scrolls to itself.
+  return ScrollsOverflow() || !scroll_offset_.IsZero() ||
+         !ScrollOffsetToPosition(scroll_offset_).IsOrigin() ||
+         !CanPropagateScroll();
 }
 
 ScrollableArea::ScrollThread ScrollableArea::GetScrollThread() const {
@@ -625,12 +694,7 @@ ScrollableArea::ScrollThread ScrollableArea::GetScrollThread() const {
   if (is_root_scroller) {
     return ScrollThread::kCompositor;
   }
-  // NeedsScrollAndScrollTranslation(): until a box has scrolled, the compositor
-  // only knows of one whose content is out of reach along an axis that the user
-  // can scroll, or that keeps the user's scrolls to itself.
-  if (!ScrollsOverflow() && scroll_offset_.IsZero() &&
-      ScrollOffsetToPosition(scroll_offset_).IsOrigin() &&
-      CanPropagateScroll()) {
+  if (!HasScrollNode()) {
     return ScrollThread::kMain;
   }
   // WidgetBase::ComputeLCDTextPreference(), and then
