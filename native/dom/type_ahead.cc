@@ -24,6 +24,10 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
+// Copyright 2011 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Upstream: base/i18n/string_search.cc
 // Upstream: third_party/blink/renderer/core/html/forms/type_ahead.cc
 

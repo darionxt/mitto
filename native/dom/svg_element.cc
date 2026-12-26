@@ -16,6 +16,10 @@
 // Copyright (C) 2010 Rob Buis <rwlbuis@gmail.com>
 // Copyright (C) 2004, 2005, 2007 Nikolas Zimmermann <zimmermann@kde.org>
 // Copyright (C) 2004, 2005, 2006, 2010 Rob Buis <buis@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2008 Rob Buis <buis@kde.org>
+// Copyright (C) 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2008 Alp Toker <alp@atoker.com>
+// Copyright (C) 2009 Cameron McCormack <cam@mcc.id.au>
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public

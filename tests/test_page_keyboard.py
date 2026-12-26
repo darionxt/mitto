@@ -2,7 +2,8 @@
 they come, how a call ends, and what a key lets a page do.
 
 What Chrome gave is in the Baselines of input, tests/baselines/157/input/, whose keys are replayed here from the first one
-on. What a key does to a field or the focus is not here yet. docs/runtime.md, "Input", says what a Page does.
+on. What a key does to a field is not here yet, and what the others do by themselves is in tests/test_page_key_actions.py.
+docs/runtime.md, "Input", says what a Page does.
 """
 
 import concurrent.futures
@@ -128,14 +129,14 @@ def test_the_events_of_keys_are_chromes(page_program: None, monkeypatch: pytest.
 
 
 def _key_events(form: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """The events of keys of a Normal Form, up to those of the Tab key, which does not move the focus yet."""
+    """The events of keys and of the focus in a Normal Form from the first key on, before which the mouse has moved."""
     events = cast(list[dict[str, Any]], form["events"])
-    keys = [
+    from_first_key = itertools.dropwhile(lambda event: event["type"] != "keydown", events)
+    return [
         {name: value for name, value in event.items() if name != "state"}
-        for event in events
-        if event["type"] in ("keydown", "keypress", "keyup")
+        for event in from_first_key
+        if event["type"] in ("keydown", "keypress", "keyup", "blur", "focusout", "focus", "focusin")
     ]
-    return list(itertools.takewhile(lambda event: event.get("key") != "Tab", keys))
 
 
 def test_type_goes_to_the_element_with_the_focus(page: Any) -> None:
