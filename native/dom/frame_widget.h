@@ -113,7 +113,9 @@ class FrameWidget {
 
     base::WeakPtr<Frame> local_root;
     WebMouseEvent event;
-    gfx::PointF position_in_window;
+    // The innermost frame at the place of the mouse, of any process, if that
+    // was looked for.
+    base::WeakPtr<Frame> frame;
   };
 
   WebInputEventResult HandleKeyEvent(const WebKeyboardEvent& event);
@@ -125,10 +127,11 @@ class FrameWidget {
   void SetNeedsMainFrame();
 
   // RenderWidgetHostInputEventRouter::DispatchMouseEvent(): appends to `events`
-  // what each frame gets as the mouse goes to `target`, the topmost frame of
-  // its process.
+  // what each frame gets as the mouse goes to `frame`, the innermost at its
+  // place, or to that at the top if this is null, as it can be where all are of
+  // one process.
   void RouteMouseEvent(const WebMouseEvent& event,
-                       Frame& target,
+                       Frame* frame,
                        std::vector<RoutedEvent>& events);
   // SendMouseEnterOrLeaveEvents(): of those, what the frames get that the mouse
   // goes out of or into, and between, on its way.

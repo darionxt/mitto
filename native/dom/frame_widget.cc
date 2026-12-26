@@ -167,10 +167,8 @@ constexpr base::TimeDelta kMaxRafDelay = base::Seconds(5);
 }  // namespace
 
 FrameWidget::RoutedEvent::RoutedEvent(Frame& target, const WebMouseEvent& sent)
-    : local_root(target.GetWeakPtr()),
-      event(sent),
-      position_in_window(sent.position_in_widget) {
-  event.position_in_widget = PositionIn(target, position_in_window);
+    : local_root(target.GetWeakPtr()), event(sent) {
+  event.position_in_widget = PositionIn(target, sent.position_in_widget);
 }
 
 FrameWidget::RoutedEvent::RoutedEvent(const RoutedEvent&) = default;
@@ -283,7 +281,7 @@ void FrameWidget::HandleMouseEvent(const WebMouseEvent& event) {
   // once those that the mouse was in below it have theirs.
   DispatchRafAlignedInput();
   std::vector<RoutedEvent> events;
-  RouteMouseEvent(event, *top_, events);
+  RouteMouseEvent(event, /*frame=*/nullptr, events);
   DispatchRoutedEvents(events);
 }
 
@@ -310,10 +308,9 @@ void FrameWidget::DispatchRafAlignedInput() {
     std::vector<RoutedEvent> events;
     for (const WebMouseEvent& move : moves) {
       // RenderWidgetTargeter's answer.
-      Frame& target = has_remote_frames
-                          ? LocalRootOf(FrameAt(move.position_in_widget))
-                          : *top_;
-      RouteMouseEvent(move, target, events);
+      RouteMouseEvent(
+          move, has_remote_frames ? &FrameAt(move.position_in_widget) : nullptr,
+          events);
     }
     DispatchRoutedEvents(events);
   }
@@ -350,10 +347,17 @@ Frame& FrameWidget::FrameAt(const gfx::PointF& position) const {
 }
 
 void FrameWidget::RouteMouseEvent(const WebMouseEvent& event,
-                                  Frame& target,
+                                  Frame* frame,
                                   std::vector<RoutedEvent>& events) {
+  Frame& target = frame ? LocalRootOf(*frame) : *top_;
+  const size_t begin = events.size();
   SendMouseEnterOrLeaveEvents(event, target, events);
   events.emplace_back(target, event);
+  if (frame) {
+    for (size_t i = begin; i < events.size(); ++i) {
+      events[i].frame = frame->GetWeakPtr();
+    }
+  }
 }
 
 void FrameWidget::SendMouseEnterOrLeaveEvents(
@@ -409,7 +413,7 @@ void FrameWidget::DispatchRoutedEvents(const std::vector<RoutedEvent>& events) {
   // The moves that go out as one, at the place of the first, before any script
   // runs. A leave has none.
   std::vector<std::vector<WebMouseEvent>> coalesced_events(events.size());
-  std::vector<gfx::PointF> positions;
+  std::vector<const RoutedEvent*> last_moves;
   std::vector<bool> has_joined(events.size());
   for (size_t i = 0; i < events.size(); ++i) {
     const RoutedEvent& first = events[i];
@@ -417,7 +421,7 @@ void FrameWidget::DispatchRoutedEvents(const std::vector<RoutedEvent>& events) {
       continue;
     }
     coalesced_events[i].push_back(first.event);
-    gfx::PointF position = first.position_in_window;
+    const RoutedEvent* last = &first;
     for (size_t next = i + 1; next < events.size(); ++next) {
       if (events[next].local_root.get() != first.local_root.get()) {
         continue;
@@ -426,21 +430,26 @@ void FrameWidget::DispatchRoutedEvents(const std::vector<RoutedEvent>& events) {
         break;
       }
       coalesced_events[i].push_back(events[next].event);
-      position = events[next].position_in_window;
+      last = &events[next];
       has_joined[next] = true;
     }
-    positions.push_back(position);
+    last_moves.push_back(last);
   }
 
-  // By where the frames are now, as the events are. The next to go out is the
-  // last. Nobody asks for one that is the first event of all, as no script runs
-  // before it.
+  // By where the frames were as the moves were routed. The next to go out is
+  // the last. Nobody asks for one that is the first event of all, as no script
+  // runs before it.
   const bool starts_with_move =
       !coalesced_events.empty() && !coalesced_events.front().empty();
-  for (size_t i = positions.size(); i > 0; --i) {
-    undelivered_targets_.push_back(
-        i == 1 && starts_with_move ? nullptr
-                                   : FrameAt(positions[i - 1]).GetWeakPtr());
+  for (size_t i = last_moves.size(); i > 0; --i) {
+    const RoutedEvent& last = *last_moves[i - 1];
+    if (last.frame || (i == 1 && starts_with_move)) {
+      undelivered_targets_.push_back(last.frame);
+    } else {
+      // All frames are of one process, and the place is that in the window.
+      undelivered_targets_.push_back(
+          FrameAt(last.event.position_in_widget).GetWeakPtr());
+    }
   }
   for (size_t i = 0; i < events.size(); ++i) {
     if (has_joined[i]) {
