@@ -23,7 +23,6 @@ from tools.capture import (
     CREDENTIALS_COOKIE_SET_PATH,
     CROSS_SITE_HOST,
     DOCUMENT_CASES,
-    DOCUMENT_LAST_PATH,
     DOCUMENT_PATH,
     DOCUMENT_RUNS,
     DOCUMENTS_FORMS_PATH,
@@ -139,9 +138,10 @@ class Replay:
             the clicker of a recording does: with the mouse, so that the click's user activation makes the navigation
             that it starts, or the window that it opens, the user's.
         until: The path that the page's own script asks for last: the Page stays open until the server has had a request
-            for it, by when every other request of the page has ended, so that closing the Page, or a navigation, cancels
-            none. For a navigation, the path that the window it went in asks for last, in a window that the page opened,
-            where the Page's own document stays.
+            for it, by when every other request of the page has ended. That one is still under way, so that a Page which
+            closed then could cancel it. `settles` or `shows_next` says how it waits for the end, unless the page loads
+            only once the answer has come, which opening the Page waits for. For a navigation, the path that the window
+            it went in asks for last, in a window that the page opened, where the Page's own document stays.
         settles: Whether the Page then stays until its document has navigated no further for a while, for a page whose
             own script navigates on once it has asked for the request, or still has requests under way, so that closing
             the Page cancels none of them.
@@ -452,48 +452,36 @@ def _document_replays() -> dict[str, Replay]:
             through_page=True,
             until=_PATHS["xslt_processing_instruction"],
         ),
-        "document_style": Replay(RequestKind.STYLE, page=DOCUMENT_PATH, through_page=True, until=DOCUMENT_LAST_PATH),
-        "document_preload_style": Replay(
-            RequestKind.STYLE, page=DOCUMENT_PATH, through_page=True, until=DOCUMENT_LAST_PATH
-        ),
-        "document_preload_script": Replay(
-            RequestKind.SCRIPT, page=DOCUMENT_PATH, through_page=True, until=DOCUMENT_LAST_PATH
-        ),
-        "document_preload_image": Replay(
-            RequestKind.IMAGE, page=DOCUMENT_PATH, through_page=True, until=DOCUMENT_LAST_PATH
-        ),
-        "document_preload_font": Replay(
-            RequestKind.FONT, page=DOCUMENT_PATH, through_page=True, until=DOCUMENT_LAST_PATH
-        ),
-        "document_script": Replay(RequestKind.SCRIPT, page=DOCUMENT_PATH, through_page=True, until=DOCUMENT_LAST_PATH),
-        "document_image_small": Replay(
-            RequestKind.IMAGE, page=DOCUMENT_PATH, through_page=True, until=DOCUMENT_LAST_PATH
-        ),
-        "document_image": Replay(RequestKind.IMAGE, page=DOCUMENT_PATH, through_page=True, until=DOCUMENT_LAST_PATH),
-        "document_style_body": Replay(
-            RequestKind.STYLE, page=DOCUMENT_PATH, through_page=True, until=DOCUMENT_LAST_PATH
-        ),
-        "document_script_deferred": Replay(
-            RequestKind.SCRIPT, page=DOCUMENT_PATH, through_page=True, until=DOCUMENT_LAST_PATH
-        ),
-        "favicon": Replay(RequestKind.FAVICON, page=DOCUMENT_PATH, through_page=True, until=DOCUMENT_LAST_PATH),
+        # The document's script asks for its last path, and shows its next link once the answer has come, by when every
+        # other request of the document has ended.
+        "document_style": Replay(RequestKind.STYLE, page=DOCUMENT_PATH, through_page=True, shows_next=True),
+        "document_preload_style": Replay(RequestKind.STYLE, page=DOCUMENT_PATH, through_page=True, shows_next=True),
+        "document_preload_script": Replay(RequestKind.SCRIPT, page=DOCUMENT_PATH, through_page=True, shows_next=True),
+        "document_preload_image": Replay(RequestKind.IMAGE, page=DOCUMENT_PATH, through_page=True, shows_next=True),
+        "document_preload_font": Replay(RequestKind.FONT, page=DOCUMENT_PATH, through_page=True, shows_next=True),
+        "document_script": Replay(RequestKind.SCRIPT, page=DOCUMENT_PATH, through_page=True, shows_next=True),
+        "document_image_small": Replay(RequestKind.IMAGE, page=DOCUMENT_PATH, through_page=True, shows_next=True),
+        "document_image": Replay(RequestKind.IMAGE, page=DOCUMENT_PATH, through_page=True, shows_next=True),
+        "document_style_body": Replay(RequestKind.STYLE, page=DOCUMENT_PATH, through_page=True, shows_next=True),
+        "document_script_deferred": Replay(RequestKind.SCRIPT, page=DOCUMENT_PATH, through_page=True, shows_next=True),
+        "favicon": Replay(RequestKind.FAVICON, page=DOCUMENT_PATH, through_page=True, shows_next=True),
         # What a link with rel="prefetch" asks for, which the document's script adds once it has loaded.
-        "prefetch": Replay(RequestKind.PREFETCH, page=DOCUMENT_PATH, through_page=True, until=DOCUMENT_LAST_PATH),
+        "prefetch": Replay(RequestKind.PREFETCH, page=DOCUMENT_PATH, through_page=True, shows_next=True),
         "prefetch_cross_site": Replay(
-            RequestKind.PREFETCH, host=CROSS_SITE_HOST, page=DOCUMENT_PATH, through_page=True, until=DOCUMENT_LAST_PATH
+            RequestKind.PREFETCH, host=CROSS_SITE_HOST, page=DOCUMENT_PATH, through_page=True, shows_next=True
         ),
         # What a link with rel="preload" and as="track" asks for, which the document's script adds after the prefetches.
-        "preload_track": Replay(RequestKind.TRACK, page=DOCUMENT_PATH, through_page=True, until=DOCUMENT_LAST_PATH),
+        "preload_track": Replay(RequestKind.TRACK, page=DOCUMENT_PATH, through_page=True, shows_next=True),
         "preload_track_cross_site": Replay(
-            RequestKind.TRACK, host=CROSS_SITE_HOST, page=DOCUMENT_PATH, through_page=True, until=DOCUMENT_LAST_PATH
+            RequestKind.TRACK, host=CROSS_SITE_HOST, page=DOCUMENT_PATH, through_page=True, shows_next=True
         ),
         # The stale revalidations of a script and an image that the document's script asks for twice after the track
         # preloads, which need an HTTP cache to take the stale response from.
         "stale_revalidation_script": Replay(
-            RequestKind.SCRIPT, page=DOCUMENT_PATH, cache=True, through_page=True, until=DOCUMENT_LAST_PATH
+            RequestKind.SCRIPT, page=DOCUMENT_PATH, cache=True, through_page=True, shows_next=True
         ),
         "stale_revalidation_image": Replay(
-            RequestKind.IMAGE, page=DOCUMENT_PATH, cache=True, through_page=True, until=DOCUMENT_LAST_PATH
+            RequestKind.IMAGE, page=DOCUMENT_PATH, cache=True, through_page=True, shows_next=True
         ),
         "navigation_form_get": Replay(RequestKind.NAVIGATION, page=DOCUMENTS_FORMS_PATH),
         # The page's script submits these forms into frames, one after another, with no user activation, as a Page's
@@ -542,10 +530,8 @@ def _style_replays() -> dict[str, Replay]:
     module, or raises an image's priority when its layout finds the image in the viewport. Each that no Page makes yet
     names the issue that makes a Page do so. A Page of the first page stays until the page says that the case's part is
     done, which each part does by itself, so that an issue can clear its marks before another clears its own, and then
-    for a while longer, since the requests that say so are still under way and closing the Page would cancel them. A
-    Page of the images' page stays until the run's last request. The kind of a paint worklet's module is the nearest
-    that a caller has, which only says that the request is no navigation: its maker adds the Request Kind that the
-    Baselines show.
+    for a while longer, since the requests that say so are still under way and closing the Page would cancel them. So
+    does a Page of the images' page, after the run's last request.
     """
     done = STYLE_RUNS[0].done_path
 
@@ -573,15 +559,17 @@ def _style_replays() -> dict[str, Replay]:
     images_and_fonts = STYLE_IMAGES_AND_FONTS_DONE_PATH
     paint_worklets = STYLE_PAINT_WORKLETS_DONE_PATH
     css_modules = STYLE_CSS_MODULES_DONE_PATH
-    priority = Replay(RequestKind.IMAGE, page=STYLE_PRIORITY_PATH, made_by_a_page=735, through_page=True, until=done)
+    priority = Replay(
+        RequestKind.IMAGE, page=STYLE_PRIORITY_PATH, made_by_a_page=735, through_page=True, until=done, settles=True
+    )
     return {
         **{name: style(RequestKind.IMAGE, 724, images_and_fonts) for name in images},
         "style_image_cross_site": style(RequestKind.IMAGE, 724, images_and_fonts, CROSS_SITE_HOST),
         "style_font": style(RequestKind.FONT, 724, images_and_fonts),
         "style_font_unused": style(RequestKind.FONT, 724, images_and_fonts),
-        "paint_worklet": style(RequestKind.MODULE, 724, paint_worklets),
-        "paint_worklet_import": style(RequestKind.MODULE, 724, paint_worklets),
-        "paint_worklet_cross_site": style(RequestKind.MODULE, 724, paint_worklets, CROSS_SITE_HOST),
+        "paint_worklet": style(RequestKind.PAINT_WORKLET, None, paint_worklets),
+        "paint_worklet_import": style(RequestKind.PAINT_WORKLET, None, paint_worklets),
+        "paint_worklet_cross_site": style(RequestKind.PAINT_WORKLET, None, paint_worklets, CROSS_SITE_HOST),
         "css_module": style(RequestKind.MODULE_CSS, None, css_modules),
         "css_module_cross_site": style(RequestKind.MODULE_CSS, None, css_modules, CROSS_SITE_HOST),
         "priority_image_in_viewport": priority,
@@ -612,6 +600,7 @@ def _click_replays() -> dict[str, Replay]:
             through_page=True,
             clicks_as_user=True,
             until=CLICK_RUNS[0].done_path,
+            settles=True,
         ),
     }
 

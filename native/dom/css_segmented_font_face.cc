@@ -160,6 +160,43 @@ void CssSegmentedFontFace::WillUseFontData(std::u16string_view text) {
   }
 }
 
+bool CssSegmentedFontFace::CheckFont(uint32_t character) const {
+  for (size_t i = 0; i < font_faces_.size(); ++i) {
+    const FontFace& font_face = font_faces_[i];
+    if (font_face.GetLoadStatus() != FontFace::LoadStatus::kLoaded &&
+        font_face.GetCssFontFace().Ranges()->Contains(character)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+void CssSegmentedFontFace::Match(
+    std::u16string_view text,
+    HeapValueVector<cppgc::Member<FontFace>>& font_faces) const {
+  for (size_t i = 0; i < font_faces_.size(); ++i) {
+    FontFace& font_face = font_faces_[i];
+    if (font_face.GetCssFontFace().Ranges()->IntersectsWith(text)) {
+      font_faces.push_back(&font_face);
+    }
+  }
+}
+
+bool CssSegmentedFontFace::MayLoadFonts() const {
+  for (size_t i = 0; i < font_faces_.size(); ++i) {
+    if (font_faces_[i].GetCssFontFace().MayLoad()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void CssSegmentedFontFace::DidPaint() {
+  for (size_t i = 0; i < font_faces_.size(); ++i) {
+    font_faces_[i].GetCssFontFace().DidPaint();
+  }
+}
+
 bool CssSegmentedFontFace::IsValid() const {
   for (size_t i = 0; i < font_faces_.size(); ++i) {
     if (font_faces_[i].GetCssFontFace().IsValid()) {

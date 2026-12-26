@@ -89,6 +89,30 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
+// Copyright (C) 2012 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 // The boxes of a document, and what keeps them as its styles ask for.
 //
 // An update goes through the elements twice. First StyleEngine brings their
@@ -109,6 +133,7 @@
 // Upstream: third_party/blink/renderer/core/css/style_containment_scope.cc
 // Upstream: third_party/blink/renderer/core/css/style_engine.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
+// Upstream: third_party/blink/renderer/core/dom/pseudo_element.cc
 // Upstream: third_party/blink/renderer/core/dom/text.cc
 // Upstream: third_party/blink/renderer/core/html/html_html_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_slot_element.cc
@@ -125,9 +150,10 @@
 #include <vector>
 
 #include "base/memory/scoped_refptr.h"
-#include "mitto/fonts/font_selector.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/dom/layout_tree_builder.h"
+#include "mitto/dom/list_item_ordinal.h"
+#include "mitto/fonts/font_selector.h"
 #include "mitto/layout/geometry/axis.h"
 #include "mitto/style/try_value_flips.h"
 #include "v8/include/cppgc/garbage-collected.h"
@@ -138,6 +164,7 @@ namespace mitto {
 
 class AnchorEvaluator;
 class ComputedStyle;
+class CountersAttachmentContext;
 class Document;
 class Element;
 class LayoutObject;
@@ -195,6 +222,8 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   bool UpdateForOutOfFlow(Element& element,
                           const PositionTryFallback* fallback,
                           AnchorEvaluator& anchor_evaluator);
+  // The counters of the document may have other values.
+  void SetCountersChanged() { counters_changed_ = true; }
   // The last layout of the element's box has chosen the fallback of that
   // `index`, or none for nullopt.
   void SetChosenFallback(Element& element,
@@ -244,14 +273,18 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   // `element`, or around its pseudo-element `pseudo_id`, in which Blink makes
   // no style before layout gives it its size. Null for none.
   Element* ContainerToWaitFor(Element& element, PseudoId pseudo_id) const;
+  // Whether `element` is a size container which layout has yet to size.
+  bool WaitsForSize(const Element& element) const;
+  // Loads the fonts of the texts in `box` that still need theirs, but for those
+  // in a container in it that waits for its size.
+  void LoadFontsIn(LayoutObject& box);
   // Has the images of `style`, which is new, load once it is final.
   void AddImages(Element& element,
                  PseudoId pseudo_id,
                  const ComputedStyle& style);
-  // AddImages() of the pseudo-elements of `element` that come before its
-  // ::before: its backdrop, and its marker, which has no box here yet.
-  void AddImagesOfOtherPseudoElements(Element& element,
-                                      const ComputedStyle& style);
+  // AddImages() of the backdrop of `element`, which come before those of its
+  // other pseudo-elements, as in Element::RecalcStyle().
+  void AddImagesOfBackdrop(Element& element, const ComputedStyle& style);
   // Takes what `element` hides out of `children`, and returns whether it hides
   // any.
   bool EraseHiddenContent(Element& element,
@@ -304,6 +337,17 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   // `element` how many are open before them, where `depth` are before the
   // first, and returns how many are after the last.
   int UpdateQuotes(Element& element, int depth);
+  // Gives the markers of the list items in `element`, itself included, the text
+  // that `list-style-type` writes.
+  void UpdateListMarkers(Element& element,
+                         list_item_ordinal::Numbering& numbering);
+  // StyleEngine::UpdateCounters(): gives the counters in the document their
+  // text, if one may have another than at the last time, or if the document has
+  // all its boxes anew. Then the count leaves out the boxes whose content Blink
+  // does not attach with them.
+  void UpdateCounters(bool is_document_attached);
+  // The same for those in `element`, where `context` has what is before it.
+  void UpdateCounters(Element& element, CountersAttachmentContext& context);
 
   const cppgc::Member<Document> document_;
   const cppgc::Member<StyleEngine> style_engine_;
@@ -320,6 +364,8 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   cppgc::Member<const Element> positioned_element_;
   // The StyleEngine::Version() that the boxes are of.
   uint64_t version_ = 0;
+  // Whether LoadFontsIn() left texts out, until the end of the layout.
+  bool do_texts_wait_ = false;
   // Whether every box is marked for its font since the last layout.
   bool are_fonts_marked_ = false;
   // Whether no layout yet had a body.
@@ -327,8 +373,14 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   bool has_position_try_fallbacks_ = false;
   // The tactics of position-try-fallbacks as declarations.
   TryValueFlips try_value_flips_;
+  // Whether some element was a list item at the last update.
+  bool has_list_items_ = false;
   // Whether some `content` had a quote at the last update.
   bool has_quotes_ = false;
+  // Whether counters may have other values than those that were written, by
+  // what Blink goes by: the styles of elements and new counters. So a list item
+  // that comes or goes does not change the others' texts.
+  bool counters_changed_ = false;
 };
 
 // Whether an element around `element` keeps it from having a box, whatever its

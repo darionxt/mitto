@@ -169,7 +169,7 @@ _READS = (
         ("<p id=target style='text-fit: grow'>text<b style='float: left'></b></p>", ()),
         ("<div style='position: absolute'><p id=target></p></div>", ()),
         ("<div style='position: sticky; top: 0'><p id=target></p></div>", ()),
-        # A transform of an anchor, or around it, does not count.
+        # A box goes by an anchor with its transforms, but for a motion path that the mappings do not follow.
         (
             "<i style='position: absolute; anchor-name: --a'></i>"
             "<div style='position: absolute; top: anchor(--a bottom)'><p id=target></p></div>",
@@ -178,17 +178,17 @@ _READS = (
         (
             "<i style='position: absolute; anchor-name: --a; scale: 2'></i>"
             "<div style='position: absolute; top: anchor(--a bottom)'><p id=target></p></div>",
+            (),
+        ),
+        (
+            "<i style='position: absolute; anchor-name: --a; offset-path: ray(0deg)'></i>"
+            "<div style='position: absolute; top: anchor(--a bottom)'><p id=target></p></div>",
             _READS,
         ),
         (
-            "<div style='transform: translateX(5px)'><i style='position: absolute; anchor-name: --a'></i></div>"
+            "<div style='offset-path: ray(0deg)'><i style='position: absolute; anchor-name: --a'></i></div>"
             "<div style='position: fixed; width: anchor-size(--a width, 5px)'><p id=target></p></div>",
             _READS,
-        ),
-        (
-            "<div style='transform: translateX(5px)'><i style='position: absolute; anchor-name: --a'></i>"
-            "<div style='position: fixed; position-anchor: --a; position-area: center'><p id=target></p></div></div>",
-            (),
         ),
         (
             "<span style='position: relative'><div style='position: absolute'><p id=target></p></div></span>",
@@ -206,7 +206,7 @@ _READS = (
         ("<div style='border-radius: 5px'><p id=target style='offset-path: border-box'></p></div>", ()),
         (
             "<div style='border-radius: 5px; corner-shape: bevel'><p id=target style='offset-path: border-box'></p></div>",
-            ("Element.prototype.getBoundingClientRect",),
+            (),
         ),
         # An inline box ignores one.
         ("<p><span style='offset-path: ray(0deg)'><img id=target></span></p>", ()),

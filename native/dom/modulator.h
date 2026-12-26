@@ -46,6 +46,8 @@
 #ifndef MITTO_DOM_MODULATOR_H_
 #define MITTO_DOM_MODULATOR_H_
 
+#include <stdint.h>
+
 #include <map>
 #include <memory>
 #include <optional>
@@ -114,6 +116,15 @@ struct ModuleWorkerMainScript {
   std::string body;
 };
 
+// What a worklet's module graph takes of its window's settings as addModule()
+// starts it, whatever the window has by the time that an import is fetched, as
+// Blink's Worklet::FetchAndInvokeScript() makes a
+// FetchClientSettingsObjectSnapshot.
+struct WorkletOutsideSettings {
+  FetchReferrerPolicy referrer_policy = FetchReferrerPolicy::kDefault;
+  uint8_t insecure_request_policy = 0;
+};
+
 // What to fetch one module script with.
 struct ModuleScriptFetchRequest {
   ModuleScriptFetchRequest();
@@ -138,6 +149,8 @@ struct ModuleScriptFetchRequest {
   // For the root of a module worker's graph, the response that its creator
   // took.
   std::shared_ptr<const ModuleWorkerMainScript> main_script;
+  // For a module of a worklet's graph, whose scope alone has it.
+  std::optional<WorkletOutsideSettings> worklet_settings;
 };
 
 class Modulator final : public cppgc::GarbageCollected<Modulator> {
@@ -175,6 +188,11 @@ class Modulator final : public cppgc::GarbageCollected<Modulator> {
                  ModuleTreeClient* client,
                  std::string referrer = kClientReferrer,
                  FetchDestination destination = FetchDestination::kScript);
+  // Fetch a worklet's module script graph, from `url`, with `settings`.
+  void FetchWorkletScriptTree(const GURL& url,
+                              const ScriptFetchOptions& options,
+                              const WorkletOutsideSettings& settings,
+                              ModuleTreeClient* client);
   // Fetch a module worker's script graph, whose root is `url`, the URL that
   // new Worker() asked for, from `main_script`, the response that its creator
   // took, of the destination worker, as

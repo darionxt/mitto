@@ -67,14 +67,14 @@ void ElementAnimations::Remove(KeyframeEffect& effect) {
 }
 
 bool ElementAnimations::HasEffectsOn(PseudoId pseudo_id) const {
-  return std::ranges::contains(effects_.ToVector(), pseudo_id,
+  return std::ranges::contains(effects_.ToStdVector(), pseudo_id,
                                &KeyframeEffect::TargetPseudoId);
 }
 
 void ElementAnimations::SetWritingDirection(
     PseudoId pseudo_id,
     WritingDirectionMode writing_direction) {
-  for (KeyframeEffect* const effect : effects_.ToVector()) {
+  for (KeyframeEffect* const effect : effects_.ToStdVector()) {
     if (effect->TargetPseudoId() == pseudo_id) {
       effect->SetLogicalPropertyResolutionContext(writing_direction);
     }
@@ -84,7 +84,7 @@ void ElementAnimations::SetWritingDirection(
 ActiveInterpolations ElementAnimations::ActiveInterpolationsOf(
     PseudoId pseudo_id,
     const KeyframeEffect* last) const {
-  std::vector<KeyframeEffect*> effects = effects_.ToVector();
+  std::vector<KeyframeEffect*> effects = effects_.ToStdVector();
   std::erase_if(effects, [pseudo_id](const KeyframeEffect* effect) {
     return effect->TargetPseudoId() != pseudo_id;
   });

@@ -77,6 +77,7 @@
 //
 // Copyright 2022 The Chromium Authors
 // Copyright 2015 The Chromium Authors
+// Copyright 2017 The Chromium Authors
 // Copyright 2021 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
@@ -134,6 +135,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
+// Upstream: third_party/blink/renderer/core/css/resolver/font_style_resolver.cc
 // Upstream: third_party/blink/renderer/core/css/resolver/element_resolve_context.cc
 // Upstream: third_party/blink/renderer/core/css/css_math_expression_node.cc
 // Upstream: third_party/blink/renderer/core/css/css_container_values.cc
@@ -161,10 +163,12 @@
 #include "base/memory/stack_allocated.h"
 #include "base/no_destructor.h"
 #include "base/strings/string_util.h"
+#include "mitto/css/css_font_values.h"
 #include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_parser.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_mode.h"
+#include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_property_value.h"
@@ -179,6 +183,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/element_rule_collector.h"
 #include "mitto/dom/html_dialog_element.h"
+#include "mitto/dom/html_html_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_option_element.h"
@@ -199,11 +204,13 @@
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/content_data.h"
+#include "mitto/style/css_property_ref.h"
 #include "mitto/style/css_to_length_conversion_data.h"
 #include "mitto/style/default_style_sheets.h"
 #include "mitto/style/interpolation/active_interpolations.h"
 #include "mitto/style/match_result.h"
 #include "mitto/style/rule_set.h"
+#include "mitto/style/style_builder.h"
 #include "mitto/style/style_builder_converter.h"
 #include "mitto/style/style_cascade.h"
 #include "mitto/style/style_font.h"
@@ -808,6 +815,19 @@ void AdjustLocaleOfQuoteMark(const Element& quote,
       std::move(description), engine.GetFontCache(), engine.GetFontSelector()));
 }
 
+// ContainsElementDependentCalc(), of a value of a font's property.
+bool GoesByElement(const CssValue& value) {
+  if (const auto* const number = DynamicTo<CssPrimitiveValue>(&value)) {
+    return number->IsElementDependent();
+  }
+  const auto* const range = DynamicTo<CssFontStyleRangeValue>(&value);
+  return range &&
+         std::ranges::any_of(range->ObliqueValues(),
+                             [](const scoped_refptr<const CssValue>& angle) {
+                               return GoesByElement(*angle);
+                             });
+}
+
 // StyleResolver::MatchPositionTryRules(): adds what layout tries, which goes
 // over every rule and the style attribute.
 void MatchPositionTryRules(const PositioningContext* positioning,
@@ -1068,6 +1088,63 @@ scoped_refptr<const ComputedStyle> StyleForInterpolations(
   ApplyBaseStyle(element, /*part=*/nullptr, state, cascade);
   cascade.ApplyInterpolations(*state.builder().BuildStyle(), interpolations);
   return state.builder().BuildStyle();
+}
+
+std::optional<fonts::FontDescription> ComputeFont(
+    base::span<const CssPropertyValue> font,
+    StyleEngine& engine) {
+  Document& document = engine.GetDocument();
+  Element* const root = document.DocumentElement();
+  if (root) {
+    engine.UpdateVersion();
+  } else {
+    if (std::ranges::any_of(font, [](const CssPropertyValue& property) {
+          return GoesByElement(property.Value());
+        })) {
+      return std::nullopt;
+    }
+    // Blink brings nothing up to date here, so that the faces of rules that
+    // went with the root are there until something else does.
+    engine.UpdateInitialStyles();
+  }
+  // Without a root, an element that is in no document stands for the one whose
+  // font it is, which nothing left asks about.
+  Element& element = root ? *root : *HTMLHtmlElement::Create(document);
+  // The last that it had, which may not go by the latest changes.
+  scoped_refptr<const ComputedStyle> root_style =
+      root ? root->LastComputedStyle() : nullptr;
+  if (root_style && root_style->IsEnsuredInDisplayNone()) {
+    root_style = nullptr;
+  }
+  const ComputedStyle& parent =
+      root_style ? *root_style : engine.InitialStyleForElement();
+  const StyleParents parents = {.parent = parent, .layout_parent = parent};
+  const ElementContext context(element, /*part=*/nullptr, kPseudoIdNone,
+                               engine);
+  StyleResolverState state(StateOptions(element, /*part=*/nullptr, context,
+                                        kPseudoIdNone, parents, engine,
+                                        /*positioning=*/nullptr));
+  // Blink starts from a style of its own, which only sizes and weights that go
+  // by the parent's have the root for. So nothing else of the root's font, such
+  // as its font-size-adjust, counts, and nor does its zoom, so that the
+  // display's scale changes no size here.
+  state.font_builder().Description() = StyleFontDescription();
+  state.builder().SetZoom(1);
+  if (state.builder().SetEffectiveZoom(1)) {
+    state.font_builder().DidChangeEffectiveZoom();
+  }
+  for (const CssPropertyId id :
+       {CssPropertyId::kFontSize, CssPropertyId::kFontFamily,
+        CssPropertyId::kFontStretch, CssPropertyId::kFontStyle,
+        CssPropertyId::kFontVariantCaps, CssPropertyId::kFontWeight}) {
+    for (const CssPropertyValue& property : font) {
+      if (property.PropertyId() == id) {
+        ApplyProperty(CssPropertyRef(id), property.Value(), state);
+      }
+    }
+  }
+  state.UpdateFont();
+  return state.builder().BuildStyle()->GetFontDescription().ToFontDescription();
 }
 
 bool TakesBoxOfPseudoElement(const Element& element,

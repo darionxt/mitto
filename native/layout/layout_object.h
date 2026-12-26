@@ -187,6 +187,15 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool IsLayoutInline() const { return HasType(kInline); }
   bool IsLayoutReplaced() const { return HasType(kReplaced); }
   bool IsQuote() const { return HasType(kQuote); }
+  bool IsCounter() const { return HasType(kCounter); }
+  bool IsLayoutListItem() const { return HasType(kListItem); }
+  bool IsInlineListItem() const { return HasType(kInlineListItem); }
+  bool IsListItem() const { return IsLayoutListItem() || IsInlineListItem(); }
+  bool IsLayoutInsideListMarker() const { return HasType(kInsideListMarker); }
+  bool IsLayoutOutsideListMarker() const { return HasType(kOutsideListMarker); }
+  bool IsListMarker() const {
+    return IsLayoutInsideListMarker() || IsLayoutOutsideListMarker();
+  }
   // A block whose children lay out as ruby, as `display: block ruby` asks.
   bool IsRuby() const { return HasType(kRuby); }
   bool IsLayoutView() const { return HasType(kView); }
@@ -244,8 +253,13 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   }
 
   // Whether a text of white space after it may show or not because of it.
+  //
+  // Outside list markers are in-flow but behave kind of out-of-flowish.
+  // We include them here to prevent code like '<li> <ol></ol></li>' from
+  // generating an anonymous block box for the whitespace between the marker
+  // and the <ol>.
   bool AffectsWhitespaceSiblings() const {
-    return !IsFloatingOrOutOfFlowPositioned();
+    return !IsFloatingOrOutOfFlowPositioned() && !IsLayoutOutsideListMarker();
   }
   // Whether a child has gone since the boxes were last made, so that the texts
   // of white space among the others are to be looked at again.
@@ -297,8 +311,7 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // Null for an anonymous one.
   Node* GetNode() const { return is_anonymous_ ? nullptr : node_.Get(); }
   // Returns the DOM node, or nullptr if it's anonymous or a pseudo element.
-  // The Runtime has no pseudo elements yet.
-  Node* NonPseudoNode() const { return GetNode(); }
+  Node* NonPseudoNode() const;
   // True if style makes it rather than a node: it is anonymous, or of a
   // pseudo element.
   bool IsStyleGenerated() const;
@@ -538,11 +551,16 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
     kTableCol = 1 << 15,
     kTableRow = 1 << 16,
     kTableSection = 1 << 17,
+    kCounter = 1 << 18,
     kSemiReplaced = 1 << 19,
     kTextFragment = 1 << 20,
     kQuote = 1 << 21,
     kRuby = 1 << 22,
     kTextCombine = 1 << 23,
+    kListItem = 1 << 24,
+    kInlineListItem = 1 << 25,
+    kInsideListMarker = 1 << 26,
+    kOutsideListMarker = 1 << 27,
   };
   void AddType(Type type) { types_ |= type; }
   bool HasType(Type type) const { return types_ & type; }

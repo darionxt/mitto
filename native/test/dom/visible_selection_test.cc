@@ -29,7 +29,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/selection_adjuster.h"
-#include "mitto/dom/selection_in_dom_tree.h"
+#include "mitto/dom/selection_template.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/tree_scope.h"
 #include "mitto/test/dom/editing_document.h"
@@ -53,6 +53,19 @@ std::string Visible(const SelectionInDomTree& selection) {
 std::string Visible(std::u16string_view body) {
   const EditingDocument document(body);
   return Visible(document.Selection());
+}
+
+std::string Visible(const SelectionInFlatTree& selection) {
+  const VisibleSelectionInFlatTree visible(selection);
+  return Dump(SelectionInFlatTree{visible.Anchor(), visible.Focus()});
+}
+
+// The selection in the flat tree from `anchor`'s start to `focus`'s end, once
+// it crosses no editing boundary.
+std::string InEditingBoundaries(const Node& anchor, const Node& focus) {
+  return Dump(AdjustSelectionToAvoidCrossingEditingBoundaries(
+      SelectionInFlatTree{PositionInFlatTree::FirstPositionInNode(anchor),
+                          PositionInFlatTree::LastPositionInNode(focus)}));
 }
 
 std::string DumpRange(const EphemeralRange& range) {
@@ -231,6 +244,40 @@ TEST(SelectionAdjusterTest, ShadowRootAsRootBoundaryElement) {
               selection);
 }
 
+TEST(SelectionAdjusterTest, ShadowRootAsRootBoundaryElementEditable) {
+  const EditingDocument document(
+      u"<div id=host><template shadowrootmode=open>"
+      u"<i id=foo>foo</i><div id=bar contenteditable>bar</div></template>"
+      u"</div>");
+  const Element& foo = document.ById(u"host", u"foo");
+  const Element& bar = document.ById(u"host", u"bar");
+  EXPECT_EQ(Dump(AdjustSelectionToAvoidCrossingEditingBoundaries(
+                     SelectionInDomTree{Position::FirstPositionInNode(foo),
+                                        Position::LastPositionInNode(bar)})
+                     .focus),
+            "DIV id=\"bar\"@beforeAnchor");
+  EXPECT_EQ(InEditingBoundaries(foo, bar),
+            "I id=\"foo\"@offsetInAnchor[0], DIV id=\"bar\"@beforeAnchor");
+}
+
+// What the slots of an editing host's shadow tree take is of that host, and
+// the shadow tree is not.
+TEST(SelectionAdjusterTest, ShadowDistributedNodesWithEditingBoundary) {
+  const EditingDocument document(
+      u"<div contenteditable id=host><template shadowrootmode=open><div>"
+      u"<div id=s1>111</div><slot name=foo></slot><div id=s2>222</div>"
+      u"<slot name=bar></slot><div id=s3>333</div></div></template>"
+      u"<div id=foo slot=foo>foo</div><div id=bar slot=bar>bar</div></div>");
+  const Element& foo = document.ById(u"foo");
+  const Element& s1 = document.ById(u"host", u"s1");
+  EXPECT_EQ(InEditingBoundaries(s1, foo),
+            "DIV id=\"s1\"@offsetInAnchor[0], SLOT@beforeAnchor");
+  EXPECT_EQ(InEditingBoundaries(s1, document.ById(u"host", u"s2")),
+            "DIV id=\"s1\"@offsetInAnchor[0], DIV id=\"s2\"@afterChildren");
+  EXPECT_EQ(InEditingBoundaries(foo, document.ById(u"bar")),
+            "DIV id=\"foo\"@offsetInAnchor[0], SLOT@afterChildren");
+}
+
 // With nothing that shows between its ends, a selection is a caret.
 TEST(SelectionAdjusterTest, AdjustSelectionType) {
   const EditingDocument caret(u"<p>ab^<b><!--|--><i></i></b></p>");
@@ -320,6 +367,12 @@ TEST(VisibleSelectionTest, ShadowCrossing) {
   EXPECT_EQ(Dump(selection.Start()), "P id=\"host\"@beforeAnchor");
   EXPECT_EQ(Dump(selection.End()), "#text \"11\"@offsetInAnchor[0]");
   EXPECT_FALSE(selection.IsAnchorFirst());
+
+  // The flat tree has what the slots take in the order that it shows.
+  EXPECT_EQ(Visible(SelectionInFlatTree{
+                PositionInFlatTree::FirstPositionInNode(document.ById(u"one")),
+                PositionInFlatTree::LastPositionInNode(host)}),
+            "#text \"11\"@offsetInAnchor[0], #text \"66\"@offsetInAnchor[2]");
 }
 
 TEST(VisibleSelectionTest, ShadowNested) {
@@ -330,6 +383,14 @@ TEST(VisibleSelectionTest, ShadowNested) {
                              *document.ById(u"host", u"s5").GetShadowRoot())});
   EXPECT_EQ(Dump(selection.Start()), "P id=\"host\"@beforeAnchor");
   EXPECT_EQ(Dump(selection.End()), "#text \"11\"@offsetInAnchor[0]");
+
+  // Nothing is between "88" and "11" in the flat tree.
+  const Node* const eight =
+      document.ById(u"host", u"s5").GetShadowRoot()->LastChild();
+  EXPECT_EQ(Visible(SelectionInFlatTree{
+                PositionInFlatTree::FirstPositionInNode(document.ById(u"one")),
+                PositionInFlatTree::AfterNode(*eight)}),
+            "#text \"88\"@offsetInAnchor[2], #text \"88\"@offsetInAnchor[2]");
 }
 
 TEST(VisibleSelectionTest, Direction) {

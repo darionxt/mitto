@@ -274,6 +274,7 @@ bool TakesFrameCacheMode(PageRequestKind kind) {
       return true;
     case PageRequestKind::kNavigation:
     case PageRequestKind::kWorker:
+    case PageRequestKind::kPaintWorklet:
     case PageRequestKind::kIframe:
     case PageRequestKind::kFavicon:
     case PageRequestKind::kEventSource:
@@ -296,7 +297,8 @@ bool IsRequestKind(uint8_t kind) {
          kind == static_cast<uint8_t>(PageRequestKind::kObjectImage) ||
          kind == static_cast<uint8_t>(PageRequestKind::kEmbedImage) ||
          kind == static_cast<uint8_t>(PageRequestKind::kTrack) ||
-         kind == static_cast<uint8_t>(PageRequestKind::kModuleCss);
+         kind == static_cast<uint8_t>(PageRequestKind::kModuleCss) ||
+         kind == static_cast<uint8_t>(PageRequestKind::kPaintWorklet);
 }
 
 // What a hyperlink's ping holds, as PingLoader::SendLinkAuditPing() makes it:
@@ -1125,6 +1127,7 @@ std::optional<std::string> CheckRequestModes(const PageRequest& request) {
     case PageRequestKind::kModule:
     case PageRequestKind::kModuleJson:
     case PageRequestKind::kModuleCss:
+    case PageRequestKind::kPaintWorklet:
       if (!is_default_mode && mode != PageRequestMode::kCors) {
         return "a request in a mode that its kind never has";
       }

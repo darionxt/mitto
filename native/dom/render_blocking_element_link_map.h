@@ -58,7 +58,8 @@ class RenderBlockingElementLinkMap final {
   // goes once no link waits for it. Whether that leaves none waiting.
   bool RemoveLinkWithTargetElement(const std::u16string& id,
                                    const HTMLLinkElement& link);
-  // ForEach()'s links, on the stack, where the collector finds them.
+  // ForEach()'s links, which the vector does not hold: nothing may be allocated
+  // on the C++ heap while it is used.
   std::vector<HTMLLinkElement*> Links() const;
   // Clear(): no link waits any more.
   void Clear();

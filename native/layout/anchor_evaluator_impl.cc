@@ -184,19 +184,15 @@ LayoutUnit ResolveAnchorSizeValue(const PhysicalSize& anchor_size,
   }
 }
 
-// Whether the place of `anchor` in `ancestor` goes through a transform, as
-// UpdateTransformState() has it in Blink. AnchorReference::Rect() does not.
-bool IsTransformedIn(const LayoutObject& anchor, const LayoutObject& ancestor) {
-  const LayoutObject* object = &anchor;
-  while (object != &ancestor) {
-    const LayoutObject* const container = object->Container();
-    if (!container) {
-      return false;
-    }
-    if (ShouldUseTransformFromContainer(*object, container)) {
+// Whether something from `anchor` up to `ancestor` is on a motion path that the
+// place of the anchor there does not follow as Chrome does.
+bool IsOnKnownGapOfMotionPath(const LayoutObject& anchor,
+                              const LayoutObject& ancestor) {
+  for (const LayoutObject* object = &anchor; object && object != &ancestor;
+       object = object->Container()) {
+    if (HasKnownGapOfMotionPath(*object)) {
       return true;
     }
-    object = container;
   }
   return false;
 }
@@ -273,8 +269,8 @@ const AnchorReference* AnchorEvaluatorImpl::FindAnchorForPlace(
     const std::u16string* name,
     const DefaultAnchorData& default_anchor) const {
   const AnchorReference* const reference = FindAnchor(name, default_anchor);
-  if (reference &&
-      IsTransformedIn(*reference->GetLayoutObject(), containing_block_)) {
+  if (reference && IsOnKnownGapOfMotionPath(*reference->GetLayoutObject(),
+                                            containing_block_)) {
     query_box_.View()->SetHasStandInLayout();
   }
   return reference;
@@ -330,7 +326,7 @@ std::optional<LayoutUnit> AnchorEvaluatorImpl::EvaluateAnchor(
               area, /*has_default_anchor=*/DefaultAnchor(default_anchor)));
   const bool is_y_axis = IsYAxis();
   return ResolveAnchorValue(
-      reference->Rect(), side, percentage,
+      reference->TransformedBoundingRect(), side, percentage,
       is_y_axis ? containing_block_rect.Height()
                 : containing_block_rect.Width(),
       container_writing_direction_, query_box_.Style().GetWritingDirection(),
@@ -352,7 +348,7 @@ std::optional<LayoutUnit> AnchorEvaluatorImpl::EvaluateAnchorSize(
   if (size == CssValueId::kInvalid) {
     size = IsYAxis() ? CssValueId::kHeight : CssValueId::kWidth;
   }
-  return ResolveAnchorSizeValue(reference->Rect().size, size,
+  return ResolveAnchorSizeValue(reference->TransformedBoundingRect().size, size,
                                 container_writing_direction_.GetWritingMode(),
                                 query_box_.Style().GetWritingMode());
 }

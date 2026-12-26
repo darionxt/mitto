@@ -42,7 +42,9 @@
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/style_rule.h"
 #include "mitto/dom/element_rule_collector.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/style/cascade_layer.h"
+#include "mitto/style/counter_style_map.h"
 #include "mitto/style/rule_set.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
 #include "v8/include/cppgc/garbage-collected.h"
@@ -90,6 +92,10 @@ class ScopedStyleResolver final
       std::u16string_view name) const;
   // Whether a request found other @position-try rules since the last call.
   bool TakeHasNewPositionTryRules();
+  // CounterStyleMap::GetAuthorCounterStyleMap(): what the tree's @counter-style
+  // rules define as of the last request, and `outer` beyond that.
+  scoped_refptr<const CounterStyleMap> CounterStyles(
+      scoped_refptr<const CounterStyleMap> outer);
 
  private:
   // The rules of a kind that go by a name, each with the one that counts.
@@ -114,12 +120,16 @@ class ScopedStyleResolver final
   const cppgc::Member<StyleSheetList> sheets_;
   std::vector<scoped_refptr<const RuleSet>> rule_sets_;
   // For each of them, ImplicitScopeTrigger() of its sheet.
-  std::vector<cppgc::Member<const Element>> implicit_scope_roots_;
+  HeapValueVector<cppgc::Member<const Element>> implicit_scope_roots_;
   // None until the first request.
   std::optional<CascadeLayerMap> layers_;
   RulesByName<StyleRuleFunction> functions_;
   RulesByName<StyleRulePositionTry> position_try_rules_;
   bool has_new_position_try_rules_ = false;
+  // Those with valid symbols, as the others define nothing.
+  RulesByName<StyleRuleCounterStyle> counter_style_rules_;
+  // What they define, once it was asked for.
+  scoped_refptr<const CounterStyleMap> counter_styles_;
   bool is_current_ = false;
   uint64_t rules_version_ = 0;
 };

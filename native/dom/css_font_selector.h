@@ -54,6 +54,7 @@ class CssFontSelector final : public fonts::FontSelector {
   using FontSelector::FontFaceInvalidated;
 
   // fonts::FontSelector:
+  bool HasFaces() const override;
   scoped_refptr<const fonts::SegmentedFontData> GetFontData(
       const fonts::FontDescription& description,
       std::u16string_view family) override;

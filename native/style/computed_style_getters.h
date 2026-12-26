@@ -625,6 +625,9 @@ class ComputedStyleGetters : public ComputedStyleBase {
   bool ShouldWrapLine() const {
     return GetTextWrapMode() == TextWrapMode::kWrap;
   }
+  bool NeedsTrailingSpace() const {
+    return ShouldBreakOnlyAfterWhiteSpace() && ShouldWrapLine();
+  }
   // The text that text-transform makes of `text`, which comes after
   // `previous_character`. `offset_map`, which is empty before, gets an entry
   // for each change of the text's length.

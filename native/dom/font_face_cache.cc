@@ -54,6 +54,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <algorithm>
 #include <string>
 #include <utility>
 
@@ -63,6 +64,7 @@
 #include "mitto/css/style_rule.h"
 #include "mitto/dom/css_segmented_font_face.h"
 #include "mitto/dom/font_face.h"
+#include "mitto/fonts/font_description.h"
 #include "mitto/fonts/font_selection_algorithm.h"
 #include "mitto/fonts/machine_fonts.h"
 #include "mitto/string_hasher.h"
@@ -174,6 +176,32 @@ CssSegmentedFontFace* FontFaceCache::Get(
   return found ? found->Get(request) : nullptr;
 }
 
+bool FontFaceCache::MayLoadFonts() const {
+  for (size_t i = 0; i < families_.size(); ++i) {
+    if (families_[i]->MayLoadFonts()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool FontFaceCache::MayLoadFontsOf(const fonts::FontDescription& description) {
+  const fonts::FontSelectionRequest request =
+      description.GetFontSelectionRequest();
+  return std::ranges::any_of(
+      description.families, [this, &request](const fonts::FontFamily& family) {
+        const CssSegmentedFontFace* const faces =
+            family.is_generic ? nullptr : Get(request, family.name);
+        return faces && faces->MayLoadFonts();
+      });
+}
+
+void FontFaceCache::DidPaint() {
+  for (size_t i = 0; i < families_.size(); ++i) {
+    families_[i]->DidPaint();
+  }
+}
+
 FontFaceCache::Family* FontFaceCache::Find(const std::string& name) const {
   const auto found = family_index_.find(name);
   return found == family_index_.end() ? nullptr : families_[found->second];
@@ -254,6 +282,21 @@ CssSegmentedFontFace* FontFaceCache::Family::Get(
   }
   results_.push_back(groups_[best->value]);
   return results_.back();
+}
+
+bool FontFaceCache::Family::MayLoadFonts() const {
+  for (size_t i = 0; i < groups_.size(); ++i) {
+    if (groups_[i]->MayLoadFonts()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void FontFaceCache::Family::DidPaint() {
+  for (size_t i = 0; i < groups_.size(); ++i) {
+    groups_[i]->DidPaint();
+  }
 }
 
 void FontFaceCache::Family::ClearResults() {

@@ -1,0 +1,1 @@
+- `Selection.modify()` in a Page, whose API stays private, also moves and extends the selection by `line` and `paragraph` and to a `lineboundary` or a `paragraphboundary`, as Chrome 157 does on Windows, and `Range.expand()` takes a Range to the ends of its `block`. All of them did nothing ([runtime.md](docs/runtime.md#selection)).

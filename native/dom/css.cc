@@ -62,6 +62,7 @@
 #include "mitto/dom/cssom/css_unit_value.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/highlight_registry.h"
+#include "mitto/dom/paint_worklet.h"
 #include "mitto/dom/style_invalidation.h"
 #include "mitto/dom/style_version.h"
 #include "mitto/dom/window.h"
@@ -125,6 +126,10 @@ HighlightRegistry* CSS::Highlights() {
   // The window of the current realm, the namespace object's, as Blink's
   // ScriptState gives it, which a saved CSS of another window keeps.
   return HighlightRegistry::From(Window::Current());
+}
+
+Worklet* CSS::PaintWorklet() {
+  return Window::Current().PaintWorklet();
 }
 
 // static

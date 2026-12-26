@@ -420,6 +420,13 @@ def _text_cases() -> Iterator[Case]:
         "return [before, after, read()];",
     )
     yield Case(
+        "text-of-a-face-renamed-to-a-family-there-is",
+        "const f = await face('x', 'half'); document.fonts.add(f); document.fonts.add(await face('y', 'whole'));"
+        "const read = () => ['x', 'y'].map((name) => used(`font-family: ${name}`));"
+        "const before = read(); f.family = 'y'; const after = read(); const deleted = document.fonts.delete(f);"
+        "return [before, after, deleted, named(), read()];",
+    )
+    yield Case(
         "text-same-descriptors",
         "document.fonts.add(await face('x', 'half')); document.fonts.add(await face('x', 'whole'));"
         "const last = used('font-family: x'); const both = width('AB', 'font-family: x');"
@@ -526,6 +533,15 @@ def _text_cases() -> Iterator[Case]:
         "const other = frame.contentDocument; const f = await face('x', 'whole'); document.fonts.add(f);"
         "const one = [used('font-family: x'), used('font-family: x', other)]; other.fonts.add(f);"
         "return [one, used('font-family: x', other)];",
+        "<iframe id=frame srcdoc='<p>x'></iframe>",
+    )
+    yield Case(
+        "text-of-two-documents-as-a-face-changes",
+        "const other = frame.contentDocument; const f = await face('x', 'whole'); const g = await face('z', 'half');"
+        "document.fonts.add(f); other.fonts.add(f); other.fonts.add(g);"
+        "const read = () => [document, other].map((doc) => ['x', 'y', 'z', 'w'].map((name) => used(`font-family: ${name}`, doc)));"
+        "const before = read(); f.family = 'y'; g.family = 'w'; const after = read();"
+        "other.fonts.delete(f); other.fonts.delete(g); return [before, after, read()];",
         "<iframe id=frame srcdoc='<p>x'></iframe>",
     )
     yield Case(

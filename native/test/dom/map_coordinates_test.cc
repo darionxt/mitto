@@ -5,8 +5,9 @@
 // The geometry of boxes that scripts read: how points, quads and visual rects
 // map between boxes, and the sizes and offsets of CSSOM View, through the
 // members of elements that give them. Blink's cases of boxes in the flow, of
-// positioned boxes and of transforms, and ours. Nothing scrolls here, and the
-// cases of transforms that are in positioned boxes are in the flow.
+// positioned boxes and of transforms, and ours. Those of Blink's that scroll
+// are not here, and the cases of transforms that are in positioned boxes are in
+// the flow.
 //
 // Upstream: third_party/blink/renderer/core/layout/map_coordinates_test.cc
 
@@ -45,9 +46,11 @@
 #include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates_flags.h"
+#include "mitto/layout/scrollable_area.h"
 #include "mitto/layout/scrollbars.h"
 #include "mitto/layout/text_geometry.h"
 #include "mitto/layout/used_lengths.h"
+#include "mitto/style/computed_style_constants.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
 #include "ui/gfx/geometry/point_f.h"
@@ -88,7 +91,20 @@ class LaidOutDocument {
   }
   const LayoutView& View() const { return tree_->View(); }
 
+  // Scrolls the box of an element, or the viewport.
+  void ScrollTo(std::u16string_view id, float x, float y) const {
+    ScrollTo(*To<LayoutBox>(ById(id).GetLayoutObject()), x, y);
+  }
+  void ScrollViewportTo(float x, float y) const {
+    ScrollTo(tree_->View(), x, y);
+  }
+
  private:
+  static void ScrollTo(LayoutBox& box, float x, float y) {
+    box.EnsureScrollableArea().SetProgrammaticScrollOffset(
+        ScrollOffset(x, y), ScrollBehavior::kInstant);
+  }
+
   const StyledDocument document_;
   const cppgc::Persistent<BoxTree> tree_;
 };
@@ -717,6 +733,88 @@ TEST(MapCoordinatesTest, ScrollAndClientSizes) {
   EXPECT_EQ(visible.ClientHeight(), 60);
 }
 
+TEST(MapCoordinatesTest, ScrolledContents) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <body style='margin:0; height:2000px'>
+    <div id='scroller' style='overflow:hidden; width:100px; height:100px;
+    border:3px solid; position:relative'>
+      <div id='content' style='width:300px; height:250px'></div>
+      <div id='inside' style='position:absolute; left:10px; top:20px;
+      width:5px; height:5px'></div>
+    </div>
+    <div style='overflow:hidden; height:50px'>
+      <div style='height:90px'></div>
+      <div id='outside' style='position:absolute; left:1px; top:2px;
+      width:5px; height:5px'></div>
+    </div>
+    <div id='fixed' style='position:fixed; left:7px; top:9px; width:5px;
+    height:5px'>
+      <div id='kept' style='position:sticky; top:0; height:1px'></div>
+    </div>
+    <div id='sticky' style='position:sticky; top:4px; height:5px'></div>
+  )HTML");
+  const auto rect = [&document](std::u16string_view id) {
+    return ToText(AbsoluteBoundingBoxRectF(document.Object(id)));
+  };
+  EXPECT_EQ(rect(u"content"), "3,3 300x250");
+  // The viewport shows a scrollbar.
+  EXPECT_EQ(rect(u"sticky"), "0,156 785x5");
+
+  document.ScrollTo(u"scroller", 40, 30);
+  EXPECT_EQ(rect(u"scroller"), "0,0 106x106");
+  EXPECT_EQ(rect(u"content"), "-37,-27 300x250");
+  EXPECT_EQ(rect(u"inside"), "-27,-7 5x5");
+  // The offsets leave it out.
+  EXPECT_EQ(document.HTMLById(u"inside").OffsetTopForBinding(), 20);
+
+  document.ScrollViewportTo(0, 200);
+  EXPECT_EQ(rect(u"content"), "-37,-227 300x250");
+  EXPECT_EQ(rect(u"outside"), "1,-198 5x5");
+  // What is fixed stays, with what is sticky in it.
+  EXPECT_EQ(rect(u"fixed"), "7,9 5x5");
+  EXPECT_EQ(rect(u"kept"), "7,9 5x1");
+  EXPECT_EQ(rect(u"sticky"), "0,4 785x5");
+}
+
+// An inline box that is sticky, and one that contains an absolutely positioned
+// box. No font decides a size.
+TEST(MapCoordinatesTest, ScrolledInlineBoxes) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <style>
+      body { margin: 0; height: 2000px; font-size: 0; line-height: 0 }
+      i { display: inline-block; vertical-align: top; width: 30px;
+          height: 10px }
+    </style>
+    <body>
+    <div id='scroller' style='overflow: hidden; width: 100px; height: 100px'>
+      <div style='height: 300px'><span style='position: sticky; top: 10px'><i
+        id='sticky'></i></span></div>
+      <div style='height: 100px'><span style='position: relative'><b
+        id='placed' style='position: absolute; left: 5px; top: 6px;
+        width: 7px; height: 8px'></b><i></i></span></div>
+    </div>
+    <div style='position: fixed; left: 50px; top: 200px; height: 100px'><span
+      style='position: sticky; top: 210px'><i id='fixed'></i></span></div>
+  )HTML");
+  const auto rect = [&document](std::u16string_view id) {
+    return ToText(AbsoluteBoundingBoxRectF(document.Object(id)));
+  };
+  EXPECT_EQ(rect(u"sticky"), "0,10 30x10");
+  EXPECT_EQ(rect(u"placed"), "5,306 7x8");
+  EXPECT_EQ(rect(u"fixed"), "50,210 30x10");
+
+  document.ScrollTo(u"scroller", 0, 250);
+  EXPECT_EQ(rect(u"sticky"), "0,10 30x10");
+  EXPECT_EQ(rect(u"placed"), "5,56 7x8");
+
+  document.ScrollViewportTo(0, 200);
+  EXPECT_EQ(rect(u"sticky"), "0,-190 30x10");
+  EXPECT_EQ(rect(u"placed"), "5,-144 7x8");
+  EXPECT_EQ(rect(u"fixed"), "50,210 30x10");
+}
+
 TEST(MapCoordinatesTest, ContentsSizeOfTheView) {
   const LaidOutDocument document(
       uR"HTML(<!doctype html>
@@ -1170,6 +1268,34 @@ TEST(MapCoordinatesTest, MotionPathOfAPath) {
   EXPECT_EQ(rect_of(u"around"), "40,30 20x20");
   EXPECT_EQ(rect_of(u"zoomed"), "90,50 20x20");
   EXPECT_EQ(rect_of(u"shape"), "90,-10 20x20");
+}
+
+// From where the corner at the top left ends, along the curve of each corner.
+TEST(MapCoordinatesTest, MotionPathAlongCornerShapes) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <style>
+      body { margin: 0 }
+      body > div { position: absolute; width: 100px; height: 100px;
+                   border-radius: 50px }
+      body > div > div { width: 10px; height: 10px; offset-path: border-box;
+                         offset-distance: 12.5%; offset-rotate: 0deg }
+    </style>
+    <div style='corner-shape: bevel'><div id='bevel'></div></div>
+    <div style='corner-shape: scoop'><div id='scoop'></div></div>
+    <div style='corner-shape: square'><div id='square'></div></div>
+    <div style='corner-top-right-shape: bevel'>
+      <div id='mixed' style='offset-distance: 25px'></div>
+    </div>
+  )HTML");
+  const auto rect_of = [&](std::u16string_view id) {
+    return Rounded(*document.ById(id).GetBoundingClientRectForBinding());
+  };
+
+  EXPECT_EQ(rect_of(u"bevel"), "70,20 10x10");
+  EXPECT_EQ(rect_of(u"scoop"), "59.64,30.36 10x10");
+  EXPECT_EQ(rect_of(u"square"), "45,-5 10x10");
+  EXPECT_EQ(rect_of(u"mixed"), "62.68,12.68 10x10");
 }
 
 }  // namespace mitto

@@ -111,9 +111,7 @@
 // only hit tests need them yet. A point is in the object's coordinates, or in
 // its containing block's for an inline object, as a hit test's local point
 // is. With no editing in a Page beside the selection, a position next to
-// editable content stays where these find it (editing_utilities.h). A caret at
-// the edge of a run of text of the other direction stays there too, which
-// Blink's BidiAdjustment::AdjustForHitTest() moves.
+// editable content stays where these find it (editing_utilities.h).
 //
 // Upstream: third_party/blink/renderer/core/layout/layout_object.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_object.h

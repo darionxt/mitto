@@ -112,7 +112,7 @@ const bindings::WrapperTypeInfo* CSSFontFeatureValuesRule::GetWrapperTypeInfo()
 
 void CSSFontFeatureValuesRule::Trace(cppgc::Visitor* visitor) const {
   CSSRule::Trace(visitor);
-  for (const auto& [type, map] : maps_) {
+  for (const cppgc::Member<CSSFontFeatureValuesMap>& map : maps_) {
     visitor->Trace(map);
   }
 }
@@ -181,7 +181,8 @@ void CSSFontFeatureValuesRule::SetAliases(CssFontFeatureType type,
 
 CSSFontFeatureValuesMap* CSSFontFeatureValuesRule::MapOf(
     CssFontFeatureType type) {
-  cppgc::Member<CSSFontFeatureValuesMap>& map = maps_[type];
+  cppgc::Member<CSSFontFeatureValuesMap>& map =
+      maps_[static_cast<size_t>(type)];
   if (!map) {
     map = bindings::MakeGarbageCollected<CSSFontFeatureValuesMap>(*this, type);
   }

@@ -74,9 +74,12 @@
 #include "mitto/dom/html_tree_builder.h"
 #include "mitto/dom/libxml_tree_builder.h"
 #include "mitto/dom/position.h"
-#include "mitto/dom/selection_in_dom_tree.h"
+#include "mitto/dom/position_units.h"
+#include "mitto/dom/selection_adjuster.h"
+#include "mitto/dom/selection_template.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/trusted_types_util.h"
+#include "mitto/dom/visible_position.h"
 #include "mitto/dom/window.h"
 #include "v8/include/cppgc/persistent.h"
 
@@ -108,6 +111,12 @@ Node* ChildAt(const Node& parent, uint32_t index) {
 
 std::string NameOf(const Node& node) {
   return base::UTF16ToUTF8(node.NodeName());
+}
+
+// What `unit`, which works in the flat tree, gives for a position of the DOM.
+template <PositionInFlatTree (*unit)(const PositionInFlatTree&)>
+Position InDomTree(const Position& position) {
+  return ToPositionInDomTree(unit(ToPositionInFlatTree(position)));
 }
 
 // The DOM standard's position of a boundary point relative to another, as
@@ -1160,6 +1169,64 @@ DocumentFragment* Range::CreateContextualFragment(
     parent->ParserRemoveChild(*child_element);
   }
   return fragment;
+}
+
+void Range::Expand(const std::u16string& unit,
+                   bindings::ExceptionState& exception_state) {
+  const Position old_start(StartContainer(), StartOffset());
+  const Position old_end(EndContainer(), EndOffset());
+  if (!old_start.IsConnected() || !old_end.IsConnected()) {
+    return;
+  }
+
+  using Unit = Position (*)(const Position&);
+  Unit start_of_unit = nullptr;
+  Unit end_of_unit = nullptr;
+  if (unit == u"word") {
+    start_of_unit = InDomTree<StartOfWordPosition>;
+    end_of_unit = InDomTree<EndOfWordPosition>;
+  } else if (unit == u"sentence") {
+    start_of_unit = InDomTree<StartOfSentencePosition>;
+    end_of_unit = InDomTree<EndOfSentence>;
+  } else if (unit == u"block") {
+    start_of_unit = [](const Position& position) {
+      return StartOfParagraph(position);
+    };
+    end_of_unit = [](const Position& position) {
+      return EndOfParagraph(position);
+    };
+  } else if (unit == u"document") {
+    start_of_unit = InDomTree<StartOfDocument>;
+    end_of_unit = InDomTree<EndOfDocument>;
+  } else {
+    return;
+  }
+
+  OwnerDocument().UpdateStyleAndLayout();
+  // Where a caret stands at the end of the unit that `position` is in, or null.
+  const auto expand = [](const Position& position, Unit end) {
+    const Position visible_position =
+        CreateVisiblePosition(position).GetPosition();
+    return visible_position.IsNotNull()
+               ? CreateVisiblePosition(end(visible_position)).GetPosition()
+               : Position();
+  };
+  const Position start = expand(old_start, start_of_unit);
+  const Position end = expand(old_end, end_of_unit);
+  if (start.IsNull() || end.IsNull()) {
+    return;
+  }
+
+  const Position new_start = AdjustSelectionToAvoidCrossingShadowBoundaries(
+                                 SelectionInDomTree{old_start, start})
+                                 .focus;
+  const Position new_end = AdjustSelectionToAvoidCrossingShadowBoundaries(
+                               SelectionInDomTree{old_end, end})
+                               .focus;
+  SetStart(new_start.ComputeContainerNode(),
+           new_start.ComputeOffsetInContainerNode(), exception_state);
+  SetEnd(new_end.ComputeContainerNode(), new_end.ComputeOffsetInContainerNode(),
+         exception_state);
 }
 
 void Range::NodeWillBeRemoved(Node& node) {

@@ -44,7 +44,7 @@ It prints each difference that the list does not have, and each listed one that 
 4. A test has wptrunner's timeout, 10 seconds, or 60 for one whose manifest entry says `long`, from the start of its Page. A test that has posted nothing by then gives its results through `evaluate()`, for a page whose Content Security Policy refused the post, or ran out of time. The Page ending first is a crash.
 5. It compares each test's result with Chrome's by [Blink's rule](#blinks-rule), and the differences with the list.
 
-A busy machine can make a test late once, so each test that disagrees with the list runs again, and its second result counts if that one agrees. The run names such tests.
+A busy machine can make a test late, so each test that disagrees with the list runs again, and its second result counts if that one agrees. The run names such tests. The second time a test has 5 seconds more. `link-multiple-load-events.html` needs them: it waits 8 of its 10 seconds itself, and on Windows single requests took up to 1.2 seconds, so that on 2026-12-26 it ran out of time twice in one job, with nothing wrong in the Page.
 
 A test that runs out of time in a Page as the list has it, because the list says so or because it runs out of time in Chrome and has no line, gets 3 seconds rather than its full timeout, so that a run stays short while many tests wait for what the Runtime lacks. One that finishes within them shows as a difference. One that would finish later stays as listed until `differences` writes the list from a run of its own, which gives every test its full timeout.
 
@@ -114,7 +114,7 @@ uv run python -m tools.wpt update
 
 It runs the tests as `run` does and writes into the list only what changed, with each line's owner kept, and one line or one for each difference as [M9's tests have them](#one-line-for-a-test-of-m9). Prefixes such as `css/selectors/ css/css-values/` or `--milestone M9` run only those tests and leave every other line alone, which is enough while you work. All of M9's tests take about 4 and a half minutes on the Mac, and M8's and M9's together about 13 and a half. Run them all before the pull request is ready, since a change in one place reaches tests in many: `CSS.supports()` decides what tests of every directory do.
 
-A busy machine can make a test late, so a test whose result is not the list's runs again, with its full timeout. Its lines change only once two of at most three runs give the same ones. The command names the tests that never did, leaves their lines as they were, and exits with 1.
+A busy machine can make a test late, so a test whose result is not the list's runs again, with its full timeout and 5 seconds more. Its lines change only once two of at most three runs give the same ones. The command names the tests that never did, leaves their lines as they were, and exits with 1.
 
 Last, it prints each test that differs in more subtests than before, how many tests changed, and each owner's differences before and after. Read the first part: a diff of the list shows a test that moved away from Chrome as one more line only where it has a line for each difference.
 
@@ -152,7 +152,7 @@ uv run python -m tools.wpt move '#285' encoding/legacy-mb-
 
 That gives #285 every difference of the tests whose address starts with a prefix. `--outcome TEXT` moves only those whose outcome in a Page contains the text, with or without prefixes. A test with [one line](#one-line-for-a-test-of-m9) moves whole or not at all: its line holds no subtest's outcome, so `--outcome` leaves it and says so, until `--line-by-line` has written it out. Moving differences back to the ticket of their part takes the owner off their lines. Editing a line by hand does the same as `move`.
 
-A difference whose cause is behaviour that the [roadmap](roadmap.md) or #259's Decisions put in a later milestone belongs to that milestone, such as `"owner": "M10"` for structured clones of `ImageData` and `ImageBitmap`, which need canvas, and one whose cause is what the roadmap leaves out, such as media playback, WebSocket, WebRTC, WebGPU's behaviour or service workers, belongs to `"out"`. A line names such an owner only where the roadmap or #259 puts the behaviour there: what an M8 ticket covers belongs to that ticket. `move` takes them as it takes a ticket:
+A difference whose cause is behaviour that the [roadmap](roadmap.md) or #259's Decisions put in a later milestone belongs to that milestone, such as `"owner": "M10"` for structured clones of `ImageData` and `ImageBitmap`, which need canvas, and one whose cause is what the roadmap leaves out, such as media playback, WebSocket, WebRTC, WebGPU's behaviour or service workers, belongs to `"out"`, as does one whose cause no ticket brings and is decided to stay a Known Gap, such as `window.find()` and `text-fit`. A line names such an owner only where the roadmap, #259 or such a decision puts the behaviour there: what an M8 ticket covers belongs to that ticket. `move` takes them as it takes a ticket:
 
 ```bash
 uv run python -m tools.wpt move M10 html/infrastructure/safe-passing-of-structured-data/ --outcome getImageData

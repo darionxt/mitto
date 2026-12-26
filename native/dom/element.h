@@ -61,6 +61,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/style/computed_style_constants.h"
+#include "ui/gfx/geometry/vector2d_f.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
@@ -91,6 +92,7 @@ class CustomElementRegistry;
 class InlineCSSStyleDeclaration;
 class ComputedStyleMaps;
 class InlineStylePropertyMap;
+class LayoutBox;
 class NamedNodeMap;
 class PseudoElement;
 class PseudoElementData;
@@ -221,6 +223,25 @@ class Element : public Node {
   bool CheckVisibility(const bindings::CheckVisibilityOptions& options);
   int32_t ScrollWidth();
   int32_t ScrollHeight();
+  // How far its box has scrolled, or the viewport for the scrolling element,
+  // which element_scrolling.cc defines.
+  double ScrollTop();
+  void SetScrollTop(double top);
+  double ScrollLeft();
+  void SetScrollLeft(double left);
+  v8::Local<v8::Promise> ScrollTo(double x, double y);
+  v8::Local<v8::Promise> ScrollTo(const bindings::ScrollToOptions& options);
+  v8::Local<v8::Promise> ScrollBy(double x, double y);
+  v8::Local<v8::Promise> ScrollBy(const bindings::ScrollToOptions& options);
+  // The box that those scroll, or null if the element's does not scroll.
+  LayoutBox* GetLayoutBoxForScrolling() const;
+  // Where its last box had scrolled to, for its next one.
+  const gfx::Vector2dF& SavedLayerScrollOffset() const {
+    return saved_layer_scroll_offset_;
+  }
+  void SetSavedLayerScrollOffset(const gfx::Vector2dF& offset) {
+    saved_layer_scroll_offset_ = offset;
+  }
   int32_t ClientTop();
   int32_t ClientLeft();
   int32_t ClientWidth();
@@ -1261,6 +1282,7 @@ class Element : public Node {
   cppgc::Member<ElementAnimations> element_animations_;
   std::unique_ptr<ContainerSize> container_size_;
   std::unique_ptr<OutOfFlowData> out_of_flow_data_;
+  gfx::Vector2dF saved_layer_scroll_offset_;
   // Null until a random() of the element's own asks for a value.
   std::unique_ptr<std::map<std::u16string, double>> random_base_values_;
 };
