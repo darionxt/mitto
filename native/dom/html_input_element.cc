@@ -387,6 +387,11 @@ void HTMLInputElement::StepDown(int32_t n,
 }
 
 void HTMLInputElement::SetValue(const std::u16string& value,
+                                TextControlSetValueSelection selection) {
+  SetValue(value, TextFieldEventBehavior::kDispatchNoEvent, selection);
+}
+
+void HTMLInputElement::SetValue(const std::u16string& value,
                                 TextFieldEventBehavior event_behavior,
                                 TextControlSetValueSelection selection) {
   GetInputType().WarnIfValueIsInvalidAndElementIsVisible(value);

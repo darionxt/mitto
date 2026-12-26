@@ -60,6 +60,7 @@
 namespace mitto {
 
 class HTMLBRElement;
+class InputDeviceCapabilities;
 class OpaqueRange;
 class TextControlInnerEditorElement;
 class TextOverflowData;
@@ -271,9 +272,13 @@ class TextControlElement : public HTMLFormControlElement {
   // Node: beforeinput takes what the OpaqueRanges need of the value.
   void DefaultEventHandler(Event& event) override;
   // Element: the placeholder's visibility is up to date for the listeners.
-  void DispatchFocusEvent(Element* old_focused_element,
-                          FocusType type) override;
-  void DispatchBlurEvent(Element* new_focused_element, FocusType type) override;
+  void DispatchFocusEvent(
+      Element* old_focused_element,
+      FocusType type,
+      InputDeviceCapabilities* source_capabilities) override;
+  void DispatchBlurEvent(Element* new_focused_element,
+                         FocusType type,
+                         InputDeviceCapabilities* source_capabilities) override;
   void AttributeChanged(const QualifiedName& name,
                         const std::u16string* old_value,
                         const std::u16string* new_value) override;

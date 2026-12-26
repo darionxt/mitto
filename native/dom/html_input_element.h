@@ -358,9 +358,7 @@ class HTMLInputElement final : public TextControlElement {
     SetValue(value, TextControlSetValueSelection::kSetSelectionToEnd);
   }
   void SetValue(const std::u16string& value,
-                TextControlSetValueSelection selection) override {
-    SetValue(value, TextFieldEventBehavior::kDispatchNoEvent, selection);
-  }
+                TextControlSetValueSelection selection) override;
   // SetValue() with the events of a user's edit.
   void SetValue(const std::u16string& value,
                 TextFieldEventBehavior event_behavior) {
