@@ -7,6 +7,7 @@
 // Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
 // Copyright (C) 2009 Igalia S.L.
 // Copyright (C) 2006, 2007, 2008, 2011 Apple Inc. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
@@ -34,6 +35,7 @@
 // Upstream: third_party/blink/renderer/core/editing/commands/style_commands.cc
 // Upstream: third_party/blink/renderer/core/editing/editor.cc
 // Upstream: third_party/blink/renderer/core/editing/commands/insert_commands.cc
+// Upstream: third_party/blink/renderer/core/editing/editing_utilities.cc
 
 #include "mitto/dom/editor_command.h"
 
@@ -601,10 +603,7 @@ bool DeleteByKey(Document& document,
 
   // DeleteWithDirection(), whose outcome the key does not wait for.
   const VisibleSelection selection = VisibleSelectionOf(document);
-  // A listener may have moved the selection into a text control, whose value
-  // does not follow an edit of the text that it shows yet.
-  if (!selection.RootEditableElement() ||
-      EnclosingTextControl(selection.Anchor())) {
+  if (!selection.RootEditableElement()) {
     return true;
   }
   if (selection.IsRange() && granularity != TextGranularity::kCharacter) {
