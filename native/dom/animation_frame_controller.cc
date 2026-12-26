@@ -230,15 +230,24 @@ void AnimationFrameController::RequestFrameForAnimations() {
 }
 
 void AnimationFrameController::NoteRenderingBegins() {
-  rendering_begin_ = base::TimeTicks::Now();
-  task_of_rendering_begin_ = AnimationClock::CurrentTask();
+  rendering_begin_ = AnimationClock::CurrentMoment();
 }
 
 bool AnimationFrameController::HasHadTimeForFrame() const {
-  return CanBeginFrames() &&
-         task_of_rendering_begin_ != AnimationClock::CurrentTask() &&
-         base::TimeTicks::Now() - rendering_begin_ >=
+  const AnimationClock::Moment now = AnimationClock::CurrentMoment();
+  return CanBeginFrames() && rendering_begin_.task != now.task &&
+         now.time - rendering_begin_.time >=
              AnimationClock::kApproximateFrameTime;
+}
+
+bool AnimationFrameController::HasHadFrameSince(
+    const AnimationClock::Moment& moment) const {
+  if (frame_begin_ > moment.time) {
+    return true;
+  }
+  const AnimationClock::Moment now = AnimationClock::CurrentMoment();
+  return HasHadTimeForFrame() && moment.task != now.task &&
+         now.time - moment.time >= AnimationClock::kApproximateFrameTime;
 }
 
 void AnimationFrameController::BeginLifecycleUpdates() {
@@ -376,6 +385,7 @@ DocumentAnimations& AnimationFrameController::CurrentDocumentAnimations() {
 // takes the frame's time since its zero, the start of the navigation that
 // loaded it, coarsened. Each document has a clock of its own.
 void AnimationFrameController::UpdateAnimationTime(base::TimeTicks frame_time) {
+  frame_begin_ = base::TimeTicks::Now();
   frame_time_ = frame_time;
   const v8::HandleScope handle_scope(isolate_);
   const v8::Context::Scope context_scope(context_->Get(isolate_));

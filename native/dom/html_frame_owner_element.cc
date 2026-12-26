@@ -259,9 +259,14 @@ void HTMLFrameOwnerElement::SetFrameZoom(float zoom) {
 }
 
 void HTMLFrameOwnerElement::UpdateFrameGeometry() {
-  const std::optional<gfx::Size> size = LaidOutFrameSize();
-  if (Window* const window = ContentWindow(); size && window) {
+  Window* const window = ContentWindow();
+  if (!window) {
+    return;
+  }
+  if (const std::optional<gfx::Size> size = LaidOutFrameSize()) {
     window->SetLayoutSize(*size);
+  } else if (!window->HasLayoutSize()) {
+    window->SetLayoutSize(gfx::Size());
   }
 }
 

@@ -62,7 +62,6 @@
 #include <utility>
 
 #include "base/memory/raw_ref.h"
-#include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/per_isolate_data.h"
@@ -72,6 +71,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_write_intervention.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/html_dimension.h"
 #include "mitto/dom/html_image_element.h"
 #include "mitto/dom/html_link_element.h"
 #include "mitto/dom/html_parser_idioms.h"
@@ -190,47 +190,6 @@ std::optional<PreloadRequest> CreatePreloadRequestIfNeeded(
 }
 
 }  // namespace
-
-std::optional<HtmlDimension> ParseDimensionValue(std::u16string_view input) {
-  size_t current = 0;
-  while (current < input.size() && IsHtmlSpace(input[current])) {
-    ++current;
-  }
-  const size_t number_start = current;
-  if (current >= input.size() || !base::IsAsciiDigit(input[current])) {
-    return std::nullopt;
-  }
-  while (current < input.size() && base::IsAsciiDigit(input[current])) {
-    ++current;
-  }
-  if (current < input.size() && input[current] == '.') {
-    ++current;
-    while (current < input.size() && base::IsAsciiDigit(input[current])) {
-      ++current;
-    }
-  }
-  double value = 0;
-  if (!base::StringToDouble(
-          base::UTF16ToUTF8(input.substr(number_start, current - number_start)),
-          &value)) {
-    // "1." does not convert, though Blink's CharactersToDouble() takes it.
-    if (!base::StringToDouble(base::UTF16ToUTF8(input.substr(
-                                  number_start, current - number_start - 1)),
-                              &value)) {
-      return std::nullopt;
-    }
-  }
-  HtmlDimension dimension;
-  dimension.value = value;
-  if (current < input.size()) {
-    if (input[current] == '%') {
-      dimension.kind = HtmlDimension::Kind::kPercentage;
-    } else if (input[current] == '*') {
-      dimension.kind = HtmlDimension::Kind::kRelative;
-    }
-  }
-  return dimension;
-}
 
 PreloadRequest::PreloadRequest() = default;
 PreloadRequest::PreloadRequest(const PreloadRequest&) = default;

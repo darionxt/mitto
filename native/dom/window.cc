@@ -538,6 +538,14 @@ void Window::RequestPostLifecycleSteps(base::OnceClosure steps) {
   }
 }
 
+bool Window::HasHadTimeForFrame() const {
+  return animation_frames_ && animation_frames_->HasHadTimeForFrame();
+}
+
+bool Window::HasHadFrameSince(const AnimationClock::Moment& moment) const {
+  return animation_frames_ && animation_frames_->HasHadFrameSince(moment);
+}
+
 bool Window::HadFrameSinceStyleChange() const {
   return animation_frames_ && animation_frames_->HadFrameSinceStyleChange();
 }
@@ -1120,15 +1128,16 @@ gfx::Size Window::GetViewportSize() {
   if (HTMLFrameOwnerElement* const owner = frame_->Owner()) {
     owner->GetDocument().UpdateStyleAndLayout();
   }
+  const gfx::Size size = layout_size_.value_or(gfx::Size());
   const float zoom = LayoutZoomFactor();
-  return gfx::Size(
-      AdjustForAbsoluteZoom::AdjustInt(layout_size_.width(), zoom),
-      AdjustForAbsoluteZoom::AdjustInt(layout_size_.height(), zoom));
+  return gfx::Size(AdjustForAbsoluteZoom::AdjustInt(size.width(), zoom),
+                   AdjustForAbsoluteZoom::AdjustInt(size.height(), zoom));
 }
 
 gfx::SizeF Window::ViewportSize() const {
   DCHECK(IsInFrame());
-  return gfx::ScaleSize(gfx::SizeF(layout_size_), 1 / LayoutZoomFactor());
+  return gfx::ScaleSize(gfx::SizeF(layout_size_.value_or(gfx::Size())),
+                        1 / LayoutZoomFactor());
 }
 
 void Window::EnqueueResizeEvents() {
@@ -1145,13 +1154,57 @@ void Window::EnqueueResizeEvents() {
 }
 
 void Window::SetLayoutSize(const gfx::Size& size) {
-  if (layout_size_ == size) {
+  const std::optional<gfx::Size> old_size = std::exchange(layout_size_, size);
+  if (old_size.value_or(gfx::Size()) != size && HasDocument()) {
+    using ViewportChange = mitto::Document::ViewportChange;
+    ViewportChange change = ViewportChange::kSize;
+    if (!old_size) {
+      change = !awaits_first_layout_size_ && HasHadFirstLayoutSizeInBlink()
+                   ? ViewportChange::kLateFirstSize
+                   : ViewportChange::kFirstSize;
+    }
+    GetDocument().LayoutViewportWasResized(change);
+  }
+}
+
+void Window::SetInitialLayoutSize(std::optional<gfx::Size> size,
+                                  bool is_known_in_blink) {
+  layout_size_ = size;
+  is_first_layout_size_known_in_blink_ = is_known_in_blink;
+  document_came_ = AnimationClock::CurrentMoment();
+}
+
+bool Window::HasHadFirstLayoutSizeInBlink() const {
+  const mitto::Frame* const parent = frame_ ? frame_->Parent() : nullptr;
+  const Window* const parent_window = parent ? parent->DomWindow() : nullptr;
+  return is_first_layout_size_known_in_blink_ ||
+         (parent_window && parent_window->HasHadFrameSince(document_came_));
+}
+
+void Window::AwaitFirstLayoutSize() {
+  if (!IsInFrame() || !HasDocument() || HasLayoutSize() ||
+      awaits_first_layout_size_ || HasHadFirstLayoutSizeInBlink()) {
     return;
   }
-  layout_size_ = size;
-  if (HasDocument()) {
-    GetDocument().LayoutViewportWasResized();
+  awaits_first_layout_size_ = true;
+  // Document::DispatchLoadEventAndFinalize() lays out what has loaded. Chrome
+  // does it for an initial empty document too, in a task soon after its
+  // element came, which Blink's own code does not ask for.
+  WindowTasks* const tasks = GetTasks();
+  if (!tasks ||
+      GetDocument().GetReadiness() != mitto::Document::Readiness::kComplete) {
+    return;
   }
+  tasks->PostTask(
+      TaskType::kInternalDefault,
+      base::BindOnce(
+          [](const cppgc::WeakPersistent<Window>& window) {
+            if (window && window->AwaitsFirstLayoutSize() &&
+                window->GetDocument().IsCurrentDocumentOfItsWindow()) {
+              window->GetDocument().UpdateStyleAndLayout();
+            }
+          },
+          cppgc::WeakPersistent<Window>(this)));
 }
 
 bool Window::AllowsHighEntropyValues() {

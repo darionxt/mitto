@@ -46,6 +46,7 @@
 //
 // Upstream: third_party/blink/renderer/core/layout/layout_embedded_content.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_embedded_object.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_frame.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_iframe.cc
 
 #include "mitto/layout/layout_embedded_content.h"
@@ -73,6 +74,18 @@ PhysicalNaturalSizingInfo LayoutEmbeddedContent::GetNaturalDimensions() const {
 
 gfx::Size LayoutEmbeddedContent::FrameSize() const {
   return ToRoundedSize(PhysicalContentBoxRect(*this).size);
+}
+
+LayoutFrame::LayoutFrame(Element* element) : LayoutEmbeddedContent(element) {
+  SetInline(false);
+}
+
+const char* LayoutFrame::GetName() const {
+  return "LayoutFrame";
+}
+
+bool LayoutFrame::IsFrame() const {
+  return true;
 }
 
 LayoutIFrame::LayoutIFrame(Element* element) : LayoutEmbeddedContent(element) {}

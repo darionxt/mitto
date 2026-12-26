@@ -398,6 +398,186 @@
     return log.join(", ");
   });
 
+  // Framesets, with the box of each `frameset` and `frame` in the order of the tree, in a frame of 400 by 300 pixels.
+  const grids = (w) =>
+    Array.from(w.document.querySelectorAll("frameset, frame"), (element) => {
+      const rect = element.getBoundingClientRect();
+      const inner = element.localName === "frame" ? `=${view(element.contentWindow)}` : "";
+      return `${rect.width}x${rect.height}@${rect.left},${rect.top}${inner}`;
+    }).join(" ");
+  const framed = async (html) => {
+    const element = document.createElement("iframe");
+    element.style.cssText = "width: 400px; height: 300px; border: 0";
+    const loaded = new Promise((resolve) => element.addEventListener("load", resolve, { once: true }));
+    element.srcdoc = html;
+    work.append(element);
+    await loaded;
+    await frames();
+    return element.contentWindow;
+  };
+  const two = "<frame><frame>";
+  for (const [attributes, content] of [
+    ["", two], ['cols="25%,*"', two], ['rows="50,50%,*"', `${two}<frame>`], ['cols="100,100"', two], ['cols="*,2*,0*"', `${two}<frame>`],
+    ['cols="600,600"', two], ['cols="50%,75%"', two], ['cols="25%,25%"', two], ['cols="33,33,33"', `${two}<frame>`],
+    ['cols="300,50%,*"', `${two}<frame>`], ['cols="*,*" rows="100,*"', `${two}${two}`], ['cols="*,*" rows="*,*"', two],
+    ['cols="*,*"', `${two}${two}`], ['cols=""', two], ['cols=","', two], ['cols="100,"', two], ['cols="abc,10px"', two],
+    ['cols="1.5,*"', two], ['cols="0,*"', two], ['cols="*,*" border=0', two], ['cols="*,*" border=10', two],
+    ['cols="*,*" border=abc', two], ['cols="*,*" frameborder=0', two], ['cols="*,*" frameborder=no border=10', two],
+    ['cols="*,*" frameborder=1 border=1', two], ['cols="*,*" style="zoom: 2"', two], ['cols="*,*" style="display: none"', two],
+    ['cols="*,*" style="width: 50px; height: 50px; margin: 5px; padding: 5px; border: 5px solid"', two],
+    ['cols="*,*" style="writing-mode: vertical-rl; direction: rtl"', two],
+    ['cols="*,*"', '<frame style="width: 10px; border: 5px solid; margin: 5px"><frame frameborder=0 noresize>'],
+    ['cols="100,*"', '<frame><frameset rows="*,*"><frame><frame></frameset>'],
+    ['cols="100,*" border=2', '<frame><frameset rows="*,*" border=20><frame><frame></frameset>'],
+    ['cols="100,*" frameborder=0', '<frame><frameset rows="*,*" frameborder=1><frame><frame></frameset>'],
+    ['cols="1. 5 %,*"', two], ['cols="99999999999,*"', two], ['cols="*,*" border=-3', two], ['cols="*,*" border=4px', two],
+    ['cols="*,*" frameborder=abc', two],
+  ]) {
+    await run(`frameset: ${attributes} ${content}`, async () => grids(await framed(`<frameset ${attributes}>${content}</frameset>`)));
+  }
+  await run("frameset: changes", async () => {
+    const w = await framed(`<frameset cols="*,*">${two}</frameset>`);
+    const set = w.document.querySelector("frameset");
+    const results = [grids(w)];
+    for (const change of [
+      () => (set.cols = "100,*"), () => (set.rows = "*,*"), () => set.setAttribute("border", 0), () => set.removeAttribute("border"),
+      () => set.setAttribute("frameborder", "no"), () => set.firstChild.remove(), () => set.append(w.document.createElement("frame")),
+      () => set.removeAttribute("cols"), () => (w.frameElement.style.width = "200px"),
+    ]) {
+      change();
+      results.push(grids(w));
+    }
+    return results.join("|");
+  });
+
+  await run("frameset: changes of the one around", async () => {
+    const w = await framed(`<frameset><frameset cols="*,*">${two}</frameset></frameset>`);
+    const set = w.document.querySelector("frameset");
+    const results = [grids(w)];
+    for (const change of [
+      () => set.setAttribute("border", 20), () => (w.frameElement.style.width = "300px"), () => set.setAttribute("frameborder", 0),
+      () => set.setAttribute("frameborder", "x"), () => set.removeAttribute("frameborder"),
+    ]) {
+      change();
+      results.push(grids(w));
+    }
+    return results.join("|");
+  });
+
+  // The first size that a frame gets, with a number after each of the page's frames. No listener reads a size, which
+  // would lay the page out.
+  const first = (name, build, later) =>
+    run(`first size: ${name}`, async () => {
+      const log = [];
+      const tell = (w) => {
+        w.addEventListener("resize", () => log.push("window"));
+        w.visualViewport.addEventListener("resize", () => log.push("visual"));
+        w.addEventListener("load", () => log.push("load"));
+      };
+      window.report = tell;
+      const element = await build(tell);
+      for (let i = 1; i < 5; i++) {
+        await frame();
+        log.push(i);
+        if (i === 2) later?.(element);
+      }
+      return log.join(" ");
+    });
+  const appended = (attributes, listen) => {
+    const element = document.createElement(attributes.data ? "object" : "iframe");
+    for (const [name, value] of Object.entries({ width: 200, height: 100, ...attributes })) {
+      element.setAttribute(name, value);
+    }
+    work.append(element);
+    listen?.(element.contentWindow);
+    return element;
+  };
+  const reporting = `${head}<script>parent.report(window)</script>`;
+  await first("no source", (tell) => appended({}, tell));
+  await first("no source, read at once", (tell) => appended({}, (w) => (tell(w), w.innerWidth)));
+  await first("no source, read before anyone listens", (tell) => appended({}, (w) => (w.innerWidth, tell(w))));
+  await first("no source, laid out at once", (tell) => {
+    const element = appended({}, tell);
+    element.offsetWidth;
+    return element;
+  });
+  await first("no source, and another size later", (tell) => appended({}, tell), (a) => (a.width = 150));
+  await first("no source and no box", (tell) => appended({ style: "display: none" }, tell), (a) => (a.style.display = ""));
+  await first("no source and no size", (tell) => appended({ style: "width: 0; height: 0; border: 0" }, tell),
+    (a) => a.removeAttribute("style"));
+  await first("about:blank", (tell) => appended({ src: "about:blank" }, tell));
+  await first("a written document", () => {
+    const element = appended({});
+    element.contentDocument.open();
+    element.contentDocument.write(reporting);
+    element.contentDocument.close();
+    return element;
+  });
+  await first("srcdoc", () => appended({ srcdoc: reporting }));
+  await first("srcdoc without a box", () => appended({ srcdoc: reporting, style: "display: none" }), (a) => (a.style.display = ""));
+  await first("srcdoc in a box that is laid out", () => {
+    const element = appended({ srcdoc: reporting });
+    element.offsetWidth;
+    return element;
+  });
+  await first("srcdoc that reads at once", () =>
+    appended({ srcdoc: `${head}<script>parent.report(window); innerWidth</script>` }));
+  await first("srcdoc whose load event has the listener", (tell) => {
+    const element = appended({ srcdoc: head });
+    element.onload = () => tell(element.contentWindow);
+  });
+  // Chrome lays the page out in a task soon after an element without a source came.
+  const message = () => new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = resolve;
+    port2.postMessage(0);
+  });
+  await first("no source, hidden at once", (tell) => { appended({}, tell).style.display = "none"; });
+  await first("no source, hidden in a later task", async (tell) => {
+    const element = appended({}, tell);
+    await message();
+    element.style.display = "none";
+  });
+  await first("no source, from the callback of a frame", async (tell) => {
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    appended({}, tell);
+  });
+  await first("no source, and a listener from the first frame on", (tell) => {
+    const w = appended({}).contentWindow;
+    requestAnimationFrame(() => tell(w));
+  });
+
+  // The same with a load that waits, which the server ends once it is asked to.
+  let held = 0;
+  const hold = (name, build, change) =>
+    run(`first size while a load waits: ${name}`, async () => {
+      const log = [];
+      window.report = (w) => {
+        w.addEventListener("resize", () => log.push("window"));
+        w.visualViewport.addEventListener("resize", () => log.push("visual"));
+        w.addEventListener("load", () => log.push("load"));
+      };
+      const id = ++held;
+      const element = appended(build(id));
+      const loaded = new Promise((resolve) => element.addEventListener("load", resolve, { once: true }));
+      for (let i = 1; i < 9; i++) {
+        await frame();
+        log.push(i);
+        if (i === 2 && change) element.width = 150;
+        if (i === 5) {
+          fetch(`/release/${id}`);
+          await loaded;
+        }
+      }
+      return log.join(" ");
+    });
+  for (const [change, words] of [[false, ""], [true, ", and another size"]]) {
+    await hold(`the document${words}`, (id) => ({ src: `/held/document/${id}` }), change);
+    await hold(`an async script${words}`, (id) => ({ srcdoc: `${reporting}<script async src="/held/script/${id}"></script>` }), change);
+    await hold(`a script${words}`, (id) => ({ srcdoc: `${reporting}<script src="/held/script/${id}"></script>` }), change);
+    await hold(`a style sheet${words}`, (id) => ({ srcdoc: `${reporting}<link rel=stylesheet href="/held/style/${id}">` }), change);
+  }
+
   // Styles that go by the viewport.
   await run("units: after a change", async () => {
     const units = ["vw", "vh", "vi", "vb", "vmin", "vmax", "svw", "lvh", "dvw", "cqw"];

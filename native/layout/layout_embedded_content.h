@@ -44,6 +44,7 @@
 //
 // Upstream: third_party/blink/renderer/core/layout/layout_embedded_content.h
 // Upstream: third_party/blink/renderer/core/layout/layout_embedded_object.h
+// Upstream: third_party/blink/renderer/core/layout/layout_frame.h
 // Upstream: third_party/blink/renderer/core/layout/layout_iframe.h
 
 #ifndef MITTO_LAYOUT_LAYOUT_EMBEDDED_CONTENT_H_
@@ -79,6 +80,16 @@ struct DowncastTraits<LayoutEmbeddedContent> {
   static bool AllowFrom(const LayoutObject& object) {
     return object.IsLayoutEmbeddedContent();
   }
+};
+
+// That of a <frame> in a <frameset>, which gives it its size.
+class LayoutFrame final : public LayoutEmbeddedContent {
+ public:
+  explicit LayoutFrame(Element* element);
+
+  const char* GetName() const override;
+
+  bool IsFrame() const override;
 };
 
 // That of an <iframe> or a <fencedframe>.

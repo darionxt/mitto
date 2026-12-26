@@ -147,8 +147,8 @@ bool CanHaveWhitespaceChildren(const ComputedStyle& style,
                                const AttachContext& context) {
   const LayoutObject& parent = *context.parent;
   if (parent.IsTable() || parent.IsTableRow() || parent.IsTableSection() ||
-      parent.IsLayoutTableCol() || parent.IsFlexibleBox() ||
-      parent.IsLayoutGrid() || parent.IsSVG()) {
+      parent.IsLayoutTableCol() || parent.IsFrameSet() ||
+      parent.IsFlexibleBox() || parent.IsLayoutGrid() || parent.IsSVG()) {
     if (!context.use_previous_in_flow || !context.previous_in_flow ||
         !context.previous_in_flow->IsText()) {
       return false;

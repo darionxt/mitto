@@ -2054,7 +2054,8 @@ void Document::UpdateStyleAndLayout() {
       frame && frame->Owner() && IsCurrentDocumentOfItsWindow()) {
     frame->Owner()->GetDocument().UpdateStyleAndLayout();
   }
-  UpdateStyleAndLayoutTree();
+  // UpdateStyleAndLayoutTree(), whose style for that element is there.
+  UpdateLayoutTreeAndImages(/*is_for_one_element=*/false);
   if (box_tree_) {
     LayOutBoxTree();
   }
@@ -2079,16 +2080,23 @@ void Document::LayoutZoomFactorChanged() {
   if (style_engine_) {
     style_engine_->SetInitialZoom(window_->LayoutZoomFactor());
   }
-  LayoutViewportWasResized();
+  LayoutViewportWasResized(window_->HasLayoutSize()
+                               ? ViewportChange::kSize
+                               : ViewportChange::kLateFirstSize);
 }
 
-void Document::LayoutViewportWasResized() {
+void Document::LayoutViewportWasResized(ViewportChange change) {
   if (style_engine_) {
     style_engine_->SetViewportSize(window_->ViewportSize());
   }
+  if (change == ViewportChange::kLateFirstSize) {
+    return;
+  }
   // `load_event_progress_` starts as completed, so it does not say whether the
-  // document has loaded.
+  // document has loaded. Chrome's first frame lays the document out, after it
+  // has given the viewport its first size.
   if (did_first_layout_ ||
+      (change == ViewportChange::kSize && window_->HasHadTimeForFrame()) ||
       load_event_progress_ == LoadEventProgress::kLoadEventInProgress ||
       readiness_ == Readiness::kComplete) {
     window_->EnqueueResizeEvents();
@@ -2202,7 +2210,7 @@ void Document::UpdateLayoutInFrame() {
     RequestLayoutAtNextChange(LayoutReason::kPositionFallbacks);
   }
   if (reasons.Has(LayoutReason::kScrollOffsets) ||
-      reasons.Has(LayoutReason::kVisualViewport)) {
+      reasons.Has(LayoutReason::kResize)) {
     EnsureFrameScrolling().RequestLayouts();
   }
   if (frame_scrolling_) {
@@ -2222,7 +2230,7 @@ bool Document::NeedsLayoutFor(LayoutReason reason) const {
       return false;
     case LayoutReason::kPositionFallbacks:
     case LayoutReason::kScrollOffsets:
-    case LayoutReason::kVisualViewport:
+    case LayoutReason::kResize:
       return true;
     case LayoutReason::kFontFaces:
       return NeedsLayoutForFonts();
@@ -2449,10 +2457,14 @@ void Document::UpdateStyleOfFrameOwner() {
   if (!owner) {
     return;
   }
+  // Chrome's last frame has laid the page around out, if nothing has changed
+  // there since, so what goes by the viewport's units goes by that layout.
+  const Window* const parent = owner->GetDocument().DefaultView();
   // ParentLayoutUpgrade::ShouldUpgrade(), whose last question the update for
   // the element asks itself.
   StyleEngine& engine = EnsureStyleEngineOfWindow();
-  if (engine.MayHaveViewportDependentMediaQueries() ||
+  if ((parent && parent->HadFrameSinceStyleChange()) ||
+      engine.MayHaveViewportDependentMediaQueries() ||
       engine.HasViewportDependentPropertyRegistrations()) {
     owner->GetDocument().UpdateStyleAndLayout();
   } else {
@@ -3576,6 +3588,9 @@ void Document::DispatchLoadEventAndFinalize() {
     // which attaches what its listeners inserted.
     if (window->GetFrame()) {
       UpdateStylesForLoads();
+      if (window->AwaitsFirstLayoutSize()) {
+        UpdateStyleAndLayout();
+      }
     }
     if (PluginUpdates* const plugin_updates = plugin_updates_.Get();
         plugin_updates && window->GetFrame()) {

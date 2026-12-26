@@ -145,7 +145,7 @@ class HTMLFrameOwnerElement : public HTMLElement {
   PermissionsPolicy* FeaturePolicy();
   // LayoutEmbeddedContent::UpdateGeometry(): gives the viewport of its frame
   // the size of the element's box, which is laid out. Without a box, the frame
-  // keeps the size that it has.
+  // keeps the size that it has, which is none if it never had another.
   void UpdateFrameGeometry();
   // The LayoutZoomFactor() of its frame: the effective zoom of the last style
   // that gave the element a box, and its document's before the first.

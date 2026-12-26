@@ -122,8 +122,12 @@ Storage* Window::SessionStorage(bindings::ExceptionState& exception_state) {
 }
 
 // DOMWindowStorageController::DidAddEventListener(): a window hears of storage
-// events once it has its Storage objects, which a listener of them makes.
+// events once it has its Storage objects, which a listener of them makes. That
+// of a frame is laid out for its `resize`.
 void Window::ListenersChanged(std::u16string_view type) {
+  if (type == u"resize" && IsInFrame() && HasDocument()) {
+    GetDocument().EnsureFrameScrolling().ResizeListenersChanged();
+  }
   if (type == u"storage" && HasEventListeners(type)) {
     WindowStorage(*this, PageStorageKind::kLocal, local_storage_,
                   /*exception_state=*/nullptr);

@@ -116,26 +116,6 @@ class HTMLFrameElement final : public HTMLFrameOwnerElement {
   int32_t DefaultTabIndex() const override;
 };
 
-class HTMLFrameSetElement final : public HTMLElement {
- public:
-  static HTMLFrameSetElement* Create(Document& document);
-
-  explicit HTMLFrameSetElement(Document& document);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-
-  // Node: a frameset that a window's document gains takes the place of its
-  // body, as the frameset is the body for the window, so the document does
-  // what it does as a body comes (Document::WillInsertBody()).
-  InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
-
- protected:
-  // HTMLElement's: the window's handlers of Blink's
-  // HTMLFrameSetElement::ParseAttribute().
-  std::u16string_view WindowEventNameForAttributeName(
-      const QualifiedName& name) const override;
-};
-
 class HTMLHRElement final : public HTMLElement {
  public:
   static HTMLHRElement* Create(Document& document);

@@ -84,6 +84,7 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/time/time.h"
+#include "mitto/dom/animation/animation_clock.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-function.h"
 #include "v8/include/v8-persistent-handle.h"
@@ -143,6 +144,9 @@ class AnimationFrameController {
   // Whether Chrome would have had a frame of the window's document by now: its
   // rendering began in an earlier task, and a frame's time ago.
   bool HasHadTimeForFrame() const;
+  // Whether a frame has begun since `moment`, or Chrome, which has one after
+  // the other, would have begun one by now.
+  bool HasHadFrameSince(const AnimationClock::Moment& moment) const;
 
   bool AnimationsNeedFrame() const { return animations_need_frame_; }
 
@@ -262,9 +266,10 @@ class AnimationFrameController {
   bool frame_requested_ = false;
   bool lifecycle_updates_deferred_ = false;
   bool frozen_ = false;
-  // When the window's document could first have a frame, and in which task.
-  base::TimeTicks rendering_begin_;
-  uint32_t task_of_rendering_begin_ = 0;
+  // When the window's document could first have a frame.
+  AnimationClock::Moment rendering_begin_;
+  // When its last frame began, or null before the first.
+  base::TimeTicks frame_begin_;
   // FrameTime().
   base::TimeTicks frame_time_;
   base::WeakPtrFactory<AnimationFrameController> weak_factory_{this};

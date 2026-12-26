@@ -384,7 +384,9 @@ void BoxTree::Update() {
     return;
   }
   version_ = version;
-  if (!view_->HasStyle()) {
+  // The zoom is another one once that of a frame's element is.
+  if (!view_->HasStyle() ||
+      view_->Style().EffectiveZoom() != style_engine_->InitialZoom()) {
     view_->SetStyle(StyleForViewport(*style_engine_));
   }
 
@@ -449,7 +451,12 @@ void BoxTree::Layout(const PhysicalSize& size) {
   }
   are_fonts_marked_ = false;
   // LocalFrameView::PerformLayout().
-  if (is_first_layout_with_body_ && document_->Body()) {
+  Element* const body = document_->Body();
+  if (LayoutObject* const box = body ? body->GetLayoutObject() : nullptr;
+      box && box->IsFrameSet()) {
+    box->SetChildNeedsLayout();
+  }
+  if (is_first_layout_with_body_ && body) {
     is_first_layout_with_body_ = false;
     if (Scrollbars* const scrollbars = view_->GetScrollbars()) {
       scrollbars->ForceVerticalForFirstLayout(*view_);
@@ -1247,7 +1254,8 @@ void BoxTree::PropagateStyleToViewport() {
 bool BoxTree::ForbidsScrollbars() const {
   // LayoutView::CalculateScrollbarModes(). Framesets can't scroll.
   const Element* const body = document_->Body();
-  if (body && body->HasHTMLTagName(u"frameset") && body->GetLayoutObject()) {
+  if (body && body->GetLayoutObject() &&
+      body->GetLayoutObject()->IsFrameSet()) {
     return true;
   }
   const Window* const window = document_->DefaultView();

@@ -12,8 +12,9 @@ says what a Page does.
 import http.server
 import json
 import threading
+from collections import defaultdict
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
@@ -34,21 +35,41 @@ _PAGES = {
     "/empty": b"<!DOCTYPE html><style>html, body { margin: 0; scrollbar-width: none }</style>",
     "/frameset": b'<frameset cols="25%,*" border=0><frame src="/empty"><frame src="/empty"></frameset>',
 }
+# What "/held/<kind>/<number>" answers once "/release/<number>" is asked for.
+_HELD = {
+    "document": ("text/html; charset=utf-8", _PAGES["/empty"] + b"<script>parent.report(window)</script>"),
+    "script": ("text/javascript", b" "),
+    "style": ("text/css", b" "),
+}
 _CHROME_CASES: dict[str, str] = json.loads((_TESTS / "data" / "frame_viewport_cases.json").read_text(encoding="utf-8"))[
     "cases"
 ]
 
 
 class _PageHandler(http.server.BaseHTTPRequestHandler):
-    """Serves `_PAGES`, and an empty 404 at any other path."""
+    """Serves `_PAGES`, `_HELD` once it may, and an empty 404 at any other path."""
+
+    _lock = threading.Lock()
+    _released: ClassVar[defaultdict[str, threading.Event]] = defaultdict(threading.Event)
 
     def do_GET(self) -> None:
-        page = _PAGES.get(self.path)
+        _, kind, *rest = self.path.split("/")
+        content_type, page = "text/html; charset=utf-8", _PAGES.get(self.path)
+        if kind == "release":
+            page = b""
+            self._event(rest[0]).set()
+        elif kind == "held":
+            content_type, page = _HELD[rest[0]]
+            self._event(rest[1]).wait(_TIMEOUT_SECONDS)
         self.send_response(404 if page is None else 200)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(page or b"")))
         self.end_headers()
         self.wfile.write(page or b"")
+
+    def _event(self, number: str) -> threading.Event:
+        with self._lock:
+            return self._released[number]
 
     def log_message(self, format: str, *args: Any) -> None:
         pass

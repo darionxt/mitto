@@ -1235,6 +1235,20 @@ FragmentGeometry CalculateInitialFragmentGeometry(
     bool is_intrinsic) {
   const auto& style = node.Style();
 
+  if (node.IsFrameSet()) {
+    // Neither its style's sizes nor its border and padding count.
+    if (node.IsInFrameSet()) {
+      DCHECK(space.IsFixedInlineSize());
+      DCHECK(space.IsFixedBlockSize());
+      return {space.AvailableSize(), {}, {}, {}};
+    }
+    return {ToLogicalSize(node.InitialContainingBlockSize(),
+                          style.GetWritingMode()),
+            {},
+            {},
+            {}};
+  }
+
   const auto border = ComputeBorders(space, node);
   const auto padding = ComputePadding(space, style);
   auto scrollbar = ComputeScrollbars(space, node);

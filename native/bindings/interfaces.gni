@@ -1558,7 +1558,6 @@ mitto_bindings_interfaces = [
   {
     name = "HTMLFrameSetElement"
     file = "html_frame_set_element"
-    header = "html_elements"
     implemented = []
   },
   {

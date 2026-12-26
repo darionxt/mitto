@@ -59,6 +59,7 @@
 
 #include "base/memory/raw_ref.h"
 #include "base/memory/weak_ptr.h"
+#include "mitto/dom/animation/animation_clock.h"
 #include "mitto/dom/sandbox_flags.h"
 #include "mitto/dom/user_activation_state.h"
 #include "url/gurl.h"
@@ -309,6 +310,8 @@ class Frame {
  private:
   friend class FrameNavigationDisabler;
 
+  // When its element got it.
+  const AnimationClock::Moment created_ = AnimationClock::CurrentMoment();
   int navigation_disable_count_ = 0;
   UserActivationState user_activation_state_;
   // The hashes of the latest messages of permissions policies.

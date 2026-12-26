@@ -218,11 +218,12 @@ enum class LayoutReason {
   // A lazy video without a poster, whose box keeps its size when a script sets
   // one later, as that poster only waits.
   kLazyVideos,
-  // Someone listens for the visual viewport's `resize`, which scrollbars that
-  // come or go cause.
-  kVisualViewport,
+  // Someone listens for `resize`: that of a frame's window, which goes by the
+  // box of the frame's element, or that of a visual viewport, which scrollbars
+  // that come or go cause too.
+  kResize,
   kMinValue = kPluginElements,
-  kMaxValue = kVisualViewport,
+  kMaxValue = kResize,
 };
 
 class Document : public Node {
@@ -664,7 +665,15 @@ class Document : public Node {
   void UpdateStyleAndLayout();
   // Document::LayoutViewportWasResized(): the viewport of a frame's document
   // has another size than before, by a layout around it.
-  void LayoutViewportWasResized();
+  enum class ViewportChange {
+    kSize,
+    // The first one that it gets since the document came.
+    kFirstSize,
+    // The same, but a layout of Blink's had given it before, so that the page
+    // hears nothing of it.
+    kLateFirstSize,
+  };
+  void LayoutViewportWasResized(ViewportChange change);
   // LocalFrame::SetZoomFactors(), of a frame's document: its window has another
   // LayoutZoomFactor().
   void LayoutZoomFactorChanged();

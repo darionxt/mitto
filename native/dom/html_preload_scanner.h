@@ -71,7 +71,6 @@
 // Upstream: third_party/blink/renderer/core/html/parser/css_preload_scanner.cc
 // Upstream: third_party/blink/renderer/core/html/parser/preload_request.cc
 // Upstream: third_party/blink/renderer/core/loader/preload_helper.cc
-// Upstream: third_party/blink/renderer/core/html/html_dimension.cc
 
 #ifndef MITTO_DOM_HTML_PRELOAD_SCANNER_H_
 #define MITTO_DOM_HTML_PRELOAD_SCANNER_H_
@@ -96,17 +95,6 @@
 namespace mitto {
 
 class Document;
-
-// ParseDimensionValue(): the rules for parsing dimension values, with Blink's
-// deviations.
-struct HtmlDimension {
-  // kRelative is a number with a `*` after it, which is no valid length.
-  enum class Kind { kAbsolute, kPercentage, kRelative };
-
-  double value = 0;
-  Kind kind = Kind::kAbsolute;
-};
-std::optional<HtmlDimension> ParseDimensionValue(std::u16string_view input);
 
 // Blink's PreloadRequest: what the scanner fetches, and how.
 struct PreloadRequest {

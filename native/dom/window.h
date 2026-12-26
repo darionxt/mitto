@@ -89,6 +89,7 @@
 #include "build/build_config.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/dom/animation/animation_clock.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/remote_window.h"
 #include "mitto/dom/window_properties.h"
@@ -593,11 +594,22 @@ class Window final : public WindowProperties, public ExecutionContext {
   // frame.
   gfx::SizeF ViewportSize() const;
   // LocalFrameView::SetLayoutSizeInternal(): the element of the window's frame
-  // gives it a viewport of `size`, in layout's pixels. It has none before.
+  // gives it a viewport of `size`, in layout's pixels.
   void SetLayoutSize(const gfx::Size& size);
-  // LocalFrame::CreateView(): the viewport of the frame's new document, which
-  // has a size before the document is there, and so tells it nothing.
-  void SetInitialLayoutSize(const gfx::Size& size) { layout_size_ = size; }
+  // The viewport of the frame's new document, which hears nothing of `size`.
+  // Without one, a layout around the frame has yet to say, though
+  // `is_known_in_blink` may tell that Blink's has by now.
+  void SetInitialLayoutSize(std::optional<gfx::Size> size,
+                            bool is_known_in_blink);
+  bool HasLayoutSize() const { return layout_size_.has_value(); }
+  // The window or its visual viewport has got a listener for `resize`: if one
+  // of Blink's layouts gives the viewport its first size from here on, one of
+  // mitto's does so then, and not once something else asks for it.
+  void AwaitFirstLayoutSize();
+  // Whether that is still to come at the end of the document's load.
+  bool AwaitsFirstLayoutSize() const {
+    return awaits_first_layout_size_ && !HasLayoutSize();
+  }
   // Document::EnqueueResizeEvent() and EnqueueVisualViewportResizeEvent(): the
   // next frame dispatches `resize` at the window and at its visual viewport.
   void EnqueueResizeEvents();
@@ -659,6 +671,9 @@ class Window final : public WindowProperties, public ExecutionContext {
   void RequestPostLifecycleSteps(base::OnceClosure steps);
   // Whether a frame came after the last change that can change a style.
   bool HadFrameSinceStyleChange() const;
+  // AnimationFrameController's.
+  bool HasHadTimeForFrame() const;
+  bool HasHadFrameSince(const AnimationClock::Moment& moment) const;
   // The window's frames wait until its document is ready to render, as
   // LocalFrameView's lifecycle updates do, from a navigation's commit until
   // Document::BeginLifecycleUpdatesIfRenderingReady().
@@ -704,8 +719,16 @@ class Window final : public WindowProperties, public ExecutionContext {
   // LocalDOMWindow::GetViewportSize(), in CSS pixels.
   gfx::Size GetViewportSize();
 
-  // The size that SetLayoutSize() gave.
-  gfx::Size layout_size_;
+  // Whether a layout of Blink's has given the viewport its first size by now,
+  // and a frame has told the page of it.
+  bool HasHadFirstLayoutSizeInBlink() const;
+
+  // The size that SetLayoutSize() gave. Without one, the viewport has none.
+  std::optional<gfx::Size> layout_size_;
+  bool awaits_first_layout_size_ = false;
+  bool is_first_layout_size_known_in_blink_ = false;
+  // When the frame's document came.
+  AnimationClock::Moment document_came_;
 
   cppgc::Member<mitto::Document> document_;
   cppgc::Member<mitto::Performance> performance_;

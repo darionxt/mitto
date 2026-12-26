@@ -111,8 +111,12 @@ void Frame::DidShowDocument(Window& window) {
                              parent_window->GetSecurityOrigin())) {
       owner->SetDeferredFetchPolicy(DeferredFetchPolicy::kDisabled);
     }
-    window.SetInitialLayoutSize(
-        owner->LaidOutFrameSize().value_or(gfx::Size()));
+    // LocalFrame::CreateView(): Blink's view of a new document has its size
+    // before the document is there if the element's box is laid out, which a
+    // frame of Chrome's sees to.
+    window.SetInitialLayoutSize(owner->LaidOutFrameSize(),
+                                /*is_known_in_blink=*/parent_window &&
+                                    parent_window->HasHadFrameSince(created_));
   }
   const RendererProcess process = window.Process();
   std::erase_if(remote_windows_,
