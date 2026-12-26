@@ -35,6 +35,7 @@ void ScrollElementIntoView(Element& element) {
   element.ScrollIntoViewNoVisualUpdate(
       {.align_x = align(PhysicalAxis::kHorizontal),
        .align_y = align(PhysicalAxis::kVertical),
+       .include_self = false,
        .cross_origin_boundaries = false});
 }
 

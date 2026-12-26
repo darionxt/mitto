@@ -157,3 +157,71 @@ def test_a_fragment_that_goes_during_the_parse_leaves_no_target() -> None:
     with RecordingServer() as server:
         server.route("/cleared", document, HTML)
         assert _evaluate(server, script) == ["t", "t", None, 0]
+
+
+# A frame at the document of the cases, once its first frames have ended.
+_OPEN_FRAME = """
+        const frames = async (count) => {
+          for (let i = 0; i < count; ++i) await new Promise((resolve) => requestAnimationFrame(resolve));
+        };
+        const frame = document.createElement("iframe");
+        frame.style.cssText = "border: 0; width: 300px; height: 150px";
+        frame.src = "/document";
+        const load = new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
+        document.body.append(frame);
+        await load;
+        await frames(5);
+        const w = frame.contentWindow;
+"""
+
+
+def test_a_fragment_leaves_the_content_of_its_target_where_it_is() -> None:
+    # As Chrome 157 gives it: what contains the target scrolls, not the target.
+    script = f"""
+      (async () => {{{_OPEN_FRAME}
+        const box = w.document.createElement("div");
+        box.id = "box";
+        box.style.cssText = "overflow: hidden; height: 50px; border: 10px solid";
+        box.append(w.document.createElement("div"));
+        box.firstChild.style.height = "500px";
+        w.document.getElementById("target").before(box);
+        box.scrollTop = 100;
+        w.location.hash = "box";
+        await frames(3);
+        return [box.scrollTop, w.scrollY];
+      }})()
+    """
+    with RecordingServer() as server:
+        server.route("/document", _DOCUMENT, HTML)
+        assert _evaluate(server, script) == [100, 1000]
+
+
+@pytest.mark.parametrize(
+    ("fragment", "tabindex", "offset"), [("target", None, 1000), ("target", 0, 1000), ("top", None, 300)]
+)
+def test_a_fragment_wins_over_a_traversal_that_has_not_scrolled_yet_but_for_the_top(
+    fragment: str, tabindex: int | None, offset: int
+) -> None:
+    # As Chrome 157 gives it: the entry's offset still waits for a layout as a listener goes to a fragment. A target
+    # that may take the focus has the document laid out first, so its scroll is the last. The top has not.
+    script = f"""
+      (async () => {{{_OPEN_FRAME}
+        if ({json.dumps(tabindex)} !== null) w.document.getElementById("target").tabIndex = 0;
+        w.scrollTo(0, 300);
+        await frames(2);
+        w.location.hash = "named";
+        await frames(3);
+        const values = [w.scrollY];
+        const changed = new Promise((resolve) => w.addEventListener("hashchange", () => {{
+          w.location.hash = "{fragment}";
+          resolve();
+        }}, {{ once: true }}));
+        w.history.back();
+        await changed;
+        await frames(4);
+        return [...values, w.location.hash, w.scrollY];
+      }})()
+    """
+    with RecordingServer() as server:
+        server.route("/document", _DOCUMENT, HTML)
+        assert _evaluate(server, script) == [1050, f"#{fragment}", offset]
