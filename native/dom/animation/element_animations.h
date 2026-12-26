@@ -48,6 +48,9 @@
 
 namespace mitto {
 
+class ComputedStyleBuilder;
+class CssAnimations;
+class Element;
 class KeyframeEffect;
 
 // The animations of an element. A pseudo-element that is an element here has
@@ -66,8 +69,8 @@ class ElementAnimations final
   // An animation's effect comes to the element or leaves it, whether it does
   // something to it now or not. One that the garbage collector takes goes on
   // counting.
-  void DidAttachEffect();
-  void DidDetachEffect();
+  void DidAttachEffect(KeyframeEffect& effect);
+  void DidDetachEffect(KeyframeEffect& effect);
   bool IsEmpty() const { return attached_effect_count_ == 0; }
 
   // An effect is here while it has interpolations for the element, which keeps
@@ -85,15 +88,37 @@ class ElementAnimations final
 
   // EffectStack::ActiveInterpolations(): what the effects do to the element, or
   // to its pseudo-element `pseudo_id` that is not kPseudoIdNone. With `last`,
-  // those above that one do not count. It holds until an effect changes.
+  // those above that one do not count. With `css_animations`, whose update is
+  // pending, they do so once that is applied. It holds until an effect or the
+  // update changes.
   ActiveInterpolations ActiveInterpolationsOf(
       PseudoId pseudo_id,
-      const KeyframeEffect* last = nullptr) const;
+      const KeyframeEffect* last = nullptr,
+      const CssAnimations* css_animations = nullptr) const;
+
+  // CSSAnimations::UpdateAnimationFlags(): has `builder`, the style of those,
+  // say which properties an animation has that is under way or about to be, as
+  // the boxes go by some of them. `css_animations` is the same.
+  void SetAnimationFlags(PseudoId pseudo_id,
+                         const CssAnimations* css_animations,
+                         ComputedStyleBuilder& builder) const;
+
+  // The CSS animations of the element, or of its pseudo-element that is not
+  // kPseudoIdNone, or null. Those are here even for one with an element, which
+  // is made only once its style is.
+  CssAnimations* GetCssAnimations(PseudoId pseudo_id) const;
+  CssAnimations& EnsureCssAnimations(Element& element, PseudoId pseudo_id);
 
  private:
   HeapVector<KeyframeEffect> effects_;
+  WeakHeapVector<KeyframeEffect> attached_effects_;
   size_t attached_effect_count_ = 0;
+  HeapVector<CssAnimations> css_animations_;
 };
+
+// Element::HasAnimations() of the pseudo-element of `element`, if it is there:
+// whether an animation plays on it, or is about to by its style.
+bool HasPseudoElementAnimations(const Element& element, PseudoId pseudo_id);
 
 }  // namespace mitto
 

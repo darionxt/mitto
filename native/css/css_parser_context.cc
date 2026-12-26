@@ -40,6 +40,17 @@ void CssImageNames::DidNameImage() {
   }
 }
 
+CssAnimationUse::CssAnimationUse(base::OnceClosure on_use)
+    : on_use_(std::move(on_use)) {}
+
+CssAnimationUse::~CssAnimationUse() = default;
+
+void CssAnimationUse::DidUseAnimation() {
+  if (on_use_) {
+    std::move(on_use_).Run();
+  }
+}
+
 CssParserContext::Options::Options()
     : Options(bindings::RuntimeFeatureSet::Stable()) {}
 CssParserContext::Options::Options(const bindings::RuntimeFeatureSet& features)
@@ -105,6 +116,12 @@ void CssParserContext::DidNameFontSource() const {
 void CssParserContext::DidNameImage() const {
   if (options_.image_names) {
     options_.image_names->DidNameImage();
+  }
+}
+
+void CssParserContext::DidUseAnimation() const {
+  if (options_.animation_use) {
+    options_.animation_use->DidUseAnimation();
   }
 }
 

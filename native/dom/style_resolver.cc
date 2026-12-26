@@ -177,6 +177,7 @@
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_wide_keyword_value.h"
+#include "mitto/dom/animation/css_animations.h"
 #include "mitto/dom/animation/element_animations.h"
 #include "mitto/dom/container_query_evaluator.h"
 #include "mitto/dom/document.h"
@@ -203,6 +204,7 @@
 #include "mitto/dom/user_agent_part.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/computed_value.h"
 #include "mitto/style/content_data.h"
 #include "mitto/style/css_property_ref.h"
 #include "mitto/style/css_to_length_conversion_data.h"
@@ -981,6 +983,23 @@ void SetUpStyle(Element& element,
   }
 }
 
+// The same for a pseudo-element of it.
+void SetUpPseudoElementStyle(const Element& element,
+                             const StyleParents& parents,
+                             const StyleEngine& engine,
+                             StyleResolverState& state) {
+  ComputedStyleBuilder& builder = state.builder();
+  if (!state.is_for_highlight() &&
+      parents.parent.EffectiveZoom() != engine.InitialZoom()) {
+    SetZoomedInitialLineWidths(parents.parent.EffectiveZoom(), builder);
+  }
+  // A highlight is in the link that its element is, or in none.
+  builder.SetInsideLink(!state.is_for_highlight() ? parents.parent.InsideLink()
+                        : pseudo_class_state::IsLink(element)
+                            ? EInsideLink::kInsideUnvisitedLink
+                            : EInsideLink::kNotInsideLink);
+}
+
 // The style without any animation.
 void ApplyBaseStyle(Element& element,
                     const UserAgentPart* part,
@@ -994,30 +1013,110 @@ void ApplyBaseStyle(Element& element,
   AdjustComputedStyle(element, part, state);
 }
 
+// The CSS animations of `element`, or of its pseudo-element that is not
+// kPseudoIdNone, for the style in `builder`, or null if it has none. What is
+// `in_display_none` gets none.
+CssAnimations* CssAnimationsFor(Element& element,
+                                PseudoId pseudo_id,
+                                bool is_in_display_none,
+                                const ComputedStyleBuilder& builder) {
+  if (!CssAnimations::Supports(pseudo_id)) {
+    return nullptr;
+  }
+  if (builder.Animations() && !is_in_display_none) {
+    return &element.EnsureElementAnimations().EnsureCssAnimations(element,
+                                                                  pseudo_id);
+  }
+  const ElementAnimations* const animations = element.GetElementAnimations();
+  return animations ? animations->GetCssAnimations(pseudo_id) : nullptr;
+}
+
+enum class AnimatedStyle {
+  kNotAnimated,
+  kAnimated,
+  // The style gives no box, and so ended the CSS animations: it is to be made
+  // again, in `display: none`.
+  kEnded,
+};
+
 // StyleResolver::ApplyAnimatedStyle(): puts on top what animates the element,
-// or its pseudo-element that is not kPseudoIdNone. Returns whether anything
-// does.
-bool ApplyAnimatedStyle(Element& element,
-                        PseudoId pseudo_id,
-                        StyleResolverState& state,
-                        StyleCascade& cascade) {
+// or its pseudo-element that is not kPseudoIdNone. What is `in_display_none`
+// starts and changes no CSS animation.
+[[nodiscard]] AnimatedStyle ApplyAnimatedStyle(Element& element,
+                                               PseudoId pseudo_id,
+                                               bool is_in_display_none,
+                                               StyleEngine& engine,
+                                               StyleResolverState& state,
+                                               StyleCascade& cascade) {
+  ComputedStyleBuilder& builder = state.builder();
+  CssAnimations* const css_animations =
+      CssAnimationsFor(element, pseudo_id, is_in_display_none, builder);
   const PseudoElement* const pseudo_element =
       element.GetPseudoElement(pseudo_id);
   ElementAnimations* const animations =
-      pseudo_element ? pseudo_element->GetElementAnimations()
-                     : element.GetElementAnimations();
-  if (!animations || !animations->HasEffectsOn(pseudo_id)) {
-    return false;
+      pseudo_element && pseudo_element->GetElementAnimations()
+          ? pseudo_element->GetElementAnimations()
+          : element.GetElementAnimations();
+  if (!animations ||
+      (!css_animations && !animations->HasEffectsOn(pseudo_id))) {
+    return AnimatedStyle::kNotAnimated;
   }
-  const scoped_refptr<const ComputedStyle> base_style =
-      state.builder().BuildStyle();
+  const scoped_refptr<const ComputedStyle> base_style = builder.BuildStyle();
   // Part of CSSAnimations::CalculateAnimationUpdate().
   animations->SetWritingDirection(pseudo_id, base_style->GetWritingDirection());
+  const bool can_trigger =
+      css_animations && !is_in_display_none && engine.IsInAnimationUpdate();
+  if (can_trigger) {
+    css_animations->CalculateUpdate(*base_style, state.parent_style(),
+                                    state.animation_name_tree());
+    if (css_animations->PendingUpdate()) {
+      engine.AddAnimationUpdate(*css_animations);
+    }
+  } else if (css_animations && !is_in_display_none) {
+    engine.DidMissAnimationUpdate(element);
+  }
   const ActiveInterpolations interpolations =
-      animations->ActiveInterpolationsOf(pseudo_id);
-  cascade.ApplyInterpolations(*base_style, interpolations);
-  AdjustComputedStyle(element, /*part=*/nullptr, state);
-  return true;
+      animations->ActiveInterpolationsOf(pseudo_id, /*last=*/nullptr,
+                                         css_animations);
+  if (!interpolations.empty()) {
+    cascade.ApplyInterpolations(*base_style, interpolations);
+    AdjustComputedStyle(element, /*part=*/nullptr, state);
+  }
+  // Element::RecalcOwnStyle()
+  if (can_trigger && !css_animations->IsEmpty() &&
+      base_style->Display() == EDisplay::kNone &&
+      builder.Display() == EDisplay::kNone) {
+    engine.CancelCssAnimations(element, pseudo_id);
+    return AnimatedStyle::kEnded;
+  }
+  animations->SetAnimationFlags(pseudo_id, css_animations, builder);
+  return interpolations.empty() &&
+                 (!css_animations || css_animations->IsEmpty())
+             ? AnimatedStyle::kNotAnimated
+             : AnimatedStyle::kAnimated;
+}
+
+// ComputedStyle::CanGeneratePseudoElement(): whether `element`, whose own style
+// is `style`, may have the pseudo-element, whatever that one's own style is.
+bool CanHavePseudoElement(const Element& element,
+                          const ComputedStyle& style,
+                          PseudoId pseudo_id) {
+  if (style.Display() == EDisplay::kNone || style.IsEnsuredInDisplayNone()) {
+    return false;
+  }
+  switch (pseudo_id) {
+    case kPseudoIdMarker:
+      return style.IsDisplayListItem();
+    case kPseudoIdBefore:
+    case kPseudoIdAfter:
+      return style.HasPseudoElementStyle(pseudo_id);
+    case kPseudoIdBackdrop:
+      return style.HasPseudoElementStyle(pseudo_id) &&
+             style.Overlay() == EOverlay::kAuto &&
+             pseudo_class_state::IsInTopLayer(element);
+    default:
+      return false;
+  }
 }
 
 }  // namespace
@@ -1051,8 +1150,11 @@ scoped_refptr<const ComputedStyle> ResolveStyle(
   SetUpStyle(element, part, parents, engine, state);
   StyleCascade cascade(match_result, state);
   ApplyBaseStyle(element, part, state, cascade);
-  if (!part) {
-    ApplyAnimatedStyle(element, kPseudoIdNone, state, cascade);
+  if (!part &&
+      ApplyAnimatedStyle(element, kPseudoIdNone, is_in_display_none, engine,
+                         state, cascade) == AnimatedStyle::kEnded) {
+    return ResolveStyle(element, part, parents, /*is_in_display_none=*/true,
+                        engine, positioning);
   }
   ComputedStyleBuilder& builder = state.builder();
   ApplyInertness(part ? nullptr : &element, state);
@@ -1072,18 +1174,30 @@ scoped_refptr<const ComputedStyle> ResolveStyle(
 
 scoped_refptr<const ComputedStyle> StyleForInterpolations(
     Element& element,
+    PseudoId pseudo_id,
     const StyleParents& parents,
     const ActiveInterpolations& interpolations,
     StyleEngine& engine) {
+  const bool is_element = pseudo_id == kPseudoIdNone;
   MatchResult match_result;
-  MatchRules(element, /*part=*/nullptr, engine, match_result);
+  if (is_element) {
+    MatchRules(element, /*part=*/nullptr, engine, match_result);
+  } else {
+    RuleMatcher(element, /*part=*/nullptr, pseudo_id, /*pseudo_argument=*/{},
+                &parents.parent, engine, match_result)
+        .MatchAllRules();
+  }
   const CssImageNames::Pause pause(*engine.GetDocument().StyleImageNames());
-  const ElementContext context(element, /*part=*/nullptr, kPseudoIdNone,
-                               engine);
-  StyleResolverState state(StateOptions(element, /*part=*/nullptr, context,
-                                        kPseudoIdNone, parents, engine,
-                                        /*positioning=*/nullptr));
-  SetUpStyle(element, /*part=*/nullptr, parents, engine, state);
+  const ElementContext context(element, /*part=*/nullptr, pseudo_id, engine,
+                               /*is_generated=*/!is_element);
+  StyleResolverState state(StateOptions(
+      element, /*part=*/nullptr, context, pseudo_id, parents, engine,
+      /*positioning=*/nullptr, /*is_generated=*/!is_element));
+  if (is_element) {
+    SetUpStyle(element, /*part=*/nullptr, parents, engine, state);
+  } else {
+    SetUpPseudoElementStyle(element, parents, engine, state);
+  }
   StyleCascade cascade(match_result, state);
   ApplyBaseStyle(element, /*part=*/nullptr, state, cascade);
   cascade.ApplyInterpolations(*state.builder().BuildStyle(), interpolations);
@@ -1145,6 +1259,35 @@ std::optional<fonts::FontDescription> ComputeFont(
   }
   state.UpdateFont();
   return state.builder().BuildStyle()->GetFontDescription().ToFontDescription();
+}
+
+scoped_refptr<const CssValue> ComputeValue(Element& element,
+                                           PseudoId pseudo_id,
+                                           const StyleParents& parents,
+                                           const ComputedStyle& base_style,
+                                           const CssPropertyValue& property,
+                                           StyleEngine& engine) {
+  DCHECK(!property.name().IsCustomProperty());
+  MatchResult match_result;
+  match_result.BeginAddingAuthorRulesForTreeScope(element.TreeRoot());
+  match_result.AddMatchedProperties(
+      {.properties = base::MakeRefCounted<CssPropertyValueSet>(
+           std::vector<CssPropertyValue>{property},
+           CssParserMode::kHtmlStandardMode),
+       .origin = CascadeOrigin::kAuthor});
+  const CssImageNames::Pause pause(*engine.GetDocument().StyleImageNames());
+  const bool is_generated = pseudo_id != kPseudoIdNone;
+  const ElementContext context(element, /*part=*/nullptr, pseudo_id, engine,
+                               is_generated);
+  StyleResolverState::Options options =
+      StateOptions(element, /*part=*/nullptr, context, pseudo_id, parents,
+                   engine, /*positioning=*/nullptr, is_generated);
+  options.base_style = &base_style;
+  StyleResolverState state(options);
+  StyleCascade cascade(match_result, state);
+  cascade.Apply();
+  return ComputedValue(property.PropertyId(), *state.builder().BuildStyle(),
+                       CssValuePhase::kComputedValue);
 }
 
 bool TakesBoxOfPseudoElement(const Element& element,
@@ -1241,17 +1384,8 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     StyleResolverState state(StateOptions(element, /*part=*/nullptr, context,
                                           pseudo_id, parents, engine,
                                           positioning, is_generated));
+    SetUpPseudoElementStyle(element, parents, engine, state);
     ComputedStyleBuilder& builder = state.builder();
-    if (!state.is_for_highlight() &&
-        parents.parent.EffectiveZoom() != engine.InitialZoom()) {
-      SetZoomedInitialLineWidths(parents.parent.EffectiveZoom(), builder);
-    }
-    // A highlight is in the link that its element is, or in none.
-    builder.SetInsideLink(!state.is_for_highlight()
-                              ? parents.parent.InsideLink()
-                          : pseudo_class_state::IsLink(element)
-                              ? EInsideLink::kInsideUnvisitedLink
-                              : EInsideLink::kNotInsideLink);
     StyleCascade cascade(match_result, state);
     ApplyBaseStyle(element, /*part=*/nullptr, state, cascade);
     const ComputedStyle& element_style =
@@ -1259,12 +1393,17 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     const bool is_shown_without_animations =
         builder.Display() != EDisplay::kNone;
     PseudoElement* const pseudo_element = element.GetPseudoElement(pseudo_id);
-    // One that is there may get its box back by an animation.
-    const bool is_animated =
+    // One without a box may get one by an animation.
+    const bool can_have_one =
+        CanHavePseudoElement(element, element_style, pseudo_id);
+    const AnimatedStyle animated =
         is_generated &&
-        (pseudo_element ||
-         HasPseudoElement(element, element_style, pseudo_id, builder)) &&
-        ApplyAnimatedStyle(element, pseudo_id, state, cascade);
+                (pseudo_element || can_have_one ||
+                 HasPseudoElement(element, element_style, pseudo_id, builder))
+            ? ApplyAnimatedStyle(element, pseudo_id,
+                                 /*is_in_display_none=*/!can_have_one, engine,
+                                 state, cascade)
+            : AnimatedStyle::kNotAnimated;
     ApplyInertness(/*element=*/nullptr, state);
 
     if (pseudo_id == kPseudoIdBefore || pseudo_id == kPseudoIdAfter) {
@@ -1285,7 +1424,10 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     }
     if (!has_box) {
       if (is_generated && !stays_without_box &&
-          (goes_by_generated || is_animated)) {
+          (goes_by_generated || animated != AnimatedStyle::kNotAnimated)) {
+        if (engine.IsInAnimationUpdate()) {
+          engine.CancelCssAnimations(element, pseudo_id);
+        }
         return nullptr;
       }
       builder.SetIsEnsuredInDisplayNone();

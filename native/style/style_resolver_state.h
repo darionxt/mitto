@@ -234,6 +234,10 @@ class StyleResolverState {
   // The tree of the sheet that the value to convert next is from, or null for
   // none.
   void SetValueTree(const Node* tree);
+  // The tree of the sheet that has the animation-name, which is where its
+  // names are looked up first, or null for none and for one that is inherited.
+  const Node* animation_name_tree() const { return animation_name_tree_; }
+  void SetAnimationNameTree(const Node* tree) { animation_name_tree_ = tree; }
 
   // Whether a registered custom property had an invalid value where its syntax
   // has no place for one.
@@ -285,6 +289,7 @@ class StyleResolverState {
   bool has_line_height_ = false;
   bool has_unsupported_guaranteed_invalid_ = false;
   const Node* value_tree_ = nullptr;
+  const Node* animation_name_tree_ = nullptr;
   std::optional<CssToLengthConversionData> conversion_data_;
 };
 

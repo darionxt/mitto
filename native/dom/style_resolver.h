@@ -33,6 +33,7 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/stack_allocated.h"
 #include "mitto/css/css_property_value.h"
+#include "mitto/css/css_value.h"
 #include "mitto/css/media_query.h"
 #include "mitto/fonts/font_description.h"
 #include "mitto/style/computed_style.h"
@@ -106,14 +107,26 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     StyleEngine& engine,
     const PositioningContext* positioning = nullptr);
 
-// StyleResolver::StyleForInterpolations(): the style of `element` with
-// `interpolations` in place of what its animations do. As in Blink, it is as
-// the cascade leaves it, so that a floating element may still be inline.
+// StyleResolver::StyleForInterpolations(): the style of `element`, or of its
+// pseudo-element that is not kPseudoIdNone, with `interpolations` in place of
+// what its animations do. As in Blink, it is as the cascade leaves it, so that
+// a floating element may still be inline.
 scoped_refptr<const ComputedStyle> StyleForInterpolations(
     Element& element,
+    PseudoId pseudo_id,
     const StyleParents& parents,
     const ActiveInterpolations& interpolations,
     StyleEngine& engine);
+
+// StyleResolver::ComputeValue(): the computed value of `property`, which is no
+// custom property, on an element or a pseudo-element of it whose style is
+// `base_style`. Null if it has none.
+scoped_refptr<const CssValue> ComputeValue(Element& element,
+                                           PseudoId pseudo_id,
+                                           const StyleParents& parents,
+                                           const ComputedStyle& base_style,
+                                           const CssPropertyValue& property,
+                                           StyleEngine& engine);
 
 // The style of a slot in a shadow tree of the user agent's that no rule names,
 // where `parent` is that of the part that it is in, or of the host for

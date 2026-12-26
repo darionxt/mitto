@@ -33,11 +33,59 @@
 
 #include "base/check.h"
 #include "base/check_op.h"
+#include "mitto/bindings/script_wrappable.h"
+#include "mitto/css/css_property_id.h"
+#include "mitto/css/css_property_value.h"
 #include "mitto/dom/animation/animation.h"
+#include "mitto/dom/animation/css_animations.h"
 #include "mitto/dom/animation/keyframe_effect.h"
+#include "mitto/dom/animation/keyframe_effect_model.h"
+#include "mitto/dom/animation/timing.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/pseudo_element.h"
+#include "mitto/style/computed_style.h"
 #include "mitto/style/interpolation/interpolation.h"
 
 namespace mitto {
+
+namespace {
+
+// UpdateAnimationFlagsForEffect(), for those that something here goes by.
+void SetAnimationFlagsOf(const KeyframeEffectModel& model,
+                         ComputedStyleBuilder& builder) {
+  for (const CssPropertyName& property : model.Properties()) {
+    switch (property.id()) {
+      case CssPropertyId::kBackdropFilter:
+        builder.SetHasCurrentBackdropFilterAnimation(true);
+        break;
+      case CssPropertyId::kClipPath:
+        builder.SetHasCurrentClipPathAnimation(true);
+        break;
+      case CssPropertyId::kFilter:
+        builder.SetHasCurrentFilterAnimation(true);
+        break;
+      case CssPropertyId::kOpacity:
+        builder.SetHasCurrentOpacityAnimation(true);
+        break;
+      case CssPropertyId::kRotate:
+        builder.SetHasCurrentRotateAnimation(true);
+        break;
+      case CssPropertyId::kScale:
+        builder.SetHasCurrentScaleAnimation(true);
+        break;
+      case CssPropertyId::kTransform:
+        builder.SetHasCurrentTransformAnimation(true);
+        break;
+      case CssPropertyId::kTranslate:
+        builder.SetHasCurrentTranslateAnimation(true);
+        break;
+      default:
+        break;
+    }
+  }
+}
+
+}  // namespace
 
 ElementAnimations::ElementAnimations() = default;
 
@@ -45,15 +93,21 @@ ElementAnimations::~ElementAnimations() = default;
 
 void ElementAnimations::Trace(cppgc::Visitor* visitor) const {
   effects_.Trace(visitor);
+  attached_effects_.Trace(visitor);
+  css_animations_.Trace(visitor);
 }
 
-void ElementAnimations::DidAttachEffect() {
+void ElementAnimations::DidAttachEffect(KeyframeEffect& effect) {
   ++attached_effect_count_;
+  attached_effects_.push_back(&effect);
 }
 
-void ElementAnimations::DidDetachEffect() {
+void ElementAnimations::DidDetachEffect(KeyframeEffect& effect) {
   DCHECK_GT(attached_effect_count_, 0u);
   --attached_effect_count_;
+  attached_effects_.EraseIf([&effect](const KeyframeEffect* other) {
+    return !other || other == &effect;
+  });
 }
 
 void ElementAnimations::Add(KeyframeEffect& effect) {
@@ -83,10 +137,13 @@ void ElementAnimations::SetWritingDirection(
 
 ActiveInterpolations ElementAnimations::ActiveInterpolationsOf(
     PseudoId pseudo_id,
-    const KeyframeEffect* last) const {
+    const KeyframeEffect* last,
+    const CssAnimations* css_animations) const {
   std::vector<KeyframeEffect*> effects = effects_.ToStdVector();
-  std::erase_if(effects, [pseudo_id](const KeyframeEffect* effect) {
-    return effect->TargetPseudoId() != pseudo_id;
+  std::erase_if(effects, [&](const KeyframeEffect* effect) {
+    return effect->TargetPseudoId() != pseudo_id ||
+           (css_animations &&
+            !css_animations->IsKeptInUpdate(*effect->GetAnimation()));
   });
   std::ranges::sort(effects, &Animation::HasLowerCompositeOrdering,
                     &KeyframeEffect::GetAnimation);
@@ -101,7 +158,84 @@ ActiveInterpolations ElementAnimations::ActiveInterpolationsOf(
       break;
     }
   }
+  // As in Blink, those that are new or become others are above all until then.
+  if (css_animations && css_animations->PendingUpdate()) {
+    const CssAnimationUpdate& update = *css_animations->PendingUpdate();
+    for (const std::vector<CssAnimationUpdate::Entry>* const entries :
+         {&update.added, &update.updated}) {
+      for (const CssAnimationUpdate::Entry& entry : *entries) {
+        for (const Interpolation& interpolation : entry.interpolations) {
+          result.Add(interpolation);
+        }
+      }
+    }
+  }
   return result;
+}
+
+void ElementAnimations::SetAnimationFlags(PseudoId pseudo_id,
+                                          const CssAnimations* css_animations,
+                                          ComputedStyleBuilder& builder) const {
+  if (css_animations && css_animations->PendingUpdate()) {
+    const CssAnimationUpdate& update = *css_animations->PendingUpdate();
+    for (const std::vector<CssAnimationUpdate::Entry>* const entries :
+         {&update.added, &update.updated}) {
+      for (const CssAnimationUpdate::Entry& entry : *entries) {
+        if (entry.is_current) {
+          SetAnimationFlagsOf(*entry.model, builder);
+        }
+      }
+    }
+  }
+  // Nothing is allocated on the C++ heap here, so that the weak ones stay.
+  for (const KeyframeEffect* const effect : attached_effects_.ToStdVector()) {
+    if (!effect || effect->TargetPseudoId() != pseudo_id ||
+        (css_animations &&
+         !css_animations->IsKeptInUpdate(*effect->GetAnimation()))) {
+      continue;
+    }
+    const Timing::CalculatedTiming& timing = effect->LastCalculated();
+    if (timing.is_current || timing.is_in_effect) {
+      SetAnimationFlagsOf(effect->Model(), builder);
+    }
+  }
+}
+
+CssAnimations* ElementAnimations::GetCssAnimations(PseudoId pseudo_id) const {
+  for (size_t i = 0; i < css_animations_.size(); ++i) {
+    if (css_animations_[i]->GetPseudoId() == pseudo_id) {
+      return css_animations_[i];
+    }
+  }
+  return nullptr;
+}
+
+CssAnimations& ElementAnimations::EnsureCssAnimations(Element& element,
+                                                      PseudoId pseudo_id) {
+  if (CssAnimations* const css_animations = GetCssAnimations(pseudo_id)) {
+    return *css_animations;
+  }
+  css_animations_.push_back(
+      bindings::MakeGarbageCollected<CssAnimations>(element, pseudo_id));
+  return *css_animations_.back();
+}
+
+bool HasPseudoElementAnimations(const Element& element, PseudoId pseudo_id) {
+  const PseudoElement* const pseudo_element =
+      element.GetPseudoElement(pseudo_id);
+  if (!pseudo_element) {
+    return false;
+  }
+  if (const ElementAnimations* const animations =
+          pseudo_element->GetElementAnimations();
+      animations && !animations->IsEmpty()) {
+    return true;
+  }
+  const ElementAnimations* const animations = element.GetElementAnimations();
+  const CssAnimations* const css_animations =
+      animations ? animations->GetCssAnimations(pseudo_id) : nullptr;
+  return css_animations && !css_animations->IsEmpty() &&
+         !css_animations->IsCancelledInUpdate();
 }
 
 }  // namespace mitto

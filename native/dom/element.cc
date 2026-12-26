@@ -2646,6 +2646,9 @@ Node* Element::CloneWithoutChildren(Document& document) const {
   if (&document != &GetDocument() && GetDocument().NamesStyleImages()) {
     document.StyleImageNames()->DidNameImage();
   }
+  if (&document != &GetDocument() && GetDocument().MayAnimateStyles()) {
+    document.StyleAnimationUse()->DidUseAnimation();
+  }
   if (!attributes_.empty()) {
     document.IncDOMTreeVersion();
   }
@@ -3138,6 +3141,9 @@ void Element::DidMoveToNewDocument(Document& old_document) {
   if (old_document.NamesStyleImages()) {
     // This may be an element with one of those images.
     document.StyleImageNames()->DidNameImage();
+  }
+  if (old_document.MayAnimateStyles()) {
+    document.StyleAnimationUse()->DidUseAnimation();
   }
   if (inline_style_ && old_document.BaseUrl() != document.BaseUrl()) {
     for (const CssPropertyValue& property : inline_style_->Properties()) {

@@ -83,12 +83,30 @@ struct KeyframeEffectModel::Interval {
   // The progress that it is for, without the end.
   double apply_from = -std::numeric_limits<double>::infinity();
   double apply_to = std::numeric_limits<double>::infinity();
+  // Whether the property has this one value all along.
+  bool is_static = false;
 };
 
-KeyframeEffectModel::KeyframeEffectModel(KeyframeVector keyframes,
-                                         CompositeOperation composite)
-    : keyframes_(std::move(keyframes)), composite_(composite) {
+KeyframeEffectModel::KeyframeEffectModel(
+    KeyframeVector keyframes,
+    CompositeOperation composite,
+    scoped_refptr<const TimingFunction> default_easing)
+    : keyframes_(std::move(keyframes)),
+      composite_(composite),
+      default_easing_(std::move(default_easing)) {
+  DCHECK(default_easing_);
   ResolveComputedOffsets();
+}
+
+// static
+std::unique_ptr<KeyframeEffectModel> KeyframeEffectModel::CreateForCss(
+    KeyframeVector keyframes,
+    CompositeOperation composite,
+    scoped_refptr<const TimingFunction> default_easing) {
+  auto model = std::make_unique<KeyframeEffectModel>(
+      std::move(keyframes), composite, std::move(default_easing));
+  model->is_css_ = true;
+  return model;
 }
 
 KeyframeEffectModel::~KeyframeEffectModel() = default;
@@ -102,6 +120,13 @@ void KeyframeEffectModel::SetFrames(KeyframeVector keyframes) {
 void KeyframeEffectModel::SetComposite(CompositeOperation composite) {
   composite_ = composite;
   intervals_.reset();
+}
+
+bool KeyframeEffectModel::HasLogicalProperty() const {
+  return std::ranges::any_of(keyframes_,
+                             [](const std::unique_ptr<Keyframe>& keyframe) {
+                               return keyframe->HasLogicalProperty();
+                             });
 }
 
 bool KeyframeEffectModel::SetLogicalPropertyResolutionContext(
@@ -155,8 +180,8 @@ std::unique_ptr<KeyframeEffectModel> KeyframeEffectModel::Clone() const {
   for (const std::unique_ptr<Keyframe>& keyframe : keyframes_) {
     keyframes.push_back(keyframe->Clone());
   }
-  return std::make_unique<KeyframeEffectModel>(std::move(keyframes),
-                                               composite_);
+  return std::make_unique<KeyframeEffectModel>(std::move(keyframes), composite_,
+                                               default_easing_);
 }
 
 // static
@@ -239,6 +264,18 @@ std::vector<double> KeyframeEffectModel::GetComputedOffsets(
   return result;
 }
 
+std::vector<CssPropertyName> KeyframeEffectModel::ChangingProperties() const {
+  std::vector<CssPropertyName> result;
+  // Those of one property follow one another.
+  for (const Interval& interval : EnsureIntervals()) {
+    if (!interval.is_static &&
+        (result.empty() || result.back() != interval.property)) {
+      result.push_back(interval.property);
+    }
+  }
+  return result;
+}
+
 const std::vector<KeyframeEffectModel::Interval>&
 KeyframeEffectModel::EnsureIntervals() const {
   if (intervals_) {
@@ -254,8 +291,7 @@ KeyframeEffectModel::EnsureIntervals() const {
   // By the names that the keyframes keep.
   absl::flat_hash_map<std::pair<CssPropertyId, std::u16string_view>, size_t>
       places;
-  scoped_refptr<const TimingFunction> easing_at_start =
-      LinearTimingFunction::Shared();
+  scoped_refptr<const TimingFunction> easing_at_start = default_easing_;
   for (const std::unique_ptr<Keyframe>& keyframe : keyframes_) {
     if (!keyframe->HasComputedOffset()) {
       continue;
@@ -320,7 +356,8 @@ void KeyframeEffectModel::AddIntervals(const CssPropertyName& property,
     // Blink reads it at its start whatever the easing, which may jump there.
     PropertyKeyframe only = keyframes.front();
     only.easing = LinearTimingFunction::Shared();
-    intervals.push_back({.property = property, .start = only, .end = only});
+    intervals.push_back(
+        {.property = property, .start = only, .end = only, .is_static = true});
     return;
   }
 

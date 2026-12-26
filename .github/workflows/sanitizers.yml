@@ -166,6 +166,7 @@ on:
       - tests/test_page_conditional_rules.py
       - tests/test_page_constraint_validation.py
       - tests/test_page_css.py
+      - tests/test_page_css_animations.py
       - tests/test_page_css_pseudo_element.py
       - tests/test_page_cssom.py
       - tests/test_page_cssom_constructed.py
@@ -430,7 +431,7 @@ jobs:
           UBSAN_OPTIONS: external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
       - name: Run the tests of Web Animations
         if: env.TESTS == 'page'
-        run: uv run pytest tests/test_page_animated_styles.py tests/test_page_animations.py -rs
+        run: uv run pytest tests/test_page_animated_styles.py tests/test_page_animations.py tests/test_page_css_animations.py -rs
         env:
           MITTO_PAGE_PROGRAM: ${{ runner.temp }}/native-core/mitto_page
           ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer

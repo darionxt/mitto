@@ -679,6 +679,36 @@ def test_commit_styles(program: Path) -> None:
     }
 
 
+def test_commit_styles_with_a_new_writing_direction(program: Path) -> None:
+    """commitStyles() takes in the end of an animation. But the first style of an element, and one with another direction,
+    updates the animations with logical properties once more in Blink, and their end is outside then. Chrome 157 fails two
+    subtests of commitStyles.html by it."""
+    got = _evaluate(
+        program,
+        """
+        const commit = (element, keyframes) => {
+          const animation = element.animate(keyframes, { duration: 1 });
+          animation.finish();
+          animation.commitStyles();
+          return [element.style.marginLeft, element.style.marginRight];
+        };
+        const logical = { marginInlineStart: '20px' };
+        const shown = add('margin-left: 10px');
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const values = [commit(shown, logical)];
+        values.push(commit(add('margin-left: 10px'), logical));
+        values.push(commit(add('margin-left: 10px'), { marginLeft: '20px' }));
+        const read_before = add('margin-left: 10px');
+        read(read_before, 'margin-left');
+        values.push(commit(read_before, logical));
+        read_before.style.direction = 'rtl';
+        values.push(commit(read_before, logical), commit(read_before, logical));
+        return values;
+        """,
+    )
+    assert got == [["20px", ""], ["10px", ""], ["20px", ""], ["20px", ""], ["20px", "0px"], ["20px", "20px"]]
+
+
 def test_commit_styles_of_transforms(program: Path) -> None:
     """The style attribute gets the functions, as css/css-transforms/animation/transform-interpolation-inline-value.html
     of the web-platform-tests has them.

@@ -127,13 +127,17 @@ enum class DetachKind {
   // For a style that gives no box: they forget the sizes, while the fallbacks
   // count until the next rendering opportunity.
   kReattach,
-  // For hidden content, which keeps its boxes in Blink: they keep both.
+  // As kReattach, for an element whose own animation makes its style one that
+  // gives no box. The animation goes on, while those inside the element end.
+  kKeepAnimations,
+  // For hidden content, which keeps its boxes in Blink: they keep both, and
+  // the animations go on.
   kHidden,
 };
 
 // Takes `node` out of the tree for good, with all that is in it: its boxes, its
-// marks, its style and its place in the flat tree. Nothing happens if the node
-// is not in there.
+// marks, its style, its CSS animations and its place in the flat tree. Nothing
+// happens if the node is not in there.
 void DetachLayoutTree(Node& node, DetachKind kind = DetachKind::kForGood);
 // Gives `text` its box, or takes it away, where that is not as `context` has
 // it.

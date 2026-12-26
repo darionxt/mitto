@@ -165,6 +165,11 @@ bool ParseWithReferences(CssPropertyId property_id,
   if (!data) {
     return false;
   }
+  if (property_id == CssPropertyId::kAnimation ||
+      property_id == CssPropertyId::kAnimationName ||
+      property_id == CssPropertyId::kAll) {
+    context.DidUseAnimation();
+  }
   auto value = base::MakeRefCounted<CssUnparsedDeclarationValue>(
       std::move(data), &context);
   if (CssProperty::Get(property_id).IsShorthand()) {

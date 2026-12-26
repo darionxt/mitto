@@ -320,6 +320,10 @@ void StyleCascade::LookupAndApply(const CssPropertyRef& property,
       *priority, origin, resolver);
   // Also for the value of another rule that this one reverts to.
   state_.SetValueTree(TakesTree(*value) ? TreeOf(*priority) : nullptr);
+  if (property.id() == CssPropertyId::kAnimationName) {
+    state_.SetAnimationNameTree(
+        IsKeyword(*value, CssValueId::kInherit) ? nullptr : TreeOf(*priority));
+  }
   ApplyProperty(property, *value, state_);
 }
 

@@ -527,43 +527,6 @@ scoped_refptr<const CssValue> TimelineShorthandValue(
   return CommaSeparated(std::move(values));
 }
 
-scoped_refptr<const CssValue> InitialAnimationPart(Part part) {
-  switch (part) {
-    case Part::kDelayStart:
-    case Part::kTransitionDuration:
-      return CssNumericLiteralValue::Create(0, CssUnit::kSeconds);
-    case Part::kDuration:
-    case Part::kTimeline:
-    case Part::kTimelineTriggerActiveRangeEnd:
-    case Part::kTimelineTriggerActiveRangeStart:
-    case Part::kTimelineTriggerSource:
-      return AutoValue();
-    case Part::kTimingFunction:
-      return KeywordValue(CssValueId::kEase);
-    case Part::kComposition:
-      return KeywordValue(CssValueId::kReplace);
-    case Part::kBehavior:
-    case Part::kDirection:
-    case Part::kRangeEnd:
-    case Part::kRangeStart:
-    case Part::kTimelineTriggerActivationRangeEnd:
-    case Part::kTimelineTriggerActivationRangeStart:
-      return KeywordValue(CssValueId::kNormal);
-    case Part::kFillMode:
-    case Part::kName:
-    case Part::kTimelineTriggerName:
-    case Part::kTriggerAttachments:
-      return NoneValue();
-    case Part::kIterationCount:
-      return NumberValue(1);
-    case Part::kPlayState:
-      return KeywordValue(CssValueId::kRunning);
-    case Part::kProperty:
-      return base::MakeRefCounted<CssCustomIdentValue>(CssPropertyId::kAll);
-  }
-  NOTREACHED();
-}
-
 // ComputedStyleUtils::CreateTransitionPropertyValue(): an item of
 // transition-property that names a property holds the name as text, that of an
 // alias for an alias, where the parser's holds the property.
@@ -575,36 +538,6 @@ scoped_refptr<const CssValue> TransitionPropertyItem(const CssValue& item) {
   return base::MakeRefCounted<CssCustomIdentValue>(
       base::ASCIIToUTF16(CssProperty::Get(ident->ValueAsPropertyId()).name));
 }
-
-// The lists of an element's animations, where a shorter one repeats.
-class AnimationParts {
-  STACK_ALLOCATED();
-
- public:
-  explicit AnimationParts(const StyleAnimationData* data) : data_(data) {}
-
-  size_t Count(Part part) const {
-    const CssValue* const list = StyleAnimationData::ValueOf(data_, part);
-    return list ? To<CssValueList>(*list).size() : 1;
-  }
-  scoped_refptr<const CssValue> Item(Part part, size_t index) const {
-    const CssValue* const value = StyleAnimationData::ValueOf(data_, part);
-    if (!value) {
-      return InitialAnimationPart(part);
-    }
-    const auto& list = To<CssValueList>(*value);
-    return base::WrapRefCounted(&list.Item(index % list.size()));
-  }
-  bool IsInitial(Part part, size_t index) const {
-    return *Item(part, index) == *InitialAnimationPart(part);
-  }
-  bool HasSingleInitial(Part part) const {
-    return Count(part) == 1 && IsInitial(part, 0);
-  }
-
- private:
-  const StyleAnimationData* const data_;
-};
 
 // The part of an animation that its name could be taken for, as both are a
 // keyword.

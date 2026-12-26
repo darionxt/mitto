@@ -101,8 +101,10 @@
 #include "mitto/css/property_registry.h"
 #include "mitto/dom/adopted_style_sheet_list.h"
 #include "mitto/dom/animation/animation.h"
+#include "mitto/dom/animation/animation_clock.h"
 #include "mitto/dom/animation/document_animations.h"
 #include "mitto/dom/animation/document_timeline.h"
+#include "mitto/dom/animation/post_style_update_scope.h"
 #include "mitto/dom/attached_traversals.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/before_unload_event.h"
@@ -2013,15 +2015,17 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
     style_image_names_->ForgetNewNames();
   }
   has_new_font_sources_ = false;
+  PostStyleUpdateScope animation_update(*style_engine_);
   box_tree_->Update();
-  const bool goes_by_layout =
-      style_engine_->StyleAffectedByLayout() &&
-      (!is_for_one_element || box_tree_->HasImagesThatWait());
+  const bool goes_by_layout = style_engine_->StyleAffectedByLayout() &&
+                              (!is_for_one_element || MayAnimateStyles() ||
+                               box_tree_->HasImagesThatWait());
   if (goes_by_layout) {
     // As UpdateStyleAndLayout() goes on, which Blink calls here.
     LayOutBoxTree();
     did_first_layout_ = true;
   }
+  animation_update.Apply();
   box_tree_->LoadImages();
   if (goes_by_layout) {
     ClearFocusedElementIfNeeded();
@@ -2048,7 +2052,9 @@ void Document::LayOutBoxTree() {
 void Document::UpdateStyleAndLayout() {
   UpdateStyleAndLayoutTree();
   if (box_tree_) {
+    PostStyleUpdateScope animation_update(*style_engine_);
     LayOutBoxTree();
+    animation_update.Apply();
   }
   // In a frame without a box, Blink lays out the view alone.
   did_first_layout_ |= IsCurrentDocumentOfItsWindow();
@@ -2075,8 +2081,13 @@ scoped_refptr<const CssReferrer> InlineStyleReferrer() {
 
 }  // namespace
 
+bool Document::FlatTreeChangedInTask() const {
+  return task_of_flat_tree_change_ == AnimationClock::CurrentTask();
+}
+
 void Document::IncFlatTreeVersion() {
   ++flat_tree_version_;
+  task_of_flat_tree_change_ = AnimationClock::CurrentTask();
   RunStyleChangeCallbacks();
 }
 
@@ -2138,6 +2149,9 @@ void Document::UpdateLayoutInFrame() {
   if (reasons.Has(LayoutReason::kStyleImages)) {
     RequestLayoutAtNextChange(LayoutReason::kStyleImages);
   }
+  if (reasons.Has(LayoutReason::kAnimations)) {
+    RequestLayoutAtNextChange(LayoutReason::kAnimations);
+  }
   if (reasons.Has(LayoutReason::kFocusedElement)) {
     // Each of Blink's frames lays out, after which the focused element is
     // checked, here after each change while an element has the focus.
@@ -2174,6 +2188,7 @@ bool Document::NeedsLayoutFor(LayoutReason reason) const {
     case LayoutReason::kStyleImages:
     // A scroller's focusability lays the boxes out itself.
     case LayoutReason::kFocusedElement:
+    case LayoutReason::kAnimations:
       return false;
     case LayoutReason::kPositionFallbacks:
     case LayoutReason::kScrollOffsets:
@@ -2218,6 +2233,45 @@ scoped_refptr<CssImageNames> Document::StyleImageNames() {
             cppgc::WeakPersistent<Document>(this)));
   }
   return style_image_names_;
+}
+
+scoped_refptr<CssAnimationUse> Document::StyleAnimationUse() {
+  if (!style_animation_use_) {
+    style_animation_use_ = base::MakeRefCounted<CssAnimationUse>(base::BindOnce(
+        [](const cppgc::WeakPersistent<Document>& document) {
+          if (document) {
+            document->RequestLayoutInFrame(LayoutReason::kAnimations);
+          }
+        },
+        cppgc::WeakPersistent<Document>(this)));
+  }
+  return style_animation_use_;
+}
+
+bool Document::MayAnimateStyles() const {
+  return style_animation_use_ && style_animation_use_->HasUse();
+}
+
+void Document::AddListenerTypeIfNeeded(std::u16string_view type) {
+  if (type == u"webkitAnimationStart" || type == u"animationstart") {
+    animation_listeners_.Put(AnimationListener::kAnimationStart);
+  } else if (type == u"webkitAnimationEnd" || type == u"animationend") {
+    animation_listeners_.Put(AnimationListener::kAnimationEnd);
+  } else if (type == u"webkitAnimationIteration" ||
+             type == u"animationiteration") {
+    animation_listeners_.Put(AnimationListener::kAnimationIteration);
+    // An animation that runs already is to wake the Page at its next
+    // iteration from now on.
+    if (document_animations_) {
+      document_animations_->ScheduleFrame();
+    }
+  } else if (type == u"animationcancel") {
+    animation_listeners_.Put(AnimationListener::kAnimationCancel);
+  }
+}
+
+void Document::AddAnimationListenersOf(const Document& old_document) {
+  animation_listeners_.PutAll(old_document.animation_listeners_);
 }
 
 bool Document::NamesStyleImages() const {
@@ -2326,14 +2380,8 @@ void Document::UpdateStyleAndLayoutTreeForElement(
   }
   UpdateStyleOfFrameOwner();
   UpdateAnimationTimingIfNeeded();
-  // An animation ends with its pseudo-element, which goes along with the boxes
-  // once no rule is for it.
-  if (std::ranges::any_of(
-          kElementChildPseudoOrder, [&element](PseudoId pseudo_id) {
-            const PseudoElement* const pseudo_element =
-                element.GetPseudoElement(pseudo_id);
-            return pseudo_element && pseudo_element->GetElementAnimations();
-          })) {
+  // A style starts and ends animations only along with the boxes.
+  if (MayAnimateStyles()) {
     UpdateStyleAndLayoutTree();
   }
   StyleEngine& engine = EnsureStyleEngineOfWindow();
@@ -2999,6 +3047,7 @@ scoped_refptr<const CssParserContext> Document::ElementSheetParserContext() {
     options.referrer = InlineStyleReferrer();
     options.image_names = StyleImageNames();
     options.on_font_source = FontSourceCallback();
+    options.animation_use = StyleAnimationUse();
     options.is_html_document = IsHTMLDocument();
     options.is_secure_context = window && window->IsSecureContext();
     element_sheet_parser_context_ =

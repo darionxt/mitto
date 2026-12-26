@@ -47,6 +47,7 @@
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_selector_parser.h"
 #include "mitto/dom/animation/animation.h"
+#include "mitto/dom/animation/css_keyframes.h"
 #include "mitto/dom/animation/effect_input.h"
 #include "mitto/dom/animation/effect_model.h"
 #include "mitto/dom/animation/element_animations.h"
@@ -174,6 +175,22 @@ KeyframeEffect* KeyframeEffect::Create(
   return effect;
 }
 
+// static
+KeyframeEffect* KeyframeEffect::CreateForStyle(
+    Element& target,
+    PseudoId pseudo_id,
+    std::unique_ptr<KeyframeEffectModel> model,
+    const Timing& timing) {
+  auto* const effect = bindings::MakeGarbageCollected<KeyframeEffect>(
+      &target, std::move(model), timing);
+  if (pseudo_id != kPseudoIdNone) {
+    effect->pseudo_element_ = std::u16string(PseudoElementTagName(pseudo_id));
+    effect->pseudo_id_ = pseudo_id;
+    effect->effect_target_ = target.GetPseudoElement(pseudo_id);
+  }
+  return effect;
+}
+
 KeyframeEffect::KeyframeEffect(Element* target,
                                std::unique_ptr<KeyframeEffectModel> model,
                                const Timing& timing)
@@ -227,12 +244,27 @@ void KeyframeEffect::SetComposite(const std::u16string& composite) {
   InvalidateAndNotifyOwner();
 }
 
+void KeyframeEffect::SetModel(std::unique_ptr<KeyframeEffectModel> model) {
+  DCHECK(!ignores_css_keyframes_);
+  model_ = std::move(model);
+  needs_sample_ = true;
+}
+
 std::vector<v8::Local<v8::Value>> KeyframeEffect::GetKeyframes() {
+  if (const Animation* const animation = GetAnimation()) {
+    animation->FlushPendingUpdates();
+  }
+  KeyframeVector css_keyframes;
+  const bool is_css = model_->IsCss() && !ignores_css_keyframes_;
+  if (is_css) {
+    css_keyframes = GetComputedCssKeyframes(*model_, target_.Get(), pseudo_id_);
+  }
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const v8::Context::Scope context_scope(
       bindings::ReceiverRealmScope::CreationContext(isolate));
   std::vector<v8::Local<v8::Value>> keyframes;
-  for (const std::unique_ptr<Keyframe>& keyframe : model_->Frames()) {
+  for (const std::unique_ptr<Keyframe>& keyframe :
+       is_css ? css_keyframes : model_->Frames()) {
     Keyframe::ScriptMembers members;
     keyframe->AddScriptMembers(isolate, members);
     members.emplace_back("computedOffset",
@@ -249,6 +281,7 @@ void KeyframeEffect::SetKeyframes(v8::Local<v8::Object> keyframes,
   if (!frames) {
     return;
   }
+  ignores_css_keyframes_ = true;
   model_->SetFrames(std::move(*frames));
   ClearEffects();
   InvalidateAndNotifyOwner();
@@ -264,6 +297,21 @@ void KeyframeEffect::Detach() {
   AnimationEffect::Detach();
 }
 
+bool KeyframeEffect::NeedsFrames() {
+  if (!effect_target_) {
+    return true;
+  }
+  const std::vector<CssPropertyName> properties = model_->ChangingProperties();
+  if (effect_target_->GetLayoutObject()) {
+    return !properties.empty() && !CanStartOnCompositor();
+  }
+  // What the compositor can't do is reason enough for them without a box too.
+  return !std::ranges::all_of(properties, [](const CssPropertyName& property) {
+    return property.id() == CssPropertyId::kOpacity ||
+           IsTransformProperty(property);
+  });
+}
+
 // CompositorAnimations::CheckCanStartAnimationOnCompositor()
 bool KeyframeEffect::IsForCompositor() const {
   const LayoutObject* const layout_object =
@@ -275,7 +323,7 @@ bool KeyframeEffect::IsForCompositor() const {
       SpecifiedTiming().iteration_count == 0) {
     return false;
   }
-  const std::vector<CssPropertyName> properties = model_->Properties();
+  const std::vector<CssPropertyName> properties = model_->ChangingProperties();
   // LayoutObject::IsTransformApplicable()
   const bool can_transform = !layout_object->IsLayoutInline();
   return !properties.empty() &&
@@ -349,14 +397,16 @@ Element* KeyframeEffect::StyledElement() const {
 
 void KeyframeEffect::AttachTarget() {
   if (Element* const element = StyledElement(); element && GetAnimation()) {
-    element->EnsureElementAnimations().DidAttachEffect();
+    element->EnsureElementAnimations().DidAttachEffect(*this);
+    // The style also says which properties an animation of the element has.
+    InvalidateTargetStyle();
   }
 }
 
 void KeyframeEffect::DetachTarget() {
   ClearEffects();
   if (Element* const element = StyledElement(); element && GetAnimation()) {
-    element->EnsureElementAnimations().DidDetachEffect();
+    element->EnsureElementAnimations().DidDetachEffect(*this);
   }
 }
 
@@ -382,8 +432,9 @@ scoped_refptr<const ComputedStyle> KeyframeEffect::StyleToCommit() {
   }
   scoped_refptr<const ComputedStyle> style =
       target_->GetDocument().GetStyleEngine()->StyleForInterpolations(
-          *target_, target_->EnsureElementAnimations().ActiveInterpolationsOf(
-                        kPseudoIdNone, /*last=*/this));
+          *target_, kPseudoIdNone,
+          target_->EnsureElementAnimations().ActiveInterpolationsOf(
+              kPseudoIdNone, /*last=*/this));
   if (is_applied_for_now) {
     ClearEffects();
   }
@@ -401,18 +452,20 @@ void KeyframeEffect::ApplyEffects() {
   const TimingFunction::LimitDirection direction = LimitDirectionForPhase(
       calculated.phase, calculated.is_current_direction_forward);
   const bool is_applied = !interpolations_.empty();
-  if (is_applied && progress == sampled_progress_ &&
+  if (is_applied && !needs_sample_ && progress == sampled_progress_ &&
       direction == sampled_direction_) {
     return;
   }
+  needs_sample_ = false;
   interpolations_ = model_->Sample(progress, direction);
-  if (interpolations_.empty()) {
-    return;
-  }
   sampled_progress_ = progress;
   sampled_direction_ = direction;
-  if (!is_applied) {
-    element->EnsureElementAnimations().Add(*this);
+  if (is_applied == interpolations_.empty()) {
+    if (is_applied) {
+      element->EnsureElementAnimations().Remove(*this);
+    } else {
+      element->EnsureElementAnimations().Add(*this);
+    }
   }
   InvalidateTargetStyle();
 }
@@ -428,8 +481,10 @@ void KeyframeEffect::ClearEffects() {
 }
 
 void KeyframeEffect::InvalidateTargetStyle() {
-  // Without one no style is up to date yet.
-  if (StyleEngine* const engine = target_->GetDocument().GetStyleEngine()) {
+  // Without one no style is up to date yet. While it has the animations do what
+  // they do in the styles that it has just made, these stay so.
+  StyleEngine* const engine = target_->GetDocument().GetStyleEngine();
+  if (engine && !engine->IsApplyingAnimations()) {
     engine->DidChange(*target_, StyleReach::kElement);
   }
 }
@@ -471,10 +526,22 @@ AnimationTimeDelta KeyframeEffect::CalculateTimeToEffectChange(
                    : AnimationTimeDelta::Max();
       }
       return std::max(start_time - *local_time, AnimationTimeDelta());
-    case Timing::Phase::kActive:
-      return forwards
-                 ? after_time - *local_time
-                 : std::max(*local_time - start_time, AnimationTimeDelta());
+    case Timing::Phase::kActive: {
+      AnimationTimeDelta time_to_iteration = AnimationTimeDelta::Max();
+      if (RequiresIterationEvents()) {
+        const AnimationTimeDelta time_to_next =
+            LastCalculated().time_to_next_iteration;
+        time_to_iteration =
+            forwards
+                ? time_to_next
+                : std::max(NormalizedTiming().iteration_duration - time_to_next,
+                           AnimationTimeDelta());
+      }
+      return std::min(
+          forwards ? after_time - *local_time
+                   : std::max(*local_time - start_time, AnimationTimeDelta()),
+          time_to_iteration);
+    }
     case Timing::Phase::kAfter:
       DCHECK(GreaterThanOrEqualToWithinTimeTolerance(*local_time, after_time));
       if (forwards) {

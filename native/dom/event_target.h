@@ -343,6 +343,8 @@ class EventTarget : public bindings::ScriptWrappable {
                    bool once,
                    AbortSignal* signal);
   void RemoveEntry(EventListenerEntry* entry);
+  // The part of FireEventListeners() that runs those of the event's type.
+  bool FireListenersOfType(Event* event);
   // What an event handler attribute's listener calls: its handler, compiling
   // the raw handler of a content attribute the first time, or null.
   v8::Local<v8::Value> HandlerOf(v8::Isolate* isolate,

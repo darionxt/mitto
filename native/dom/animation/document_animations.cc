@@ -148,6 +148,7 @@ bool DocumentAnimations::WaitsToWake() const {
 }
 
 void DocumentAnimations::AddPending(Animation& animation) {
+  document_->StyleAnimationUse()->DidUseAnimation();
   pending_.push_back(&animation);
   ScheduleFrame();
   // A page that nobody sees gets no frames.
@@ -200,7 +201,10 @@ void DocumentAnimations::UpdateAnimationTimingIfNeeded() {
 
 void DocumentAnimations::UpdateAnimations() {
   // What the frame's callbacks changed, which the update of the styles that
-  // comes before this in Blink's frame takes in.
+  // comes before this in Blink's frame takes in. It can start animations.
+  if (document_->MayAnimateStyles()) {
+    document_->UpdateStyleAndLayoutTree();
+  }
   UpdateAnimationTimingIfNeeded();
   {
     // The promises that this settles wait for a task, so that no script runs
@@ -229,7 +233,7 @@ void DocumentAnimations::StartPendingAnimations(bool is_in_frame) {
     // Those that wait for a start time get theirs after the others.
     if (animation->Playing() && !animation->StartTimeInternal()) {
       waiting_for_start_time.push_back(animation);
-    } else if (animation->Pending()) {
+    } else if (animation->PendingInternal()) {
       animation->NotifyReady(*timeline->CurrentTimeInternal());
     }
   }
@@ -243,8 +247,11 @@ void DocumentAnimations::StartPendingAnimations(bool is_in_frame) {
     if (start_at_frame_time && timeline->IsMonotonicallyIncreasing()) {
       const auto& document_timeline =
           static_cast<const DocumentTimeline&>(*timeline);
+      // As PendingAnimations::NotifyCompositorAnimationStarted() works it out.
+      // The rounding of the two shows in `startTime`.
       animation->NotifyReady(
-          AnimationTimeDelta(frame_time_ - document_timeline.ZeroTime()));
+          AnimationTimeDelta(frame_time_.since_origin()) -
+          AnimationTimeDelta(document_timeline.ZeroTime().since_origin()));
     } else {
       animation->NotifyReady(*timeline->CurrentTimeInternal());
     }
@@ -260,8 +267,7 @@ void DocumentAnimations::StartPendingAnimations(bool is_in_frame) {
 // of the earlier one, which its timeline does not go back to.
 bool DocumentAnimations::StartAtFrameTime(
     const std::vector<Animation*>& animations) {
-  if (animations.empty() || !Timeline().IsActive() ||
-      frame_time_ >= Timeline().ZeroTime()) {
+  if (animations.empty() || !Timeline().IsActive()) {
     return false;
   }
   const auto can_start = [&](const Animation* animation) {

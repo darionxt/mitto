@@ -67,9 +67,18 @@ class StringKeyframe final : public Keyframe {
   bool SetPropertyValue(const CssPropertyName& property,
                         std::u16string_view value,
                         const CssParserContext& context);
+  // The same for a longhand that is named by no direction of the flow, or a
+  // custom property, and a value that is parsed.
+  void SetPropertyValue(const CssPropertyName& property,
+                        scoped_refptr<const CssValue> value);
+  // Clone() as what it is.
+  std::unique_ptr<StringKeyframe> CloneAsString() const;
+  // Has it set the custom property no more.
+  void RemoveCustomProperty(const CssPropertyName& property);
 
   // Keyframe:
   base::span<const CssPropertyValue> PropertyValues() const override;
+  bool HasLogicalProperty() const override;
   bool SetLogicalPropertyResolutionContext(
       WritingDirectionMode writing_direction) override;
   std::unique_ptr<Keyframe> Clone() const override;
@@ -107,18 +116,30 @@ class StringKeyframe final : public Keyframe {
     ~InputMap();
 
     void Set(Input input);
+    void Erase(const CssPropertyName& name);
     std::vector<const Input*> InOrder() const;
 
    private:
-    using Buckets = std::vector<std::optional<Input>>;
+    struct Bucket {
+      Bucket();
+      Bucket(const Bucket&);
+      Bucket(Bucket&&);
+      Bucket& operator=(Bucket&&);
+      ~Bucket();
+
+      std::optional<Input> input;
+      // Whether it had one, which a search for another name goes on past.
+      bool was_erased = false;
+    };
 
     // The one that has `name`, or else that it goes in.
-    static std::optional<Input>& BucketFor(Buckets& buckets,
-                                           const CssPropertyName& name);
+    Bucket& BucketFor(const CssPropertyName& name);
+    void Rehash(size_t bucket_count);
 
     // Of a power of two.
-    Buckets buckets_;
+    std::vector<Bucket> buckets_;
     size_t size_ = 0;
+    size_t erased_count_ = 0;
   };
 
   StringKeyframe(const StringKeyframe&);

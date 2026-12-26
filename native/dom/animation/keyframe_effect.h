@@ -77,6 +77,14 @@ class KeyframeEffect final : public AnimationEffect {
       bindings::ExceptionState& exception_state);
   static KeyframeEffect* Create(KeyframeEffect* source,
                                 bindings::ExceptionState& exception_state);
+  // That of an animation that the style of `target` asks for, or that of its
+  // pseudo-element that is not kPseudoIdNone, which is there if it is an
+  // element here.
+  static KeyframeEffect* CreateForStyle(
+      Element& target,
+      PseudoId pseudo_id,
+      std::unique_ptr<KeyframeEffectModel> model,
+      const Timing& timing);
 
   KeyframeEffect(Element* target,
                  std::unique_ptr<KeyframeEffectModel> model,
@@ -106,6 +114,11 @@ class KeyframeEffect final : public AnimationEffect {
   Element* EffectTarget() const { return effect_target_.Get(); }
 
   const KeyframeEffectModel& Model() const { return *model_; }
+  // Takes the keyframes that the style of a CSS animation gives, until a script
+  // sets others.
+  void SetModel(std::unique_ptr<KeyframeEffectModel> model);
+  bool IgnoresCssKeyframes() const { return ignores_css_keyframes_; }
+  void SetIgnoreCssKeyframes() { ignores_css_keyframes_ = true; }
 
   // AnimationEffect:
   void Attach(Animation& animation) override;
@@ -128,7 +141,7 @@ class KeyframeEffect final : public AnimationEffect {
 
   // Whether Chrome's compositor runs an animation of the effect while it plays,
   // going by the target, whose box is up to date, the timing and the keyframes:
-  // those that set nothing but the opacity and the transform properties. It
+  // those that change nothing but the opacity and the transform properties. It
   // goes by less than Blink does: docs/runtime.md, "Web Animations".
   bool IsForCompositor() const;
   // The same for one that plays now.
@@ -138,6 +151,10 @@ class KeyframeEffect final : public AnimationEffect {
   // Whether the target's box, which it has, paints anything, without which the
   // compositor has nothing to animate. For after layout.
   bool IsTargetPainted() const;
+  // Whether each frame has something to do for the effect while it is in its
+  // active phase, in contrast to what the compositor runs and to what changes
+  // nothing that shows, for which Blink wakes the page only at its end.
+  bool NeedsFrames();
 
  private:
   // Takes the target and the pseudo-element that a script named, and works out
@@ -165,9 +182,12 @@ class KeyframeEffect final : public AnimationEffect {
   std::optional<std::u16string> pseudo_element_;
   PseudoId pseudo_id_ = kPseudoIdNone;
   std::unique_ptr<KeyframeEffectModel> model_;
+  bool ignores_css_keyframes_ = false;
 
   // Blink's SampledEffect. It has none while the effect does nothing.
   std::vector<Interpolation> interpolations_;
+  // Whether they are of an earlier model.
+  bool needs_sample_ = false;
   double sampled_progress_ = 0;
   TimingFunction::LimitDirection sampled_direction_ =
       TimingFunction::LimitDirection::kRight;

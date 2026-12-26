@@ -41,6 +41,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/animation/animation_time_delta.h"
 #include "mitto/dom/animation/timing.h"
+#include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-forward.h"
@@ -58,6 +59,26 @@ enum class TimingUpdateReason;
 // https://drafts.csswg.org/web-animations-1/#the-animationeffect-interface
 class AnimationEffect : public bindings::ScriptWrappable {
  public:
+  // What fires the events of a CSS animation as its effect goes on.
+  class EventDelegate : public cppgc::GarbageCollected<EventDelegate> {
+   public:
+    EventDelegate(const EventDelegate&) = delete;
+    EventDelegate& operator=(const EventDelegate&) = delete;
+    virtual ~EventDelegate();
+
+    virtual void Trace(cppgc::Visitor* visitor) const;
+
+    // Whether it wants to know of each iteration of the effect.
+    virtual bool RequiresIterationEvents() const = 0;
+    // Looks at the effect, which is in `phase` now. LastCalculated() has the
+    // time that it is at, or for one that is being cancelled the time before.
+    virtual void OnEventCondition(const AnimationEffect& effect,
+                                  Timing::Phase phase) = 0;
+
+   protected:
+    EventDelegate();
+  };
+
   ~AnimationEffect() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
@@ -78,10 +99,25 @@ class AnimationEffect : public bindings::ScriptWrappable {
   const Timing::NormalizedTiming& NormalizedTiming() const {
     return normalized_timing_;
   }
+  // Takes the timing that the style of a CSS animation gives, but for what a
+  // script has set.
+  void UpdateSpecifiedTiming(const Timing& timing);
+  // From now on that gives nothing.
+  void SetIgnoreCssTiming() { timing_.overrides = Timing::Members::All(); }
+
+  // Null for an effect without events.
+  EventDelegate* GetEventDelegate() const { return event_delegate_.Get(); }
+  void SetEventDelegate(EventDelegate* delegate) { event_delegate_ = delegate; }
+
+  // The animation's time when it was last cancelled.
+  AnimationTimeDelta CancelTime() const { return cancel_time_; }
+  void SetCancelTime(AnimationTimeDelta time) { cancel_time_ = time; }
 
   // What the effect comes to at the time of its animation, which updates it
   // first where that has changed.
   const Timing::CalculatedTiming& Calculated();
+  // The same without an update.
+  const Timing::CalculatedTiming& LastCalculated() const { return calculated_; }
 
   // For the animation: works out what the effect comes to at `time`, which
   // moves on at `playback_rate`, and has it do that.
@@ -93,6 +129,8 @@ class AnimationEffect : public bindings::ScriptWrappable {
 
  protected:
   explicit AnimationEffect(const Timing& timing);
+
+  bool RequiresIterationEvents() const;
 
   // The same at once, for an effect that a script changed.
   void InvalidateAndNotifyOwner();
@@ -107,15 +145,16 @@ class AnimationEffect : public bindings::ScriptWrappable {
       bool forwards,
       std::optional<AnimationTimeDelta> local_time) const = 0;
 
-  // Calculated() without an update.
-  const Timing::CalculatedTiming& LastCalculated() const { return calculated_; }
-
  private:
   cppgc::Member<Animation> animation_;
+  cppgc::Member<EventDelegate> event_delegate_;
   Timing timing_;
   Timing::NormalizedTiming normalized_timing_;
   Timing::CalculatedTiming calculated_;
+  AnimationTimeDelta cancel_time_;
   bool needs_update_ = true;
+  // As of the last update.
+  bool last_requires_iteration_events_ = false;
   std::optional<AnimationTimeDelta> last_update_time_;
 };
 

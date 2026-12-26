@@ -185,8 +185,8 @@ class KeyframesParser {
 void SetOffset(Keyframe& keyframe, const ParsedOffset& offset) {
   if (offset.IsInTimelineRange()) {
     keyframe.SetTimelineOffset(
-        {.range_name = offset.range_name,
-         .percent = static_cast<float>(100 * offset.fraction)});
+        TimelineOffset{.range_name = offset.range_name,
+                       .percent = static_cast<float>(100 * offset.fraction)});
   } else {
     keyframe.SetOffset(offset.fraction);
   }

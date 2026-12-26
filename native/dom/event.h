@@ -35,6 +35,7 @@
 #include <stdint.h>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "base/time/time.h"
@@ -136,6 +137,8 @@ class Event : public bindings::ScriptWrappable {
     stop_immediate_propagation_ = stop;
   }
   void SetTrusted(bool trusted) { trusted_ = trusted; }
+  // For the listeners of a prefixed type, which have the event of the other.
+  void SetType(std::u16string type) { type_ = std::move(type); }
   void SetComposed(bool composed) { composed_ = composed; }
   void SetHandlingPassive(PassiveMode mode) { handling_passive_ = mode; }
   void SetTarget(EventTarget* target);

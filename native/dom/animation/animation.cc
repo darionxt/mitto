@@ -54,6 +54,7 @@
 #include "mitto/dom/animation/animation_playback_event.h"
 #include "mitto/dom/animation/animation_timeline.h"
 #include "mitto/dom/animation/animation_utils.h"
+#include "mitto/dom/animation/css_animation.h"
 #include "mitto/dom/animation/document_animations.h"
 #include "mitto/dom/animation/document_timeline.h"
 #include "mitto/dom/animation/keyframe_effect.h"
@@ -257,6 +258,14 @@ KeyframeEffect* Animation::GetKeyframeEffect() const {
 // static
 bool Animation::HasLowerCompositeOrdering(const Animation* left,
                                           const Animation* right) {
+  const bool left_is_owned = left->OwningElement();
+  if (left_is_owned != !!right->OwningElement()) {
+    return left_is_owned;
+  }
+  if (left_is_owned) {
+    return CSSAnimation::HasLowerCompositeOrdering(*left->AsCssAnimation(),
+                                                   *right->AsCssAnimation());
+  }
   return left->sequence_number_ < right->sequence_number_;
 }
 
@@ -376,7 +385,7 @@ void Animation::SetStartTime(
   } else if (playback_rate_ != 0) {
     hold_time_ = std::nullopt;
   }
-  if (Pending()) {
+  if (PendingInternal()) {
     pending_pause_ = false;
     pending_play_ = false;
     if (ready_promise_ && !ready_promise_->IsResolved()) {
@@ -395,6 +404,11 @@ void Animation::SetStartTime(
 
 std::optional<AnimationTimeDelta> Animation::CurrentTimeInternal() const {
   return hold_time_ ? hold_time_ : CalculateCurrentTime();
+}
+
+std::optional<AnimationTimeDelta> Animation::UnlimitedCurrentTime() const {
+  return Paused() || !start_time_ ? CurrentTimeInternal()
+                                  : CalculateCurrentTime();
 }
 
 std::optional<AnimationTimeDelta> Animation::CalculateCurrentTime() const {
@@ -470,7 +484,7 @@ void Animation::SetTimeline(AnimationTimeline* timeline) {
     }
     if (old_play_state == AnimationPlayState::kRunning ||
         old_play_state == AnimationPlayState::kFinished) {
-      PlayOnNewTimeline();
+      PlayWithoutException(AutoRewind::kEnabled);
       return;
     }
   } else if (had_finite_timeline && progress) {
@@ -478,7 +492,7 @@ void Animation::SetTimeline(AnimationTimeline* timeline) {
   }
   // It waited for a start time that the timeline before was to give it.
   if (!start_time_ && !hold_time_ && pending_play_) {
-    PlayOnNewTimeline();
+    PlayWithoutException(AutoRewind::kEnabled);
   }
   if (start_time_) {
     hold_time_ = std::nullopt;
@@ -502,19 +516,68 @@ void Animation::SetEffect(AnimationEffect* effect) {
       previous->SetEffect(nullptr);
     }
   }
-  if (content_) {
-    content_->Detach();
+  AnimationEffect* const old_effect = content_.Get();
+  if (old_effect) {
+    old_effect->Detach();
   }
   content_ = effect;
   if (content_) {
     content_->Attach(*this);
   }
   EffectInvalidated();
+
+  // From now on its style says nothing about it.
+  if (effect) {
+    effect->SetIgnoreCssTiming();
+    static_cast<KeyframeEffect*>(effect)->SetIgnoreCssKeyframes();
+  }
+
+  // The new effect goes on firing the events, so that each start has its end.
+  AnimationEffect::EventDelegate* const old_delegate =
+      old_effect ? old_effect->GetEventDelegate() : nullptr;
+  if (!old_delegate) {
+    return;
+  }
+  if (!effect) {
+    // Nothing else updates the phase, which goes by the time alone.
+    const std::optional<AnimationTimeDelta> current_time =
+        CurrentTimeInternal();
+    old_delegate->OnEventCondition(*old_effect,
+                                   !current_time ? Timing::Phase::kNone
+                                   : *current_time < AnimationTimeDelta()
+                                       ? Timing::Phase::kBefore
+                                       : Timing::Phase::kAfter);
+    return;
+  }
+  if (Element* const target =
+          static_cast<KeyframeEffect*>(old_effect)->Target()) {
+    effect->SetEventDelegate(CreateEventDelegate(*target, *old_delegate));
+    // Keeps the events in order.
+    Update(TimingUpdateReason::kOnDemand);
+  }
+}
+
+const CSSAnimation* Animation::AsCssAnimation() const {
+  return nullptr;
+}
+
+Element* Animation::OwningElement() const {
+  return nullptr;
+}
+
+bool Animation::IsEventDispatchAllowed() const {
+  return Paused() || start_time_.has_value();
+}
+
+AnimationEffect::EventDelegate* Animation::CreateEventDelegate(
+    Element& target,
+    const AnimationEffect::EventDelegate& old_delegate) {
+  return nullptr;
 }
 
 // https://drafts.csswg.org/web-animations-1/#play-states
 Animation::AnimationPlayState Animation::CalculatePlayState() const {
-  if (!CurrentTimeInternal() && !start_time_ && !Pending()) {
+  if (!CurrentTimeInternal() && !start_time_ && !PendingInternal()) {
     return AnimationPlayState::kIdle;
   }
   if (pending_pause_ || (!start_time_ && !pending_play_)) {
@@ -538,6 +601,10 @@ std::u16string Animation::PlayState() const {
   NOTREACHED();
 }
 
+bool Animation::Pending() const {
+  return PendingInternal();
+}
+
 std::u16string Animation::ReplaceState() const {
   switch (replace_state_) {
     case AnimationReplaceState::kActive:
@@ -552,7 +619,7 @@ std::u16string Animation::ReplaceState() const {
 
 // https://drafts.csswg.org/web-animations-1/#reset-an-animations-pending-tasks
 void Animation::ResetPendingTasks() {
-  if (!Pending()) {
+  if (!PendingInternal()) {
     return;
   }
   pending_play_ = false;
@@ -637,7 +704,7 @@ void Animation::PlayInternal(AutoRewind auto_rewind,
   if (hold_time_) {
     start_time_ = std::nullopt;
   }
-  const bool has_pending_ready_promise = Pending();
+  const bool has_pending_ready_promise = PendingInternal();
   pending_play_ = false;
   pending_pause_ = false;
 
@@ -657,11 +724,18 @@ void Animation::PlayInternal(AutoRewind auto_rewind,
   UpdateFinishedState(UpdateType::kContinuous, NotificationType::kAsync);
 }
 
-void Animation::PlayOnNewTimeline() {
+void Animation::PlayWithoutException(AutoRewind auto_rewind) {
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const v8::TryCatch try_catch(isolate);
   bindings::ExceptionState exception_state(isolate);
-  PlayInternal(AutoRewind::kEnabled, exception_state);
+  PlayInternal(auto_rewind, exception_state);
+}
+
+void Animation::PauseWithoutException() {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::TryCatch try_catch(isolate);
+  bindings::ExceptionState exception_state(isolate);
+  Animation::Pause(exception_state);
 }
 
 // https://drafts.csswg.org/web-animations-1/#reversing-an-animation-section
@@ -726,7 +800,7 @@ void Animation::Finish(bindings::ExceptionState& exception_state) {
 }
 
 void Animation::WaitAmongPendingAnimations() {
-  if (Pending() && !waits_among_pending_) {
+  if (PendingInternal() && !waits_among_pending_) {
     waits_among_pending_ = true;
     document_->GetDocumentAnimations().AddPending(*this);
   }
@@ -743,8 +817,8 @@ void Animation::NotifyReady(AnimationTimeDelta ready_time) {
 // The pending play task of
 // https://drafts.csswg.org/web-animations-1/#playing-an-animation-section
 void Animation::CommitPendingPlay(AnimationTimeDelta ready_time) {
-  // It has neither a start time nor a hold time where PlayOnNewTimeline() could
-  // not play it. It is idle then, as in Chrome.
+  // It has neither a start time nor a hold time where Play() could not play
+  // it. It is idle then, as in Chrome.
   DCHECK(pending_play_);
   pending_play_ = false;
 
@@ -771,6 +845,11 @@ void Animation::CommitPendingPlay(AnimationTimeDelta ready_time) {
     ResolvePromiseMaybeAsync(*ready_promise_);
   }
   UpdateFinishedState(UpdateType::kContinuous, NotificationType::kAsync);
+  // No event fires while it is pending. One that needs no frames gets one that
+  // makes up for that.
+  if (content_ && content_->GetEventDelegate()) {
+    document_->GetDocumentAnimations().ScheduleFrame();
+  }
 }
 
 // The pending pause task of
@@ -805,7 +884,7 @@ void Animation::UpdateFinishedState(UpdateType update_type,
   const std::optional<AnimationTimeDelta> unconstrained_current_time =
       did_seek ? CurrentTimeInternal() : CalculateCurrentTime();
 
-  if (unconstrained_current_time && start_time_ && !Pending()) {
+  if (unconstrained_current_time && start_time_ && !PendingInternal()) {
     const double playback_rate = EffectivePlaybackRate();
     if (playback_rate > 0 && GreaterThanOrEqualWithinTimeTolerance(
                                  *unconstrained_current_time, EffectEnd())) {
@@ -882,7 +961,7 @@ void Animation::ScheduleAsyncFinish() {
 void Animation::AsyncFinishMicrotask() {
   if (pending_finish_notification_) {
     // A pending play or pause is done before the animation finishes.
-    if (Pending() && timeline_) {
+    if (PendingInternal() && timeline_) {
       NotifyReady(
           timeline_->CurrentTimeInternal().value_or(AnimationTimeDelta()));
     }
@@ -913,7 +992,7 @@ void Animation::UpdatePlaybackRate(double playback_rate,
                                    bindings::ExceptionState& exception_state) {
   const AnimationPlayState play_state = CalculatePlayState();
   pending_playback_rate_ = playback_rate;
-  if (Pending()) {
+  if (PendingInternal()) {
     return;
   }
   switch (play_state) {
@@ -964,7 +1043,7 @@ v8::Local<v8::Promise> Animation::Finished() {
 v8::Local<v8::Promise> Animation::Ready() {
   if (!ready_promise_) {
     ready_promise_ = bindings::MakeGarbageCollected<AnimationPromise>(*this);
-    if (!Pending()) {
+    if (!PendingInternal()) {
       ready_promise_->Resolve();
     }
   }
@@ -1093,7 +1172,8 @@ std::optional<AnimationTimeDelta> Animation::TimeToEffectChange() {
                         : std::nullopt;
   }
   const Timing::CalculatedTiming& timing = content_->Calculated();
-  if (timing.phase == Timing::Phase::kActive) {
+  if (timing.phase == Timing::Phase::kActive &&
+      GetKeyframeEffect()->NeedsFrames()) {
     return AnimationTimeDelta();
   }
   return playback_rate_ > 0
@@ -1112,6 +1192,8 @@ bool Animation::IsReversedAtEndOfDelay() {
 
 // https://drafts.csswg.org/web-animations-1/#canceling-an-animation-section
 void Animation::Cancel() {
+  const AnimationTimeDelta current_time_before =
+      CurrentTimeInternal().value_or(AnimationTimeDelta());
   if (CalculatePlayState() != AnimationPlayState::kIdle) {
     ResetPendingTasks();
     if (finished_promise_) {
@@ -1130,6 +1212,9 @@ void Animation::Cancel() {
   hold_time_ = std::nullopt;
   start_time_ = std::nullopt;
   SetOutdated();
+  if (content_) {
+    content_->SetCancelTime(current_time_before);
+  }
   Update(TimingUpdateReason::kOnDemand);
   UpdateKeptAlive();
 }
@@ -1185,7 +1270,8 @@ void Animation::RejectAndResetPromiseMaybeAsync(AnimationPromise& promise) {
 
 bool Animation::IsReplaceable() const {
   const KeyframeEffect* const effect = GetKeyframeEffect();
-  return CalculatePlayState() == AnimationPlayState::kFinished &&
+  return !OwningElement() &&
+         CalculatePlayState() == AnimationPlayState::kFinished &&
          replace_state_ != AnimationReplaceState::kRemoved && timeline_ &&
          effect && content_->Calculated().is_in_effect &&
          effect->EffectTarget();
@@ -1203,11 +1289,27 @@ void Animation::CommitStyles(bindings::ExceptionState& exception_state) {
     return;
   }
 
+  Document& document = target->GetDocument();
+  const scoped_refptr<const ComputedStyle> old_style =
+      target->LastComputedStyle();
   // ScopedCommitStylesTiming
   effect->Invalidate();
   Update(TimingUpdateReason::kForCommitStyles);
-  target->GetDocument().UpdateStyleAndLayout();
+  document.UpdateStyleAndLayout();
   if (target->GetLayoutObject()) {
+    // CSSAnimations::CalculateAnimationUpdate() has the keyframes with logical
+    // properties go by the direction of the element's first style, and of one
+    // with another direction. It updates their animations for that, but not for
+    // this call, so that one which has ended does nothing here.
+    const bool has_new_direction =
+        old_style ? old_style->GetWritingDirection() !=
+                        target->LastComputedStyle()->GetWritingDirection()
+                  : document.FlatTreeChangedInTask();
+    if (has_new_direction && effect->Model().HasLogicalProperty()) {
+      effect->Invalidate();
+      Update(TimingUpdateReason::kOnDemand);
+      document.UpdateStyleAndLayout();
+    }
     CommitStylesTo(*target);
   } else {
     exception_state.ThrowDOMException("InvalidStateError",

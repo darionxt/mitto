@@ -35,6 +35,8 @@ namespace mitto {
 // `entry 50%`. As mitto has no such timelines, no keyframe with one is ever
 // reached.
 struct TimelineOffset {
+  bool operator==(const TimelineOffset&) const = default;
+
   std::u16string range_name;
   float percent = 0;
 };
@@ -61,9 +63,13 @@ class Keyframe {
   const std::optional<TimelineOffset>& GetTimelineOffset() const {
     return timeline_offset_;
   }
-  void SetTimelineOffset(TimelineOffset offset) {
+  void SetTimelineOffset(std::optional<TimelineOffset> offset) {
     timeline_offset_ = std::move(offset);
   }
+
+  // Which one it was in what gave the keyframes, for one of an @keyframes rule.
+  size_t Index() const { return index_; }
+  void SetIndex(size_t index) { index_ = index; }
 
   // Nullopt for that of the effect.
   std::optional<CompositeOperation> Composite() const { return composite_; }
@@ -80,6 +86,9 @@ class Keyframe {
   // the keyframe ends the span.
   virtual base::span<const CssPropertyValue> PropertyValues() const = 0;
 
+  // Whether it was given a property that goes by how the text of the element
+  // runs, such as margin-inline-start.
+  virtual bool HasLogicalProperty() const = 0;
   // How the text of the element runs, which says what margin-inline-start and
   // its like are. It is horizontal and left to right to begin with. Returns
   // whether what the keyframe sets may be another now.
@@ -100,6 +109,7 @@ class Keyframe {
   std::optional<double> offset_;
   double computed_offset_;
   std::optional<TimelineOffset> timeline_offset_;
+  size_t index_ = 0;
   std::optional<CompositeOperation> composite_;
   scoped_refptr<const TimingFunction> easing_;
 };

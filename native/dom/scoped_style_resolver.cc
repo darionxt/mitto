@@ -118,6 +118,7 @@ MatchRequest ScopedStyleResolver::Request(const MediaQueryEvaluator& evaluator,
     functions_.clear();
     counter_style_rules_.clear();
     counter_styles_ = nullptr;
+    keyframes_rules_.clear();
     const RulesByName<StyleRulePositionTry> old_position_try_rules =
         std::exchange(position_try_rules_, {});
     for (const RuleSet* const rule_set : rule_sets) {
@@ -129,6 +130,7 @@ MatchRequest ScopedStyleResolver::Request(const MediaQueryEvaluator& evaluator,
         return !CounterStyle::HasValidSymbols(*rule.rule);
       });
       AddRulesByName(counter_style_rules, counter_style_rules_);
+      AddRulesByName(rule_set->KeyframesRules(), keyframes_rules_);
     }
     has_new_position_try_rules_ =
         has_new_position_try_rules_ ||
@@ -176,6 +178,12 @@ scoped_refptr<const CounterStyleMap> ScopedStyleResolver::CounterStyles(
         base::MakeRefCounted<CounterStyleMap>(rules, std::move(outer));
   }
   return counter_styles_;
+}
+
+const StyleRuleKeyframes* ScopedStyleResolver::FindKeyframesRule(
+    std::u16string_view name) const {
+  const auto found = keyframes_rules_.find(name);
+  return found == keyframes_rules_.end() ? nullptr : found->second.rule.get();
 }
 
 }  // namespace mitto

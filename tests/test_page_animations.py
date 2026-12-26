@@ -565,6 +565,44 @@ def test_a_frame_updates_animations_before_its_callbacks_and_starts_pending_ones
     assert out == ["finished", "finish event", "callback", "microtask of the callback", "ready", 0]
 
 
+def test_an_animation_of_the_compositor_starts_at_the_uncoarsened_time_of_its_frame(program: Path) -> None:
+    """So does each that starts along with it. Any other starts at the timeline's time, which is coarsened. Chrome 157 gave
+    numbers such as 43.77299998304807 for the first."""
+    out = _evaluate(
+        program,
+        """
+        const box = addDiv();
+        box.textContent = 'box';
+        await nextFrame();
+        const start = (keyframes) => new Promise((resolve) => {
+          requestAnimationFrame(async (now) => {
+            const animations = keyframes.map((frames) => box.animate(frames, 100000));
+            await Promise.all(animations.map(({ready}) => ready));
+            const [first, ...others] = animations.map(({startTime}) => startTime);
+            animations.forEach((animation) => animation.cancel());
+            resolve({
+              together: others.every((other) => other === first),
+              near: Math.abs(first - now) < 0.11,
+              coarse: Math.abs(first * 10 - Math.round(first * 10)) < 0.001,
+            });
+          });
+        });
+        const sum = async (...keyframes) => {
+          const starts = [];
+          for (let i = 0; i < 10; ++i) {
+            starts.push(await start(keyframes));
+          }
+          return ['together', 'near', 'coarse'].map((name) => starts.every((start) => start[name]));
+        };
+        const fade = {opacity: [0, 1]};
+        const grow = {width: ['1px', '2px']};
+        return {fade: await sum(fade), both: await sum(grow, fade), grow: await sum(grow, {height: ['1px', '2px']})};
+        """,
+    )
+
+    assert out == {"fade": [True, True, False], "both": [True, True, False], "grow": [True, True, True]}
+
+
 @pytest.mark.usefixtures("page_program")
 def test_an_animation_of_the_compositor_starts_at_the_time_of_a_frame_from_before_the_navigation() -> None:
     """A document that comes between two vsyncs gets a first frame that has the time of the earlier one, for which its
@@ -852,6 +890,45 @@ def test_update_timing(program: Path) -> None:
             "linear(0 0%, 0.5 25%, 1 100%)",
             "ease",
         ],
+    }
+
+
+def test_computed_timing_that_stays(program: Path) -> None:
+    """As in Blink, neither the loss of the animation nor another rate alone has the timing worked out anew."""
+    got = _evaluate(
+        program,
+        """
+        const animate = () => {
+          const animation = addDiv().animate({ opacity: [0, 1] }, 1000);
+          animation.pause();
+          return animation;
+        };
+        const read = (effect) => {
+          const { localTime, progress, currentIteration } = effect.getComputedTiming();
+          return [localTime, progress, currentIteration];
+        };
+        const lost = animate();
+        const { effect } = lost;
+        lost.currentTime = 500;
+        const before = read(effect);
+        lost.effect = null;
+        const backwards = animate();
+        backwards.currentTime = 0;
+        const rates = [read(backwards.effect)];
+        backwards.playbackRate = -1;
+        rates.push(read(backwards.effect));
+        await nextFrame();
+        rates.push(read(backwards.effect));
+        // Any other change of the timing has the rate count.
+        backwards.effect.updateTiming({ endDelay: 1 });
+        rates.push(read(backwards.effect));
+        return { before, after: read(effect), rates };
+        """,
+    )
+    assert got == {
+        "before": [500, 0.5, 0],
+        "after": [500, 0.5, 0],
+        "rates": [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, None, None]],
     }
 
 

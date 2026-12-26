@@ -19,6 +19,7 @@
 
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/memory/stack_allocated.h"
 #include "mitto/css/css_value.h"
 
 namespace mitto {
@@ -88,6 +89,30 @@ class StyleAnimationData : public base::RefCounted<StyleAnimationData> {
   ~StyleAnimationData();
 
   const Values values_;
+};
+
+// The initial value of an item in a part.
+scoped_refptr<const CssValue> InitialAnimationPart(
+    StyleAnimationData::Part part);
+
+// The lists of an element's animations, or of its transitions, where a shorter
+// one repeats.
+class AnimationParts {
+  STACK_ALLOCATED();
+
+ public:
+  using Part = StyleAnimationData::Part;
+
+  // Null for the initial values.
+  explicit AnimationParts(const StyleAnimationData* data) : data_(data) {}
+
+  size_t Count(Part part) const;
+  scoped_refptr<const CssValue> Item(Part part, size_t index) const;
+  bool IsInitial(Part part, size_t index) const;
+  bool HasSingleInitial(Part part) const;
+
+ private:
+  const StyleAnimationData* const data_;
 };
 
 }  // namespace mitto

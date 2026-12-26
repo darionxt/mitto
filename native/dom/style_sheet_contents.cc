@@ -242,6 +242,7 @@ void StyleSheetContents::ParseAuthorStyleSheet(std::u16string_view text) {
       base::MakeRefCounted<CssReferrer>(referrer_.referrer, referrer_.policy);
   options.image_names = document->StyleImageNames();
   options.on_font_source = document->FontSourceCallback();
+  options.animation_use = document->StyleAnimationUse();
   options.origin_clean = origin_clean_;
   options.is_html_document = document->IsHTMLDocument() && !is_detached;
   options.is_secure_context =

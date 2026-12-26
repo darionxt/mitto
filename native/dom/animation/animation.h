@@ -41,6 +41,7 @@
 #include <string_view>
 
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/dom/animation/animation_effect.h"
 #include "mitto/dom/animation/animation_time_delta.h"
 #include "mitto/dom/event_target.h"
 #include "v8/include/cppgc/member.h"
@@ -54,8 +55,8 @@ namespace bindings {
 class ExceptionState;
 }  // namespace bindings
 
-class AnimationEffect;
 class AnimationTimeline;
+class CSSAnimation;
 class Document;
 class Element;
 class KeyframeEffect;
@@ -71,7 +72,7 @@ enum class TimingUpdateReason {
 };
 
 // https://drafts.csswg.org/web-animations-1/#the-animation-interface
-class Animation final : public EventTarget {
+class Animation : public EventTarget {
  public:
   // https://drafts.csswg.org/web-animations-1/#play-states
   enum class AnimationPlayState { kIdle, kRunning, kPaused, kFinished };
@@ -96,9 +97,9 @@ class Animation final : public EventTarget {
   AnimationEffect* Effect() const { return content_.Get(); }
   void SetEffect(AnimationEffect* effect);
   AnimationTimeline* Timeline() const { return timeline_.Get(); }
-  void SetTimeline(AnimationTimeline* timeline);
+  virtual void SetTimeline(AnimationTimeline* timeline);
   v8::Local<v8::Value> StartTime() const;
-  void SetStartTime(
+  virtual void SetStartTime(
       const std::optional<bindings::DoubleOrCSSNumericValue>& start_time,
       bindings::ExceptionState& exception_state);
   v8::Local<v8::Value> CurrentTime() const;
@@ -112,9 +113,11 @@ class Animation final : public EventTarget {
   // "normal", as the animation of a document's timeline has no range.
   v8::Local<v8::Value> RangeStart() const;
   v8::Local<v8::Value> RangeEnd() const;
-  std::u16string PlayState() const;
+  virtual std::u16string PlayState() const;
   std::u16string ReplaceState() const;
-  bool Pending() const { return pending_play_ || pending_pause_; }
+  virtual bool Pending() const;
+  // Pending() of it as it is.
+  bool PendingInternal() const { return pending_play_ || pending_pause_; }
   const std::u16string& Id() const { return id_; }
   void SetId(const std::u16string& id) { id_ = id; }
   v8::Local<v8::Promise> Finished();
@@ -122,10 +125,10 @@ class Animation final : public EventTarget {
   void Cancel();
   void CommitStyles(bindings::ExceptionState& exception_state);
   void Finish(bindings::ExceptionState& exception_state);
-  void Pause(bindings::ExceptionState& exception_state);
+  virtual void Pause(bindings::ExceptionState& exception_state);
   void Persist();
-  void Play(bindings::ExceptionState& exception_state);
-  void Reverse(bindings::ExceptionState& exception_state);
+  virtual void Play(bindings::ExceptionState& exception_state);
+  virtual void Reverse(bindings::ExceptionState& exception_state);
   void UpdatePlaybackRate(double playback_rate,
                           bindings::ExceptionState& exception_state);
 
@@ -136,18 +139,35 @@ class Animation final : public EventTarget {
   // Its effect, which is always one of keyframes, or null.
   KeyframeEffect* GetKeyframeEffect() const;
 
+  // This, if it is one that an animation-name has made, or null.
+  virtual const CSSAnimation* AsCssAnimation() const;
+  // The element that owns it, whose style it goes by, or the one that has the
+  // pseudo-element which does. Null for an animation that no style owns.
+  virtual Element* OwningElement() const;
+  // Has the style that it goes by, if any, up to date, and it with that.
+  virtual void FlushPendingUpdates() const {}
+  // Whether its effect may tell the owning element of what happens to it.
+  virtual bool IsEventDispatchAllowed() const;
+
   std::optional<AnimationTimeDelta> StartTimeInternal() const {
     return start_time_;
   }
   std::optional<AnimationTimeDelta> CurrentTimeInternal() const;
+  // The current time without the bounds of the effect.
+  std::optional<AnimationTimeDelta> UnlimitedCurrentTime() const;
   AnimationPlayState CalculatePlayState() const;
   bool Playing() const {
     return CalculatePlayState() == AnimationPlayState::kRunning;
   }
+  bool Paused() const {
+    return CalculatePlayState() == AnimationPlayState::kPaused;
+  }
 
-  // Whether the order that they were made in puts `left` before `right`, which
-  // then animates over it.
+  // Whether `right` animates over `left`: those that a style owns come first,
+  // by their elements and their places in it, and then the others as they were
+  // made.
   // https://drafts.csswg.org/web-animations-1/#the-effect-stack
+  // https://drafts.csswg.org/css-animations-2/#animation-composite-order
   static bool HasLowerCompositeOrdering(const Animation* left,
                                         const Animation* right);
 
@@ -192,6 +212,18 @@ class Animation final : public EventTarget {
   void RemoveReplacedAnimation();
 
  protected:
+  enum class AutoRewind { kDisabled, kEnabled };
+
+  // Plays or pauses it where no script asks for that, so that nothing can be
+  // thrown: as in Blink, one that cannot play stays as it is.
+  void PlayWithoutException(AutoRewind auto_rewind);
+  void PauseWithoutException();
+  // What fires the events of the owning element from another effect as
+  // `old_delegate` did, for `target`. Null for an animation without such.
+  virtual AnimationEffect::EventDelegate* CreateEventDelegate(
+      Element& target,
+      const AnimationEffect::EventDelegate& old_delegate);
+
   // EventTarget:
   std::optional<ExecutionContext*> OwnerContext() override;
   void ListenersChanged(std::u16string_view type) override;
@@ -204,7 +236,6 @@ class Animation final : public EventTarget {
   enum class UpdateType { kContinuous, kDiscontinuous };
   // The "synchronously notify flag".
   enum class NotificationType { kAsync, kSync };
-  enum class AutoRewind { kDisabled, kEnabled };
 
   // The timeline that knows the animation: one of no timeline is known to its
   // document's, so that getAnimations() finds it.
@@ -228,9 +259,6 @@ class Animation final : public EventTarget {
 
   void PlayInternal(AutoRewind auto_rewind,
                     bindings::ExceptionState& exception_state);
-  // Plays it once a script gave it another timeline, which as in Blink throws
-  // nothing where it cannot play.
-  void PlayOnNewTimeline();
   void CommitPendingPlay(AnimationTimeDelta ready_time);
   void CommitPendingPause(AnimationTimeDelta ready_time);
   void ResetPendingTasks();

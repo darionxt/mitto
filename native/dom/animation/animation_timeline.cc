@@ -52,6 +52,14 @@ bindings::ScriptWrappable* AnimationTimeline::CreateForKnownGap(
   return timeline;
 }
 
+// static
+AnimationTimeline* AnimationTimeline::CreateInactive(Document& document) {
+  auto* const timeline =
+      bindings::MakeGarbageCollected<InactiveTimeline>(document);
+  document.GetDocumentAnimations().AddTimeline(*timeline);
+  return timeline;
+}
+
 AnimationTimeline::AnimationTimeline(Document& document)
     : document_(&document) {}
 

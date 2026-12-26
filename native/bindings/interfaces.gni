@@ -114,6 +114,10 @@ mitto_bindings_interfaces = [
     header = "animation/animation_effect"
   },
   {
+    name = "AnimationEvent"
+    file = "animation_event"
+  },
+  {
     name = "AnimationPlaybackEvent"
     file = "animation_playback_event"
     header = "animation/animation_playback_event"
@@ -357,6 +361,11 @@ mitto_bindings_interfaces = [
       "vw",
       "x",
     ]
+  },
+  {
+    name = "CSSAnimation"
+    file = "css_animation"
+    header = "animation/css_animation"
   },
   {
     name = "CSSConditionRule"
