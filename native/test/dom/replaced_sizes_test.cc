@@ -117,11 +117,16 @@ TEST(ReplacedSizesTest, Bitmap) {
 
 TEST(ReplacedSizesTest, ZoomKeepsAPixel) {
   const BoxedDocument document(u"<!DOCTYPE html><body><img id=i>");
-  ImageOf(document, u"i").ImageResource()->SetImageResource(LoadedGif(40, 2));
+  LayoutImageResource& image = *ImageOf(document, u"i").ImageResource();
+  image.SetImageResource(LoadedGif(2, 40));
   document.SetStyle(u"i", u"zoom: 2");
-  EXPECT_EQ(SizeOf(document, u"i"), "80x4");
+  EXPECT_EQ(SizeOf(document, u"i"), "4x80");
+  // Half a pixel of the width becomes one, and the height goes by the ratio.
   document.SetStyle(u"i", u"zoom: 0.25");
-  EXPECT_EQ(SizeOf(document, u"i"), "10x1");
+  EXPECT_EQ(SizeOf(document, u"i"), "1x20");
+  // So a height of half a pixel, which also becomes one, does not count.
+  image.SetImageResource(LoadedGif(40, 2));
+  EXPECT_EQ(SizeOf(document, u"i"), "10x0.5");
   document.SetStyle(u"i", u"");
   EXPECT_EQ(SizeOf(document, u"i"), "40x2");
 }
@@ -196,20 +201,24 @@ TEST(ReplacedSizesTest, ImageThatLoads) {
 TEST(ReplacedSizesTest, LayoutOnlyForSizesThatCount) {
   const BoxedDocument document(
       u"<!DOCTYPE html><body><div id=d><img id=i></div>");
-  LayoutImageResource& image = *ImageOf(document, u"i").ImageResource();
+  const auto show = [&document](uint8_t width, uint8_t height) {
+    ImageOf(document, u"i")
+        .ImageResource()
+        ->SetImageResource(LoadedGif(width, height));
+  };
   document.SetStyle(u"i", u"width: 10px; height: 10px");
   EXPECT_EQ(SizeOf(document, u"i"), "10x10");
-  image.SetImageResource(LoadedGif(40, 20));
+  show(40, 20);
   EXPECT_FALSE(document.View().NeedsLayout());
   document.SetStyle(u"i", u"width: 10px; height: 10px; max-width: 50%");
   document.Place(u"i");
-  image.SetImageResource(LoadedGif(4, 2));
+  show(4, 2);
   EXPECT_TRUE(document.View().NeedsLayout());
   // A flexbox takes the natural size of an item into account in any case.
   document.SetStyle(u"i", u"width: 10px; height: 10px");
   document.SetStyle(u"d", u"display: flex");
   document.Place(u"i");
-  image.SetImageResource(LoadedGif(40, 20));
+  show(40, 20);
   EXPECT_TRUE(document.View().NeedsLayout());
 }
 
