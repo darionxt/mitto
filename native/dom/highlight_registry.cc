@@ -86,6 +86,8 @@
 #include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_text_fragment.h"
 #include "mitto/layout/text_geometry.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/quad_f.h"
 #include "v8/include/v8-context.h"
@@ -193,9 +195,12 @@ bool IsAbstractRangePaintable(const AbstractRange& abstract_range,
   return !disconnected && order <= 0;
 }
 
-// Whether a character of `text` from `start` to `end` is there once white space
-// collapses.
+// Whether a character of `text` from `start` to `end` shows and is there once
+// white space collapses. A ::first-letter can be hidden apart from the rest.
 bool HasCharacters(const LayoutText& text, uint32_t start, uint32_t end) {
+  if (text.Style().Visibility() != EVisibility::kVisible) {
+    return false;
+  }
   const OffsetMapping* const mapping = OffsetMapping::GetFor(&text);
   return mapping &&
          MapDOMOffsetToTextContentOffset(text, *mapping, &start, &end) &&
@@ -205,7 +210,7 @@ bool HasCharacters(const LayoutText& text, uint32_t start, uint32_t end) {
 // Whether a marker of `abstract_range` would be in `text`, as
 // DocumentMarkerController::AddMarkerInternal() makes one for each text that
 // a TextIterator of the range emits: a character of the node that the range
-// holds and that white space does not collapse away.
+// holds, that shows and that white space does not collapse away.
 bool HasMarkerInNode(const AbstractRange& abstract_range, Text& text) {
   const auto* layout_text = DynamicTo<LayoutText>(text.GetLayoutObject());
   if (!layout_text) {

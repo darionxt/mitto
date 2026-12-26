@@ -254,5 +254,43 @@
     return values;
   });
 
+  // The ranges of the text that are highlighted at each of its characters. The rest of the text takes a range's offsets
+  // for its own, and only a letter that shows has a highlight.
+  run("highlights from points", ({ root, element }) => {
+    const record = {};
+    for (const [block, letter] of [
+      ["color: red", "color: red"],
+      ["color: red", "visibility: hidden"],
+      ["visibility: hidden", "visibility: visible"],
+    ]) {
+      root.innerHTML = `<style>p { margin: 0; ${TEXT}; ${block} } p::first-letter { ${letter} }</style><p id=p>111</p>`;
+      const text = element("p").firstChild;
+      const names = new Map();
+      for (const [start, end] of [
+        [0, 1],
+        [1, 2],
+        [1, 3],
+        [0, 3],
+      ]) {
+        const range = document.createRange();
+        range.setStart(text, start);
+        range.setEnd(text, end);
+        const highlight = new Highlight(range);
+        names.set(highlight, `${start}-${end}`);
+        CSS.highlights.set(`from-${start}-to-${end}`, highlight);
+      }
+      const box = element("p").getBoundingClientRect();
+      record[`${block}; the letter ${letter}`] = [0.5, 1.5, 2.5].map((count) =>
+        CSS.highlights
+          .highlightsFromPoint(box.left + count * one, box.top + 15)
+          .map((hit) => names.get(hit.highlight))
+          .sort()
+          .join(" "),
+      );
+      CSS.highlights.clear();
+    }
+    return record;
+  });
+
   return JSON.stringify(cases);
 })();
