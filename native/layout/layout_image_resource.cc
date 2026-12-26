@@ -127,8 +127,10 @@ NaturalSizingInfo LayoutImageResource::GetNaturalDimensions(
   if (!IsSizeAvailable()) {
     return NaturalSizingInfo::None();
   }
-  return NaturalDimensionsOf(*cached_image_->Image(), ImageOrientation(),
-                             multiplier);
+  NaturalSizingInfo sizing_info = NaturalDimensionsOf(
+      *cached_image_->Image(), ImageOrientation(), multiplier);
+  sizing_info.size.Scale(layout_image_->ImageDevicePixelRatio());
+  return sizing_info;
 }
 
 void LayoutImageResource::NotifyFinished(Resource& resource) {

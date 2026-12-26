@@ -85,6 +85,7 @@
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/html/html_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_image_element.cc
+// Upstream: third_party/blink/renderer/core/html/forms/image_input_type.cc
 // Upstream: third_party/blink/renderer/core/dom/document.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_object.h
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
