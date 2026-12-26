@@ -697,7 +697,11 @@
     {"input": "<div contenteditable>a^b<b>c</b>d|e</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>a^b<b>c</b>d|e</div>"},
     {"input": "<div contenteditable>a^b<b>c</b>d|e</div>", "commands": [["delete"], ["undo"], ["redo"]], "expected": "<div contenteditable>a|e</div>"},
     {"input": "<div contenteditable>a|b<b>c</b>d^e</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>a|b<b>c</b>d^e</div>"},
-    {"input": "<div contenteditable>a<table><tbody><tr><td>^b</td><td>c|</td></tr></tbody></table>d</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>a<table><tbody><tr><td>^b</td><td>c|</td></tr></tbody></table>d</div>"}
+    {"input": "<div contenteditable>abc|</div>", "commands": [["delete"], ["delete"], ["undo"]], "expected": "<div contenteditable>abc|</div>"},
+    {"input": "<div contenteditable>ab|cd</div>", "commands": [["delete"], ["forwardDelete"], ["undo"]], "expected": "<div contenteditable>ab|cd</div>"},
+    {"input": "<div contenteditable>ab|cd</div>", "commands": [["forwardDelete"], ["delete"], ["undo"]], "expected": "<div contenteditable>ab|d</div>"},
+    {"input": "<div contenteditable>a<table><tbody><tr><td>^b</td><td>c|</td></tr></tbody></table>d</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>a<table><tbody><tr><td>^b</td><td>c|</td></tr></tbody></table>d</div>"},
+    {"input": "<div contenteditable>a<table><tbody><tr><td>b</td></tr></tbody></table>|c</div>", "commands": [["delete"], ["delete"], ["undo"]], "expected": "<div contenteditable>a<table><tbody><tr><td>b</td></tr></tbody></table>|c</div>"}
   ],
   "selection/mixed-editability-6.html": [
     {"input": "<div contenteditable><div>ab</div><div contenteditable=\"false\"><span>CD</span> <span contenteditable>|ef</span></div><div>gh</div></div>", "commands": [["selectAll"]], "expected": "<div contenteditable><div>^ab</div><div contenteditable=\"false\"><span>CD</span> <span contenteditable>ef</span></div><div>gh|</div></div>"}
