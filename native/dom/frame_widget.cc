@@ -172,10 +172,8 @@ constexpr base::TimeDelta kMaxRafDelay = base::Seconds(5);
 }  // namespace
 
 FrameWidget::RoutedEvent::RoutedEvent(Frame& target, const WebMouseEvent& sent)
-    : local_root(target.GetWeakPtr()),
-      event(sent),
-      position_in_window(sent.position_in_widget) {
-  event.position_in_widget = PositionIn(target, position_in_window);
+    : local_root(target.GetWeakPtr()), event(sent) {
+  event.position_in_widget = PositionIn(target, sent.position_in_widget);
 }
 
 FrameWidget::RoutedEvent::RoutedEvent(const RoutedEvent&) = default;
@@ -293,7 +291,7 @@ void FrameWidget::HandleMouseEvent(const WebMouseEvent& event) {
   // once those that the mouse was in below it have theirs.
   DispatchRafAlignedInput();
   std::vector<RoutedEvent> events;
-  RouteMouseEvent(event, *top_, events);
+  RouteMouseEvent(event, /*frame=*/nullptr, events);
   DispatchRoutedEvents(events, /*is_raw_update=*/false);
 }
 
@@ -330,21 +328,15 @@ std::vector<FrameWidget::RoutedEvent> FrameWidget::RouteQueuedMoves() {
   const std::vector<WebMouseEvent> moves = std::exchange(queued_moves_, {});
   const size_t raw_update_count = std::exchange(queued_raw_update_count_, 0);
   const size_t first_raw_update = moves.size() - raw_update_count;
-  const bool has_remote_frames = HasRemoteFrames(*top_);
+  // The listeners of a raw update may ask for the moves, and move the frames.
+  const bool looks_for_frames = raw_update_count > 0 || HasRemoteFrames(*top_);
   for (size_t i = 0; i < moves.size(); ++i) {
-    // RenderWidgetTargeter's answer.
-    Frame& target = has_remote_frames
-                        ? LocalRootOf(FrameAt(moves[i].position_in_widget))
-                        : *top_;
     const size_t begin = routed_events_.size();
-    RouteMouseEvent(moves[i], target, routed_events_);
-    if (raw_update_count > 0) {
-      const base::WeakPtr<Frame> frame =
-          FrameAt(moves[i].position_in_widget).GetWeakPtr();
-      for (size_t added = begin; added < routed_events_.size(); ++added) {
-        routed_events_[added].frame = frame;
-      }
-    }
+    // RenderWidgetTargeter's answer.
+    RouteMouseEvent(
+        moves[i],
+        looks_for_frames ? &FrameAt(moves[i].position_in_widget) : nullptr,
+        routed_events_);
     if (i < first_raw_update) {
       continue;
     }
@@ -403,10 +395,17 @@ Frame& FrameWidget::FrameAt(const gfx::PointF& position) const {
 }
 
 void FrameWidget::RouteMouseEvent(const WebMouseEvent& event,
-                                  Frame& target,
+                                  Frame* frame,
                                   std::vector<RoutedEvent>& events) {
+  Frame& target = frame ? LocalRootOf(*frame) : *top_;
+  const size_t begin = events.size();
   SendMouseEnterOrLeaveEvents(event, target, events);
   events.emplace_back(target, event);
+  if (frame) {
+    for (size_t i = begin; i < events.size(); ++i) {
+      events[i].frame = frame->GetWeakPtr();
+    }
+  }
 }
 
 void FrameWidget::SendMouseEnterOrLeaveEvents(
@@ -486,19 +485,20 @@ void FrameWidget::DispatchRoutedEvents(const std::vector<RoutedEvent>& events,
     last_moves.push_back(last);
   }
 
-  // By where the frames were as the moves were routed, which is now unless raw
-  // updates have gone out for them. The next to go out is the last. Nobody asks
-  // for one that is the first event of all, as no script runs before it.
-  // routed_events_ still has those whose raw updates go out.
+  // By where the frames were as the moves were routed. The next to go out is
+  // the last. Nobody asks for one that is the first event of all, as no script
+  // runs before it. routed_events_ still has those whose raw updates go out.
   const bool starts_with_move =
       !coalesced_events.empty() && !coalesced_events.front().empty();
   for (size_t i = is_raw_update ? 0 : last_moves.size(); i > 0; --i) {
     const RoutedEvent& last = *last_moves[i - 1];
-    if (last.frame || (i == 1 && starts_with_move)) {
+    if (last.frame || last.frame.WasInvalidated() ||
+        (i == 1 && starts_with_move)) {
       undelivered_targets_.push_back(last.frame);
     } else {
+      // All frames are of one process, and the place is that in the window.
       undelivered_targets_.push_back(
-          FrameAt(last.position_in_window).GetWeakPtr());
+          FrameAt(last.event.position_in_widget).GetWeakPtr());
     }
   }
   for (size_t i = 0; i < events.size(); ++i) {

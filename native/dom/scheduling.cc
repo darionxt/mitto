@@ -84,10 +84,12 @@ bool HasPendingMouseEvent(Frame& frame,
                           bool include_continuous) {
   const auto is_pending_in = [&window, include_continuous](Frame* page) {
     const FrameWidget& widget = page->GetFrameWidget();
-    const auto may_know = [&window](const Frame& frame) {
-      const Window* const target = frame.DomWindow();
-      return target && IsInSameProcess(target->Process(), window.Process()) &&
-             Window::CanAccess(window, *target);
+    const auto may_know = [&window](const Frame& target) {
+      const Window* const shown = target.DomWindow();
+      // A frame that a listener has removed gets no move any more.
+      return shown && shown->GetFrame() == &target &&
+             IsInSameProcess(shown->Process(), window.Process()) &&
+             Window::CanAccess(window, *shown);
     };
     return (include_continuous && widget.HasQueuedMoveFor(may_know)) ||
            std::ranges::any_of(
