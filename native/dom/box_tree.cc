@@ -94,6 +94,8 @@
 // Copyright 2025 The Chromium Authors
 // Copyright 2023 The Chromium Authors
 // Copyright 2020 The Chromium Authors
+// Copyright 2018 The Chromium Authors
+// Copyright 2019 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -126,6 +128,8 @@
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
 // Upstream: third_party/blink/renderer/core/css/style_containment_scope.cc
 // Upstream: third_party/blink/renderer/core/css/style_engine.cc
+// Upstream: third_party/blink/renderer/core/display_lock/display_lock_context.cc
+// Upstream: third_party/blink/renderer/core/display_lock/display_lock_utilities.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/dom/pseudo_element.cc
 // Upstream: third_party/blink/renderer/core/dom/text.cc
@@ -162,8 +166,10 @@
 #include "mitto/dom/counters_attachment_context.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/frame.h"
 #include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/html_element.h"
+#include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/layout_tree_builder.h"
@@ -948,16 +954,17 @@ bool HidesDetailsContent(Element& element, StyleEngine& style_engine) {
   return content_style && HidesContent(*content_style);
 }
 
-}  // namespace
-
-bool IsContentHidden(Element& element) {
+// Whether the content of something that `element` is in is hidden, by the
+// styles that `style_of` gives, or that of `element` if it `counts` too. An
+// element in `display: none` hides nothing, and has no style there.
+bool IsHiddenByStyles(Element& element,
+                      bool counts,
+                      const ComputedStyle* (*style_of)(const Element&)) {
   const Element* child = nullptr;
   for (Element* ancestor = &element; ancestor;
        ancestor = ancestor->FlatTreeParentElement()) {
-    // An element in `display: none` hides nothing, nor does one that another
-    // hides, which has no style either.
-    if (const ComputedStyle* const style = ancestor->BoxStyle()) {
-      if (HidesContent(*style)) {
+    if (const ComputedStyle* const style = style_of(*ancestor)) {
+      if ((child || counts) && HidesContent(*style)) {
         return true;
       }
       if (child &&
@@ -968,6 +975,54 @@ bool IsContentHidden(Element& element) {
       }
     }
     child = ancestor;
+  }
+  return false;
+}
+
+// Null too for one that another hides.
+const ComputedStyle* BoxStyleOf(const Element& element) {
+  return element.BoxStyle();
+}
+
+// The last that was asked for, which an element has in a document without boxes
+// too.
+const ComputedStyle* LastStyleOf(const Element& element) {
+  const ComputedStyle* const style = element.LastComputedStyle().get();
+  return style && style->Display() != EDisplay::kNone &&
+                 !style->IsEnsuredInDisplayNone()
+             ? style
+             : nullptr;
+}
+
+// The element that holds the frame of `element`'s document, or null.
+Element* FrameOwnerOf(const Element& element) {
+  const Window* const window = element.GetDocument().DefaultView();
+  const Frame* const frame = window ? window->GetFrame() : nullptr;
+  return frame ? frame->Owner() : nullptr;
+}
+
+}  // namespace
+
+bool IsContentHidden(Element& element) {
+  return IsHiddenByStyles(element, /*counts=*/true, &BoxStyleOf);
+}
+
+bool IsInHiddenContentCrossingFrames(Element& element) {
+  if (IsHiddenByStyles(element, /*counts=*/false, &BoxStyleOf)) {
+    return true;
+  }
+  // Document::IsInFrameWithoutBox() had these elements get their styles.
+  for (Element* owner = FrameOwnerOf(element); owner;
+       owner = FrameOwnerOf(*owner)) {
+    // DisplayLockContext::ShouldForceUnlock() lets a frame's element hide it
+    // with any `display`, unlike HidesContent().
+    if (const ComputedStyle* const style = LastStyleOf(*owner);
+        style && style->ContentVisibility() == EContentVisibility::kHidden) {
+      return true;
+    }
+    if (IsHiddenByStyles(*owner, /*counts=*/false, &LastStyleOf)) {
+      return true;
+    }
   }
   return false;
 }
