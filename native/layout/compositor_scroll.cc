@@ -61,18 +61,19 @@ bool CompositorScroll::Update(const gfx::Vector2dF& delta,
                               base::TimeDelta delayed_by) {
   // A scroll of the user's that begins ends one of a script, as that of a key
   // does in ScrollableArea::UserScroll(). cc runs the two side by side, and
-  // nothing there says which one the box follows.
-  if (!animation_curve_) {
-    scrollable_area_->CancelProgrammaticScrollAnimation();
-  }
-
+  // nothing there says which one the box follows. One that moves nothing leaves
+  // the script's alone.
   if (is_precise) {
     // ScrollBegin() of such a scroll stops one that runs. ScrollSingleNode().
     const ScrollOffset old_offset = CurrentOffset();
     animation_curve_.reset();
-    moved_to_ = scrollable_area_->ClampScrollOffset(old_offset +
-                                                    UserScrollableDelta(delta));
-    const bool scrolled = IsScroll(*moved_to_ - old_offset);
+    const ScrollOffset offset = scrollable_area_->ClampScrollOffset(
+        old_offset + UserScrollableDelta(delta));
+    const bool scrolled = IsScroll(offset - old_offset);
+    if (scrolled) {
+      scrollable_area_->CancelProgrammaticScrollAnimation();
+    }
+    moved_to_ = offset;
     did_scroll_ |= scrolled;
     RequestFrames();
     return scrolled;
@@ -107,6 +108,7 @@ bool CompositorScroll::Update(const gfx::Vector2dF& delta,
     }
     return false;
   }
+  scrollable_area_->CancelProgrammaticScrollAnimation();
   animation_curve_.emplace(
       scrollable_area_->ScrollOffsetToPosition(target_offset),
       ScrollOffsetAnimationCurve::ScrollType::kMouseWheel);

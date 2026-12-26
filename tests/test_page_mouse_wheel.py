@@ -58,6 +58,7 @@ _PAGE = """<!DOCTYPE html><title>t</title>
   }, {capture: true, passive: true});
   addEventListener("scrollend", ({target}) => put(`scrollend ${nameOf(target)}`), true);
   addEventListener("message", ({data}) => put(data));
+  const turns = () => log.filter((entry) => entry.startsWith("wheel"));
   // Waits until so many scrolls have ended.
   function ended(count) {
     return new Promise((resolve) => {
@@ -241,9 +242,18 @@ def test_an_event_of_the_wheel_has_what_chromes_has(page: Any) -> None:
     assert seen == [0, -50, 0, 0, 60, 0, 60, 100, 100, 0, 0, 0, True, True, False, True]
 
 
-def test_both_ways_at_once_are_two_events(page: Any) -> None:
+def test_both_ways_at_once_are_one_event_for_a_passive_listener(page: Any) -> None:
+    # Windows gives an event for each way. Nothing waits for an answer to the first, so both wait for the same frame.
     _notch(page, dx=100)
-    assert _evaluate(page, "log") == ["wheel tall 0,100", "wheel tall 100,0"]
+    assert _evaluate(page, "turns()") == ["wheel tall 100,100"]
+
+
+def test_both_ways_at_once_are_two_events_for_a_listener_that_may_cancel(page: Any) -> None:
+    # The second waits for the answer to the first.
+    _evaluate(page, 'addEventListener("wheel", () => {}, {passive: false}); settled()')
+    _notch(page, dx=100)
+    _evaluate(page, "settled()")
+    assert _evaluate(page, "turns()") == ["wheel tall 0,100", "wheel tall 100,0"]
 
 
 def test_a_canceled_event_scrolls_nothing(page: Any) -> None:
@@ -360,10 +370,23 @@ def test_a_turn_back_goes_the_other_way(page: Any) -> None:
 
 
 def test_the_wheel_ends_a_scripts_scroll(page: Any) -> None:
-    _evaluate(page, "scrollTo({top: 2000, behavior: 'smooth'}); settled()")
+    _evaluate(
+        page,
+        """scrollTo({top: 2000, behavior: "smooth"});
+        new Promise((resolve) => {
+          addEventListener("scroll", () => { if (scrollY > 200) resolve(0); });
+        })""",
+    )
     _notch(page, dy=-100)
     _evaluate(page, "ended(1)")
     assert _evaluate(page, "scrollY") < 2000
+
+
+def test_a_turn_that_scrolls_nothing_leaves_a_scripts_scroll(page: Any) -> None:
+    _evaluate(page, "scrollTo({top: 2000, behavior: 'smooth'}); 0")
+    page.mouse.wheel(-100, 0, timeout=_TIMEOUT)
+    _evaluate(page, "ended(1)")
+    assert _evaluate(page, "scrollY") == 2000
 
 
 def test_a_box_that_goes_ends_its_scroll(session: mitto.Session, url: str) -> None:
