@@ -33,15 +33,16 @@
 #include <stdint.h>
 
 #include <string_view>
-#include <vector>
 
 #include "base/containers/lru_cache.h"
 #include "base/memory/scoped_refptr.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/fonts/font_description.h"
 #include "mitto/fonts/font_selection_types.h"
 #include "mitto/fonts/segmented_font_data.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
@@ -108,7 +109,7 @@ class CssSegmentedFontFace final
   bool CheckFont(uint32_t character) const;
   // Adds the faces that have a character of `text` in their ranges.
   void Match(std::u16string_view text,
-             std::vector<FontFace*>& font_faces) const;
+             HeapValueVector<cppgc::Member<FontFace>>& font_faces) const;
 
   // CssFontFace::MayLoad() of any of its faces, and DidPaint() of each.
   bool MayLoadFonts() const;

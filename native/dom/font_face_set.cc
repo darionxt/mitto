@@ -50,6 +50,7 @@
 #include "mitto/dom/font_face.h"
 #include "mitto/dom/font_face_cache.h"
 #include "mitto/dom/font_face_set_load_event.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/media_query_list.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/style_resolver.h"
@@ -134,8 +135,9 @@ class FontFaceSet::LoadFontPromiseResolver final
     : public cppgc::GarbageCollected<LoadFontPromiseResolver>,
       public FontFace::LoadFontCallback {
  public:
-  LoadFontPromiseResolver(v8::Isolate* isolate,
-                          const std::vector<FontFace*>& font_faces)
+  LoadFontPromiseResolver(
+      v8::Isolate* isolate,
+      const HeapValueVector<cppgc::Member<FontFace>>& font_faces)
       : resolver_(
             bindings::MakeGarbageCollected<bindings::ScriptPromiseResolver>(
                 isolate)),
@@ -313,7 +315,7 @@ v8::Local<v8::Promise> FontFaceSet::Load(const std::u16string& font,
     return bindings::RejectedPromise(isolate,
                                      UnresolvedFontError(font)->ToV8(isolate));
   }
-  std::vector<FontFace*> font_faces;
+  HeapValueVector<cppgc::Member<FontFace>> font_faces;
   for (const fonts::FontFamily& family : description->families) {
     if (family.is_generic) {
       continue;
@@ -346,7 +348,8 @@ bool FontFaceSet::Check(const std::u16string& font,
         UnresolvedFontError(font)->ToV8(v8::Isolate::GetCurrent()));
     return false;
   }
-  // The faces of the families that the Machine does not have itself.
+  // The faces of the families that the Machine does not have itself, which the
+  // cache holds.
   std::vector<const CssSegmentedFontFace*> groups;
   for (const fonts::FontFamily& family : description->families) {
     if (family.is_generic ||
@@ -542,13 +545,12 @@ void FontFaceSet::FireDoneEventIfPossible() {
 void FontFaceSet::FireDoneEvent() {
   if (is_loading_) {
     FontFaceSetLoadEvent* const done_event =
-        FontFaceSetLoadEvent::CreateForFontFaces(u"loadingdone",
-                                                 loaded_fonts_.ToVector());
+        FontFaceSetLoadEvent::CreateForFontFaces(u"loadingdone", loaded_fonts_);
     loaded_fonts_.clear();
     FontFaceSetLoadEvent* error_event = nullptr;
     if (!failed_fonts_.empty()) {
-      error_event = FontFaceSetLoadEvent::CreateForFontFaces(
-          u"loadingerror", failed_fonts_.ToVector());
+      error_event = FontFaceSetLoadEvent::CreateForFontFaces(u"loadingerror",
+                                                             failed_fonts_);
       failed_fonts_.clear();
     }
     is_loading_ = false;

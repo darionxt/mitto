@@ -36,7 +36,6 @@
 #define MITTO_DOM_FONT_FACE_SET_LOAD_EVENT_H_
 
 #include <string>
-#include <vector>
 
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/dom/event.h"
@@ -58,7 +57,7 @@ class FontFaceSetLoadEvent final : public Event {
   // CreateForFontFaces(): a trusted one of a set's.
   static FontFaceSetLoadEvent* CreateForFontFaces(
       const std::u16string& type,
-      const std::vector<FontFace*>& font_faces = {});
+      const HeapVector<FontFace>& font_faces = {});
 
   FontFaceSetLoadEvent(const std::u16string& type,
                        const bindings::FontFaceSetLoadEventInit& init);

@@ -30,6 +30,8 @@
 
 #include "mitto/dom/font_face_set_load_event.h"
 
+#include <vector>
+
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_font_face_set_load_event.h"
 #include "mitto/dom/font_face.h"
@@ -48,9 +50,12 @@ FontFaceSetLoadEvent* FontFaceSetLoadEvent::Create(
 // static
 FontFaceSetLoadEvent* FontFaceSetLoadEvent::CreateForFontFaces(
     const std::u16string& type,
-    const std::vector<FontFace*>& font_faces) {
+    const HeapVector<FontFace>& font_faces) {
   bindings::FontFaceSetLoadEventInit init;
-  init.fontfaces = font_faces;
+  // `font_faces` holds them until the event does.
+  for (size_t i = 0; i < font_faces.size(); ++i) {
+    init.fontfaces.push_back(font_faces[i]);
+  }
   FontFaceSetLoadEvent* const event = Create(type, init);
   event->SetTrusted(true);
   return event;

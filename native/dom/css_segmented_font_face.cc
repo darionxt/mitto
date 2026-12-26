@@ -171,8 +171,9 @@ bool CssSegmentedFontFace::CheckFont(uint32_t character) const {
   return true;
 }
 
-void CssSegmentedFontFace::Match(std::u16string_view text,
-                                 std::vector<FontFace*>& font_faces) const {
+void CssSegmentedFontFace::Match(
+    std::u16string_view text,
+    HeapValueVector<cppgc::Member<FontFace>>& font_faces) const {
   for (size_t i = 0; i < font_faces_.size(); ++i) {
     FontFace& font_face = font_faces_[i];
     if (font_face.GetCssFontFace().Ranges()->IntersectsWith(text)) {
