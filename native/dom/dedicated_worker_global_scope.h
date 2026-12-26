@@ -37,6 +37,7 @@
 #ifndef MITTO_DOM_DEDICATED_WORKER_GLOBAL_SCOPE_H_
 #define MITTO_DOM_DEDICATED_WORKER_GLOBAL_SCOPE_H_
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -51,6 +52,7 @@
 // does, which would rename the member wherever it came first. Once its guard
 // has seen it, the name stays the member's.
 #include "base/win/windows_types.h"
+#include "mitto/dom/user_activation_state.h"
 #undef PostMessage
 #endif  // BUILDFLAG(IS_WIN)
 
@@ -103,7 +105,7 @@ class DedicatedWorkerGlobalScope final : public WorkerGlobalScope {
   // dispatches it.
   void ReceiveMessage(SerializedScriptValue message,
                       std::vector<MessagePortChannel> ports,
-                      bool user_activation);
+                      std::optional<UserActivationSnapshot> user_activation);
 
  private:
   const std::u16string name_;

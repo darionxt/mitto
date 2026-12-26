@@ -49,6 +49,7 @@
 #include "base/memory/raw_ref.h"
 #include "base/memory/weak_ptr.h"
 #include "mitto/dom/sandbox_flags.h"
+#include "mitto/dom/user_activation_state.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "v8/include/cppgc/persistent.h"
@@ -58,6 +59,7 @@ namespace mitto {
 enum class FetchReferrerPolicy;
 class HTMLFrameOwnerElement;
 class FocusController;
+class FrameWidget;
 class NavigationRateLimiter;
 class PageAnimator;
 class RemoteWindow;
@@ -204,6 +206,9 @@ class Frame {
   // The top-level frame's controller if a document of its tree has asked for
   // it, or null, while none has moved the focus.
   FocusController* ExistingFocusController();
+  // What gets the user's input in the window of this frame's tree, which the
+  // top-level frame holds.
+  FrameWidget& GetFrameWidget();
   base::WeakPtr<Frame> GetWeakPtr() { return weak_factory_.GetWeakPtr(); }
   // FrameTree::ScopedChild(): the first child whose name is `name`, or null,
   // of the children whose element is in no shadow tree, which a window's
@@ -239,6 +244,23 @@ class Frame {
     popup_ = popup;
     window_sandbox_flags_ = sandbox_flags;
   }
+  // Blink's LocalFrame::HasTransientUserActivation() and
+  // HasStickyUserActivation(): whether a user's input activated the frame in the
+  // last five seconds and nothing has consumed that since, and whether one ever
+  // did.
+  bool HasTransientUserActivation() const {
+    return user_activation_state_.IsActive();
+  }
+  bool HasStickyUserActivation() const {
+    return user_activation_state_.HasBeenActive();
+  }
+  // LocalFrame::NotifyUserActivation(): input in this frame activates it, its
+  // ancestors, and the frames of its tree that its document may reach.
+  void NotifyUserActivation();
+  // LocalFrame::ConsumeTransientUserActivation(): consumes the transient
+  // activation of each frame of the tree, and returns whether this one had one.
+  bool ConsumeTransientUserActivation();
+
   // Blink's LocalFrame::IsNavigationAllowed(): no navigation of the frame
   // starts while a FrameNavigationDisabler holds it.
   bool IsNavigationAllowed() const { return navigation_disable_count_ == 0; }
@@ -250,6 +272,23 @@ class Frame {
   // The frame shows the document of `window`, whose window takes the place of
   // the frame's remote one in its process.
   void DidShowDocument(Window& window);
+  // DocumentLoader::CommitNavigation(): the frame's new document starts with no
+  // activation, or keeps the sticky one of the document before it.
+  void ResetUserActivation(bool keeps_sticky);
+  // NavigationRequest's should_have_sticky_user_activation: whether a document
+  // of `to` in the place of one of `from` keeps it, which one of the same
+  // origin does, and in a frame below the top one of the same site. Chrome
+  // leaves out a navigation of the top-level frame that its browser starts,
+  // which a Page has only one of, its first.
+  bool KeepsStickyUserActivation(const url::Origin& from,
+                                 const url::Origin& to) const;
+  // What a page takes into the back/forward cache and out again.
+  const UserActivationState& user_activation_state() const {
+    return user_activation_state_;
+  }
+  void RestoreUserActivation(const UserActivationState& state) {
+    user_activation_state_ = state;
+  }
   // The frame's remote windows stay with the window that it shows now, as
   // Chrome's browser deletes the proxies of a browsing instance that a
   // top-level frame leaves for its Cross-Origin-Opener-Policy.
@@ -260,6 +299,7 @@ class Frame {
   friend class FrameNavigationDisabler;
 
   int navigation_disable_count_ = 0;
+  UserActivationState user_activation_state_;
   // The hashes of the latest messages of permissions policies.
   std::deque<size_t> policy_messages_;
   // One for each process, for the frame's document now.
@@ -274,6 +314,8 @@ class Frame {
   // The top-level frame's, once a document of its tree asks which element has
   // the focus.
   std::unique_ptr<FocusController> focus_controller_;
+  // The top-level frame's, once its window has had input.
+  std::unique_ptr<FrameWidget> widget_;
   base::WeakPtrFactory<Frame> weak_factory_{this};
 };
 

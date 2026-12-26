@@ -96,6 +96,7 @@
 #include "mitto/dom/dedicated_worker_messaging.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/remote_window.h"
+#include "mitto/dom/user_activation_state.h"
 #include "mitto/page/session_sender.h"
 #include "mitto/page_messages.h"
 #include "url/gurl.h"
@@ -237,7 +238,7 @@ class DedicatedWorkerThread final : public base::PlatformThread::Delegate {
   // of the worker's.
   void PostMessageToWorkerGlobalScope(SerializedScriptValue message,
                                       std::vector<MessagePortChannel> ports,
-                                      bool user_activation);
+                                      std::optional<UserActivationSnapshot> user_activation);
   // Ends the worker, as WorkerThread::Terminate() does: what waits in its
   // queues never runs, and a script that still runs 2 seconds later is
   // stopped.

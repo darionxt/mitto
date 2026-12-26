@@ -480,8 +480,10 @@ void MessagePort::PostMessage(v8::Local<v8::Value> message,
     sent.sender_agent_cluster = context->AgentCluster();
   }
   // PostMessageHelper::CreateUserActivationSnapshot(): only a window's.
-  sent.user_activation =
-      options.include_user_activation && ExecutionContext::Current().IsWindow();
+  if (options.include_user_activation &&
+      ExecutionContext::Current().IsWindow()) {
+    sent.user_activation = UserActivation::SnapshotOf(Window::Current());
+  }
   if (initially_entangled_port_) {
     sent.task_state = SchedulerTaskContext::Current(isolate);
   }
@@ -747,7 +749,9 @@ MessageEvent* MessagePort::CreateMessageEvent(TransferableMessage& message) {
   return MessageEvent::CreateForMessage(
       std::move(message.message), /*origin=*/std::nullopt, /*source=*/nullptr,
       PortsOf(ports),
-      message.user_activation ? UserActivation::CreateSnapshot() : nullptr);
+      message.user_activation
+          ? bindings::MakeGarbageCollected<UserActivation>(*message.user_activation)
+          : nullptr);
 }
 
 void MessagePort::DispatchMessageEvent(TransferableMessage message) {

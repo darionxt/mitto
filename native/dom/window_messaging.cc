@@ -84,6 +84,7 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/dom/agent_cluster_key.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/frame.h"
 #include "mitto/dom/message_event.h"
 #include "mitto/dom/message_port.h"
 #include "mitto/dom/remote_window.h"
@@ -253,7 +254,7 @@ void DoPostMessage(Window& window,
     return;
   }
   UserActivation* const user_activation = options.include_user_activation
-                                              ? UserActivation::CreateSnapshot()
+                                              ? UserActivation::CreateSnapshot(source)
                                               : nullptr;
   if (options.delegate) {
     if (CheckDelegatedCapability(options.delegate->value_or(std::u16string()),
@@ -265,11 +266,16 @@ void DoPostMessage(Window& window,
           "NotAllowedError", "Delegation to target origin '*' is not allowed.");
       return;
     }
-    // A Page has no user activation.
-    exception_state.ThrowDOMException(
-        "NotAllowedError",
-        "Delegation is not allowed without transient user activation.");
-    return;
+    // The capability itself, which the message would carry, is for the payment
+    // sheet, full screen and screen capture, which a Page has none of.
+    Frame* const source_frame = source.GetFrame();
+    if (!source_frame || !source_frame->HasTransientUserActivation()) {
+      exception_state.ThrowDOMException(
+          "NotAllowedError",
+          "Delegation is not allowed without transient user activation.");
+      return;
+    }
+    source_frame->ConsumeTransientUserActivation();
   }
   PostWindowTask(
       &window, TaskType::kPostedMessage,
