@@ -501,6 +501,8 @@ def test_a_video_loads_its_poster_as_an_image_and_takes_its_size(session: mitto.
               sizes.failed = size(failed);
               const entries = performance.getEntriesByType('resource');
               const types = Object.fromEntries(entries.map((e) => [new URL(e.name).pathname, e.initiatorType]));
+              // The document's own, which comes once it has loaded.
+              delete types['/favicon.ico'];
               return {events, sizes, types};
             })()""",
             timeout=_TIMEOUT_SECONDS,
