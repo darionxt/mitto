@@ -52,11 +52,14 @@ _PAGE = """<!DOCTYPE html><title>t</title>
   addEventListener("message", ({data, source}) => {
     if (prefix) source.postMessage("", "*"); else if (data) frameLog.push(data); else answers.shift()();
   });
-  function taken() {
-    return Promise.all([...document.querySelectorAll("iframe")].map((frame) => new Promise((resolve) => {
+  // Tasks wait for a frame after a button, such as the one that a popover's toggle event comes with.
+  async function taken() {
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+    await Promise.all([...document.querySelectorAll("iframe")].map((frame) => new Promise((resolve) => {
       answers.push(resolve);
       frame.contentWindow.postMessage("", "*");
-    }))).then(() => [...log.splice(0), ...frameLog.splice(0)]);
+    })));
+    return [...log.splice(0), ...frameLog.splice(0)];
   }
 </script><body>BODY</body>"""
 
