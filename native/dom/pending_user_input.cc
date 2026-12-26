@@ -5,31 +5,52 @@
 
 #include "mitto/dom/pending_user_input.h"
 
-#include <atomic>
+#include <map>
 
-#include "base/check_op.h"
+#include "base/check.h"
+#include "base/no_destructor.h"
+#include "base/synchronization/lock.h"
+#include "base/thread_annotations.h"
 
 namespace mitto {
 namespace {
 
-constinit std::atomic<int> g_discrete_events = 0;
+// How many events of each window wait, none of them 0.
+struct Counts {
+  base::Lock lock;
+  std::map<uint64_t, int> by_window GUARDED_BY(lock);
+};
+
+Counts& GetCounts() {
+  static base::NoDestructor<Counts> counts;
+  return *counts;
+}
 
 }  // namespace
 
 // static
-void PendingUserInput::OnEnqueue() {
-  g_discrete_events.fetch_add(1, std::memory_order_relaxed);
+void PendingUserInput::OnEnqueue(uint64_t window) {
+  Counts& counts = GetCounts();
+  const base::AutoLock lock(counts.lock);
+  ++counts.by_window[window];
 }
 
 // static
-void PendingUserInput::OnDequeue() {
-  const int before = g_discrete_events.fetch_sub(1, std::memory_order_relaxed);
-  DCHECK_GT(before, 0);
+void PendingUserInput::OnDequeue(uint64_t window) {
+  Counts& counts = GetCounts();
+  const base::AutoLock lock(counts.lock);
+  const auto found = counts.by_window.find(window);
+  CHECK(found != counts.by_window.end());
+  if (--found->second == 0) {
+    counts.by_window.erase(found);
+  }
 }
 
 // static
-bool PendingUserInput::HasPending() {
-  return g_discrete_events.load(std::memory_order_relaxed) > 0;
+bool PendingUserInput::HasPending(uint64_t window) {
+  Counts& counts = GetCounts();
+  const base::AutoLock lock(counts.lock);
+  return counts.by_window.contains(window);
 }
 
 }  // namespace mitto

@@ -58,7 +58,7 @@ void InputPlayer::Start() {
 }
 
 void InputPlayer::Play(PageInput input) {
-  if (!playing_ && !input.after) {
+  if (!playing_ && (!input.after || last_.is_null())) {
     last_ = base::TimeTicks::Now();
   }
   // A call that comes while another plays starts after its last sample, as if
@@ -83,19 +83,17 @@ void InputPlayer::Stop(uint64_t call) {
     return;
   }
   timer_.Stop();
-  if (playing_->next && IsKey(*playing_->next)) {
-    PlayKey(*playing_->next);
-  }
-  while (!playing_->reader.done()) {
-    const base::expected<InputSample, std::string> sample =
-        playing_->reader.Next();
-    CHECK(sample.has_value());
-    if (IsKey(*sample)) {
-      PlayKey(*sample);
-    }
-  }
-  End();
+  Skip();
   Run();
+}
+
+void InputPlayer::OnWindowClosed(uint64_t window) {
+  closed_windows_.insert(window);
+  if (playing_ && playing_->input.window == window) {
+    timer_.Stop();
+    Skip();
+    Run();
+  }
 }
 
 void InputPlayer::Run() {
@@ -106,6 +104,10 @@ void InputPlayer::Run() {
       }
       playing_ = std::make_unique<Playing>(std::move(waiting_.front()));
       waiting_.pop_front();
+      if (closed_windows_.contains(playing_->input.window)) {
+        Skip();
+        continue;
+      }
     }
     if (!playing_->next) {
       if (playing_->reader.done()) {
@@ -143,7 +145,7 @@ bool InputPlayer::PlaySample(const InputSample& sample) {
     case InputSampleKind::kKeyDown:
     case InputSampleKind::kKeyUp:
       for (WebKeyboardEvent& event : PlayKey(sample)) {
-        PendingUserInput::OnEnqueue();
+        PendingUserInput::OnEnqueue(playing_->input.window);
         Post(std::move(event));
       }
       return true;
@@ -172,6 +174,28 @@ void InputPlayer::Post(decltype(InputStep::what) what) {
   step.window = playing_->input.window;
   step.what = std::move(what);
   post_.Run(std::move(step));
+}
+
+void InputPlayer::Skip() {
+  // Nobody types what was for an element without the focus.
+  bool moves_keys = !playing_->needs_answer;
+  const auto skip = [&](const InputSample& sample) {
+    if (sample.kind == InputSampleKind::kFocus) {
+      moves_keys = false;
+    } else if (moves_keys && IsKey(sample)) {
+      PlayKey(sample);
+    }
+  };
+  if (playing_->next) {
+    skip(*playing_->next);
+  }
+  while (!playing_->reader.done()) {
+    const base::expected<InputSample, std::string> sample =
+        playing_->reader.Next();
+    CHECK(sample.has_value());
+    skip(*sample);
+  }
+  End();
 }
 
 void InputPlayer::End() {

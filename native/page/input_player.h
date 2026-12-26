@@ -14,6 +14,7 @@
 #include <deque>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <variant>
 #include <vector>
@@ -70,9 +71,11 @@ class InputPlayer {
   // The main thread's answers. An element that `call` waits for has the focus,
   // so it goes on, and the next wait counts from now.
   void Continue(uint64_t call);
-  // `call` has failed, and the page gets nothing of what is left of it. The
-  // keys end up as if it did.
+  // `call` has failed, and the page gets nothing of what is left of it.
   void Stop(uint64_t call);
+
+  // The Page's window `window` has closed, which ends its calls at once.
+  void OnWindowClosed(uint64_t window);
 
  private:
   struct Playing;
@@ -85,6 +88,10 @@ class InputPlayer {
   // The events of a kKeyDown or kKeyUp.
   std::vector<WebKeyboardEvent> PlayKey(const InputSample& sample);
   void Post(decltype(InputStep::what) what);
+  // Ends the call that plays without what is left of it. Its keys still go up
+  // and down, but for the page, unless they were for an element that hasn't
+  // the focus.
+  void Skip();
   // Ends the call that plays, after the steps that it has posted.
   void End();
 
@@ -93,7 +100,9 @@ class InputPlayer {
   MachineKeyboard keyboard_;
   std::deque<PageInput> waiting_;
   std::unique_ptr<Playing> playing_;
-  // When the last sample was played, or the call after it came.
+  std::set<uint64_t> closed_windows_;
+  // When the last sample was played, or the call after it came, or the first
+  // call of all.
   base::TimeTicks last_;
   base::DeadlineTimer timer_;
 };

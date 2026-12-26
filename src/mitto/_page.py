@@ -704,7 +704,7 @@ class PagePopup:
             PageEndedError: As Page.type() does.
             PageTimeoutError: As Page.type() does.
         """
-        samples = self._calls.typist.type(text, selector=selector, gaps=gaps, hold=hold)
+        samples = self._calls.typist.type_into(selector, text, gaps=gaps, hold=hold)
         self._calls.play(samples, timeout, self._record.number, False)
 
     def press(self, keys: str, *, hold: float | None = None, timeout: float | None = None) -> None:
@@ -932,7 +932,7 @@ class Page:
             PageEndedError: If the Page has ended.
             PageTimeoutError: If `timeout` passed first.
         """
-        self._play(self._typist.type(text, selector=selector, gaps=gaps, hold=hold), timeout)
+        self._play(self._typist.type_into(selector, text, gaps=gaps, hold=hold), timeout)
 
     def press(self, keys: str, *, hold: float | None = None, timeout: float | None = None) -> None:
         """Press a key, or several at once, in what has the focus, and block until the last is up.
@@ -980,6 +980,8 @@ class Page:
             PageEndedError: As type() does.
             PageTimeoutError: As type() does.
         """
+        # Refuses a wrong timeout before the typist takes the keys for pressed.
+        to_seconds(timeout)
         self._play(self._typist.perform(sources), timeout)
 
     def _evaluate(self, expression: str, timeout: float | None, window: int) -> Any:

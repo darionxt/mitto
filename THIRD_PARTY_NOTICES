@@ -19402,6 +19402,8 @@ Files:
   native/dom/input_type.h
   native/dom/keyboard_event.cc
   native/dom/keyboard_event.h
+  native/dom/keyboard_event_manager.cc
+  native/dom/keyboard_event_manager.h
   native/dom/labels_node_list.cc
   native/dom/labels_node_list.h
   native/dom/layout_theme.cc
@@ -23273,6 +23275,8 @@ Files of mitto:
   native/dom/input_type.h
   native/dom/keyboard_event.cc
   native/dom/keyboard_event.h
+  native/dom/keyboard_event_manager.cc
+  native/dom/keyboard_event_manager.h
   native/dom/labels_node_list.cc
   native/dom/labels_node_list.h
   native/dom/layout_theme.cc
