@@ -36,6 +36,7 @@
 // Upstream: third_party/blink/renderer/platform/fonts/shaping/shape_result.h
 // Upstream: third_party/blink/renderer/platform/fonts/shaping/shape_result_run.h
 // Upstream: third_party/blink/renderer/platform/fonts/shaping/glyph_data.h
+// Upstream: third_party/blink/renderer/platform/fonts/shaping/glyph_bounds_accumulator.h
 // Upstream: third_party/blink/renderer/platform/fonts/shaping/shape_result_view.h
 
 #ifndef MITTO_FONTS_SHAPE_RESULT_H_
@@ -48,6 +49,7 @@
 #include <stdint.h>
 
 #include <map>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -61,6 +63,8 @@
 #include "mitto/text/tab_size.h"
 #include "mitto/text/text_direction.h"
 #include "mitto/text/text_justify.h"
+#include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/vector2d_f.h"
 
 namespace mitto::fonts {
 
@@ -107,6 +111,9 @@ struct ShapedRun {
   }
   CanvasRotationInVertical CanvasRotation() const { return canvas_rotation; }
 
+  // Moves a glyph by `offset` from where it is drawn.
+  void AddOffsetAt(size_t index, const gfx::Vector2dF& offset);
+
   scoped_refptr<const SimpleFontData> font;
   hb_script_t script = HB_SCRIPT_COMMON;
   CanvasRotationInVertical canvas_rotation = CanvasRotationInVertical::kRegular;
@@ -118,6 +125,9 @@ struct ShapedRun {
   // From left to right. In right-to-left text, the last is thus the first that
   // is read.
   std::vector<ShapedGlyph> glyphs;
+  // How far from its place in the line each glyph is drawn, to the right and
+  // downwards in pixels, or empty if each is drawn at its place.
+  std::vector<gfx::Vector2dF> offsets;
 };
 
 // The space that `text-autospace` adds before the character at an index, in
@@ -213,6 +223,11 @@ class ShapeResult {
                                       uint32_t index,
                                       int32_t position) const;
 
+  // Where the ink of the glyphs is, in pixels from the left end of the
+  // baseline to the right and downwards, as Skia has it on Windows, or nullopt
+  // if a glyph is of a font that does not tell it, as the Machine's do not.
+  std::optional<gfx::RectF> ComputeInkBounds() const;
+
   // Whether the text can be cut before its first character, so that it does not
   // have to be shaped again as the start of a line.
   bool IsStartSafeToBreak() const;
@@ -222,8 +237,9 @@ class ShapeResult {
   uint32_t NextSafeToBreakOffset(uint32_t index) const;
   uint32_t PreviousSafeToBreakOffset(uint32_t index) const;
 
-  // Returns the offset whose character is at `x`. For x <= 0 that is the
-  // left-most one, for x >= Width() the one after the right-most.
+  // Returns the offset whose character is at `x`, of a ligature the first one.
+  // For x <= 0 that is the left-most one, for x >= Width() the one after the
+  // right-most.
   uint32_t OffsetForPosition(float x) const;
   // Returns the offset whose (origin + advance) is closest to `x`, where a
   // caret goes. `text` is the result's.

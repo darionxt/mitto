@@ -427,6 +427,16 @@ SVGNumberList* SVGAnimatedNumberList::AnimVal() {
 
 // SVGNumberList::Parse(): numbers in Blink's grammar, which spaces or a comma
 // part.
+std::vector<float> SVGAnimatedNumberList::Numbers() {
+  const HeapVector<SVGListItem<float>>& items = Items();
+  std::vector<float> numbers;
+  numbers.reserve(items.size());
+  for (size_t i = 0; i < items.size(); ++i) {
+    numbers.push_back(items[i]->value);
+  }
+  return numbers;
+}
+
 std::optional<std::vector<float>> SVGAnimatedNumberList::ParseValues(
     std::u16string_view text) const {
   return ParseSVGNumberList(text);
@@ -473,6 +483,16 @@ void SVGAnimatedLengthList::Trace(cppgc::Visitor* visitor) const {
   SVGAnimatedItemList<SVGLengthValue>::Trace(visitor);
   visitor->Trace(base_val_);
   visitor->Trace(anim_val_);
+}
+
+std::vector<float> SVGAnimatedLengthList::UserUnits() {
+  const HeapVector<SVGListItem<SVGLengthValue>>& items = Items();
+  std::vector<float> lengths;
+  lengths.reserve(items.size());
+  for (size_t i = 0; i < items.size(); ++i) {
+    lengths.push_back(UserUnitsOf(items[i]->value, ContextElement(), mode_));
+  }
+  return lengths;
 }
 
 SVGLengthMode SVGAnimatedLengthList::LengthMode() const {

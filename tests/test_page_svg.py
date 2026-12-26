@@ -34,7 +34,7 @@ _KNOWN_GAPS: dict[str, dict[str, str | bool]] = {
     "sprites without a box": {"use": "0x0"},
     # What is in a foreignObject has no viewport.
     "lengths of elements in an icon": {"in_foreign": "0 0 0 0"},
-    _FOCUS_CASE: dict.fromkeys(("text", "tspan", "image", "use", "foreign"), False),
+    _FOCUS_CASE: dict.fromkeys(("image", "use", "foreign"), False),
 }
 
 
