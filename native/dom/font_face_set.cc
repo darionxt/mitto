@@ -382,14 +382,20 @@ v8::Local<v8::Promise> FontFaceSet::Ready() {
   if (engine && !is_ready_pending_) {
     UpdateLayoutForLoads(*engine);
   }
-  if (!ready_) {
-    ready_ = bindings::MakeGarbageCollected<bindings::ScriptPromiseResolver>(
-        isolate);
-    if (!is_ready_pending_) {
-      ready_->Resolve(isolate, ToV8(isolate));
-    }
+  if (ready_) {
+    return ready_->Promise(isolate);
   }
-  return ready_->Promise(isolate);
+  auto* const ready =
+      bindings::MakeGarbageCollected<bindings::ScriptPromiseResolver>(isolate);
+  if (!is_ready_pending_) {
+    // Reads the set's `then`, a script's, which may load a font. As in Blink,
+    // `ready` stays this promise even so.
+    ready->Resolve(isolate, ToV8(isolate));
+  }
+  if (!ready_) {
+    ready_ = ready;
+  }
+  return ready->Promise(isolate);
 }
 
 void FontFaceSet::AddFontFacesTo(FontFaceCache& cache) const {

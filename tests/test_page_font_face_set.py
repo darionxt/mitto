@@ -190,6 +190,15 @@ def _ready_cases() -> Iterator[Case]:
         "document.querySelector('.a').style.fontFamily = 'y'; await set.ready; seen.push(statuses()); return seen;",
     )
     yield Case(
+        "ready-that-begins-a-load-as-it-settles",
+        _LOG,
+        "const set = document.fonts; const x = new FontFace('x', 'url(x.ttf)'); const y = new FontFace('y', 'url(y.ttf)');"
+        "set.add(x); set.add(y); await x.load(); await sleep(50); let reads = 0; Object.defineProperty(set, 'then',"
+        " { configurable: true, get() { ++reads; y.load(); } }); const ready = set.ready; const again = set.ready;"
+        "const seen = [reads, set.status, names([x, y]), ready === again]; delete set.then;"
+        "return [...seen, await ready === set, names([x, y]), await again === set, names([x, y])];",
+    )
+    yield Case(
         "ready-before-the-load-event",
         f"{_LOG}<script>const f = new FontFace('x', 'url(x.ttf)'); document.fonts.add(f); f.load();"
         f"f.loaded.then(() => sleep(100)).then(() => {_RELEASE});</script><link rel=stylesheet href=/held.css>",
@@ -286,6 +295,15 @@ def _load_cases() -> Iterator[Case]:
         f"const checks = () => {texts}.map((text) => ['10px x', '10px y', '10px y, x', '10px x, serif', '10px none']"
         " .map((font) => document.fonts.check(font, text))); const before = checks(); const [x, a, , , , y] = document.fonts;"
         "await Promise.all([x.load(), y.load()]); const some = checks(); await a.load(); return [before, some, checks()];",
+    )
+    # Text of the root's font may have to ask for one, which what a script names does not go by.
+    yield Case(
+        "check-goes-by-little-of-the-root",
+        _LOG + page_with(face_rule("x", "x.ttf") + face_rule("y", "y.ttf"), ""),
+        "const root = document.documentElement; root.style.cssText = 'font-size-adjust: 0.7; font-variant-ligatures: none;'"
+        " + 'letter-spacing: 2px; zoom: 2'; const all = []; for (const font of ['10px x', '2em x', '10ex x', 'bold 10px y'])"
+        " { all.push(document.fonts.check(font)); await frames2(); all.push(statuses()); }"
+        "all.push(names(await document.fonts.load('10px x'))); return all;",
     )
     yield Case(
         "load-gives",

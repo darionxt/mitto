@@ -1043,8 +1043,11 @@ std::optional<fonts::FontDescription> ComputeFont(
   StyleResolverState state(StateOptions(element, /*part=*/nullptr, context,
                                         kPseudoIdNone, parents, engine,
                                         /*positioning=*/nullptr));
-  // Blink starts from a style without the root's zoom, so that the display's
-  // scale changes no size here.
+  // Blink starts from a style of its own, which only sizes and weights that go
+  // by the parent's have the root for. So nothing else of the root's font, such
+  // as its font-size-adjust, counts, and nor does its zoom, so that the
+  // display's scale changes no size here.
+  state.font_builder().Description() = StyleFontDescription();
   state.builder().SetZoom(1);
   if (state.builder().SetEffectiveZoom(1)) {
     state.font_builder().DidChangeEffectiveZoom();
