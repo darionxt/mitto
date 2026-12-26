@@ -534,6 +534,10 @@ bool IsStacked(const LayoutObject& object) {
 }
 
 PaintLayerType LayerTypeRequired(const LayoutObject& object) {
+  // LayoutSVGBlock::LayerTypeRequired() and LayoutSVGInline's.
+  if (object.IsSVGChild()) {
+    return kNoPaintLayer;
+  }
   if (object.IsBox()) {
     // LayoutBox::LayerTypeRequired(). Nothing overscrolls here.
     if (IsStacked(object) ||
