@@ -1,3 +1,7 @@
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/intersection_geometry.h"
 
 #include <algorithm>
@@ -195,6 +199,8 @@ IntersectionGeometry::RootAndTarget::RootAndTarget(
            : root_node ? GetExplicitRootLayoutObject(*root_node)
                        : OutermostView(*target)),
       is_valid(ComputeRelationship(!root_node, has_scroll_margin)) {}
+
+IntersectionGeometry::RootAndTarget::~RootAndTarget() = default;
 
 bool IntersectionGeometry::RootAndTarget::ComputeRelationship(
     bool root_is_implicit,

@@ -168,14 +168,12 @@
 // Upstream: third_party/blink/renderer/core/layout/layout_replaced.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_text.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
-// Upstream:
-// third_party/blink/renderer/core/layout/svg/layout_svg_model_object.cc
+// Upstream: third_party/blink/renderer/core/layout/svg/layout_svg_model_object.cc
 // Upstream: third_party/blink/renderer/core/layout/svg/svg_layout_support.cc
 // Upstream: third_party/blink/renderer/core/layout/table/layout_table.cc
 // Upstream: third_party/blink/renderer/core/layout/transform_utils.cc
 // Upstream: third_party/blink/renderer/core/paint/paint_layer.cc
-// Upstream:
-// third_party/blink/renderer/core/paint/paint_layer_scrollable_area.cc
+// Upstream: third_party/blink/renderer/core/paint/paint_layer_scrollable_area.cc
 // Upstream: third_party/blink/renderer/core/style/computed_style.cc
 // Upstream: third_party/blink/renderer/platform/geometry/infinite_int_rect.h
 

@@ -15,6 +15,7 @@
 #include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/intersection_observer_controller.h"
 #include "mitto/dom/window.h"
 
 namespace mitto {
@@ -211,7 +212,12 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
       controller->UpdateAnimationsAtEnd();
     }
   }
-  // LocalFrameView::RunPostLifecycleSteps().
+  // LocalFrameView::RunPostLifecycleSteps(), with the intersection observers of
+  // every document, also of those whose rendering waits, which may only hear of
+  // a target that does not intersect.
+  if (Window* const window = top_->DomWindow()) {
+    IntersectionObserverController::RunIntersectionObserverSteps(*window);
+  }
   for (const base::WeakPtr<AnimationFrameController>& controller :
        controllers) {
     if (controller) {

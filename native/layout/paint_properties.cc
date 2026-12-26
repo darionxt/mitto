@@ -1,3 +1,10 @@
+// Copyright 2015 The Chromium Authors
+// Copyright 2014 The Chromium Authors
+// Copyright 2016 The Chromium Authors
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Upstream: third_party/blink/renderer/core/paint/paint_property_tree_builder.cc
 // Upstream: third_party/blink/renderer/core/paint/pre_paint_tree_walk.cc
 // Upstream: third_party/blink/renderer/core/paint/svg_root_painter.cc
@@ -173,8 +180,9 @@ const LayoutView* OutermostView(const LayoutObject& object) {
 }
 
 PaintProperties::PaintProperties() {
-  transforms_.emplace_back().plane_root = &transforms_.back();
-  clips_.emplace_back().local_transform_space = &root_transform();
+  TransformNode& root = transforms_.emplace_back();
+  root.plane_root = &root;
+  clips_.push_back({.local_transform_space = &root});
 }
 
 PaintProperties::~PaintProperties() = default;
@@ -263,8 +271,9 @@ const PaintProperties::Box& PaintProperties::BoxOf(const LayoutObject& object) {
     const LayoutObject& next = *member;
     CHECK(next.IsLayoutView() || parent);
     const Context context =
-        next.IsLayoutView() ? ContextForFrame(OwnerLayoutBox(To<LayoutView>(next)))
-                            : parent->context_for_children;
+        next.IsLayoutView()
+            ? ContextForFrame(OwnerLayoutBox(To<LayoutView>(next)))
+            : parent->context_for_children;
     parent = &boxes_.emplace(&next, MakeBox(next, context)).first->second;
   }
   return *parent;
@@ -314,21 +323,19 @@ PaintProperties::Box PaintProperties::MakeBox(const LayoutObject& object,
     gfx::Vector2d translation = ToRoundedVector2d(current.paint_offset);
     current.paint_offset -= PhysicalOffset(translation);
     // Don't propagate subpixel accumulation through paint isolation.
-    current.paint_offset =
-        isolates || prevents_accumulation
-            ? PhysicalOffset()
-            : PropagatedSubpixelAccumulation(current.paint_offset,
-                                             layer_transform);
+    current.paint_offset = isolates || prevents_accumulation
+                               ? PhysicalOffset()
+                               : PropagatedSubpixelAccumulation(
+                                     current.paint_offset, layer_transform);
     current.paint_offset += sticky_offset;
     const gfx::Vector2d sticky_translation =
         ToRoundedVector2d(current.paint_offset);
     current.paint_offset -= PhysicalOffset(sticky_translation);
     translation += sticky_translation;
-    current.transform =
-        AddTransform(current.transform,
-                     gfx::Transform::MakeTranslation(translation.x(),
-                                                     translation.y()),
-                     context.should_flatten_inherited_transform);
+    current.transform = AddTransform(
+        current.transform,
+        gfx::Transform::MakeTranslation(translation.x(), translation.y()),
+        context.should_flatten_inherited_transform);
     if (object.IsLayoutView()) {
       context.fixed_position.transform = current.transform;
     }
@@ -477,6 +484,10 @@ const PaintProperties::TransformNode* PaintProperties::AddTransform(
     node.plane_root = parent->plane_root;
     node.to_plane_root = parent->to_plane_root * matrix;
     node.from_plane_root = inverse * parent->from_plane_root;
+  }
+  if (node.plane_root != &root_transform()) {
+    // It goes by the parent's, which so is there, however deep the node is.
+    ScreenTransformOf(node);
   }
   return &node;
 }

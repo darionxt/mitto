@@ -1,3 +1,7 @@
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // An element that an IntersectionObserver observes, and which threshold it was
 // at when the observer last heard of it.
 //

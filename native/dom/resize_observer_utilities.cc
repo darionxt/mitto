@@ -1,16 +1,17 @@
 // Copyright 2015 The Chromium Authors
 // Copyright 2014 The Chromium Authors
+// Copyright 2020 The Chromium Authors
+// Copyright 2026 The Chromium Authors
+// Copyright 2016 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/dom/resize_observer_utilities.h"
 
-#include <algorithm>
 #include <optional>
 
 #include "base/check.h"
 #include "base/notreached.h"
-#include "mitto/css/css_property_id.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/geometry/layout_unit.h"
@@ -20,67 +21,20 @@
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/map_coordinates.h"
+#include "mitto/layout/paint_properties.h"
 #include "mitto/style/computed_style.h"
-#include "ui/gfx/geometry/transform.h"
-#include "ui/gfx/geometry/vector2d_f.h"
 
 namespace mitto {
 
 namespace {
 
-// A box whose `will-change` names one of these gets a layer of the compositor,
-// which is on whole pixels.
-constexpr CssPropertyId kPreventingSubpixelAccumulation[] = {
-    CssPropertyId::kPerspective, CssPropertyId::kRotate, CssPropertyId::kScale,
-    CssPropertyId::kTransform, CssPropertyId::kTransformStyle};
-
-// The part of FirstFragment().PaintOffset() that snapping goes by, which is
-// where between two pixels it is. Blink gives a scroller, a transformed box and
-// others a coordinate space of their own, which moves by whole pixels and
-// passes the rest on (FragmentPaintPropertyTreeBuilder), so the offsets add up
-// through each of them, but through a transform that does more than move
-// (CanPropagateSubpixelAccumulation()).
-// Upstream: third_party/blink/renderer/core/paint/paint_property_tree_builder.cc
-PhysicalOffset SubpixelPaintOffset(const LayoutBox& layout_box) {
-  PhysicalOffset offset;
-  bool can_propagate_x = true;
-  bool can_propagate_y = true;
-  for (const LayoutBox* box = &layout_box;
-       box && (can_propagate_x || can_propagate_y);
-       box = box->LocationContainer()) {
-    // CompositingReasonCombos::kPreventingSubpixelAccumulationReasons.
-    // Upstream: third_party/blink/renderer/core/paint/compositing/compositing_reason_finder.cc
-    const ComputedStyle& style = box->Style();
-    if (std::ranges::any_of(kPreventingSubpixelAccumulation,
-                            [&style](CssPropertyId id) {
-                              return style.HasWillChangeProperty(id);
-                            })) {
-      break;
-    }
-    if (const std::optional<gfx::Transform> transform = LayerTransform(*box);
-        transform && !transform->IsIdentityOrTranslation()) {
-      const bool is_scale = transform->IsScaleOrTranslation();
-      const gfx::Vector2dF scale =
-          is_scale ? transform->To2dScale() : gfx::Vector2dF();
-      can_propagate_x &= is_scale && scale.x() == 1;
-      can_propagate_y &= is_scale && scale.y() == 1;
-    }
-    const PhysicalOffset location = box->PhysicalLocation();
-    if (can_propagate_x) {
-      offset.left += location.left;
-    }
-    if (can_propagate_y) {
-      offset.top += location.top;
-    }
-  }
-  return offset;
-}
-
 // ComputeSnappedDevicePixelContentBox().
 gfx::SizeF SnappedDevicePixelContentBox(const PhysicalSize& size,
                                         const LayoutBox& layout_box,
                                         const ComputedStyle& style) {
-  const PhysicalOffset paint_offset = SubpixelPaintOffset(layout_box);
+  // FirstFragment().PaintOffset().
+  const PhysicalOffset paint_offset =
+      PaintProperties().LocalBorderBox(layout_box).paint_offset;
   const int width = SnapSizeToPixel(size.width, paint_offset.left);
   const int height = SnapSizeToPixel(size.height, paint_offset.top);
   return style.IsHorizontalWritingMode() ? gfx::SizeF(width, height)

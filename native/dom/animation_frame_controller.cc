@@ -97,6 +97,7 @@
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_scrolling.h"
+#include "mitto/dom/intersection_observer_controller.h"
 #include "mitto/dom/page_animator.h"
 #include "mitto/dom/performance.h"
 #include "mitto/dom/resize_observer_controller.h"
@@ -405,6 +406,12 @@ void AnimationFrameController::ServiceScriptedAnimations(
     return;
   }
   UpdateAnimationsAtEnd();
+  {
+    const v8::HandleScope handle_scope(isolate_);
+    const v8::Context::Scope context_scope(context_->Get(isolate_));
+    IntersectionObserverController::RunIntersectionObserverSteps(
+        Window::Current());
+  }
   RunPostLifecycleSteps();
   if (self && !next_frame_has_callback) {
     LetAnimationClockMoveOn();

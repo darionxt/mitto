@@ -1,3 +1,7 @@
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The IntersectionObservers that have to do with an element: those that observe
 // it, and those that have it as their root.
 //

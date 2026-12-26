@@ -1,10 +1,12 @@
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // How much of an element shows in another box or in the viewport, which an
 // intersection observer goes by.
 //
-// Upstream:
-// third_party/blink/renderer/core/intersection_observer/intersection_geometry.h
-// Upstream:
-// third_party/blink/renderer/core/intersection_observer/intersection_geometry.cc
+// Upstream: third_party/blink/renderer/core/intersection_observer/intersection_geometry.h
+// Upstream: third_party/blink/renderer/core/intersection_observer/intersection_geometry.cc
 
 #ifndef MITTO_DOM_INTERSECTION_GEOMETRY_H_
 #define MITTO_DOM_INTERSECTION_GEOMETRY_H_
@@ -80,6 +82,9 @@ class IntersectionGeometry {
     RootAndTarget(const Node* root_node,
                   const Element& target_element,
                   bool has_scroll_margin);
+    RootAndTarget(const RootAndTarget&) = delete;
+    RootAndTarget& operator=(const RootAndTarget&) = delete;
+    ~RootAndTarget();
 
     const LayoutObject* target;
     const LayoutObject* root;

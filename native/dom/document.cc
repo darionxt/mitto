@@ -148,6 +148,7 @@
 #include "mitto/dom/html_script_element.h"
 #include "mitto/dom/http_refresh_scheduler.h"
 #include "mitto/dom/id_target_observer.h"
+#include "mitto/dom/intersection_observer_controller.h"
 #include "mitto/dom/layout_tree_builder.h"
 #include "mitto/dom/mathml_element.h"
 #include "mitto/dom/media_query_list.h"
@@ -2170,6 +2171,9 @@ void Document::UpdateLayoutInFrame() {
   }
   if (reasons.Has(LayoutReason::kIntersectionObservers)) {
     needs_intersection_update_ = true;
+    if (IntersectionObserverController::IsTrackingInFramesOf(*this)) {
+      RequestLayoutAtNextChange(LayoutReason::kIntersectionObservers);
+    }
   }
   if (reasons.Has(LayoutReason::kMediaQueriesOfFrames) &&
       MediaQueryMatcher::IsListenedToInFramesOf(*this)) {
