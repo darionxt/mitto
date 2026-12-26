@@ -651,6 +651,54 @@
   "inserting/typing.html": [
     {"input": "<div contenteditable><span>|</span></div>", "commands": [["insertText", "x"], ["insertText", "x"], ["insertText", "x"], ["insertText", "x"], ["insertText", " "], ["insertText", "x"], ["insertText", " "], ["insertText", "x"], ["insertText", "x"], ["insertText", " "]], "expected": "<div contenteditable>xxxx x xx\u00a0|<span></span></div>"}
   ],
+  "mitto/delete_a_range_that_ends_in_an_element": [
+    {"input": "<div contenteditable>ab ^cd <span> </span>|<img> ef</div>", "commands": [["delete"]], "expected": "<div contenteditable>ab |<img> ef</div>"},
+    {"input": "<div contenteditable>ab ^cd <span> </span>|<span> </span> ef</div>", "commands": [["delete"]], "expected": "<div contenteditable>ab |ef</div>"},
+    {"input": "<div contenteditable>ab ^cd <span>  </span>|</div>", "commands": [["delete"]], "expected": "<div contenteditable>ab\u00a0|</div>"},
+    {"input": "<div contenteditable>ab ^cd <span>  </span>|<br> ef</div>", "commands": [["delete"]], "expected": "<div contenteditable>ab\u00a0|<br> ef</div>"},
+    {"input": "<div contenteditable>ab ^cd  <!--|-->  ef</div>", "commands": [["delete"]], "expected": "<div contenteditable>ab |ef</div>"},
+    {"input": "<div contenteditable>ab  <!--^-->  cd  <!--|-->  ef</div>", "commands": [["delete"]], "expected": "<div contenteditable>ab |ef</div>"},
+    {"input": "<div contenteditable>ab ^<img>  <span>\n </span>|<img>  cd</div>", "commands": [["delete"]], "expected": "<div contenteditable>ab |<img>  cd</div>"},
+    {"input": "<div contenteditable><p>ab ^cd </p>\n<!--|--></div>", "commands": [["delete"]], "expected": "<div contenteditable><p>ab\u00a0|</p>\n</div>"},
+    {"input": "<div contenteditable>ab ^cd  \n<!--|--><table><tbody><tr><td>x</td></tr></tbody></table></div>", "commands": [["delete"]], "expected": "<div contenteditable>ab\u00a0|<table><tbody><tr><td>x</td></tr></tbody></table></div>"},
+    {"input": "<div contenteditable>ab |<span>  </span><img> cd</div>", "commands": [["forwardDelete"]], "expected": "<div contenteditable>ab |\u00a0cd</div>"},
+    {"input": "<div contenteditable>ab <img><span> </span>| cd</div>", "commands": [["delete"]], "expected": "<div contenteditable>ab <img>|cd</div>"}
+  ],
+  "mitto/insert_over_a_range_that_ends_in_an_element": [
+    {"input": "<div contenteditable>ab ^cd <span> </span>|<img> ef</div>", "commands": [["insertText", "x"]], "expected": "<div contenteditable>ab x|<span> </span><img> ef</div>"},
+    {"input": "<div contenteditable>ab ^cd <span> </span>|<img> ef</div>", "commands": [["insertText", "x"], ["undo"]], "expected": "<div contenteditable>ab ^cd |<span> </span><img> ef</div>"},
+    {"input": "<div contenteditable>ab ^cd <span> </span>|<img> ef</div>", "commands": [["insertLineBreak"]], "expected": "<div contenteditable>ab <br>|<img> ef</div>"},
+    {"input": "<div contenteditable>ab ^cd <span> </span>|<img> ef</div>", "commands": [["insertLineBreak"], ["undo"]], "expected": "<div contenteditable>ab ^cd |<span> </span><img> ef</div>"},
+    {"input": "<div contenteditable>ab ^cd <span> </span>|<img> ef</div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable>ab\u00a0<div>|<img> ef</div></div>"},
+    {"input": "<div contenteditable>ab ^cd <span> </span>|<img> ef</div>", "commands": [["insertParagraph"], ["undo"]], "expected": "<div contenteditable>ab ^cd |<span> </span><img> ef</div>"},
+    {"input": "<div contenteditable>ab ^cd  <!--|-->  ef</div>", "commands": [["insertText", "x"]], "expected": "<div contenteditable>ab x|   ef</div>"},
+    {"input": "<div contenteditable>ab ^cd  <!--|-->  ef</div>", "commands": [["insertText", "x"], ["undo"]], "expected": "<div contenteditable>ab ^cd |   ef</div>"},
+    {"input": "<div contenteditable>ab ^cd  <!--|-->  ef</div>", "commands": [["insertLineBreak"]], "expected": "<div contenteditable>ab <br>|ef</div>"},
+    {"input": "<div contenteditable>ab ^cd  <!--|-->  ef</div>", "commands": [["insertLineBreak"], ["undo"]], "expected": "<div contenteditable>ab ^cd |   ef</div>"},
+    {"input": "<div contenteditable>ab ^cd  <!--|-->  ef</div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable>ab\u00a0<div>|ef</div></div>"},
+    {"input": "<div contenteditable>ab ^cd  <!--|-->  ef</div>", "commands": [["insertParagraph"], ["undo"]], "expected": "<div contenteditable>ab ^cd |   ef</div>"},
+    {"input": "<div contenteditable>ab |<span>  </span><img> cd</div>", "commands": [["insertText", "x"]], "expected": "<div contenteditable>ab x|<span></span><img> cd</div>"},
+    {"input": "<div contenteditable>ab |<span>  </span><img> cd</div>", "commands": [["insertText", "x"], ["undo"]], "expected": "<div contenteditable>ab |<span>  </span><img> cd</div>"},
+    {"input": "<div contenteditable>ab |<span>  </span><img> cd</div>", "commands": [["insertLineBreak"]], "expected": "<div contenteditable>ab <br><span>  </span>|<img> cd</div>"},
+    {"input": "<div contenteditable>ab |<span>  </span><img> cd</div>", "commands": [["insertLineBreak"], ["undo"]], "expected": "<div contenteditable>ab |<span>  </span><img> cd</div>"},
+    {"input": "<div contenteditable>ab |<span>  </span><img> cd</div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable>ab\u00a0<div><span>  </span>|<img> cd</div></div>"},
+    {"input": "<div contenteditable>ab |<span>  </span><img> cd</div>", "commands": [["insertParagraph"], ["undo"]], "expected": "<div contenteditable>ab |<span>  </span><img> cd</div>"}
+  ],
+  "mitto/undo_a_deletion_of_several_parts": [
+    {"input": "<div contenteditable>ab ^cd <span> </span>|<img> ef</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>ab ^cd |<span> </span><img> ef</div>"},
+    {"input": "<div contenteditable>ab ^cd <span> </span>|<span> </span> ef</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>ab ^cd |<span> </span><span> </span> ef</div>"},
+    {"input": "<div contenteditable>ab ^cd <span>  </span>|</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>ab ^cd| <span>  </span></div>"},
+    {"input": "<div contenteditable>ab ^cd <span>  </span>|<br> ef</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>ab ^cd| <span>  </span><br> ef</div>"},
+    {"input": "<div contenteditable>ab ^cd  <!--|-->  ef</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>ab ^cd |   ef</div>"},
+    {"input": "<div contenteditable>ab  <!--^-->  cd  <!--|-->  ef</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>ab    ^cd |   ef</div>"},
+    {"input": "<div contenteditable>ab ^<img>  <span>\n </span>|<img>  cd</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>ab ^<img> | <span>\n </span><img>  cd</div>"},
+    {"input": "<div contenteditable><p>ab ^cd </p>\n<!--|--></div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable><p>ab ^cd| </p>\n</div>"},
+    {"input": "<div contenteditable>ab ^cd  \n<!--|--><table><tbody><tr><td>x</td></tr></tbody></table></div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>ab ^cd|  \n<table><tbody><tr><td>x</td></tr></tbody></table></div>"},
+    {"input": "<div contenteditable>a^b<b>c</b>d|e</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>a^b<b>c</b>d|e</div>"},
+    {"input": "<div contenteditable>a^b<b>c</b>d|e</div>", "commands": [["delete"], ["undo"], ["redo"]], "expected": "<div contenteditable>a|e</div>"},
+    {"input": "<div contenteditable>a|b<b>c</b>d^e</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>a|b<b>c</b>d^e</div>"},
+    {"input": "<div contenteditable>a<table><tbody><tr><td>^b</td><td>c|</td></tr></tbody></table>d</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>a<table><tbody><tr><td>^b</td><td>c|</td></tr></tbody></table>d</div>"}
+  ],
   "selection/mixed-editability-6.html": [
     {"input": "<div contenteditable><div>ab</div><div contenteditable=\"false\"><span>CD</span> <span contenteditable>|ef</span></div><div>gh</div></div>", "commands": [["selectAll"]], "expected": "<div contenteditable><div>^ab</div><div contenteditable=\"false\"><span>CD</span> <span contenteditable>ef</span></div><div>gh|</div></div>"}
   ],
