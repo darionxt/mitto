@@ -8,6 +8,7 @@
 
 #include <string_view>
 
+#include "mitto/test/dom/dom_test_helpers.h"
 #include "mitto/test/unit_test.h"
 
 namespace mitto {
@@ -17,6 +18,7 @@ namespace {
 using LeadingPunctuationState =
     FirstLetterPseudoElement::LeadingPunctuationState;
 
+// Where a character ends comes from ICU, whose data a TestIsolate loads.
 uint32_t FirstLetterLength(std::u16string_view text) {
   LeadingPunctuationState punctuation = LeadingPunctuationState::kNotStarted;
   return FirstLetterPseudoElement::FirstLetterLength(
@@ -24,11 +26,13 @@ uint32_t FirstLetterLength(std::u16string_view text) {
 }
 
 TEST(FirstLetterPseudoElementTest, DoesNotBreakEmoji) {
+  const TestIsolate isolate;
   const char16_t emoji[] = {0xD83D, 0xDE31, 0};
   EXPECT_EQ(2u, FirstLetterLength(emoji));
 }
 
 TEST(FirstLetterPseudoElementTest, UnicodePairBreaking) {
+  const TestIsolate isolate;
   const char16_t test_string[] = {0xD800, 0xDD00, 'A', 0xD800, 0xDD00,
                                   0xD800, 0xDD00, 'B', 0};
   EXPECT_EQ(7u, FirstLetterLength(test_string));
@@ -37,6 +41,7 @@ TEST(FirstLetterPseudoElementTest, UnicodePairBreaking) {
 // The rules of FirstLetterLength() by themselves, in Blink's words of the
 // spec: https://www.w3.org/TR/css-pseudo-4/#first-letter-pseudo
 TEST(FirstLetterPseudoElementTest, Punctuation) {
+  const TestIsolate isolate;
   // Leading spaces go with the letter, as white space collapsing would leave
   // them out.
   EXPECT_EQ(3u, FirstLetterLength(u"  Ab"));
@@ -60,6 +65,7 @@ TEST(FirstLetterPseudoElementTest, Punctuation) {
 }
 
 TEST(FirstLetterPseudoElementTest, PunctuationAcrossTexts) {
+  const TestIsolate isolate;
   // A text of punctuation alone lets the next one go on.
   LeadingPunctuationState punctuation = LeadingPunctuationState::kNotStarted;
   EXPECT_EQ(2u, FirstLetterPseudoElement::FirstLetterLength(
@@ -71,6 +77,7 @@ TEST(FirstLetterPseudoElementTest, PunctuationAcrossTexts) {
 }
 
 TEST(FirstLetterPseudoElementTest, PreservedBreaks) {
+  const TestIsolate isolate;
   LeadingPunctuationState punctuation = LeadingPunctuationState::kNotStarted;
   // A line break that is kept ends the first line before any letter.
   EXPECT_EQ(0u, FirstLetterPseudoElement::FirstLetterLength(
