@@ -148,24 +148,31 @@ void UpdateBoxChildLocations(const PhysicalBoxFragment& parent_fragment,
 }
 
 // `fragmentainer` is the innermost column that holds the fragment, or null in a
-// spanner of the root.
+// spanner of the root. `oof_descendants` is null in a box that stays whole and
+// is repeated, whose descendants have their locations, but no place yet.
 void UpdateFragmentedDescendants(const PhysicalBoxFragment& fragment,
                                  PhysicalOffset accumulated_offset,
                                  const PhysicalBoxFragment* fragmentainer,
-                                 OutOfFlowDescendants& oof_descendants);
+                                 OutOfFlowDescendants* oof_descendants);
 
 void UpdateFragmentedDescendant(const PhysicalBoxFragment& fragment,
                                 PhysicalOffset accumulated_offset,
                                 const PhysicalBoxFragment* fragmentainer,
-                                OutOfFlowDescendants& oof_descendants) {
-  fragment.SetPlaceInFragmentationContext(accumulated_offset, fragmentainer);
+                                OutOfFlowDescendants* oof_descendants) {
+  const auto* const box = DynamicTo<LayoutBox>(fragment.GetLayoutObject());
+  const bool is_in_whole_box = !oof_descendants || fragment.IsMonolithic();
+  fragment.SetPlaceInFragmentationContext(accumulated_offset, fragmentainer,
+                                          is_in_whole_box);
 
-  if (fragment.IsMonolithic()) {
-    // Only nodes that are potentially fragmented need to go through this.
-    return;
+  if (is_in_whole_box) {
+    // Only nodes that are potentially fragmented need to go through this, and
+    // those of a table section that is repeated.
+    if (oof_descendants && (!box || box->PhysicalFragmentCount() == 1)) {
+      return;
+    }
+    oof_descendants = nullptr;
   }
 
-  const auto* const box = DynamicTo<LayoutBox>(fragment.GetLayoutObject());
   if (box && box->ChildLayoutBlockedByDisplayLock()) {
     return;
   }
@@ -180,8 +187,8 @@ void UpdateFragmentedDescendant(const PhysicalBoxFragment& fragment,
   // fragmentainer doesn't create a LayoutBox. Its offset will still be taken
   // into account, though. This will be updated when handling the parent of
   // the fragmentainer (i.e. the fragmentation context root).
-  if (!fragment.IsFragmentainerBox()) {
-    UpdateBoxChildLocations(fragment, &oof_descendants);
+  if (oof_descendants && !fragment.IsFragmentainerBox()) {
+    UpdateBoxChildLocations(fragment, oof_descendants);
   }
 }
 
@@ -190,7 +197,7 @@ void UpdateFragmentedDescendant(const PhysicalBoxFragment& fragment,
 void UpdateFragmentedDescendants(const PhysicalBoxFragment& fragment,
                                  PhysicalOffset accumulated_offset,
                                  const PhysicalBoxFragment* fragmentainer,
-                                 OutOfFlowDescendants& oof_descendants) {
+                                 OutOfFlowDescendants* oof_descendants) {
   for (const PhysicalFragmentLink& child : fragment.Children()) {
     if (const auto* const child_box_fragment =
             DynamicTo<PhysicalBoxFragment>(child.fragment.Get())) {
@@ -276,7 +283,7 @@ void UpdateChildLayoutBoxLocations(const PhysicalBoxFragment& fragment) {
   // later.
   OutOfFlowDescendants oof_descendants;
   UpdateFragmentedDescendants(fragment, PhysicalOffset(),
-                              /*fragmentainer=*/nullptr, oof_descendants);
+                              /*fragmentainer=*/nullptr, &oof_descendants);
 
   // Update for the root fragment. Collect any out-of-flow positioned children
   // there as well.
