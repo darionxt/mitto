@@ -139,9 +139,9 @@ class Replay:
             that it starts, or the window that it opens, the user's.
         until: The path that the page's own script asks for last: the Page stays open until the server has had a request
             for it, by when every other request of the page has ended. That one is still under way, so that a Page which
-            closed then could cancel it, and `settles` or `shows_next` says how it waits for the end. For a navigation,
-            the path that the window it went in asks for last, in a window that the page opened, where the Page's own
-            document stays.
+            closed then could cancel it. `settles` or `shows_next` says how it waits for the end, unless the page loads
+            only once the answer has come, which opening the Page waits for. For a navigation, the path that the window
+            it went in asks for last, in a window that the page opened, where the Page's own document stays.
         settles: Whether the Page then stays until its document has navigated no further for a while, for a page whose
             own script navigates on once it has asked for the request, or still has requests under way, so that closing
             the Page cancels none of them.
@@ -451,7 +451,6 @@ def _document_replays() -> dict[str, Replay]:
             page=XSLT_FRAME_PATH,
             through_page=True,
             until=_PATHS["xslt_processing_instruction"],
-            settles=True,
         ),
         # The document's script asks for its last path, and shows its next link once the answer has come, by when every
         # other request of the document has ended.
