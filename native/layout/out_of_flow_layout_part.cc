@@ -1413,8 +1413,11 @@ OutOfFlowLayoutPart::TryCalculateOffset(
 
   // Adjust the |static_position| (which is currently relative to the default
   // container's border-box) to be relative to the padding-box.
+  // Since |container_rect.offset| is relative to its fragmentainer in this
+  // case, we also need to adjust the offset to account for this.
   LogicalStaticPosition static_position = node_info.static_position;
-  static_position.offset -= container_rect.offset;
+  static_position.offset +=
+      node_info.containing_block.Offset() - container_rect.offset;
 
   // Convert to the candidate's writing-direction.
   static_position = static_position

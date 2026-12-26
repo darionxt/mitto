@@ -162,8 +162,13 @@ _READS = (
         ("<div style='display: grid'><p id=target></p></div>", ()),
         ("<div style='display: table'><p id=target></p></div>", ()),
         ("<table><tr><td id=target></table>", ()),
-        # Layout only stands in for that of a box with columns.
-        ("<div style='columns: 2'><p id=target></p></div>", _READS),
+        ("<div style='columns: 2'><p id=target></p></div>", ()),
+        # Layout does not break a flex container over columns yet.
+        (
+            "<div style='columns: 2; column-fill: auto; height: 10px'>"
+            "<div style='display: flex; height: 20px'><p id=target></p></div></div>",
+            _READS,
+        ),
         # Layout does not fit text yet. In a block with a float, Chrome does not either.
         ("<p id=target style='text-fit: grow'>text</p>", _READS),
         ("<p id=target style='text-fit: grow'>text<b style='float: left'></b></p>", ()),
@@ -230,11 +235,14 @@ def test_a_read_of_layout_that_is_not_chromes_is_a_known_gap(markup: str, known_
     assert tuple(name for name in _READS if name in reported) == known_gaps
 
 
-@pytest.mark.parametrize(("display", "stands_in"), [("flex", False), ("table", False), ("block; columns: 2", True)])
-def test_a_hit_test_or_range_of_layout_that_is_not_chromes_is_a_known_gap(display: str, stands_in: bool) -> None:
+@pytest.mark.parametrize(
+    ("style", "stands_in"),
+    [("display: flex", False), ("display: table", False), ("columns: 2", False), ("text-fit: grow", True)],
+)
+def test_a_hit_test_or_range_of_layout_that_is_not_chromes_is_a_known_gap(style: str, stands_in: bool) -> None:
     reads, reported = _evaluate(
-        f"""((display) => {{
-          document.body.innerHTML = `<p id=host></p><div style="display: ${{display}}"><p></p></div>`;
+        f"""((style) => {{
+          document.body.innerHTML = `<p id=host></p><div style="${{style}}"><p>text</p></div>`;
           const root = document.getElementById('host').attachShadow({{ mode: 'open' }});
           const range = document.createRange();
           return JSON.stringify([
@@ -243,7 +251,7 @@ def test_a_hit_test_or_range_of_layout_that_is_not_chromes_is_a_known_gap(displa
             document.caretPositionFromPoint(1, 1), document.caretRangeFromPoint(1, 1),
             CSS.highlights.highlightsFromPoint(1, 1), range.getClientRects(), range.getBoundingClientRect(),
           ].length);
-        }})({json.dumps(display)})"""
+        }})({json.dumps(style)})"""
     )
     assert reads == 9
     reads_of_layout = [name for name in reported if name.endswith("FromPoint") or name.startswith("Range.")]

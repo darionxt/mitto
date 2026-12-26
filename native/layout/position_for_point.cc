@@ -620,7 +620,7 @@ PositionWithAffinity PositionForPointRespectingEditingBoundaries(
 
   // First make sure that the editability of the parent and child agree.
   // TODO(layout-dev): Could we just walk the DOM tree instead here?
-  const LayoutObject* ancestor = fragment.GetLayoutObject();
+  const LayoutObject* ancestor = fragment.GetSelfOrContainerLayoutObject();
   while (ancestor && !NonPseudoNode(*ancestor)) {
     ancestor = ancestor->Parent();
   }
@@ -714,7 +714,8 @@ PositionWithAffinity PositionForPointByClosestChild(
   }
 
   if (!closest_child) {
-    return FirstPositionInOrBeforeThis(*fragment.GetLayoutObject());
+    return FirstPositionInOrBeforeThis(
+        *fragment.GetSelfOrContainerLayoutObject());
   }
   return PositionForPoint(To<PhysicalBoxFragment>(*closest_child->fragment),
                           point_in_contents - closest_child->offset);
@@ -725,9 +726,9 @@ PositionWithAffinity PositionForPointInBlockFlowDirection(
     PhysicalOffset point_in_contents) {
   // Note: Children of <table> and "columns" are not laid out in block flow
   // direction.
-  DCHECK(!fragment.GetLayoutObject()->IsTable());
+  DCHECK(!fragment.GetSelfOrContainerLayoutObject()->IsTable());
   DCHECK(ShouldUsePositionForPointInBlockFlowDirection(
-      *fragment.GetLayoutObject()));
+      *fragment.GetSelfOrContainerLayoutObject()));
 
   const bool blocks_are_flipped =
       IsFlippedBlocksWritingMode(fragment.Style().GetWritingMode());
@@ -776,7 +777,8 @@ PositionWithAffinity PositionForPointInBlockFlowDirection(
 PositionWithAffinity PositionForPointInTable(
     const PhysicalBoxFragment& fragment,
     PhysicalOffset point_in_contents) {
-  const LayoutObject& layout_object = *fragment.GetLayoutObject();
+  const LayoutObject& layout_object =
+      *fragment.GetSelfOrContainerLayoutObject();
   DCHECK(layout_object.IsTable());
   if (!NonPseudoNode(layout_object)) {
     return PositionForPointByClosestChild(fragment, point_in_contents);
@@ -906,7 +908,8 @@ PositionWithAffinity PositionForPoint(const LayoutObject& object,
 
 PositionWithAffinity PositionForPoint(const PhysicalBoxFragment& fragment,
                                       PhysicalOffset point) {
-  const LayoutObject& layout_object = *fragment.GetLayoutObject();
+  const LayoutObject& layout_object =
+      *fragment.GetSelfOrContainerLayoutObject();
   if (layout_object.IsLayoutReplaced()) {
     // TODO(layout-dev): Would be better if the fragment code could handle this.
     return PositionForPoint(layout_object, point);
