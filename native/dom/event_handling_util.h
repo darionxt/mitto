@@ -111,9 +111,12 @@ gfx::PointF ConvertFromRootFrame(const Frame& frame,
 gfx::PointF ConvertFromWindow(const Frame& frame,
                               const gfx::PointF& point_in_window);
 
-// LocalFrameView::ConvertToRootFrame(): the other way.
+// LocalFrameView::ConvertToRootFrame(): the other way, and that to the window's
+// viewport.
 gfx::PointF ConvertToRootFrame(const Frame& frame,
                                const gfx::PointF& point_in_frame);
+gfx::PointF ConvertToWindow(const Frame& frame,
+                            const gfx::PointF& point_in_frame);
 
 // Document::PerformMouseEventHitTest(): what of the frame's document is at
 // `point_in_root_frame`, or nothing before the first layout, which the mouse

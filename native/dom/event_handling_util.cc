@@ -137,6 +137,19 @@ gfx::PointF ConvertFromParent(const Frame& frame,
          gfx::Vector2dF(PhysicalContentBoxRect(*box).offset);
 }
 
+// The other way.
+gfx::PointF ConvertToParent(const Frame& frame,
+                            const gfx::PointF& point_in_frame) {
+  const HTMLFrameOwnerElement* const owner = frame.Owner();
+  const auto* const box =
+      owner ? DynamicTo<LayoutBox>(owner->GetLayoutObject()) : nullptr;
+  return box ? LocalToAbsolutePoint(
+                   *box,
+                   point_in_frame +
+                       gfx::Vector2dF(PhysicalContentBoxRect(*box).offset))
+             : point_in_frame;
+}
+
 }  // namespace
 
 WebInputEventResult MergeEventResult(WebInputEventResult result_a,
@@ -231,18 +244,18 @@ gfx::PointF ConvertFromWindow(const Frame& frame,
 
 gfx::PointF ConvertToRootFrame(const Frame& frame,
                                const gfx::PointF& point_in_frame) {
+  return IsLocalRoot(frame)
+             ? point_in_frame
+             : ConvertToRootFrame(*frame.Parent(),
+                                  ConvertToParent(frame, point_in_frame));
+}
+
+gfx::PointF ConvertToWindow(const Frame& frame,
+                            const gfx::PointF& point_in_frame) {
   const Frame* const parent = frame.Parent();
-  const HTMLFrameOwnerElement* const owner = frame.Owner();
-  if (!parent || !owner) {
-    return point_in_frame;
-  }
-  const auto* const box = DynamicTo<LayoutBox>(owner->GetLayoutObject());
-  return ConvertToRootFrame(
-      *parent,
-      box ? LocalToAbsolutePoint(
-                *box, point_in_frame +
-                          gfx::Vector2dF(PhysicalContentBoxRect(*box).offset))
-          : point_in_frame);
+  return parent
+             ? ConvertToWindow(*parent, ConvertToParent(frame, point_in_frame))
+             : point_in_frame;
 }
 
 HitTestResult PerformMouseEventHitTest(
