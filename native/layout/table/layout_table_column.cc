@@ -4,15 +4,20 @@
 
 #include "mitto/layout/table/layout_table_column.h"
 
+#include <stddef.h>
+
 #include <optional>
 
 #include "mitto/dom/html_table_elements.h"
+#include "mitto/layout/block_break_token.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/geometry/logical_offset.h"
 #include "mitto/layout/geometry/logical_rect.h"
 #include "mitto/layout/geometry/logical_size.h"
 #include "mitto/layout/geometry/writing_mode_converter.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/table/layout_table.h"
+#include "mitto/layout/table/table_break_token_data.h"
 #include "mitto/layout/table/table_fragment_data.h"
 #include "mitto/layout/table/table_layout_algorithm_types.h"
 #include "mitto/layout/table/table_layout_utils.h"
@@ -72,85 +77,148 @@ PhysicalSize LayoutTableColumn::StitchedSize() const {
   if (!table || !table->PhysicalFragmentCount()) {
     return PhysicalSize();
   }
-  const PhysicalBoxFragment& fragment = *table->GetPhysicalFragment(0);
   const TableColumnGeometry* const geometry =
-      fragment.GetTableFragmentData()->FindColumn(*this);
+      table->GetPhysicalFragment(0)->GetTableFragmentData()->FindColumn(*this);
   if (!geometry) {
     return PhysicalSize();
   }
+
   const WritingDirectionMode direction = Style().GetWritingDirection();
-  return ToPhysicalSize(
-      LogicalSize(geometry->inline_size,
-                  fragment.GetTableFragmentData()->GridRect().size.block_size -
-                      TableBorderSpacing(table->Style()).block_size * 2 -
-                      (fragment.Padding() + fragment.Borders())
-                          .ConvertToLogical(direction)
-                          .BlockSum()),
-      table->Style().GetWritingMode());
+  LogicalSize size(geometry->inline_size,
+                   TableBorderSpacing(table->Style()).block_size * -2);
+  for (size_t i = 0; i < table->PhysicalFragmentCount(); ++i) {
+    const PhysicalBoxFragment& fragment = *table->GetPhysicalFragment(i);
+    size.block_size +=
+        fragment.GetTableFragmentData()->GridRect().size.block_size -
+        (fragment.Padding() + fragment.Borders())
+            .ConvertToLogical(direction)
+            .BlockSum();
+  }
+  return ToPhysicalSize(size, table->Style().GetWritingMode());
 }
 
 PhysicalOffset LayoutTableColumn::PhysicalLocation() const {
-  const std::optional<PhysicalRect> rect = RectInParent();
-  return rect ? rect->offset : PhysicalOffset();
+  PhysicalOffset offset;
+  ForAllSynthesizedFragments([&](const SynthesizedFragment& fragment) {
+    if (DynamicTo<LayoutTableColumn>(Parent())) {
+      offset = fragment.rect.offset;
+    } else {
+      offset =
+          fragment.offset_from_root_fragmentation_context -
+          Table()->GetPhysicalFragment(0)->OffsetFromRootFragmentationContext();
+    }
+    // Stop walking. We only need the first "fragment".
+    return false;
+  });
+  return offset;
 }
 
-PhysicalSize LayoutTableColumn::SizeAlongSections() const {
-  const std::optional<PhysicalRect> rect = RectInParent();
-  return rect ? rect->size : PhysicalSize();
+std::vector<PhysicalRect> LayoutTableColumn::PartsRelativeToFirst() const {
+  std::vector<PhysicalRect> parts;
+  PhysicalOffset first_offset;
+  ForAllSynthesizedFragments([&](const SynthesizedFragment& fragment) {
+    if (parts.empty()) {
+      first_offset = fragment.offset_from_root_fragmentation_context;
+    }
+    parts.emplace_back(
+        fragment.offset_from_root_fragmentation_context - first_offset,
+        fragment.rect.size);
+    return true;
+  });
+  return parts;
 }
 
-std::optional<PhysicalRect> LayoutTableColumn::RectInParent() const {
+void LayoutTableColumn::ForAllSynthesizedFragments(
+    base::FunctionRef<bool(const SynthesizedFragment&)> callback) const {
   const LayoutTable* const table = Table();
-  if (!table || !table->PhysicalFragmentCount()) {
-    return std::nullopt;
+  if (!table) {
+    return;
   }
-  const PhysicalBoxFragment& fragment = *table->GetPhysicalFragment(0);
-  const TableFragmentData& table_data = *fragment.GetTableFragmentData();
-  const TableColumnGeometry* const geometry = table_data.FindColumn(*this);
-  if (!geometry) {
-    return std::nullopt;
-  }
-
-  // Unite all table sections in this table fragment to calculate the
-  // block-size of the table column / table column group.
+  const auto* const parent_colgroup = DynamicTo<LayoutTableColumn>(Parent());
   const WritingDirectionMode writing_direction = Style().GetWritingDirection();
-  const WritingModeConverter table_converter(writing_direction,
-                                             fragment.Size());
-  LogicalRect sections_bounding_box;
-  for (const PhysicalFragmentLink& child : fragment.Children()) {
-    // The tree may have changed since the layout that this reads.
-    if (!child->IsLayoutObjectDestroyedOrMoved() && child->IsTableSection()) {
-      sections_bounding_box.Unite(
-          table_converter.ToLogical(PhysicalRect(child.offset, child->Size())));
+
+  for (size_t i = 0; i < table->PhysicalFragmentCount(); ++i) {
+    const PhysicalBoxFragment& fragment = *table->GetPhysicalFragment(i);
+    const TableFragmentData& table_data = *fragment.GetTableFragmentData();
+    const TableColumnGeometry* const geometry = table_data.FindColumn(*this);
+    if (!geometry) {
+      return;
+    }
+
+    const TableBreakTokenData* table_break_token_data = nullptr;
+    if (const BlockBreakToken* const break_token = fragment.GetBreakToken()) {
+      table_break_token_data =
+          DynamicTo<TableBreakTokenData>(break_token->TokenData());
+      if (table_break_token_data &&
+          !table_break_token_data->has_entered_table_box) {
+        // We haven't got to the table grid yet. No table columns here. Keep
+        // looking.
+        continue;
+      }
+    }
+
+    const WritingModeConverter table_converter(writing_direction,
+                                               fragment.Size());
+    // Unite all table sections in this table fragment to calculate the
+    // block-size of the table column / table column group.
+    LogicalRect sections_bounding_box;
+    for (const PhysicalFragmentLink& child : fragment.Children()) {
+      // The tree may have changed since the layout that this reads.
+      if (!child->IsLayoutObjectDestroyedOrMoved() && child->IsTableSection()) {
+        sections_bounding_box.Unite(table_converter.ToLogical(
+            PhysicalRect(child.offset, child->Size())));
+      }
+    }
+    sections_bounding_box.offset.inline_offset = geometry->inline_offset;
+    sections_bounding_box.size.inline_size = geometry->inline_size;
+    LogicalRect logical_rect(geometry->inline_offset, LayoutUnit(),
+                             geometry->inline_size, LayoutUnit());
+    logical_rect.Unite(sections_bounding_box);
+
+    PhysicalSize container_size = fragment.Size();
+    PhysicalOffset additional_offset_from_table_fragment;
+    if (parent_colgroup) {
+      const TableColumnGeometry& group_geometry =
+          *table_data.FindColumn(*parent_colgroup);
+      // Make the rectangle relative to the parent table-column-group, but keep
+      // track of the offset that we subtract from the "fragment" rect by doing
+      // so, to make it possible to calculate the table column offset relatively
+      // to the root fragmentation context.
+      const LogicalOffset additional_offset(group_geometry.inline_offset,
+                                            logical_rect.offset.block_offset);
+      logical_rect.offset.inline_offset -= group_geometry.inline_offset;
+      logical_rect.offset.block_offset = LayoutUnit();
+      container_size =
+          ToPhysicalSize(LogicalSize(group_geometry.inline_size,
+                                     sections_bounding_box.size.block_size),
+                         writing_direction.GetWritingMode());
+      additional_offset_from_table_fragment =
+          table_converter.ToPhysical(additional_offset, container_size);
+    } else {
+      // The geometry is relative to the inline-start edge of sections, so we
+      // have to add inline-start border/padding and initial border-spacing
+      // manually.
+      logical_rect.offset.inline_offset +=
+          (fragment.Padding() + fragment.Borders())
+              .ConvertToLogical(writing_direction)
+              .inline_start +
+          TableBorderSpacing(table->Style()).inline_size;
+    }
+
+    const PhysicalRect rect =
+        WritingModeConverter(writing_direction, container_size)
+            .ToPhysical(logical_rect);
+    if (!callback({rect, additional_offset_from_table_fragment + rect.offset +
+                             fragment.OffsetFromRootFragmentationContext()})) {
+      return;
+    }
+
+    if (table_break_token_data && table_break_token_data->is_past_table_box) {
+      // End of table grid. Only bottom captions to follow. No table columns
+      // there.
+      return;
     }
   }
-  sections_bounding_box.offset.inline_offset = geometry->inline_offset;
-  sections_bounding_box.size.inline_size = geometry->inline_size;
-  LogicalRect logical_rect(geometry->inline_offset, LayoutUnit(),
-                           geometry->inline_size, LayoutUnit());
-  logical_rect.Unite(sections_bounding_box);
-
-  PhysicalSize container_size = fragment.Size();
-  if (const auto* const group = DynamicTo<LayoutTableColumn>(Parent())) {
-    // Make the rectangle relative to the parent table-column-group.
-    const TableColumnGeometry& group_geometry = *table_data.FindColumn(*group);
-    logical_rect.offset.inline_offset -= group_geometry.inline_offset;
-    logical_rect.offset.block_offset = LayoutUnit();
-    container_size =
-        ToPhysicalSize(LogicalSize(group_geometry.inline_size,
-                                   sections_bounding_box.size.block_size),
-                       writing_direction.GetWritingMode());
-  } else {
-    // The geometry is relative to the inline-start edge of sections, so we have
-    // to add inline-start border/padding and initial border-spacing manually.
-    logical_rect.offset.inline_offset +=
-        (fragment.Padding() + fragment.Borders())
-            .ConvertToLogical(writing_direction)
-            .inline_start +
-        TableBorderSpacing(table->Style()).inline_size;
-  }
-  return WritingModeConverter(writing_direction, container_size)
-      .ToPhysical(logical_rect);
 }
 
 void LayoutTableColumn::StyleDidChange(const ComputedStyle* old_style,

@@ -1,0 +1,1 @@
+- A Page, whose API stays private, breaks a table across columns as Chrome 157 does: between its rows and in its cells, with its captions, borders and spacing. So `getClientRects()` gives a rect for each part of a table, a row, a cell or a `col`, and the `offset*` members and `elementFromPoint()` go by the parts ([runtime.md](docs/runtime.md#layout)).

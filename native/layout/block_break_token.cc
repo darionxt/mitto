@@ -6,7 +6,7 @@
 
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/layout/box_fragment_builder.h"
-#include "mitto/layout/multicol_break_token_data.h"
+#include "mitto/layout/break_token_algorithm_data.h"
 
 namespace mitto {
 

@@ -5,9 +5,8 @@
 // The layout of a table: the inline sizes of its columns, the block sizes of
 // its rows and sections, and where these and the captions go.
 //
-// Blink also breaks a table across fragmentainers, repeats its header and
-// footer there, and keeps where the collapsed borders are, for painting. No box
-// is broken here yet, and nothing is painted.
+// Blink also keeps where the collapsed borders are, for painting, which is not
+// done here.
 //
 // Upstream: third_party/blink/renderer/core/layout/table/table_layout_algorithm.h
 // Upstream: third_party/blink/renderer/core/layout/table/table_layout_algorithm.cc
@@ -57,6 +56,9 @@ class TableLayoutAlgorithm
  public:
   explicit TableLayoutAlgorithm(const LayoutAlgorithmParams& params);
 
+  // For LayoutAlgorithm::Relayout().
+  void SetupRelayoutData(const TableLayoutAlgorithm& previous, RelayoutType);
+
   static LayoutUnit ComputeTableInlineSize(
       const TableNode& table,
       const ConstraintSpace& space,
@@ -92,6 +94,15 @@ class TableLayoutAlgorithm
       const HeapValueVector<TableCaptionResult>& captions,
       const TableBorders& table_borders,
       const LogicalSize& border_spacing);
+
+  // The block-size of the sections before any is stretched, which is the same
+  // for every fragment.
+  LayoutUnit total_table_min_block_size_;
+
+  // Set to true when we're re-laying out without cloning the block-end
+  // decorations, because we have found out that the table box ends in this
+  // fragment.
+  bool is_known_to_be_last_table_box_ = false;
 };
 
 }  // namespace mitto

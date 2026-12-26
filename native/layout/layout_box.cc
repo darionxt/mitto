@@ -213,8 +213,7 @@ bool LayoutBox::IsWritingModeRoot() const {
 }
 
 bool LayoutBox::LacksBreaks() const {
-  return (IsFlexibleBox() || IsLayoutGrid() || IsTable()) &&
-         !IsMonolithicInBlink();
+  return (IsFlexibleBox() || IsLayoutGrid()) && !IsMonolithicInBlink();
 }
 
 bool LayoutBox::IsMonolithicInBlink() const {
