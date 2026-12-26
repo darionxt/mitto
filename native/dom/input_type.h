@@ -228,6 +228,8 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   virtual void HandleKeydownEvent(KeyboardEvent& event);
   virtual void HandleKeypressEvent(KeyboardEvent& event);
   virtual void HandleKeyupEvent(KeyboardEvent& event);
+  // InputTypeView's, before the element's blur event.
+  virtual void HandleBlurEvent() {}
   // Whether `event`, which nothing has handled, submits the element's form, as
   // Enter's keypress does.
   bool ShouldSubmitImplicitly(const Event& event) const;

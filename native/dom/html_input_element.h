@@ -257,6 +257,10 @@ class HTMLInputElement final : public TextControlElement {
   // Without CleanUpActivationBehavior, Blink runs the type's activation as
   // the default handler of its DOMActivate instead.
   void DefaultEventHandler(Event& event) override;
+  // Element: tells the type first.
+  void DispatchBlurEvent(Element* new_focused_element,
+                         FocusType type,
+                         InputDeviceCapabilities* source_capabilities) override;
   // HTMLFormControlElement: a text field's.
   bool CanTriggerImplicitSubmission() const override;
   // Fires the search event of a search input.
