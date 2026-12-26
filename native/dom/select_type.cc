@@ -119,6 +119,12 @@ bool MenuListSelectType::DefaultEventHandler(Event& event) {
     if (key_event->GetModifiers() & kIgnoreModifiers) {
       return false;
     }
+    // PickerIsPopover(): the keys go from option to option in the picker of a
+    // select of several, which a Page can't open, and leave a closed one as it
+    // is.
+    if (select_->IsMultiple()) {
+      return false;
+    }
 
     bool handled = true;
     HTMLOptionElement* option = select_->SelectedOption();

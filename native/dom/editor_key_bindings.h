@@ -26,6 +26,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Copyright 2018 The Chromium Authors
+// Copyright 2020 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -36,6 +37,8 @@
 // with Shift, extend the selection, and Ctrl+A selects all. The keys that
 // change the text have no command here yet.
 //
+// Upstream: cc/input/scroll_utils.cc
+// Upstream: cc/input/scroll_utils.h
 // Upstream: third_party/blink/renderer/core/editing/commands/editor_command.cc
 // Upstream: third_party/blink/renderer/core/editing/commands/move_commands.cc
 // Upstream: third_party/blink/renderer/core/editing/editing_behavior.cc
