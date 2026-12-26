@@ -250,9 +250,10 @@ const Node* NodeForEditability(const Node* node) {
 }
 
 // Whether no selection starts on `element` or in it by what the element is, as
-// the CanStartSelection() of Blink's elements has it: a link, which is dragged
-// in its place, an input that is no text field, and a canvas and a plugin that
-// show none of their content.
+// the CanStartSelection() of Blink's elements has it: an image, a button, a
+// select, what plays media, an input that is no text field, a canvas and a
+// plugin that show none of their content, and a link, which is dragged in its
+// place, unless it is editable.
 bool NeverStartsSelection(const Element& element) {
   if (element.HasHTMLTagName(u"input")) {
     return !pseudo_class_state::IsTextField(element);
@@ -261,7 +262,10 @@ bool NeverStartsSelection(const Element& element) {
       element.HasHTMLTagName(u"embed")) {
     return !HTMLPlugInElement::LaysOutChildren(element);
   }
-  return pseudo_class_state::IsLink(element) && !element.HasHTMLTagName(u"img");
+  return element.HasHTMLTagName(u"img") || element.HasHTMLTagName(u"button") ||
+         element.HasHTMLTagName(u"select") ||
+         element.HasHTMLTagName(u"video") || element.HasHTMLTagName(u"audio") ||
+         (pseudo_class_state::IsLink(element) && !IsEditable(element));
 }
 
 }  // namespace
@@ -483,12 +487,12 @@ PositionWithAffinity AdjustForEditingBoundary(const Position& position) {
 bool CanStartSelection(const Node& node) {
   for (const Node* current = &node; current;
        current = FlatTreeTraversal::Parent(*current)) {
-    if (IsEditable(*current)) {
-      return true;
-    }
     if (current->IsElementNode() &&
         NeverStartsSelection(static_cast<const Element&>(*current))) {
       return false;
+    }
+    if (IsEditable(*current)) {
+      return true;
     }
     const LayoutObject* const layout_object = current->GetLayoutObject();
     if (!layout_object) {

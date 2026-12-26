@@ -225,6 +225,19 @@ CASES: Mapping[str, Case] = {
         ["None"],
         ["mousedown a", "mouseup a", "click a"],
     ),
+    "the text of a button": Case(
+        '<button id="b" style="width: 200px; height: 100px; font: inherit">alpha beta</button>',
+        [(80, 50), "+left", (120, 50), "-left"],
+        ["None"],
+        ["mousedown b", "mouseup b", "click b"],
+    ),
+    "an image": Case(
+        '<img id="i" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"'
+        ' style="display: block; width: 100px; height: 100px"><p id="p">alpha</p>',
+        [(50, 50), *_CLICK],
+        ["None"],
+        ["mousedown i", "mouseup i", "click i"],
+    ),
     "the text of ::before": Case(
         '<style>p::before { content: "XXX"; }</style>' + _TWO,
         [(20, 20), *_CLICK],
