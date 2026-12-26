@@ -1141,6 +1141,8 @@ mitto_bindings_interfaces = [
       "getClientRects",
       "getBoundingClientRect",
       "checkVisibility",
+      "scrollIntoView",
+      "scrollIntoViewIfNeeded",
       "scroll",
       "scrollTo",
       "scrollBy",
