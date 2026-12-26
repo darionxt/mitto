@@ -16777,6 +16777,7 @@ Files:
   native/dom/html_template_element.cc
   native/dom/html_template_element.h
   native/dom/image_input_type.h
+  native/dom/input_type.cc
   native/dom/input_type.h
   native/dom/json_values.cc
   native/dom/json_values.h
@@ -17021,6 +17022,7 @@ Copyright (c) 2009, Google Inc. All rights reserved.
 Copyright (C) 2013 Apple Inc. All rights reserved.
 Copyright (c) 2012, Google Inc. All rights reserved.
 Copyright (C) 2012 Samsung Electronics. All rights reserved.
+Copyright (C) 2010, 2012 Google Inc. All rights reserved.
 Copyright (C) 2016 Google Inc. All rights reserved.
 Copyright (C) 2008 Apple Inc. All Rights Reserved.
 Copyright (C) 2009, 2012 Google Inc. All rights reserved.
@@ -17750,6 +17752,8 @@ Files:
   native/dom/dom_timer.h
   native/dom/editing_utilities.cc
   native/dom/editing_utilities.h
+  native/dom/editor_key_bindings.cc
+  native/dom/editor_key_bindings.h
   native/dom/element_focus.cc
   native/dom/element_inner_text.cc
   native/dom/element_inner_text.h
@@ -17948,6 +17952,10 @@ Copyright (C) 2009 Apple Inc. All Rights Reserved.
 Copyright (C) 2008 Apple Inc. All Rights Reserved.
 Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2009 Google Inc. All rights reserved.
+Copyright (C) 2006, 2007 Apple, Inc.  All rights reserved.
+Copyright (C) 2012 Google, Inc.  All rights reserved.
+Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+Copyright (C) 2009 Igalia S.L.
 Copyright (C) 2009 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2009 Antonio Gomes <tonikitoo@webkit.org>
 All rights reserved.
@@ -18172,6 +18180,8 @@ Files:
   native/dom/id_target_observer.h
   native/dom/image_header.cc
   native/dom/image_header.h
+  native/dom/keyboard_event_manager.cc
+  native/dom/keyboard_event_manager.h
   native/dom/network_information.cc
   native/dom/network_information.h
   native/dom/page_transition_event.cc
@@ -18321,6 +18331,7 @@ Files:
   native/dom/style_images.h
   native/dom/trusted_script.cc
   native/dom/trusted_script.h
+  native/dom/type_ahead.h
   native/dom/window.cc
   native/encoding/html_meta_charset_parser.cc
   native/encoding/html_meta_charset_parser.h
@@ -19547,6 +19558,8 @@ Files:
   native/dom/transform_source.h
   native/dom/tree_walker.cc
   native/dom/tree_walker.h
+  native/dom/type_ahead.cc
+  native/dom/type_ahead.h
   native/dom/ui_event.cc
   native/dom/ui_event.h
   native/dom/ui_event_with_key_state.cc
@@ -23474,6 +23487,8 @@ Files of mitto:
   native/dom/transform_source.h
   native/dom/tree_walker.cc
   native/dom/tree_walker.h
+  native/dom/type_ahead.cc
+  native/dom/type_ahead.h
   native/dom/ui_event.cc
   native/dom/ui_event.h
   native/dom/ui_event_with_key_state.cc

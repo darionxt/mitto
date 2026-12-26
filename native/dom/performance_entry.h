@@ -30,7 +30,7 @@
 // Performance Timeline's PerformanceEntry: what each entry of the timeline
 // has, as Blink's class gives it. Its descendants without a class, such as
 // PerformancePaintTiming, are Known Gaps whose objects have an entry with
-// nothing behind them, as a Page paints nothing and takes no input.
+// nothing behind them, as a Page paints nothing.
 //
 // Upstream: third_party/blink/renderer/core/timing/performance_entry.h
 // Upstream: third_party/blink/renderer/core/timing/performance_entry.cc

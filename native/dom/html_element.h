@@ -123,6 +123,8 @@ class HTMLElement : public Element {
   // Fires a click at the element, which runs its activation behaviour, as
   // Blink's HTMLElement::click() does for a script.
   void Click() { DispatchSimulatedClick(); }
+  // Element: a click.
+  void AccessKeyAction() override;
 
   // CSSOM View's offsets, which element_geometry.cc defines, as Blink's
   // unclosedOffsetParent() and offset*ForBinding() give them: offsetParent
@@ -188,8 +190,8 @@ class HTMLElement : public Element {
       Element& top_layer_element);
   // Blink's InvokePopover(): shows the popover for `invoker`, or makes
   // `invoker` the element that showed it if it shows already. A Page has no
-  // interest invokers, which need hover and focus (roadmap, M9), so a
-  // command's invoker always takes over, as it does in Blink.
+  // interest invokers, which need hover (roadmap, M9), so a command's invoker
+  // always takes over, as it does in Blink.
   void InvokePopover(Element& invoker);
 
   // Commands, as Blink's HTMLElement has them.
@@ -250,6 +252,8 @@ class HTMLElement : public Element {
   bool HasActivationBehavior() const override;
   void RunActivationBehavior(Event& event,
                              EventDispatchHandlingState* state) override;
+  // Node's: Enter and Space click the main summary of a details element.
+  void DefaultEventHandler(Event& event) override;
 
   // The form element that it belongs to, whose scope an event handler that a
   // content attribute set runs in, as Blink's HTMLElement::formOwner() gives
@@ -328,6 +332,11 @@ class HTMLElement : public Element {
   // place of the element's, as a body's and a frameset's do, or empty.
   virtual std::u16string_view WindowEventNameForAttributeName(
       const QualifiedName& name) const;
+
+  // Blink's HandleKeyboardActivation(), for a button and a summary: Enter's
+  // keypress clicks it, and Space holds it down until its keyup, which clicks
+  // it. Returns whether `event` was one of theirs.
+  bool HandleKeyboardActivation(Event& event);
 
  private:
   // The handler that the event handler content attribute `name` sets, with
