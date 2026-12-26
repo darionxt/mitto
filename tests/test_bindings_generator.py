@@ -1016,7 +1016,7 @@ def test_a_nullable_reflected_attribute_reads_its_keywords() -> None:
 )
 def test_a_page_installs_what_its_conditions_allow(condition: Condition, test: str | None) -> None:
     # A Page is a secure top-level window with no origin trials and nothing a context enables, and so are its dedicated
-    # workers, each of whose isolates has only workers' contexts. Each context is cross-origin isolated or not.
+    # workers and worklets. Each context is cross-origin isolated or not, and is a window's or not.
     assert condition_test(condition, "Thing.x") == test
 
 
@@ -2682,6 +2682,70 @@ def test_a_dedicated_workers_global_object_has_what_workers_expose() -> None:
     assert '"WorkerThing"' not in tables(without)
 
 
+def _worklet_definitions(member: Attribute) -> tuple[Definitions, list[ImplementedInterface]]:
+    """A window and a paint worklet that both expose Thing, which has `member`."""
+    thing = _interface(exposure=(("Window", None), ("PaintWorklet", None)), attributes=(member,))
+
+    def global_object(name: str, tag: int, exposure: str) -> Interface:
+        names = (name, "Thing")
+        return _interface(
+            name=name,
+            tag=tag,
+            max_subclass_tag=tag,
+            exposure=((exposure, None),),
+            extended_attributes=_extended("Global"),
+            exposed_constructs=names,
+            exposed=tuple(ExposedConstruct(construct, "interface", construct, ALWAYS) for construct in names),
+        )
+
+    interfaces = {
+        "Thing": thing,
+        "Window": global_object("Window", 2, "Window"),
+        "PaintWorkletGlobalScope": global_object("PaintWorkletGlobalScope", 3, "PaintWorklet"),
+    }
+    return Definitions(interfaces, {}, {}, {}, frozenset()), [
+        ImplementedInterface("Window", "mitto/dom/window.h"),
+        ImplementedInterface("PaintWorkletGlobalScope", "mitto/dom/paint_worklet_global_scope.h"),
+    ]
+
+
+def test_a_paint_worklets_global_object_has_what_worklets_expose() -> None:
+    definitions, implemented = _worklet_definitions(_attribute("size"))
+
+    files = write_bindings(definitions, implemented)
+    without = write_bindings(definitions, implemented[:1])
+
+    header = files["interface_objects.h"]
+    assert "void InstallPaintWorkletInterfaceObjects(v8::Local<v8::Context> context);" in header
+    assert "// once a paint worklet's context exists." in header
+    assert "V8PaintWorkletGlobalScope::kWrapperTypeInfo" in files["interface_objects.cc"]
+    assert "InstallPaintWorkletInterfaceObjects" not in without["interface_objects.h"]
+
+
+@pytest.mark.parametrize(
+    ("exposed", "context_dependent", "written"),
+    [
+        # A window's isolate makes the template that its worklets take too, so what is the window's alone waits for the
+        # context.
+        ("Exposed=Window", True, True),
+        ("Exposed=Window", False, False),
+        ("Exposed=Window,Worker,Worklet", False, True),
+        # is_window() says no in a worker and in a worklet.
+        ("Exposed=Window,Worker", True, False),
+        ("Exposed=PaintWorklet", True, False),
+    ],
+)
+def test_a_worklet_gets_no_member_that_it_does_not_expose(exposed: str, context_dependent: bool, written: bool) -> None:
+    condition = Condition(other=(exposed,), context_dependent=context_dependent)
+    definitions, implemented = _worklet_definitions(_attribute("size", condition=condition))
+
+    if written:
+        write_bindings(definitions, implemented)
+    else:
+        with pytest.raises(UnhandledError, match=r"Thing\.size: .* does not tell a worklet apart"):
+            write_bindings(definitions, implemented)
+
+
 def test_a_stringifier_has_the_condition_of_its_declaration() -> None:
     # DOMMatrixReadOnly's stringifier is [Exposed=Window], so a worker's DOMMatrixReadOnly has no toString().
     on_window = Condition(other=("Exposed=Window",), context_dependent=True)
@@ -3524,19 +3588,107 @@ def test_a_class_returns_a_union_of_values_and_takes_it_nullable() -> None:
     assert converted == [
         "std::optional<BooleanOrUnrestrictedDoubleOrDOMString> value;",
         "if (!info[0]->IsNullOrUndefined() &&",
-        "    !FromV8(isolate, info[0], exception_state, &value.emplace())) {",
+        "    !FromV8BooleanOrUnrestrictedDoubleOrDOMString(isolate, info[0], exception_state, &value.emplace())) {",
         "  return;",
         "}",
     ]
     # A union with an interface that has a class is a value the class makes too, as FormData's get() gives a File or
-    # a string, and a nullable one with a dictionary takes undefined as the dictionary.
+    # a string.
     node_or_string = IdlType(
         TypeKind.UNION, "x", nullable=True, members=(IdlType(TypeKind.INTERFACE, "Node"), members[2])
     )
     assert TypeMapper(frozenset({"Node"}), frozenset()).return_type(node_or_string, "x") == "v8::Local<v8::Value>"
-    with_dictionary = IdlType(TypeKind.UNION, "y", nullable=True, members=(BOOLEAN, IdlType(TypeKind.DICTIONARY, "D")))
+
+
+def test_a_union_with_a_dictionary_goes_to_a_class_and_back() -> None:
+    # Animation's rangeStart, a (TimelineRangeOffset or CSSNumericValue or DOMString).
+    types = TypeMapper(frozenset({"CSSNumericValue"}), frozenset({"TimelineRangeOffset"}))
+    offset = IdlType(TypeKind.DICTIONARY, "TimelineRangeOffset")
+    string = IdlType(TypeKind.STRING, "DOMString")
+    union = IdlType(TypeKind.UNION, "x", members=(offset, IdlType(TypeKind.INTERFACE, "CSSNumericValue"), string))
+
+    assert types.argument_type(union, "x") == "const TimelineRangeOffsetOrCSSNumericValueOrDOMString&"
+    assert types.return_type(union, "x") == "v8::Local<v8::Value>"
+    assert types.used_dictionaries == ["TimelineRangeOffset"]
+
+
+def test_null_and_undefined_leave_a_nullable_union_with_a_dictionary_empty() -> None:
+    # BaseKeyframe's offset, a (double? or TimelineRangeOffset or DOMString): one nullable member makes all of it
+    # nullable, and Web IDL has null come before the dictionary that null and undefined would make too.
+    types = TypeMapper(frozenset(), frozenset({"TimelineRangeOffset"}))
+    double = IdlType(TypeKind.FLOATING_POINT, "double")
+    offset = IdlType(TypeKind.DICTIONARY, "TimelineRangeOffset")
+    string = IdlType(TypeKind.STRING, "DOMString")
+    inner = IdlType(TypeKind.UNION, "(double or TimelineRangeOffset)", nullable=True, members=(double, offset))
+    union = types.reduce(IdlType(TypeKind.UNION, "x", members=(inner, string)))
+
+    assert (union.nullable, union.members) == (True, (double, offset, string))
+    name = "DoubleOrTimelineRangeOffsetOrDOMString"
+    assert types.argument_type(union, "x") == f"const std::optional<{name}>&"
+    converted = types.from_v8(union, "info[0]", "value", Site(fail="return;", argument_index=0), "x")
+    assert converted[:2] == [f"std::optional<{name}> value;", "if (!info[0]->IsNullOrUndefined() &&"]
+
+
+def test_a_class_returns_a_sequence_of_objects() -> None:
+    # KeyframeEffect's getKeyframes().
+    types = TypeMapper(frozenset(), frozenset())
+    keyframes = IdlType(TypeKind.SEQUENCE, "sequence<object>", members=(IdlType(TypeKind.OBJECT, "object"),))
+
+    assert types.return_type(keyframes, "x") == "std::vector<v8::Local<v8::Value>>"
+
+
+def test_a_union_takes_a_number_or_an_empty_list_for_its_default() -> None:
+    # EffectTiming's delay = 0 and duration = "auto", and BasePropertyIndexedKeyframe's easing = [].
+    types = TypeMapper(frozenset({"CSSNumericValue"}), frozenset())
+    numeric = IdlType(TypeKind.INTERFACE, "CSSNumericValue")
+    string = IdlType(TypeKind.STRING, "DOMString")
+    strings = IdlType(TypeKind.SEQUENCE, "sequence<DOMString>", members=(string,))
+    delay = IdlType(TypeKind.UNION, "x", members=(IdlType(TypeKind.FLOATING_POINT, "double"), numeric))
+    easing = IdlType(TypeKind.UNION, "y", members=(string, strings))
+
+    assert types.default_value(delay, "0", "x").startswith("DoubleOrCSSNumericValue(")
+    assert types.default_value(easing, "[]", "y") == "DOMStringOrDOMStringSequence(std::vector<std::u16string>())"
     with pytest.raises(UnhandledError):
-        types.argument_type(with_dictionary, "y")
+        types.default_value(IdlType(TypeKind.UNION, "z", members=(numeric, string)), "0", "z")
+
+
+def test_unions_of_the_same_c_plus_plus_type_convert_on_their_own() -> None:
+    # BasePropertyIndexedKeyframe's composite refuses strings that its easing takes, and both are a std::variant of a
+    # string and a list of strings.
+    def string_or_list(member: IdlType) -> IdlType:
+        sequence = IdlType(TypeKind.SEQUENCE, f"sequence<{member.name}>", members=(member,))
+        return IdlType(TypeKind.UNION, f"({member.name} or {sequence.name})", members=(member, sequence))
+
+    composite = string_or_list(IdlType(TypeKind.ENUMERATION, "Mode"))
+    easing = string_or_list(IdlType(TypeKind.STRING, "DOMString"))
+    members = (
+        DictionaryMember("composite", composite, False, None, ExtendedAttributes(), ALWAYS),
+        DictionaryMember("easing", easing, False, None, ExtendedAttributes(), ALWAYS),
+    )
+    options = Dictionary("Options", None, members, ExtendedAttributes())
+    definitions = Definitions({"Window": _window()}, {"Options": options}, {}, {"Mode": ("add",)}, frozenset())
+    implemented = [ImplementedInterface("Window", "mitto/dom/window.h")]
+
+    files = write_bindings(definitions, implemented, dictionaries=["Options"])
+
+    variant = "std::variant<std::u16string, std::vector<std::u16string>>;"
+    for name in ("ModeOrModeSequence", "DOMStringOrDOMStringSequence"):
+        assert f"using {name} = {variant}" in files["dictionaries.h"]
+        assert files["dictionaries.cc"].count(f"bool FromV8{name}(") == 1
+        assert f"if (!FromV8{name}(isolate, value, exception_state, &converted)) {{" in files["dictionaries.cc"]
+
+
+def test_a_class_can_have_a_dictionary_that_no_member_takes() -> None:
+    # KeyframeEffect takes its keyframes as an object, and converts each to a BaseKeyframe itself.
+    base = Dictionary("BaseKeyframe", None, (), ExtendedAttributes())
+    definitions = Definitions({"Window": _window()}, {"BaseKeyframe": base}, {}, {}, frozenset())
+    implemented = [ImplementedInterface("Window", "mitto/dom/window.h")]
+
+    assert "struct BaseKeyframe" not in write_bindings(definitions, implemented)["dictionaries.h"]
+    files = write_bindings(definitions, implemented, dictionaries=["BaseKeyframe"])
+    assert "struct BaseKeyframe" in files["dictionaries.h"]
+    with pytest.raises(UnhandledError, match="Other is not a dictionary of the database"):
+        write_bindings(definitions, implemented, dictionaries=["Other"])
 
 
 def test_a_sequence_of_an_interface_without_a_class_takes_no_item() -> None:

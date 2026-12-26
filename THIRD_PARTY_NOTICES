@@ -16577,6 +16577,28 @@ Files:
   native/css/css_url_data.cc
   native/css/css_url_data.h
   native/css/style_generator/shorthand_writer.py
+  native/dom/animation/animation.cc
+  native/dom/animation/animation.h
+  native/dom/animation/animation_clock.cc
+  native/dom/animation/animation_clock.h
+  native/dom/animation/animation_effect.cc
+  native/dom/animation/animation_effect.h
+  native/dom/animation/document_animations.cc
+  native/dom/animation/document_animations.h
+  native/dom/animation/document_timeline.cc
+  native/dom/animation/document_timeline.h
+  native/dom/animation/effect_input.cc
+  native/dom/animation/effect_input.h
+  native/dom/animation/effect_model.cc
+  native/dom/animation/effect_model.h
+  native/dom/animation/keyframe_effect.cc
+  native/dom/animation/keyframe_effect.h
+  native/dom/animation/keyframe_effect_model.cc
+  native/dom/animation/keyframe_effect_model.h
+  native/dom/animation/timing.cc
+  native/dom/animation/timing.h
+  native/dom/animation/timing_calculations.cc
+  native/dom/animation/timing_calculations.h
   native/dom/base_button_input_type.cc
   native/dom/base_button_input_type.h
   native/dom/base_checkable_input_type.cc
@@ -16858,8 +16880,11 @@ Files:
   native/style/try_value_flips.h
   native/test/css/color_test.cc
   native/test/css/css_math_expression_test.cc
+  native/test/dom/animation_effect_test.cc
+  native/test/dom/timing_calculations_test.cc
   native/test/layout/layout_unit_test.cc
   native/test/style/css_length_conversion_test.cc
+  native/test/style/timing_function_test.cc
   native/url_user_info.cc
   native/url_user_info.h
   native/web_fonts/web_font_decoder.cc
@@ -16876,6 +16901,7 @@ Copyright (C) 2010 Google Inc. All rights reserved.
 Copyright (C) 2013 Igalia, S.L. All rights reserved.
 Copyright (C) 2014 Google Inc. All rights reserved.
 Copyright (C) 2013 Intel Corporation. All rights reserved.
+Copyright (c) 2014, Google Inc. All rights reserved.
 Copyright (C) 2011 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2015 Google Inc. All rights reserved.
@@ -18943,6 +18969,8 @@ Files:
   native/css/style_sheet_rules.h
   native/css/svg_path.cc
   native/css/svg_path.h
+  native/dom/animation/string_keyframe.cc
+  native/dom/animation/string_keyframe.h
   native/dom/attached_traversals.cc
   native/dom/attached_traversals.h
   native/dom/attr.cc
@@ -19218,6 +19246,7 @@ Files:
   native/dom/style_engine.h
   native/dom/style_images.cc
   native/dom/style_images.h
+  native/dom/style_invalidation.cc
   native/dom/style_resolver.cc
   native/dom/style_resolver.h
   native/dom/style_scope_activations.cc
@@ -19404,6 +19433,8 @@ Files:
   native/style/style_resolver_state.h
   native/style/system_colors.cc
   native/style/system_colors.h
+  native/style/timing_function.cc
+  native/style/timing_function.h
   native/style/transform_operations.cc
   native/style/transform_operations.h
   native/style/variable_names.cc
@@ -19499,6 +19530,9 @@ Copyright (C) Research In Motion Limited 2010. All rights reserved.
 Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
 Copyright (C) 2013 Apple Inc. All rights reserved.
 Copyright (C) Research In Motion Limited 2010, 2012. All rights reserved.
+Copyright (C) 2005, 2006, 2007, 2008, 2011, 2012 Apple Inc. All rights
+    reserved.
+Copyright (C) 2008 David Levin <levin@chromium.org>
 (C) 2001 Dirk Mueller (mueller@kde.org)
 (C) 2006 Alexey Proskuryakov (ap@webkit.org)
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2011, 2012 Apple Inc. All
@@ -19702,9 +19736,6 @@ Copyright (C) 2008 David Smith <catfish.man@gmail.com>
 Copyright (C) 2004, 2005, 2008 Nikolas Zimmermann <zimmermann@kde.org>
 Copyright (C) 2004, 2005, 2007 Rob Buis <buis@kde.org>
 Copyright (C) 2005, 2006, 2007, 2008, 2011 Apple Inc. All rights reserved.
-Copyright (C) 2005, 2006, 2007, 2008, 2011, 2012 Apple Inc. All rights
-    reserved.
-Copyright (C) 2008 David Levin <levin@chromium.org>
 Copyright (C) 2005, 2006, 2008, 2010, 2013 Apple Inc. All rights reserved.
 Copyright (C) 2010 Patrick Gansterer <paroga@paroga.com>
 Copyright (C) 2004, 2005, 2006, 2008, 2009, 2011 Apple Inc. All rights
@@ -22753,6 +22784,8 @@ Files of mitto:
   native/css/style_sheet_rules.h
   native/css/svg_path.cc
   native/css/svg_path.h
+  native/dom/animation/string_keyframe.cc
+  native/dom/animation/string_keyframe.h
   native/dom/attached_traversals.cc
   native/dom/attached_traversals.h
   native/dom/attr.cc
@@ -23045,6 +23078,7 @@ Files of mitto:
   native/dom/style_engine.h
   native/dom/style_images.cc
   native/dom/style_images.h
+  native/dom/style_invalidation.cc
   native/dom/style_resolver.cc
   native/dom/style_resolver.h
   native/dom/style_scope_activations.cc
@@ -23237,6 +23271,8 @@ Files of mitto:
   native/style/style_resolver_state.h
   native/style/system_colors.cc
   native/style/system_colors.h
+  native/style/timing_function.cc
+  native/style/timing_function.h
   native/style/transform_operations.cc
   native/style/transform_operations.h
   native/style/variable_names.cc

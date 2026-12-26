@@ -34,6 +34,7 @@ _FLAGS = {
     "visited": "kVisited",
     "is_internal": "kInternal",
     "is_animation_property": "kAnimation",
+    "effective_is_animation_affecting": "kAnimationAffecting",
     "affected_by_all": "kAffectedByAll",
     "supports_incremental_style": "kSupportsIncrementalStyle",
     "idempotent": "kIdempotent",

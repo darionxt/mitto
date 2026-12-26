@@ -26,6 +26,10 @@
 // THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/dom/page_interfaces.h"
 
@@ -36,7 +40,9 @@
 #include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/v8_dedicated_worker_global_scope.h"
+#include "mitto/bindings/v8_paint_worklet_global_scope.h"
 #include "mitto/bindings/v8_window.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/custom_element.h"
 #include "mitto/dom/dedicated_worker_global_scope.h"
 #include "mitto/dom/document.h"
@@ -44,6 +50,7 @@
 #include "mitto/dom/event_handlers.h"
 #include "mitto/dom/html_tree_builder.h"
 #include "mitto/dom/objects_behind.h"
+#include "mitto/dom/paint_worklet_global_scope.h"
 #include "mitto/dom/window.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
@@ -141,6 +148,40 @@ v8::Local<v8::Context> NewWorkerContext(v8::Isolate* isolate,
   // installs what the context decides, and then has V8 extend the context.
   did_create(context);
   bindings::InstallWorkerInterfaceObjects(context);
+  isolate->InstallConditionalFeatures(context);
+  return context;
+}
+
+// Upstream: third_party/blink/renderer/modules/csspaint/paint_worklet_global_scope.cc
+v8::Local<v8::Context> NewPaintWorkletContext(
+    v8::Isolate* isolate,
+    Window& window,
+    DidCreateScriptContext did_create) {
+  // The window's context gave the isolate's data its hooks.
+  const v8::Local<v8::ObjectTemplate> global_template =
+      bindings::PerIsolateData::From(isolate)
+          ->InterfaceTemplate(
+              isolate, &bindings::V8PaintWorkletGlobalScope::kWrapperTypeInfo)
+          ->InstanceTemplate();
+  const v8::Local<v8::Context> context =
+      v8::Context::New(isolate, nullptr, global_template);
+  const v8::Context::Scope context_scope(context);
+  bindings::SetWorklet(context);
+  PaintWorkletGlobalScope* const scope =
+      PaintWorkletGlobalScope::Create(window);
+  scope->AssociateWithContext(isolate, context);
+  scope->BindToContext(isolate, context);
+  // The window's, which the scope's own opaque origin has no part in.
+  scope->SetSecureContext(window.IsSecureContext());
+  bindings::SetSecureContext(context, window.IsSecureContext());
+  scope->SetCrossOriginIsolatedCapability(
+      window.CrossOriginIsolatedCapability());
+  bindings::SetCrossOriginIsolated(context,
+                                   window.CrossOriginIsolatedCapability());
+  scope->InitContentSecurityPolicy(
+      window.GetContentSecurityPolicy()->GetParsedPolicies());
+  did_create(context);
+  bindings::InstallPaintWorkletInterfaceObjects(context);
   isolate->InstallConditionalFeatures(context);
   return context;
 }
