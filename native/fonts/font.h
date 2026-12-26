@@ -62,6 +62,8 @@ class Font {
   // page's faces changed. The list and the fonts below live until the first use
   // of this after such a change.
   FontFallbackList& EnsureFontFallbackList() const;
+  // Whether they have been looked for since the page's faces last changed.
+  bool HasValidFallbackList() const;
 
   // The font whose metrics lines and the font's units go by, those that `ch`
   // and `ic` go by, and the one whose space the width of a tab goes by. Looking

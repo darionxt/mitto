@@ -60,6 +60,9 @@ class FontSelector : public base::RefCounted<FontSelector> {
   FontSelector(const FontSelector&) = delete;
   FontSelector& operator=(const FontSelector&) = delete;
 
+  // False if the document has no face at all, for which nobody has to ask.
+  virtual bool HasFaces() const;
+
   // The faces of a family that fit a style best, or null if the document has
   // none of that name, or none that gives a font. A face that still loads gives
   // one of FontCache::GetLoadingFallbackFontData(). `family` is as the style

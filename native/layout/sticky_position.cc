@@ -91,6 +91,7 @@
 #include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/map_coordinates.h"
+#include "mitto/layout/scrollable_area.h"
 #include "mitto/layout/table/layout_table.h"
 #include "mitto/layout/table/layout_table_cell.h"
 #include "mitto/layout/table/layout_table_row.h"
@@ -98,6 +99,7 @@
 #include "mitto/style/length.h"
 #include "mitto/style/length_functions.h"
 #include "mitto/style/writing_direction_mode.h"
+#include "ui/gfx/geometry/point.h"
 
 namespace mitto {
 
@@ -116,18 +118,11 @@ Range RangeOf(const PhysicalRect& rect, PhysicalAxis axis) {
                                            : Range{rect.Y(), rect.Height()};
 }
 
-// PaintLayerScrollableArea::ScrollableAxes().
 bool ScrollsAlong(const LayoutBox& box, PhysicalAxis axis) {
-  if (!box.IsScrollContainer()) {
-    return false;
-  }
-  // The LayoutView (viewport) always scrolls both axes.
-  if (box.IsLayoutView()) {
-    return true;
-  }
-  const ComputedStyle& style = box.Style();
-  return axis == PhysicalAxis::kHorizontal ? style.IsOverflowValueScrollableX()
-                                           : style.IsOverflowValueScrollableY();
+  return static_cast<bool>(ScrollableAxes(box) &
+                           (axis == PhysicalAxis::kHorizontal
+                                ? kPhysicalAxesHorizontal
+                                : kPhysicalAxesVertical));
 }
 
 // Null where none is, as `overflow: clip` on the root element makes it.
@@ -138,6 +133,37 @@ const LayoutBox* ScrollContainerOf(const LayoutBoxModelObject& object,
     container = container->ContainingBlock();
   }
   return container;
+}
+
+// Whether a fixed box around `object` keeps it from moving with what is in
+// `scroll_container`.
+bool IsFixedToView(const LayoutBoxModelObject& object,
+                   const LayoutBox& scroll_container) {
+  if (!scroll_container.IsLayoutView()) {
+    return false;
+  }
+  const LayoutBoxModelObject* outermost = &object;
+  while (outermost->ContainingBlock() != &scroll_container) {
+    outermost = outermost->ContainingBlock();
+  }
+  return outermost->IsFixedPositioned();
+}
+
+// How far the constraining rect of a scroll container is from where it is
+// before any scroll: by LayoutBox::ComputeStickyConstrainingRect() back from
+// the scroll origin, and by ComputeOffset() on by the scroll position.
+LayoutUnit ScrollOffsetOf(const LayoutBoxModelObject& object,
+                          const LayoutBox& scroll_container,
+                          PhysicalAxis axis) {
+  const bool horizontal = axis == PhysicalAxis::kHorizontal;
+  if (IsFixedToView(object, scroll_container)) {
+    // If the sticky object is fixed to view, it doesn't scroll, so ignore
+    // the scroll position.
+    const gfx::Point origin = ScrollOrigin(scroll_container);
+    return -LayoutUnit(horizontal ? origin.x() : origin.y());
+  }
+  const PhysicalOffset offset = ScrolledContentOffset(scroll_container);
+  return horizontal ? offset.left : offset.top;
 }
 
 // LayoutBoxModelObject::StickyContainer(), without the anonymous ones. That of
@@ -273,7 +299,8 @@ StickyPosition::Axis ComputeAxis(const LayoutBoxModelObject& object,
   // LayoutBox::ComputeStickyConstrainingRect().
   PhysicalRect constraining_rect = OverflowClipRect(*scroll_container);
   constraining_rect.Contract(scroll_container->PaddingOutsets());
-  const Range constraining = RangeOf(constraining_rect, axis);
+  Range constraining = RangeOf(constraining_rect, axis);
+  constraining.offset += ScrollOffsetOf(object, *scroll_container, axis);
   Range containing_block = RangeOf(
       ContainingBlockRect(object, sticky_container, *scroll_container), axis);
   Range sticky_box = RangeOf(StickyBoxRect(object, *scroll_container), axis);

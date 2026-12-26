@@ -20,6 +20,7 @@
 
 #include "base/check_op.h"
 #include "base/compiler_specific.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "v8/include/cppgc/allocation.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
@@ -102,8 +103,22 @@ class HeapVector {
     size_ = 0;
   }
 
-  // The items, on the stack, where the collector finds them.
-  std::vector<T*> ToVector() const {
+  // A copy whose buffer is on the C++ heap too, which holds each item, a weak
+  // list's too, for as long as it is on the stack: for a loop that may change
+  // this list, allocate or run script.
+  HeapValueVector<cppgc::Member<T>> ToVector() const {
+    HeapValueVector<cppgc::Member<T>> items;
+    items.reserve(size_);
+    for (size_t i = 0; i < size_; ++i) {
+      items.push_back(buffer_->at(i));
+    }
+    return items;
+  }
+
+  // A copy that holds none of the items, since the collector does not look
+  // into a std::vector's buffer: something else has to hold them, or nothing
+  // may be allocated, until the last use of the copy.
+  std::vector<T*> ToStdVector() const {
     std::vector<T*> items;
     items.reserve(size_);
     for (size_t i = 0; i < size_; ++i) {

@@ -13,7 +13,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/position.h"
-#include "mitto/dom/selection_in_dom_tree.h"
+#include "mitto/dom/selection_template.h"
 #include "mitto/dom/window.h"
 #include "mitto/test/dom/styled_document.h"
 #include "v8/include/cppgc/macros.h"
@@ -68,6 +68,13 @@ class EditingDocument {
   const SelectionInDomTree& Selection() const { return selection_; }
   const Position& Focus() const { return selection_.focus; }
 
+  // The markup of the body as it is now, without attributes and `<style>`
+  // elements, with a "^" at the anchor of `selection` and a "|" at its focus,
+  // or only a "|" at both. A place outside of the body does not show.
+  std::string Markup(const SelectionInDomTree& selection) const;
+  std::string Markup(const Position& caret) const;
+  std::string Markup(const PositionInFlatTree& caret) const;
+
  private:
   const StyledDocument document_;
   // Nothing is editable in a document that no window shows.
@@ -83,6 +90,7 @@ std::string Dump(const Position& position);
 std::string Dump(const PositionInFlatTree& position);
 // The anchor and the focus, as `BR@beforeAnchor, BR@afterAnchor`.
 std::string Dump(const SelectionInDomTree& selection);
+std::string Dump(const SelectionInFlatTree& selection);
 
 }  // namespace mitto
 

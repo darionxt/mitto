@@ -70,9 +70,6 @@
 //               (http://www.torchmobile.com/)
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
 //               All rights reserved.
-// Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
-// rights reserved.
-// Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 // Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
 //               All rights reserved.
 //
@@ -121,14 +118,12 @@
 //
 // The hit test of a box's fragment, by the paint phases that Blink's
 // BoxFragmentPainter paints it in, and the members of Blink's LayoutObject,
-// LayoutBox, LayoutInline, FragmentItem and ComputedStyle that it reads, which
-// are functions here, as nothing else needs them yet. Nothing paints.
+// LayoutBox, LayoutInline and FragmentItem that it reads, which are functions
+// here, as nothing else needs them yet. Nothing paints.
 //
 // Upstream: third_party/blink/renderer/core/paint/box_fragment_painter.h
 // Upstream: third_party/blink/renderer/core/paint/box_fragment_painter.cc
-// Upstream: third_party/blink/renderer/core/paint/contoured_border_geometry.h
 // Upstream: third_party/blink/renderer/core/paint/inline_box_fragment_painter.h
-// Upstream: third_party/blink/renderer/core/paint/contoured_border_geometry.cc
 // Upstream: third_party/blink/renderer/core/paint/paint_layer_scrollable_area.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_block_flow.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_box.h
@@ -142,21 +137,17 @@
 // Upstream: third_party/blink/renderer/core/layout/inline/fragment_item.h
 // Upstream: third_party/blink/renderer/core/layout/physical_box_fragment.cc
 // Upstream: third_party/blink/renderer/core/layout/physical_fragment.h
-// Upstream: third_party/blink/renderer/core/style/computed_style.h
 
 #ifndef MITTO_LAYOUT_BOX_FRAGMENT_PAINTER_H_
 #define MITTO_LAYOUT_BOX_FRAGMENT_PAINTER_H_
 
-#include "mitto/geometry/float_rounded_rect.h"
 #include "mitto/geometry/physical_offset.h"
-#include "mitto/layout/geometry/box_sides.h"
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/hit_test_phase.h"
 #include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
-class ComputedStyle;
 class HitTestLocation;
 class HitTestResult;
 class LayoutBox;
@@ -171,25 +162,6 @@ class PaintLayer;
 class PhysicalBoxFragment;
 class PhysicalFragment;
 class PhysicalLineBoxFragment;
-
-// ComputedStyle::HasBorderRadius(): whether `style` rounds a corner, which a
-// border-shape leaves to its shapes.
-bool HasBorderRadius(const ComputedStyle& style);
-
-// ContouredBorderGeometry::PixelSnappedContouredBorder() and
-// PixelSnappedContouredInnerBorder(): the border box of a box at `border_rect`,
-// and the inside of its borders, snapped to pixels, with the radii of the
-// corners that `style` rounds. A part of an inline box has a round corner only
-// between two sides that it includes, and the inside of borders is of a box
-// with all its sides, as one of one fragment has them. A corner shape other
-// than round or square has the curve of round.
-FloatRoundedRect PixelSnappedRoundedBorder(
-    const ComputedStyle& style,
-    const PhysicalRect& border_rect,
-    PhysicalBoxSides sides_to_include = PhysicalBoxSides());
-FloatRoundedRect PixelSnappedRoundedInnerBorder(
-    const ComputedStyle& style,
-    const PhysicalRect& border_rect);
 
 // LayoutObject::NodeForHitTest() and PhysicalFragment::NodeForHitTest(): the
 // node that a hit on `object` hits, which is the pseudo-element of an
@@ -282,7 +254,7 @@ class BoxFragmentPainter {
                          const PhysicalOffset& offset) const;
     // Same as |AddNodeToResult|, except that |offset| is in the content
     // coordinate system rather than the container coordinate system. They
-    // differ when |container| is a scroll container, which nothing is yet.
+    // differ when |container| is a scroll container.
     bool AddNodeToResultWithContentOffset(Node* node,
                                           const PhysicalBoxFragment& container,
                                           const PhysicalRect& bounds_rect,
@@ -342,6 +314,8 @@ class BoxFragmentPainter {
   // The view hits the document element where no box of the document is.
   bool UpdateHitTestResultForView(const PhysicalRect& bounds_rect,
                                   const HitTestContext& hit_test) const;
+  // How far the box has scrolled what is in it.
+  PhysicalOffset PixelSnappedScrollOffset() const;
 
   const PhysicalBoxFragment& box_fragment_;
   // The items of the lines of the fragment, or null if it holds no lines.

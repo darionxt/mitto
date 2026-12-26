@@ -1,5 +1,7 @@
 # What lays out the lines of a block, which //mitto/dom holds.
 mitto_layout_inline_sources = [
+  "//mitto/layout/inline/bidi_adjustment.cc",
+  "//mitto/layout/inline/bidi_adjustment.h",
   "//mitto/layout/inline/fragment_item.cc",
   "//mitto/layout/inline/fragment_item.h",
   "//mitto/layout/inline/fragment_items.cc",
@@ -12,6 +14,8 @@ mitto_layout_inline_sources = [
   "//mitto/layout/inline/inline_box_state.h",
   "//mitto/layout/inline/inline_break_token.cc",
   "//mitto/layout/inline/inline_break_token.h",
+  "//mitto/layout/inline/inline_caret_position.cc",
+  "//mitto/layout/inline/inline_caret_position.h",
   "//mitto/layout/inline/inline_child_layout_context.cc",
   "//mitto/layout/inline/inline_child_layout_context.h",
   "//mitto/layout/inline/inline_cursor.cc",

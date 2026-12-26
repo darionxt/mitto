@@ -7,7 +7,7 @@ See docs/capture.md for what stays, what goes, and why.
 import contextlib
 import json
 import re
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 
 from tools.capture import http3
 from tools.capture.cases import CASES, PROXY_CONNECT, Case
@@ -138,8 +138,10 @@ def normal_form(recording: Recording, cases: Iterable[Case] = CASES, ordered: It
     first, *others = carriers
     connection_form = _normal_connection(first)
     for other in others:
-        if _normal_connection(other) != connection_form:
-            raise RecordingError(f"connections {first.id} and {other.id} carried requests but look different")
+        other_form = _normal_connection(other)
+        if other_form != connection_form:
+            unlike = "; ".join(_unlike(connection_form, other_form))
+            raise RecordingError(f"connections {first.id} and {other.id} carried requests but look different: {unlike}")
     requests: dict[str, Json] = {}
     for case in cases:
         found = _first_request(carriers, case)
@@ -190,6 +192,22 @@ def _was_refused(recording: Recording, case: Case) -> bool:
     return any(
         request.target == case.refused_path for connection in recording.connections for request in connection.requests
     )
+
+
+def _unlike(first: Json, other: Json, field: str = "") -> Iterator[str]:
+    """Say where two normal forms of connections differ, such as in a stream that only one of them opened: each field,
+    and what each of the two has there, of a list only the items that the other lacks, unless they differ in order."""
+    if isinstance(first, dict) and isinstance(other, dict):
+        for name in dict.fromkeys((*first, *other)):
+            if name not in first or name not in other or first[name] != other[name]:
+                yield from _unlike(first.get(name), other.get(name), f"{field}.{name}" if field else name)
+        return
+    if isinstance(first, list) and isinstance(other, list):
+        only_first = [item for item in first if item not in other]
+        only_other = [item for item in other if item not in first]
+        if only_first or only_other:
+            first, other = only_first, only_other
+    yield f"{field} {json.dumps(first)} and {json.dumps(other)}"
 
 
 def _normal_connection(connection: ConnectionRecord | QuicConnectionRecord) -> dict[str, Json]:

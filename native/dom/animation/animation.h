@@ -57,6 +57,7 @@ class ExceptionState;
 class AnimationEffect;
 class AnimationTimeline;
 class Document;
+class Element;
 class KeyframeEffect;
 
 // What has an animation worked out again.
@@ -65,6 +66,8 @@ enum class TimingUpdateReason {
   kOnDemand,
   // A frame, which alone ends an animation as its time runs out.
   kForAnimationFrame,
+  // commitStyles(), for which the end of the active interval is still in it.
+  kForCommitStyles,
 };
 
 // https://drafts.csswg.org/web-animations-1/#the-animation-interface
@@ -117,6 +120,7 @@ class Animation final : public EventTarget {
   v8::Local<v8::Promise> Finished();
   v8::Local<v8::Promise> Ready();
   void Cancel();
+  void CommitStyles(bindings::ExceptionState& exception_state);
   void Finish(bindings::ExceptionState& exception_state);
   void Pause(bindings::ExceptionState& exception_state);
   void Persist();
@@ -158,6 +162,9 @@ class Animation final : public EventTarget {
   // How long it is until the effect needs a frame, or nullopt if time does not
   // change it.
   std::optional<AnimationTimeDelta> TimeToEffectChange();
+  // Whether it runs backwards and is right at the end of its start delay, where
+  // TimeToEffectChange() has no time, as in Blink, though it goes on to 0.
+  bool IsReversedAtEndOfDelay();
 
   // For its timeline: whether it is among those that time may change.
   bool NeedsTimelineUpdate() const { return needs_timeline_update_; }
@@ -247,6 +254,9 @@ class Animation final : public EventTarget {
 
   void ResolvePromiseMaybeAsync(AnimationPromise& promise);
   void RejectAndResetPromiseMaybeAsync(AnimationPromise& promise);
+
+  // Gives the inline style of `target` what the animated properties come to.
+  void CommitStylesTo(Element& target);
 
   // HasPendingActivity(): whether a script may yet hear from it.
   bool HasPendingActivity() const;

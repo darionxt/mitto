@@ -16,9 +16,12 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/layout/layout_box.h"
+#include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/physical_fragment.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/style_anchor_types.h"
+#include "ui/gfx/geometry/quad_f.h"
+#include "ui/gfx/geometry/rect_f.h"
 
 namespace mitto {
 
@@ -86,9 +89,13 @@ void AnchorKey::Trace(cppgc::Visitor* visitor) const {
 }
 
 AnchorReference::AnchorReference(const Element& element,
-                                 const PhysicalRect& rect,
+                                 const TransformState& transform_state,
                                  bool is_out_of_flow)
-    : rect_(rect), element_(&element), is_out_of_flow_(is_out_of_flow) {}
+    : transform_state_(transform_state),
+      element_(&element),
+      is_out_of_flow_(is_out_of_flow) {}
+
+AnchorReference::~AnchorReference() = default;
 
 void AnchorReference::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(element_);
@@ -97,6 +104,11 @@ void AnchorReference::Trace(cppgc::Visitor* visitor) const {
 
 const LayoutObject* AnchorReference::GetLayoutObject() const {
   return element_->GetLayoutObject();
+}
+
+PhysicalRect AnchorReference::TransformedBoundingRect() const {
+  return PhysicalRect::EnclosingRect(
+      transform_state_.MappedQuad().BoundingBox());
 }
 
 AnchorMap::AnchorMap() = default;
@@ -143,10 +155,10 @@ const AnchorReference* AnchorMap::Find(
 
 void AnchorMap::Set(const AnchorKey& key,
                     const LayoutObject& layout_object,
-                    const PhysicalRect& rect,
+                    const TransformState& transform_state,
                     SetOptions options) {
   Set(key, bindings::MakeGarbageCollected<AnchorReference>(
-               ElementOf(layout_object), rect,
+               ElementOf(layout_object), transform_state,
                /*is_out_of_flow=*/options == SetOptions::kOutOfFlow));
 }
 
@@ -174,7 +186,10 @@ void AnchorMap::Set(const AnchorKey& key, AnchorReference* reference) {
   for (AnchorReference* existing = entry.first.Get(); existing;
        existing = existing->next_.Get()) {
     if (existing->element_ == reference->element_) {
-      existing->rect_.Unite(reference->rect_);
+      gfx::RectF rect = existing->transform_state_.MappedQuad().BoundingBox();
+      rect.Union(reference->transform_state_.MappedQuad().BoundingBox());
+      existing->transform_state_ = TransformState(
+          TransformState::kApplyTransformDirection, gfx::QuadF(rect));
       return;
     }
   }
@@ -204,7 +219,7 @@ void AnchorMap::Merge(const AnchorMap& other) {
       const LayoutObject* const layout_object = reference->GetLayoutObject();
       DCHECK(layout_object);
       if (layout_object) {
-        Set(entry.key, *layout_object, reference->Rect(),
+        Set(entry.key, *layout_object, reference->transform_state_,
             reference->IsOutOfFlow() ? SetOptions::kOutOfFlow
                                      : SetOptions::kInFlow);
       }
@@ -214,6 +229,8 @@ void AnchorMap::Merge(const AnchorMap& other) {
 
 void AnchorMap::SetFromChild(const PhysicalFragment& child,
                              PhysicalOffset offset,
+                             const LayoutObject& container_object,
+                             PhysicalSize container_size,
                              SetOptions options) {
   for (const Entry& entry : child.GetAnchorMap()->entries_) {
     for (const AnchorReference* reference = entry.first.Get(); reference;
@@ -223,9 +240,10 @@ void AnchorMap::SetFromChild(const PhysicalFragment& child,
       if (!layout_object) {
         continue;
       }
-      PhysicalRect rect = reference->Rect();
-      rect.Move(offset);
-      Set(entry.key, *layout_object, rect, options);
+      TransformState transform_state(reference->transform_state_);
+      UpdateTransformState(child, offset, container_object, container_size,
+                           transform_state);
+      Set(entry.key, *layout_object, transform_state, options);
     }
   }
 }

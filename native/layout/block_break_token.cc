@@ -32,7 +32,9 @@ BlockBreakToken::BlockBreakToken(PassKey, BoxFragmentBuilder* builder)
       sequence_number_(builder->sequence_number_),
       is_caused_by_column_spanner_(builder->FoundColumnSpanner()),
       is_at_block_end_(builder->is_at_block_end_),
-      has_seen_all_children_(builder->has_seen_all_children_) {}
+      has_seen_all_children_(builder->has_seen_all_children_),
+      has_unpositioned_list_marker_(
+          static_cast<bool>(builder->GetUnpositionedListMarker())) {}
 
 BlockBreakToken::BlockBreakToken(PassKey,
                                  LayoutInputNode node,
@@ -40,7 +42,8 @@ BlockBreakToken::BlockBreakToken(PassKey,
     : BreakToken(node),
       box_(node.GetLayoutBox()),
       is_break_before_(true),
-      is_forced_break_(is_forced_break) {}
+      is_forced_break_(is_forced_break),
+      has_unpositioned_list_marker_(node.IsListItem()) {}
 
 bool BlockBreakToken::IsInParallelFlow() const {
   return IsAtBlockEnd();

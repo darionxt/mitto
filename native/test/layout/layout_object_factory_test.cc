@@ -55,7 +55,7 @@ TEST(LayoutObjectFactoryTest, Displays) {
       {EDisplay::kBlock, "BlockFlow"},
       {EDisplay::kFlowRoot, "BlockFlow"},
       {EDisplay::kInlineBlock, "BlockFlow"},
-      {EDisplay::kListItem, "BlockFlow"},
+      {EDisplay::kListItem, "ListItem"},
       {EDisplay::kTable, "Table"},
       {EDisplay::kInlineTable, "Table"},
       {EDisplay::kTableRowGroup, "TableSection"},

@@ -1,0 +1,1 @@
+- A Page, whose API stays private, has the font faces of its document: `FontFace`, `document.fonts` and `@font-face`, with fonts from a buffer or from `local()`, which text is laid out in as in Chrome. Fonts at a `url()` do not load yet ([runtime.md](docs/runtime.md#fonts-and-text)).

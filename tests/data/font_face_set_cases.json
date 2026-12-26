@@ -1,0 +1,3332 @@
+{
+ "chrome": "157.0.8103.79",
+ "cases": {
+  "events-of-no-face": {
+   "requests": [],
+   "entries": [],
+   "value": [
+    "load",
+    [
+     "ready",
+     "loaded",
+     true
+    ]
+   ]
+  },
+  "events-of-no-face-used": {
+   "requests": [],
+   "entries": [],
+   "value": [
+    "load",
+    [
+     "ready",
+     "loaded",
+     true
+    ]
+   ]
+  },
+  "events-of-a-face": {
+   "requests": [
+    [
+     "/x.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/x.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    [
+     "loading",
+     "loading",
+     []
+    ],
+    "load",
+    [
+     "loadingdone",
+     "loaded",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "ready",
+     "loaded",
+     true
+    ]
+   ]
+  },
+  "events-of-some-that-fail": {
+   "requests": [
+    [
+     "/broken-z.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/missing-y.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/x.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/broken-z.ttf",
+     "css"
+    ],
+    [
+     "{A}/missing-y.ttf",
+     "css"
+    ],
+    [
+     "{A}/x.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    [
+     "loading",
+     "loading",
+     []
+    ],
+    [
+     "loadingdone",
+     "loaded",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "loadingerror",
+     "loaded",
+     [
+      "y normal error",
+      "z normal error"
+     ]
+    ],
+    [
+     "ready",
+     "loaded",
+     true
+    ]
+   ]
+  },
+  "events-of-one-that-fails": {
+   "requests": [
+    [
+     "/missing-x.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/missing-x.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    [
+     "loading",
+     "loading",
+     []
+    ],
+    "load",
+    [
+     "loadingdone",
+     "loaded",
+     []
+    ],
+    [
+     "loadingerror",
+     "loaded",
+     [
+      "x normal error"
+     ]
+    ],
+    [
+     "ready",
+     "loaded",
+     true
+    ]
+   ]
+  },
+  "events-of-local": {
+   "requests": [],
+   "entries": [],
+   "value": [
+    "load",
+    [
+     "loading",
+     "loading",
+     []
+    ],
+    [
+     "loadingdone",
+     "loaded",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "ready",
+     "loaded",
+     true
+    ]
+   ]
+  },
+  "events-of-no-local": {
+   "requests": [],
+   "entries": [],
+   "value": [
+    "load",
+    [
+     "loading",
+     "loading",
+     []
+    ],
+    [
+     "loadingdone",
+     "loaded",
+     []
+    ],
+    [
+     "loadingerror",
+     "loaded",
+     [
+      "x normal error"
+     ]
+    ],
+    [
+     "ready",
+     "loaded",
+     true
+    ],
+    [
+     "x normal error"
+    ]
+   ]
+  },
+  "events-of-a-buffer": {
+   "requests": [
+    [
+     "/half-x.ttf",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "empty",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/half-x.ttf",
+     "fetch"
+    ]
+   ],
+   "value": [
+    "load",
+    [
+     "ready",
+     "loaded",
+     true
+    ],
+    [
+     "loaded",
+     [
+      "half"
+     ]
+    ]
+   ]
+  },
+  "events-of-another-round": {
+   "requests": [
+    [
+     "/x.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/y.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/x.ttf",
+     "css"
+    ],
+    [
+     "{A}/y.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    [
+     "loading",
+     "loading",
+     []
+    ],
+    "load",
+    [
+     "loadingdone",
+     "loaded",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "ready",
+     "loaded",
+     true
+    ],
+    "loaded",
+    "loading",
+    [
+     "loading",
+     "loading",
+     []
+    ],
+    [
+     "loadingdone",
+     "loaded",
+     [
+      "y normal loaded"
+     ]
+    ]
+   ]
+  },
+  "events-of-a-face-in-no-set": {
+   "requests": [
+    [
+     "/x.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/x.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    "load",
+    [
+     "ready",
+     "loaded",
+     true
+    ],
+    [
+     "loaded",
+     "loading"
+    ],
+    [
+     "loaded",
+     "loaded"
+    ]
+   ]
+  },
+  "events-themselves": {
+   "requests": [
+    [
+     "/x.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/x.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    null,
+    null,
+    null,
+    [
+     "onloading",
+     true,
+     "[object FontFaceSetLoadEvent]",
+     true,
+     false,
+     false,
+     true,
+     false,
+     true,
+     false
+    ],
+    [
+     "onloadingdone",
+     true,
+     "[object FontFaceSetLoadEvent]",
+     true,
+     false,
+     false,
+     true,
+     false,
+     true,
+     true
+    ]
+   ]
+  },
+  "events-of-scripts": {
+   "requests": [],
+   "entries": [],
+   "value": [
+    [
+     "a",
+     false,
+     false,
+     false,
+     [],
+     false,
+     true
+    ],
+    [
+     "b",
+     true,
+     false,
+     false,
+     [
+      "x normal unloaded",
+      "x normal unloaded"
+     ],
+     false,
+     true
+    ],
+    "TypeError TypeError: Failed to construct 'FontFaceSetLoadEvent': 1 argument required, but only 0 present.",
+    "TypeError TypeError: Failed to construct 'FontFaceSetLoadEvent': Please use the 'new' operator, this DOM object constructor cannot be called as a function.",
+    "TypeError TypeError: Failed to construct 'FontFaceSetLoadEvent': Failed to read the 'fontfaces' property from 'FontFaceSetLoadEventInit': Failed to convert value to 'FontFace'.",
+    "TypeError TypeError: Failed to construct 'FontFaceSetLoadEvent': Failed to read the 'fontfaces' property from 'FontFaceSetLoadEventInit': The object must have a callable @@iterator property.",
+    [
+     "a",
+     false,
+     false,
+     false,
+     [],
+     false,
+     true
+    ],
+    1,
+    "FontFaceSetLoadEvent"
+   ]
+  },
+  "events-while-loading-added": {
+   "requests": [
+    [
+     "/held.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/held.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    "load",
+    [
+     "ready",
+     "loaded",
+     true
+    ],
+    "loaded",
+    "loading",
+    "loading",
+    [
+     "loading",
+     "loading",
+     []
+    ],
+    "loading",
+    [
+     "loadingdone",
+     "loaded",
+     [
+      "x normal loaded"
+     ]
+    ]
+   ]
+  },
+  "events-while-loading-deleted": {
+   "requests": [
+    [
+     "/held.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/held.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    "load",
+    [
+     "ready",
+     "loaded",
+     true
+    ],
+    "loading",
+    "loading",
+    "loading",
+    [
+     "loading",
+     "loading",
+     []
+    ],
+    [
+     "loadingdone",
+     "loaded",
+     []
+    ],
+    "loaded"
+   ]
+  },
+  "events-while-loading-cleared": {
+   "requests": [
+    [
+     "/held.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/held.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    "load",
+    [
+     "ready",
+     "loaded",
+     true
+    ],
+    "loading",
+    "loading",
+    "loading",
+    [
+     "loading",
+     "loading",
+     []
+    ],
+    [
+     "loadingdone",
+     "loaded",
+     []
+    ],
+    "loaded"
+   ]
+  },
+  "events-while-loading-added-again": {
+   "requests": [
+    [
+     "/held.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/held.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    "load",
+    [
+     "ready",
+     "loaded",
+     true
+    ],
+    "loading",
+    "loading",
+    [
+     "loading",
+     "loading",
+     []
+    ],
+    "loading",
+    [
+     "loadingdone",
+     "loaded",
+     [
+      "x normal loaded",
+      "x normal loaded"
+     ]
+    ]
+   ]
+  },
+  "events-while-loading-added-again-later": {
+   "requests": [
+    [
+     "/held.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/held.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    "load",
+    [
+     "ready",
+     "loaded",
+     true
+    ],
+    [
+     "loading",
+     "loading",
+     []
+    ],
+    [
+     "loadingdone",
+     "loaded",
+     []
+    ],
+    "loading",
+    "loading",
+    [
+     "loading",
+     "loading",
+     []
+    ],
+    "loading",
+    [
+     "loadingdone",
+     "loaded",
+     [
+      "x normal loaded",
+      "x normal loaded"
+     ]
+    ]
+   ]
+  },
+  "events-while-loading-deleted-for-another": {
+   "requests": [
+    [
+     "/held.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/y.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/held.ttf",
+     "css"
+    ],
+    [
+     "{A}/y.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    "load",
+    [
+     "ready",
+     "loaded",
+     true
+    ],
+    [
+     "loading",
+     "loading",
+     []
+    ],
+    "loading",
+    "loading",
+    [
+     "loadingdone",
+     "loaded",
+     [
+      "y normal loaded"
+     ]
+    ],
+    "loaded"
+   ]
+  },
+  "events-of-a-load-in-a-listener": {
+   "requests": [
+    [
+     "/x.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/y.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/x.ttf",
+     "css"
+    ],
+    [
+     "{A}/y.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    "load",
+    [
+     "ready",
+     "loaded",
+     true
+    ],
+    [
+     "loading",
+     "loading",
+     []
+    ],
+    [
+     "loadingdone",
+     "loaded",
+     [
+      "x normal loaded"
+     ]
+    ],
+    true,
+    [
+     "x is ready",
+     [
+      "x normal loaded",
+      "y normal loading"
+     ]
+    ],
+    true,
+    [
+     "loading",
+     "loading",
+     []
+    ],
+    [
+     "loadingdone",
+     "loaded",
+     [
+      "y normal loaded"
+     ]
+    ]
+   ]
+  },
+  "events-of-a-frame": {
+   "requests": [
+    [
+     "/x.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/x.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    [
+     [
+      "loading",
+      "[object FontFaceSetLoadEvent]",
+      true,
+      []
+     ],
+     [
+      "loadingdone",
+      "[object FontFaceSetLoadEvent]",
+      true,
+      [
+       "loaded"
+      ]
+     ]
+    ],
+    [
+     "x loaded"
+    ],
+    "loaded"
+   ]
+  },
+  "ready-is-the-same-promise": {
+   "requests": [
+    [
+     "/x.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/x.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    true,
+    true,
+    true,
+    "loaded",
+    false,
+    true,
+    "loading",
+    true,
+    "loaded",
+    "loaded",
+    true
+   ]
+  },
+  "ready-begins-loads": {
+   "requests": [
+    [
+     "/x.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/y.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/x.ttf",
+     "css"
+    ],
+    [
+     "{A}/y.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    "loaded",
+    "loaded",
+    "loading",
+    false,
+    [
+     "x loaded",
+     "y unloaded"
+    ],
+    [
+     "x loaded",
+     "y loaded"
+    ]
+   ]
+  },
+  "ready-that-begins-a-load-as-it-settles": {
+   "requests": [
+    [
+     "/x.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/y.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/x.ttf",
+     "css"
+    ],
+    [
+     "{A}/y.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    1,
+    "loading",
+    [
+     "x normal loaded",
+     "y normal loading"
+    ],
+    true,
+    true,
+    [
+     "x normal loaded",
+     "y normal loading"
+    ],
+    true,
+    [
+     "x normal loaded",
+     "y normal loading"
+    ]
+   ]
+  },
+  "ready-before-the-load-event": {
+   "requests": [
+    [
+     "/x.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/x.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    [
+     "loading",
+     "loading",
+     []
+    ],
+    [
+     "loadingdone",
+     "loaded",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "ready",
+     "loaded",
+     true
+    ],
+    "load"
+   ]
+  },
+  "ready-in-a-frame-without-a-box": {
+   "requests": [
+    [
+     "/x.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/x.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    true,
+    "loading",
+    true,
+    "loaded",
+    "loaded"
+   ]
+  },
+  "ready-of-a-frame-that-went": {
+   "requests": [],
+   "entries": [],
+   "value": [
+    "undefined",
+    "loaded",
+    0,
+    false,
+    "undefined",
+    false,
+    "undefined"
+   ]
+  },
+  "ready-of-documents-without-a-window": {
+   "requests": [],
+   "entries": [],
+   "value": [
+    [
+     "loaded",
+     1,
+     false,
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve 'x' as a font.",
+     [],
+     "pending"
+    ],
+    [
+     "loaded",
+     1,
+     false,
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve 'x' as a font.",
+     [],
+     "pending"
+    ]
+   ]
+  },
+  "load-of-each-font": {
+   "requests": [
+    [
+     "/bold.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/italic.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/narrow.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/x.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/y.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/bold.ttf",
+     "css"
+    ],
+    [
+     "{A}/italic.ttf",
+     "css"
+    ],
+    [
+     "{A}/narrow.ttf",
+     "css"
+    ],
+    [
+     "{A}/x.ttf",
+     "css"
+    ],
+    [
+     "{A}/y.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    [
+     "",
+     "DOMException SyntaxError: Could not resolve '' as a font."
+    ],
+    [
+     " ",
+     "DOMException SyntaxError: Could not resolve ' ' as a font."
+    ],
+    [
+     "x",
+     "DOMException SyntaxError: Could not resolve 'x' as a font."
+    ],
+    [
+     "10px",
+     "DOMException SyntaxError: Could not resolve '10px' as a font."
+    ],
+    [
+     "10px x",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     " 10px x ",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "10px 'x'",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "10px X",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "10px x, y",
+     [
+      "x normal loaded",
+      "y normal loaded"
+     ]
+    ],
+    [
+     "10px x,",
+     "DOMException SyntaxError: Could not resolve '10px x,' as a font."
+    ],
+    [
+     "10px x;",
+     "DOMException SyntaxError: Could not resolve '10px x;' as a font."
+    ],
+    [
+     "10px x y",
+     []
+    ],
+    [
+     "10px x/**/",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "10px/2 x",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "10px/ x",
+     "DOMException SyntaxError: Could not resolve '10px/ x' as a font."
+    ],
+    [
+     "10px x 10px",
+     "DOMException SyntaxError: Could not resolve '10px x 10px' as a font."
+    ],
+    [
+     "10px x !important",
+     "DOMException SyntaxError: Could not resolve '10px x !important' as a font."
+    ],
+    [
+     "0 x",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "0px x",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "-1px x",
+     "DOMException SyntaxError: Could not resolve '-1px x' as a font."
+    ],
+    [
+     "5 x",
+     "DOMException SyntaxError: Could not resolve '5 x' as a font."
+    ],
+    [
+     "50% x",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "2em x",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "2ex x",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "2rem x",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "calc(1px * 3) x",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "calc(sibling-index() * 1px) x",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "small x",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "larger x",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "math x",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "bold 10px x",
+     [
+      "x 700 loaded"
+     ]
+    ],
+    [
+     "bolder 10px x",
+     [
+      "x 700 loaded"
+     ]
+    ],
+    [
+     "300 10px x",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "1001 10px x",
+     "DOMException SyntaxError: Could not resolve '1001 10px x' as a font."
+    ],
+    [
+     "calc(sibling-index() * 100) 10px x",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "oblique calc(sibling-index() * 1deg) 10px x",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "oblique 20deg 10px x",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "italic small-caps bold condensed 10px/2 x",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "small-caps 10px x",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "all-small-caps 10px x",
+     "DOMException SyntaxError: Could not resolve 'all-small-caps 10px x' as a font."
+    ],
+    [
+     "condensed 10px x",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "80% 10px x",
+     "DOMException SyntaxError: Could not resolve '80% 10px x' as a font."
+    ],
+    [
+     "caption",
+     []
+    ],
+    [
+     "menu",
+     []
+    ],
+    [
+     "inherit",
+     "DOMException SyntaxError: Could not resolve 'inherit' as a font."
+    ],
+    [
+     "initial",
+     "DOMException SyntaxError: Could not resolve 'initial' as a font."
+    ],
+    [
+     "unset",
+     "DOMException SyntaxError: Could not resolve 'unset' as a font."
+    ],
+    [
+     "default",
+     "DOMException SyntaxError: Could not resolve 'default' as a font."
+    ],
+    [
+     "revert",
+     "DOMException SyntaxError: Could not resolve 'revert' as a font."
+    ],
+    [
+     "revert-layer",
+     "DOMException SyntaxError: Could not resolve 'revert-layer' as a font."
+    ],
+    [
+     "10px inherit",
+     "DOMException SyntaxError: Could not resolve '10px inherit' as a font."
+    ],
+    [
+     "medium initial",
+     "DOMException SyntaxError: Could not resolve 'medium initial' as a font."
+    ],
+    [
+     "10px default",
+     "DOMException SyntaxError: Could not resolve '10px default' as a font."
+    ],
+    [
+     "var(--x) x",
+     "DOMException SyntaxError: Could not resolve 'var(--x) x' as a font."
+    ],
+    [
+     "var(--x, 10px) x",
+     "DOMException SyntaxError: Could not resolve 'var(--x, 10px) x' as a font."
+    ],
+    [
+     "10px var(--x)",
+     "DOMException SyntaxError: Could not resolve '10px var(--x)' as a font."
+    ],
+    [
+     "10px serif",
+     []
+    ],
+    [
+     "10px monospace, x",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "10px ''",
+     []
+    ]
+   ]
+  },
+  "check-of-each-font": {
+   "requests": [
+    [
+     "/x.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/x.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    [
+     "",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '' as a font."
+    ],
+    [
+     " ",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve ' ' as a font."
+    ],
+    [
+     "x",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve 'x' as a font."
+    ],
+    [
+     "10px",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '10px' as a font."
+    ],
+    [
+     "10px x",
+     true
+    ],
+    [
+     " 10px x ",
+     true
+    ],
+    [
+     "10px 'x'",
+     true
+    ],
+    [
+     "10px X",
+     true
+    ],
+    [
+     "10px x, y",
+     false
+    ],
+    [
+     "10px x,",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '10px x,' as a font."
+    ],
+    [
+     "10px x;",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '10px x;' as a font."
+    ],
+    [
+     "10px x y",
+     true
+    ],
+    [
+     "10px x/**/",
+     true
+    ],
+    [
+     "10px/2 x",
+     true
+    ],
+    [
+     "10px/ x",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '10px/ x' as a font."
+    ],
+    [
+     "10px x 10px",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '10px x 10px' as a font."
+    ],
+    [
+     "10px x !important",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '10px x !important' as a font."
+    ],
+    [
+     "0 x",
+     true
+    ],
+    [
+     "0px x",
+     true
+    ],
+    [
+     "-1px x",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '-1px x' as a font."
+    ],
+    [
+     "5 x",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '5 x' as a font."
+    ],
+    [
+     "50% x",
+     true
+    ],
+    [
+     "2em x",
+     true
+    ],
+    [
+     "2ex x",
+     true
+    ],
+    [
+     "2rem x",
+     true
+    ],
+    [
+     "calc(1px * 3) x",
+     true
+    ],
+    [
+     "calc(sibling-index() * 1px) x",
+     true
+    ],
+    [
+     "small x",
+     true
+    ],
+    [
+     "larger x",
+     true
+    ],
+    [
+     "math x",
+     true
+    ],
+    [
+     "bold 10px x",
+     false
+    ],
+    [
+     "bolder 10px x",
+     false
+    ],
+    [
+     "300 10px x",
+     true
+    ],
+    [
+     "1001 10px x",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '1001 10px x' as a font."
+    ],
+    [
+     "calc(sibling-index() * 100) 10px x",
+     true
+    ],
+    [
+     "oblique calc(sibling-index() * 1deg) 10px x",
+     true
+    ],
+    [
+     "oblique 20deg 10px x",
+     false
+    ],
+    [
+     "italic small-caps bold condensed 10px/2 x",
+     false
+    ],
+    [
+     "small-caps 10px x",
+     true
+    ],
+    [
+     "all-small-caps 10px x",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve 'all-small-caps 10px x' as a font."
+    ],
+    [
+     "condensed 10px x",
+     false
+    ],
+    [
+     "80% 10px x",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '80% 10px x' as a font."
+    ],
+    [
+     "caption",
+     true
+    ],
+    [
+     "menu",
+     true
+    ],
+    [
+     "inherit",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve 'inherit' as a font."
+    ],
+    [
+     "initial",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve 'initial' as a font."
+    ],
+    [
+     "unset",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve 'unset' as a font."
+    ],
+    [
+     "default",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve 'default' as a font."
+    ],
+    [
+     "revert",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve 'revert' as a font."
+    ],
+    [
+     "revert-layer",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve 'revert-layer' as a font."
+    ],
+    [
+     "10px inherit",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '10px inherit' as a font."
+    ],
+    [
+     "medium initial",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve 'medium initial' as a font."
+    ],
+    [
+     "10px default",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '10px default' as a font."
+    ],
+    [
+     "var(--x) x",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve 'var(--x) x' as a font."
+    ],
+    [
+     "var(--x, 10px) x",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve 'var(--x, 10px) x' as a font."
+    ],
+    [
+     "10px var(--x)",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '10px var(--x)' as a font."
+    ],
+    [
+     "10px serif",
+     true
+    ],
+    [
+     "10px monospace, x",
+     true
+    ],
+    [
+     "10px ''",
+     true
+    ]
+   ]
+  },
+  "load-of-each-font-without-a-root": {
+   "requests": [],
+   "entries": [],
+   "value": [
+    [
+     "",
+     "DOMException SyntaxError: Could not resolve '' as a font."
+    ],
+    [
+     " ",
+     "DOMException SyntaxError: Could not resolve ' ' as a font."
+    ],
+    [
+     "x",
+     "DOMException SyntaxError: Could not resolve 'x' as a font."
+    ],
+    [
+     "10px",
+     "DOMException SyntaxError: Could not resolve '10px' as a font."
+    ],
+    [
+     "10px x",
+     []
+    ],
+    [
+     " 10px x ",
+     []
+    ],
+    [
+     "10px 'x'",
+     []
+    ],
+    [
+     "10px X",
+     []
+    ],
+    [
+     "10px x, y",
+     []
+    ],
+    [
+     "10px x,",
+     "DOMException SyntaxError: Could not resolve '10px x,' as a font."
+    ],
+    [
+     "10px x;",
+     "DOMException SyntaxError: Could not resolve '10px x;' as a font."
+    ],
+    [
+     "10px x y",
+     []
+    ],
+    [
+     "10px x/**/",
+     []
+    ],
+    [
+     "10px/2 x",
+     []
+    ],
+    [
+     "10px/ x",
+     "DOMException SyntaxError: Could not resolve '10px/ x' as a font."
+    ],
+    [
+     "10px x 10px",
+     "DOMException SyntaxError: Could not resolve '10px x 10px' as a font."
+    ],
+    [
+     "10px x !important",
+     "DOMException SyntaxError: Could not resolve '10px x !important' as a font."
+    ],
+    [
+     "0 x",
+     []
+    ],
+    [
+     "0px x",
+     []
+    ],
+    [
+     "-1px x",
+     "DOMException SyntaxError: Could not resolve '-1px x' as a font."
+    ],
+    [
+     "5 x",
+     "DOMException SyntaxError: Could not resolve '5 x' as a font."
+    ],
+    [
+     "50% x",
+     []
+    ],
+    [
+     "2em x",
+     []
+    ],
+    [
+     "2rem x",
+     []
+    ],
+    [
+     "calc(1px * 3) x",
+     []
+    ],
+    [
+     "calc(sibling-index() * 1px) x",
+     "DOMException SyntaxError: Could not resolve 'calc(sibling-index() * 1px) x' as a font."
+    ],
+    [
+     "small x",
+     []
+    ],
+    [
+     "larger x",
+     []
+    ],
+    [
+     "math x",
+     []
+    ],
+    [
+     "bold 10px x",
+     []
+    ],
+    [
+     "bolder 10px x",
+     []
+    ],
+    [
+     "300 10px x",
+     []
+    ],
+    [
+     "1001 10px x",
+     "DOMException SyntaxError: Could not resolve '1001 10px x' as a font."
+    ],
+    [
+     "calc(sibling-index() * 100) 10px x",
+     "DOMException SyntaxError: Could not resolve 'calc(sibling-index() * 100) 10px x' as a font."
+    ],
+    [
+     "oblique calc(sibling-index() * 1deg) 10px x",
+     "DOMException SyntaxError: Could not resolve 'oblique calc(sibling-index() * 1deg) 10px x' as a font."
+    ],
+    [
+     "oblique 20deg 10px x",
+     []
+    ],
+    [
+     "italic small-caps bold condensed 10px/2 x",
+     []
+    ],
+    [
+     "small-caps 10px x",
+     []
+    ],
+    [
+     "all-small-caps 10px x",
+     "DOMException SyntaxError: Could not resolve 'all-small-caps 10px x' as a font."
+    ],
+    [
+     "condensed 10px x",
+     []
+    ],
+    [
+     "80% 10px x",
+     "DOMException SyntaxError: Could not resolve '80% 10px x' as a font."
+    ],
+    [
+     "caption",
+     []
+    ],
+    [
+     "menu",
+     []
+    ],
+    [
+     "inherit",
+     "DOMException SyntaxError: Could not resolve 'inherit' as a font."
+    ],
+    [
+     "initial",
+     "DOMException SyntaxError: Could not resolve 'initial' as a font."
+    ],
+    [
+     "unset",
+     "DOMException SyntaxError: Could not resolve 'unset' as a font."
+    ],
+    [
+     "default",
+     "DOMException SyntaxError: Could not resolve 'default' as a font."
+    ],
+    [
+     "revert",
+     "DOMException SyntaxError: Could not resolve 'revert' as a font."
+    ],
+    [
+     "revert-layer",
+     "DOMException SyntaxError: Could not resolve 'revert-layer' as a font."
+    ],
+    [
+     "10px inherit",
+     "DOMException SyntaxError: Could not resolve '10px inherit' as a font."
+    ],
+    [
+     "medium initial",
+     "DOMException SyntaxError: Could not resolve 'medium initial' as a font."
+    ],
+    [
+     "10px default",
+     "DOMException SyntaxError: Could not resolve '10px default' as a font."
+    ],
+    [
+     "var(--x) x",
+     "DOMException SyntaxError: Could not resolve 'var(--x) x' as a font."
+    ],
+    [
+     "var(--x, 10px) x",
+     "DOMException SyntaxError: Could not resolve 'var(--x, 10px) x' as a font."
+    ],
+    [
+     "10px var(--x)",
+     "DOMException SyntaxError: Could not resolve '10px var(--x)' as a font."
+    ],
+    [
+     "10px serif",
+     []
+    ],
+    [
+     "10px monospace, x",
+     []
+    ],
+    [
+     "10px ''",
+     []
+    ]
+   ]
+  },
+  "check-of-each-font-without-a-root": {
+   "requests": [
+    [
+     "/x.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/x.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    [
+     "",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '' as a font."
+    ],
+    [
+     " ",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve ' ' as a font."
+    ],
+    [
+     "x",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve 'x' as a font."
+    ],
+    [
+     "10px",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '10px' as a font."
+    ],
+    [
+     "10px x",
+     true
+    ],
+    [
+     " 10px x ",
+     true
+    ],
+    [
+     "10px 'x'",
+     true
+    ],
+    [
+     "10px X",
+     true
+    ],
+    [
+     "10px x, y",
+     false
+    ],
+    [
+     "10px x,",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '10px x,' as a font."
+    ],
+    [
+     "10px x;",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '10px x;' as a font."
+    ],
+    [
+     "10px x y",
+     true
+    ],
+    [
+     "10px x/**/",
+     true
+    ],
+    [
+     "10px/2 x",
+     true
+    ],
+    [
+     "10px/ x",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '10px/ x' as a font."
+    ],
+    [
+     "10px x 10px",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '10px x 10px' as a font."
+    ],
+    [
+     "10px x !important",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '10px x !important' as a font."
+    ],
+    [
+     "0 x",
+     true
+    ],
+    [
+     "0px x",
+     true
+    ],
+    [
+     "-1px x",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '-1px x' as a font."
+    ],
+    [
+     "5 x",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '5 x' as a font."
+    ],
+    [
+     "50% x",
+     true
+    ],
+    [
+     "2em x",
+     true
+    ],
+    [
+     "2rem x",
+     true
+    ],
+    [
+     "calc(1px * 3) x",
+     true
+    ],
+    [
+     "calc(sibling-index() * 1px) x",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve 'calc(sibling-index() * 1px) x' as a font."
+    ],
+    [
+     "small x",
+     true
+    ],
+    [
+     "larger x",
+     true
+    ],
+    [
+     "math x",
+     true
+    ],
+    [
+     "bold 10px x",
+     false
+    ],
+    [
+     "bolder 10px x",
+     false
+    ],
+    [
+     "300 10px x",
+     true
+    ],
+    [
+     "1001 10px x",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '1001 10px x' as a font."
+    ],
+    [
+     "calc(sibling-index() * 100) 10px x",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve 'calc(sibling-index() * 100) 10px x' as a font."
+    ],
+    [
+     "oblique calc(sibling-index() * 1deg) 10px x",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve 'oblique calc(sibling-index() * 1deg) 10px x' as a font."
+    ],
+    [
+     "oblique 20deg 10px x",
+     false
+    ],
+    [
+     "italic small-caps bold condensed 10px/2 x",
+     false
+    ],
+    [
+     "small-caps 10px x",
+     true
+    ],
+    [
+     "all-small-caps 10px x",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve 'all-small-caps 10px x' as a font."
+    ],
+    [
+     "condensed 10px x",
+     false
+    ],
+    [
+     "80% 10px x",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '80% 10px x' as a font."
+    ],
+    [
+     "caption",
+     true
+    ],
+    [
+     "menu",
+     true
+    ],
+    [
+     "inherit",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve 'inherit' as a font."
+    ],
+    [
+     "initial",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve 'initial' as a font."
+    ],
+    [
+     "unset",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve 'unset' as a font."
+    ],
+    [
+     "default",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve 'default' as a font."
+    ],
+    [
+     "revert",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve 'revert' as a font."
+    ],
+    [
+     "revert-layer",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve 'revert-layer' as a font."
+    ],
+    [
+     "10px inherit",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '10px inherit' as a font."
+    ],
+    [
+     "medium initial",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve 'medium initial' as a font."
+    ],
+    [
+     "10px default",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '10px default' as a font."
+    ],
+    [
+     "var(--x) x",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve 'var(--x) x' as a font."
+    ],
+    [
+     "var(--x, 10px) x",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve 'var(--x, 10px) x' as a font."
+    ],
+    [
+     "10px var(--x)",
+     "DOMException SyntaxError: Failed to execute 'check' on 'FontFaceSet': Could not resolve '10px var(--x)' as a font."
+    ],
+    [
+     "10px serif",
+     true
+    ],
+    [
+     "10px monospace, x",
+     true
+    ],
+    [
+     "10px ''",
+     true
+    ]
+   ]
+  },
+  "load-goes-by-the-root": {
+   "requests": [
+    [
+     "/black.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/bold.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/x.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/black.ttf",
+     "css"
+    ],
+    [
+     "{A}/bold.ttf",
+     "css"
+    ],
+    [
+     "{A}/x.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    [
+     [
+      "x 700 loaded"
+     ],
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     [
+      "x 700 loaded"
+     ],
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     [
+      "x normal loaded"
+     ],
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     [
+      "x normal loaded"
+     ],
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     [
+      "x 900 loaded"
+     ],
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     [
+      "x 900 loaded"
+     ],
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     [
+      "x 900 loaded"
+     ],
+     [
+      "x 700 loaded"
+     ]
+    ]
+   ]
+  },
+  "load-of-each-text": {
+   "requests": [
+    [
+     "/emoji.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/missing-b.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/of-a.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/surrogate.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/x.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/y-of-a.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/emoji.ttf",
+     "css"
+    ],
+    [
+     "{A}/missing-b.ttf",
+     "css"
+    ],
+    [
+     "{A}/of-a.ttf",
+     "css"
+    ],
+    [
+     "{A}/surrogate.ttf",
+     "css"
+    ],
+    [
+     "{A}/x.ttf",
+     "css"
+    ],
+    [
+     "{A}/y-of-a.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    [
+     0,
+     "10px x",
+     []
+    ],
+    [
+     0,
+     "10px y",
+     []
+    ],
+    [
+     0,
+     "10px y, x",
+     []
+    ],
+    [
+     1,
+     "10px x",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     1,
+     "10px y",
+     [
+      "y normal loaded"
+     ]
+    ],
+    [
+     1,
+     "10px y, x",
+     [
+      "y normal loaded",
+      "x normal loaded"
+     ]
+    ],
+    [
+     1,
+     "10px x",
+     [
+      "x normal loaded",
+      "x normal loaded"
+     ]
+    ],
+    [
+     1,
+     "10px y",
+     [
+      "y normal loaded"
+     ]
+    ],
+    [
+     1,
+     "10px y, x",
+     [
+      "y normal loaded",
+      "x normal loaded",
+      "x normal loaded"
+     ]
+    ],
+    [
+     2,
+     "10px x",
+     "DOMException NetworkError: A network error occurred."
+    ],
+    [
+     2,
+     "10px y",
+     []
+    ],
+    [
+     2,
+     "10px y, x",
+     "DOMException NetworkError: A network error occurred."
+    ],
+    [
+     2,
+     "10px x",
+     "DOMException NetworkError: A network error occurred."
+    ],
+    [
+     2,
+     "10px y",
+     [
+      "y normal loaded"
+     ]
+    ],
+    [
+     2,
+     "10px y, x",
+     "DOMException NetworkError: A network error occurred."
+    ],
+    [
+     1,
+     "10px x",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     1,
+     "10px y",
+     []
+    ],
+    [
+     1,
+     "10px y, x",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     2,
+     "10px x",
+     [
+      "x normal loaded",
+      "x normal loaded"
+     ]
+    ],
+    [
+     2,
+     "10px y",
+     []
+    ],
+    [
+     2,
+     "10px y, x",
+     [
+      "x normal loaded",
+      "x normal loaded"
+     ]
+    ],
+    [
+     1,
+     "10px x",
+     [
+      "x normal loaded",
+      "x normal loaded"
+     ]
+    ],
+    [
+     1,
+     "10px y",
+     []
+    ],
+    [
+     1,
+     "10px y, x",
+     [
+      "x normal loaded",
+      "x normal loaded"
+     ]
+    ],
+    [
+     3,
+     "10px x",
+     [
+      "x normal loaded",
+      "x normal loaded",
+      "x normal loaded"
+     ]
+    ],
+    [
+     3,
+     "10px y",
+     [
+      "y normal loaded"
+     ]
+    ],
+    [
+     3,
+     "10px y, x",
+     [
+      "y normal loaded",
+      "x normal loaded",
+      "x normal loaded",
+      "x normal loaded"
+     ]
+    ],
+    [
+     1,
+     "10px x",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     1,
+     "10px y",
+     []
+    ],
+    [
+     1,
+     "10px y, x",
+     [
+      "x normal loaded"
+     ]
+    ],
+    [
+     "y normal loaded"
+    ],
+    []
+   ]
+  },
+  "check-of-each-text": {
+   "requests": [
+    [
+     "/of-a.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/x.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/y-of-a.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/of-a.ttf",
+     "css"
+    ],
+    [
+     "{A}/x.ttf",
+     "css"
+    ],
+    [
+     "{A}/y-of-a.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    [
+     [
+      true,
+      true,
+      true,
+      true,
+      true
+     ],
+     [
+      false,
+      false,
+      false,
+      false,
+      true
+     ],
+     [
+      false,
+      false,
+      false,
+      false,
+      true
+     ],
+     [
+      false,
+      true,
+      false,
+      false,
+      true
+     ],
+     [
+      false,
+      false,
+      false,
+      false,
+      true
+     ],
+     [
+      false,
+      true,
+      false,
+      false,
+      true
+     ],
+     [
+      false,
+      true,
+      false,
+      false,
+      true
+     ],
+     [
+      false,
+      true,
+      false,
+      false,
+      true
+     ],
+     [
+      false,
+      false,
+      false,
+      false,
+      true
+     ],
+     [
+      false,
+      true,
+      false,
+      false,
+      true
+     ]
+    ],
+    [
+     [
+      true,
+      true,
+      true,
+      true,
+      true
+     ],
+     [
+      true,
+      true,
+      true,
+      true,
+      true
+     ],
+     [
+      false,
+      true,
+      false,
+      false,
+      true
+     ],
+     [
+      false,
+      true,
+      false,
+      false,
+      true
+     ],
+     [
+      false,
+      true,
+      false,
+      false,
+      true
+     ],
+     [
+      true,
+      true,
+      true,
+      true,
+      true
+     ],
+     [
+      false,
+      true,
+      false,
+      false,
+      true
+     ],
+     [
+      true,
+      true,
+      true,
+      true,
+      true
+     ],
+     [
+      false,
+      true,
+      false,
+      false,
+      true
+     ],
+     [
+      true,
+      true,
+      true,
+      true,
+      true
+     ]
+    ],
+    [
+     [
+      true,
+      true,
+      true,
+      true,
+      true
+     ],
+     [
+      true,
+      true,
+      true,
+      true,
+      true
+     ],
+     [
+      true,
+      true,
+      true,
+      true,
+      true
+     ],
+     [
+      false,
+      true,
+      false,
+      false,
+      true
+     ],
+     [
+      false,
+      true,
+      false,
+      false,
+      true
+     ],
+     [
+      true,
+      true,
+      true,
+      true,
+      true
+     ],
+     [
+      false,
+      true,
+      false,
+      false,
+      true
+     ],
+     [
+      true,
+      true,
+      true,
+      true,
+      true
+     ],
+     [
+      true,
+      true,
+      true,
+      true,
+      true
+     ],
+     [
+      true,
+      true,
+      true,
+      true,
+      true
+     ]
+    ]
+   ]
+  },
+  "check-goes-by-little-of-the-root": {
+   "requests": [
+    [
+     "/x.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/x.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    false,
+    [
+     "x unloaded",
+     "y unloaded"
+    ],
+    false,
+    [
+     "x unloaded",
+     "y unloaded"
+    ],
+    false,
+    [
+     "x unloaded",
+     "y unloaded"
+    ],
+    false,
+    [
+     "x unloaded",
+     "y unloaded"
+    ],
+    [
+     "x normal loaded"
+    ]
+   ]
+  },
+  "load-gives": {
+   "requests": [
+    [
+     "/own.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/x.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/y.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/own.ttf",
+     "css"
+    ],
+    [
+     "{A}/x.ttf",
+     "css"
+    ],
+    [
+     "{A}/y.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    [
+     1,
+     0,
+     2
+    ],
+    true,
+    false,
+    [
+     0,
+     2
+    ],
+    [],
+    true
+   ]
+  },
+  "load-of-some-that-fail": {
+   "requests": [
+    [
+     "/broken-z.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/missing-y.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/x.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/broken-z.ttf",
+     "css"
+    ],
+    [
+     "{A}/missing-y.ttf",
+     "css"
+    ],
+    [
+     "{A}/x.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    "DOMException NetworkError: A network error occurred.",
+    true,
+    "DOMException NetworkError: A network error occurred.",
+    "DOMException NetworkError: A network error occurred.",
+    [
+     "x normal loaded",
+     "y normal error",
+     "z normal error"
+    ]
+   ]
+  },
+  "load-arguments": {
+   "requests": [],
+   "entries": [],
+   "value": [
+    "TypeError TypeError: Failed to execute 'load' on 'FontFaceSet': 1 argument required, but only 0 present.",
+    "TypeError TypeError: Failed to execute 'check' on 'FontFaceSet': 1 argument required, but only 0 present.",
+    "Number undefined: undefined",
+    "TypeError TypeError: Failed to execute 'load' on 'FontFaceSet': Illegal invocation",
+    "TypeError TypeError: Illegal invocation",
+    1,
+    1,
+    [
+     "onloading",
+     "onloadingdone",
+     "onloadingerror",
+     "ready",
+     "status",
+     "size",
+     "check",
+     "load",
+     "add",
+     "clear",
+     "delete",
+     "entries",
+     "forEach",
+     "has",
+     "keys",
+     "values"
+    ],
+    [],
+    "[object Promise]"
+   ]
+  },
+  "check-of-the-machines-fonts": {
+   "requests": [],
+   "entries": [],
+   "value": [
+    [
+     "Arial",
+     true
+    ],
+    [
+     "arial",
+     true
+    ],
+    [
+     "Nonexistent",
+     true
+    ],
+    [
+     "sans-serif",
+     true
+    ],
+    [
+     "Nonexistent, monospace",
+     true
+    ],
+    [
+     "N1, N2",
+     true
+    ],
+    [
+     "Mine",
+     false
+    ],
+    [
+     "Mine, Arial",
+     false
+    ],
+    [
+     "serif",
+     true
+    ],
+    [
+     "\"serif\"",
+     true
+    ],
+    [
+     "Nonexistent, Mine",
+     false
+    ]
+   ]
+  },
+  "load-of-local": {
+   "requests": [],
+   "entries": [],
+   "value": [
+    [
+     "loaded",
+     "unloaded",
+     "loading"
+    ],
+    [
+     "x normal loaded"
+    ],
+    "DOMException NetworkError: A network error occurred.",
+    true,
+    false
+   ]
+  },
+  "order-of-the-promises": {
+   "requests": [
+    [
+     "/x.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/x.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    "load",
+    [
+     "ready",
+     "loaded",
+     true
+    ],
+    [
+     "loading",
+     "loading",
+     []
+    ],
+    "a task",
+    "loaded",
+    "its load()",
+    "load()",
+    "second load()",
+    [
+     "loadingdone",
+     "loaded",
+     [
+      "x normal loaded"
+     ]
+    ],
+    "ready"
+   ]
+  },
+  "frame-and-a-face-a-script-loads": {
+   "requests": [
+    [
+     "/held.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/held.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    [
+     "frame",
+     [
+      "x normal loading"
+     ]
+    ]
+   ]
+  },
+  "frame-and-a-face-the-set-loads": {
+   "requests": [
+    [
+     "/held.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/held.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    [
+     "frame",
+     [
+      "x normal loading"
+     ]
+    ]
+   ]
+  },
+  "frame-and-a-face-text-does-not-ask-for": {
+   "requests": [],
+   "entries": [],
+   "value": [
+    [
+     "frame",
+     [
+      "x normal unloaded"
+     ]
+    ]
+   ]
+  },
+  "frame-and-a-face-of-the-body": {
+   "requests": [
+    [
+     "/held.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/held.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    [
+     "frame",
+     [
+      "x normal loading"
+     ]
+    ]
+   ]
+  },
+  "frame-waits-no-longer-than-it-does": {
+   "requests": [
+    [
+     "/held.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/held.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    [
+     "frame",
+     [
+      "x normal loading"
+     ]
+    ]
+   ]
+  }
+ }
+}

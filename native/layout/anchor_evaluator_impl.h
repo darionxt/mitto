@@ -80,8 +80,8 @@ class AnchorEvaluatorImpl final : public AnchorEvaluator {
   const AnchorReference* FindAnchor(
       const std::u16string* name,
       const DefaultAnchorData& default_anchor) const;
-  // The same to go by its place, which is a stand-in for Chrome's where a
-  // transform has a part in it.
+  // The same to go by its place, which a motion path may keep from being
+  // Chrome's.
   const AnchorReference* FindAnchorForPlace(
       const std::u16string* name,
       const DefaultAnchorData& default_anchor) const;

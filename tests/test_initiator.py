@@ -797,7 +797,8 @@ def _request(session: mitto.Session, url: str, kind: mitto.RequestKind, initiato
 def _persona_order(kind: mitto.RequestKind) -> list[str]:
     if kind in NAVIGATIONS:
         return [*CLIENT_HINTS, *FETCH_METADATA[kind]]
-    if kind is WORKER:
+    # Neither has client hints.
+    if kind in {WORKER, mitto.RequestKind.PAINT_WORKLET}:
         return FETCH_METADATA[kind]
     return ["sec-ch-ua-platform", "sec-ch-ua", "sec-ch-ua-mobile", *FETCH_METADATA[kind]]
 

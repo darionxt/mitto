@@ -1,11 +1,14 @@
-// The tests of a list of values on the C++ heap, which are ours.
+// The tests of the lists on the C++ heap, which are ours.
 
 #include "mitto/dom/heap_value_vector.h"
+
+#include <stddef.h>
 
 #include <utility>
 #include <vector>
 
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/heap_vector.h"
 #include "mitto/test/layout/box_tree_for_test.h"
 #include "mitto/test/unit_test.h"
 #include "v8/include/cppgc/garbage-collected.h"
@@ -125,6 +128,33 @@ TEST(HeapValueVectorTest, KeepsItsObjectsAlive) {
   EXPECT_EQ(g_destroyed_objects, 0);
   EXPECT_EQ(holder->items.size(), 100u);
   EXPECT_EQ(holder->items[99].object->number(), kFirstCounted + 99);
+}
+
+// A loop goes over a copy while script may empty the list and run the
+// collector.
+TEST(HeapVectorTest, ACopyHoldsWhatTheListDrops) {
+  BoxTreeForTest tree;
+  HeapVector<Object> list;
+  std::vector<cppgc::WeakPersistent<Object>> objects;
+  for (int number = 0; number < 100; ++number) {
+    Object* const object = bindings::MakeGarbageCollected<Object>(number);
+    list.push_back(object);
+    objects.emplace_back(object);
+  }
+  // A copy of a list that holds them weakly holds them too.
+  WeakHeapVector<Object> weak_list;
+  for (Object* const object : list.ToVector()) {
+    weak_list.push_back(object);
+  }
+  EXPECT_TRUE(list.ToStdVector() == weak_list.ToStdVector());
+
+  const HeapValueVector<cppgc::Member<Object>> copy = weak_list.ToVector();
+  list.clear();
+  v8::Isolate::GetCurrent()->LowMemoryNotification();
+  EXPECT_EQ(copy.size(), objects.size());
+  for (size_t i = 0; i < copy.size(); ++i) {
+    EXPECT_TRUE(copy[i].Get() == objects[i].Get());
+  }
 }
 
 }  // namespace

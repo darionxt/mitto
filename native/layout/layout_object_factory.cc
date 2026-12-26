@@ -54,6 +54,10 @@
 // Copyright (C) 2003, 2005, 2006, 2007, 2008, 2010 Apple Inc. All rights
 // reserved.
 // Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+// Copyright (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -149,6 +153,7 @@
 #include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/html_select_element.h"
 #include "mitto/dom/input_type.h"
+#include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/dom/sandbox_flags.h"
 #include "mitto/layout/flex/layout_flexible_box.h"
 #include "mitto/layout/grid/layout_grid.h"
@@ -157,6 +162,10 @@
 #include "mitto/layout/layout_replaced.h"
 #include "mitto/layout/layout_ruby_as_block.h"
 #include "mitto/layout/layout_text.h"
+#include "mitto/layout/list/layout_inline_list_item.h"
+#include "mitto/layout/list/layout_inside_list_marker.h"
+#include "mitto/layout/list/layout_list_item.h"
+#include "mitto/layout/list/layout_outside_list_marker.h"
 #include "mitto/layout/table/layout_table.h"
 #include "mitto/layout/table/layout_table_caption.h"
 #include "mitto/layout/table/layout_table_cell.h"
@@ -239,21 +248,37 @@ LayoutObject* CreateForDisplay(Element& element, const ComputedStyle& style) {
   if (!HasNoBox(style) && IsReplacedByContent(element, style)) {
     return MakeGarbageCollected<LayoutReplaced>(&element);
   }
+  if (element.GetPseudoId() == kPseudoIdMarker) {
+    // ComputedStyle::MarkerShouldBeInside().
+    const ComputedStyle& item_style =
+        *layout_tree_builder_traversal::ParentElement(element)->BoxStyle();
+    if (item_style.Display() == EDisplay::kInlineListItem ||
+        item_style.ListStylePosition() == EListStylePosition::kInside) {
+      return MakeGarbageCollected<LayoutInsideListMarker>(&element);
+    }
+    return MakeGarbageCollected<LayoutOutsideListMarker>(&element);
+  }
   switch (style.Display()) {
     case EDisplay::kNone:
     case EDisplay::kContents:
       return nullptr;
-    case EDisplay::kInline:
     case EDisplay::kInlineListItem:
+      return MakeGarbageCollected<LayoutInlineListItem>(&element);
+    case EDisplay::kInline:
     case EDisplay::kRuby:
     case EDisplay::kRubyText:
       return MakeGarbageCollected<LayoutInline>(&element);
-    case EDisplay::kBlock:
-    case EDisplay::kFlowRoot:
-    case EDisplay::kInlineBlock:
     case EDisplay::kListItem:
     case EDisplay::kFlowRootListItem:
     case EDisplay::kInlineFlowRootListItem:
+      // A backdrop is not in the tree that numbers list items.
+      if (element.GetPseudoId() != kPseudoIdBackdrop) {
+        return MakeGarbageCollected<LayoutListItem>(&element);
+      }
+      return MakeGarbageCollected<LayoutBlockFlow>(&element);
+    case EDisplay::kBlock:
+    case EDisplay::kFlowRoot:
+    case EDisplay::kInlineBlock:
     case EDisplay::kMath:
     case EDisplay::kBlockMath:
     case EDisplay::kGridLanes:

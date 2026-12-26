@@ -25,6 +25,10 @@
 // THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/dom/animation/keyframe_effect_model.h"
 
@@ -34,9 +38,15 @@
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <string_view>
 #include <utility>
 
 #include "base/check_op.h"
+#include "base/memory/scoped_refptr.h"
+#include "mitto/css/css_property_id.h"
+#include "mitto/css/css_property_value.h"
+#include "mitto/css/css_value.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
 
 namespace mitto {
 
@@ -60,6 +70,21 @@ OffsetType OffsetTypeOf(const Keyframe& keyframe) {
 
 }  // namespace
 
+struct KeyframeEffectModel::PropertyKeyframe {
+  double offset;
+  scoped_refptr<const TimingFunction> easing;
+  KeyframeValue value;
+};
+
+struct KeyframeEffectModel::Interval {
+  CssPropertyName property;
+  PropertyKeyframe start;
+  PropertyKeyframe end;
+  // The progress that it is for, without the end.
+  double apply_from = -std::numeric_limits<double>::infinity();
+  double apply_to = std::numeric_limits<double>::infinity();
+};
+
 KeyframeEffectModel::KeyframeEffectModel(KeyframeVector keyframes,
                                          CompositeOperation composite)
     : keyframes_(std::move(keyframes)), composite_(composite) {
@@ -71,6 +96,24 @@ KeyframeEffectModel::~KeyframeEffectModel() = default;
 void KeyframeEffectModel::SetFrames(KeyframeVector keyframes) {
   keyframes_ = std::move(keyframes);
   ResolveComputedOffsets();
+  intervals_.reset();
+}
+
+void KeyframeEffectModel::SetComposite(CompositeOperation composite) {
+  composite_ = composite;
+  intervals_.reset();
+}
+
+bool KeyframeEffectModel::SetLogicalPropertyResolutionContext(
+    WritingDirectionMode writing_direction) {
+  bool changed = false;
+  for (const std::unique_ptr<Keyframe>& keyframe : keyframes_) {
+    changed |= keyframe->SetLogicalPropertyResolutionContext(writing_direction);
+  }
+  if (changed) {
+    intervals_.reset();
+  }
+  return changed;
 }
 
 std::vector<CssPropertyName> KeyframeEffectModel::Properties() const {
@@ -79,13 +122,31 @@ std::vector<CssPropertyName> KeyframeEffectModel::Properties() const {
     if (!keyframe->HasComputedOffset()) {
       continue;
     }
-    for (CssPropertyName& property : keyframe->Properties()) {
-      if (!std::ranges::contains(properties, property)) {
-        properties.push_back(std::move(property));
+    for (const CssPropertyValue& property : keyframe->PropertyValues()) {
+      if (!std::ranges::contains(properties, property.name())) {
+        properties.push_back(property.name());
       }
     }
   }
   return properties;
+}
+
+std::vector<Interpolation> KeyframeEffectModel::Sample(
+    double progress,
+    TimingFunction::LimitDirection limit_direction) const {
+  std::vector<Interpolation> result;
+  for (const Interval& interval : EnsureIntervals()) {
+    if (progress < interval.apply_from || progress >= interval.apply_to) {
+      continue;
+    }
+    const PropertyKeyframe& start = interval.start;
+    const double length = interval.end.offset - start.offset;
+    const double fraction =
+        length == 0 ? 0 : (progress - start.offset) / length;
+    result.emplace_back(interval.property, start.value, interval.end.value,
+                        start.easing->Evaluate(fraction, limit_direction));
+  }
+  return result;
 }
 
 std::unique_ptr<KeyframeEffectModel> KeyframeEffectModel::Clone() const {
@@ -176,6 +237,130 @@ std::vector<double> KeyframeEffectModel::GetComputedOffsets(
     skipped_since_last_index = 0;
   }
   return result;
+}
+
+const std::vector<KeyframeEffectModel::Interval>&
+KeyframeEffectModel::EnsureIntervals() const {
+  if (intervals_) {
+    return *intervals_;
+  }
+
+  // The properties as they come first.
+  struct Group {
+    CssPropertyName property;
+    std::vector<PropertyKeyframe> keyframes;
+  };
+  std::vector<Group> groups;
+  // By the names that the keyframes keep.
+  absl::flat_hash_map<std::pair<CssPropertyId, std::u16string_view>, size_t>
+      places;
+  scoped_refptr<const TimingFunction> easing_at_start =
+      LinearTimingFunction::Shared();
+  for (const std::unique_ptr<Keyframe>& keyframe : keyframes_) {
+    if (!keyframe->HasComputedOffset()) {
+      continue;
+    }
+    const auto easing = base::WrapRefCounted(&keyframe->Easing());
+    if (keyframe->ComputedOffset() == 0) {
+      easing_at_start = easing;
+    }
+    const CompositeOperation composite =
+        keyframe->Composite().value_or(composite_);
+    for (const CssPropertyValue& property : keyframe->PropertyValues()) {
+      const CssPropertyName& name = property.name();
+      const auto [place, is_new] = places.try_emplace(
+          std::pair(name.id(),
+                    std::u16string_view(name.custom_property_name())),
+          groups.size());
+      if (is_new) {
+        groups.push_back({.property = name});
+      }
+      groups[place->second].keyframes.push_back(
+          {.offset = keyframe->ComputedOffset(),
+           .easing = easing,
+           .value = KeyframeValue(property.ValueRef(), composite)});
+    }
+  }
+
+  intervals_.emplace();
+  for (Group& group : groups) {
+    AddIntervals(group.property, std::move(group.keyframes), *easing_at_start,
+                 *intervals_);
+  }
+  return *intervals_;
+}
+
+// static
+void KeyframeEffectModel::AddIntervals(const CssPropertyName& property,
+                                       std::vector<PropertyKeyframe> keyframes,
+                                       const TimingFunction& easing_at_start,
+                                       std::vector<Interval>& intervals) {
+  // https://drafts.csswg.org/web-animations-1/#the-effect-value-of-a-keyframe-animation-effect
+  // has a neutral keyframe at either end that has none.
+  if (keyframes.front().offset > 0) {
+    keyframes.insert(
+        keyframes.begin(),
+        PropertyKeyframe{.offset = 0,
+                         .easing = base::WrapRefCounted(&easing_at_start)});
+  }
+  if (keyframes.back().offset < 1) {
+    keyframes.push_back(PropertyKeyframe{
+        .offset = 1, .easing = LinearTimingFunction::Shared()});
+  }
+
+  // PropertySpecificKeyframeGroup::CheckIfStatic(): one value holds all along,
+  // but a list-style-image is a cross-fade even of two that are the same.
+  const KeyframeValue& first = keyframes.front().value;
+  if (property.id() != CssPropertyId::kListStyleImage &&
+      std::ranges::all_of(keyframes, [&](const PropertyKeyframe& keyframe) {
+        return !keyframe.value.IsNeutral() &&
+               keyframe.value.composite == first.composite &&
+               *keyframe.value.value == *first.value;
+      })) {
+    // Blink reads it at its start whatever the easing, which may jump there.
+    PropertyKeyframe only = keyframes.front();
+    only.easing = LinearTimingFunction::Shared();
+    intervals.push_back({.property = property, .start = only, .end = only});
+    return;
+  }
+
+  // Of several keyframes at one offset, those between the first and the last
+  // never count.
+  for (size_t i = keyframes.size() - 2; i > 0; --i) {
+    if (keyframes[i - 1].offset == keyframes[i].offset &&
+        keyframes[i + 1].offset == keyframes[i].offset) {
+      keyframes.erase(keyframes.begin() + i);
+    }
+  }
+
+  const size_t last = keyframes.size() - 1;
+  for (size_t i = 0; i < last; ++i) {
+    size_t start = i;
+    size_t end = i + 1;
+    Interval interval = {.property = property};
+    // The first and the last one go on beyond the iteration, unless two
+    // keyframes are at its end: then the outer one holds from there on.
+    if (i == 0) {
+      if (keyframes[end].offset == 0) {
+        end = start;
+      }
+    } else {
+      interval.apply_from = keyframes[start].offset;
+    }
+    if (i == last - 1) {
+      if (keyframes[start].offset == 1) {
+        start = end;
+      }
+    } else {
+      interval.apply_to = keyframes[i + 1].offset;
+    }
+    if (interval.apply_from == interval.apply_to) {
+      continue;
+    }
+    interval.start = keyframes[start];
+    interval.end = keyframes[end];
+    intervals.push_back(std::move(interval));
+  }
 }
 
 void KeyframeEffectModel::ResolveComputedOffsets() {

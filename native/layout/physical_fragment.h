@@ -81,6 +81,10 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
   FragmentType Type() const { return static_cast<FragmentType>(type_); }
   bool IsBox() const { return Type() == FragmentType::kFragmentBox; }
   bool IsLineBox() const { return Type() == FragmentType::kFragmentLineBox; }
+  // An outside list marker.
+  bool IsListMarker() const {
+    return IsCSSBox() && layout_object_->IsLayoutOutsideListMarker();
+  }
 
   // Returns the box type of this fragment.
   BoxType GetBoxType() const {

@@ -434,6 +434,10 @@ class PaintLayer {
   bool HitTestClippedOutByBorderRadius(
       const PaintLayer& transform_container,
       const HitTestLocation& hit_test_location) const;
+  // Whether the clip-path of this layer's box leaves it out.
+  bool HitTestClippedOutByClipPath(
+      const PaintLayer& transform_container,
+      const HitTestLocation& hit_test_location) const;
   HitTestingTransformState CreateLocalTransformState(
       const PaintLayer& transform_container,
       const PaintLayerFragment& local_fragment,

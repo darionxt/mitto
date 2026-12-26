@@ -232,7 +232,7 @@ void NodeSet::Swap(NodeSet& other) {
 
 void NodeSet::Append(const NodeSet& other) {
   // Read first, in case `other` is this set.
-  const std::vector<Node*> nodes = other.nodes_->items.ToVector();
+  const std::vector<Node*> nodes = other.nodes_->items.ToStdVector();
   for (Node* const node : nodes) {
     nodes_->items.push_back(node);
   }

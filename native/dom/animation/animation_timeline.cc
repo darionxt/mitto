@@ -112,7 +112,7 @@ void AnimationTimeline::AnimationDetached(Animation& animation) {
 }
 
 std::vector<Animation*> AnimationTimeline::GetAnimations() const {
-  std::vector<Animation*> animations = animations_.ToVector();
+  std::vector<Animation*> animations = animations_.ToStdVector();
   std::erase(animations, nullptr);
   return animations;
 }
@@ -151,7 +151,8 @@ bool AnimationTimeline::NeedsAnimationTimingUpdate() {
 
 void AnimationTimeline::ServiceAnimations(TimingUpdateReason reason) {
   last_current_time_ = CurrentTimeDelta();
-  std::vector<Animation*> animations = animations_needing_update_.ToVector();
+  // `animations_needing_update_` keeps them alive until all are up to date.
+  std::vector<Animation*> animations = animations_needing_update_.ToStdVector();
   std::ranges::sort(animations, &Animation::HasLowerCompositeOrdering);
   bool is_any_done = false;
   for (Animation* const animation : animations) {

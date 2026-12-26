@@ -61,6 +61,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/style/computed_style_constants.h"
+#include "ui/gfx/geometry/vector2d_f.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
@@ -85,11 +86,13 @@ class CssPropertyValueSet;
 class DOMRect;
 class DOMRectList;
 class DOMStringMap;
+class ElementAnimations;
 class Element;
 class CustomElementRegistry;
 class InlineCSSStyleDeclaration;
 class ComputedStyleMaps;
 class InlineStylePropertyMap;
+class LayoutBox;
 class NamedNodeMap;
 class PseudoElement;
 class PseudoElementData;
@@ -220,6 +223,25 @@ class Element : public Node {
   bool CheckVisibility(const bindings::CheckVisibilityOptions& options);
   int32_t ScrollWidth();
   int32_t ScrollHeight();
+  // How far its box has scrolled, or the viewport for the scrolling element,
+  // which element_scrolling.cc defines.
+  double ScrollTop();
+  void SetScrollTop(double top);
+  double ScrollLeft();
+  void SetScrollLeft(double left);
+  v8::Local<v8::Promise> ScrollTo(double x, double y);
+  v8::Local<v8::Promise> ScrollTo(const bindings::ScrollToOptions& options);
+  v8::Local<v8::Promise> ScrollBy(double x, double y);
+  v8::Local<v8::Promise> ScrollBy(const bindings::ScrollToOptions& options);
+  // The box that those scroll, or null if the element's does not scroll.
+  LayoutBox* GetLayoutBoxForScrolling() const;
+  // Where its last box had scrolled to, for its next one.
+  const gfx::Vector2dF& SavedLayerScrollOffset() const {
+    return saved_layer_scroll_offset_;
+  }
+  void SetSavedLayerScrollOffset(const gfx::Vector2dF& offset) {
+    saved_layer_scroll_offset_ = offset;
+  }
   int32_t ClientTop();
   int32_t ClientLeft();
   int32_t ClientWidth();
@@ -712,6 +734,10 @@ class Element : public Node {
   // Those of the element's pseudo-elements that were asked for since the
   // element got its style, by which they go.
   PseudoElementStyles& EnsurePseudoElementStyles();
+  // Null for none.
+  const PseudoElementStyles* GetPseudoElementStyles() const {
+    return pseudo_element_styles_.get();
+  }
   // The numbers of the element's own random() functions, by their names.
   std::map<std::u16string, double>& EnsureRandomBaseValues();
   // For the tree of boxes: the style that its last update built the element's
@@ -719,11 +745,18 @@ class Element : public Node {
   // nowhere.
   const ComputedStyle* BoxStyle() const { return box_style_.get(); }
   void SetBoxStyle(scoped_refptr<const ComputedStyle> style);
-  // Its pseudo-element that has a box, as the last update left them, or null.
+  // Its pseudo-element that has a box, or that has lost it but is animated, as
+  // the last update left them, or null.
   PseudoElement* GetPseudoElement(PseudoId pseudo_id) const;
   bool HasPseudoElements() const { return pseudo_elements_; }
   void SetPseudoElement(PseudoId pseudo_id, PseudoElement* pseudo_element);
   void ClearPseudoElements() { pseudo_elements_ = nullptr; }
+  // The effects that animate it, and its pseudo-elements that are no elements
+  // here, or null if there never was one.
+  ElementAnimations* GetElementAnimations() const {
+    return element_animations_.Get();
+  }
+  ElementAnimations& EnsureElementAnimations();
   // Its size as @container sees it, which its layout tells, or null.
   ContainerSize* GetContainerSize() const { return container_size_.get(); }
   ContainerSize& EnsureContainerSize();
@@ -766,6 +799,8 @@ class Element : public Node {
   // that script has read takes the text of a later style attribute as
   // `cssText` does, and not as the parser does.
   const CssPropertyValueSet& InlineStyleForScript();
+  // Whether it can have an inline style.
+  bool IsStyledElement() const;
   // The declarations to change. DidChangeInlineStyle() follows a change.
   MutableCssPropertyValueSet& InlineStyleToChange();
   void DidChangeInlineStyle();
@@ -1154,8 +1189,6 @@ class Element : public Node {
   // SynchronizeContentAttributeAndElementReference(): forgets the elements
   // set for `name` if IsElementReflectionAttribute() lists it.
   void ForgetExplicitlySetElements(const QualifiedName& name);
-  // Whether it can have an inline style.
-  bool IsStyledElement() const;
   // Blink's StyleAttributeChanged() for a style attribute of no namespace that
   // the parser or a script changes from `old_value` to `value`, each null for
   // none: the element's inline style becomes the value's, unless a policy of
@@ -1246,8 +1279,10 @@ class Element : public Node {
   std::unique_ptr<PseudoElementStyles> pseudo_element_styles_;
   scoped_refptr<const ComputedStyle> box_style_;
   cppgc::Member<PseudoElementData> pseudo_elements_;
+  cppgc::Member<ElementAnimations> element_animations_;
   std::unique_ptr<ContainerSize> container_size_;
   std::unique_ptr<OutOfFlowData> out_of_flow_data_;
+  gfx::Vector2dF saved_layer_scroll_offset_;
   // Null until a random() of the element's own asks for a value.
   std::unique_ptr<std::map<std::u16string, double>> random_base_values_;
 };

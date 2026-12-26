@@ -125,6 +125,7 @@ PageRequests::Timed PageRequests::TimedFor(const PageRequest& request,
                              request.kind == PageRequestKind::kModule ||
                              request.kind == PageRequestKind::kModuleJson ||
                              request.kind == PageRequestKind::kModuleCss ||
+                             request.kind == PageRequestKind::kPaintWorklet ||
                              timed.outside_settings
                          ? u"script"
                          : u"fetch";

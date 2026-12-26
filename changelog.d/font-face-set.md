@@ -1,0 +1,1 @@
+- A Page, whose API stays private, tells scripts of its fonts as Chrome does: `document.fonts` has `load()`, `check()`, `ready`, its `status` and its events ([runtime.md](docs/runtime.md#fonts-and-text)).

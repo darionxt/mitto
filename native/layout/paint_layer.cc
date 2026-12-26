@@ -148,9 +148,12 @@
 #include "base/check.h"
 #include "base/check_op.h"
 #include "mitto/dom/node.h"
+#include "mitto/geometry/contoured_rect.h"
 #include "mitto/geometry/float_rounded_rect.h"
 #include "mitto/layout/box_fragment_painter.h"
+#include "mitto/layout/clip_path_clipper.h"
 #include "mitto/layout/geometry/box_strut.h"
+#include "mitto/layout/geometry/contoured_border_geometry.h"
 #include "mitto/layout/hit_test_request.h"
 #include "mitto/layout/hit_test_result.h"
 #include "mitto/layout/hit_testing_transform_state.h"
@@ -212,16 +215,22 @@ bool NeedsInnerBorderRadiusClip(const LayoutBox& box) {
 // The paint clip rect of the InnerBorderRadiusClip of `box`, whose border box
 // is at `offset`, as UpdateInnerBorderRadiusClip() in
 // paint_property_tree_builder.cc makes it with
-// AdjustRoundedClipForOverflowClipMargin().
+// AdjustRoundedClipForOverflowClipMargin(). Corners that are not round clip by
+// a path that the clip has too, which hit tests don't look at.
 FloatRoundedRect InnerBorderRadiusClipRect(const LayoutBox& box,
                                            const PhysicalOffset& offset) {
   const PhysicalRect box_rect(offset, box.StitchedSize());
-  FloatRoundedRect paint_clip_rect =
-      PixelSnappedRoundedInnerBorder(box.Style(), box_rect);
+  ContouredRect paint_clip_rect =
+      PixelSnappedContouredInnerBorder(box.Style(), box_rect);
+  const auto clip_rect = [&paint_clip_rect] {
+    return paint_clip_rect.HasRoundCurvature()
+               ? paint_clip_rect.AsRoundedRect()
+               : FloatRoundedRect(paint_clip_rect.Rect());
+  };
 
   const auto& overflow_clip_margin = box.Style().OverflowClipMargin();
   if (!overflow_clip_margin || !box.ShouldApplyOverflowClipMargin()) {
-    return paint_clip_rect;
+    return clip_rect();
   }
   // The default rects map to the inner border-radius which is the padding-box.
   // First apply a margin for the reference-box.
@@ -238,7 +247,7 @@ FloatRoundedRect InnerBorderRadiusClipRect(const LayoutBox& box,
   }
   outsets.Inflate(LayoutUnit(overflow_clip_margin->GetMargin()));
   paint_clip_rect.OutsetWithCornerCorrection(gfx::OutsetsF(outsets));
-  return paint_clip_rect;
+  return clip_rect();
 }
 
 // The perspective that `box` gives what is in it, around its
@@ -1099,8 +1108,18 @@ PaintLayer* PaintLayer::HitTestLayer(
         container_transform_state, z_offset, clip_behavior);
   }
 
-  // A clip-path and a border-shape do not clip here, as nothing has their
-  // shapes yet.
+  // Don't hit test the clip-path area when checking for occlusion. This is
+  // necessary because SVG doesn't support rect-based hit testing, so
+  // HitTestClippedOutByClipPath may erroneously return true for a rect-based
+  // hit test).
+  if (!result.GetHitTestRequest().IsHitTestVisualOverflow() &&
+      layout_object.Style().ClipPath() &&
+      HitTestClippedOutByClipPath(transform_container,
+                                  recursion_data.location)) {
+    return nullptr;
+  }
+
+  // A border-shape does not clip here, as nothing has its shapes yet.
 
   HitTestingTransformState* local_transform_state = nullptr;
   std::optional<HitTestingTransformState> storage;
@@ -1530,6 +1549,19 @@ bool PaintLayer::HitTestClippedOutByBorderRadius(
     }
   }
   return false;
+}
+
+bool PaintLayer::HitTestClippedOutByClipPath(
+    const PaintLayer& transform_container,
+    const HitTestLocation& hit_test_location) const {
+  DCHECK(IsSelfPaintingLayer());
+
+  const PhysicalOffset origin =
+      LocalToAncestorPoint(GetLayoutObject(), PhysicalOffset(),
+                           &transform_container.GetLayoutObject());
+
+  const HitTestLocation location_in_layer(hit_test_location, -origin);
+  return !HitTestClipPath(GetLayoutObject(), location_in_layer);
 }
 
 PaintLayerTree::PaintLayerTree(const LayoutView& view) {

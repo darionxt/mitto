@@ -112,6 +112,11 @@ class BlockBreakToken final : public BreakToken {
   // negative top margin) will be put into that column, not the next.
   bool IsAtBlockEnd() const { return is_at_block_end_; }
 
+  // True if earlier fragments could not position the list marker.
+  bool HasUnpositionedListMarker() const {
+    return has_unpositioned_list_marker_;
+  }
+
   // The break tokens for children of the layout node.
   //
   // Each child we have visited previously in the block-flow layout algorithm
@@ -139,6 +144,7 @@ class BlockBreakToken final : public BreakToken {
   const bool is_caused_by_column_spanner_ = false;
   const bool is_at_block_end_ = false;
   const bool has_seen_all_children_ = false;
+  const bool has_unpositioned_list_marker_ = false;
 };
 
 template <>

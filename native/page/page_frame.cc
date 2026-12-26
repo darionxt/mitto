@@ -134,6 +134,7 @@
 #include "mitto/page/page_requests.h"
 #include "mitto/page/page_storage_hosts.h"
 #include "mitto/page/page_window.h"
+#include "mitto/page/page_worklet_scopes.h"
 #include "mitto/page/script_runner.h"
 #include "mitto/page/session_cookie_jar.h"
 #include "mitto/page/session_history.h"
@@ -540,6 +541,7 @@ struct PageFrame::StoredDocument {
   std::unique_ptr<PageFetcher> fetcher;
   std::unique_ptr<WindowTasks> window_tasks;
   std::unique_ptr<PageWorkerStarter> worker_starter;
+  std::unique_ptr<PageWorkletScopes> worklet_scopes;
   std::unique_ptr<PageStorageHosts> storage;
   raw_ptr<ChromeObjectData> chrome_object_data = nullptr;
   std::unique_ptr<DocumentLoader> loader;
@@ -1376,6 +1378,7 @@ void PageFrame::CommitReplacement(std::u16string source,
       later->DeleteSoon(FROM_HERE, std::move(fetcher_));
       later->DeleteSoon(FROM_HERE, std::move(window_tasks_));
       later->DeleteSoon(FROM_HERE, std::move(worker_starter_));
+      later->DeleteSoon(FROM_HERE, std::move(worklet_scopes_));
     }
     const v8::Local<v8::Context> new_context =
         NewContext(base::TimeTicks::Now(), origin, secure_context, isolated,
@@ -4946,6 +4949,7 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
   fetcher_ = std::move(stored->fetcher);
   window_tasks_ = std::move(stored->window_tasks);
   worker_starter_ = std::move(stored->worker_starter);
+  worklet_scopes_ = std::move(stored->worklet_scopes);
   storage_ = std::move(stored->storage);
   chrome_object_data_ = stored->chrome_object_data;
   name_ = std::move(stored->name);
@@ -5007,6 +5011,7 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
   timers_->Resume();
   idle_tasks_->Resume();
   window_tasks_->Resume();
+  worklet_scopes_->Resume();
   storage_->Resume();
   for (const uint64_t request : runner_->requests().HeldRequestsOf(window)) {
     EventLoop::Get()
@@ -5406,6 +5411,7 @@ void PageFrame::StoreDocument(std::unique_ptr<DocumentLoader> loader) {
   stored->fetcher = std::move(fetcher_);
   stored->window_tasks = std::move(window_tasks_);
   stored->worker_starter = std::move(worker_starter_);
+  stored->worklet_scopes = std::move(worklet_scopes_);
   stored->storage = std::move(storage_);
   stored->chrome_object_data = std::exchange(chrome_object_data_, nullptr);
   const bool no_store = loader->no_store();
@@ -5470,6 +5476,7 @@ void PageFrame::Freeze(StoredDocument& stored) {
   stored.idle_tasks->Freeze();
   stored.animation_frames->Freeze();
   stored.window_tasks->Freeze(*stored.window);
+  stored.worklet_scopes->Freeze();
   stored.storage->Freeze(*stored.window);
 }
 
@@ -5545,6 +5552,7 @@ void PageFrame::EvictDocument(uint64_t document) {
     window.SetFetcher(nullptr);
     window.SetTasks(nullptr);
     window.SetWorkerStarter(nullptr);
+    window.SetWorkletScopeFactory(nullptr);
   }
   stored->timers->Stop();
   stored->idle_tasks->Stop();
@@ -6317,7 +6325,7 @@ void PageFrame::AttachWindow(const PageConnection& connection,
   window.SetStart(start, connection);
   window.SetDocumentId(document);
   window.SetDocumentLoadTiming(chrome_object_data_->load_timing.Get());
-  window.SetConsoleSink(base::BindRepeating(
+  const ExecutionContext::ConsoleSink console = base::BindRepeating(
       [](const SendFrame& send, ConsoleLevel level, std::string text) {
         PageConsoleMessage message;
         message.level = level;
@@ -6326,7 +6334,12 @@ void PageFrame::AttachWindow(const PageConnection& connection,
         base::TruncateUTF8ToByteSize(text, kMaxConsoleTextSize, &message.text);
         send.Run(EncodeConsole(message));
       },
-      runner_->send()));
+      runner_->send());
+  window.SetConsoleSink(console);
+  // Its worklets' scopes, whose console is the window's.
+  worklet_scopes_ = std::make_unique<PageWorkletScopes>(
+      isolate, runner_->reporter(), console);
+  window.SetWorkletScopeFactory(worklet_scopes_.get());
   window.GetDocument().GetContentSecurityPolicy()->BindToDelegate(window);
 }
 
@@ -6374,6 +6387,7 @@ void PageFrame::DetachWindow() {
     Window::Current().SetFrame(nullptr);
     Window::Current().SetTasks(nullptr);
     Window::Current().SetWorkerStarter(nullptr);
+    Window::Current().SetWorkletScopeFactory(nullptr);
     // Document::Shutdown(): its slots fire no slotchange that waits.
     if (Window::Current().HasDocument()) {
       MutationObserver::CleanSlotChangeList(Window::Current().GetDocument());

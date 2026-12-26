@@ -78,6 +78,7 @@ class EarlyBreak;
 class LayoutResult;
 class MeasureCache;
 class PhysicalBoxFragment;
+class ScrollableArea;
 enum class LayoutCacheStatus;
 struct FragmentGeometry;
 
@@ -212,6 +213,15 @@ class LayoutBox : public LayoutBoxModelObject {
   PhysicalBoxStrut ComputeScrollbars() const;
   BoxStrut ComputeLogicalScrollbars() const;
 
+  // The scroll container's scrolled state, or null for one that nothing has
+  // scrolled yet, whose offset is 0.
+  ScrollableArea* GetScrollableArea() const { return scrollable_area_.Get(); }
+  // Only for a scroll container.
+  ScrollableArea& EnsureScrollableArea();
+  // Ends the state, which the element keeps the offset of for its next box, or
+  // forgets if it leaves the document.
+  void DisposeScrollableArea();
+
   // The results of its last layout, in the order of its fragments.
 
   size_t PhysicalFragmentCount() const { return layout_results_.size(); }
@@ -341,6 +351,7 @@ class LayoutBox : public LayoutBoxModelObject {
 
   std::optional<PhysicalRect> scrollable_overflow_;
   std::unique_ptr<Scrollbars> scrollbars_;
+  cppgc::Member<ScrollableArea> scrollable_area_;
 
   HeapVector<const LayoutResult> layout_results_;
   cppgc::Member<MeasureCache> measure_cache_;

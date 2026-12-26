@@ -1,4 +1,5 @@
 // Copyright 2015 The Chromium Authors
+// Copyright 2014 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -235,6 +236,21 @@ scoped_refptr<const CssValue> CssPropertyParser::ParseSingleValue(
                                              local_context, stream);
   }
   return stream.AtEnd() ? value : nullptr;
+}
+
+// static
+std::vector<CssPropertyValue> CssPropertyParser::ParseFont(
+    std::u16string_view text,
+    const CssParserContext& context) {
+  CssTokenStream stream(text);
+  stream.ConsumeWhitespace();
+  std::vector<CssPropertyValue> properties;
+  if (!ParseByGrammar(CssPropertyId::kFont,
+                      /*allow_important_annotation=*/false, stream, context,
+                      properties)) {
+    properties.clear();
+  }
+  return properties;
 }
 
 // static

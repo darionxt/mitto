@@ -71,7 +71,6 @@
 #include "mitto/dom/remote_window.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
-#include "mitto/dom/worker_global_scope.h"
 #include "mitto/page_messages.h"
 #include "url/gurl.h"
 #include "url/scheme_host_port.h"
@@ -245,6 +244,9 @@ class PageFetcher::Request final : public PageRequests::Client,
     redirect_checks_ = std::move(checks);
     context_ = context;
   }
+  // Whether it is of a worklet's module, whose fetcher is not the document's
+  // in Blink.
+  bool of_worklet() const { return !!redirect_checks_.csp_of_worklet; }
   // For a request that allows a stale response: the copy of it that its stale
   // revalidation sends, and whether Blink sees that finish.
   void set_stale_revalidation(PageRequest request, bool finishes) {
@@ -442,6 +444,8 @@ PageRequestKind KindOf(const FetchRequestData& data) {
         return PageRequestKind::kModuleCss;
       case FetchDestination::kWorker:
         return PageRequestKind::kWorker;
+      case FetchDestination::kPaintWorklet:
+        return PageRequestKind::kPaintWorklet;
       default:
         return PageRequestKind::kModule;
     }
@@ -476,6 +480,7 @@ PageRequestKind KindOf(const FetchRequestData& data) {
     case FetchDestination::kJson:
     case FetchDestination::kText:
     case FetchDestination::kWorker:
+    case FetchDestination::kPaintWorklet:
       // Only a module's fetch has these destinations.
       NOTREACHED();
   }
@@ -517,13 +522,14 @@ PageFetcher::PageFetcher(PageRequests& requests,
 void PageFetcher::TakeFrameCacheMode(FetchRequestData& request) const {
   // PrepareResourceRequestForCacheAccess(): a request of the default mode
   // takes the one that FrameFetchContext::ResourceRequestCachePolicy() gives,
-  // where a worker's FetchContext leaves the default. An EventSource's has
-  // no-store of its own, and Chrome's browser fetches a favicon. A document's
-  // fetcher is its window's.
+  // where a worker's FetchContext leaves the default, and so does the one that
+  // fetches a worklet's modules with the window's settings. An EventSource's
+  // has no-store of its own, and Chrome's browser fetches a favicon. A
+  // document's fetcher is its window's.
   // Upstream: third_party/blink/renderer/platform/loader/fetch/resource_request_utils.cc
   ExecutionContext* const context = context_.Get();
   if (request.cache_mode != FetchCacheMode::kDefault ||
-      kind_ != Kind::kDocument || !context ||
+      kind_ != Kind::kDocument || !context || request.csp_of_worklet ||
       request.destination == FetchDestination::kEventSource ||
       request.destination == FetchDestination::kFavicon) {
     return;
@@ -563,7 +569,9 @@ std::vector<uint64_t> PageFetcher::OpenRequests() const {
   std::vector<uint64_t> numbers;
   numbers.reserve(open_.size());
   for (const auto& [number, request] : open_) {
-    numbers.push_back(number);
+    if (!request->of_worklet()) {
+      numbers.push_back(number);
+    }
   }
   return numbers;
 }
@@ -949,6 +957,7 @@ StaleRevalidator PageFetcher::StaleRevalidatorFor(
   revalidation_checks.request_context = checks.request_context;
   revalidation_checks.url_before_redirects = GURL(request.url);
   revalidation_checks.outside_settings = checks.outside_settings;
+  revalidation_checks.csp_of_worklet = checks.csp_of_worklet;
   return base::BindOnce(&PageFetcher::ScheduleStaleRevalidation,
                         weak_factory_.GetWeakPtr(), std::move(request),
                         std::move(revalidation_checks), finishes);
@@ -977,11 +986,7 @@ void PageFetcher::RevalidateStale(PageRequest request,
   // changed since, as a meta element can, but reports nothing
   // (CalculateReportingDisposition()). One that they block ends before it
   // goes, with an entry of its own, as any blocked request.
-  ContentSecurityPolicy* const csp =
-      checks.outside_settings && !context->IsWindow()
-          ? static_cast<WorkerGlobalScope*>(context)
-                ->OutsideContentSecurityPolicy()
-          : context->GetContentSecurityPolicy();
+  ContentSecurityPolicy* const csp = PoliciesOf(*context, checks);
   const RequestCSPOptions options{
       .reporting =
           ContentSecurityPolicy::ReportingDisposition::kSuppressReporting};
