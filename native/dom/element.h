@@ -96,6 +96,7 @@ class NamedNodeMap;
 class PseudoElement;
 class PseudoElementData;
 class ShadowRoot;
+class StyleEngine;
 class StylePropertyMap;
 class StylePropertyMapReadOnly;
 struct FocusParams;
