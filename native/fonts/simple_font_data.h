@@ -42,6 +42,7 @@
 #include "mitto/fonts/font_metrics_override.h"
 #include "mitto/fonts/font_platform_data.h"
 #include "mitto/fonts/han_kerning.h"
+#include "ui/gfx/geometry/rect_f.h"
 
 namespace mitto::fonts {
 // In pixels, upwards from the baseline but for the descent.
@@ -50,10 +51,11 @@ struct FontMetrics {
   // lines take it.
   FontHeight GetFontHeight(FontBaseline baseline = kAlphabeticBaseline) const;
   // The same in layout units, from the unrounded ascent and descent. Blink
-  // reads a face's baseline tables only for SVG text.
+  // reads a face's baseline tables only for a canvas.
   FontHeight GetFloatFontHeight(FontBaseline baseline) const;
   float FloatAscent(FontBaseline baseline = kAlphabeticBaseline) const;
   float FloatDescent(FontBaseline baseline = kAlphabeticBaseline) const;
+  float FloatHeight() const { return ascent + descent; }
   LayoutUnit FixedAscent(FontBaseline baseline = kAlphabeticBaseline) const;
   LayoutUnit FixedDescent(FontBaseline baseline = kAlphabeticBaseline) const;
   // Where the alphabetic baseline, the cap height and the x-height lie, from
@@ -113,6 +115,11 @@ class SimpleFontData : public FontData {
 
   // The advance of a character's glyph, or nullopt if the face has none.
   std::optional<float> WidthForCharacter(uint32_t character) const;
+
+  // The pixels that a glyph's ink reaches into, from its origin to the right
+  // and downwards, or nullopt if the face does not tell it. Only those that a
+  // page loads do, but for the drawings of `COLR` 1.
+  std::optional<gfx::RectF> BoundsForGlyph(Glyph glyph) const;
 
   // The advances of U+6C34 from left to right and from top to bottom, as
   // `ic` takes them, or nullopt if the face has no glyph for it.

@@ -622,7 +622,8 @@ void LogicalLineBuilder::RebuildBoxStates(const LineInfo& line_info,
       &line_box);
   for (const InlineItem* item : open_items) {
     InlineItemResult item_result;
-    LineBreaker::ComputeOpenTagResult(*item, constraint_space_, &item_result);
+    LineBreaker::ComputeOpenTagResult(*item, constraint_space_,
+                                      node_.IsSvgText(), &item_result);
     HandleOpenTag(*item, item_result, &line_box);
   }
   context_->ReleaseTempLogicalLineItems(line_box);
