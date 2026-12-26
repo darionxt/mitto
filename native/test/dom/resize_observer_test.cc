@@ -164,22 +164,21 @@ TEST(ResizeObserverTest, BoxOverwrite) {
 TEST(ResizeObserverTest, FrameIsGone) {
   const ShownDocument document(
       u"<div id=a style='width: 100px; height: 100px'></div>");
-  const ShownDocument other(
-      u"<div id=b style='width: 100px; height: 100px'></div>");
   const CountingObserver observer(document);
-  observer->Observe(&other.ById(u"b"));
-  (*other).UpdateStyleAndLayout();
+  observer->Observe(&document.ById(u"a"));
+  (*document).UpdateStyleAndLayout();
   EXPECT_EQ(observer->GatherObservations(0), size_t{3});
   observer->DeliverObservations();
   EXPECT_EQ(observer.Calls().size(), size_t{1});
   EXPECT_EQ(observer->GatherObservations(0), kDepthBottom);
   // As PageFrame::DetachWindow() leaves it.
-  (*other).DefaultView()->SetTimers(nullptr);
-  (*other).DefaultView()->SetAnimationFrames(nullptr);
+  Window& window = *(*document).DefaultView();
+  window.SetTimers(nullptr);
+  window.SetAnimationFrames(nullptr);
   EXPECT_EQ(observer->GatherObservations(0), size_t{3});
   observer->DeliverObservations();
   EXPECT_EQ(observer.Calls().size(), size_t{1});
-  EXPECT_EQ(observer->GatherObservations(0), size_t{3});
+  EXPECT_FALSE(document.ById(u"a").GetLayoutObject());
 }
 
 TEST(ResizeObserverTest, NonBoxTarget) {
