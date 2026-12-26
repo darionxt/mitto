@@ -27,6 +27,8 @@ mitto_layout_sources = [
   "//mitto/layout/box_fragment_painter.h",
   "//mitto/layout/break_token.cc",
   "//mitto/layout/break_token.h",
+  "//mitto/layout/caret_rect.cc",
+  "//mitto/layout/caret_rect.h",
   "//mitto/layout/casting.h",
   "//mitto/layout/clip_path_clipper.cc",
   "//mitto/layout/clip_path_clipper.h",

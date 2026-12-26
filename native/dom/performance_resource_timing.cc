@@ -327,7 +327,7 @@ v8::Local<v8::Value> PerformanceResourceTiming::ServerTiming() const {
 
 v8::Local<v8::Value> PerformanceResourceTiming::ServerTimingSequence() const {
   return bindings::ToV8Array(v8::Isolate::GetCurrent(),
-                             server_timing_.ToVector());
+                             server_timing_.ToStdVector());
 }
 
 void PerformanceResourceTiming::BuildJSONValue(V8ObjectBuilder& builder) const {

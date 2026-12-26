@@ -26,10 +26,10 @@
 // THE POSSIBILITY OF SUCH DAMAGE.
 //
 // CSS Font Loading's FontFaceSet, document.fonts: the faces of the document's
-// @font-face rules and those that scripts add. No face loads anything yet
-// (roadmap, M9), so that the set has always loaded its fonts. load(), check(),
-// ready and the events are Known Gaps, and so is the set of a worker, which is
-// one without a document and stays empty.
+// @font-face rules and those that scripts add. It says which of them load, by
+// its status, its events and the promise of `ready`, and loads those that a
+// font asks for. The set of a worker is a Known Gap: one without a document,
+// which stays empty.
 //
 // Upstream: third_party/blink/renderer/core/css/font_face_set.cc
 // Upstream: third_party/blink/renderer/core/css/font_face_set.h
@@ -40,26 +40,35 @@
 
 #include <stddef.h>
 
+#include <optional>
 #include <string>
 
 #include "mitto/dom/event_target.h"
+#include "mitto/dom/font_face.h"
 #include "mitto/dom/heap_vector.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
+#include "v8/include/v8-local-handle.h"
+#include "v8/include/v8-promise.h"
 
 namespace mitto {
 
 namespace bindings {
 class ExceptionState;
 class PairIterationSource;
+class ScriptPromiseResolver;
 }  // namespace bindings
 
+namespace fonts {
+struct FontDescription;
+}  // namespace fonts
+
 class Document;
-class FontFace;
 class FontFaceCache;
 class StyleEngine;
 
-class FontFaceSet final : public EventTarget {
+class FontFaceSet final : public EventTarget,
+                          public FontFace::LoadFontCallback {
  public:
   // The one a Known Gap gives, whose wrapper is of `info`.
   static bindings::ScriptWrappable* CreateForKnownGap(
@@ -72,8 +81,8 @@ class FontFaceSet final : public EventTarget {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
 
-  // The members of the interface: its setlike's and status. A face of a rule
-  // is in the set, but no script adds it or takes it out.
+  // The members of the interface. A face of a rule is in the set, but no script
+  // adds it or takes it out.
   size_t size() const;
   bool Has(FontFace* font_face) const;
   void AddForBinding(FontFace* font_face,
@@ -81,22 +90,74 @@ class FontFaceSet final : public EventTarget {
   bool DeleteForBinding(FontFace* font_face);
   void ClearForBinding();
   bindings::PairIterationSource* CreateIterationSource();
-  std::u16string Status() const { return u"loaded"; }
+  v8::Local<v8::Promise> Load(const std::u16string& font,
+                              const std::u16string& text);
+  bool Check(const std::u16string& font,
+             const std::u16string& text,
+             bindings::ExceptionState& exception_state);
+  v8::Local<v8::Promise> Ready();
+  std::u16string Status() const { return is_loading_ ? u"loading" : u"loaded"; }
 
   // The faces of scripts, for a new StyleEngine of the document.
   void AddFontFacesTo(FontFaceCache& cache) const;
 
+  // A face of the set begins to load.
+  void BeginFontLoading(FontFace& font_face);
+  // The document, whose load event has finished, has its boxes up to date.
+  void DidLayout();
+  // Whether a face of a script in another window loads just now. The end of its
+  // load reaches the document of that window alone, so text that is laid out
+  // here before then keeps the next font of its style, as in Blink.
+  bool HasLoadingFaceOfAnotherWindow() const;
+
+  // FontFace::LoadFontCallback:
+  void NotifyLoaded(FontFace& font_face) override;
+  void NotifyError(FontFace& font_face) override;
+
  private:
   class IterationSource;
+  class LoadFontPromiseResolver;
 
-  // The style engine of the document, or null if no window shows it.
+  // GetDocument() and InActiveContext(): the style engine of the document that
+  // the set's window shows, or null once that window is gone. For a document
+  // that a script made, that is the script's own, and not the one of the set.
   StyleEngine* ActiveStyleEngine() const;
   // CSSConnectedFontFaceList(): those of the rules as they are now.
   const HeapVector<FontFace>& CssConnectedFontFaces(StyleEngine& engine) const;
 
+  // ResolveFontStyle(): what `font`, a value of the font shorthand, asks for,
+  // or nullopt for any other text.
+  std::optional<fonts::FontDescription> ResolveFont(const std::u16string& font,
+                                                    StyleEngine& engine) const;
+  // Document::UpdateStyleAndLayout(), for the loads that it begins. Without a
+  // face that may load there are none, and nothing is laid out.
+  void UpdateLayoutForLoads(StyleEngine& engine);
+
+  void AddToLoadingFonts(FontFace& font_face);
+  void RemoveFromLoadingFonts(FontFace& font_face);
+  void HandlePendingEventsAndPromisesSoon();
+  void HandlePendingEventsAndPromises();
+  void FireLoadingEvent();
+  void FireDoneEventIfPossible();
+  void FireDoneEvent();
+  bool ShouldSignalReady() const;
+
   const cppgc::Member<Document> document_;
   // Those of scripts, in the order they came.
   HeapVector<FontFace> font_faces_;
+
+  bool is_loading_ = false;
+  bool should_fire_loading_event_ = false;
+  bool pending_task_queued_ = false;
+  // Each at most once.
+  HeapVector<FontFace> loading_fonts_;
+  // Since the last `loadingdone`.
+  HeapVector<FontFace> loaded_fonts_;
+  HeapVector<FontFace> failed_fonts_;
+  // Whether the promise of `ready` is pending, which is so though no script has
+  // asked for it, and null until one does.
+  bool is_ready_pending_ = true;
+  cppgc::Member<bindings::ScriptPromiseResolver> ready_;
 };
 
 }  // namespace mitto

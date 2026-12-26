@@ -81,9 +81,7 @@ ScopedStyleResolver::~ScopedStyleResolver() = default;
 void ScopedStyleResolver::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(tree_root_);
   visitor->Trace(sheets_);
-  for (const auto& root : implicit_scope_roots_) {
-    visitor->Trace(root);
-  }
+  visitor->Trace(implicit_scope_roots_);
 }
 
 MatchRequest ScopedStyleResolver::Request(const MediaQueryEvaluator& evaluator,
@@ -142,7 +140,7 @@ MatchRequest ScopedStyleResolver::Request(const MediaQueryEvaluator& evaluator,
         });
   }
   return {.rule_sets = rule_sets_,
-          .implicit_scope_roots = implicit_scope_roots_,
+          .implicit_scope_roots = implicit_scope_roots_.AsSpan(),
           .tree_root = tree_root_.Get(),
           .layers = &*layers_};
 }

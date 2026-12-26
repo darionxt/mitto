@@ -213,6 +213,17 @@ def test_a_page_replays_its_navigations_traversal_forms_workers_requests_and_wha
     }
 
 
+def test_a_page_that_waits_for_its_last_request_waits_for_the_end_of_it_too() -> None:
+    """The server has a request before the Page has its answer. Closing the Page then cancels it, which over HTTP/3 opens
+    the QPACK decoder stream that Chrome's run never opened. An XML document loads only once its style sheet has come, so
+    opening the Page has waited for that one."""
+    closes_too_soon = [
+        name for name, steps in REPLAYS.items() if steps.until is not None and not (steps.settles or steps.shows_next)
+    ]
+
+    assert closes_too_soon == ["xslt_processing_instruction"]
+
+
 def test_a_case_that_carries_a_header_counts_any_request_to_its_path_when_none_has_it() -> None:
     case = Case("cookie", "/case/cookie", "cookie")
 

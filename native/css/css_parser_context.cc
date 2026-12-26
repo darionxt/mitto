@@ -96,6 +96,12 @@ scoped_refptr<const CssParserContext> CssParserContext::WithMode(
   return base::MakeRefCounted<CssParserContext>(std::move(options));
 }
 
+void CssParserContext::DidNameFontSource() const {
+  if (options_.on_font_source) {
+    options_.on_font_source.Run();
+  }
+}
+
 void CssParserContext::DidNameImage() const {
   if (options_.image_names) {
     options_.image_names->DidNameImage();

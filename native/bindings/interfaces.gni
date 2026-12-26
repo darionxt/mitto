@@ -1202,10 +1202,19 @@ mitto_bindings_interfaces = [
     name = "FontFaceSet"
     file = "font_face_set"
     made_by_known_gaps = true
+
+    # The bindings run its event handler attributes.
     implemented = [
       "setlike",
+      "load",
+      "check",
+      "ready",
       "status",
     ]
+  },
+  {
+    name = "FontFaceSetLoadEvent"
+    file = "font_face_set_load_event"
   },
   {
     name = "FormData"
@@ -2731,10 +2740,6 @@ mitto_bindings_interfaces = [
     name = "Range"
     file = "range"
     made_by_known_gaps = true
-
-    # expand() moves the boundary points by units of text, as caret
-    # movement does.
-    missing = [ "expand" ]
   },
   {
     name = "ReadableByteStreamController"
@@ -3784,11 +3789,6 @@ mitto_bindings_interfaces = [
   {
     name = "Selection"
     file = "selection"
-
-    # modify() needs layout, which is M9's.
-    missing = [
-      "modify",
-    ]
   },
   {
     # What needs style or the CSSOM waits for M9.

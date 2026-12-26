@@ -158,6 +158,20 @@ def test_a_call_too_large_for_a_frame_fails_without_ending_the_page(server_origi
 
 
 @pytest.mark.usefixtures("page_program")
+def test_add_all_of_many_urls_still_knows_each_request_when_it_checks_them(server_origin: str) -> None:
+    # addAll() makes a request of each URL and then checks them all. The last one, a POST, is refused before any fetch.
+    with mitto.Session() as session, session._open_page(f"{server_origin}/", timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        outcome = page.evaluate(
+            "caches.open('many').then((c) => c.addAll("
+            "[...Array(400000).fill('/res/a'), new Request('/res/a', {method: 'POST'})]))"
+            ".then(() => 'stored', (error) => String(error))",
+            timeout=_TIMEOUT_SECONDS,
+        )
+
+    assert outcome == "TypeError: Failed to execute 'addAll' on 'Cache': Request method 'POST' is unsupported"
+
+
+@pytest.mark.usefixtures("page_program")
 def test_the_next_document_reaches_caches_after_a_navigation_in_the_middle_of_a_put(server_origin: str) -> None:
     with mitto.Session() as session, session._open_page(f"{server_origin}/", timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
         # The old document's put goes with it, with what it held, as the next document comes.

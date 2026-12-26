@@ -15,6 +15,7 @@ from mitto._native import RequestError, Session
 from tests.capture import samples
 from tests.capture.http3_client import Http3Client
 from tests.parity.conftest import SAMPLE_RELEASE, sample_form
+from tests.windows_refusals import CONNECT_ATTEMPTS, past_a_refusal_of_windows
 from tools.capture import HTTP3, KIND_PATHS, CaptureServer, RequestKind, normal_form
 from tools.capture.recording import Json
 from tools.parity import (
@@ -31,9 +32,6 @@ _ALL_KINDS = ["navigation", "fetch", "script", "image"]
 _CONNECTION_REFUSED = -102
 _QUIC_PROTOCOL_ERROR = -356
 _NO_BUFFER_SPACE = -176
-
-# How many times in all a Session tries a connect that the system refuses, as Windows does now and then.
-_CONNECT_ATTEMPTS = 3
 
 
 @pytest.fixture
@@ -141,10 +139,11 @@ def test_a_quic_connect_that_the_system_refuses_is_tried_again_with_a_new_socket
         Session(
             ignore_certificate_errors_spki_list=[server.spki_hash],
             origins_to_force_quic_on=[server.authority(HTTP3)],
-            refused_connects=_CONNECT_ATTEMPTS - 1,
+            refused_connects=CONNECT_ATTEMPTS - 1,
         ) as session,
     ):
-        response = session.request(f"https://{server.authority(HTTP3)}{KIND_PATHS[RequestKind.FETCH]}")
+        url = f"https://{server.authority(HTTP3)}{KIND_PATHS[RequestKind.FETCH]}"
+        response = past_a_refusal_of_windows(lambda: session.request(url))
 
     assert (response.status, response.protocol) == (200, "h3")
 
@@ -156,7 +155,7 @@ def test_a_quic_connect_that_the_system_refuses_each_time_fails_with_what_it_sai
         Session(
             ignore_certificate_errors_spki_list=[server.spki_hash],
             origins_to_force_quic_on=[server.authority(HTTP3)],
-            refused_connects=_CONNECT_ATTEMPTS,
+            refused_connects=CONNECT_ATTEMPTS,
         ) as session,
         pytest.raises(RequestError) as caught,
     ):

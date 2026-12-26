@@ -16741,6 +16741,8 @@ Files:
   native/dom/file_reader_sync.h
   native/dom/font_face.cc
   native/dom/font_face.h
+  native/dom/font_face_set_load_event.cc
+  native/dom/font_face_set_load_event.h
   native/dom/form_control_attributes.cc
   native/dom/form_control_attributes.h
   native/dom/form_data.cc
@@ -16952,6 +16954,7 @@ Files:
   native/test/css/color_test.cc
   native/test/css/css_math_expression_test.cc
   native/test/dom/animation_effect_test.cc
+  native/test/dom/text_iterator_test.cc
   native/test/dom/timing_calculations_test.cc
   native/test/layout/layout_unit_test.cc
   native/test/style/css_length_conversion_test.cc
@@ -17730,6 +17733,9 @@ Files:
   native/dom/html_media_element.h
   native/dom/image_header.cc
   native/dom/image_header.h
+  native/dom/inline_box_position.cc
+  native/dom/inline_box_position.h
+  native/dom/local_caret_rect.cc
   native/dom/markup_serializer.cc
   native/dom/markup_serializer.h
   native/dom/message_channel.cc
@@ -17744,6 +17750,12 @@ Files:
   native/dom/platform_locale.h
   native/dom/position.cc
   native/dom/position.h
+  native/dom/position_units.cc
+  native/dom/position_units.h
+  native/dom/position_units_line.cc
+  native/dom/position_units_paragraph.cc
+  native/dom/position_units_sentence.cc
+  native/dom/position_units_word.cc
   native/dom/presentational_hints.cc
   native/dom/progress_event.cc
   native/dom/progress_event.h
@@ -17758,14 +17770,24 @@ Files:
   native/dom/resource.h
   native/dom/selection_adjuster.cc
   native/dom/selection_adjuster.h
+  native/dom/selection_modifier.cc
+  native/dom/selection_modifier.h
+  native/dom/selection_modifier_line.cc
+  native/dom/selection_modifier_line.h
   native/dom/style_media.cc
   native/dom/style_media.h
   native/dom/svg_transforms.cc
   native/dom/svg_transforms.h
+  native/dom/text_iterator.cc
+  native/dom/text_iterator.h
+  native/dom/visible_position.cc
+  native/dom/visible_position.h
   native/dom/visible_selection.cc
   native/dom/visible_selection.h
   native/dom/visible_units.cc
   native/dom/visible_units.h
+  native/dom/web_font_fetches.cc
+  native/dom/web_font_fetches.h
   native/dom/window.h
   native/dom/window_messaging.cc
   native/dom/window_open.cc
@@ -17830,6 +17852,7 @@ Files:
   native/style/system_fonts.cc
   native/style/system_fonts.h
   native/test/dom/editing_document.cc
+  native/test/dom/position_units_test.cc
   native/text/text_direction.h
 
 Copyright (C) 2004, 2008, 2009 Apple Inc. All rights reserved.
@@ -17898,13 +17921,13 @@ Copyright (C) 2004, 2006, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)
 Copyright (C) 2004, 2005, 2006, 2008 Apple Inc. All rights reserved.
+Copyright (C) 2004 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2007 Henry Mason (hmason@mac.com)
 Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights
     reserved.
 Copyright (C) 2009, 2011 Google Inc. All Rights Reserved.
 Copyright (C) 2004, 2005, 2006, 2009 Apple Inc. All rights reserved.
-Copyright (C) 2004 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2012 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2011, 2012 Apple Inc.
@@ -17913,6 +17936,11 @@ Copyright (C) 2009 Torch Mobile, Inc.
 Copyright (C) 2009 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006 Apple Computer, Inc.  All rights reserved.
     2010 Dirk Schulze <krit@webkit.org>
+Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012 Apple Inc. All
+    rights reserved.
+Copyright (C) 2005 Alexey Proskuryakov.
+Copyright (C) 2004, 2006, 2009 Apple Inc. All rights reserved.
+Portions Copyright (c) 2011 Motorola Mobility, Inc.  All rights reserved.
 Copyright (C) 2004, 2005, 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2006, 2007, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2013 Google, Inc.
@@ -19298,6 +19326,7 @@ Files:
   native/dom/performance_timing.cc
   native/dom/permissions_policy.cc
   native/dom/permissions_policy.h
+  native/dom/position_units_word.cc
   native/dom/preloaded_fetch.cc
   native/dom/preloaded_fetch.h
   native/dom/presentational_hints.cc
@@ -19319,6 +19348,7 @@ Files:
   native/dom/range_geometry.cc
   native/dom/reading_flow.cc
   native/dom/reading_flow.h
+  native/dom/remote_font_face_source.cc
   native/dom/resource.cc
   native/dom/resource.h
   native/dom/resource_fetcher.cc
@@ -19425,7 +19455,10 @@ Files:
   native/layout/adjust_for_absolute_zoom.h
   native/layout/box_fragment_painter.cc
   native/layout/box_fragment_painter.h
+  native/layout/caret_rect.cc
   native/layout/clip_path_clipper.cc
+  native/layout/geometry/contoured_border_geometry.cc
+  native/layout/geometry/contoured_border_geometry.h
   native/layout/hit_test_location.cc
   native/layout/hit_test_location.h
   native/layout/hit_test_request.h
@@ -19847,6 +19880,9 @@ Copyright (C) 2004, 2005, 2007 Rob Buis <buis@kde.org>
 Copyright (C) 2005, 2006, 2007, 2008, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2008, 2010, 2013 Apple Inc. All rights reserved.
 Copyright (C) 2010 Patrick Gansterer <paroga@paroga.com>
+Copyright (C) 2006 George Staikos <staikos@kde.org>
+Copyright (C) 2006, 2008, 2009 Apple Inc. All rights reserved.
+Copyright (C) 2007-2009 Torch Mobile, Inc.
 Copyright (C) 2004, 2005, 2006, 2008, 2009, 2011 Apple Inc. All rights
     reserved.
 Copyright (C) 2003, 2006, 2008, 2010 Apple Inc. All rights reserved.
@@ -19870,13 +19906,12 @@ Copyright (C) 2009 Dirk Schulze <krit@webkit.org>
 Copyright (C) 2011 Torch Mobile (Beijing) Co. Ltd. All rights reserved.
 Copyright (C) 2012 University of Szeged
 Copyright (C) 2012 Renata Hodovan <reni@webkit.org>
-Copyright (C) 2006, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2009 Apple Inc. All rights reserved.
 (C) 2000 Gunnstein Lye (gunnstein@netcom.no)
 (C) 2000 Frederik Holljen (frederik.holljen@hig.no)
+Copyright (C) 2013 Google, Inc.
 Copyright (C) 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2009 Apple Inc. All rights reserved.
-Copyright (C) 2013 Google, Inc.
 Copyright (C) 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2006, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
@@ -19905,7 +19940,6 @@ Copyright (C) 2003, 2006, 2010, 2011 Apple Inc. All rights reserved.
 Copyright (c) 2007, 2008, 2010 Google Inc. All rights reserved.
 Copyright (C) 2003, 2006, 2007, 2010, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2010 Apple Inc. All rights reserved.
-Copyright (C) 2007-2009 Torch Mobile, Inc.
 This file is part of the internal font implementation.
 Copyright (C) 2006, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2007-2008 Torch Mobile, Inc.
@@ -23145,6 +23179,7 @@ Files of mitto:
   native/dom/plugin.h
   native/dom/plugin_array.cc
   native/dom/plugin_array.h
+  native/dom/position_units_word.cc
   native/dom/preloaded_fetch.cc
   native/dom/preloaded_fetch.h
   native/dom/presentational_hints.cc
@@ -23166,6 +23201,7 @@ Files of mitto:
   native/dom/range_geometry.cc
   native/dom/reading_flow.cc
   native/dom/reading_flow.h
+  native/dom/remote_font_face_source.cc
   native/dom/resource.cc
   native/dom/resource.h
   native/dom/resource_fetcher.cc
@@ -23276,7 +23312,10 @@ Files of mitto:
   native/layout/adjust_for_absolute_zoom.h
   native/layout/box_fragment_painter.cc
   native/layout/box_fragment_painter.h
+  native/layout/caret_rect.cc
   native/layout/clip_path_clipper.cc
+  native/layout/geometry/contoured_border_geometry.cc
+  native/layout/geometry/contoured_border_geometry.h
   native/layout/hit_test_location.cc
   native/layout/hit_test_location.h
   native/layout/hit_test_request.h

@@ -57,6 +57,7 @@ class Document;
 class InlineStyleSheet;
 class MediaQueryEvaluator;
 class StyleSheetImport;
+class CssUrlData;
 struct CssUrlRequestModifiers;
 struct FetchParameters;
 
@@ -100,6 +101,12 @@ void SetStyleSheetReferrer(const Document& document,
 // Gives `params` what the modifiers of its url() say, over what it has.
 void ApplyUrlRequestModifiers(const CssUrlRequestModifiers& modifiers,
                               FetchParameters& params);
+// Gives `params` what a url() of a value says of the fetch of its image or
+// font: where it goes, the referrer of the sheet that has it, under Chrome's
+// own policy unless the sheet's response names one, and its modifiers.
+void PrepareFetchOfCssUrl(const Document& document,
+                          const CssUrlData& url,
+                          FetchParameters& params);
 
 class StyleSheetContents final
     : public cppgc::GarbageCollected<StyleSheetContents> {

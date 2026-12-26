@@ -415,8 +415,11 @@ def test_a_refused_frame_after_a_request_shows_as_malformed() -> None:
     assert json.dumps(raw_form(recording))
 
 
-def _connection(connection_id: int, extensions: list[bytes], stream: bytes) -> ConnectionRecord:
-    return samples.replay_connection(connection_id, samples.client_hello_records(extensions), "http/1.1", stream)
+def _connection(
+    connection_id: int, extensions: list[bytes], stream: bytes, cipher_suites: tuple[int, ...] = (0x1301, 0x1302)
+) -> ConnectionRecord:
+    hello = samples.client_hello_records(extensions, cipher_suites=cipher_suites)
+    return samples.replay_connection(connection_id, hello, "http/1.1", stream)
 
 
 def test_a_connection_without_a_request_kind_does_not_count() -> None:
@@ -456,8 +459,27 @@ def test_connections_that_look_different_have_no_single_normal_form() -> None:
     first = _connection(1, [samples.extension(23)], b"GET / HTTP/1.1\r\n\r\n")
     second = _connection(2, [samples.extension(24)], b"GET /fetch HTTP/1.1\r\n\r\n")
 
-    with pytest.raises(RecordingError, match="connections 1 and 2"):
+    with pytest.raises(RecordingError) as caught:
         normal_form(Recording(samples.HOST, samples.AUTHORITY, (first, second)))
+
+    # What each has and the other lacks, so that a log of a failure says why.
+    assert str(caught.value) == (
+        "connections 1 and 2 carried requests but look different: "
+        'tls.extensions [{"type": "extended_master_secret"}] and [{"type": "0x0018"}]'
+    )
+
+
+def test_connections_that_differ_in_order_alone_show_all_of_it() -> None:
+    first = _connection(1, [], b"GET / HTTP/1.1\r\n\r\n", cipher_suites=(0x1301, 0x1302))
+    second = _connection(2, [], b"GET /fetch HTTP/1.1\r\n\r\n", cipher_suites=(0x1302, 0x1301))
+
+    with pytest.raises(RecordingError) as caught:
+        normal_form(Recording(samples.HOST, samples.AUTHORITY, (first, second)))
+
+    assert str(caught.value).endswith(
+        'tls.cipher_suites ["TLS_AES_128_GCM_SHA256", "TLS_AES_256_GCM_SHA384"]'
+        ' and ["TLS_AES_256_GCM_SHA384", "TLS_AES_128_GCM_SHA256"]'
+    )
 
 
 _FETCH, _SCRIPT, _IMAGE = MAIN_CASES[1:]

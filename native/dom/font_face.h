@@ -49,9 +49,11 @@
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/style_rule.h"
+#include "mitto/dom/heap_vector.h"
 #include "mitto/fonts/font_description.h"
 #include "mitto/fonts/font_metrics_override.h"
 #include "mitto/fonts/font_selection_types.h"
+#include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-local-handle.h"
@@ -74,6 +76,13 @@ class ExecutionContext;
 class FontFace final : public bindings::ScriptWrappable {
  public:
   enum class LoadStatus : uint8_t { kUnloaded, kLoading, kLoaded, kError };
+
+  // What hears once a face has loaded or failed.
+  class LoadFontCallback : public cppgc::GarbageCollectedMixin {
+   public:
+    virtual void NotifyLoaded(FontFace& font_face) = 0;
+    virtual void NotifyError(FontFace& font_face) = 0;
+  };
 
   // new FontFace(family, source, descriptors).
   static FontFace* Create(
@@ -156,9 +165,20 @@ class FontFace final : public bindings::ScriptWrappable {
   std::vector<fonts::FontSetting<int>> GetFontFeatureSettings() const;
   std::vector<fonts::FontSetting<float>> GetFontVariationSettings() const;
 
+  // That of the window, or null in a worker.
+  Document* GetDocument() const;
   CssFontFace& GetCssFontFace() const { return *css_font_face_; }
   LoadStatus GetLoadStatus() const { return status_; }
   void SetLoadStatus(LoadStatus status);
+  // Tells `callback` of the end of the load, at once if that was before.
+  void AddCallback(LoadFontCallback& callback);
+  // The same, and begins the load if nothing did.
+  void LoadWithCallback(LoadFontCallback& callback);
+  // Null for a face that has not failed.
+  DOMException* GetError() const { return error_.Get(); }
+  // A script asked for the load, not text: the document may wait for it to be
+  // shown.
+  void DidBeginImperativeLoad();
   // The load has failed. The first error is the one that counts.
   void SetError(DOMException* error = nullptr);
 
@@ -170,9 +190,6 @@ class FontFace final : public bindings::ScriptWrappable {
  private:
   // Null once the context has gone.
   ExecutionContext* GetExecutionContext() const;
-  // That of the window, or null in a worker.
-  Document* GetDocument() const;
-
   scoped_refptr<const CssValue> ParseDescriptor(std::u16string_view text,
                                                 CssPropertyId id) const;
   // Sets the descriptor, or tells `exception_state` or, for null, the face of
@@ -199,6 +216,7 @@ class FontFace final : public bindings::ScriptWrappable {
   double Compute(const CssValue& value) const;
 
   bool HasContextGone(v8::Isolate* isolate);
+  void RunCallbacks();
 
   const cppgc::WeakMember<ExecutionContext> context_;
   // Null for one of a script.
@@ -226,6 +244,7 @@ class FontFace final : public bindings::ScriptWrappable {
   cppgc::Member<CssFontFace> css_font_face_;
   LoadStatus status_ = LoadStatus::kUnloaded;
   cppgc::Member<DOMException> error_;
+  HeapVector<LoadFontCallback> callbacks_;
   // None until a script asks for the promise.
   cppgc::Member<bindings::ScriptPromiseResolver> loaded_;
 };

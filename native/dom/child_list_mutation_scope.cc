@@ -141,9 +141,10 @@ void ChildListMutationAccumulator::WillRemoveChild(Node& child) {
 
 void ChildListMutationAccumulator::EnqueueMutationRecord() {
   CHECK(!IsEmpty());
-  NodeList* const added = NodeList::CreateStatic(added_nodes_.ToVector());
+  NodeList* const added = NodeList::CreateStatic(added_nodes_.ToStdVector());
   const cppgc::Persistent<NodeList> held_added(added);
-  NodeList* const removed = NodeList::CreateStatic(removed_nodes_.ToVector());
+  NodeList* const removed =
+      NodeList::CreateStatic(removed_nodes_.ToStdVector());
   const cppgc::Persistent<NodeList> held_removed(removed);
   MutationRecord* const record = MutationRecord::CreateChildList(
       target_.Get(), added, removed, previous_sibling_.Get(),

@@ -48,13 +48,13 @@
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_value_list.h"
-#include "mitto/geometry/float_rounded_rect.h"
+#include "mitto/geometry/contoured_rect.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/path.h"
 #include "mitto/geometry/physical_size.h"
-#include "mitto/layout/box_fragment_painter.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/geometry/box_strut.h"
+#include "mitto/layout/geometry/contoured_border_geometry.h"
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/hit_test_location.h"
 #include "mitto/layout/inline/inline_cursor.h"
@@ -174,18 +174,18 @@ PhysicalBoxStrut ReferenceBoxBorderBoxOutsets(
 }
 
 // ClipPathClipper::RoundedReferenceBox().
-FloatRoundedRect RoundedReferenceBox(CssValueId geometry_box,
-                                     const LayoutBoxModelObject& object) {
-  FloatRoundedRect rounded_border_box_rect =
-      RoundedBorder(object.Style(), BorderBoxRect(object));
+ContouredRect RoundedReferenceBox(CssValueId geometry_box,
+                                  const LayoutBoxModelObject& object) {
+  ContouredRect contoured_border_box_rect =
+      ContouredBorder(object.Style(), BorderBoxRect(object));
   const gfx::OutsetsF outsets(
       ReferenceBoxBorderBoxOutsets(geometry_box, object));
   if (geometry_box == CssValueId::kMarginBox) {
-    rounded_border_box_rect.OutsetWithCornerCorrection(outsets);
+    contoured_border_box_rect.OutsetWithCornerCorrection(outsets);
   } else {
-    rounded_border_box_rect.Outset(outsets);
+    contoured_border_box_rect.Outset(outsets);
   }
-  return rounded_border_box_rect;
+  return contoured_border_box_rect;
 }
 
 // ClipPathClipper::LocalReferenceBox().

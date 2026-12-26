@@ -311,8 +311,7 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // Null for an anonymous one.
   Node* GetNode() const { return is_anonymous_ ? nullptr : node_.Get(); }
   // Returns the DOM node, or nullptr if it's anonymous or a pseudo element.
-  // The Runtime has no pseudo elements yet.
-  Node* NonPseudoNode() const { return GetNode(); }
+  Node* NonPseudoNode() const;
   // True if style makes it rather than a node: it is anonymous, or of a
   // pseudo element.
   bool IsStyleGenerated() const;

@@ -189,6 +189,7 @@
 #include "mitto/layout/layout_counter.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_quote.h"
+#include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/list/list_marker.h"
 #include "mitto/layout/scrollbars.h"
@@ -411,6 +412,9 @@ void BoxTree::Update() {
   if (style_engine_->TakeHasNewPositionTryRules()) {
     InvalidatePositionTry();
   }
+  if (style_engine_->StyleAffectedByLayout()) {
+    LoadFontsIn(*view_);
+  }
 }
 
 void BoxTree::InvalidatePositionTry() {
@@ -453,6 +457,10 @@ void BoxTree::Layout(const PhysicalSize& size) {
   builder.SetIsFixedBlockSize(true);
   builder.SetContainsAnnotations(view_->ContainsAnnotations());
   BlockNode(view_).Layout(builder.ToConstraintSpace());
+  // Those that still wait are in containers that layout gives no size.
+  if (std::exchange(do_texts_wait_, false)) {
+    LoadFontsIn(*view_);
+  }
 
   // LocalFrameView::ExecutePendingStickyUpdates(). A container comes before
   // what is in it.
@@ -491,16 +499,18 @@ void BoxTree::UpdateForSizeContainer(Element& container,
       (has_other_size &&
        (known.is_referenced_by_unit ||
         ContainerQueryEvaluator::UpdateResults(container, *style_engine_)));
+  sized_container_ = &container;
   if (style_images_) {
-    sized_container_ = &container;
     style_images_->DidSizeContainer(container, has_other_styles);
   }
-  if (!has_other_styles) {
-    return;
+  if (has_other_styles) {
+    known.ClearResults();
+    style_engine_->UpdateStylesIn(container, *this);
+    DidUpdateStylesInLayout(container);
   }
-  known.ClearResults();
-  style_engine_->UpdateStylesIn(container, *this);
-  DidUpdateStylesInLayout(container);
+  if (has_other_styles || do_texts_wait_) {
+    LoadFontsIn(*container.GetLayoutObject());
+  }
 }
 
 bool BoxTree::UpdateForOutOfFlow(Element& element,
@@ -549,6 +559,11 @@ bool BoxTree::UpdateForOutOfFlow(Element& element,
                                           *this);
   positioned_element_ = nullptr;
   DidUpdateStylesInLayout(element);
+  if (WaitsForSize(element)) {
+    do_texts_wait_ = true;
+  } else {
+    LoadFontsIn(*element.GetLayoutObject());
+  }
   return true;
 }
 
@@ -838,19 +853,45 @@ Element* BoxTree::ContainerToWaitFor(Element& element,
                                 : &element;
        container && container != sized_container_;
        container = container->FlatTreeParentElement()) {
-    const ComputedStyle* const style = container->ComputedStyleOf(version_);
-    if (!style || !style->IsContainerForSizeContainerQueries() ||
-        pseudo_class_state::IsInTopLayer(*container) ||
-        (container->IsHTMLElement() &&
-         static_cast<HTMLElement*>(container)->IsFormControlElement())) {
-      continue;
-    }
-    const LayoutObject* const box = container->GetLayoutObject();
-    if (!box || container->BoxState().needs_reattach || box->NeedsLayout()) {
+    if (WaitsForSize(*container)) {
       return container;
     }
   }
   return nullptr;
+}
+
+bool BoxTree::WaitsForSize(const Element& element) const {
+  const ComputedStyle* const style = element.ComputedStyleOf(version_);
+  if (!style || !style->IsContainerForSizeContainerQueries() ||
+      pseudo_class_state::IsInTopLayer(element) ||
+      (element.IsHTMLElement() &&
+       static_cast<const HTMLElement&>(element).IsFormControlElement())) {
+    return false;
+  }
+  const LayoutObject* const box = element.GetLayoutObject();
+  return !box || element.BoxState().needs_reattach || box->NeedsLayout();
+}
+
+void BoxTree::LoadFontsIn(LayoutObject& box) {
+  if (!style_engine_->GetFontSelector()->HasFaces()) {
+    return;
+  }
+  LayoutObject* object = &box;
+  while (object) {
+    Element* const element = object == &box ? nullptr : object->GetElement();
+    // A box in the top layer is a child of the view, wherever its element is.
+    if (element && (WaitsForSize(*element) ||
+                    (object->IsInTopLayer() &&
+                     ContainerToWaitFor(*element, kPseudoIdNone)))) {
+      do_texts_wait_ = true;
+      object = object->NextInPreOrderAfterChildren(&box);
+      continue;
+    }
+    if (auto* const text = DynamicTo<LayoutText>(object)) {
+      text->LoadFont();
+    }
+    object = object->NextInPreOrder(&box);
+  }
 }
 
 void BoxTree::AddImages(Element& element,
@@ -946,7 +987,7 @@ void BoxTree::DetachFormerChildren(Element& element,
       static_cast<HTMLSlotElement&>(element).SupportsAssignment()) {
     HeapVector<Node>& list =
         static_cast<HTMLSlotElement&>(element).BoxChildren();
-    if (list.ToVector() == children) {
+    if (list.ToStdVector() == children) {
       return;
     }
     // HTMLSlotElement::NotifySlottedNodesOfFlatTreeChange(). Where some change

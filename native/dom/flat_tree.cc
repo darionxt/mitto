@@ -216,10 +216,66 @@ uint32_t FlatTreeTraversal::Index(const Node& node) {
 }
 
 // static
-Node* FlatTreeTraversal::NextSkippingChildren(const Node& node) {
-  for (const Node* ancestor = &node; ancestor; ancestor = Parent(*ancestor)) {
+Node* FlatTreeTraversal::NextSkippingChildren(const Node& node,
+                                              const Node* stay_within) {
+  for (const Node* ancestor = &node; ancestor && ancestor != stay_within;
+       ancestor = Parent(*ancestor)) {
     if (Node* const sibling = NextSibling(*ancestor)) {
       return sibling;
+    }
+  }
+  return nullptr;
+}
+
+// static
+Node* FlatTreeTraversal::Next(const Node& node, const Node* stay_within) {
+  if (Node* const child = FirstChild(node)) {
+    return child;
+  }
+  for (const Node* runner = &node; runner && runner != stay_within;
+       runner = Parent(*runner)) {
+    if (Node* const next = NextSibling(*runner)) {
+      return next;
+    }
+  }
+  return nullptr;
+}
+
+// static
+Node* FlatTreeTraversal::PreviousPostOrder(const Node& node,
+                                           const Node* stay_within) {
+  if (Node* const last_child = LastChild(node)) {
+    return last_child;
+  }
+  for (const Node* ancestor = &node; ancestor && ancestor != stay_within;
+       ancestor = Parent(*ancestor)) {
+    if (Node* const sibling = PreviousSibling(*ancestor)) {
+      return sibling;
+    }
+  }
+  return nullptr;
+}
+
+Node* FlatTreeTraversal::Previous(const Node& node, const Node* stay_within) {
+  if (&node == stay_within) {
+    return nullptr;
+  }
+  Node* previous = PreviousSibling(node);
+  if (!previous) {
+    return Parent(node);
+  }
+  while (Node* const child = LastChild(*previous)) {
+    previous = child;
+  }
+  return previous;
+}
+
+// static
+Node* FlatTreeTraversal::CommonAncestor(const Node& a, const Node& b) {
+  for (Node* ancestor = const_cast<Node*>(&a); ancestor;
+       ancestor = Parent(*ancestor)) {
+    if (Contains(*ancestor, b)) {
+      return ancestor;
     }
   }
   return nullptr;

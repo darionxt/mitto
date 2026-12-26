@@ -101,11 +101,17 @@ void DocumentAnimations::AddTimeline(AnimationTimeline& timeline) {
   timelines_of_scripts_.push_back(&timeline);
 }
 
-std::vector<AnimationTimeline*> DocumentAnimations::Timelines() const {
-  std::vector<AnimationTimeline*> timelines = timelines_of_scripts_.ToVector();
-  std::erase(timelines, nullptr);
+std::vector<cppgc::Persistent<AnimationTimeline>>
+DocumentAnimations::Timelines() const {
+  std::vector<cppgc::Persistent<AnimationTimeline>> timelines;
   if (timeline_) {
-    timelines.insert(timelines.begin(), timeline_.Get());
+    timelines.emplace_back(timeline_.Get());
+  }
+  for (AnimationTimeline* const timeline :
+       timelines_of_scripts_.ToStdVector()) {
+    if (timeline) {
+      timelines.emplace_back(timeline);
+    }
   }
   return timelines;
 }
@@ -184,7 +190,8 @@ void DocumentAnimations::UpdateAnimationTimingForAnimationFrame() {
 }
 
 void DocumentAnimations::UpdateAnimationTimingIfNeeded() {
-  const std::vector<AnimationTimeline*> timelines = Timelines();
+  const std::vector<cppgc::Persistent<AnimationTimeline>> timelines =
+      Timelines();
   if (std::ranges::any_of(timelines,
                           &AnimationTimeline::NeedsAnimationTimingUpdate)) {
     UpdateAnimationTiming(TimingUpdateReason::kOnDemand);
@@ -208,7 +215,7 @@ void DocumentAnimations::UpdateAnimations() {
 
 void DocumentAnimations::StartPendingAnimations(bool is_in_frame) {
   // `pending_` keeps them alive until all of them have started.
-  const std::vector<Animation*> pending = pending_.ToVector();
+  const std::vector<Animation*> pending = pending_.ToStdVector();
   std::vector<Animation*> waiting_for_start_time;
   for (Animation* const animation : pending) {
     animation->DidLeavePendingAnimations();

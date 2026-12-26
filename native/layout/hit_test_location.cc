@@ -19,7 +19,7 @@
 
 #include "mitto/layout/hit_test_location.h"
 
-#include "mitto/geometry/float_rounded_rect.h"
+#include "mitto/geometry/contoured_rect.h"
 #include "mitto/geometry/path.h"
 #include "ui/gfx/geometry/vector2d_f.h"
 
@@ -81,7 +81,7 @@ bool HitTestLocation::Intersects(const gfx::RectF& rect) const {
   return rect.InclusiveContains(transformed_point_);
 }
 
-bool HitTestLocation::Intersects(const FloatRoundedRect& rect) const {
+bool HitTestLocation::Intersects(const ContouredRect& rect) const {
   return rect.IntersectsQuad(transformed_rect_);
 }
 

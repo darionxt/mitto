@@ -872,7 +872,9 @@ def _when_cases() -> Iterator[Case]:
     yield Case(
         "when-late-sheet-in-head",
         late + "<link rel=stylesheet href=sheets/late.css><div id=x>x</div>",
-        loaded,
+        # The frame that starts the image and the link's load event, which the page's waits for, are two tasks, and either
+        # can run first. The page's load event waits for the image only if the frame did.
+        loaded.replace("page.loadEventStart, image.responseEnd", "page.loadEventStart === image.responseEnd"),
         sheets={"/sheets/late.css": "#x { background: url(../image.png) }"},
         held_path="/sheets/late.css",
         released_by="/release",
