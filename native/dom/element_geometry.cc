@@ -115,7 +115,6 @@
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/scrollbars.h"
-#include "mitto/layout/used_lengths.h"
 #include "mitto/style/computed_style.h"
 #include "ui/gfx/geometry/quad_f.h"
 #include "ui/gfx/geometry/rect_f.h"
@@ -143,28 +142,11 @@ void UpdateStyleAndLayoutTreeForNode(const Node& node) {
   }
 }
 
-// Whether the place of `layout_object` goes by an inline box in a way that
-// layout does not follow yet: its position, or that of a box around it, is
-// computed against one, or it is in a sticky one, which does not move.
-bool IsPlacedByInlineBox(const LayoutObject& layout_object) {
-  if (GoesByInlineContainer(layout_object)) {
-    return true;
-  }
-  for (const LayoutObject* object = &layout_object; object;
-       object = object->Parent()) {
-    if (object->IsStickyPositioned() && !object->IsBox()) {
-      return true;
-    }
-  }
-  return false;
-}
-
 // Whether the geometry that layout gives `layout_object` may not be Chrome's:
 // once a box of the document is laid out by what only stands in for its kind
-// of layout, as a table is, and for what an inline box places.
+// of layout, as a table is.
 bool IsKnownGapOfLayout(const LayoutObject& layout_object) {
-  return layout_object.View()->HasStandInLayout() ||
-         IsPlacedByInlineBox(layout_object);
+  return layout_object.View()->HasStandInLayout();
 }
 
 // Reports `member` as a Known Gap, as getComputedStyle() reports a length

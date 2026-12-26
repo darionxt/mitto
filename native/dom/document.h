@@ -127,6 +127,7 @@ class ObservableArray;
 }  // namespace bindings
 
 class AdoptedStyleSheetList;
+class Animation;
 class AttachedTraversals;
 class PluginUpdates;
 class Attr;
@@ -143,11 +144,13 @@ class IndexedDbHost;
 class StorageBucketHost;
 class CookieJar;
 class DOMImplementation;
+class DocumentAnimations;
 class DocumentFragment;
 class ResourceFetcher;
 class CustomElementRegistry;
 class DocumentLoadTiming;
 class DocumentScriptRunner;
+class DocumentTimeline;
 class DocumentType;
 class Element;
 class Event;
@@ -615,6 +618,8 @@ class Document : public Node {
   // `start` and `media` count in the first call alone.
   StyleEngine& EnsureStyleEngine(const PageStart& start,
                                  const MediaValues& media);
+  // The engine for the window that shows the document.
+  StyleEngine& EnsureStyleEngineOfWindow();
   // Document::UpdateStyleAndLayoutTree(): brings the styles and the boxes up to
   // date, if its window shows the document.
   void UpdateStyleAndLayoutTree();
@@ -662,6 +667,15 @@ class Document : public Node {
       Element& element,
       PseudoId pseudo_id = kPseudoIdNone,
       std::u16string_view argument = std::u16string_view());
+  // Its animations, and the timeline and the clock that they go by.
+  DocumentAnimations& GetDocumentAnimations();
+  // The same, or null until something has asked for them.
+  DocumentAnimations* GetDocumentAnimationsIfExists() const {
+    return document_animations_.Get();
+  }
+  DocumentTimeline* Timeline();
+  // DocumentOrShadowRoot's getAnimations().
+  std::vector<Animation*> GetAnimations();
   // Whether a meta element of its tree may have named color schemes.
   bool MayHaveColorSchemeMeta() const { return may_have_color_scheme_meta_; }
   void SetMayHaveColorSchemeMeta();
@@ -1663,11 +1677,11 @@ class Document : public Node {
   // Whether `element` or one around it has got a style since the last update
   // that names an image of the document's styles that was not asked for yet.
   bool HasNewStyleImages(const Element& element);
-  // The engine for the window that shows the document.
-  StyleEngine& EnsureStyleEngineOfWindow();
   // Brings the style of the element that holds the document's frame up to date,
   // if there is one, as the document's own styles go by it.
   void UpdateStyleOfFrameOwner();
+  // Brings the animations to the time of the clock, as the styles go by them.
+  void UpdateAnimationTimingIfNeeded();
   // The list of `tree_root`, the document or one of its shadow roots, or null
   // until something has asked for it.
   static StyleSheetList* ExistingStyleSheetsOf(Node& tree_root);
@@ -1808,6 +1822,8 @@ class Document : public Node {
   cppgc::Member<StyleEngine> style_engine_;
   // Null until something asks for a box.
   cppgc::Member<BoxTree> box_tree_;
+  // Null until an animation or a frame asks for them.
+  cppgc::Member<DocumentAnimations> document_animations_;
   bool did_first_layout_ = false;
   TextLinkColors text_link_colors_;
   bool may_have_color_scheme_meta_ = false;

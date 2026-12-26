@@ -85,6 +85,7 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
   // each takes part whether or not it waits for anything: a callback that an
   // earlier document's asks of a later one's runs in this frame.
   std::vector<base::WeakPtr<AnimationFrameController>> controllers;
+  std::vector<base::WeakPtr<AnimationFrameController>> all_controllers;
   for (Frame* const frame : FramesInTreeOrder(*top_)) {
     AnimationFrameController* const controller = ControllerOf(*frame);
     // IsContextFrozenOrPaused().
@@ -92,6 +93,7 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
       continue;
     }
     controller->UpdateAnimationTime(frame_time);
+    all_controllers.push_back(controller->GetWeakPtr());
     // LocalFrameView::CanThrottleRendering(): a child frame's view throttles
     // until its document's rendering begins.
     if (controller->LifecycleUpdatesDeferred()) {
@@ -115,10 +117,13 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
       controller->FlushAutofocusCandidates();
     }
   }
-  // 11: the events that the DOM queued but those of other steps, such as a
-  // dialog's close.
+  // 11: the animations, then the events that they and the DOM queued but those
+  // of other steps, such as a dialog's close.
   for (const base::WeakPtr<AnimationFrameController>& controller :
        controllers) {
+    if (controller) {
+      controller->UpdateAnimations();
+    }
     if (controller) {
       controller->DispatchEvents(AnimationFrameController::EventStep::kOther);
     }
@@ -132,10 +137,22 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
     }
   }
   // 14: the animation frame callbacks.
+  bool next_frame_has_callback = false;
   for (const base::WeakPtr<AnimationFrameController>& controller :
        controllers) {
     if (controller) {
       controller->RunFrameCallbacks();
+    }
+    if (controller && controller->HasFrameCallback()) {
+      next_frame_has_callback = true;
+    }
+  }
+  // LocalFrameView::RunStyleAndLayoutLifecyclePhases(), whose end starts the
+  // animations that wait.
+  for (const base::WeakPtr<AnimationFrameController>& controller :
+       controllers) {
+    if (controller) {
+      controller->UpdateAnimationsAtEnd();
     }
   }
   // LocalFrameView::RunPostLifecycleSteps(), once the page's lifecycle, which
@@ -144,6 +161,16 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
        controllers) {
     if (controller) {
       controller->RunPostLifecycleSteps();
+    }
+  }
+  // PostAnimate(): the clocks stand still until the next frame if it comes for
+  // a callback, and go on by themselves otherwise.
+  if (!next_frame_has_callback) {
+    for (const base::WeakPtr<AnimationFrameController>& controller :
+         all_controllers) {
+      if (controller) {
+        controller->LetAnimationClockMoveOn();
+      }
     }
   }
 }

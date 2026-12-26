@@ -27,6 +27,7 @@
 #include "base/task/single_thread_task_runner.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/content_security_policy.h"
+#include "mitto/dom/animation/animation_clock.h"
 #include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_window_storage.h"
@@ -372,7 +373,9 @@ void ScriptRunner::RegisterOriginAgentClusterResponse(
 }
 
 void ScriptRunner::WillProcessTask(const base::PendingTask& pending_task,
-                                   bool was_blocked_or_low_priority) {}
+                                   bool was_blocked_or_low_priority) {
+  AnimationClock::NotifyTaskStart();
+}
 
 void ScriptRunner::DidProcessTask(const base::PendingTask& pending_task) {
   EndTask();

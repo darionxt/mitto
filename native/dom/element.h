@@ -74,6 +74,7 @@ namespace bindings {
 struct FocusOptions;
 }  // namespace bindings
 
+class Animation;
 class Attr;
 class CSSPseudoElement;
 class CSSStyleDeclaration;
@@ -271,6 +272,15 @@ class Element : public Node {
   // declarative shadow root's template, as Blink's getHTML() writes them.
   std::u16string GetHTML(const bindings::GetHTMLOptions& options,
                          bindings::ExceptionState& exception_state) const;
+  // Animatable's: an animation of the element by `keyframes`, or by none for
+  // an empty one, which plays, or null once the document has lost its window.
+  Animation* Animate(
+      v8::Local<v8::Object> keyframes,
+      const std::optional<
+          bindings::UnrestrictedDoubleOrKeyframeAnimationOptions>& options,
+      bindings::ExceptionState& exception_state);
+  std::vector<Animation*> GetAnimations(
+      const bindings::GetAnimationsOptions& options);
   // Blink's attachShadow(): a shadow root of the mode and options that `init`
   // gives, with Blink's checks and messages, or the declarative shadow root
   // that the parser attached, emptied, for the same mode.

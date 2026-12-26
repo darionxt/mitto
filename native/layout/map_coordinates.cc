@@ -168,9 +168,9 @@ PhysicalOffset OffsetFromScrollableContainer(const LayoutObject& object,
 }
 
 // LayoutBoxModelObject::StickyPositionOffset(), or nothing for what is not
-// sticky, or not kept anywhere. A sticky inline box does not move yet.
+// sticky, or not kept anywhere.
 PhysicalOffset StickyPositionOffset(const LayoutObject& object) {
-  const auto* const box = DynamicTo<LayoutBox>(object);
+  const auto* const box = DynamicTo<LayoutBoxModelObject>(object);
   const StickyPosition* const sticky_position =
       box ? box->GetStickyPosition() : nullptr;
   return sticky_position ? sticky_position->Offset() : PhysicalOffset();
@@ -1543,8 +1543,7 @@ bool BoxToVisualRectInAncestorSpace(const LayoutBox& box,
       *container, ancestor, transform_state, visual_rect_flags);
 }
 
-// LayoutInline::MapToVisualRectInAncestorSpaceInternal(). Blink moves a
-// sticky inline box by its offset, which none has yet.
+// LayoutInline::MapToVisualRectInAncestorSpaceInternal().
 bool InlineToVisualRectInAncestorSpace(const LayoutInline& inline_box,
                                        const LayoutBoxModelObject* ancestor,
                                        TransformState& transform_state,
@@ -1558,6 +1557,8 @@ bool InlineToVisualRectInAncestorSpace(const LayoutInline& inline_box,
   if (!container) {
     return true;
   }
+
+  transform_state.Move(StickyPositionOffset(inline_box));
 
   if (const auto* container_box = DynamicTo<LayoutBox>(container);
       container_box && container != ancestor &&

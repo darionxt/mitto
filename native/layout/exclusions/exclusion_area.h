@@ -24,11 +24,14 @@
 #include "mitto/layout/geometry/bfc_offset.h"
 #include "mitto/layout/geometry/bfc_rect.h"
 #include "mitto/layout/geometry/box_strut.h"
+#include "mitto/layout/shapes/shape.h"
 
 namespace mitto {
 
-// Where the shape of a float is in its margin box.
+// The shape of a float, and where it is in the margin box. The struts are line
+// relative.
 struct ExclusionShapeData {
+  scoped_refptr<const Shape> shape;
   BoxStrut margins;
   BoxStrut shape_insets;
 };
