@@ -9,6 +9,7 @@
 // Upstream: third_party/blink/renderer/core/css/style_engine_test.cc
 // Upstream: third_party/blink/renderer/core/dom/layout_tree_builder_traversal_test.cc
 // Upstream: third_party/blink/renderer/core/dom/whitespace_attacher_test.cc
+// Upstream: third_party/blink/renderer/core/layout/column_layout_algorithm_test.cc
 
 #include "mitto/dom/box_tree.h"
 
@@ -45,6 +46,8 @@
 #include "mitto/layout/used_lengths.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/test/dom/boxed_document.h"
+#include "mitto/test/dom/editing_document.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
 #include "v8/include/cppgc/persistent.h"
@@ -53,133 +56,6 @@
 namespace mitto {
 
 namespace {
-
-// `object` by its element's name and id, its text, or a star where it is
-// anonymous, with what is in it: "div#a(b('x') *(i('y')))".
-std::string Describe(const LayoutObject& object) {
-  if (const auto* const text = DynamicTo<LayoutText>(object)) {
-    return base::StrCat({"'", base::UTF16ToUTF8(text->OriginalText()), "'"});
-  }
-  std::string description = "*";
-  if (const Element* const element = object.GetElement()) {
-    description = base::UTF16ToUTF8(element->LocalName());
-    if (const std::u16string* const id = element->FindAttribute(u"id")) {
-      description += "#" + base::UTF16ToUTF8(*id);
-    }
-  }
-  std::string children;
-  for (const LayoutObject* child = object.SlowFirstChild(); child;
-       child = child->NextSibling()) {
-    if (!children.empty()) {
-      children += " ";
-    }
-    children += Describe(*child);
-  }
-  return children.empty() ? description
-                          : base::StrCat({description, "(", children, ")"});
-}
-
-class BoxedDocument {
- public:
-  explicit BoxedDocument(std::u16string_view markup)
-      : document_(markup),
-        tree_(bindings::MakeGarbageCollected<BoxTree>(*document_,
-                                                      document_.Engine())) {}
-
-  Document& operator*() const { return *document_; }
-  LayoutView& View() const { return tree_->View(); }
-  Element& ById(std::u16string_view id) const { return document_.ById(id); }
-  Element& ById(std::u16string_view host, std::u16string_view id) const {
-    return document_.ById(host, id);
-  }
-
-  // What the body's box has in it, after an update. It must be the same as in
-  // boxes that are all new.
-  std::string Boxes() const {
-    tree_->Update();
-    const std::string boxes = InBody();
-    const std::string view = StyleOfView();
-    document_->DocumentElement()->SetNeedsNewBoxes();
-    tree_->Update();
-    EXPECT_EQ(boxes, InBody());
-    EXPECT_EQ(view, StyleOfView());
-    return boxes;
-  }
-
-  const ComputedStyle& StyleOf(std::u16string_view id) const {
-    return document_.StyleOf(id);
-  }
-  // The same for a pseudo-element, after an update.
-  const ComputedStyle& StyleOf(std::u16string_view id,
-                               PseudoId pseudo_id,
-                               std::u16string_view argument = {}) const {
-    return *document_.Engine().EnsurePseudoElementStyle(ById(id), pseudo_id,
-                                                        argument);
-  }
-
-  // An update alone.
-  void Update() const { tree_->Update(); }
-  void Detach() const { tree_->Detach(); }
-
-  // The box of an element after layout, such as "30x40@8,0", in a view of
-  // `width`.
-  std::string Place(std::u16string_view id, int width = 800) const {
-    tree_->Update();
-    tree_->Layout(PhysicalSize(LayoutUnit(width), LayoutUnit(600)));
-    const auto& box = *To<LayoutBox>(ById(id).GetLayoutObject());
-    const PhysicalSize size = box.StitchedSize();
-    const PhysicalOffset offset = box.PhysicalLocation();
-    const auto text = [](LayoutUnit value) {
-      return base::NumberToString(value.ToDouble());
-    };
-    return base::StrCat({text(size.width), "x", text(size.height), "@",
-                         text(offset.left), ",", text(offset.top)});
-  }
-
-  void SetStyle(std::u16string_view id, std::u16string_view style) const {
-    ById(id).SetAttributeWithoutValidation(u"style", std::u16string(style));
-  }
-  void SetClass(std::u16string_view id, std::u16string_view names) const {
-    ById(id).SetAttributeWithoutValidation(u"class", std::u16string(names));
-  }
-  void Remove(std::u16string_view id) const {
-    Element& element = ById(id);
-    bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
-    element.ParentNode()->RemoveChild(&element, exception_state);
-  }
-  // Puts `id` before `next`, or at the end of `parent`.
-  void Move(std::u16string_view id,
-            std::u16string_view parent,
-            Node* next = nullptr) const {
-    bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
-    ById(parent).InsertBefore(&ById(id), next, exception_state);
-  }
-
- private:
-  std::string InBody() const {
-    const LayoutObject* const body =
-        document_->Body() ? document_->Body()->GetLayoutObject() : nullptr;
-    if (!body) {
-      return "no body";
-    }
-    const std::string description = Describe(*body);
-    const size_t start = description.find('(');
-    return start == std::string::npos
-               ? std::string()
-               : description.substr(start + 1, description.size() - start - 2);
-  }
-  std::string StyleOfView() const {
-    const ComputedStyle& style = View().Style();
-    return base::StrCat(
-        {style.IsHorizontalWritingMode() ? "horizontal " : "vertical ",
-         style.Direction() == TextDirection::kRtl ? "rtl " : "ltr ",
-         style.OverflowX() == EOverflow::kAuto ? "auto " : "other ",
-         style.OverflowY() == EOverflow::kAuto ? "auto" : "other"});
-  }
-
-  const StyledDocument document_;
-  const cppgc::Persistent<BoxTree> tree_;
-};
 
 CharacterData& TextIn(Element& element) {
   CHECK(element.FirstChild()->IsTextNode());
@@ -864,6 +740,25 @@ TEST(BoxTreeTest, LaysOutBlocks) {
   EXPECT_EQ(document.Place(u"b"), "30x0@0,30");
 }
 
+// Blink's ColumnLayoutAlgorithmTest.EmptyEditable and EmptyEditableWithFloat,
+// without their multicol containers.
+TEST(BoxTreeTest, EmptyEditingHosts) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><body style='margin: 0; font: 10px/20px sans-serif'>"
+      u"<div id=plain></div><div id=host contenteditable></div>"
+      u"<div id=inline contenteditable><b></b></div>"
+      u"<div id=flex contenteditable style='display: flex'></div>"
+      u"<div id=float contenteditable>"
+      u"<i style='float: right; width: 50px; height: 50px'></i></div>");
+  // A document that no window shows has nothing editable.
+  const ShowingWindow window(*document);
+  EXPECT_EQ(document.Place(u"plain"), "800x0@0,0");
+  EXPECT_EQ(document.Place(u"host"), "800x20@0,0");
+  EXPECT_EQ(document.Place(u"inline"), "800x20@0,20");
+  EXPECT_EQ(document.Place(u"flex"), "800x20@0,40");
+  EXPECT_EQ(document.Place(u"float"), "800x20@0,60");
+}
+
 TEST(BoxTreeTest, LaysOutWhatChanged) {
   const BoxedDocument document(
       u"<!DOCTYPE html><body style='margin: 0'>"
@@ -1361,28 +1256,40 @@ TEST(BoxTreeTest, FloatAmongLines) {
   EXPECT_FALSE(inner.IsKnownGap(CssPropertyId::kWidth));
 }
 
-// The nearest block container stands in for an inline box that a position is
-// computed against, so nothing that goes by its size is Chrome's.
+// Percentages go by the size that the lines give an inline box.
 TEST(BoxTreeTest, PositionedBoxInInlineBox) {
   const BoxedDocument document(
-      u"<body style='margin: 0'><div style='width: 200px'>"
-      u"<span id=s style='position: relative'>text"
+      u"<body style='margin: 0'><div style='width: 200px; font-size: 0'>"
+      u"<span id=s style='position: relative'>"
+      u"<i style='display: inline-block; width: 30px; height: 10px'></i>"
       u"<div id=a style='position: absolute; left: 10%; width: 50%'>"
       u"<div id=c style='padding-left: 10%'></div></div>"
       u"<div id=f style='position: fixed; left: 10%; width: 50%'></div>"
       u"</span></div>");
   document.Place(u"a");
   const BoxUsedLengths used(*document.ById(u"a").GetLayoutObject());
-  EXPECT_TRUE(used.IsKnownGap(CssPropertyId::kLeft));
-  EXPECT_TRUE(used.IsKnownGap(CssPropertyId::kWidth));
+  EXPECT_EQ(used.LengthOf(CssPropertyId::kLeft), 3);
+  EXPECT_EQ(used.LengthOf(CssPropertyId::kWidth), 15);
+  EXPECT_FALSE(used.IsKnownGap(CssPropertyId::kLeft));
+  EXPECT_FALSE(used.IsKnownGap(CssPropertyId::kWidth));
   const BoxUsedLengths inner(*document.ById(u"c").GetLayoutObject());
-  EXPECT_TRUE(inner.IsKnownGap(CssPropertyId::kPaddingLeft));
+  EXPECT_EQ(inner.LengthOf(CssPropertyId::kPaddingLeft), 1.5);
+  EXPECT_FALSE(inner.IsKnownGap(CssPropertyId::kPaddingLeft));
   // The view contains a fixed one.
   const BoxUsedLengths fixed(*document.ById(u"f").GetLayoutObject());
   EXPECT_EQ(fixed.LengthOf(CssPropertyId::kLeft), 80);
   EXPECT_EQ(fixed.LengthOf(CssPropertyId::kWidth), 400);
   EXPECT_FALSE(fixed.IsKnownGap(CssPropertyId::kLeft));
   EXPECT_FALSE(fixed.IsKnownGap(CssPropertyId::kWidth));
+
+  // A filter makes the inline box its container too.
+  document.SetStyle(u"s", u"filter: blur(0)");
+  document.Place(u"f");
+  const BoxUsedLengths filtered(*document.ById(u"f").GetLayoutObject());
+  EXPECT_EQ(filtered.LengthOf(CssPropertyId::kLeft), 3);
+  EXPECT_EQ(filtered.LengthOf(CssPropertyId::kWidth), 15);
+  EXPECT_FALSE(filtered.IsKnownGap(CssPropertyId::kLeft));
+  EXPECT_FALSE(filtered.IsKnownGap(CssPropertyId::kWidth));
 }
 
 // ComputeStickyConstrainingRect(): a gutter without a scrollbar in it counts,

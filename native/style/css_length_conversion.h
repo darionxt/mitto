@@ -72,9 +72,8 @@ class CalculationValue;
 class CssLengthResolver;
 
 // Whether an anchor() or anchor-size() in `value` has nothing to stand for it,
-// which makes the property invalid at computed-value time. Only layout knows
-// where an anchor is, so each one goes by its fallback. `resolver` hears of the
-// anchors, as the value is not converted if it is invalid.
+// which makes the property invalid at computed-value time. `resolver` hears of
+// the anchors, as the value is not converted if it is invalid.
 bool HasInvalidAnchorFunctions(const CssPrimitiveValue& value,
                                const CssLengthResolver& resolver);
 

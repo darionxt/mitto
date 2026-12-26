@@ -62,7 +62,6 @@
 #include "mitto/fonts/font_copies.h"
 #include "mitto/fonts/font_custom_platform_data.h"
 #include "mitto/fonts/font_description.h"
-#include "mitto/fonts/font_face.h"
 #include "mitto/fonts/font_files.h"
 #include "mitto/fonts/font_platform_data.h"
 #include "mitto/fonts/font_selection_types.h"
@@ -70,6 +69,7 @@
 #include "mitto/fonts/harfbuzz_face.h"
 #include "mitto/fonts/harfbuzz_shaper.h"
 #include "mitto/fonts/layout_locale.h"
+#include "mitto/fonts/machine_face.h"
 #include "mitto/fonts/open_type_vertical_data.h"
 #include "mitto/fonts/run_segmenter.h"
 #include "mitto/fonts/shape_result.h"
@@ -391,8 +391,9 @@ std::string NameOf(const base::Value& family) {
 }
 
 std::string PostScriptNameOf(const SimpleFontData& font) {
-  const FontFace& face = font.platform_data().face();
-  return std::string(face.table().Text(face.numbers().postscript));
+  const MachineFace* const face = font.platform_data().face().AsMachineFace();
+  return face ? std::string(face->table().Text(face->numbers().postscript))
+              : "a loaded font";
 }
 
 // The fonts that a text is measured with, and those without the caller's files,
@@ -960,8 +961,9 @@ std::string DrawnBy(const ShapeResult& result) {
   const FontPlatformData& platform_data = run.font->platform_data();
   // With a copy of the font, the glyphs have the file's numbers.
   const CopiedFace* const copy = platform_data.GetHarfBuzzFace().copy();
-  const bool is_of_character = copy ? copy->GlyphInTable(glyph).has_value()
-                                    : platform_data.face().IsOfCharacter(glyph);
+  const bool is_of_character =
+      copy ? copy->GlyphInTable(glyph).has_value()
+           : platform_data.face().AsMachineFace()->IsOfCharacter(glyph);
   return is_of_character ? kOfCharacter : kOfRuleAlone;
 }
 

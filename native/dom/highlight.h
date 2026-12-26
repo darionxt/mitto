@@ -59,6 +59,10 @@ class Highlight final : public bindings::ScriptWrappable {
   const std::u16string& Type() const { return type_; }
   void SetType(const std::u16string& type) { type_ = type; }
 
+  // The ranges, in the order they were added, as Blink's GetRanges() gives
+  // them.
+  std::vector<AbstractRange*> GetRanges() const;
+
  private:
   // A range in the list.
   class Entry;

@@ -362,6 +362,11 @@ void RuleSet::AddChildRules(const StyleRuleList& rules,
         function_rules_.push_back(
             {base::WrapRefCounted(&To<StyleRuleFunction>(*rule)), place.layer});
         break;
+      case StyleRuleBase::Type::kPositionTry:
+        position_try_rules_.push_back(
+            {base::WrapRefCounted(&To<StyleRulePositionTry>(*rule)),
+             place.layer});
+        break;
       case StyleRuleBase::Type::kScope: {
         const auto& scope_rule = To<StyleRuleScope>(*rule);
         scopes_.push_back(std::make_unique<const StyleScope>(
@@ -385,7 +390,6 @@ void RuleSet::AddChildRules(const StyleRuleList& rules,
       case StyleRuleBase::Type::kCounterStyle:
       case StyleRuleBase::Type::kFontFeatureValues:
       case StyleRuleBase::Type::kFontPaletteValues:
-      case StyleRuleBase::Type::kPositionTry:
       case StyleRuleBase::Type::kViewTransition:
         break;
       // These are for no element by themselves.

@@ -360,8 +360,14 @@ scoped_refptr<const CssValue> ConsumeFilterFunctionList(
   }
   CssValueList::Values values;
   while (!stream.AtEnd()) {
-    scoped_refptr<const CssValue> value = ConsumeUrl(stream, context);
-    if (!value) {
+    scoped_refptr<const CssValue> value;
+    if (scoped_refptr<const CssUriValue> url = ConsumeUrl(stream, context)) {
+      if (!url->UrlData().IsLocal()) {
+        // The document of the filter loads as an image does.
+        context.DidNameImage();
+      }
+      value = std::move(url);
+    } else {
       value = ConsumeFilterFunction(stream, context, local_context);
     }
     if (!value) {

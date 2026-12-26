@@ -28,6 +28,10 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
 // reserved.
 // Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
+// (C) 1999 Lars Knoll (knoll@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
+// Copyright (C) 2006 Andrew Wellington (proton@wiretapped.net)
+// Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -124,6 +128,7 @@
 // Upstream: third_party/blink/renderer/core/layout/layout_box_model_object.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_box_model_object.h
 // Upstream: third_party/blink/renderer/core/layout/layout_inline.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_text.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 // Upstream: third_party/blink/renderer/core/layout/table/layout_table.cc
 // Upstream: third_party/blink/renderer/core/layout/transform_utils.cc
@@ -339,8 +344,8 @@ inline PhysicalRect AbsoluteToLocalRect(const LayoutObject& object,
 
 // LayoutObject::QuadsInAncestor(): the border box quads of `object` in
 // `ancestor`'s coordinates, one for each fragment of a box, and those of
-// the view's visible rect for the view. Inline boxes and text give none yet,
-// as lines have no geometry yet.
+// the view's visible rect for the view. An inline box gives the rect of what
+// is in it on each line, culled or not, and text that of each of its items.
 void QuadsInAncestor(const LayoutObject& object,
                      std::vector<gfx::QuadF>& quads,
                      const LayoutBoxModelObject* ancestor,

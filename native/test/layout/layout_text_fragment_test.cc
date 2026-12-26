@@ -111,7 +111,8 @@ TEST(LayoutTextFragmentTest, SameTextTransformsFromTheOldStart) {
   EXPECT_EQ(rest.TransformedText(), u"cd");
 }
 
-// A part cut again keeps its new place, and a new text is all of it.
+// A part cut again keeps its new place, and a new text is all of it once there
+// is no first letter to cut from it.
 TEST(LayoutTextFragmentTest, NewTextIsAllOfIt) {
   const InlineTreeForTest tree(u"<div>abc def</div>");
   LayoutTextFragment& rest = CutFirstText(tree, 1);
@@ -120,6 +121,7 @@ TEST(LayoutTextFragmentTest, NewTextIsAllOfIt) {
   EXPECT_EQ(rest.FragmentLength(), 5u);
   EXPECT_EQ(rest.OriginalText(), u"c def");
 
+  rest.SetIsRemainingTextLayoutObject(false);
   rest.SetText(u"xyz");
   EXPECT_EQ(rest.Start(), 0u);
   EXPECT_EQ(rest.FragmentLength(), 3u);

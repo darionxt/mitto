@@ -19,6 +19,8 @@
 
 #include <stdint.h>
 
+#include <algorithm>
+#include <cmath>
 #include <limits>
 #include <optional>
 
@@ -108,6 +110,8 @@ class StyleOverflowClipMargin {
 // https://drafts.csswg.org/css-borders-4/#corner-shape-value
 class Superellipse {
  public:
+  static constexpr float kHighCurvatureThreshold = 16;
+
   static constexpr Superellipse Bevel() { return Superellipse(0); }
   static constexpr Superellipse Notch() {
     return Superellipse(-std::numeric_limits<double>::infinity());
@@ -124,6 +128,19 @@ class Superellipse {
   constexpr bool operator==(const Superellipse& other) const = default;
 
   constexpr double Parameter() const { return parameter_; }
+
+  // Very high curvatures are counted as straight as there would be no visual
+  // effect. "Degenerate" means that the corner should be considered to have a
+  // zero-size rather than consider its size and curvature.
+  constexpr bool IsDegenerate() const {
+    return parameter_ >= kHighCurvatureThreshold;
+  }
+
+  // The exponent of the curve: 2 for a round corner, 1 for a bevel.
+  double Exponent() const {
+    return std::pow(2, std::clamp<double>(parameter_, -kHighCurvatureThreshold,
+                                          kHighCurvatureThreshold));
+  }
 
  private:
   double parameter_;

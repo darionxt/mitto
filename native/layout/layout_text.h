@@ -30,7 +30,10 @@
 #ifndef MITTO_LAYOUT_LAYOUT_TEXT_H_
 #define MITTO_LAYOUT_LAYOUT_TEXT_H_
 
+#include <stdint.h>
+
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "mitto/geometry/physical_offset.h"
@@ -40,6 +43,8 @@
 #include "third_party/icu/source/common/unicode/umachine.h"
 
 namespace mitto {
+
+class OffsetMapping;
 
 class LayoutText : public LayoutObject {
  public:
@@ -69,6 +74,25 @@ class LayoutText : public LayoutObject {
   // Where its text starts in that of its node: after the first letter, for
   // the rest of a text that `::first-letter` styles.
   virtual uint32_t TextStartOffset() const;
+
+  // Where a caret may stand in it. The offsets are those of the original text,
+  // from its start on, and answer for the lines as the last layout made them.
+  //
+  // The first and the last place: before the first character that the lines
+  // show and after the last, or 0 and the length if they show none.
+  uint32_t CaretMinOffset() const;
+  uint32_t CaretMaxOffset() const;
+  // Whether a caret may stand at `offset`, next to a character that the lines
+  // show, but not after a line break.
+  bool ContainsCaretOffset(uint32_t offset) const;
+  // Whether the lines show the character right after or right before `offset`.
+  bool IsBeforeNonCollapsedCharacter(uint32_t offset) const;
+  bool IsAfterNonCollapsedCharacter(uint32_t offset) const;
+  // Whether the lines show any of its characters.
+  bool HasNonCollapsedText() const;
+
+  // Whether the text is empty or white space that its style collapses.
+  bool IsAllCollapsibleWhitespace() const;
 
   // Which character of the transformed text stands for which of the original
   // one, or null where each stands for the one at its own place.
@@ -109,6 +133,10 @@ class LayoutText : public LayoutObject {
   // space if none is.
   virtual UChar32 PreviousCharacter() const;
 
+  // The node whose content its text is or is a part of, or null for generated
+  // text.
+  virtual const Node* NodeOfText() const;
+
  private:
   struct Transformed {
     std::u16string text;
@@ -117,6 +145,13 @@ class LayoutText : public LayoutObject {
   };
 
   void UpdateTransformedText();
+
+  // The mapping of its lines if they show a text of a node, or null.
+  const OffsetMapping* MappingOfNodeText() const;
+  // CaretOffsetForPosition() of an offset in the node's content, or none for
+  // one that is not in this text.
+  std::optional<uint32_t> CaretOffsetForNodeOffset(
+      std::optional<uint32_t> node_offset) const;
 
   // PhysicalRectCollector should be like a function:
   // void (const PhysicalRect&).

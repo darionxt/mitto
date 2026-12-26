@@ -34,7 +34,15 @@ import itertools
 from collections.abc import Callable, Iterable
 
 from bindings_generator.cpp_names import attribute_function_name, file_name, function_name, member_name
-from bindings_generator.cpp_types import TRUSTED_STRING_TYPES, Site, TypeMapper, flat_members, header_of, union_name
+from bindings_generator.cpp_types import (
+    TRUSTED_STRING_TYPES,
+    Site,
+    TypeMapper,
+    flat_members,
+    header_of,
+    union_converter,
+    union_name,
+)
 from bindings_generator.errors import UnhandledError
 from bindings_generator.extended_attributes import KNOWN, Role
 from bindings_generator.install_plan import Phase, Property, plan_interface
@@ -63,9 +71,11 @@ from bindings_generator.type_tables import SOURCE as TYPES_SOURCE
 from bindings_generator.type_tables import TypeTables
 from bindings_generator.web_idl_reader import (
     PAGE_GLOBAL_NAME,
-    WORKER_GLOBAL_INTERFACE,
+    PAGE_GLOBALS,
     WORKER_GLOBAL_NAMES,
+    WORKLET_GLOBAL_NAMES,
     Definitions,
+    GlobalObject,
 )
 
 __all__ = ["WRITTEN", "ImplementedInterface", "write_bindings"]
@@ -256,11 +266,11 @@ def condition_test(condition: Condition, where: str) -> str | None:
     """The C++ test of whether a Page installs a construct, or None if it never does.
 
     A Page is a top-level window that is a secure context, as about:blank is, and is not an isolated context, and no
-    embedder turns a context-enabled feature on for it, and so is each of its dedicated workers. Whether a context is
-    cross-origin isolated is its own, which PerContextData holds. A feature that a context could turn on, such as one an
-    origin trial can enable, is on if the Page's set has it, since a Page has no origin trials. A worker's isolate has
-    only workers' contexts, so a construct exposed on the window or on workers alone is tested once for each isolate, as
-    bind_gen tests it for each context.
+    embedder turns a context-enabled feature on for it, and so is each of its dedicated workers and worklets. Whether a
+    context is cross-origin isolated is its own, which PerContextData holds. A feature that a context could turn on, such
+    as one an origin trial can enable, is on if the Page's set has it, since a Page has no origin trials. The test of a
+    construct exposed on the window or on workers alone tells a window's context from the others, so a member may not
+    set a worklet apart from a worker (_check_worklet_members()).
     """
     if condition.alternatives:
         # The overloads of one operation whose conditions differ: Blink installs it if any of them holds.
@@ -286,11 +296,8 @@ def condition_test(condition: Condition, where: str) -> str | None:
             names = other.removeprefix("Exposed with ").split(" or ")
             tests.append("(" + " || ".join(f"features.IsEnabled(RuntimeFeature::k{name})" for name in names) + ")")
         elif other.startswith("Exposed="):
-            # Each global name, with the feature that its exposure needs, as "DedicatedWorker:Feature".
-            entries = [entry.partition(":") for entry in other.removeprefix("Exposed=").split(",")]
-            window = [feature for name, _, feature in entries if name == PAGE_GLOBAL_NAME]
-            worker = [feature for name, _, feature in entries if name in WORKER_GLOBAL_NAMES]
-            window_test, worker_test = _exposure_test(window), _exposure_test(worker)
+            window_test = _exposure_test(other, frozenset({PAGE_GLOBAL_NAME}))
+            worker_test = _exposure_test(other, WORKER_GLOBAL_NAMES)
             if window_test is None and worker_test is None:
                 return None
             if window_test == "true" and worker_test == "true":
@@ -316,14 +323,35 @@ def condition_test(condition: Condition, where: str) -> str | None:
     return " && ".join(tests) if tests else "true"
 
 
-def _exposure_test(features: list[str]) -> str | None:
-    """The test of a construct's exposure on one kind of global object, from the feature of each of its global names
-    there, empty for none: None if it is exposed on none of them, "true" if on one with no feature."""
+def _exposure_test(exposed: str, names: frozenset[str]) -> str | None:
+    """The test of a construct's exposure on the global object that [Exposed] calls `names`, from a condition such as
+    "Exposed=Window,DedicatedWorker:Feature", where a name's feature is what its exposure needs: None if it is exposed on
+    none of them, "true" if on one with no feature."""
+    entries = [entry.partition(":") for entry in exposed.removeprefix("Exposed=").split(",")]
+    features = [feature for name, _, feature in entries if name in names]
     if not features:
         return None
     if any(not feature for feature in features):
         return "true"
     return "(" + " || ".join(f"features.IsEnabled(RuntimeFeature::k{feature})" for feature in features) + ")"
+
+
+def _check_worklet_members(interface: Interface) -> None:
+    """Stops the build if a worklet would get other members of `interface` than bind_gen gives it: is_window() does not
+    tell a worklet's context from a worker's, and a template that a window made is its worklets' too."""
+    for property_ in plan_interface(interface):
+        for condition in property_.condition.alternatives or (property_.condition,):
+            for other in condition.other:
+                if not other.startswith("Exposed="):
+                    continue
+                window, worker, worklet = (
+                    _exposure_test(other, names)
+                    for names in (frozenset({PAGE_GLOBAL_NAME}), WORKER_GLOBAL_NAMES, WORKLET_GLOBAL_NAMES)
+                )
+                if worklet != worker or (worklet != window and property_.phase is not Phase.CONTEXT):
+                    raise UnhandledError(
+                        f"{interface.name}.{property_.name}: the C++ writer does not tell a worklet apart for {other}"
+                    )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -2950,7 +2978,7 @@ def _union_name_in_idl(union: IdlType) -> str:
 
 
 def _write_union(name: str, union: IdlType, types: TypeMapper) -> tuple[list[str], list[str]]:
-    """The declaration of a union and its FromV8(), which converts a value as Web IDL converts it to a union.
+    """The declaration of a union and its converter, which converts a value as Web IDL converts it to a union.
 
     Web IDL tries the union's members in a fixed order: a dictionary for undefined and null, then an object of each
     interface, then an ArrayBuffer and a view, then a callback function for a callable object, then a dictionary for
@@ -2959,7 +2987,10 @@ def _write_union(name: str, union: IdlType, types: TypeMapper) -> tuple[list[str
     one, which converts as its own type does.
     """
     alternatives = ", ".join(types.union_alternative(member) for member in union.members)
-    signature = f"bool FromV8(v8::Isolate* isolate, v8::Local<v8::Value> value, ExceptionState& exception_state, {name}* result)"
+    signature = (
+        f"bool {union_converter(union)}(v8::Isolate* isolate, v8::Local<v8::Value> value, "
+        f"ExceptionState& exception_state, {name}* result)"
+    )
     header = [
         f"// {union.syntax}",
         f"using {name} = std::variant<{alternatives}>;",
@@ -3125,7 +3156,7 @@ def _write_union(name: str, union: IdlType, types: TypeMapper) -> tuple[list[str
 
 
 def _write_dictionaries(definitions: Definitions, types: TypeMapper) -> tuple[str, str]:
-    """dictionaries.h and .cc: a struct for each dictionary the bindings use, and a FromV8() for it and each union."""
+    """dictionaries.h and .cc: a struct for each dictionary the bindings use, and a converter for it and each union."""
     # Converting a dictionary may use more dictionaries, and a struct needs its parent's first.
     ordered: list[str] = []
     pending = list(types.used_dictionaries)
@@ -3377,21 +3408,21 @@ def _write_dictionary(
     return struct + public, ["namespace {", "", *fill, "}  // namespace", "", *functions[len(fill) :]]
 
 
-def _page_globals(definitions: Definitions, implemented: dict[str, ImplementedInterface]) -> list[str]:
-    """The global interfaces of a Page's contexts that have a C++ class: Window, and DedicatedWorkerGlobalScope once
-    workers have one."""
+def _page_globals(implemented: dict[str, ImplementedInterface]) -> list[GlobalObject]:
+    """The kinds of global object of a Page's contexts whose interface has a C++ class: the window's, and each other
+    once it has one."""
     if PAGE_GLOBAL_NAME not in implemented:
         raise UnhandledError(f"{PAGE_GLOBAL_NAME}, the global interface of a Page, has no C++ class")
-    return [name for name in (PAGE_GLOBAL_NAME, WORKER_GLOBAL_INTERFACE) if name in implemented]
+    return [global_ for global_ in PAGE_GLOBALS if global_.interface in implemented]
 
 
 def _write_interface_objects(definitions: Definitions, implemented: dict[str, ImplementedInterface]) -> tuple[str, str]:
     """The functions that set up a context's global object once the context exists: each makes the interface object of
-    the global interface, Window's or a dedicated worker's, which installs on the global object what the context
+    the global interface, such as Window's or a dedicated worker's, which installs on the global object what the context
     decides, its exposed constructs among them, as Blink's LocalWindowProxy::InstallConditionalFeatures() and
     WorkerOrWorkletScriptController::Initialize() ask for it."""
-    globals_ = _page_globals(definitions, implemented)
-    exposed = {name for global_ in globals_ for name in definitions.interfaces[global_].exposed_constructs}
+    globals_ = _page_globals(implemented)
+    exposed = {name for global_ in globals_ for name in definitions.interfaces[global_.interface].exposed_constructs}
     not_exposed = set(implemented) - exposed
     # An interface without [Exposed], as CSSFontFeatureValuesMap is, has an interface object, which only the prototype
     # object's "constructor" gives.
@@ -3403,9 +3434,9 @@ def _write_interface_objects(definitions: Definitions, implemented: dict[str, Im
     }
     if not_exposed - hidden:
         raise UnhandledError(
-            f"interfaces not exposed on {' or '.join(globals_)}: {', '.join(sorted(not_exposed - hidden))}"
+            f"interfaces not exposed on {' or '.join(global_.interface for global_ in globals_)}: "
+            f"{', '.join(sorted(not_exposed - hidden))}"
         )
-    functions = {PAGE_GLOBAL_NAME: "InstallInterfaceObjects", WORKER_GLOBAL_INTERFACE: "InstallWorkerInterfaceObjects"}
     header = [
         _BANNER,
         "#ifndef MITTO_BINDINGS_INTERFACE_OBJECTS_H_",
@@ -3423,11 +3454,11 @@ def _write_interface_objects(definitions: Definitions, implemented: dict[str, Im
         "void InstallInterfaceObjects(v8::Local<v8::Context> context);",
         "",
     ]
-    if WORKER_GLOBAL_INTERFACE in globals_:
+    for global_ in globals_[1:]:
         header += [
-            f"// The same for a context whose global object is a {WORKER_GLOBAL_INTERFACE},",
-            "// once a dedicated worker's context exists.",
-            "void InstallWorkerInterfaceObjects(v8::Local<v8::Context> context);",
+            f"// The same for a context whose global object is a {global_.interface},",
+            f"// once {global_.context}'s context exists.",
+            f"void {global_.installer}(v8::Local<v8::Context> context);",
             "",
         ]
     header += [
@@ -3443,7 +3474,7 @@ def _write_interface_objects(definitions: Definitions, implemented: dict[str, Im
         "#include <tuple>",
         "",
         '#include "mitto/bindings/idl_member_installer.h"',
-        *sorted(f'#include "{header_of(global_)}"' for global_ in globals_),
+        *sorted(f'#include "{header_of(global_.interface)}"' for global_ in globals_),
         '#include "v8/include/v8-context.h"',
         "",
         "namespace mitto::bindings {",
@@ -3451,8 +3482,8 @@ def _write_interface_objects(definitions: Definitions, implemented: dict[str, Im
     ]
     for global_ in globals_:
         source += [
-            f"void {functions[global_]}(v8::Local<v8::Context> context) {{",
-            f"  std::ignore = InterfaceObject(context, V8{global_}::kWrapperTypeInfo);",
+            f"void {global_.installer}(v8::Local<v8::Context> context) {{",
+            f"  std::ignore = InterfaceObject(context, V8{global_.interface}::kWrapperTypeInfo);",
             "}",
             "",
         ]
@@ -3586,15 +3617,15 @@ def _iterator_operation(name: str, arguments: tuple[Argument, ...]) -> Operation
 
 def _constructs_with_tables(definitions: Definitions, implemented: dict[str, ImplementedInterface]) -> list[str]:
     """The constructs that get tables, sorted by name: each that has no C++ class and that a global object of a Page
-    exposes, the window's or, once workers have a class, a dedicated worker's, with or without an interface object,
+    exposes, the window's or another whose interface has a class, with or without an interface object,
     each ancestor of one, and each interface that their attributes and operations give, such as StyleMedia, which has
     no [Exposed] and whose objects a page still gets, but not one exposed only on other global objects, such as a
     shared worker's."""
-    globals_ = _page_globals(definitions, implemented)
+    globals_ = _page_globals(implemented)
     pending = [
         name
         for global_ in globals_
-        for name in definitions.interfaces[global_].exposed_constructs
+        for name in definitions.interfaces[global_.interface].exposed_constructs
         if definitions.interfaces[name].kind != "callback interface"
         or definitions.interfaces[name].has_interface_object
     ]
@@ -3615,11 +3646,9 @@ def _constructs_with_tables(definitions: Definitions, implemented: dict[str, Imp
     return sorted(names - set(implemented))
 
 
-def _is_exposed_on_a_page(interface: Interface, globals_: list[str]) -> bool:
+def _is_exposed_on_a_page(interface: Interface, globals_: list[GlobalObject]) -> bool:
     """Whether the interface is exposed on one of the global objects of a Page."""
-    if interface.is_exposed_on(PAGE_GLOBAL_NAME):
-        return True
-    return WORKER_GLOBAL_INTERFACE in globals_ and any(interface.is_exposed_on(name) for name in WORKER_GLOBAL_NAMES)
+    return any(interface.is_exposed_on(name) for global_ in globals_ for name in global_.names)
 
 
 def write_bindings(
@@ -3627,6 +3656,7 @@ def write_bindings(
     implemented: Iterable[ImplementedInterface],
     table_shards: int = 1,
     marks: dict[tuple[str, str, str], str] | None = None,
+    dictionaries: Iterable[str] = (),
 ) -> dict[str, str]:
     """Returns each file the bindings need, by its name in the output directory.
 
@@ -3635,6 +3665,7 @@ def write_bindings(
         implemented: the interfaces that have a C++ class.
         table_shards: how many files hold the tables of the constructs that have no class.
         marks: filled with what the listing says of each property that has no behaviour (listing.write_listing()).
+        dictionaries: those that a class converts itself, besides the ones that the interfaces' members take.
 
     Raises:
         UnhandledError: if an implemented interface uses anything the writer does not handle.
@@ -3647,7 +3678,15 @@ def write_bindings(
         if parent is not None and parent not in by_name:
             raise UnhandledError(f"{name} has a C++ class but its parent {parent} has none")
         _check_named_members(name, definitions.interfaces[name], interface)
+    for global_ in _page_globals(by_name):
+        if global_.names == WORKLET_GLOBAL_NAMES:
+            for name in definitions.interfaces[global_.interface].exposed_constructs:
+                _check_worklet_members(definitions.interfaces[name])
     types = TypeMapper(frozenset(by_name), frozenset(definitions.dictionaries), definitions.enumerations)
+    for name in dictionaries:
+        if name not in definitions.dictionaries:
+            raise UnhandledError(f"{name} is not a dictionary of the database")
+        types.use_dictionary(name)
     chains = _global_prototype_chains(definitions)
     with_tables = _constructs_with_tables(definitions, by_name)
     iterators = _iterators(definitions, [*by_name, *with_tables])

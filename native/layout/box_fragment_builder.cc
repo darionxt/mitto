@@ -409,6 +409,9 @@ void BoxFragmentBuilder::MoveChildrenInDirection(LayoutUnit offset,
   for (LogicalFragmentLink& child : children_) {
     child.offset += increase;
   }
+  for (LogicalFragmentLink& child : children_with_size_dependent_propagation_) {
+    child.offset += increase;
+  }
   for (LogicalOofPositionedNode& candidate : oof_positioned_candidates_) {
     candidate.IncreaseStaticPositionOffset(increase);
   }
@@ -544,6 +547,8 @@ void BoxFragmentBuilder::PropagateChildBreakValues(
 
 void BoxFragmentBuilder::HandleOofsAndSpecialDescendants() {
   has_final_size_ = true;
+  // The positioned boxes may have anchors in the flow.
+  PropagateSizeDependentData();
   OutOfFlowLayoutPart::Run(this);
 }
 

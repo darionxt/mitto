@@ -588,6 +588,10 @@ class Window final : public WindowProperties, public ExecutionContext {
   }
   // How many animation frame callbacks, events and tasks wait for a frame.
   size_t AnimationFrameCallbackCount() const;
+  // Whether an animation of the document waits for a frame, as one that is on
+  // its way always does, or for the end of its delay or its end delay, when it
+  // needs one.
+  bool AnimationsNeedFrame() const;
   // `event` fires at `target` in the next animation frame, before its
   // callbacks, as Blink's Document::EnqueueAnimationFrameEvent() does. Nothing
   // fires in a window with no frames.
@@ -596,6 +600,8 @@ class Window final : public WindowProperties, public ExecutionContext {
   // callbacks, as Blink's Document::EnqueueAnimationFrameTask() has it.
   // Nothing runs in a window with no frames.
   void EnqueueAnimationFrameTask(base::OnceClosure task);
+  // Whether the document has autofocus candidates, which its frames wait for.
+  void SetHasAutofocusCandidates(bool has);
   // `steps` runs in the post-lifecycle steps of the next animation frame,
   // and never in a window with no frames.
   void RequestPostLifecycleSteps(base::OnceClosure steps);

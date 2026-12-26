@@ -254,6 +254,9 @@ class RuleSet : public base::RefCounted<RuleSet> {
   const std::vector<Layered<StyleRuleFunction>>& FunctionRules() const {
     return function_rules_;
   }
+  const std::vector<Layered<StyleRulePositionTry>>& PositionTryRules() const {
+    return position_try_rules_;
+  }
 
   // The root of its layers, or null if it has none.
   const CascadeLayer* CascadeLayers() const { return layers_.get(); }
@@ -328,6 +331,7 @@ class RuleSet : public base::RefCounted<RuleSet> {
   std::vector<Layered<StyleRuleKeyframes>> keyframes_rules_;
   std::vector<Layered<StyleRuleProperty>> property_rules_;
   std::vector<Layered<StyleRuleFunction>> function_rules_;
+  std::vector<Layered<StyleRulePositionTry>> position_try_rules_;
 
   const uint64_t id_;
   RuleFeatures features_;

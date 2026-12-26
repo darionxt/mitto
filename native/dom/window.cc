@@ -75,6 +75,7 @@
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_window.h"
 #include "mitto/dom/abort_signal.h"
+#include "mitto/dom/animation/document_animations.h"
 #include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/bar_prop.h"
 #include "mitto/dom/cache_storage.h"
@@ -534,6 +535,16 @@ size_t Window::AnimationFrameCallbackCount() const {
   return animation_frames_ ? animation_frames_->size() : 0;
 }
 
+bool Window::AnimationsNeedFrame() const {
+  if (!animation_frames_) {
+    return false;
+  }
+  const DocumentAnimations* const animations =
+      GetDocument().GetDocumentAnimationsIfExists();
+  return animation_frames_->AnimationsNeedFrame() ||
+         (animations && animations->WaitsToWake());
+}
+
 void Window::EnqueueAnimationFrameEvent(EventTarget& target,
                                         mitto::Event& event) {
   if (animation_frames_) {
@@ -544,6 +555,12 @@ void Window::EnqueueAnimationFrameEvent(EventTarget& target,
 void Window::EnqueueAnimationFrameTask(base::OnceClosure task) {
   if (animation_frames_) {
     animation_frames_->EnqueueTask(std::move(task));
+  }
+}
+
+void Window::SetHasAutofocusCandidates(bool has) {
+  if (animation_frames_) {
+    animation_frames_->SetHasAutofocusCandidates(has);
   }
 }
 
@@ -905,7 +922,7 @@ CustomElementRegistry* Window::CustomElements() {
 
 HighlightRegistry* Window::Highlights() {
   if (!highlights_) {
-    highlights_ = bindings::MakeGarbageCollected<HighlightRegistry>();
+    highlights_ = bindings::MakeGarbageCollected<HighlightRegistry>(*this);
   }
   return highlights_.Get();
 }
@@ -919,7 +936,7 @@ mitto::Navigator* Window::Navigator() {
 
 mitto::Screen* Window::Screen() {
   if (!screen_) {
-    screen_ = mitto::Screen::Create(Start());
+    screen_ = mitto::Screen::Create(Start(), *this);
   }
   return screen_.Get();
 }

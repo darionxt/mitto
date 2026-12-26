@@ -36,6 +36,7 @@
 #include "mitto/dom/frame.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/presentational_hints.h"
+#include "mitto/dom/style_invalidation.h"
 #include "mitto/dom/style_version.h"
 #include "mitto/dom/window.h"
 #include "mitto/style/system_colors.h"
@@ -64,8 +65,24 @@ void HTMLBodyElement::AttributeChanged(const QualifiedName& name,
 Node::InsertionNotificationRequest HTMLBodyElement::InsertedInto(
     Node& insertion_point) {
   HTMLElement::InsertedInto(insertion_point);
+  if (GetDocument().FirstBodyElement() == this) {
+    const Element* next = NextElementSibling();
+    while (next && !next->HasHTMLTagName(u"body")) {
+      next = next->NextElementSibling();
+    }
+    if (next) {
+      style_invalidation::DidChangeFirstBodyElement(GetDocument());
+    }
+  }
   return InsertionNotificationRequest::
       kInsertionShouldCallDidNotifySubtreeInsertions;
+}
+
+void HTMLBodyElement::RemovedFrom(Node& insertion_point) {
+  HTMLElement::RemovedFrom(insertion_point);
+  if (&insertion_point == GetDocument().DocumentElement()) {
+    style_invalidation::DidChangeFirstBodyElement(GetDocument());
+  }
 }
 
 void HTMLBodyElement::DidNotifySubtreeInsertionsToDocument() {

@@ -7,10 +7,12 @@
 #ifndef MITTO_LAYOUT_OUT_OF_FLOW_LAYOUT_PART_H_
 #define MITTO_LAYOUT_OUT_OF_FLOW_LAYOUT_PART_H_
 
+#include <map>
 #include <optional>
 
 #include "mitto/dom/heap_value_vector.h"
 #include "mitto/geometry/layout_unit.h"
+#include "mitto/geometry/physical_size.h"
 #include "mitto/layout/absolute_utils.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/box_fragment_builder.h"
@@ -21,12 +23,16 @@
 #include "mitto/layout/geometry/logical_rect.h"
 #include "mitto/layout/geometry/logical_size.h"
 #include "mitto/layout/geometry/static_position.h"
+#include "mitto/layout/inline_containing_block_utils.h"
 #include "mitto/layout/oof_positioned_node.h"
 #include "mitto/style/writing_direction_mode.h"
 #include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
+class AnchorEvaluatorImpl;
+class ComputedStyle;
+class LayoutInline;
 class LayoutResult;
 
 // Lays out the absolutely positioned and fixed boxes that a box contains, once
@@ -47,13 +53,16 @@ class OutOfFlowLayoutPart {
   }
 
   explicit OutOfFlowLayoutPart(BoxFragmentBuilder* container_builder);
+  OutOfFlowLayoutPart(const OutOfFlowLayoutPart&) = delete;
+  OutOfFlowLayoutPart& operator=(const OutOfFlowLayoutPart&) = delete;
+  ~OutOfFlowLayoutPart();
   void Run();
 
  private:
   // What the insets and percentages of a box are of. An inline box that
-  // contains positioned ones will have one of its own, by its lines.
+  // contains positioned ones has one of its own, by its lines.
   struct ContainingBlockInfo {
-    CPPGC_STACK_ALLOCATED();
+    CPPGC_DISALLOW_NEW();
 
    public:
     // The writing direction of the container.
@@ -61,6 +70,12 @@ class OutOfFlowLayoutPart {
                                               TextDirection::kLtr};
     // Size and offset of the container, in its border box.
     LogicalRect rect;
+    // Size and offset of what the container can scroll to, if it scrolls, which
+    // counts for a box with an anchor. See:
+    // https://drafts.csswg.org/css-position-4/#scrollable-containing-block
+    std::optional<LogicalRect> scroll_rect;
+    // How far a fixed box with an anchor can come out of the viewport.
+    std::optional<LogicalRect> scroll_limit_rect;
     // Used to determine the scroll direction for:
     // https://drafts.csswg.org/css-align-3/#auto-safety-position
     LogicalBoxSides scroll_direction = LogicalBoxSides(false);
@@ -99,11 +114,23 @@ class OutOfFlowLayoutPart {
 
     LogicalOofDimensions node_dimensions;
 
+    // What position-try-order compares, for a box that has fallbacks.
+    std::optional<PhysicalSize> imcb_size_for_try_order;
+
     bool inline_size_depends_on_min_max_sizes = false;
   };
 
   const ContainingBlockInfo& GetContainingBlockInfo(
       const LogicalOofPositionedNode& candidate) const;
+  // Finds that of each inline box that contains some of `candidates`.
+  void ComputeInlineContainingBlocks(
+      const HeapValueVector<LogicalOofPositionedNode>& candidates);
+  // AddInlineContainingBlockInfo(), for one inline box in a block of
+  // `container_size`.
+  ContainingBlockInfo InlineContainingBlockInfo(
+      const ComputedStyle& inline_style,
+      const InlineContainingBlockGeometry& geometry,
+      const PhysicalSize& container_size) const;
 
   const BlockNode Node() const { return container_builder_.Node(); }
   const ConstraintSpace& GetConstraintSpace() const {
@@ -116,8 +143,15 @@ class OutOfFlowLayoutPart {
   const LayoutResult* LayoutOOFNode(const NodeInfo& node_info,
                                     OffsetInfo& offset_info);
 
-  // TryCalculateOffset(): the size and the place of a box.
+  // The size and the place of a box, with the fallback that it takes.
   OffsetInfo CalculateOffset(const NodeInfo& node_info);
+  // The same with `candidate_style`, which the box has. With
+  // `try_fit_available_space` it gives none where the box does not fit.
+  std::optional<OffsetInfo> TryCalculateOffset(
+      const NodeInfo& node_info,
+      const ComputedStyle& style,
+      const AnchorEvaluatorImpl& anchor_evaluator,
+      bool try_fit_available_space);
 
   const LayoutResult* Layout(const NodeInfo& node_info,
                              const OffsetInfo& offset_info);
@@ -136,6 +170,9 @@ class OutOfFlowLayoutPart {
   ContainingBlockInfo default_containing_block_;
   // That of fixed boxes at the viewport, which scrolling does not reach.
   std::optional<ContainingBlockInfo> viewport_containing_block_;
+  // Those of the inline boxes among the lines of the container, which keep
+  // them.
+  std::map<const LayoutInline*, ContainingBlockInfo> inline_containing_blocks_;
   const bool is_absolute_container_;
   const bool is_fixed_container_;
 };

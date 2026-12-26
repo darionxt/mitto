@@ -45,10 +45,12 @@
 #include "mitto/css/css_length_resolver.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/font_size_style.h"
+#include "mitto/style/style_anchor_types.h"
 #include "ui/gfx/geometry/size.h"
 
 namespace mitto {
 
+class AnchorEvaluator;
 class ComputedStyle;
 class ComputedStyleGetters;
 class Node;
@@ -154,6 +156,21 @@ class CssToLengthConversionData final : public CssLengthResolver {
     ~ElementContext() = default;
   };
 
+  // What anchor() and anchor-size() go by while layout places the box.
+  struct AnchorData {
+    AnchorData(AnchorEvaluator& evaluator,
+               DefaultAnchorData default_anchor,
+               const std::optional<PositionAreaOffsets>& area);
+    AnchorData(const AnchorData&);
+    AnchorData& operator=(const AnchorData&);
+    ~AnchorData();
+
+    // Outlives this.
+    raw_ptr<AnchorEvaluator> evaluator;
+    DefaultAnchorData default_anchor;
+    std::optional<PositionAreaOffsets> area;
+  };
+
   // `flags`, and `element` if there is one, outlive this. A `zoom` of 0 is the
   // least that there is.
   CssToLengthConversionData(WritingMode writing_mode,
@@ -180,6 +197,7 @@ class CssToLengthConversionData final : public CssLengthResolver {
     line_heights_ = line_heights;
   }
 
+  void SetAnchorData(AnchorData data);
   // The tree of the sheet that the values to convert are from, as Blink's
   // values with a tree scope hold it themselves. Null for none.
   void SetValueTree(const Node* tree) { value_tree_ = tree; }
@@ -193,7 +211,8 @@ class CssToLengthConversionData final : public CssLengthResolver {
   std::optional<double> SiblingIndex() const override;
   std::optional<double> SiblingCount() const override;
   std::optional<double> RandomBaseValue(const CssRandomKey& key) const override;
-  void ReferenceAnchor(bool is_default) const override;
+  std::optional<double> EvaluateAnchor(const CssAnchorQuery& query,
+                                       float percentage) const override;
 
  private:
   double FontRelativeSize(CssUnit unit) const override;
@@ -209,6 +228,7 @@ class CssToLengthConversionData final : public CssLengthResolver {
   ViewportSize viewport_size_;
   raw_ptr<Flags> flags_;
   raw_ptr<const ElementContext> element_;
+  std::optional<AnchorData> anchor_data_;
   // RAW_PTR_EXCLUSION: cppgc's, which the element that the values are for keeps
   // alive.
   RAW_PTR_EXCLUSION const Node* value_tree_ = nullptr;

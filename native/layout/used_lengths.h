@@ -17,6 +17,7 @@
 //           (C) 2000 Dirk Mueller (mueller@kde.org)
 // Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
 // Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+// Copyright (C) 2003, 2006, 2007, 2009 Apple Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -41,6 +42,7 @@
 // Upstream: third_party/blink/renderer/core/css/properties/computed_style_utils.cc
 // Upstream: third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_box.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_box_model_object.h
 // Upstream: third_party/blink/renderer/core/layout/layout_box_model_object.cc
 // Upstream: third_party/blink/renderer/platform/transforms/translate_transform_operation.h
 
@@ -60,10 +62,6 @@ class ComputedStyle;
 class CssValue;
 class LayoutBox;
 class LayoutObject;
-
-// Whether the position of the box, or of one around it, is computed against an
-// inline box, for which layout takes the nearest block container so far.
-bool GoesByInlineContainer(const LayoutObject& object);
 
 class BoxUsedLengths final : public UsedLengths {
   STACK_ALLOCATED();

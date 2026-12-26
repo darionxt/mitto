@@ -8,6 +8,8 @@
 #include <utility>
 
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/element.h"
+#include "mitto/layout/anchor_map.h"
 #include "mitto/layout/block_layout_algorithm_utils.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/casting.h"
@@ -26,6 +28,14 @@ bool IsInlineContainerForNode(const BlockNode& node,
   return inline_container &&
          inline_container->CanContainOutOfFlowPositionedElement(
              node.Style().GetPosition());
+}
+
+int Depth(const LayoutObject* object) {
+  int depth = 0;
+  for (; object; object = object->Parent()) {
+    ++depth;
+  }
+  return depth;
 }
 
 }  // namespace
@@ -94,6 +104,7 @@ void FragmentBuilder::AddOutOfFlowChildCandidate(
   if (child.IsInTopLayer() && !allow_top_layer_nodes) {
     return;
   }
+  oof_candidates_may_have_anchors_ |= child.MayContainAnchor();
   oof_positioned_candidates_.emplace_back(child, static_position);
 }
 
@@ -148,6 +159,25 @@ void FragmentBuilder::AddOutOfFlowDescendant(
 
 HeapValueVector<LogicalOofPositionedNode>
 FragmentBuilder::TakeOutOfFlowPositionedCandidates() {
+  if (oof_candidates_may_have_anchors_) {
+    // An anchor counts for the boxes that are laid out after it.
+    const auto compare = [](const LogicalOofPositionedNode& a,
+                            const LogicalOofPositionedNode& b) {
+      // Positioned elements with the deepest inline containing-block should
+      // have layout performed first.
+      const int a_depth = Depth(a.InlineContainer());
+      const int b_depth = Depth(b.InlineContainer());
+      if (a.InlineContainer() != b.InlineContainer() && a_depth != b_depth) {
+        return a_depth > b_depth;
+      }
+      const LayoutBox* const a_box = a.Node().GetLayoutBox();
+      const LayoutBox* const b_box = b.Node().GetLayoutBox();
+      return a_box != b_box && a_box->IsBeforeInPreOrder(*b_box);
+    };
+    std::sort(oof_positioned_candidates_.begin(),
+              oof_positioned_candidates_.end(), compare);
+    oof_candidates_may_have_anchors_ = false;
+  }
   return std::move(oof_positioned_candidates_);
 }
 
@@ -185,11 +215,77 @@ void FragmentBuilder::PropagateFromLayoutResult(
       child_result.HasOrthogonalFallbackSizeDescendant();
 }
 
+void FragmentBuilder::PropagateChildAnchors(const PhysicalFragment& child,
+                                            LogicalOffset child_offset) {
+  if (!child.HasAnchorsToPropagate()) {
+    return;
+  }
+  if (!has_final_size_) {
+    children_with_size_dependent_propagation_.emplace_back(child, child_offset);
+    return;
+  }
+
+  const LayoutObject* const layout_object = child.GetLayoutObject();
+  if (const auto* const box = DynamicTo<LayoutBox>(layout_object);
+      box && box->ChildLayoutBlockedByDisplayLock()) {
+    // An element can't anchor to the skipped contents of an element.
+    // https://drafts.csswg.org/css-anchor-position-1/#target
+    // Blink leaves out the element itself too.
+    return;
+  }
+
+  // If the |child| is not absolutely positioned, it's an in-flow anchor.
+  // https://drafts.csswg.org/css-anchor-1/#determining
+  // One that a box in this one contains is in the flow here too: an inline box
+  // contains it, and it was laid out with the lines.
+  const AnchorMap::SetOptions options =
+      child.IsOutOfFlowPositioned() &&
+              layout_object->Container() == GetLayoutObject()
+          ? AnchorMap::SetOptions::kOutOfFlow
+          : AnchorMap::SetOptions::kInFlow;
+  if (!anchor_map_) {
+    anchor_map_ = bindings::MakeGarbageCollected<AnchorMap>();
+  }
+  const WritingModeConverter converter(GetWritingDirection(),
+                                       ToPhysicalSize(size_, GetWritingMode()));
+  const PhysicalOffset offset =
+      converter.ToPhysical(child_offset, child.Size());
+
+  // Set the child's `anchor-name` before propagating its descendants', so
+  // that ancestors have precedence over their descendants.
+  const PhysicalRect rect(offset, child.Size());
+  if (child.IsExplicitAnchor()) {
+    for (const std::u16string& name : child.Style().AnchorName()->Names()) {
+      anchor_map_->Set(AnchorKey::ForName(name, *layout_object), *layout_object,
+                       rect, options);
+    }
+  }
+  if (child.IsImplicitAnchor()) {
+    anchor_map_->Set(AnchorKey::ForImplicitAnchor(
+                         *static_cast<const Element*>(child.GetNode())),
+                     *layout_object, rect, options);
+  }
+  if (child.GetAnchorMap()) {
+    anchor_map_->SetFromChild(child, offset, options);
+  }
+}
+
+void FragmentBuilder::PropagateSizeDependentData() {
+  DCHECK(has_final_size_);
+  for (const LogicalFragmentLink& link :
+       children_with_size_dependent_propagation_) {
+    PropagateChildAnchors(*link.fragment, link.offset);
+  }
+  children_with_size_dependent_propagation_.clear();
+}
+
 void FragmentBuilder::PropagateFromFragment(
     const PhysicalFragment& child,
     LogicalOffset child_offset,
     LogicalOffset relative_offset,
     const LayoutInline* inline_container) {
+  PropagateChildAnchors(child, child_offset + relative_offset);
+
   // Collect the child's out of flow descendants.
   if (child.HasOutOfFlowPositionedDescendants()) {
     const WritingModeConverter converter(GetWritingDirection(), child.Size());
@@ -205,6 +301,8 @@ void FragmentBuilder::PropagateFromFragment(
       }
       logical_descendant.IncreaseStaticPositionOffset(child_offset +
                                                       relative_offset);
+      oof_candidates_may_have_anchors_ |=
+          logical_descendant.Node().MayContainAnchor();
 
       // |oof_positioned_candidates_| should not have duplicated entries.
       DCHECK(std::ranges::find(oof_positioned_candidates_,
@@ -295,6 +393,7 @@ void FragmentBuilder::Finalize() {
   is_finalized_ = true;
 #endif
   has_final_size_ = true;
+  PropagateSizeDependentData();
 }
 
 }  // namespace mitto

@@ -55,6 +55,7 @@
 
 #include "mitto/dom/scoped_style_resolver.h"
 
+#include <algorithm>
 #include <utility>
 
 #include "base/memory/raw_ptr.h"
@@ -115,17 +116,20 @@ MatchRequest ScopedStyleResolver::Request(const MediaQueryEvaluator& evaluator,
     }
     layers_.emplace(rule_sets);
     functions_.clear();
+    const RulesByName<StyleRulePositionTry> old_position_try_rules =
+        std::exchange(position_try_rules_, {});
     for (const RuleSet* const rule_set : rule_sets) {
-      // AddNameDefiningRules(): the last in the highest layer counts.
-      for (const auto& function : rule_set->FunctionRules()) {
-        const auto [found, is_new] =
-            functions_.try_emplace(function.rule->Name(), function);
-        if (!is_new && layers_->LayerOrder(found->second.layer) <=
-                           layers_->LayerOrder(function.layer)) {
-          found->second = function;
-        }
-      }
+      AddRulesByName(rule_set->FunctionRules(), functions_);
+      AddRulesByName(rule_set->PositionTryRules(), position_try_rules_);
     }
+    has_new_position_try_rules_ =
+        has_new_position_try_rules_ ||
+        position_try_rules_.size() != old_position_try_rules.size() ||
+        std::ranges::any_of(position_try_rules_, [&](const auto& named) {
+          const auto old = old_position_try_rules.find(named.first);
+          return old == old_position_try_rules.end() ||
+                 old->second.rule != named.second.rule;
+        });
   }
   return {.rule_sets = rule_sets_,
           .implicit_scope_roots = implicit_scope_roots_,
@@ -137,6 +141,17 @@ const StyleRuleFunction* ScopedStyleResolver::FindFunction(
     std::u16string_view name) const {
   const auto found = functions_.find(name);
   return found == functions_.end() ? nullptr : found->second.rule.get();
+}
+
+const StyleRulePositionTry* ScopedStyleResolver::FindPositionTryRule(
+    std::u16string_view name) const {
+  const auto found = position_try_rules_.find(name);
+  return found == position_try_rules_.end() ? nullptr
+                                            : found->second.rule.get();
+}
+
+bool ScopedStyleResolver::TakeHasNewPositionTryRules() {
+  return std::exchange(has_new_position_try_rules_, false);
 }
 
 }  // namespace mitto

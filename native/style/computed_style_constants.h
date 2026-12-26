@@ -712,6 +712,16 @@ enum class SnapStrictness : uint8_t { kProximity, kMandatory };
 enum class SnapAlignment : uint8_t { kNone, kStart, kEnd, kCenter };
 enum class TimelineAxis : uint8_t { kBlock, kInline, kX, kY };
 
+// <shape-box> = <visual-box> | margin-box | half-border-box
+// <visual-box> = border-box | padding-box | content-box
+// https://drafts.csswg.org/css-shapes-1/#typedef-shape-box
+enum class ShapeBox : unsigned {
+  kMarginBox,
+  kBorderBox,
+  kPaddingBox,
+  kContentBox,
+};
+
 // The largest computed font size, in pixels.
 inline constexpr float kMaximumAllowedFontSize = 10000;
 

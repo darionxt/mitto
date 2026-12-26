@@ -27,6 +27,8 @@ new Promise(async (resolve) => {
   const when = (expires) => typeof expires !== 'number' ? expires
       : Math.abs(expires - (Date.now() + 400 * day)) < 6e4 ? 'in 400 days'
       : Math.abs(expires - (Date.now() + 100e3)) < 6e4 ? 'in 100 seconds' : 'another time';
+  // Cookies of one path come by the time each was made, and Windows' clock may step back between two of them.
+  const byName = (cookies) => cookies.sort((a, b) => a.name < b.name ? -1 : 1);
   const item = (c) => c === null ? null : ('expires' in c ? {...c, expires: when(c.expires)} : c);
   const text = (c) => JSON.stringify(item(c));
   const error = async (f) => { try { const v = await f(); return ['ok', v === undefined ? 'undefined' : v]; } catch (e) { return `${e?.name}: ${e?.message}`; } };
@@ -61,23 +63,23 @@ new Promise(async (resolve) => {
   await cookieStore.set({name: ' spaced ', value: ' v '});
   out.get = item(await cookieStore.get('a'));
   out.getMissing = await cookieStore.get('zzz');
-  out.getAll = (await cookieStore.getAll()).map(item);
+  out.getAll = byName(await cookieStore.getAll()).map(item);
   out.getAllNamed = (await cookieStore.getAll('b')).map(item);
   out.getByUrl = item(await cookieStore.get({name: 'a', url: location.href + '#frag'}));
-  out.documentCookie = document.cookie;
+  out.documentCookie = document.cookie.split('; ').sort();
   await cookieStore.delete('a');
   await cookieStore.delete({name: 'b'});
   await cookieStore.set({name: 'm', value: '1', maxAge: 100});
   out.maxAge = (await cookieStore.get('m')).expires > Date.now();
   await cookieStore.set({name: 'm', value: '1', maxAge: 0});
   out.afterMaxAge0 = await cookieStore.get('m');
-  out.afterDelete = (await cookieStore.getAll()).map(c => c.name);
+  out.afterDelete = byName(await cookieStore.getAll()).map(c => c.name);
   await new Promise(r => setTimeout(r, 200));
   out.events = events;
   const ev = new CookieChangeEvent('change', {changed: [{name: 'x', value: 'y', extra: 1}], deleted: [{name: 'z'}]});
   out.constructed = [ev.changed.map(c => JSON.stringify(c)), ev.deleted.map(c => JSON.stringify(c)), Object.isFrozen(ev.changed), ev.changed === ev.changed, ev.isTrusted];
   out.constructedEmpty = [new CookieChangeEvent('x').changed.length, Object.isFrozen(new CookieChangeEvent('x').deleted)];
-  for (const c of await cookieStore.getAll()) await cookieStore.delete({name: c.name, path: c.path, domain: c.domain});
+  for (const c of byName(await cookieStore.getAll())) await cookieStore.delete({name: c.name, path: c.path, domain: c.domain});
   document.cookie = 'plain=; max-age=0';
   resolve(out);
 })
@@ -130,16 +132,6 @@ _COOKIES_EXPECTED: dict[str, Any] = {
         {
             "domain": None,
             "expires": None,
-            "name": "plain",
-            "partitioned": False,
-            "path": "/",
-            "sameSite": "lax",
-            "secure": False,
-            "value": "1",
-        },
-        {
-            "domain": None,
-            "expires": None,
             "name": "a",
             "partitioned": False,
             "path": "/",
@@ -156,6 +148,16 @@ _COOKIES_EXPECTED: dict[str, Any] = {
             "sameSite": "lax",
             "secure": True,
             "value": "2",
+        },
+        {
+            "domain": None,
+            "expires": None,
+            "name": "plain",
+            "partitioned": False,
+            "path": "/",
+            "sameSite": "lax",
+            "secure": False,
+            "value": "1",
         },
         {
             "domain": None,
@@ -190,7 +192,7 @@ _COOKIES_EXPECTED: dict[str, Any] = {
         "secure": True,
         "value": "1",
     },
-    "documentCookie": "plain=1; a=1; b=2; spaced=v",
+    "documentCookie": ["a=1", "b=2", "plain=1", "spaced=v"],
     "maxAge": True,
     "afterMaxAge0": None,
     "afterDelete": ["plain", "spaced"],

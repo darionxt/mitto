@@ -30,8 +30,8 @@
 // Editing's positions, Blink's PositionTemplate: a point in a tree that is
 // anchored in a node, before or after a node, or after a node's children, and
 // PositionWithAffinityTemplate, which says on which line a position at a line
-// break is. Both live on the stack. The tree is the strategy's, which for
-// Position is the DOM's.
+// break is. Both live on the stack. The tree is the strategy's: the DOM's for
+// Position, and the flat tree for PositionInFlatTree.
 //
 // Upstream: third_party/blink/renderer/core/editing/position.h
 // Upstream: third_party/blink/renderer/core/editing/position.cc
@@ -83,6 +83,15 @@ class PositionTemplate {
   PositionTemplate(const Node* anchor_node, uint32_t offset);
   PositionTemplate(const Node& anchor_node, uint32_t offset);
 
+  // At `offset` in `anchor_node`, as LastOffsetForEditing() counts, or before
+  // or after a node whose content editing ignores.
+  static PositionTemplate EditingPositionOf(const Node* anchor_node,
+                                            uint32_t offset);
+
+  // At an offset that may be past what `container` has.
+  static PositionTemplate CreateWithoutValidation(const Node& container,
+                                                  uint32_t offset);
+
   explicit operator bool() const { return IsNotNull(); }
 
   PositionAnchorType AnchorType() const { return anchor_type_; }
@@ -112,6 +121,10 @@ class PositionTemplate {
   // The same position, anchored in its container.
   PositionTemplate ToOffsetInAnchor() const;
 
+  // The offset of the position in its anchor, by which the last of
+  // LastOffsetForEditing() is after the anchor as well as after its children.
+  uint32_t ComputeEditingOffset() const;
+
   // The first node of a range that starts at the position, and the node past
   // the last of one that ends at it, in the order of the tree.
   Node* NodeAsRangeFirstNode() const;
@@ -127,7 +140,16 @@ class PositionTemplate {
   Document* GetDocument() const;
   bool IsNull() const { return !anchor_node_; }
   bool IsNotNull() const { return anchor_node_; }
+  // Whether the anchor is in its document, in the tree of the strategy.
   bool IsConnected() const;
+  // Whether it is null, or a place in `document` that the anchor still has.
+  bool IsValidFor(const Document& document) const;
+
+  // Whether both are the same point.
+  bool IsEquivalent(const PositionTemplate& other) const;
+
+  bool AtFirstEditingPositionForNode() const;
+  bool AtLastEditingPositionForNode() const;
 
   static PositionTemplate BeforeNode(const Node& anchor_node);
   static PositionTemplate AfterNode(const Node& anchor_node);
@@ -194,6 +216,13 @@ class PositionWithAffinityTemplate {
 };
 
 extern template class PositionTemplate<EditingStrategy>;
+extern template class PositionTemplate<EditingInFlatTreeStrategy>;
+
+// The same place in the other tree. One before or after a node that is not in
+// the flat tree is null there, and one in a node whose children are not there
+// is after its children.
+PositionInFlatTree ToPositionInFlatTree(const Position& position);
+Position ToPositionInDomTree(const PositionInFlatTree& position);
 
 }  // namespace mitto
 

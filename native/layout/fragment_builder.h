@@ -38,6 +38,7 @@
 
 namespace mitto {
 
+class AnchorMap;
 class EarlyBreak;
 class InlineBreakToken;
 
@@ -134,6 +135,9 @@ class FragmentBuilder {
   void SetLinesUntilClamp(const std::optional<int>& value) {
     lines_until_clamp_ = value;
   }
+
+  // The anchors in the fragment so far, or null for none.
+  const AnchorMap* GetAnchorMap() const { return anchor_map_; }
 
   void ReplaceChild(size_t index,
                     const PhysicalFragment& new_child,
@@ -307,6 +311,12 @@ class FragmentBuilder {
                              LogicalOffset relative_offset,
                              const LayoutInline* inline_container = nullptr);
 
+  // Takes over a child that is an anchor, and the anchors in it. They are kept
+  // by their physical place, so that they wait for the size of the fragment.
+  void PropagateChildAnchors(const PhysicalFragment& child,
+                             LogicalOffset child_offset);
+  void PropagateSizeDependentData();
+
   void Finalize();
 
   LayoutInputNode node_;
@@ -334,6 +344,9 @@ class FragmentBuilder {
   LayoutUnit block_end_annotation_space_;
 
   ChildrenVector children_;
+  // Those whose anchors wait for the size.
+  ChildrenVector children_with_size_dependent_propagation_;
+  AnchorMap* anchor_map_ = nullptr;
 
   // Only used by the BoxFragmentBuilder subclass, but defined here to avoid
   // a virtual function call.
@@ -356,6 +369,7 @@ class FragmentBuilder {
 
   HeapValueVector<LogicalOofPositionedNode> oof_positioned_candidates_;
   HeapValueVector<LogicalOofPositionedNode> oof_positioned_descendants_;
+  bool oof_candidates_may_have_anchors_ = false;
 
   AdjoiningObjectTypes adjoining_object_types_ = kAdjoiningNone;
   bool has_adjoining_object_descendants_ = false;

@@ -1,0 +1,1 @@
+- A Page, whose API stays private, places absolutely positioned and fixed boxes in the inline box that contains them, from the start of its first line to the end of its last one, and keeps sticky inline boxes in view, as Chrome does ([runtime.md](docs/runtime.md#layout)).

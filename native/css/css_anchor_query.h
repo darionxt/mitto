@@ -65,9 +65,9 @@ struct CssAnchorQuery : public base::RefCounted<CssAnchorQuery> {
 
   CssCalcCategory Category() const;
   std::u16string CssText() const;
-  // Tells `resolver` what the query asks for, also where its fallback gives
-  // the length.
-  void Reference(const CssLengthResolver& resolver) const;
+  // The length in pixels, with the zoom in them, or nullopt where the query is
+  // invalid, so that its fallback counts.
+  std::optional<double> Evaluate(const CssLengthResolver& resolver) const;
 
   const Type type;
   // The anchor's name, or null for the default anchor.

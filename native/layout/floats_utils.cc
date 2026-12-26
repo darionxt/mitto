@@ -5,10 +5,13 @@
 #include "mitto/layout/floats_utils.h"
 
 #include <algorithm>
+#include <memory>
 #include <optional>
+#include <utility>
 
 #include "base/check.h"
 #include "base/check_op.h"
+#include "base/memory/scoped_refptr.h"
 #include "mitto/layout/block_break_token.h"
 #include "mitto/layout/break_appeal.h"
 #include "mitto/layout/casting.h"
@@ -21,6 +24,7 @@
 #include "mitto/layout/length_utils.h"
 #include "mitto/layout/logical_fragment.h"
 #include "mitto/layout/physical_box_fragment.h"
+#include "mitto/layout/shapes/shape_outside.h"
 #include "mitto/layout/space_utils.h"
 #include "mitto/layout/unpositioned_float.h"
 #include "mitto/style/computed_style.h"
@@ -109,12 +113,72 @@ ConstraintSpace CreateConstraintSpaceForFloat(
   return builder.ToConstraintSpace();
 }
 
+// Null for a float without a shape. Its constraint space is a new one, as the
+// layout result of the float may be an older one's.
+std::unique_ptr<const ExclusionShapeData> CreateExclusionShapeData(
+    const LogicalSize& float_size,
+    const BoxStrut& margins,
+    const UnpositionedFloat& unpositioned_float) {
+  const BlockNode& node = unpositioned_float.node;
+  const ComputedStyle& style = node.Style();
+  if (!style.ShapeOutside()) {
+    return nullptr;
+  }
+
+  const ConstraintSpace& parent_space = unpositioned_float.parent_space;
+  const ConstraintSpace space =
+      CreateConstraintSpaceForFloat(unpositioned_float);
+
+  // We make the margins on the shape-data relative to line-left/line-right.
+  const TextDirection direction = parent_space.Direction();
+  const BoxStrut line_margins(margins.LineLeft(direction),
+                              margins.LineRight(direction), margins.block_start,
+                              margins.block_end);
+  // |TextDirection::kLtr| is used as these are line relative.
+  const WritingDirectionMode line_writing_direction(
+      parent_space.GetWritingMode(), TextDirection::kLtr);
+  const auto line_strut = [&](const BoxStrut& strut) {
+    return strut.ConvertToPhysical(style.GetWritingDirection())
+        .ConvertToLogical(line_writing_direction);
+  };
+
+  BoxStrut shape_insets;
+  switch (ReferenceBoxOfShape(*style.ShapeOutside())) {
+    case ShapeBox::kMarginBox:
+      shape_insets -= line_margins;
+      break;
+    case ShapeBox::kBorderBox:
+      break;
+    case ShapeBox::kPaddingBox:
+      shape_insets = line_strut(ComputeBorders(space, node));
+      break;
+    case ShapeBox::kContentBox:
+      shape_insets = line_strut(ComputeBorders(space, node) +
+                                ComputePadding(space, style));
+      break;
+  }
+
+  LogicalSize reference_box_size = float_size;
+  reference_box_size -= shape_insets;
+  reference_box_size.ClampNegativeToZero();
+
+  scoped_refptr<const Shape> shape = CreateShapeOutside(
+      style, reference_box_size, parent_space.GetWritingMode(),
+      space.PercentageResolutionInlineSize());
+  if (!shape) {
+    return nullptr;
+  }
+  return std::make_unique<const ExclusionShapeData>(std::move(shape),
+                                                    line_margins, shape_insets);
+}
+
 // Creates an exclusion from the fragment that will be placed in the provided
 // layout opportunity.
 scoped_refptr<const ExclusionArea> CreateExclusionArea(
     const LogicalFragment& fragment,
     const BfcOffset& float_margin_bfc_offset,
     const BoxStrut& margins,
+    const UnpositionedFloat& unpositioned_float,
     EFloat type) {
   BfcOffset start_offset = float_margin_bfc_offset;
   BfcOffset end_offset(
@@ -123,7 +187,9 @@ scoped_refptr<const ExclusionArea> CreateExclusionArea(
       start_offset.block_offset +
           (fragment.BlockSize() + margins.BlockSum()).ClampNegativeToZero());
 
-  return ExclusionArea::Create(BfcRect(start_offset, end_offset), type);
+  return ExclusionArea::Create(
+      BfcRect(start_offset, end_offset), type,
+      CreateExclusionShapeData(fragment.Size(), margins, unpositioned_float));
 }
 
 // Performs layout on a float, without fragmentation, and stores the result on
@@ -369,8 +435,9 @@ PositionedFloat PositionFloat(UnpositionedFloat* unpositioned_float,
     // may also affect clearance.
     exclusion_space->SetHasBreakBeforeFloat(float_type);
   } else {
-    scoped_refptr<const ExclusionArea> exclusion = CreateExclusionArea(
-        float_fragment, float_margin_bfc_offset, fragment_margins, float_type);
+    scoped_refptr<const ExclusionArea> exclusion =
+        CreateExclusionArea(float_fragment, float_margin_bfc_offset,
+                            fragment_margins, *unpositioned_float, float_type);
     exclusion_space->Add(std::move(exclusion));
 
     // If the float broke inside and will continue to take up layout space in

@@ -32,6 +32,7 @@
 
 namespace mitto {
 
+class AnchorMap;
 class ComputedStyle;
 class FragmentBuilder;
 class Node;
@@ -292,6 +293,16 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
     return depends_on_percentage_block_size_;
   }
 
+  // Whether the box is an anchor: by `anchor-name`, or because some box has it
+  // as its implicit one.
+  bool IsExplicitAnchor() const { return IsCSSBox() && Style().AnchorName(); }
+  bool IsImplicitAnchor() const;
+  // The anchors in it, or null for none.
+  const AnchorMap* GetAnchorMap() const { return anchor_map_.Get(); }
+  bool HasAnchorsToPropagate() const {
+    return GetAnchorMap() || IsExplicitAnchor() || IsImplicitAnchor();
+  }
+
   bool HasOutOfFlowPositionedDescendants() const {
     return !oof_positioned_descendants_.empty();
   }
@@ -332,6 +343,7 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
   bool is_table_part_ : 1 = false;
 
   cppgc::Member<const BreakToken> break_token_;
+  cppgc::Member<const AnchorMap> anchor_map_;
   HeapValueVector<PhysicalOofPositionedNode> oof_positioned_descendants_;
 };
 

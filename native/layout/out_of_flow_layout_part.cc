@@ -1,27 +1,36 @@
 // Copyright 2016 The Chromium Authors
-// Copyright 2022 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// Upstream: third_party/blink/renderer/core/layout/anchor_evaluator_impl.cc
 // Upstream: third_party/blink/renderer/core/layout/out_of_flow_layout_part.cc
 
 #include "mitto/layout/out_of_flow_layout_part.h"
 
-#include <optional>
+#include <stddef.h>
 
+#include <algorithm>
+#include <functional>
+#include <map>
+#include <optional>
+#include <vector>
+
+#include "base/check.h"
 #include "base/check_op.h"
-#include "mitto/bindings/script_wrappable.h"
+#include "base/memory/ref_counted.h"
+#include "base/memory/scoped_refptr.h"
+#include "mitto/dom/box_tree.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/out_of_flow_data.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/absolute_utils.h"
-#include "mitto/layout/casting.h"
+#include "mitto/layout/anchor_evaluator_impl.h"
 #include "mitto/layout/constraint_space_builder.h"
 #include "mitto/layout/disable_layout_side_effects_scope.h"
+#include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/geometry/writing_mode_converter.h"
-#include "mitto/layout/grid/grid_data.h"
-#include "mitto/layout/grid/grid_item.h"
-#include "mitto/layout/grid/grid_layout_algorithm.h"
-#include "mitto/layout/grid/layout_grid.h"
+#include "mitto/layout/inline/fragment_items_builder.h"
+#include "mitto/layout/inline_containing_block_utils.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_result.h"
@@ -31,6 +40,7 @@
 #include "mitto/layout/scrollbars.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/style_anchor_types.h"
 
 namespace mitto {
 
@@ -46,32 +56,207 @@ LogicalBoxSides CalculateScrollDirection(
       .ToLogical(writing_direction);
 }
 
-// Whether an anchor, or a fallback for a box that does not fit, may give the
-// box another place or size than its own insets do, which it does not yet.
-bool MayGoByAnchorOrFallback(const ComputedStyle& style) {
-  return style.HasAnchorFunctions() || !style.GetPositionArea().IsNone() ||
-         style.GetPositionTryFallbacks() ||
-         style.AlignSelf().GetComputedPosition() ==
-             ItemPosition::kAnchorCenter ||
-         style.JustifySelf().GetComputedPosition() ==
-             ItemPosition::kAnchorCenter;
+LogicalRect CalculateScrollRect(LogicalBoxSides scroll_direction,
+                                const LogicalRect& container_rect,
+                                const BoxStrut& padding,
+                                const LogicalRect& inflow_bounds) {
+  // The `inflow_bounds` is roughly the size of the content-rect within a
+  // scrollable container. We want to *expand* the default rectangle - so take
+  // the direction of the scrollable area, and try and expand it in that
+  // direction if possible.
+  LogicalRect rect = container_rect;
+
+  if (scroll_direction.inline_start) {
+    const LayoutUnit offset =
+        inflow_bounds.InlineStartOffset() - padding.inline_start;
+    rect.ShiftInlineStartEdgeTo(std::min(offset, rect.InlineStartOffset()));
+  } else {
+    const LayoutUnit offset =
+        inflow_bounds.InlineEndOffset() + padding.inline_end;
+    rect.ShiftInlineEndEdgeTo(std::max(offset, rect.InlineEndOffset()));
+  }
+
+  if (scroll_direction.block_start) {
+    const LayoutUnit offset =
+        inflow_bounds.BlockStartOffset() - padding.block_start;
+    rect.ShiftBlockStartEdgeTo(std::min(offset, rect.BlockStartOffset()));
+  } else {
+    const LayoutUnit offset =
+        inflow_bounds.BlockEndOffset() + padding.block_end;
+    rect.ShiftBlockEndEdgeTo(std::max(offset, rect.BlockEndOffset()));
+  }
+
+  return rect;
 }
 
-// AnchorEvaluatorImpl::AdjustedContainingBlockRect(), without position-area: a
-// grid lays a positioned child out in the area that its lines give.
-LogicalRect AdjustedContainingBlockRect(const BoxFragmentBuilder& container,
-                                        const BlockNode& node,
-                                        const LogicalRect& rect) {
-  const auto* const grid = DynamicTo<LayoutGrid>(container.GetLayoutObject());
-  if (!grid) {
-    return rect;
+// The styles that a positioned box can take: its own for a start, and then that
+// of each of its position-try-fallbacks. Where an anchor or a fallback has a
+// part in one, it is made when the turn comes, for which the box gets it.
+class OOFCandidateStyleIterator {
+  CPPGC_STACK_ALLOCATED();
+
+ public:
+  OOFCandidateStyleIterator(const LayoutBox& box,
+                            AnchorEvaluatorImpl& anchor_evaluator)
+      : box_(box),
+        element_(box.GetElement()),
+        fallbacks_(element_ ? box.Style().GetPositionTryFallbacks() : nullptr),
+        anchor_evaluator_(anchor_evaluator) {
+    // If the base styles contain anchor*() queries, or depend on other
+    // information produced by the AnchorEvaluator, then the ComputedStyle
+    // produced by the main style recalc pass (which has no AnchorEvaluator) is
+    // incorrect. Now that we have an AnchorEvaluator, we can fix this.
+    //
+    // The style may be the result of a fallback too.
+    if (fallbacks_ || (element_ && StyleDependsOnAnchor())) {
+      const bool is_updated = UpdateStyle(/*fallback=*/nullptr);
+      DCHECK(is_updated);
+    }
   }
-  const GridLayoutData* const layout_data = container.GetGridLayoutData();
-  const ComputedStyle& style = grid->Style();
-  return GridLayoutAlgorithm::ComputeOutOfFlowItemContainingRect(
-      grid->CachedPlacementData(),
-      layout_data ? *layout_data : *grid->LayoutData(), style, rect,
-      bindings::MakeGarbageCollected<GridItemData>(node, style));
+
+  // Null for none.
+  const PositionTryFallbacks* Fallbacks() const { return fallbacks_.get(); }
+  // Nullopt while the box has its own style.
+  std::optional<size_t> TryFallbackIndex() const { return index_; }
+
+  // Goes on to the next fallback whose @position-try rule is there, if any.
+  bool MoveToNextStyle() {
+    for (size_t i = index_ ? *index_ + 1 : 0;
+         i < fallbacks_->Fallbacks().size(); ++i) {
+      if (UpdateStyle(&fallbacks_->Fallbacks()[i])) {
+        index_ = i;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // For where nothing fits.
+  void MoveToLastSuccessfulOrStyleWithoutFallbacks() {
+    std::optional<size_t> index;
+    if (OutOfFlowData* const data = element_->GetOutOfFlowData()) {
+      data->ClearPendingFallback();
+      if (data->HasLastSuccessfulFallback(box_.Style())) {
+        index = data->LastSuccessfulIndex();
+      }
+    }
+    // There is nothing to remember, but after a later change something may fit.
+    box_.GetDocument().RequestLayoutInFrame(LayoutReason::kPositionFallbacks);
+    MoveTo(index);
+  }
+
+  void MoveToChosenTryFallbackIndex(std::optional<size_t> index) {
+    box_.View()->GetBoxTree()->SetChosenFallback(*element_, *fallbacks_, index);
+    MoveTo(index);
+  }
+
+ private:
+  bool StyleDependsOnAnchor() const {
+    const ComputedStyle& style = box_.Style();
+    if (style.HasAnchorFunctions()) {
+      return true;
+    }
+    // anchor-center offsets may need to be updated since the layout of the
+    // anchor may have changed. anchor-center offsets are computed when a
+    // default anchor is present.
+    switch (style.GetDefaultAnchorData().GetType()) {
+      case DefaultAnchorData::Type::kNone:
+        return false;
+      case DefaultAnchorData::Type::kAuto:
+        return element_->ImplicitAnchorElement();
+      case DefaultAnchorData::Type::kName:
+        return true;
+    }
+  }
+
+  void MoveTo(std::optional<size_t> index) {
+    if (index == index_) {
+      return;
+    }
+    if (index && !UpdateStyle(&fallbacks_->Fallbacks()[*index])) {
+      // The rule is gone since it was chosen.
+      index = std::nullopt;
+    }
+    if (!index) {
+      UpdateStyle(/*fallback=*/nullptr);
+    }
+    index_ = index;
+  }
+
+  // Returns false if `fallback` has no rule.
+  bool UpdateStyle(const PositionTryFallback* fallback) {
+    if (!box_.View()->GetBoxTree()->UpdateForOutOfFlow(*element_, fallback,
+                                                       anchor_evaluator_)) {
+      return false;
+    }
+    // In order to avoid invalid cache hits, as the style isn't part of the
+    // LayoutResult cache key.
+    DCHECK_EQ(element_->GetLayoutObject(), &box_);
+    element_->GetLayoutObject()->SetNeedsLayout(kMarkOnlyThis);
+    return true;
+  }
+
+  const LayoutBox& box_;
+  // Null for a box that no element has.
+  Element* const element_;
+  // Those of the box's own style, as a fallback cannot change them.
+  const scoped_refptr<const PositionTryFallbacks> fallbacks_;
+  AnchorEvaluatorImpl& anchor_evaluator_;
+  std::optional<size_t> index_;
+};
+
+// The spec says:
+// "Implementations may choose to impose an implementation-defined limit on the
+// length of position fallbacks lists, to limit the amount of excess layout work
+// that may be required. This limit must be at least five."
+// The "+1" is because the first attempt is without anything from the position
+// fallbacks list applied.
+constexpr unsigned kMaxTryAttempts = 5 + 1;
+
+// CalculateNonOverflowingRangeInOneAxis(), without the range of scrolling.
+bool FitsInOneAxis(LayoutUnit margin_box_start,
+                   LayoutUnit margin_box_end,
+                   LayoutUnit imcb_start,
+                   LayoutUnit imcb_end) {
+  return margin_box_start - imcb_start >= LayoutUnit() &&
+         imcb_end - margin_box_end >= LayoutUnit();
+}
+
+// A style with which the box fits.
+struct NonOverflowingCandidate {
+  // Nullopt for the style without a fallback.
+  std::optional<size_t> try_fallback_index;
+  PhysicalSize imcb_size;
+};
+
+// https://drafts.csswg.org/css-anchor-position-1/#position-try-order-property
+// Puts the one to choose first.
+void SortNonOverflowingCandidates(
+    EPositionTryOrder position_try_order,
+    WritingDirectionMode writing_direction,
+    std::vector<NonOverflowingCandidate>& candidates) {
+  bool is_by_width = false;
+  switch (position_try_order) {
+    case EPositionTryOrder::kNormal:
+      return;
+    case EPositionTryOrder::kMostWidth:
+      is_by_width = true;
+      break;
+    case EPositionTryOrder::kMostHeight:
+      break;
+    case EPositionTryOrder::kMostBlockSize:
+      is_by_width = !writing_direction.IsHorizontal();
+      break;
+    case EPositionTryOrder::kMostInlineSize:
+      is_by_width = writing_direction.IsHorizontal();
+      break;
+  }
+  std::ranges::stable_sort(
+      candidates, std::ranges::greater(),
+      [is_by_width](const NonOverflowingCandidate& candidate) {
+        return is_by_width ? candidate.imcb_size.width
+                           : candidate.imcb_size.height;
+      });
 }
 
 }  // namespace
@@ -90,26 +275,46 @@ OutOfFlowLayoutPart::OutOfFlowLayoutPart(BoxFragmentBuilder* container_builder)
       container_builder_.HasBlockSize()
           ? ShrinkLogicalSize(container_builder_.Size(), border_scrollbar)
           : LogicalSize();
-  default_containing_block_ = {
-      .writing_direction = writing_direction,
-      .rect = LogicalRect(border_scrollbar.StartOffset(), container_size),
-      .scroll_direction =
-          node.IsScrollContainer()
-              ? CalculateScrollDirection(node, writing_direction)
-              : LogicalBoxSides(false)};
+  const LogicalRect container_rect(border_scrollbar.StartOffset(),
+                                   container_size);
+  const bool is_scroll_container = node.IsScrollContainer();
+  const LogicalBoxSides scroll_direction =
+      is_scroll_container ? CalculateScrollDirection(node, writing_direction)
+                          : LogicalBoxSides(false);
+
+  // Compute the scrollable containing-block. See:
+  // https://drafts.csswg.org/css-position-4/#scrollable-containing-block
+  std::optional<LogicalRect> scroll_rect;
+  const std::optional<LogicalRect>& inflow_bounds =
+      container_builder_.InflowBounds();
+  if (is_scroll_container && container_builder_.HasBlockSize() &&
+      inflow_bounds) {
+    scroll_rect =
+        CalculateScrollRect(scroll_direction, container_rect,
+                            container_builder_.Padding(), *inflow_bounds);
+  }
+
+  default_containing_block_ = {.writing_direction = writing_direction,
+                               .rect = container_rect,
+                               .scroll_rect = scroll_rect,
+                               .scroll_direction = scroll_direction};
 
   if (const auto* const view = DynamicTo<LayoutView>(node.GetLayoutBox())) {
-    // We consider all directions to be unscrollable as the fixed-pos won't
-    // contribute to the scrollable overflow.
+    // "position: fixed" at the viewport doesn't ever use the `scroll_rect`.
+    // Additionally we consider all directions to be unscrollable as the
+    // fixed-pos won't contribute to the scrollable overflow.
     const LogicalSize viewport_size = ToLogicalSize(
         view->InitialContainingBlockSize(), node.Style().GetWritingMode());
     viewport_containing_block_ = {
         .writing_direction = writing_direction,
         .rect = LogicalRect(border_scrollbar.StartOffset(),
                             ShrinkLogicalSize(viewport_size, border_scrollbar)),
+        .scroll_limit_rect = scroll_rect,
         .scroll_direction = LogicalBoxSides(false)};
   }
 }
+
+OutOfFlowLayoutPart::~OutOfFlowLayoutPart() = default;
 
 void OutOfFlowLayoutPart::Run() {
   if (DisableLayoutSideEffectsScope::IsDisabled()) {
@@ -162,6 +367,11 @@ void OutOfFlowLayoutPart::Run() {
 const OutOfFlowLayoutPart::ContainingBlockInfo&
 OutOfFlowLayoutPart::GetContainingBlockInfo(
     const LogicalOofPositionedNode& candidate) const {
+  if (const LayoutInline* const container = candidate.InlineContainer()) {
+    const auto it = inline_containing_blocks_.find(container);
+    CHECK(it != inline_containing_blocks_.end());
+    return it->second;
+  }
   if (candidate.Node().Style().GetPosition() == EPosition::kFixed &&
       viewport_containing_block_) {
     return *viewport_containing_block_;
@@ -169,8 +379,130 @@ OutOfFlowLayoutPart::GetContainingBlockInfo(
   return default_containing_block_;
 }
 
+void OutOfFlowLayoutPart::ComputeInlineContainingBlocks(
+    const HeapValueVector<LogicalOofPositionedNode>& candidates) {
+  InlineContainingBlockMap inline_container_fragments;
+  for (const LogicalOofPositionedNode& candidate : candidates) {
+    const LayoutInline* const inline_container = candidate.InlineContainer();
+    if (inline_container &&
+        !inline_containing_blocks_.contains(inline_container)) {
+      inline_container_fragments.try_emplace(inline_container);
+    }
+  }
+  if (inline_container_fragments.empty()) {
+    return;
+  }
+
+  FragmentItemsBuilder* const items_builder = container_builder_.ItemsBuilder();
+  DCHECK(items_builder);
+  const PhysicalSize container_size = ToPhysicalSize(
+      container_builder_.Size(), GetConstraintSpace().GetWritingMode());
+  items_builder->ConvertToPhysical(container_size);
+
+  // Fetch the inline start/end fragment geometry.
+  ComputeInlineContainerGeometry(*items_builder, inline_container_fragments);
+  for (const auto& [inline_container, geometry] : inline_container_fragments) {
+    inline_containing_blocks_.emplace(
+        inline_container, InlineContainingBlockInfo(inline_container->Style(),
+                                                    geometry, container_size));
+  }
+}
+
+OutOfFlowLayoutPart::ContainingBlockInfo
+OutOfFlowLayoutPart::InlineContainingBlockInfo(
+    const ComputedStyle& inline_style,
+    const InlineContainingBlockGeometry& geometry,
+    const PhysicalSize& container_size) const {
+  // The calculation below determines the size of the inline containing block
+  // rect.
+  //
+  // To perform this calculation we:
+  // 1. Determine the start_offset "^", this is at the logical-start (wrt.
+  //    default containing block), of the start fragment rect.
+  // 2. Determine the end_offset "$", this is at the logical-end (wrt.
+  //    default containing block), of the end  fragment rect.
+  // 3. Determine the logical rectangle defined by these two offsets.
+  //
+  // Case 1a: Same direction, overlapping fragments.
+  //      +---------------
+  // ---> |^*****-------->
+  //      +*----*---------
+  //       *    *
+  // ------*----*+
+  // ----> *****$| --->
+  // ------------+
+  //
+  // Case 1b: Different direction, overlapping fragments.
+  //      +---------------
+  // ---> ^******* <-----|
+  //      *------*--------
+  //      *      *
+  // -----*------*
+  // |<-- *******$ --->
+  // ------------+
+  //
+  // Case 2a: Same direction, non-overlapping fragments.
+  //             +--------
+  // --------->  |^ ----->
+  //             +*-------
+  //              *
+  // --------+    *
+  // ------->|    $ --->
+  // --------+
+  //
+  // Case 2b: Different direction, non-overlapping fragments.
+  //             +--------
+  // --------->  ^ <-----|
+  //             *--------
+  //             *
+  // --------+   *
+  // | <------   $  --->
+  // --------+
+  //
+  // Note in cases [1a, 2a] we need to account for the inline borders of the
+  // rectangles, where-as in [1b, 2b] we do not. This is handled by the check of
+  // the two directions.
+  //
+  // Note in cases [2a, 2b] we don't allow a "negative" containing block size,
+  // we clamp negative sizes to zero.
+  const WritingDirectionMode container_writing_direction =
+      default_containing_block_.writing_direction;
+  const WritingDirectionMode inline_writing_direction =
+      inline_style.GetWritingDirection();
+  DCHECK_EQ(container_writing_direction.GetWritingMode(),
+            inline_writing_direction.GetWritingMode());
+
+  BoxStrut borders = ComputeBordersForInline(inline_style);
+  if (container_writing_direction.Direction() !=
+      inline_writing_direction.Direction()) {
+    // Ignore inline borders if the blocks are in opposite directions.
+    borders.inline_start = borders.inline_end = LayoutUnit();
+  }
+
+  const WritingModeConverter converter(container_writing_direction,
+                                       container_size);
+
+  // Step 1 - determine the start_offset.
+  const LogicalOffset start_offset =
+      converter.ToLogical(geometry.start_fragment_union_rect).offset +
+      borders.StartOffset();
+
+  // Step 2 - determine the end_offset.
+  const LogicalOffset end_offset =
+      converter.ToLogical(geometry.end_fragment_union_rect).EndOffset() -
+      borders.EndOffset();
+
+  // Step 3 - determine the logical rectangle.
+  const LogicalSize inline_cb_size =
+      LogicalDelta(end_offset - start_offset).ClampNegativeToZero();
+
+  return {.writing_direction = inline_writing_direction,
+          .rect = LogicalRect(start_offset, inline_cb_size)};
+}
+
 void OutOfFlowLayoutPart::LayoutCandidates(
     const HeapValueVector<LogicalOofPositionedNode>& candidates) {
+  ComputeInlineContainingBlocks(candidates);
   for (const LogicalOofPositionedNode& candidate : candidates) {
     SaveStaticPosition(candidate);
     if (!IsContainingBlockForCandidate(candidate)) {
@@ -180,9 +512,6 @@ void OutOfFlowLayoutPart::LayoutCandidates(
 
     DCHECK_EQ(container_builder_.GetLayoutObject(),
               candidate.Node().GetLayoutBox()->ContainingBlock());
-    if (MayGoByAnchorOrFallback(candidate.Node().Style())) {
-      candidate.Node().GetLayoutBox()->View()->SetHasStandInLayout();
-    }
     const NodeInfo node_info = {
         .node = candidate.Node(),
         .static_position = candidate.StaticPosition(),
@@ -278,11 +607,92 @@ const LayoutResult* OutOfFlowLayoutPart::LayoutOOFNode(
 
 OutOfFlowLayoutPart::OffsetInfo OutOfFlowLayoutPart::CalculateOffset(
     const NodeInfo& node_info) {
-  const BlockNode& node = node_info.node;
-  const ComputedStyle& style = node.Style();
+  const LayoutBox& box = *node_info.node.GetLayoutBox();
   const ContainingBlockInfo& container_info = node_info.container_info;
-  const LogicalRect container_rect = AdjustedContainingBlockRect(
-      container_builder_, node, container_info.rect);
+  // SizeForAnchorQueries().
+  const LogicalSize container_size(container_builder_.InlineSize(),
+                                   container_builder_.HasBlockSize()
+                                       ? container_builder_.FragmentBlockSize()
+                                       : LayoutUnit());
+  // Note: This assumes @position-try rounds can't affect
+  // writing-mode/position-anchor.
+  AnchorEvaluatorImpl anchor_evaluator(
+      box, container_builder_.GetAnchorMap(),
+      *container_builder_.GetLayoutObject(),
+      container_builder_.GetGridLayoutData(), container_info.writing_direction,
+      container_size, container_info.rect, container_info.scroll_rect);
+  OOFCandidateStyleIterator iter(box, anchor_evaluator);
+  if (!iter.Fallbacks()) {
+    return *TryCalculateOffset(node_info, box.Style(), anchor_evaluator,
+                               /*try_fit_available_space=*/false);
+  }
+
+  // Unless `position-try-fallbacks` has changed, prefer the last successful
+  // option.
+  const OutOfFlowData* const oof_data = box.GetElement()->GetOutOfFlowData();
+  const bool has_last_successful_option =
+      oof_data && oof_data->HasLastSuccessfulFallback(box.Style());
+  const EPositionTryOrder position_try_order = box.Style().PositionTryOrder();
+
+  // If position-try-order is non-normal, then we collect *all* successfully
+  // placed candidates, and sort them according to position-try-order.
+  std::vector<NonOverflowingCandidate> candidates;
+  bool is_last_successful_option_found = false;
+  unsigned attempts_left = kMaxTryAttempts;
+  do {
+    const std::optional<OffsetInfo> offset_info =
+        TryCalculateOffset(node_info, box.Style(), anchor_evaluator,
+                           /*try_fit_available_space=*/true);
+    if (offset_info) {
+      const NonOverflowingCandidate candidate = {
+          iter.TryFallbackIndex(), *offset_info->imcb_size_for_try_order};
+      if (has_last_successful_option &&
+          candidate.try_fallback_index == oof_data->LastSuccessfulIndex()) {
+        // The last successful option still fits.
+        candidates = {candidate};
+        is_last_successful_option_found = true;
+        break;
+      }
+      candidates.push_back(candidate);
+    }
+  } while ((candidates.empty() || has_last_successful_option ||
+            position_try_order != EPositionTryOrder::kNormal) &&
+           --attempts_left != 0 && iter.MoveToNextStyle());
+
+  if (!is_last_successful_option_found) {
+    SortNonOverflowingCandidates(position_try_order,
+                                 container_info.writing_direction, candidates);
+  }
+  if (candidates.empty()) {
+    // None of the fallbacks worked out.
+    iter.MoveToLastSuccessfulOrStyleWithoutFallbacks();
+  } else {
+    iter.MoveToChosenTryFallbackIndex(candidates.front().try_fallback_index);
+  }
+  return *TryCalculateOffset(node_info, box.Style(), anchor_evaluator,
+                             /*try_fit_available_space=*/false);
+}
+
+std::optional<OutOfFlowLayoutPart::OffsetInfo>
+OutOfFlowLayoutPart::TryCalculateOffset(
+    const NodeInfo& node_info,
+    const ComputedStyle& style,
+    const AnchorEvaluatorImpl& anchor_evaluator,
+    bool try_fit_available_space) {
+  const BlockNode& node = node_info.node;
+  const ContainingBlockInfo& container_info = node_info.container_info;
+
+  // If we have a valid default anchor, we use the scrollable containing-block:
+  // https://drafts.csswg.org/css-position-4/#scrollable-containing-block
+  const bool has_default_anchor =
+      anchor_evaluator.DefaultAnchor(style.GetDefaultAnchorData());
+  const LogicalRect base_rect = has_default_anchor && container_info.scroll_rect
+                                    ? *container_info.scroll_rect
+                                    : container_info.rect;
+  const LogicalRect container_rect =
+      anchor_evaluator.AdjustedContainingBlockRect(style.PositionAreaOffsets(),
+                                                   has_default_anchor);
+
   const WritingDirectionMode default_writing_direction =
       GetConstraintSpace().GetWritingDirection();
   const WritingDirectionMode candidate_writing_direction =
@@ -305,7 +715,7 @@ OutOfFlowLayoutPart::OffsetInfo OutOfFlowLayoutPart::CalculateOffset(
       style, container_writing_direction, candidate_writing_direction);
 
   const LogicalOofInsets insets =
-      ComputeOutOfFlowInsets(style, space.AvailableSize());
+      ComputeOutOfFlowInsets(style, space.AvailableSize(), alignment);
 
   // Adjust the |static_position| (which is currently relative to the default
   // container's border-box) to be relative to the padding-box.
@@ -368,12 +778,22 @@ OutOfFlowLayoutPart::OffsetInfo OutOfFlowLayoutPart::CalculateOffset(
         ComputeReplacedSize(node, builder.ToConstraintSpace(), border_padding);
   }
 
+  const LogicalAnchorCenterPosition anchor_center_position =
+      ComputeAnchorCenterPosition(style, alignment, space.AvailableSize());
+
   // Determine how much we are allowed to overflow the original
   // containing-block (if applicable).
   // See: https://drafts.csswg.org/css-align-3/#auto-safety-position
   //
+  // If we are fixed-pos, and have a default anchor - use the scroll-rect
+  // instead of the original-rect as we can overflow *up to* that rectangle.
+  // NOTE: We can't exceed as fixed-pos don't contribute to the overflow.
+  // See: https://github.com/w3c/csswg-drafts/issues/14008
+  BoxStrut overflow_limit_insets(
+      container_rect, has_default_anchor && container_info.scroll_limit_rect
+                          ? *container_info.scroll_limit_rect
+                          : base_rect);
   // If we can scroll in the given direction, set the inset to "infinity".
-  BoxStrut overflow_limit_insets;
   if (container_info.scroll_direction.inline_start) {
     overflow_limit_insets.inline_start = LayoutUnit::Min();
   }
@@ -394,13 +814,33 @@ OutOfFlowLayoutPart::OffsetInfo OutOfFlowLayoutPart::CalculateOffset(
   OffsetInfo offset_info;
   LogicalOofDimensions& node_dimensions = offset_info.node_dimensions;
   offset_info.inline_size_depends_on_min_max_sizes = ComputeOofInlineDimensions(
-      node, style, space, imcb, border_padding, replaced_size,
-      overflow_limit_insets, inline_auto_size_behavior,
+      node, style, space, imcb, anchor_center_position, border_padding,
+      replaced_size, overflow_limit_insets, inline_auto_size_behavior,
       block_auto_size_behavior, container_writing_direction, &node_dimensions);
   offset_info.initial_layout_result = ComputeOofBlockDimensions(
-      node, style, space, imcb, border_padding, replaced_size,
-      overflow_limit_insets, block_auto_size_behavior,
+      node, style, space, imcb, anchor_center_position, border_padding,
+      replaced_size, overflow_limit_insets, block_auto_size_behavior,
       container_writing_direction, &node_dimensions);
+
+  if (try_fit_available_space) {
+    const InsetModifiedContainingBlock imcb_for_position_fallback =
+        ComputeIMCBForPositionFallback(
+            space.AvailableSize(), alignment, insets, static_position,
+            container_writing_direction, candidate_writing_direction);
+    if (!FitsInOneAxis(node_dimensions.MarginBoxInlineStart(),
+                       node_dimensions.MarginBoxInlineEnd(),
+                       imcb_for_position_fallback.inline_start,
+                       imcb_for_position_fallback.InlineEndOffset()) ||
+        !FitsInOneAxis(node_dimensions.MarginBoxBlockStart(),
+                       node_dimensions.MarginBoxBlockEnd(),
+                       imcb_for_position_fallback.block_start,
+                       imcb_for_position_fallback.BlockEndOffset())) {
+      return std::nullopt;
+    }
+    offset_info.imcb_size_for_try_order =
+        ToPhysicalSize(imcb_for_position_fallback.Size(),
+                       candidate_writing_direction.GetWritingMode());
+  }
 
   offset_info.container_content_size =
       ToLogicalSize(container_physical_content_size,

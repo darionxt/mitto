@@ -60,6 +60,7 @@
 #include "mitto/layout/length_utils.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/style_font.h"
+#include "mitto/style/style_text_types.h"
 #include "mitto/text/bidi_paragraph.h"
 #include "mitto/text/tab_size.h"
 #include "third_party/icu/source/common/unicode/uscript.h"
@@ -787,6 +788,12 @@ bool InlineNode::IsScoreLineBreakDisabled() const {
 bool InlineNode::HasStandInLayout() const {
   const InlineNodeData& data = EnsureData();
   if (data.has_stand_in_items) {
+    return true;
+  }
+  // Blink's ShouldApplyTextFit() leaves out the same blocks, and those with an
+  // initial letter, which ::first-letter counts for below.
+  if (Style().GetTextFit().type != TextFitType::kNone && !data.has_floats &&
+      !data.has_ruby) {
     return true;
   }
   // ::first-line, ::first-letter and text-box-trim reach into the first and

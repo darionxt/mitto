@@ -54,10 +54,15 @@ class Window;
 
 // What the media features of a window read, from the Page's start: its
 // Machine's display, scale, viewport and settings, but for the preferred color
-// scheme of a frame, which goes by the element that holds it. The fonts that
-// ex, ch, ic, cap and lh resolve against are Blink's sizes for a document with
-// no font data, until the Runtime has fonts (roadmap, M9).
+// scheme of a frame, which goes by the element that holds it. The font that ex,
+// ch, ic, cap and lh resolve against is the initial one, which is loaded once a
+// query asks for one of them.
 MediaValues MediaValuesFor(Window& window);
+
+// MediaValuesCached: the same for what is loaded ahead of its use, which goes
+// by fixed sizes in place of the initial font's, so that no font is loaded for
+// it.
+MediaValues CachedMediaValuesFor(Window& window);
 
 // Whether `media`, the media attribute of an element of `document`, matches
 // its window, as a MediaQueryEvaluator of the document's frame evaluates it:

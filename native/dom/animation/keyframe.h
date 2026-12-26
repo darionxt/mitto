@@ -1,0 +1,100 @@
+// Copyright 2014 The Chromium Authors
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// A keyframe of an animation effect, as a page or a style sheet gives it.
+//
+// Upstream: third_party/blink/renderer/core/animation/keyframe.h
+// Upstream: third_party/blink/renderer/core/animation/keyframe.cc
+
+#ifndef MITTO_DOM_ANIMATION_KEYFRAME_H_
+#define MITTO_DOM_ANIMATION_KEYFRAME_H_
+
+#include <stddef.h>
+
+#include <cmath>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "base/memory/scoped_refptr.h"
+#include "mitto/css/css_property.h"
+#include "mitto/dom/animation/effect_model.h"
+#include "mitto/style/timing_function.h"
+#include "v8/include/v8-forward.h"
+#include "v8/include/v8-local-handle.h"
+
+namespace mitto {
+
+// A keyframe's offset in a named range of a view timeline, such as
+// `entry 50%`. As mitto has no such timelines, no keyframe with one is ever
+// reached.
+struct TimelineOffset {
+  std::u16string range_name;
+  float percent = 0;
+};
+
+class Keyframe {
+ public:
+  // The members of the object that stands for a keyframe in script.
+  using ScriptMembers =
+      std::vector<std::pair<std::string, v8::Local<v8::Value>>>;
+
+  Keyframe& operator=(const Keyframe&) = delete;
+  virtual ~Keyframe();
+
+  // The offset that the keyframe was given.
+  std::optional<double> Offset() const { return offset_; }
+  void SetOffset(std::optional<double> offset) { offset_ = offset; }
+
+  // The one it has among the others of its model, or NaN if it is never
+  // reached.
+  double ComputedOffset() const { return computed_offset_; }
+  void SetComputedOffset(double offset) { computed_offset_ = offset; }
+  bool HasComputedOffset() const { return !std::isnan(computed_offset_); }
+
+  const std::optional<TimelineOffset>& GetTimelineOffset() const {
+    return timeline_offset_;
+  }
+  void SetTimelineOffset(TimelineOffset offset) {
+    timeline_offset_ = std::move(offset);
+  }
+
+  // Nullopt for that of the effect.
+  std::optional<CompositeOperation> Composite() const { return composite_; }
+  void SetComposite(CompositeOperation composite) { composite_ = composite; }
+
+  // How it goes on to the next keyframe.
+  const TimingFunction& Easing() const { return *easing_; }
+  void SetEasing(scoped_refptr<const TimingFunction> easing) {
+    easing_ = std::move(easing);
+  }
+
+  // The longhands and custom properties that it sets, on an element whose text
+  // runs as SetLogicalPropertyResolutionContext() says.
+  virtual std::vector<CssPropertyName> Properties() const = 0;
+
+  virtual std::unique_ptr<Keyframe> Clone() const = 0;
+
+  // Adds what getKeyframes() says of it, but for its computed offset.
+  virtual void AddScriptMembers(v8::Isolate* isolate,
+                                ScriptMembers& members) const;
+
+ protected:
+  Keyframe();
+  Keyframe(const Keyframe&);
+
+ private:
+  std::optional<double> offset_;
+  double computed_offset_;
+  std::optional<TimelineOffset> timeline_offset_;
+  std::optional<CompositeOperation> composite_;
+  scoped_refptr<const TimingFunction> easing_;
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_DOM_ANIMATION_KEYFRAME_H_

@@ -15,6 +15,8 @@ PopoverData::~PopoverData() = default;
 
 void PopoverData::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(invoker_);
+  visitor->Trace(implicit_anchor_);
+  visitor->Trace(previously_focused_element_);
 }
 
 }  // namespace mitto
