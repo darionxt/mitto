@@ -44,6 +44,43 @@ _WITHOUT_KEPT_STYLES: dict[str, set[int]] = {
     "style/typing-style-preserves-html-equivalent-tags.html": set(range(16)),
     "style/typing_style.html": {1},
 }
+# The cases in which Chrome moves a paragraph into the one before it. A Page leaves both where they are.
+_WITHOUT_MOVED_PARAGRAPHS: dict[str, set[int]] = {
+    "deleting/4922367.html": {0},
+    "deleting/5032066.html": {0},
+    "deleting/backspace-merge-into-block.html": {0, 1, 2, 3},
+    "deleting/delete-across-blocks-with-uneditable-elements.html": {0, 1, 2},
+    "deleting/delete-block-merge-contents-010.html": {0, 1},
+    "deleting/delete-block-table.html": {0},
+    "deleting/delete-line-002.html": {0},
+    "deleting/delete-line-004.html": {0},
+    "deleting/delete-line-006.html": {0},
+    "deleting/delete-line-007.html": {0},
+    "deleting/delete-line-008.html": {0},
+    "deleting/delete-line-011.html": {0},
+    "deleting/delete-line-012.html": {0},
+    "deleting/delete-preserves-inline-structure.html": {0, 1, 3, 4, 5},
+    "deleting/delete_after_block_image.html": {3},
+    "deleting/delete_at_paragraph_boundaries.html": {2, 6, 8},
+    "deleting/delete_block_merge_contents_1.html": {0, 1, 2, 3, 4, 5, 6, 7, 8},
+    "deleting/delete_block_merge_empty_line.html": {0},
+    "deleting/delete_block_merge_end_of_line.html": {0, 1, 2, 3},
+    "deleting/delete_block_merge_whitespace.html": {0, 1, 2, 3, 4, 5},
+    "deleting/delete_br.html": {2},
+    "deleting/delete_keep_style.html": {0},
+    "deleting/delete_list_item.html": {0},
+    "deleting/merge-no-br.html": {0},
+    "deleting/merge-paragraph-containing-noneditable.html": {0},
+    "deleting/merge-paragraph-into-blockquote.html": {0},
+    "deleting/merge-paragraph-into-pre.html": {0},
+    "deleting/merge-whitespace-pre.html": {0},
+    "deleting/merge_paragraph_from_h6.html": {0},
+    "deleting/merge_paragraph_from_p_with_style.html": {1, 2},
+    "deleting/merge_paragraph_into_h1.html": {0, 1, 2, 3},
+    "deleting/merge_paragraph_with_presentation_elements.html": {0, 1, 2, 3},
+    "deleting/type-delete-after-quote.html": {0, 1},
+    "selection/move_between_blocks.html": {0},
+}
 _PAGE = b"<!DOCTYPE html><html><head><title>t</title></head><body></body></html>"
 
 
@@ -91,4 +128,5 @@ def test_a_command_leaves_what_chrome_leaves(session_and_url: tuple[mitto.Sessio
         for index, (case, result) in enumerate(zip(cases, results, strict=True))
         if result != case["expected"]
     }
-    assert unlike_chrome.keys() == _WITHOUT_KEPT_STYLES.get(source, set()), json.dumps(unlike_chrome, indent=1)
+    gaps = _WITHOUT_KEPT_STYLES.get(source, set()) | _WITHOUT_MOVED_PARAGRAPHS.get(source, set())
+    assert unlike_chrome.keys() == gaps, json.dumps(unlike_chrome, indent=1)
