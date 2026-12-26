@@ -104,6 +104,7 @@
 #include "mitto/dom/event_handler_attributes.h"
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/html_area_element.h"
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_image_element.h"
 #include "mitto/dom/html_names.h"
@@ -366,6 +367,38 @@ HTMLMapElement::HTMLMapElement(Document& document)
 
 const bindings::WrapperTypeInfo* HTMLMapElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLMapElement::kWrapperTypeInfo;
+}
+
+std::optional<std::u16string_view> HTMLMapElement::GetName() const {
+  const std::u16string* const name = FindAttribute(u"name");
+  if (!name) {
+    return std::nullopt;
+  }
+  std::u16string_view map_name = *name;
+  if (map_name.starts_with(u'#')) {
+    map_name.remove_prefix(1);
+  }
+  return map_name;
+}
+
+HTMLAreaElement* HTMLMapElement::AreaForPoint(
+    const PhysicalOffset& location,
+    const LayoutBox& image_box) const {
+  HTMLAreaElement* default_area = nullptr;
+  for (Node* node = FirstChild(); node; node = node->NextInTree(this)) {
+    if (!node->IsElementNode() ||
+        !static_cast<Element*>(node)->HasHTMLTagName(u"area")) {
+      continue;
+    }
+    auto* const area = static_cast<HTMLAreaElement*>(node);
+    if (area->IsDefault() && !default_area) {
+      default_area = area;
+    } else if (area->PointInArea(location, image_box)) {
+      return area;
+    }
+  }
+
+  return default_area;
 }
 
 // static

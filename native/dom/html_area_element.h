@@ -31,8 +31,12 @@
 #include <string>
 
 #include "mitto/dom/html_anchor_element.h"
+#include "mitto/geometry/path.h"
+#include "mitto/geometry/physical_offset.h"
 
 namespace mitto {
+
+class LayoutBox;
 
 class HTMLAreaElement final : public HTMLAnchorElementBase {
  public:
@@ -49,7 +53,18 @@ class HTMLAreaElement final : public HTMLAnchorElementBase {
   FocusableState IsFocusableState() const override;
   bool IsKeyboardFocusable() const override;
 
+  // Whether its shape is the whole image.
+  bool IsDefault() const;
+  // Whether the point, from the corner of the image's border box, is in its
+  // shape.
+  bool PointInArea(const PhysicalOffset& location,
+                   const LayoutBox& image_box) const;
+
  private:
+  enum class Shape { kDefault, kPoly, kRect, kCircle };
+  Shape GetShape() const;
+  // The shape that coords gives, before zoom. Blink keeps it.
+  Path CoordsPath() const;
   // The first image of the document whose usemap names the map that holds
   // the area, by its name or its ID, as HTMLMapElement::ImageElement() finds
   // it, or null.

@@ -27,6 +27,7 @@
 #include <cmath>
 #include <limits>
 #include <string>
+#include <vector>
 
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
@@ -126,6 +127,37 @@ NumberParsingResult ParseNonNegative(std::u16string_view value,
   return NumberParsingResult::kSuccess;
 }
 
+// The longest number that begins `value`, as WTF's ParseDouble() reads it, or
+// nothing for none or an infinite one. -0 is 0.
+std::optional<double> ParseLeadingDouble(std::u16string_view value) {
+  // It reads ASCII alone: the number ends where that does.
+  std::string ascii;
+  for (const char16_t c : value) {
+    if (c > 0x7f) {
+      break;
+    }
+    ascii.push_back(static_cast<char>(c));
+  }
+  const double_conversion::StringToDoubleConverter converter(
+      double_conversion::StringToDoubleConverter::ALLOW_TRAILING_JUNK, 0.0,
+      std::numeric_limits<double>::quiet_NaN(), nullptr, nullptr);
+  int processed = 0;
+  const double number = converter.StringToDouble(
+      ascii.data(), static_cast<int>(ascii.size()), &processed);
+  if (!processed || !std::isfinite(number)) {
+    return std::nullopt;
+  }
+  return number == 0 ? 0 : number;
+}
+
+bool IsSpaceOrDelimiter(char16_t c) {
+  return IsHTMLSpace(c) || c == ',' || c == ';';
+}
+
+bool IsNotSpaceDelimiterOrNumberStart(char16_t c) {
+  return !(IsSpaceOrDelimiter(c) || IsAsciiDigit(c) || c == '.' || c == '-');
+}
+
 }  // namespace
 
 std::optional<uint32_t> ParseHTMLNonNegativeInteger(std::u16string_view value) {
@@ -157,24 +189,27 @@ std::optional<double> ParseHTMLFloatingPointNumber(std::u16string_view value) {
                          value.front() == '-' || value.front() == '.')) {
     return std::nullopt;
   }
-  // WTF's ParseDouble() reads ASCII alone: the number ends where it does.
-  std::string ascii;
-  for (const char16_t c : value) {
-    if (c > 0x7f) {
-      break;
-    }
-    ascii.push_back(static_cast<char>(c));
+  return ParseLeadingDouble(value);
+}
+
+std::vector<double> ParseHTMLListOfFloatingPointNumbers(
+    std::u16string_view input) {
+  std::vector<double> numbers;
+  const auto skip = [&input](bool (*matches)(char16_t)) {
+    const auto end = std::ranges::find_if_not(input, matches);
+    input.remove_prefix(static_cast<size_t>(end - input.begin()));
+  };
+  skip(&IsSpaceOrDelimiter);
+  while (!input.empty()) {
+    skip(&IsNotSpaceDelimiterOrNumberStart);
+    const auto end = std::ranges::find_if(input, &IsSpaceOrDelimiter);
+    const auto length = static_cast<size_t>(end - input.begin());
+    numbers.push_back(
+        ParseLeadingDouble(input.substr(0, length)).value_or(0));
+    input.remove_prefix(length);
+    skip(&IsSpaceOrDelimiter);
   }
-  const double_conversion::StringToDoubleConverter converter(
-      double_conversion::StringToDoubleConverter::ALLOW_TRAILING_JUNK, 0.0,
-      std::numeric_limits<double>::quiet_NaN(), nullptr, nullptr);
-  int processed = 0;
-  const double number = converter.StringToDouble(
-      ascii.data(), static_cast<int>(ascii.size()), &processed);
-  if (!processed || !std::isfinite(number)) {
-    return std::nullopt;
-  }
-  return number == 0 ? 0 : number;
+  return numbers;
 }
 
 std::u16string SerializeForNumberType(const Decimal& number) {

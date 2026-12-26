@@ -22,6 +22,7 @@
 
 #include "mitto/dom/html_image_element.h"
 
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -45,6 +46,7 @@
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/style_version.h"
+#include "mitto/dom/tree_scope.h"
 #include "mitto/dom/window.h"
 #include "mitto/encoding/content_type.h"
 #include "mitto/layout/casting.h"
@@ -279,6 +281,32 @@ void HTMLImageElement::ImageAttributeChanged(const QualifiedName& name,
       image_loader_->UpdateFromElement(ImageLoader::kUpdateIgnorePreviousError);
     }
   }
+}
+
+HTMLMapElement* HTMLImageElement::GetImageMap() const {
+  // TreeScope::GetImageMap(), which keeps the maps of a tree by their names.
+  const std::u16string* const url = FindAttribute(u"usemap");
+  if (!url) {
+    return nullptr;
+  }
+  const size_t hash_pos = url->find(u'#');
+  if (hash_pos == std::u16string::npos || hash_pos + 1 == url->size()) {
+    return nullptr;
+  }
+  const std::u16string_view name =
+      std::u16string_view(*url).substr(hash_pos + 1);
+  const Node& scope = TreeScopeOf(*this);
+  for (Node* node = scope.FirstChild(); node; node = node->NextInTree(&scope)) {
+    auto* const map = AsHtmlElement<HTMLMapElement>(node, u"map");
+    if (!map) {
+      continue;
+    }
+    const std::u16string* const id = map->FindAttribute(u"id");
+    if (map->GetName() == name || (id && *id == name)) {
+      return map;
+    }
+  }
+  return nullptr;
 }
 
 Element* HTMLImageElement::FormOwner() const {

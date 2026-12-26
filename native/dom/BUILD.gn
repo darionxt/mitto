@@ -1462,6 +1462,7 @@ executable("dom_test") {
     "//mitto/test/dom/font_face_cache_test.cc",
     "//mitto/test/dom/layout_theme_test.cc",
     "//mitto/test/dom/list_items_test.cc",
+    "//mitto/test/dom/image_map_test.cc",
     "//mitto/test/dom/local_caret_rect_test.cc",
     "//mitto/test/dom/map_coordinates_test.cc",
     "//mitto/test/dom/paint_layer_test.cc",

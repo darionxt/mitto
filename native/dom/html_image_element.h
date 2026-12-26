@@ -51,6 +51,7 @@ class ExceptionState;
 }  // namespace bindings
 
 class HTMLFormElement;
+class HTMLMapElement;
 class HTMLSourceElement;
 
 class HTMLImageElement final : public HTMLElement {
@@ -98,6 +99,10 @@ class HTMLImageElement final : public HTMLElement {
   void DispatchLoadEvent();
   void DispatchErrorEvent();
   bool HasLazyLoadingAttribute() const;
+
+  // The map that usemap names, by its name or its ID, the first of the image's
+  // tree, or null.
+  HTMLMapElement* GetImageMap() const;
 
   // The source element that gave the source, whose width and height the image
   // then takes, or null.
