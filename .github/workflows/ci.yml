@@ -471,7 +471,21 @@ jobs:
         env:
           DOM_TEST: ${{ matrix.dom-test }}
         run: |
-          "$RUNNER_TEMP/runtime/$DOM_TEST"
+          failed=0
+          run() {
+            if ! "$RUNNER_TEMP/runtime/$DOM_TEST" "$1" > "$RUNNER_TEMP/case.log" 2>&1; then
+              failed=$((failed + 1)); echo "CASE $1 FAILED"; head -c 7000 "$RUNNER_TEMP/case.log"; echo
+            elif [ "$2" ]; then echo "SUITE $1 $(tail -n 1 "$RUNNER_TEMP/case.log")"; fi
+          }
+          for part in block_fragmentation:BlockFragmentationTest column_layout:ColumnLayoutTest map_coordinates:MapCoordinatesTest; do
+            for name in $(grep -oP "^TEST\(${part#*:}, \K\w+" "native/test/dom/${part%:*}_test.cc"); do
+              run "${part#*:}.$name" ""
+            done
+          done
+          for suite in $(grep -ohP '^TEST\(\K\w+' native/test/dom/*.cc | sort -u); do
+            [ "$suite" = BlockFragmentationTest ] || [ "$suite" = ColumnLayoutTest ] || [ "$suite" = MapCoordinatesTest ] || run "$suite." suite
+          done
+          echo "FAILED RUNS: $failed"; [ "$failed" = 0 ]
       # Layout, against Blink's own tests of it.
       - name: Run Blink's layout tests
         env:
