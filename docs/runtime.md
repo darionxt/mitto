@@ -1551,7 +1551,7 @@ Until the font is there, its text has the next font of its style, and is laid ou
 
 Known Gaps of a document's faces:
 
-- A worker has no `self.fonts`, and neither a `url()` nor `local()` gives a font to a face that a worker makes.
+- A worker has no `self.fonts`, and neither a `url()` nor `local()` gives a font to a face that a worker makes. So a worker's faces make no request, where Chrome's do.
 - The text of a `::first-letter` and of a control, such as the value of an `<input>`, loads no font, as layout has no boxes for it yet: [#727](https://github.com/darionxt/mitto/issues/727) brings that of the pseudo-element, and [#731](https://github.com/darionxt/mitto/issues/731) those of controls. Nor does the text of a closed `<details>`, whose font Chrome asks for some time after the page has loaded.
 - Two `<style>` elements with the same text have each their own faces, where Chrome, which parses such a text once, gives them the same ones.
 
