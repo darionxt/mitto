@@ -417,9 +417,10 @@
         return () => outer.remove();
       }, 2),
     // The steps of one frame: what a task changes, by when each thing hears of it.
+    // Its iframe is light from the start, or it would have the color scheme that the machine prefers.
     steps: () =>
       logged(async (log) => {
-        const iframe = add(`<iframe srcdoc="<!doctype html>"></iframe>`);
+        const iframe = add(`<iframe style="color-scheme: light" srcdoc="<!doctype html>"></iframe>`);
         await new Promise((resolve) => (iframe.onload = resolve));
         const query = iframe.contentWindow.matchMedia("(prefers-color-scheme: dark)");
         query.onchange = () => log(`change ${query.matches}`);
@@ -438,7 +439,7 @@
       }, 3),
 
     media: async () => {
-      const iframe = add(`<iframe srcdoc="<!doctype html>"></iframe>`);
+      const iframe = add(`<iframe style="color-scheme: light" srcdoc="<!doctype html>"></iframe>`);
       await new Promise((resolve) => (iframe.onload = resolve));
       const inner = iframe.contentWindow;
       await settle(2);
