@@ -25,9 +25,11 @@
 #include "mitto/dom/text_control_inner_elements.h"
 
 #include <algorithm>
+#include <limits>
 
 #include "base/check.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/numerics/safe_conversions.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
@@ -127,8 +129,14 @@ TextControlInnerEditorElement::CustomStyleForLayoutObject(StyleEngine& engine) {
     // of use where the control has a height of its own that is more than a
     // line, since the scroller clips the text by it. That is not the precise
     // condition, as the height may include border and padding.
+    const float line_height =
+        start_style.GetFontSizeStyle().ComputedLineHeight();
+    // A percentage of a large font can be past an int. x64 makes the lowest one
+    // of it, which is less than any font size.
     const int computed_line_height =
-        static_cast<int>(start_style.GetFontSizeStyle().ComputedLineHeight());
+        base::IsValueInRangeForNumericType<int>(line_height)
+            ? static_cast<int>(line_height)
+            : std::numeric_limits<int>::min();
     const Length& logical_height = start_style.LogicalHeight();
     if (builder.FontSize() >= computed_line_height ||
         logical_height.HasPercent() ||

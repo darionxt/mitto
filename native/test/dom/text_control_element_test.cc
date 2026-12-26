@@ -299,7 +299,9 @@ TEST(TextControlElementTest, InnerEditorStyle) {
       u"<!DOCTYPE html><style>* { margin-left: 3px } div { color: red }"
       u"input div, input > * { color: red } .a { color: rgb(1, 2, 3) }"
       u"</style><input id=a class=a style='text-align: right; white-space: "
-      u"normal; border: 1px solid'><textarea id=b class=a></textarea>");
+      u"normal; border: 1px solid'><textarea id=b class=a></textarea>"
+      u"<input id=c style='line-height: 40px'><input id=d style='font-size: "
+      u"10000px; line-height: 2000000000%'>");
   const auto values = [&document](std::u16string_view id,
                                   std::string_view expected) {
     return ValuesOf(
@@ -316,6 +318,9 @@ TEST(TextControlElementTest, InnerEditorStyle) {
       "color: rgb(1, 2, 3); margin-left: 0px; display: block; "
       "white-space-collapse: preserve; text-wrap-mode: wrap; user-select: text";
   EXPECT_EQ(values(u"b", area), area);
+  // A line height that no int holds is as one less than the font's size.
+  EXPECT_EQ(values(u"c", "line-height: 40px"), "line-height: 40px");
+  EXPECT_EQ(values(u"d", "line-height: normal"), "line-height: normal");
   // It follows its control.
   document.ById(u"a").RemoveAttribute(std::u16string(u"class"));
   document.ById(u"a").SetAttributeWithoutValidation(u"style", u"color: lime");
