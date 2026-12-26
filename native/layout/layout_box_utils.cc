@@ -165,8 +165,8 @@ void UpdateFragmentedDescendant(const PhysicalBoxFragment& fragment,
     return;
   }
 
-  const LayoutObject* const layout_object = fragment.GetLayoutObject();
-  if (layout_object && layout_object->ChildLayoutBlockedByDisplayLock()) {
+  const auto* const box = DynamicTo<LayoutBox>(fragment.GetLayoutObject());
+  if (box && box->ChildLayoutBlockedByDisplayLock()) {
     return;
   }
 
@@ -254,7 +254,8 @@ LayoutUnit BoxTotalBlockSize(const LayoutBox& box) {
 
 void UpdateChildLayoutBoxLocations(const PhysicalBoxFragment& fragment) {
   // The children of a locked box keep what its last layout gave them.
-  if (fragment.GetLayoutObject()->ChildLayoutBlockedByDisplayLock()) {
+  if (To<LayoutBox>(fragment.GetLayoutObject())
+          ->ChildLayoutBlockedByDisplayLock()) {
     return;
   }
 

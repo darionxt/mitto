@@ -189,6 +189,8 @@ struct DowncastTraits<LogicalOofNodeForFragmentation> {
 class FragmentedOofData final
     : public cppgc::GarbageCollected<FragmentedOofData> {
  public:
+  FragmentedOofData();
+
   static bool HasOutOfFlowPositionedFragmentainerDescendants(
       const PhysicalFragment& fragment) {
     const FragmentedOofData* const oof_data = fragment.GetFragmentedOofData();

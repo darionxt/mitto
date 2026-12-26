@@ -24,10 +24,10 @@ namespace mitto {
 
 class BoxFragmentBuilder;
 class LayoutBox;
+class MulticolBreakTokenData;
 
 // Represents a break token for a block node.
 class BlockBreakToken final : public BreakToken {
-class MulticolBreakTokenData;
  public:
   // Creates a break token for a node which did fragment, and can potentially
   // produce more fragments.

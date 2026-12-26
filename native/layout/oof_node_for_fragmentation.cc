@@ -74,6 +74,8 @@ void LogicalOofNodeForFragmentation::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(fixedpos_inline_container);
 }
 
+FragmentedOofData::FragmentedOofData() = default;
+
 PhysicalOffset RelativeInsetToPhysical(LogicalOffset relative_inset,
                                        WritingDirectionMode writing_direction) {
   return relative_inset.ConvertToPhysical(writing_direction, PhysicalSize(),

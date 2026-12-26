@@ -105,6 +105,7 @@ mitto_layout_sources = [
   "//mitto/layout/measure_cache.h",
   "//mitto/layout/min_max_sizes_cache.cc",
   "//mitto/layout/min_max_sizes_cache.h",
+  "//mitto/layout/multicol_break_token_data.cc",
   "//mitto/layout/multicol_break_token_data.h",
   "//mitto/layout/oof_node_for_fragmentation.cc",
   "//mitto/layout/oof_node_for_fragmentation.h",

@@ -19,8 +19,7 @@ namespace mitto {
 class MulticolBreakTokenData final
     : public cppgc::GarbageCollected<MulticolBreakTokenData> {
  public:
-  explicit MulticolBreakTokenData(LayoutUnit consumed_row_block_size)
-      : consumed_row_block_size(consumed_row_block_size) {}
+  explicit MulticolBreakTokenData(LayoutUnit consumed_row_block_size);
 
   void Trace(cppgc::Visitor* visitor) const {}
 
