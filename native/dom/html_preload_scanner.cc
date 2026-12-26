@@ -1117,7 +1117,7 @@ TokenPreloadScanner::TokenPreloadScanner(Document& document,
       device_pixel_ratio_(1) {
   if (Window* const window = document.DefaultView()) {
     media_values_ = CachedMediaValuesFor(*window);
-    device_pixel_ratio_ = static_cast<float>(window->DevicePixelRatio());
+    device_pixel_ratio_ = window->LayoutZoomFactor();
   }
   media_values_.strict_mode = !document.InQuirksMode();
   css_scanner_.SetReferrerPolicy(referrer_policy_);

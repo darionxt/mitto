@@ -2061,6 +2061,13 @@ void Document::UpdateStyleAndLayout() {
   DidLayout();
 }
 
+void Document::LayoutZoomFactorChanged() {
+  if (style_engine_) {
+    style_engine_->SetInitialZoom(window_->LayoutZoomFactor());
+  }
+  LayoutViewportWasResized();
+}
+
 void Document::LayoutViewportWasResized() {
   if (style_engine_) {
     style_engine_->SetViewportSize(window_->ViewportSize());

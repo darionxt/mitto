@@ -242,7 +242,7 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   }
   // What the properties that do not inherit have before any rule.
   const ComputedStyle& InitialStyle() const { return *initial_style_; }
-  // Of the document's root element: the scale of the display.
+  // Of the document's root element: the window's LayoutZoomFactor().
   float InitialZoom() const { return zoom_; }
   const CssToLengthConversionData::ViewportSize& ViewportSize() const {
     return viewport_size_;
@@ -290,6 +290,9 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // StyleEngine::SetOwnerColorScheme(), for the document of a frame, whose
   // preferred color scheme goes by the element that holds the frame.
   void SetPrefersDark(bool prefers_dark);
+  // StyleEngine::InvalidateInitialStyle(): the frame of the document has
+  // another LayoutZoomFactor().
+  void SetInitialZoom(float zoom);
   // The viewport of the document of a frame has another size, in CSS pixels:
   // what goes by it is out of date.
   void SetViewportSize(const gfx::SizeF& size);
@@ -405,8 +408,8 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   const cppgc::Member<WebFontFetches> web_font_fetches_;
   const scoped_refptr<CssFontSelector> font_selector_;
   CssToLengthConversionData::ViewportSize viewport_size_;
-  // The scale of the display.
-  const float zoom_;
+  // The window's LayoutZoomFactor().
+  float zoom_;
   const SystemTheme system_theme_;
   MediaValues media_values_;
   // Of every query so far, as no rule that goes takes its own back.

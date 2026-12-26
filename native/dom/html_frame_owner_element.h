@@ -147,6 +147,9 @@ class HTMLFrameOwnerElement : public HTMLElement {
   // the size of the element's box, which is laid out. Without a box, the frame
   // keeps the size that it has.
   void UpdateFrameGeometry();
+  // The LayoutZoomFactor() of its frame: the effective zoom of the last style
+  // that gave the element a box, and its document's before the first.
+  float FrameZoom() const { return frame_zoom_; }
   // The size of its box's frame, in layout's pixels, or nullopt without a box
   // or before the box is laid out.
   std::optional<gfx::Size> LaidOutFrameSize() const;
@@ -266,6 +269,8 @@ class HTMLFrameOwnerElement : public HTMLElement {
   // other element has.
   FetchReferrerPolicy ReferrerPolicyAttribute() const;
   bool IsLazyLoadPending() const { return lazy_load_url_.has_value(); }
+  // Tells the document of the frame of a change.
+  void SetFrameZoom(float zoom);
 
   raw_ptr<Frame> content_frame_ = nullptr;
   // The URL the frame is to show, as src or srcdoc gives it, before it is
@@ -275,6 +280,7 @@ class HTMLFrameOwnerElement : public HTMLElement {
   std::u16string frame_name_;
   int32_t margin_width_ = -1;
   int32_t margin_height_ = -1;
+  float frame_zoom_ = 1;
   bool prefers_dark_ = false;
   bool may_have_box_ = false;
   // Whether the last style gave it one.

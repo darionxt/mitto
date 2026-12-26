@@ -651,6 +651,9 @@ class Document : public Node {
   // Document::LayoutViewportWasResized(): the viewport of a frame's document
   // has another size than before, by a layout around it.
   void LayoutViewportWasResized();
+  // LocalFrame::SetZoomFactors(), of a frame's document: its window has another
+  // LayoutZoomFactor().
+  void LayoutZoomFactorChanged();
   // LocalFrameView::DidFirstLayout(): whether the last has run while the window
   // showed the document, which a frame that loses its box does not change.
   bool DidFirstLayout() const { return did_first_layout_; }

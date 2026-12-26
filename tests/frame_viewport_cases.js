@@ -204,6 +204,81 @@
     return all(w);
   });
 
+  // The zoom of the element, which its frame takes over as a scale of the display.
+  const zoomed = (w) => {
+    const p = w.document.getElementById("p");
+    return `${all(w)} ${w.devicePixelRatio / devicePixelRatio} ${p.getBoundingClientRect().width},${p.offsetWidth},` +
+      `${w.getComputedStyle(p).width} ${p.currentCSSZoom}`;
+  };
+  await run("zoom: of the element", async () => {
+    await build(`<iframe id=a ${srcdoc(body)} width=200 height=100 style="zoom: 2"></iframe>`);
+    const w = $("a").contentWindow;
+    const matches = ["(width: 200px)", "(resolution: 2dppx)", "(-webkit-device-pixel-ratio: 2)", "(device-width: 0px)"]
+      .map((query) => w.matchMedia(query).matches).join(" ");
+    return `${zoomed(w)} ${matches} ${w.screen.width === screen.width} ${w.outerWidth === outerWidth}`;
+  });
+  await run("zoom: around the element", async () => {
+    await build(`<div style="zoom: 1.5"><iframe id=a ${srcdoc(body)} width=101 height=100></iframe></div>`);
+    return zoomed($("a").contentWindow);
+  });
+  await run("zoom: less than 1", async () => {
+    await build(`<iframe id=a ${srcdoc(body)} width=201 height=100 style="zoom: .5"></iframe>`);
+    return zoomed($("a").contentWindow);
+  });
+  await run("zoom: frames in frames", async () => {
+    const inner = `<iframe id=b srcdoc="<!DOCTYPE html><style>body { margin: 0 }</style><p id=p style='margin: 0; width: 50vw'>" ` +
+      'width=80 height=40 style="zoom: 1.5"></iframe>';
+    await build(`<iframe id=a ${srcdoc(inner)} width=200 height=100 style="zoom: 2"></iframe>`);
+    return zoomed($("a").contentWindow.document.getElementById("b").contentWindow);
+  });
+  await run("zoom: later, and back", async () => {
+    await build(`<iframe id=a ${srcdoc(body)} width=200 height=100></iframe>`);
+    const w = $("a").contentWindow;
+    const log = [];
+    listen(w, log, "(resolution: 2dppx)");
+    w.matchMedia("(width: 200px)").addEventListener("change", (e) => log.push(`width ${e.matches}`));
+    const results = [zoomed(w)];
+    $("a").style.zoom = 2;
+    results.push(w.devicePixelRatio / devicePixelRatio, zoomed(w));
+    await frames();
+    $("a").style.zoom = "";
+    results.push(zoomed(w));
+    await frames();
+    return `${results.join(" ")}|${log.join(", ")}`;
+  });
+  await run("zoom: with a size that makes up for it", async () => {
+    await build(`<iframe id=a ${srcdoc(body)} width=200 height=100></iframe>`);
+    const w = $("a").contentWindow;
+    const log = [];
+    listen(w, log, "(width: 100px)");
+    $("a").style.cssText = "zoom: 2; width: 100px; height: 50px";
+    await frames();
+    return `${zoomed(w)}|${log.join(", ")}`;
+  });
+  await run("zoom: without a box", async () => {
+    await build(`<iframe id=a ${srcdoc(body)} width=200 height=100 style="zoom: 2; display: none"></iframe>`);
+    const w = $("a").contentWindow;
+    const results = [w.devicePixelRatio / devicePixelRatio];
+    $("a").style.display = "";
+    results.push(w.devicePixelRatio / devicePixelRatio, zoomed(w));
+    $("a").style.display = "none";
+    results.push(w.devicePixelRatio / devicePixelRatio, w.innerWidth);
+    return results.join(" ");
+  });
+  await run("zoom: a navigation", async () => {
+    await build(`<iframe id=a ${srcdoc(body)} width=200 height=100 style="zoom: 2"></iframe>`);
+    const loaded = new Promise((resolve) => $("a").addEventListener("load", resolve, { once: true }));
+    window.firstRead = undefined;
+    $("a").srcdoc = `${head}<script>parent.firstRead = [devicePixelRatio, innerWidth].join()</script>`;
+    await loaded;
+    return `${window.firstRead} ${all($("a").contentWindow)}`;
+  });
+  await run("zoom: hits", async () => {
+    await build(`<iframe id=a ${srcdoc("<div id=p style='position: absolute; left: 50px; top: 20px; width: 50px; height: 20px'></div>")} width=200 height=100 style="zoom: 2"></iframe>`);
+    const { document: inner } = $("a").contentWindow;
+    return [[49, 30], [50, 30], [99, 30], [100, 30]].map(([x, y]) => inner.elementFromPoint(x, y).id || "-").join(" ");
+  });
+
   // `resize`.
   const resized = (name, change, query) =>
     run(`resize: ${name}`, async () => {

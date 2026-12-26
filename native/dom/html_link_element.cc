@@ -958,7 +958,7 @@ Resource* HTMLLinkElement::PreloadIfNeeded() {
                         : std::nullopt)
             .Size();
     const ImageCandidate candidate = BestFitSourceForImageAttributes(
-        static_cast<float>(window->DevicePixelRatio()), source_size,
+        window->LayoutZoomFactor(), source_size,
         url.is_valid()
             ? std::optional<std::u16string>(base::UTF8ToUTF16(url.spec()))
             : std::nullopt,

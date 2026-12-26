@@ -4,8 +4,9 @@ tests/frame_viewport_cases.js runs on tests/data/frame_viewport_page.html, which
 Page that a Session opened, and each case's value is compared with what Chrome for Testing 157.0.8103.79 on macOS gave
 twice for the same script on the same page, in tests/data/frame_viewport_cases.json. The cases are the sizes of frames by
 the boxes of their elements, what a frame reads before the document around it has laid out, without a box and after a
-navigation, and what another size does and in which order: `resize`, media queries and viewport units. Each frame has the
-page's site. No value depends on a font or a scrollbar. docs/runtime.md, "Layout", says what a Page does.
+navigation, the zoom of those elements, and what another size does and in which order: `resize`, media queries and
+viewport units. Each frame has the page's site. No value depends on a font or a scrollbar. docs/runtime.md, "Frames",
+says what a Page does.
 """
 
 import http.server

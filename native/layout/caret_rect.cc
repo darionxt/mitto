@@ -80,8 +80,7 @@ namespace {
 // LocalFrameView::BarCaretWidth().
 LayoutUnit BarCaretWidth(const LayoutObject& object) {
   const Window* const window = object.GetDocument().DefaultView();
-  return LayoutUnit(std::max(
-      1.0f, window ? static_cast<float>(window->DevicePixelRatio()) : 1.0f));
+  return LayoutUnit(std::max(1.0f, window ? window->LayoutZoomFactor() : 1.0f));
 }
 
 TextDirection ResolvedDirection(const InlineCursor& cursor) {

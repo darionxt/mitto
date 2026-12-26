@@ -175,8 +175,7 @@ int Scrollbars::Thickness(const LayoutBox& box) {
     return 0;
   }
   const Window* const window = box.GetDocument().DefaultView();
-  const float scale =
-      window ? static_cast<float>(window->DevicePixelRatio()) : 1;
+  const float scale = window ? window->LayoutZoomFactor() : 1;
   return base::ClampRound(
       kThickness * (width == EScrollbarWidth::kThin ? kThinProportion : 1) *
       scale);

@@ -218,6 +218,10 @@ Node::InsertionNotificationRequest HTMLFrameOwnerElement::InsertedInto(
 
 void HTMLFrameOwnerElement::DidRecalcStyle(const ComputedStyle& style) {
   may_have_box_ = !style.IsEnsuredInDisplayNone();
+  if (may_have_box_) {
+    // LayoutEmbeddedContent::PropagateZoomFactor().
+    SetFrameZoom(style.EffectiveZoom());
+  }
   const bool had_box = std::exchange(last_style_had_box_, may_have_box_);
   if (!may_have_box_ && content_frame_) {
     AwaitChangeForBox();
@@ -242,6 +246,15 @@ void HTMLFrameOwnerElement::DidRecalcStyle(const ComputedStyle& style) {
                                       ? window->GetDocument().GetStyleEngine()
                                       : nullptr) {
     engine->SetPrefersDark(prefers_dark);
+  }
+}
+
+void HTMLFrameOwnerElement::SetFrameZoom(float zoom) {
+  if (std::exchange(frame_zoom_, zoom) == zoom) {
+    return;
+  }
+  if (Window* const window = ContentWindow(); window && window->HasDocument()) {
+    window->GetDocument().LayoutZoomFactorChanged();
   }
 }
 
@@ -702,6 +715,10 @@ bool HTMLFrameOwnerElement::LazyLoadIfPossible(const GURL& url,
 }
 
 void HTMLFrameOwnerElement::DidCreateFrame(Window& window) {
+  // A new LocalFrame has its parent's until LayoutEmbeddedContent::
+  // UpdateOnEmbeddedContentViewChange() gives it the box's.
+  const LayoutObject* const box = GetLayoutObject();
+  SetFrameZoom(box ? box->Style().EffectiveZoom() : window.LayoutZoomFactor());
   may_have_box_ = false;
   MayHaveBoxAfterFrame(window);
 }

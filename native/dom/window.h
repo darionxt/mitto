@@ -262,7 +262,7 @@ class Window final : public WindowProperties, public ExecutionContext {
   int32_t ScreenTop() const { return ScreenY(); }
   int32_t OuterWidth() const { return Start().window_width; }
   int32_t OuterHeight() const { return Start().window_height; }
-  double DevicePixelRatio() const { return Start().scale; }
+  double DevicePixelRatio();
   MediaQueryList* MatchMedia(const std::u16string& query);
   CSSStyleDeclaration* GetComputedStyle(
       Element* element,
@@ -585,6 +585,10 @@ class Window final : public WindowProperties, public ExecutionContext {
                         bool discard_duplicate);
   // Whether its frame is under another.
   bool IsInFrame() const;
+  // LocalFrame::LayoutZoomFactor(): the display's scale, or for a frame the
+  // zoom that its element had when it last had a box, which has that scale in
+  // it.
+  float LayoutZoomFactor() const;
   // The size of the viewport in CSS pixels, by the last layout around a frame.
   gfx::SizeF ViewportSize() const;
   // LocalFrameView::SetLayoutSizeInternal(): the element of the window's frame

@@ -1096,6 +1096,22 @@ int32_t Window::InnerHeight() {
   return GetViewportSize().height();
 }
 
+double Window::DevicePixelRatio() {
+  HTMLFrameOwnerElement* const owner = frame_ ? frame_->Owner() : nullptr;
+  if (const Window* const parent =
+          owner ? owner->GetDocument().DefaultView() : nullptr;
+      parent && parent->HadFrameSinceStyleChange()) {
+    // Chrome's frame has brought the element's style up to date by now.
+    owner->GetDocument().UpdateStyleAndLayoutTreeForElement(*owner);
+  }
+  return LayoutZoomFactor();
+}
+
+float Window::LayoutZoomFactor() const {
+  const HTMLFrameOwnerElement* const owner = frame_ ? frame_->Owner() : nullptr;
+  return owner ? owner->FrameZoom() : static_cast<float>(Start().scale);
+}
+
 gfx::Size Window::GetViewportSize() {
   if (!IsInFrame()) {
     return gfx::Size(Start().viewport_width, Start().viewport_height);
@@ -1103,7 +1119,7 @@ gfx::Size Window::GetViewportSize() {
   if (HTMLFrameOwnerElement* const owner = frame_->Owner()) {
     owner->GetDocument().UpdateStyleAndLayout();
   }
-  const float zoom = static_cast<float>(Start().scale);
+  const float zoom = LayoutZoomFactor();
   return gfx::Size(
       AdjustForAbsoluteZoom::AdjustInt(layout_size_.width(), zoom),
       AdjustForAbsoluteZoom::AdjustInt(layout_size_.height(), zoom));
@@ -1111,8 +1127,7 @@ gfx::Size Window::GetViewportSize() {
 
 gfx::SizeF Window::ViewportSize() const {
   return IsInFrame()
-             ? gfx::ScaleSize(gfx::SizeF(layout_size_),
-                              1 / static_cast<float>(Start().scale))
+             ? gfx::ScaleSize(gfx::SizeF(layout_size_), 1 / LayoutZoomFactor())
              : gfx::SizeF(Start().viewport_width, Start().viewport_height);
 }
 

@@ -67,8 +67,9 @@ MediaValues MediaValuesFor(Window& window) {
   values.viewport_height = viewport_size.height();
   values.device_width = start.screen_width;
   values.device_height = start.screen_height;
-  // The scale times the zoom, which a Machine holds at 100%.
-  values.device_pixel_ratio = static_cast<float>(start.scale);
+  // The scale times the zoom, which a Machine holds at 100%, and a frame's
+  // element's own.
+  values.device_pixel_ratio = window.LayoutZoomFactor();
   values.device_supports_hdr = false;
   values.color_bits_per_component = kColorBitsPerComponent;
   values.monochrome_bits_per_component = 0;

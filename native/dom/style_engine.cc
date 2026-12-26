@@ -298,7 +298,7 @@ StyleEngine::StyleEngine(Document& document,
       web_font_fetches_(bindings::MakeGarbageCollected<WebFontFetches>()),
       font_selector_(base::MakeRefCounted<CssFontSelector>(*font_face_cache_)),
       viewport_size_(media.viewport_width, media.viewport_height),
-      zoom_(static_cast<float>(start.scale)),
+      zoom_(media.device_pixel_ratio),
       system_theme_(SystemThemeOf(start, features_)),
       media_values_(media),
       evaluator_(media_values_, &media_query_result_flags_) {
@@ -807,6 +807,16 @@ void StyleEngine::SetPrefersDark(bool prefers_dark) {
   }
   media_values_.preferred_color_scheme =
       prefers_dark ? MediaColorScheme::kDark : MediaColorScheme::kLight;
+  CollectRulesAgain();
+  DidChangeEverything();
+  RunStyleChangeCallbacks();
+}
+
+void StyleEngine::SetInitialZoom(float zoom) {
+  zoom_ = zoom;
+  media_values_.device_pixel_ratio = zoom;
+  initial_style_ = nullptr;
+  initial_style_inputs_.reset();
   CollectRulesAgain();
   DidChangeEverything();
   RunStyleChangeCallbacks();
