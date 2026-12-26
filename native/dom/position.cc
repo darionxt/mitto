@@ -110,6 +110,16 @@ PositionTemplate<Strategy> PositionTemplate<Strategy>::CreateWithoutValidation(
 }
 
 template <typename Strategy>
+PositionTemplate<Strategy> PositionTemplate<Strategy>::CreateWithoutValidation(
+    const Node& anchor_node,
+    PositionAnchorType anchor_type) {
+  DCHECK_NE(anchor_type, PositionAnchorType::kOffsetInAnchor);
+  PositionTemplate result(anchor_node, 0);
+  result.anchor_type_ = anchor_type;
+  return result;
+}
+
+template <typename Strategy>
 PositionTemplate<Strategy>::PositionTemplate(const Node* anchor_node,
                                              PositionAnchorType anchor_type)
     : anchor_node_(const_cast<Node*>(anchor_node)), anchor_type_(anchor_type) {

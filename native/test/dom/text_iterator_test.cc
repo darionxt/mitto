@@ -288,6 +288,14 @@ TEST(TextIteratorTest, TextAsRendered) {
   EXPECT_EQ(IterateMarked(u"<p>a^  b c|d</p>"), " b c");
 }
 
+TEST(TextIteratorTest, OriginalText) {
+  const EditingDocument document(
+      u"<p id=p style='text-transform: uppercase'>stra\u00DFe   1</p>");
+  const Node& text = document.ChildOf(u"p");
+  EXPECT_EQ(OriginalText(EphemeralRange(Position(text, 2), Position(text, 10))),
+            u"ra\u00DFe 1");
+}
+
 // The letter is not in the text that the rest of the node has.
 TEST(TextIteratorTest, RangeWithFirstLetter) {
   const struct {
