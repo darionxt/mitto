@@ -133,10 +133,12 @@
   // Mutation observers, of the document and of the controls.
   await run("observer: values, placeholders and types", async () => {
     build(both);
-    const observer = new MutationObserver(() => {});
+    const describe = (records) => records.map((r) => `${r.type}:${name(r.target)}:${r.attributeName}`).join(" ");
+    const delivered = [];
+    const observer = new MutationObserver((records) => delivered.push(describe(records)));
     const options = { subtree: true, childList: true, characterData: true, attributes: true };
     for (const node of [document, $("a"), $("b")]) observer.observe(node, options);
-    const taken = () => observer.takeRecords().map((r) => `${r.type}:${name(r.target)}:${r.attributeName}`).join(" ");
+    const taken = () => describe(observer.takeRecords());
     const results = [];
     $("a").value = "one";
     $("b").value = "one\ntwo\n";
@@ -154,8 +156,11 @@
     $("a").type = "checkbox";
     $("a").type = "search";
     work.getBoundingClientRect();
-    await frame();
     results.push(taken());
+    // The trees that come with a frame give a callback nothing either.
+    $("a").type = "text";
+    await frame();
+    results.push(delivered.join(","));
     observer.disconnect();
     return results.join("|");
   });

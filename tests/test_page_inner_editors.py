@@ -2,8 +2,8 @@
 
 A text field and a textarea hold their text in a shadow tree of the user agent, which no script may see.
 tests/inner_editor_cases.js runs on tests/data/inner_editor_page.html, which a local server serves at 127.0.0.1 to a
-Page that a Session opened, and each case's value is compared with what Chrome 157 gave for the same script on the same
-page, in tests/data/inner_editor_cases.json: the document's trees, text, markup and clones, mutation observers, hits,
+Page that a Session opened, and each case's value is compared with what Chrome for Testing 157.0.8103.79 on macOS gave
+for the same script on the same page, in tests/data/inner_editor_cases.json: the document's trees, text, markup and clones, mutation observers, hits,
 the focus and its events, the selection while a control has it, and ranges. The controls' boxes have sizes of the
 page's, and hits are at their edges, so that no value depends on a font. native/test/dom/text_control_element_test.cc
 looks at the trees themselves. docs/runtime.md, "Forms", says what a Page does.

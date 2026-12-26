@@ -450,6 +450,22 @@ TEST(BoxTreeTest, TextControls) {
   EXPECT_EQ(document.Boxes(), "input#a textarea#b(div('g' '\n' '\n'))");
 }
 
+// Neither a control's own ::first-letter nor that of the block around it takes
+// a letter of the control's text.
+TEST(BoxTreeTest, FirstLettersOfTextControls) {
+  const BoxedDocument document(
+      u"<style>p::first-letter, input::first-letter, textarea::first-letter { "
+      u"color: red }</style><body><p id=p><input id=a value=abc></p>"
+      u"<p id=q><input id=b value=def style='display: block'></p>"
+      u"<p id=r><textarea id=c>ghi</textarea></p>");
+  for (const std::u16string_view id : {u"a", u"b"}) {
+    AsTextControl(document.ById(id))->EnsureInnerEditorElement();
+  }
+  EXPECT_EQ(document.Boxes(),
+            "p#p(input#a(div('abc'))) p#q(input#b(div('def'))) "
+            "p#r(textarea#c(div('ghi')))");
+}
+
 TEST(BoxTreeTest, ImageInPlaceOfElement) {
   const BoxedDocument document(
       u"<style>.a, .a::before { content: url('data:,x') }</style>"
