@@ -195,6 +195,21 @@ CASES = {
             ]
         },
     ),
+    "an element that a script removes from a shadow tree": Case(
+        '<div id="host"><template shadowrootmode="open"><style>i { position: absolute; width: 50px; height: 100px }'
+        "</style><i></i></template></div>",
+        [(20, 20), "document.querySelector('#host').shadowRoot.querySelector('i').remove()", (200, 20)],
+        {
+            "page": [
+                *_boundaries(
+                    "over host < null, enter document < null, enter html < null, enter body < null, enter host < null"
+                ),
+                *_moves("host 20,20"),
+                *_boundaries("leave host < body, over body < host"),
+                *_moves("body 200,20"),
+            ]
+        },
+    ),
     "what takes no events": Case(
         '<div id="under"></div><div style="pointer-events: none"></div><button id="off" disabled style="left: 100px">',
         [(50, 50), (150, 50), (250, 50)],

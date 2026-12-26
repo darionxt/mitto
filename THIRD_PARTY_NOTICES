@@ -16528,6 +16528,8 @@ Files:
   native/dom/document_focus.cc
   native/dom/editing_utilities.cc
   native/dom/element_from_point.cc
+  native/dom/event_dispatcher.cc
+  native/dom/event_dispatcher.h
   native/dom/event_path.cc
   native/dom/event_path.h
   native/dom/flat_tree.cc

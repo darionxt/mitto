@@ -51,6 +51,7 @@
 #include <vector>
 
 #include "base/functional/callback.h"
+#include "base/functional/function_ref.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/weak_ptr.h"
 #include "base/timer/timer.h"
@@ -85,9 +86,9 @@ class FrameWidget {
   // DispatchRafAlignedInput(): the moves that wait, as a frame begins.
   void DispatchRafAlignedInput();
   bool HasQueuedMoves() const { return !queued_moves_.empty(); }
-  // Where the moves are that no frame has got yet, from the top left of the
-  // window's viewport, in the pixels of the display.
-  std::vector<gfx::PointF> QueuedPositions() const;
+  // Whether `matches` is true of the frame of one of the moves that no frame
+  // has got yet, as FrameAt() has it.
+  bool HasQueuedMoveFor(base::FunctionRef<bool(const Frame&)> matches) const;
   // Runs `done` with true once no move waits, or with false in Close().
   void CallWhenMovesDispatched(base::OnceCallback<void(bool dispatched)> done);
 
@@ -149,9 +150,9 @@ class FrameWidget {
   // handled.
   bool suppress_next_keypress_event_ = false;
   std::vector<WebMouseEvent> queued_moves_;
-  // Those of the events that DispatchRoutedEvents() has yet to hand out, the
-  // next at the end.
-  std::vector<gfx::PointF> undelivered_positions_;
+  // The frames of the moves that DispatchRoutedEvents() has yet to hand out,
+  // the next at the end.
+  std::vector<base::WeakPtr<Frame>> undelivered_targets_;
   // MainThreadEventQueue's raf_fallback_timer_.
   base::OneShotTimer raf_fallback_timer_;
   std::vector<base::OnceCallback<void(bool dispatched)>> when_dispatched_;

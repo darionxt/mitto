@@ -84,17 +84,18 @@ bool HasPendingMouseEvent(Frame& frame,
                           bool include_continuous) {
   const auto is_pending_in = [&window, include_continuous](Frame* page) {
     const FrameWidget& widget = page->GetFrameWidget();
-    const auto is_for_window = [&](const gfx::PointF& position) {
-      const Window* const target = widget.FrameAt(position).DomWindow();
+    const auto may_know = [&window](const Frame& frame) {
+      const Window* const target = frame.DomWindow();
       return target && IsInSameProcess(target->Process(), window.Process()) &&
              Window::CanAccess(window, *target);
     };
-    return (include_continuous &&
-            std::ranges::any_of(widget.QueuedPositions(), is_for_window)) ||
+    return (include_continuous && widget.HasQueuedMoveFor(may_know)) ||
            std::ranges::any_of(
                PendingUserInput::Positions(page->SessionStorageNamespace(),
                                            include_continuous),
-               is_for_window);
+               [&](const gfx::PointF& position) {
+                 return may_know(widget.FrameAt(position));
+               });
   };
   return is_pending_in(&frame) ||
          std::ranges::any_of(frame.RelatedPages(), is_pending_in);

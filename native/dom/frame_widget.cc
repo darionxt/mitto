@@ -36,6 +36,7 @@
 
 #include <stddef.h>
 
+#include <algorithm>
 #include <utility>
 #include <vector>
 
@@ -333,12 +334,15 @@ void FrameWidget::CallWhenMovesDispatched(
   when_dispatched_.push_back(std::move(done));
 }
 
-std::vector<gfx::PointF> FrameWidget::QueuedPositions() const {
-  std::vector<gfx::PointF> positions = undelivered_positions_;
-  for (const WebMouseEvent& move : queued_moves_) {
-    positions.push_back(move.position_in_widget);
-  }
-  return positions;
+bool FrameWidget::HasQueuedMoveFor(
+    base::FunctionRef<bool(const Frame&)> matches) const {
+  return std::ranges::any_of(undelivered_targets_,
+                             [&](const base::WeakPtr<Frame>& target) {
+                               return target && matches(*target);
+                             }) ||
+         std::ranges::any_of(queued_moves_, [&](const WebMouseEvent& move) {
+           return matches(FrameAt(move.position_in_widget));
+         });
 }
 
 Frame& FrameWidget::FrameAt(const gfx::PointF& position) const {
@@ -428,16 +432,23 @@ void FrameWidget::DispatchRoutedEvents(const std::vector<RoutedEvent>& events) {
     positions.push_back(position);
   }
 
-  // The next to go out is the last.
-  undelivered_positions_.insert(undelivered_positions_.end(),
-                                positions.rbegin(), positions.rend());
+  // By where the frames are now, as the events are. The next to go out is the
+  // last. Nobody asks for one that is the first event of all, as no script runs
+  // before it.
+  const bool starts_with_move =
+      !coalesced_events.empty() && !coalesced_events.front().empty();
+  for (size_t i = positions.size(); i > 0; --i) {
+    undelivered_targets_.push_back(
+        i == 1 && starts_with_move ? nullptr
+                                   : FrameAt(positions[i - 1]).GetWeakPtr());
+  }
   for (size_t i = 0; i < events.size(); ++i) {
     if (has_joined[i]) {
       continue;
     }
     const bool is_move = !coalesced_events[i].empty();
     if (is_move) {
-      undelivered_positions_.pop_back();
+      undelivered_targets_.pop_back();
     }
     if (Frame* const local_root = events[i].local_root.get()) {
       DispatchMouseEvent(*local_root,
