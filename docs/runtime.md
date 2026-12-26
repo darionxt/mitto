@@ -1802,7 +1802,7 @@ What an `svg` shows is laid out as Blink's `core/layout/svg` does ([`native/layo
 
 Known Gaps of SVG, beside those of [Geometry](#geometry): a text in a font of the Machine, whose data does not tell the ink of its glyphs, so its bounds are those of the characters' cells alone and `getBBox()` and the rects of it, and of what holds it, report their member, while those in a font that the page loads are exact; `textPath`, whose text has no box, so what a script reads of a `text` that holds one reports its member; the elements without a box named there, so `getBBox()` and the rects of an element that is or holds one report their member, and `getCTM()` and `getScreenCTM()` of one that is or is in one; a percentage in an `SVGLength` of what is in a `foreignObject`, which is 0, while those of the elements without a box themselves go by the viewport they are in; markers and dashes, which only the bounds of strokes would show; and the motion of `animateMotion`, as no animation of SVG runs.
 
-`svg_boxes_test.cc` runs Blink's cases of these boxes and others, and `tests/test_page_svg.py` and `tests/test_page_svg_text.py` compare what a Page gives for [`tests/svg_cases.js`](../tests/svg_cases.js) and [`tests/svg_text_cases.js`](../tests/svg_text_cases.js) with what Chrome gave.
+`svg_boxes_test.cc` runs Blink's cases of these boxes and others, and `tests/test_page_svg.py` compares what a Page gives for [`tests/svg_cases.js`](../tests/svg_cases.js) with what Chrome gave.
 
 ### Web Animations
 
