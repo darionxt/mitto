@@ -17597,6 +17597,8 @@ Files:
   native/css/css_value_clamping.h
   native/dom/animation_frame_controller.cc
   native/dom/animation_frame_controller.h
+  native/dom/compare_positions.cc
+  native/dom/compare_positions.h
   native/dom/create_window.cc
   native/dom/create_window.h
   native/dom/css_keyframes_rule.cc
@@ -17673,10 +17675,16 @@ Files:
   native/dom/resolved_url.h
   native/dom/resource.cc
   native/dom/resource.h
+  native/dom/selection_adjuster.cc
+  native/dom/selection_adjuster.h
   native/dom/style_media.cc
   native/dom/style_media.h
   native/dom/svg_transforms.cc
   native/dom/svg_transforms.h
+  native/dom/visible_selection.cc
+  native/dom/visible_selection.h
+  native/dom/visible_units.cc
+  native/dom/visible_units.h
   native/dom/window.h
   native/dom/window_messaging.cc
   native/dom/window_open.cc
@@ -17740,6 +17748,7 @@ Files:
   native/style/style_paint_types.h
   native/style/system_fonts.cc
   native/style/system_fonts.h
+  native/test/dom/editing_document.cc
   native/text/text_direction.h
 
 Copyright (C) 2004, 2008, 2009 Apple Inc. All rights reserved.
@@ -17762,6 +17771,8 @@ Copyright (C) 2011 Andreas Kling (kling@webkit.org)
 Copyright (C) 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
+Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
+Copyright (C) 2004, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007 Apple Inc.  All rights reserved.
 Copyright (C) 2008, 2009 Google Inc.
@@ -17769,8 +17780,6 @@ Copyright (C) 2009 Apple Inc. All Rights Reserved.
 Copyright (C) 2008 Apple Inc. All Rights Reserved.
 Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2009 Google Inc. All rights reserved.
-Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
-Copyright (C) 2004, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2009 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2009 Antonio Gomes <tonikitoo@webkit.org>
 All rights reserved.
@@ -17821,6 +17830,7 @@ Copyright (C) 2009 Torch Mobile, Inc.
 Copyright (C) 2009 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006 Apple Computer, Inc.  All rights reserved.
     2010 Dirk Schulze <krit@webkit.org>
+Copyright (C) 2004, 2005, 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2006, 2007, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2013 Google, Inc.
 Copyright (C) 2007 Alexey Proskuryakov <ap@webkit.org>
@@ -18000,6 +18010,8 @@ Files:
   native/dom/performance_mark.h
   native/dom/performance_measure.cc
   native/dom/performance_measure.h
+  native/dom/position_iterator.cc
+  native/dom/position_iterator.h
   native/dom/shadow_root.cc
   native/dom/shadow_root.h
   native/dom/storage.cc
@@ -18008,6 +18020,8 @@ Files:
   native/dom/storage_event.h
   native/dom/transform_source.cc
   native/dom/transform_source.h
+  native/dom/tree_scope.cc
+  native/dom/tree_scope.h
   native/dom/xml_document_parser_scope.cc
   native/dom/xml_document_parser_scope.h
   native/dom/xml_http_request_upload.cc
@@ -18055,6 +18069,7 @@ Copyright (C) 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) Research In Motion Limited 2011. All rights reserved.
 Copyright (C) 2009 Apple Inc. All rights reserved.
 Copyright (C) 2012 Intel Inc. All rights reserved.
+Copyright (C) 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2020 Apple Inc. All rights reserved.
 Copyright (C) 2009, 2010, 2012, 2013 Apple Inc. All rights reserved.
 Copyright (C) 2012 Google Inc. All rights reserved.
@@ -19436,6 +19451,7 @@ Files:
   native/style/transform_operations.h
   native/style/variable_names.cc
   native/style/variable_names.h
+  native/test/dom/editing_document.cc
   native/test/style/default_style_sheets_test.cc
   native/text/break_iterators.cc
   native/text/break_iterators.h
@@ -23273,6 +23289,7 @@ Files of mitto:
   native/style/transform_operations.h
   native/style/variable_names.cc
   native/style/variable_names.h
+  native/test/dom/editing_document.cc
   native/test/style/default_style_sheets_test.cc
   native/text/break_iterators.cc
   native/text/break_iterators.h

@@ -22,6 +22,7 @@
 
 #include "mitto/layout/layout_text.h"
 
+#include <algorithm>
 #include <optional>
 #include <utility>
 
@@ -126,6 +127,113 @@ std::u16string LayoutText::PlainText() const {
                   unit.TextContentEnd() - unit.TextContentStart());
   }
   return result;
+}
+
+const Node* LayoutText::NodeOfText() const {
+  return GetNode();
+}
+
+const OffsetMapping* LayoutText::MappingOfNodeText() const {
+  return NodeOfText() ? OffsetMapping::GetFor(this) : nullptr;
+}
+
+std::optional<uint32_t> LayoutText::CaretOffsetForNodeOffset(
+    std::optional<uint32_t> node_offset) const {
+  const uint32_t start = TextStartOffset();
+  if (!node_offset || *node_offset < start ||
+      *node_offset > start + original_text_.size()) {
+    return std::nullopt;
+  }
+  return *node_offset - start;
+}
+
+uint32_t LayoutText::CaretMinOffset() const {
+  const OffsetMapping* const mapping = MappingOfNodeText();
+  if (!mapping) {
+    return 0;
+  }
+  const std::optional<uint32_t> candidate =
+      CaretOffsetForNodeOffset(mapping->StartOfNextNonCollapsedContent(
+          *NodeOfText(), TextStartOffset()));
+  // Align with the legacy behavior that 0 is returned if the entire node
+  // contains only collapsed whitespaces.
+  const bool fully_collapsed =
+      !candidate || *candidate == TransformedText().size();
+  return fully_collapsed ? 0 : *candidate;
+}
+
+uint32_t LayoutText::CaretMaxOffset() const {
+  const auto text_length = static_cast<uint32_t>(original_text_.size());
+  const OffsetMapping* const mapping = MappingOfNodeText();
+  if (!mapping) {
+    return text_length;
+  }
+  const std::optional<uint32_t> candidate =
+      CaretOffsetForNodeOffset(mapping->EndOfLastNonCollapsedContent(
+          *NodeOfText(), TextStartOffset() + text_length));
+  // Align with the legacy behavior that the length is returned if the entire
+  // node contains only collapsed whitespaces.
+  const bool fully_collapsed = !candidate || *candidate == 0u;
+  return fully_collapsed ? text_length : *candidate;
+}
+
+bool LayoutText::ContainsCaretOffset(uint32_t offset) const {
+  const OffsetMapping* const mapping = MappingOfNodeText();
+  if (!mapping || offset > original_text_.size()) {
+    return false;
+  }
+  if (IsBeforeNonCollapsedCharacter(offset)) {
+    return true;
+  }
+  // The position is collapsed. Return `false` if this is the first character,
+  // or the previous character is also collapsed.
+  if (!IsAfterNonCollapsedCharacter(offset)) {
+    return false;
+  }
+  // The previous character isn't collapsed. Return `false` if it's a newline,
+  // otherwise `true`.
+  const std::optional<uint32_t> text_content_offset =
+      mapping->GetTextContentOffset(*NodeOfText(), TextStartOffset() + offset);
+  if (!text_content_offset || !*text_content_offset) {
+    return false;
+  }
+  const std::u16string& text_content =
+      FragmentItemsContainer()->GetInlineNodeData()->text_content;
+  return text_content[*text_content_offset - 1] != '\n';
+}
+
+bool LayoutText::IsBeforeNonCollapsedCharacter(uint32_t offset) const {
+  const OffsetMapping* const mapping = MappingOfNodeText();
+  return mapping && offset < original_text_.size() &&
+         mapping->IsBeforeNonCollapsedContent(*NodeOfText(),
+                                              TextStartOffset() + offset);
+}
+
+bool LayoutText::IsAfterNonCollapsedCharacter(uint32_t offset) const {
+  const OffsetMapping* const mapping = MappingOfNodeText();
+  return mapping && offset &&
+         mapping->IsAfterNonCollapsedContent(*NodeOfText(),
+                                             TextStartOffset() + offset);
+}
+
+bool LayoutText::HasNonCollapsedText() const {
+  const OffsetMapping* const mapping = MappingOfNodeText();
+  if (!mapping) {
+    return false;
+  }
+  const uint32_t node_offset = TextStartOffset();
+  const std::optional<uint32_t> start =
+      mapping->GetTextContentOffset(*NodeOfText(), node_offset);
+  const std::optional<uint32_t> end = mapping->GetTextContentOffset(
+      *NodeOfText(),
+      node_offset + static_cast<uint32_t>(original_text_.size()));
+  return start && end && *start != *end;
+}
+
+bool LayoutText::IsAllCollapsibleWhitespace() const {
+  return std::ranges::all_of(TransformedText(), [this](char16_t character) {
+    return Style().IsCollapsibleWhiteSpace(character);
+  });
 }
 
 void LayoutText::SetText(std::u16string text) {

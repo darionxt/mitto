@@ -22,7 +22,6 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
-#include "mitto/dom/dom_timer.h"
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_names.h"
@@ -30,14 +29,11 @@
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/text.h"
-#include "mitto/dom/window.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/test/dom/editing_document.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
 #include "v8/include/cppgc/persistent.h"
-#include "v8/include/v8-context.h"
-#include "v8/include/v8-isolate.h"
-#include "v8/include/v8-local-handle.h"
 
 namespace mitto {
 
@@ -61,26 +57,6 @@ class BoxedDocument {
  private:
   const StyledDocument document_;
   const cppgc::Persistent<BoxTree> tree_;
-};
-
-// A window with a context that shows the document, while it lasts.
-class ShowingWindow {
- public:
-  explicit ShowingWindow(Document& document)
-      : timers_(v8::Isolate::GetCurrent(), v8::Local<v8::Context>()),
-        window_(Window::Create()) {
-    window_->SetTimers(&timers_);
-    window_->SetDocument(&document);
-  }
-  ShowingWindow(const ShowingWindow&) = delete;
-  ShowingWindow& operator=(const ShowingWindow&) = delete;
-  ~ShowingWindow() { window_->SetTimers(nullptr); }
-
- private:
-  // A window has its context while it has timers. None is set here, so they
-  // need none of V8's.
-  DOMTimerCoordinator timers_;
-  const cppgc::Persistent<Window> window_;
 };
 
 TEST(PositionTest, Null) {
@@ -233,8 +209,9 @@ TEST(PositionTest, InOrBesideNodeOfNoTree) {
   const Position first = Position::FirstPositionInOrBeforeNode(image);
   EXPECT_TRUE(first == Position::BeforeNode(image));
   EXPECT_FALSE(first.ComputeContainerNode());
-  EXPECT_TRUE(Position::LastPositionInOrAfterNode(image) ==
-              Position::LastPositionInNode(image));
+  const Position last = Position::LastPositionInOrAfterNode(image);
+  EXPECT_TRUE(last == Position::LastPositionInNode(image));
+  EXPECT_TRUE(last.ParentAnchoredEquivalent() == Position(image, 0));
 }
 
 TEST(PositionTest, CanContainRangeEndPoint) {

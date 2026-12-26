@@ -11,14 +11,20 @@
 
 namespace mitto {
 
+class FlatTreeTraversal;
 class NodeTraversal;
 
-// What editing's algorithms, which are templates, walk over: the DOM's tree.
-using EditingStrategy = NodeTraversal;
+// What editing's algorithms, which are templates, walk over: the DOM's tree or
+// the flat tree.
+template <typename Traversal>
+class EditingAlgorithm;
+using EditingStrategy = EditingAlgorithm<NodeTraversal>;
+using EditingInFlatTreeStrategy = EditingAlgorithm<FlatTreeTraversal>;
 
 template <typename Strategy>
 class PositionTemplate;
 using Position = PositionTemplate<EditingStrategy>;
+using PositionInFlatTree = PositionTemplate<EditingInFlatTreeStrategy>;
 
 template <typename Strategy>
 class PositionWithAffinityTemplate;

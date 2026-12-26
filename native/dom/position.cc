@@ -30,12 +30,16 @@
 #include "mitto/dom/position.h"
 
 #include <algorithm>
+#include <type_traits>
 
 #include "base/check_op.h"
 #include "base/notreached.h"
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/editing_strategy.h"
 #include "mitto/dom/editing_utilities.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/flat_tree.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/node_traversal.h"
 #include "mitto/style/computed_style_constants.h"
@@ -52,16 +56,58 @@ uint32_t MinOffsetForNode(const Node& anchor_node, uint32_t offset) {
                     static_cast<const CharacterData&>(anchor_node).Length());
   }
 
-  uint32_t new_offset = 0;
-  for (const Node* node = Strategy::FirstChild(anchor_node);
-       node && new_offset < offset; node = Strategy::NextSibling(*node)) {
-    ++new_offset;
-  }
+  return offset && !Strategy::ChildAt(anchor_node, offset - 1)
+             ? Strategy::CountChildren(anchor_node)
+             : offset;
+}
 
-  return new_offset;
+// Whether a position may be anchored in `node`. None may in a pseudo-element,
+// nor one in the flat tree in a shadow root.
+template <typename Strategy>
+bool CanBeAnchorNode(const Node& node) {
+  if (node.GetPseudoId() != kPseudoIdNone) {
+    return false;
+  }
+  return std::is_same_v<Strategy, EditingStrategy> || !node.IsShadowRoot();
+}
+
+bool IsPositionConnected(const Position& position) {
+  return position.IsNotNull() && position.AnchorNode()->IsConnected();
+}
+
+bool IsPositionConnected(const PositionInFlatTree& position) {
+  return position.IsNotNull() &&
+         FlatTreeTraversal::Contains(*position.GetDocument(),
+                                     *position.AnchorNode());
 }
 
 }  // namespace
+
+template <typename Strategy>
+PositionTemplate<Strategy> PositionTemplate<Strategy>::EditingPositionOf(
+    const Node* anchor_node,
+    uint32_t offset) {
+  if (!anchor_node || anchor_node->IsTextNode()) {
+    return PositionTemplate(anchor_node, offset);
+  }
+
+  if (!EditingIgnoresContent(*anchor_node)) {
+    return CreateWithoutValidation(*anchor_node, offset);
+  }
+
+  // Note: `offset` can be >= 1, if `anchor_node` have child nodes, e.g.
+  // using Node.appendChild() to add a child node TEXTAREA.
+  return offset == 0 ? BeforeNode(*anchor_node) : AfterNode(*anchor_node);
+}
+
+template <typename Strategy>
+PositionTemplate<Strategy> PositionTemplate<Strategy>::CreateWithoutValidation(
+    const Node& container,
+    uint32_t offset) {
+  PositionTemplate result(container, 0);
+  result.offset_ = offset;
+  return result;
+}
 
 template <typename Strategy>
 PositionTemplate<Strategy>::PositionTemplate(const Node* anchor_node,
@@ -69,7 +115,7 @@ PositionTemplate<Strategy>::PositionTemplate(const Node* anchor_node,
     : anchor_node_(const_cast<Node*>(anchor_node)), anchor_type_(anchor_type) {
   DCHECK(anchor_node_);
   DCHECK_NE(anchor_type_, PositionAnchorType::kOffsetInAnchor);
-  DCHECK_EQ(anchor_node_->GetPseudoId(), kPseudoIdNone);
+  DCHECK(CanBeAnchorNode<Strategy>(*anchor_node_));
   if (anchor_node_->IsTextNode()) {
     DCHECK(IsBeforeAnchor() || IsAfterAnchor());
     return;
@@ -89,7 +135,7 @@ PositionTemplate<Strategy>::PositionTemplate(const Node* anchor_node,
     DCHECK_EQ(offset, 0u);
     return;
   }
-  DCHECK_EQ(anchor_node_->GetPseudoId(), kPseudoIdNone);
+  DCHECK(CanBeAnchorNode<Strategy>(*anchor_node_));
   DCHECK_LE(offset, LastOffsetInNode(*anchor_node_));
 }
 
@@ -151,12 +197,14 @@ PositionTemplate<Strategy>::ParentAnchoredEquivalent() const {
     }
     return PositionTemplate(anchor_node_, 0);
   }
+  // Blink asks for the container here, which is the node itself after its
+  // children, and so there even where the node has no parent.
   if (!anchor_node_->IsCharacterDataNode() &&
       (IsAfterAnchorOrAfterChildren() ||
        offset_ == NodeTraversal::CountChildren(*anchor_node_)) &&
       (EditingIgnoresContent(*anchor_node_) ||
        IsDisplayInsideTable(anchor_node_)) &&
-      ComputeContainerNode()) {
+      Strategy::Parent(*anchor_node_)) {
     return InParentAfterNode(*anchor_node_);
   }
 
@@ -173,6 +221,14 @@ PositionTemplate<Strategy> PositionTemplate<Strategy>::ToOffsetInAnchor()
 
   return PositionTemplate(ComputeContainerNode(),
                           ComputeOffsetInContainerNode());
+}
+
+template <typename Strategy>
+uint32_t PositionTemplate<Strategy>::ComputeEditingOffset() const {
+  if (IsAfterAnchorOrAfterChildren()) {
+    return Strategy::LastOffsetForEditing(*anchor_node_);
+  }
+  return offset_;
 }
 
 template <typename Strategy>
@@ -219,7 +275,69 @@ Document* PositionTemplate<Strategy>::GetDocument() const {
 
 template <typename Strategy>
 bool PositionTemplate<Strategy>::IsConnected() const {
-  return anchor_node_ && anchor_node_->IsConnected();
+  return IsPositionConnected(*this);
+}
+
+template <typename Strategy>
+bool PositionTemplate<Strategy>::IsValidFor(const Document& document) const {
+  if (IsNull()) {
+    return true;
+  }
+  if (GetDocument() != &document) {
+    return false;
+  }
+  if (!IsConnected()) {
+    return false;
+  }
+  return !IsOffsetInAnchor() ||
+         OffsetInContainerNode() <= LastOffsetInNode(*AnchorNode());
+}
+
+template <typename Strategy>
+bool PositionTemplate<Strategy>::IsEquivalent(
+    const PositionTemplate& other) const {
+  if (IsNull()) {
+    return other.IsNull();
+  }
+  if (anchor_type_ == other.anchor_type_) {
+    return *this == other;
+  }
+  return ToOffsetInAnchor() == other.ToOffsetInAnchor();
+}
+
+template <typename Strategy>
+bool PositionTemplate<Strategy>::AtFirstEditingPositionForNode() const {
+  if (IsNull()) {
+    return true;
+  }
+  // FIXME: Position before anchor shouldn't be considered as at the first
+  // editing position for node since that position resides outside of the node.
+  switch (anchor_type_) {
+    case PositionAnchorType::kOffsetInAnchor:
+      return offset_ == 0;
+    case PositionAnchorType::kBeforeAnchor:
+      return true;
+    case PositionAnchorType::kAfterChildren:
+    case PositionAnchorType::kAfterAnchor:
+      // TODO(yosin) We should use `Strategy::LastOffsetForEditing()` instead
+      // of DOM tree version.
+      return !EditingStrategy::LastOffsetForEditing(*AnchorNode());
+  }
+  NOTREACHED();
+}
+
+template <typename Strategy>
+bool PositionTemplate<Strategy>::AtLastEditingPositionForNode() const {
+  if (IsNull()) {
+    return true;
+  }
+  // TODO(yosin): Position after anchor shouldn't be considered as at the
+  // first editing position for node since that position resides outside of
+  // the node.
+  // TODO(yosin) We should use `Strategy::LastOffsetForEditing()` instead of
+  // DOM tree version.
+  return IsAfterAnchorOrAfterChildren() ||
+         offset_ >= EditingStrategy::LastOffsetForEditing(*AnchorNode());
 }
 
 template <typename Strategy>
@@ -312,6 +430,81 @@ bool PositionTemplate<Strategy>::operator==(
   return offset_ == other.offset_;
 }
 
+PositionInFlatTree ToPositionInFlatTree(const Position& position) {
+  if (position.IsNull()) {
+    return PositionInFlatTree();
+  }
+
+  // A shadow root stands for its host.
+  const Node& anchor = *position.AnchorNode();
+  const Node& flat_anchor =
+      anchor.IsShadowRoot() ? *anchor.OwnerShadowHost() : anchor;
+  if (position.IsOffsetInAnchor()) {
+    const uint32_t offset = position.ComputeOffsetInContainerNode();
+    if (anchor.IsCharacterDataNode()) {
+      return PositionInFlatTree(anchor, offset);
+    }
+    if (!offset) {
+      return PositionInFlatTree::FirstPositionInNode(flat_anchor);
+    }
+    const Node* const child = NodeTraversal::ChildAt(anchor, offset);
+    if (!child) {
+      return PositionInFlatTree::LastPositionInNode(flat_anchor);
+    }
+    if (const Node* const parent = FlatTreeTraversal::Parent(*child)) {
+      return PositionInFlatTree(parent, FlatTreeTraversal::Index(*child));
+    }
+    // When `position` isn't appeared in flat tree, we map it to after
+    // children of shadow host.
+    // e.g. "foo",0 in <progress>foo</progress>
+    return PositionInFlatTree::LastPositionInNode(flat_anchor);
+  }
+
+  if (!anchor.IsShadowRoot() && !position.IsAfterChildren() &&
+      !FlatTreeTraversal::Parent(anchor)) {
+    // For Before/AfterAnchor, if `anchor` doesn't have parent in the flat
+    // tree, there is no valid corresponding PositionInFlatTree.
+    return PositionInFlatTree();
+  }
+  return PositionInFlatTree(&flat_anchor, position.AnchorType());
+}
+
+Position ToPositionInDomTree(const PositionInFlatTree& position) {
+  if (position.IsNull()) {
+    return Position();
+  }
+
+  const Node& anchor = *position.AnchorNode();
+  switch (position.AnchorType()) {
+    case PositionAnchorType::kAfterChildren:
+      // FIXME: When the anchor is <img>, assertion fails in the constructor.
+      return Position::LastPositionInNode(anchor);
+    case PositionAnchorType::kAfterAnchor:
+      return Position::AfterNode(anchor);
+    case PositionAnchorType::kBeforeAnchor:
+      return Position::BeforeNode(anchor);
+    case PositionAnchorType::kOffsetInAnchor: {
+      const uint32_t offset = position.OffsetInContainerNode();
+      if (anchor.IsCharacterDataNode()) {
+        return Position(anchor, offset);
+      }
+      if (!offset) {
+        return Position::FirstPositionInNode(anchor);
+      }
+      if (const Node* const child =
+              FlatTreeTraversal::ChildAt(anchor, offset)) {
+        return Position::InParentBeforeNode(*child);
+      }
+
+      // The child is null when the position is at the end of the children.
+      // <div>foo|</div>
+      return Position::LastPositionInNode(anchor);
+    }
+  }
+  NOTREACHED();
+}
+
 template class PositionTemplate<EditingStrategy>;
+template class PositionTemplate<EditingInFlatTreeStrategy>;
 
 }  // namespace mitto

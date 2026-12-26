@@ -103,12 +103,12 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/element_geometry.h"
 #include "mitto/dom/event_path.h"
-#include "mitto/dom/frame_selection.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/range.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/style_engine.h"
+#include "mitto/dom/tree_scope.h"
 #include "mitto/dom/window.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/hit_test_location.h"
@@ -257,15 +257,6 @@ std::vector<Element*> ElementsFromPointIn(const Node& scope_root,
     }
   }
   return elements;
-}
-
-// Blink's tree scope of a node: the shadow root whose tree holds it, or its
-// document.
-const Node& TreeScopeOf(const Node& node) {
-  if (const ShadowRoot* const root = node.ContainingShadowRoot()) {
-    return *root;
-  }
-  return node.GetDocument();
 }
 
 // Document::PositionAdjustedToTreeScope(): `position`, or before the host in
