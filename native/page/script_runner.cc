@@ -348,6 +348,9 @@ void ScriptRunner::CloseWindow(PageWindow& window) {
   StorageController::Get().ReleaseSessionStorageNamespace(id);
   TopLevelContextGoes(id);
   sender_->SendWindowClosed(id);
+  if (on_window_closed_) {
+    on_window_closed_.Run(id);
+  }
   KeepLiveOriginAgentClusters();
 }
 

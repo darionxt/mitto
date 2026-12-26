@@ -455,7 +455,7 @@ class AsyncPagePopup:
             PageTimeoutError: As Page.type() does.
             RuntimeError: If this runs on another event loop than its AsyncSession's.
         """
-        samples = self._calls.typist.type(text, selector=selector, gaps=gaps, hold=hold)
+        samples = self._calls.typist.type_into(selector, text, gaps=gaps, hold=hold)
         await self._calls.play(samples, timeout, self._record.number, False)
 
     async def press(self, keys: str, *, hold: float | None = None, timeout: float | None = None) -> None:
@@ -628,7 +628,7 @@ class AsyncPage:
             PageTimeoutError: As Page.type() does.
             RuntimeError: If this runs on another event loop than its AsyncSession's.
         """
-        await self._play(self._typist.type(text, selector=selector, gaps=gaps, hold=hold), timeout)
+        await self._play(self._typist.type_into(selector, text, gaps=gaps, hold=hold), timeout)
 
     async def press(self, keys: str, *, hold: float | None = None, timeout: float | None = None) -> None:
         """Press a key or a chord, as Page.press() does.
@@ -667,6 +667,8 @@ class AsyncPage:
             PageTimeoutError: As Page._perform_actions() does.
             RuntimeError: If this runs on another event loop than its AsyncSession's.
         """
+        # Refuses a wrong timeout before the typist takes the keys for pressed.
+        to_seconds(timeout)
         await self._play(self._typist.perform(sources), timeout)
 
     async def _evaluate(self, expression: str, timeout: float | None, window: int) -> Any:

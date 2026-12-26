@@ -13,16 +13,18 @@
 #ifndef MITTO_DOM_PENDING_USER_INPUT_H_
 #define MITTO_DOM_PENDING_USER_INPUT_H_
 
+#include <stdint.h>
+
 namespace mitto {
 
 class PendingUserInput {
  public:
   // An event goes into the main thread's queue, on any thread, and out of it
   // again as the main thread begins to handle it.
-  static void OnEnqueue();
-  static void OnDequeue();
-  // Whether any waits.
-  static bool HasPending();
+  static void OnEnqueue(uint64_t window);
+  static void OnDequeue(uint64_t window);
+  // Whether any waits that is for the Page's window `window`.
+  static bool HasPending(uint64_t window);
 };
 
 }  // namespace mitto
