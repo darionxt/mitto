@@ -219,18 +219,21 @@ TEST(MachineMouseTest, CountsClicksOnOnePlace) {
   Move(mouse, kWindow, 42, 58);
   EXPECT_EQ(Click(mouse, kLeft), 2);
   EXPECT_EQ(Click(mouse, kLeft), 3);
-  EXPECT_EQ(Click(mouse, kLeft), 3);
-  Move(mouse, kWindow, 45, 58);
+  EXPECT_EQ(Click(mouse, kLeft), 4);
+  // So far from the first click, whose place counts, not the last one's.
+  Move(mouse, kWindow, 43, 58);
   EXPECT_EQ(Click(mouse, kLeft), 1);
-  // With another button or another key it is a first one too.
+  // With another button it is a first one too, but not with another key.
   EXPECT_EQ(Click(mouse, kRight), 1);
-  EXPECT_EQ(Click(mouse, kRight), 2);
-  EXPECT_EQ(Click(mouse, kRight, WebInputEvent::kShiftKey), 1);
-  // A button that comes up behind another's press.
-  Click(mouse, kLeft);
-  EXPECT_EQ(mouse.Press(kLeft, 0)[0].event.click_count, 2);
-  EXPECT_EQ(mouse.Press(kRight, 0)[0].event.click_count, 1);
-  EXPECT_EQ(mouse.Release(kLeft, 0)[0].event.click_count, 1);
+  EXPECT_EQ(Click(mouse, kRight, WebInputEvent::kShiftKey), 2);
+  // A move away and back ends the clicks in a row.
+  Move(mouse, kWindow, 80, 58);
+  Move(mouse, kWindow, 43, 58);
+  EXPECT_EQ(Click(mouse, kRight), 1);
+  // A drag leaves none.
+  mouse.Press(kLeft, 0);
+  Move(mouse, kWindow, 80, 58);
+  EXPECT_EQ(mouse.Release(kLeft, 0)[0].event.click_count, 0);
 }
 
 TEST(MachineMouseTest, SaysAgainWhereItIsAfterAButton) {
