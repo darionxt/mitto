@@ -227,6 +227,8 @@ class SVGAnimatedNumberList final : public SVGAnimatedItemList<float> {
   SVGNumberList* BaseVal();
   SVGNumberList* AnimVal();
 
+  std::vector<float> Numbers();
+
  protected:
   std::optional<std::vector<float>> ParseValues(
       std::u16string_view text) const override;
@@ -265,6 +267,9 @@ class SVGAnimatedLengthList final : public SVGAnimatedItemList<SVGLengthValue> {
   // The members of the interface: the same objects on every read.
   SVGLengthList* BaseVal();
   SVGLengthList* AnimVal();
+
+  // The lengths as SVGAnimatedLength::UserUnits() gives one.
+  std::vector<float> UserUnits();
 
   // SVGAnimatedListBase:
   SVGLengthMode LengthMode() const override;

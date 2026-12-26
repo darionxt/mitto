@@ -96,6 +96,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/frame_selection.h"
 #include "mitto/dom/html_anchor_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_parser_idioms.h"
@@ -301,6 +302,11 @@ SVGAnimatedLength* SVGTextContentElement::TextLength() {
 
 SVGAnimatedEnumeration* SVGTextContentElement::LengthAdjust() {
   return AnimatedEnumeration(u"lengthAdjust", kLengthAdjusts, 1);
+}
+
+bool SVGTextContentElement::AdjustsLengthOfGlyphs() {
+  constexpr uint16_t kSpacingAndGlyphs = 2;
+  return LengthAdjust()->BaseVal() == kSpacingAndGlyphs;
 }
 
 SVGTextPositioningElement::SVGTextPositioningElement(
@@ -1720,6 +1726,13 @@ SVGTransform* SVGSVGElement::CreateSVGTransform() {
 
 SVGTransform* SVGSVGElement::CreateSVGTransformFromMatrix(SVGMatrix* matrix) {
   return SVGTransform::CreateFromMatrix(*matrix);
+}
+
+void SVGSVGElement::DeselectAll() {
+  if (FrameSelection* const selection =
+          GetDocument().ExistingFrameSelection()) {
+    selection->Clear();
+  }
 }
 
 // static
