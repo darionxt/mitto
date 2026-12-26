@@ -89,6 +89,15 @@ std::optional<ModifiedSelection> ModifySelection(
     TextGranularity granularity,
     std::optional<LayoutUnit> line_direction_point = std::nullopt);
 
+// What `selection` becomes as it goes up, for `kBackward`, or down by at most
+// `vertical_distance` pixels to the line that is the farthest, as Blink's
+// ModifyWithPageGranularity() has it, or nullopt. The layout is up to date.
+std::optional<SelectionInDomTree> ModifySelectionByPage(
+    const SelectionInDomTree& selection,
+    SelectionModifyAlteration alter,
+    int32_t vertical_distance,
+    SelectionModifyDirection direction);
+
 }  // namespace mitto
 
 #endif  // MITTO_DOM_SELECTION_MODIFIER_H_

@@ -152,6 +152,14 @@ uint32_t KeyboardEvent::Which() const {
   return key_code_;
 }
 
+bool KeyboardEvent::IsEnterKeyKeydownEvent(const Event& event) {
+  if (event.Type() != u"keydown" || !event.IsKeyboardEvent()) {
+    return false;
+  }
+  const auto& keyboard_event = static_cast<const KeyboardEvent&>(event);
+  return keyboard_event.Key() == u"Enter" && !keyboard_event.Repeat();
+}
+
 bool KeyboardEvent::IsKeyboardEvent() const {
   return true;
 }

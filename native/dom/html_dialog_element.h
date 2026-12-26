@@ -30,12 +30,11 @@
 // Blink's HTMLDialogElement fires them, and the focus, which the dialog
 // focusing steps move into it and close() gives back. A modal one matches
 // :modal and makes the rest of its document inert, but puts nothing in a top
-// layer, which a Page has none of, and no Escape key or click outside closes
-// it.
+// layer, which a Page has none of. Escape asks its close watcher to close it,
+// and no click outside closes it.
 //
 // Upstream: third_party/blink/renderer/core/html/html_dialog_element.h
 // Upstream: third_party/blink/renderer/core/html/html_dialog_element.cc
-// Upstream: third_party/blink/renderer/core/html/closewatcher/close_watcher.cc
 
 #ifndef MITTO_DOM_HTML_DIALOG_ELEMENT_H_
 #define MITTO_DOM_HTML_DIALOG_ELEMENT_H_
@@ -55,6 +54,7 @@ namespace bindings {
 class ExceptionState;
 }  // namespace bindings
 
+class CloseWatcher;
 class ToggleEvent;
 
 class HTMLDialogElement final : public HTMLElement {
@@ -155,12 +155,11 @@ class HTMLDialogElement final : public HTMLElement {
   // for a document that has a window.
   void ScheduleCloseEvent();
 
-  // The close watcher that Blink makes while the dialog is open in a
-  // connected tree of a document that has a window. Only requestClose() asks
-  // it, as nothing here presses Escape or clicks outside, so the watcher is
-  // kept as its number and whether it is enabled. A watcher that the dialog
-  // replaced, such as by a close() and show() in a cancel listener, cannot
-  // close it.
+  // The close watcher that the dialog has while it is open in a connected tree
+  // of a document that has a window, and what the dialog does as it fires.
+  friend class DialogCloseWatcherEventListener;
+  void CloseWatcherFiredCancel(Event& close_watcher_event);
+  void CloseWatcherFiredClose();
   void CreateCloseWatcher();
   void DestroyCloseWatcher();
   // Blink's SetCloseWatcherEnabledState(): enabled unless closedBy is none.
@@ -180,13 +179,7 @@ class HTMLDialogElement final : public HTMLElement {
   cppgc::Member<ToggleEvent> pending_toggle_event_;
   // Which queued task fires the pending event: only the last one queued.
   uint64_t toggle_task_ = 0;
-  // The close watcher's number, 0 for none, and the last one made.
-  uint64_t close_watcher_ = 0;
-  uint64_t last_close_watcher_ = 0;
-  bool close_watcher_enabled_ = false;
-  // The watcher whose cancel event fires, which a requestClose() from its
-  // listeners does not ask again.
-  uint64_t close_watcher_dispatching_cancel_ = 0;
+  cppgc::Member<CloseWatcher> close_watcher_;
 };
 
 }  // namespace mitto
