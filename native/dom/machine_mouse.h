@@ -10,7 +10,7 @@
 // Upstream: content/browser/renderer_host/render_widget_host_view_event_handler.cc
 // Upstream: content/browser/renderer_host/render_widget_host_view_aura.cc
 // Upstream: ui/events/blink/web_input_event.cc
-// Upstream: ui/events/event.cc
+// Upstream: ui/events/blink/web_input_event_builders_win.cc
 // Upstream: ui/events/win/events_win_utils.cc
 
 #ifndef MITTO_DOM_MACHINE_MOUSE_H_
@@ -109,10 +109,10 @@ class MachineMouse {
   void OnWindowClosed(uint64_t window);
 
  private:
-  // MouseEvent::last_click_event_.
-  struct Click {
-    Button button = Button::kNoButton;
-    uint32_t modifiers = 0;
+  // The clicks in a row: the button of the last press and its time, and where
+  // the first one was.
+  struct Clicks {
+    Button button = Button::kLeft;
     gfx::Point place;
     base::TimeTicks time_stamp;
     int count = 0;
@@ -126,8 +126,9 @@ class MachineMouse {
   WebMouseWheelEvent WheelEventOf(const gfx::Vector2dF& delta,
                                   const gfx::Vector2dF& ticks,
                                   uint32_t modifiers) const;
-  // MouseEvent::GetRepeatCount().
-  int RepeatCountOf(const WebMouseEvent& event);
+  // WebMouseEventBuilder::Build(): gives a press, a release or a move, before
+  // it goes to the page, its count of the clicks in a row.
+  void CountClicks(WebMouseEvent& event);
   // RenderWidgetHostViewAura::OnMouseEvent(): a move without a button that
   // stays in the pixel of the last one goes no further.
   bool IsNewPixel(uint64_t window);
@@ -140,7 +141,7 @@ class MachineMouse {
   gfx::Point place_;
   // The bits of WebInputEvent::Modifiers for the buttons that are down.
   uint32_t buttons_ = 0;
-  std::optional<Click> last_click_;
+  Clicks clicks_;
   bool has_moved_since_press_ = false;
   bool needs_settling_ = false;
   // Where in each window the last move was that was no entry, in whole CSS

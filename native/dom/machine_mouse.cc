@@ -6,7 +6,6 @@
 
 #include "mitto/dom/machine_mouse.h"
 
-#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <utility>
@@ -98,12 +97,15 @@ std::vector<MachineMouse::Report> MachineMouse::Move(uint64_t window,
   place_ = place;
   has_moved_since_press_ = true;
   needs_settling_ = false;
+  WebMouseEvent move = EventOf(WebMouseEvent::Type::kMouseMove, modifiers);
+  const auto add_move = [&] {
+    CountClicks(move);
+    reports.push_back({.window = *window_, .event = move});
+  };
   // The window has captured the mouse. Its move is an ET_MOUSE_DRAGGED, which
   // always goes on to the page.
   if (window_ && buttons_) {
-    reports.push_back(
-        {.window = *window_,
-         .event = EventOf(WebMouseEvent::Type::kMouseMove, modifiers)});
+    add_move();
     return reports;
   }
 
@@ -119,18 +121,16 @@ std::vector<MachineMouse::Report> MachineMouse::Move(uint64_t window,
     return reports;
   }
 
-  const WebMouseEvent move =
-      EventOf(WebMouseEvent::Type::kMouseMove, modifiers);
   // WindowEventDispatcher sends the view an ET_MOUSE_ENTERED before the first
   // move there, which becomes a move too.
   const bool is_entry = !window_;
   window_ = window;
   if (is_entry) {
-    reports.push_back({.window = window, .event = move});
+    add_move();
   }
   // A button went down in a window that has closed.
   if (buttons_ ? !is_entry : IsNewPixel(window)) {
-    reports.push_back({.window = window, .event = move});
+    add_move();
   }
   return reports;
 }
@@ -146,7 +146,7 @@ std::vector<MachineMouse::Report> MachineMouse::Press(Button button,
   buttons_ |= ModifierOf(button);
   WebMouseEvent event = EventOf(WebMouseEvent::Type::kMouseDown, modifiers);
   event.button = button;
-  event.click_count = RepeatCountOf(event);
+  CountClicks(event);
   // Recorded: a second press on the same place has none.
   needs_settling_ = std::exchange(has_moved_since_press_, false);
   return {{.window = *window_, .event = event}};
@@ -162,7 +162,7 @@ std::vector<MachineMouse::Report> MachineMouse::Release(Button button,
   }
   WebMouseEvent event = EventOf(WebMouseEvent::Type::kMouseUp, modifiers);
   event.button = button;
-  event.click_count = RepeatCountOf(event);
+  CountClicks(event);
   std::vector<Report> reports = {{.window = *window_, .event = event}};
   // Windows held WM_MOUSELEAVE back while the window had the mouse.
   if (!buttons_ && !IsInViewport(place_)) {
@@ -180,8 +180,9 @@ std::vector<MachineMouse::Report> MachineMouse::Settle(uint32_t modifiers) {
       (!buttons_ && !IsNewPixel(*window_))) {
     return {};
   }
-  return {{.window = *window_,
-           .event = EventOf(WebMouseEvent::Type::kMouseMove, modifiers)}};
+  WebMouseEvent move = EventOf(WebMouseEvent::Type::kMouseMove, modifiers);
+  CountClicks(move);
+  return {{.window = *window_, .event = move}};
 }
 
 bool MachineMouse::IsIn(uint64_t window) const {
@@ -219,37 +220,29 @@ bool MachineMouse::IsNewPixel(uint64_t window) {
   return std::exchange(last_mouse_move_location_[window], pixel) != pixel;
 }
 
-int MachineMouse::RepeatCountOf(const WebMouseEvent& event) {
-  if (event.type == WebMouseEvent::Type::kMouseUp) {
-    // If last_click_event_ has changed since this button was pressed return a
-    // click count of 1.
-    return last_click_ && last_click_->button == event.button
-               ? last_click_->count
-               : 1;
-  }
-
-  // These values match the Windows defaults. The place is one of the display's
-  // pixels, as Windows' message has it.
+void MachineMouse::CountClicks(WebMouseEvent& event) {
+  // Windows' defaults of SM_CXDOUBLECLK and SM_CYDOUBLECLK, in the display's
+  // pixels, and of GetDoubleClickTime().
+  constexpr int kDoubleClickSize = 4;
   constexpr base::TimeDelta kDoubleClickTime = base::Milliseconds(500);
-  constexpr int kDoubleClickWidth = 4;
-  constexpr int kDoubleClickHeight = 4;
-  constexpr int kMostClicks = 3;
-  Click click = {.button = event.button,
-                 .modifiers = event.modifiers,
-                 .place = place_,
-                 .time_stamp = event.time_stamp,
-                 .count = 1};
-  // IsRepeatedClickEvent().
-  if (last_click_ && last_click_->modifiers == click.modifiers &&
-      click.time_stamp - last_click_->time_stamp <= kDoubleClickTime &&
-      std::abs(click.place.x() - last_click_->place.x()) <=
-          kDoubleClickWidth / 2 &&
-      std::abs(click.place.y() - last_click_->place.y()) <=
-          kDoubleClickHeight / 2) {
-    click.count = std::min(last_click_->count + 1, kMostClicks);
+  const bool cancels_previous_click =
+      std::abs(clicks_.place.x() - place_.x()) > kDoubleClickSize / 2 ||
+      std::abs(clicks_.place.y() - place_.y()) > kDoubleClickSize / 2 ||
+      event.time_stamp - clicks_.time_stamp > kDoubleClickTime;
+  if (event.type == WebMouseEvent::Type::kMouseDown) {
+    if (!cancels_previous_click && event.button == clicks_.button) {
+      ++clicks_.count;
+    } else {
+      clicks_.count = 1;
+      clicks_.place = place_;
+    }
+    clicks_.time_stamp = event.time_stamp;
+    clicks_.button = event.button;
+  } else if (event.type == WebMouseEvent::Type::kMouseMove &&
+             cancels_previous_click) {
+    clicks_ = {.button = clicks_.button};
   }
-  last_click_ = click;
-  return click.count;
+  event.click_count = clicks_.count;
 }
 
 bool MachineMouse::IsInViewport(const gfx::Point& place) const {
