@@ -57,6 +57,8 @@ class PointerEventFactory {
   // GetLastPointerPosition(): where on the screen the last event was, or
   // `mouse_event` is if none was.
   gfx::PointF GetLastPointerPosition(const WebMouseEvent& mouse_event) const;
+  // The next event has moved by nothing.
+  void RemoveLastPosition() { last_position_.reset(); }
 
  private:
   std::optional<gfx::PointF> last_position_;
