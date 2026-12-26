@@ -3252,10 +3252,10 @@ std::string EncodeDocumentOpened(uint64_t document, uint64_t opener) {
 
 std::string EncodeWindowOpened(const PageWindowOpened& opened) {
   const char flags = static_cast<char>(opened.flags);
-  return EncodeFrame(
-      PageMessage::kWindowOpened,
-      base::StrCat({EncodeUint64(opened.window), EncodeUint64(opened.opener),
-                    std::string_view(&flags, 1)}));
+  return EncodeFrame(PageMessage::kWindowOpened,
+                     base::StrCat({EncodeUint64(opened.window),
+                                   EncodeUint64(opened.opener),
+                                   std::string_view(&flags, 1)}));
 }
 
 std::string EncodeWindowClosed(uint64_t window) {
