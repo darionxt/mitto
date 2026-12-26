@@ -30,6 +30,7 @@
 #include <string>
 
 #include "base/notreached.h"
+#include "base/strings/string_util.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_text_area_element.h"
 #include "mitto/css/css_selector.h"
@@ -91,6 +92,14 @@ uint32_t PositiveOr(const Element& element,
     return default_value;
   }
   return *number;
+}
+
+// ParseAttribute()'s wrap: also the values of a Netscape extension of
+// HTML 3.0, which are deprecated.
+bool HasHardWrap(const std::u16string* value) {
+  return value && (base::EqualsCaseInsensitiveASCII(*value, u"physical") ||
+                   base::EqualsCaseInsensitiveASCII(*value, u"hard") ||
+                   base::EqualsCaseInsensitiveASCII(*value, u"on"));
 }
 
 // Element::SetUnsignedIntegralAttribute().
@@ -320,7 +329,12 @@ void HTMLTextAreaElement::AppendToFormData(FormData& form_data) {
   if (!name || name->empty()) {
     return;
   }
-  form_data.AppendFromElement(*name, Value());
+
+  GetDocument().UpdateStyleAndLayout();
+
+  form_data.AppendFromElement(*name, HasHardWrap(FindAttribute(u"wrap"))
+                                         ? ValueWithHardLineBreaks()
+                                         : Value());
   if (const std::u16string* const dirname = FindAttribute(u"dirname")) {
     form_data.AppendFromElement(*dirname, DirectionForFormData());
   }

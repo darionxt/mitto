@@ -408,6 +408,37 @@ TEST(TextControlBoxesTest, ResolveValueOffset) {
   EXPECT_EQ(offset(u"c", 3), "3:3");
 }
 
+// Blink's HTMLTextAreaElementTest.ValueWithHardLineBreaks and ...Rtl.
+TEST(TextControlBoxesTest, ValueWithHardLineBreaks) {
+  const TextControlDocument document(
+      u"<body><style>textarea { height: 200px }</style>"
+      // Four characters in a line, and 16.
+      u"<textarea id=a style='width: 36px'></textarea>"
+      u"<textarea id=b style='width: 141px'></textarea>"
+      u"<textarea id=c style='display: none'>12345678</textarea>");
+  const auto value = [&document](std::u16string_view id) {
+    document.Place(id);
+    return document.Control(id).ValueWithHardLineBreaks();
+  };
+  TextControlElement& control = document.Control(u"a");
+  EXPECT_EQ(value(u"a"), u"");
+  SetValue(control, u"12345678");
+  EXPECT_EQ(value(u"a"), u"1234\n5678");
+  SetValue(control, u"1234567890\n");
+  EXPECT_EQ(value(u"a"), u"1234\n5678\n90\n");
+  SetValue(control, u"ab\n\nabcdef\n\n");
+  EXPECT_EQ(value(u"a"), u"ab\n\nabcd\nef\n\n");
+  // A line keeps the space that it breaks at.
+  SetValue(control, u"ab cd ef");
+  EXPECT_EQ(value(u"a"), u"ab \ncd \nef");
+
+  SetValue(document.Control(u"b"),
+           u"\u202eHebrew\u202d English \u202eArabic\u202d");
+  EXPECT_EQ(value(u"b"), u"\u202eHebrew\u202d English \n\u202eArabic\u202d");
+  // Without a box there are no lines.
+  EXPECT_EQ(document.Control(u"c").ValueWithHardLineBreaks(), u"12345678");
+}
+
 }  // namespace
 
 }  // namespace mitto

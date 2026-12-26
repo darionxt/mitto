@@ -192,6 +192,9 @@ class TextControlElement : public HTMLFormControlElement {
   // The Text node of the inner editor that an offset in the value is in, or at
   // the end of, and the offset in it, or null for no text.
   std::pair<Text*, uint32_t> ResolveValueOffset(uint32_t target) const;
+  // The value with a newline also where the layout, which must be up to date,
+  // breaks a line of its text, or as it is while the control has no box.
+  std::u16string ValueWithHardLineBreaks() const;
   // Appends `value` to a textarea's inner editor, or to what goes into one, as
   // Text nodes and a br for each newline.
   static void AppendTextOrBr(std::u16string_view value, Node& container);

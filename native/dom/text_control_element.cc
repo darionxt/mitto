@@ -60,10 +60,12 @@
 
 #include <algorithm>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 
+#include "base/check.h"
 #include "base/check_op.h"
 #include "base/functional/bind.h"
 #include "base/notreached.h"
@@ -92,6 +94,13 @@
 #include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/inline/inline_break_token.h"
+#include "mitto/layout/inline/inline_cursor.h"
+#include "mitto/layout/inline/inline_node.h"
+#include "mitto/layout/inline/offset_mapping.h"
+#include "mitto/layout/layout_block_flow.h"
+#include "mitto/layout/layout_object.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/style_text_types.h"
 #include "v8/include/cppgc/persistent.h"
@@ -155,6 +164,58 @@ const Text* AsText(const Node* node) {
 bool IsBreak(const Node* node) {
   return node && node->IsElementNode() &&
          static_cast<const Element*>(node)->HasHTMLTagName(u"br");
+}
+
+// Where the next line after `cursor`'s begins that its text did not fit in
+// the line before, or null after the last one.
+std::optional<OffsetMapping::DOMPosition> GetNextSoftBreak(
+    const OffsetMapping& mapping,
+    InlineCursor& cursor) {
+  while (cursor) {
+    DCHECK(cursor.Current().IsLineBox());
+    const InlineBreakToken* const break_token =
+        cursor.Current().GetInlineBreakToken();
+    cursor.MoveToNextLine();
+    // We don't need to emit a LF for the last line.
+    if (!cursor) {
+      return std::nullopt;
+    }
+    if (break_token && !break_token->IsForcedBreak()) {
+      return mapping.GetFirstPosition(break_token->StartTextOffset());
+    }
+  }
+  return std::nullopt;
+}
+
+// Appends the text of `node` with a newline at each such break in it.
+void AppendWrappedNode(
+    const Node& node,
+    const OffsetMapping& mapping,
+    InlineCursor& cursor,
+    std::optional<OffsetMapping::DOMPosition>& break_position,
+    std::u16string& result) {
+  if (IsBreak(&node)) {
+    if (!TextControlElement::IsPlaceholderBreakElement(&node)) {
+      result += u'\n';
+    }
+  } else if (const Text* const text = AsText(&node)) {
+    const std::u16string_view data = text->Data();
+    size_t position = 0;
+    while (break_position && break_position->node == &node &&
+           break_position->offset <= data.size()) {
+      const size_t break_offset = break_position->offset;
+      if (break_offset > position) {
+        result += data.substr(position, break_offset - position);
+        position = break_offset;
+        result += u'\n';
+      }
+      break_position = GetNextSoftBreak(mapping, cursor);
+    }
+    result += data.substr(position);
+  }
+  while (break_position && break_position->node == &node) {
+    break_position = GetNextSoftBreak(mapping, cursor);
+  }
 }
 
 }  // namespace
@@ -474,7 +535,6 @@ HTMLBRElement* TextControlElement::CreatePlaceholderBreakElement() const {
   return element;
 }
 
-// static
 std::pair<Text*, uint32_t> TextControlElement::ResolveValueOffset(
     uint32_t target) const {
   if (!inner_editor_) {
@@ -504,6 +564,45 @@ std::pair<Text*, uint32_t> TextControlElement::ResolveValueOffset(
   return {last_text, last_text ? last_text->Length() : 0};
 }
 
+std::u16string TextControlElement::ValueWithHardLineBreaks() const {
+  const LayoutBlockFlow* const layout_object =
+      inner_editor_
+          ? DynamicTo<LayoutBlockFlow>(inner_editor_->GetLayoutObject())
+          : nullptr;
+  if (!layout_object) {
+    return Value();
+  }
+
+  std::u16string result;
+  bool has_valid_ifcs = false;
+  // Each line of the value is in an anonymous block of its own.
+  for (LayoutObject* child = layout_object->FirstChild(); child;
+       child = child->NextSibling()) {
+    LayoutBlockFlow* const anonymous = To<LayoutBlockFlow>(child);
+    InlineCursor cursor(*anonymous);
+    if (!cursor) {
+      continue;
+    }
+    const OffsetMapping* const mapping =
+        InlineNode::GetOffsetMapping(anonymous);
+    if (!mapping) {
+      continue;
+    }
+    has_valid_ifcs = true;
+    std::optional<OffsetMapping::DOMPosition> break_position =
+        GetNextSoftBreak(*mapping, cursor);
+    const Node* node =
+        anonymous->FirstChild() ? anonymous->FirstChild()->GetNode() : nullptr;
+    for (; node && node->GetLayoutObject() &&
+           node->GetLayoutObject()->Parent() == anonymous;
+         node = node->NextSibling()) {
+      AppendWrappedNode(*node, *mapping, cursor, break_position, result);
+    }
+  }
+  return has_valid_ifcs ? result : Value();
+}
+
+// static
 bool TextControlElement::IsPlaceholderBreakElement(const Node* node) {
   if (!IsBreak(node)) {
     return false;
