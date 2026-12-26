@@ -141,7 +141,7 @@ bool IsWithinScopeOfAnchor(const SelectionInDomTree& selection) {
   if (selection.IsNone()) {
     return false;
   }
-  const Element* const root = RootEditableElementOf(selection.anchor);
+  const Node* const root = RootEditableElementOf(selection.anchor);
   const Node& scope =
       root ? *root : TreeScopeOf(*selection.anchor.ComputeContainerNode());
   return scope.IsInclusiveAncestorOf(
