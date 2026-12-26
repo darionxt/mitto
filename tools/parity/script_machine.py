@@ -47,7 +47,7 @@ def _screen(machine: Machine) -> tuple[int, int]:
 def _visual_extent(extent: int, scale: float) -> float:
     """Return a side of the viewport as visualViewport gives it: whole pixels of the display, over the scale.
 
-    innerWidth and innerHeight round what this leaves a fraction, such as 776.8 for 777 at a scale of 1.25. Blink divides
+    innerWidth and innerHeight round what this leaves a fraction, such as 610.4 for 610 at a scale of 1.25. Blink divides
     in single precision, in VisualViewport::VisibleHeightCSSPx() and its kin.
     """
     pixels = math.floor(extent * scale + 0.5)
