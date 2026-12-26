@@ -171,6 +171,9 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   // An option's access key: it gives the select the focus and selects
   // `option`, or deselects it if it is selected.
   void SelectOptionByAccessKey(HTMLOptionElement* option);
+  // The user selects every option of a list box.
+  bool CanSelectAll() const { return !UsesMenuList(); }
+  void SelectAll();
 
   // What its options, optgroups and hr elements tell it.
   void OptionSelectionStateChanged(HTMLOptionElement* option,

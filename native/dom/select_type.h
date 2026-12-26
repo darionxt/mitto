@@ -85,6 +85,8 @@ class SelectType : public cppgc::GarbageCollected<SelectType> {
   virtual void ListBoxOnChange() {}
   virtual void ClearLastOnChangeSelection() {}
   virtual void SetListBoxActiveSelection(HTMLOptionElement* option) {}
+  // The user selects every option, if the select is multiple.
+  virtual void SelectAll() {}
 
  protected:
   enum SkipDirection { kSkipBackwards = -1, kSkipForwards = 1 };

@@ -727,7 +727,8 @@ void Selection::Modify(const std::u16string& alter,
   }
 
   GetDocument().UpdateStyleAndLayout();
-  selection->Modify(*alteration_value, *direction_value, *granularity_value);
+  selection->Modify(*alteration_value, *direction_value, *granularity_value,
+                    SetSelectionBy::kSystem);
 }
 
 Node* Selection::ShadowAdjustedNode(const Position& position) const {

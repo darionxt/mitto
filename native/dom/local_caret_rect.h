@@ -9,6 +9,7 @@
 
 #include "mitto/dom/editing_forward.h"
 #include "mitto/layout/caret_rect.h"
+#include "ui/gfx/geometry/rect.h"
 
 namespace mitto {
 
@@ -16,6 +17,10 @@ namespace mitto {
 // date.
 LocalCaretRect LocalCaretRectOfPosition(
     const PositionInFlatTreeWithAffinity& position);
+
+// The same in the document's coordinates, with every transform, as the least
+// whole pixels that hold it.
+gfx::Rect AbsoluteCaretBoundsOf(const PositionInFlatTreeWithAffinity& position);
 
 }  // namespace mitto
 

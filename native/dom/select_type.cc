@@ -219,6 +219,7 @@ class ListBoxSelectType final : public SelectType {
     SetActiveSelectionAnchor(option);
     SetActiveSelectionEnd(option);
   }
+  void SelectAll() override;
 
  private:
   bool HandleKeydownEvent(const KeyboardEvent& event);
@@ -507,6 +508,23 @@ void ListBoxSelectType::UpdateListBoxSelection(bool deselect_other_options) {
   }
 
   UpdateMultiSelectFocus();
+}
+
+void ListBoxSelectType::SelectAll() {
+  if (!select_->GetLayoutObject() || !select_->IsMultiple()) {
+    return;
+  }
+
+  // Save the selection so it can be compared to the new selectAll selection
+  // when dispatching change events.
+  SaveLastSelection();
+
+  active_selection_state_ = true;
+  SetActiveSelectionAnchor(NextSelectableOption(nullptr));
+  SetActiveSelectionEnd(PreviousSelectableOption(nullptr));
+
+  UpdateListBoxSelection(/*deselect_other_options=*/false);
+  ListBoxOnChange();
 }
 
 void ListBoxSelectType::SaveListboxActiveSelection() {

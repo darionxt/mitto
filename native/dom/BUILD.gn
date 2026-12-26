@@ -378,6 +378,8 @@ source_set("dom") {
     "editing_strategy.h",
     "editing_utilities.cc",
     "editing_utilities.h",
+    "editor_key_bindings.cc",
+    "editor_key_bindings.h",
     "element.cc",
     "element.h",
     "element_focus.cc",

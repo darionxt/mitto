@@ -837,6 +837,12 @@ void HTMLSelectElement::TypeAheadFind(const KeyboardEvent& event) {
   select_type->ListBoxOnChange();
 }
 
+void HTMLSelectElement::SelectAll() {
+  // Its events' listeners may give the select another kind.
+  const cppgc::Persistent<SelectType> select_type(select_type_.Get());
+  select_type->SelectAll();
+}
+
 void HTMLSelectElement::SelectOptionByAccessKey(HTMLOptionElement* option) {
   // First bring into focus the list box.
   if (!IsFocused()) {

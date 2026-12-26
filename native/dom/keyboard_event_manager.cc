@@ -11,10 +11,12 @@
 #include "mitto/css/css_selector.h"
 #include "mitto/dom/close_watcher.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/editor_key_bindings.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/focus_controller.h"
 #include "mitto/dom/focus_params.h"
+#include "mitto/dom/focusgroup.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/input_device_capabilities.h"
@@ -164,11 +166,31 @@ void KeyboardEventManager::DefaultKeyboardEventHandler(Frame& frame,
   if (event.Type() != u"keydown" || event.KeyCode() == 0xE5) {
     return;
   }
-  if (event.Key() == u"Tab") {
+  Document& document = frame.DomWindow()->GetDocument();
+  // Editor commands can consume Home/End before focusgroup navigation, so try
+  // focusgroup navigation first.
+  const std::u16string& key = event.Key();
+  const bool is_home_or_end = key == u"Home" || key == u"End";
+  if ((is_home_or_end && focusgroup::HandleKeyboardEvent(event, document)) ||
+      HandleEditingKeyboardEvent(document, event)) {
+    event.SetDefaultHandled();
+    return;
+  }
+
+  // The editor's events may have taken the document away.
+  if (!frame.DomWindow() || !frame.DomWindow()->HasDocument() ||
+      &frame.DomWindow()->GetDocument() != &document) {
+    return;
+  }
+  if (key == u"Tab") {
     DefaultTabEventHandler(frame, event);
-  } else if (event.Key() == u"Escape") {
+  } else if (key == u"Escape") {
     // DefaultEscapeEventHandler().
     frame.DomWindow()->GetCloseWatcherStack().EscapeKeyHandler(event);
+  } else if (key != u"Enter" &&
+             focusgroup::HandleKeyboardEvent(event, document)) {
+    // DefaultNavigationKeyEventHandler().
+    event.SetDefaultHandled();
   }
 }
 

@@ -81,12 +81,17 @@
 #include <optional>
 
 #include "base/notreached.h"
+#include "mitto/bindings/dictionaries.h"
 #include "mitto/dom/character_data.h"
+#include "mitto/dom/compare_positions.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/event.h"
+#include "mitto/dom/flat_tree.h"
 #include "mitto/dom/focus_controller.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/html_select_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/node_traversal.h"
 #include "mitto/dom/range.h"
@@ -187,6 +192,49 @@ Position UpdatePositionAfterAdoptingTextNodeSplit(const Position& position,
 
 }  // namespace
 
+namespace {
+
+// Whether no listener canceled the selectstart event at `target`, which is
+// null for no event.
+bool DispatchSelectStart(Node* target) {
+  if (!target) {
+    return true;
+  }
+  // Event::CreateCancelableBubble().
+  bindings::EventInit init;
+  init.bubbles = true;
+  init.cancelable = true;
+  Event* const event = Event::Create(u"selectstart", init);
+  event->SetTrusted(true);
+  return target->DispatchEvent(event);
+}
+
+// Node::ContainsIncludingHostElements(). A text control holds no template.
+bool ContainsIncludingHostElements(const Element& element, const Node& node) {
+  for (const Node* current = &node; current;
+       current = current->ParentOrShadowHostNode()) {
+    if (current == &element) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The child of a shadow root that holds `position`, or null.
+Node* NonBoundaryShadowTreeRootNode(const Position& position) {
+  Node* root = position.AnchorNode();
+  while (root && !root->IsShadowRoot()) {
+    Node* const parent = root->ParentOrShadowHostNode();
+    if (parent && parent->IsShadowRoot()) {
+      return root;
+    }
+    root = parent;
+  }
+  return root;
+}
+
+}  // namespace
+
 FrameSelection::End::End(const Position& position)
     : anchor_node_(position.AnchorNode()),
       offset_(position.IsOffsetInAnchor() ? position.OffsetInContainerNode()
@@ -232,6 +280,98 @@ VisibleSelection FrameSelection::ComputeVisibleSelectionInDomTree() const {
   return VisibleSelection(GetSelectionInDomTree());
 }
 
+bool FrameSelection::SelectionHasFocus() const {
+  GetDocument().UpdateStyleAndLayout();
+  const VisibleSelectionInFlatTree selection(
+      ToSelectionInFlatTree(GetSelectionInDomTree()));
+  if (selection.IsNone()) {
+    return false;
+  }
+  const Node* current = selection.Start().ComputeContainerNode();
+  if (!current) {
+    return false;
+  }
+
+  // No focused element means document root has focus.
+  const Element* const focused_element = GetDocument().FocusedElement()
+                                             ? GetDocument().FocusedElement()
+                                             : GetDocument().DocumentElement();
+  if (!focused_element) {
+    return false;
+  }
+  // If focus is on the delegated target of a shadow host with delegatesFocus,
+  // selection could be on focus even if focused element does not contain
+  // current selection start.
+  if (IsTextControl(*focused_element) &&
+      ContainsIncludingHostElements(*focused_element, *current)) {
+    return true;
+  }
+
+  // Selection has focus if it contains the focused element.
+  const PositionInFlatTree focused_position =
+      PositionInFlatTree::FirstPositionInNode(*focused_element);
+  if (ComparePositions(selection.Start(), focused_position) <= 0 &&
+      ComparePositions(selection.End(), focused_position) >= 0) {
+    return true;
+  }
+
+  const bool is_editable = IsEditable(*current);
+  const Node* tree_scope = &current->TreeRoot();
+  do {
+    // If the selection is within an editable sub tree and that sub tree
+    // doesn't have focus, the selection doesn't have focus either. An element
+    // can be not editable because -webkit-user-modify is inherited on the DOM
+    // tree instead of the flat tree, so editability counts only in the same
+    // tree scope.
+    if (is_editable && !IsEditable(*current) &&
+        tree_scope == &current->TreeRoot()) {
+      return false;
+    }
+    // Selection has focus if its sub tree has focus.
+    if (current == focused_element) {
+      return true;
+    }
+    // If current is a shadow host with delegatesFocus, then it cannot be the
+    // focused element and we should compare with its focusable area instead.
+    if (current->IsElementNode()) {
+      const Element& element = static_cast<const Element&>(*current);
+      if (element.IsShadowHostWithDelegatesFocus() &&
+          element.GetFocusableArea() == focused_element) {
+        return true;
+      }
+    }
+    // If we are stepping out of a shadow tree, the tree scope should be
+    // updated to the tree we step into.
+    const Node* const parent_node = current->ParentNode();
+    const bool stepping_out_of_shadow_tree =
+        tree_scope == &current->TreeRoot() && parent_node &&
+        parent_node->IsShadowRoot();
+    current = FlatTreeTraversal::Parent(*current);
+    if (stepping_out_of_shadow_tree && current) {
+      tree_scope = &current->TreeRoot();
+    }
+  } while (current);
+  return false;
+}
+
+bool FrameSelection::IsHidden() const {
+  if (SelectionHasFocus()) {
+    return false;
+  }
+  const Node* const start =
+      ComputeVisibleSelectionInDomTree().Start().ComputeContainerNode();
+  if (!start) {
+    return true;
+  }
+  // The selection doesn't have focus, so hide everything but range selections.
+  if (!GetSelectionInDomTree().IsRange()) {
+    return true;
+  }
+  // An unfocused range in a text control, which then has no focus either.
+  const Element* const host = start->OwnerShadowHost();
+  return host && IsTextControl(*host);
+}
+
 bool FrameSelection::SetSelectionDeprecated(
     const SelectionInDomTree& selection) {
   // A selection is directional already, and the handles that Blink tells of
@@ -272,21 +412,103 @@ void FrameSelection::SetSelection(const SelectionInDomTree& selection,
   }
 }
 
-void FrameSelection::Modify(SelectionModifyAlteration alter,
+bool FrameSelection::Modify(SelectionModifyAlteration alter,
                             SelectionModifyDirection direction,
-                            TextGranularity granularity) {
+                            TextGranularity granularity,
+                            SetSelectionBy set_selection_by) {
+  const bool is_by_user = set_selection_by == SetSelectionBy::kUser;
   const std::optional<ModifiedSelection> modified =
       ModifySelection(GetSelectionInDomTree(), alter, direction, granularity,
                       line_direction_point_);
   if (!modified) {
-    return;
+    // Even if selection isn't changed, we prevent to default action, e.g.
+    // scroll window when caret is at end of content editable.
+    return is_by_user;
   }
-  SetSelection(modified->selection, SelectionFocus::kSet);
+  SelectionInDomTree selection = modified->selection;
+  if (is_by_user && selection.IsRange() &&
+      ComputeVisibleSelectionInDomTree().IsCaret()) {
+    if (!DispatchSelectStart(ComputeVisibleSelectionInDomTree()
+                                 .Focus()
+                                 .ComputeContainerNode()) ||
+        !IsAvailable()) {
+      return false;
+    }
+    // Blink makes the selection visible again here, after the listeners. One
+    // that they took a node of away has no place left.
+    if (!selection.anchor.IsValidFor(GetDocument()) ||
+        !selection.focus.IsValidFor(GetDocument())) {
+      return true;
+    }
+    GetDocument().UpdateStyleAndLayout();
+    selection = VisibleSelection(selection).AsSelection();
+  }
+  SetSelection(selection, SelectionFocus::kSet);
   // This stays, in Blink too, where a listener to a focus event has put the
   // selection into another column.
   if (modified->line_direction_point) {
     line_direction_point_ = modified->line_direction_point;
   }
+  return true;
+}
+
+bool FrameSelection::ModifyByPage(SelectionModifyAlteration alter,
+                                  int32_t vertical_distance,
+                                  SelectionModifyDirection direction) {
+  const std::optional<SelectionInDomTree> modified = ModifySelectionByPage(
+      GetSelectionInDomTree(), alter, vertical_distance, direction);
+  if (!modified) {
+    return false;
+  }
+  SetSelection(*modified, SelectionFocus::kSet);
+  return true;
+}
+
+void FrameSelection::SelectAllByUser() {
+  if (Element* const focused_element = GetDocument().FocusedElement();
+      focused_element && IsHTMLElementNamed(*focused_element, u"select")) {
+    auto& select = static_cast<HTMLSelectElement&>(*focused_element);
+    if (select.CanSelectAll()) {
+      select.SelectAll();
+      return;
+    }
+  }
+
+  Node* root = nullptr;
+  Node* select_start_target = nullptr;
+  if (IsHidden()) {
+    // Hidden selection appears as no selection to user, in which case user-
+    // triggered SelectAll should act as if there is no selection.
+    root = GetDocument().DocumentElement();
+    select_start_target = GetDocument().Body();
+  } else {
+    const Position start = ComputeVisibleSelectionInDomTree().Start();
+    Node* const shadow_root = NonBoundaryShadowTreeRootNode(start);
+    if (IsEditablePosition(start)) {
+      root = const_cast<Node*>(HighestEditableRoot(start));
+      select_start_target = shadow_root ? shadow_root->OwnerShadowHost() : root;
+    } else if (shadow_root) {
+      root = shadow_root;
+      select_start_target = root->OwnerShadowHost();
+    } else {
+      root = GetDocument().DocumentElement();
+      select_start_target = GetDocument().Body();
+    }
+  }
+  if (!root || EditingIgnoresContent(*root)) {
+    return;
+  }
+
+  if (select_start_target) {
+    // The listeners may take the frame, the document or `root` away.
+    if (!DispatchSelectStart(select_start_target) || !IsAvailable() ||
+        !root->IsConnected() || &root->GetDocument() != &GetDocument()) {
+      return;
+    }
+  }
+  SetSelection(SelectionInDomTree{Position::FirstPositionInNode(*root),
+                                  Position::LastPositionInNode(*root)},
+               SelectionFocus::kSet);
 }
 
 void FrameSelection::Clear() {
