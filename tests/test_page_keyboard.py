@@ -170,6 +170,32 @@ def test_type_needs_the_element_and_its_focus(page: Any) -> None:
     assert _seen(page) == ["keydown a", "keypress a", "keyup a"]
 
 
+def test_type_that_fails_leaves_the_keys_as_they_are(page: Any) -> None:
+    page.keyboard.down("Shift", timeout=_TIMEOUT)
+    with pytest.raises(PageInputError):
+        page.type("#none", "A", timeout=_TIMEOUT)
+    page.keyboard.down("b", timeout=_TIMEOUT)
+    assert _seen(page) == ["keydown Shift", "keydown B", "keypress B"]
+
+
+def test_type_goes_into_a_frame_that_has_the_focus(page: Any) -> None:
+    page.evaluate(
+        """{
+          const frame = document.createElement("iframe");
+          frame.id = "frame";
+          document.body.append(frame);
+          window.inner = [];
+          frame.contentDocument.body.innerHTML = "<input>";
+          frame.contentWindow.addEventListener("keydown", (event) => inner.push(event.key));
+          frame.contentDocument.querySelector("input").focus();
+        } 0""",
+        timeout=_TIMEOUT,
+    )
+    page.type("#frame", "a", timeout=_TIMEOUT)
+    assert page.evaluate("inner", timeout=_TIMEOUT) == ["a"]
+    assert _seen(page) == []
+
+
 def test_a_chord_holds_its_keys(page: Any) -> None:
     page.press("Control+Shift+ArrowLeft", timeout=_TIMEOUT)
     keys = _keys(page)
@@ -226,6 +252,12 @@ def test_keys_are_played_at_their_times(page: Any) -> None:
     ):
         assert after - before > least - 25
     assert downs[3] - ups[2] > 275
+
+
+def test_the_first_key_waits_too(page: Any) -> None:
+    started = time.monotonic()
+    page.keyboard.down("a", after=0.4, timeout=_TIMEOUT)
+    assert time.monotonic() - started >= 0.4
 
 
 def test_a_timeout_ends_the_wait_and_not_the_input(page: Any) -> None:
@@ -292,6 +324,21 @@ def test_a_popup_that_closes_ends_its_input(page: Any) -> None:
     assert _seen(page) == ["keydown Enter", "keypress Enter", "keyup Enter"]
 
 
+def test_a_popup_that_closes_ends_a_wait_of_its_input(page: Any) -> None:
+    popup = _open_popup(page)
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        waiting = pool.submit(popup.keyboard.down, "a", after=_AN_HOUR)
+        time.sleep(0.3)
+        # This one waits behind it.
+        behind = pool.submit(popup.keyboard.down, "b", after=_AN_HOUR)
+        time.sleep(0.1)
+        page.evaluate("popup.close(); 0", timeout=_TIMEOUT)
+        assert isinstance(waiting.exception(_TIMEOUT), PageError)
+        assert isinstance(behind.exception(_TIMEOUT), PageError)
+    page.press("Enter", timeout=_TIMEOUT)
+    assert _seen(page) == ["keydown Enter", "keypress Enter", "keyup Enter"]
+
+
 def _activation(page: Any) -> list[bool]:
     return page.evaluate(
         "[navigator.userActivation.isActive, navigator.userActivation.hasBeenActive]", timeout=_TIMEOUT
@@ -349,6 +396,27 @@ def test_a_script_sees_that_input_is_pending(page: Any) -> None:
     ]
 
 
+@pytest.mark.parametrize(("host", "pending"), [("127.0.0.1", True), ("localhost", False)])
+def test_input_of_another_window_is_pending_for_its_site(page: Any, host: str, pending: bool) -> None:
+    page.evaluate(f"window.popup = open(location.href.replace('127.0.0.1', '{host}')); 0", timeout=_TIMEOUT)
+    popup = page.wait_for_popup(timeout=_TIMEOUT)
+    popup.wait_for_load(timeout=_TIMEOUT)
+    page.evaluate(
+        """setTimeout(() => {
+          const end = performance.now() + 2_000;
+          window.pending = false;
+          while (performance.now() < end) pending ||= navigator.scheduling.isInputPending();
+          window.ended = performance.timeOrigin + performance.now();
+        }, 0); 0""",
+        timeout=_TIMEOUT,
+    )
+    popup.press("a", timeout=_TIMEOUT)
+    # The key came while the script ran.
+    played = popup.evaluate("performance.timeOrigin", timeout=_TIMEOUT) + _keys(popup)[0]["time"]
+    assert page.evaluate("ended", timeout=_TIMEOUT) > played
+    assert page.evaluate("pending", timeout=_TIMEOUT) is pending
+
+
 def test_actions_are_played_as_chromedriver_plays_them(page: Any) -> None:
     actions = [
         {"type": action, "value": value} for value in ("A", "\u00e9", "\ue01b") for action in ("keyDown", "keyUp")
@@ -374,6 +442,12 @@ def test_wrong_arguments_press_nothing(page: Any) -> None:
         page.press("Return", timeout=_TIMEOUT)
     with pytest.raises(ValueError, match="timeout has to be"):
         page.press("a", timeout=0)
+    with pytest.raises(TypeError, match="selector has to be"):
+        page.type(None, "a", timeout=_TIMEOUT)
+    keyboard = {"type": "key", "id": "keyboard"}
+    with pytest.raises(ValueError, match="timeout has to be"):
+        page._perform_actions([{**keyboard, "actions": [{"type": "keyDown", "value": "a"}]}], timeout=0)
+    page._perform_actions([{**keyboard, "actions": [{"type": "keyUp", "value": "a"}]}], timeout=_TIMEOUT)
     assert _seen(page) == []
 
 

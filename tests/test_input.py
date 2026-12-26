@@ -189,7 +189,7 @@ def test_rounding_does_not_add_up(typist: Typist) -> None:
 
 
 def test_a_selector_comes_first(typist: Typist) -> None:
-    assert _whats(typist.type("a", selector="#näme")) == "focus #näme +KeyA -KeyA"
+    assert _whats(typist.type_into("#näme", "a")) == "focus #näme +KeyA -KeyA"
 
 
 @pytest.mark.parametrize(
@@ -244,10 +244,10 @@ _WRONG_ARGUMENTS: dict[str, tuple[Callable[[Any], bytes], type[Exception], str]]
     "gap-type": (lambda typist: typist.type("ab", gaps=["1"]), TypeError, "a gap has to be"),
     "hold": (lambda typist: typist.type("a", hold=math.inf), ValueError, "hold has to be"),
     "hold-type": (lambda typist: typist.type("a", hold=True), TypeError, "hold has to be"),
-    "selector": (lambda typist: typist.type("a", selector=""), ValueError, "selector has to be"),
-    "selector-type": (lambda typist: typist.type("a", selector=1), TypeError, "selector has to be"),
-    "long-selector": (lambda typist: typist.type("a", selector="é" * 32_769), ValueError, "65538"),
-    "bad-selector": (lambda typist: typist.type("a", selector="\ud800"), ValueError, "surrogate"),
+    "selector": (lambda typist: typist.type_into("", "a"), ValueError, "selector has to be"),
+    "selector-type": (lambda typist: typist.type_into(1, "a"), TypeError, "selector has to be"),
+    "long-selector": (lambda typist: typist.type_into("é" * 32_769, "a"), ValueError, "65538"),
+    "bad-selector": (lambda typist: typist.type_into("\ud800", "a"), ValueError, "surrogate"),
     "many": (lambda typist: typist.type("a" * 32_769), ValueError, "65538 times"),
     "long": (lambda typist: typist.type("ab", gaps=[3600]), ValueError, "3600 seconds"),
     "bad-paste": (lambda typist: typist.paste("\udfff"), ValueError, "surrogate"),
@@ -357,6 +357,12 @@ def test_actions_release_only_what_is_down(typist: Typist) -> None:
     typist.perform([_keys(_action("keyDown", "a"))])
     assert _whats(typist.perform(release)) == "-KeyA pause"
     assert _whats(typist.perform(release)) == "pause"
+
+
+def test_actions_release_only_what_their_own_source_pressed(typist: Typist) -> None:
+    typist.perform([{**_keys(_action("keyDown", "a")), "id": "left"}])
+    assert _whats(typist.perform([{**_keys(_action("keyUp", "a")), "id": "right"}])) == "pause"
+    assert _whats(typist.perform([{**_keys(_action("keyUp", "a")), "id": "left"}])) == "-KeyA pause"
 
 
 def test_refused_actions_press_nothing(typist: Typist) -> None:

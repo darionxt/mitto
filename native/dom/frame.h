@@ -42,6 +42,7 @@
 // program's frames are its frames (page_frame.h).
 //
 // Upstream: third_party/blink/renderer/core/frame/frame.h
+// Upstream: third_party/blink/renderer/core/frame/frame.cc
 // Upstream: third_party/blink/renderer/core/page/frame_tree.cc
 // Upstream: third_party/blink/renderer/core/frame/local_frame.cc
 

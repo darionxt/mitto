@@ -30,7 +30,7 @@ InputReceiver::~InputReceiver() = default;
 
 void InputReceiver::Take(InputStep step) {
   if (std::holds_alternative<WebKeyboardEvent>(step.what)) {
-    PendingUserInput::OnDequeue();
+    PendingUserInput::OnDequeue(step.window);
   }
   if (failed_.contains(step.call)) {
     if (std::holds_alternative<InputStep::End>(step.what)) {
@@ -93,7 +93,8 @@ void InputReceiver::NeedFocus(uint64_t call,
          base::StrCat({"no element matches '", selector, "'"}));
     return;
   }
-  const Element* const focused = document.FocusedElement();
+  // The frame's owner while a frame under it has the focus.
+  const Element* const focused = document.AdjustedFocusedElementIn(document);
   if (!focused || !element->IsShadowIncludingInclusiveAncestorOf(*focused)) {
     Fail(call, PageInputOutcome::kNeedsPointer,
          base::StrCat({"the element that matches '", selector,
