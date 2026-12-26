@@ -66,10 +66,12 @@ class MouseEvent : public UIEventWithKeyState {
   static MouseEvent* Create(const std::u16string& type,
                             const bindings::MouseEventInit& init);
 
-  MouseEvent(const std::u16string& type, const bindings::MouseEventInit& init);
+  // `fallback_window` is the window whose zoom counts where `init` has no
+  // view.
   MouseEvent(const std::u16string& type,
              const bindings::MouseEventInit& init,
-             SyntheticEventType synthetic_event_type);
+             SyntheticEventType synthetic_event_type = kRealOrIndistinguishable,
+             const Window* fallback_window = nullptr);
   ~MouseEvent() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
@@ -122,8 +124,11 @@ class MouseEvent : public UIEventWithKeyState {
   bool HasPosition() const {
     return synthetic_event_type_ != SyntheticEventType::kPositionless;
   }
-  // Puts the event at a place of the viewport.
-  void InitCoordinates(double client_x, double client_y);
+  // Puts the event at a place of the viewport, in the zoom of its view, or of
+  // `fallback_window` if it has none.
+  void InitCoordinates(double client_x,
+                       double client_y,
+                       const Window* fallback_window = nullptr);
 
   // The value of Buttons() for the buttons of WebInputEvent::Modifiers.
   static uint16_t WebInputEventModifiersToButtons(uint32_t modifiers);
@@ -158,6 +163,8 @@ class MouseEvent : public UIEventWithKeyState {
  private:
   int32_t movement_x_;
   int32_t movement_y_;
+  // Where it is in the viewport, in layout's units.
+  gfx::PointF absolute_location_;
   mutable gfx::PointF layer_location_;
   mutable bool has_cached_relative_position_ = false;
   cppgc::Member<EventTarget> related_target_;
