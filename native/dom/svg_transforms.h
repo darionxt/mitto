@@ -1,28 +1,3 @@
-// Copyright (C) 2005, 2006 Apple Computer, Inc.  All rights reserved.
-//               2010 Dirk Schulze <krit@webkit.org>
-// Copyright (C) 2013 Google Inc. All rights reserved.
-//
-// Redistribution and use in source and binary forms, with or without
-// modification, are permitted provided that the following conditions
-// are met:
-// 1. Redistributions of source code must retain the above copyright
-//    notice, this list of conditions and the following disclaimer.
-// 2. Redistributions in binary form must reproduce the above copyright
-//    notice, this list of conditions and the following disclaimer in the
-//    documentation and/or other materials provided with the distribution.
-//
-// THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
-// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
-// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
-// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
-// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
-// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
-// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
-// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-//
 // Copyright (C) 2014 Google Inc. All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
@@ -78,9 +53,8 @@
 // SVGAnimatedTransformList, for the transform of graphics elements and
 // clipPath, gradientTransform and patternTransform. A list reads its attribute
 // as Blink parses it and writes back what a page sets, as the other lists do,
-// and a matrix is Blink's AffineTransform, in doubles.
+// and a matrix is an AffineTransform.
 //
-// Upstream: third_party/blink/renderer/platform/transforms/affine_transform.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_matrix_tear_off.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_transform.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_transform_tear_off.cc
@@ -101,6 +75,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/svg_animated_values.h"
 #include "mitto/dom/svg_lists.h"
+#include "mitto/geometry/affine_transform.h"
 #include "v8/include/cppgc/member.h"
 
 namespace mitto {
@@ -110,49 +85,6 @@ class ExceptionState;
 }  // namespace bindings
 
 class SVGElement;
-
-// Blink's AffineTransform: a, b, c, d, e and f, in doubles.
-class SVGAffineTransform {
- public:
-  constexpr SVGAffineTransform() = default;
-  constexpr SVGAffineTransform(double a,
-                               double b,
-                               double c,
-                               double d,
-                               double e,
-                               double f)
-      : values_{a, b, c, d, e, f} {}
-
-  double A() const { return values_[0]; }
-  double B() const { return values_[1]; }
-  double C() const { return values_[2]; }
-  double D() const { return values_[3]; }
-  double E() const { return values_[4]; }
-  double F() const { return values_[5]; }
-  // 0 for a, up to 5 for f.
-  void Set(size_t index, double value) { values_[index] = value; }
-
-  bool IsIdentityOrTranslation() const;
-  bool IsInvertible() const;
-  SVGAffineTransform Inverse() const;
-  // this = this * other.
-  SVGAffineTransform& PreConcat(const SVGAffineTransform& other);
-  // Each in degrees.
-  SVGAffineTransform& Rotate(double angle);
-  SVGAffineTransform& RotateRadians(double angle);
-  SVGAffineTransform& Scale(double sx, double sy);
-  SVGAffineTransform& Translate(double tx, double ty);
-  SVGAffineTransform& RotateFromVector(double x, double y);
-  SVGAffineTransform& SkewX(double angle);
-  SVGAffineTransform& SkewY(double angle);
-  // A point through the matrix, each coordinate clamped to a float.
-  std::array<float, 2> MapPoint(const std::array<float, 2>& point) const;
-
- private:
-  SVGAffineTransform& Shear(double sx, double sy);
-
-  std::array<double, 6> values_ = {1, 0, 0, 1, 0, 0};
-};
 
 // Blink's SVGTransform: a type of SVGTransformType, the angle of rotate,
 // skewX and skewY, and the matrix.
@@ -171,7 +103,7 @@ struct SVGTransformValue {
   static SVGTransformValue FromArguments(const SVGTransformArguments& parsed);
 
   // OnMatrixChange(): a matrix, of no angle.
-  void SetMatrix(const SVGAffineTransform& new_matrix);
+  void SetMatrix(const AffineTransform& new_matrix);
   void SetTranslate(float tx, float ty);
   void SetScale(float sx, float sy);
   void SetRotate(float new_angle, float cx, float cy);
@@ -185,7 +117,7 @@ struct SVGTransformValue {
 
   Type type = kMatrix;
   float angle = 0;
-  SVGAffineTransform matrix;
+  AffineTransform matrix;
 };
 
 class SVGTransform;
@@ -193,14 +125,14 @@ class SVGTransform;
 class SVGMatrix final : public bindings::ScriptWrappable {
  public:
   // createSVGMatrix()'s, and each that a method gives: of no transform.
-  static SVGMatrix* Create(const SVGAffineTransform& value);
+  static SVGMatrix* Create(const AffineTransform& value);
   // A transform's matrix, which reads and writes the transform's.
   static SVGMatrix* ForTransform(SVGTransform& transform);
   // The one a Known Gap gives, such as getCTM()'s: the identity.
   static bindings::ScriptWrappable* CreateForKnownGap(
       const bindings::WrapperTypeInfo& info);
 
-  SVGMatrix(const SVGAffineTransform& value, SVGTransform* transform);
+  SVGMatrix(const AffineTransform& value, SVGTransform* transform);
   ~SVGMatrix() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
@@ -233,14 +165,15 @@ class SVGMatrix final : public bindings::ScriptWrappable {
   SVGMatrix* SkewX(float angle);
   SVGMatrix* SkewY(float angle);
 
-  const SVGAffineTransform& Value() const;
+  const AffineTransform& Value() const;
 
  private:
-  void Set(size_t index,
+  // Calls `setter`, a setter of AffineTransform, on the value.
+  void Set(void (AffineTransform::*setter)(double),
            double value,
            bindings::ExceptionState& exception_state);
 
-  SVGAffineTransform own_value_;
+  AffineTransform own_value_;
   const cppgc::Member<SVGTransform> transform_;
 };
 
@@ -283,7 +216,7 @@ class SVGTransform final : public bindings::ScriptWrappable {
   bool IsReadOnly() const { return read_only_; }
   // What its matrix changed: the transform is a matrix now, which its list
   // writes.
-  void MatrixChanged(const SVGAffineTransform& value);
+  void MatrixChanged(const AffineTransform& value);
   // What a list's insertion takes, as SVGNumber's.
   SVGListItem<SVGTransformValue>* ItemToInsert(SVGAnimatedListBase& list);
 

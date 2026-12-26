@@ -74,6 +74,7 @@
 #include "mitto/bindings/v8_svg_rect.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_transforms.h"
+#include "ui/gfx/geometry/point_f.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
@@ -937,9 +938,11 @@ void SVGPoint::SetY(float value, bindings::ExceptionState& exception_state) {
 }
 
 SVGPoint* SVGPoint::MatrixTransform(SVGMatrix* matrix) {
+  const gfx::PointF point =
+      matrix->Value().MapPoint(gfx::PointF(item_->value[0], item_->value[1]));
   return ForItem(
       *bindings::MakeGarbageCollected<SVGListItem<std::array<float, 2>>>(
-          matrix->Value().MapPoint(item_->value)),
+          std::array<float, 2>{point.x(), point.y()}),
       /*read_only=*/false, nullptr);
 }
 

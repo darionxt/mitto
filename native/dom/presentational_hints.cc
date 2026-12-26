@@ -1515,7 +1515,7 @@ scoped_refptr<const CssValue> TransformFunction(
         return base::MakeRefCounted<CssFunctionValue>(
             name, CssValueList::Separator::kComma, std::move(values));
       };
-  const SVGAffineTransform& matrix = transform.matrix;
+  const AffineTransform& matrix = transform.matrix;
   switch (transform.type) {
     case SVGTransformValue::kRotate: {
       CssValueList::Values values{

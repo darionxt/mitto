@@ -1694,7 +1694,7 @@ SVGPoint* SVGSVGElement::CreateSVGPoint() {
 }
 
 SVGMatrix* SVGSVGElement::CreateSVGMatrix() {
-  return SVGMatrix::Create(SVGAffineTransform());
+  return SVGMatrix::Create(AffineTransform());
 }
 
 SVGRect* SVGSVGElement::CreateSVGRect() {

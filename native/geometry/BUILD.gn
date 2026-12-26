@@ -3,6 +3,8 @@
 
 source_set("geometry") {
   sources = [
+    "affine_transform.cc",
+    "affine_transform.h",
     "infinite_int_rect.h",
     "layout_unit.cc",
     "layout_unit.h",
