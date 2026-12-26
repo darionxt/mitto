@@ -97,7 +97,8 @@
     document.documentElement.style.scrollBehavior = behavior;
     const record = await watch({ events: window, read: () => [scrollX, scrollY], scroll });
     document.documentElement.style.scrollBehavior = "";
-    scrollTo(0, 0);
+    // scrollTo(0, 0) updates no style, so it would still scroll smoothly, into the next try.
+    scrollTo({ top: 0, behavior: "instant" });
     tall.remove();
     return record;
   };
