@@ -21,11 +21,13 @@
 // Boston, MA 02110-1301, USA.
 //
 // Copyright 2015 The Chromium Authors
+// Copyright 2014 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
 // Parses the value of a declaration, for the property that it names.
 //
+// Upstream: third_party/blink/renderer/core/css/parser/css_parser.cc
 // Upstream: third_party/blink/renderer/core/css/parser/css_property_parser.h
 // Upstream: third_party/blink/renderer/core/css/parser/css_property_parser.cc
 
