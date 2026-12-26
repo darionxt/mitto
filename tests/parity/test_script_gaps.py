@@ -243,21 +243,49 @@ _DIV = f"{STYLE}<div>, where nothing is rendered"
 _HR = f"{STYLE}<hr>, where it differs from <div>"
 
 
-def test_what_the_fourth_step_says_of_each_font_compares_font_by_font() -> None:
-    serif = f"{TEXT}the widths in device pixels in serif"
-    names = f"{FONTS_CHECK}of each name"
+_SERIF = f"{TEXT}the widths in device pixels in serif"
+_NAMES = f"{FONTS_CHECK}of each name"
+
+
+def _fourth_step() -> Form:
+    """A Normal Form of format 2 with two values of the fourth step, as a Baseline of Chrome has them."""
     values = {
-        serif: {"value": {"16": [107.203125], "72": [482.3125]}},
-        names: {"value": {"Arial": [True, True], "Helvetica": [True, True]}},
+        _SERIF: {"value": {"16": [107.203125], "72": [482.3125]}},
+        _NAMES: {"value": {"Arial": [True, True], "Helvetica": [True, True]}},
     }
-    baseline: Form = {"format": 2, "objects": [], "values": values, "reports": []}
+    return {"format": 2, "objects": [], "values": values, "reports": []}
+
+
+def test_what_the_fourth_step_says_of_each_font_compares_font_by_font() -> None:
+    baseline = _fourth_step()
     page = copy.deepcopy(baseline)
-    page["values"][serif]["value"]["72"] = [482.328125]
-    page["values"][names]["value"]["Helvetica"] = [True, False]
+
+    assert differences(baseline, page) == []
+
+    page["values"][_SERIF]["value"]["72"] = [482.328125]
+    page["values"][_NAMES]["value"]["Helvetica"] = [True, False]
 
     assert differences(baseline, page) == [
-        (f'values["{serif}"]["72"]', GapKind.BEHAVIOUR, [482.3125], [482.328125]),
-        (f'values["{names}"]["Helvetica"]', GapKind.BEHAVIOUR, [True, True], [True, False]),
+        (f'values["{_SERIF}"]["72"]', GapKind.BEHAVIOUR, [482.3125], [482.328125]),
+        (f'values["{_NAMES}"]["Helvetica"]', GapKind.BEHAVIOUR, [True, True], [True, False]),
+    ]
+
+
+def test_what_the_fourth_step_says_on_one_side_alone_or_throws_is_a_gap() -> None:
+    baseline = _fourth_step()
+    page = copy.deepcopy(baseline)
+    page["values"][_SERIF] = {"throws": "TypeError: Illegal invocation"}
+    page["values"][_NAMES]["value"]["Calibri"] = [True, True]
+    page["values"][f"{FONTS_CHECK}of no name"] = {"value": True}
+
+    assert differences(baseline, page) == [
+        (f'values["{_SERIF}"]', GapKind.BEHAVIOUR, baseline["values"][_SERIF], page["values"][_SERIF]),
+        (f'values["{_NAMES}"]["Calibri"]', GapKind.BEHAVIOUR, None, [True, True]),
+        (f'values["{FONTS_CHECK}of no name"]', GapKind.BEHAVIOUR, None, {"value": True}),
+    ]
+    # The other way round too.
+    assert [(field, mitto, chrome) for field, _, chrome, mitto in differences(page, baseline)] == [
+        (field, chrome, mitto) for field, _, chrome, mitto in differences(baseline, page)
     ]
 
 
