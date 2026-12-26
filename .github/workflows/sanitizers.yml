@@ -472,17 +472,23 @@ jobs:
           UBSAN_OPTIONS: external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
       - name: Fuzz the code that reads a Session's settings, a request's options, cookies, a SOCKS5 proxy's answers, client hints, a response's signatures, a Content-Security-Policy, what Opaque Response Blocking sniffs, HTML, media queries, style sheets, selectors, web fonts and what a Page sends
         if: env.TESTS == 'fuzz'
-        run: .github/fuzz.sh session_settings request_options cookies socks5_auth client_hints sri_message_signatures content_security_policy orb html_tokenizer media_query css_parser css_selector web_font page_messages
+        # Beside each target stand the inputs a second that it must get through, about a tenth of what it did here in
+        # December 2026, or less.
+        run: .github/fuzz.sh session_settings:500 request_options:500 cookies:500 socks5_auth:1000 client_hints:500 sri_message_signatures:200 content_security_policy:100 orb:200 html_tokenizer:200 media_query:100 css_parser:50 css_selector:200 web_font:1000 page_messages:1000
         env:
           ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
           # A pull request only checks that new code does not fail quickly. main and the nightly run look harder.
           FUZZ_SECONDS: ${{ github.event_name == 'pull_request' && 60 || 300 }}
       - name: Fuzz the tree builder, the XML parsers, XPath, XSLT and a page's own fonts
         if: env.TESTS == 'runtime-fuzz'
-        run: .github/fuzz.sh html_tree_builder xml_parser xpath xslt loaded_font
+        run: .github/fuzz.sh html_tree_builder:10 xml_parser:50 xpath:100 xslt:100 loaded_font:50
         env:
           ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
           FUZZ_SECONDS: ${{ github.event_name == 'pull_request' && 60 || 300 }}
+          # The targets with V8 collect its heap every 256 inputs, so nearly every input leaves more allocations than it
+          # frees. libFuzzer would look for leaks after each of those, until it has done so a thousand times, which takes
+          # 0.1 to 0.35 seconds each time. Without it LeakSanitizer still looks once as the process ends, and fails it.
+          FUZZ_FLAGS: -detect_leaks=0
       # A run is random, so the input that crashed it is the only way to repeat it.
       - if: failure() && (env.TESTS == 'fuzz' || env.TESTS == 'runtime-fuzz')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

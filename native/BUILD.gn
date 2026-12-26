@@ -62,14 +62,21 @@ source_set("string_hasher") {
     "string_hasher.cc",
     "string_hasher.h",
   ]
-  deps = [ "//base" ]
+  public_deps = [ "//base" ]
 }
 
-# A map in the order of Blink's hash table, which a page sees in its storage and
-# in the names of @font-feature-values.
+# A map in the order of Blink's hash table, which a page sees in its storage, in
+# the names of @font-feature-values and in which of a family's faces it gets.
+source_set("hash_map") {
+  sources = [ "hash_map.h" ]
+}
+
 source_set("string_hash_map") {
   sources = [ "string_hash_map.h" ]
-  public_deps = [ ":string_hasher" ]
+  public_deps = [
+    ":hash_map",
+    ":string_hasher",
+  ]
 }
 
 # The user and the password of a URL, and what Blink makes of a subresource's,

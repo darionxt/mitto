@@ -246,6 +246,16 @@
     "importMetaResolve": {
       "before": "ORIGIN/x",
       "after": "ORIGIN/y"
+    },
+    "eventsOfTheTargetsRealm": {
+      "ours, their window": "frame",
+      "ours, our window": "top",
+      "ours, their form": "frame",
+      "ours, our request": "top",
+      "theirs, their window": "frame",
+      "theirs, our window": "top",
+      "theirs, their form": "frame",
+      "theirs, our request": "top"
     }
   }
 }

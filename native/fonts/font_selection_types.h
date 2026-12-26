@@ -69,6 +69,7 @@ class FontSelectionValue {
   }
 
   constexpr float value() const { return quarters_ / 4.0f; }
+  constexpr int16_t quarters() const { return quarters_; }
 
  private:
   // As Blink does, a sum that 16 bits do not hold wraps around.

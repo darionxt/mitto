@@ -88,9 +88,11 @@ class FontCopies;
 class BoxTree;
 class Color;
 class CounterStyleMap;
+class CssFontSelector;
 class CssRandomKey;
 class Document;
 class Element;
+class FontFaceCache;
 class Node;
 struct PageStart;
 struct PositioningContext;
@@ -185,8 +187,12 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   Document& GetDocument() const { return *document_; }
   const bindings::RuntimeFeatureSet& features() const { return features_; }
   fonts::FontCache& GetFontCache() const { return *font_cache_; }
-  // What gives the document its own faces. Null as long as nothing loads any.
-  fonts::FontSelector* GetFontSelector() const { return font_selector_.get(); }
+  // What gives the document's own faces to its text, and the faces.
+  fonts::FontSelector* GetFontSelector() const;
+  FontFaceCache& GetFontFaceCache() const { return *font_face_cache_; }
+  // The faces are others, or one of them gives another font: what goes by them
+  // is out of date.
+  void FontsNeedUpdate(fonts::FontInvalidationReason reason);
   // The user agent's rules in `sheet`.
   const scoped_refptr<const RuleSet>& DefaultRules(DefaultStyleSheet sheet);
   // The rules that the sheets of the tree of `tree_root`, the document or one
@@ -223,9 +229,12 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
                                             PseudoId part,
                                             const MediaQueryExp& feature);
   // The same for a feature of its size. Those around it must be up to date too.
-  KleeneValue EvaluateContainerSizeFeature(Element& container,
-                                           const MediaQueryExp& feature,
-                                           const ContainerSizeValues& size);
+  // `flags` gets what its lengths go by.
+  KleeneValue EvaluateContainerSizeFeature(
+      Element& container,
+      const MediaQueryExp& feature,
+      const ContainerSizeValues& size,
+      CssToLengthConversionData::Flags& flags);
   // Whether a style has gone by the size of a container, so that only a layout
   // can tell whether the styles are up to date.
   bool StyleAffectedByLayout() const { return style_affected_by_layout_; }
@@ -273,6 +282,9 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
     bool quirks_mode = false;
   };
 
+  // Brings the faces of the document's @font-face rules up to date with the
+  // rules that `request` has.
+  void UpdateFontFaces(const MatchRequest& request);
   // An @property rule of the document's own sheets.
   struct PropertyRule {
     bool operator==(const PropertyRule& other) const = default;
@@ -344,7 +356,8 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   const cppgc::Member<Document> document_;
   const bindings::RuntimeFeatureSet features_;
   const raw_ref<fonts::FontCache> font_cache_;
-  const scoped_refptr<fonts::FontSelector> font_selector_;
+  const cppgc::Member<FontFaceCache> font_face_cache_;
+  const scoped_refptr<CssFontSelector> font_selector_;
   const CssToLengthConversionData::ViewportSize viewport_size_;
   // The scale of the display.
   const float zoom_;
@@ -360,6 +373,14 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // Whether the next update has another version, and whether it keeps no style.
   bool has_changed_ = true;
   bool is_everything_outdated_ = true;
+  // Whether the fonts are others since the last update, and the version from
+  // which styles are up to date that go by the metrics of a font.
+  bool fonts_need_update_ = false;
+  uint64_t fonts_valid_from_ = 0;
+  // The RuleSet::Id()s of the document's rules and its @font-face rules, as
+  // `font_face_cache_` has them.
+  std::vector<uint64_t> font_face_rule_sets_;
+  std::vector<scoped_refptr<const StyleRuleFontFace>> font_face_rules_;
 
   RuleFeatures rule_features_;
   // The rules that `rule_features_` has.

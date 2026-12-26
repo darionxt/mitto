@@ -1,0 +1,2306 @@
+{
+ "chrome": "157.0.8103.79",
+ "cases": {
+  "descriptors-defaults": {
+   "family": "x",
+   "style": "normal",
+   "weight": "normal",
+   "stretch": "normal",
+   "width": "normal",
+   "unicodeRange": "U+0-10FFFF",
+   "variant": "normal",
+   "featureSettings": "normal",
+   "variationSettings": "normal",
+   "display": "auto",
+   "ascentOverride": "normal",
+   "descentOverride": "normal",
+   "lineGapOverride": "normal",
+   "sizeAdjust": "100%",
+   "status": "unloaded"
+  },
+  "descriptors-set-family": [
+   [
+    "y",
+    "undefined",
+    "y",
+    "unloaded"
+   ],
+   [
+    "y z",
+    "undefined",
+    "y z",
+    "unloaded"
+   ],
+   [
+    "'y'",
+    "undefined",
+    "'y'",
+    "unloaded"
+   ],
+   [
+    "\"y z\"",
+    "undefined",
+    "\"y z\"",
+    "unloaded"
+   ],
+   [
+    "1y",
+    "undefined",
+    "1y",
+    "unloaded"
+   ],
+   [
+    "a 1",
+    "undefined",
+    "a 1",
+    "unloaded"
+   ],
+   [
+    "y, z",
+    "undefined",
+    "y, z",
+    "unloaded"
+   ],
+   [
+    "serif",
+    "undefined",
+    "serif",
+    "unloaded"
+   ],
+   [
+    "inherit",
+    "undefined",
+    "inherit",
+    "unloaded"
+   ],
+   [
+    "",
+    "undefined",
+    "",
+    "unloaded"
+   ],
+   [
+    " y ",
+    "undefined",
+    " y ",
+    "unloaded"
+   ],
+   [
+    "y  z",
+    "undefined",
+    "y  z",
+    "unloaded"
+   ],
+   [
+    "\\\\31 y",
+    "undefined",
+    "\\\\31 y",
+    "unloaded"
+   ]
+  ],
+  "descriptors-made-style": [
+   [
+    "normal",
+    "normal",
+    "unloaded",
+    null
+   ],
+   [
+    "italic",
+    "italic",
+    "unloaded",
+    null
+   ],
+   [
+    "oblique",
+    "oblique",
+    "unloaded",
+    null
+   ],
+   [
+    "oblique 20deg",
+    "oblique 20deg",
+    "unloaded",
+    null
+   ],
+   [
+    "oblique 10deg 30deg",
+    "oblique 10deg 30deg",
+    "unloaded",
+    null
+   ],
+   [
+    "oblique 30deg 10deg",
+    "oblique 30deg 10deg",
+    "unloaded",
+    null
+   ],
+   [
+    "ITALIC",
+    "italic",
+    "unloaded",
+    null
+   ],
+   [
+    "oblique 100deg",
+    "normal",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set 'oblique 100deg' as a property value."
+   ],
+   [
+    "left",
+    "normal",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set 'left' as a property value."
+   ],
+   [
+    "inherit",
+    "normal",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set 'inherit' as a property value."
+   ],
+   [
+    "",
+    "normal",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set '' as a property value."
+   ]
+  ],
+  "descriptors-set-style": [
+   [
+    "normal",
+    "undefined",
+    "normal",
+    "unloaded"
+   ],
+   [
+    "italic",
+    "undefined",
+    "italic",
+    "unloaded"
+   ],
+   [
+    "oblique",
+    "undefined",
+    "oblique",
+    "unloaded"
+   ],
+   [
+    "oblique 20deg",
+    "undefined",
+    "oblique 20deg",
+    "unloaded"
+   ],
+   [
+    "oblique 10deg 30deg",
+    "undefined",
+    "oblique 10deg 30deg",
+    "unloaded"
+   ],
+   [
+    "oblique 30deg 10deg",
+    "undefined",
+    "oblique 30deg 10deg",
+    "unloaded"
+   ],
+   [
+    "ITALIC",
+    "undefined",
+    "italic",
+    "unloaded"
+   ],
+   [
+    "oblique 100deg",
+    "DOMException SyntaxError: Failed to set the 'style' property on 'FontFace': Failed to set 'oblique 100deg' as a property value.",
+    "normal",
+    "unloaded"
+   ],
+   [
+    "left",
+    "DOMException SyntaxError: Failed to set the 'style' property on 'FontFace': Failed to set 'left' as a property value.",
+    "normal",
+    "unloaded"
+   ],
+   [
+    "inherit",
+    "DOMException SyntaxError: Failed to set the 'style' property on 'FontFace': Failed to set 'inherit' as a property value.",
+    "normal",
+    "unloaded"
+   ],
+   [
+    "",
+    "DOMException SyntaxError: Failed to set the 'style' property on 'FontFace': Failed to set '' as a property value.",
+    "normal",
+    "unloaded"
+   ]
+  ],
+  "descriptors-made-weight": [
+   [
+    "normal",
+    "normal",
+    "unloaded",
+    null
+   ],
+   [
+    "bold",
+    "bold",
+    "unloaded",
+    null
+   ],
+   [
+    "400",
+    "400",
+    "unloaded",
+    null
+   ],
+   [
+    "100 900",
+    "100 900",
+    "unloaded",
+    null
+   ],
+   [
+    "900 100",
+    "900 100",
+    "unloaded",
+    null
+   ],
+   [
+    "350.5",
+    "350.5",
+    "unloaded",
+    null
+   ],
+   [
+    "0",
+    "normal",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set '0' as a property value."
+   ],
+   [
+    "1001",
+    "normal",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set '1001' as a property value."
+   ],
+   [
+    "bolder",
+    "normal",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set 'bolder' as a property value."
+   ],
+   [
+    "calc(100 + 300)",
+    "calc(400)",
+    "unloaded",
+    null
+   ],
+   [
+    "x",
+    "normal",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set 'x' as a property value."
+   ]
+  ],
+  "descriptors-set-weight": [
+   [
+    "normal",
+    "undefined",
+    "normal",
+    "unloaded"
+   ],
+   [
+    "bold",
+    "undefined",
+    "bold",
+    "unloaded"
+   ],
+   [
+    "400",
+    "undefined",
+    "400",
+    "unloaded"
+   ],
+   [
+    "100 900",
+    "undefined",
+    "100 900",
+    "unloaded"
+   ],
+   [
+    "900 100",
+    "undefined",
+    "900 100",
+    "unloaded"
+   ],
+   [
+    "350.5",
+    "undefined",
+    "350.5",
+    "unloaded"
+   ],
+   [
+    "0",
+    "DOMException SyntaxError: Failed to set the 'weight' property on 'FontFace': Failed to set '0' as a property value.",
+    "normal",
+    "unloaded"
+   ],
+   [
+    "1001",
+    "DOMException SyntaxError: Failed to set the 'weight' property on 'FontFace': Failed to set '1001' as a property value.",
+    "normal",
+    "unloaded"
+   ],
+   [
+    "bolder",
+    "DOMException SyntaxError: Failed to set the 'weight' property on 'FontFace': Failed to set 'bolder' as a property value.",
+    "normal",
+    "unloaded"
+   ],
+   [
+    "calc(100 + 300)",
+    "undefined",
+    "calc(400)",
+    "unloaded"
+   ],
+   [
+    "x",
+    "DOMException SyntaxError: Failed to set the 'weight' property on 'FontFace': Failed to set 'x' as a property value.",
+    "normal",
+    "unloaded"
+   ]
+  ],
+  "descriptors-made-stretch": [
+   [
+    "normal",
+    "normal",
+    "unloaded",
+    null
+   ],
+   [
+    "condensed",
+    "condensed",
+    "unloaded",
+    null
+   ],
+   [
+    "50%",
+    "50%",
+    "unloaded",
+    null
+   ],
+   [
+    "50% 200%",
+    "50% 200%",
+    "unloaded",
+    null
+   ],
+   [
+    "200% 50%",
+    "200% 50%",
+    "unloaded",
+    null
+   ],
+   [
+    "ultra-expanded",
+    "ultra-expanded",
+    "unloaded",
+    null
+   ],
+   [
+    "-1%",
+    "normal",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set '-1%' as a property value."
+   ],
+   [
+    "1",
+    "normal",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set '1' as a property value."
+   ],
+   [
+    "x",
+    "normal",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set 'x' as a property value."
+   ]
+  ],
+  "descriptors-set-stretch": [
+   [
+    "normal",
+    "undefined",
+    "normal",
+    "unloaded"
+   ],
+   [
+    "condensed",
+    "undefined",
+    "condensed",
+    "unloaded"
+   ],
+   [
+    "50%",
+    "undefined",
+    "50%",
+    "unloaded"
+   ],
+   [
+    "50% 200%",
+    "undefined",
+    "50% 200%",
+    "unloaded"
+   ],
+   [
+    "200% 50%",
+    "undefined",
+    "200% 50%",
+    "unloaded"
+   ],
+   [
+    "ultra-expanded",
+    "undefined",
+    "ultra-expanded",
+    "unloaded"
+   ],
+   [
+    "-1%",
+    "DOMException SyntaxError: Failed to set the 'stretch' property on 'FontFace': Failed to set '-1%' as a property value.",
+    "normal",
+    "unloaded"
+   ],
+   [
+    "1",
+    "DOMException SyntaxError: Failed to set the 'stretch' property on 'FontFace': Failed to set '1' as a property value.",
+    "normal",
+    "unloaded"
+   ],
+   [
+    "x",
+    "DOMException SyntaxError: Failed to set the 'stretch' property on 'FontFace': Failed to set 'x' as a property value.",
+    "normal",
+    "unloaded"
+   ]
+  ],
+  "descriptors-made-width": [
+   [
+    "normal",
+    "normal",
+    "unloaded",
+    null
+   ],
+   [
+    "condensed",
+    "condensed",
+    "unloaded",
+    null
+   ],
+   [
+    "50% 200%",
+    "50% 200%",
+    "unloaded",
+    null
+   ],
+   [
+    "x",
+    "normal",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set 'x' as a property value."
+   ]
+  ],
+  "descriptors-set-width": [
+   [
+    "normal",
+    "undefined",
+    "normal",
+    "unloaded"
+   ],
+   [
+    "condensed",
+    "undefined",
+    "condensed",
+    "unloaded"
+   ],
+   [
+    "50% 200%",
+    "undefined",
+    "50% 200%",
+    "unloaded"
+   ],
+   [
+    "x",
+    "DOMException SyntaxError: Failed to set the 'width' property on 'FontFace': Failed to set 'x' as a property value.",
+    "normal",
+    "unloaded"
+   ]
+  ],
+  "descriptors-made-unicodeRange": [
+   [
+    "U+41",
+    "U+41",
+    "unloaded",
+    null
+   ],
+   [
+    "u+0041-005a",
+    "U+41-5A",
+    "unloaded",
+    null
+   ],
+   [
+    "U+4??",
+    "U+400-4FF",
+    "unloaded",
+    null
+   ],
+   [
+    "U+0-10FFFF",
+    "U+0-10FFFF",
+    "unloaded",
+    null
+   ],
+   [
+    "U+41, U+61-7A",
+    "U+41, U+61-7A",
+    "unloaded",
+    null
+   ],
+   [
+    "U+5A-41",
+    "U+0-10FFFF",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set 'U+5A-41' as a property value."
+   ],
+   [
+    "U+110000",
+    "U+0-10FFFF",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set 'U+110000' as a property value."
+   ],
+   [
+    "A",
+    "U+0-10FFFF",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set 'A' as a property value."
+   ],
+   [
+    "",
+    "U+0-10FFFF",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set '' as a property value."
+   ]
+  ],
+  "descriptors-set-unicodeRange": [
+   [
+    "U+41",
+    "undefined",
+    "U+41",
+    "unloaded"
+   ],
+   [
+    "u+0041-005a",
+    "undefined",
+    "U+41-5A",
+    "unloaded"
+   ],
+   [
+    "U+4??",
+    "undefined",
+    "U+400-4FF",
+    "unloaded"
+   ],
+   [
+    "U+0-10FFFF",
+    "undefined",
+    "U+0-10FFFF",
+    "unloaded"
+   ],
+   [
+    "U+41, U+61-7A",
+    "undefined",
+    "U+41, U+61-7A",
+    "unloaded"
+   ],
+   [
+    "U+5A-41",
+    "DOMException SyntaxError: Failed to set the 'unicodeRange' property on 'FontFace': Failed to set 'U+5A-41' as a property value.",
+    "U+0-10FFFF",
+    "unloaded"
+   ],
+   [
+    "U+110000",
+    "DOMException SyntaxError: Failed to set the 'unicodeRange' property on 'FontFace': Failed to set 'U+110000' as a property value.",
+    "U+0-10FFFF",
+    "unloaded"
+   ],
+   [
+    "A",
+    "DOMException SyntaxError: Failed to set the 'unicodeRange' property on 'FontFace': Failed to set 'A' as a property value.",
+    "U+0-10FFFF",
+    "unloaded"
+   ],
+   [
+    "",
+    "DOMException SyntaxError: Failed to set the 'unicodeRange' property on 'FontFace': Failed to set '' as a property value.",
+    "U+0-10FFFF",
+    "unloaded"
+   ]
+  ],
+  "descriptors-made-variant": [
+   [
+    "normal",
+    "normal",
+    "unloaded",
+    null
+   ],
+   [
+    "small-caps",
+    "small-caps",
+    "unloaded",
+    null
+   ],
+   [
+    "none",
+    "normal",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set 'none' as a property value."
+   ],
+   [
+    "common-ligatures small-caps",
+    "normal",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set 'common-ligatures small-caps' as a property value."
+   ],
+   [
+    "x",
+    "normal",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set 'x' as a property value."
+   ]
+  ],
+  "descriptors-set-variant": [
+   [
+    "normal",
+    "undefined",
+    "normal",
+    "unloaded"
+   ],
+   [
+    "small-caps",
+    "undefined",
+    "small-caps",
+    "unloaded"
+   ],
+   [
+    "none",
+    "DOMException SyntaxError: Failed to set the 'variant' property on 'FontFace': Failed to set 'none' as a property value.",
+    "normal",
+    "unloaded"
+   ],
+   [
+    "common-ligatures small-caps",
+    "DOMException SyntaxError: Failed to set the 'variant' property on 'FontFace': Failed to set 'common-ligatures small-caps' as a property value.",
+    "normal",
+    "unloaded"
+   ],
+   [
+    "x",
+    "DOMException SyntaxError: Failed to set the 'variant' property on 'FontFace': Failed to set 'x' as a property value.",
+    "normal",
+    "unloaded"
+   ]
+  ],
+  "descriptors-made-featureSettings": [
+   [
+    "normal",
+    "normal",
+    "unloaded",
+    null
+   ],
+   [
+    "'smcp'",
+    "\"smcp\"",
+    "unloaded",
+    null
+   ],
+   [
+    "\"smcp\" off",
+    "\"smcp\" 0",
+    "unloaded",
+    null
+   ],
+   [
+    "'smcp' 1, 'liga' 0",
+    "\"smcp\", \"liga\" 0",
+    "unloaded",
+    null
+   ],
+   [
+    "'toolong'",
+    "normal",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set ''toolong'' as a property value."
+   ],
+   [
+    "smcp",
+    "normal",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set 'smcp' as a property value."
+   ]
+  ],
+  "descriptors-set-featureSettings": [
+   [
+    "normal",
+    "undefined",
+    "normal",
+    "unloaded"
+   ],
+   [
+    "'smcp'",
+    "undefined",
+    "\"smcp\"",
+    "unloaded"
+   ],
+   [
+    "\"smcp\" off",
+    "undefined",
+    "\"smcp\" 0",
+    "unloaded"
+   ],
+   [
+    "'smcp' 1, 'liga' 0",
+    "undefined",
+    "\"smcp\", \"liga\" 0",
+    "unloaded"
+   ],
+   [
+    "'toolong'",
+    "DOMException SyntaxError: Failed to set the 'featureSettings' property on 'FontFace': Failed to set ''toolong'' as a property value.",
+    "normal",
+    "unloaded"
+   ],
+   [
+    "smcp",
+    "DOMException SyntaxError: Failed to set the 'featureSettings' property on 'FontFace': Failed to set 'smcp' as a property value.",
+    "normal",
+    "unloaded"
+   ]
+  ],
+  "descriptors-made-variationSettings": [
+   [
+    "normal",
+    "normal",
+    "unloaded",
+    null
+   ],
+   [
+    "'wght' 500",
+    "\"wght\" 500",
+    "unloaded",
+    null
+   ],
+   [
+    "\"wght\" 1.5, \"wdth\" 2",
+    "\"wght\" 1.5, \"wdth\" 2",
+    "unloaded",
+    null
+   ],
+   [
+    "'wght'",
+    "\"wght\" 1",
+    "unloaded",
+    null
+   ],
+   [
+    "x",
+    "normal",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set 'x' as a property value."
+   ]
+  ],
+  "descriptors-set-variationSettings": [
+   [
+    "normal",
+    "undefined",
+    "normal",
+    "unloaded"
+   ],
+   [
+    "'wght' 500",
+    "undefined",
+    "\"wght\" 500",
+    "unloaded"
+   ],
+   [
+    "\"wght\" 1.5, \"wdth\" 2",
+    "undefined",
+    "\"wght\" 1.5, \"wdth\" 2",
+    "unloaded"
+   ],
+   [
+    "'wght'",
+    "undefined",
+    "\"wght\" 1",
+    "unloaded"
+   ],
+   [
+    "x",
+    "DOMException SyntaxError: Failed to set the 'variationSettings' property on 'FontFace': Failed to set 'x' as a property value.",
+    "normal",
+    "unloaded"
+   ]
+  ],
+  "descriptors-made-display": [
+   [
+    "auto",
+    "auto",
+    "unloaded",
+    null
+   ],
+   [
+    "block",
+    "block",
+    "unloaded",
+    null
+   ],
+   [
+    "swap",
+    "swap",
+    "unloaded",
+    null
+   ],
+   [
+    "fallback",
+    "fallback",
+    "unloaded",
+    null
+   ],
+   [
+    "optional",
+    "optional",
+    "unloaded",
+    null
+   ],
+   [
+    "SWAP",
+    "swap",
+    "unloaded",
+    null
+   ],
+   [
+    "none",
+    "auto",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set 'none' as a property value."
+   ],
+   [
+    "x",
+    "auto",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set 'x' as a property value."
+   ]
+  ],
+  "descriptors-set-display": [
+   [
+    "auto",
+    "undefined",
+    "auto",
+    "unloaded"
+   ],
+   [
+    "block",
+    "undefined",
+    "block",
+    "unloaded"
+   ],
+   [
+    "swap",
+    "undefined",
+    "swap",
+    "unloaded"
+   ],
+   [
+    "fallback",
+    "undefined",
+    "fallback",
+    "unloaded"
+   ],
+   [
+    "optional",
+    "undefined",
+    "optional",
+    "unloaded"
+   ],
+   [
+    "SWAP",
+    "undefined",
+    "swap",
+    "unloaded"
+   ],
+   [
+    "none",
+    "DOMException SyntaxError: Failed to set the 'display' property on 'FontFace': Failed to set 'none' as a property value.",
+    "auto",
+    "unloaded"
+   ],
+   [
+    "x",
+    "DOMException SyntaxError: Failed to set the 'display' property on 'FontFace': Failed to set 'x' as a property value.",
+    "auto",
+    "unloaded"
+   ]
+  ],
+  "descriptors-made-ascentOverride": [
+   [
+    "normal",
+    "normal",
+    "unloaded",
+    null
+   ],
+   [
+    "50%",
+    "50%",
+    "unloaded",
+    null
+   ],
+   [
+    "0%",
+    "0%",
+    "unloaded",
+    null
+   ],
+   [
+    "-1%",
+    "normal",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set '-1%' as a property value."
+   ],
+   [
+    "10px",
+    "normal",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set '10px' as a property value."
+   ],
+   [
+    "calc(10% + 5%)",
+    "calc(15%)",
+    "unloaded",
+    null
+   ],
+   [
+    "x",
+    "normal",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set 'x' as a property value."
+   ]
+  ],
+  "descriptors-set-ascentOverride": [
+   [
+    "normal",
+    "undefined",
+    "normal",
+    "unloaded"
+   ],
+   [
+    "50%",
+    "undefined",
+    "50%",
+    "unloaded"
+   ],
+   [
+    "0%",
+    "undefined",
+    "0%",
+    "unloaded"
+   ],
+   [
+    "-1%",
+    "DOMException SyntaxError: Failed to set the 'ascentOverride' property on 'FontFace': Failed to set '-1%' as a property value.",
+    "normal",
+    "unloaded"
+   ],
+   [
+    "10px",
+    "DOMException SyntaxError: Failed to set the 'ascentOverride' property on 'FontFace': Failed to set '10px' as a property value.",
+    "normal",
+    "unloaded"
+   ],
+   [
+    "calc(10% + 5%)",
+    "undefined",
+    "calc(15%)",
+    "unloaded"
+   ],
+   [
+    "x",
+    "DOMException SyntaxError: Failed to set the 'ascentOverride' property on 'FontFace': Failed to set 'x' as a property value.",
+    "normal",
+    "unloaded"
+   ]
+  ],
+  "descriptors-made-descentOverride": [
+   [
+    "normal",
+    "normal",
+    "unloaded",
+    null
+   ],
+   [
+    "120%",
+    "120%",
+    "unloaded",
+    null
+   ],
+   [
+    "-1%",
+    "normal",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set '-1%' as a property value."
+   ],
+   [
+    "1",
+    "normal",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set '1' as a property value."
+   ]
+  ],
+  "descriptors-set-descentOverride": [
+   [
+    "normal",
+    "undefined",
+    "normal",
+    "unloaded"
+   ],
+   [
+    "120%",
+    "undefined",
+    "120%",
+    "unloaded"
+   ],
+   [
+    "-1%",
+    "DOMException SyntaxError: Failed to set the 'descentOverride' property on 'FontFace': Failed to set '-1%' as a property value.",
+    "normal",
+    "unloaded"
+   ],
+   [
+    "1",
+    "DOMException SyntaxError: Failed to set the 'descentOverride' property on 'FontFace': Failed to set '1' as a property value.",
+    "normal",
+    "unloaded"
+   ]
+  ],
+  "descriptors-made-lineGapOverride": [
+   [
+    "normal",
+    "normal",
+    "unloaded",
+    null
+   ],
+   [
+    "0%",
+    "0%",
+    "unloaded",
+    null
+   ],
+   [
+    "-1%",
+    "normal",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set '-1%' as a property value."
+   ],
+   [
+    "auto",
+    "normal",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set 'auto' as a property value."
+   ]
+  ],
+  "descriptors-set-lineGapOverride": [
+   [
+    "normal",
+    "undefined",
+    "normal",
+    "unloaded"
+   ],
+   [
+    "0%",
+    "undefined",
+    "0%",
+    "unloaded"
+   ],
+   [
+    "-1%",
+    "DOMException SyntaxError: Failed to set the 'lineGapOverride' property on 'FontFace': Failed to set '-1%' as a property value.",
+    "normal",
+    "unloaded"
+   ],
+   [
+    "auto",
+    "DOMException SyntaxError: Failed to set the 'lineGapOverride' property on 'FontFace': Failed to set 'auto' as a property value.",
+    "normal",
+    "unloaded"
+   ]
+  ],
+  "descriptors-made-sizeAdjust": [
+   [
+    "100%",
+    "100%",
+    "unloaded",
+    null
+   ],
+   [
+    "50%",
+    "50%",
+    "unloaded",
+    null
+   ],
+   [
+    "0%",
+    "0%",
+    "unloaded",
+    null
+   ],
+   [
+    "-1%",
+    "100%",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set '-1%' as a property value."
+   ],
+   [
+    "normal",
+    "100%",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set 'normal' as a property value."
+   ],
+   [
+    "1",
+    "100%",
+    "error",
+    "rejected DOMException SyntaxError: Failed to set '1' as a property value."
+   ]
+  ],
+  "descriptors-set-sizeAdjust": [
+   [
+    "100%",
+    "undefined",
+    "100%",
+    "unloaded"
+   ],
+   [
+    "50%",
+    "undefined",
+    "50%",
+    "unloaded"
+   ],
+   [
+    "0%",
+    "undefined",
+    "0%",
+    "unloaded"
+   ],
+   [
+    "-1%",
+    "DOMException SyntaxError: Failed to set the 'sizeAdjust' property on 'FontFace': Failed to set '-1%' as a property value.",
+    "100%",
+    "unloaded"
+   ],
+   [
+    "normal",
+    "DOMException SyntaxError: Failed to set the 'sizeAdjust' property on 'FontFace': Failed to set 'normal' as a property value.",
+    "100%",
+    "unloaded"
+   ],
+   [
+    "1",
+    "DOMException SyntaxError: Failed to set the 'sizeAdjust' property on 'FontFace': Failed to set '1' as a property value.",
+    "100%",
+    "unloaded"
+   ]
+  ],
+  "descriptors-families": [
+   [
+    "y",
+    "y",
+    "unloaded"
+   ],
+   [
+    "y z",
+    "\"y z\"",
+    "unloaded"
+   ],
+   [
+    "'y'",
+    "\"'y'\"",
+    "unloaded"
+   ],
+   [
+    "\"y z\"",
+    "\"\\\"y z\\\"\"",
+    "unloaded"
+   ],
+   [
+    "1y",
+    "\"1y\"",
+    "unloaded"
+   ],
+   [
+    "a 1",
+    "\"a 1\"",
+    "unloaded"
+   ],
+   [
+    "y, z",
+    "\"y, z\"",
+    "unloaded"
+   ],
+   [
+    "serif",
+    "\"serif\"",
+    "unloaded"
+   ],
+   [
+    "inherit",
+    "\"inherit\"",
+    "unloaded"
+   ],
+   [
+    "",
+    "\"\"",
+    "unloaded"
+   ],
+   [
+    " y ",
+    "\" y \"",
+    "unloaded"
+   ],
+   [
+    "y  z",
+    "\"y  z\"",
+    "unloaded"
+   ],
+   [
+    "\\\\31 y",
+    "\"\\\\\\\\31 y\"",
+    "unloaded"
+   ]
+  ],
+  "descriptors-sources": [
+   [
+    "url(x.ttf)",
+    "unloaded",
+    null
+   ],
+   [
+    "url('x.ttf') format('woff2')",
+    "unloaded",
+    null
+   ],
+   [
+    "url(x.ttf) format(woff2) tech(variations)",
+    "unloaded",
+    null
+   ],
+   [
+    "url(x.ttf) format(nothing)",
+    "error",
+    "rejected DOMException SyntaxError: The source provided ('url(x.ttf) format(nothing)') could not be parsed as a value list."
+   ],
+   [
+    "url(x.ttf), local(Arial)",
+    "unloaded",
+    null
+   ],
+   [
+    "local(No Such Font)",
+    "unloaded",
+    null
+   ],
+   [
+    "local('No Such Font'), url(x.ttf)",
+    "unloaded",
+    null
+   ],
+   [
+    "url()",
+    "unloaded",
+    null
+   ],
+   [
+    "none",
+    "error",
+    "rejected DOMException SyntaxError: The source provided ('none') could not be parsed as a value list."
+   ],
+   [
+    "inherit",
+    "error",
+    "rejected DOMException SyntaxError: The source provided ('inherit') could not be parsed as a value list."
+   ],
+   [
+    "x.ttf",
+    "error",
+    "rejected DOMException SyntaxError: The source provided ('x.ttf') could not be parsed as a value list."
+   ],
+   [
+    "url(x.ttf),",
+    "unloaded",
+    null
+   ],
+   [
+    "",
+    "error",
+    "rejected DOMException SyntaxError: The source provided ('') could not be parsed as a value list."
+   ]
+  ],
+  "descriptors-two-that-fail": [
+   {
+    "family": "x",
+    "style": "normal",
+    "weight": "normal",
+    "stretch": "normal",
+    "width": "normal",
+    "unicodeRange": "U+0-10FFFF",
+    "variant": "normal",
+    "featureSettings": "normal",
+    "variationSettings": "normal",
+    "display": "auto",
+    "ascentOverride": "normal",
+    "descentOverride": "normal",
+    "lineGapOverride": "normal",
+    "sizeAdjust": "100%",
+    "status": "error"
+   },
+   "rejected DOMException SyntaxError: Failed to set 'y' as a property value.",
+   "rejected DOMException SyntaxError: Failed to set 'y' as a property value."
+  ],
+  "descriptors-arguments": [
+   "TypeError TypeError: Failed to construct 'FontFace': 2 arguments required, but only 0 present.",
+   "TypeError TypeError: Failed to construct 'FontFace': 2 arguments required, but only 1 present.",
+   "TypeError TypeError: Failed to construct 'FontFace': Please use the 'new' operator, this DOM object constructor cannot be called as a function.",
+   "TypeError TypeError: Failed to construct 'FontFace': The provided value is not of type 'FontFaceDescriptors'.",
+   "normal"
+  ],
+  "descriptors-of-a-rule": [
+   {
+    "family": "x y",
+    "style": "oblique 40deg",
+    "weight": "bold",
+    "stretch": "ultra-expanded",
+    "width": "ultra-expanded",
+    "unicodeRange": "U+400-4FF",
+    "variant": "small-caps",
+    "featureSettings": "\"smcp\" 0",
+    "variationSettings": "\"wght\" 500",
+    "display": "fallback",
+    "ascentOverride": "50%",
+    "descentOverride": "30%",
+    "lineGapOverride": "10%",
+    "sizeAdjust": "90%",
+    "status": "unloaded"
+   }
+  ],
+  "descriptors-of-rules-that-leave-some-out": [
+   {
+    "family": "a",
+    "style": "normal",
+    "weight": "normal",
+    "stretch": "normal",
+    "width": "normal",
+    "unicodeRange": "U+0-10FFFF",
+    "variant": "normal",
+    "featureSettings": "normal",
+    "variationSettings": "normal",
+    "display": "auto",
+    "ascentOverride": "normal",
+    "descentOverride": "normal",
+    "lineGapOverride": "normal",
+    "sizeAdjust": "100%",
+    "status": "unloaded"
+   },
+   {
+    "family": "",
+    "style": "normal",
+    "weight": "normal",
+    "stretch": "normal",
+    "width": "normal",
+    "unicodeRange": "U+0-10FFFF",
+    "variant": "normal",
+    "featureSettings": "normal",
+    "variationSettings": "normal",
+    "display": "auto",
+    "ascentOverride": "normal",
+    "descentOverride": "normal",
+    "lineGapOverride": "normal",
+    "sizeAdjust": "100%",
+    "status": "unloaded"
+   },
+   {
+    "family": "c",
+    "style": "normal",
+    "weight": "normal",
+    "stretch": "normal",
+    "width": "normal",
+    "unicodeRange": "U+0-10FFFF",
+    "variant": "normal",
+    "featureSettings": "normal",
+    "variationSettings": "normal",
+    "display": "auto",
+    "ascentOverride": "normal",
+    "descentOverride": "normal",
+    "lineGapOverride": "normal",
+    "sizeAdjust": "100%",
+    "status": "unloaded"
+   }
+  ],
+  "descriptors-set-on-a-rules-face": [
+   [
+    "900",
+    "z",
+    true
+   ],
+   false,
+   "300",
+   "x",
+   "900",
+   false
+  ],
+  "set-of-nothing": [
+   0,
+   "loaded",
+   "[object FontFaceSet]",
+   true,
+   "FontFaceSet",
+   "TypeError TypeError: Failed to construct 'FontFaceSet': Illegal constructor"
+  ],
+  "set-order": [
+   "x",
+   "y",
+   "w",
+   "z"
+  ],
+  "set-add-and-delete": [
+   false,
+   true,
+   3,
+   true,
+   "[object FontFaceSet]",
+   3,
+   false,
+   3,
+   true,
+   false,
+   2,
+   "TypeError TypeError: Failed to execute 'add' on 'FontFaceSet': parameter 1 is not of type 'FontFace'.",
+   "TypeError TypeError: Failed to execute 'delete' on 'FontFaceSet': 1 argument required, but only 0 present.",
+   true
+  ],
+  "set-clear": [
+   null,
+   [
+    "x",
+    "y"
+   ]
+  ],
+  "set-iteration": [
+   [
+    "x",
+    "y",
+    "z",
+    [
+     "x",
+     true,
+     true,
+     1
+    ],
+    [
+     "y",
+     true,
+     true,
+     1
+    ],
+    [
+     "z",
+     true,
+     true,
+     1
+    ],
+    [
+     "late",
+     true,
+     true,
+     1
+    ]
+   ],
+   false,
+   2,
+   true,
+   true,
+   4,
+   true,
+   "[object FontFaceSet Iterator]"
+  ],
+  "set-sheet-removed": [
+   [
+    0,
+    false
+   ],
+   [
+    "x",
+    "y"
+   ],
+   false,
+   [
+    "unloaded",
+    "unloaded"
+   ]
+  ],
+  "set-faces-kept": [
+   [
+    [
+     true,
+     true
+    ],
+    [
+     true,
+     true
+    ],
+    [
+     true,
+     true
+    ],
+    [
+     true,
+     true
+    ],
+    [
+     true,
+     true
+    ]
+   ],
+   [
+    "x",
+    "y",
+    "w"
+   ]
+  ],
+  "set-which-sheets": [
+   [
+    "imported",
+    "linked",
+    "screen",
+    "supports",
+    "container",
+    "layer",
+    "adopted"
+   ],
+   [
+    "imported",
+    "linked",
+    "screen",
+    "supports",
+    "container",
+    "layer"
+   ]
+  ],
+  "set-layers": [
+   [
+    "x",
+    "100"
+   ],
+   [
+    "x",
+    "200"
+   ],
+   [
+    "x",
+    "300"
+   ]
+  ],
+  "set-shadow-tree": [
+   [],
+   1
+  ],
+  "set-of-two-documents": [
+   [
+    true,
+    true,
+    [
+     "inner",
+     "z"
+    ]
+   ],
+   [],
+   [
+    "inner",
+    "z"
+   ]
+  ],
+  "set-of-documents-without-windows": [
+   "false,0,loaded",
+   "false,0,loaded"
+  ],
+  "set-of-a-removed-frame": [
+   1,
+   0,
+   "0",
+   "unloaded"
+  ],
+  "buffer-font": [
+   "loaded",
+   true,
+   "fulfilled FontFace",
+   true,
+   "loaded",
+   true,
+   "fulfilled FontFace",
+   true
+  ],
+  "buffer-no-font": [
+   "error",
+   "rejected DOMException SyntaxError: Invalid font data in ArrayBuffer.",
+   "rejected DOMException SyntaxError: Invalid font data in ArrayBuffer.",
+   "error",
+   {
+    "family": "x",
+    "style": "normal",
+    "weight": "normal",
+    "stretch": "normal",
+    "width": "normal",
+    "unicodeRange": "U+0-10FFFF",
+    "variant": "normal",
+    "featureSettings": "normal",
+    "variationSettings": "normal",
+    "display": "auto",
+    "ascentOverride": "normal",
+    "descentOverride": "normal",
+    "lineGapOverride": "normal",
+    "sizeAdjust": "100%",
+    "status": "error"
+   }
+  ],
+  "buffer-views": [
+   "loaded",
+   "loaded",
+   "error",
+   "error",
+   "loaded"
+  ],
+  "buffer-invalid-descriptor": [
+   "error",
+   "rejected DOMException SyntaxError: Failed to set 'x' as a property value.",
+   "normal"
+  ],
+  "buffer-changed-later": "whole",
+  "buffer-when-it-settles": [
+   "script",
+   "loaded",
+   "microtask",
+   "microtask 2"
+  ],
+  "text-of-a-face": [
+   "another",
+   [
+    "whole",
+    "whole",
+    "whole",
+    "another",
+    "another",
+    "whole"
+   ],
+   "another",
+   "whole",
+   "another"
+  ],
+  "text-that-is-there-already": [
+   80,
+   true,
+   80,
+   true,
+   80,
+   80,
+   true
+  ],
+  "text-weights": [
+   [
+    1,
+    "fifth"
+   ],
+   [
+    100,
+    "fifth"
+   ],
+   [
+    200,
+    "fifth"
+   ],
+   [
+    300,
+    "fifth"
+   ],
+   [
+    400,
+    "half"
+   ],
+   [
+    450,
+    "half"
+   ],
+   [
+    500,
+    "half"
+   ],
+   [
+    501,
+    "whole"
+   ],
+   [
+    600,
+    "whole"
+   ],
+   [
+    750,
+    "whole"
+   ],
+   [
+    900,
+    "whole"
+   ]
+  ],
+  "text-descriptors-that-overlap": {
+   "weight": [
+    [
+     [
+      "100 900",
+      "100 900",
+      "450",
+      "400 450",
+      "100 900",
+      "300 600",
+      "200 700",
+      "100 900"
+     ],
+     [
+      "100 900",
+      "1 1000",
+      "450",
+      "400 450",
+      "1 1000",
+      "300 600",
+      "200 700",
+      "450 800"
+     ],
+     [
+      "450",
+      "450",
+      "450",
+      "400 450",
+      "450",
+      "450",
+      "200 700",
+      "450"
+     ],
+     [
+      "400 450",
+      "400 450",
+      "400 450",
+      "400 450",
+      "400 450",
+      "400 450",
+      "400 450",
+      "400 450"
+     ],
+     [
+      "100 900",
+      "1 1000",
+      "450",
+      "400 450",
+      "400 500",
+      "300 600",
+      "200 700",
+      "450 800"
+     ],
+     [
+      "300 600",
+      "300 600",
+      "450",
+      "400 450",
+      "300 600",
+      "300 600",
+      "200 700",
+      "300 600"
+     ],
+     [
+      "200 700",
+      "200 700",
+      "200 700",
+      "200 700",
+      "200 700",
+      "200 700",
+      "200 700",
+      "200 700"
+     ],
+     [
+      "450 800",
+      "450 800",
+      "450",
+      "400 450",
+      "450 800",
+      "300 600",
+      "200 700",
+      "450 800"
+     ]
+    ],
+    [
+     "450",
+     "300 600",
+     "200 700",
+     "450 800",
+     "1 1000",
+     "400 500",
+     "400 450",
+     "100 900"
+    ],
+    [
+     "450",
+     "300 600",
+     "200 700",
+     "450 800",
+     "1 1000",
+     "400 500",
+     "400 450",
+     "100 900"
+    ],
+    [
+     "450",
+     "300 600",
+     "450 800",
+     "400 500",
+     "400 450",
+     "200 700",
+     "100 900"
+    ]
+   ],
+   "style": [
+    [
+     [
+      "oblique 0deg 20deg",
+      "oblique 0deg 20deg",
+      "oblique 0deg 20deg",
+      "oblique 0deg 20deg",
+      "oblique 0deg 20deg"
+     ],
+     [
+      "oblique 0deg 20deg",
+      "oblique 10deg",
+      "oblique 10deg",
+      "oblique 10deg",
+      "oblique 10deg"
+     ],
+     [
+      "oblique 0deg 20deg",
+      "oblique 10deg",
+      "oblique -20deg 20deg",
+      "oblique 5deg 30deg",
+      "oblique -90deg 90deg"
+     ],
+     [
+      "oblique 0deg 20deg",
+      "oblique 10deg",
+      "oblique 5deg 30deg",
+      "oblique 5deg 30deg",
+      "oblique -90deg 90deg"
+     ],
+     [
+      "oblique 0deg 20deg",
+      "oblique -90deg 90deg",
+      "oblique -90deg 90deg",
+      "oblique -90deg 90deg",
+      "oblique -90deg 90deg"
+     ]
+    ],
+    [
+     "oblique 0deg 20deg",
+     "oblique 10deg",
+     "oblique 5deg 30deg",
+     "oblique -90deg 90deg",
+     "oblique -20deg 20deg"
+    ],
+    [
+     "oblique 0deg 20deg",
+     "oblique -90deg 90deg",
+     "oblique 5deg 30deg",
+     "oblique 10deg",
+     "oblique -20deg 20deg"
+    ],
+    [
+     "oblique 0deg 20deg",
+     "oblique -90deg 90deg",
+     "oblique 5deg 30deg",
+     "oblique -20deg 20deg"
+    ]
+   ],
+   "stretch": [
+    [
+     [
+      "50% 200%",
+      "50% 200%",
+      "50% 200%",
+      "100% 150%",
+      "50% 200%"
+     ],
+     [
+      "50% 200%",
+      "100%",
+      "100%",
+      "100% 150%",
+      "100%"
+     ],
+     [
+      "50% 200%",
+      "100%",
+      "75% 125%",
+      "100% 150%",
+      "62.5% 100%"
+     ],
+     [
+      "100% 150%",
+      "100% 150%",
+      "100% 150%",
+      "100% 150%",
+      "100% 150%"
+     ],
+     [
+      "50% 200%",
+      "100%",
+      "75% 125%",
+      "100% 150%",
+      "62.5% 100%"
+     ]
+    ],
+    [
+     "100% 150%",
+     "50% 200%",
+     "100%",
+     "62.5% 100%",
+     "75% 125%"
+    ],
+    [
+     "100% 150%",
+     "50% 200%",
+     "100%",
+     "62.5% 100%",
+     "75% 125%"
+    ],
+    [
+     "100% 150%",
+     "50% 200%",
+     "62.5% 100%",
+     "75% 125%"
+    ]
+   ]
+  },
+  "text-styles-and-widths": [
+   [
+    "",
+    "whole"
+   ],
+   [
+    "font-style: italic",
+    "fifth"
+   ],
+   [
+    "font-style: oblique",
+    "fifth"
+   ],
+   [
+    "font-stretch: 50%",
+    "half"
+   ],
+   [
+    "font-stretch: 90%",
+    "half"
+   ],
+   [
+    "font-stretch: 150%",
+    "whole"
+   ],
+   [
+    "font-stretch: 75%; font-style: italic",
+    "half"
+   ]
+  ],
+  "text-features-that-change": [
+   [
+    true,
+    false,
+    true
+   ],
+   [
+    true,
+    true,
+    true
+   ]
+  ],
+  "text-of-a-family-that-a-face-left": [
+   [
+    "half",
+    "whole",
+    "half",
+    "another"
+   ],
+   [
+    "another",
+    "whole",
+    "another",
+    "half"
+   ],
+   [
+    "fifth",
+    "whole",
+    "fifth",
+    "half"
+   ]
+  ],
+  "text-same-descriptors": [
+   "whole",
+   36,
+   20
+  ],
+  "text-unicode-ranges": [
+   10,
+   16,
+   52,
+   true
+  ],
+  "text-metrics": [
+   [
+    "whole",
+    24
+   ],
+   [
+    "half",
+    20
+   ],
+   [
+    "whole",
+    16
+   ],
+   [
+    "whole",
+    48
+   ],
+   [
+    "whole",
+    12
+   ]
+  ],
+  "text-units": [
+   [
+    80,
+    140,
+    240,
+    10
+   ],
+   [
+    120,
+    60,
+    200,
+    10
+   ]
+  ],
+  "text-units-of-a-container-query": [
+   [
+    7,
+    7,
+    7
+   ],
+   [
+    7,
+    7,
+    7
+   ],
+   [
+    7,
+    7,
+    7
+   ],
+   [
+    7,
+    7,
+    7
+   ],
+   [
+    1,
+    7,
+    7
+   ],
+   [
+    1,
+    7,
+    7
+   ],
+   [
+    1,
+    7,
+    7
+   ],
+   [
+    1,
+    7,
+    7
+   ],
+   [
+    1,
+    7,
+    7
+   ],
+   [
+    1,
+    7,
+    7
+   ],
+   [
+    1,
+    7,
+    7
+   ]
+  ],
+  "text-units-of-a-container-query-that-fails-first": [
+   [
+    1,
+    1
+   ],
+   [
+    1,
+    1
+   ],
+   [
+    1,
+    1
+   ],
+   [
+    7,
+    7
+   ]
+  ],
+  "text-units-of-a-container-query-with-a-line-height": [
+   [
+    7,
+    7,
+    7
+   ],
+   [
+    7,
+    7,
+    7
+   ],
+   [
+    1,
+    1,
+    7
+   ],
+   [
+    1,
+    7,
+    7
+   ]
+  ],
+  "text-size-adjusted": [
+   [
+    "x",
+    "none",
+    80
+   ],
+   [
+    "x",
+    "0.3",
+    60
+   ],
+   [
+    "x",
+    "from-font",
+    80
+   ],
+   [
+    "x",
+    "ch-width 0.21",
+    24
+   ],
+   [
+    "y",
+    "none",
+    40
+   ],
+   [
+    "y",
+    "0.3",
+    20
+   ],
+   [
+    "y",
+    "from-font",
+    40
+   ],
+   [
+    "y",
+    "ch-width 0.21",
+    28
+   ]
+  ],
+  "text-local": [
+   [
+    "one",
+    true,
+    false
+   ],
+   [
+    "two",
+    false,
+    true
+   ],
+   [
+    "three",
+    false,
+    false
+   ],
+   [
+    "four",
+    true,
+    false
+   ],
+   [
+    "five",
+    true,
+    false
+   ]
+  ],
+  "text-local-status": [
+   [
+    "unloaded",
+    "unloaded",
+    "unloaded"
+   ],
+   [
+    "loaded",
+    "error",
+    "loaded"
+   ],
+   [
+    "fulfilled FontFace",
+    "rejected DOMException NetworkError: A network error occurred."
+   ]
+  ],
+  "text-of-the-machines-name": [
+   "whole",
+   "another"
+  ],
+  "text-of-two-documents": [
+   [
+    "whole",
+    "another"
+   ],
+   "whole"
+  ],
+  "text-in-a-shadow-tree": 80
+ }
+}
