@@ -3677,6 +3677,7 @@ mitto_bindings_interfaces = [
       "createSVGTransformFromMatrix",
       "currentScale",
       "currentTranslate",
+      "deselectAll",
     ]
   },
   {
@@ -3738,6 +3739,15 @@ mitto_bindings_interfaces = [
     implemented = [
       "lengthAdjust",
       "textLength",
+      "getNumberOfChars",
+      "getComputedTextLength",
+      "getSubStringLength",
+      "getStartPositionOfChar",
+      "getEndPositionOfChar",
+      "getExtentOfChar",
+      "getRotationOfChar",
+      "getCharNumAtPosition",
+      "selectSubString",
     ]
   },
   {

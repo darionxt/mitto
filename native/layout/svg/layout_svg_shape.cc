@@ -44,7 +44,6 @@
 #include "mitto/layout/svg/transform_helper.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
-#include "mitto/style/style_paint_types.h"
 #include "ui/gfx/geometry/rect_conversions.h"
 
 namespace mitto {
@@ -76,11 +75,6 @@ bool ComputeStrokeHasRelativeLengths(const ComputedStyle& style) {
     return true;
   }
   return style.StrokeDashArray() && HasPercentage(*style.StrokeDashArray());
-}
-
-// ComputedStyle::HasStroke().
-bool HasStroke(const ComputedStyle& style) {
-  return style.StrokePaint().type != SvgPaint::Type::kNone;
 }
 
 bool CanUseSimpleStrokeApproximation(GeometryType geometry_type) {
@@ -197,7 +191,7 @@ gfx::RectF LayoutSVGShape::ApproximateStrokeBoundingBox(
 }
 
 gfx::RectF LayoutSVGShape::StrokeBoundingBox() const {
-  if (!HasStroke(Style()) || IsShapeEmpty()) {
+  if (!svg_layout_support::HasStroke(Style()) || IsShapeEmpty()) {
     return fill_bounding_box_;
   }
   // If no Path object has been created for the shape, assume that it is
@@ -306,7 +300,7 @@ void LayoutSVGShape::UpdateNonScalingStroke() {
 }
 
 gfx::RectF LayoutSVGShape::CalculateStrokeBoundingBox() const {
-  if (!HasStroke(Style())) {
+  if (!svg_layout_support::HasStroke(Style())) {
     return fill_bounding_box_;
   }
   if (HasNonScalingStroke()) {

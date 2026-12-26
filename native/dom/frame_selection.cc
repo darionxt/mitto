@@ -97,6 +97,8 @@
 #include "mitto/dom/range.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/text_control_element.h"
+#include "mitto/dom/visible_position.h"
+#include "mitto/dom/visible_units.h"
 #include "mitto/dom/window.h"
 
 namespace mitto {
@@ -235,26 +237,6 @@ Node* NonBoundaryShadowTreeRootNode(const Position& position) {
 }
 
 }  // namespace
-
-FrameSelection::End::End(const Position& position)
-    : anchor_node_(position.AnchorNode()),
-      offset_(position.IsOffsetInAnchor() ? position.OffsetInContainerNode()
-                                          : 0),
-      anchor_type_(position.AnchorType()) {}
-
-Position FrameSelection::End::ToPosition() const {
-  if (!anchor_node_) {
-    return Position();
-  }
-  if (anchor_type_ != PositionAnchorType::kOffsetInAnchor) {
-    return Position(anchor_node_.Get(), anchor_type_);
-  }
-  return Position::CreateWithoutValidation(*anchor_node_, offset_);
-}
-
-void FrameSelection::End::Trace(cppgc::Visitor* visitor) const {
-  visitor->Trace(anchor_node_);
-}
 
 FrameSelection::FrameSelection(Document& document) : document_(&document) {}
 
@@ -517,6 +499,42 @@ void FrameSelection::SelectAllByUser() {
                SelectionFocus::kSet);
 }
 
+void FrameSelection::SelectSubString(const Element& element,
+                                     uint32_t offset,
+                                     uint32_t length) {
+  // NextPositionOf() of the rule by which a position may cross the bounds of
+  // what is editable.
+  const auto next_position = [](const PositionInFlatTreeWithAffinity& from) {
+    return CreateVisiblePosition(
+        NextVisuallyDistinctCandidate(from.GetPosition(),
+                                      EditingBoundaryCrossingRule::kCanCross),
+        from.Affinity());
+  };
+
+  // Find selection start
+  PositionInFlatTreeWithAffinity start =
+      CreateVisiblePosition(PositionInFlatTree::FirstPositionInNode(element));
+  for (uint32_t i = 0; i < offset && start.IsNotNull(); ++i) {
+    start = next_position(start);
+  }
+  if (start.IsNull()) {
+    return;
+  }
+
+  // Find selection end
+  PositionInFlatTreeWithAffinity end = start;
+  for (uint32_t i = 0; i < length && end.IsNotNull(); ++i) {
+    end = next_position(end);
+  }
+  if (end.IsNull()) {
+    return;
+  }
+
+  SetSelection({ToPositionInDomTree(start.GetPosition()),
+                ToPositionInDomTree(end.GetPosition()), start.Affinity()},
+               SelectionFocus::kSet);
+}
+
 void FrameSelection::Clear() {
   SetSelection(SelectionInDomTree(), SelectionFocus::kSet);
 }
@@ -603,8 +621,8 @@ void FrameSelection::SetFocusedNodeIfNeeded() {
 
 void FrameSelection::SetPositions(const Position& anchor,
                                   const Position& focus) {
-  anchor_ = End(anchor);
-  focus_ = End(focus);
+  anchor_ = StoredPosition(anchor);
+  focus_ = StoredPosition(focus);
 }
 
 void FrameSelection::DidFinishTextChange(const Position& anchor,

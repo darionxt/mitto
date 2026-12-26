@@ -187,6 +187,7 @@
 #include "mitto/layout/scrollable_area.h"
 #include "mitto/layout/scrollbars.h"
 #include "mitto/layout/sticky_position.h"
+#include "mitto/layout/svg/layout_svg_inline.h"
 #include "mitto/layout/svg/layout_svg_root.h"
 #include "mitto/layout/svg/svg_layout_support.h"
 #include "mitto/layout/table/layout_table.h"
@@ -679,6 +680,12 @@ void ApplyMotionPathTransform(const ComputedStyle& style,
 
 bool HasTransformRelatedProperty(const LayoutObject& object) {
   // LayoutBox::UpdateFromStyle() sets it.
+  if (object.IsSVGChild()) {
+    // ComputedStyle::HasTransformRelatedPropertyForSVG().
+    return object.IsBox() &&
+           (object.Style().HasTransform() ||
+            object.Style().HasWillChangeAnyTransformProperty());
+  }
   return object.IsBox() && object.Style().HasTransformRelatedProperty();
 }
 
@@ -1214,8 +1221,17 @@ void QuadsInAncestor(const LayoutObject& object,
         ancestor, mode));
     return;
   }
-  // LayoutSVGModelObject::QuadsInAncestorInternal().
-  if (object.IsSVGChild()) {
+  // LayoutSVGInline::QuadsInAncestorInternal().
+  if (const auto* const svg_inline = DynamicTo<LayoutSVGInline>(object)) {
+    for (const gfx::RectF& bounds : svg_inline->DecoratedFragmentBounds()) {
+      quads.push_back(
+          LocalToAncestorQuad(object, gfx::QuadF(bounds), ancestor, mode));
+    }
+    return;
+  }
+  // LayoutSVGModelObject::QuadsInAncestorInternal(). A text in SVG goes as any
+  // other.
+  if (object.IsSVGChild() && !object.IsSVGInlineText()) {
     quads.push_back(LocalToAncestorQuad(
         object, gfx::QuadF(object.DecoratedBoundingBox()), ancestor, mode));
     return;
@@ -1806,6 +1822,11 @@ bool MapToVisualRectInAncestorSpaceInternal(
     return ViewToVisualRectInAncestorSpace(*view, ancestor, transform_state,
                                            visual_rect_flags);
   }
+  // The boxes of a <text> are among those of CSS's layout as well.
+  if (object.IsSVGChild()) {
+    return SVGChildToVisualRectInAncestorSpace(
+        object, ancestor, transform_state, visual_rect_flags);
+  }
   if (const auto* box = DynamicTo<LayoutBox>(object)) {
     return BoxToVisualRectInAncestorSpace(*box, ancestor, transform_state,
                                           visual_rect_flags);
@@ -1813,10 +1834,6 @@ bool MapToVisualRectInAncestorSpaceInternal(
   if (const auto* inline_box = DynamicTo<LayoutInline>(object)) {
     return InlineToVisualRectInAncestorSpace(
         *inline_box, ancestor, transform_state, visual_rect_flags);
-  }
-  if (object.IsSVGChild()) {
-    return SVGChildToVisualRectInAncestorSpace(
-        object, ancestor, transform_state, visual_rect_flags);
   }
 
   // For any layout object that doesn't override this method (the main example
