@@ -81,7 +81,8 @@ bool HasRenderedDescendant(const Node& node, const Node* excluded_node) {
 
 // What Blink edits as a whole when all of it is selected.
 bool IsSpecialElement(const Node& node) {
-  if (!node.IsHTMLElement()) {
+  if (!node.IsElementNode() ||
+      !static_cast<const Element&>(node).IsHTMLElement()) {
     return false;
   }
   if (pseudo_class_state::IsLink(static_cast<const Element&>(node))) {
