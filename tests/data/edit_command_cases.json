@@ -3,9 +3,6 @@
     {"input": "<div contenteditable><div>|<br></div>^<table><tbody><tr><td>1</td><td>2</td></tr></tbody></table></div>", "commands": [["delete"]], "expected": "<div contenteditable><div>|<table><tbody><tr><td>1</td><td>2</td></tr></tbody></table></div></div>"}
   ],
   "deleting/5032066.html": [
-    {"input": "<div contenteditable><table><tbody><tr><td>abc</td></tr></tbody></table><div>|XYZ</div></div>", "commands": [["Delete"]], "expected": "<div contenteditable><table><tbody><tr><td>abc</td></tr></tbody></table>|XYZ</div>"},
-    {"input": "<div contenteditable><table><tbody><tr><td>abc</td></tr></tbody></table><div>|XYZ</div></div>", "commands": [["Delete"]], "expected": "<div contenteditable><table><tbody><tr><td>abc|XYZ</td></tr></tbody></table></div>"},
-    {"input": "<div contenteditable><table><tbody><tr><td>abc</td></tr></tbody></table><div>|XYZ</div></div>", "commands": [["Delete"]], "expected": "<div contenteditable><table><tbody><tr><td>abc</td></tr></tbody></table>|XYZ</div>"},
     {"input": "<div contenteditable><table><tbody><tr><td>abc</td></tr></tbody></table><div>|XYZ</div></div>", "commands": [["Delete"]], "expected": "<div contenteditable><table><tbody><tr><td>abc</td></tr></tbody></table>|XYZ</div>"}
   ],
   "deleting/5115601.html": [

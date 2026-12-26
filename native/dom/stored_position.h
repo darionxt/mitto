@@ -23,11 +23,10 @@ class StoredPosition {
   explicit StoredPosition(const Position& position);
 
   bool IsNull() const { return !anchor_node_; }
-  // Whether the node is in a document. One before or after a node that has left
-  // its parent is no position any more.
+  // Whether the node is in a document.
   bool IsConnected() const;
-  // The position, whose offset may be past what its node has left while the
-  // DOM changes.
+  // The position, whose node may have left its parent and whose offset may be
+  // past what the node has left, as the DOM changes.
   Position ToPosition() const;
   void Trace(cppgc::Visitor* visitor) const;
 
