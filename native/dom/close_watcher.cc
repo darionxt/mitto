@@ -149,7 +149,7 @@ CloseWatcher* CloseWatcher::Create(const bindings::CloseWatcherOptions& options,
         "CloseWatchers cannot be created in detached Windows.");
     return nullptr;
   }
-  return CreateInternal(window, options.signal);
+  return CreateInternal(window, options.signal.value_or(nullptr));
 }
 
 // static

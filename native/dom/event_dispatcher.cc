@@ -43,6 +43,7 @@
 #include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_path.h"
 #include "mitto/dom/input_device_capabilities.h"
