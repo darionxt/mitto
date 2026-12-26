@@ -30,12 +30,13 @@
 
 // What a click or a key asks of the navigation that it starts, as Blink's
 // NavigationPolicy has it: the current tab, unless its modifier keys or its
-// button ask for a new tab, a new window or a download. A Page has no input
-// of a person yet, so a script's event alone decides it, as Blink decides it
-// for a synthesized event: no download and no split view, and a foreground
-// tab for a background one. A navigation that asks for anything but the
-// current tab asks for a new window, which a Page refuses without the user's
-// activation, as Chrome's pop-up blocker does, so nothing navigates.
+// button ask for a new tab, a new window or a download. Every event decides it
+// as Blink decides it for a synthesized one, a key's too: no download and no
+// split view, and a foreground tab for a background one; what a person's own
+// event adds comes with the mouse (roadmap, M9). A navigation that asks for
+// anything but the current tab asks for a new window, which a Page refuses, as
+// Chrome's pop-up blocker does without the user's activation, so nothing
+// navigates.
 //
 // Upstream: third_party/blink/renderer/core/loader/navigation_policy.h
 // Upstream: third_party/blink/renderer/core/loader/navigation_policy.cc

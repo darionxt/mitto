@@ -154,6 +154,10 @@ class HTMLFormElement final : public HTMLElement {
   RadioGroupState GetRadioGroupState(std::u16string_view name) const;
   void RadioButtonChanged() { ++radio_buttons_version_; }
 
+  // The root of where its listed elements may be, Blink's
+  // GetListedElementsScope(), but for those of ReferenceTargetScope().
+  const Node& ListedElementsScope() const;
+
   // checkValidity() and reportValidity(): whether none of its submittable
   // elements is an invalid candidate, after a cancelable invalid event at
   // each that is, in tree order, as Blink's
@@ -190,6 +194,11 @@ class HTMLFormElement final : public HTMLElement {
   // cancels the one that the form planned last if it still waits.
   void PrepareForSubmission(const Event* event,
                             HTMLFormControlElement* submitter);
+  // Enter in one of its controls, whose `event` it is: a click of its first
+  // submit button, or, from a control that can submit by itself,
+  // `from_implicit_submission_trigger`, the submission of a form without a
+  // submit button that has no other such control.
+  void SubmitImplicitly(Event& event, bool from_implicit_submission_trigger);
   // Blink's IsValidElement(), for :valid and :invalid: none of its listed
   // elements is an invalid candidate.
   bool IsValidElement() const;
@@ -231,10 +240,8 @@ class HTMLFormElement final : public HTMLElement {
       std::vector<cppgc::Persistent<ListedElement>>*
           unhandled_invalid_controls);
 
-  // The root of where its listed elements may be, Blink's
-  // GetListedElementsScope(), unless it is a host's reference target, when
-  // the tree of the outermost such host is, ReferenceTargetScope().
-  const Node& ListedElementsScope() const;
+  // The root of where its listed elements may be if it is a host's reference
+  // target, the tree of the outermost such host, or null.
   const Node* ReferenceTargetScope() const;
   // GetNamedElements(): the elements of the name, or the past names map's.
   std::vector<Element*> GetNamedElements(const std::u16string& name);

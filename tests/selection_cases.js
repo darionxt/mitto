@@ -1451,6 +1451,116 @@
       .map((html) => expanded(html, "block"))
       .join("; "));
 
+  // Where Blink's places look wrong, and where text or boxes are out of the ordinary.
+  const UP = '<pre id=u style="text-transform: uppercase">';
+  run("lines: the ends of a line that wraps in an editing host", () =>
+    each(["lineboundary"], WAYS, "<div id=e contenteditable style='width: 0; overflow-wrap: normal'>ab c|d ef</div>",
+      "move", 2));
+  // The style of an editing host breaks inside words too, so that each letter has a line here.
+  run("lines: the ends of a line that wraps in a word", () =>
+    each(["lineboundary"], WAYS, "<div id=e contenteditable style='width: 0'>ab c|d ef</div>", "move", 2));
+  run("lines: the ends of a line of Chinese text", () =>
+    each(["lineboundary"], WAYS, wrap("\u4F60\u597D|\u4E16\u754C"), "move", 2));
+  run("lines: the ends of a line of Chinese text in an editing host", () =>
+    each(["lineboundary"], WAYS, "<div id=e contenteditable style='width: 0'>\u4F60\u597D|\u4E16\u754C</div>",
+      "move", 2));
+  run("lines: Latin text in a block from right to left", () =>
+    each(["lineboundary", "line"], WAYS, "<p dir=rtl style='width: 0'>ab c|d ef</p>", "move", 2));
+  run("modify: a caret after an image in a shadow tree", () =>
+    ["forward", "backward"].map((way) => {
+      const n = build("<p>ab</p><div id=host></div><p>ef</p>");
+      const root = n.host.attachShadow({ mode: "open" });
+      root.innerHTML = "<p id=p>gh<img id=i>jk</p>";
+      getSelection().collapse(root.getElementById("p"), 2);
+      const s = root.getSelection();
+      const composed = getSelection().getComposedRanges({ shadowRoots: [root] })[0];
+      const inside = `${s.type}|${point(s.anchorNode, s.anchorOffset)}|${point(s.focusNode, s.focusOffset)}`;
+      const seen = `${state()} / ${inside} / ${range(composed)}`;
+      const steps = [];
+      for (let i = 0; i < 3; ++i) {
+        getSelection().modify("move", way, "character");
+        const t = root.getSelection();
+        steps.push(`${places()} ${point(t.focusNode, t.focusOffset)}`);
+      }
+      return `${way}: ${seen} / ${steps.join(", ")}`;
+    }).join("; "));
+  run("modify: a caret beside a box of content-visibility: hidden", () =>
+    ["forward", "backward"].map((way) => {
+      const n = build("<p>ab</p><div id=d><div id=h style='content-visibility: hidden'>cd</div></div><p>ef</p>");
+      getSelection().collapse(n.d, 0);
+      const seen = `${state()}|${getSelection().containsNode(n.d, true)}|${JSON.stringify(String(getSelection()))}`;
+      getSelection().modify("extend", way, "character");
+      const first = `${places()} ${JSON.stringify(String(getSelection()))}`;
+      getSelection().modify("extend", way, "character");
+      return `${way}: ${seen} / ${first} / ${places()} ${JSON.stringify(String(getSelection()))}`;
+    }).join("; "));
+  run("expand: a word that text-transform makes longer", () =>
+    ["|a\u00DF b", "a\u00DF| b", "a\u00DF |b", "|a\u00DF"]
+      .map((text) => expanded(`<p style="text-transform: uppercase">${text}</p>`, "word"))
+      .join("; "));
+  run("expand: a block that text-transform makes longer", () =>
+    ["|\u00DFa\nb", "\u00DFa\n|b", "|\u00DF\u00DF\u00DF\nb", "\u00DF\u00DF\u00DF\n|b"]
+      .map((text) => expanded(`${UP}${text}</pre>`, "block"))
+      .join("; "));
+  run("paragraphs: text that text-transform makes longer", () =>
+    [
+      modified(`${UP}<b>|\u00DF\u00DF\u00DF\nb</b>c</pre>`, "move", "forward", "paragraphboundary", 2),
+      modified(`${UP}<b>\u00DF\u00DF\u00DF\nb</b>c|</pre>`, "move", "backward", "paragraphboundary", 2),
+      modified(`${UP}<b>|\u00DF\u00DF\u00DF\nb</b>c</pre>`, "extend", "forward", "paragraph", 2),
+    ].join("; "));
+  run("modify: past an empty editing host", () =>
+    [
+      modified("<p id=p>a|<span id=e contenteditable></span>b</p>", "extend", "forward", "character", 2),
+      modified("<p id=p>a|<span id=e contenteditable></span>b</p>", "move", "forward", "character", 2),
+      modified("<p id=p>a<span id=e contenteditable></span>b|</p>", "move", "backward", "character", 3),
+    ].join("; "));
+  // The same letters at the start of each line, so no font matters.
+  run("lines: two editing hosts in one block", () =>
+    [
+      modified(
+        "<p id=p><span id=e contenteditable>a|bx</span><br><span id=f contenteditable>aby</span></p>",
+        "move", "forward", "line", 2,
+      ),
+      modified(
+        "<p id=p><span id=e contenteditable>abx</span><br><span id=f contenteditable>a|by</span></p>",
+        "move", "backward", "line", 2,
+      ),
+      modified(
+        "<p id=p><span id=e contenteditable>a|bx</span><br><span id=f contenteditable>aby</span></p>",
+        "extend", "forward", "line", 2,
+      ),
+    ].join("; "));
+  run("lines: the ends of a line in an inline block of no width", () =>
+    each(["lineboundary"], WAYS,
+      "<p>xy<span id=b style='display: inline-block; width: 0; word-break: break-all'>ab|cd</span>z</p>", "move", 2));
+  run("lines: a line of ::before alone", () => {
+    const style = "<style>#q::before { content: 'xy\\A'; white-space: pre }</style>";
+    return [
+      modified(`${style}<p id=o>a|b</p><p id=q>abc</p>`, "move", "forward", "line", 3),
+      modified(`${style}<p id=o>ab</p><p id=q>a|bc</p>`, "move", "backward", "line", 2),
+      modified(`${style}<p id=o>ab</p><p id=q>a|bc</p>`, "move", "backward", "lineboundary", 2),
+    ].join("; ");
+  });
+  run("lines: a focus listener that goes to another column", () => {
+    const lines = ["abcde1", "abcde2", "abcde3", "abcde4", "abcde5"];
+    marked(`<div id=e contenteditable>${lines.join("<br>").replace("a", "a|")}</div>`);
+    const host = document.getElementById("e");
+    const n = nodesIn(host);
+    host.blur();
+    const before = `${name(document.activeElement)} ${places()}`;
+    let calls = 0;
+    host.addEventListener("focus", () => {
+      ++calls;
+      getSelection().collapse(n.abcde3, 4);
+    }, { once: true });
+    const steps = [];
+    for (let i = 0; i < 3; ++i) {
+      getSelection().modify("move", "forward", "line");
+      steps.push(places());
+    }
+    return `${before} / ${calls} / ${steps.join(", ")}`;
+  });
+
   fresh();
   return JSON.stringify(cases);
 })();

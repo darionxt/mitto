@@ -163,6 +163,11 @@ class EventLoop {
   // is asked for before a frame begins runs in it, in the order it was asked
   // for, and what a frame asks for runs in the next.
   virtual void RequestBeginFrame(BeginFrameCallback begin_frame) = 0;
+  // The user's key or button has been handled, in a task of the input queue.
+  // Where the page has asked for a frame by then, every other task but
+  // DevTools' waits until that frame has run, or for 50 milliseconds, as
+  // Blink's DeferRendererTasksAfterInput holds them back.
+  virtual void DidHandleDiscreteInput() = 0;
   // The display's refresh rate in hertz, whose vsyncs begin the frames: 60
   // until this says otherwise.
   virtual void SetRefreshRate(int hertz) = 0;

@@ -16,12 +16,14 @@
 // control queue before them all and an idle queue after them, whose idle
 // periods start as soon as the Page runs, as Blink's do once a page expects no
 // frames. Tasks run in the order of their queues' priorities, and in the order
-// they were ready among queues of one priority.
+// they were ready among queues of one priority. After a key or a button of the
+// user's that made the page ask for a frame, the page's queues wait for it.
 //
 // Upstream: third_party/blink/renderer/platform/scheduler/common/task_priority.cc
 // Upstream: third_party/blink/renderer/platform/scheduler/main_thread/main_thread_scheduler_impl.cc
 // Upstream: third_party/blink/renderer/platform/scheduler/main_thread/frame_scheduler_impl.cc
 // Upstream: third_party/blink/renderer/platform/scheduler/main_thread/frame_task_queue_controller.cc
+// Upstream: third_party/blink/renderer/platform/scheduler/main_thread/user_model.h
 // Upstream: base/task/single_thread_task_executor.cc
 
 #ifndef MITTO_PAGE_PAGE_SCHEDULER_H_
@@ -29,11 +31,13 @@
 
 #include <array>
 #include <memory>
+#include <vector>
 
 #include "base/memory/scoped_refptr.h"
 #include "base/task/sequence_manager/sequence_manager.h"
 #include "base/task/sequence_manager/task_queue.h"
 #include "base/task/single_thread_task_runner.h"
+#include "base/timer/timer.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/page/begin_frame_source.h"
 #include "mitto/page/idle_helper.h"
@@ -86,9 +90,14 @@ class PageScheduler final : public EventLoop {
   scoped_refptr<base::SingleThreadTaskRunner> TaskRunner(Queue queue) override;
   void PostIdleTask(const base::Location& from_here, IdleTask task) override;
   void RequestBeginFrame(BeginFrameCallback begin_frame) override;
+  void DidHandleDiscreteInput() override;
   void SetRefreshRate(int hertz) override;
 
  private:
+  // Whether the frame's queues, scheduler.postTask()'s and the idle one wait
+  // for the frame that follows the user's input.
+  void SetTasksDeferred(bool deferred);
+
   static constexpr size_t kWebSchedulingQueueCount =
       static_cast<size_t>(Queue::kBackgroundContinuation) + 1;
   static constexpr size_t kFrameQueueCount =
@@ -108,6 +117,12 @@ class PageScheduler final : public EventLoop {
   base::sequence_manager::TaskQueue::Handle idle_queue_;
   std::unique_ptr<IdleHelper> idle_helper_;
   std::unique_ptr<BeginFrameSource> begin_frame_source_;
+  // Those of the queues that wait.
+  std::vector<
+      std::unique_ptr<base::sequence_manager::TaskQueue::QueueEnabledVoter>>
+      deferrable_queues_;
+  // Runs while they do, and ends it.
+  base::OneShotTimer input_response_timer_;
 };
 
 }  // namespace mitto

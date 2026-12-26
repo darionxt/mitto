@@ -240,6 +240,16 @@ mitto_bindings_interfaces = [
     file = "command_event"
   },
   {
+    name = "CloseWatcher"
+    file = "close_watcher"
+
+    # The bindings run its event handler attributes.
+    missing = [
+      "oncancel",
+      "onclose",
+    ]
+  },
+  {
     name = "Comment"
     file = "comment"
     implemented = []
