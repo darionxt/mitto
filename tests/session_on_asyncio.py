@@ -8,13 +8,13 @@ on an AsyncSession and what it returns happens on that thread.
 import asyncio
 import threading
 import weakref
-from collections.abc import Callable, Coroutine, Generator, Iterator
+from collections.abc import Callable, Coroutine, Generator, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from types import TracebackType
 from typing import Any, Self
 
 import mitto
-from mitto._async_api import AsyncPage, AsyncPagePopup
+from mitto._async_api import AsyncKeyboard, AsyncPage, AsyncPagePopup
 from mitto._native import ConsoleMessage
 from mitto._page import PageNavigation
 
@@ -99,6 +99,23 @@ class _BlockingStream:
         return self._run(self._stream.read())
 
 
+class _BlockingKeyboard:
+    """What AsyncKeyboard has, called on the event loop: what mitto._page.Keyboard has."""
+
+    def __init__(self, keyboard: AsyncKeyboard, run: _Run) -> None:
+        self._keyboard = keyboard
+        self._run = run
+
+    def down(self, key: str, **options: Any) -> None:
+        self._run(self._keyboard.down(key, **options))
+
+    def up(self, key: str, **options: Any) -> None:
+        self._run(self._keyboard.up(key, **options))
+
+    def type(self, text: str, **options: Any) -> None:
+        self._run(self._keyboard.type(text, **options))
+
+
 class _BlockingPopup:
     """What AsyncPagePopup has, called on the event loop: what mitto._page.PagePopup has."""
 
@@ -128,6 +145,19 @@ class _BlockingPopup:
 
     def wait_for_navigation(self, **options: Any) -> PageNavigation:
         return self._run(self._popup.wait_for_navigation(**options))
+
+    @property
+    def keyboard(self) -> _BlockingKeyboard:
+        return _BlockingKeyboard(self._popup.keyboard, self._run)
+
+    def type(self, selector: str, text: str, **options: Any) -> None:
+        self._run(self._popup.type(selector, text, **options))
+
+    def press(self, keys: str, **options: Any) -> None:
+        self._run(self._popup.press(keys, **options))
+
+    def paste(self, text: str, **options: Any) -> None:
+        self._run(self._popup.paste(text, **options))
 
 
 class _BlockingPage:
@@ -196,6 +226,22 @@ class _BlockingPage:
 
     def wait_for_popup(self, **options: Any) -> _BlockingPopup:
         return self._blocking(self._run(self._page.wait_for_popup(**options)))
+
+    @property
+    def keyboard(self) -> _BlockingKeyboard:
+        return _BlockingKeyboard(self._page.keyboard, self._run)
+
+    def type(self, selector: str, text: str, **options: Any) -> None:
+        self._run(self._page.type(selector, text, **options))
+
+    def press(self, keys: str, **options: Any) -> None:
+        self._run(self._page.press(keys, **options))
+
+    def paste(self, text: str, **options: Any) -> None:
+        self._run(self._page.paste(text, **options))
+
+    def _perform_actions(self, sources: Sequence[Mapping[str, object]], **options: Any) -> None:
+        self._run(self._page._perform_actions(sources, **options))  # pyright: ignore[reportPrivateUsage]
 
     def close(self) -> None:
         self._run(self._page.close())

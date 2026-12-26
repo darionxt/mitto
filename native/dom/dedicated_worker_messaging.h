@@ -51,6 +51,7 @@
 
 #include "mitto/dom/document_load_timing.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/user_activation_state.h"
 #include "url/gurl.h"
 
 namespace mitto {
@@ -70,7 +71,7 @@ class WorkerMessagingProxy {
   virtual void PostMessageToWorkerGlobalScope(
       SerializedScriptValue message,
       std::vector<MessagePortChannel> ports,
-      bool user_activation) = 0;
+      std::optional<UserActivationSnapshot> user_activation) = 0;
   // Ends the worker, as Blink's TerminateGlobalScope() does: from now on its
   // Worker hears nothing more of it but the errors it reported before.
   virtual void Terminate() = 0;

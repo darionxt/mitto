@@ -565,6 +565,8 @@ struct PageFrame::StoredDocument {
   // Whether the top-level frame had the focus as the page was left. If not, no
   // frame had it, as a stored page has no others.
   bool had_focus = true;
+  // The top-level frame's activation, which its renderer keeps as it was.
+  UserActivationState user_activation;
   // The microtasks of the context, which wait in a queue of their own once the
   // task that stored it has ended, as kBackForwardCachePauseMicrotasks pauses
   // those of a frozen page's agent.
@@ -1430,6 +1432,8 @@ void PageFrame::CommitReplacement(std::u16string source,
   document->SetInSandboxedProcess(sandboxed_process);
   document->SetCanNavigateTop(can_navigate_top);
   document->InheritPermissionsPolicyFrom(*old_document);
+  // DocumentLoader::CreateWebNavigationParamsToCloneDocument().
+  ResetUserActivation(/*keeps_sticky=*/parent_ != nullptr);
   DidShowDocument(*window_);
   document->SetReferrer(referrer);
   document->SetReferrerPolicy(referrer_policy);
@@ -1920,6 +1924,7 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   InheritInsecureRequestPolicy();
   document->InitContentSecurityPolicies(
       std::move(navigation.content_security_policies));
+  ResetUserActivation(KeepsStickyUserActivation(old_origin, origin));
   DidShowDocument(*window_);
   WarnIfSandboxIneffective();
   document->SetReferrer(navigation.referrer);
@@ -4975,6 +4980,7 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
   if (FocusController* const focus = ExistingFocusController()) {
     focus->RestoreFocusedFrame(stored->had_focus ? this : nullptr);
   }
+  RestoreUserActivation(stored->user_activation);
   DidShowDocument(window);
   window.SetNavigationClient(this);
   window.SetBackForwardCacheEviction(base::RepeatingClosure());
@@ -5402,6 +5408,8 @@ void PageFrame::StoreDocument(std::unique_ptr<DocumentLoader> loader) {
   if (const FocusController* const focus = ExistingFocusController()) {
     stored->had_focus = focus->FocusedFrame() == this;
   }
+  stored->user_activation = user_activation_state();
+  stored_origin_ = window.GetSecurityOrigin();
   stored->context = std::move(context_);
   stored->window = window_.Get();
   window_ = nullptr;
@@ -5853,6 +5861,9 @@ Document& PageFrame::CommitDocument(
           ? url::Origin::Resolve(url, provisional_request_.initiator_origin)
           : url::Origin::Create(url);
   const url::Origin origin = SandboxedOrigin(url_origin, sandbox);
+  // A page that went into the back/forward cache took its window with it.
+  const url::Origin old_origin =
+      window_ ? window_->GetSecurityOrigin() : stored_origin_;
   // Its agent cluster is the top-level document's, as the Session says, and a
   // frame's its page's: one of a data: URL, which the Session never saw, too.
   // The Session says not isolated for a frame's response that sandboxes its
@@ -6014,6 +6025,7 @@ Document& PageFrame::CommitDocument(
       current_->TakeContentSecurityPolicies());
   required_csp_ = current_->TakeRequiredCsp();
   document->SetHttpStatusCode(current_->status());
+  ResetUserActivation(KeepsStickyUserActivation(old_origin, origin));
   DidShowDocument(*window_);
   FocusTopLevelFrame();
   WarnIfSandboxIneffective();

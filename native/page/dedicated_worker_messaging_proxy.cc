@@ -172,7 +172,7 @@ DedicatedWorkerMessagingProxy::Creator::~Creator() = default;
 DedicatedWorkerMessagingProxy::QueuedMessage::QueuedMessage(
     SerializedScriptValue message,
     std::vector<MessagePortChannel> ports,
-    bool user_activation)
+    std::optional<UserActivationSnapshot> user_activation)
     : message(std::move(message)),
       ports(std::move(ports)),
       user_activation(user_activation) {}
@@ -360,7 +360,7 @@ DedicatedWorkerMessagingProxy::~DedicatedWorkerMessagingProxy() {
 void DedicatedWorkerMessagingProxy::PostMessageToWorkerGlobalScope(
     SerializedScriptValue message,
     std::vector<MessagePortChannel> ports,
-    bool user_activation) {
+    std::optional<UserActivationSnapshot> user_activation) {
   if (terminated_) {
     return;
   }

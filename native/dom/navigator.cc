@@ -1,6 +1,7 @@
 // Copyright 2014 The Chromium Authors
 // Copyright 2025 The Chromium Authors
 // Copyright 2026 The Chromium Authors
+// Copyright 2018 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -41,10 +42,12 @@
 #include "mitto/dom/permissions.h"
 #include "mitto/dom/plugin_array.h"
 #include "mitto/dom/readable_stream.h"
+#include "mitto/dom/scheduling.h"
 #include "mitto/dom/script_values.h"
 #include "mitto/dom/storage_bucket_manager.h"
 #include "mitto/dom/storage_manager.h"
 #include "mitto/dom/url_search_params.h"
+#include "mitto/dom/user_activation.h"
 #include "mitto/dom/window.h"
 #include "mitto/header_rules.h"
 #include "url/gurl.h"
@@ -257,6 +260,8 @@ void Navigator::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(media_devices_object_);
   visitor->Trace(locks_);
   visitor->Trace(credentials_);
+  visitor->Trace(user_activation_);
+  visitor->Trace(scheduling_);
 }
 
 uint64_t Navigator::HardwareConcurrency() const {
@@ -458,6 +463,23 @@ v8::Local<v8::Promise> Navigator::GetBattery() {
     battery_promise_.Reset(isolate, resolver->GetPromise());
   }
   return battery_promise_.Get(isolate);
+}
+
+// Upstream: third_party/blink/renderer/core/frame/navigator_user_activation.cc
+mitto::UserActivation* Navigator::UserActivation() {
+  if (!user_activation_) {
+    user_activation_ =
+        bindings::MakeGarbageCollected<mitto::UserActivation>(window_.Get());
+  }
+  return user_activation_.Get();
+}
+
+mitto::Scheduling* Navigator::Scheduling() {
+  if (!scheduling_) {
+    scheduling_ =
+        bindings::MakeGarbageCollected<mitto::Scheduling>(window_.Get());
+  }
+  return scheduling_.Get();
 }
 
 mitto::Keyboard* Navigator::Keyboard() {

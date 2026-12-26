@@ -1,0 +1,125 @@
+#include "mitto/page/input_receiver.h"
+
+#include <utility>
+#include <variant>
+
+#include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
+#include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/exception_state.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/frame_widget.h"
+#include "mitto/dom/pending_user_input.h"
+#include "mitto/dom/web_keyboard_event.h"
+#include "mitto/dom/window.h"
+#include "mitto/page/page_frame.h"
+#include "mitto/page/page_window.h"
+#include "mitto/page/script_runner.h"
+#include "mitto/page_messages.h"
+#include "v8/include/v8-context.h"
+#include "v8/include/v8-exception.h"
+#include "v8/include/v8-local-handle.h"
+
+namespace mitto {
+
+InputReceiver::InputReceiver(ScriptRunner& runner, Answer answer)
+    : runner_(runner), answer_(std::move(answer)) {}
+
+InputReceiver::~InputReceiver() = default;
+
+void InputReceiver::Take(InputStep step) {
+  if (std::holds_alternative<WebKeyboardEvent>(step.what)) {
+    PendingUserInput::OnDequeue(step.window);
+  }
+  if (failed_.contains(step.call)) {
+    if (std::holds_alternative<InputStep::End>(step.what)) {
+      failed_.erase(step.call);
+    }
+    return;
+  }
+  PageWindow* const window = runner_->FindWindow(step.window);
+  if (!window) {
+    if (runner_->HasClosed(step.window)) {
+      Fail(step.call, PageInputOutcome::kWindowClosed,
+           "Execution context was destroyed.");
+    } else {
+      failed_.insert(step.call);
+      runner_->refuse().Run(base::StrCat({"an input in window ",
+                                          base::NumberToString(step.window),
+                                          ", which the Page never opened"}));
+    }
+    if (std::holds_alternative<InputStep::End>(step.what)) {
+      failed_.erase(step.call);
+    }
+    return;
+  }
+  if (const auto* const key = std::get_if<WebKeyboardEvent>(&step.what)) {
+    // The widget is the top-level frame's, whatever the event does to the
+    // window, which lives until the task ends.
+    window->frame().GetFrameWidget().HandleKeyboardEvent(*key);
+  } else if (auto* const set_clipboard =
+                 std::get_if<InputStep::SetClipboard>(&step.what)) {
+    clipboard_ = std::move(set_clipboard->text);
+  } else if (const auto* const need_focus =
+                 std::get_if<InputStep::NeedFocus>(&step.what)) {
+    NeedFocus(step.call, *window, need_focus->selector);
+  } else if (std::holds_alternative<InputStep::End>(step.what)) {
+    Settle(step.call, PageInputOutcome::kPlayed, std::string());
+  }
+}
+
+void InputReceiver::NeedFocus(uint64_t call,
+                              PageWindow& window,
+                              const std::string& selector) {
+  v8::Isolate* const isolate = runner_->isolate();
+  const v8::Local<v8::Context> context = window.frame().context();
+  const v8::Context::Scope context_scope(context);
+  Document& document = window.frame().DomWindow()->GetDocument();
+  Element* element = nullptr;
+  {
+    const v8::TryCatch try_catch(isolate);
+    bindings::ExceptionState exception_state(isolate);
+    element =
+        document.QuerySelector(base::UTF8ToUTF16(selector), exception_state);
+    if (exception_state.HadException()) {
+      Fail(call, PageInputOutcome::kBadSelector,
+           base::StrCat({"'", selector, "' is not a valid selector"}));
+      return;
+    }
+  }
+  if (!element) {
+    Fail(call, PageInputOutcome::kNoElement,
+         base::StrCat({"no element matches '", selector, "'"}));
+    return;
+  }
+  // The frame's owner while a frame under it has the focus.
+  const Element* const focused = document.AdjustedFocusedElementIn(document);
+  if (!focused || !element->IsShadowIncludingInclusiveAncestorOf(*focused)) {
+    Fail(call, PageInputOutcome::kNeedsPointer,
+         base::StrCat({"the element that matches '", selector,
+                       "' doesn't have the focus"}));
+    return;
+  }
+  answer_.Run(call, /*goes_on=*/true);
+}
+
+void InputReceiver::Fail(uint64_t call,
+                         PageInputOutcome outcome,
+                         std::string why) {
+  failed_.insert(call);
+  Settle(call, outcome, std::move(why));
+  answer_.Run(call, /*goes_on=*/false);
+}
+
+void InputReceiver::Settle(uint64_t call,
+                           PageInputOutcome outcome,
+                           std::string why) {
+  PageInputPlayed played;
+  played.call = call;
+  played.outcome = outcome;
+  played.message = std::move(why);
+  runner_->Settle(EncodeInputPlayed(played));
+}
+
+}  // namespace mitto

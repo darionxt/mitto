@@ -1056,6 +1056,61 @@ static int PageKill(const char* url) {
   return Fetch(url);
 }
 
+// Presses the A key in a Page, and prints how the input went and what the page
+// saw of it.
+static int PageInput(const char* url) {
+  // The A key goes down, and comes up a tenth of a second later: a kind, a wait
+  // in microseconds, the key's usage, its flags and its character.
+  static const char kSamples[] =
+      "\x02\x00\x00\x00\x00\x04\x00\x07\x00\x00\x00\x00\x00\x00"
+      "\x03\xa0\x86\x01\x00\x04\x00\x07\x00\x00\x00\x00\x00\x00";
+  const size_t size = sizeof(kSamples) - 1;
+  uint64_t call;
+  if (OpenPage() != 0 ||
+      Evaluate("globalThis.keys = [];"
+               "for (const type of ['keydown', 'keypress', 'keyup']) {"
+               "  addEventListener(type, (event) => {"
+               "    keys.push(event.type + ' ' + event.key);"
+               "  });"
+               "}",
+               &call) != 0 ||
+      PrintResult(call) != 0) {
+    return 1;
+  }
+  // A Page would refuse samples cut short, and no event gave the window 1.
+  if (mitto_page_input(g_page, 0, 0, kSamples, size - 1, &call) !=
+          ERR_INVALID_ARGUMENT ||
+      mitto_page_input(g_page, 0, 2, kSamples, size, &call) !=
+          ERR_INVALID_ARGUMENT ||
+      mitto_page_input(g_page, 1, 0, kSamples, size, &call) !=
+          ERR_INVALID_ARGUMENT ||
+      call != 0) {
+    fprintf(stderr, "a wrong input is not refused\n");
+    return 1;
+  }
+  const int32_t error =
+      mitto_page_input(g_page, 0, MITTO_PAGE_INPUT_AFTER, kSamples, size, &call);
+  if (error != 0) {
+    fprintf(stderr, "the input failed with net error %" PRId32 "\n", error);
+    return 1;
+  }
+  for (int played = 0; !played;) {
+    MittoPageEvent event;
+    if (NextPageEvent(&event) != 0) {
+      return 1;
+    }
+    played = event.type == MITTO_PAGE_EVENT_INPUT_PLAYED && event.call == call;
+    if (played) {
+      printf("played with outcome %" PRId32 "\n", event.outcome);
+    }
+    mitto_page_event_free(&event);
+  }
+  if (Evaluate("keys.join()", &call) != 0 || PrintResult(call) != 0) {
+    return 1;
+  }
+  return ClosePage();
+}
+
 // Prints the Page's process ID and waits to be ended.
 static int PageHold(const char* url) {
   uint64_t call;
@@ -1167,6 +1222,7 @@ static const struct {
     {"cookies", Cookies},
     {"page", Page},
     {"page-kill", PageKill},
+    {"page-input", PageInput},
     {"page-hold", PageHold},
 #if !defined(_WIN32)
     {"page-hold-forked", PageHoldForked},
