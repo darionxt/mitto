@@ -3,7 +3,7 @@
 // from the Page process, which runs a site's scripts and may be hostile. Each
 // frame goes to the Page's reader of what a Session sends too, which refuses
 // one that only a Page sends, and reads a Cache API answer, the tables of a
-// font and a response's end back as their bytes.
+// font, a caller's input and a response's end back as their bytes.
 //
 // The first byte of the input says how the channel cuts up the rest, which is
 // the frames.
@@ -26,6 +26,7 @@
 #include "mitto/cache_storage_messages.h"
 #include "mitto/font_messages.h"
 #include "mitto/header_rules.h"
+#include "mitto/input_messages.h"
 
 namespace {
 
@@ -44,6 +45,24 @@ void ReadAsFromSession(uint32_t type, const std::string& payload) {
   }
   if (frame->type == mitto::PageMessage::kFontTables) {
     CHECK_EQ(mitto::EncodeFontAnswer(frame->font_tables), payload);
+  }
+  // An input, whose samples the player walks once more.
+  if (frame->type == mitto::PageMessage::kInput) {
+    CHECK_EQ(mitto::EncodeInput(frame->input).substr(mitto::kFrameHeaderSize),
+             payload);
+    size_t count = 0;
+    uint64_t duration = 0;
+    mitto::InputSampleReader samples(frame->input.samples);
+    while (!samples.done()) {
+      const base::expected<mitto::InputSample, std::string> sample =
+          samples.Next();
+      CHECK(sample.has_value());
+      ++count;
+      duration += sample->wait;
+    }
+    CHECK_GT(count, 0u);
+    CHECK_LE(count, mitto::kMaxInputSamples);
+    CHECK_LE(duration, mitto::kMaxInputDuration);
   }
   // An end, with the last bytes of a body that may come in it.
   if (frame->type == mitto::PageMessage::kResponseEnded) {
@@ -108,6 +127,11 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
         case mitto::PageMessage::kEvaluated:
           CHECK(base::IsStringUTF8AllowingNoncharacters(frame->evaluated.text));
           CHECK_EQ(frame->evaluated.text.size() + 9, payload.size());
+          break;
+        case mitto::PageMessage::kInputPlayed:
+          CHECK_EQ(mitto::EncodeInputPlayed(frame->input_played)
+                       .substr(mitto::kFrameHeaderSize),
+                   payload);
           break;
         case mitto::PageMessage::kConsole:
           CHECK(base::IsStringUTF8AllowingNoncharacters(frame->console.text));
@@ -540,6 +564,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
           break;
         case mitto::PageMessage::kStart:
         case mitto::PageMessage::kEvaluate:
+        case mitto::PageMessage::kInput:
         case mitto::PageMessage::kResponseStarted:
         case mitto::PageMessage::kResponseBody:
         case mitto::PageMessage::kResponseEnded:

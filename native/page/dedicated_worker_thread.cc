@@ -188,7 +188,7 @@ class DedicatedWorkerThread::Scope final : public base::TaskObserver,
   void RunClassicScript(ScriptResponse response);
   void ReceiveMessage(SerializedScriptValue message,
                       std::vector<MessagePortChannel> ports,
-                      bool user_activation);
+                      std::optional<UserActivationSnapshot> user_activation);
   // WorkerGlobalScope::Initialize(): the worker's URL is its script's final
   // one, and its referrer policy its response's.
   void Initialize(const ScriptResponse& response);
@@ -687,7 +687,7 @@ void DedicatedWorkerThread::Scope::OnModuleTreeFetched(
 void DedicatedWorkerThread::Scope::ReceiveMessage(
     SerializedScriptValue message,
     std::vector<MessagePortChannel> ports,
-    bool user_activation) {
+    std::optional<UserActivationSnapshot> user_activation) {
   if (shut_down_) {
     return;
   }
@@ -1026,12 +1026,13 @@ void DedicatedWorkerThread::RunClassicScript(ScriptResponse response) {
 void DedicatedWorkerThread::PostMessageToWorkerGlobalScope(
     SerializedScriptValue message,
     std::vector<MessagePortChannel> ports,
-    bool user_activation) {
+    std::optional<UserActivationSnapshot> user_activation) {
   message_runner_->PostTask(
       FROM_HERE,
       base::BindOnce(
           [](DedicatedWorkerThread* thread, SerializedScriptValue message,
-             std::vector<MessagePortChannel> ports, bool user_activation) {
+             std::vector<MessagePortChannel> ports,
+             std::optional<UserActivationSnapshot> user_activation) {
             if (thread->scope_) {
               thread->scope_->ReceiveMessage(std::move(message),
                                              std::move(ports), user_activation);
