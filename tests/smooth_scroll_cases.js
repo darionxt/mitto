@@ -20,8 +20,8 @@
   // Runs `scroll` from a task of its own, and `then`, if there is one, in the callbacks of frame 9, or in a task after
   // frame `after`, and watches until the calls' promises are settled and nothing has been heard for some frames. Gives
   // null if a frame is missing where the record depends on it: the first four, and from the fourth before `then` to the
-  // third after it. In between, where the box is depends on a frame's time alone.
-  const watch = async ({ events, read, scroll, then, after }) => {
+  // third after it, or as many as `settling` says. In between, where the box is depends on a frame's time alone.
+  const watch = async ({ events, read, scroll, then, after, settling = 3 }) => {
     for (let i = 0; i < 5; ++i) await frame();
     await new Promise((resolve) => setTimeout(resolve, 3));
     const frames = [];
@@ -69,7 +69,7 @@
     for (const type of ["scroll", "scrollend"]) events.removeEventListener(type, listener);
     const seen = new Set(frames.map(([index]) => index));
     const needed = [0, 1, 2, 3];
-    for (let index = at - 4; then && index < at + 4; ++index) needed.push(index);
+    for (let index = at - 4; then && index <= at + settling; ++index) needed.push(index);
     if (is_late || !needed.every((index) => seen.has(index))) return null;
     return { frames, heard: heard.map(([what, time, ...at]) => [what, Math.round((time - first) / FRAME), ...at]) };
   };
@@ -77,7 +77,7 @@
   // The scrolls of a box, whose `style` says whether Chrome's compositor scrolls it.
   const COMPOSITED = "overflow: auto; background: white";
   const NOT_COMPOSITED = "border-radius: 10px; opacity: 0.9; overflow: hidden";
-  const in_box = (style, scroll, then, { after, content, from = 0 } = {}) => async () => {
+  const in_box = (style, scroll, then, { after, settling, content, from = 0 } = {}) => async () => {
     const e = scroller(style, content);
     e.scrollTop = from;
     const record = await watch({
@@ -86,6 +86,7 @@
       scroll: () => scroll(e),
       then: then && (() => then(e)),
       after,
+      settling,
     });
     e.remove();
     return record;
@@ -180,7 +181,7 @@
         await new Promise((resolve) => setTimeout(resolve));
         return smoothly_to(1000)(e);
       },
-      { after: 10 },
+      { after: 10, settling: 6 },
     ),
     "the viewport, 100": in_viewport(() => scrollTo(smoothly({ top: 100 }))),
     "the viewport, 1000": in_viewport(() => scrollTo(smoothly({ top: 1000 }))),
