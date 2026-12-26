@@ -1,3 +1,9 @@
+// Copyright 2017 The Chromium Authors
+// Copyright 2014 The Chromium Authors
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // How a selection grows to words and paragraphs, and the ends of a word on
 // either side of a position.
 //
@@ -27,9 +33,9 @@ std::string WordAt(std::u16string_view body,
                    WordSide side = WordSide::kNextWordIfOnBoundary) {
   const EditingDocument document(body);
   const PositionInFlatTree focus = ToPositionInFlatTree(document.Focus());
-  return document.Markup(SelectionInDomTree{
-      ToPositionInDomTree(StartOfWordPosition(focus, side)),
-      ToPositionInDomTree(EndOfWordPosition(focus, side))});
+  return document.Markup(
+      SelectionInDomTree{ToPositionInDomTree(StartOfWordPosition(focus, side)),
+                         ToPositionInDomTree(EndOfWordPosition(focus, side))});
 }
 
 // The markup of `body` with the selection that its caret grows to.
@@ -112,9 +118,8 @@ TEST(SelectionGranularityTest, SkipsWhitespace) {
             "#text \"ab cd\"@offsetInAnchor[3]");
   EXPECT_EQ(Dump(SkipWhitespace(PositionInFlatTree(text, 3))),
             "#text \"ab cd\"@offsetInAnchor[3]");
-  EXPECT_EQ(
-      Dump(SkipWhitespace(PositionInFlatTree(document.ChildOf(u"u"), 2))),
-      "#text \"ab\"@offsetInAnchor[2]");
+  EXPECT_EQ(Dump(SkipWhitespace(PositionInFlatTree(document.ChildOf(u"u"), 2))),
+            "#text \"ab\"@offsetInAnchor[2]");
   // For http://crbug.com/700368
   const PositionInFlatTree after_input =
       PositionInFlatTree::AfterNode(document.ById(u"i"));
