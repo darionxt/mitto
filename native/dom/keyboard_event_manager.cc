@@ -42,6 +42,7 @@
 #include "mitto/css/css_selector.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/event_handling_util.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/focus_controller.h"
 #include "mitto/dom/frame.h"
@@ -87,17 +88,6 @@ void UpdateHadKeyboardEvent(Node& node) {
   }
 }
 
-WebInputEventResult ToWebInputEventResult(DispatchEventResult result) {
-  switch (result) {
-    case DispatchEventResult::kNotCanceled:
-      return WebInputEventResult::kNotHandled;
-    case DispatchEventResult::kCanceledByEventHandler:
-      return WebInputEventResult::kHandledApplication;
-    case DispatchEventResult::kCanceledByDefaultEventHandler:
-      return WebInputEventResult::kHandledSystem;
-  }
-}
-
 }  // namespace
 
 // static
@@ -138,7 +128,7 @@ WebInputEventResult KeyboardEventManager::KeyEvent(
       &frame.GetFocusController().FocusedOrMainFrame() != &frame) {
     return WebInputEventResult::kHandledSystem;
   }
-  return ToWebInputEventResult(result);
+  return event_handling_util::ToWebInputEventResult(result);
 }
 
 }  // namespace mitto

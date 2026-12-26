@@ -23,7 +23,9 @@
 #include "base/time/time.h"
 #include "base/timer/timer.h"
 #include "mitto/dom/machine_keyboard.h"
+#include "mitto/dom/machine_mouse.h"
 #include "mitto/dom/web_keyboard_event.h"
+#include "mitto/dom/web_mouse_event.h"
 #include "mitto/input_messages.h"
 #include "mitto/page/precise_timers.h"
 
@@ -41,6 +43,12 @@ struct InputStep {
   struct NeedFocus {
     std::string selector;
   };
+  // An event of the mouse in `window`, or one in another window, which may have
+  // closed, as the mouse goes from there to the window of the call.
+  struct Mouse {
+    WebMouseEvent event;
+    bool is_other_window = false;
+  };
   // The last sample's events have all gone before it.
   struct End {};
 
@@ -51,7 +59,8 @@ struct InputStep {
 
   uint64_t call = 0;
   uint64_t window = 0;
-  std::variant<Pause, WebKeyboardEvent, SetClipboard, NeedFocus, End> what;
+  std::variant<Pause, WebKeyboardEvent, SetClipboard, NeedFocus, Mouse, End>
+      what;
 };
 
 class InputPlayer {
@@ -62,8 +71,9 @@ class InputPlayer {
   InputPlayer& operator=(const InputPlayer&) = delete;
   ~InputPlayer();
 
-  // The main thread has its windows, and takes steps from now on.
-  void Start();
+  // The main thread has its windows, which are on `display`, and takes steps
+  // from now on.
+  void Start(const MachineMouse::Display& display);
   // Plays `input`, whose samples InputSamplesRefusal() found nothing wrong
   // with, once the calls before it have played.
   void Play(PageInput input);
@@ -88,6 +98,7 @@ class InputPlayer {
   bool PlaySample(const InputSample& sample);
   // The events of a kKeyDown or kKeyUp.
   std::vector<WebKeyboardEvent> PlayKey(const InputSample& sample);
+  void PlayMouseMove(const InputSample& sample);
   void Post(decltype(InputStep::what) what);
   // Ends the call that plays without what is left of it. A key that it has
   // pressed and would let go goes up, but not for the page.
@@ -99,6 +110,7 @@ class InputPlayer {
   const base::RepeatingCallback<void(InputStep)> post_;
   bool started_ = false;
   MachineKeyboard keyboard_;
+  MachineMouse mouse_;
   std::deque<PageInput> waiting_;
   std::unique_ptr<Playing> playing_;
   std::set<uint64_t> closed_windows_;

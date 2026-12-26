@@ -1,0 +1,533 @@
+"""The mouse of a Page from Python, through both APIs: the events of its moves as Chrome 157 gives them, when they come,
+and how a call ends.
+
+What Chrome on Windows gave is in the Baseline of input that only moves, tests/baselines/157/input/move_path.json, which is
+replayed here. CASES has what else the mouse may move over. docs/runtime.md, "Input", says what a Page does.
+"""
+
+import concurrent.futures
+import http.server
+import threading
+import time
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any, cast
+
+import pytest
+
+import mitto
+from mitto import _native
+from mitto._errors import PageError
+from tests.local_server import QuietServer
+from tools.capture.input_form import input_normal_form
+from tools.capture.probe import RecordValue
+from tools.parity import BASELINES_DIRECTORY
+from tools.parity import input as input_check
+from tools.parity.input import load_input_baselines, record_input
+
+_TIMEOUT = 30
+
+# Every document logs its own events, those of a frame's in the log of the page around it. The listeners are on the
+# document and in the capture phase, so each enter and leave comes there too.
+_LISTENER = """<script>
+  const inFrame = parent !== window;
+  const log = {};
+  const answers = [];
+  function put(name, entry) { (log[name] ??= []).push(entry); }
+  function nameOf(node) { return node === null ? "null" : node === document ? "document" : node.id || node.localName; }
+  for (const type of ["over", "enter", "out", "leave", "move"]) {
+    for (const device of ["pointer", "mouse"]) {
+      document.addEventListener(device + type, (event) => {
+        let entry = `${event.type} ${nameOf(event.target)}`;
+        entry += type === "move" ? ` ${event.clientX},${event.clientY}` : ` < ${nameOf(event.relatedTarget)}`;
+        if (inFrame) parent.postMessage(entry, "*"); else put("page", entry);
+      }, true);
+    }
+  }
+  addEventListener("message", ({data, source}) => {
+    if (inFrame) source.postMessage("", "*"); else if (data) put("frame", data); else answers.shift()();
+  });
+  // Takes the logs, once every frame has sent what it logged before.
+  function taken() {
+    return Promise.all([...document.querySelectorAll("iframe")].map((frame) => new Promise((resolve) => {
+      answers.push(resolve);
+      frame.contentWindow.postMessage("", "*");
+    }))).then(() => {
+      const all = structuredClone(log);
+      for (const name in log) delete log[name];
+      return all;
+    });
+  }
+</script>"""
+_STYLE = """<style>
+  body { margin: 0; height: 600px; }
+  div, button, iframe { position: absolute; margin: 0; padding: 0; border: 0; width: 100px; height: 100px; }
+</style>"""
+_FRAME = '<div id="inside"></div>'
+
+
+def _boundaries(events: str) -> list[str]:
+    """What the pointer and then the mouse give for events such as "out a < b, over b < a"."""
+    return [f"{device}{event}" for device in ("pointer", "mouse") for event in events.split(", ")]
+
+
+def _moves(place: str) -> list[str]:
+    return [f"pointermove {place}", f"mousemove {place}"]
+
+
+@dataclass(frozen=True, slots=True)
+class Case:
+    """What the mouse moves over.
+
+    Attributes:
+        body: What the page's body holds, with OTHER for a server of another site.
+        steps: Each place that the mouse goes to, once the page has had the events of the one before it, or a script.
+        logs: What each document logs, "page" for the page's own and "frame" for that of the frame in it.
+    """
+
+    body: str
+    steps: Sequence[tuple[int, int] | str]
+    logs: Mapping[str, Sequence[str]]
+
+
+_PARENTS = '<div id="grandparent"><div id="parent"><div id="child"></div></div></div>'
+
+CASES = {
+    "an element in another": Case(
+        '<div id="outer" style="left: 100px; top: 100px; width: 200px; height: 200px">'
+        '<div id="inner" style="left: 50px; top: 50px"></div></div>',
+        [(200, 200), (110, 120), (50, 60)],
+        {
+            "page": [
+                *_boundaries(
+                    "over inner < null, enter document < null, enter html < null, enter body < null, "
+                    "enter outer < null, enter inner < null"
+                ),
+                *_moves("inner 200,200"),
+                *_boundaries("out inner < outer, leave inner < outer, over outer < inner"),
+                *_moves("outer 110,120"),
+                *_boundaries("out outer < body, leave outer < body, over body < outer"),
+                *_moves("body 50,60"),
+            ]
+        },
+    ),
+    "an element that a script removes": Case(
+        _PARENTS,
+        [(50, 50), "document.querySelector('#child').remove()", (51, 50), (200, 50)],
+        {
+            "page": [
+                *_boundaries(
+                    "over child < null, enter document < null, enter html < null, enter body < null, "
+                    "enter grandparent < null, enter parent < null, enter child < null"
+                ),
+                *_moves("child 50,50"),
+                *_boundaries("over parent < parent"),
+                *_moves("parent 51,50"),
+                *_boundaries("out parent < body, leave parent < body, leave grandparent < body, over body < parent"),
+                *_moves("body 200,50"),
+            ]
+        },
+    ),
+    "an element that goes at mouseover": Case(
+        _PARENTS,
+        [
+            (200, 50),
+            "addEventListener('mouseover', () => document.querySelector('#child').remove(), {once: true})",
+            (50, 50),
+        ],
+        {
+            "page": [
+                *_boundaries("over body < null, enter document < null, enter html < null, enter body < null"),
+                *_moves("body 200,50"),
+                *_boundaries(
+                    "out body < child, over child < body, enter grandparent < body, enter parent < body, "
+                    "enter child < body"
+                )[:-1],
+                "mousemove parent 50,50",
+            ]
+        },
+    ),
+    "a pseudo-element": Case(
+        "<style>#host::before { content: ''; position: absolute; left: 0; top: 0; width: 50px; height: 50px }</style>"
+        '<div id="host"></div>',
+        [(80, 80), (20, 20), (80, 80)],
+        {
+            "page": [
+                *_boundaries(
+                    "over host < null, enter document < null, enter html < null, enter body < null, enter host < null"
+                ),
+                *_moves("host 80,80"),
+                *_boundaries("out host < host, over host < host, enter host < host"),
+                *_moves("host 20,20"),
+                *_boundaries("out host < host, leave host < host, over host < host"),
+                *_moves("host 80,80"),
+            ]
+        },
+    ),
+    "a shadow tree": Case(
+        '<div id="host"><template shadowrootmode="open"><style>i { position: absolute; width: 50px; height: 100px }'
+        '</style><i></i><i style="left: 50px"></i></template></div>',
+        [(20, 20), (80, 20), (200, 20)],
+        {
+            "page": [
+                *_boundaries(
+                    "over host < null, enter document < null, enter html < null, enter body < null, enter host < null"
+                ),
+                *_moves("host 20,20"),
+                *_moves("host 80,20"),
+                *_boundaries("out host < body, leave host < body, over body < host"),
+                *_moves("body 200,20"),
+            ]
+        },
+    ),
+    "what takes no events": Case(
+        '<div id="under"></div><div style="pointer-events: none"></div><button id="off" disabled style="left: 100px">',
+        [(50, 50), (150, 50), (250, 50)],
+        {
+            "page": [
+                *_boundaries(
+                    "over under < null, enter document < null, enter html < null, enter body < null, enter under < null"
+                ),
+                *_moves("under 50,50"),
+                *_boundaries("out under < off, leave under < off, over off < under, enter off < under"),
+                *_moves("off 150,50"),
+                *_boundaries("out off < body, leave off < body, over body < off"),
+                *_moves("body 250,50"),
+            ]
+        },
+    ),
+    "a frame of the page's site": Case(
+        '<div id="before"></div><iframe src="/frame" style="left: 100px; top: 50px"></iframe>',
+        [(50, 60), (150, 60), (50, 70)],
+        {
+            "page": [
+                *_boundaries(
+                    "over before < null, enter document < null, enter html < null, enter body < null, "
+                    "enter before < null"
+                ),
+                *_moves("before 50,60"),
+                *_boundaries("out before < iframe, leave before < iframe, over iframe < before, enter iframe < before"),
+                *_boundaries("out iframe < before, leave iframe < before, over before < iframe, enter before < iframe"),
+                *_moves("before 50,70"),
+            ],
+            "frame": [
+                *_boundaries(
+                    "over inside < null, enter document < null, enter html < null, enter body < null, "
+                    "enter inside < null"
+                ),
+                *_moves("inside 50,10"),
+                *_boundaries(
+                    "out inside < null, leave inside < null, leave body < null, leave html < null, leave document < null"
+                ),
+            ],
+        },
+    ),
+    "a frame of another site": Case(
+        '<div id="before"></div><iframe src="OTHER/frame" style="left: 100px; top: 50px"></iframe>',
+        [(50, 60), (150, 60), (50, 70)],
+        {
+            "page": [
+                *_boundaries(
+                    "over before < null, enter document < null, enter html < null, enter body < null, "
+                    "enter before < null"
+                ),
+                *_moves("before 50,60"),
+                *_boundaries("out before < iframe, leave before < iframe, over iframe < before, enter iframe < before"),
+                *_boundaries("out iframe < before, leave iframe < before, over before < iframe, enter before < iframe"),
+                *_moves("before 50,70"),
+            ],
+            "frame": [
+                *_boundaries(
+                    "over inside < null, enter document < null, enter html < null, enter body < null, "
+                    "enter inside < null"
+                ),
+                *_moves("inside 50,10"),
+                *_boundaries(
+                    "out inside < null, leave inside < null, leave body < null, leave html < null, leave document < null"
+                ),
+            ],
+        },
+    ),
+}
+
+
+class CaseHandler(http.server.BaseHTTPRequestHandler):
+    """Gives the page of each case at its number, such as /0, one with nothing in it at /, and what the frames show at
+    /frame."""
+
+    def do_GET(self) -> None:
+        name = self.path.strip("/")
+        body = list(CASES.values())[int(name)].body if name.isdecimal() else _FRAME if name == "frame" else ""
+        other = f"http://localhost:{cast(http.server.HTTPServer, self.server).server_port}"
+        page = f"<!DOCTYPE html><title>t</title>{_STYLE}{_LISTENER}<body>{body.replace('OTHER', other)}</body>"
+        data = page.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, format: str, *args: Any) -> None:
+        pass
+
+
+@pytest.fixture
+def page_program(native_library: Any, both_apis: str) -> None:
+    """Run a test through each API in turn, or skip it if no Page program lies beside the library."""
+    library_path = _native.find_library()
+    assert library_path is not None
+    if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no Page program beside the library")
+
+
+@pytest.fixture
+def url() -> Iterator[str]:
+    with QuietServer(("127.0.0.1", 0), CaseHandler) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        yield f"http://127.0.0.1:{server.server_port}/"
+        server.shutdown()
+
+
+@pytest.fixture
+def session(page_program: None) -> Iterator[mitto.Session]:
+    # At a scale of 1, so that each place is a pixel of the display.
+    machine = mitto.Machine.draw(seed=1, display_width=1920, display_height=1080, scale=1.0)
+    with mitto.Session(machine=machine, _allow_popups=True) as session:
+        yield session
+
+
+def _open_page(session: mitto.Session, url: str) -> Any:
+    return session._open_page(url, timeout=_TIMEOUT)  # pyright: ignore[reportPrivateUsage]
+
+
+@pytest.fixture
+def page(session: mitto.Session, url: str) -> Iterator[Any]:
+    with _open_page(session, url) as page:
+        yield page
+
+
+def _move(window: Any, x: float, y: float) -> None:
+    window.mouse.move([(x, y, 0)], timeout=_TIMEOUT)
+
+
+def _taken(window: Any) -> dict[str, list[str]]:
+    return window.evaluate("taken()", timeout=_TIMEOUT)
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_the_events_of_a_place_are_chromes(session: mitto.Session, url: str, name: str) -> None:
+    case = CASES[name]
+    with _open_page(session, f"{url}{list(CASES).index(name)}") as page:
+        for step in case.steps:
+            if isinstance(step, str):
+                page.evaluate(f"{{ {step} }} 0", timeout=_TIMEOUT)
+            else:
+                _move(page, *step)
+        assert _taken(page) == case.logs
+
+
+def _window_events(form: Mapping[str, RecordValue]) -> list[dict[str, Any]]:
+    """The events of a Normal Form without the page's state, whose :hover does not follow the mouse yet."""
+    events = cast(list[dict[str, Any]], form["events"])
+    return [{name: value for name, value in event.items() if name != "state"} for event in events]
+
+
+def test_the_events_of_a_path_are_chromes(page_program: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(input_check, "Session", mitto.Session)
+    [baseline] = [
+        item
+        for item in load_input_baselines(BASELINES_DIRECTORY)
+        if item.release == "157" and item.baseline.case == "move_path"
+    ]
+
+    record = record_input(baseline).record
+
+    assert record is not None
+    assert _window_events(input_normal_form(record)) == _window_events(baseline.baseline.form)
+    # Every report of the mouse is in the event of the frame that it came before.
+    reports = [
+        [point[0], point[1], point[6]]
+        for event in cast(list[dict[str, Any]], record["events"])
+        if event["type"] == "pointermove" and event["listener"] == "window"
+        for point in event["coalesced"]
+    ]
+    assert reports == baseline.baseline.form["samples"]
+
+
+def test_a_move_says_which_pseudo_element_it_is_on(page: Any) -> None:
+    page.evaluate(
+        """{
+          document.body.innerHTML = "<style>#host::before { content: ''; position: absolute; inset: 0 50px 50px 0 }" +
+            "</style><div id=host></div>";
+          window.seen = [];
+          const host = document.querySelector("#host");
+          for (const type of ["pointerover", "pointermove", "mousemove", "mouseout"]) {
+            host.addEventListener(type, (event) => {
+              const pseudo = event.pseudoTarget;
+              seen.push(`${type} ${pseudo && pseudo.type} ${pseudo === host.pseudo("::before")}`);
+              window.last = event;
+            });
+          }
+        } 0""",
+        timeout=_TIMEOUT,
+    )
+    _move(page, 20, 20)
+    _move(page, 80, 80)
+    assert page.evaluate("seen", timeout=_TIMEOUT) == [
+        "pointerover null false",
+        "pointermove ::before true",
+        "mousemove ::before true",
+        "mouseout null false",
+        "pointerover null false",
+        "pointermove null false",
+        "mousemove null false",
+    ]
+    # Nothing has it once the dispatch is over.
+    assert page.evaluate("last.pseudoTarget", timeout=_TIMEOUT) is None
+
+
+def test_the_mouse_leaves_at_a_place_outside_the_viewport(page: Any) -> None:
+    _move(page, 20, 30)
+    _taken(page)
+    _move(page, -1, 30)
+    leaves = "out body < null, leave body < null, leave html < null, leave document < null"
+    assert _taken(page) == {"page": _boundaries(leaves)}
+    # It is out, so it leaves no more.
+    _move(page, -5, 40)
+    assert _taken(page) == {}
+    enters = "over body < null, enter document < null, enter html < null, enter body < null"
+    _move(page, 0, 0)
+    assert _taken(page) == {"page": [*_boundaries(enters), *_moves("body 0,0")]}
+
+
+def test_the_mouse_goes_from_one_window_to_another(page: Any) -> None:
+    page.evaluate("window.popup = open(location.href); 0", timeout=_TIMEOUT)
+    popup = page.wait_for_popup(timeout=_TIMEOUT)
+    popup.wait_for_load(timeout=_TIMEOUT)
+    _move(page, 20, 30)
+    _taken(page)
+    _move(popup, 40, 50)
+    enters = "over body < null, enter document < null, enter html < null, enter body < null"
+    assert _taken(popup) == {"page": [*_boundaries(enters), *_moves("body 40,50")]}
+    leaves = "out body < null, leave body < null, leave html < null, leave document < null"
+    assert _taken(page) == {"page": _boundaries(leaves)}
+    # Nothing leaves a window that has closed.
+    page.evaluate("popup.close(); 0", timeout=_TIMEOUT)
+    _move(page, 20, 31)
+    assert _taken(page) == {"page": [*_boundaries(enters), *_moves("body 20,31")]}
+
+
+def _watch(page: Any) -> None:
+    """Keep what a pointermove says, and what those that it stands for say."""
+    page.evaluate(
+        """{
+          window.moves = [];
+          addEventListener("pointermove", (event) => {
+            const all = event.getCoalescedEvents();
+            moves.push({
+              count: all.length, x: event.clientX, screen: [event.screenX, event.screenY], time: event.timeStamp,
+              movement: [event.movementX, event.movementY], shift: event.shiftKey, control: event.ctrlKey,
+              all: all.map((one) => [one.clientX, one.timeStamp]),
+            });
+          });
+        } 0""",
+        timeout=_TIMEOUT,
+    )
+
+
+def _watched(page: Any) -> list[dict[str, Any]]:
+    return page.evaluate("moves.splice(0)", timeout=_TIMEOUT)
+
+
+def test_a_frame_has_the_moves_since_the_one_before(page: Any) -> None:
+    _move(page, 0, 10)
+    _watch(page)
+    # The page is busy until the last move is there, so that they all wait for one frame.
+    page.evaluate(
+        """setTimeout(() => {
+          const end = performance.now() + 20_000;
+          const pending = () => navigator.scheduling.isInputPending({includeContinuous: true});
+          while (performance.now() < end && !pending()) {}
+          const last = performance.now() + 300;
+          while (performance.now() < last) {}
+        }, 0); 0""",
+        timeout=_TIMEOUT,
+    )
+    page.mouse.move([(x, 10, x / 100) for x in range(1, 11)], timeout=_TIMEOUT)
+    [move] = _watched(page)
+    assert (move["count"], move["x"], move["movement"]) == (10, 10, [10, 0])
+    assert [x for x, _ in move["all"]] == list(range(1, 11))
+    times = [at for _, at in move["all"]]
+    assert move["time"] == times[-1]
+    # An event is never early, and how late one is depends on the runner.
+    assert times == sorted(times)
+    assert times[-1] - times[0] > 90 - 25
+
+
+def test_a_move_in_the_same_pixel_is_none(page: Any) -> None:
+    _move(page, 10, 10)
+    _watch(page)
+    _move(page, 10, 10)
+    assert _watched(page) == []
+
+
+def test_the_screen_is_around_the_viewport(page: Any) -> None:
+    _watch(page)
+    _move(page, 12, 34)
+    [move] = _watched(page)
+    border = page.evaluate("(outerWidth - innerWidth) / 2", timeout=_TIMEOUT)
+    top = page.evaluate("outerHeight - innerHeight", timeout=_TIMEOUT)
+    at = page.evaluate("[screenX, screenY]", timeout=_TIMEOUT)
+    assert move["screen"] == [at[0] + border + 12, at[1] + top - border + 34]
+    assert move["movement"] == [0, 0]
+
+
+def test_a_move_has_the_keys_that_are_down(page: Any) -> None:
+    _watch(page)
+    page.keyboard.down("Shift", timeout=_TIMEOUT)
+    _move(page, 10, 10)
+    page.keyboard.up("Shift", timeout=_TIMEOUT)
+    page.keyboard.down("Control", timeout=_TIMEOUT)
+    _move(page, 20, 10)
+    assert [(move["shift"], move["control"]) for move in _watched(page)] == [(True, False), (False, True)]
+
+
+def test_a_key_comes_behind_the_moves_before_it(page: Any) -> None:
+    page.evaluate(
+        """{
+          window.seen = [];
+          for (const type of ["mousemove", "keydown"]) addEventListener(type, (event) => seen.push(event.type));
+          const end = performance.now() + 500;
+          setTimeout(() => { while (performance.now() < end) {} }, 0);
+        } 0""",
+        timeout=_TIMEOUT,
+    )
+    with concurrent.futures.ThreadPoolExecutor(1) as pool:
+        moving = pool.submit(_move, page, 10, 10)
+        time.sleep(0.1)
+        page.keyboard.down("a", timeout=_TIMEOUT)
+        moving.result(_TIMEOUT)
+    assert page.evaluate("seen", timeout=_TIMEOUT) == ["mousemove", "keydown"]
+
+
+def test_a_move_activates_nothing(page: Any) -> None:
+    _move(page, 10, 10)
+    assert page.evaluate("navigator.userActivation.hasBeenActive", timeout=_TIMEOUT) is False
+
+
+def test_moves_are_played_at_their_times(page: Any) -> None:
+    started = time.perf_counter()
+    page.mouse.move([(10, 10, 0.1), (20, 10, 0.4)], timeout=_TIMEOUT)
+    assert time.perf_counter() - started >= 0.4
+
+
+def test_a_popup_that_closes_ends_its_moves(page: Any) -> None:
+    page.evaluate("window.popup = open(location.href); 0", timeout=_TIMEOUT)
+    popup = page.wait_for_popup(timeout=_TIMEOUT)
+    popup.wait_for_load(timeout=_TIMEOUT)
+    popup.evaluate("addEventListener('mousemove', () => close())", timeout=_TIMEOUT)
+    with pytest.raises(PageError, match="Execution context was destroyed"):
+        popup.mouse.move([(10, 10, 0), (20, 10, 1)], timeout=_TIMEOUT)
+    # The mouse is the Page's, and goes on in its window.
+    _move(page, 30, 10)
+    assert _taken(page)["page"][-1] == "mousemove body 30,10"

@@ -1,4 +1,6 @@
 // Copyright 2014 The Chromium Authors
+// Copyright 2016 The Chromium Authors
+// Copyright 2015 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -30,18 +32,28 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
-// The widget of a window, which gets what the user types there and hands it to
-// the frame with the focus, as Blink's WebFrameWidgetImpl does with what the
-// browser process sends it. The top-level frame holds it.
+// The widget of a window, which gets what the user does there: it hands a key
+// to the frame with the focus, and the mouse to the one under it, as Blink's
+// WebFrameWidgetImpl does with what the browser process sends it. The top-level
+// frame holds it. Chrome has a widget and a queue for each frame that is in
+// another process than its parent, and its browser process says which gets the
+// mouse; here one widget does all of that.
 //
 // Upstream: third_party/blink/renderer/core/frame/web_frame_widget_impl.h
 // Upstream: third_party/blink/renderer/core/frame/web_frame_widget_impl.cc
+// Upstream: third_party/blink/renderer/platform/widget/input/main_thread_event_queue.cc
+// Upstream: components/input/render_widget_host_input_event_router.cc
 
 #ifndef MITTO_DOM_FRAME_WIDGET_H_
 #define MITTO_DOM_FRAME_WIDGET_H_
 
+#include <vector>
+
+#include "base/functional/callback.h"
 #include "base/memory/raw_ref.h"
+#include "base/memory/weak_ptr.h"
 #include "mitto/dom/web_input_event.h"
+#include "mitto/dom/web_mouse_event.h"
 
 namespace mitto {
 
@@ -59,14 +71,40 @@ class FrameWidget {
   // HandleKeyEvent() and HandleCharEvent().
   WebInputEventResult HandleKeyboardEvent(const WebKeyboardEvent& event);
 
+  // MainThreadEventQueue::HandleEvent(): a move waits for the next frame of the
+  // window, with those that came before it, and any other event goes out at
+  // once behind them.
+  void HandleMouseEvent(const WebMouseEvent& event);
+  // DispatchRafAlignedInput(): the moves that wait, as a frame begins.
+  void DispatchRafAlignedInput();
+  bool HasQueuedMoves() const { return !queued_moves_.empty(); }
+  // Runs `done` with true once no move waits, or with false as the window goes.
+  void CallWhenMovesDispatched(base::OnceCallback<void(bool dispatched)> done);
+
+  // The frame that has the mouse, by the last move, or null.
+  Frame* FrameUnderMouse() const;
+
  private:
   WebInputEventResult HandleKeyEvent(const WebKeyboardEvent& event);
   WebInputEventResult HandleCharEvent(const WebKeyboardEvent& event);
+
+  // RenderWidgetHostInputEventRouter::SendMouseEnterOrLeaveEvents(): tells the
+  // frames that the mouse goes out of or into, and between, on its way to
+  // `target`, the topmost frame of its process.
+  void SendMouseEnterOrLeaveEvents(const WebMouseEvent& event, Frame& target);
+  // The event in the document of `local_root`, and of those in it.
+  void DispatchMouseEvent(Frame& local_root,
+                          const WebMouseEvent& event,
+                          const std::vector<WebMouseEvent>& coalesced_events);
 
   const raw_ref<Frame> top_;
   // keyPress events to be suppressed if the associated keyDown event was
   // handled.
   bool suppress_next_keypress_event_ = false;
+  std::vector<WebMouseEvent> queued_moves_;
+  std::vector<base::OnceCallback<void(bool dispatched)>> when_dispatched_;
+  // The topmost frame of the process that the last event of the mouse went to.
+  base::WeakPtr<Frame> last_mouse_move_target_;
 };
 
 }  // namespace mitto

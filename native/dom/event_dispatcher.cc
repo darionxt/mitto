@@ -44,14 +44,17 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/event_handling_util.h"
 #include "mitto/dom/event_path.h"
 #include "mitto/dom/input_device_capabilities.h"
 #include "mitto/dom/mouse_event.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/pointer_event.h"
+#include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/ui_event_with_key_state.h"
 #include "mitto/dom/web_input_event.h"
 #include "mitto/dom/window.h"
+#include "mitto/style/computed_style_constants.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 
@@ -166,7 +169,13 @@ DispatchEventResult EventDispatcher::DispatchEvent(Node& node, Event& event) {
 }
 
 EventDispatcher::EventDispatcher(Node& node, Event& event)
-    : node_(&node), event_(&event) {
+    // EventPath::CalculatePath(): no pseudo-element is on the path. An event at
+    // one goes to the element that it comes from, whose activation behaviour
+    // Blink's FindActivationTarget() looks for first then.
+    : node_(&event_handling_util::OriginatingNodeOf(node)), event_(&event) {
+  if (node.GetPseudoId() != kPseudoIdNone) {
+    event_->SetPseudoElementTarget(static_cast<PseudoElement&>(node));
+  }
   event_->InitEventPath(*node_);
 }
 

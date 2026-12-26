@@ -45,10 +45,12 @@
 
 namespace mitto {
 
+class CSSPseudoElement;
 class EventDispatcher;
 class EventPath;
 class EventTarget;
 class Node;
+class PseudoElement;
 
 enum class DispatchEventResult;
 
@@ -205,6 +207,12 @@ class Event : public bindings::ScriptWrappable {
     copy_event_path_from_underlying_event_ = true;
   }
 
+  // Blink's Event::pseudoTarget(), which the interfaces have that a
+  // pseudo-element gets events of: the one that a dispatch went to, for a
+  // listener that sees its element, but for events of the mouse's way over it.
+  CSSPseudoElement* PseudoTarget() const;
+  void SetPseudoElementTarget(PseudoElement& pseudo_element_target);
+
   // Works out the event's path from `node`, for a dispatch there.
   void InitEventPath(Node& node);
   EventPath* GetEventPath() const { return event_path_.Get(); }
@@ -234,6 +242,7 @@ class Event : public bindings::ScriptWrappable {
   base::TimeTicks created_;
   cppgc::Member<EventTarget> target_;
   cppgc::Member<EventTarget> current_target_;
+  cppgc::Member<CSSPseudoElement> pseudo_element_target_;
   cppgc::Member<const Event> underlying_event_;
   cppgc::Member<EventPath> event_path_;
   // The related target that started as ReferenceSource(), once a dispatch has

@@ -60,6 +60,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_dispatcher.h"
+#include "mitto/dom/event_handler.h"
 #include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/frame_selection.h"
 #include "mitto/dom/html_collection.h"
@@ -1563,6 +1564,10 @@ void Node::UnlinkChild(Node& child) {
   if (FrameSelection* const selection =
           GetDocument().ExistingFrameSelection()) {
     selection->NodeWillBeRemoved(child);
+  }
+  if (EventHandler* const event_handler = GetDocument().ExistingEventHandler();
+      event_handler && child.IsConnected()) {
+    event_handler->NodeWillBeRemoved(child);
   }
   if (child.previous_sibling_) {
     child.previous_sibling_->next_sibling_ = child.next_sibling_;

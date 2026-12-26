@@ -19,12 +19,16 @@ namespace mitto {
 
 class PendingUserInput {
  public:
+  // Whether an event is one of many, as a move of the mouse is, which a page
+  // hears of only if it asks for those too.
+  enum class Kind { kDiscrete, kContinuous };
+
   // An event goes into the main thread's queue, on any thread, and out of it
   // again as the main thread begins to handle it.
-  static void OnEnqueue(uint64_t window);
-  static void OnDequeue(uint64_t window);
+  static void OnEnqueue(uint64_t window, Kind kind);
+  static void OnDequeue(uint64_t window, Kind kind);
   // Whether any waits that is for the Page's window `window`.
-  static bool HasPending(uint64_t window);
+  static bool HasPending(uint64_t window, Kind kind);
 };
 
 }  // namespace mitto

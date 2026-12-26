@@ -8,6 +8,7 @@
 #include "base/location.h"
 #include "base/types/expected.h"
 #include "mitto/dom/pending_user_input.h"
+#include "ui/gfx/geometry/point.h"
 
 namespace mitto {
 namespace {
@@ -49,7 +50,8 @@ InputPlayer::InputPlayer(base::RepeatingCallback<void(InputStep)> post)
 
 InputPlayer::~InputPlayer() = default;
 
-void InputPlayer::Start() {
+void InputPlayer::Start(const MachineMouse::Display& display) {
+  mouse_.SetDisplay(display);
   started_ = true;
   Run();
 }
@@ -89,6 +91,7 @@ void InputPlayer::Stop(uint64_t call) {
 
 void InputPlayer::OnWindowClosed(uint64_t window) {
   closed_windows_.insert(window);
+  mouse_.OnWindowClosed(window);
   // Those that wait for a call to another window end too.
   std::erase_if(waiting_, [&](const PageInput& input) {
     if (input.window != window) {
@@ -153,7 +156,8 @@ bool InputPlayer::PlaySample(const InputSample& sample) {
         playing_->down.erase(sample.key);
       }
       for (WebKeyboardEvent& event : PlayKey(sample)) {
-        PendingUserInput::OnEnqueue(playing_->input.window);
+        PendingUserInput::OnEnqueue(playing_->input.window,
+                                    PendingUserInput::Kind::kDiscrete);
         Post(std::move(event));
       }
       return true;
@@ -164,6 +168,9 @@ bool InputPlayer::PlaySample(const InputSample& sample) {
       playing_->needs_answer = true;
       Post(InputStep::NeedFocus{std::string(sample.text)});
       return false;
+    case InputSampleKind::kMouseMove:
+      PlayMouseMove(sample);
+      return true;
   }
 }
 
@@ -174,6 +181,27 @@ std::vector<WebKeyboardEvent> InputPlayer::PlayKey(const InputSample& sample) {
        .says_shift = (sample.flags & kKeySaysShift) != 0,
        .never_repeats = (sample.flags & kKeyNeverRepeats) != 0,
        .character = static_cast<char32_t>(sample.character)});
+}
+
+void InputPlayer::PlayMouseMove(const InputSample& sample) {
+  const uint64_t window = playing_->input.window;
+  const std::vector<MachineMouse::Report> reports = mouse_.Move(
+      window, gfx::Point(sample.x, sample.y), keyboard_.Modifiers());
+  // A move that Chrome's browser process keeps to itself still finds out
+  // whether the window is there.
+  if (reports.empty()) {
+    Post(InputStep::Pause());
+  }
+  for (const MachineMouse::Report& report : reports) {
+    PendingUserInput::OnEnqueue(report.window,
+                                PendingUserInput::Kind::kContinuous);
+    InputStep step;
+    step.call = playing_->input.call;
+    step.window = report.window;
+    step.what = InputStep::Mouse{.event = report.event,
+                                 .is_other_window = report.window != window};
+    post_.Run(std::move(step));
+  }
 }
 
 void InputPlayer::Post(decltype(InputStep::what) what) {

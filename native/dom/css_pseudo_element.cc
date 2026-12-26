@@ -5,12 +5,17 @@
 
 #include "mitto/dom/css_pseudo_element.h"
 
+#include <stddef.h>
+
+#include <vector>
+
 #include "base/memory/scoped_refptr.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/v8_css_pseudo_element.h"
 #include "mitto/css/css_selector.h"
 #include "mitto/css/css_selector_parser.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/node.h"
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/style/css_pseudo_id.h"
 #include "v8/include/v8-isolate.h"
@@ -68,6 +73,31 @@ CSSPseudoElement* CSSPseudoElement::Pseudo(PseudoId pseudo_id,
   }
   return FindOrCreate(css_pseudo_elements_, *element_, *this, pseudo_id,
                       argument);
+}
+
+// static
+CSSPseudoElement* CSSPseudoElement::From(PseudoElement& pseudo_element) {
+  // The pseudo-elements that it is in, from the innermost to the outermost. No
+  // view transition has any here, so none has a name.
+  std::vector<PseudoId> chain;
+  Node* node = &pseudo_element;
+  while (node->GetPseudoId() != kPseudoIdNone) {
+    if (!IsSupported(node->GetPseudoId())) {
+      return nullptr;
+    }
+    chain.push_back(node->GetPseudoId());
+    node = node->BoxState().parent.Get();
+  }
+  if (!node->IsConnected()) {
+    return nullptr;
+  }
+  CSSPseudoElement* css_pseudo =
+      static_cast<mitto::Element*>(node)->EnsureCSSPseudoElement(chain.back(),
+                                                                 u"");
+  for (size_t i = chain.size() - 1; css_pseudo && i > 0; --i) {
+    css_pseudo = css_pseudo->Pseudo(chain[i - 1], u"");
+  }
+  return css_pseudo;
 }
 
 // static

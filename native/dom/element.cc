@@ -83,6 +83,7 @@
 #include "mitto/dom/dom_string_map.h"
 #include "mitto/dom/dom_token_list.h"
 #include "mitto/dom/dom_tree_version.h"
+#include "mitto/dom/event_handler.h"
 #include "mitto/dom/event_handler_attributes.h"
 #include "mitto/dom/fragment_parser.h"
 #include "mitto/dom/html_element_factory.h"
@@ -2787,6 +2788,13 @@ void Element::SetPseudoElement(PseudoId pseudo_id,
       return;
     }
     pseudo_elements_ = bindings::MakeGarbageCollected<PseudoElementData>();
+  }
+  // PseudoElement::Dispose() of the one that goes.
+  EventHandler* const event_handler = GetDocument().ExistingEventHandler();
+  PseudoElement* const last_element =
+      event_handler ? pseudo_elements_->Get(pseudo_id) : nullptr;
+  if (last_element && last_element != pseudo_element) {
+    event_handler->HandlePseudoElementRemoval(*last_element);
   }
   pseudo_elements_->Set(pseudo_id, pseudo_element);
 }

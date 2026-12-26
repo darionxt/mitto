@@ -1,4 +1,5 @@
-"""What a caller types in a Page, as the samples of the message that its process plays (docs/runtime.md, "Input").
+"""What a caller types in a Page and where they move its mouse, as the samples of the message that its process plays
+(docs/runtime.md, "Input").
 
 It works out which keys go down and come up for a text, and when: as the caller says, or in the rhythm of the person that
 a Session's Machine belongs to. It waits for nothing and knows no Page. The Page's process makes the events of the keys,
@@ -26,6 +27,7 @@ __all__ = [
     "UsKey",
     "find_key",
     "key_samples",
+    "move_samples",
     "us_keys",
 ]
 
@@ -40,11 +42,15 @@ _KEY_DOWN = 2
 _KEY_UP = 3
 _CLIPBOARD = 4
 _FOCUS = 5
+_MOUSE_MOVE = 16
 
 _SAYS_SHIFT = 1
 _NEVER_REPEATS = 2
 
 _MAX_SELECTOR_SIZE = 65_536
+
+# The places that a message of Windows holds, which are in the display's pixels.
+_MOUSE_PLACES = range(-32_768, 32_768)
 
 # The page of the USB HID tables that a keyboard's usages are on.
 _KEYBOARD_PAGE = 0x070000
@@ -274,6 +280,54 @@ def key_samples(name: str, *, down: bool, after: float | None) -> bytes:
     require_type("key", name, str, "text")
     at = 0.0 if after is None else _require_seconds("after", after)
     return _packed([_key(at, down, find_key(name))])
+
+
+def move_samples(path: Sequence[tuple[float, float, float]], scale: float) -> bytes:
+    """Return the samples of a mouse that goes through the places of `path`, on a display of this scale.
+
+    Args:
+        path: Each place in CSS pixels from the viewport's top left corner, and when the mouse is there, in seconds from
+            the start.
+        scale: The display's pixels to a CSS pixel.
+
+    Raises:
+        TypeError: If `path` does not hold threes of numbers.
+        ValueError: If `path` is empty or holds more places than an input may, if a number is not finite, a place is
+            further out than Windows says, or a time is before the one of the place before it, negative or longer than an
+            input may take.
+    """
+    if not 0 < len(path) <= MAX_INPUT_SAMPLES:
+        raise ValueError(f"path has to hold 1 to {MAX_INPUT_SAMPLES} places, not {len(path)}")
+    samples: list[_Sample] = []
+    before = 0.0
+    for place in path:
+        try:
+            x, y, time = place
+        except (TypeError, ValueError):
+            raise TypeError("each place of path has to be its x, its y and its time") from None
+        at = _require_seconds("the time of a place", time)
+        if at < before:
+            raise ValueError(f"the times of path have to go up, and {at} comes after {before}")
+        before = at
+        fields = struct.pack("<ii", _display_pixel("x", x, scale), _display_pixel("y", y, scale))
+        samples.append(_Sample(at, _MOUSE_MOVE, fields))
+    return _packed(samples)
+
+
+def _display_pixel(name: str, value: object, scale: float) -> int:
+    """Return the pixel of a display of this scale that a place is on, as Windows gives a program where the mouse is.
+
+    Raises:
+        TypeError: If `value` is no number.
+        ValueError: If it is not finite, or further out than Windows says.
+    """
+    if not is_number(value):
+        raise TypeError(f"{name} has to be a number of CSS pixels, not {type(value).__name__}")
+    pixels = float(cast(float, value)) * scale
+    if not math.isfinite(pixels) or round(pixels) not in _MOUSE_PLACES:
+        furthest = int(_MOUSE_PLACES[-1] / scale)
+        raise ValueError(f"{name} has to be from -{furthest} to {furthest} CSS pixels, not {value}")
+    return round(pixels)
 
 
 def _focus(selector: str) -> _Sample:

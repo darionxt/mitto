@@ -17749,6 +17749,8 @@ Files:
   native/dom/element_scrolling.cc
   native/dom/error_reporting.cc
   native/dom/error_reporting.h
+  native/dom/event_handler.cc
+  native/dom/event_handler.h
   native/dom/event_handlers.cc
   native/dom/event_path.cc
   native/dom/event_path.h
@@ -17948,11 +17950,15 @@ Copyright (C) 2008, 2009, 2010, 2011 Google Inc. All rights reserved.
 Copyright (C) 2011 Igalia S.L.
 Copyright (C) 2011 Motorola Mobility. All rights reserved.
 Copyright (C) 2012 Google Inc. All Rights Reserved.
+Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All rights
+    reserved.
+Copyright (C) 2006 Alexey Proskuryakov (ap@webkit.org)
+Copyright (C) 2012 Digia Plc. and/or its subsidiary(-ies)
+Copyright (C) 2006, 2007, 2009, 2010, 2011 Apple Inc. All rights reserved.
 Copyright (C) 1999 Lars Knoll (knoll@kde.org)
 (C) 1999 Antti Koivisto (koivisto@kde.org)
 (C) 2001 Dirk Mueller (mueller@kde.org)
 Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
-Copyright (C) 2006 Alexey Proskuryakov (ap@webkit.org)
 Copyright (C) 2014 Google Inc. All Rights Reserved.
 Copyright (C) 2010 Google Inc. All Rights Reserved.
 Copyright (C) 2008 Nuanti Ltd.
@@ -19232,6 +19238,8 @@ Files:
   native/dom/event_handler_attributes.cc
   native/dom/event_handler_attributes.h
   native/dom/event_handlers.cc
+  native/dom/event_handling_util.cc
+  native/dom/event_handling_util.h
   native/dom/event_loop.cc
   native/dom/event_loop.h
   native/dom/fetcher.cc
@@ -19378,6 +19386,8 @@ Files:
   native/dom/mouse_event.h
   native/dom/mouse_event_geometry.cc
   native/dom/mouse_event_geometry.h
+  native/dom/mouse_event_manager.cc
+  native/dom/mouse_event_manager.h
   native/dom/mutation_observer.cc
   native/dom/mutation_observer.h
   native/dom/named_node_map.cc
@@ -19865,6 +19875,7 @@ Copyright (C) 2003, 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
     reserved.
 Copyright (C) 2004, 2006, 2009, 2010 Apple Inc. All rights reserved.
+(C) 2000 Stefan Schimanski (1Stein@gmx.de)
 Copyright (C) 1998 Lars Knoll (knoll@mpi-hd.mpg.de)
 Copyright (C) 2001 Dirk Mueller (mueller@kde.org)
 Copyright (C) 2002 Waldo Bastian (bastian@kde.org)
@@ -19902,7 +19913,6 @@ Copyright (C) 2003, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2003-2008, 2011, 2012, 2014 Apple Inc. All rights reserved.
 Copyright (C) 2014 Samsung Electronics. All rights reserved.
-(C) 2000 Stefan Schimanski (1Stein@gmx.de)
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2011 Apple Inc. All rights
     reserved.
 Copyright (C) 2010, 2011 Nokia Corporation and/or its subsidiary(-ies)
@@ -23105,6 +23115,8 @@ Files of mitto:
   native/dom/event_handler_attributes.cc
   native/dom/event_handler_attributes.h
   native/dom/event_handlers.cc
+  native/dom/event_handling_util.cc
+  native/dom/event_handling_util.h
   native/dom/event_loop.cc
   native/dom/event_loop.h
   native/dom/execution_context.cc
@@ -23256,6 +23268,8 @@ Files of mitto:
   native/dom/mouse_event.h
   native/dom/mouse_event_geometry.cc
   native/dom/mouse_event_geometry.h
+  native/dom/mouse_event_manager.cc
+  native/dom/mouse_event_manager.h
   native/dom/mutation_observer.cc
   native/dom/mutation_observer.h
   native/dom/named_node_map.cc

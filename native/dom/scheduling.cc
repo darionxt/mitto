@@ -38,11 +38,60 @@
 #include "mitto/bindings/v8_scheduling.h"
 #include "mitto/dom/focus_controller.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/frame_widget.h"
 #include "mitto/dom/pending_user_input.h"
 #include "mitto/dom/remote_window.h"
 #include "mitto/dom/window.h"
 
 namespace mitto {
+namespace {
+
+// LocalFrame::CanAccessEvent() for the keys that wait, whose attribution is the
+// focused frame.
+bool HasPendingKey(Frame& frame, const Window& window) {
+  if (frame.GetFocusController().FocusedFrame() != &frame) {
+    return false;
+  }
+  constexpr PendingUserInput::Kind kKind = PendingUserInput::Kind::kDiscrete;
+  if (PendingUserInput::HasPending(frame.SessionStorageNamespace(), kKind)) {
+    return true;
+  }
+  // Blink counts the events of its whole process, so also those that wait for
+  // the other windows of this frame's browsing context group, where the frame
+  // that has the focus is in this one's process.
+  const RendererProcess process = window.Process();
+  return std::ranges::any_of(frame.RelatedPages(), [&process](Frame* top) {
+    if (!PendingUserInput::HasPending(top->SessionStorageNamespace(), kKind)) {
+      return false;
+    }
+    const Window* const focused =
+        top->GetFocusController().FocusedOrMainFrame().DomWindow();
+    return focused && IsInSameProcess(focused->Process(), process);
+  });
+}
+
+// The same for the moves of the mouse, whose attribution is the frame that they
+// are for, which the last one went to: any document of its process whose origin
+// has access to its own knows of them.
+bool HasPendingMove(Frame& frame, const Window& window) {
+  const auto is_pending_in = [&window](Frame* page) {
+    const FrameWidget& widget = page->GetFrameWidget();
+    if (!widget.HasQueuedMoves() &&
+        !PendingUserInput::HasPending(page->SessionStorageNamespace(),
+                                      PendingUserInput::Kind::kContinuous)) {
+      return false;
+    }
+    const Frame* const target = widget.FrameUnderMouse();
+    const Window* const target_window = target ? target->DomWindow() : nullptr;
+    return target_window &&
+           IsInSameProcess(target_window->Process(), window.Process()) &&
+           Window::CanAccess(window, *target_window);
+  };
+  return is_pending_in(&frame) ||
+         std::ranges::any_of(frame.RelatedPages(), is_pending_in);
+}
+
+}  // namespace
 
 Scheduling::Scheduling(Window* window) : window_(window) {}
 
@@ -60,27 +109,9 @@ void Scheduling::Trace(cppgc::Visitor* visitor) const {
 bool Scheduling::IsInputPending(
     const bindings::IsInputPendingOptions& options) const {
   Frame* const frame = window_ ? window_->GetFrame() : nullptr;
-  // LocalFrame::CanAccessEvent() for a key, whose attribution is the focused
-  // frame. None of the events that a Page has yet is a continuous one, which
-  // `options` would ask for.
-  if (!frame || frame->GetFocusController().FocusedFrame() != frame) {
-    return false;
-  }
-  if (PendingUserInput::HasPending(frame->SessionStorageNamespace())) {
-    return true;
-  }
-  // Blink counts the events of its whole process, so also those that wait for
-  // the other windows of this frame's browsing context group, where the frame
-  // that has the focus is in this one's process.
-  const RendererProcess process = window_->Process();
-  return std::ranges::any_of(frame->RelatedPages(), [&process](Frame* top) {
-    if (!PendingUserInput::HasPending(top->SessionStorageNamespace())) {
-      return false;
-    }
-    const Window* const focused =
-        top->GetFocusController().FocusedOrMainFrame().DomWindow();
-    return focused && IsInSameProcess(focused->Process(), process);
-  });
+  return frame &&
+         (HasPendingKey(*frame, *window_) ||
+          (options.include_continuous && HasPendingMove(*frame, *window_)));
 }
 
 }  // namespace mitto

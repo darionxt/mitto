@@ -125,6 +125,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_factory.h"
+#include "mitto/dom/event_handler.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/font_face_cache.h"
 #include "mitto/dom/font_face_set.h"
@@ -422,6 +423,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(template_document_host_);
   visitor->Trace(implementation_);
   visitor->Trace(traversals_);
+  visitor->Trace(event_handler_);
   visitor->Trace(frame_selection_);
   visitor->Trace(selection_);
   visitor->Trace(plugin_updates_);
@@ -2703,6 +2705,13 @@ Selection* Document::GetSelection() {
     selection_ = Selection::Create(*this);
   }
   return selection_.Get();
+}
+
+EventHandler& Document::EnsureEventHandler() {
+  if (!event_handler_) {
+    event_handler_ = bindings::MakeGarbageCollected<EventHandler>(*this);
+  }
+  return *event_handler_;
 }
 
 FrameSelection& Document::EnsureFrameSelection() {

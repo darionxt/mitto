@@ -58,6 +58,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/event_handling_util.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/node.h"
@@ -416,11 +417,13 @@ void EventPath::CalculateTreeOrder() {
 
 void EventPath::AdjustForRelatedTarget(Node& target,
                                        EventTarget* related_target) {
-  Node* const related_node =
-      related_target ? related_target->ToNode() : nullptr;
+  Node* related_node = related_target ? related_target->ToNode() : nullptr;
   if (!related_node || &target.GetDocument() != &related_node->GetDocument()) {
     return;
   }
+  // As CalculatePath() of a pseudo-element begins at the element that it comes
+  // from.
+  related_node = &event_handling_util::OriginatingNodeOf(*related_node);
   // Blink's RetargetRelatedTarget(): the path of an event at the related
   // target gives what each of its trees sees of it.
   RelatedTargetMap map;

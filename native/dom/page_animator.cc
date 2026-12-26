@@ -8,6 +8,7 @@
 
 #include <stddef.h>
 
+#include <algorithm>
 #include <vector>
 
 #include "base/check.h"
@@ -15,6 +16,7 @@
 #include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/frame_widget.h"
 #include "mitto/dom/window.h"
 
 namespace mitto {
@@ -57,27 +59,40 @@ void PageAnimator::ScheduleAnimationIfNeeded() {
   if (!top || !top->CanBeginFrames()) {
     return;
   }
-  for (Frame* const frame : FramesInTreeOrder(*top_)) {
-    const AnimationFrameController* const controller = ControllerOf(*frame);
-    if (controller && controller->CanBeginFrames() &&
-        controller->HasScheduledFrameTasks()) {
-      frame_requested_ = true;
-      EventLoop* const event_loop = EventLoop::Get();
-      CHECK(event_loop);
-      event_loop->RequestBeginFrame(
-          base::BindOnce(&PageAnimator::ServiceScriptedAnimations,
-                         weak_factory_.GetWeakPtr()));
-      return;
-    }
+  const std::vector<Frame*> frames = FramesInTreeOrder(*top_);
+  // The moves of the mouse that wait ask for a frame too, as
+  // MainThreadEventQueue::SetNeedsMainFrame() does.
+  if (!top_->GetFrameWidget().HasQueuedMoves() &&
+      std::ranges::none_of(frames, [](const Frame* frame) {
+        const AnimationFrameController* const controller = ControllerOf(*frame);
+        return controller && controller->CanBeginFrames() &&
+               controller->HasScheduledFrameTasks();
+      })) {
+    return;
   }
+  frame_requested_ = true;
+  EventLoop* const event_loop = EventLoop::Get();
+  CHECK(event_loop);
+  event_loop->RequestBeginFrame(base::BindOnce(
+      &PageAnimator::ServiceScriptedAnimations, weak_factory_.GetWeakPtr()));
 }
 
 void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
   frame_requested_ = false;
   // A frame asked for before the top-level document's rendering came to wait
   // again, as a new document's does, or before the page froze.
-  const AnimationFrameController* const top = ControllerOf(*top_);
-  if (!top || !top->CanBeginFrames()) {
+  const auto can_begin_frames = [this] {
+    const AnimationFrameController* const top = ControllerOf(*top_);
+    return top && top->CanBeginFrames();
+  };
+  if (!can_begin_frames()) {
+    return;
+  }
+  // WidgetBase::BeginMainFrame(): the input that waited for the frame, whose
+  // script may end the document.
+  const base::WeakPtr<PageAnimator> self = weak_factory_.GetWeakPtr();
+  top_->GetFrameWidget().DispatchRafAlignedInput();
+  if (!self || !can_begin_frames()) {
     return;
   }
   // GetAllDocuments(): each document's clock takes the frame's time, and those

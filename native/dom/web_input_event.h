@@ -95,6 +95,10 @@ class WebInputEvent {
 
     kBackButtonDown = 1 << 20,
     kForwardButtonDown = 1 << 21,
+
+    // Represents movement as a result of content changing under the cursor,
+    // not actual physical movement of the pointer
+    kRelativeMotionEvent = 1 << 22,
   };
 };
 
