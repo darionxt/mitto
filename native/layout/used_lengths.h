@@ -99,7 +99,7 @@ class BoxUsedLengths final : public UsedLengths {
 
  private:
   // ComputedStyleUtils::ReferenceBoxForTransform(): the border box of a box,
-  // and nothing of another object, which SVG's would have otherwise.
+  // the box of SVG's transform-box, and nothing of another object.
   gfx::RectF ReferenceBoxForTransform() const;
   // ComputedStyleUtils::ValueForPositionOffset().
   std::optional<float> PositionOffset(CssPropertyId property) const;
