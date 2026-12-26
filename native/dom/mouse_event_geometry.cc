@@ -30,7 +30,6 @@
 
 #include "mitto/dom/document.h"
 #include "mitto/dom/node.h"
-#include "mitto/dom/style_engine.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/window.h"
 #include "mitto/layout/layout_box.h"
@@ -45,31 +44,18 @@
 namespace mitto {
 namespace {
 
-// FindTargetLayoutObject(): an element of SVG goes to its outermost svg, which
-// is its closest ancestor with a CSS box. The elements in an svg have no
-// layout object here, so the walk is up the tree, and ends at one that has
-// none in Blink either, but for a switch, whose other children than the one
-// that it chooses pass as well.
+// FindTargetLayoutObject(): the outermost svg of an element of SVG, which is
+// its closest ancestor with a CSS box.
 const LayoutObject* FindTargetLayoutObject(Node& target) {
-  const LayoutObject* const layout_object = target.GetLayoutObject();
-  if (layout_object) {
-    return layout_object;
+  const LayoutObject* layout_object = target.GetLayoutObject();
+  if (!layout_object && IsSVGElement(&target)) {
+    layout_object =
+        BoxAroundElementWithoutBox(static_cast<SVGElement&>(target));
   }
-  StyleEngine* const engine = target.GetDocument().GetStyleEngine();
-  if (!engine) {
-    return nullptr;
+  while (layout_object && layout_object->IsSVGChild()) {
+    layout_object = layout_object->Parent();
   }
-  for (Node* node = &target; IsSVGElement(node); node = node->ParentNode()) {
-    auto& element = static_cast<SVGElement&>(*node);
-    if (IsOutermostSVGSVGElement(element)) {
-      return element.GetLayoutObject();
-    }
-    const ComputedStyle* const style = engine->EnsureComputedStyle(element);
-    if (!style || !element.LayoutObjectIsNeeded(style->Display())) {
-      return nullptr;
-    }
-  }
-  return nullptr;
+  return layout_object;
 }
 
 }  // namespace

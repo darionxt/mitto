@@ -78,7 +78,8 @@ StyleEngine* EngineForChangeOf(const Element& element) {
 // own scripts are. Of the rest, few change often.
 bool IsForSelectorsAlone(const QualifiedName& name) {
   static constexpr auto kNames = base::MakeFixedFlatSet<std::u16string_view>(
-      {u"alt", u"class", u"id", u"role", u"style", u"title", u"viewBox"});
+      {u"alt", u"class", u"id", u"requiredExtensions", u"role", u"style",
+       u"systemLanguage", u"title", u"viewBox"});
   return !name.namespace_uri && (kNames.contains(name.local_name) ||
                                  name.local_name.starts_with(u"aria-") ||
                                  name.local_name.starts_with(u"data-") ||
@@ -323,8 +324,10 @@ void DidChangeAttribute(Element& element,
     engine->DidChangeEverything();
     return;
   }
-  if (name.local_name == u"viewBox") {
-    // What is drawn goes by it, though no style does.
+  if (name.local_name == u"viewBox" ||
+      name.local_name == u"requiredExtensions" ||
+      name.local_name == u"systemLanguage") {
+    // What is drawn goes by them, though no style does.
     engine->DidChangeTree();
   }
   const RuleFeatures& features = engine->Features();

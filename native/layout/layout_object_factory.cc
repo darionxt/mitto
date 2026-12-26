@@ -58,6 +58,12 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
 // reserved.
 // Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006 Rob Buis <buis@kde.org>
+// Copyright (C) 2009 Dirk Schulze <krit@webkit.org>
+// Copyright (C) 2004, 2005, 2007, 2008 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007 Rob Buis <buis@kde.org>
+// Copyright (C) Research In Motion Limited 2009-2010. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -149,12 +155,13 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_input_element.h"
-#include "mitto/dom/html_names.h"
 #include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/html_select_element.h"
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/dom/sandbox_flags.h"
+#include "mitto/dom/svg_element.h"
+#include "mitto/dom/svg_elements.h"
 #include "mitto/layout/flex/layout_flexible_box.h"
 #include "mitto/layout/grid/layout_grid.h"
 #include "mitto/layout/layout_block_flow.h"
@@ -166,6 +173,13 @@
 #include "mitto/layout/list/layout_inside_list_marker.h"
 #include "mitto/layout/list/layout_list_item.h"
 #include "mitto/layout/list/layout_outside_list_marker.h"
+#include "mitto/layout/svg/layout_svg_ellipse.h"
+#include "mitto/layout/svg/layout_svg_hidden_container.h"
+#include "mitto/layout/svg/layout_svg_path.h"
+#include "mitto/layout/svg/layout_svg_rect.h"
+#include "mitto/layout/svg/layout_svg_root.h"
+#include "mitto/layout/svg/layout_svg_transformable_container.h"
+#include "mitto/layout/svg/layout_svg_viewport_container.h"
 #include "mitto/layout/table/layout_table.h"
 #include "mitto/layout/table/layout_table_caption.h"
 #include "mitto/layout/table/layout_table_cell.h"
@@ -223,10 +237,6 @@ constexpr auto kTags = base::MakeFixedFlatMap<std::u16string_view, Tag>({
 bool HasNoBox(const ComputedStyle& style) {
   return style.Display() == EDisplay::kNone ||
          style.Display() == EDisplay::kContents;
-}
-
-bool IsSvgElement(const Element& element) {
-  return element.NamespaceURI() == html_names::kSvgNamespace;
 }
 
 bool CanExecuteScripts(const Element& element) {
@@ -386,28 +396,133 @@ LayoutObject* CreateForSelect(HTMLSelectElement& select,
   return MakeGarbageCollected<LayoutBlockFlow>(&select);
 }
 
-// Blink has a LayoutSVGRoot for the outermost <svg> and boxes of their own for
-// the elements in it.
-LayoutObject* CreateForSvg(Element& element, const ComputedStyle& style) {
-  const Node* const parent = element.ParentNode();
-  const bool has_svg_parent =
-      parent && parent->IsElementNode() &&
-      IsSvgElement(*static_cast<const Element*>(parent));
-  if (element.LocalName() != u"svg" || has_svg_parent) {
-    return nullptr;
-  }
+// The elements of SVG that have a box, but for <svg>, by the box of each.
+// Blink's <foreignObject>, <image>, <text> with what is in it and <use> have
+// one too, which are not here yet.
+enum class SvgBox {
+  kEllipse,
+  kFilterPrimitive,
+  kGroup,
+  kHidden,
+  kMarker,
+  kPath,
+  kRect,
+  kTransformable,
+};
+
+constexpr auto kSvgBoxes = base::MakeFixedFlatMap<std::u16string_view, SvgBox>({
+    {u"a", SvgBox::kTransformable},
+    {u"circle", SvgBox::kEllipse},
+    {u"clipPath", SvgBox::kHidden},
+    {u"defs", SvgBox::kHidden},
+    {u"ellipse", SvgBox::kEllipse},
+    {u"feBlend", SvgBox::kFilterPrimitive},
+    {u"feColorMatrix", SvgBox::kFilterPrimitive},
+    {u"feComponentTransfer", SvgBox::kFilterPrimitive},
+    {u"feComposite", SvgBox::kFilterPrimitive},
+    {u"feConvolveMatrix", SvgBox::kFilterPrimitive},
+    {u"feDiffuseLighting", SvgBox::kFilterPrimitive},
+    {u"feDisplacementMap", SvgBox::kFilterPrimitive},
+    {u"feDropShadow", SvgBox::kFilterPrimitive},
+    {u"feFlood", SvgBox::kFilterPrimitive},
+    {u"feGaussianBlur", SvgBox::kFilterPrimitive},
+    {u"feImage", SvgBox::kFilterPrimitive},
+    {u"feMerge", SvgBox::kFilterPrimitive},
+    {u"feMorphology", SvgBox::kFilterPrimitive},
+    {u"feOffset", SvgBox::kFilterPrimitive},
+    {u"feSpecularLighting", SvgBox::kFilterPrimitive},
+    {u"feTile", SvgBox::kFilterPrimitive},
+    {u"feTurbulence", SvgBox::kFilterPrimitive},
+    {u"filter", SvgBox::kHidden},
+    {u"g", SvgBox::kGroup},
+    {u"line", SvgBox::kPath},
+    {u"linearGradient", SvgBox::kHidden},
+    {u"marker", SvgBox::kMarker},
+    {u"mask", SvgBox::kHidden},
+    {u"path", SvgBox::kPath},
+    {u"pattern", SvgBox::kHidden},
+    {u"polygon", SvgBox::kPath},
+    {u"polyline", SvgBox::kPath},
+    {u"radialGradient", SvgBox::kHidden},
+    {u"rect", SvgBox::kRect},
+    {u"switch", SvgBox::kTransformable},
+    {u"symbol", SvgBox::kHidden},
+});
+
+// SVGSVGElement::LayoutObjectIsNeeded() and CreateLayoutObject().
+LayoutObject* CreateForSvgSvg(SVGSVGElement& element,
+                              const ComputedStyle& style) {
   // The root element has a box whatever its display is.
-  if (HasNoBox(style) && element.GetDocument().DocumentElement() != &element) {
+  if (element.GetDocument().DocumentElement() != &element &&
+      (!element.IsValid() || HasNoBox(style))) {
     return nullptr;
   }
-  return MakeGarbageCollected<LayoutReplaced>(&element);
+  if (IsOutermostSVGSVGElement(element)) {
+    return MakeGarbageCollected<LayoutSVGRoot>(&element);
+  }
+  return MakeGarbageCollected<LayoutSVGViewportContainer>(&element);
+}
+
+// LayoutObjectIsNeeded() and CreateLayoutObject() of SVGElement and its
+// subclasses.
+LayoutObject* CreateForSvg(SVGElement& element, const ComputedStyle& style) {
+  if (element.LocalName() == u"svg") {
+    return CreateForSvgSvg(static_cast<SVGSVGElement&>(element), style);
+  }
+  const auto box = kSvgBoxes.find(element.LocalName());
+  if (box == kSvgBoxes.end()) {
+    return nullptr;
+  }
+  // SVGElement::HasSVGParent().
+  if (!IsSVGElement(layout_tree_builder_traversal::ParentElement(element)) ||
+      !element.IsValid()) {
+    return nullptr;
+  }
+  // A resource can be referred to in a <g> that is not displayed, and so has a
+  // box there, as has a <marker> that is not displayed itself.
+  if (HasNoBox(style) && box->second != SvgBox::kGroup &&
+      box->second != SvgBox::kMarker) {
+    return nullptr;
+  }
+  switch (box->second) {
+    case SvgBox::kEllipse:
+      return MakeGarbageCollected<LayoutSVGEllipse>(
+          static_cast<SVGGeometryElement*>(&element));
+    case SvgBox::kFilterPrimitive:
+      // Blink's LayoutSVGFilterPrimitive, whose filter paints nothing here.
+      return IsSVGElementNamed(element.ParentNode(), u"filter")
+                 ? MakeGarbageCollected<LayoutSVGHiddenContainer>(&element)
+                 : nullptr;
+    case SvgBox::kGroup:
+      if (style.Display() == EDisplay::kNone) {
+        return MakeGarbageCollected<LayoutSVGHiddenContainer>(&element);
+      }
+      if (style.Display() == EDisplay::kContents) {
+        return nullptr;
+      }
+      return MakeGarbageCollected<LayoutSVGTransformableContainer>(
+          static_cast<SVGGraphicsElement*>(&element));
+    case SvgBox::kHidden:
+    case SvgBox::kMarker:
+      return MakeGarbageCollected<LayoutSVGHiddenContainer>(&element);
+    case SvgBox::kPath:
+      return MakeGarbageCollected<LayoutSVGPath>(
+          static_cast<SVGGeometryElement*>(&element));
+    case SvgBox::kRect:
+      return MakeGarbageCollected<LayoutSVGRect>(
+          static_cast<SVGGeometryElement*>(&element));
+    case SvgBox::kTransformable:
+      return MakeGarbageCollected<LayoutSVGTransformableContainer>(
+          static_cast<SVGGraphicsElement*>(&element));
+  }
+  NOTREACHED();
 }
 
 }  // namespace
 
 LayoutObject* CreateLayoutObject(Element& element, const ComputedStyle& style) {
-  if (IsSvgElement(element)) {
-    return CreateForSvg(element, style);
+  if (IsSVGElement(&element)) {
+    return CreateForSvg(static_cast<SVGElement&>(element), style);
   }
   const auto tag =
       element.IsHTMLElement() ? kTags.find(element.LocalName()) : kTags.end();
