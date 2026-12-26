@@ -694,7 +694,8 @@ bool ResourceFetcher::CanUse(const Resource& existing,
     if (document && !document->LoadEventFinished()) {
       return true;
     }
-    if (existing.IsLoading()) {
+    // One that did not start yet has no response that could be stale.
+    if (existing.IsLoading() || existing.StillNeedsLoad()) {
       return true;
     }
   }
@@ -825,6 +826,10 @@ Resource* ResourceFetcher::RequestUpgradedResource(
     }
     return blocked;
   }
+  // GetDeferPolicy(): a font loads once text uses it, unless a link preloads
+  // it.
+  const bool is_deferred =
+      params.type == ResourceType::kFont && !params.is_link_preload;
   // MatchPreload() first: an unused preload of the URL and type, which a
   // newer resource of the URL and another type does not hide, and then the
   // newest resource of the URL, as Blink's memory cache keeps one.
@@ -859,6 +864,10 @@ Resource* ResourceFetcher::RequestUpgradedResource(
       ScheduleStaleRevalidate(*existing);
     }
     existing->SetLastAsked(++asks_);
+    // ResourceNeedsLoad().
+    if (!is_deferred) {
+      existing->StartLoadIfNeeded();
+    }
     return existing;
   }
   Resource* const resource = bindings::MakeGarbageCollected<Resource>(
@@ -885,7 +894,14 @@ Resource* ResourceFetcher::RequestUpgradedResource(
     resources_.EraseIf([](Resource* cached) { return IsRevokedBlob(*cached); });
   }
   resources_.push_back(resource);
-  if (params.url.SchemeIs(url::kDataScheme)) {
+  if (is_deferred) {
+    resource->DeferLoad(base::BindOnce(
+        [](FetchParameters params, FetchRequestData request,
+           ResourceFetcher& fetcher, Resource& resource) {
+          fetcher.StartLoad(resource, params, std::move(request));
+        },
+        params, MakeRequest(*resource, params)));
+  } else if (params.url.SchemeIs(url::kDataScheme)) {
     // CreateResourceForStaticData(): parsed and loaded now, with no
     // request. One that does not parse fails, as its loader would.
     std::optional<DataUrlResponse> data = ParseDataUrl(params.url);
@@ -902,20 +918,18 @@ Resource* ResourceFetcher::RequestUpgradedResource(
     resource->AppendData(data->body);
     resource->Finish(0);
   } else {
-    StartLoad(*resource, params);
+    StartLoad(*resource, params, MakeRequest(*resource, params));
   }
   return resource;
 }
 
-void ResourceFetcher::StartLoad(Resource& resource,
-                                const FetchParameters& params) {
-  Fetcher* const fetcher = document_->DefaultView()->GetFetcher();
-  if (!fetcher && !params.url.SchemeIsBlob()) {
-    // A window with no Session to fetch through.
-    resource.Finish(kInvalidUrl);
-    return;
-  }
+FetchRequestData ResourceFetcher::MakeRequest(const Resource& resource,
+                                              const FetchParameters& params) {
   FetchRequestData request;
+  // The Page answers a data: URL, which may be large, from the resource's own.
+  if (params.url.SchemeIs(url::kDataScheme)) {
+    return request;
+  }
   request.method = "GET";
   request.url = params.url.spec();
   if (params.module_destination) {
@@ -961,8 +975,20 @@ void ResourceFetcher::StartLoad(Resource& resource,
   // PrepareResourceRequestForCacheAccess(): the cache mode that the frame
   // gives it as it is asked for, which it keeps while the scheduler queues
   // it, past the load event too.
-  if (fetcher) {
+  if (const Fetcher* const fetcher = document_->DefaultView()->GetFetcher()) {
     fetcher->TakeFrameCacheMode(request);
+  }
+  return request;
+}
+
+void ResourceFetcher::StartLoad(Resource& resource,
+                                const FetchParameters& params,
+                                FetchRequestData request) {
+  if (!document_->DefaultView()->GetFetcher() && !params.url.SchemeIsBlob() &&
+      !params.url.SchemeIs(url::kDataScheme)) {
+    // A window with no Session to fetch through.
+    resource.Finish(kInvalidUrl);
+    return;
   }
   // A fetch of a type that blocks the load event holds it back, unless it is
   // a link preload or nothing lets it go.
@@ -993,6 +1019,8 @@ void ResourceFetcher::StartLoad(Resource& resource,
     }
     blob = PublicUrlManager::Resolve(*document_->DefaultView(), params.url);
   }
+  const FetchPriority priority =
+      request.priority.value_or(TypeToPriority(params.type));
   const base::AutoReset<std::optional<ResourceLoadScheduler::ClientId>>
       starting(&starting_load_, id);
   scheduler_.Request(
@@ -1026,6 +1054,16 @@ void ResourceFetcher::RunLoad(Resource& resource,
                               bool queued) {
   Document* const document = document_.Get();
   Window* const window = document ? document->DefaultView() : nullptr;
+  if (window && window->HasContext() &&
+      resource.Url().SchemeIs(url::kDataScheme)) {
+    // ResourceLoader::RequestAsynchronously().
+    resource.SetCancelLoad(
+        base::BindOnce(&ResourceLoader::Cancel, loader->GetWeakPtr()));
+    LocalSchemeFetch::Start(
+        LocalSchemeFetch::AnswerDataUrl(resource.Url(), "GET"),
+        std::move(loader), *window);
+    return;
+  }
   const GURL url(request.url);
   // ScriptTypeForStreamingTask(), as ResourceLoader::RequestAsynchronously()
   // makes the streamer's factory: a module's, or a preload's that nothing has
@@ -1068,23 +1106,15 @@ void ResourceFetcher::RunLoad(Resource& resource,
 void ResourceFetcher::ScheduleCancel(Resource& resource) {
   // ResourceLoader::ScheduleCancel(): a timer of no delay, which cancels the
   // load if still nothing uses it.
-  Document* const document = document_.Get();
-  Window* const window = document ? document->DefaultView() : nullptr;
-  WindowTasks* const tasks = window ? window->GetTasks() : nullptr;
-  if (!tasks) {
-    return;
-  }
-  tasks->PostTask(
-      TaskType::kInternalLoading,
-      base::BindOnce(
-          [](const cppgc::WeakPersistent<ResourceFetcher>& fetcher,
-             const cppgc::Persistent<Resource>& resource) {
-            if (fetcher && resource->IsLoading() && !resource->HasClients()) {
-              fetcher->CancelLoad(*resource);
-            }
-          },
-          cppgc::WeakPersistent<ResourceFetcher>(this),
-          cppgc::Persistent<Resource>(&resource)));
+  PostTask(base::BindOnce(
+      [](const cppgc::WeakPersistent<ResourceFetcher>& fetcher,
+         const cppgc::Persistent<Resource>& resource) {
+        if (fetcher && resource->IsLoading() && !resource->HasClients()) {
+          fetcher->CancelLoad(*resource);
+        }
+      },
+      cppgc::WeakPersistent<ResourceFetcher>(this),
+      cppgc::Persistent<Resource>(&resource)));
 }
 
 void ResourceFetcher::StopFetching() {
@@ -1133,6 +1163,19 @@ void ResourceFetcher::StopFetching() {
     std::move(cancel).Run();
   }
   scheduler_.SetHeld(false);
+}
+
+bool ResourceFetcher::MayStartLoads() const {
+  const Document* const document = document_.Get();
+  return document && document->DefaultView();
+}
+
+void ResourceFetcher::PostTask(base::OnceClosure task) {
+  Document* const document = document_.Get();
+  Window* const window = document ? document->DefaultView() : nullptr;
+  if (WindowTasks* const tasks = window ? window->GetTasks() : nullptr) {
+    tasks->PostTask(TaskType::kInternalLoading, std::move(task));
+  }
 }
 
 void ResourceFetcher::CancelLoad(Resource& resource) {

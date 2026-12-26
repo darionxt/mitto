@@ -33,6 +33,7 @@
 #include <vector>
 
 #include "base/memory/scoped_refptr.h"
+#include "mitto/css/font_display.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/fonts/simple_font_data.h"
 #include "mitto/fonts/unicode_range_set.h"
@@ -74,6 +75,12 @@ class CssFontFace final : public cppgc::GarbageCollected<CssFontFace> {
   void AddSource(CssFontFaceSource& source);
   // Whether there is a source left.
   bool IsValid() const { return !sources_.empty(); }
+  void SetDisplay(FontDisplay display);
+
+  // Of its sources: the first one loads, or `source` has loaded or failed, and
+  // whether it was the first one, whose font text takes or no longer waits for.
+  void DidBeginLoad();
+  bool FontLoaded(CssFontFaceSource& source);
 
   // The font for a style, or null if no source has one.
   scoped_refptr<const fonts::SimpleFontData> GetFontData(
@@ -84,6 +91,11 @@ class CssFontFace final : public cppgc::GarbageCollected<CssFontFace> {
   bool MaybeLoadFont(std::u16string_view text);
   // Of a face that did not begin yet.
   void Load();
+  // Whether text that uses the face changes its status, if only as it takes a
+  // font of the Machine.
+  bool MayLoad() const;
+  // CssFontFaceSource::DidPaint() of its sources.
+  void DidPaint();
 
  private:
   const cppgc::Member<FontFace> font_face_;

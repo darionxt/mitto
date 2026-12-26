@@ -97,6 +97,9 @@ class CssParserContext : public base::RefCounted<CssParserContext> {
     scoped_refptr<const CssReferrer> referrer;
     // Null where no document shows what the text says.
     scoped_refptr<CssImageNames> image_names;
+    // Runs at each source of an @font-face rule. That is while text is parsed,
+    // so it only asks for something later. Null for no one that asks.
+    base::RepeatingClosure on_font_source;
     // Whether script may read the rules:
     // https://drafts.csswg.org/cssom/#concept-css-style-sheet-origin-clean-flag
     bool origin_clean = true;
@@ -133,6 +136,8 @@ class CssParserContext : public base::RefCounted<CssParserContext> {
 
   // The text names an image, or may name one once a var() has a value.
   void DidNameImage() const;
+  // The text names a font by a url() or local() of an @font-face rule.
+  void DidNameFontSource() const;
 
   // `url` resolved against the base URL. See ResolveCssUrl().
   GURL CompleteUrl(std::u16string_view url) const;

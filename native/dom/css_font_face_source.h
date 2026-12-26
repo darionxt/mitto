@@ -31,6 +31,7 @@
 
 #include "base/containers/lru_cache.h"
 #include "base/memory/scoped_refptr.h"
+#include "mitto/css/font_display.h"
 #include "mitto/fonts/font_description.h"
 #include "mitto/fonts/font_selection_types.h"
 #include "mitto/fonts/simple_font_data.h"
@@ -58,6 +59,9 @@ class CssFontFaceSource : public cppgc::GarbageCollected<CssFontFaceSource> {
   // Whether the page is to go without the font, even if it comes later:
   // https://drafts.csswg.org/css-fonts-4/#font-display-timeline
   virtual bool IsInFailurePeriod() const;
+  virtual void SetDisplay(FontDisplay display) {}
+  // A frame has shown the text that has a font of it.
+  virtual void DidPaint() {}
 
   // The font for a style, or null if it has none.
   scoped_refptr<const fonts::SimpleFontData> GetFontData(

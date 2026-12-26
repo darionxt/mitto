@@ -29,6 +29,7 @@
 #include "base/check.h"
 #include "base/check_op.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/fonts/font.h"
 #include "mitto/layout/inline/inline_cursor.h"
 #include "mitto/layout/inline/inline_node_data.h"
 #include "mitto/layout/inline/offset_mapping.h"
@@ -41,6 +42,11 @@
 namespace mitto {
 
 namespace {
+
+// WTF's IsAsciiSpace().
+bool IsAsciiSpace(char16_t character) {
+  return character == u' ' || (character >= u'\t' && character <= u'\r');
+}
 
 // What `-webkit-text-security` shows for each letter, which is the character
 // that a list marker of the same name is.
@@ -321,6 +327,10 @@ void LayoutText::StyleDidChange(const ComputedStyle* old_style,
            new_style.GetFontDescription().locale)) {
     UpdateTransformedText();
     LayoutText::TextDidChange();
+  }
+  // The font of the text loads before layout asks for it.
+  if (!std::ranges::all_of(TransformedText(), IsAsciiSpace)) {
+    new_style.GetFont()->GetFont().WillUseFontData(TransformedText());
   }
   SetNeedsCollectInlines();
   SetIsHorizontalWritingMode(new_style.IsHorizontalWritingMode());

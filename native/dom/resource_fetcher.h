@@ -74,6 +74,7 @@
 #include <optional>
 #include <string>
 
+#include "base/functional/callback.h"
 #include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/heap_vector.h"
@@ -194,9 +195,10 @@ class ResourceFetcher final : public cppgc::GarbageCollected<ResourceFetcher> {
   // Blink's RequestResource(): the document's resource of the URL, after
   // upgrade-insecure-requests or Chrome's upgrade of an image has made it
   // https:, if Blink would reuse it, or a new one, which starts loading at
-  // once. A data: URL loads before it returns. Null for a request that never
-  // starts, such as one of a document without a Session, or a data: URL that
-  // does not parse.
+  // once. A data: URL loads before it returns. A font waits for
+  // Resource::StartLoadIfNeeded(), also one of a data: URL, unless a link
+  // preloads it. Null for a request that never starts, such as one of a
+  // document without a Session, or a data: URL that does not parse.
   Resource* RequestResource(const FetchParameters& params);
 
   // The document's resource of `url`, an HTTP URL's fragment aside, if it has
@@ -244,6 +246,11 @@ class ResourceFetcher final : public cppgc::GarbageCollected<ResourceFetcher> {
   // others' ends lets start meanwhile.
   void StopFetching();
 
+  // Whether the document has the window that a deferred load starts in.
+  bool MayStartLoads() const;
+  // Has the window's loads run `task` next, or nothing once it has gone.
+  void PostTask(base::OnceClosure task);
+
  private:
   class ResourceLoader;
 
@@ -268,7 +275,12 @@ class ResourceFetcher final : public cppgc::GarbageCollected<ResourceFetcher> {
   // Whether `resource` is of a blob: URL that a context has revoked, which a
   // later request does not take, unless it is an unused preload.
   static bool IsRevokedBlob(const Resource& resource);
-  void StartLoad(Resource& resource, const FetchParameters& params);
+  // The request of `resource`, as the document is when it is asked for.
+  FetchRequestData MakeRequest(const Resource& resource,
+                               const FetchParameters& params);
+  void StartLoad(Resource& resource,
+                 const FetchParameters& params,
+                 FetchRequestData request);
   // ResourceLoader::Run(): the scheduler lets the fetch of `resource` start,
   // `queued` if not at once, as StartLoad() asks for it.
   void RunLoad(Resource& resource,

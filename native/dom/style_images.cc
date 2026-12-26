@@ -589,33 +589,17 @@ FetchParameters StyleImages::PrepareFetch(const Request& request) const {
   FetchParameters params;
   params.type = request.kind == Kind::kSvgDocument ? ResourceType::kSVGDocument
                                                    : ResourceType::kImage;
-  // An image that did not resolve, as in a sheet of a data: URL, may by now,
-  // which Blink does not try for a filter. A URL that may be dangling markup
-  // has to show it, which the fetch of it blocks.
-  const bool resolves_again = data.ResolvedUrl().is_empty()
-                                  ? request.kind != Kind::kSvgDocument
-                                  : data.IsPotentiallyDanglingMarkup();
-  params.url = resolves_again && !data.UnresolvedUrl().empty()
-                   ? document_->CompleteUrlKeepingFailure(data.UnresolvedUrl())
-                   : data.ResolvedUrl();
   params.initiator_name =
       request.url->Initiator().empty() ? u"css" : request.url->Initiator();
   // ExternalSVGResourceDocumentContent::Load() does not tell of the sheet.
   params.from_origin_dirty_style_sheet =
       request.kind != Kind::kSvgDocument && !data.IsFromOriginCleanStyleSheet();
-
-  const CssReferrer* const referrer = data.Referrer();
-  if (referrer) {
-    params.referrer_policy = referrer->policy;
-    SetStyleSheetReferrer(*document_, referrer->referrer, params);
-  }
-  ApplyUrlRequestModifiers(data.Modifiers(), params);
-  if (!referrer) {
-    params.referrer_policy = FetchReferrerPolicy::kNoReferrer;
-  } else if (params.referrer_policy == FetchReferrerPolicy::kDefault) {
-    // ReferrerUtils::MojoReferrerPolicyResolveDefault(): Chrome's own, and not
-    // that of the document.
-    params.referrer_policy = FetchReferrerPolicy::kStrictOriginWhenCrossOrigin;
+  PrepareFetchOfCssUrl(*document_, data, params);
+  if (request.kind != Kind::kSvgDocument && data.ResolvedUrl().is_empty() &&
+      !data.UnresolvedUrl().empty()) {
+    // An image that did not resolve, as in a sheet of a data: URL, may by now,
+    // which Blink tries for neither a filter nor a font.
+    params.url = document_->CompleteUrlKeepingFailure(data.UnresolvedUrl());
   }
   if (data.Modifiers().cross_origin !=
       CssUrlRequestModifiers::CrossOrigin::kNotSet) {

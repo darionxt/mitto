@@ -45,6 +45,10 @@
 
 namespace mitto {
 
+namespace fonts {
+struct FontDescription;
+}  // namespace fonts
+
 class CssSegmentedFontFace;
 class FontFace;
 class StyleRuleFontFace;
@@ -76,6 +80,13 @@ class FontFaceCache final : public cppgc::GarbageCollected<FontFaceCache> {
   CssSegmentedFontFace* Get(const fonts::FontSelectionRequest& request,
                             std::u16string_view family);
 
+  // CssFontFace::MayLoad() of any of the faces, or of those that fit best what
+  // `description` asks of its families.
+  bool MayLoadFonts() const;
+  bool MayLoadFontsOf(const fonts::FontDescription& description);
+  // CssFontFace::DidPaint() of each.
+  void DidPaint();
+
   // Those of the rules, in the order they were added.
   const HeapVector<FontFace>& CssConnectedFontFaces() const {
     return css_connected_font_faces_;
@@ -101,6 +112,8 @@ class FontFaceCache final : public cppgc::GarbageCollected<FontFaceCache> {
     CssSegmentedFontFace* Get(const fonts::FontSelectionRequest& request);
     // Forgets what styles have asked for.
     void ClearResults();
+    bool MayLoadFonts() const;
+    void DidPaint();
 
    private:
     struct CapabilitiesHashTraits {

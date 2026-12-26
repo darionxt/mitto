@@ -160,6 +160,21 @@ void CssSegmentedFontFace::WillUseFontData(std::u16string_view text) {
   }
 }
 
+bool CssSegmentedFontFace::MayLoadFonts() const {
+  for (size_t i = 0; i < font_faces_.size(); ++i) {
+    if (font_faces_[i].GetCssFontFace().MayLoad()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void CssSegmentedFontFace::DidPaint() {
+  for (size_t i = 0; i < font_faces_.size(); ++i) {
+    font_faces_[i].GetCssFontFace().DidPaint();
+  }
+}
+
 bool CssSegmentedFontFace::IsValid() const {
   for (size_t i = 0; i < font_faces_.size(); ++i) {
     if (font_faces_[i].GetCssFontFace().IsValid()) {

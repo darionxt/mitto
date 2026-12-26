@@ -98,6 +98,39 @@ void CssFontFace::AddSource(CssFontFaceSource& source) {
   sources_.push_back(&source);
 }
 
+void CssFontFace::SetDisplay(FontDisplay display) {
+  for (CssFontFaceSource* const source : sources_.ToVector()) {
+    source->SetDisplay(display);
+  }
+}
+
+void CssFontFace::DidBeginLoad() {
+  if (font_face_->GetLoadStatus() == LoadStatus::kUnloaded) {
+    font_face_->SetLoadStatus(LoadStatus::kLoading);
+  }
+}
+
+bool CssFontFace::FontLoaded(CssFontFaceSource& source) {
+  if (!IsValid() || &source != sources_[0]) {
+    return false;
+  }
+  if (font_face_->GetLoadStatus() == LoadStatus::kLoading) {
+    if (source.IsValid()) {
+      font_face_->SetLoadStatus(LoadStatus::kLoaded);
+    } else if (source.IsInFailurePeriod()) {
+      sources_.clear();
+      font_face_->SetError();
+    } else {
+      sources_.erase(0);
+      Load();
+    }
+  }
+  for (CssSegmentedFontFace* const group : segmented_font_faces_.ToVector()) {
+    group->FontFaceInvalidated();
+  }
+  return true;
+}
+
 scoped_refptr<const fonts::SimpleFontData> CssFontFace::GetFontData(
     const fonts::FontDescription& description) {
   if (!IsValid()) {
@@ -169,6 +202,16 @@ bool CssFontFace::MaybeLoadFont(std::u16string_view text) {
     Load();
   }
   return true;
+}
+
+bool CssFontFace::MayLoad() const {
+  return font_face_->GetLoadStatus() == LoadStatus::kUnloaded;
+}
+
+void CssFontFace::DidPaint() {
+  for (CssFontFaceSource* const source : sources_.ToVector()) {
+    source->DidPaint();
+  }
 }
 
 void CssFontFace::Load() {

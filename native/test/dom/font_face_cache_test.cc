@@ -270,6 +270,42 @@ TEST(FontFaceCacheTest, DocumentWithoutFaces) {
   EXPECT_FALSE(HasFonts(style));
 }
 
+// Nor does the box of a text look for its fonts before layout needs them.
+TEST(FontFaceCacheTest, TextWithoutFaces) {
+  const StyledDocument document(u"<p id=target>x</p><style id=style></style>");
+  const ComputedStyle& style = document.StyleOf(u"target");
+  style.GetFont()->GetFont().WillUseFontData(u"x");
+  EXPECT_FALSE(HasFonts(style));
+
+  document.ById(u"style").SetTextContent(Face(u""));
+  document.Engine().UpdateVersion();
+  style.GetFont()->GetFont().WillUseFontData(u"x");
+  EXPECT_TRUE(HasFonts(style));
+}
+
+// Only a document whose faces name a font takes layout for them.
+TEST(FontFaceCacheTest, NamesFontSources) {
+  struct Case {
+    std::u16string_view markup;
+    bool names_source;
+  };
+  static constexpr Case kCases[] = {
+      {u"<p>x</p>", false},
+      {u"<style>p { font: 10px Test; background: url(a.ttf) }</style>", false},
+      {u"<style>@font-face { font-family: Test }</style>", false},
+      {u"<style>@import url(a.css); @namespace url(a)</style>", false},
+      {u"<style>@font-face { font-family: Test; src: url(a.ttf) }</style>",
+       true},
+      {u"<style>@font-face { font-family: Test; src: local(x) }</style>", true},
+      {u"<style>@media print { @font-face { src: url(a.ttf) } }</style>", true},
+  };
+  for (const Case& test : kCases) {
+    SCOPED_TRACE(test.markup);
+    EXPECT_EQ(StyledDocument(test.markup)->NamesFontSources(),
+              test.names_source);
+  }
+}
+
 // Node::MarkSubtreeNeedsStyleRecalcForFontUpdates(): another font is another
 // style only where a length or font-size-adjust goes by its metrics.
 TEST(FontFaceCacheTest, StylesThatGoByTheFont) {

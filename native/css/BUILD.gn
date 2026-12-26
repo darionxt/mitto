@@ -333,6 +333,8 @@ source_set("parser") {
     "css_wide_keyword_value.h",
     "cssom_parser.cc",
     "cssom_parser.h",
+    "font_display.cc",
+    "font_display.h",
     "if_condition.cc",
     "if_condition.h",
     "media_query.cc",

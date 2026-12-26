@@ -93,6 +93,7 @@ class Document;
 class Element;
 class FontFaceCache;
 class Node;
+class WebFontFetches;
 struct PageStart;
 struct PositioningContext;
 struct StyleParents;
@@ -189,9 +190,13 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // What gives the document's own faces to its text, and the faces.
   fonts::FontSelector* GetFontSelector() const;
   FontFaceCache& GetFontFaceCache() const { return *font_face_cache_; }
+  WebFontFetches& GetWebFontFetches() const { return *web_font_fetches_; }
   // The faces are others, or one of them gives another font: what goes by them
   // is out of date.
   void FontsNeedUpdate(fonts::FontInvalidationReason reason);
+  // Whether text may have a face load, or text of `style`.
+  bool MayLoadFonts() const;
+  bool MayLoadFontsOf(const ComputedStyle& style) const;
   // The user agent's rules in `sheet`.
   const scoped_refptr<const RuleSet>& DefaultRules(DefaultStyleSheet sheet);
   // The rules that the sheets of the tree of `tree_root`, the document or one
@@ -281,6 +286,8 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // Brings the faces of the document's @font-face rules up to date with the
   // rules that `request` has.
   void UpdateFontFaces(const MatchRequest& request);
+  // FontsNeedUpdate() without the word to those that wait for a change.
+  void InvalidateFonts(fonts::FontInvalidationReason reason);
   // An @property rule of the document's own sheets.
   struct PropertyRule {
     bool operator==(const PropertyRule& other) const = default;
@@ -351,6 +358,7 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   const bindings::RuntimeFeatureSet features_;
   const raw_ref<fonts::FontCache> font_cache_;
   const cppgc::Member<FontFaceCache> font_face_cache_;
+  const cppgc::Member<WebFontFetches> web_font_fetches_;
   const scoped_refptr<CssFontSelector> font_selector_;
   const CssToLengthConversionData::ViewportSize viewport_size_;
   // The scale of the display.

@@ -103,6 +103,10 @@ class CssSegmentedFontFace final
   // Begins the load of the face that the first character of `text` needs.
   void WillUseFontData(std::u16string_view text);
 
+  // CssFontFace::MayLoad() of any of its faces, and DidPaint() of each.
+  bool MayLoadFonts() const;
+  void DidPaint();
+
  private:
   bool IsValid() const;
 

@@ -60,8 +60,10 @@
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_token_stream.h"
 #include "mitto/css/css_unicode_range_value.h"
+#include "mitto/css/css_url_data.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_value_list.h"
+#include "mitto/css/font_display.h"
 #include "mitto/css/media_values.h"
 #include "mitto/dom/binary_data_font_face_source.h"
 #include "mitto/dom/css_font_face.h"
@@ -72,7 +74,10 @@
 #include "mitto/dom/font_face_cache.h"
 #include "mitto/dom/local_font_face_source.h"
 #include "mitto/dom/media_query_list.h"
+#include "mitto/dom/remote_font_face_source.h"
+#include "mitto/dom/resource.h"
 #include "mitto/dom/style_engine.h"
+#include "mitto/dom/web_font_fetches.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
 #include "mitto/fonts/font_cache.h"
@@ -577,6 +582,14 @@ std::vector<fonts::FontSetting<float>> FontFace::GetFontVariationSettings()
 void FontFace::SetLoadStatus(LoadStatus status) {
   status_ = status;
   DCHECK(status_ != LoadStatus::kError || error_);
+  if (Document* const document = GetDocument()) {
+    WebFontFetches& fetches = StyleEngineOf(*document).GetWebFontFetches();
+    if (status_ == LoadStatus::kLoading) {
+      fetches.KeepWhileLoading(*this);
+    } else {
+      fetches.DidEndLoad(*this);
+    }
+  }
   ExecutionContext* const context = GetExecutionContext();
   if (!context || !loaded_ ||
       (status_ != LoadStatus::kLoaded && status_ != LoadStatus::kError)) {
@@ -622,8 +635,14 @@ scoped_refptr<const CssValue> FontFace::ParseDescriptor(
     CssPropertyId id) const {
   scoped_refptr<const CssParserContext> parser_context;
   if (const Document* const document = GetDocument()) {
-    parser_context =
-        document->MakeCssParserContext(CssParserMode::kCssFontFaceRuleMode);
+    // Its URLs go with the document's referrer and policy as they are now, and
+    // not with the default policy as those of a style element's sheet do.
+    CssParserContext::Options options =
+        document->MakeCssParserContext(CssParserMode::kCssFontFaceRuleMode)
+            ->options();
+    options.referrer = base::MakeRefCounted<CssReferrer>(
+        document->OutgoingReferrer(), document->GetReferrerPolicy());
+    parser_context = base::MakeRefCounted<CssParserContext>(std::move(options));
   } else {
     CssParserContext::Options options;
     options.features =
@@ -690,6 +709,9 @@ bool FontFace::SetDescriptorValue(scoped_refptr<const CssValue> value,
       break;
   }
   ValueOf(id) = std::move(value);
+  if (id == CssPropertyId::kFontDisplay && css_font_face_) {
+    css_font_face_->SetDisplay(FontDisplayFromCssValue(display_.get()));
+  }
   return true;
 }
 
@@ -730,15 +752,34 @@ void FontFace::InitCssFontFace(const CssValue* src, Document* document) {
   if (error_) {
     return;
   }
-  // A url() waits for the fetch of fonts (roadmap, M9). A worker has no style
-  // engine, whose fonts are the Machine's.
+  // A worker has no style engine, whose fonts are the Machine's, and fetches no
+  // font.
+  if (!document) {
+    return;
+  }
+  // The parser of a rule has said so.
+  if (!rule_) {
+    document->DidNameFontSource();
+  }
+  StyleEngine& engine = StyleEngineOf(*document);
   for (const scoped_refptr<const CssValue>& item : To<CssValueList>(*src)) {
     const auto& source = To<CssFontFaceSrcValue>(*item);
-    if (source.IsLocal() && document) {
+    if (source.IsLocal()) {
       css_font_face_->AddSource(
           *bindings::MakeGarbageCollected<LocalFontFaceSource>(
-              StyleEngineOf(*document).GetFontCache().GetLocalFont(
-                  source.LocalName())));
+              engine.GetFontCache().GetLocalFont(source.LocalName())));
+    } else if (source.IsSupportedFormat()) {
+      auto* const remote_source =
+          bindings::MakeGarbageCollected<RemoteFontFaceSource>(
+              *document, *css_font_face_,
+              FontDisplayFromCssValue(display_.get()));
+      // Only the value of a rule lives longer than its face.
+      if (Resource* const resource =
+              rule_ ? engine.GetWebFontFetches().Fetch(*document, source)
+                    : FetchWebFont(*document, source)) {
+        remote_source->SetResource(*resource);
+      }
+      css_font_face_->AddSource(*remote_source);
     }
   }
 }
