@@ -119,6 +119,49 @@ def page_with(rules: str, body: str | None = None) -> str:
     return f"<style>{_TEXT_RULE} {rules}</style>{text_with() if body is None else body}"
 
 
+def _container_cases() -> Iterator[Case]:
+    """What loads for the text in a size container, whose size only layout tells."""
+    faces = face_rule("fallback", "fallback.ttf") + face_rule("wide", "half-wide.ttf") + face_rule("wider", "wider.ttf")
+    sized = (
+        f"{faces} .c {{ container-type: inline-size; width: 200px }} .a {{ font-family: fallback }}"
+        "@container (min-width: 100px) { .a { font-family: wide } }"
+        "@container (min-width: 300px) { .a { font-family: wider } }"
+    )
+    inside = f"<div id=x class=c>{text_with()}</div>"
+    yield Case("containers-wide", page_with(sized, inside))
+    yield Case("containers-narrow", page_with(f"{sized} #x {{ width: 50px }}", inside))
+    yield Case(
+        "containers-starts-to-match",
+        page_with(f"{sized} #x {{ width: 50px }}", inside),
+        "await landed(); const before = [fonts(), statuses()]; x.style.width = '200px'; await landed();"
+        "return [before, fonts(), statuses()];",
+    )
+    yield Case(
+        "containers-pseudo-elements",
+        page_with(
+            f"{faces} #x {{ container-type: inline-size; width: 200px; font: 20px fallback }}"
+            "#x::before { content: 'AAAA' } @container (min-width: 100px) { #x::before { font-family: wide } }",
+            "<div id=x></div>",
+        ),
+        "await landed(); return statuses();",
+    )
+    yield Case(
+        "containers-nested",
+        page_with(
+            f"{sized} #y {{ width: 50px }} @container (min-width: 150px) {{ #y {{ width: 320px }} }}",
+            f"<div id=x class=c><div id=y class=c>{text_with()}</div></div>",
+        ),
+    )
+    yield Case("containers-inline", page_with(f"{sized} #x {{ display: inline }}", inside))
+    yield Case("containers-hidden", page_with(f"{sized} #x {{ content-visibility: hidden }}", inside))
+    yield Case(
+        "containers-read",
+        page_with(sized, "<div id=x></div>"),
+        f"x.innerHTML = `<div class=c>{text_with()}</div>`; const family = getComputedStyle(x.querySelector('.a'))"
+        ".fontFamily; const early = statuses(); await landed(); return [family, early, fonts(), statuses()];",
+    )
+
+
 def _which_cases() -> Iterator[Case]:
     """Which faces load their font."""
     yield Case(
@@ -539,10 +582,11 @@ def _when_cases() -> Iterator[Case]:
             )
 
 
-CASES = [*_which_cases(), *_source_cases(), *_url_cases(), *_when_cases()]
+CASES = [*_which_cases(), *_container_cases(), *_source_cases(), *_url_cases(), *_when_cases()]
 
 # What a Page does otherwise than Chrome, each a Known Gap that docs/runtime.md names.
 _KNOWN_GAPS = {
+    "containers-hidden": "a script that measures hidden content does not have it laid out",
     "which-marker": "layout has no box for a ::marker",
     "which-first-letter": "layout has no box for a ::first-letter",
     "which-controls": "layout has no text in a control",
