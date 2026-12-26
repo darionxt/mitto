@@ -26,9 +26,8 @@ struct WebMouseEvent {
     return type == Type::kMouseDown || type == Type::kMouseUp;
   }
 
-  // Whether nothing moved but the page under the mouse, or the mouse from the
-  // frame of one process to that of another: Blink then says what the mouse
-  // leaves and enters, and fires no move.
+  // Whether nothing moved but the page under the mouse: Blink then says what the
+  // mouse leaves and enters, and fires no move.
   bool IsFake() const {
     return (modifiers & WebInputEvent::kRelativeMotionEvent) != 0;
   }
