@@ -28,6 +28,7 @@
 #include "mitto/dom/position_units.h"
 
 #include "mitto/dom/document.h"
+#include "mitto/dom/editing_strategy.h"
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/flat_tree.h"

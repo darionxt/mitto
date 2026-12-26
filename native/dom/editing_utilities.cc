@@ -157,6 +157,7 @@
 #include "mitto/dom/position.h"
 #include "mitto/dom/position_iterator.h"
 #include "mitto/dom/pseudo_class_state.h"
+#include "mitto/dom/selection_template.h"
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/tree_scope.h"
