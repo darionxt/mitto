@@ -41,8 +41,9 @@ class LayoutImageResource;
 // <video> and an <audio> derive from it.
 class LayoutImage : public LayoutReplaced {
  public:
-  // Null for one that no element has, and SetDocumentForAnonymous() follows.
   explicit LayoutImage(Element* element);
+  // One that no element has.
+  static LayoutImage* CreateAnonymous(Document& document);
   ~LayoutImage() override;
   void Trace(cppgc::Visitor* visitor) const override;
 

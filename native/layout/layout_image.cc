@@ -31,6 +31,7 @@
 #include "mitto/layout/layout_image.h"
 
 #include "base/check.h"
+#include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/box_tree.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/layout_tree_builder.h"
@@ -42,6 +43,13 @@
 namespace mitto {
 
 LayoutImage::LayoutImage(Element* element) : LayoutReplaced(element) {}
+
+// static
+LayoutImage* LayoutImage::CreateAnonymous(Document& document) {
+  auto* const image = bindings::MakeGarbageCollected<LayoutImage>(nullptr);
+  image->SetDocumentForAnonymous(document);
+  return image;
+}
 
 LayoutImage::~LayoutImage() = default;
 

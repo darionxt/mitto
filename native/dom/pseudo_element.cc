@@ -118,8 +118,7 @@ LayoutObject& CreateLayoutObjectFor(const ContentData::Item& item,
   if (const auto* const image = std::get_if<ContentData::Image>(&item)) {
     // An image must inherit the style, so that the width and the height of the
     // pseudo-element don't change its size.
-    auto* const box = bindings::MakeGarbageCollected<LayoutImage>(nullptr);
-    box->SetDocumentForAnonymous(document);
+    auto* const box = LayoutImage::CreateAnonymous(document);
     box->SetImageResource(
         bindings::MakeGarbageCollected<LayoutImageResourceStyleImage>(*image));
     ComputedStyleBuilder builder(

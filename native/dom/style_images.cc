@@ -547,9 +547,9 @@ void StyleImages::AddImage(const CssValue& value,
     AddImage(pair->ToImage(), kind, requests);
   } else if (const auto* const set = DynamicTo<CssImageSetValue>(&value)) {
     const CssImageSetValue::Option* const best = BestOptionOf(*set);
-    if (const auto* const url =
+    if (const auto* const best_url =
             best ? DynamicTo<CssUriValue>(best->image.get()) : nullptr) {
-      requests.emplace_back(base::WrapRefCounted(url), kind);
+      requests.emplace_back(base::WrapRefCounted(best_url), kind);
     }
   }
 }
