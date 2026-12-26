@@ -99,6 +99,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element_geometry.h"
 #include "mitto/dom/html_names.h"
+#include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/dom/navigator.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_elements.h"
@@ -131,6 +132,8 @@
 #include "ui/gfx/geometry/vector2d_f.h"
 
 namespace mitto {
+
+namespace traversal = layout_tree_builder_traversal;
 
 namespace {
 
@@ -326,12 +329,16 @@ const LayoutObject* BoxAroundElementWithoutBox(SVGElement& element) {
     auto& current = static_cast<SVGElement&>(*node);
     const ComputedStyle* const style = current.BoxStyle();
     if (current.GetLayoutObject() || !style ||
-        style->Display() == EDisplay::kNone ||
-        style->Display() == EDisplay::kContents || !current.IsValid()) {
+        style->Display() == EDisplay::kNone || !current.IsValid()) {
+      return nullptr;
+    }
+    // An element of `display: contents` has no box in Chrome either, but what
+    // is in it has one, in the box around it.
+    if (node == &element && style->Display() == EDisplay::kContents) {
       return nullptr;
     }
     if (LacksBox(node)) {
-      const Node* const parent = node->ParentNode();
+      const Node* const parent = traversal::LayoutParent(*node);
       return IsSVGElement(parent) ? parent->GetLayoutObject() : nullptr;
     }
     if (!IsForText(current)) {

@@ -1292,6 +1292,12 @@ TEST(MapCoordinatesTest, MouseEventOffsetInAnSvg) {
       <switch><rect></rect><rect id='passed-over'></rect></switch>
       <rect id='unmatched' requiredExtensions='x'></rect>
       <image id='unmatched-image' requiredExtensions='x'></image>
+      <g id='contents' style='display:contents'><g style='display:contents'>
+        <text id='text-in-contents'><tspan id='contents-in-text'
+          style='display:contents'><tspan id='tspan-in-contents'></tspan>
+        </tspan></text>
+      </g></g>
+      <text id='text-of-contents' style='display:contents'></text>
     </svg>
   )HTML");
 
@@ -1314,6 +1320,13 @@ TEST(MapCoordinatesTest, MouseEventOffsetInAnSvg) {
   EXPECT_EQ(offset_in(u"passed-over"), "none");
   EXPECT_EQ(offset_in(u"unmatched"), "none");
   EXPECT_EQ(offset_in(u"unmatched-image"), "none");
+  // What is in an element of `display: contents` is in the box around that.
+  EXPECT_EQ(offset_in(u"text-in-contents"), "6,16");
+  EXPECT_EQ(offset_in(u"tspan-in-contents"), "6,16");
+  EXPECT_EQ(offset_in(u"contents"), "none");
+  EXPECT_EQ(offset_in(u"contents-in-text"), "none");
+  // A text of `display: contents` is in `display: none`.
+  EXPECT_EQ(offset_in(u"text-of-contents"), "none");
 }
 
 TEST(MapCoordinatesTest, Transforms) {
