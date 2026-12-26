@@ -30,17 +30,20 @@
 #include "mitto/layout/layout_block.h"
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_box_utils.h"
+#include "mitto/layout/layout_replaced.h"
 #include "mitto/layout/layout_result.h"
 #include "mitto/layout/layout_utils.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/layout/logical_fragment.h"
+#include "mitto/layout/natural_sizing_info.h"
 #include "mitto/layout/parts_without_boxes.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/replaced_layout_algorithm.h"
 #include "mitto/layout/scrollbars.h"
 #include "mitto/layout/simplified_layout_algorithm.h"
 #include "mitto/layout/space_utils.h"
+#include "mitto/layout/svg/layout_svg_root.h"
 #include "mitto/layout/table/layout_table_cell.h"
 #include "mitto/layout/table/table_layout_algorithm.h"
 #include "mitto/layout/table/table_row_layout_algorithm.h"
@@ -494,6 +497,22 @@ void BlockNode::FinishLayout(const ConstraintSpace& constraint_space,
     return;
   }
 
+  const auto& physical_fragment =
+      To<PhysicalBoxFragment>(layout_result->GetPhysicalFragment());
+
+  // The boxes in an svg are laid out here, once its size is known, which does
+  // not go by them.
+  if (auto* const svg_root = DynamicTo<LayoutSVGRoot>(box_.Get())) {
+    // Calculate the new content rect for SVG roots.
+    PhysicalRect content_rect = physical_fragment.LocalRect();
+    content_rect.Contract(physical_fragment.Borders() +
+                          physical_fragment.Padding());
+    if (!svg_root->NeedsLayout()) {
+      svg_root->SetNeedsLayout(kMarkOnlyThis);
+    }
+    svg_root->LayoutRoot(content_rect);
+  }
+
   // If we miss the cache for one result (fragment), we need to clear the
   // remaining ones, to make sure that we don't hit the cache for subsequent
   // fragments. If we re-lay out (which is what we just did), there's no way to
@@ -503,9 +522,6 @@ void BlockNode::FinishLayout(const ConstraintSpace& constraint_space,
   const bool clear_trailing_results =
       break_token || box_->PhysicalFragmentCount() > 1;
   StoreResultInLayoutBox(layout_result, break_token, clear_trailing_results);
-
-  const auto& physical_fragment =
-      To<PhysicalBoxFragment>(layout_result->GetPhysicalFragment());
   UpdateMarginPaddingInfoIfNeeded(constraint_space, physical_fragment);
 
   // If this node doesn't participate in block fragmentation (either because
@@ -844,6 +860,33 @@ bool BlockNode::UseParentPercentageResolutionBlockSizeForChildren() const {
 
   return !box_->IsTableCell() && !box_->IsOutOfFlowPositioned() &&
          !box_->IsLayoutGrid() && !box_->IsFlexibleBox();
+}
+
+LogicalSize BlockNode::GetReplacedAspectRatio() const {
+  DCHECK(IsReplaced());
+
+  const EAspectRatioType ar_type = Style().AspectRatio().GetType();
+  if (ar_type == EAspectRatioType::kRatio) {
+    return LogicalAspectRatio(Style());
+  }
+
+  // Any size containment should drop the aspect-ratio, however update once the
+  // following CSSWG issue is resolved.
+  //
+  // https://github.com/w3c/csswg-drafts/issues/7583
+  if (!ShouldApplyInlineSizeContainment() &&
+      !ShouldApplyBlockSizeContainment()) {
+    const PhysicalNaturalSizingInfo sizing_info =
+        To<LayoutReplaced>(*box_).ComputeNaturalSizingInfo();
+    if (!sizing_info.aspect_ratio.IsEmpty()) {
+      return ToLogicalSize(sizing_info.aspect_ratio, Style().GetWritingMode());
+    }
+  }
+
+  if (ar_type == EAspectRatioType::kAutoAndRatio) {
+    return LogicalAspectRatio(Style());
+  }
+  return LogicalSize();
 }
 
 bool BlockNode::IsInlineFormattingContextRoot(

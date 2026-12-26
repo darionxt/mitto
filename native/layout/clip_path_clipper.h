@@ -4,7 +4,7 @@
 //
 // What `clip-path` leaves of a box for a hit test: the inside of a basic shape
 // in its reference box, or that box with the round corners of the box. A
-// reference to a <clipPath> leaves everything, as SVG has no boxes yet.
+// reference to a <clipPath> leaves everything, as nothing follows it yet.
 //
 // Upstream: third_party/blink/renderer/core/paint/clip_path_clipper.h
 // Upstream: third_party/blink/renderer/core/paint/clip_path_clipper.cc
