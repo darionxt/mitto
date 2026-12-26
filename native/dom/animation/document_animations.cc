@@ -204,6 +204,9 @@ void DocumentAnimations::UpdateAnimations() {
   for (AnimationTimeline* const timeline : Timelines()) {
     timeline->ScheduleNextService();
   }
+  if (HasFinishOnCompositor()) {
+    ScheduleFrame();
+  }
 }
 
 void DocumentAnimations::StartPendingAnimations(bool is_in_frame) {
@@ -271,6 +274,32 @@ bool DocumentAnimations::StartAtFrameTime(
   return std::ranges::any_of(animations, [&](const Animation* animation) {
     return can_start(animation) &&
            animation->GetKeyframeEffect()->IsTargetPainted();
+  });
+}
+
+// cc's KeyframeModel has finished once its active time is up, also backwards,
+// and LayerTreeHostImpl::UpdateAnimationState() asks for a commit so as to send
+// that event. All other animations that end have their frame or need none.
+bool DocumentAnimations::HasFinishOnCompositor() {
+  std::vector<cppgc::Persistent<Animation>> ending;
+  for (AnimationTimeline* const timeline : Timelines()) {
+    if (!timeline->IsMonotonicallyIncreasing()) {
+      continue;
+    }
+    for (Animation* const animation : timeline->GetAnimations()) {
+      if (animation->IsReversedAtEndOfDelay()) {
+        ending.emplace_back(animation);
+      }
+    }
+  }
+  if (ending.empty()) {
+    return false;
+  }
+  document_->UpdateStyleAndLayout();
+  return std::ranges::any_of(ending, [this](const auto& animation) {
+    const KeyframeEffect* const effect = animation->GetKeyframeEffect();
+    return effect && effect->IsForCompositor() && effect->IsTargetPainted() &&
+           !HasIncompatibleAnimations(*animation);
   });
 }
 

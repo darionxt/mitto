@@ -265,12 +265,12 @@ void KeyframeEffect::Detach() {
 }
 
 // CompositorAnimations::CheckCanStartAnimationOnCompositor()
-bool KeyframeEffect::CanStartOnCompositor() {
+bool KeyframeEffect::IsForCompositor() const {
   const LayoutObject* const layout_object =
       effect_target_ ? effect_target_->GetLayoutObject() : nullptr;
   const Timing::NormalizedTiming& timing = NormalizedTiming();
-  if (!layout_object || !Calculated().is_current ||
-      !timing.end_delay.is_zero() || timing.iteration_duration.is_zero() ||
+  if (!layout_object || !timing.end_delay.is_zero() ||
+      timing.iteration_duration.is_zero() ||
       timing.iteration_duration.is_max() ||
       SpecifiedTiming().iteration_count == 0) {
     return false;

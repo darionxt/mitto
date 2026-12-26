@@ -138,6 +138,9 @@ class DocumentAnimations final
   // Whether those of `animations` that start in this frame do so at its own
   // time and not at that of their timelines, where these differ.
   bool StartAtFrameTime(const std::vector<Animation*>& animations);
+  // Whether an animation that Chrome's compositor would run ends in this frame
+  // though its timeline needs no other. The compositor's word of it takes one.
+  bool HasFinishOnCompositor();
   // Whether another animation keeps `animation`, which has an effect, off the
   // compositor.
   bool HasIncompatibleAnimations(const Animation& animation) const;

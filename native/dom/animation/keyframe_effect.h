@@ -126,11 +126,15 @@ class KeyframeEffect final : public AnimationEffect {
   // also where the effect has none since its animation was replaced.
   scoped_refptr<const ComputedStyle> StyleToCommit();
 
-  // Whether Chrome's compositor runs an animation of the effect that plays now,
+  // Whether Chrome's compositor runs an animation of the effect while it plays,
   // going by the target, whose box is up to date, the timing and the keyframes:
   // those that set nothing but the opacity and the transform properties. It
   // goes by less than Blink does: docs/runtime.md, "Web Animations".
-  bool CanStartOnCompositor();
+  bool IsForCompositor() const;
+  // The same for one that plays now.
+  bool CanStartOnCompositor() {
+    return IsForCompositor() && Calculated().is_current;
+  }
   // Whether the target's box, which it has, paints anything, without which the
   // compositor has nothing to animate. For after layout.
   bool IsTargetPainted() const;

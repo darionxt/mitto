@@ -644,6 +644,36 @@ def test_an_animation_of_the_compositor_starts_at_the_time_of_a_frame_from_befor
     }
 
 
+def test_a_reversed_animation_of_the_compositor_finishes_after_its_delay() -> None:
+    """A frame can find it right at the end of its start delay, as the times of frames are rounded to 0.1 ms. As in Blink,
+    it needs no other frame then, though it finishes only at 0. Chrome's compositor asks for one if it runs it."""
+    machine = mitto.Machine.draw(seed=4, refresh_rate=100)
+    script = """
+      (async () => {
+        const target = document.body.appendChild(document.createElement('div'));
+        target.textContent = 'box';
+        // Without the compositor's frame, about one in six is never told.
+        for (let i = 0; i < 40; ++i) {
+          const animation = target.animate({opacity: [0, 1]}, {duration: 1000, delay: 10});
+          await animation.ready;
+          animation.currentTime = 20;
+          animation.reverse();
+          const isTold = await new Promise((resolve) => {
+            const timeout = setTimeout(() => resolve(false), 3000);
+            animation.finished.then(() => { clearTimeout(timeout); resolve(true); });
+          });
+          if (!isTold) {
+            return i;
+          }
+          animation.cancel();
+        }
+        return 'all';
+      })()
+    """
+    with mitto.Session(machine=machine) as session, session._open_page("about:blank") as page:  # pyright: ignore[reportPrivateUsage]
+        assert page.evaluate(script, timeout=_TIMEOUT_SECONDS) == "all"
+
+
 @pytest.mark.usefixtures("page_program")
 def test_an_animation_in_a_new_frame_is_replaced_by_the_time_it_has_finished() -> None:
     """The compositor runs no animation of an empty box, and none beside another of the same property. Such an animation

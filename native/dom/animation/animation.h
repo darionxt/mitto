@@ -162,6 +162,9 @@ class Animation final : public EventTarget {
   // How long it is until the effect needs a frame, or nullopt if time does not
   // change it.
   std::optional<AnimationTimeDelta> TimeToEffectChange();
+  // Whether it runs backwards and is right at the end of its start delay, where
+  // TimeToEffectChange() has no time, as in Blink, though it goes on to 0.
+  bool IsReversedAtEndOfDelay();
 
   // For its timeline: whether it is among those that time may change.
   bool NeedsTimelineUpdate() const { return needs_timeline_update_; }

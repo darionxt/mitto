@@ -1102,6 +1102,15 @@ std::optional<AnimationTimeDelta> Animation::TimeToEffectChange() {
              : timing.time_to_reverse_effect_change / -playback_rate_;
 }
 
+bool Animation::IsReversedAtEndOfDelay() {
+  if (!content_ || !start_time_ || hold_time_ || playback_rate_ >= 0) {
+    return false;
+  }
+  const Timing::CalculatedTiming& timing = content_->Calculated();
+  return timing.phase == Timing::Phase::kBefore &&
+         timing.time_to_reverse_effect_change.is_max();
+}
+
 // https://drafts.csswg.org/web-animations-1/#canceling-an-animation-section
 void Animation::Cancel() {
   if (CalculatePlayState() != AnimationPlayState::kIdle) {
