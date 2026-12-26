@@ -101,4 +101,18 @@ TEST(BreakBlockquoteCommandTest, AListInAQuoteGoesOnCounting) {
             u"2");
 }
 
+TEST(BreakBlockquoteCommandTest, GeneratedListItemsCountToo) {
+  const SelectedDocument document(
+      u"<style>#first::before { content: 'x'; display: list-item }</style>"
+      u"<div contenteditable><blockquote id=quote type=cite><ol>"
+      u"<li id=first>a</li><li>b|c</li></ol></blockquote></div>");
+  EXPECT_TRUE(
+      TypingCommand::InsertParagraphSeparatorInQuotedContent(*document));
+  const Node* const second_quote =
+      document.ById(u"quote").NextSibling()->NextSibling();
+  EXPECT_EQ(static_cast<const Element*>(second_quote->FirstChild())
+                ->GetAttribute(u"start"),
+            u"3");
+}
+
 }  // namespace mitto
