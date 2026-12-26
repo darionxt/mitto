@@ -70,7 +70,8 @@ void LayoutFieldset::AddChild(LayoutObject* new_child,
   // Adjust before_child so that it avoids the <legend>.
   if (before_child && before_child->IsRenderedLegend()) {
     const Node* const next =
-        traversal::NextLayoutSibling(*before_child->GetNode());
+        layout_tree_builder_traversal::NextLayoutSibling(
+            *before_child->GetNode());
     before_child = next ? next->GetLayoutObject() : nullptr;
   }
 
