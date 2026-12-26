@@ -961,21 +961,17 @@ void SetUpStyle(Element& element,
   }
 }
 
-void AdjustAppliedStyle(Element& element,
-                        const UserAgentPart* part,
-                        StyleResolverState& state) {
-  ComputedStyleBuilder& builder = state.builder();
-  builder.SetIsOriginalDisplayInlineType(builder.IsDisplayInlineType());
-  AdjustComputedStyle(element, part, state);
-}
-
 // The style without any animation.
 void ApplyBaseStyle(Element& element,
                     const UserAgentPart* part,
                     StyleResolverState& state,
                     StyleCascade& cascade) {
   cascade.Apply();
-  AdjustAppliedStyle(element, part, state);
+  // As the rules have it: an animation does not change it, and starts from a
+  // `display` that is adjusted already.
+  ComputedStyleBuilder& builder = state.builder();
+  builder.SetIsOriginalDisplayInlineType(builder.IsDisplayInlineType());
+  AdjustComputedStyle(element, part, state);
 }
 
 // StyleResolver::ApplyAnimatedStyle(): puts on top what animates the element,
@@ -1000,7 +996,7 @@ bool ApplyAnimatedStyle(Element& element,
   const ActiveInterpolations interpolations =
       animations->ActiveInterpolationsOf(pseudo_id);
   cascade.ApplyInterpolations(*base_style, interpolations);
-  AdjustAppliedStyle(element, /*part=*/nullptr, state);
+  AdjustComputedStyle(element, /*part=*/nullptr, state);
   return true;
 }
 

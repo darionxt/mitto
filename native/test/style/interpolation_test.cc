@@ -507,6 +507,17 @@ TEST(InterpolationTest, ImportantRulesWin) {
   EXPECT_EQ(animations.Apply("order:10", "order"), "1");
 }
 
+TEST(InterpolationTest, ImportantRuleGoesBackToTheRuleBefore) {
+  // Not to the animation, which is no rule.
+  TestAnimations animations;
+  animations.Add("order", {"1"}, {"1"}, 0);
+  TestCascade cascade;
+  cascade.Add("order:5");
+  cascade.Add("order:revert-rule !important");
+  cascade.ApplyWith(animations.active());
+  EXPECT_EQ(cascade.ComputedValue("order"), "5");
+}
+
 TEST(InterpolationTest, OthersGoByTheAnimatedValue) {
   TestAnimations animations;
   animations.Add("font-size", {"40px"}, {"20px"}, 0);

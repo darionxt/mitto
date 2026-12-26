@@ -223,6 +223,23 @@ def test_others_go_by_an_animated_value(program: Path) -> None:
     }
 
 
+def test_an_animation_leaves_the_place_of_a_box_alone(program: Path) -> None:
+    """A box out of the flow without a place of its own stays where the flow has it, on the line if it is inline."""
+    got = _evaluate(
+        program,
+        """
+        const line = add('position: relative; width: 300px');
+        line.innerHTML = '<i style="display: inline-block; width: 50px; height: 20px"></i>'
+            + '<b style="position: absolute">text</b>';
+        const box = line.lastElementChild;
+        const before = [box.offsetLeft, box.offsetTop];
+        still(box, { opacity: ['0', '1'] }, 0.5);
+        return [before[0], box.offsetLeft - before[0], box.offsetTop - before[1], read(box, 'opacity')];
+        """,
+    )
+    assert got == [50, 0, 0, "0.5"]
+
+
 def test_an_animation_changes_the_style_only_while_it_is_in_effect(program: Path) -> None:
     """Its fill mode says whether that goes on before it begins and after it ends."""
     got = _evaluate(

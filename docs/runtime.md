@@ -1722,7 +1722,7 @@ A script animates an element with `Element.animate()`, or with a `KeyframeEffect
 
 Known Gaps:
 
-- Transforms, positions, corner radii, shadows, images and every other value but a number, a length or a color do not go over into each other yet: they hold halfway, and an animation that adds to one of them replaces it.
+- Transforms, positions, corner radii, shadows, images and every other value but a number, a length or a color do not go over into each other yet: they hold halfway, and an animation that adds to one of them replaces it. So do the numbers, lengths and colors of some properties: `font-size`, `font-weight` and others of fonts, `text-indent`, `aspect-ratio`, `zoom`, `contain-intrinsic-width` and `contain-intrinsic-height`, and the rules of gaps.
 - A registered custom property holds halfway too, whatever its syntax.
 - An effect on `::first-letter`, a highlight such as `::selection`, or a part of a control such as `::placeholder` changes no style.
 - CSS animations and transitions do not run, so `getAnimations()` gives none, no `CSSAnimation` or `CSSTransition` exists, and none of their events fires.
