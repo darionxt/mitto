@@ -60,6 +60,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_dispatcher.h"
+#include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/frame_selection.h"
 #include "mitto/dom/html_collection.h"
 #include "mitto/dom/html_slot_element.h"
@@ -1543,6 +1544,11 @@ void Node::LinkChild(Node& child, Node* next) {
 void Node::UnlinkChild(Node& child) {
   CHECK_EQ(child.ParentNode(), this);
   GetDocument().MoveStartingPointOutOf(child);
+  if (FrameScrolling* const frame_scrolling =
+          GetDocument().ExistingFrameScrolling();
+      frame_scrolling && GetDocument().StatePreservingAtomicMoveInProgress()) {
+    frame_scrolling->WillMoveInDocument(child);
+  }
   DetachLayoutTree(child);
   // Blink's RemoveBetween() adopts the child into its document's own tree.
   custom_element::TreeScopeMove registries(child, GetDocument(),

@@ -114,7 +114,7 @@
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
-#include "mitto/layout/scrollbars.h"
+#include "mitto/layout/scrollable_area.h"
 #include "mitto/style/computed_style.h"
 #include "ui/gfx/geometry/quad_f.h"
 #include "ui/gfx/geometry/rect_f.h"
@@ -257,20 +257,6 @@ bool IsViewportScrollElement(const Element& element) {
           document.Body() == &element);
 }
 
-// Document::ScrollingElementNoLayout(): in quirks mode the body, unless its
-// box scrolls itself, and else the document element.
-Element* ScrollingElementNoLayout(const Document& document) {
-  if (document.InQuirksMode()) {
-    Element* const body = document.FirstBodyElement();
-    if (!body) {
-      return nullptr;
-    }
-    const LayoutObject* const box = body->GetLayoutObject();
-    return box && box->IsScrollContainer() ? nullptr : body;
-  }
-  return document.DocumentElement();
-}
-
 // Element::ClientQuads(). An element of SVG has no box of its own yet, but
 // for the outermost svg, whose box is an ordinary one.
 std::vector<gfx::QuadF> ClientQuads(const Element& element) {
@@ -338,29 +324,10 @@ int32_t OffsetTopOrLeft(HTMLElement& element, bool top) {
 
 }  // namespace
 
-// LayoutView::GetLayoutSize() without the scrollbars, as
-// ScrollableArea::ExcludeScrollbars() takes them off.
-gfx::Size ViewportClientSize(const LayoutView& view) {
-  gfx::Size size = ToFlooredSize(view.InitialContainingBlockSize());
-  if (const Scrollbars* const scrollbars = view.GetScrollbars()) {
-    size.set_width(std::max(0, size.width() - scrollbars->VerticalWidth(view)));
-    size.set_height(
-        std::max(0, size.height() - scrollbars->HorizontalHeight(view)));
-  }
-  return size;
-}
-
 void ReportIfStandInLayout(const LayoutView& view, std::string_view member) {
   if (view.HasStandInLayout()) {
     ReportKnownGap(member);
   }
-}
-
-Element* Document::ScrollingElement() {
-  if (InQuirksMode()) {
-    UpdateStyleAndLayoutTree();
-  }
-  return ScrollingElementNoLayout(*this);
 }
 
 DOMRectList* Element::GetClientRects() {
@@ -448,7 +415,7 @@ int32_t Element::ScrollWidth() {
   UpdateStyleAndLayoutForNode(*this);
   ReportIfKnownGapOfLayout(*this, "Element.prototype.scrollWidth");
 
-  if (ScrollingElementNoLayout(GetDocument()) == this) {
+  if (GetDocument().ScrollingElementNoLayout() == this) {
     if (const LayoutView* view = GetDocument().GetLayoutView()) {
       return AdjustForAbsoluteZoom::AdjustInt(
           ScrollContainerContentsSize(*view).width(),
@@ -470,7 +437,7 @@ int32_t Element::ScrollHeight() {
   UpdateStyleAndLayoutForNode(*this);
   ReportIfKnownGapOfLayout(*this, "Element.prototype.scrollHeight");
 
-  if (ScrollingElementNoLayout(GetDocument()) == this) {
+  if (GetDocument().ScrollingElementNoLayout() == this) {
     if (const LayoutView* view = GetDocument().GetLayoutView()) {
       return AdjustForAbsoluteZoom::AdjustInt(
           ScrollContainerContentsSize(*view).height(),

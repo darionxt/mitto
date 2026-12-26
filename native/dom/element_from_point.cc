@@ -116,6 +116,7 @@
 #include "mitto/layout/hit_test_result.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/paint_layer.h"
+#include "mitto/layout/scrollable_area.h"
 #include "mitto/style/computed_style_constants.h"
 #include "ui/gfx/geometry/point_conversions.h"
 #include "ui/gfx/geometry/point_f.h"

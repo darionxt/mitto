@@ -76,6 +76,11 @@ class LayoutView final : public LayoutBlockFlow {
   // kept.
   bool HasStickyBoxes() const { return has_sticky_boxes_; }
   void SetHasStickyBoxes(bool value) { has_sticky_boxes_ = value; }
+  // LocalFrameView::ExecutePendingStickyUpdates() and
+  // PaintLayerScrollableArea::InvalidatePaintForStickyDescendants(): finds
+  // anew where the sticky boxes in `container` are kept, after a layout of the
+  // view or a scroll of another box.
+  void UpdateStickyPositions(LayoutBox& container);
 
   // True if the document contains any ruby annotations or emphasis marks, or
   // did. It enables annotation space computation for all inline formatting

@@ -43,6 +43,7 @@
 #include "mitto/layout/layout_ruby_as_block.h"
 #include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_view.h"
+#include "mitto/layout/scrollable_area.h"
 #include "mitto/layout/used_lengths.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
@@ -1362,6 +1363,55 @@ TEST(BoxTreeTest, StickyBoxesThatComeAndGo) {
   document.Place(u"p");
   EXPECT_TRUE(document.View().HasStickyBoxes());
   EXPECT_EQ(top(u"p"), 60);
+}
+
+// An element's next box is scrolled to where its last one was, unless it left
+// the document in between.
+TEST(BoxTreeTest, ScrollOffsetOfANewBox) {
+  constexpr std::u16string_view kStyle = u"overflow: hidden; height: 100px";
+  const BoxedDocument document(
+      u"<body><div id=p style='overflow: hidden; height: 100px'>"
+      u"<div id=a style='height: 500px'></div></div><div id=q></div>");
+  const auto box = [&document] {
+    return To<LayoutBox>(document.ById(u"p").GetLayoutObject());
+  };
+  const auto offset = [&box] {
+    const ScrollableArea* const area = box()->GetScrollableArea();
+    return area ? area->GetScrollOffset().y() : 0.f;
+  };
+  document.Place(u"p");
+  box()->EnsureScrollableArea().SetProgrammaticScrollOffset(
+      ScrollOffset(0, 120), ScrollBehavior::kInstant);
+  EXPECT_EQ(offset(), 120.f);
+
+  document.SetStyle(u"p", u"display: none");
+  document.Update();
+  EXPECT_TRUE(!document.ById(u"p").GetLayoutObject());
+  document.SetStyle(u"p", kStyle);
+  document.Place(u"p");
+  EXPECT_EQ(offset(), 120.f);
+
+  // A layout takes it back to where the content still reaches.
+  document.SetStyle(u"a", u"height: 150px");
+  document.Place(u"p");
+  EXPECT_EQ(offset(), 50.f);
+
+  // moveBefore() keeps the offset of a box, but none that waits for a box.
+  document.MoveKeepingState(u"p", u"q");
+  document.Place(u"p");
+  EXPECT_EQ(offset(), 50.f);
+  document.Move(u"p", u"q");
+  document.Place(u"p");
+  EXPECT_EQ(offset(), 0.f);
+
+  box()->EnsureScrollableArea().SetProgrammaticScrollOffset(
+      ScrollOffset(0, 30), ScrollBehavior::kInstant);
+  document.SetStyle(u"p", u"display: none");
+  document.Update();
+  document.MoveKeepingState(u"p", u"q");
+  document.SetStyle(u"p", kStyle);
+  document.Place(u"p");
+  EXPECT_EQ(offset(), 0.f);
 }
 
 // Chrome's sizes, which the steps of Blink give, odd as two of them are.

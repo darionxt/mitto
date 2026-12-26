@@ -1,0 +1,290 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2005 Allan Sandfeld Jensen (kde@carewolf.com)
+//           (C) 2005, 2006 Samuel Weinig (sam.weinig@gmail.com)
+// Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2013 Adobe Systems Incorporated. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All rights
+// reserved.
+//
+// Portions are Copyright (C) 1998 Netscape Communications Corporation.
+//
+// Other contributors:
+//   Robert O'Callahan <roc+@cs.cmu.edu>
+//   David Baron <dbaron@dbaron.org>
+//   Christian Biesinger <cbiesinger@gmail.com>
+//   Randall Jesup <rjesup@wgate.com>
+//   Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>
+//   Josh Soref <timeless@mac.com>
+//   Boris Zbarsky <bzbarsky@mit.edu>
+// Copyright (C) 2003, 2009, 2012 Apple Inc. All rights reserved.
+//
+// Other contributors:
+//   Robert O'Callahan <roc+@cs.cmu.edu>
+//   David Baron <dbaron@dbaron.org>
+//   Christian Biesinger <cbiesinger@web.de>
+//   Randall Jesup <rjesup@wgate.com>
+//   Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>
+//   Josh Soref <timeless@mac.com>
+//   Boris Zbarsky <bzbarsky@mit.edu>
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Lesser General Public
+// License as published by the Free Software Foundation; either
+// version 2.1 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Lesser General Public License for more details.
+//
+// You should have received a copy of the GNU Lesser General Public
+// License along with this library; if not, write to the Free Software
+// Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA
+//
+// Alternatively, the contents of this file may be used under the terms
+// of either the Mozilla Public License Version 1.1, found at
+// http://www.mozilla.org/MPL/ (the "MPL") or the GNU General Public
+// License Version 2.0, found at http://www.fsf.org/copyleft/gpl.html
+// (the "GPL"), in which case the provisions of the MPL or the GPL are
+// applicable instead of those above.  If you wish to allow use of your
+// version of this file only under the terms of one of those two
+// licenses (the MPL or the GPL) and not to allow others to use your
+// version of this file under the LGPL, indicate your decision by
+// deletingthe provisions above and replace them with the notice and
+// other provisions required by the MPL or the GPL, as the case may be.
+// If you do not delete the provisions above, a recipient may use your
+// version of this file under any of the LGPL, the MPL or the GPL.
+//
+// Copyright (C) 2006 Apple Computer, Inc.  All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright (c) 2010, Google Inc. All rights reserved.
+// Copyright (C) 2008, 2011 Apple Inc. All Rights Reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright (C) 2008, 2011 Apple Inc. All Rights Reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// How far what is in a scroll container has scrolled, and what moves it: what
+// Blink splits into a ScrollableArea and the one of a paint layer, without the
+// compositor, the scrollbars that are painted, and the scrolling by input. How
+// thick scrollbars are and which are there is what scrollbars.h finds.
+//
+// An offset counts from where the content is before anything scrolls, in
+// layout's pixels, so in a box whose content overflows to the left or to the
+// top it goes below 0. Blink keeps it in whole pixels while its fractional
+// scroll offsets are off.
+//
+// Upstream: third_party/blink/renderer/core/layout/layout_box.cc
+// Upstream: third_party/blink/renderer/core/paint/paint_layer_scrollable_area.cc
+// Upstream: third_party/blink/renderer/core/paint/paint_layer_scrollable_area.h
+// Upstream: third_party/blink/renderer/core/scroll/scroll_types.h
+// Upstream: third_party/blink/renderer/core/scroll/scrollable_area.cc
+// Upstream: third_party/blink/renderer/core/scroll/scrollable_area.h
+
+#ifndef MITTO_LAYOUT_SCROLLABLE_AREA_H_
+#define MITTO_LAYOUT_SCROLLABLE_AREA_H_
+
+#include "mitto/layout/geometry/axis.h"
+#include "mitto/style/computed_style_constants.h"
+#include "ui/gfx/geometry/point.h"
+#include "ui/gfx/geometry/size.h"
+#include "ui/gfx/geometry/vector2d.h"
+#include "ui/gfx/geometry/vector2d_f.h"
+#include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
+
+namespace mitto {
+
+class FrameScrolling;
+class LayoutBox;
+class LayoutView;
+class Node;
+
+using ScrollOffset = gfx::Vector2dF;
+
+// mojom::blink::ScrollType, of which a page's own scrolls have these.
+enum class ScrollType {
+  // A script's call.
+  kProgrammatic,
+  // A layout after which the content does not reach as far any more.
+  kClamping,
+};
+
+// The axes along which `box` scrolls, whether or not something overflows it.
+PhysicalAxes ScrollableAxes(const LayoutBox& box);
+
+// ScrollOrigin(): where the content's place before any scroll is, from the
+// corner of what can be scrolled to in `box`, a scroll container.
+gfx::Point ScrollOrigin(const LayoutBox& box);
+
+// VisibleContentRect() without the scrollbars: the size of what shows of the
+// viewport's content, or of another scroll container's, in whole pixels. The
+// room that `scrollbar-gutter` keeps for a scrollbar does not count.
+gfx::Size VisibleContentSize(const LayoutBox& box);
+
+// ScrollableArea::ExcludeScrollbars() of the viewport's size, whose scrollbars
+// are taken off it only where they are there.
+gfx::Size ViewportClientSize(const LayoutView& view);
+
+// A box gets one when something first scrolls it, and until then its offset is
+// 0. It ends with the box, or once the box is no scroll container any more.
+class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
+ public:
+  // A new box of an element starts at the offset that its last one had.
+  explicit ScrollableArea(LayoutBox& box);
+  ScrollableArea(const ScrollableArea&) = delete;
+  ScrollableArea& operator=(const ScrollableArea&) = delete;
+  ~ScrollableArea();
+
+  void Trace(cppgc::Visitor* visitor) const;
+
+  // Whether `box` is a new one that starts at another offset than 0.
+  static bool HasSavedOffset(const LayoutBox& box);
+
+  // DisposeImpl(): leaves the offset to the element, for its next box.
+  void Dispose();
+
+  // Null once it is disposed of.
+  LayoutBox* GetLayoutBox() const { return box_.Get(); }
+
+  const ScrollOffset& GetScrollOffset() const { return scroll_offset_; }
+
+  // The nearest offset to `offset` that the content reaches.
+  ScrollOffset ClampScrollOffset(const ScrollOffset& offset) const;
+
+  // A script's scroll to `offset`, or as near as the content reaches. Returns
+  // whether that is another offset than now. A smooth one jumps there yet.
+  bool SetProgrammaticScrollOffset(const ScrollOffset& offset,
+                                   ScrollBehavior behavior);
+
+  // Once a layout is done, of the whole document rather than of the box alone,
+  // as DelayScrollOffsetClampScope has it: goes back to where the content still
+  // reaches.
+  void ClampScrollOffsetAfterOverflowChange();
+
+  // The page has heard of `offset`, though from an area that went.
+  void SetLastCommittedScrollOffset(const ScrollOffset& offset) {
+    last_committed_scroll_offset_ = offset;
+    has_last_committed_scroll_offset_ = true;
+  }
+
+  // Queues the events of what a layout moved, which Blink does only once the
+  // frame's lifecycle is done, so that the next frame dispatches them.
+  void ProcessDeferredScrollEvents();
+
+ private:
+  gfx::Vector2d MinimumScrollOffset() const;
+  gfx::Vector2d MaximumScrollOffset() const;
+  // How much further than what shows of it the content goes.
+  gfx::Vector2d ComputeScrollableSize() const;
+  gfx::Vector2d ClampNonScrollableAxesOffsets(gfx::Vector2d offset) const;
+
+  // Whether a scroll to `offset` would leave the content where it is.
+  bool ScrollOffsetIsNoop(const ScrollOffset& offset) const;
+  void ScrollOffsetChanged(const ScrollOffset& offset, ScrollType type);
+  void UpdateScrollOffset(const ScrollOffset& new_offset, ScrollType type);
+  void OnScrollFinished();
+  // Returns whether there was something to tell of.
+  bool EnqueueScrollEventIfNeeded();
+
+  // What the events go to: the document for the viewport. Null for a box that
+  // no script scrolls.
+  Node* EventTargetNode() const;
+
+  cppgc::Member<LayoutBox> box_;
+  // That of the box's document.
+  const cppgc::Member<FrameScrolling> frame_scrolling_;
+  ScrollOffset scroll_offset_;
+  // The offset that the last `scroll` event was for.
+  ScrollOffset last_committed_scroll_offset_;
+  bool has_last_committed_scroll_offset_ = false;
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_LAYOUT_SCROLLABLE_AREA_H_
