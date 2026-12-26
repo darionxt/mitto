@@ -75,6 +75,8 @@
 },
 "cc/input":{
 "scroll_snap_data.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
+"scroll_utils.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"scroll_utils.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "touch_action.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
 },
 "cc/paint":{
