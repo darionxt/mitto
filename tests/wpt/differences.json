@@ -5677,7 +5677,7 @@
 {"test": "streams/transferable/service-worker.https.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
 {"test": "streams/transferable/shared-worker.html", "subtest": "postMessage in a worker should be able to transfer a ReadableStream", "chrome": "PASS", "mitto": "FAIL: Failed to read the 'port' property from 'SharedWorker': Not implemented.", "owner": "out"},
 {"test": "streams/transferable/shared-worker.html", "subtest": "worker.postMessage should be able to transfer a ReadableStream", "chrome": "PASS", "mitto": "FAIL: Failed to read the 'port' property from 'SharedWorker': Not implemented.", "owner": "out"},
-{"test": "svg/coordinate-systems/outer-svg-intrinsic-size-002.html", "subtest": null, "chrome": "OK, 15 of 15 subtests pass", "mitto": "OK, 0 of 15 subtests pass", "differing": 15, "digest": "b4ef9670c0f4b7f7"},
+{"test": "svg/coordinate-systems/outer-svg-intrinsic-size-002.html", "subtest": null, "chrome": "OK, 15 of 15 subtests pass", "mitto": "OK, 0 of 15 subtests pass", "differing": 15, "digest": "b4ef9670c0f4b7f7", "owner": "#731"},
 {"test": "svg/embedded/image-crossorigin.sub.html", "subtest": null, "chrome": "OK, 4 of 4 subtests pass", "mitto": "OK, 0 of 4 subtests pass", "differing": 4, "digest": "9017754394e6d6b4", "owner": "M10"},
 {"test": "svg/extensibility/foreignObject/containing-block.html", "subtest": "position", "chrome": "PASS", "mitto": "FAIL: assert_equals: offsetLeft expected 5 but got 0"},
 {"test": "svg/extensibility/foreignObject/getboundingclientrect.html", "subtest": "foreignObject: Element.prototype.getBoundingClientRect()", "chrome": "PASS", "mitto": "FAIL: assert_equals: left expected 28 but got 0"},
