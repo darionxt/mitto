@@ -131,6 +131,9 @@ class KeyframeEffect final : public AnimationEffect {
   // those that set nothing but the opacity and the transform properties. It
   // goes by less than Blink does: docs/runtime.md, "Web Animations".
   bool CanStartOnCompositor();
+  // Whether the target's box, which it has, paints anything, without which the
+  // compositor has nothing to animate. For after layout.
+  bool IsTargetPainted() const;
 
  private:
   // Takes the target and the pseudo-element that a script named, and works out

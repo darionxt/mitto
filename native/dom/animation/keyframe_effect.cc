@@ -58,6 +58,8 @@
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/script_values.h"
 #include "mitto/dom/style_engine.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/css_pseudo_id.h"
@@ -288,6 +290,32 @@ bool KeyframeEffect::CanStartOnCompositor() {
                return frame->Composite().value_or(model_->Composite()) !=
                       CompositeOperation::kReplace;
              });
+}
+
+// PaintArtifactCompositor::HasComposited(): the compositor has a node for the
+// box only if something is painted in it. That is each visible box with a size,
+// which PaintController::RecordHitTestData() notes for the hit tests, but for
+// the rows and sections of a table. A box too far outside of the viewport to be
+// painted counts here.
+bool KeyframeEffect::IsTargetPainted() const {
+  const LayoutObject* const target = effect_target_->GetLayoutObject();
+  const LayoutObject* object = target;
+  while (object) {
+    const auto* const box = DynamicTo<LayoutBox>(object);
+    const bool is_empty_box = box && box->StitchedSize().IsEmpty();
+    const ComputedStyle& style = object->Style();
+    if (style.Visibility() == EVisibility::kVisible &&
+        (style.HasOutline() ||
+         (box ? !is_empty_box && !box->IsTableRow() && !box->IsTableSection()
+              : object->IsText() && object->HasInlineFragments()))) {
+      return true;
+    }
+    // An empty scroller shows nothing of its content.
+    object = is_empty_box && box->IsScrollContainer()
+                 ? object->NextInPreOrderAfterChildren(target)
+                 : object->NextInPreOrder(target);
+  }
+  return false;
 }
 
 void KeyframeEffect::RefreshTarget(Element* target, PseudoId pseudo_id) {

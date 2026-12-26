@@ -254,13 +254,22 @@ bool DocumentAnimations::StartAtFrameTime(
       frame_time_ >= Timeline().ZeroTime()) {
     return false;
   }
-  document_->UpdateStyleAndLayoutTree();
-  return std::ranges::any_of(animations, [](const Animation* animation) {
+  const auto can_start = [](const Animation* animation) {
     KeyframeEffect* const effect = animation->GetKeyframeEffect();
     return effect &&
            animation->TimelineInternal()->IsMonotonicallyIncreasing() &&
            animation->EffectivePlaybackRate() != 0 &&
            effect->CanStartOnCompositor();
+  };
+  document_->UpdateStyleAndLayoutTree();
+  if (std::ranges::none_of(animations, can_start)) {
+    return false;
+  }
+  // Blink asks once the frame is painted.
+  document_->UpdateStyleAndLayout();
+  return std::ranges::any_of(animations, [&](const Animation* animation) {
+    return can_start(animation) &&
+           animation->GetKeyframeEffect()->IsTargetPainted();
   });
 }
 
