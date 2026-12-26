@@ -119,8 +119,10 @@
 #include "mitto/layout/geometry/logical_rect.h"
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/geometry/writing_mode_converter.h"
+#include "mitto/layout/inline/bidi_adjustment.h"
 #include "mitto/layout/inline/fragment_item.h"
 #include "mitto/layout/inline/fragment_items.h"
+#include "mitto/layout/inline/inline_caret_position.h"
 #include "mitto/layout/inline/inline_cursor.h"
 #include "mitto/layout/inline/offset_mapping.h"
 #include "mitto/layout/layout_block.h"
@@ -131,6 +133,7 @@
 #include "mitto/layout/layout_replaced.h"
 #include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_view.h"
+#include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/paint_layer.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/style/computed_style.h"
@@ -153,6 +156,41 @@ Node* NonPseudoNode(const LayoutObject& object) {
 Node* NonPseudoNode(const PhysicalBoxFragment& fragment) {
   return fragment.IsCSSBox() ? NonPseudoNode(*fragment.GetLayoutObject())
                              : nullptr;
+}
+
+// InlineCaretPosition::ToPositionInDOMTreeWithAffinity().
+PositionWithAffinity ToPositionInDomTreeWithAffinity(
+    const InlineCaretPosition& caret_position) {
+  const InlineCursorPosition& current = caret_position.cursor.Current();
+  if (caret_position.position_type != InlineCaretPositionType::kAtTextOffset) {
+    const Node* const node = NonPseudoNode(*current.GetLayoutObject());
+    if (!node) {
+      return PositionWithAffinity();
+    }
+    return caret_position.position_type == InlineCaretPositionType::kBeforeBox
+               ? PositionWithAffinity(Position::BeforeNode(*node))
+               : PositionWithAffinity(Position::AfterNode(*node),
+                                      TextAffinity::kUpstream);
+  }
+
+  const OffsetMapping* const mapping =
+      OffsetMapping::GetFor(current.GetLayoutObject());
+  if (!mapping) {
+    return PositionWithAffinity();
+  }
+  const uint32_t text_offset = caret_position.text_offset;
+  const TextAffinity affinity = text_offset == current.TextEndOffset()
+                                    ? TextAffinity::kUpstream
+                                    : TextAffinity::kDownstream;
+  const std::optional<OffsetMapping::DOMPosition> position =
+      affinity == TextAffinity::kDownstream
+          ? mapping->GetLastPosition(text_offset)
+          : mapping->GetFirstPosition(text_offset);
+  if (!position) {
+    return PositionWithAffinity();
+  }
+  return PositionWithAffinity(Position(position->node, position->offset),
+                              affinity);
 }
 
 // LayoutBox::ResolvedDirection(): the direction of the line's run that holds
@@ -482,8 +520,10 @@ PositionWithAffinity PositionForPointInText(const LayoutText& text,
   const LayoutBlockFlow* const containing_block_flow =
       cursor.GetLayoutBlockFlow();
   DCHECK(containing_block_flow);
-  // Nothing scrolls yet, so the scroll offset is 0.
-  const PhysicalOffset point_in_contents = point;
+  PhysicalOffset point_in_contents = point;
+  if (containing_block_flow->IsScrollContainer()) {
+    point_in_contents += ScrolledContentOffset(*containing_block_flow);
+  }
   const PhysicalBoxFragment* container_fragment = nullptr;
   PhysicalOffset point_in_container_fragment;
   for (; cursor; cursor.MoveToNextForSameLayoutObject()) {
@@ -914,8 +954,10 @@ PositionWithAffinity PositionForPoint(const PhysicalBoxFragment& fragment,
     // TODO(layout-dev): Would be better if the fragment code could handle this.
     return PositionForPoint(layout_object, point);
   }
-  // Nothing scrolls yet, so the scroll offset is 0.
-  const PhysicalOffset point_in_contents = point;
+  PhysicalOffset point_in_contents = point;
+  if (fragment.IsScrollContainer()) {
+    point_in_contents += ScrolledContentOffset(To<LayoutBox>(layout_object));
+  }
 
   if (const FragmentItems* items = fragment.Items()) {
     InlineCursor cursor(fragment, *items);
@@ -1310,26 +1352,12 @@ PositionWithAffinity PositionForPointInText(const FragmentItem& item,
   DCHECK_EQ(item.Type(), FragmentItem::kText);
   DCHECK_EQ(cursor.CurrentItem(), &item);
   DCHECK_LE(text_offset, item.EndOffset());
-  // InlineCaretPosition::ToPositionInDOMTreeWithAffinity() of a caret at
-  // `text_offset`, which BidiAdjustment::AdjustForHitTest() does not move
-  // here at the item's edges.
-  const OffsetMapping* const mapping =
-      OffsetMapping::GetFor(cursor.Current().GetLayoutObject());
-  if (!mapping) {
-    return PositionWithAffinity();
+  const InlineCaretPosition unadjusted_position{
+      cursor, InlineCaretPositionType::kAtTextOffset, text_offset};
+  if (text_offset > item.StartOffset() && text_offset < item.EndOffset()) {
+    return ToPositionInDomTreeWithAffinity(unadjusted_position);
   }
-  const TextAffinity affinity = text_offset == item.EndOffset()
-                                    ? TextAffinity::kUpstream
-                                    : TextAffinity::kDownstream;
-  const std::optional<OffsetMapping::DOMPosition> position =
-      affinity == TextAffinity::kDownstream
-          ? mapping->GetLastPosition(text_offset)
-          : mapping->GetFirstPosition(text_offset);
-  if (!position) {
-    return PositionWithAffinity();
-  }
-  return PositionWithAffinity(Position(position->node, position->offset),
-                              affinity);
+  return ToPositionInDomTreeWithAffinity(AdjustForHitTest(unadjusted_position));
 }
 
 uint32_t TextOffsetForPoint(const FragmentItem& item,

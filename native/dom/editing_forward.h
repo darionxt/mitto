@@ -29,6 +29,25 @@ using PositionInFlatTree = PositionTemplate<EditingInFlatTreeStrategy>;
 template <typename Strategy>
 class PositionWithAffinityTemplate;
 using PositionWithAffinity = PositionWithAffinityTemplate<EditingStrategy>;
+using PositionInFlatTreeWithAffinity =
+    PositionWithAffinityTemplate<EditingInFlatTreeStrategy>;
+
+template <typename Strategy>
+class EphemeralRangeTemplate;
+using EphemeralRange = EphemeralRangeTemplate<EditingStrategy>;
+using EphemeralRangeInFlatTree =
+    EphemeralRangeTemplate<EditingInFlatTreeStrategy>;
+
+template <typename Strategy>
+struct SelectionTemplate;
+using SelectionInDomTree = SelectionTemplate<EditingStrategy>;
+using SelectionInFlatTree = SelectionTemplate<EditingInFlatTreeStrategy>;
+
+template <typename Strategy>
+class VisibleSelectionTemplate;
+using VisibleSelection = VisibleSelectionTemplate<EditingStrategy>;
+using VisibleSelectionInFlatTree =
+    VisibleSelectionTemplate<EditingInFlatTreeStrategy>;
 
 }  // namespace mitto
 

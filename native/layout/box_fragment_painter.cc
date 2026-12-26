@@ -70,9 +70,6 @@
 //               (http://www.torchmobile.com/)
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
 //               All rights reserved.
-// Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
-// rights reserved.
-// Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 // Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
 //               All rights reserved.
 //
@@ -138,6 +135,7 @@
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/geometry/box_strut.h"
+#include "mitto/layout/geometry/contoured_border_geometry.h"
 #include "mitto/layout/hit_test_location.h"
 #include "mitto/layout/hit_test_request.h"
 #include "mitto/layout/hit_test_result.h"
@@ -159,95 +157,13 @@
 #include "mitto/layout/text_geometry.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
-#include "mitto/style/length_functions.h"
-#include "mitto/style/style_box_types.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rect.h"
-#include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/size.h"
-#include "ui/gfx/geometry/size_f.h"
 
 namespace mitto {
 
 namespace {
-
-// ComputedStyle::HasBorderShape().
-bool HasBorderShape(const ComputedStyle& style) {
-  return !!style.BorderShape();
-}
-
-// CalcRadiiFor() in contoured_border_geometry.cc.
-FloatRoundedRect::Radii CalcRadiiFor(const ComputedStyle& style,
-                                     const gfx::SizeF& size,
-                                     PhysicalBoxSides sides_to_include) {
-  return {
-      .top_left = sides_to_include.top && sides_to_include.left &&
-                          !style.CornerTopLeftShape().IsDegenerate()
-                      ? SizeForLengthSize(style.BorderTopLeftRadius(), size)
-                      : gfx::SizeF(),
-      .top_right = sides_to_include.top && sides_to_include.right &&
-                           !style.CornerTopRightShape().IsDegenerate()
-                       ? SizeForLengthSize(style.BorderTopRightRadius(), size)
-                       : gfx::SizeF(),
-      .bottom_left =
-          sides_to_include.bottom && sides_to_include.left &&
-                  !style.CornerBottomLeftShape().IsDegenerate()
-              ? SizeForLengthSize(style.BorderBottomLeftRadius(), size)
-              : gfx::SizeF(),
-      .bottom_right =
-          sides_to_include.bottom && sides_to_include.right &&
-                  !style.CornerBottomRightShape().IsDegenerate()
-              ? SizeForLengthSize(style.BorderBottomRightRadius(), size)
-              : gfx::SizeF(),
-  };
-}
-
-// ComputeContouredBorderFromStyle() in contoured_border_geometry.cc, short of
-// the curvature of corner shapes, and so of the radii that concave ones keep
-// apart.
-FloatRoundedRect ComputeRoundedBorderFromStyle(
-    const ComputedStyle& style,
-    const gfx::RectF& border_rect,
-    const PhysicalSize& physical_size_for_radii,
-    PhysicalBoxSides sides_to_include) {
-  FloatRoundedRect rounded_rect(border_rect);
-  if (HasBorderRadius(style)) {
-    rounded_rect.SetRadii(CalcRadiiFor(
-        style, gfx::SizeF(physical_size_for_radii), sides_to_include));
-    rounded_rect.ConstrainRadii();
-  }
-  return rounded_rect;
-}
-
-// ContouredBorderGeometry::PixelSnappedContouredBorderWithOutsets().
-FloatRoundedRect PixelSnappedRoundedBorderWithOutsets(
-    const ComputedStyle& style,
-    const PhysicalRect& border_rect,
-    const PhysicalBoxStrut& outsets) {
-  PhysicalRect rect_with_outsets = border_rect;
-  rect_with_outsets.Expand(outsets);
-  rect_with_outsets.size.ClampNegativeToZero();
-
-  // The standard ToPixelSnappedRect(const PhysicalRect&) will not
-  // let small sizes snap to zero, but that has the side effect here of
-  // preventing an inner border for a very thin element from snapping to
-  // zero size as occurs when a unit width border is applied to a sub-pixel
-  // sized element. So round without forcing non-near-zero sizes to one.
-  FloatRoundedRect rounded_rect(gfx::RectF(gfx::Rect(
-      ToRoundedPoint(rect_with_outsets.offset),
-      gfx::Size(SnapSizeToPixelAllowingZero(rect_with_outsets.Width(),
-                                            rect_with_outsets.X()),
-                SnapSizeToPixelAllowingZero(rect_with_outsets.Height(),
-                                            rect_with_outsets.Y())))));
-
-  if (HasBorderRadius(style)) {
-    FloatRoundedRect pixel_snapped_rounded_border =
-        PixelSnappedRoundedBorder(style, border_rect);
-    pixel_snapped_rounded_border.Outset(gfx::OutsetsF(outsets));
-    rounded_rect.SetRadii(pixel_snapped_rounded_border.GetRadii());
-  }
-  return rounded_rect;
-}
 
 // LayoutObject::VisibleToHitTestRequest().
 bool VisibleToHitTestRequest(const LayoutObject& object,
@@ -810,34 +726,6 @@ bool MayIntersect(const PhysicalBoxFragment& fragment,
   return hit_test_location.Intersects(overflow_box);
 }
 
-bool HasBorderRadius(const ComputedStyle& style) {
-  if (HasBorderShape(style)) {
-    return false;
-  }
-  return !style.BorderTopLeftRadius().Width().IsZero() ||
-         !style.BorderTopRightRadius().Width().IsZero() ||
-         !style.BorderBottomLeftRadius().Width().IsZero() ||
-         !style.BorderBottomRightRadius().Width().IsZero();
-}
-
-FloatRoundedRect PixelSnappedRoundedBorder(const ComputedStyle& style,
-                                           const PhysicalRect& border_rect,
-                                           PhysicalBoxSides sides_to_include) {
-  return ComputeRoundedBorderFromStyle(
-      style, gfx::RectF(ToPixelSnappedRect(border_rect)), border_rect.size,
-      sides_to_include);
-}
-
-FloatRoundedRect PixelSnappedRoundedInnerBorder(
-    const ComputedStyle& style,
-    const PhysicalRect& border_rect) {
-  return PixelSnappedRoundedBorderWithOutsets(
-      style, border_rect,
-      PhysicalBoxStrut::FromInts(
-          -style.BorderTopWidth(), -style.BorderRightWidth(),
-          -style.BorderBottomWidth(), -style.BorderLeftWidth()));
-}
-
 Node* NodeForHitTest(const LayoutObject& object) {
   // If we are in the margins of block elements that are part of a
   // block-in-inline we're actually still inside the enclosing element
@@ -918,8 +806,7 @@ void UpdateHitTestResult(const LayoutObject& object,
     return;
   }
 
-  // LayoutView::UpdateHitTestResult(). Nothing scrolls yet, so the view's
-  // scroll offset is 0.
+  // LayoutView::UpdateHitTestResult().
   Node* const node = object.GetDocument().DocumentElement();
   if (!node) {
     return;
@@ -927,6 +814,9 @@ void UpdateHitTestResult(const LayoutObject& object,
   PhysicalOffset adjusted_point = point;
   if (const auto* layout_box = DynamicTo<LayoutBox>(node->GetLayoutObject())) {
     adjusted_point -= layout_box->PhysicalLocation();
+  }
+  if (object.IsScrollContainer()) {
+    adjusted_point += ScrolledContentOffset(To<LayoutBox>(object));
   }
   result.SetNodeAndPosition(node, adjusted_point);
 }
@@ -1035,8 +925,10 @@ bool BoxFragmentPainter::HitTestContext::AddNodeToResultWithContentOffset(
     const PhysicalBoxFragment& container,
     const PhysicalRect& bounds_rect,
     PhysicalOffset offset) const {
-  // A scroll container would add its scroll offset, which is 0, as nothing
-  // scrolls yet.
+  if (container.IsScrollContainer()) {
+    offset +=
+        ScrolledContentOffset(To<LayoutBox>(*container.GetLayoutObject()));
+  }
   return AddNodeToResult(node, &container, bounds_rect, offset);
 }
 
@@ -1106,14 +998,24 @@ bool BoxFragmentPainter::NodeAtPoint(const HitTestContext& hit_test,
     if (!skip_children && HasBorderRadius(style)) {
       PhysicalRect bounds_rect(physical_offset, size);
       skip_children = !hit_test.location.Intersects(
-          PixelSnappedRoundedInnerBorder(style, bounds_rect));
+          PixelSnappedContouredInnerBorder(style, bounds_rect));
     }
   }
 
-  // Nothing scrolls yet, so what is in a scroll container is where it would be
-  // in another box.
-  if (!skip_children && HitTestChildren(hit_test, physical_offset)) {
-    return true;
+  if (!skip_children) {
+    if (!box_fragment_.IsScrollContainer()) {
+      if (HitTestChildren(hit_test, physical_offset)) {
+        return true;
+      }
+    } else {
+      const PhysicalOffset scrolled_offset =
+          physical_offset - PixelSnappedScrollOffset();
+      const HitTestContext adjusted_hit_test{hit_test.phase, hit_test.location,
+                                             scrolled_offset, hit_test.result};
+      if (HitTestChildren(adjusted_hit_test, scrolled_offset)) {
+        return true;
+      }
+    }
   }
 
   if (!hit_test.result->GetHitTestRequest().IsHitTestVisualOverflow()) {
@@ -1206,10 +1108,8 @@ bool BoxFragmentPainter::UpdateHitTestResultForView(
   if (it == children.end()) {
     return false;
   }
-  // Nothing scrolls yet, so the offset of what is in the document element is
-  // that of its box.
-  return hit_test.AddNodeToResult(element, To<PhysicalBoxFragment>(it->get()),
-                                  bounds_rect, it->Offset());
+  return hit_test.AddNodeToResultWithContentOffset(
+      element, To<PhysicalBoxFragment>(*it->get()), bounds_rect, it->Offset());
 }
 
 bool BoxFragmentPainter::HitTestAllPhases(
@@ -1327,9 +1227,9 @@ bool BoxFragmentPainter::HitTestLineBoxFragment(
         DynamicTo<LayoutBox>(box_fragment_.GetLayoutObject());
     if (layout_box && ShouldClipOverflowAlongEitherAxis(*layout_box)) {
       // PaintLayer doesn't apply our own overflow clip in the background phase.
-      // Nothing scrolls yet, so the inline root is where the box is.
+      // Undo the scroll, since `inline_root_offset` is scrolled.
       PhysicalRect clip_rect = OverflowClipRect(*layout_box);
-      clip_rect.Move(hit_test.inline_root_offset);
+      clip_rect.Move(hit_test.inline_root_offset + PixelSnappedScrollOffset());
       if (!hit_test.location.Intersects(clip_rect)) {
         return false;
       }
@@ -1353,7 +1253,7 @@ bool BoxFragmentPainter::HitTestLineBoxFragment(
   const ComputedStyle& containing_box_style = box_fragment_.Style();
   if (HasBorderRadius(containing_box_style) &&
       !hit_test.location.Intersects(
-          PixelSnappedRoundedBorder(containing_box_style, bounds_rect))) {
+          PixelSnappedContouredBorder(containing_box_style, bounds_rect))) {
     return false;
   }
 
@@ -1684,9 +1584,11 @@ bool BoxFragmentPainter::HitTestBlockChildren(
       return true;
     }
 
-    // Nothing scrolls yet, so the scroll offset is 0.
+    // `accumulated_offset` includes the container's scroll offset, which
+    // NodeAtPoint() added. See http://crbug.com/1268782
     result.SetNodeAndPosition(node, &box_fragment_,
-                              hit_test_location.Point() - accumulated_offset);
+                              hit_test_location.Point() - accumulated_offset -
+                                  PixelSnappedScrollOffset());
     return true;
   }
 
@@ -1765,8 +1667,16 @@ bool BoxFragmentPainter::HitTestClippedOutByBorder(
   const ComputedStyle& style = box_fragment_.Style();
   PhysicalRect rect(PhysicalOffset(), box_fragment_.Size());
   rect.Move(border_box_location);
-  return !hit_test_location.Intersects(
-      PixelSnappedRoundedBorder(style, rect, box_fragment_.SidesToInclude()));
+  return !hit_test_location.Intersects(PixelSnappedContouredBorder(
+      style, rect, box_fragment_.SidesToInclude()));
+}
+
+PhysicalOffset BoxFragmentPainter::PixelSnappedScrollOffset() const {
+  if (box_fragment_.IsScrollContainer()) {
+    return ScrolledContentOffset(
+        To<LayoutBox>(*box_fragment_.GetLayoutObject()));
+  }
+  return PhysicalOffset();
 }
 
 }  // namespace mitto

@@ -66,6 +66,8 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/style_sheet_contents.h"
 #include "mitto/dom/style_sheet_list.h"
+#include "mitto/style/counter_style.h"
+#include "mitto/style/counter_style_map.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 
 namespace mitto {
@@ -79,9 +81,7 @@ ScopedStyleResolver::~ScopedStyleResolver() = default;
 void ScopedStyleResolver::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(tree_root_);
   visitor->Trace(sheets_);
-  for (const auto& root : implicit_scope_roots_) {
-    visitor->Trace(root);
-  }
+  visitor->Trace(implicit_scope_roots_);
 }
 
 MatchRequest ScopedStyleResolver::Request(const MediaQueryEvaluator& evaluator,
@@ -116,11 +116,19 @@ MatchRequest ScopedStyleResolver::Request(const MediaQueryEvaluator& evaluator,
     }
     layers_.emplace(rule_sets);
     functions_.clear();
+    counter_style_rules_.clear();
+    counter_styles_ = nullptr;
     const RulesByName<StyleRulePositionTry> old_position_try_rules =
         std::exchange(position_try_rules_, {});
     for (const RuleSet* const rule_set : rule_sets) {
       AddRulesByName(rule_set->FunctionRules(), functions_);
       AddRulesByName(rule_set->PositionTryRules(), position_try_rules_);
+      std::vector<RuleSet::Layered<StyleRuleCounterStyle>> counter_style_rules =
+          rule_set->CounterStyleRules();
+      std::erase_if(counter_style_rules, [](const auto& rule) {
+        return !CounterStyle::HasValidSymbols(*rule.rule);
+      });
+      AddRulesByName(counter_style_rules, counter_style_rules_);
     }
     has_new_position_try_rules_ =
         has_new_position_try_rules_ ||
@@ -132,7 +140,7 @@ MatchRequest ScopedStyleResolver::Request(const MediaQueryEvaluator& evaluator,
         });
   }
   return {.rule_sets = rule_sets_,
-          .implicit_scope_roots = implicit_scope_roots_,
+          .implicit_scope_roots = implicit_scope_roots_.AsSpan(),
           .tree_root = tree_root_.Get(),
           .layers = &*layers_};
 }
@@ -152,6 +160,22 @@ const StyleRulePositionTry* ScopedStyleResolver::FindPositionTryRule(
 
 bool ScopedStyleResolver::TakeHasNewPositionTryRules() {
   return std::exchange(has_new_position_try_rules_, false);
+}
+
+scoped_refptr<const CounterStyleMap> ScopedStyleResolver::CounterStyles(
+    scoped_refptr<const CounterStyleMap> outer) {
+  if (counter_style_rules_.empty()) {
+    return outer;
+  }
+  if (!counter_styles_ || counter_styles_->Outer() != outer.get()) {
+    CounterStyleMap::Rules rules;
+    for (const auto& [name, rule] : counter_style_rules_) {
+      rules.push_back(rule.rule);
+    }
+    counter_styles_ =
+        base::MakeRefCounted<CounterStyleMap>(rules, std::move(outer));
+  }
+  return counter_styles_;
 }
 
 }  // namespace mitto

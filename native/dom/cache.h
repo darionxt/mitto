@@ -111,15 +111,16 @@ class Cache final : public bindings::ScriptWrappable {
   void Dispose();
   // The host, or null once the context has gone.
   CacheStorageHost* Host() const;
-  v8::Local<v8::Promise> AddAllImpl(std::string method_name,
-                                    std::vector<Request*> requests,
-                                    bindings::ExceptionState& exception_state);
+  v8::Local<v8::Promise> AddAllImpl(
+      std::string method_name,
+      std::vector<cppgc::Persistent<Request>> requests,
+      bindings::ExceptionState& exception_state);
   // Starts a barrier of `requests`, whose promise is `resolver`'s, and
   // returns its number.
   uint64_t StartBarrier(v8::Local<v8::Context> context,
                         v8::Local<v8::Promise::Resolver> resolver,
                         std::string method_name,
-                        std::vector<Request*> requests);
+                        std::vector<cppgc::Persistent<Request>> requests);
   PutBarrier* FindBarrier(uint64_t barrier);
   // ResponseBodyLoader::OnResponse(): checks response `index` and takes its
   // body.

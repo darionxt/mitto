@@ -90,6 +90,8 @@
 #include "base/containers/adapters.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/box_tree.h"
+#include "mitto/dom/counter_directives.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_slot_element.h"
@@ -113,6 +115,11 @@ namespace mitto {
 namespace traversal = layout_tree_builder_traversal;
 
 namespace {
+
+// StyleEngine::MarkCountersDirty().
+void MarkCountersChanged(const Document& document) {
+  To<LayoutView>(*document.BoxState().box).GetBoxTree()->SetCountersChanged();
+}
 
 // IsASCIISpace().
 bool IsSpace(char16_t c) {
@@ -202,6 +209,10 @@ void CreateLayoutObjectFor(Element& element,
       is_in_top_layer ? *context.parent->View() : *context.parent;
   if (!parent.CanHaveChildren() || (element.GetPseudoId() != kPseudoIdNone &&
                                     !CanHaveGeneratedChildren(parent))) {
+    return;
+  }
+  // A control or a replaced element is no list item, whatever its `display`.
+  if (element.GetPseudoId() == kPseudoIdMarker && !parent.IsListItem()) {
     return;
   }
   // If we are in the top layer and the parent layout object without top layer
@@ -351,6 +362,9 @@ void AttachElement(Element& element, AttachContext& context) {
     }
     if (pseudo_element) {
       pseudo_element->AttachContent();
+      if (pseudo_element->HasCounters()) {
+        MarkCountersChanged(element.GetDocument());
+      }
     }
   } else {
     context.previous_in_flow = children_context.previous_in_flow;
@@ -406,6 +420,10 @@ void Detach(Node& node, DetachKind kind, LayoutObject*& parent) {
     } else if (kind == DetachKind::kReattach && element.GetOutOfFlowData()) {
       element.GetDocument().RequestLayoutInFrame(
           LayoutReason::kPositionFallbacks);
+    }
+    const ComputedStyle* const style = element.BoxStyle();
+    if (style && (HasCounterDirectives(*style) || style->ContainsStyle())) {
+      MarkCountersChanged(element.GetDocument());
     }
     element.SetBoxStyle(nullptr);
     element.DidDetachBoxes();

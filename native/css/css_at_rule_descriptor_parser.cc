@@ -165,6 +165,7 @@ scoped_refptr<const CssValue> ConsumeFontFaceSrcUrl(
     }
     technologies = *std::move(consumed);
   }
+  context.DidNameFontSource();
   return CssFontFaceSrcValue::Create(std::move(url), std::move(format),
                                      std::move(technologies));
 }
@@ -172,6 +173,7 @@ scoped_refptr<const CssValue> ConsumeFontFaceSrcUrl(
 scoped_refptr<const CssValue> ConsumeFontFaceSrcLocal(
     CssTokenStream& stream,
     const CssParserContext& context) {
+  context.DidNameFontSource();
   const CssTokenStream::BlockGuard guard(stream);
   stream.ConsumeWhitespace();
   if (const scoped_refptr<const CssStringValue> string =

@@ -98,7 +98,8 @@ void SlotNameMap::Entry::Trace(cppgc::Visitor* visitor) const {
 }
 
 SlotNameMap::Entry* SlotNameMap::EntryOf(const std::u16string& name) const {
-  for (Entry* const entry : entries_.ToVector()) {
+  for (size_t i = 0; i < entries_.size(); ++i) {
+    Entry* const entry = entries_[i];
     if (entry->name == name) {
       return entry;
     }

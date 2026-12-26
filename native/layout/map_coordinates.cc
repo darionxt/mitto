@@ -119,17 +119,21 @@
 #include "base/types/optional_util.h"
 #include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_shape_values.h"
+#include "mitto/css/css_uri_value.h"
 #include "mitto/css/css_value_list.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/geometry/contoured_rect.h"
 #include "mitto/geometry/float_rounded_rect.h"
 #include "mitto/geometry/infinite_int_rect.h"
 #include "mitto/geometry/path.h"
+#include "mitto/geometry/path_builder.h"
 #include "mitto/layout/block_break_token.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/fragmentation_utils.h"
+#include "mitto/layout/geometry/contoured_border_geometry.h"
 #include "mitto/layout/geometry/logical_rect.h"
 #include "mitto/layout/geometry/writing_mode_converter.h"
 #include "mitto/layout/inline/fragment_item.h"
@@ -142,6 +146,7 @@
 #include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/physical_box_fragment.h"
+#include "mitto/layout/scrollable_area.h"
 #include "mitto/layout/scrollbars.h"
 #include "mitto/layout/sticky_position.h"
 #include "mitto/layout/table/layout_table.h"
@@ -474,9 +479,49 @@ PointAndTangent CalculatePointAndTangentOnBasicShape(const ComputedStyle& style,
   return path.PointAndNormalAtLength(path_length);
 }
 
+// ComputedStyle::CalculatePointAndTangentOnPath().
+PointAndTangent CalculatePointAndTangentOnPath(const ComputedStyle& style,
+                                               const Path& path,
+                                               float zoom) {
+  float path_length = path.length();
+  float float_distance =
+      FloatValueForLength(style.OffsetDistance(), path_length * zoom) / zoom;
+  float computed_distance;
+  if (path.IsClosed() && path_length > 0) {
+    computed_distance = fmod(float_distance, path_length);
+    if (computed_distance < 0) {
+      computed_distance += path_length;
+    }
+  } else {
+    computed_distance = std::clamp(float_distance, 0.0f, path_length);
+  }
+  PointAndTangent path_position =
+      path.PointAndNormalAtLength(computed_distance);
+  path_position.point.Scale(zoom, zoom);
+  return path_position;
+}
+
+bool HasRoundCorners(const ComputedStyle& style) {
+  return style.CornerTopLeftShape() == Superellipse::Round() &&
+         style.CornerTopRightShape() == Superellipse::Round() &&
+         style.CornerBottomRightShape() == Superellipse::Round() &&
+         style.CornerBottomLeftShape() == Superellipse::Round();
+}
+
+Path MakeContouredMotionPath(const ContouredRect& rect) {
+  PathBuilder builder;
+  builder.MoveTo(rect.TopLeftCorner().End())
+      .AddCorner(rect.TopRightCorner())
+      .AddCorner(rect.BottomRightCorner())
+      .AddCorner(rect.BottomLeftCorner())
+      .AddCorner(rect.TopLeftCorner())
+      .Close();
+  return builder.Finalize();
+}
+
 // The outline of a basic shape of an offset path, with a circle's or an
 // ellipse's center at `starting_point` where it gives none. nullopt for
-// path(), shape() and ray(), which are Known Gaps.
+// ray(), which is a Known Gap.
 std::optional<Path> MotionPathOfBasicShape(
     const ComputedStyle& style,
     const CssValue& shape,
@@ -515,7 +560,10 @@ void ApplyMotionPathTransform(const ComputedStyle& style,
   const CssValue& path_value = offset_path->First();
 
   PointAndTangent path_position;
-  if (!CssIdentifierValue::Is(path_value)) {
+  if (const auto* css_path = DynamicTo<CssPathValue>(&path_value)) {
+    path_position = CalculatePointAndTangentOnPath(
+        style, GetUnzoomedPath(*css_path), style.EffectiveZoom());
+  } else if (!CssIdentifierValue::Is(path_value)) {
     const gfx::RectF reference_box = GetReferenceBox(box, coord_box);
     const gfx::PointF offset_from_reference_box =
         GetOffsetFromContainingBlock(box) - reference_box.OffsetFromOrigin();
@@ -537,22 +585,32 @@ void ApplyMotionPathTransform(const ComputedStyle& style,
     const gfx::PointF offset_from_reference_box =
         GetOffsetFromContainingBlock(box) - reference_box.OffsetFromOrigin();
     const gfx::SizeF& reference_box_size = reference_box.size();
-    // The inset() of the box with its border radii, which the path of a box
-    // with corner shapes that are not round follows too, as their contoured
-    // border is not here.
-    FloatRoundedRect rounded_rect(
-        gfx::RectF(reference_box_size),
-        {.top_left = SizeForLengthSize(containing_style.BorderTopLeftRadius(),
-                                       reference_box_size),
-         .top_right = SizeForLengthSize(containing_style.BorderTopRightRadius(),
-                                        reference_box_size),
-         .bottom_left = SizeForLengthSize(
-             containing_style.BorderBottomLeftRadius(), reference_box_size),
-         .bottom_right = SizeForLengthSize(
-             containing_style.BorderBottomRightRadius(), reference_box_size)});
-    rounded_rect.ConstrainRadii();
-    path_position = CalculatePointAndTangentOnBasicShape(
-        style, Path::MakeRoundedRect(rounded_rect));
+    if (HasRoundCorners(containing_style)) {
+      // The inset() of the box with its border radii.
+      FloatRoundedRect rounded_rect(
+          gfx::RectF(reference_box_size),
+          {.top_left = SizeForLengthSize(containing_style.BorderTopLeftRadius(),
+                                         reference_box_size),
+           .top_right = SizeForLengthSize(
+               containing_style.BorderTopRightRadius(), reference_box_size),
+           .bottom_left = SizeForLengthSize(
+               containing_style.BorderBottomLeftRadius(), reference_box_size),
+           .bottom_right =
+               SizeForLengthSize(containing_style.BorderBottomRightRadius(),
+                                 reference_box_size)});
+      rounded_rect.ConstrainRadii();
+      path_position = CalculatePointAndTangentOnBasicShape(
+          style, Path::MakeRoundedRect(rounded_rect));
+    } else {
+      // Use the contoured border geometry so that the path follows
+      // corner-shape in addition to border-radius.
+      const ContouredRect contoured_rect = ContouredBorder(
+          containing_style,
+          PhysicalRect(PhysicalOffset(),
+                       PhysicalSize::FromSizeFRound(reference_box_size)));
+      path_position = CalculatePointAndTangentOnPath(
+          style, MakeContouredMotionPath(contoured_rect), 1);
+    }
     // `path_position.point` is now relative to the containing block.
     // Make it relative to the box.
     path_position.point -= offset_from_reference_box.OffsetFromOrigin();
@@ -604,18 +662,7 @@ bool HasKnownGapOfMotionPath(const LayoutObject& object) {
     return false;
   }
   const CssValue& path_value = offset_path->First();
-  if (!CssIdentifierValue::Is(path_value)) {
-    return !HasBasicShapePath(path_value);
-  }
-  const LayoutBox* containing_block = object.ContainingBlock();
-  if (!containing_block) {
-    return false;
-  }
-  const ComputedStyle& style = containing_block->Style();
-  return style.CornerTopLeftShape() != Superellipse::Round() ||
-         style.CornerTopRightShape() != Superellipse::Round() ||
-         style.CornerBottomRightShape() != Superellipse::Round() ||
-         style.CornerBottomLeftShape() != Superellipse::Round();
+  return CssRayValue::Is(path_value) || CssUriValue::Is(path_value);
 }
 
 namespace {
@@ -844,6 +891,26 @@ std::optional<gfx::Transform> GetTransformForChildFragment(
                             base::OptionalToPtr(fragment_transform));
 
   return transform;
+}
+
+void UpdateTransformState(const PhysicalFragment& child_fragment,
+                          PhysicalOffset child_offset,
+                          const LayoutObject& container_object,
+                          PhysicalSize container_size,
+                          TransformState& transform_state) {
+  const TransformState::TransformAccumulation accumulation =
+      container_object.Style().Preserves3D()
+          ? TransformState::kAccumulateTransform
+          : TransformState::kFlattenTransform;
+  if (child_fragment.IsCSSBox()) {
+    if (const std::optional<gfx::Transform> transform =
+            GetTransformForChildFragment(
+                To<PhysicalBoxFragment>(child_fragment), container_object,
+                container_size)) {
+      transform_state.ApplyTransform(*transform, accumulation);
+    }
+  }
+  transform_state.Move(child_offset, accumulation);
 }
 
 void MapLocalToAncestor(const LayoutObject& object,
@@ -1185,7 +1252,9 @@ PhysicalRect PhysicalContentBoxRect(const LayoutBox& box) {
 
 PhysicalOffset ScrolledContentOffset(const LayoutBox& box) {
   DCHECK(box.IsScrollContainer());
-  return PhysicalOffset();
+  const ScrollableArea* const area = box.GetScrollableArea();
+  return area ? PhysicalOffset::FromVector2dFFloor(area->GetScrollOffset())
+              : PhysicalOffset();
 }
 
 PhysicalRect ScrollContainerOverflowRect(const LayoutBox& box) {

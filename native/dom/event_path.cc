@@ -179,9 +179,10 @@ int TreeScopeEventContext::CalculateTreeOrderAndSetNearestAncestorClosedTree(
       root_->IsShadowRoot() && !static_cast<ShadowRoot&>(*root_).IsOpen()
           ? this
           : nearest_ancestor_closed_tree;
-  for (TreeScopeEventContext* const child : children_.ToVector()) {
-    order_number = child->CalculateTreeOrderAndSetNearestAncestorClosedTree(
-        order_number + 1, containing_closed_shadow_tree_.Get());
+  for (size_t i = 0; i < children_.size(); ++i) {
+    order_number =
+        children_[i]->CalculateTreeOrderAndSetNearestAncestorClosedTree(
+            order_number + 1, containing_closed_shadow_tree_.Get());
   }
   post_order_ = order_number + 1;
   return order_number + 1;
@@ -395,8 +396,8 @@ void EventPath::CalculateAdjustedTargets() {
 
 void EventPath::CalculateTreeOrder() {
   TreeScopeEventContext* root_tree = nullptr;
-  for (TreeScopeEventContext* const context :
-       tree_scope_event_contexts_.ToVector()) {
+  for (size_t i = 0; i < tree_scope_event_contexts_.size(); ++i) {
+    TreeScopeEventContext* const context = tree_scope_event_contexts_[i];
     Node* const parent = ParentTreeScopeOf(context->Root());
     if (!parent) {
       CHECK(!root_tree);
@@ -426,13 +427,14 @@ void EventPath::AdjustForRelatedTarget(Node& target,
   {
     EventPath* const related_path =
         bindings::MakeGarbageCollected<EventPath>(*related_node, nullptr);
-    for (TreeScopeEventContext* const context :
-         related_path->tree_scope_event_contexts_.ToVector()) {
-      map.emplace_back(&context->Root(), context->Target());
+    const HeapVector<TreeScopeEventContext>& contexts =
+        related_path->tree_scope_event_contexts_;
+    for (size_t i = 0; i < contexts.size(); ++i) {
+      map.emplace_back(&contexts[i]->Root(), contexts[i]->Target());
     }
   }
-  for (TreeScopeEventContext* const context :
-       tree_scope_event_contexts_.ToVector()) {
+  for (size_t i = 0; i < tree_scope_event_contexts_.size(); ++i) {
+    TreeScopeEventContext* const context = tree_scope_event_contexts_[i];
     context->SetRelatedTarget(*FindRelatedNode(context->Root(), map));
   }
   // Blink's ShrinkForRelatedTarget().

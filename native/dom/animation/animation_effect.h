@@ -53,6 +53,7 @@ class ExceptionState;
 }  // namespace bindings
 
 class Animation;
+enum class TimingUpdateReason;
 
 // https://drafts.csswg.org/web-animations-1/#the-animationeffect-interface
 class AnimationEffect : public bindings::ScriptWrappable {
@@ -83,9 +84,10 @@ class AnimationEffect : public bindings::ScriptWrappable {
   const Timing::CalculatedTiming& Calculated();
 
   // For the animation: works out what the effect comes to at `time`, which
-  // moves on at `playback_rate`.
+  // moves on at `playback_rate`, and has it do that.
   void UpdateInheritedTime(std::optional<AnimationTimeDelta> time,
-                           double playback_rate);
+                           double playback_rate,
+                           TimingUpdateReason reason);
   // Has the next UpdateInheritedTime() work it out, though no time has passed.
   void Invalidate() { needs_update_ = true; }
 
@@ -95,13 +97,18 @@ class AnimationEffect : public bindings::ScriptWrappable {
   // The same at once, for an effect that a script changed.
   void InvalidateAndNotifyOwner();
 
+  // Has the effect do what LastCalculated() says, which has just changed. It
+  // has an animation.
+  virtual void UpdateChildrenAndEffects() = 0;
+
   // How long it is from `local_time`, which is that of Calculated(), until the
   // effect needs another look as time runs on or back, or Max() if it does not.
   virtual AnimationTimeDelta CalculateTimeToEffectChange(
       bool forwards,
       std::optional<AnimationTimeDelta> local_time) const = 0;
 
-  Timing::Phase CalculatedPhase() const { return calculated_.phase; }
+  // Calculated() without an update.
+  const Timing::CalculatedTiming& LastCalculated() const { return calculated_; }
 
  private:
   cppgc::Member<Animation> animation_;

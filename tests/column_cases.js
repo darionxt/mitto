@@ -62,6 +62,27 @@
     columns(box("tall", "height: 450px") + box("next", "height: 10px; width: 50%")),
     (e) => offsets(e) + client(e),
   );
+  run("columns in a scrolled box", ({ root, element, rects, each, at }) => {
+    root.innerHTML = box("scroller", "height: 60px; overflow: hidden", columns(
+      box("a", "height: 130px; position: relative",
+        box("positioned", "position: absolute; top: 125px; left: 5px; width: 20px; height: 10px")) +
+        box("b", "height: 120px"),
+    ));
+    element("scroller").scrollTop = 20;
+    return [
+      each((e) => rects(e) + offsets(e)),
+      at([50, 10], [50, 59], [120, 8], [160, 8], [160, 15], [270, 25], [270, 35], [105, 10]),
+    ];
+  });
+  run("scrolled columns", ({ root, element, rects, each, at }) => {
+    root.innerHTML = columns(
+      box("a", "height: 260px") + box("b", "height: 190px; position: relative"), "height: 100px; overflow: hidden");
+    element("columns").scrollLeft = 115;
+    return [
+      each((e) => rects(e) + offsets(e) + client(e)),
+      at([50, 50], [100, 50], [150, 50], [150, 70], [310, 10], [318, 10]),
+    ];
+  });
   places("margins at breaks", columns(
     box("a", "height: 90px; margin-bottom: 30px") + box("b", "height: 50px; margin-top: 20px") +
       box("c", "height: 40px; margin: 20px 0") + box("d", "height: 10px"),

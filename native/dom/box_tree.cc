@@ -97,12 +97,37 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
+// Copyright (C) 2012 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 // Upstream: third_party/blink/renderer/core/css/container_query_evaluator.cc
 // Upstream: third_party/blink/renderer/core/css/ordered_scope_tree.h
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
 // Upstream: third_party/blink/renderer/core/css/style_containment_scope.cc
 // Upstream: third_party/blink/renderer/core/css/style_engine.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
+// Upstream: third_party/blink/renderer/core/dom/pseudo_element.cc
 // Upstream: third_party/blink/renderer/core/dom/text.cc
 // Upstream: third_party/blink/renderer/core/frame/local_frame_view.cc
 // Upstream: third_party/blink/renderer/core/html/html_html_element.cc
@@ -123,20 +148,27 @@
 #include "base/strings/string_util.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/css/computed_style_base_constants.h"
+#include "mitto/css/css_counter_content_value.h"
+#include "mitto/css/css_custom_ident_value.h"
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_property_value.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/style_rule.h"
+#include "mitto/dom/animation/element_animations.h"
 #include "mitto/dom/container_query_evaluator.h"
+#include "mitto/dom/counter_directives.h"
+#include "mitto/dom/counters_attachment_context.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/layout_tree_builder.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
+#include "mitto/dom/list_item_ordinal.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/out_of_flow_data.h"
 #include "mitto/dom/pseudo_class_state.h"
@@ -155,16 +187,19 @@
 #include "mitto/layout/constraint_space_builder.h"
 #include "mitto/layout/geometry/logical_size.h"
 #include "mitto/layout/layout_box.h"
-#include "mitto/layout/layout_box_model_object.h"
+#include "mitto/layout/layout_counter.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_quote.h"
+#include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_view.h"
+#include "mitto/layout/list/list_marker.h"
 #include "mitto/layout/scrollbars.h"
 #include "mitto/style/anchor_evaluator.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/computed_value_layout.h"
 #include "mitto/style/content_data.h"
+#include "mitto/style/counter_style_map.h"
 #include "mitto/style/style_anchor_types.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 
@@ -256,7 +291,33 @@ bool IsHiddenUntilFound(const Element& element) {
   return hidden && base::EqualsCaseInsensitiveASCII(*hidden, u"until-found");
 }
 
-bool HasQuote(const ContentData* content) {
+// Whether the values of counters may change with the style of an element, whose
+// old one is null if it had no box.
+bool CountersMayChange(const ComputedStyle* old_style,
+                       const ComputedStyle& style) {
+  if (!old_style) {
+    return HasCounterDirectives(style);
+  }
+  return !CounterDirectivesAreEqual(*old_style, style) ||
+         old_style->ContainsStyle() != style.ContainsStyle();
+}
+
+// ComputedStyle::CanGeneratePseudoElement().
+bool CanGeneratePseudoElement(const ComputedStyle& style, PseudoId pseudo_id) {
+  return pseudo_id == kPseudoIdMarker ? style.IsDisplayListItem()
+                                      : style.HasPseudoElementStyle(pseudo_id);
+}
+
+// The rest of PseudoElementLayoutObjectIsNeeded(), which
+// StyleEngine::EnsurePseudoElementStyle() does not say: whether a marker of
+// `marker_style` has something to show in the item of `style`.
+bool HasMarkerContent(const ComputedStyle& style,
+                      const ComputedStyle& marker_style) {
+  return marker_style.Content() || style.ListStyleType() ||
+         style.ListStyleImage();
+}
+
+bool HasQuotes(const ContentData* content) {
   return content &&
          std::ranges::any_of(content->GetItems(), [](const auto& item) {
            return std::holds_alternative<CssValueId>(item);
@@ -321,12 +382,14 @@ void BoxTree::Update() {
     view_->SetStyle(StyleForViewport(*style_engine_));
   }
 
+  has_list_items_ = false;
   has_quotes_ = false;
   if (Element* const root = document_->DocumentElement()) {
     root->BoxState().parent = document_;
     const Element* const viewport_defining_element =
         document_->ViewportDefiningElement();
     style_engine_->UpdateStyles(this);
+    const bool is_attached = root->BoxState().needs_reattach;
     if (viewport_defining_element != document_->ViewportDefiningElement()) {
       ViewportDefiningElementDidChange();
     }
@@ -336,14 +399,22 @@ void BoxTree::Update() {
     // element can take other boxes for the texts in it.
     PropagateWritingModeAndDirectionToRoot();
     Rebuild();
+    if (has_list_items_) {
+      list_item_ordinal::Numbering numbering;
+      UpdateListMarkers(*root, numbering);
+    }
     if (has_quotes_) {
       UpdateQuotes(*root, /*depth=*/0);
     }
+    UpdateCounters(is_attached);
   }
   body_of_root_ = document_->FirstBodyElement();
   PropagateStyleToViewport();
   if (style_engine_->TakeHasNewPositionTryRules()) {
     InvalidatePositionTry();
+  }
+  if (style_engine_->StyleAffectedByLayout()) {
+    LoadFontsIn(*view_);
   }
 }
 
@@ -369,6 +440,7 @@ void BoxTree::Layout(const PhysicalSize& size) {
   if (!view_->NeedsLayout()) {
     return;
   }
+  are_fonts_marked_ = false;
   // LocalFrameView::PerformLayout().
   if (is_first_layout_with_body_ && document_->Body()) {
     is_first_layout_with_body_ = false;
@@ -386,20 +458,18 @@ void BoxTree::Layout(const PhysicalSize& size) {
   builder.SetIsFixedBlockSize(true);
   builder.SetContainsAnnotations(view_->ContainsAnnotations());
   BlockNode(view_).Layout(builder.ToConstraintSpace());
-
-  // LocalFrameView::ExecutePendingStickyUpdates(). A container comes before
-  // what is in it.
-  if (view_->HasStickyBoxes()) {
-    bool has_sticky_boxes = false;
-    for (LayoutObject* object = view_; object;
-         object = object->NextInPreOrder()) {
-      if (auto* const box = DynamicTo<LayoutBoxModelObject>(object)) {
-        box->UpdateStickyPosition();
-        has_sticky_boxes = has_sticky_boxes || box->IsStickyPositioned();
-      }
-    }
-    view_->SetHasStickyBoxes(has_sticky_boxes);
+  // Those that still wait are in containers that layout gives no size.
+  if (std::exchange(do_texts_wait_, false)) {
+    LoadFontsIn(*view_);
   }
+
+  // DelayScrollOffsetClampScope's end.
+  if (FrameScrolling* const frame_scrolling =
+          document_->ExistingFrameScrolling()) {
+    frame_scrolling->RestoreHiddenViewport(*view_);
+    frame_scrolling->ClampScrollOffsets();
+  }
+  view_->UpdateStickyPositions(*view_);
 }
 
 void BoxTree::UpdateForSizeContainer(Element& container,
@@ -423,17 +493,19 @@ void BoxTree::UpdateForSizeContainer(Element& container,
       known.is_outdated ||
       (has_other_size &&
        (known.is_referenced_by_unit ||
-        ContainerQueryEvaluator::HasOtherResults(container, *style_engine_)));
+        ContainerQueryEvaluator::UpdateResults(container, *style_engine_)));
+  sized_container_ = &container;
   if (style_images_) {
-    sized_container_ = &container;
     style_images_->DidSizeContainer(container, has_other_styles);
   }
-  if (!has_other_styles) {
-    return;
+  if (has_other_styles) {
+    known.ClearResults();
+    style_engine_->UpdateStylesIn(container, *this);
+    DidUpdateStylesInLayout(container);
   }
-  known.ClearResults();
-  style_engine_->UpdateStylesIn(container, *this);
-  DidUpdateStylesInLayout(container);
+  if (has_other_styles || do_texts_wait_) {
+    LoadFontsIn(*container.GetLayoutObject());
+  }
 }
 
 bool BoxTree::UpdateForOutOfFlow(Element& element,
@@ -482,15 +554,25 @@ bool BoxTree::UpdateForOutOfFlow(Element& element,
                                           *this);
   positioned_element_ = nullptr;
   DidUpdateStylesInLayout(element);
+  if (WaitsForSize(element)) {
+    do_texts_wait_ = true;
+  } else {
+    LoadFontsIn(*element.GetLayoutObject());
+  }
   return true;
 }
 
 void BoxTree::DidUpdateStylesInLayout(const Element& element) {
   Rebuild();
   Element& root = *document_->DocumentElement();
+  if (has_list_items_) {
+    list_item_ordinal::Numbering numbering;
+    UpdateListMarkers(root, numbering);
+  }
   if (has_quotes_) {
     UpdateQuotes(root, /*depth=*/0);
   }
+  UpdateCounters(/*is_document_attached=*/false);
   if (&element == &root) {
     PropagateStyleToViewport();
   }
@@ -594,7 +676,21 @@ void BoxTree::LoadImages() {
   }
 }
 
+void BoxTree::FontsDidChange(fonts::FontInvalidationReason reason) {
+  if (are_fonts_marked_) {
+    return;
+  }
+  // No box keeps its fonts then, and one that comes later is to be laid out
+  // anyway.
+  are_fonts_marked_ =
+      reason == fonts::FontInvalidationReason::kGeneralInvalidation;
+  for (LayoutObject* box = view_; box; box = box->NextInPreOrder()) {
+    box->InvalidateLayoutForFontUpdates();
+  }
+}
+
 void BoxTree::Detach() {
+  view_->DisposeScrollableArea();
   if (Element* const root = document_->DocumentElement()) {
     DetachLayoutTree(*root);
   }
@@ -610,7 +706,7 @@ void BoxTree::DidUpdateStyle(Element& element,
       AddImages(element, kPseudoIdNone, style);
     }
     if (!hides_content) {
-      AddImagesOfOtherPseudoElements(element, style);
+      AddImagesOfBackdrop(element, style);
     }
   }
   const bool reattach = UpdateOwnStyle(element, style);
@@ -656,6 +752,10 @@ bool BoxTree::UpdateOwnStyle(Element& element, const ComputedStyle& style) {
   const bool reattach =
       element.BoxState().needs_reattach ||
       NeedsReattachLayoutTree(element, old_style.get(), style);
+  has_list_items_ |= style.IsDisplayListItem();
+  if (CountersMayChange(old_style.get(), style)) {
+    counters_changed_ = true;
+  }
   element.SetBoxStyle(base::WrapRefCounted(&style));
   // As in Blink, a box that becomes an inline one keeps the size that its last
   // layout gave it.
@@ -688,7 +788,7 @@ void BoxTree::UpdatePseudoElement(Element& element,
   PseudoElement* pseudo_element = element.GetPseudoElement(pseudo_id);
   // Null or marked so without a rule, a box or `content`.
   const ComputedStyle* const pseudo_style =
-      is_shown && style.HasPseudoElementStyle(pseudo_id)
+      is_shown && CanGeneratePseudoElement(style, pseudo_id)
           ? style_engine_->EnsurePseudoElementStyle(element, pseudo_id,
                                                     /*argument=*/{})
           : nullptr;
@@ -699,10 +799,19 @@ void BoxTree::UpdatePseudoElement(Element& element,
       (!pseudo_element || pseudo_element->BoxStyle() != pseudo_style)) {
     AddImages(element, pseudo_id, *pseudo_style);
   }
-  if (!pseudo_style || pseudo_style->IsEnsuredInDisplayNone()) {
+  if (!pseudo_style || pseudo_style->IsEnsuredInDisplayNone() ||
+      (pseudo_id == kPseudoIdMarker &&
+       !HasMarkerContent(style, *pseudo_style))) {
     if (pseudo_element) {
-      DetachLayoutTree(*pseudo_element);
-      element.SetPseudoElement(pseudo_id, nullptr);
+      DidLoseStyle(*pseudo_element);
+      // One that its own animation hides stays: the animation would not be of
+      // the one that comes in its place.
+      const ElementAnimations* const animations =
+          pseudo_element->GetElementAnimations();
+      if (!pseudo_style || !pseudo_element->StaysWithoutBox() || !animations ||
+          animations->IsEmpty()) {
+        element.SetPseudoElement(pseudo_id, nullptr);
+      }
     }
     return;
   }
@@ -711,6 +820,8 @@ void BoxTree::UpdatePseudoElement(Element& element,
         bindings::MakeGarbageCollected<PseudoElement>(element, pseudo_id);
     element.SetPseudoElement(pseudo_id, pseudo_element);
   }
+  // One that stayed without its box lost this along with it.
+  pseudo_element->BoxState().parent = &element;
   if (reattach) {
     pseudo_element->BoxState().needs_reattach = true;
   }
@@ -719,7 +830,7 @@ void BoxTree::UpdatePseudoElement(Element& element,
 
 void BoxTree::DidUpdateStyleOfPseudoElement(PseudoElement& element,
                                             const ComputedStyle& style) {
-  has_quotes_ = has_quotes_ || HasQuote(style.Content());
+  has_quotes_ = has_quotes_ || HasQuotes(style.Content());
   if (style.MayUseImplicitAnchor()) {
     traversal::ParentElement(element)->SetMayBeImplicitAnchor();
   }
@@ -747,19 +858,45 @@ Element* BoxTree::ContainerToWaitFor(Element& element,
                                 : &element;
        container && container != sized_container_;
        container = container->FlatTreeParentElement()) {
-    const ComputedStyle* const style = container->ComputedStyleOf(version_);
-    if (!style || !style->IsContainerForSizeContainerQueries() ||
-        pseudo_class_state::IsInTopLayer(*container) ||
-        (container->IsHTMLElement() &&
-         static_cast<HTMLElement*>(container)->IsFormControlElement())) {
-      continue;
-    }
-    const LayoutObject* const box = container->GetLayoutObject();
-    if (!box || container->BoxState().needs_reattach || box->NeedsLayout()) {
+    if (WaitsForSize(*container)) {
       return container;
     }
   }
   return nullptr;
+}
+
+bool BoxTree::WaitsForSize(const Element& element) const {
+  const ComputedStyle* const style = element.ComputedStyleOf(version_);
+  if (!style || !style->IsContainerForSizeContainerQueries() ||
+      pseudo_class_state::IsInTopLayer(element) ||
+      (element.IsHTMLElement() &&
+       static_cast<const HTMLElement&>(element).IsFormControlElement())) {
+    return false;
+  }
+  const LayoutObject* const box = element.GetLayoutObject();
+  return !box || element.BoxState().needs_reattach || box->NeedsLayout();
+}
+
+void BoxTree::LoadFontsIn(LayoutObject& box) {
+  if (!style_engine_->GetFontSelector()->HasFaces()) {
+    return;
+  }
+  LayoutObject* object = &box;
+  while (object) {
+    Element* const element = object == &box ? nullptr : object->GetElement();
+    // A box in the top layer is a child of the view, wherever its element is.
+    if (element && (WaitsForSize(*element) ||
+                    (object->IsInTopLayer() &&
+                     ContainerToWaitFor(*element, kPseudoIdNone)))) {
+      do_texts_wait_ = true;
+      object = object->NextInPreOrderAfterChildren(&box);
+      continue;
+    }
+    if (auto* const text = DynamicTo<LayoutText>(object)) {
+      text->LoadFont();
+    }
+    object = object->NextInPreOrder(&box);
+  }
 }
 
 void BoxTree::AddImages(Element& element,
@@ -771,22 +908,17 @@ void BoxTree::AddImages(Element& element,
   }
 }
 
-void BoxTree::AddImagesOfOtherPseudoElements(Element& element,
-                                             const ComputedStyle& style) {
-  // In the order of Element::RecalcStyle().
-  for (const PseudoId pseudo_id : {kPseudoIdBackdrop, kPseudoIdMarker}) {
-    if (!style.HasPseudoElementStyle(pseudo_id) ||
-        !(pseudo_id == kPseudoIdMarker
-              ? style.IsDisplayListItem()
-              : pseudo_class_state::IsInTopLayer(element))) {
-      continue;
-    }
-    const ComputedStyle* const pseudo_style =
-        style_engine_->EnsurePseudoElementStyle(element, pseudo_id,
-                                                /*argument=*/{});
-    if (pseudo_style && pseudo_style->Display() != EDisplay::kNone) {
-      AddImages(element, pseudo_id, *pseudo_style);
-    }
+void BoxTree::AddImagesOfBackdrop(Element& element,
+                                  const ComputedStyle& style) {
+  if (!style.HasPseudoElementStyle(kPseudoIdBackdrop) ||
+      !pseudo_class_state::IsInTopLayer(element)) {
+    return;
+  }
+  const ComputedStyle* const backdrop_style =
+      style_engine_->EnsurePseudoElementStyle(element, kPseudoIdBackdrop,
+                                              /*argument=*/{});
+  if (backdrop_style && backdrop_style->Display() != EDisplay::kNone) {
+    AddImages(element, kPseudoIdBackdrop, *backdrop_style);
   }
 }
 
@@ -860,7 +992,7 @@ void BoxTree::DetachFormerChildren(Element& element,
       static_cast<HTMLSlotElement&>(element).SupportsAssignment()) {
     HeapVector<Node>& list =
         static_cast<HTMLSlotElement&>(element).BoxChildren();
-    if (list.ToVector() == children) {
+    if (list.ToStdVector() == children) {
       return;
     }
     // HTMLSlotElement::NotifySlottedNodesOfFlatTreeChange(). Where some change
@@ -1086,6 +1218,7 @@ void BoxTree::PropagateStyleToViewport() {
                            : OverflowOfViewport(overflow_style.OverflowY()));
   builder.SetScrollbarGutter(from_root.ScrollbarGutter());
   builder.SetScrollbarWidth(from_root.ScrollbarWidth());
+  builder.SetScrollBehavior(from_root.GetScrollBehavior());
   view_->SetStyle(builder.BuildStyle());
 }
 
@@ -1110,6 +1243,24 @@ void BoxTree::Rebuild() {
   Element& root = *document_->DocumentElement();
   if (NeedsRebuildLayoutTree(root, whitespace_attacher)) {
     RebuildLayoutTree(root, whitespace_attacher);
+  }
+}
+
+void BoxTree::UpdateListMarkers(Element& element,
+                                list_item_ordinal::Numbering& numbering) {
+  if (list_item_ordinal::IsListItem(element)) {
+    const int number = numbering.Number(element);
+    if (LayoutObject* const marker =
+            list_marker::MarkerOf(*element.GetLayoutObject())) {
+      list_marker::UpdateText(
+          *marker, number,
+          *style_engine_->CounterStylesOf(TreeRootOf(element)));
+    }
+  }
+  for (Node* const child : traversal::Children(element)) {
+    if (child->IsElementNode()) {
+      UpdateListMarkers(static_cast<Element&>(*child), numbering);
+    }
   }
 }
 
@@ -1150,6 +1301,103 @@ bool IsInHiddenContent(const Element& element) {
     }
   }
   return false;
+}
+
+namespace {
+
+// Element::SkipStyleRecalcForContainer(), for the new box of `element`: whether
+// what is in it waits for the size that layout gives it.
+bool HasContentThatWaits(const Element& element, const LayoutObject& box) {
+  const ComputedStyle& style = box.Style();
+  return style.IsContainerForSizeContainerQueries() &&
+         box.ShouldApplyInlineSizeContainment() &&
+         !traversal::IsRenderedInTopLayer(element, style) &&
+         // Their boxes are beside the container's, so layout may not make them.
+         !style.GetScrollMarkerGroup() &&
+         !style.HasPseudoElementStyle(kPseudoIdScrollButton) &&
+         (!element.IsHTMLElement() ||
+          !static_cast<const HTMLElement&>(element).IsFormControlElement());
+}
+
+// Whether something in `element` has to do with counters, so that all are
+// counted again once it gets its style and its box.
+bool HasCountersInside(const Element& element) {
+  for (const Node* const child : traversal::Children(element)) {
+    if (!child->IsElementNode()) {
+      continue;
+    }
+    const auto& child_element = static_cast<const Element&>(*child);
+    const ComputedStyle* const style = child_element.BoxStyle();
+    if (!style) {
+      continue;
+    }
+    if (HasCounterDirectives(*style)) {
+      return true;
+    }
+    if (child_element.GetPseudoId() != kPseudoIdNone) {
+      if (static_cast<const PseudoElement&>(child_element).HasCounters()) {
+        return true;
+      }
+    } else if (!(child_element.GetLayoutObject() && HidesContent(*style)) &&
+               HasCountersInside(child_element)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
+void BoxTree::UpdateCounters(bool is_document_attached) {
+  if (!counters_changed_ && !is_document_attached) {
+    return;
+  }
+  counters_changed_ = false;
+  CountersAttachmentContext context(is_document_attached);
+  UpdateCounters(*document_->DocumentElement(), context);
+  if (counters_changed_) {
+    // There are some in a container, which Blink attaches in layout.
+    UpdateCounters(/*is_document_attached=*/false);
+  }
+}
+
+void BoxTree::UpdateCounters(Element& element,
+                             CountersAttachmentContext& context) {
+  const LayoutObject* const box = element.GetLayoutObject();
+  if (box && context.IsAttaching() && element.GetPseudoId() == kPseudoIdNone) {
+    // Element::AttachLayoutTree() comes to EnterObject() only where it goes on
+    // to the content.
+    if (HidesContent(box->Style())) {
+      return;
+    }
+    if (HasContentThatWaits(element, *box)) {
+      counters_changed_ = counters_changed_ || HasCountersInside(element);
+      return;
+    }
+  }
+  if (box) {
+    context.EnterElement(element);
+    if (element.GetPseudoId() != kPseudoIdNone) {
+      for (LayoutObject* child = box->NextInPreOrder(box); child;
+           child = child->NextInPreOrder(box)) {
+        if (auto* const counter = DynamicTo<LayoutCounter>(child)) {
+          const CssCounterContentValue& content = counter->Counter();
+          counter->UpdateCounter(
+              context.GetCounterValues(element, content.Identifier().Value(),
+                                       /*only_last=*/!content.Separator()),
+              *style_engine_->CounterStylesOf(TreeRootOf(element)));
+        }
+      }
+    }
+  }
+  for (Node* const child : traversal::Children(element)) {
+    if (child->IsElementNode()) {
+      UpdateCounters(static_cast<Element&>(*child), context);
+    }
+  }
+  if (box) {
+    context.LeaveElement(element);
+  }
 }
 
 }  // namespace mitto

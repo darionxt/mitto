@@ -6,8 +6,8 @@
 // of those inside them, the order of stacking, clips, transforms, scrollbars,
 // what does not take hits, and the text and inline boxes of lines, with the
 // positions that a hit gives. Blink's cases, and ours. Those of Blink's that
-// hit test a rect, scroll or ask for a root scroller are not here, as no hit
-// test here does.
+// hit test a rect or ask for a root scroller are not here, as no hit test here
+// does.
 //
 // Upstream: third_party/blink/renderer/core/paint/paint_layer_test.cc
 
@@ -31,13 +31,17 @@
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_offset.h"
 #include "mitto/geometry/physical_size.h"
+#include "mitto/layout/casting.h"
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/hit_test_location.h"
 #include "mitto/layout/hit_test_request.h"
 #include "mitto/layout/hit_test_result.h"
+#include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
+#include "mitto/layout/scrollable_area.h"
+#include "mitto/style/computed_style_constants.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
 #include "ui/gfx/geometry/point_f.h"
@@ -67,7 +71,17 @@ class LaidOutDocument {
   }
   const LayoutView& View() const { return tree_->View(); }
 
+  void ScrollTo(std::u16string_view id, float x, float y) const {
+    Scroll(*To<LayoutBox>(ById(id).GetLayoutObject()), x, y);
+  }
+  void ScrollViewportTo(float x, float y) const { Scroll(tree_->View(), x, y); }
+
  private:
+  static void Scroll(LayoutBox& box, float x, float y) {
+    box.EnsureScrollableArea().SetProgrammaticScrollOffset(
+        ScrollOffset(x, y), ScrollBehavior::kInstant);
+  }
+
   const StyledDocument document_;
   const cppgc::Persistent<BoxTree> tree_;
 };
@@ -692,6 +706,55 @@ TEST(PaintLayerTest, HitTestClipOfFixedDescendants) {
   EXPECT_EQ(HitTest(document, 110, 310), "escapes");
 }
 
+TEST(PaintLayerTest, HitTestScrolledContents) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>
+      body { margin: 0; height: 2000px }
+      #flow, #layers { overflow: hidden; width: 100px; height: 100px }
+      #layers { position: relative }
+      #layers > div { position: relative }
+      #flow > div, #layers > div { height: 40px }
+      #fixed, #absolute { width: 50px; height: 50px; top: 0 }
+      #fixed { position: fixed; left: 200px }
+      #absolute { position: absolute; left: 300px }
+    </style>
+    <div id='flow'>
+      <div id='flow1'></div><div id='flow2'></div>
+      <div id='flow3'></div><div id='flow4'></div>
+    </div>
+    <div id='layers'>
+      <div id='layer1'></div><div id='layer2'></div>
+      <div id='layer3'></div><div id='layer4'></div>
+    </div>
+    <div id='fixed'></div>
+    <div id='absolute'></div>
+  )HTML");
+  EXPECT_EQ(HitTest(document, 50, 95), "flow3");
+  EXPECT_EQ(HitTest(document, 50, 105), "layer1");
+
+  // What is in a scroller moves with it, whether or not it has a layer of its
+  // own, and is hit only inside the scroller.
+  document.ScrollTo(u"flow", 0, 50);
+  document.ScrollTo(u"layers", 0, 50);
+  EXPECT_EQ(HitTest(document, 50, 5), "flow2");
+  EXPECT_EQ(HitTest(document, 50, 35), "flow3");
+  EXPECT_EQ(HitTest(document, 50, 95), "flow4");
+  EXPECT_EQ(ListHitTest(document, 50, 95), "flow4 flow body html #document");
+  EXPECT_EQ(HitTest(document, 50, 105), "layer2");
+  EXPECT_EQ(HitTest(document, 50, 195), "layer4");
+  EXPECT_EQ(HitTest(document, 50, 205), "body");
+  EXPECT_EQ(HitTest(document, 225, 25), "fixed");
+  EXPECT_EQ(HitTest(document, 325, 25), "absolute");
+
+  // So does all in the viewport, but for what is fixed.
+  document.ScrollViewportTo(0, 60);
+  EXPECT_EQ(HitTest(document, 50, 5), "flow3");
+  EXPECT_EQ(HitTest(document, 50, 45), "layer2");
+  EXPECT_EQ(HitTest(document, 225, 25), "fixed");
+  EXPECT_EQ(HitTest(document, 325, 25), "body");
+}
+
 TEST(PaintLayerTest, HitTestBorderRadius) {
   const LaidOutDocument document(
       uR"HTML(
@@ -716,6 +779,208 @@ TEST(PaintLayerTest, HitTestBorderRadius) {
   EXPECT_EQ(HitTest(document, 50, 150), "inside");
   EXPECT_EQ(HitTest(document, 5, 205), "body");
   EXPECT_EQ(HitTest(document, 50, 250), "relative");
+}
+
+// A corner that is not round takes hits inside its own curve, and the inside of
+// the borders has a curve that is as far from the outer one all along. What is
+// in a layer of its own is only kept in the rect of the inside.
+TEST(PaintLayerTest, HitTestCornerShapes) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>
+      body { margin: 0 }
+      body > div { float: left; box-sizing: border-box; width: 100px;
+                   height: 100px; border-radius: 50px }
+      .bevel { corner-shape: bevel }
+      .bordered { border: 20px solid; overflow: hidden }
+      .bordered > div { height: 60px }
+    </style>
+    <div id='bevel' class='bevel'></div>
+    <div id='scoop' style='corner-shape: scoop'></div>
+    <div id='notch' style='corner-shape: notch; border-radius: 40px'></div>
+    <div id='squircle' style='corner-shape: squircle'></div>
+    <div id='bordered' class='bevel bordered'><div id='inside'></div></div>
+    <div id='with_layer' class='bevel bordered'>
+      <div id='relative' style='position: relative'></div>
+    </div>
+  )HTML");
+
+  EXPECT_EQ(HitTest(document, 20, 20), "html");
+  EXPECT_EQ(HitTest(document, 80, 80), "html");
+  EXPECT_EQ(HitTest(document, 30, 30), "bevel");
+  EXPECT_EQ(HitTest(document, 120, 20), "html");
+  EXPECT_EQ(HitTest(document, 140, 40), "scoop");
+  EXPECT_EQ(HitTest(document, 235, 35), "html");
+  EXPECT_EQ(HitTest(document, 245, 35), "notch");
+  EXPECT_EQ(HitTest(document, 305, 5), "html");
+  // Outside of the round corner.
+  EXPECT_EQ(HitTest(document, 309, 9), "squircle");
+  // The line of the inside goes through 78.28,0, and not through 70,0, as it
+  // would from one end of the padding box's corner to the other.
+  EXPECT_EQ(HitTest(document, 420, 20), "html");
+  EXPECT_EQ(HitTest(document, 435, 35), "bordered");
+  EXPECT_EQ(HitTest(document, 445, 45), "inside");
+  EXPECT_EQ(HitTest(document, 522, 22), "relative");
+}
+
+// Outside a clip-path is outside the box and all that is in it, a layer of its
+// own too. Its lengths are of the box, those of a zoomed one zoomed, and what
+// the shape's lines go around is inside by its fill rule.
+TEST(PaintLayerTest, HitTestClipPathShapes) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>
+      body { margin: 0 }
+      body > div { width: 100px; height: 100px }
+    </style>
+    <div style='clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%)'>
+      <div id='in_polygon' style='position: relative; height: 100px'></div>
+    </div>
+    <div id='path' style='clip-path: path("M0 0H100L0 100Z")'></div>
+    <div id='path_even_odd' style='clip-path: path(evenodd,
+      "M0 0H100V100H0ZM25 25h50v50h-50z")'></div>
+    <div id='even_odd' style='clip-path: polygon(evenodd, 0 0, 100px 0,
+      100px 100px, 0 100px, 0 0, 25px 25px, 75px 25px, 75px 75px, 25px 75px,
+      25px 25px)'></div>
+    <div id='non_zero' style='clip-path: polygon(0 0, 100px 0,
+      100px 100px, 0 100px, 0 0, 25px 25px, 75px 25px, 75px 75px, 25px 75px,
+      25px 25px)'></div>
+    <div id='zoomed' style='width: 50px; height: 50px; zoom: 2;
+      clip-path: path("M0 0H50L0 50Z")'></div>
+  )HTML");
+
+  EXPECT_EQ(HitTest(document, 50, 50), "in_polygon");
+  EXPECT_EQ(HitTest(document, 20, 20), "body");
+  EXPECT_EQ(ListHitTest(document, 20, 20), "body html #document");
+  EXPECT_EQ(HitTest(document, 20, 120), "path");
+  EXPECT_EQ(HitTest(document, 80, 180), "body");
+  EXPECT_EQ(HitTest(document, 10, 210), "path_even_odd");
+  EXPECT_EQ(HitTest(document, 50, 250), "body");
+  EXPECT_EQ(HitTest(document, 10, 350), "even_odd");
+  EXPECT_EQ(HitTest(document, 50, 350), "body");
+  EXPECT_EQ(HitTest(document, 50, 450), "non_zero");
+  EXPECT_EQ(HitTest(document, 70, 520), "zoomed");
+  EXPECT_EQ(HitTest(document, 80, 580), "body");
+}
+
+// The commands of shape(): its lines, curves with the points that they are
+// relative to, and arcs.
+TEST(PaintLayerTest, HitTestClipPathShapeFunction) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>
+      body { margin: 0 }
+      body > div { width: 100px; height: 100px }
+    </style>
+    <div id='lines' style='clip-path: shape(from 0 0, hline to 50%,
+      line by 50% 50px, vline to 100%, hline by -100%, close)'></div>
+    <div id='curve' style='clip-path: shape(from 0 0, hline to 100%,
+      curve to 0 100% with 100% 100%, close)'></div>
+    <div id='curve_by' style='clip-path: shape(from 0 0, hline to 100%,
+      curve by -100% 100% with 0 0 from end / 0 100% from start, close)'></div>
+    <div id='smooth' style='clip-path: shape(from 0 50%,
+      curve to 50% 50% with 25% 0, smooth to 100% 50%, close)'></div>
+    <div id='arc' style='clip-path: shape(from 0 50%,
+      arc to 100% 50% of 50% cw, vline to 100%, hline to 0, close)'></div>
+    <div id='zoomed' style='width: 50px; height: 50px; zoom: 2;
+      clip-path: shape(from 0 0, line to 50px 0, line to 0 50px, close)'></div>
+  )HTML");
+
+  EXPECT_EQ(HitTest(document, 40, 10), "lines");
+  EXPECT_EQ(HitTest(document, 90, 90), "lines");
+  EXPECT_EQ(HitTest(document, 90, 10), "body");
+  EXPECT_EQ(HitTest(document, 70, 170), "curve");
+  EXPECT_EQ(HitTest(document, 85, 185), "body");
+  EXPECT_EQ(HitTest(document, 40, 220), "curve_by");
+  EXPECT_EQ(HitTest(document, 90, 290), "body");
+  // Over the line first, and then as far under it.
+  EXPECT_EQ(HitTest(document, 25, 340), "smooth");
+  EXPECT_EQ(HitTest(document, 25, 360), "body");
+  EXPECT_EQ(HitTest(document, 75, 340), "body");
+  EXPECT_EQ(HitTest(document, 75, 360), "smooth");
+  EXPECT_EQ(HitTest(document, 50, 410), "arc");
+  EXPECT_EQ(HitTest(document, 5, 405), "body");
+  EXPECT_EQ(HitTest(document, 5, 495), "arc");
+  EXPECT_EQ(HitTest(document, 70, 520), "zoomed");
+  EXPECT_EQ(HitTest(document, 80, 580), "body");
+}
+
+// A box as a clip-path has the round corners of the box, and a shape goes by
+// the box that is given with it.
+TEST(PaintLayerTest, HitTestClipPathBoxes) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>
+      body { margin: 0 }
+      body > div { width: 100px; height: 100px }
+    </style>
+    <div style='border-radius: 50px; clip-path: border-box'>
+      <div id='in_round' style='height: 100px'></div>
+    </div>
+    <div id='content' style='box-sizing: border-box; padding: 20px;
+                             clip-path: content-box'></div>
+    <div id='padding' style='box-sizing: border-box; border: 20px solid;
+                             clip-path: inset(0 50% 0 0) padding-box'></div>
+    <div style='clip-path: margin-box; margin-bottom: 20px'>
+      <div id='in_margin' style='position: relative; top: 110px;
+                                 height: 20px'></div>
+    </div>
+    <div id='moved' style='transform: translateX(100px);
+                           clip-path: inset(0 50% 0 0)'></div>
+  )HTML");
+
+  EXPECT_EQ(HitTest(document, 50, 50), "in_round");
+  EXPECT_EQ(HitTest(document, 5, 5), "body");
+  EXPECT_EQ(HitTest(document, 50, 150), "content");
+  EXPECT_EQ(HitTest(document, 10, 110), "body");
+  EXPECT_EQ(HitTest(document, 30, 250), "padding");
+  EXPECT_EQ(HitTest(document, 10, 250), "body");
+  EXPECT_EQ(HitTest(document, 60, 250), "body");
+  EXPECT_EQ(HitTest(document, 50, 415), "in_margin");
+  EXPECT_EQ(HitTest(document, 50, 425), "body");
+  EXPECT_EQ(HitTest(document, 110, 470), "moved");
+  EXPECT_EQ(HitTest(document, 180, 470), "body");
+}
+
+TEST(PaintLayerTest, HitTestClipPathBoxesOfCornerShapes) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>
+      body { margin: 0 }
+      body > div { float: left; box-sizing: border-box; width: 100px;
+                   height: 100px; border: 20px solid; border-radius: 50px;
+                   corner-shape: bevel }
+      body > div > div { position: relative; top: -20px; left: -20px;
+                         width: 100px; height: 100px }
+    </style>
+    <div style='clip-path: border-box'><div id='in_border'></div></div>
+    <div style='clip-path: padding-box'><div id='in_padding'></div></div>
+  )HTML");
+
+  EXPECT_EQ(HitTest(document, 20, 20), "html");
+  EXPECT_EQ(HitTest(document, 30, 30), "in_border");
+  EXPECT_EQ(HitTest(document, 135, 35), "html");
+  EXPECT_EQ(HitTest(document, 145, 45), "in_padding");
+  EXPECT_EQ(HitTest(document, 150, 10), "html");
+}
+
+// The box of an inline box is its fragment, and a reference to nothing clips
+// nothing.
+TEST(PaintLayerTest, HitTestClipPathOfInlineBox) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>body { margin: 0 }</style>
+    <div id='reference' style='height: 100px; clip-path: url(#none)'></div>
+    <div id='line'>before <span id='inline'
+      style='clip-path: inset(0 50% 0 0)'>inline</span></div>
+  )HTML");
+
+  EXPECT_EQ(HitTest(document, 50, 50), "reference");
+  const gfx::RectF inline_rect =
+      AbsoluteBoundingBoxRectF(document.Object(u"inline"));
+  const float y = inline_rect.CenterPoint().y();
+  EXPECT_EQ(HitTest(document, inline_rect.x() + 2, y), "inline");
+  EXPECT_EQ(HitTest(document, inline_rect.right() - 2, y), "line");
 }
 
 TEST(PaintLayerTest, HitTestPointerEventsAndVisibility) {
@@ -792,6 +1057,27 @@ TEST(PaintLayerTest, HitTestPseudoElement) {
   EXPECT_EQ(HitTest(document, 10, 30), "gen");
 }
 
+// A marker stands before the item, at the end of what is there, and hits it. It
+// is among the items of the block's lines, or a child of a block without lines.
+TEST(PaintLayerTest, HitTestListMarkers) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>
+      body, ol { margin: 0; padding: 0 }
+      li { margin-left: 100px; width: 50px }
+    </style>
+    <ol id='list'>
+      <li id='lines' style='height: 40px'>x</li>
+      <li id='blocks' style='height: 40px'><div style='height: 20px'></div></li>
+      <li id='none' style='height: 40px; list-style: none'>x</li>
+    </ol>
+  )HTML");
+  EXPECT_EQ(HitTest(document, 98, 5), "lines");
+  EXPECT_EQ(HitTest(document, 98, 45), "blocks");
+  EXPECT_EQ(HitTest(document, 98, 85), "list");
+  EXPECT_EQ(HitTest(document, 98, 38), "list");
+}
+
 // Text takes the hits of the point over it, and a caret there is in it. The
 // rest of its line hits the block of the line, whose caret is at its end.
 TEST(PaintLayerTest, HitTestText) {
@@ -811,6 +1097,52 @@ TEST(PaintLayerTest, HitTestText) {
 
   EXPECT_EQ(HitTestNode(document, 290, y).node, "block");
   EXPECT_EQ(HitTestNode(document, 290, y).position, "#text 4");
+}
+
+// The lines of a scroller move with what it scrolls, and so does the caret that
+// a point gives.
+TEST(PaintLayerTest, HitTestScrolledLines) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>body { margin: 0 }</style>
+    <div id='lines' style='overflow: hidden; width: 300px; height: 20px;
+                           line-height: 20px'><b id='first'>one</b><br><b
+      id='second'>four</b></div>
+  )HTML");
+  EXPECT_EQ(HitTest(document, 1, 10), "first");
+
+  document.ScrollTo(u"lines", 0, 20);
+  const gfx::RectF text =
+      AbsoluteBoundingBoxRectF(*document.Object(u"second").SlowFirstChild());
+  EXPECT_EQ(HitTest(document, text.x() + 1, 10), "second");
+  EXPECT_EQ(HitTestNode(document, text.x() + 1, 10).node, "#text");
+  EXPECT_EQ(HitTestNode(document, text.x() + 1, 10).position, "#text 0");
+  EXPECT_EQ(HitTestNode(document, text.right() - 1, 10).position, "#text 4");
+  EXPECT_EQ(HitTestNode(document, 290, 10).node, "lines");
+  EXPECT_EQ(HitTestNode(document, 290, 10).position, "#text 4");
+}
+
+// A sticky inline box stays where it is held as the lines around it move.
+TEST(PaintLayerTest, HitTestStickyInlineBoxInScroller) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>
+      body { margin: 0; font-size: 0; line-height: 0 }
+      i { display: inline-block; vertical-align: top; width: 30px;
+          height: 10px }
+    </style>
+    <div id='scroller' style='overflow: hidden; width: 100px; height: 100px'>
+      <div id='block' style='height: 300px'><span style='position: sticky;
+        top: 20px'><i id='held'></i></span><i id='line'></i></div>
+    </div>
+  )HTML");
+  EXPECT_EQ(HitTest(document, 15, 25), "held");
+  EXPECT_EQ(HitTest(document, 45, 5), "line");
+
+  document.ScrollTo(u"scroller", 0, 150);
+  EXPECT_EQ(HitTest(document, 15, 25), "held");
+  EXPECT_EQ(HitTest(document, 15, 5), "block");
+  EXPECT_EQ(HitTest(document, 45, 5), "block");
 }
 
 // The padding of an inline box is its own, culled inline boxes are listed

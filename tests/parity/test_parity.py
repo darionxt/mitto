@@ -10,6 +10,7 @@ import sys
 import time
 from collections.abc import Generator
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,7 @@ from tests.parity.conftest import SAMPLE_RELEASE, ChangeBaseline
 from tests.session_on_asyncio import SessionOnAsyncio
 from tools.capture import (
     CLICK_RUNS,
+    DOCUMENT_LAST_PATH,
     DOCUMENT_RUNS,
     HTTP2,
     HTTP3,
@@ -149,6 +151,36 @@ def test_the_page_leaves_the_start_page_only_once_its_module_has_run(monkeypatch
 
     assert targets.index(paths["navigation_location"]) > targets.index(paths["module_dynamic_import"])
     normal_form(recording, run.cases)
+
+
+@pytest.mark.usefixtures("page_program")
+@pytest.mark.parametrize(
+    ("case", "last"),
+    [("document_style", DOCUMENT_LAST_PATH), ("xslt_processing_instruction", "/case/xslt-processing-instruction")],
+)
+def test_a_page_closes_only_once_the_answer_to_its_last_request_has_come(
+    case: str, last: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The server holds that answer, so that a Page which closed as soon as the server has the request would cancel it."""
+    run = run_of(case, HTTP3)
+    assert run is not None
+    answer = server_module.respond_on
+
+    def hold_the_last(scheme: str, port: int, request: RequestHead) -> Response:
+        answered = answer(scheme, port, request)
+        return replace(answered, hold=_LATE_ANSWER_SECONDS) if request.target == last else answered
+
+    monkeypatch.setattr(server_module, "respond_on", hold_the_last)
+    with (
+        CaptureServer() as server,
+        Session(persona=CHROME_157_WINDOWS, _settings=session_settings(server, run)) as session,
+    ):
+        replay(session, server, run, case)
+    form = normal_form(server.recording(run.route, host=run.host), run.cases)
+
+    http3 = form["http3"]
+    assert isinstance(http3, dict)
+    assert "qpack_decoder" not in json.dumps(http3["streams"])
 
 
 def test_the_known_gaps_list_is_written_the_way_the_command_writes_it() -> None:

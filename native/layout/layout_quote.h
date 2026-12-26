@@ -50,6 +50,7 @@ class LayoutQuote final : public LayoutInline {
  public:
   // `quote` is kOpenQuote, kCloseQuote, or one of the two that only count.
   LayoutQuote(Document& document, CssValueId quote);
+  ~LayoutQuote() override;
 
   const char* GetName() const override;
 

@@ -156,6 +156,7 @@ v8::Local<v8::Context> NewWorkerContext(v8::Isolate* isolate,
 v8::Local<v8::Context> NewPaintWorkletContext(
     v8::Isolate* isolate,
     Window& window,
+    WorkletModuleResponsesMap& module_responses_map,
     DidCreateScriptContext did_create) {
   // The window's context gave the isolate's data its hooks.
   const v8::Local<v8::ObjectTemplate> global_template =
@@ -168,7 +169,7 @@ v8::Local<v8::Context> NewPaintWorkletContext(
   const v8::Context::Scope context_scope(context);
   bindings::SetWorklet(context);
   PaintWorkletGlobalScope* const scope =
-      PaintWorkletGlobalScope::Create(window);
+      PaintWorkletGlobalScope::Create(window, module_responses_map);
   scope->AssociateWithContext(isolate, context);
   scope->BindToContext(isolate, context);
   // The window's, which the scope's own opaque origin has no part in.
@@ -178,9 +179,10 @@ v8::Local<v8::Context> NewPaintWorkletContext(
       window.CrossOriginIsolatedCapability());
   bindings::SetCrossOriginIsolated(context,
                                    window.CrossOriginIsolatedCapability());
+  did_create(context);
+  // What the console hears of them, it hears again of each scope.
   scope->InitContentSecurityPolicy(
       window.GetContentSecurityPolicy()->GetParsedPolicies());
-  did_create(context);
   bindings::InstallPaintWorkletInterfaceObjects(context);
   isolate->InstallConditionalFeatures(context);
   return context;

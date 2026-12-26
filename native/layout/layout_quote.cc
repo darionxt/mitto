@@ -135,6 +135,8 @@ LayoutQuote::LayoutQuote(Document& document, CssValueId quote)
   SetDocumentForAnonymous(document);
 }
 
+LayoutQuote::~LayoutQuote() = default;
+
 const char* LayoutQuote::GetName() const {
   return "LayoutQuote";
 }

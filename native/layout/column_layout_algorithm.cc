@@ -27,6 +27,7 @@
 #include "mitto/layout/layout_result.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/length_utils.h"
+#include "mitto/layout/list/unpositioned_list_marker.h"
 #include "mitto/layout/logical_box_fragment.h"
 #include "mitto/layout/logical_fragment_link.h"
 #include "mitto/layout/multicol_break_token_data.h"
@@ -312,7 +313,17 @@ struct ResultWithOffset {
 
 ColumnLayoutAlgorithm::ColumnLayoutAlgorithm(
     const LayoutAlgorithmParams& params)
-    : LayoutAlgorithm(params) {}
+    : LayoutAlgorithm(params) {
+  // When a list item has multicol, |ColumnLayoutAlgorithm| needs to keep
+  // track of the list marker instead of the child layout algorithm. See
+  // |BlockLayoutAlgorithm|.
+  if (const BlockNode marker_node = Node().ListMarkerBlockNodeIfListItem();
+      marker_node && !marker_node.ListMarkerOccupiesWholeLine() &&
+      (!GetBreakToken() || GetBreakToken()->HasUnpositionedListMarker())) {
+    container_builder_.SetUnpositionedListMarker(
+        UnpositionedListMarker(marker_node));
+  }
+}
 
 ColumnLayoutAlgorithm::~ColumnLayoutAlgorithm() = default;
 
@@ -442,6 +453,8 @@ const LayoutResult* ColumnLayoutAlgorithm::LayoutWithinColumnLimit() {
 
   container_builder_.SetFragmentsTotalBlockSize(block_size);
   container_builder_.SetIntrinsicBlockSize(intrinsic_block_size_);
+
+  PositionAnyUnclaimedListMarker();
 
   if (InvolvedInBlockFragmentation(container_builder_)) [[unlikely]] {
     // In addition to establishing one, we're nested inside another
@@ -1246,6 +1259,11 @@ const LayoutResult* ColumnLayoutAlgorithm::LayoutLine(
     has_processed_first_child_ = true;
     container_builder_.SetPreviousBreakAfter(EBreakBetween::kAuto);
 
+    // Only the first column in a line may attempt to place any unpositioned
+    // list-item. This matches the behavior in Gecko, and also to some extent
+    // with how baselines are propagated inside a multicol container.
+    AttemptToPositionListMarker(new_columns[0].Fragment(), line_offset);
+
     // We're adding a line with content. We can update the intrinsic block-size
     // (which will also be used as layout position for subsequent content), and
     // reset the margin strut (it has already been incorporated into the
@@ -1380,6 +1398,8 @@ BreakStatus ColumnLayoutAlgorithm::LayoutSpanner(
   // content, where only the first column may contribute with a baseline.
   PropagateBaselineFromChild(spanner_fragment, offset.block_offset);
 
+  AttemptToPositionListMarker(spanner_fragment, block_offset);
+
   *margin_strut = MarginStrut();
   margin_strut->Append(margins.block_end, /* is_quirky */ false);
 
@@ -1387,6 +1407,45 @@ BreakStatus ColumnLayoutAlgorithm::LayoutSpanner(
   has_processed_first_child_ = true;
 
   return BreakStatus::kContinue;
+}
+
+void ColumnLayoutAlgorithm::AttemptToPositionListMarker(
+    const PhysicalBoxFragment& child_fragment,
+    LayoutUnit block_offset) {
+  const UnpositionedListMarker marker =
+      container_builder_.GetUnpositionedListMarker();
+  if (!marker) {
+    return;
+  }
+  DCHECK(Node().IsListItem());
+
+  const std::optional<LayoutUnit> baseline =
+      marker.ContentAlignmentBaseline(GetConstraintSpace(), child_fragment);
+  if (!baseline) {
+    return;
+  }
+
+  // AddToBox() may increase the specified block-offset, which is bad, since it
+  // means that we may need to refragment. Blink ignores the adjustment.
+  marker.AddToBox(GetConstraintSpace(), Style().GetFontBaseline(),
+                  BorderScrollbarPadding(),
+                  *marker.Layout(GetConstraintSpace(), Style()), *baseline,
+                  &block_offset, &container_builder_);
+
+  container_builder_.ClearUnpositionedListMarker();
+}
+
+void ColumnLayoutAlgorithm::PositionAnyUnclaimedListMarker() {
+  const UnpositionedListMarker marker =
+      container_builder_.GetUnpositionedListMarker();
+  if (!marker) {
+    return;
+  }
+  // Position the list marker without aligning with line boxes.
+  marker.AddToBoxWithoutLineBoxes(GetConstraintSpace(),
+                                  *marker.Layout(GetConstraintSpace(), Style()),
+                                  &container_builder_, &intrinsic_block_size_);
+  container_builder_.ClearUnpositionedListMarker();
 }
 
 void ColumnLayoutAlgorithm::PropagateBaselineFromChild(

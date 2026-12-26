@@ -18,11 +18,14 @@ source_set("geometry") {
   ]
 }
 
-# Blink's paths and rounded rects over Skia's path code, apart from the rest,
-# so that only what measures or builds paths takes Skia in: motion paths and
-# the basic shapes that they follow.
+# Blink's paths, and its rects with round and other corners, over Skia's path
+# code, apart from the rest, so that only what measures or builds paths takes
+# Skia in: motion paths, the basic shapes that they follow, and the borders of
+# boxes.
 source_set("path") {
   sources = [
+    "contoured_rect.cc",
+    "contoured_rect.h",
     "float_rounded_rect.cc",
     "float_rounded_rect.h",
     "path.cc",

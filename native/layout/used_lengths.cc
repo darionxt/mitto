@@ -72,6 +72,7 @@
 #include "mitto/layout/layout_result.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/length_utils.h"
+#include "mitto/layout/list/layout_outside_list_marker.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/sticky_position.h"
@@ -421,6 +422,11 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
     return false;
   }
   if (box && !HasGeometry(*box)) {
+    return true;
+  }
+  if (const auto* const marker =
+          DynamicTo<LayoutOutsideListMarker>(layout_object_);
+      marker && marker->HasStandInSize()) {
     return true;
   }
   if (box && box->IsRelPositioned() && IsPositionOffset(property_id) &&

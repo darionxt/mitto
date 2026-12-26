@@ -567,37 +567,36 @@ def test_a_frame_updates_animations_before_its_callbacks_and_starts_pending_ones
 
 @pytest.mark.usefixtures("page_program")
 def test_an_animation_of_the_compositor_starts_at_the_time_of_a_frame_from_before_the_navigation() -> None:
-    """A document that loads between two vsyncs gets a first frame that has the time of the earlier one, for which its
+    """A document that comes between two vsyncs gets a first frame that has the time of the earlier one, for which its
     timeline and its callbacks have 0. An animation that Chrome's compositor runs starts at the frame's own time then,
     which is negative, and so does each that starts along with it."""
-    # A display whose vsyncs are far apart, so that a frame's document loads between two of them on a busy runner too.
     machine = mitto.Machine.draw(seed=4, refresh_rate=24)
     script = """
       (async () => {
-        const load = (animations) => new Promise((resolve) => {
+        // The first document of an iframe is there at once, so that the task that makes it asks for its frame too. That
+        // frame has the time of the last vsync, unless one comes meanwhile, however long the frame itself takes.
+        const startInNewDocument = (animations) => new Promise((resolve) => {
           const frame = document.createElement('iframe');
-          window.tell = (result) => {
-            frame.remove();
-            resolve(result);
-          };
-          frame.srcdoc = `<div></div><div></div><script>
-            requestAnimationFrame((time) => {
-              const started = ${JSON.stringify(animations)}.map(([keyframes, options, style], index) => {
-                const target = document.querySelectorAll('div')[index];
-                target.style = style ?? '';
-                return target.animate(keyframes, {duration: 100000, ...options});
-              });
-              Promise.all(started.map(({ready}) => ready)).then(
-                  () => parent.tell({time, starts: started.map(({startTime}) => startTime)}));
-            });
-          </script>`;
           document.body.append(frame);
+          const {contentDocument, contentWindow} = frame;
+          contentDocument.body.innerHTML = '<div>box</div><div>box</div>';
+          contentWindow.requestAnimationFrame(async (time) => {
+            const started = animations.map(([keyframes, options, style, box], index) => {
+              const target = contentDocument.querySelectorAll('div')[box ?? index];
+              target.style = style ?? '';
+              return target.animate(keyframes, {duration: 100000, ...options});
+            });
+            await Promise.all(started.map(({ready}) => ready));
+            const starts = started.map(({startTime}) => startTime);
+            frame.remove();
+            resolve({time, starts});
+          });
         });
         const startsInFrameFromBefore = async (...animations) => {
           for (let i = 0; i < 30; ++i) {
             // Three vsyncs, after which no more frames are on their way for the last document.
             await new Promise((resolve) => setTimeout(resolve, 125));
-            const {time, starts} = await load(animations);
+            const {time, starts} = await startInNewDocument(animations);
             if (time === 0) {
               return starts.every((start) => start === starts[0]) ? Math.sign(starts[0]) : starts;
             }
@@ -616,6 +615,11 @@ def test_an_animation_of_the_compositor_starts_at_the_time_of_a_frame_from_befor
           'transform with an end delay': await startsInFrameFromBefore([move, {endDelay: 1}]),
           'transform without a box': await startsInFrameFromBefore([move, {}, 'display: none']),
           'transform of an inline box': await startsInFrameFromBefore([move, {}, 'display: inline']),
+          'transform of an empty box': await startsInFrameFromBefore([move, {}, 'height: 0; overflow: hidden']),
+          'transform of an empty box with text': await startsInFrameFromBefore([move, {}, 'height: 0']),
+          'two transforms of one box': await startsInFrameFromBefore([move], [move, {}, '', 0]),
+          'transform and opacity of one box': await startsInFrameFromBefore([move], [{opacity: [0, 1]}, {}, '', 0]),
+          'opacity of a hidden box': await startsInFrameFromBefore([{opacity: [0, 1]}, {}, 'visibility: hidden']),
         };
       })()
     """
@@ -632,7 +636,76 @@ def test_an_animation_of_the_compositor_starts_at_the_time_of_a_frame_from_befor
         "transform with an end delay": 0,
         "transform without a box": 0,
         "transform of an inline box": 0,
+        "transform of an empty box": 0,
+        "transform of an empty box with text": -1,
+        "two transforms of one box": 0,
+        "transform and opacity of one box": -1,
+        "opacity of a hidden box": 0,
     }
+
+
+@pytest.mark.usefixtures("page_program")
+def test_a_reversed_animation_of_the_compositor_finishes_after_its_delay() -> None:
+    """A frame can find it right at the end of its start delay, as the times of frames are rounded to 0.1 ms. As in Blink,
+    it needs no other frame then, though it finishes only at 0. Chrome's compositor asks for one if it runs it."""
+    machine = mitto.Machine.draw(seed=4, refresh_rate=100)
+    script = """
+      (async () => {
+        const target = document.body.appendChild(document.createElement('div'));
+        target.textContent = 'box';
+        // Without the compositor's frame, about one in six is never told.
+        for (let i = 0; i < 40; ++i) {
+          const animation = target.animate({opacity: [0, 1]}, {duration: 1000, delay: 10});
+          await animation.ready;
+          animation.currentTime = 20;
+          animation.reverse();
+          const isTold = await new Promise((resolve) => {
+            const timeout = setTimeout(() => resolve(false), 3000);
+            animation.finished.then(() => { clearTimeout(timeout); resolve(true); });
+          });
+          if (!isTold) {
+            return i;
+          }
+          animation.cancel();
+        }
+        return 'all';
+      })()
+    """
+    with mitto.Session(machine=machine) as session, session._open_page("about:blank") as page:  # pyright: ignore[reportPrivateUsage]
+        assert page.evaluate(script, timeout=_TIMEOUT_SECONDS) == "all"
+
+
+@pytest.mark.usefixtures("page_program")
+def test_an_animation_in_a_new_frame_is_replaced_by_the_time_it_has_finished() -> None:
+    """The compositor runs no animation of an empty box, and none beside another of the same property. Such an animation
+    starts at the time of the timeline, which is 0 in a first frame that has the time of an earlier vsync. The next frame
+    finishes it, and the update that does so replaces it before its promise settles."""
+    machine = mitto.Machine.draw(seed=4, refresh_rate=24)
+    script = """
+      (async () => {
+        const states = [];
+        for (let i = 0; i < 6; ++i) {
+          // Three vsyncs, after which no more frames are on their way.
+          await new Promise((resolve) => setTimeout(resolve, 125));
+          const outer = document.createElement('iframe');
+          document.body.append(outer);
+          const inner = outer.contentDocument.createElement('iframe');
+          outer.contentDocument.body.append(inner);
+          const box = inner.contentDocument.createElement('div');
+          box.textContent = i % 2 ? 'box' : '';
+          inner.contentDocument.body.append(box);
+          const [lower, upper] = [1, 2].map(() => box.animate({opacity: 1}, {duration: 1, fill: 'forwards'}));
+          await lower.finished;
+          states.push(`${lower.replaceState} ${upper.replaceState}`);
+          outer.remove();
+        }
+        return states;
+      })()
+    """
+    with mitto.Session(machine=machine) as session, session._open_page("about:blank") as page:  # pyright: ignore[reportPrivateUsage]
+        out = page.evaluate(script, timeout=_TIMEOUT_SECONDS)
+
+    assert out == ["removed active"] * 6
 
 
 # Effects

@@ -220,6 +220,11 @@ class Color {
   float Alpha() const { return alpha_; }
   void SetAlpha(float alpha) { alpha_ = alpha; }
   ColorSpace GetColorSpace() const { return color_space_; }
+  // The space in which the color goes over into another one of its kind.
+  // https://drafts.csswg.org/css-color-4/#interpolation-space
+  ColorSpace GetColorInterpolationSpace() const {
+    return IsLegacy() ? ColorSpace::kSRGBLegacy : ColorSpace::kOklab;
+  }
 
   int Red() const;
   int Green() const;

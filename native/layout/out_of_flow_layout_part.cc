@@ -1165,7 +1165,7 @@ AnchorEvaluatorImpl OutOfFlowLayoutPart::CreateAnchorEvaluator(
     }
     if (fragment.HasAnchorsToPropagate()) {
       FragmentBuilder::PropagateChildAnchors(
-          fragment, stitched_offset,
+          fragment, stitched_offset, *container_builder_.GetLayoutObject(),
           container_builder_.Style().GetWritingDirection(),
           stitched_container_size,
           container_builder_.AnchorOptionsForChild(fragment),

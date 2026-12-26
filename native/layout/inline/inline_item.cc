@@ -7,9 +7,9 @@
 
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
-#include "mitto/dom/element.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_inline.h"
+#include "mitto/layout/layout_replaced.h"
 #include "mitto/style/computed_style.h"
 
 namespace mitto {
@@ -84,6 +84,7 @@ void InlineItem::ComputeBoxProperties() {
       is_empty_item_ = true;
       return;
 
+    case kListMarker:
     case kBidiControl:
     case kOpenRubyColumn:
     case kCloseRubyColumn:
@@ -150,20 +151,8 @@ bool InlineItem::ShouldCreateBoxFragment() const {
 }
 
 bool InlineItem::IsImage() const {
-  // Blink makes a LayoutImage for an image, an image button, a <video> and an
-  // <audio>, and for an <object> or <embed> whose resource is an image, which
-  // mitto does not load.
   const LayoutObject* const object = GetLayoutObject();
-  if (!object || !object->IsLayoutReplaced()) {
-    return false;
-  }
-  const Node* const node = object->GetNode();
-  if (!node || !node->IsElementNode()) {
-    return false;
-  }
-  const auto& element = static_cast<const Element&>(*node);
-  return element.HasHTMLTagName(u"img") || element.HasHTMLTagName(u"input") ||
-         element.HasHTMLTagName(u"video") || element.HasHTMLTagName(u"audio");
+  return object && mitto::IsImage(*object);
 }
 
 void InlineItem::UpdateIndex(InlineItems& items) {

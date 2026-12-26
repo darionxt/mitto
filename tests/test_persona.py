@@ -39,7 +39,9 @@ NEW_KIND_BASELINES = [baseline for baseline in KIND_BASELINES if baseline not in
 
 # A worker's script comes from the browser, which sends it no hints, and //net gives it User-Agent after Referer.
 WORKER = RequestKind.WORKER
-KINDS_WITH_HINTS = [kind for kind in RequestKind if kind is not WORKER]
+# A worklet's modules do not come from a document's fetcher, which alone adds the hints.
+KINDS_WITHOUT_HINTS = [WORKER, RequestKind.PAINT_WORKLET]
+KINDS_WITH_HINTS = [kind for kind in RequestKind if kind not in KINDS_WITHOUT_HINTS]
 
 _CLIENT_HINTS_PREFIX = "client_hints_"
 
@@ -247,6 +249,7 @@ def test_the_priority_gives_the_http3_priority_update_of_the_baseline(baseline: 
         (RequestKind.MODULE, FetchParams("cors", "script", "same-origin")),
         (RequestKind.XHR, FetchParams("cors", "empty", "same-origin", header_order="xhr")),
         (RequestKind.WORKER, FetchParams("same-origin", "worker", "same-origin")),
+        (RequestKind.PAINT_WORKLET, FetchParams("cors", "paintworklet", "same-origin")),
         (RequestKind.BEACON, FetchParams("no-cors", "empty", "include")),
         (RequestKind.IFRAME, FetchParams("navigate", "iframe", "include")),
         (RequestKind.OBJECT, FetchParams("navigate", "object", "include")),
@@ -386,8 +389,9 @@ def test_a_persona_has_every_hint_a_server_can_ask_for_and_that_chrome_sends_of_
 
 
 @pytest.mark.parametrize("release", WINDOWS_PERSONAS)
-def test_a_workers_script_has_no_hint(release: str) -> None:
-    names = {name.lower() for name, _ in PERSONAS[release].request_defaults(WORKER)["headers"]}
+@pytest.mark.parametrize("kind", KINDS_WITHOUT_HINTS)
+def test_a_workers_script_has_no_hint(release: str, kind: RequestKind) -> None:
+    names = {name.lower() for name, _ in PERSONAS[release].request_defaults(kind)["headers"]}
 
     assert names.isdisjoint(HINTS_A_SERVER_ASKS_FOR | SENT_BY_DEFAULT)
 

@@ -4,6 +4,8 @@
 # currentcolor, and custom properties. Nothing here knows the DOM or V8.
 # docs/runtime.md says how it works.
 
+import("//mitto/style/interpolation/interpolation.gni")
+
 source_set("style") {
   # ComputedStyle's storage, which the style generator writes with the tables
   # that the parser of CSS compiles.
@@ -58,6 +60,10 @@ source_set("style") {
     "computed_value_table.h",
     "content_data.cc",
     "content_data.h",
+    "counter_style.cc",
+    "counter_style.h",
+    "counter_style_map.cc",
+    "counter_style_map.h",
     "css_flip_revert_value.cc",
     "css_flip_revert_value.h",
     "css_length_conversion.cc",
@@ -156,6 +162,8 @@ source_set("style") {
     "style_variables.h",
     "style_will_change_data.cc",
     "style_will_change_data.h",
+    "svg_path_builder.cc",
+    "svg_path_builder.h",
     "system_colors.cc",
     "system_colors.h",
     "system_fonts.cc",
@@ -167,15 +175,19 @@ source_set("style") {
     "try_tactic_transform.h",
     "try_value_flips.cc",
     "try_value_flips.h",
+    "ua_counter_styles.cc",
+    "ua_counter_styles.h",
     "variable_names.cc",
     "variable_names.h",
     "writing_direction_mode.cc",
     "writing_direction_mode.h",
     "writing_mode_utils.h",
   ]
+  sources += mitto_interpolation_sources
   deps = [
     ":default_style_sheet_texts",
     "//mitto:string_hasher",
+    "//third_party/icu:icuuc",
   ]
   public_deps = [
     "//base",
@@ -254,12 +266,14 @@ executable("style_test") {
     "//mitto/test/style/color_resolution_test.cc",
     "//mitto/test/style/computed_style_test.cc",
     "//mitto/test/style/computed_value_test.cc",
+    "//mitto/test/style/counter_style_test.cc",
     "//mitto/test/style/css_length_conversion_test.cc",
     "//mitto/test/style/css_to_length_conversion_data_test.cc",
     "//mitto/test/style/css_token_sequence_test.cc",
     "//mitto/test/style/custom_property_test.cc",
     "//mitto/test/style/default_style_sheets_test.cc",
     "//mitto/test/style/font_builder_test.cc",
+    "//mitto/test/style/interpolation_test.cc",
     "//mitto/test/style/length_test.cc",
     "//mitto/test/style/logical_property_test.cc",
     "//mitto/test/style/rule_features_test.cc",

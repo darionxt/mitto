@@ -27,6 +27,7 @@
 #include "base/check.h"
 #include "base/check_op.h"
 #include "mitto/dom/editing_strategy.h"
+#include "mitto/dom/flat_tree.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/node_traversal.h"
 #include "mitto/dom/position.h"
@@ -39,11 +40,12 @@ namespace {
 // Returns the child node in `parent` if `parent` is one of ancestors of
 // `node`, otherwise null.
 // See https://dom.spec.whatwg.org/#boundary-points
+template <typename Traversal>
 const Node* FindChildInAncestors(const Node& node, const Node& parent) {
   DCHECK_NE(&node, &parent);
   const Node* candidate = &node;
-  for (const Node* ancestor = node.ParentNode(); ancestor;
-       ancestor = ancestor->ParentNode()) {
+  for (const Node* ancestor = Traversal::Parent(node); ancestor;
+       ancestor = Traversal::Parent(*ancestor)) {
     if (ancestor == &parent) {
       return candidate;
     }
@@ -52,18 +54,12 @@ const Node* FindChildInAncestors(const Node& node, const Node& parent) {
   return nullptr;
 }
 
-uint32_t OffsetInContainerNodeOf(const Position& position) {
-  return position.IsOffsetInAnchor() ? position.OffsetInContainerNode()
-                                     : position.ComputeOffsetInContainerNode();
-}
-
-}  // namespace
-
-int16_t ComparePositionsInDomTree(const Node& container_a,
-                                  uint32_t offset_a,
-                                  const Node& container_b,
-                                  uint32_t offset_b,
-                                  bool* disconnected) {
+template <typename Traversal>
+int16_t ComparePoints(const Node& container_a,
+                      uint32_t offset_a,
+                      const Node& container_b,
+                      uint32_t offset_b,
+                      bool* disconnected) {
   if (disconnected) {
     *disconnected = false;
   }
@@ -81,19 +77,19 @@ int16_t ComparePositionsInDomTree(const Node& container_a,
   // Case 2: node C (container B or an ancestor) is a child node of A. A point
   // right before C comes before what is in C.
   if (const Node* const child =
-          FindChildInAncestors(container_b, container_a)) {
-    return offset_a <= NodeTraversal::Index(*child) ? -1 : 1;
+          FindChildInAncestors<Traversal>(container_b, container_a)) {
+    return offset_a <= Traversal::Index(*child) ? -1 : 1;
   }
 
   // Case 3: node C (container A or an ancestor) is a child node of B.
   if (const Node* const child =
-          FindChildInAncestors(container_a, container_b)) {
-    return offset_b <= NodeTraversal::Index(*child) ? 1 : -1;
+          FindChildInAncestors<Traversal>(container_a, container_b)) {
+    return offset_b <= Traversal::Index(*child) ? 1 : -1;
   }
 
   // case 4: containers A & B are siblings, or children of siblings
   const Node* const common_ancestor =
-      NodeTraversal::CommonAncestor(container_a, container_b);
+      Traversal::CommonAncestor(container_a, container_b);
   if (!common_ancestor) {
     if (disconnected) {
       *disconnected = true;
@@ -101,11 +97,26 @@ int16_t ComparePositionsInDomTree(const Node& container_a,
     return 0;
   }
   const Node* const child_a =
-      FindChildInAncestors(container_a, *common_ancestor);
+      FindChildInAncestors<Traversal>(container_a, *common_ancestor);
   const Node* const child_b =
-      FindChildInAncestors(container_b, *common_ancestor);
-  return NodeTraversal::Index(*child_a) < NodeTraversal::Index(*child_b) ? -1
-                                                                         : 1;
+      FindChildInAncestors<Traversal>(container_b, *common_ancestor);
+  return Traversal::Index(*child_a) < Traversal::Index(*child_b) ? -1 : 1;
+}
+
+uint32_t OffsetInContainerNodeOf(const Position& position) {
+  return position.IsOffsetInAnchor() ? position.OffsetInContainerNode()
+                                     : position.ComputeOffsetInContainerNode();
+}
+
+}  // namespace
+
+int16_t ComparePositionsInDomTree(const Node& container_a,
+                                  uint32_t offset_a,
+                                  const Node& container_b,
+                                  uint32_t offset_b,
+                                  bool* disconnected) {
+  return ComparePoints<NodeTraversal>(container_a, offset_a, container_b,
+                                      offset_b, disconnected);
 }
 
 int16_t ComparePositions(const Position& position_a,
@@ -146,6 +157,21 @@ int16_t ComparePositions(const Position& position_a,
       *node_b, has_descendant_b ? 0 : OffsetInContainerNodeOf(position_b),
       /*disconnected=*/nullptr);
   return result ? result : bias;
+}
+
+int16_t ComparePositions(const PositionInFlatTree& position_a,
+                         const PositionInFlatTree& position_b) {
+  DCHECK(position_a.IsNotNull());
+  DCHECK(position_b.IsNotNull());
+
+  const Node* const container_a = position_a.ComputeContainerNode();
+  const Node* const container_b = position_b.ComputeContainerNode();
+  if (!container_a || !container_b) {
+    return 0;
+  }
+  return ComparePoints<FlatTreeTraversal>(
+      *container_a, position_a.ComputeOffsetInContainerNode(), *container_b,
+      position_b.ComputeOffsetInContainerNode(), /*disconnected=*/nullptr);
 }
 
 }  // namespace mitto

@@ -116,6 +116,10 @@ class AnimationFrameController {
   // ScriptedAnimationController::EnqueueEvent(): `event` fires at `target` in
   // the next frame, before its callbacks.
   void EnqueueEvent(EventTarget& target, Event& event);
+  // ScriptedAnimationController::EnqueuePerFrameEvent(): the same, unless an
+  // event of that type waits for `target` already, as one `scroll` tells of
+  // all that a frame scrolled.
+  void EnqueuePerFrameEvent(EventTarget& target, Event& event);
 
   // ScriptedAnimationController::EnqueueTask(), as Document's
   // EnqueueAnimationFrameTask() asks it: `task` runs in the next frame, after
@@ -128,6 +132,9 @@ class AnimationFrameController {
   // what came near the viewport: `steps` runs at the end of the next frame,
   // after its callbacks.
   void RequestPostLifecycleSteps(base::OnceClosure steps);
+  // Whether the lifecycle of a frame has seen the last change that
+  // StyleChangeCount() counts.
+  bool HadFrameSinceStyleChange() const;
 
   // The animations of the window's document need a frame. Its end, which
   // UpdateAnimationsAtEnd() is, does away with the need.
@@ -186,6 +193,9 @@ class AnimationFrameController {
   // of `step` that wait now fire, and the rest wait on.
   enum class EventStep {
     kPageReveal,
+    kResize,
+    // `scroll` and `scrollend`, and what comes with scroll snapping.
+    kScroll,
     // Those of no other step, such as a dialog's close.
     kOther,
   };
@@ -235,6 +245,8 @@ class AnimationFrameController {
   std::vector<base::OnceClosure> tasks_;
   bool has_autofocus_candidates_ = false;
   std::vector<base::OnceClosure> post_lifecycle_steps_;
+  // StyleChangeCount() at the last frame, or none before the first.
+  std::optional<uint64_t> style_change_count_of_frame_;
   int32_t last_id_ = 0;
   bool animations_need_frame_ = false;
   bool frame_requested_ = false;

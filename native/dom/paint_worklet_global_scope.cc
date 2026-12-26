@@ -18,6 +18,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_paint_worklet_global_scope.h"
 #include "mitto/dom/callback_method_retriever.h"
+#include "mitto/dom/paint_worklet.h"
 #include "mitto/dom/window.h"
 #include "v8/include/v8-function.h"
 #include "v8/include/v8-isolate.h"
@@ -97,12 +98,17 @@ CSSPaintDefinition& CSSPaintDefinition::operator=(const CSSPaintDefinition&) =
 CSSPaintDefinition::~CSSPaintDefinition() = default;
 
 // static
-PaintWorkletGlobalScope* PaintWorkletGlobalScope::Create(Window& window) {
-  return bindings::MakeGarbageCollected<PaintWorkletGlobalScope>(window);
+PaintWorkletGlobalScope* PaintWorkletGlobalScope::Create(
+    Window& window,
+    WorkletModuleResponsesMap& module_responses_map) {
+  return bindings::MakeGarbageCollected<PaintWorkletGlobalScope>(
+      window, module_responses_map);
 }
 
-PaintWorkletGlobalScope::PaintWorkletGlobalScope(Window& window)
-    : WorkletGlobalScope(window) {}
+PaintWorkletGlobalScope::PaintWorkletGlobalScope(
+    Window& window,
+    WorkletModuleResponsesMap& module_responses_map)
+    : WorkletGlobalScope(window, module_responses_map) {}
 
 PaintWorkletGlobalScope::~PaintWorkletGlobalScope() = default;
 
@@ -150,7 +156,11 @@ void PaintWorkletGlobalScope::RegisterPaint(
     return;
   }
   // The getters that ran may have registered the name, which this replaces.
-  paint_definitions_.insert_or_assign(name, std::move(definition));
+  const CSSPaintDefinition& registered =
+      paint_definitions_.insert_or_assign(name, std::move(definition))
+          .first->second;
+  GetWindow().PaintWorklet()->RegisterCSSPaintDefinition(name, registered,
+                                                         exception_state);
 }
 
 const CSSPaintDefinition* PaintWorkletGlobalScope::FindDefinition(

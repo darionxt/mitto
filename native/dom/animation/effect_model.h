@@ -41,14 +41,9 @@
 #include <optional>
 #include <string_view>
 
-namespace mitto {
+#include "mitto/style/interpolation/composite_operation.h"
 
-// https://drafts.csswg.org/web-animations-1/#the-compositeoperation-enumeration
-enum class CompositeOperation {
-  kReplace,
-  kAdd,
-  kAccumulate,
-};
+namespace mitto {
 
 // The one that `name`, a CompositeOperation or CompositeOperationOrAuto of Web
 // IDL, stands for, or nullopt for "auto".

@@ -18,6 +18,10 @@ FontSelector::~FontSelector() {
   CHECK(lists_.empty());
 }
 
+bool FontSelector::HasFaces() const {
+  return true;
+}
+
 void FontSelector::FontFaceInvalidated(FontInvalidationReason reason) {
   CHECK(!is_asked_);
   for (base::LinkNode<FontFallbackList>* node = lists_.head();

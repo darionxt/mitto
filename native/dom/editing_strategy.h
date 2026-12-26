@@ -36,6 +36,9 @@ class EditingAlgorithm : public Traversal {
   // Positions. Be sure to call `ParentAnchoredEquivalent()` on a Position
   // before using it to create a DOM Range, or an exception will be thrown.
   static uint32_t LastOffsetForEditing(const Node& node);
+  // The outermost node around `node`, or `node` itself, that the user can only
+  // select as a whole, by `user-select: all`, or null.
+  static const Node* RootUserSelectAllForNode(const Node* node);
 };
 
 extern template class EditingAlgorithm<NodeTraversal>;

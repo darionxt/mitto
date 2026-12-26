@@ -139,6 +139,7 @@ class Modulator;
 class Navigation;
 class NavigationClient;
 class Navigator;
+class PaintWorklet;
 class Performance;
 class Scheduler;
 class Screen;
@@ -147,6 +148,7 @@ class StyleMedia;
 class TrustedTypePolicyFactory;
 class Viewport;
 class VisualViewport;
+class WorkletScopeFactory;
 
 class Window final : public WindowProperties, public ExecutionContext {
  public:
@@ -360,7 +362,21 @@ class Window final : public WindowProperties, public ExecutionContext {
   BarProp* Scrollbars() { return Bar(kScrollbars); }
   BarProp* Statusbar() { return Bar(kStatusbar); }
   BarProp* Toolbar() { return Bar(kToolbar); }
+  // The viewport's scroll offset, in CSS pixels, and what moves it, which
+  // element_scrolling.cc defines beside Element's.
+  double ScrollX();
+  double ScrollY();
+  double PageXOffset() { return ScrollX(); }
+  double PageYOffset() { return ScrollY(); }
+  v8::Local<v8::Promise> ScrollTo(double x, double y);
+  v8::Local<v8::Promise> ScrollTo(const bindings::ScrollToOptions& options);
+  v8::Local<v8::Promise> ScrollBy(double x, double y);
+  v8::Local<v8::Promise> ScrollBy(const bindings::ScrollToOptions& options);
   mitto::VisualViewport* VisualViewport();
+  // The same if VisualViewport() has made it, or null.
+  mitto::VisualViewport* ExistingVisualViewport() const {
+    return visual_viewport_.Get();
+  }
   mitto::Viewport* Viewport();
   mitto::StyleMedia* StyleMedia();
   mitto::Navigation* Navigation();
@@ -374,6 +390,18 @@ class Window final : public WindowProperties, public ExecutionContext {
   // HighlightRegistry::From() makes the window's supplement, also for a window
   // that its frame no longer shows.
   HighlightRegistry* Highlights();
+  // CSS.paintWorklet: its PaintWorklet, made the first time, as Blink's
+  // PaintWorklet::From() makes the window's supplement, or null for a window
+  // whose context has gone without one.
+  mitto::PaintWorklet* PaintWorklet();
+  // What makes the global scopes of its worklets. Without one, as in the Page
+  // program given a script, the promise of an addModule() stays pending.
+  void SetWorkletScopeFactory(WorkletScopeFactory* factory) {
+    worklet_scope_factory_ = factory;
+  }
+  WorkletScopeFactory* GetWorkletScopeFactory() const {
+    return worklet_scope_factory_;
+  }
   uint32_t RequestIdleCallback(v8::Local<v8::Function> callback,
                                const bindings::IdleRequestOptions& options);
   void CancelIdleCallback(uint32_t handle);
@@ -596,6 +624,8 @@ class Window final : public WindowProperties, public ExecutionContext {
   // callbacks, as Blink's Document::EnqueueAnimationFrameEvent() does. Nothing
   // fires in a window with no frames.
   void EnqueueAnimationFrameEvent(EventTarget& target, mitto::Event& event);
+  // The same, unless an event of its type waits for `target` already.
+  void EnqueuePerFrameEvent(EventTarget& target, mitto::Event& event);
   // `task` runs in the next animation frame, after its events and before its
   // callbacks, as Blink's Document::EnqueueAnimationFrameTask() has it.
   // Nothing runs in a window with no frames.
@@ -605,6 +635,8 @@ class Window final : public WindowProperties, public ExecutionContext {
   // `steps` runs in the post-lifecycle steps of the next animation frame,
   // and never in a window with no frames.
   void RequestPostLifecycleSteps(base::OnceClosure steps);
+  // Whether a frame came after the last change that can change a style.
+  bool HadFrameSinceStyleChange() const;
   // The window's frames wait until its document is ready to render, as
   // LocalFrameView's lifecycle updates do, from a navigation's commit until
   // Document::BeginLifecycleUpdatesIfRenderingReady().
@@ -663,6 +695,8 @@ class Window final : public WindowProperties, public ExecutionContext {
   cppgc::Member<Modulator> modulator_;
   cppgc::Member<CustomElementRegistry> custom_elements_;
   cppgc::Member<HighlightRegistry> highlights_;
+  cppgc::Member<mitto::PaintWorklet> paint_worklet_;
+  raw_ptr<WorkletScopeFactory> worklet_scope_factory_ = nullptr;
   cppgc::Member<mitto::Crypto> crypto_;
   cppgc::Member<mitto::Scheduler> scheduler_;
   cppgc::Member<mitto::CookieStore> cookie_store_;

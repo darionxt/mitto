@@ -126,7 +126,7 @@ scoped_refptr<const CssValue> ConsumeCounterContent(
   }
   scoped_refptr<const CssCustomIdentValue> identifier;
   scoped_refptr<const CssValue> list_style;
-  std::u16string separator;
+  std::optional<std::u16string> separator;
   {
     CssTokenStream::RestoringBlockGuard guard(stream);
     stream.ConsumeWhitespace();

@@ -54,6 +54,7 @@
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/measure_cache.h"
 #include "mitto/layout/physical_box_fragment.h"
+#include "mitto/layout/scrollable_area.h"
 #include "mitto/layout/table/layout_table_cell.h"
 #include "mitto/style/computed_style.h"
 
@@ -168,6 +169,7 @@ LayoutBox::LayoutBox(Node* node) : LayoutBoxModelObject(node) {
 LayoutBox::~LayoutBox() = default;
 
 void LayoutBox::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(scrollable_area_);
   visitor->Trace(layout_results_);
   visitor->Trace(measure_cache_);
   LayoutBoxModelObject::Trace(visitor);
@@ -216,8 +218,9 @@ bool LayoutBox::LacksBreaks() const {
 
 bool LayoutBox::IsMonolithicInBlink() const {
   return IsInline() || IsSemiReplaced() || IsLayoutReplaced() ||
-         IsScrollContainer() || (Parent() && IsWritingModeRoot()) ||
-         ShouldApplySizeContainment() || Style().HasLineClamp();
+         IsLayoutOutsideListMarker() || IsScrollContainer() ||
+         (Parent() && IsWritingModeRoot()) || ShouldApplySizeContainment() ||
+         Style().HasLineClamp();
 }
 
 bool LayoutBox::CreatesNewFormattingContext() const {
@@ -346,6 +349,21 @@ PhysicalBoxStrut LayoutBox::ComputeScrollbars() const {
 
 BoxStrut LayoutBox::ComputeLogicalScrollbars() const {
   return ComputeScrollbars().ConvertToLogical(Style().GetWritingDirection());
+}
+
+ScrollableArea& LayoutBox::EnsureScrollableArea() {
+  DCHECK(IsScrollContainer());
+  if (!scrollable_area_) {
+    scrollable_area_ = bindings::MakeGarbageCollected<ScrollableArea>(*this);
+  }
+  return *scrollable_area_;
+}
+
+void LayoutBox::DisposeScrollableArea() {
+  if (scrollable_area_) {
+    scrollable_area_->Dispose();
+    scrollable_area_ = nullptr;
+  }
 }
 
 OverflowClipAxes LayoutBox::GetOverflowClipAxes() const {
@@ -1266,15 +1284,20 @@ void LayoutBox::UpdateFromStyle() {
                            RespectsCSSOverflow());
   if (!IsScrollContainer()) {
     scrollbars_.reset();
+    DisposeScrollableArea();
     return;
   }
   if (!scrollbars_) {
     scrollbars_ = std::make_unique<Scrollbars>();
   }
   scrollbars_->UpdateAfterStyleChange(*this);
+  if (!scrollable_area_ && ScrollableArea::HasSavedOffset(*this)) {
+    EnsureScrollableArea();
+  }
 }
 
 void LayoutBox::WillBeDestroyed() {
+  DisposeScrollableArea();
   // A fragment of an ancestor may outlive the box, and is not to lead to it.
   if (measure_cache_) {
     measure_cache_->LayoutObjectWillBeDestroyed();

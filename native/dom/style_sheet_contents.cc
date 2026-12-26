@@ -110,6 +110,30 @@ void ApplyUrlRequestModifiers(const CssUrlRequestModifiers& modifiers,
   }
 }
 
+void PrepareFetchOfCssUrl(const Document& document,
+                          const CssUrlData& url,
+                          FetchParameters& params) {
+  // CSSUrlData::ResolveUrl(): one that may be dangling markup has to show it,
+  // which the fetch of it blocks.
+  params.url =
+      url.IsPotentiallyDanglingMarkup() && !url.UnresolvedUrl().empty()
+          ? document.CompleteUrlKeepingFailure(url.UnresolvedUrl())
+          : url.ResolvedUrl();
+  const CssReferrer* const referrer = url.Referrer();
+  if (referrer) {
+    params.referrer_policy = referrer->policy;
+    SetStyleSheetReferrer(document, referrer->referrer, params);
+  }
+  ApplyUrlRequestModifiers(url.Modifiers(), params);
+  if (!referrer) {
+    params.referrer_policy = FetchReferrerPolicy::kNoReferrer;
+  } else if (params.referrer_policy == FetchReferrerPolicy::kDefault) {
+    // ReferrerUtils::MojoReferrerPolicyResolveDefault(): Chrome's own, and not
+    // that of the document.
+    params.referrer_policy = FetchReferrerPolicy::kStrictOriginWhenCrossOrigin;
+  }
+}
+
 bool IsLaxMimeTypeCheck(const Document& document, const Resource& resource) {
   // ResourceResponse::IsCorsSameOrigin(): a basic or cors response, not an
   // opaque one.
@@ -217,6 +241,7 @@ void StyleSheetContents::ParseAuthorStyleSheet(std::u16string_view text) {
   options.referrer =
       base::MakeRefCounted<CssReferrer>(referrer_.referrer, referrer_.policy);
   options.image_names = document->StyleImageNames();
+  options.on_font_source = document->FontSourceCallback();
   options.origin_clean = origin_clean_;
   options.is_html_document = document->IsHTMLDocument() && !is_detached;
   options.is_secure_context =

@@ -30,6 +30,7 @@
 #include "mitto/layout/geometry/margin_strut.h"
 #include "mitto/layout/layout_input_node.h"
 #include "mitto/layout/layout_result.h"
+#include "mitto/layout/list/unpositioned_list_marker.h"
 #include "mitto/layout/logical_fragment_link.h"
 #include "mitto/layout/oof_node_for_fragmentation.h"
 #include "mitto/layout/oof_positioned_node.h"
@@ -131,6 +132,18 @@ class FragmentBuilder {
   ExclusionSpace& GetExclusionSpace() { return exclusion_space_; }
   void SetExclusionSpace(const ExclusionSpace& exclusion_space) {
     exclusion_space_ = exclusion_space;
+  }
+
+  // The outside marker of a list item, while it waits for a place.
+  const UnpositionedListMarker& GetUnpositionedListMarker() const {
+    return unpositioned_list_marker_;
+  }
+  void SetUnpositionedListMarker(const UnpositionedListMarker& marker) {
+    DCHECK(!unpositioned_list_marker_ || !marker);
+    unpositioned_list_marker_ = marker;
+  }
+  void ClearUnpositionedListMarker() {
+    unpositioned_list_marker_ = UnpositionedListMarker();
   }
 
   // See |ConstraintSpace::LinesUntilClamp()|.
@@ -308,9 +321,10 @@ class FragmentBuilder {
   void PropagateChildAnchors(const PhysicalFragment& child,
                              LogicalOffset child_offset);
   // Adds a child that is an anchor to a map, and the anchors in it. The offset
-  // is in a container of this size.
+  // is in a container of this size, whose box is `container_object`.
   static void PropagateChildAnchors(const PhysicalFragment& child,
                                     const LogicalOffset& child_offset,
+                                    const LayoutObject& container_object,
                                     WritingDirectionMode writing_direction,
                                     const LogicalSize& container_size,
                                     AnchorMap::SetOptions options,
@@ -474,6 +488,8 @@ class FragmentBuilder {
   MarginStrut end_margin_strut_;
   ExclusionSpace exclusion_space_;
   std::optional<int> lines_until_clamp_;
+
+  UnpositionedListMarker unpositioned_list_marker_;
 
   // See LayoutResult::BlockEndAnnotationSpace().
   LayoutUnit block_end_annotation_space_;

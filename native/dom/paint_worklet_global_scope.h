@@ -30,6 +30,9 @@ struct CSSPaintDefinition {
   CSSPaintDefinition& operator=(const CSSPaintDefinition&);
   ~CSSPaintDefinition();
 
+  friend bool operator==(const CSSPaintDefinition&,
+                         const CSSPaintDefinition&) = default;
+
   // Its inputProperties: those of CSS, and the custom ones.
   std::vector<CssPropertyId> native_invalidation_properties;
   std::vector<std::u16string> custom_invalidation_properties;
@@ -40,9 +43,12 @@ struct CSSPaintDefinition {
 class PaintWorkletGlobalScope final : public WorkletGlobalScope {
  public:
   // A new scope of the paint worklet of `window`, on the current isolate.
-  static PaintWorkletGlobalScope* Create(Window& window);
+  static PaintWorkletGlobalScope* Create(
+      Window& window,
+      WorkletModuleResponsesMap& module_responses_map);
 
-  explicit PaintWorkletGlobalScope(Window& window);
+  PaintWorkletGlobalScope(Window& window,
+                          WorkletModuleResponsesMap& module_responses_map);
   ~PaintWorkletGlobalScope() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
