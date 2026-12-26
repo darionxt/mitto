@@ -644,6 +644,7 @@ def test_an_animation_of_the_compositor_starts_at_the_time_of_a_frame_from_befor
     }
 
 
+@pytest.mark.usefixtures("page_program")
 def test_a_reversed_animation_of_the_compositor_finishes_after_its_delay() -> None:
     """A frame can find it right at the end of its start delay, as the times of frames are rounded to 0.1 ms. As in Blink,
     it needs no other frame then, though it finishes only at 0. Chrome's compositor asks for one if it runs it."""
