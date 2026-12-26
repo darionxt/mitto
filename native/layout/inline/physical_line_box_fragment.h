@@ -54,10 +54,15 @@ class PhysicalLineBoxFragment final : public PhysicalFragment {
   // True if there's hanging (e.g., preserved trailing spaces) in this line.
   bool HasHanging() const { return has_hanging_; }
 
+  // Whether the line is only there for a float or a block that is resumed after
+  // a break, while the text goes on somewhere else.
+  bool IsLineForParallelFlow() const { return is_line_for_parallel_flow_; }
+
  private:
   const FontHeight metrics_;
   const TextDirection base_direction_;
   const bool has_hanging_;
+  const bool is_line_for_parallel_flow_;
 };
 
 template <>

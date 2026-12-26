@@ -53,7 +53,7 @@ class LineWidthsTest {
                                          /*previous_break_token=*/nullptr);
     SimpleInlineChildLayoutContext context(node, &container_builder);
     InlineLayoutAlgorithm algorithm(node, space, /*break_token=*/nullptr,
-                                    &context);
+                                    /*column_spanner_path=*/nullptr, &context);
     ExclusionSpace exclusion_space(space.GetExclusionSpace());
     LeadingFloats leading_floats;
     algorithm.PositionLeadingFloats(exclusion_space, leading_floats);
