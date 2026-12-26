@@ -654,6 +654,8 @@ void HTMLInputElement::SetValueFromRenderer(const std::u16string& value) {
   DCHECK(value == SanitizeValue(value) || SanitizeValue(value).empty());
   non_attribute_value_ = value;
   has_dirty_value_ = true;
+  PseudoStateChanged(CssPseudoType::kValid);
+  PseudoStateChanged(CssPseudoType::kInvalid);
   UpdatePlaceholderVisibility();
   // The input event that the control fires on its own, a text field's
   // default event handler, is not for a change that no one typed.

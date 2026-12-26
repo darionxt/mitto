@@ -32,7 +32,11 @@
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_form_control_element.h"
+#include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
+#include "mitto/dom/html_text_area_element.h"
+#include "mitto/dom/input_type.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/selector_checker.h"
 #include "mitto/dom/shadow_root.h"
@@ -190,6 +194,8 @@ constexpr auto kAttributes =
     });
 constexpr auto kTexts = std::to_array<std::u16string_view>(
     {u"", u"text", u"א", u"p { color: gray }"});
+constexpr auto kValues =
+    std::to_array<std::u16string_view>({u"", u"1", u"3", u"7"});
 constexpr auto kPseudoElements = std::to_array<PseudoId>(
     {kPseudoIdBefore, kPseudoIdSelection, kPseudoIdDetailsContent});
 
@@ -217,6 +223,9 @@ constexpr auto kFormSheets = std::to_array<std::u16string_view>({
     u":indeterminate { left: 1px } :checked + * { right: 1px }"
     u":invalid { top: 1px }",
     u":has(:invalid) { left: 1px } p:has(~ :default) { right: 1px }",
+    u":placeholder-shown { left: 1px } :placeholder-shown ~ * { right: 1px }"
+    u":in-range { top: 1px } :out-of-range + * { bottom: 1px }"
+    u":user-invalid { left: 2px } :user-valid + * { right: 2px }",
 });
 // A control, or what can hold one, with its attributes. Radio buttons of one
 // group and the forms' buttons come often, as each changes others of its kind.
@@ -226,6 +235,8 @@ constexpr auto kNewControls =
         {u"input", u"required="},
         {u"input", u"required= form=f"},
         {u"input", u"required= form=g"},
+        {u"input", u"placeholder=x"},
+        {u"input", u"type=number min=2 max=5 required="},
         {u"input", u"type=checkbox checked="},
         {u"input", u"type=radio name=r"},
         {u"input", u"type=radio name=r required="},
@@ -239,6 +250,7 @@ constexpr auto kNewControls =
         {u"select", u"required="},
         {u"select", u"required= form=f"},
         {u"textarea", u"required="},
+        {u"textarea", u"placeholder=x"},
         {u"form", u""},
         {u"p", u""},
     });
@@ -318,13 +330,14 @@ class RandomChanges {
     }
   }
 
-  // Only lets controls and what holds them come, go and move, as a change of
-  // most attributes renews every style and would hide what these leave out.
+  // Only lets controls and what holds them come, go and move, and gives fields
+  // other values, as a change of most attributes renews every style and would
+  // hide what these leave out.
   void ChangeControls() {
     std::vector<cppgc::Persistent<Element>> elements = Elements();
     Element& element = AnyOf(elements);
     Element& parent = AnyParentOf(elements);
-    switch (numbers_.Below(3)) {
+    switch (numbers_.Below(5)) {
       case 0: {
         Element& child = NewControl();
         if (numbers_.Below(2) == 0) {
@@ -352,6 +365,10 @@ class RandomChanges {
           Log(parent, {u"to"});
           Insert(parent, element, next == &element ? nullptr : next);
         }
+        return;
+      case 3:
+      case 4:
+        ChangeValue(elements);
         return;
     }
   }
@@ -455,6 +472,47 @@ class RandomChanges {
     }
     Log(element, {had_name ? u"not ." : u".", name});
     element.SetAttributeWithoutValidation(u"class", changed);
+  }
+
+  // Gives a field another value, or changes whether it is valid in another way.
+  void ChangeValue(const std::vector<cppgc::Persistent<Element>>& elements) {
+    std::vector<cppgc::Persistent<Element>> fields;
+    for (const cppgc::Persistent<Element>& element : elements) {
+      if (element->HasHTMLTagName(u"textarea") ||
+          (element->HasHTMLTagName(u"input") &&
+           static_cast<HTMLInputElement&>(*element)
+               .GetInputType()
+               .IsTextFieldInputType())) {
+        fields.push_back(element);
+      }
+    }
+    if (fields.empty()) {
+      return;
+    }
+    auto& field = static_cast<HTMLFormControlElement&>(
+        *fields[numbers_.Below(fields.size())]);
+    switch (numbers_.Below(6)) {
+      case 0:
+        Log(field, {u"force user valid"});
+        field.ForceUserValid();
+        return;
+      case 1: {
+        const bool is_valid = numbers_.Below(2) == 0;
+        Log(field, {is_valid ? u"no error" : u"error"});
+        field.SetCustomValidity(is_valid ? u"" : u"x");
+        return;
+      }
+      default: {
+        const std::u16string value(numbers_.Of(kValues));
+        Log(field, {u"value ", value});
+        if (field.HasHTMLTagName(u"input")) {
+          static_cast<HTMLInputElement&>(field).SetValue(value);
+        } else {
+          static_cast<HTMLTextAreaElement&>(field).SetValueForBinding(value);
+        }
+        return;
+      }
+    }
   }
 
   void ChangeText(Element& element) {
@@ -688,6 +746,64 @@ TEST(StyleInvalidationTest, Controls) {
   // The default button of a form is the first of those that submit it.
   EXPECT_EQ(kept(u":default { color: red }", u"button", u"d"), "");
   EXPECT_EQ(kept(u":has(:invalid) { color: red }", u"input", u"b"), "");
+}
+
+// A value changes the styles of others only by whether the form and the
+// fieldsets around are valid with it, and only where a rule asks for that.
+TEST(StyleInvalidationTest, Values) {
+  // What stays as the control, which is in `a` and `b` and beside `c`, gets the
+  // value.
+  const auto kept = [](std::u16string_view rule, std::u16string_view control) {
+    const StyledDocument document(base::StrCat(
+        {u"<!DOCTYPE html><style>", rule,
+         u"</style><form id=a><fieldset id=b><p id=c></p>", control,
+         u"</fieldset></form><form id=e><p id=f></p></form><p id=g></p>"}));
+    Element& element = document.ById(u"d");
+    return Kept(document, u"abcdefg", [&] {
+      if (element.HasHTMLTagName(u"input")) {
+        static_cast<HTMLInputElement&>(element).SetValue(u"2");
+      } else {
+        static_cast<HTMLTextAreaElement&>(element).SetValueForBinding(u"2");
+      }
+    });
+  };
+  constexpr std::u16string_view kInput = u"<input id=d required placeholder=x>";
+  constexpr std::u16string_view kTextArea =
+      u"<textarea id=d required placeholder=x></textarea>";
+  constexpr std::u16string_view kNumber =
+      u"<input id=d type=number min=1 max=3 required>";
+  for (const std::u16string_view control : {kInput, kTextArea, kNumber}) {
+    SCOPED_TRACE(base::UTF16ToUTF8(control));
+    EXPECT_EQ(kept(u".a { left: 1px }", control), "abcdefg");
+    EXPECT_EQ(kept(u":invalid { left: 1px }", control), "efg");
+    EXPECT_EQ(kept(u":has(:invalid) { left: 1px }", control), "");
+  }
+  for (const std::u16string_view control : {kInput, kTextArea}) {
+    SCOPED_TRACE(base::UTF16ToUTF8(control));
+    EXPECT_EQ(kept(u":placeholder-shown { left: 1px }", control), "abcefg");
+    EXPECT_EQ(kept(u":placeholder-shown + p { left: 1px }", control), "abefg");
+  }
+  EXPECT_EQ(kept(u":in-range { left: 1px }", kNumber), "abcefg");
+}
+
+// Also a field without a placeholder that shows or goes with the value.
+TEST(StyleInvalidationTest, ValuesOfRequiredFields) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><style>:invalid { left: 1px }</style>"
+      u"<form id=a><textarea id=b required></textarea></form>"
+      u"<form id=c><input id=d required></form>");
+  const auto left = [&](std::u16string_view id) {
+    return ValuesOf(document.StyleOf(id), "left: 0px");
+  };
+  for (const std::u16string_view id : {u"a", u"b", u"c", u"d"}) {
+    EXPECT_EQ(left(id), "left: 1px");
+  }
+  static_cast<HTMLTextAreaElement&>(document.ById(u"b"))
+      .SetValueForBinding(u"1");
+  static_cast<HTMLInputElement&>(document.ById(u"d")).SetValue(u"1");
+  for (const std::u16string_view id : {u"a", u"b", u"c", u"d"}) {
+    EXPECT_EQ(left(id), "left: auto");
+  }
 }
 
 // A control that another form owns counts there.

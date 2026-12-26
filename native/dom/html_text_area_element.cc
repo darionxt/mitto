@@ -32,6 +32,7 @@
 #include "base/notreached.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_text_area_element.h"
+#include "mitto/css/css_selector.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/form_control_attributes.h"
@@ -185,6 +186,8 @@ void HTMLTextAreaElement::SetValueCommon(
 
   value_ = normalized_value;
   SetInnerEditorValue(value_);
+  PseudoStateChanged(CssPseudoType::kValid);
+  PseudoStateChanged(CssPseudoType::kInvalid);
 
   // Programmatic value changes trigger a full-replace update so
   // OpaqueRange offsets are recomputed against the new text. Callers that
