@@ -71,7 +71,6 @@
 #include "mitto/dom/remote_window.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
-#include "mitto/dom/worker_global_scope.h"
 #include "mitto/page_messages.h"
 #include "url/gurl.h"
 #include "url/scheme_host_port.h"
@@ -442,6 +441,8 @@ PageRequestKind KindOf(const FetchRequestData& data) {
         return PageRequestKind::kModuleCss;
       case FetchDestination::kWorker:
         return PageRequestKind::kWorker;
+      case FetchDestination::kPaintWorklet:
+        return PageRequestKind::kPaintWorklet;
       default:
         return PageRequestKind::kModule;
     }
@@ -476,6 +477,7 @@ PageRequestKind KindOf(const FetchRequestData& data) {
     case FetchDestination::kJson:
     case FetchDestination::kText:
     case FetchDestination::kWorker:
+    case FetchDestination::kPaintWorklet:
       // Only a module's fetch has these destinations.
       NOTREACHED();
   }
@@ -517,13 +519,14 @@ PageFetcher::PageFetcher(PageRequests& requests,
 void PageFetcher::TakeFrameCacheMode(FetchRequestData& request) const {
   // PrepareResourceRequestForCacheAccess(): a request of the default mode
   // takes the one that FrameFetchContext::ResourceRequestCachePolicy() gives,
-  // where a worker's FetchContext leaves the default. An EventSource's has
-  // no-store of its own, and Chrome's browser fetches a favicon. A document's
-  // fetcher is its window's.
+  // where a worker's FetchContext leaves the default, and so does the one that
+  // fetches a worklet's modules with the window's settings. An EventSource's
+  // has no-store of its own, and Chrome's browser fetches a favicon. A
+  // document's fetcher is its window's.
   // Upstream: third_party/blink/renderer/platform/loader/fetch/resource_request_utils.cc
   ExecutionContext* const context = context_.Get();
   if (request.cache_mode != FetchCacheMode::kDefault ||
-      kind_ != Kind::kDocument || !context ||
+      kind_ != Kind::kDocument || !context || request.csp_of_worklet ||
       request.destination == FetchDestination::kEventSource ||
       request.destination == FetchDestination::kFavicon) {
     return;
@@ -949,6 +952,7 @@ StaleRevalidator PageFetcher::StaleRevalidatorFor(
   revalidation_checks.request_context = checks.request_context;
   revalidation_checks.url_before_redirects = GURL(request.url);
   revalidation_checks.outside_settings = checks.outside_settings;
+  revalidation_checks.csp_of_worklet = checks.csp_of_worklet;
   return base::BindOnce(&PageFetcher::ScheduleStaleRevalidation,
                         weak_factory_.GetWeakPtr(), std::move(request),
                         std::move(revalidation_checks), finishes);
@@ -977,11 +981,7 @@ void PageFetcher::RevalidateStale(PageRequest request,
   // changed since, as a meta element can, but reports nothing
   // (CalculateReportingDisposition()). One that they block ends before it
   // goes, with an entry of its own, as any blocked request.
-  ContentSecurityPolicy* const csp =
-      checks.outside_settings && !context->IsWindow()
-          ? static_cast<WorkerGlobalScope*>(context)
-                ->OutsideContentSecurityPolicy()
-          : context->GetContentSecurityPolicy();
+  ContentSecurityPolicy* const csp = PoliciesOf(*context, checks);
   const RequestCSPOptions options{
       .reporting =
           ContentSecurityPolicy::ReportingDisposition::kSuppressReporting};

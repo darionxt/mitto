@@ -559,6 +559,19 @@
         "Sec-Fetch-Dest: style"
       ]
     },
+    "paint_worklet": {
+      "credentials_mode": "same-origin",
+      "priority": "MEDIUM",
+      "priority_incremental": false,
+      "headers": [
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+        "Origin: <origin>",
+        "Accept: */*",
+        "Sec-Fetch-Site: same-origin",
+        "Sec-Fetch-Mode: cors",
+        "Sec-Fetch-Dest: paintworklet"
+      ]
+    },
     "prefetch": {
       "credentials_mode": "include",
       "priority": "IDLE",

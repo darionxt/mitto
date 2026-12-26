@@ -139,6 +139,7 @@ class Modulator;
 class Navigation;
 class NavigationClient;
 class Navigator;
+class PaintWorklet;
 class Performance;
 class Scheduler;
 class Screen;
@@ -147,6 +148,7 @@ class StyleMedia;
 class TrustedTypePolicyFactory;
 class Viewport;
 class VisualViewport;
+class WorkletScopeFactory;
 
 class Window final : public WindowProperties, public ExecutionContext {
  public:
@@ -374,6 +376,18 @@ class Window final : public WindowProperties, public ExecutionContext {
   // HighlightRegistry::From() makes the window's supplement, also for a window
   // that its frame no longer shows.
   HighlightRegistry* Highlights();
+  // CSS.paintWorklet: its PaintWorklet, made the first time, as Blink's
+  // PaintWorklet::From() makes the window's supplement, or null for a window
+  // whose context has gone without one.
+  mitto::PaintWorklet* PaintWorklet();
+  // What makes the global scopes of its worklets. Without one, as in the Page
+  // program given a script, the promise of an addModule() stays pending.
+  void SetWorkletScopeFactory(WorkletScopeFactory* factory) {
+    worklet_scope_factory_ = factory;
+  }
+  WorkletScopeFactory* GetWorkletScopeFactory() const {
+    return worklet_scope_factory_;
+  }
   uint32_t RequestIdleCallback(v8::Local<v8::Function> callback,
                                const bindings::IdleRequestOptions& options);
   void CancelIdleCallback(uint32_t handle);
@@ -663,6 +677,8 @@ class Window final : public WindowProperties, public ExecutionContext {
   cppgc::Member<Modulator> modulator_;
   cppgc::Member<CustomElementRegistry> custom_elements_;
   cppgc::Member<HighlightRegistry> highlights_;
+  cppgc::Member<mitto::PaintWorklet> paint_worklet_;
+  raw_ptr<WorkletScopeFactory> worklet_scope_factory_ = nullptr;
   cppgc::Member<mitto::Crypto> crypto_;
   cppgc::Member<mitto::Scheduler> scheduler_;
   cppgc::Member<mitto::CookieStore> cookie_store_;

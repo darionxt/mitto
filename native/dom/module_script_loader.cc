@@ -56,7 +56,9 @@
 #include "mitto/dom/resource.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/window.h"
+#include "mitto/dom/window_task.h"
 #include "mitto/dom/worker_global_scope.h"
+#include "mitto/dom/worklet_global_scope.h"
 #include "mitto/encoding/content_type.h"
 #include "mitto/encoding/text_resource_decoder.h"
 #include "mitto/header_rules.h"
@@ -187,6 +189,7 @@ class ModuleScriptLoader::FetchClient final : public mitto::FetchClient {
     response_url_ = GURL(head.url);
     headers_ = head.headers;
     opaque_ = head.opaque;
+    loader_->has_cors_response_ = head.cors;
     unencoded_digests_ = head.unencoded_digests;
     // ResourceLoader::DidReceiveResponseInternal(): a status of 400 or more
     // fails a script resource as its response comes, which in a worker no
@@ -283,6 +286,11 @@ void ModuleScriptLoader::FetchInternal(const ModuleScriptFetchRequest& request,
   ExecutionContext* const context = modulator_->GetExecutionContext();
   if (context && context->IsWindow()) {
     FetchThroughDocument(request, *static_cast<Window*>(context));
+    return;
+  }
+  if (context && context->IsWorklet()) {
+    FetchThroughResponsesMap(request,
+                             *static_cast<WorkletGlobalScope*>(context));
     return;
   }
   // The worker's ResourceFetcher holds it to the policies of its fetch client
@@ -470,6 +478,103 @@ void ModuleScriptLoader::FetchThroughDocument(
   resource->AddClient(this);
 }
 
+void ModuleScriptLoader::FetchThroughResponsesMap(
+    const ModuleScriptFetchRequest& request,
+    WorkletGlobalScope& global_scope) {
+  // FetchParameters::SetCrossOriginAccessControl() has taken a user and a
+  // password from it by then.
+  url_ = WithoutUserInfo(request.url);
+  if (global_scope.GetModuleResponsesMap()->GetEntry(
+          url_, expected_module_type_, *this)) {
+    return;
+  }
+  // The fetch client settings are the window's (CreateOutsideSettingsFetcher()
+  // of its FetchClientSettingsObjectSnapshot), but the policies are the
+  // worklet's copy of the window's, whose violations only the console hears of.
+  Window& window = global_scope.GetWindow();
+  ContentSecurityPolicy& csp = *global_scope.GetContentSecurityPolicy();
+  const FetchDestination destination =
+      DestinationOf(request.expected_module_type, request.destination);
+  const ContentSecurityPolicy::RequestContext request_context =
+      RequestContextOf(destination);
+  const RequestCSPOptions csp_options{
+      .nonce = options_.nonce,
+      .integrity_metadata = &options_.integrity_metadata,
+      .parser_disposition = options_.parser_state};
+  GURL url = url_;
+  ExecutionContext::CheckCSPForRequest(&csp, request_context, url, csp_options);
+  const bool upgrade_if_insecure = MixedContentChecker::UpgradeInsecureRequest(
+      window, request_context, url, /*outside_settings=*/false);
+  const bool displayable =
+      CanDisplaySubresource(window.GetSecurityOrigin(), url);
+  if (!displayable) {
+    // BaseFetchContext::CanRequestInternal().
+    global_scope.AddConsoleMessage(
+        ConsoleLevel::kError,
+        base::StrCat({"Not allowed to load local resource: ",
+                      url.possibly_invalid_spec()}));
+  }
+  refused_access_ = !displayable ||
+                    !ExecutionContext::AllowedByEnforcedCSP(
+                        &csp, request_context, url, csp_options) ||
+                    MixedContentChecker::ShouldBlockFetch(
+                        window, request_context, url, url,
+                        ContentSecurityPolicy::ReportingDisposition::kReport,
+                        /*outside_settings=*/false) ||
+                    ExecutionContext::BlocksDanglingMarkup(url);
+  // A data: URL is answered in the Page, with no request, from a task.
+  if (!refused_access_ &&
+      (url.SchemeIs(url::kDataScheme) || url.SchemeIsBlob())) {
+    LocalSchemeFetch::Answer answer;
+    if (url.SchemeIs(url::kDataScheme)) {
+      answer = LocalSchemeFetch::AnswerDataUrl(url, "GET");
+    } else {
+      std::optional<BlobUrlRegistry::Entry> entry =
+          PublicUrlManager::Resolve(window, url);
+      answer =
+          entry && entry->origin.IsSameOriginWith(window.GetSecurityOrigin())
+              ? LocalSchemeFetch::AnswerBlobUrl(url, std::move(entry->blob),
+                                                "GET", std::nullopt)
+              : LocalSchemeFetch::AnswerRefusedBlobUrl();
+    }
+    LocalSchemeFetch::Start(std::move(answer),
+                            std::make_unique<FetchClient>(*this), window);
+    return;
+  }
+  Fetcher* const fetcher = window.GetFetcher();
+  if (!fetcher) {
+    global_scope.GetModuleResponsesMap()->SetEntryError(
+        url_, expected_module_type_,
+        {.type = WorkletModuleError::Type::kNetwork});
+    return;
+  }
+  FetchRequestData data;
+  data.method = "GET";
+  data.url = url.spec();
+  data.upgrade_if_insecure = upgrade_if_insecure;
+  data.destination = destination;
+  data.is_module = true;
+  data.mode = FetchMode::kCors;
+  data.credentials = options_.credentials_mode;
+  data.expected_public_keys = ExpectedPublicKeysOf(options_.integrity_metadata);
+  data.referrer_policy = request.options.referrer_policy;
+  if (data.referrer_policy == FetchReferrerPolicy::kDefault) {
+    data.referrer_policy = window.GetReferrerPolicy();
+  }
+  data.referrer = ReferrerOf(request, window, *fetcher);
+  data.priority =
+      ComputeFetchPriority(/*lazy=*/false, options_.fetch_priority_hint,
+                           /*render_blocking=*/false);
+  data.blocked = refused_access_;
+  data.csp_nonce = options_.nonce;
+  data.csp_integrity = options_.integrity_metadata;
+  data.csp_parser_disposition = options_.parser_state;
+  data.csp_of_worklet = &csp;
+  RunInContext(&window, [&] {
+    fetcher->Fetch(std::move(data), std::make_unique<FetchClient>(*this));
+  });
+}
+
 std::string ModuleScriptLoader::ReferrerOf(
     const ModuleScriptFetchRequest& request,
     const ExecutionContext& context,
@@ -557,23 +662,47 @@ void ModuleScriptLoader::NotifyFetchFinished(int net_error,
     Finish(nullptr);
     return;
   }
+  std::vector<std::string> messages;
+  std::optional<ModuleScriptCreationParams> params = CreationParamsOf(
+      net_error, status, response_url, headers, body, integrity, messages);
+  if (context->IsWorklet()) {
+    NotifyWorkletFetchFinished(*static_cast<WorkletGlobalScope*>(context),
+                               net_error, status, integrity.passed,
+                               std::move(params), std::move(messages));
+    return;
+  }
+  for (std::string& message : messages) {
+    context->AddConsoleMessage(ConsoleLevel::kError, std::move(message));
+  }
+  if (!params) {
+    Finish(nullptr);
+    return;
+  }
+  NotifyFetchSucceeded(*params);
+}
+
+std::optional<ModuleScriptCreationParams> ModuleScriptLoader::CreationParamsOf(
+    int net_error,
+    int status,
+    const GURL& response_url,
+    const std::string& headers,
+    const std::string& body,
+    const IntegrityResult& integrity,
+    std::vector<std::string>& messages) const {
   // Step 13.1, WasModuleLoadSuccessful(): the integrity report's errors
   // first, then a body that failed or did not pass integrity, whatever the
   // module's own metadata, and a status that is not ok.
-  for (const std::string& message : integrity.report) {
-    context->AddConsoleMessage(ConsoleLevel::kError, message);
-  }
+  messages.insert(messages.end(), integrity.report.begin(),
+                  integrity.report.end());
   if (net_error != 0 || !integrity.passed || status < 200 || status > 299) {
-    Finish(nullptr);
-    return;
+    return std::nullopt;
   }
   std::string mime_message;
   const std::optional<ResolvedModuleType> resolved_type =
       ResolveFetchedModuleType(headers, expected_module_type_, &mime_message);
   if (!resolved_type) {
-    context->AddConsoleMessage(ConsoleLevel::kError, std::move(mime_message));
-    Finish(nullptr);
-    return;
+    messages.push_back(std::move(mime_message));
+    return std::nullopt;
   }
   // DocumentModuleScriptFetcher::NotifyFinished(): an external module
   // script's base URL is its source URL, the response's, decoded as UTF-8.
@@ -591,6 +720,82 @@ void ModuleScriptLoader::NotifyFetchFinished(int net_error,
     params.response_referrer_policy =
         FetchReferrerPolicyFromHeaderValue(referrer_policy_header);
   }
+  return params;
+}
+
+void ModuleScriptLoader::NotifyWorkletFetchFinished(
+    WorkletGlobalScope& global_scope,
+    int net_error,
+    int status,
+    bool passed_integrity,
+    std::optional<ModuleScriptCreationParams> params,
+    std::vector<std::string> messages) {
+  WorkletModuleResponsesMap& map = *global_scope.GetModuleResponsesMap();
+  if (params) {
+    map.SetEntryParams(url_, expected_module_type_, *params);
+    return;
+  }
+  // The Session fails a response that CORS refuses with ERR_FAILED, and one
+  // whose redirect the policies refuse with ERR_BLOCKED_BY_CLIENT, and no
+  // request in mode cors takes a URL of another scheme than its own and those
+  // that the Page answers, as CorsURLLoader's kCorsDisabledScheme says. A
+  // blob: URL that names nothing for the window fails with ERR_FAILED too, with
+  // no check of access.
+  constexpr int kNetErrorFailed = -2;
+  const bool answered_in_page =
+      url_.SchemeIsBlob() || url_.SchemeIs(url::kDataScheme);
+  const bool is_cors_or_access_check =
+      net_error != 0 && (refused_access_ || net_error == kBlockedByClient ||
+                         (!answered_in_page && (net_error == kNetErrorFailed ||
+                                                !url_.SchemeIsHTTPOrHTTPS())));
+  Window& window = global_scope.GetWindow();
+  const bool is_url_cross_origin = !window.GetSecurityOrigin().IsSameOriginWith(
+      PublicUrlManager::OriginOf(url_, &window));
+  const bool is_opaque_cross_origin =
+      (is_url_cross_origin && !has_cors_response_) || is_cors_or_access_check;
+  WorkletModuleError error;
+  error.is_cross_origin = is_opaque_cross_origin;
+  if (is_cors_or_access_check) {
+    error.type = WorkletModuleError::Type::kCors;
+  } else if (net_error == kHttpResponseCodeFailure ||
+             (net_error == 0 && (status < 200 || status > 299))) {
+    if (is_opaque_cross_origin) {
+      error.type = WorkletModuleError::Type::kNetwork;
+    } else {
+      error.type = WorkletModuleError::Type::kHttp;
+      error.http_status_code = status;
+    }
+  } else if (net_error != 0) {
+    error.type = WorkletModuleError::Type::kNetwork;
+  } else if (!messages.empty()) {
+    error.type = passed_integrity ? WorkletModuleError::Type::kMime
+                                  : WorkletModuleError::Type::kIntegrity;
+  }
+  if (messages.empty()) {
+    messages.push_back(base::StrCat(
+        {"Failed to load worklet module script: ", url_.possibly_invalid_spec(),
+         WorkletModuleErrorSuffix(error)}));
+  }
+  for (std::string& message : messages) {
+    global_scope.AddConsoleMessage(ConsoleLevel::kError, std::move(message));
+  }
+  map.SetEntryError(url_, expected_module_type_, error);
+}
+
+void ModuleScriptLoader::PostTask(base::OnceClosure task) {
+  modulator_->PostTask(std::move(task));
+}
+
+void ModuleScriptLoader::OnFetched(const ModuleScriptCreationParams& params) {
+  NotifyFetchSucceeded(params);
+}
+
+void ModuleScriptLoader::OnFailed() {
+  Finish(nullptr);
+}
+
+void ModuleScriptLoader::NotifyFetchSucceeded(
+    const ModuleScriptCreationParams& params) {
   if (params.response_referrer_policy != FetchReferrerPolicy::kDefault) {
     options_.referrer_policy = params.response_referrer_policy;
   }

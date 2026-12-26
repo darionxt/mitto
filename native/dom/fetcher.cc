@@ -275,6 +275,9 @@ ContentSecurityPolicy::RequestContext RequestContextOf(
   switch (destination) {
     case FetchDestination::kEmpty:
       return RequestContext::kFetch;
+    // WorkletGlobalScope::FetchAndInvokeScript() asks for its modules with a
+    // script's context.
+    case FetchDestination::kPaintWorklet:
     case FetchDestination::kScript:
       return RequestContext::kScript;
     case FetchDestination::kImage:
@@ -323,7 +326,22 @@ FetchRedirectChecks RedirectChecksOf(const FetchRequestData& data) {
   checks.integrity = data.csp_integrity;
   checks.parser_disposition = data.csp_parser_disposition;
   checks.outside_settings = data.csp_outside_settings;
+  checks.csp_of_worklet = data.csp_of_worklet;
   return checks;
+}
+
+ContentSecurityPolicy* PoliciesOf(ExecutionContext& context,
+                                  const FetchRedirectChecks& checks) {
+  if (checks.csp_of_worklet) {
+    return checks.csp_of_worklet.Get();
+  }
+  // A module worker's top-level graph is held to its creator's policies, the
+  // outside settings' (WorkerFetchContext of CreateOutsideSettingsFetcher()).
+  if (checks.outside_settings && !context.IsWindow()) {
+    return static_cast<WorkerGlobalScope&>(context)
+        .OutsideContentSecurityPolicy();
+  }
+  return context.GetContentSecurityPolicy();
 }
 
 bool AllowsRedirect(ExecutionContext& context,
@@ -343,13 +361,7 @@ bool AllowsRedirect(ExecutionContext& context,
       .url_before_redirects = &checks.url_before_redirects,
       .redirect_status =
           ContentSecurityPolicy::RedirectStatus::kFollowedRedirect};
-  // A module worker's top-level graph is held to its creator's policies, the
-  // outside settings' (WorkerFetchContext of CreateOutsideSettingsFetcher()).
-  ContentSecurityPolicy* const csp =
-      checks.outside_settings && !context.IsWindow()
-          ? static_cast<WorkerGlobalScope&>(context)
-                .OutsideContentSecurityPolicy()
-          : context.GetContentSecurityPolicy();
+  ContentSecurityPolicy* const csp = PoliciesOf(context, checks);
   // The network stack might have upgraded to https an http URL. Report-only
   // CSP must be checked with the url prior to that upgrade.
   GURL new_url_prior_upgrade = new_url;

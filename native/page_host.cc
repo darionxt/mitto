@@ -429,6 +429,7 @@ constexpr auto kRequestKindNames =
         {"embed_image", PageRequestKind::kEmbedImage},
         {"track", PageRequestKind::kTrack},
         {"module_css", PageRequestKind::kModuleCss},
+        {"paint_worklet", PageRequestKind::kPaintWorklet},
     });
 constexpr std::string_view kWithBodySuffix = "_with_body";
 // The line of a hyperlink's ping that says where the link was followed from.
@@ -2867,7 +2868,8 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
                      (!context.is_worker && document_origin.opaque() &&
                       (asked.kind == PageRequestKind::kModule ||
                        asked.kind == PageRequestKind::kModuleJson ||
-                       asked.kind == PageRequestKind::kModuleCss) &&
+                       asked.kind == PageRequestKind::kModuleCss ||
+                       asked.kind == PageRequestKind::kPaintWorklet) &&
                       precursor.IsValid() && referrer.SchemeIsHTTPOrHTTPS() &&
                       precursor == url::SchemeHostPort(referrer));
     if (!referrer.is_valid() ||
