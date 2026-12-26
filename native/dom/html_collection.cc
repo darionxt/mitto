@@ -516,7 +516,7 @@ Element* HTMLCollection::NamedItem(const std::u16string& name) const {
   if (name.empty()) {
     return nullptr;
   }
-  const std::vector<Element*> elements = Elements().ToVector();
+  const std::vector<Element*> elements = Elements().ToStdVector();
   for (Element* element : elements) {
     const std::u16string* id = element->FindAttribute(u"id");
     if (id && *id == name) {

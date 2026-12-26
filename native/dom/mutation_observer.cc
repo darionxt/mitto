@@ -443,7 +443,7 @@ std::vector<MutationRecord*> MutationObserver::TakeRecords() {
     taken_records_.push_back(record);
   }
   records_.clear();
-  return taken_records_.ToVector();
+  return taken_records_.ToStdVector();
 }
 
 void MutationObserver::ObservationStarted(

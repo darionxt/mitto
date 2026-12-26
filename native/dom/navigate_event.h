@@ -16,12 +16,12 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <vector>
 
 #include "base/memory/raw_ptr_exclusion.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/frame_loader.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/history_item.h"
 #include "url/gurl.h"
 #include "v8/include/cppgc/member.h"
@@ -183,9 +183,9 @@ class NavigateEvent final : public Event {
   InterceptState intercept_state_ = InterceptState::kNone;
   std::optional<std::u16string> focus_reset_;
   std::optional<std::u16string> scroll_behavior_;
-  std::vector<v8::TracedReference<v8::Function>> handlers_;
-  std::vector<v8::TracedReference<v8::Function>> precommit_handlers_;
-  std::vector<v8::TracedReference<v8::Value>> handler_results_;
+  HeapValueVector<v8::TracedReference<v8::Function>> handlers_;
+  HeapValueVector<v8::TracedReference<v8::Function>> precommit_handlers_;
+  HeapValueVector<v8::TracedReference<v8::Value>> handler_results_;
 };
 
 }  // namespace mitto

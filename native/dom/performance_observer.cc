@@ -236,7 +236,7 @@ void PerformanceObserver::Observe(const bindings::PerformanceObserverInit& init,
            performance->GetBufferedEntriesByType(kind)) {
         entries_.push_back(entry);
       }
-      std::vector<PerformanceEntry*> entries = entries_.ToVector();
+      std::vector<PerformanceEntry*> entries = entries_.ToStdVector();
       std::sort(entries.begin(), entries.end(),
                 PerformanceEntry::StartTimeCompareLessThan);
       for (size_t index = 0; index < entries.size(); ++index) {
@@ -280,7 +280,7 @@ std::vector<PerformanceEntry*> PerformanceObserver::TakeRecords() {
     taken_entries_.push_back(entry);
   }
   entries_.clear();
-  return taken_entries_.ToVector();
+  return taken_entries_.ToStdVector();
 }
 
 bool PerformanceObserver::CanObserve(const PerformanceEntry& entry) const {
@@ -308,7 +308,7 @@ void PerformanceObserver::Deliver(
   // list stays held while its wrapper is made, which can run the collector.
   const cppgc::Persistent<PerformanceObserverEntryList> entry_list =
       bindings::MakeGarbageCollected<PerformanceObserverEntryList>(
-          entries_.ToVector());
+          entries_.ToStdVector());
   entries_.clear();
   requires_dropped_entries_ = false;
 

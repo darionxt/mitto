@@ -1,0 +1,1 @@
+- A Page, whose API stays private, keeps the objects of its own lists alive while it goes through them. Before, a page could crash its own Page process or get a wrong result.

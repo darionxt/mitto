@@ -18,7 +18,7 @@ template <typename Predicate>
 std::vector<PerformanceEntry*> SortedEntries(
     const HeapVector<PerformanceEntry>& entries,
     Predicate keep) {
-  std::vector<PerformanceEntry*> kept = entries.ToVector();
+  std::vector<PerformanceEntry*> kept = entries.ToStdVector();
   std::erase_if(kept,
                 [&keep](PerformanceEntry* entry) { return !keep(*entry); });
   std::sort(kept.begin(), kept.end(),
