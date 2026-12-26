@@ -26,6 +26,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_field_set_element.h"
 #include "mitto/dom/custom_element_definition.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/element_internals.h"
 #include "mitto/dom/html_collection.h"
 #include "mitto/dom/html_legend_element.h"
@@ -126,8 +127,13 @@ void HTMLFieldSetElement::ChildrenChanged(ChildrenChangeType type,
   const bool tells_elements =
       MayHaveFormAssociatedCustomElements() && child.IsElementNode() &&
       static_cast<Element&>(child).HasHTMLTagName(u"legend");
-  // A change of any child takes the focus from a disabled control in a legend.
-  const bool may_blur = AdjustedFocusedElementInTreeScope() &&
+  // Any change of its children takes the focus from a disabled control in a
+  // legend in Blink, whose replaceChild() and others look at the tree again
+  // once a `blur` listener ran. Here only an insertion does, which tells it
+  // last of all, and what else changes leaves it to the next frame's check.
+  const bool may_blur = (type == ChildrenChangeType::kElementInserted ||
+                         type == ChildrenChangeType::kNonElementInserted) &&
+                        AdjustedFocusedElementInTreeScope() &&
                         !GetDocument().StatePreservingAtomicMoveInProgress();
   if (!tells_elements && !may_blur) {
     return;
