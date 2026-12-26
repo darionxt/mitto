@@ -80,6 +80,24 @@ bool HasRemoteFrames(const Frame& frame) {
   return false;
 }
 
+// Runs `run` with the document of `frame`, in the context of its window, if it
+// has both. A hit test needs the context as much as an event does: it may lay
+// the document out and start what its boxes load.
+void RunInContextOf(const Frame& frame,
+                    base::FunctionRef<void(Document&)> run) {
+  Document* const document = event_handling_util::DocumentOf(frame);
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::HandleScope handle_scope(isolate);
+  v8::Local<v8::Context> context;
+  if (!document ||
+      !ExecutionContext::V8ContextOf(isolate, document->DefaultView())
+           .ToLocal(&context)) {
+    return;
+  }
+  const v8::Context::Scope context_scope(context);
+  run(*document);
+}
+
 // FindViewAtLocation(): the topmost frame of the process whose document is at
 // the place of the event.
 Frame& FindLocalRootAt(Frame& top, const WebMouseEvent& event) {
@@ -88,13 +106,13 @@ Frame& FindLocalRootAt(Frame& top, const WebMouseEvent& event) {
   }
   Frame* frame = &top;
   while (true) {
-    Document* const document = event_handling_util::DocumentOf(*frame);
-    Frame* const subframe =
-        document ? event_handling_util::GetTargetSubframe(
-                       event_handling_util::PerformMouseEventHitTest(
-                           *document, event.position_in_widget,
-                           HitTestRequest::kReadOnly | HitTestRequest::kMove))
-                 : nullptr;
+    Frame* subframe = nullptr;
+    RunInContextOf(*frame, [&](Document& document) {
+      subframe = event_handling_util::GetTargetSubframe(
+          event_handling_util::PerformMouseEventHitTest(
+              document, event.position_in_widget,
+              HitTestRequest::kReadOnly | HitTestRequest::kMove));
+    });
     if (!subframe) {
       return LocalRootOf(*frame);
     }
@@ -108,18 +126,18 @@ Frame* FindLocalFrameAt(Frame& local_root, const WebMouseEvent& event) {
   Frame* found = nullptr;
   Frame* frame = &local_root;
   while (frame && &LocalRootOf(*frame) == &local_root) {
-    Document* const document = event_handling_util::DocumentOf(*frame);
-    if (!document) {
-      break;
-    }
-    const HitTestResult result = event_handling_util::PerformMouseEventHitTest(
-        *document, event.position_in_widget,
-        HitTestRequest::kReadOnly | HitTestRequest::kActive);
-    if (!result.InnerNode()) {
-      break;
-    }
-    found = frame;
-    frame = event_handling_util::GetTargetSubframe(result);
+    Frame* subframe = nullptr;
+    RunInContextOf(*frame, [&](Document& document) {
+      const HitTestResult result =
+          event_handling_util::PerformMouseEventHitTest(
+              document, event.position_in_widget,
+              HitTestRequest::kReadOnly | HitTestRequest::kActive);
+      if (result.InnerNode()) {
+        found = frame;
+        subframe = event_handling_util::GetTargetSubframe(result);
+      }
+    });
+    frame = subframe;
   }
   return found;
 }
@@ -152,17 +170,9 @@ void AppendLocalRoots(Frame& frame,
 // of its window, if it has both.
 void RunWithEventHandlerOf(const Frame& frame,
                            base::FunctionRef<void(EventHandler&)> run) {
-  Document* const document = event_handling_util::DocumentOf(frame);
-  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  const v8::HandleScope handle_scope(isolate);
-  v8::Local<v8::Context> context;
-  if (!document ||
-      !ExecutionContext::V8ContextOf(isolate, document->DefaultView())
-           .ToLocal(&context)) {
-    return;
-  }
-  const v8::Context::Scope context_scope(context);
-  run(document->EnsureEventHandler());
+  RunInContextOf(frame, [&run](Document& document) {
+    run(document.EnsureEventHandler());
+  });
 }
 
 // WebInputEvent's CanCoalesce() of two moves.
