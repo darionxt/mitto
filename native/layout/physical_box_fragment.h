@@ -35,6 +35,7 @@ namespace mitto {
 class BoxFragmentBuilder;
 class FragmentItems;
 class Node;
+class TableFragmentData;
 
 class PhysicalBoxFragment final : public PhysicalFragment {
  public:
@@ -155,6 +156,16 @@ class PhysicalBoxFragment final : public PhysicalFragment {
   // `BoxFragmentBuilder::MoveChildrenInDirection`.
   bool HasMovedChildren() const { return has_moved_children_; }
 
+  bool HasDescendantsForTablePart() const {
+    DCHECK(IsTablePart() || IsTableCell());
+    return !children_.empty() || HasOutOfFlowPositionedDescendants();
+  }
+
+  // Null for what is no table.
+  const TableFragmentData* GetTableFragmentData() const {
+    return table_fragment_data_.Get();
+  }
+
   // The margins belong to the container, which says what they came to once it
   // has laid the box out, so they are set on a fragment that exists.
   void SetMarginsFromContainer(const PhysicalBoxStrut& margins) const;
@@ -193,6 +204,7 @@ class PhysicalBoxFragment final : public PhysicalFragment {
   HeapValueVector<PhysicalFragmentLink> children_;
   cppgc::Member<const FragmentItems> items_;
   HeapValueVector<cppgc::Member<Node>> reading_flow_nodes_;
+  cppgc::Member<const TableFragmentData> table_fragment_data_;
 };
 
 template <>

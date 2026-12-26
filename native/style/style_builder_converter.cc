@@ -692,17 +692,23 @@ FontBuilder::Family ConvertFontFamily(const CssValue& value) {
 }
 
 std::vector<StyleFontDescription::Setting<int>> ConvertFontFeatureSettings(
-    StyleResolverState& state,
+    const CssLengthResolver& resolver,
     const CssValue& value) {
   std::map<std::string, int> features;
   if (const auto* const list = DynamicTo<CssValueList>(&value)) {
     for (const scoped_refptr<const CssValue>& item : *list) {
       const auto& feature = To<CssFontFeatureValue>(*item);
       features[base::UTF16ToUTF8(feature.Tag())] =
-          ConvertInteger(state, feature.Value());
+          ComputeInteger(feature.Value(), resolver);
     }
   }
   return SettingsOf(features);
+}
+
+std::vector<StyleFontDescription::Setting<int>> ConvertFontFeatureSettings(
+    StyleResolverState& state,
+    const CssValue& value) {
+  return ConvertFontFeatureSettings(state.LengthConversionData(), value);
 }
 
 StyleFontDescription::Kerning ConvertFontKerning(StyleResolverState& state,
@@ -1116,17 +1122,23 @@ StyleFontDescription::ComputedValue ConvertFontPalette(
 }
 
 std::vector<StyleFontDescription::Setting<float>> ConvertFontVariationSettings(
-    StyleResolverState& state,
+    const CssLengthResolver& resolver,
     const CssValue& value) {
   std::map<std::string, float> axes;
   if (const auto* const list = DynamicTo<CssValueList>(&value)) {
     for (const scoped_refptr<const CssValue>& item : *list) {
       const auto& axis = To<CssFontVariationValue>(*item);
       axes[base::UTF16ToUTF8(axis.Tag())] =
-          ConvertNumber<float>(state, axis.Value());
+          ClampToFloat(ComputeNumber(axis.Value(), resolver));
     }
   }
   return SettingsOf(axes);
+}
+
+std::vector<StyleFontDescription::Setting<float>> ConvertFontVariationSettings(
+    StyleResolverState& state,
+    const CssValue& value) {
+  return ConvertFontVariationSettings(state.LengthConversionData(), value);
 }
 
 FontSelectionValue ConvertFontWeight(StyleResolverState& state,

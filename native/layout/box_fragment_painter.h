@@ -176,13 +176,15 @@ class PhysicalLineBoxFragment;
 // border-shape leaves to its shapes.
 bool HasBorderRadius(const ComputedStyle& style);
 
-// ContouredBorderGeometry::PixelSnappedContouredBorder() and
+// ContouredBorderGeometry::ContouredBorder(), PixelSnappedContouredBorder() and
 // PixelSnappedContouredInnerBorder(): the border box of a box at `border_rect`,
-// and the inside of its borders, snapped to pixels, with the radii of the
-// corners that `style` rounds. A part of an inline box has a round corner only
-// between two sides that it includes, and the inside of borders is of a box
-// with all its sides, as one of one fragment has them. A corner shape other
+// that box and the inside of its borders snapped to pixels, with the radii of
+// the corners that `style` rounds. A part of an inline box has a round corner
+// only between two sides that it includes, and the inside of borders is of a
+// box with all its sides, as one of one fragment has them. A corner shape other
 // than round or square has the curve of round.
+FloatRoundedRect RoundedBorder(const ComputedStyle& style,
+                               const PhysicalRect& border_rect);
 FloatRoundedRect PixelSnappedRoundedBorder(
     const ComputedStyle& style,
     const PhysicalRect& border_rect,

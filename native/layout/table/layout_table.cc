@@ -161,4 +161,12 @@ bool LayoutTable::IsFirstCell(const LayoutTableCell& cell) const {
          (*first_section).GetLayoutBox() == row->Parent();
 }
 
+PhysicalBoxStrut LayoutTable::BorderOutsets() const {
+  if (HasCollapsedBorders() && cached_table_borders_) {
+    return cached_table_borders_->TableBorder().ConvertToPhysical(
+        Style().GetWritingDirection());
+  }
+  return LayoutBlock::BorderOutsets();
+}
+
 }  // namespace mitto

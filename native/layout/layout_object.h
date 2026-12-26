@@ -487,6 +487,10 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool NeedsCollectInlines() const { return needs_collect_inlines_; }
   void SetNeedsCollectInlines();
   void SetChildNeedsCollectInlines();
+
+  // InvalidateSubtreeLayoutForFontUpdates() for one box: marks it for layout
+  // unless its font has been in use since the page's faces last changed.
+  void InvalidateLayoutForFontUpdates();
   void ClearNeedsCollectInlines() { needs_collect_inlines_ = false; }
 
   // Whether the lines of a block hold it, as the last layout of them left it.

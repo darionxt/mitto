@@ -1146,10 +1146,12 @@ KleeneValue EvaluateContainerStyleFeature(Element& container,
   return result;
 }
 
-KleeneValue EvaluateContainerSizeFeature(Element& container,
-                                         const MediaQueryExp& feature,
-                                         const ContainerSizeValues& size,
-                                         StyleEngine& engine) {
+KleeneValue EvaluateContainerSizeFeature(
+    Element& container,
+    const MediaQueryExp& feature,
+    const ContainerSizeValues& size,
+    CssToLengthConversionData::Flags& flags,
+    StyleEngine& engine) {
   // CSSContainerValues.
   const ComputedStyle& style = *container.ComputedStyleOf(engine.Version());
   const ComputedStyle* const root_style =
@@ -1158,7 +1160,6 @@ KleeneValue EvaluateContainerSizeFeature(Element& container,
                                                    root_style);
   const ElementContext context(container, /*part=*/nullptr, kPseudoIdNone,
                                engine);
-  CssToLengthConversionData::Flags flags = 0;
   const CssToLengthConversionData lengths(
       style.GetWritingMode(), fonts, /*line_heights=*/fonts,
       ViewportSizeFor(root_style, engine), /*zoom=*/1, flags, &context);
