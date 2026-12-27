@@ -300,6 +300,11 @@ scoped_refptr<const CssValue> MissingValue() {
       /*context=*/nullptr);
 }
 
+bool IsAttrTainted(const ComputedStyle& style, const std::u16string& name) {
+  const CssVariableData* const data = style.GetVariableData(name);
+  return data && data->IsAttrTainted();
+}
+
 const CssAnimations* CssAnimationsOf(const Element& element) {
   const ElementAnimations* const animations = element.GetElementAnimations();
   return animations ? animations->GetCssAnimations(kPseudoIdNone) : nullptr;
@@ -629,13 +634,18 @@ std::unique_ptr<KeyframeEffectModel> CssTransitions::Calculator::CreateModel(
     return way == InterpolationWay::kNone ? nullptr
                                           : base::WrapRefCounted(&style);
   };
+  // Both have the mark if one does.
+  const bool is_attr_tainted =
+      property.IsCustomProperty() &&
+      (IsAttrTainted(before, property.custom_property_name()) ||
+       IsAttrTainted(after, property.custom_property_name()));
   KeyframeVector keyframes;
   keyframes.push_back(std::make_unique<TransitionKeyframe>(
       CssPropertyValue(property, std::move(start)), style_of(before),
-      style_of(after)));
+      style_of(after), is_attr_tainted));
   keyframes.push_back(std::make_unique<TransitionKeyframe>(
       CssPropertyValue(property, std::move(end)), style_of(after),
-      style_of(after)));
+      style_of(after), is_attr_tainted));
   keyframes.front()->SetOffset(0);
   keyframes.back()->SetOffset(1);
   if (way == InterpolationWay::kNone) {

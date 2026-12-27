@@ -1621,6 +1621,101 @@ def test_a_transition_keeps_its_way(program: Path) -> None:
     assert got == ["250px", "250px", ["width"]]
 
 
+_FROM_ATTRIBUTES = """
+  sheet(`@property --string { syntax: "<string>"; inherits: false; initial-value: "" }
+         @property --any { syntax: "*"; inherits: false }`);
+  const values = { a: '"data:,a"', b: '"data:,b"', attribute: 'attr(data-url)' };
+  // An element that goes over between two of the values, of which it tries to make an image.
+  const start = (name, from, to) => {
+    const element = document.createElement('div');
+    element.dataset.url = 'data:,c';
+    element.style.cssText = `${name}: ${values[from]}; transition: ${name} 100s linear allow-discrete;
+                             background-image: image-set(var(${name}))`;
+    document.body.append(element);
+    read(element, 'opacity');
+    element.style.setProperty(name, values[to]);
+    return element;
+  };
+  const look = (element) => read(element, 'background-image') === 'none' ? 'none' : 'image';
+  const lookAt = (element, times) => times.map((time) => {
+    pauseAt(element, time);
+    return look(element);
+  });
+"""
+
+
+def test_a_transition_of_a_value_from_an_attribute(program: Path) -> None:
+    """No URL is made of what attr() gave, also on the way. That of a registered custom property counts as such a value in
+    both halves if it comes from one or goes to one, and that of another only while it is one."""
+    got = _evaluate(
+        program,
+        _FROM_ATTRIBUTES
+        + """
+        const run = (...way) => lookAt(start(...way), [10000, 90000]).join(' ');
+        return ['--string', '--any', '--free'].map((name) =>
+          [run(name, 'a', 'attribute'), run(name, 'attribute', 'a'), run(name, 'a', 'b')]);
+        """,
+    )
+    assert got == [
+        ["none none", "none none", "image image"],
+        ["none none", "none none", "image image"],
+        ["image none", "none image", "image image"],
+    ]
+
+
+def test_a_transition_from_an_image_to_an_attribute(program: Path) -> None:
+    """The first half has the value of the start, also where what a script reads of it would parse as none."""
+    got = _evaluate(
+        program,
+        """
+        sheet(`@property --image { syntax: "<image> | <string>"; inherits: false; initial-value: "initial" }`);
+        const element = add(`--image: image-set('data:,a' 1dppx); transition: --image 100s linear allow-discrete`);
+        element.dataset.url = 'data:,c';
+        const start = read(element, '--image');
+        element.style.setProperty('--image', 'attr(data-url)');
+        return [start, ...[10000, 90000].map((time) => {
+          pauseAt(element, time);
+          return read(element, '--image');
+        })];
+        """,
+    )
+    assert got == ['url("data:,a") 1dppx', 'url("data:,a") 1dppx', '"data:,c"']
+
+
+def test_a_transition_back_of_a_value_from_an_attribute(program: Path) -> None:
+    """One that turns back past the half counts from end to end again, and no longer once it is over. Before the half
+    the property has the value that it goes back to, so that nothing starts. What it turns back from is the value of the
+    last style, which is that of the start where no script has read one since."""
+    got = _evaluate(
+        program,
+        _FROM_ATTRIBUTES
+        + """
+        const turn = (name, from, to, time, reads) => {
+          const element = start(name, from, to);
+          pauseAt(element, time);
+          if (reads) look(element);
+          element.style.setProperty(name, values[from]);
+          const [transition] = element.getAnimations();
+          if (!transition) return `over ${look(element)}`;
+          const way = lookAt(element, [10000, 60000]);
+          transition.finish();
+          return [...way, look(element)].join(' ');
+        };
+        return ['--string', '--any', '--free'].map((name) => [['a', 'attribute'], ['attribute', 'a']].map((way) =>
+          [turn(name, ...way, 75000, true), turn(name, ...way, 75000, false), turn(name, ...way, 25000, true)]));
+        """,
+    )
+    registered = [
+        ["none none image", "none none image", "over image"],
+        ["none none none", "none none none", "over none"],
+    ]
+    assert got == [
+        registered,
+        registered,
+        [["none image image", "image image image", "over image"], ["image none none", "none none none", "over none"]],
+    ]
+
+
 def test_styles_that_a_transition_commits(program: Path) -> None:
     """They have nothing of the animations, all of which are above it, and nothing of the transition itself."""
     got = _evaluate(

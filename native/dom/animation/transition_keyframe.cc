@@ -20,10 +20,12 @@ namespace mitto {
 TransitionKeyframe::TransitionKeyframe(
     CssPropertyValue property,
     scoped_refptr<const ComputedStyle> style,
-    scoped_refptr<const ComputedStyle> controls_style)
+    scoped_refptr<const ComputedStyle> controls_style,
+    bool is_attr_tainted)
     : property_(std::move(property)),
       style_(std::move(style)),
-      controls_style_(std::move(controls_style)) {}
+      controls_style_(std::move(controls_style)),
+      is_attr_tainted_(is_attr_tainted) {}
 
 TransitionKeyframe::TransitionKeyframe(const TransitionKeyframe&) = default;
 
@@ -43,6 +45,10 @@ scoped_refptr<const ComputedStyle> TransitionKeyframe::ControlsStyle() const {
 
 bool TransitionKeyframe::JumpsHalfway() const {
   return !style_;
+}
+
+bool TransitionKeyframe::IsAttrTainted() const {
+  return is_attr_tainted_;
 }
 
 bool TransitionKeyframe::HasLogicalProperty() const {

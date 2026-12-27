@@ -91,7 +91,8 @@ class StyleCascade {
   // Gives the state such a value, for InterpolationEnvironment::Apply().
   void ApplyKeyframeValue(const CssPropertyRef& property,
                           const CssValue& value,
-                          StyleTreeId tree);
+                          StyleTreeId tree,
+                          bool is_attr_tainted);
 
   // MediaQueryEvaluator::EvalStyleFeature(): whether the custom property of a
   // container has the value that style() in @container asks for. `state` is

@@ -38,6 +38,10 @@ bool Keyframe::JumpsHalfway() const {
   return false;
 }
 
+bool Keyframe::IsAttrTainted() const {
+  return false;
+}
+
 void Keyframe::AddScriptMembers(v8::Isolate* isolate,
                                 const Element* target,
                                 ScriptMembers& members) const {

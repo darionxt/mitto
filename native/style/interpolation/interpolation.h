@@ -69,6 +69,11 @@ struct KeyframeValue {
   // values could go over into each other: `caret-color: auto` is no color, but
   // computes to one.
   bool jumps_halfway = false;
+  // Whether what a registered custom property gets has the mark that it came
+  // from attr(), so that no URL is made of it. A declaration has the mark
+  // itself, but a value of a transition has no place for it.
+  // https://drafts.csswg.org/css-values-5/#attr-security
+  bool is_attr_tainted = false;
 };
 
 struct Interpolation {

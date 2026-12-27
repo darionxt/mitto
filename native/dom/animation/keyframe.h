@@ -100,6 +100,8 @@ class Keyframe {
   virtual scoped_refptr<const ComputedStyle> ControlsStyle() const;
   // KeyframeValue::jumps_halfway of those.
   virtual bool JumpsHalfway() const;
+  // KeyframeValue::is_attr_tainted of those.
+  virtual bool IsAttrTainted() const;
 
   // Whether it was given a property that goes by how the text of the element
   // runs, such as margin-inline-start.

@@ -31,10 +31,11 @@ class TransitionKeyframe final : public Keyframe {
   // `property` has its computed value in `style`, which is null for a property
   // whose values give way to each other halfway. `controls_style` is the style
   // that the transition goes to, whose `interpolate-size` counts on the way,
-  // whatever becomes of it.
+  // whatever becomes of it. `is_attr_tainted` is KeyframeValue's.
   TransitionKeyframe(CssPropertyValue property,
                      scoped_refptr<const ComputedStyle> style,
-                     scoped_refptr<const ComputedStyle> controls_style);
+                     scoped_refptr<const ComputedStyle> controls_style,
+                     bool is_attr_tainted);
   ~TransitionKeyframe() override;
 
   // Keyframe:
@@ -42,6 +43,7 @@ class TransitionKeyframe final : public Keyframe {
   scoped_refptr<const ComputedStyle> StyleOfValues() const override;
   scoped_refptr<const ComputedStyle> ControlsStyle() const override;
   bool JumpsHalfway() const override;
+  bool IsAttrTainted() const override;
   bool HasLogicalProperty() const override;
   bool SetLogicalPropertyResolutionContext(
       WritingDirectionMode writing_direction) override;
@@ -56,6 +58,7 @@ class TransitionKeyframe final : public Keyframe {
   const CssPropertyValue property_;
   const scoped_refptr<const ComputedStyle> style_;
   const scoped_refptr<const ComputedStyle> controls_style_;
+  const bool is_attr_tainted_;
 };
 
 }  // namespace mitto

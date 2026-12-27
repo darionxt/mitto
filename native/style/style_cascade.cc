@@ -172,10 +172,11 @@ StyleCascade::Value StyleCascade::ResolveKeyframeValue(
 
 void StyleCascade::ApplyKeyframeValue(const CssPropertyRef& property,
                                       const CssValue& value,
-                                      StyleTreeId tree) {
+                                      StyleTreeId tree,
+                                      bool is_attr_tainted) {
   state_.SetValueTree(TakesTree(value) ? state_.element().FindTreeRoot(tree)
                                        : nullptr);
-  ApplyProperty(property, value, state_);
+  ApplyProperty(property, value, state_, is_attr_tainted);
 }
 
 void StyleCascade::ApplyCollected() {
