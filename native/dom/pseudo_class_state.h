@@ -109,6 +109,10 @@ bool IsModal(const Element& element);
 // popoverOpen() says.
 bool IsPopoverOpen(const Element& element);
 
+// Element::IsDialogInTopLayer() and IsPopoverInTopLayer(), also for one that
+// has closed and is there until a transition of `overlay` ends.
+bool IsDialogInTopLayer(const Element& element);
+bool IsPopoverInTopLayer(const Element& element);
 // Element::IsInTopLayer(), of an element with a box: a Page shows none in full
 // screen.
 bool IsInTopLayer(const Element& element);

@@ -248,15 +248,22 @@ enum class LayoutReason {
   kMaxValue = kAnimations,
 };
 
-// The types of the events of CSS animations that some node listens to, or did
-// once. No others are made.
+// Document::TopLayerReason: what an element is in the top layer as.
+enum class TopLayerReason { kDialog, kPopover };
+
+// The types of the events of CSS animations and transitions that some node
+// listens to, or did once. No others are made.
 enum class AnimationListener {
   kAnimationStart,
   kAnimationEnd,
   kAnimationIteration,
   kAnimationCancel,
+  kTransitionRun,
+  kTransitionStart,
+  kTransitionEnd,
+  kTransitionCancel,
   kMinValue = kAnimationStart,
-  kMaxValue = kAnimationCancel,
+  kMaxValue = kTransitionCancel,
 };
 
 class Document : public Node {
@@ -780,12 +787,17 @@ class Document : public Node {
   // Those images.
   StyleImages& EnsureStyleImages();
   // What hears of each animation that CSS of the document may start, or that a
-  // script has started.
+  // script makes, before it changes anything.
   scoped_refptr<CssAnimationUse> StyleAnimationUse();
   // Whether there was one yet. Only then do the frames keep the styles up to
   // date, and does reading one style bring all of them up to date, as Blink
   // does in every document.
   bool MayAnimateStyles() const;
+  // Whether nothing held rendering back any more when the styles last changed.
+  // No transition starts from a style that no frame could have shown.
+  bool RenderingHadBegunForLastStyleUpdate() const {
+    return rendering_had_begun_for_last_style_update_;
+  }
   // Document::AddListenerTypeIfNeeded(): a listener for events of `type` was
   // added in the document.
   void AddListenerTypeIfNeeded(std::u16string_view type);
@@ -1790,14 +1802,21 @@ class Document : public Node {
   // popover that the hint stack opened from, if any.
   HeapVector<HTMLElement>& PopoverAutoStack() { return popover_auto_stack_; }
   HeapVector<HTMLElement>& PopoverHintStack() { return popover_hint_stack_; }
-  // The modal dialogs and the open popovers, the topmost last. The backdrop of
-  // each, which Blink has here too, is right below it.
+  // The modal dialogs, the open popovers and those that are leaving, the
+  // topmost last. The backdrop of each, which Blink has here too, is right
+  // below it.
   const HeapVector<Element>& TopLayerElements() const {
     return top_layer_elements_;
   }
   void AddToTopLayer(Element& element);
-  // Blink keeps one that a transition of `overlay` hides until that ends.
-  void RemoveFromTopLayer(const Element& element);
+  // `element`, which has closed, leaves once a style gives it `overlay: none`,
+  // which a transition can put off.
+  void ScheduleForTopLayerRemoval(Element& element, TopLayerReason reason);
+  // IsScheduledForTopLayerRemoval() for this reason, or for any.
+  bool IsLeavingTopLayer(const Element& element, TopLayerReason reason) const;
+  bool IsLeavingTopLayer(const Element& element) const;
+  // RemoveFromTopLayerImmediately()
+  void RemoveFromTopLayer(Element& element);
   HTMLElement* PopoverHintStackParent() const {
     return popover_hint_stack_parent_.Get();
   }
@@ -1868,6 +1887,11 @@ class Document : public Node {
   // reads, it lays out only for images that wait for the size of a container,
   // as the script can tell from an anchored box whether it was laid out.
   void UpdateLayoutTreeAndImages(bool is_for_one_element);
+  // Takes what has closed out of the top layer if its last style leaves it no
+  // place there. Returns whether there was any.
+  bool RemoveFinishedTopLayerElements();
+  // Something is about to use the first animation of the document.
+  void WillAnimateStyles();
   // LocalFrameView::UpdateStyleAndLayoutInternal() from its layout on.
   void LayOutBoxTree();
   // What RequestLayoutInFrame() asked for.
@@ -2038,6 +2062,7 @@ class Document : public Node {
   cppgc::Member<DocumentAnimations> document_animations_;
   bool did_first_layout_ = false;
   bool has_had_layout_view_ = false;
+  bool rendering_had_begun_for_last_style_update_ = false;
   TextLinkColors text_link_colors_;
   bool may_have_color_scheme_meta_ = false;
   bool is_json_document_ = false;
@@ -2156,6 +2181,9 @@ class Document : public Node {
   // Whether its freeze event runs.
   bool freezing_in_progress_ = false;
   HeapVector<Element> top_layer_elements_;
+  // Blink's `top_layer_elements_pending_removal_`, by their reasons.
+  HeapVector<Element> dialogs_leaving_top_layer_;
+  HeapVector<Element> popovers_leaving_top_layer_;
   HeapVector<HTMLElement> popover_auto_stack_;
   HeapVector<HTMLElement> popover_hint_stack_;
   cppgc::Member<HTMLElement> popover_hint_stack_parent_;

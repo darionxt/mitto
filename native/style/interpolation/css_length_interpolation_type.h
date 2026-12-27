@@ -43,6 +43,10 @@ class CssLengthInterpolationType final : public CssInterpolationType {
   InterpolationValue MaybeConvertStyle(
       const ComputedStyle& style,
       const InterpolationEnvironment& environment) const override;
+  InterpolationValue MaybeConvertInitial(
+      const InterpolationEnvironment& environment) const override;
+  void SetAnimationControls(const ComputedStyle& style,
+                            InterpolationValue& value) const override;
   InterpolationValue MaybeConvertValue(
       const CssValue& value,
       const InterpolationEnvironment& environment) const override;

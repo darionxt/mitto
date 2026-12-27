@@ -66,7 +66,6 @@
 #include "base/check_op.h"
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
-#include "base/memory/values_equivalent.h"
 #include "base/notreached.h"
 #include "mitto/css/css_axis_value.h"
 #include "mitto/css/css_function_value.h"
@@ -128,39 +127,6 @@ struct BoxedShape {
                      CssValuePair::IdenticalValuesPolicy::kKeepIdenticalValues);
   }
 };
-
-// Whether two computed shapes are one, as Blink compares the BasicShapes that
-// it computes: a shape() by its parts, where its CSS value equals itself alone.
-bool SameShape(const CssValue& shape, const CssValue& other) {
-  const auto* const commands = DynamicTo<CssShapeValue>(&shape);
-  const auto* const other_commands = DynamicTo<CssShapeValue>(&other);
-  if (!commands || !other_commands) {
-    return shape == other;
-  }
-  const auto same_point = [](const CssShapeCommand::ControlPoint& point,
-                             const CssShapeCommand::ControlPoint& other_point) {
-    return point.origin == other_point.origin &&
-           base::ValuesEquivalent(point.point, other_point.point);
-  };
-  const auto same_command = [&](const CssShapeCommand& command,
-                                const CssShapeCommand& other_command) {
-    return command.type == other_command.type &&
-           base::ValuesEquivalent(command.end_point, other_command.end_point) &&
-           std::ranges::equal(command.control_points,
-                              other_command.control_points, same_point) &&
-           base::ValuesEquivalent(command.arc.angle, other_command.arc.angle) &&
-           base::ValuesEquivalent(command.arc.radius,
-                                  other_command.arc.radius) &&
-           base::ValuesEquivalent(command.arc.added_radius,
-                                  other_command.arc.added_radius) &&
-           command.arc.is_large == other_command.arc.is_large &&
-           command.arc.is_clockwise == other_command.arc.is_clockwise;
-  };
-  return commands->wind_rule() == other_commands->wind_rule() &&
-         commands->Origin() == other_commands->Origin() &&
-         std::ranges::equal(commands->Commands(), other_commands->Commands(),
-                            same_command);
-}
 
 BoxedShape ConvertBoxedShape(StyleResolverState& state,
                              const CssValue& value,
@@ -289,7 +255,7 @@ scoped_refptr<const CssValue> ConvertBorderShape(StyleResolverState& state,
   const BoxedShape inner =
       ConvertBoxedShape(state, list->Item(1), CssValueId::kPaddingBox);
   // StyleBorderShape::HasSeparateInnerShape()
-  if (SameShape(*outer.shape, *inner.shape) && outer.box == inner.box) {
+  if (*outer.shape == *inner.shape && outer.box == inner.box) {
     return outer.Value(CssValueId::kHalfBorderBox);
   }
   return SpaceSeparated({outer.Value(CssValueId::kBorderBox),

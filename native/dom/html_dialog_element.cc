@@ -409,6 +409,7 @@ void HTMLDialogElement::RemovedFrom(Node& insertion_point) {
     return;
   }
   SetIsModal(false);
+  GetDocument().RemoveFromTopLayer(*this);
   DestroyCloseWatcher();
 }
 
@@ -537,12 +538,14 @@ void HTMLDialogElement::SetIsModal(bool is_modal) {
   // Before the change, as one that is no longer modal is never the active one.
   const HTMLDialogElement* const old_modal_dialog =
       document.ActiveModalDialog();
-  document.ChangeIsInTopLayer(*this, [&] { is_modal_ = is_modal; });
-  if (is_modal) {
-    document.AddToTopLayer(*this);
-  } else {
-    document.RemoveFromTopLayer(*this);
-  }
+  document.ChangeIsInTopLayer(*this, [&] {
+    is_modal_ = is_modal;
+    if (is_modal) {
+      document.AddToTopLayer(*this);
+    } else {
+      document.ScheduleForTopLayerRemoval(*this, TopLayerReason::kDialog);
+    }
+  });
   // InertSubtreesChanged(): what is inert is restyled, also as the dialog
   // leaves the document, where its own pseudo-classes change no style. The
   // change of :modal that follows wakes what waits for one.
