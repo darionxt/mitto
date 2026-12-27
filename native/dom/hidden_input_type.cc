@@ -55,6 +55,7 @@ InputType::ValueMode HiddenInputType::GetValueMode() const {
 
 void HiddenInputType::SetValue(const std::u16string& sanitized_value,
                                bool,
+                               TextFieldEventBehavior,
                                TextControlSetValueSelection) {
   GetElement().SetAttributeWithoutValidation(u"value", sanitized_value);
 }

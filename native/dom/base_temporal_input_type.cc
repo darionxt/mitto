@@ -37,6 +37,7 @@
 #include "mitto/dom/date_components.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/platform_locale.h"
+#include "mitto/dom/text_control_element.h"
 
 namespace mitto {
 
@@ -74,7 +75,8 @@ double BaseTemporalInputType::ValueAsDouble() const {
 void BaseTemporalInputType::SetValueAsDouble(
     double new_value,
     bindings::ExceptionState& exception_state) const {
-  SetValueAsDecimal(Decimal::FromDouble(new_value));
+  SetValueAsDecimal(Decimal::FromDouble(new_value),
+                    TextFieldEventBehavior::kDispatchNoEvent);
 }
 
 bool BaseTemporalInputType::TypeMismatchFor(std::u16string_view value) const {

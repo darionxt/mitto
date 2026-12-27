@@ -228,6 +228,10 @@ bool Event::IsTextEvent() const {
   return false;
 }
 
+bool Event::IsInputEvent() const {
+  return false;
+}
+
 bool Event::IsPointerEvent() const {
   return false;
 }

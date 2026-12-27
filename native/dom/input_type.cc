@@ -81,12 +81,15 @@
 #include "mitto/dom/date_input_type.h"
 #include "mitto/dom/date_time_local_input_type.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/editing_commands_utilities.h"
 #include "mitto/dom/email_input_type.h"
+#include "mitto/dom/event_queue_scope.h"
 #include "mitto/dom/file_input_type.h"
 #include "mitto/dom/form_data.h"
 #include "mitto/dom/hidden_input_type.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/image_input_type.h"
+#include "mitto/dom/input_event.h"
 #include "mitto/dom/json_values.h"
 #include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/month_input_type.h"
@@ -99,6 +102,7 @@
 #include "mitto/dom/search_input_type.h"
 #include "mitto/dom/submit_input_type.h"
 #include "mitto/dom/telephone_input_type.h"
+#include "mitto/dom/text_control_element.h"
 #include "mitto/dom/text_input_type.h"
 #include "mitto/dom/time_input_type.h"
 #include "mitto/dom/url_input_type.h"
@@ -292,6 +296,8 @@ void InputType::HandleKeyupEvent(KeyboardEvent& event) {
   }
 }
 
+void InputType::DispatchSearchEvent() {}
+
 void InputType::DispatchSimulatedClickIfActive(KeyboardEvent& event) {
   if (GetElement().IsActive()) {
     GetElement().DispatchSimulatedClick(event);
@@ -362,15 +368,32 @@ bool InputType::CanSetValue(std::u16string_view) {
 
 void InputType::SetValue(const std::u16string& sanitized_value,
                          bool value_changed,
+                         TextFieldEventBehavior event_behavior,
                          TextControlSetValueSelection) {
   // This SetValue() implementation is used only for ValueMode::kValue except
   // TextFieldInputType. That is to say, type=color, type=range, and temporal
   // input types.
   DCHECK_EQ(GetValueMode(), ValueMode::kValue);
-  GetElement().SetNonAttributeValue(sanitized_value);
-  if (value_changed) {
-    // DidSetValue().
-    GetElement().UpdateView();
+  if (event_behavior == TextFieldEventBehavior::kDispatchNoEvent) {
+    GetElement().SetNonAttributeValue(sanitized_value);
+  } else {
+    GetElement().SetNonAttributeValueByUserEdit(sanitized_value);
+  }
+  if (!value_changed) {
+    return;
+  }
+  // DidSetValue().
+  GetElement().UpdateView();
+  switch (event_behavior) {
+    case TextFieldEventBehavior::kDispatchChangeEvent:
+      GetElement().DispatchFormControlChangeEvent();
+      break;
+    case TextFieldEventBehavior::kDispatchInputAndChangeEvent:
+      GetElement().DispatchInputEvent();
+      GetElement().DispatchFormControlChangeEvent();
+      break;
+    case TextFieldEventBehavior::kDispatchNoEvent:
+      break;
   }
 }
 
@@ -393,6 +416,24 @@ void InputType::CreateShadowSubtreeIfNeeded() {
 
 std::optional<std::u16string> InputType::DefaultLabel() const {
   return std::nullopt;
+}
+
+std::u16string InputType::ConvertFromVisibleValue(
+    std::u16string_view visible) const {
+  return std::u16string(visible);
+}
+
+std::u16string InputType::SanitizeUserInputValue(
+    std::u16string_view proposed) const {
+  return SanitizeValue(proposed);
+}
+
+std::u16string InputType::FilterBeforeTextInserted(const std::u16string& text) {
+  return text;
+}
+
+void InputType::SubtreeHasChanged() {
+  NOTREACHED();
 }
 
 void InputType::CreateShadowSubtree(ShadowRoot& root) {}
@@ -541,8 +582,9 @@ void InputType::SetValueAsDouble(
       "This input element does not support Number values.");
 }
 
-void InputType::SetValueAsDecimal(const Decimal& new_value) const {
-  GetElement().SetValue(Serialize(new_value));
+void InputType::SetValueAsDecimal(const Decimal& new_value,
+                                  TextFieldEventBehavior event_behavior) const {
+  GetElement().SetValue(Serialize(new_value), event_behavior);
 }
 
 Decimal InputType::ParseToNumberOrNaN(std::u16string_view value) const {
@@ -681,6 +723,18 @@ bool InputType::StepMismatch(std::u16string_view value) const {
   return CreateStepRange(kRejectAny).StepMismatch(numeric_value);
 }
 
+bool InputType::TooLong() const {
+  return false;
+}
+
+bool InputType::TooShort() const {
+  return false;
+}
+
+bool InputType::HasBadInput() const {
+  return false;
+}
+
 std::u16string InputType::BadInputText() const {
   NOTREACHED();
 }
@@ -721,11 +775,13 @@ std::u16string InputType::LocalizeValue(std::u16string_view proposed) const {
 
 std::u16string InputType::ValidationMessage() const {
   const std::u16string value = GetElement().Value();
-  const Locale& locale = Locale::DefaultLocale();
+  Locale& locale = Locale::DefaultLocale();
 
   // The order of the following checks is meaningful. e.g. We'd like to show
   // the badInput message even if the control has other validation errors.
-  // A Page has no input that is bad: its value is always what a script set.
+  if (HasBadInput()) {
+    return BadInputText();
+  }
 
   if (ValueMissing(value)) {
     return ValueMissingText();
@@ -740,7 +796,15 @@ std::u16string InputType::ValidationMessage() const {
     return locale.QueryString(Locale::StringId::kPatternMismatch);
   }
 
-  // TooLong() and TooShort() never are (see above).
+  if (TooLong()) {
+    return locale.ValidationMessageTooLongText(value.length(),
+                                               GetElement().MaxLength());
+  }
+
+  if (TooShort()) {
+    return locale.ValidationMessageTooShortText(value.length(),
+                                                GetElement().MinLength());
+  }
 
   if (!IsSteppable()) {
     return std::u16string();
@@ -804,9 +868,10 @@ std::u16string InputType::ValidationMessage() const {
 }
 
 void InputType::ApplyStep(const Decimal& current,
-                          const bool current_was_invalid,
+                          bool current_was_invalid,
                           double count,
                           AnyStepHandling any_step_handling,
+                          TextFieldEventBehavior event_behavior,
                           bindings::ExceptionState& exception_state) {
   // https://html.spec.whatwg.org/C/#dom-input-stepup
 
@@ -838,6 +903,7 @@ void InputType::ApplyStep(const Decimal& current,
 
   Decimal base = step_range.StepBase();
   Decimal step = step_range.Step();
+  const EventQueueScope scope;
   Decimal new_value = current;
   const std::u16string* const step_attribute =
       GetElement().FindAttribute(u"step");
@@ -899,7 +965,15 @@ void InputType::ApplyStep(const Decimal& current,
   // a number to a string, as defined for the input element's type attribute's
   // current state, on value.
   // 12. Set the value of the element to value as string.
-  SetValueAsDecimal(new_value);
+  if (event_behavior == TextFieldEventBehavior::kDispatchChangeEvent) {
+    Node* const target = EventTargetNodeForDocument(GetElement().GetDocument());
+    if (target && !DispatchBeforeInput(*target, InputEvent::Kind::kInsertText,
+                                       new_value.ToString(),
+                                       /*target_range=*/nullptr)) {
+      return;
+    }
+  }
+  SetValueAsDecimal(new_value, event_behavior);
 }
 
 bool InputType::GetAllowedValueStep(Decimal* step) const {
@@ -928,7 +1002,74 @@ void InputType::StepUp(double n, bindings::ExceptionState& exception_state) {
   if (current_was_invalid) {
     current = 0;
   }
-  ApplyStep(current, current_was_invalid, n, kRejectAny, exception_state);
+  ApplyStep(current, current_was_invalid, n, kRejectAny,
+            TextFieldEventBehavior::kDispatchNoEvent, exception_state);
+}
+
+void InputType::StepUpFromLayoutObject(int n) {
+  // The only difference from stepUp()/stepDown() is the extra treatment
+  // of the current value before applying the step:
+  //
+  // If the current value is not a number, including empty, the current value is
+  // assumed as 0.
+  //   * If 0 is in-range, and matches to step value
+  //     - The value should be the +step if n > 0
+  //     - The value should be the -step if n < 0
+  //     If -step or +step is out of range, new value should be 0.
+  //   * If 0 is smaller than the minimum value
+  //     - The value should be the minimum value for any n
+  //   * If 0 is larger than the maximum value
+  //     - The value should be the maximum value for any n
+  //   * If 0 is in-range, but not matched to step value
+  //     - The value should be the larger matched value nearest to 0 if n > 0
+  //       e.g. <input type=number min=-100 step=3> -> 2
+  //     - The value should be the smaller matched value nearest to 0 if n < 0
+  //       e.g. <input type=number min=-100 step=3> -> -1
+  // If the current value is smaller than the minimum value:
+  //  - The value should be the minimum value if n > 0
+  //  - Nothing should happen if n < 0
+  // If the current value is larger than the maximum value:
+  //  - The value should be the maximum value if n < 0
+  //  - Nothing should happen if n > 0
+  DCHECK(IsSteppable());
+  DCHECK(n);
+  const StepRange step_range(CreateStepRange(kAnyIsDefaultStep));
+  if (!step_range.HasStep()) {
+    return;
+  }
+
+  const EventQueueScope scope;
+  const Decimal step = step_range.Step();
+  // A step is more than 0: StepRange::ParseStep() takes no other.
+  Decimal current = ParseToNumberOrNaN(GetElement().Value());
+  if (!current.IsFinite()) {
+    current = 0;
+    const Decimal next_diff = step * Decimal(n);
+    if (current < step_range.Minimum() - next_diff) {
+      current = step_range.Minimum() - next_diff;
+    }
+    if (current > step_range.Maximum() - next_diff) {
+      current = step_range.Maximum() - next_diff;
+    }
+    SetValueAsDecimal(current, TextFieldEventBehavior::kDispatchNoEvent);
+  }
+  if ((n > 0 && current < step_range.Minimum()) ||
+      (n < 0 && current > step_range.Maximum())) {
+    SetValueAsDecimal(n > 0 ? step_range.Minimum() : step_range.Maximum(),
+                      TextFieldEventBehavior::kDispatchChangeEvent);
+    return;
+  }
+  if ((n > 0 && current >= step_range.Maximum()) ||
+      (n < 0 && current <= step_range.Minimum())) {
+    return;
+  }
+
+  // Given the extra treatment the current value gets in the above 3 blocks, at
+  // this point we can assume it is valid. The range has a step, so nothing
+  // throws.
+  bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+  ApplyStep(current, /*current_was_invalid=*/false, n, kAnyIsDefaultStep,
+            TextFieldEventBehavior::kDispatchChangeEvent, exception_state);
 }
 
 StepRange InputType::CreateReversibleStepRange(

@@ -25,7 +25,7 @@
   const build = async (html) => {
     const root = document.createElement("div");
     root.innerHTML = html;
-    const loads = Array.from(root.querySelectorAll("iframe, object"), (element) =>
+    const loads = Array.from(root.querySelectorAll("iframe, object, embed"), (element) =>
       new Promise((resolve) => element.addEventListener("load", resolve, { once: true })));
     work.append(root);
     await Promise.all(loads);
@@ -776,10 +776,27 @@
     return results.join("|");
   });
 
+  // Nothing holds the page's frames back until a new document has loaded, in Chrome neither, and one that comes before the
+  // load gives the document its size. So `play` says with its value whether the load came first, and has another try if not:
+  // many, as a busy machine is late in most of them.
+  const untilLoadedInTime = async (play) => {
+    let value;
+    for (let i = 0, isInTime = false; i < 30 && !isInTime; i++) {
+      work.textContent = "";
+      [value, isInTime] = await play();
+    }
+    return value;
+  };
+  const loadsBeforeNextFrame = (element) =>
+    new Promise((resolve) => requestAnimationFrame(() => {
+      const page = element.contentDocument;
+      resolve(page.readyState === "complete" && (!element.srcdoc || page.URL === "about:srcdoc"));
+    }));
+
   // The first size that a frame gets, with a number after each of the page's frames. No listener reads a size, which
   // would lay the page out.
   const first = (name, build, later) =>
-    run(`first size: ${name}`, async () => {
+    run(`first size: ${name}`, () => untilLoadedInTime(async () => {
       const log = [];
       const tell = (w) => {
         w.addEventListener("resize", () => log.push("window"));
@@ -788,13 +805,14 @@
       };
       window.report = tell;
       const element = await build(tell);
+      const isInTime = loadsBeforeNextFrame(work.lastChild);
       for (let i = 1; i < 5; i++) {
         await frame();
         log.push(i);
         if (i === 2) later?.(element);
       }
-      return log.join(" ");
-    });
+      return [log.join(" "), await isInTime];
+    }));
   const appended = (attributes, listen) => {
     const element = document.createElement(attributes.data ? "object" : "iframe");
     for (const [name, value] of Object.entries({ width: 200, height: 100, ...attributes })) {
@@ -874,7 +892,125 @@
     });
   }
 
+  // Styles that go by a layout have the document laid out at the end of its parse, and those around it first.
+  const sized = "<style>div { container-type: inline-size }</style><div><p>a</p></div>";
+  for (const [name, html] of Object.entries({
+    "a container": sized,
+    "a container and a query": `${sized}<style>@container (min-width: 1px) { p { color: red } }</style>`,
+    "a container after its first boxes": `<p>a</p><script>document.queryCommandSupported("bold")</script>${sized}`,
+    "a container that hides what is in it": sized.replace("inline-size", "inline-size; content-visibility: hidden"),
+    "a query without a container": "<style>@container (min-width: 1px) { p { color: red } }</style><p>a</p>",
+    "a media query in if()": "<style>p { color: if(media(min-width: 150px): red; else: blue) }</style><p>a</p>",
+    "an anchor": "<style>div { anchor-name: --a } p { position: absolute; left: anchor(--a right, 1px) }</style><div>a</div><p>a</p>",
+  })) {
+    await first(`srcdoc with ${name}, between two frames`, async () => {
+      await message();
+      await message();
+      return appended({ srcdoc: `${head}${html}<script>parent.report(window)</script>` });
+    });
+    if (!html.includes("@container")) {
+      // A Page has not looked for these before the listener comes, which is a Known Gap.
+      continue;
+    }
+    await first(`srcdoc with ${name}, between two frames, and a listener from its load on`, async (tell) => {
+      await message();
+      await message();
+      const element = appended({ srcdoc: head + html });
+      element.onload = () => tell(element.contentWindow);
+      return element;
+    });
+  }
+
+  // What is in a button's container never waits for its size, and a container that comes with the load event is too late.
+  await first("srcdoc with a button for a container, between two frames", async () => {
+    await message();
+    await message();
+    return appended({ srcdoc: `${head}<button style="container-type: inline-size">a</button><script>parent.report(window)</script>` });
+  });
+  await first("srcdoc between two frames, and a container and a listener from load", async (tell) => {
+    await message();
+    await message();
+    const element = appended({ srcdoc: `${head}<div><p>a</p></div>` });
+    element.onload = () => {
+      element.contentDocument.head.insertAdjacentHTML("beforeend", "<style>div { container-type: inline-size }</style>");
+      tell(element.contentWindow);
+    };
+    return element;
+  });
+
+  // What the server is asked for when a document's styles go by the size of its frame, in each way that one gets there.
+  // Chrome makes no style in a container for another size than the frame's, and none at all once a frame has given it one.
+  const byWidth = (condition) => `p { background-image: url(/narrow-KEY.png) } ${condition} { p { background-image: url(/wide-KEY.png) } }`;
+  const container = "div { container-type: inline-size }";
+  const inFrame = (html) => `<iframe style="width: 90vw; border: 0" srcdoc="${html}"></iframe>`;
+  const ways = [
+    // After frames of the page, which have given the frame its size.
+    async (element, show) => { work.append(element); await frames(3); show("srcdoc"); },
+    async (element, show) => { element.srcdoc = head; work.append(element); await frames(3); show("srcdoc"); },
+    async (element, show) => { work.append(element); await frames(3); show("src"); },
+    // With the element.
+    (element, show) => { show("srcdoc"); work.append(element); },
+    (element, show) => { show("src"); work.append(element); },
+    (element, show) => { work.append(element); show("write"); },
+  ];
+  let documents = 0;
+  const askedFor = async (html, way) => {
+    const key = `key${++documents}x`;
+    const page = head + html.replaceAll("KEY", key);
+    const element = document.createElement("iframe");
+    element.style.cssText = "width: 200px; height: 100px; border: 0";
+    way(element, (how) => {
+      if (how === "srcdoc") element.srcdoc = page;
+      if (how === "src") element.src = `/echo/${encodeURIComponent(page)}`;
+      if (how === "write") {
+        element.contentDocument.write(page);
+        element.contentDocument.close();
+      }
+    });
+    const asked = async () => (await fetch(`/asked/${key}`)).text();
+    // The server answers once there is something to tell. Then what is not to come has the time to.
+    await asked();
+    await frames(5);
+    return asked();
+  };
+  for (const [name, html] of Object.entries({
+    "a container's background": `<style>${container} ${byWidth("@container (min-width: 150px)")}</style><div><p>a</p></div>`,
+    "a container's ::before":
+      `<style>${container} ${byWidth("@container (min-width: 150px)").replaceAll("p {", "p::before {").replaceAll("background-image", "content")}</style><div><p>a</p></div>`,
+    "a container's font": `<style>@font-face { font-family: narrow; src: url(/narrow-KEY.woff) } @font-face { font-family: wide; src: url(/wide-KEY.woff) }
+      ${container} p { font-family: narrow } @container (min-width: 150px) { p { font-family: wide } }</style><div><p>a</p></div>`,
+    "a container in vw": `<style>div { container-type: inline-size; width: 90vw } ${byWidth("@container (min-width: 150px)")}</style><div><p>a</p></div>`,
+    "a container in cqw": `<style>${container} ${byWidth("@container (min-width: 80px)")}</style><div><div style="width: 50cqw"><p>a</p></div></div>`,
+    "a container of a height": `<style>div { container-type: size; height: 90vh } ${byWidth("@container (min-height: 80px)")}</style><div><p>a</p></div>`,
+    "a narrow container": `<style>div { container-type: inline-size; width: 100px } ${byWidth("@container (min-width: 150px)")}</style><div><p>a</p></div>`,
+    "a media query in if()": `<style>p { background-image: if(media(min-width: 150px): url(/wide-KEY.png); else: url(/narrow-KEY.png)) }</style><p>a</p>`,
+    "a style that a script reads":
+      `<style>${container} ${byWidth("@container (min-width: 150px)")}</style><div><p>a</p></div><script>getComputedStyle(document.querySelector("p")).color</script>`,
+    "a width that a script reads":
+      `<p style="width: 50vw">a</p><script>new Image().src = getComputedStyle(document.querySelector("p")).width === "100px" ? "/wide-KEY.png" : "/narrow-KEY.png"</script>`,
+    "a container in a frame of the frame":
+      inFrame(`<style>body { margin: 0 } ${container} ${byWidth("@container (min-width: 150px)")}</style><div><p>a</p></div>`),
+    "a media query in a frame of the frame": inFrame(`<style>${byWidth("@media (min-width: 150px)")}</style><p>a</p>`),
+  })) {
+    await run(`asked for: ${name}`, async () => {
+      work.textContent = "";
+      // Three at a time, as a question that waits holds one of the six connections that there are to a server.
+      const three = (from) => Promise.all(ways.slice(from, from + 3).map((way) => askedFor(html, way)));
+      const asked = await three(0);
+      if (!html.includes("if(media")) {
+        asked.push(...await three(3));
+      }
+      return asked.join(" | ");
+    });
+  }
+
   // Transitions in a frame, which start from the size that it had in Chrome's last frame.
+  const later = async (html, attributes = {}) => {
+    const element = appended(attributes);
+    await frames(3);
+    element.srcdoc = head + html;
+    return element;
+  };
   const moving = "width: 50vw; transition: width 100s linear";
   const started = (w) =>
     w.document.getAnimations().map(({ effect }) => effect.getKeyframes().map(({ width, color }) => width ?? color).join(" to ")).join() || "none";
@@ -939,14 +1075,51 @@
       element.style.display = "";
     }],
   ]) {
-    await run(`transition: ${name}`, async () => {
+    await run(`transition: ${name}`, () => untilLoadedInTime(async () => {
       await message();
       await message();
       const element = appended({ srcdoc: `${head}${html}<p style="${moving}">`, ...attributes });
+      const isInTime = loadsBeforeNextFrame(element);
       await after(element);
+      await frames(5);
+      return [started(element.contentWindow), await isInTime];
+    }));
+  }
+
+  // One that comes after a frame of the page has its size from the start, and one that waits for a layout has it with that.
+  for (const [name, html, act] of [
+    ["a later document", `<p style="${moving}">`, later],
+    ["a later document with a sheet", `<style>p { ${moving} }</style><p>`, later],
+    ["a second document", `<p style="${moving}">`, (page) => later(page, { srcdoc: head })],
+    ["a later document whose style is read at once",
+      `<p style="${moving}"><script>getComputedStyle(document.querySelector("p")).width</script>`, later],
+    ["a later document in a box that is laid out", `<p style="${moving}">`, async (page) => {
+      const element = appended({});
+      await frames(3);
+      element.offsetWidth;
+      element.srcdoc = head + page;
+      return element;
+    }],
+  ]) {
+    await run(`transition: ${name}`, async () => {
+      const element = await act(html);
+      await new Promise((resolve) => { element.onload = resolve; });
       await frames(5);
       return started(element.contentWindow);
     });
+  }
+  for (const [name, html] of Object.entries({
+    "in a container": `<div style="container-type: inline-size"><p style="width: 50cqw; transition: width 100s linear"></div>`,
+    "beside a container": `<p style="${moving}"></p><div style="container-type: inline-size"><p></p></div>`,
+  })) {
+    await run(`transition: a new document, ${name}`, () => untilLoadedInTime(async () => {
+      await message();
+      await message();
+      const element = appended({ srcdoc: head + html });
+      const isInTime = loadsBeforeNextFrame(element);
+      await frames(5);
+      return [started(element.contentWindow), await isInTime];
+    }));
   }
 
   // The end of the parse decides, after `DOMContentLoaded`.
@@ -963,13 +1136,13 @@
   }
 
   // The window of the initial empty document is that of the first document of its origin too, with its listeners.
+  let attempts = 0;
   for (const [name, attributes] of Object.entries({
     "a document": { src: "/empty" }, "a srcdoc document": { srcdoc: head }, "a document that waits": {},
   })) {
     const waits = name.endsWith("waits");
-    const listened = async (attempt) => {
-      work.textContent = "";
-      const id = `listeners-${attempt}`;
+    await run(`resize: listeners from before ${name}`, () => untilLoadedInTime(async () => {
+      const id = `listeners-${++attempts}`;
       const element = appended(waits ? { src: `/held/document/${id}` } : attributes);
       const w = element.contentWindow;
       const log = [];
@@ -988,14 +1161,9 @@
       log.push(`loaded ${w.mark}`);
       element.width = 150;
       await frames();
-      return log.join(", ");
-    };
-    await run(`resize: listeners from before ${name}`, async () => {
-      // A document whose load takes longer than a frame has its size from that frame, without the event.
-      let log = "";
-      for (let i = 0; i < 5 && !log.startsWith("window"); i++) log = await listened(i);
-      return log;
-    });
+      // A document that is late has its size without the event.
+      return [log.join(", "), log[0].startsWith("window")];
+    }));
   }
 
   // The same with a load that waits, which the server ends once it is asked to.
@@ -1003,14 +1171,16 @@
   const hold = (name, build, change) =>
     run(`first size while a load waits: ${name}`, async () => {
       const log = [];
-      window.report = (w) => {
+      const reported = new Promise((resolve) => (window.report = (w) => {
         w.addEventListener("resize", () => log.push("window"));
         w.visualViewport.addEventListener("resize", () => log.push("visual"));
         w.addEventListener("load", () => log.push("load"));
-      };
+        resolve();
+      }));
       const id = ++held;
       const element = appended(build(id));
       const loaded = new Promise((resolve) => element.addEventListener("load", resolve, { once: true }));
+      if (element.srcdoc) await reported;
       for (let i = 1; i < 9; i++) {
         await frame();
         log.push(i);
@@ -1025,6 +1195,8 @@
   for (const [change, words] of [[false, ""], [true, ", and another size"]]) {
     await hold(`the document${words}`, (id) => ({ src: `/held/document/${id}` }), change);
     await hold(`an async script${words}`, (id) => ({ srcdoc: `${reporting}<script async src="/held/script/${id}"></script>` }), change);
+    await hold(`an async script and a media query${words}`, (id) =>
+      ({ srcdoc: `${asking}<script>parent.report(window)</script><script async src="/held/script/${id}"></script>` }), change);
     await hold(`a script${words}`, (id) => ({ srcdoc: `${reporting}<script src="/held/script/${id}"></script>` }), change);
     await hold(`a style sheet${words}`, (id) => ({ srcdoc: `${reporting}<link rel=stylesheet href="/held/style/${id}">` }), change);
   }

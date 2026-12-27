@@ -631,6 +631,14 @@ void DispatchInputEventEditableContentChanged(
     Element* end_root,
     InputEvent::Kind kind,
     const std::optional<std::u16string>& data) {
+  // DispatchEditableContentChangedEvents().
+  if (start_root) {
+    start_root->NotifyEditableContentChanged();
+  }
+  if (end_root && end_root != start_root) {
+    end_root->NotifyEditableContentChanged();
+  }
+
   if (start_root) {
     DispatchScopedEvent(*start_root, *InputEvent::CreateInput(kind, data));
   }

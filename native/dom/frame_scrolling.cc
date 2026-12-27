@@ -125,6 +125,7 @@ void FrameScrolling::WillMoveInDocument(const Node& root) {
 void FrameScrolling::DidScroll(const ScrollableArea& area, ScrollType type) {
   has_scrolled_ = true;
   RequestLayouts();
+  document_->DidScroll();
   document_->EnsureNavigationScroll().DidScroll(area.IsViewport(), type);
 }
 

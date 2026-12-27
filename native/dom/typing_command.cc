@@ -135,6 +135,19 @@ std::u16string NormalizeTextForInsertion(std::u16string_view text) {
   return result;
 }
 
+// What the editing host that `selection` is in lets a command insert of `text`.
+// None that filters runs a script, so that the selection stays valid.
+std::u16string FilterBeforeTextInserted(const std::u16string& text,
+                                        const SelectionForUndoStep& selection) {
+  Element* const root = selection.RootEditableElement();
+  return root ? root->FilterBeforeTextInserted(text) : text;
+}
+
+bool CanAppendNewLineFeedToSelection(const SelectionForUndoStep& selection) {
+  return selection.RootEditableElement() &&
+         !FilterBeforeTextInserted(u"\n", selection).empty();
+}
+
 // Whether both ends of `selection` are in the editing host that its anchor is
 // in, or in the anchor's tree if it is in none.
 bool IsWithinScopeOfAnchor(const SelectionInDomTree& selection) {
@@ -241,9 +254,12 @@ void TypingCommand::ForwardDeleteKeyPressed(Document& document,
 
 // static
 void TypingCommand::InsertText(Document& document,
-                               const std::u16string& text,
+                               const std::u16string& unfiltered_text,
                                const SelectionInDomTree& selection,
                                EditingState& editing_state) {
+  const SelectionForUndoStep selection_for_undo_step(selection);
+  const std::u16string text =
+      FilterBeforeTextInserted(unfiltered_text, selection_for_undo_step);
   // Do nothing if no need to delete and insert.
   if (selection.IsCaret() && text.empty()) {
     return;
@@ -257,7 +273,6 @@ void TypingCommand::InsertText(Document& document,
   // selection that is different from the current selection.  In the future, we
   // should change EditCommand to deal with custom selections in a general way
   // that can be used by all of the commands.
-  const SelectionForUndoStep selection_for_undo_step(selection);
   if (TypingCommand* const last_command =
           LastTypingCommandIfStillOpen(document)) {
     if (last_command->EndingSelection().AsSelection() != selection) {
@@ -473,7 +488,7 @@ void TypingCommand::InsertTextRunWithoutNewlines(const std::u16string& text,
 }
 
 void TypingCommand::InsertLineBreak(EditingState& editing_state) {
-  if (!EndingSelection().RootEditableElement()) {
+  if (!CanAppendNewLineFeedToSelection(EndingSelection())) {
     return;
   }
   ApplyCommandToComposite(
@@ -485,7 +500,7 @@ void TypingCommand::InsertLineBreak(EditingState& editing_state) {
 }
 
 void TypingCommand::InsertParagraphSeparator(EditingState& editing_state) {
-  if (!EndingSelection().RootEditableElement()) {
+  if (!CanAppendNewLineFeedToSelection(EndingSelection())) {
     return;
   }
   ApplyCommandToComposite(
