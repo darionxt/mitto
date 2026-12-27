@@ -188,6 +188,8 @@
      <clipPath id=not_even><path clip-rule=nonzero fill-rule=evenodd d="M0 0h40v40h-40zM10 10h20v20h-20z" /></clipPath>
      <clipPath id=stroked><rect x=10 y=10 width=20 height=20 fill=none stroke=red stroke-width=10 /></clipPath>
      <clipPath id=text><text y=30>A</text></clipPath>
+     <clipPath id=text_without_events><text y=30 pointer-events=none>A</text></clipPath>
+     <clipPath id=rect_without_events><rect width=20 height=40 pointer-events=none /></clipPath>
      <clipPath id=clipped clip-path="url(#moved)"><rect width=30 height=40 /></clipPath>
      <clipPath id=clipped_child><rect width=40 height=40 clip-path="url(#moved)" /></clipPath>
      <clipPath id=self clip-path="url(#self)"><rect width=20 height=40 /></clipPath>
@@ -196,6 +198,7 @@
      <clipPath id=pong clip-path="url(#ping)"><rect x=10 width=30 height=40 /></clipPath>
      ${["moved", "box_units", "two", "hidden", "group", "even", "not_even", "stroked", "text", "clipped"].map(cell(0)).join("")}
      ${["clipped_child", "self", "self_child", "ping", "missing", "by_two", "contents"].map(cell(50)).join("")}
+     ${["text_without_events", "rect_without_events"].map(cell(150)).join("")}
      <g transform="translate(0 100)"><g clip-path="url(#moved)"><rect id=in_moved width=40 height=20 /></g></g>
      <g clip-path="url(#nothing)"><rect id=in_nothing y=130 width=40 height=20 /></g>
      <clipPath id=nothing></clipPath>`,
@@ -217,13 +220,17 @@
       missing: "170,70",
       by_two: "210,70",
       contents: "250,70 270,70",
+      without_events: "5,170 45,170 65,170",
       groups: "10,110 30,110 10,140",
     },
   );
   changed(
     "clip paths of boxes",
     `<clipPath id=user><circle cx=20 cy=20 r=20 /></clipPath>
-     <clipPath id=boxed clipPathUnits=objectBoundingBox><circle cx=.5 cy=.5 r=.5 /></clipPath>`,
+     <clipPath id=boxed clipPathUnits=objectBoundingBox><circle cx=.5 cy=.5 r=.5 /></clipPath>
+     <clipPath id=text><text y=30>A</text></clipPath>
+     <clipPath id=text_without_events><text y=30 pointer-events=none>A</text></clipPath>
+     <clipPath id=rect_without_events><rect width=20 height=40 pointer-events=none /></clipPath>`,
     (_, svg) => {
       const boxes = document.createElement("div");
       boxes.style.cssText = "position: absolute; left: 0; top: 0; width: 400px";
@@ -233,6 +240,9 @@
         <div id=zoomed class=b style="left: 55px; top: 5px; zoom: 2; clip-path: url(#user)"></div>
         <div id=layer class=b style="left: 210px; transform: translate(0); clip-path: url(#boxed)"><i id=in_layer
           style="position: absolute; width: 40px; height: 40px"></i></div>
+        <div id=by_text class=b style="left: 260px; clip-path: url(#text)"></div>
+        <div id=by_text_without_events class=b style="left: 310px; clip-path: url(#text_without_events)"></div>
+        <div id=by_rect_without_events class=b style="left: 360px; clip-path: url(#rect_without_events)"></div>
         <span id=inline style="position: relative; top: 100px; clip-path: url(#boxed)">AAAA</span>`;
       svg.parentNode.append(boxes);
       return {
@@ -240,6 +250,8 @@
         boxed: hits("62,12 80,30"),
         zoomed: hits("114,14 150,50 180,80"),
         layer: hits("212,12 230,30"),
+        text: hits("265,30 285,30"),
+        without_events: hits("315,30 365,30 385,30"),
         inline: hits("3,103 40,110"),
       };
     },
@@ -294,6 +306,15 @@
       small: "30,170 45,170",
     },
   );
+  // Where the caret is that each of the points gives.
+  const carets = (points) =>
+    Object.fromEntries(
+      points.map(([x, y]) => {
+        const caret = document.caretPositionFromPoint(x, y);
+        const node = caret?.offsetNode;
+        return [`${x},${y}`, caret ? `${node.nodeType === 3 ? `text of ${name(node.parentNode)}` : name(node)} ${caret.offset}` : "null"];
+      }),
+    );
   changed(
     "carets in text",
     `<text id=plain y=20>AB<tspan id=span>A</tspan></text>
@@ -303,16 +324,18 @@
      <text id=box x="200 360" y=150 pointer-events=bounding-box>AA</text>
      <rect id=rect x=300 y=20 width=20 height=20 />`,
     () =>
-      Object.fromEntries(
-        [
-          [2, 15], [18, 15], [22, 15], [28, 15], [33, 15], [48, 15], [3, 55], [16, 55], [53, 55], [115, 55], [22, 95], [68, 103],
-          [68, 117], [205, 23], [205, 38], [205, 105], [240, 145], [320, 145], [378, 145], [310, 30], [150, 180],
-        ].map(([x, y]) => {
-          const caret = document.caretPositionFromPoint(x, y);
-          const node = caret?.offsetNode;
-          return [`${x},${y}`, caret ? `${node.nodeType === 3 ? `text of ${name(node.parentNode)}` : name(node)} ${caret.offset}` : "null"];
-        }),
-      ),
+      carets([
+        [2, 15], [18, 15], [22, 15], [28, 15], [33, 15], [48, 15], [3, 55], [16, 55], [53, 55], [115, 55], [22, 95], [68, 103],
+        [68, 117], [205, 23], [205, 38], [205, 105], [240, 145], [320, 145], [378, 145], [310, 30], [150, 180],
+      ]),
+  );
+  changed(
+    "carets beside texts that are not drawn",
+    `<defs><text id=in_defs y=20>A</text></defs><defs><g><text id=in_group_in_defs x=380 y=20>A</text></g></defs>
+     <clipPath><text id=in_clip_path y=190>A</text></clipPath>
+     <marker><text id=in_marker x=380 y=190>A</text></marker>
+     <text id=drawn x=250 y=105>A</text>`,
+    () => carets([[40, 10], [350, 10], [40, 190], [350, 190]]),
   );
   changed(
     "points in shapes",
