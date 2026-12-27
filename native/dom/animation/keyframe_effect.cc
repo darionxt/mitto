@@ -308,7 +308,14 @@ bool KeyframeEffect::NeedsFrames(bool is_hidden) {
     return !properties.empty();
   }
   if (effect_target_->GetLayoutObject()) {
-    return !properties.empty() && !CanStartOnCompositor();
+    // LocalFrameView::ForceCommitCriteria(): each step of a transform on the
+    // compositor has a frame of the page while a box goes by an anchor that one
+    // moves.
+    return !properties.empty() &&
+           (!CanStartOnCompositor() ||
+            (std::ranges::any_of(properties, &IsTransformProperty) &&
+             effect_target_->GetDocument()
+                 .HasRunningAnchorTransformAnimation()));
   }
   // What the compositor can't do is reason enough for them without a box too.
   return !std::ranges::all_of(properties, [](const CssPropertyName& property) {

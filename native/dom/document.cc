@@ -199,6 +199,8 @@
 #include "mitto/encoding/text_encoding_registry.h"
 #include "mitto/encoding/url_with_encoding.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_view.h"
+#include "mitto/layout/physical_box_fragment.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
@@ -2534,6 +2536,12 @@ bool Document::RemoveFinishedTopLayerElements() {
 
 LayoutView* Document::GetLayoutView() const {
   return box_tree_ ? &box_tree_->View() : nullptr;
+}
+
+bool Document::HasRunningAnchorTransformAnimation() const {
+  const LayoutView* const view = GetLayoutView();
+  return view && view->PhysicalFragmentCount() &&
+         view->GetPhysicalFragment(0)->HasRunningAnchorTransformAnimation();
 }
 
 Element* Document::ViewportDefiningElement() const {

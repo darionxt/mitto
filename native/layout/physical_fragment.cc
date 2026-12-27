@@ -107,6 +107,8 @@ PhysicalFragment::PhysicalFragment(FragmentBuilder* builder,
       has_out_of_flow_fragment_child_(builder->HasOutOfFlowFragmentChild()),
       has_out_of_flow_in_fragmentainer_subtree_(
           builder->HasOutOfFlowInFragmentainerSubtree()),
+      has_running_anchor_transform_animation_(
+          builder->has_running_anchor_transform_animation_),
       break_token_(builder->break_token_),
       anchor_map_(builder->anchor_map_) {
   CHECK(layout_object_);

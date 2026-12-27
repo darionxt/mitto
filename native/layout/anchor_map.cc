@@ -44,6 +44,12 @@ const Element& ElementOf(const LayoutObject& layout_object) {
   return *static_cast<const Element*>(node);
 }
 
+// Whether an animation of `layout_object` has a transform. Blink asks for one
+// that the compositor runs by now, for which it lays out again once it does so.
+bool HasRunningTransformAnimation(const LayoutObject& layout_object) {
+  return layout_object.Style().HasCurrentTransformRelatedAnimation();
+}
+
 }  // namespace
 
 // static
@@ -77,10 +83,12 @@ void AnchorKey::Trace(cppgc::Visitor* visitor) const {
 
 AnchorReference::AnchorReference(const Element& element,
                                  const TransformState& transform_state,
-                                 bool is_out_of_flow)
+                                 bool is_out_of_flow,
+                                 bool has_running_transform_animation)
     : transform_state_(transform_state),
       element_(&element),
-      is_out_of_flow_(is_out_of_flow) {}
+      is_out_of_flow_(is_out_of_flow),
+      has_running_transform_animation_(has_running_transform_animation) {}
 
 AnchorReference::~AnchorReference() = default;
 
@@ -146,7 +154,8 @@ void AnchorMap::Set(const AnchorKey& key,
                     SetOptions options) {
   Set(key, bindings::MakeGarbageCollected<AnchorReference>(
                ElementOf(layout_object), transform_state,
-               /*is_out_of_flow=*/options == SetOptions::kOutOfFlow));
+               /*is_out_of_flow=*/options == SetOptions::kOutOfFlow,
+               HasRunningTransformAnimation(layout_object)));
 }
 
 std::optional<size_t> AnchorMap::Find(const AnchorKey& key) const {
@@ -206,9 +215,10 @@ void AnchorMap::Merge(const AnchorMap& other) {
       const LayoutObject* const layout_object = reference->GetLayoutObject();
       DCHECK(layout_object);
       if (layout_object) {
-        Set(entry.key, *layout_object, reference->transform_state_,
-            reference->IsOutOfFlow() ? SetOptions::kOutOfFlow
-                                     : SetOptions::kInFlow);
+        Set(entry.key, bindings::MakeGarbageCollected<AnchorReference>(
+                           reference->GetElement(), reference->transform_state_,
+                           reference->IsOutOfFlow(),
+                           reference->HasRunningTransformAnimation()));
       }
     }
   }
@@ -219,6 +229,10 @@ void AnchorMap::SetFromChild(const PhysicalFragment& child,
                              const LayoutObject& container_object,
                              PhysicalSize container_size,
                              SetOptions options) {
+  // Null for a line and a column, which have no transform.
+  const LayoutObject* const child_object = child.GetLayoutObject();
+  const bool has_running_transform_animation =
+      child_object && HasRunningTransformAnimation(*child_object);
   for (const Entry& entry : child.GetAnchorMap()->entries_) {
     for (const AnchorReference* reference = entry.first.Get(); reference;
          reference = reference->Next()) {
@@ -230,7 +244,11 @@ void AnchorMap::SetFromChild(const PhysicalFragment& child,
       TransformState transform_state(reference->transform_state_);
       UpdateTransformState(child, offset, container_object, container_size,
                            transform_state);
-      Set(entry.key, *layout_object, transform_state, options);
+      Set(entry.key, bindings::MakeGarbageCollected<AnchorReference>(
+                         reference->GetElement(), transform_state,
+                         options == SetOptions::kOutOfFlow,
+                         has_running_transform_animation ||
+                             reference->HasRunningTransformAnimation()));
     }
   }
 }

@@ -220,6 +220,23 @@ def test_a_change_starts_a_transition(program: Path) -> None:
         ),
         pytest.param("all 1s", "color: red", "color: blue", ["color"], id="currentcolor stays"),
         pytest.param("all 1s", "zoom: 1; width: 9px", "zoom: 2", ["zoom"], id="a zoomed length stays"),
+        pytest.param(
+            "all 1s",
+            "grid-template-rows: 0fr",
+            "grid-template-rows: 1fr",
+            ["grid-template-rows"],
+            id="the tracks of a grid",
+        ),
+        pytest.param(
+            "all 1s", "grid-template-rows: 1fr", "grid-template-rows: 1fr 1fr", [], id="another number of tracks"
+        ),
+        pytest.param(
+            "column-rule 1s",
+            "column-rule: 1px solid red",
+            "column-rule: 2px dotted blue",
+            ["column-rule-color", "column-rule-width"],
+            id="the rule of a gap",
+        ),
         pytest.param("--x 1s", "--x: a", "--x: b", [], id="a custom property"),
         pytest.param("--x 1s allow-discrete", "--x: a", "--x: b", ["--x"], id="a jump of a custom property"),
         pytest.param("--x 1s allow-discrete", "", "--x: b", ["--x"], id="a custom property that had none"),
@@ -793,8 +810,14 @@ def test_a_transition_from_the_initial_width_of_a_line(scale: float, expected: s
     script = f"""
       (async () => {{
         {_PRELUDE}
-        return Object.entries({{ borderLeftWidth: 'border-left-width', outlineWidth: 'outline-width' }}).map(([key, name]) => {{
-          const element = add(`border-style: solid; outline-style: solid; ${{name}}: 23px`);
+        const names = {{
+          borderLeftWidth: 'border-left-width',
+          outlineWidth: 'outline-width',
+          columnRuleWidth: 'column-rule-width',
+        }};
+        return Object.entries(names).map(([key, name]) => {{
+          const element = add(
+              `border-style: solid; outline-style: solid; column-rule-style: solid; ${{name}}: 23px`);
           const seen = [];
           for (const keyframes of [['initial', '23px'], ['medium', '23px']]) {{
             const animation = element.animate({{ [key]: keyframes }}, 100);
@@ -813,7 +836,7 @@ def test_a_transition_from_the_initial_width_of_a_line(scale: float, expected: s
     """
     machine = mitto.Machine.draw(seed=1, scale=scale)
     with mitto.Session(machine=machine) as session, session._open_page("about:blank") as page:  # pyright: ignore[reportPrivateUsage]
-        assert page.evaluate(script, timeout=_TIMEOUT_SECONDS) == [[expected] * 3] * 2
+        assert page.evaluate(script, timeout=_TIMEOUT_SECONDS) == [[expected] * 3] * 3
 
 
 def test_a_transition_from_a_color_that_is_none(program: Path) -> None:

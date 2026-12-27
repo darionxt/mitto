@@ -750,6 +750,65 @@ def test_an_animation_in_a_new_frame_is_replaced_by_the_time_it_has_finished() -
     assert out == ["removed active"] * 6
 
 
+@pytest.mark.usefixtures("page_program")
+def test_a_box_follows_an_anchor_that_the_compositor_moves() -> None:
+    """The compositor runs the animation of a transform without frames of the page. But each step has one while a box goes
+    by an anchor that such an animation moves, as the box needs another layout for it."""
+    script = """
+      (async () => {
+        document.head.appendChild(document.createElement('style')).textContent =
+            '@keyframes go { from { transform: translateX(0) } to { transform: translateX(200px) } }';
+        const timing = {duration: 2000};
+        const starts = {
+          'its transform': ({anchor}) => anchor.animate({transform: ['translateX(0)', 'translateX(200px)']}, timing),
+          'a keyframe that changes nothing at first': ({anchor}) =>
+              anchor.animate({transform: ['translateX(0)', 'translateX(0)', 'translateX(200px)']}, timing),
+          'translate of what is around it': ({around}) => around.animate({translate: ['0px', '200px']}, timing),
+          'a CSS animation': ({anchor}) => {
+            anchor.style.animation = 'go 2s linear';
+            return anchor.getAnimations()[0];
+          },
+          'a box that comes later': ({anchor, box}) => {
+            box.style.display = 'none';
+            setTimeout(() => { box.style.display = 'block'; }, 200);
+            return anchor.animate({transform: ['translateX(0)', 'translateX(200px)']}, timing);
+          },
+        };
+        const seen = {};
+        for (const [name, start] of Object.entries(starts)) {
+          const block = document.body.appendChild(document.createElement('div'));
+          block.style = 'position: relative; width: 400px; height: 100px';
+          block.innerHTML = `
+            <div><div style="anchor-name: --a; width: 200px; height: 50px"></div></div>
+            <p style="position: absolute; margin: 0; height: 50px; position-anchor: --a; left: anchor(right); right: 0"></p>`;
+          const [around, box] = block.children;
+          const animation = start({around, anchor: around.firstChild, box});
+          // The width goes from 200 to 0. The box that comes later has a layout of its own at about 180.
+          seen[name] = await new Promise((resolve) => {
+            new ResizeObserver(([{contentRect: {width}}]) => {
+              if (width > 20 && width < 120) {
+                resolve(true);
+              }
+            }).observe(box);
+            animation.finished.then(() => resolve(false));
+          });
+          block.remove();
+        }
+        return seen;
+      })()
+    """
+    with mitto.Session() as session, session._open_page("about:blank") as page:  # pyright: ignore[reportPrivateUsage]
+        out = page.evaluate(script, timeout=_TIMEOUT_SECONDS)
+
+    assert out == {
+        "its transform": True,
+        "a keyframe that changes nothing at first": True,
+        "translate of what is around it": True,
+        "a CSS animation": True,
+        "a box that comes later": True,
+    }
+
+
 # Effects
 
 
