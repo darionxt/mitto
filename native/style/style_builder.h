@@ -83,6 +83,7 @@
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_value.h"
 #include "mitto/style/css_property_ref.h"
+#include "mitto/style/custom_property.h"
 #include "mitto/style/style_resolver_state.h"
 
 namespace mitto {
@@ -90,11 +91,11 @@ namespace mitto {
 // Applies `value` to a longhand that is no surrogate, or to a custom property.
 // Of the CSS-wide keywords, only inherit, initial and unset are left by now,
 // and of the values with references only custom properties' that had them
-// replaced. `is_attr_tainted` is KeyframeValue's.
+// replaced. `marks` are for a custom property.
 void ApplyProperty(const CssPropertyRef& property,
                    const CssValue& value,
                    StyleResolverState& state,
-                   bool is_attr_tainted = false);
+                   const CustomPropertyMarks& marks = {});
 
 // Applies the parent's computed value of a longhand that is no surrogate again,
 // at the element's own zoom, where its effective zoom is not its parent's and
