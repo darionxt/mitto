@@ -39,6 +39,7 @@
 #include <stdint.h>
 
 #include <string_view>
+#include <utility>
 
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
@@ -60,7 +61,14 @@ class ComputedStyle final : public ComputedStyleGetters,
   ComputedStyle(const ComputedStyle&) = delete;
   ComputedStyle& operator=(const ComputedStyle&) = delete;
 
+  // Whether they have the same values, whatever animates either.
   bool operator==(const ComputedStyle& other) const;
+
+  // GetBaseComputedStyleOrThis(): the style without what animations and
+  // transitions do to it.
+  const ComputedStyle& BaseStyleOrThis() const {
+    return base_style_ ? *base_style_ : *this;
+  }
 
   // A child takes the value of a property that is not inherited. The initial
   // style, which all share, is never told.
@@ -74,8 +82,12 @@ class ComputedStyle final : public ComputedStyleGetters,
   friend class ComputedStyleBuilder;
 
   ComputedStyle();
-  explicit ComputedStyle(const ComputedStyleGetters& builder);
+  ComputedStyle(const ComputedStyleGetters& builder,
+                scoped_refptr<const ComputedStyle> base_style);
   ~ComputedStyle();
+
+  // Null for a style that nothing animates.
+  const scoped_refptr<const ComputedStyle> base_style_;
 };
 
 class ComputedStyleBuilder final : public ComputedStyleBuilderBase {
@@ -99,6 +111,14 @@ class ComputedStyleBuilder final : public ComputedStyleBuilderBase {
 
   // The style that the builder has so far, which later changes leave as it is.
   scoped_refptr<const ComputedStyle> BuildStyle() const;
+
+  // Blink's StyleBaseData: something animates the style, which would be
+  // `base_style` without that. Null for one that nothing animates, also where
+  // the builder starts from a style.
+  void SetBaseStyle(scoped_refptr<const ComputedStyle> base_style) {
+    base_style_ = std::move(base_style);
+  }
+  const ComputedStyle* BaseStyle() const { return base_style_.get(); }
 
   // The setters that do more than to set one field. A property whose value is
   // auto or a number has a setter for each.
@@ -193,6 +213,9 @@ class ComputedStyleBuilder final : public ComputedStyleBuilderBase {
   void SetVariableValue(std::u16string_view name,
                         scoped_refptr<const CssValue> value,
                         bool is_inherited_property);
+
+ private:
+  scoped_refptr<const ComputedStyle> base_style_;
 };
 
 }  // namespace mitto

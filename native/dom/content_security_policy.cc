@@ -1496,7 +1496,9 @@ bool ContentSecurityPolicy::CSPDirectiveListAllowInline(
                                          content, location, inline_type, type);
   }
 
-  return !directive.source_list ||
+  // Blink lets a policy that only reports refuse here, where nothing goes by
+  // the answer.
+  return IsReportOnly(policy) || !directive.source_list ||
          CSPSourceListAllowAllInline(directive.type, inline_type,
                                      *directive.source_list);
 }
