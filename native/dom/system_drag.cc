@@ -244,7 +244,7 @@ SystemDrag::Place SystemDrag::CursorPlace() const {
 }
 
 bool SystemDrag::IsInViewport() const {
-  const Window& window = *widget_->top().DomWindow();
+  Window& window = *widget_->top().DomWindow();
   const gfx::PointF place = CurrentPlace().client;
   const float scale = LayoutZoomFactor(&window);
   return place.x() >= 0 && place.y() >= 0 &&
