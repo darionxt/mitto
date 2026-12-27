@@ -342,18 +342,28 @@ class CssColorImageValue final : public CssValue {
   const scoped_refptr<const CssValue> color_;
 };
 
-// -webkit-cross-fade()
+// -webkit-cross-fade(), and the cross-fade() of an image on its way to another,
+// which the parser does not take.
 class CssCrossfadeValue final : public CssValue {
  public:
+  enum class Syntax {
+    // With the share of the second image at the end.
+    kPrefixed,
+    // With the share of the first image next to it.
+    kStandard,
+  };
+
   static bool Is(const CssValue& value) {
     return value.type() == Type::kCrossfade;
   }
 
-  // Each image may be `none`.
-  CssCrossfadeValue(scoped_refptr<const CssValue> from,
+  // Each image of a prefixed one may be `none`.
+  CssCrossfadeValue(Syntax syntax,
+                    scoped_refptr<const CssValue> from,
                     scoped_refptr<const CssValue> to,
                     scoped_refptr<const CssPrimitiveValue> percentage);
 
+  Syntax syntax() const { return syntax_; }
   const CssValue& FromImage() const { return *from_; }
   const CssValue& ToImage() const { return *to_; }
   const CssPrimitiveValue& Percentage() const { return *percentage_; }
@@ -365,6 +375,7 @@ class CssCrossfadeValue final : public CssValue {
 
   bool EqualsSameType(const CssValue& other) const override;
 
+  const Syntax syntax_;
   const scoped_refptr<const CssValue> from_;
   const scoped_refptr<const CssValue> to_;
   const scoped_refptr<const CssPrimitiveValue> percentage_;

@@ -161,6 +161,11 @@ void NinePieceImage::SetImage(scoped_refptr<const StyleImage> image) {
   image_ = std::move(image);
 }
 
+void NinePieceImage::SetImageSlices(LengthBox slices, bool fill) {
+  image_slices_ = std::move(slices);
+  fill_ = fill;
+}
+
 void NinePieceImage::SetInitial(Part part) {
   const bool is_mask = type_ == Type::kMask;
   switch (part) {

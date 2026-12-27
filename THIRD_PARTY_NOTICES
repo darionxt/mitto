@@ -19895,6 +19895,7 @@ Files:
   native/style/font_size_functions.h
   native/style/font_size_style.cc
   native/style/font_size_style.h
+  native/style/interpolation/css_time_interpolation_type.cc
   native/style/length.cc
   native/style/length.h
   native/style/length_functions.cc
@@ -23912,6 +23913,7 @@ Files of mitto:
   native/style/font_size_functions.h
   native/style/font_size_style.cc
   native/style/font_size_style.h
+  native/style/interpolation/css_time_interpolation_type.cc
   native/style/length.cc
   native/style/length.h
   native/style/length_functions.cc
