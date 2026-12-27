@@ -268,6 +268,7 @@ bool Document::SetFocusedElement(Element* new_focused_element,
   if (old_focused_element) {
     old_focused_element->SetFocused(false, params.type);
     old_focused_element->SetHasFocusWithinUpToAncestor(false, ancestor);
+    old_focused_element->UpdateFocusDataOfSnapContainers();
 
     // The page has the focus, so the blur events fire unless the element is
     // being removed with OmitBlurEventOnElementRemoval, which is not in
@@ -328,6 +329,7 @@ bool Document::SetFocusedElement(Element* new_focused_element,
       return false;
     }
     focused_element_->SetHasFocusWithinUpToAncestor(true, ancestor);
+    focused_element_->UpdateFocusDataOfSnapContainers();
     // Its focusgroup remembers it, unless it says nomemory.
     focusgroup::UpdateLastFocused(*focused_element_);
     if (shifted()) {

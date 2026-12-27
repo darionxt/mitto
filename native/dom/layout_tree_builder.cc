@@ -277,6 +277,9 @@ void CreateLayoutObjectFor(Element& element,
   if (new_layout_object->IsStickyPositioned()) {
     parent.View()->SetHasStickyBoxes(true);
   }
+  if (style.ScrollInitialTarget() != EScrollInitialTarget::kNone) {
+    element.GetDocument().SetMayHaveScrollInitialTarget();
+  }
 }
 
 // LayoutTreeBuilderForText::CreateInlineWrapperForDisplayContentsIfNeeded(),
