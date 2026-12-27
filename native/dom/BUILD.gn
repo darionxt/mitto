@@ -808,6 +808,8 @@ source_set("dom") {
     "lock_manager.h",
     "lock_service.cc",
     "lock_service.h",
+    "machine_cursor.cc",
+    "machine_cursor.h",
     "machine_keyboard.cc",
     "machine_keyboard.h",
     "machine_mouse.cc",
