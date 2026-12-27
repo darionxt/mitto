@@ -1,5 +1,5 @@
 {
- "chrome": "Chrome/157.0.8103.39, headless on Windows, over HTTP from 127.0.0.1, its scale by --force-device-scale-factor. Those with scroll anchoring are Chrome/157.0.8103.79's, headless on macOS, which gives the others the same values",
+ "chrome": "Chrome/157.0.8103.39, headless on Windows, over HTTP from 127.0.0.1, its scale by --force-device-scale-factor",
  "cases": {
   "new document: without a fragment": {
    "lines": [

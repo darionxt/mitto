@@ -2,8 +2,8 @@
 
 tests/navigation_scroll_cases.js runs in a Page at an empty page that a local server gives, and each case's value is
 compared with what Chrome 157.0.8103.39 on Windows gave for the same script and the same documents, in
-tests/data/navigation_scroll_cases.json, or 157.0.8103.79 on macOS for the cases with scroll anchoring. Each case has a
-frame at tests/data/navigation_scroll_page.html. docs/runtime.md, "Scrolling", says what a Page does.
+tests/data/navigation_scroll_cases.json. Each case has a frame at tests/data/navigation_scroll_page.html.
+docs/runtime.md, "Scrolling", says what a Page does.
 """
 
 import json
