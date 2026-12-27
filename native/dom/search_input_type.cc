@@ -55,16 +55,88 @@
 
 #include "mitto/dom/search_input_type.h"
 
+#include <algorithm>
+#include <string>
+
+#include "base/functional/bind.h"
+#include "base/time/time.h"
+#include "mitto/bindings/dictionaries.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/event.h"
+#include "mitto/dom/event_loop.h"
 #include "mitto/dom/html_div_element.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/shadow_element_utils.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/window_tasks.h"
+#include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
 
 SearchInputType::SearchInputType(HTMLInputElement& element)
     : BaseTextInputType(Type::kSearch, element) {}
+
+void SearchInputType::HandleKeydownEvent(KeyboardEvent& event) {
+  if (!GetElement().IsDisabledOrReadOnly() && event.Key() == u"Escape" &&
+      !GetElement().InnerEditorValue().empty()) {
+    GetElement().SetValueForUser(std::u16string());
+    GetElement().OnSearch();
+    event.SetDefaultHandled();
+    return;
+  }
+  BaseTextInputType::HandleKeydownEvent(event);
+}
+
+void SearchInputType::StartSearchEventTimer() {
+  const uint64_t timer = ++search_event_timer_;
+  WindowTasks* const tasks = GetElement().GetDocument().GetTasks();
+  if (!tasks) {
+    return;
+  }
+  const size_t length = GetElement().InnerEditorValue().length();
+  if (!length) {
+    tasks->PostTask(
+        TaskType::kUserInteraction,
+        base::BindOnce(&HTMLInputElement::OnSearch,
+                       cppgc::Persistent<HTMLInputElement>(&GetElement())));
+    return;
+  }
+
+  // After typing the first key, we wait 500ms.
+  // After the second key, 400ms, then 300, then 200 from then on.
+  const int step = static_cast<int>(std::min<size_t>(length, 4)) - 1;
+  tasks->PostDelayedTask(
+      TaskType::kUserInteraction,
+      base::BindOnce(
+          [](const cppgc::Persistent<SearchInputType>& type, uint64_t timer) {
+            if (type->search_event_timer_ == timer) {
+              type->GetElement().OnSearch();
+            }
+          },
+          cppgc::Persistent<SearchInputType>(this), timer),
+      base::Milliseconds(500 - 100 * step));
+}
+
+void SearchInputType::DispatchSearchEvent() {
+  ++search_event_timer_;
+  bindings::EventInit init;
+  init.bubbles = true;
+  const cppgc::Persistent<Event> event(Event::Create(u"search", init));
+  event->SetTrusted(true);
+  GetElement().DispatchEvent(event.Get());
+}
+
+void SearchInputType::DidSetValueByUserEdit() {
+  UpdateCancelButtonVisibility();
+
+  // If the incremental attribute is set, then dispatch the search event
+  if (GetElement().FindAttribute(u"incremental")) {
+    StartSearchEventTimer();
+  }
+  BaseTextInputType::DidSetValueByUserEdit();
+}
 
 bool SearchInputType::NeedsContainer() const {
   return true;
@@ -90,7 +162,10 @@ void SearchInputType::CreateShadowSubtree(ShadowRoot& root) {
 
 void SearchInputType::UpdateView() {
   BaseTextInputType::UpdateView();
-  // UpdateCancelButtonVisibility().
+  UpdateCancelButtonVisibility();
+}
+
+void SearchInputType::UpdateCancelButtonVisibility() {
   const ShadowRoot* const root = GetElement().UserAgentShadowRoot();
   Element* const button =
       root ? root->GetElementById(kIdSearchClearButton) : nullptr;

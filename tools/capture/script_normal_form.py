@@ -229,11 +229,13 @@ FRAME_VIEWPORT: Mapping[Place, RecordValue] = {
     Getter("visualViewport", "height"): 150,
     Computed(MEDIA_KEYWORDS, ("orientation",)): ["landscape"],
     Computed(MEDIA_AGREEMENT, ("width = innerWidth",)): True,
-    Computed(MEDIA_AGREEMENT, ("height = innerHeight",)): True,
     Computed(MEDIA_AGREEMENT, ("aspect-ratio = innerWidth / innerHeight",)): True,
 }
 """What a frame's viewport gives at the places of MACHINE_PLACES that are a frame's own: an iframe's size by default,
-300 by 150 pixels, whatever the machine, which the case decides. A frame has no viewport segments."""
+300 by 150 pixels, whatever the machine, which the case decides. A frame has no viewport segments.
+
+Whether `height` agrees with innerHeight is still the machine's: a display's scale of 1.25 makes 187.5 pixels of the
+150, which Chrome rounds to 188, so that `(height: 150px)` does not match there. The width is whole at each scale."""
 
 _A_FRAMES_OWN: frozenset[Place] = frozenset(
     {*FRAME_VIEWPORT, *_getters('viewport.segments["0"]', "width", "height", "right", "bottom")}
@@ -241,7 +243,8 @@ _A_FRAMES_OWN: frozenset[Place] = frozenset(
 
 FRAME_MACHINE_PLACES: tuple[Place, ...] = tuple(place for place in MACHINE_PLACES if place not in _A_FRAMES_OWN)
 """Each place whose value follows the machine in a frame: those of MACHINE_PLACES but the frame's viewport, its size
-and shape, which its element in the parent decides and which the Normal Form keeps, such as innerWidth."""
+and shape, which its element in the parent decides and which the Normal Form keeps, such as innerWidth. How its height
+rounds is one of them."""
 
 _IN_A_WORKER = frozenset(
     {

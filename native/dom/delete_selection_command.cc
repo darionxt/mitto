@@ -44,6 +44,7 @@
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/frame_selection.h"
+#include "mitto/dom/html_br_element.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/input_event.h"
@@ -58,6 +59,7 @@
 #include "mitto/dom/selection_template.h"
 #include "mitto/dom/stored_position.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/text_control_element.h"
 #include "mitto/dom/visible_position.h"
 #include "mitto/dom/visible_selection.h"
 #include "mitto/dom/visible_units.h"
@@ -1197,7 +1199,11 @@ void DeleteSelectionCommand::DoApply(EditingState& editing_state) {
   }
 
   if (need_placeholder_) {
-    Element* const placeholder = CreateHTMLElement(GetDocument(), u"br");
+    const TextControlElement* const text_control =
+        EnclosingTextControl(ending_position_.ToPosition());
+    Element* const placeholder =
+        text_control ? text_control->CreatePlaceholderBreakElement()
+                     : CreateHTMLElement(GetDocument(), u"br");
     if (options_.sanitize_markup) {
       RemoveRedundantBlocks(editing_state);
       if (editing_state.IsAborted()) {

@@ -114,6 +114,9 @@ class BlockNode : public LayoutInputNode {
 
   bool IsInlineLevel() const;
 
+  bool IsFrameSet() const { return box_->IsFrameSet(); }
+  bool IsInFrameSet() const { return box_->Parent()->IsFrameSet(); }
+
   bool IsMulticolContainer() const { return box_->IsMulticolContainer(); }
 
   bool HasNonVisibleOverflow() const { return box_->HasNonVisibleOverflow(); }

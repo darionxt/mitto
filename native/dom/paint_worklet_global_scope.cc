@@ -118,7 +118,7 @@ const bindings::WrapperTypeInfo* PaintWorkletGlobalScope::GetWrapperTypeInfo()
 }
 
 double PaintWorkletGlobalScope::DevicePixelRatio() const {
-  return GetWindow().DevicePixelRatio();
+  return GetWindow().LayoutZoomFactor();
 }
 
 void PaintWorkletGlobalScope::RegisterPaint(

@@ -65,6 +65,7 @@
 #include "mitto/dom/remote_window.h"
 #include "mitto/dom/window.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
+#include "ui/gfx/geometry/size.h"
 
 namespace mitto {
 namespace {
@@ -110,6 +111,21 @@ void Frame::DidShowDocument(Window& window) {
     if (parent_window && window.GetSecurityOrigin().IsSameOriginWith(
                              parent_window->GetSecurityOrigin())) {
       owner->SetDeferredFetchPolicy(DeferredFetchPolicy::kDisabled);
+    }
+    // LocalFrame::CreateView(): Blink's view of a new document has its size
+    // before the document is there if the element's box is laid out, which a
+    // frame of Chrome's sees to. One since the last layout here has seen what
+    // changed after it.
+    window.TakeInitialLayoutSize(
+        *owner,
+        /*lays_out=*/parent_window && owner->LaidOutFrameSize() &&
+            parent_window->HasHadFrameSince(owner->GetDocument().LastLayout()),
+        /*is_known_in_blink=*/parent_window &&
+            parent_window->HasHadFrameSince(created_));
+    // Its root may refuse the zoom once it is there, but not the one that the
+    // box has given Blink's view by now.
+    if (window.GetDocument().IsSVGDocument()) {
+      owner->UpdateFrameZoom();
     }
   }
   const RendererProcess process = window.Process();

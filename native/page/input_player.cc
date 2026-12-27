@@ -231,10 +231,8 @@ void InputPlayer::PlayMouseMove(const gfx::Point& place) {
   const PageInput& input = playing_->input;
   const std::vector<MachineMouse::Report> reports =
       mouse_.Move(input.window, place, keyboard_.Modifiers());
-  // A move that Chrome's browser process keeps to itself still finds out
-  // whether the window is there.
   if (reports.empty()) {
-    Post(InputStep::Pause());
+    Post(InputStep::KeptMove());
   }
   PostReports(reports, input.call, input.window);
 }

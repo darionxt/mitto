@@ -415,7 +415,6 @@
 
   // Frames.
 
-  // The size is an iframe's by default, which a frame's viewport has in a Page whatever the size of its box.
   const FRAMED = "width: 300px; height: 150px; border: solid; border-width: 3px 5px 7px 9px; padding: 11px 13px";
   const framed = (target = "") =>
     `<!doctype html><body style='margin: 0; width: 1000px; height: 1100px'>
