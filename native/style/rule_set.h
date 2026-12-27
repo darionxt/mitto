@@ -269,6 +269,9 @@ class RuleSet : public base::RefCounted<RuleSet> {
   // What its selectors ask about.
   const RuleFeatures& Features() const { return features_; }
 
+  // Whether it has a rule in an @container.
+  bool HasContainers() const { return !containers_.empty(); }
+
   // How many selectors its style rules have.
   uint32_t RuleCount() const { return rule_count_; }
 
