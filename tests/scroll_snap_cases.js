@@ -285,6 +285,7 @@
       },
     ));
 
+  // `overflow-anchor: none` keeps scroll anchoring out of what follows.
   await run("changes that a snapped scroller follows", () => {
     // Each takes the scroller, snapped to the third of its boxes, that box and the room before the first one.
     const changes = {
@@ -320,7 +321,8 @@
     };
     return entriesOf(Object.keys(changes), (name) =>
       holding(
-        `<div id=s style="${SCROLLER}; scroll-snap-type: y mandatory"><div id=room style='height: 40px'></div>`
+        `<div id=s style="${SCROLLER}; overflow-anchor: none; scroll-snap-type: y mandatory">`
+        + "<div id=room style='height: 40px'></div>"
         + [0, 1, 2, 3].map((i) => `<div id=b${i} style='height: 60px; margin-bottom: 40px; scroll-snap-align: start'>`
           + "</div>").join("") + "<div style='height: 500px'></div></div>",
         ($) => {
@@ -535,7 +537,8 @@
   await run("the scroll-initial-target of several", () =>
     entriesOf(["overflow: visible", "overflow: hidden; width: 80px; height: 80px"], (style) =>
       holding(
-        `<div id=s style="${SCROLLER}"><div style='height: 200px'></div><div id=i style="${style}">`
+        `<div id=s style="${SCROLLER}; overflow-anchor: none"><div style='height: 200px'></div>`
+        + `<div id=i style="overflow-anchor: none; ${style}">`
         + `<div style='height: 100px'></div><div id=a style="height: 20px; ${INITIAL}"></div>`
         + `<div id=b style="height: 20px; ${INITIAL}"></div><div style='height: 300px'></div></div>`
         + `<span id=c style="${INITIAL}"><i style='display: inline-block; width: 5px; height: 5px'></i></span>`

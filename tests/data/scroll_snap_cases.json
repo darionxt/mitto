@@ -193,7 +193,7 @@
    "display: none": "240 to 240",
    "another before it": "240 to 295",
    "the scroller shrinks": "240 to 240",
-   "no scroll-snap-type": "240 to 270",
+   "no scroll-snap-type": "240 to 240",
    "a type again": "240 to 240",
    "another box": "240 to 240"
   },
@@ -514,7 +514,7 @@
    "overflow: hidden; width: 80px; height: 80px": [
     "280 100",
     "280 120",
-    "280 100"
+    "280 120"
    ]
   },
   "how long a scroll-initial-target counts": {
@@ -750,7 +750,7 @@
     "display: none": "240 to 240",
     "another before it": "240 to 295.20001220703125",
     "the scroller shrinks": "240 to 240",
-    "no scroll-snap-type": "240 to 270.3999938964844",
+    "no scroll-snap-type": "240 to 240",
     "a type again": "240 to 240",
     "another box": "240 to 240"
    },
