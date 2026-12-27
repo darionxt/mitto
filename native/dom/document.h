@@ -731,6 +731,10 @@ class Document : public Node {
   // The same once something changes that can change a style or the flat tree,
   // for what waits for a change that gives an element a box.
   void RequestLayoutAtNextChange(LayoutReason reason);
+  // An animation has put a style of the document out of date, which is no such
+  // change, as most documents need no style for it. But it may be the size of a
+  // frame that it changes, whose `resize` has to come.
+  void DidAnimateStyle();
   // In a frame, after RequestLayoutInFrame()'s update: what fits of the
   // positioned boxes with position-try-fallbacks counts from now on. Gives
   // whether that asks for another layout, which it has requested.

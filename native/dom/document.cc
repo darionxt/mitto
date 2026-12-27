@@ -2264,8 +2264,11 @@ void Document::RequestLayoutAtNextChange(LayoutReason reason) {
 
 namespace {
 
-// Whether someone in a frame of the document in `window` listens for `resize`.
-bool HasFrameThatAwaitsResize(const Window& window) {
+enum class FramesIn { kDocument, kDocumentAndFrames };
+
+// Whether someone in a frame of the document in `window` listens for `resize`,
+// or in one of a frame in there.
+bool HasFrameThatAwaitsResize(const Window& window, FramesIn which) {
   const Frame* const frame = window.GetFrame();
   for (size_t i = 0; frame && i < frame->ChildCount(); ++i) {
     const Window* const child = frame->ChildAt(i)->DomWindow();
@@ -2273,7 +2276,9 @@ bool HasFrameThatAwaitsResize(const Window& window) {
         child && child->HasDocument()
             ? child->GetDocument().ExistingFrameScrolling()
             : nullptr;
-    if (scrolling && scrolling->AwaitsResize()) {
+    if ((scrolling && scrolling->AwaitsResize()) ||
+        (child && which == FramesIn::kDocumentAndFrames &&
+         HasFrameThatAwaitsResize(*child, which))) {
       return true;
     }
   }
@@ -2281,6 +2286,13 @@ bool HasFrameThatAwaitsResize(const Window& window) {
 }
 
 }  // namespace
+
+void Document::DidAnimateStyle() {
+  if (window_ && !layout_reasons_.Has(LayoutReason::kSizesOfFrames) &&
+      HasFrameThatAwaitsResize(*window_, FramesIn::kDocumentAndFrames)) {
+    RequestLayoutInFrame(LayoutReason::kSizesOfFrames);
+  }
+}
 
 void Document::UpdateLayoutInFrame() {
   const LayoutReasons reasons = std::exchange(layout_reasons_, {});
@@ -2332,7 +2344,7 @@ void Document::UpdateLayoutInFrame() {
     EnsureFrameScrolling().RequestLayouts();
   }
   if (reasons.Has(LayoutReason::kSizesOfFrames) && window_ &&
-      HasFrameThatAwaitsResize(*window_)) {
+      HasFrameThatAwaitsResize(*window_, FramesIn::kDocument)) {
     RequestLayoutAtNextChange(LayoutReason::kSizesOfFrames);
   }
   if (reasons.Has(LayoutReason::kNavigationScroll) &&
