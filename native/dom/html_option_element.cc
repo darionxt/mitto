@@ -340,6 +340,10 @@ void HTMLOptionElement::ChildrenChanged(ChildrenChangeType type,
   const bool is_first_element =
       type == ChildrenChangeType::kElementInserted && !was_element_inserted_;
   was_element_inserted_ |= is_first_element;
+  if (IsRemovingAllChildren() && FirstChild()) {
+    // Blink hears of them all at once.
+    return;
+  }
   DidChangeTextContent();
 
   // If an element is inserted, We need to use MutationObserver to detect
@@ -417,8 +421,12 @@ void HTMLOptionElement::PostLabelUpdate() {
 }
 
 void HTMLOptionElement::UpdateLabel() {
-  if (was_element_inserted_) {
+  // It hears of each of several nodes that come at once when they are all here,
+  // and of many of them it would read the text as often.
+  const uint64_t version = GetDocument().DomTreeVersion();
+  if (was_element_inserted_ && label_text_version_ != version) {
     label_text_ = CollapsedText();
+    label_text_version_ = version;
   }
   ScheduleShadowTreeUpdate();
 }
@@ -480,6 +488,7 @@ void HTMLOptionElement::UpdateUserAgentShadowTree() {
 void HTMLOptionElement::DidMoveToNewDocument(Document& old_document) {
   HTMLElement::DidMoveToNewDocument(old_document);
   is_shadow_tree_update_scheduled_ = false;
+  label_text_version_.reset();
 }
 
 HTMLDataListElement* HTMLOptionElement::OwnerDataListElement() const {
