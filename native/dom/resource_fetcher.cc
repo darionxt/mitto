@@ -660,11 +660,9 @@ bool ResourceFetcher::CanUse(const Resource& existing,
   if (existing.GetType() != params.type) {
     return false;
   }
-  // A data: URL's resource is static. One that is no image left Blink's memory
-  // cache, as ImageResource::DecodeError() removes it, so an image that may
-  // wait for its place does.
+  // A data: URL's resource is static, also one that failed.
   if (existing.Url().SchemeIs(url::kDataScheme)) {
-    return !params.defer_image_load || !existing.ErrorOccurred();
+    return true;
   }
   if (IsRevokedBlob(existing)) {
     return false;
@@ -963,7 +961,13 @@ Resource* ResourceFetcher::RequestUpgradedResource(
     }
     resource->Finish(data ? 0 : kInvalidUrl);
     if (params.type == ResourceType::kImage) {
-      LoadWaitingDataImages(*document, params.url);
+      // One that is no image enters the memory cache after it has failed, and
+      // stays there. One whose URL has no data leaves it, as a loader fails it,
+      // and so does the one that waited for its place, which Blink takes here.
+      const bool had_waited = LoadWaitingDataImages(*document, params.url);
+      if (!data || (had_waited && resource->ErrorOccurred())) {
+        RemoveFromMemoryCache(*resource);
+      }
     }
   } else {
     StartLoad(*resource, params, MakeRequest(*resource, params));
@@ -1257,7 +1261,22 @@ void ResourceFetcher::MakePreloadedResourceBlockIfNeeded(
   }
 }
 
+void ResourceFetcher::RemoveFromMemoryCache(Resource& resource) {
+  resource.RemoveFromMemoryCache();
+  // Blink keeps a preload apart for the one request that takes it.
+  if (!resource.IsUnusedPreload()) {
+    resources_.EraseIf(
+        [&resource](Resource* cached) { return cached == &resource; });
+  }
+}
+
 void ResourceFetcher::LoadFinished(Resource& resource) {
+  // FinishAsError() and ImageResource::DecodeError() remove it. For other URLs
+  // and types CanUse() says whether a request takes one that failed.
+  if (resource.GetType() == ResourceType::kImage && resource.ErrorOccurred() &&
+      resource.Url().SchemeIs(url::kDataScheme)) {
+    RemoveFromMemoryCache(resource);
+  }
   bool was_blocking = false;
   blocking_.EraseIf([&resource, &was_blocking](Resource* item) {
     if (was_blocking || item != &resource) {

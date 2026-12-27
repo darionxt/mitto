@@ -291,6 +291,9 @@ class ResourceFetcher final : public cppgc::GarbageCollected<ResourceFetcher> {
                std::optional<BlobUrlRegistry::Entry> blob,
                std::unique_ptr<ResourceLoader> loader,
                bool queued);
+  // MemoryCache::Remove(): no request takes `resource` any more, but the one
+  // that an unused preload is for.
+  void RemoveFromMemoryCache(Resource& resource);
   // The fetch of `resource` has ended, and lets the load event go if it held
   // it back.
   void LoadFinished(Resource& resource);

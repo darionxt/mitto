@@ -266,6 +266,21 @@
       await until(() => true);
       return [...log, sources()].join("; ");
     });
+    await record(`one that waits after another that ${what}`, async () => {
+      const src = broken[what].replace("gif", "png");
+      const { contentDocument } = await frame();
+      const log = [await once(document, src)];
+      const images = [document, contentDocument].map((doc, i) => {
+        const image = add(doc, src, waiting);
+        image.onload = image.onerror = (event) => log.push(`${event.type} ${i}`);
+        return image;
+      });
+      await until(() => true);
+      const sources = () => images.map((image) => `${look(image)} ${image.currentSrc.length}`).join(", ");
+      log.push(sources(), await once(contentDocument, src));
+      await until(() => true);
+      return [...log, sources()].join("; ");
+    });
   }
   await record("a font that waits", async () => {
     const src = gif(27, "font");

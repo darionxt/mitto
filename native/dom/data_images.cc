@@ -97,9 +97,6 @@ DataImage FindDataImage(const Document& document, const GURL& url) {
   const Document* requestor = nullptr;
   bool is_loaded = false;
   ForEachImage(document, url, [&](const Document& each, Resource& image) {
-    if (image.ErrorOccurred()) {
-      return;
-    }
     if (!first || image.Number() < first->Number()) {
       first = &image;
       requestor = &each;
@@ -120,20 +117,21 @@ void DataImageWillWait(const Document& document, Resource& image) {
                          WaitingImage{.image = &image, .document = &document});
 }
 
-void LoadWaitingDataImages(const Document& document, const GURL& url) {
+bool LoadWaitingDataImages(const Document& document, const GURL& url) {
   WaitingImages& waiting = ImagesThatWait();
   const Window* const window = document.DefaultView();
   Frame* const frame = window ? window->GetFrame() : nullptr;
   if (!frame || waiting.images.empty()) {
-    return;
+    return false;
   }
   const auto [begin, end] = waiting.images.equal_range(HashOf(url));
   if (begin == end) {
-    return;
+    return false;
   }
   const RendererProcess process = window->Process();
   std::vector<Frame*> pages = frame->RelatedPages();
   pages.push_back(&frame->Top());
+  bool found = false;
   std::vector<cppgc::Persistent<Resource>> images;
   for (auto entry = begin; entry != end;) {
     const WaitingImage& each = entry->second;
@@ -142,8 +140,7 @@ void LoadWaitingDataImages(const Document& document, const GURL& url) {
       continue;
     }
     ++entry;
-    // One that no element uses any more is still in the cache, but waits on.
-    if (each.image->Url() != url || !each.image->HasClients()) {
+    if (each.image->Url() != url) {
       continue;
     }
     const Window& other = *each.document->DefaultView();
@@ -154,12 +151,17 @@ void LoadWaitingDataImages(const Document& document, const GURL& url) {
     if (other_frame && fetcher && fetcher->IsInMemoryCache(*each.image) &&
         std::ranges::contains(pages, &other_frame->Top()) &&
         IsInSameProcess(other.Process(), process)) {
-      images.emplace_back(each.image.Get());
+      found = true;
+      // One that no element uses any more waits on.
+      if (each.image->HasClients()) {
+        images.emplace_back(each.image.Get());
+      }
     }
   }
   for (const cppgc::Persistent<Resource>& image : images) {
     image->StartLoadIfNeeded(/*load_blocking=*/false);
   }
+  return found;
 }
 
 }  // namespace mitto
