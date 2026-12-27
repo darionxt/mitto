@@ -107,7 +107,8 @@ void CssColorInterpolationType::Composite(InterpolationValue& underlying,
                                           double underlying_fraction,
                                           InterpolationValue value,
                                           double interpolation_fraction) const {
-  InterpolableColor::MakeCompatible(ToColor(underlying), ToColor(value));
+  InterpolableColor::MakeCompatibleToComposite(ToColor(underlying),
+                                               ToColor(value));
   ToColor(underlying).Composite(underlying_fraction, ToColor(value));
 }
 

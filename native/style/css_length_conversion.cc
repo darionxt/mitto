@@ -470,10 +470,14 @@ bool HasInvalidAnchorFunctions(const Node& node,
       });
 }
 
-// The node with what its anchor functions come to in their place.
-std::shared_ptr<Node> ResolveAnchorFunctions(
-    const Node& node,
-    const CssLengthResolver& resolver) {
+// The node with what its functions that ask a tree come to in their place.
+std::shared_ptr<Node> ResolveTreeFunctions(const Node& node,
+                                           const CssLengthResolver& resolver) {
+  if (node.kind == Node::Kind::kSiblingFunction) {
+    return CreateMathLiteral(
+        ComputeValueInCanonicalUnit(node, resolver).value_or(0),
+        CssUnit::kNumber);
+  }
   if (node.kind == Node::Kind::kAnchorQuery) {
     const CssAnchorQuery& query = *node.anchor_query;
     if (const std::optional<double> pixels = query.Evaluate(resolver)) {
@@ -483,14 +487,14 @@ std::shared_ptr<Node> ResolveAnchorFunctions(
     CHECK(query.fallback);
     if (const auto* const math =
             DynamicTo<CssMathFunctionValue>(query.fallback.get())) {
-      return ResolveAnchorFunctions(math->function().root(), resolver);
+      return ResolveTreeFunctions(math->function().root(), resolver);
     }
     const auto& literal = To<CssNumericLiteralValue>(*query.fallback);
     return CreateMathLiteral(literal.DoubleValue(), literal.unit());
   }
   auto resolved = std::make_shared<Node>(node);
   for (std::shared_ptr<Node>& operand : resolved->operands) {
-    operand = ResolveAnchorFunctions(*operand, resolver);
+    operand = ResolveTreeFunctions(*operand, resolver);
   }
   return resolved;
 }
@@ -518,11 +522,15 @@ bool HasInvalidAnchorFunctions(const CssPrimitiveValue& value,
   return math && HasInvalidAnchorFunctions(math->function().root(), resolver);
 }
 
-scoped_refptr<const CssMathFunctionValue> ResolveAnchorFunctions(
+bool HasTreeFunctions(const CssMathFunctionValue& value) {
+  return HasAnchorFunctions(value) || value.function().HasSiblingFunctions();
+}
+
+scoped_refptr<const CssMathFunctionValue> ResolveTreeFunctions(
     const CssMathFunctionValue& value,
     const CssLengthResolver& resolver) {
   return base::MakeRefCounted<CssMathFunctionValue>(
-      CssMathFunction(ResolveAnchorFunctions(value.function().root(), resolver),
+      CssMathFunction(ResolveTreeFunctions(value.function().root(), resolver),
                       value.function().range()),
       value.percentage_base());
 }

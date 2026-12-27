@@ -42,6 +42,12 @@ class InterpolableColor final : public InterpolableValue {
   // InterpolableValue have.
   static void MakeCompatible(InterpolableColor& a, InterpolableColor& b);
 
+  // The same before a Composite(). As in Blink, one without alpha counts as a
+  // legacy color there, so that a legacy color underneath stays one at the end
+  // of an animation that has no keyframe of its own.
+  static void MakeCompatibleToComposite(InterpolableColor& underlying,
+                                        InterpolableColor& value);
+
   // The color that adds nothing to this one, of the same form and color space.
   std::unique_ptr<InterpolableColor> CreateNeutral() const;
 

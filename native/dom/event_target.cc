@@ -116,7 +116,17 @@ std::u16string_view LegacyTypeOf(const Event& event) {
   if (!event.IsTrusted()) {
     return {};
   }
-  if (event.Type() == u"wheel") {
+  const std::u16string type = event.Type();
+  if (type == u"animationstart") {
+    return u"webkitAnimationStart";
+  }
+  if (type == u"animationend") {
+    return u"webkitAnimationEnd";
+  }
+  if (type == u"animationiteration") {
+    return u"webkitAnimationIteration";
+  }
+  if (type == u"wheel") {
     return u"mousewheel";
   }
   return {};
