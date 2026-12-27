@@ -340,7 +340,6 @@ void InputReceiver::NeedFocus(uint64_t call,
                               const std::string& selector) {
   // The moves before the call may change the element and the focus.
   window.frame().GetFrameWidget().DispatchRafAlignedInput();
-  v8::Isolate* const isolate = runner_->isolate();
   const v8::Local<v8::Context> context = window.frame().context();
   const v8::Context::Scope context_scope(context);
   Document& document = window.frame().DomWindow()->GetDocument();

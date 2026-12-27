@@ -216,6 +216,7 @@ class SnapContainer;
 class SnapContainerData;
 class SnapSelectionStrategy;
 struct ScrollIntoViewParams;
+struct TargetSnapAreaIds;
 
 using ScrollOffset = gfx::Vector2dF;
 
