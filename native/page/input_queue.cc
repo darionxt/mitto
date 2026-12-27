@@ -7,8 +7,10 @@
 
 #include <stddef.h>
 
+#include <optional>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include "mitto/dom/pending_user_input.h"
 #include "mitto/dom/web_keyboard_event.h"
@@ -33,11 +35,14 @@ InputStep InputQueue::Pop() {
   return step;
 }
 
-void InputQueue::JoinMoves(uint64_t window,
-                           base::FunctionRef<bool(const WebMouseEvent&)> join) {
+void InputQueue::JoinMoves(
+    uint64_t window,
+    base::FunctionRef<std::optional<InputStep::Joined>(const WebMouseEvent&)>
+        join) {
   TakePushed();
   // Of the events for `window` that PendingUserInput has.
   size_t index = 0;
+  std::vector<size_t> indexes;
   for (InputStep& step : steps_) {
     if (step.window != window) {
       continue;
@@ -46,13 +51,15 @@ void InputQueue::JoinMoves(uint64_t window,
       ++index;
     } else if (const auto* const mouse =
                    std::get_if<InputStep::Mouse>(&step.what)) {
-      if (!join(mouse->event)) {
-        return;
+      const std::optional<InputStep::Joined> joined = join(mouse->event);
+      if (!joined) {
+        break;
       }
-      PendingUserInput::OnDequeue(window, index);
-      step.what = InputStep::Joined();
+      indexes.push_back(index++);
+      step.what = *joined;
     }
   }
+  PendingUserInput::OnJoin(window, indexes);
 }
 
 void InputQueue::TakePushed() {
