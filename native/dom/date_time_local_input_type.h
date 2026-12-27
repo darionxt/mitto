@@ -71,6 +71,8 @@ class DateTimeLocalInputType final : public BaseTemporalInputType {
  private:
   bool ParseToDateComponentsInternal(std::u16string_view source,
                                      DateComponents* out) const override;
+  void SetupLayoutParameters(DateTimeEditElement::LayoutParameters& parameters,
+                             const DateComponents& date) const override;
 };
 
 }  // namespace mitto

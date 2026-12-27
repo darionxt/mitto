@@ -203,7 +203,7 @@ TEST(FlatTreeTraversalTest, HiddenByUserAgent) {
   EXPECT_EQ(Walk(document.ById(u"textarea")), "textarea(DIV(#text))");
   ExpectOutside(*document.ById(u"textarea").FirstChild());
   EXPECT_EQ(Walk(document.ById(u"list")), "list(o1 o2)");
-  EXPECT_EQ(Walk(document.ById(u"meter")), "meter");
+  EXPECT_EQ(Walk(document.ById(u"meter")), "meter(DIV(DIV(DIV)))");
   ExpectOutside(document.ById(u"b"));
 }
 

@@ -196,6 +196,54 @@ def _which_cases() -> Iterator[Case]:
         ),
     )
     yield Case(
+        "which-drawn-parts",
+        _styled(
+            "::file-selector-button { background: url(button.png) }"
+            "::-webkit-search-cancel-button { background: url(cancel.png) }"
+            "::-webkit-inner-spin-button { background: url(spin.png) }"
+            "::-webkit-color-swatch-wrapper { background: url(wrapper.png) }"
+            "::-webkit-color-swatch { background: url(swatch.png) }"
+            "::-webkit-slider-runnable-track { background: url(track.png) }"
+            "::-webkit-slider-thumb { background: url(thumb.png) }"
+            "::-webkit-meter-bar { background: url(meter-bar.png) }"
+            "::-webkit-meter-optimum-value { background: url(meter-optimum.png) }"
+            "::-webkit-meter-suboptimum-value { background: url(meter-suboptimum.png) }"
+            "::-webkit-progress-bar { background: url(progress-bar.png) }"
+            "::-webkit-progress-value { background: url(progress-value.png) }",
+            "<input type=file><input type=search value=x><input type=number><input type=color><input type=range>"
+            "<meter value=.5></meter><progress value=.5></progress>",
+        ),
+    )
+    yield Case(
+        "which-drawn-parts-in-no-box",
+        _styled(
+            "::file-selector-button { background: url(button.png) }"
+            "::-webkit-slider-thumb { background: url(thumb.png) }"
+            "::-webkit-meter-bar { background: url(meter-bar.png) }"
+            "input, meter { display: none }",
+            "<input type=file><input type=range><meter></meter>",
+        ),
+    )
+    yield Case(
+        "which-options",
+        _styled(
+            "#a option { background: url(option.png) } #a optgroup { background: url(group.png) }"
+            "#a option::before { content: 'x'; background: url(before.png) } #a i { background: url(i.png) }"
+            "#a [hidden] { background: url(hidden.png) } #a [hidden] option { background: url(option-in-hidden.png) }"
+            "#a div { background: url(div.png) } #a button { background: url(button.png) }"
+            "#d i { background: url(i-of-base-picker.png) } #d::picker(select) { appearance: base-select }"
+            "#b option { background: url(option-of-list.png) } #b optgroup { background: url(group-of-list.png) }"
+            "#c option { background: url(option-of-base.png) } #c, #c::picker(select) { appearance: base-select }"
+            "#c::picker(select) { background: url(picker.png) } #c::picker-icon { background: url(icon.png) }"
+            "#c option::checkmark { background: url(checkmark.png) }",
+            "<select id=d><option>x<i>x</i></select><select id=a><button>x</button><div>x</div>"
+            "<option>x<i>x</i><optgroup label=x><option>x</optgroup>"
+            "<optgroup hidden label=x><option>x</optgroup></select>"
+            "<select id=b size=3><option>x<optgroup label=x><option>x</optgroup></select>"
+            "<select id=c><option>x</select>",
+        ),
+    )
+    yield Case(
         "which-backdrop",
         _styled("dialog::backdrop { background: url(backdrop.png) }", "<dialog id=x>x</dialog><dialog open>x</dialog>"),
         "const before = started('backdrop.png'); x.showModal(); await frames2(); return before;",
@@ -1029,7 +1077,6 @@ _KNOWN_GAPS = {
     "urls-failed-copy": "a copy that the Typed OM makes of a value does not know that its image failed",
     "which-svg-references": "clip-path, fill, stroke and the markers load no SVG document",
     "which-first-letter-and-line": "the images of ::first-letter and ::first-line do not load",
-    "which-control-parts": "the images of the parts of a control do not load",
 }
 
 _RECORDED = Path(__file__).parent / "data" / "style_images_cases.json"

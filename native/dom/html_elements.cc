@@ -9,6 +9,7 @@
 // reserved.
 // Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
 // Copyright (C) 2004, 2005, 2006, 2007, 2010 Apple Inc. All rights reserved.
+// Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies).
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -59,6 +60,8 @@
 #include <optional>
 #include <string_view>
 
+#include "base/containers/fixed_flat_set.h"
+#include "base/strings/strcat.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
@@ -104,6 +107,7 @@
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/html_area_element.h"
+#include "mitto/dom/html_div_element.h"
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_image_element.h"
 #include "mitto/dom/html_names.h"
@@ -113,6 +117,9 @@
 #include "mitto/dom/image_loader.h"
 #include "mitto/dom/media_query_list.h"
 #include "mitto/dom/media_query_list_listener.h"
+#include "mitto/dom/progress_shadow_element.h"
+#include "mitto/dom/shadow_element_utils.h"
+#include "mitto/dom/shadow_root.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
@@ -408,7 +415,23 @@ HTMLMeterElement* HTMLMeterElement::Create(Document& document) {
 }
 
 HTMLMeterElement::HTMLMeterElement(Document& document)
-    : HTMLElement(document, u"meter") {}
+    : HTMLElement(document, u"meter"),
+      value_(HTMLDivElement::Create(document)) {
+  // DidAddUserAgentShadowRoot().
+  HTMLDivElement* const inner = HTMLDivElement::Create(document);
+  inner->SetShadowPseudoId(kPseudoMeterInnerElement);
+  HTMLDivElement* const bar = HTMLDivElement::Create(document);
+  bar->SetShadowPseudoId(u"-webkit-meter-bar");
+  UpdateValueAppearance();
+  bar->ParserAppendChild(value_.Get());
+  inner->ParserAppendChild(bar);
+  EnsureUserAgentShadowRoot().ParserAppendChild(inner);
+}
+
+void HTMLMeterElement::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(value_);
+  HTMLElement::Trace(visitor);
+}
 
 const bindings::WrapperTypeInfo* HTMLMeterElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLMeterElement::kWrapperTypeInfo;
@@ -722,7 +745,24 @@ HTMLProgressElement* HTMLProgressElement::Create(Document& document) {
 }
 
 HTMLProgressElement::HTMLProgressElement(Document& document)
-    : HTMLElement(document, u"progress") {}
+    : HTMLElement(document, u"progress"),
+      value_(ProgressShadowElement::Create(document)) {
+  // DidAddUserAgentShadowRoot().
+  ProgressShadowElement* const inner = ProgressShadowElement::Create(document);
+  inner->SetShadowPseudoId(u"-webkit-progress-inner-element");
+  ProgressShadowElement* const bar = ProgressShadowElement::Create(document);
+  bar->SetShadowPseudoId(u"-webkit-progress-bar");
+  value_->SetShadowPseudoId(u"-webkit-progress-value");
+  UpdateValue();
+  bar->ParserAppendChild(value_.Get());
+  inner->ParserAppendChild(bar);
+  EnsureUserAgentShadowRoot().ParserAppendChild(inner);
+}
+
+void HTMLProgressElement::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(value_);
+  HTMLElement::Trace(visitor);
+}
 
 const bindings::WrapperTypeInfo* HTMLProgressElement::GetWrapperTypeInfo()
     const {
@@ -1033,9 +1073,18 @@ void SetNumber(Element& element, std::u16string_view name, double value) {
   element.SetAttributeWithoutValidation(name, SerializeForNumberType(value));
 }
 
+// Makes a part as long as `ratio` of its bar.
+void SetInlineSizeInBar(Element& part, double ratio) {
+  part.SetInlineStyleProperties(
+      base::StrCat({u"inline-size: ", SerializeForNumberType(ratio * 100),
+                    u"%; block-size: 100%"}));
+}
+
 }  // namespace
 
 // HTMLMeterElement.
+//
+// Upstream: third_party/blink/renderer/core/html/html_meter_element.cc
 
 double HTMLMeterElement::Min() const {
   return NumberOr(*this, u"min", 0);
@@ -1091,7 +1140,53 @@ void HTMLMeterElement::SetOptimum(double optimum) {
   SetNumber(*this, u"optimum", optimum);
 }
 
+void HTMLMeterElement::AttributeChanged(const QualifiedName& name,
+                                        const std::u16string* old_value,
+                                        const std::u16string* new_value) {
+  HTMLElement::AttributeChanged(name, old_value, new_value);
+  static constexpr auto kNumbers = base::MakeFixedFlatSet<std::u16string_view>(
+      {u"high", u"low", u"max", u"min", u"optimum", u"value"});
+  if (!name.namespace_uri && kNumbers.contains(name.local_name)) {
+    UpdateValueAppearance();
+  }
+}
+
+void HTMLMeterElement::UpdateValueAppearance() {
+  const double min = Min();
+  const double max = Max();
+  const double value = Value();
+  SetInlineSizeInBar(*value_, max <= min ? 0 : (value - min) / (max - min));
+
+  // GetGaugeRegion().
+  constexpr char16_t kOptimum[] = u"-webkit-meter-optimum-value";
+  constexpr char16_t kSuboptimum[] = u"-webkit-meter-suboptimum-value";
+  constexpr char16_t kEvenLessGood[] = u"-webkit-meter-even-less-good-value";
+  const double low = Low();
+  const double high = High();
+  const double optimum = Optimum();
+  const char16_t* name;
+  if (optimum < low) {
+    // The optimum range stays under low
+    name = value <= low    ? kOptimum
+           : value <= high ? kSuboptimum
+                           : kEvenLessGood;
+  } else if (high < optimum) {
+    // The optimum range stays over high
+    name = high <= value  ? kOptimum
+           : low <= value ? kSuboptimum
+                          : kEvenLessGood;
+  } else {
+    // The optimum range stays between high and low.
+    // According to the standard, <meter> never show GaugeRegionEvenLessGood in
+    // this case because the value is never less or greater than min or max.
+    name = low <= value && value <= high ? kOptimum : kSuboptimum;
+  }
+  value_->SetShadowPseudoId(name);
+}
+
 // HTMLProgressElement.
+//
+// Upstream: third_party/blink/renderer/core/html/html_progress_element.cc
 
 double HTMLProgressElement::Max() const {
   const double max = NumberOr(*this, u"max", 1);
@@ -1115,6 +1210,22 @@ void HTMLProgressElement::SetValue(double value) {
 
 double HTMLProgressElement::Position() const {
   return FindAttribute(u"value") ? Value() / Max() : -1;
+}
+
+void HTMLProgressElement::AttributeChanged(const QualifiedName& name,
+                                           const std::u16string* old_value,
+                                           const std::u16string* new_value) {
+  HTMLElement::AttributeChanged(name, old_value, new_value);
+  if (!name.namespace_uri &&
+      (name.local_name == u"value" || name.local_name == u"max")) {
+    UpdateValue();
+  }
+}
+
+void HTMLProgressElement::UpdateValue() {
+  // Without a value, Blink sets a length of -100%, which layout takes as 0 and
+  // no style sheet can say.
+  SetInlineSizeInBar(*value_, std::max(Position(), 0.0));
 }
 
 // HTMLTrackElement.

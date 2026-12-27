@@ -1,4 +1,5 @@
 // Copyright (C) 2010 Google Inc. All rights reserved.
+// Copyright (C) 2012 Google Inc. All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions are
@@ -27,6 +28,8 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/base_temporal_input_type.cc
+// Upstream: third_party/blink/renderer/core/html/forms/multiple_fields_temporal_input_type_view.cc
+// Upstream: third_party/blink/renderer/core/html/forms/picker_indicator_element.cc
 
 #include "mitto/dom/base_temporal_input_type.h"
 
@@ -35,9 +38,16 @@
 #include "base/check.h"
 #include "base/time/time.h"
 #include "mitto/dom/date_components.h"
+#include "mitto/dom/date_time_edit_element.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/html_div_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/platform_locale.h"
+#include "mitto/dom/shadow_element_utils.h"
+#include "mitto/dom/shadow_root.h"
 #include "mitto/dom/text_control_element.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 
 namespace mitto {
 
@@ -206,6 +216,65 @@ std::u16string BaseTemporalInputType::SanitizeValue(
     std::u16string_view proposed_value) const {
   return TypeMismatchFor(proposed_value) ? std::u16string()
                                          : std::u16string(proposed_value);
+}
+
+void BaseTemporalInputType::CreateShadowSubtree(ShadowRoot& root) {
+  Document& document = GetElement().GetDocument();
+  HTMLDivElement* const container = HTMLDivElement::Create(document);
+  container->SetShadowPseudoId(u"-internal-datetime-container");
+  container->SetInlineStyleProperties(u"unicode-bidi: normal");
+  root.ParserAppendChild(container);
+
+  container->ParserAppendChild(DateTimeEditElement::Create(document));
+
+  // PickerIndicatorElement, without the picker that a press of it opens.
+  HTMLDivElement* const indicator = HTMLDivElement::Create(document);
+  indicator->SetShadowPseudoId(kPseudoCalendarPickerIndicator);
+  indicator->SetAttributeWithoutValidation(u"id", kIdPickerIndicator);
+  container->ParserAppendChild(indicator);
+}
+
+void BaseTemporalInputType::UpdateView() {
+  DateTimeEditElement::LayoutParameters parameters;
+  DateComponents date;
+  const bool has_value = ParseToDateComponents(GetElement().Value(), &date);
+  const StepRange step_range = CreateStepRange(kAnyIsDefaultStep);
+  if (!has_value) {
+    SetMillisecondToDateComponents(step_range.Minimum().ToDouble(), &date);
+  }
+
+  const std::u16string* const minimum = GetElement().FindAttribute(u"min");
+  if (!minimum || !ParseToDateComponents(*minimum, &parameters.minimum)) {
+    parameters.minimum = DateComponents();
+  }
+  const std::u16string* const maximum = GetElement().FindAttribute(u"max");
+  if (!maximum || !ParseToDateComponents(*maximum, &parameters.maximum)) {
+    parameters.maximum = DateComponents();
+  }
+  // Only a time's format has seconds.
+  parameters.need_millisecond_field =
+      date.Millisecond() ||
+      !step_range.Minimum().Remainder(kMsecPerSecond).IsZero() ||
+      !step_range.Step().Remainder(kMsecPerSecond).IsZero();
+  SetupLayoutParameters(parameters, date);
+
+  static_cast<DateTimeEditElement*>(
+      GetElement().UserAgentShadowRoot()->GetElementById(kIdDateTimeEdit))
+      ->SetValue(parameters, date, has_value);
+}
+
+void BaseTemporalInputType::AdjustStyle(ComputedStyleBuilder& builder) const {
+  builder.SetShouldIgnoreOverflowPropertyForInlineBlockBaseline();
+  // ComputedTextDirection(): the locale's.
+  builder.SetDirection(TextDirection::kLtr);
+}
+
+void BaseTemporalInputType::MinOrMaxAttributeChanged() {
+  GetElement().UpdateView();
+}
+
+void BaseTemporalInputType::StepAttributeChanged() {
+  GetElement().UpdateView();
 }
 
 bool BaseTemporalInputType::SupportsReadOnly() const {

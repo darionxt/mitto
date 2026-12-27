@@ -464,6 +464,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   top_layer_elements_.Trace(visitor);
   dialogs_leaving_top_layer_.Trace(visitor);
   popovers_leaving_top_layer_.Trace(visitor);
+  all_open_dialogs_.Trace(visitor);
   popover_auto_stack_.Trace(visitor);
   popover_hint_stack_.Trace(visitor);
   visitor->Trace(popover_hint_stack_parent_);
@@ -471,11 +472,13 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(popover_removal_root_);
   visitor->Trace(focused_element_);
   visitor->Trace(hover_element_);
+  visitor->Trace(active_element_);
   visitor->Trace(sequential_focus_navigation_starting_point_);
   autofocus_candidates_.Trace(visitor);
   last_focused_radio_buttons_.Trace(visitor);
   dirty_shadow_roots_.Trace(visitor);
   inputs_waiting_for_shadow_trees_.Trace(visitor);
+  elements_with_outdated_shadow_trees_.Trace(visitor);
   uses_waiting_for_shadow_trees_.Trace(visitor);
 }
 
@@ -1079,7 +1082,7 @@ void Document::SetInitialEmptyDocument() {
   load_event_progress_ = LoadEventProgress::kLoadEventCompleted;
 }
 
-bool Document::DispatchBeforeUnloadEvent() {
+bool Document::DispatchBeforeUnloadEvent(bool& did_allow_navigation) {
   // The HTML Standard's prompt to unload, which FrameLoader::ShouldClose()
   // runs with the ignore-opens-during-unload counter up, so that open() and
   // write() do nothing meanwhile.
@@ -1099,14 +1102,34 @@ bool Document::DispatchBeforeUnloadEvent() {
         &load_event_progress_, LoadEventProgress::kBeforeUnloadEventInProgress);
     window_->DispatchEventWithTarget(event, this);
   }
-  if (!event->ReturnValue().empty() || event->DefaultPrevented()) {
-    // Intervention::GenerateReport(), as no user ever activated the page.
+  const bool canceled_by_script =
+      !event->ReturnValue().empty() || event->DefaultPrevented();
+  if (window_->LostFrame() || !canceled_by_script) {
+    return true;
+  }
+  // Intervention::GenerateReport().
+  const Frame* const frame = window_->GetFrame();
+  if (!frame || !frame->HasStickyUserActivation()) {
     window_->AddConsoleMessage(
         ConsoleLevel::kError,
         "Blocked attempt to show a 'beforeunload' confirmation panel for a "
         "frame that never had a user gesture since its load. "
         "https://www.chromestatus.com/feature/5082396709879808");
+    return true;
   }
+  if (did_allow_navigation) {
+    window_->AddConsoleMessage(
+        ConsoleLevel::kError,
+        "Blocked attempt to show multiple 'beforeunload' confirmation panels "
+        "for a single navigation.");
+    return true;
+  }
+  if (IsSandboxed(SandboxFlags::kModals)) {
+    return true;
+  }
+  // ChromeClient::OpenBeforeUnloadConfirmPanel(): the user leaves, a Known
+  // Gap, as no caller hears of the question.
+  did_allow_navigation = true;
   return true;
 }
 
@@ -1167,6 +1190,7 @@ void Document::DispatchUnloadEvents() {
   if (frame_went()) {
     return;
   }
+  EnsureNavigationScroll().SaveScrollAnchor();
   load_event_progress_ = LoadEventProgress::kUnloadEventInProgress;
   {
     bindings::EventInit init;
@@ -2041,6 +2065,38 @@ void Document::UpdateStyleAndLayoutTree() {
   UpdateLayoutTreeAndImages(LayoutTreeUpdate::kForAllElements);
 }
 
+void Document::ScheduleShadowTreeUpdate(Element& element, bool& is_scheduled) {
+  DCHECK_EQ(&element.GetDocument(), this);
+  if (is_scheduled || !element.IsConnected() || !DefaultView()) {
+    return;
+  }
+  is_scheduled = true;
+  elements_with_outdated_shadow_trees_.PushBackInPlaceOfGone(&element);
+}
+
+bool Document::UpdateScheduledShadowTrees() {
+  if (elements_with_outdated_shadow_trees_.empty()) {
+    return false;
+  }
+  // Blink changed the trees when what they go by changed, so an XPathResult
+  // that a script has got since is still good.
+  const base::AutoReset<uint64_t> version(&dom_tree_version_,
+                                          dom_tree_version_);
+  // The tree of a select that is a list box now asks for those of its options.
+  while (!elements_with_outdated_shadow_trees_.empty()) {
+    const HeapValueVector<cppgc::Member<Element>> elements =
+        elements_with_outdated_shadow_trees_.ToVector();
+    elements_with_outdated_shadow_trees_.clear();
+    for (Element* const element : elements) {
+      // One that has moved waits in the other document too.
+      if (element && &element->GetDocument() == this) {
+        element->UpdateUserAgentShadowTree();
+      }
+    }
+  }
+  return true;
+}
+
 void Document::UpdateLayoutTreeAndImages(LayoutTreeUpdate update) {
   if (!IsCurrentDocumentOfItsWindow() || IsInFrameWithoutBox()) {
     // Shutdown() drops them once the window has another document, which shows
@@ -2062,6 +2118,7 @@ void Document::UpdateLayoutTreeAndImages(LayoutTreeUpdate update) {
   }
   UpdateAnimationTimingIfNeeded();
   HTMLInputElement::CreateScheduledShadowTrees(*this);
+  UpdateScheduledShadowTrees();
   EvaluateMediaQueryListIfNeeded();
   SVGUseElement::UpdateShadowTrees(*this);
   if (!box_tree_) {
@@ -2097,8 +2154,9 @@ void Document::UpdateLayoutTreeAndImages(LayoutTreeUpdate update) {
       rendering_had_begun_for_last_style_update_ =
           !window_->LifecycleUpdatesDeferred();
     }
-    // What has left the top layer has another style.
-  } while (RemoveFinishedTopLayerElements());
+    // What has left the top layer has another style, and an option that has got
+    // a box needs its tree.
+  } while (RemoveFinishedTopLayerElements() || UpdateScheduledShadowTrees());
   box_tree_->LoadImages();
   if (box_tree_->HasFailedImage()) {
     // One failed at once, as that of a data: URL can, which Blink knows before
@@ -2144,7 +2202,8 @@ void Document::UpdateSVGDocumentsInFrames() {
       if (!window->HasLayoutSize()) {
         // Chrome has laid out the box before the document came, whose size may
         // go by its viewport.
-        box_tree_->Layout(style_engine_->InitialContainingBlockSize());
+        did_lay_out_ |=
+            box_tree_->Layout(style_engine_->InitialContainingBlockSize());
         if (const std::optional<gfx::Size> size = owner->LaidOutFrameSize()) {
           window->SetProvisionalLayoutSize(*size);
         }
@@ -2159,14 +2218,14 @@ void Document::UpdateSVGDocumentsInFrames() {
 void Document::LayOutBoxTree() {
   UpdateSVGDocumentsInFrames();
   const PhysicalSize size = style_engine_->InitialContainingBlockSize();
-  box_tree_->Layout(size);
+  did_lay_out_ |= box_tree_->Layout(size);
   last_layout_ = AnimationClock::CurrentMoment();
   // Chrome has laid out the same at the last frame, if nothing has changed
   // since then, so what fitted there counts by now.
   if (layout_reasons_.Has(LayoutReason::kPositionFallbacks) &&
       window_->HadFrameSinceStyleChange()) {
     while (box_tree_->UpdateLastSuccessfulFallbacks()) {
-      box_tree_->Layout(size);
+      did_lay_out_ |= box_tree_->Layout(size);
     }
   }
 }
@@ -2245,6 +2304,9 @@ void Document::LayoutViewportWasResized(ViewportChange change) {
 }
 
 void Document::DidLayout() {
+  if (std::exchange(did_lay_out_, false) && fetcher_) {
+    fetcher_->UpdateImagePriorities();
+  }
   // LocalFrameView::UpdateGeometriesIfNeeded().
   const Frame* const frame = window_ ? window_->GetFrame() : nullptr;
   for (size_t i = 0; frame && i < frame->ChildCount(); ++i) {
@@ -2259,6 +2321,7 @@ void Document::DidLayout() {
     navigation_scroll_->ApplyScrollRestorationLogic();
   }
   if (frame_scrolling_) {
+    frame_scrolling_->PerformScrollAnchoringAdjustments();
     frame_scrolling_->UpdateSnapContainers();
   }
 }
@@ -2380,7 +2443,11 @@ void Document::UpdateLayoutInFrame() {
     // is much to ask for that.
     EvaluateMediaQueryListIfNeeded();
     MediaQueryMatcher::UpdateStylesOfFramesIn(*this);
-  } else {
+  } else if (reasons != LayoutReasons{LayoutReason::kLoadingImages} ||
+             NeedsLayoutFor(LayoutReason::kLoadingImages)) {
+    // Many a page only counts its visits with an image that nothing shows, or
+    // comes over HTTP/1.1.
+    //
     // Chrome has laid out the documents around by now. Here they may have
     // updated their styles alone in this frame, which has given this one
     // another zoom, but not the size that goes with it.
@@ -2412,6 +2479,10 @@ void Document::UpdateLayoutInFrame() {
   }
   if (reasons.Has(LayoutReason::kAnimations)) {
     RequestLayoutAtNextChange(LayoutReason::kAnimations);
+  }
+  if (reasons.Has(LayoutReason::kLoadingImages) && fetcher_ &&
+      fetcher_->DidUpdateImagesInFrame()) {
+    RequestLayoutAtNextChange(LayoutReason::kLoadingImages);
   }
   if (reasons.Has(LayoutReason::kFocusedElement)) {
     // Each of Blink's frames lays out, after which the focused element is
@@ -2534,6 +2605,8 @@ bool Document::NeedsLayoutFor(LayoutReason reason) const {
     case LayoutReason::kResizeObservers:
     case LayoutReason::kIntersectionObservers:
       return true;
+    case LayoutReason::kLoadingImages:
+      return fetcher_ && fetcher_->NeedsLayoutForImages();
     case LayoutReason::kFontFaces:
       return NeedsLayoutForFonts();
     case LayoutReason::kScrollSnapping:
@@ -2896,6 +2969,7 @@ void Document::UpdateStyleAndLayoutTreeForElement(
   if (!IsCurrentDocumentOfItsWindow() || !element.IsConnected()) {
     return;
   }
+  UpdateScheduledShadowTrees();
   UpdateStyleOfFrameOwner();
   UpdateAnimationTimingIfNeeded();
   EvaluateMediaQueryListIfNeeded();
@@ -3699,8 +3773,12 @@ scoped_refptr<const CssParserContext> Document::ElementSheetParserContext() {
   if (!element_sheet_parser_context_) {
     const Window* const window = ExecutionContextWindow();
     CssParserContext::Options options;
-    options.features =
-        bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features();
+    // The parser's own tests have none, where the parts of some controls set
+    // their styles all the same.
+    if (const bindings::RuntimeFeatureSet* const features =
+            bindings::PerIsolateData::FeaturesOf(v8::Isolate::GetCurrent())) {
+      options.features = *features;
+    }
     options.base_url = base_url_;
     options.referrer = InlineStyleReferrer();
     options.image_names = StyleImageNames();

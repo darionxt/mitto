@@ -126,6 +126,12 @@ class _BlockingMouse:
     def move(self, path: Sequence[tuple[float, float, float]], **options: Any) -> None:
         self._run(self._mouse.move(path, **options))
 
+    def down(self, button: str = "left", **options: Any) -> None:
+        self._run(self._mouse.down(button, **options))
+
+    def up(self, button: str = "left", **options: Any) -> None:
+        self._run(self._mouse.up(button, **options))
+
 
 class _BlockingPopup:
     """What AsyncPagePopup has, called on the event loop: what mitto._page.PagePopup has."""
@@ -262,8 +268,8 @@ class _BlockingPage:
     def _perform_actions(self, sources: Sequence[Mapping[str, object]], **options: Any) -> None:
         self._run(self._page._perform_actions(sources, **options))  # pyright: ignore[reportPrivateUsage]
 
-    def _play(self, samples: bytes, timeout: float | None) -> None:
-        self._run(self._page._play(samples, timeout))  # pyright: ignore[reportPrivateUsage]
+    def _play(self, samples: bytes, timeout: float | None, **options: Any) -> None:
+        self._run(self._page._play(samples, timeout, **options))  # pyright: ignore[reportPrivateUsage]
 
     def close(self) -> None:
         self._run(self._page.close())

@@ -31,7 +31,6 @@ class ContainerQuerySet;
 class Element;
 class StyleEngine;
 struct StyleContainer;
-struct UserAgentPart;
 
 // What an element that can be a container keeps from its last layout.
 struct ContainerSize {
@@ -82,9 +81,7 @@ class ContainerQueryEvaluator {
   STACK_ALLOCATED();
 
  public:
-  // `part` is what `element` stands for, or null where it is itself.
   ContainerQueryEvaluator(Element& element,
-                          const UserAgentPart* part,
                           PseudoId pseudo_id,
                           StyleEngine& engine);
   ContainerQueryEvaluator(const ContainerQueryEvaluator&) = delete;
@@ -106,39 +103,26 @@ class ContainerQueryEvaluator {
   std::optional<double> FindSize(PhysicalAxes axis);
 
  private:
-  // An element that can be the container, or the part of its shadow tree of
-  // the user agent's that its child is in, for which Blink's flat tree has an
-  // element of its own.
-  struct Candidate {
-    STACK_ALLOCATED();
-
-   public:
-    Element* element;
-    PseudoId part;
-  };
-
   // Whether `query`, one of `queries`, holds.
   bool Matches(const ContainerQuery& query, const ContainerQuerySet& queries);
   // `flags` gets what the lengths in `condition` go by.
   bool Matches(const ConditionalExpNode& condition,
-               const Candidate& container,
+               Element& container,
                CssToLengthConversionData::Flags& flags);
-  // The next one up from `candidate`.
-  static Candidate Next(const Candidate& candidate);
-  const ComputedStyle& StyleOf(const Candidate& candidate);
+  const ComputedStyle& StyleOf(const Element& container);
   // The size of a container as queries see it.
   ContainerSizeValues SizeOf(Element& container, const ComputedStyle& style);
   // What `container` keeps for the styles that ask for its size.
   ContainerSize& SizeForStyles(Element& container);
   // The answer of a container to a feature of a query.
   KleeneValue EvaluateFeature(const MediaQueryExp& feature,
-                              const Candidate& container,
+                              Element& container,
                               CssToLengthConversionData::Flags& flags);
 
-  // The nearest that can be the container, with a null element for none.
-  const Candidate start_;
+  // The nearest that can be the container, or null for none.
+  Element* const start_;
   // StyleRecalcContext::size_container: the same for what goes by a size.
-  const Candidate size_start_;
+  Element* const size_start_;
   StyleEngine& engine_;
   std::map<const StyleContainer*, bool> cache_;
 };

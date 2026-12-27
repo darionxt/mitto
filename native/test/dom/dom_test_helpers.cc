@@ -11,7 +11,10 @@
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_option_element.h"
+#include "mitto/dom/html_select_element.h"
 #include "mitto/dom/html_tree_builder.h"
+#include "mitto/dom/node.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/window.h"
 #include "third_party/icu/source/common/unicode/udata.h"
@@ -53,6 +56,29 @@ v8::Platform& Platform() {
     return result;
   }();
   return *platform;
+}
+
+void UpdateUserAgentTreesIn(Node& parent) {
+  for (Node* child = parent.FirstChild(); child; child = child->NextSibling()) {
+    if (!child->IsElementNode()) {
+      continue;
+    }
+    auto& element = static_cast<Element&>(*child);
+    bool has_tree = element.HasHTMLTagName(u"select") ||
+                    element.HasHTMLTagName(u"optgroup") ||
+                    element.HasHTMLTagName(u"details");
+    if (element.HasHTMLTagName(u"option")) {
+      const HTMLSelectElement* const select =
+          static_cast<HTMLOptionElement&>(element).OwnerSelectElement();
+      // HTMLOptionElement::ScheduleShadowTreeUpdate().
+      has_tree =
+          !select || !select->UsesMenuList() || element.FirstElementChild();
+    }
+    if (has_tree) {
+      element.UpdateUserAgentShadowTree();
+    }
+    UpdateUserAgentTreesIn(element);
+  }
 }
 
 }  // namespace
@@ -101,6 +127,10 @@ Element& TestDocument::ById(std::u16string_view host,
   Element* const element = shadow_root->GetElementById(std::u16string(id));
   CHECK(element);
   return *element;
+}
+
+void UpdateUserAgentTrees(Document& document) {
+  UpdateUserAgentTreesIn(document);
 }
 
 }  // namespace mitto

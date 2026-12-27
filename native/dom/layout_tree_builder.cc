@@ -28,6 +28,8 @@
 // Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
 // All rights reserved.
 // Copyright (C) Research In Motion Limited 2010. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2010 Apple Inc. All rights reserved.
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -81,6 +83,7 @@
 // Upstream: third_party/blink/renderer/core/dom/first_letter_pseudo_element.cc
 // Upstream: third_party/blink/renderer/core/dom/node.cc
 // Upstream: third_party/blink/renderer/core/dom/text.cc
+// Upstream: third_party/blink/renderer/core/html/forms/html_legend_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_slot_element.cc
 
 #include "mitto/dom/layout_tree_builder.h"
@@ -111,7 +114,6 @@
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/text.h"
-#include "mitto/dom/user_agent_part.h"
 #include "mitto/dom/whitespace_attacher.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_inline.h"
@@ -648,24 +650,29 @@ void DestroyBoxesIn(Node& node) {
 
 // Element::DetachLayoutTree() for UserActionElementSet, once the boxes of
 // `node` are gone. Those in it that Detach() did not come to are in
-// `display: none`, which leaves them hovered until the next hit test.
-void EndHoverIn(Node& node) {
-  if (!node.IsElementNode() || !static_cast<Element&>(node).IsHovered()) {
+// `display: none`, which leaves them hovered until the next hit test, and
+// active until the button comes up.
+void EndUserActionIn(Node& node) {
+  if (!node.IsElementNode()) {
     return;
   }
   auto& element = static_cast<Element&>(node);
+  if (!element.IsHovered() && !element.IsActive() && !element.InActiveChain()) {
+    return;
+  }
   if (const ShadowRoot* const shadow_root = element.GetShadowRoot()) {
     for (Node* child = shadow_root->FirstChild(); child;
          child = child->NextSibling()) {
-      EndHoverIn(*child);
+      EndUserActionIn(*child);
     }
   }
   for (Node* child = element.FirstChild(); child;
        child = child->NextSibling()) {
-    EndHoverIn(*child);
+    EndUserActionIn(*child);
   }
   element.GetDocument().HoveredElementDetached(element);
-  element.ClearHovered();
+  element.GetDocument().ActiveChainNodeDetached(element);
+  element.ClearHoveredAndActive();
 }
 
 // The pseudo-elements of `element` go with its boxes, unless they are still
@@ -764,9 +771,7 @@ void Detach(Node& node, DetachKind kind, LayoutObject*& parent) {
       KeepStyleForTransitions(element, *style);
     }
     if (style && kind == DetachKind::kReattach &&
-        element.GetDocument().MayAnimateStyles() &&
-        (HidesContent(*style) ||
-         HasUserAgentPart(element, kPseudoIdDetailsContent))) {
+        element.GetDocument().MayAnimateStyles() && HidesContent(*style)) {
       // What it hid has no place among traversal::Children().
       element.GetDocument()
           .GetStyleEngine()
@@ -780,6 +785,10 @@ void Detach(Node& node, DetachKind kind, LayoutObject*& parent) {
     }
   }
   if (const LayoutObject* const layout_object = node.GetLayoutObject()) {
+    // HTMLLegendElement::DetachLayoutTree(): another one may take its place.
+    if (kind != DetachKind::kHidden && layout_object->IsRenderedLegend()) {
+      SetNeedsReattachLayoutTree(*layout_object->Parent()->GetElement());
+    }
     parent = layout_object->Parent();
     while (parent && parent->IsAnonymous()) {
       parent = parent->Parent();
@@ -792,7 +801,7 @@ void Detach(Node& node, DetachKind kind, LayoutObject*& parent) {
   state.needs_reattach = false;
   state.child_needs_reattach = false;
   if (kind == DetachKind::kForGood) {
-    EndHoverIn(node);
+    EndUserActionIn(node);
   }
 }
 
@@ -866,11 +875,32 @@ void AttachLayoutTree(Node& node, AttachContext& context) {
   node.BoxState().text_changed = false;
 }
 
+void ReattachLayoutTreeChildren(Element& element) {
+  DCHECK(element.GetLayoutObject());
+  DetachFirstLetterOf(element);
+  for (Node* const child : traversal::Children(element)) {
+    DestroyBoxesIn(*child);
+  }
+  AttachContext context;
+  context.parent = element.GetLayoutObject();
+  context.next_sibling_valid = true;
+  context.use_previous_in_flow = true;
+  for (Node* const child : traversal::Children(element)) {
+    AttachLayoutTree(*child, context);
+  }
+  if (element.GetPseudoId() == kPseudoIdNone) {
+    UpdateFirstLetterPseudoElement(element,
+                                   StyleUpdatePhase::kAttachLayoutTree);
+  }
+  element.BoxState().needs_reattach = false;
+  element.BoxState().child_needs_reattach = false;
+}
+
 void DetachLayoutTree(Node& node, DetachKind kind) {
   if (!node.BoxState().parent) {
     DCHECK(!node.GetLayoutObject());
     if (kind == DetachKind::kForGood) {
-      EndHoverIn(node);
+      EndUserActionIn(node);
     }
     return;
   }

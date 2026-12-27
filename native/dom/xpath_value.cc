@@ -44,26 +44,6 @@ bool IsAsciiSpace(char16_t c) {
   return c == ' ' || (c >= 0x9 && c <= 0xD);
 }
 
-// WTF's String::SimplifyWhiteSpace(): each run of whitespace becomes one
-// space, and none is left at either end.
-std::u16string SimplifyWhiteSpace(const std::u16string& text) {
-  std::u16string result;
-  result.reserve(text.size());
-  bool pending_space = false;
-  for (const char16_t c : text) {
-    if (IsSpaceOrNewline(c)) {
-      pending_space = !result.empty();
-      continue;
-    }
-    if (pending_space) {
-      result.push_back(' ');
-      pending_space = false;
-    }
-    result.push_back(c);
-  }
-  return result;
-}
-
 // WTF's String::Number(double): at most six significant digits, as printf's
 // "%.6g" gives them, with the trailing zeros of a number without an exponent
 // dropped.

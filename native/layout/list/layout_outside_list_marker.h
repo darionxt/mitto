@@ -27,15 +27,6 @@ class LayoutOutsideListMarker final : public LayoutBlockFlow {
 
   // Whether it takes a line for itself, as in quirks mode before a list.
   bool NeedsOccupyWholeLine() const;
-
-  // Whether it shows a symbol, whose size is not Chrome's yet.
-  bool HasStandInSize() const { return has_stand_in_size_; }
-  void SetHasStandInSize(bool has_stand_in_size) {
-    has_stand_in_size_ = has_stand_in_size;
-  }
-
- private:
-  bool has_stand_in_size_ = false;
 };
 
 template <>

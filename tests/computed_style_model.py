@@ -25,6 +25,7 @@ def field(property_name: str, type_name: str = "int", default: str = "0", **chan
         "mutable": False,
         "reset_on_new_style": False,
         "custom_compare": False,
+        "invalidate": [],
         "computed_style_custom_functions": [],
         "highlight_style_comes_from_originating_element": False,
         "is_inherited": False,

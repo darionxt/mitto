@@ -1,5 +1,13 @@
 # The boxes of form controls, which //mitto/dom holds.
 mitto_layout_forms_sources = [
+  "//mitto/layout/forms/fieldset_break_token_data.cc",
+  "//mitto/layout/forms/fieldset_break_token_data.h",
+  "//mitto/layout/forms/fieldset_layout_algorithm.cc",
+  "//mitto/layout/forms/fieldset_layout_algorithm.h",
+  "//mitto/layout/forms/form_control_sizes.cc",
+  "//mitto/layout/forms/form_control_sizes.h",
+  "//mitto/layout/forms/layout_fieldset.cc",
+  "//mitto/layout/forms/layout_fieldset.h",
   "//mitto/layout/forms/layout_text_control.cc",
   "//mitto/layout/forms/layout_text_control.h",
   "//mitto/layout/forms/layout_text_control_inner_editor.cc",

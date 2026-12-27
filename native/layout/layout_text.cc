@@ -263,6 +263,13 @@ void LayoutText::SetText(std::u16string text) {
   TextDidChange();
 }
 
+void LayoutText::SetSymbol(SymbolMarker symbol) {
+  if (symbol_ != symbol) {
+    symbol_ = symbol;
+    TextDidChange();
+  }
+}
+
 void LayoutText::SetTextInternal(std::u16string text) {
   original_text_ = std::move(text);
   UpdateTransformedText();

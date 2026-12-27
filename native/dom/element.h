@@ -82,6 +82,7 @@ class CSSStyleDeclaration;
 class CustomElementDefinition;
 class CustomElementReactionQueue;
 class ComputedStyle;
+class ComputedStyleBuilder;
 class CssPropertyValueSet;
 class DOMRect;
 class DOMRectList;
@@ -282,6 +283,13 @@ class Element : public Node {
   int32_t ClientWidth();
   int32_t ClientHeight();
   double CurrentCSSZoom();
+  // The element gets the events of a pointer that has a button down, wherever
+  // it is, until all its buttons are up or it is told to stop.
+  void SetPointerCapture(int32_t pointer_id,
+                         bindings::ExceptionState& exception_state);
+  void ReleasePointerCapture(int32_t pointer_id,
+                             bindings::ExceptionState& exception_state);
+  bool HasPointerCapture(int32_t pointer_id) const;
   // HTMLOrForeignElement's dataset, the same object on every read.
   DOMStringMap* Dataset();
   // HTMLOrSVGOrMathMLElement's nonce, as Blink's Element::nonce() keeps it
@@ -480,18 +488,30 @@ class Element : public Node {
   // The element gets the focus or loses it, as `focus_type` moved it, and so
   // does the host of each shadow tree that it is in.
   virtual void SetFocused(bool now_focused, FocusType focus_type);
-  // Whether the user holds the element down, as Space does a button: what
-  // :active matches.
+  // Whether the user holds the element down, as Space does a button, or a
+  // button of the mouse it and those around it in the flat tree: what :active
+  // matches. A label's control has the label's state.
   bool IsActive() const { return is_active_; }
-  void SetActive(bool active);
+  virtual void SetActive(bool active);
+  // Whether a button of the mouse went down on the element or on one inside it
+  // in the flat tree, until it comes up.
+  bool InActiveChain() const { return in_active_chain_; }
+  void SetInActiveChain(bool in_active_chain) {
+    in_active_chain_ = in_active_chain;
+  }
   // Whether the mouse is over the element or over one inside it in the flat
   // tree, up to the top layer: what :hover matches. A label's control has the
   // label's state.
   bool IsHovered() const { return is_hovered_; }
   virtual void SetHovered(bool hovered);
   // UserActionElementSet::DidDetach(): the element has left the flat tree, with
-  // the mouse no longer over it. No style is told, as it has none any more.
-  void ClearHovered() { is_hovered_ = false; }
+  // the mouse no longer over it nor holding it down. No style is told, as it
+  // has none any more.
+  void ClearHoveredAndActive() {
+    is_hovered_ = false;
+    is_active_ = false;
+    in_active_chain_ = false;
+  }
   // Element::FocusStateChanged(): :focus, :focus-visible and :focus-within may
   // match the element now where they did not, or the other way round, as it or
   // its frame got the focus or lost it.
@@ -880,6 +900,8 @@ class Element : public Node {
   // style.
   virtual scoped_refptr<const ComputedStyle> CustomStyleForLayoutObject(
       StyleEngine& engine);
+  // What the element itself adds to its style after the rules and the theme.
+  virtual void AdjustStyle(ComputedStyleBuilder& builder) const {}
 
   // The inline style of an element of HTML, SVG or MathML.
   //
@@ -974,6 +996,12 @@ class Element : public Node {
   // Attaches the user agent's shadow root, with nothing in it, unless the
   // element has it.
   ShadowRoot& EnsureUserAgentShadowRoot();
+  // The slot in that shadow tree that takes `child`, a slottable child of this,
+  // as Blink's ManuallyAssignSlots() assigns it, or null.
+  virtual HTMLSlotElement* UserAgentSlotFor(const Node& child) const;
+  // Makes that tree if it is to have one, and brings it up to date, for an
+  // element that Document::ScheduleShadowTreeUpdate() took.
+  virtual void UpdateUserAgentShadowTree() {}
   // The name by which a rule outside finds an element in the user agent's
   // shadow tree, such as "-webkit-input-placeholder", or an empty string.
   std::u16string_view ShadowPseudoId() const;
@@ -1372,6 +1400,7 @@ class Element : public Node {
   bool is_focused_ = false;
   bool has_focus_within_ = false;
   bool is_active_ = false;
+  bool in_active_chain_ = false;
   bool is_hovered_ = false;
   bool has_undo_stack_ = false;
   bool has_been_explicitly_scrolled_ = false;

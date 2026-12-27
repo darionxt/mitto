@@ -180,15 +180,6 @@ LayoutObject* NextLaidOut(const LayoutObject& object,
              : object.NextInPreOrder(stay_within);
 }
 
-// LayoutObject::ContainingScrollContainer().
-LayoutBox* ContainingScrollContainer(const LayoutObject& object) {
-  LayoutBox* container = object.ContainingBlock();
-  while (container && !container->IsScrollContainer()) {
-    container = container->ContainingBlock();
-  }
-  return container;
-}
-
 // FragmentBuilder::PropagateSnapAreas(): the nearest scroll container around an
 // area takes it, whether or not it snaps.
 AreasByContainer FindSnapAreas(LayoutView& view) {
@@ -199,7 +190,7 @@ AreasByContainer FindSnapAreas(LayoutView& view) {
     if (!box || !IsSnapArea(*box)) {
       continue;
     }
-    if (const LayoutBox* const container = ContainingScrollContainer(*box)) {
+    if (const LayoutBox* const container = box->ContainingScrollContainer()) {
       areas_by_container[container].push_back(box);
     }
   }
@@ -226,7 +217,7 @@ SnapAreaId FindTargetedSnapArea(const LayoutBox& container) {
       if (Element* const element = box->GetElement()) {
         targeted_area_id = element->SnapAreaId();
       }
-      box = ContainingScrollContainer(*box);
+      box = box->ContainingScrollContainer();
       continue;
     }
     box = box->ContainingBlock();
@@ -336,7 +327,7 @@ bool HasScrollSnapping(const LayoutView& view) {
   return false;
 }
 
-void ApplyScrollInitialTarget(LayoutBox& container) {
+const LayoutObject* FindScrollInitialTarget(const LayoutBox& container) {
   for (const LayoutObject* object = &container; object;
        object = NextLaidOut(*object, &container)) {
     // A text has the style of its parent, and an inline box that no fragment
@@ -349,10 +340,16 @@ void ApplyScrollInitialTarget(LayoutBox& container) {
     if (inline_box && !inline_box->ShouldCreateBoxFragment()) {
       continue;
     }
-    if (ContainingScrollContainer(*object) == &container) {
-      container.EnsureScrollableArea().ApplyScrollInitialTarget(*object);
-      return;
+    if (object->ContainingScrollContainer() == &container) {
+      return object;
     }
+  }
+  return nullptr;
+}
+
+void ApplyScrollInitialTarget(LayoutBox& container) {
+  if (const LayoutObject* const target = FindScrollInitialTarget(container)) {
+    container.EnsureScrollableArea().ApplyScrollInitialTarget(*target);
   }
 }
 

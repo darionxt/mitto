@@ -123,6 +123,10 @@ bool LayoutInputNode::IsSlider() const {
          InputType::Type::kRange;
 }
 
+bool LayoutInputNode::IsSliderThumb() const {
+  return IsBlock() && mitto::IsSliderThumb(GetDOMNode());
+}
+
 const ComputedStyle& LayoutInputNode::FirstLineStyle() const {
   return box_->FirstLineStyleRef();
 }

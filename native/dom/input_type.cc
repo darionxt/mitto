@@ -382,6 +382,8 @@ void InputType::SetValue(const std::u16string& sanitized_value,
   if (!value_changed) {
     return;
   }
+  // DidSetValue().
+  GetElement().UpdateView();
   switch (event_behavior) {
     case TextFieldEventBehavior::kDispatchChangeEvent:
       GetElement().DispatchFormControlChangeEvent();
@@ -397,6 +399,23 @@ void InputType::SetValue(const std::u16string& sanitized_value,
 
 std::u16string InputType::VisibleValue() const {
   return GetElement().Value();
+}
+
+bool InputType::NeedsShadowSubtree() const {
+  return true;
+}
+
+void InputType::CreateShadowSubtreeIfNeeded() {
+  if (has_created_shadow_subtree_ || !NeedsShadowSubtree()) {
+    return;
+  }
+  has_created_shadow_subtree_ = true;
+  CreateShadowSubtree(GetElement().EnsureUserAgentShadowRoot());
+  GetElement().UpdateView();
+}
+
+std::optional<std::u16string> InputType::DefaultLabel() const {
+  return std::nullopt;
 }
 
 std::u16string InputType::ConvertFromVisibleValue(
@@ -420,6 +439,16 @@ void InputType::SubtreeHasChanged() {
 void InputType::CreateShadowSubtree(ShadowRoot& root) {}
 
 void InputType::UpdateView() {}
+
+HTMLInputElement* InputType::UploadButton() const {
+  return nullptr;
+}
+
+void InputType::AdjustStyle(ComputedStyleBuilder& builder) const {}
+
+void InputType::ValueAttributeChanged() {}
+
+void InputType::DisabledAttributeChanged() {}
 
 InputType::SizeWithDecoration InputType::GetSizeWithDecoration() const {
   return {.size = base::checked_cast<int>(GetElement().Size()),
@@ -485,6 +514,8 @@ bool InputType::IsSteppable() const {
 
 void InputType::SanitizeValueInResponseToMinOrMaxAttributeChange() {}
 
+void InputType::MinOrMaxAttributeChanged() {}
+
 void InputType::StepAttributeChanged() {}
 
 void InputType::MultipleAttributeChanged() {}
@@ -492,6 +523,8 @@ void InputType::MultipleAttributeChanged() {}
 void InputType::ListAttributeTargetChanged() {}
 
 void InputType::SrcAttributeChanged() {}
+
+void InputType::AltAttributeChanged() {}
 
 void InputType::OnAttach() {}
 

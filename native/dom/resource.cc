@@ -219,6 +219,14 @@ bool IntegritySetsEqual(const IntegrityMetadataSet& a,
          SameMetadata(a.public_keys, b.public_keys);
 }
 
+bool ResourceClient::MayShowImage() const {
+  return false;
+}
+
+ImageVisibility ResourceClient::GetImageVisibility() const {
+  return ImageVisibility::kNotVisible;
+}
+
 Resource::Resource(ResourceType type,
                    GURL url,
                    FetchMode mode,
@@ -279,6 +287,30 @@ void Resource::RemoveClient(ResourceClient* client) {
       fetcher->ScheduleCancel(*this);
     }
   }
+}
+
+void Resource::DidChangePriority(FetchPriority priority) {
+  priority_ = priority;
+  if (priority_callback_) {
+    priority_callback_.Run(priority);
+  }
+}
+
+bool Resource::MayShowImage() const {
+  return std::ranges::any_of(clients_.ToVector(),
+                             [](const ResourceClient* client) {
+                               return client && client->MayShowImage();
+                             });
+}
+
+ImageVisibility Resource::GetImageVisibility() const {
+  ImageVisibility visibility = ImageVisibility::kNotVisible;
+  for (const ResourceClient* const client : clients_.ToVector()) {
+    if (client) {
+      visibility = std::max(visibility, client->GetImageVisibility());
+    }
+  }
+  return visibility;
 }
 
 bool Resource::HasClients() const {

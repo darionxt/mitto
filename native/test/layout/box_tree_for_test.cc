@@ -23,6 +23,8 @@
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/text.h"
@@ -82,12 +84,15 @@ class TestIsolate {
             .release();
     isolate_ = v8::Isolate::New(params);
     isolate_->Enter();
+    data_ = bindings::PerIsolateData::Create(
+        isolate_, bindings::RuntimeFeatureSet::Stable());
   }
 
  private:
   const std::unique_ptr<v8::Platform> platform_;
   v8::StartupData snapshot_;
   raw_ptr<v8::Isolate> isolate_;
+  std::unique_ptr<bindings::PerIsolateData> data_;
 };
 
 void EnsureIsolate() {

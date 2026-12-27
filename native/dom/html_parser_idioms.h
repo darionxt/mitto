@@ -48,6 +48,9 @@ bool IsHTMLSpace(char16_t c);
 // `value` without its leading and trailing HTML spaces, Blink's
 // StripLeadingAndTrailingHtmlSpaces().
 std::u16string_view StripHTMLSpaces(std::u16string_view value);
+// The same with a space for each run of them in between, as Blink's
+// StripWhiteSpace() and SimplifyWhiteSpace() leave a label.
+std::u16string CollapseHTMLSpaces(std::u16string_view value);
 
 // Blink's ParseHTMLInteger(): the rules for parsing integers, with what
 // follows the digits ignored, and nothing for no digits or a value beyond an

@@ -883,8 +883,13 @@ bool TextControlElement::SetSelectionRange(
   const bool is_backward = direction == kSelectionHasBackwardDirection;
   selection.anchor = is_backward ? end_position : start_position;
   selection.focus = is_backward ? start_position : end_position;
-  GetDocument().EnsureFrameSelection().SetSelection(selection,
-                                                    SelectionFocus::kDoNotSet);
+  FrameSelection& frame_selection = GetDocument().EnsureFrameSelection();
+  const bool is_unchanged =
+      frame_selection.GetSelectionInDomTree() == selection;
+  frame_selection.SetSelection(selection, SelectionFocus::kDoNotSet);
+  if (is_unchanged) {
+    frame_selection.MaybeNotifyEventHandlerForSelectionChange();
+  }
   return did_change;
 }
 

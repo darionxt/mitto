@@ -287,7 +287,7 @@ void DidChangeChildren(StyleEngine& engine,
   Element* const container =
       parent_element ? parent_element : parent.OwnerShadowHost();
   if (!container || features.AskForRelatives() ||
-      engine.AsksForTextDirection() || engine.AsksForElementsById() ||
+      engine.AsksForTextDirection() ||
       (parent_element &&
        // An option's text is its value, by which its select is valid or not.
        (HasMoreThanChildren(*parent_element) ||
@@ -346,8 +346,7 @@ void DidChangeAttribute(Element& element,
   if (!engine) {
     return;
   }
-  if (!IsForSelectorsAlone(name) ||
-      (name.local_name == u"id" && engine->AsksForElementsById())) {
+  if (!IsForSelectorsAlone(name)) {
     engine->DidChangeEverything();
     return;
   }
@@ -388,6 +387,13 @@ void DidChangeInlineStyle(Element& element) {
   }
 }
 
+void DidChangeStyleOf(Element& element) {
+  RunStyleChangeCallbacks();
+  if (StyleEngine* const engine = EngineForChangeOf(element)) {
+    engine->DidChange(element, StyleReach::kElement);
+  }
+}
+
 void DidChangePseudoClass(Element& element, CssPseudoType type) {
   RunStyleChangeCallbacks();
   StyleEngine* const engine = EngineForChangeOf(element);
@@ -397,6 +403,7 @@ void DidChangePseudoClass(Element& element, CssPseudoType type) {
   switch (type) {
     // What nothing but a selector asks for.
     case CssPseudoType::kDefined:
+    case CssPseudoType::kHasDatalist:
     case CssPseudoType::kHover:
     case CssPseudoType::kState:
       engine->DidChange(element, engine->Features().OfPseudoClass(type));

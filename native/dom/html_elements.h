@@ -59,9 +59,12 @@
 namespace mitto {
 
 class HTMLAreaElement;
+class HTMLDivElement;
 class HTMLSelectElement;
 class LayoutBox;
 class MediaQueryList;
+class ProgressShadowElement;
+struct QualifiedName;
 
 class HTMLDListElement final : public HTMLElement {
  public:
@@ -244,6 +247,20 @@ class HTMLMeterElement final : public HTMLElement {
   void SetHigh(double high);
   double Optimum() const;
   void SetOptimum(double optimum);
+
+  // Element: its bar shows its numbers.
+  void AttributeChanged(const QualifiedName& name,
+                        const std::u16string* old_value,
+                        const std::u16string* new_value) override;
+  void Trace(cppgc::Visitor* visitor) const override;
+
+ private:
+  // UpdateValueAppearance(): how long the part for the value is, and which of
+  // three names it has.
+  void UpdateValueAppearance();
+
+  // The part of the value in its bar.
+  cppgc::Member<HTMLDivElement> value_;
 };
 
 // The element of each of del, ins.
@@ -400,6 +417,19 @@ class HTMLProgressElement final : public HTMLElement {
   void SetValue(double value);
   // value / max, or -1 for a progress of no value attribute.
   double Position() const;
+
+  // Element: its bar shows its position.
+  void AttributeChanged(const QualifiedName& name,
+                        const std::u16string* old_value,
+                        const std::u16string* new_value) override;
+  void Trace(cppgc::Visitor* visitor) const override;
+
+ private:
+  // DidElementStateChange().
+  void UpdateValue();
+
+  // The part of the value in its bar.
+  cppgc::Member<ProgressShadowElement> value_;
 };
 
 // The element of each of blockquote, q.

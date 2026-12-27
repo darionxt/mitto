@@ -199,12 +199,12 @@
 #include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/selector_checker.h"
+#include "mitto/dom/shadow_element_utils.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/style_adjuster.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/svg_element.h"
-#include "mitto/dom/user_agent_part.h"
 #include "mitto/layout/list/list_marker.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
@@ -235,15 +235,15 @@ constexpr StyleResolverState::ScrollbarThickness kScrollbarThickness{
 };
 
 // Element::SupportsBaseAppearance(): Chrome gives the base look to a select
-// alone, and to its picker, and not to one that takes several options in it.
+// alone, and to its picker.
 bool SupportsBaseAppearance(const Element& element,
                             AppearanceValue appearance) {
-  if (appearance != AppearanceValue::kBaseSelect ||
-      !element.HasHTMLTagName(u"select")) {
-    return false;
-  }
-  const auto& select = static_cast<const HTMLSelectElement&>(element);
-  return !select.UsesMenuList() || !select.IsMultiple();
+  const Element& control = HTMLSelectElement::IsPopoverPickerElement(element)
+                               ? *element.OwnerShadowHost()
+                               : element;
+  return control.HasHTMLTagName(u"select") &&
+         static_cast<const HTMLSelectElement&>(control).SupportsBaseAppearance(
+             appearance);
 }
 
 // What a value asks of the element whose style it is for.
@@ -252,22 +252,20 @@ class ElementContext final : public StyleResolverState::ElementContext {
 
  public:
   ElementContext(Element& element,
-                 const UserAgentPart* part,
                  PseudoId pseudo_id,
                  StyleEngine& engine,
                  bool is_generated = false)
       : element_(element),
-        part_(part),
         pseudo_id_(pseudo_id),
         engine_(engine),
         is_generated_(is_generated) {}
 
   std::optional<double> ContainerWidth() const override {
-    return ContainerQueryEvaluator(element_, part_, pseudo_id_, engine_)
+    return ContainerQueryEvaluator(element_, pseudo_id_, engine_)
         .FindSize(kPhysicalAxesHorizontal);
   }
   std::optional<double> ContainerHeight() const override {
-    return ContainerQueryEvaluator(element_, part_, pseudo_id_, engine_)
+    return ContainerQueryEvaluator(element_, pseudo_id_, engine_)
         .FindSize(kPhysicalAxesVertical);
   }
 
@@ -298,19 +296,15 @@ class ElementContext final : public StyleResolverState::ElementContext {
     return value_tree ? engine_.TreeIdOf(*value_tree) : StyleTreeId();
   }
   double RandomBaseValue(const CssRandomKey& key) const override {
-    return part_ ? engine_.RandomBaseValue(key, part_->host, part_->id)
-                 : engine_.RandomBaseValue(key, element_, kPseudoIdNone);
+    return engine_.RandomBaseValue(key, element_);
   }
 
   bool SupportsBaseAppearance(AppearanceValue appearance) const override {
     return !is_generated_ &&
-           mitto::SupportsBaseAppearance(
-               part_ && part_->id == kPseudoIdPickerSelect ? part_->host
-                                                           : element_,
-               appearance);
+           mitto::SupportsBaseAppearance(element_, appearance);
   }
   bool IsFileSelectorButton() const override {
-    return part_ && part_->id == kPseudoIdFileSelectorButton;
+    return element_.ShadowPseudoId() == kPseudoFileUploadButton;
   }
 
   const Node* Document() const override { return &engine_.GetDocument(); }
@@ -333,7 +327,7 @@ class ElementContext final : public StyleResolverState::ElementContext {
   }
   bool MatchesContainerQueries(
       const ContainerQuerySet& queries) const override {
-    return ContainerQueryEvaluator(element_, part_, pseudo_id_, engine_)
+    return ContainerQueryEvaluator(element_, pseudo_id_, engine_)
         .Matches(queries);
   }
 
@@ -348,7 +342,6 @@ class ElementContext final : public StyleResolverState::ElementContext {
   }
 
   Element& element_;
-  const UserAgentPart* const part_;
   const PseudoId pseudo_id_;
   StyleEngine& engine_;
   // Whether it is for a pseudo-element that Blink has an element for.
@@ -498,11 +491,10 @@ class RuleMatcher {
   STACK_ALLOCATED();
 
  public:
-  // `pseudo_id` is kPseudoIdNone for the element itself, which `part` may say
-  // what it stands for. A scroll button's direction is in the writing mode of
-  // `element_style`, as Blink's MatchScrollButton() takes it.
+  // `pseudo_id` is kPseudoIdNone for the element itself. A scroll button's
+  // direction is in the writing mode of `element_style`, as Blink's
+  // MatchScrollButton() takes it.
   RuleMatcher(Element& element,
-              const UserAgentPart* part,
               PseudoId pseudo_id,
               std::u16string_view pseudo_argument,
               const ComputedStyle* element_style,
@@ -510,25 +502,22 @@ class RuleMatcher {
               StyleEngine& engine,
               MatchResult& result)
       : element_(element),
-        part_(part),
         engine_(engine),
         pseudo_id_(pseudo_id),
         tree_root_(element.TreeRoot()),
         corresponding_element_(CorrespondingElementOf(element)),
         target_{.element = &element,
-                .shadow_host = part ? &part->host
-                               : corresponding_element_
+                .shadow_host = corresponding_element_
                                    ? nullptr
                                    : UserAgentHostOf(tree_root_),
-                .shadow_pseudo_id = part ? ShadowPseudoIdOf(part->id)
-                                         : element.ShadowPseudoId(),
+                .shadow_pseudo_id = element.ShadowPseudoId(),
                 .pseudo_elements = pseudo_id == kPseudoIdNone
                                        ? base::span<const PseudoId>()
                                        : base::span_from_ref(pseudo_id_),
                 .pseudo_argument = pseudo_argument,
                 .scroll_container_style = element_style},
         result_(result),
-        containers_(element, part, pseudo_id, engine),
+        containers_(element, pseudo_id, engine),
         collector_(target_, starting_style, result, &containers_) {}
 
   // StyleResolver::MatchAllRules().
@@ -552,7 +541,7 @@ class RuleMatcher {
 
     // MatchAuthorRules().
     if (target_.shadow_host) {
-      MatchRulesAroundPart();
+      MatchRulesAroundHost();
       return;
     }
     MatchHostRules();
@@ -673,15 +662,14 @@ class RuleMatcher {
     }
   }
 
-  // The rules for a part, or an element of the user agent's shadow tree, that
-  // the tree of its host has, as its own tree has none.
-  void MatchRulesAroundPart() {
-    const scoped_refptr<const CssPropertyValueSet> inline_style =
-        part_ ? InlineStyleOf(*part_) : element_.InlineStyle();
-    const auto add_inline_style = [this, &inline_style] {
+  // The rules for an element of the user agent's shadow tree that the tree of
+  // its host has, as its own tree has none.
+  void MatchRulesAroundHost() {
+    const auto add_inline_style = [this] {
       if (is_element()) {
-        collector_.AddElementStyleProperties(
-            inline_style, CascadeOrigin::kAuthor, /*is_inline_style=*/true);
+        collector_.AddElementStyleProperties(element_.InlineStyle(),
+                                             CascadeOrigin::kAuthor,
+                                             /*is_inline_style=*/true);
       }
     };
     if (target_.shadow_pseudo_id.empty()) {
@@ -744,7 +732,6 @@ class RuleMatcher {
   }
 
   Element& element_;
-  const UserAgentPart* const part_;
   StyleEngine& engine_;
   const PseudoId pseudo_id_;
   Node& tree_root_;
@@ -756,11 +743,9 @@ class RuleMatcher {
 };
 
 // IsAtShadowBoundary().
-ComputedStyleBuilder::ShadowBoundary ShadowBoundaryOf(
-    const Element& element,
-    const UserAgentPart* part) {
+ComputedStyleBuilder::ShadowBoundary ShadowBoundaryOf(const Element& element) {
   const Node* const parent = element.ParentNode();
-  return part || (parent && parent->IsShadowRoot())
+  return parent && parent->IsShadowRoot()
              ? ComputedStyleBuilder::ShadowBoundary::kCrossed
              : ComputedStyleBuilder::ShadowBoundary::kNone;
 }
@@ -787,9 +772,23 @@ bool HasSvgBoxOrContents(SVGElement& element, EDisplay display) {
           IsSVGElementNamed(&element, u"svg"));
 }
 
+// Whether `picker` is that of a select whose options Chrome's own list shows,
+// by the styles that they have in the closed picker. `appearance` is that of
+// the picker's own style.
+bool IsPickerOfNativeList(const Element& picker, AppearanceValue appearance) {
+  if (!HTMLSelectElement::IsPopoverPickerElement(picker)) {
+    return false;
+  }
+  const auto& select =
+      static_cast<const HTMLSelectElement&>(*picker.OwnerShadowHost());
+  return !select.SupportsBaseAppearance(appearance) ||
+         !select.IsAppearanceBase();
+}
+
 // Element::ShouldStoreComputedStyle(): whether the element has a box, or what
-// is in it can have one.
-bool HasBoxOrContents(Element& element, EDisplay display) {
+// is in it can have one or has a style without one.
+bool HasBoxOrContents(Element& element, const ComputedStyleBuilder& style) {
+  const EDisplay display = style.Display();
   if (IsSVGElement(&element)) {
     return HasSvgBoxOrContents(static_cast<SVGElement&>(element), display);
   }
@@ -797,7 +796,8 @@ bool HasBoxOrContents(Element& element, EDisplay display) {
     return true;
   }
   return element.HasHTMLTagName(u"area") || element.HasHTMLTagName(u"frame") ||
-         element.HasHTMLTagName(u"frameset");
+         element.HasHTMLTagName(u"frameset") ||
+         IsPickerOfNativeList(element, style.EffectiveAppearance());
 }
 
 // Whether `element` is an option that has the base look, with a place for the
@@ -809,10 +809,7 @@ bool IsOptionOfBaseSelect(const Element& element, const ComputedStyle& style) {
   }
   const HTMLSelectElement* const select =
       static_cast<const HTMLOptionElement&>(element).OwnerSelectElement();
-  const ComputedStyle* const select_style =
-      select ? select->GetComputedStyle() : nullptr;
-  return select_style &&
-         SupportsBaseAppearance(*select, select_style->EffectiveAppearance());
+  return select && select->IsAppearanceBase();
 }
 
 // Element::CanGeneratePseudoElement() and PseudoElementLayoutObjectIsNeeded():
@@ -939,7 +936,6 @@ CssToLengthConversionData::ViewportSize ViewportSizeFor(
 // What the style of `element` starts from, or that of its pseudo-element.
 // `context` outlives it.
 StyleResolverState::Options StateOptions(const Element& element,
-                                         const UserAgentPart* part,
                                          const ElementContext& context,
                                          PseudoId pseudo_id,
                                          const StyleParents& parents,
@@ -964,7 +960,7 @@ StyleResolverState::Options StateOptions(const Element& element,
       .scrollbar_thickness = kScrollbarThickness,
       .pseudo_id = pseudo_id,
       .shadow_boundary = is_element
-                             ? ShadowBoundaryOf(element, part)
+                             ? ShadowBoundaryOf(element)
                              : ComputedStyleBuilder::ShadowBoundary::kNone,
       .is_root_element =
           !is_generated && &element == document.DocumentElement(),
@@ -984,8 +980,7 @@ StyleResolverState::Options StateOptions(const Element& element,
 // element inert, and with it the rest of the document, but for the dialog
 // itself, which escapes the inertness around it unless the cascade gave it
 // its own. What only an animation or a transition still shows is inert. The
-// builder has its base style by now. `element` is null for a generated box or a
-// part, which Blink styles as an element of its own.
+// builder has its base style by now. `element` is null for a generated box.
 //
 // No element of a Page is in full screen. No overscroll container is in Chrome
 // 157.
@@ -1024,18 +1019,16 @@ void ApplyInertness(const Element* element, StyleResolverState& state) {
 
 // The rules for the element itself.
 void MatchRules(Element& element,
-                const UserAgentPart* part,
                 ElementRuleCollector::StartingStyle starting_style,
                 StyleEngine& engine,
                 MatchResult& match_result) {
-  RuleMatcher(element, part, kPseudoIdNone, /*pseudo_argument=*/{},
+  RuleMatcher(element, kPseudoIdNone, /*pseudo_argument=*/{},
               /*element_style=*/nullptr, starting_style, engine, match_result)
       .MatchAllRules();
 }
 
 // What the element's style has before any rule.
 void SetUpStyle(Element& element,
-                const UserAgentPart* part,
                 const StyleParents& parents,
                 const StyleEngine& engine,
                 StyleResolverState& state) {
@@ -1053,7 +1046,7 @@ void SetUpStyle(Element& element,
                                 : parents.parent.InsideLink());
   // contenteditable goes on from the host of a shadow tree to what is in its
   // slots. Any other element inherits the same from its parent.
-  if (const Element* const host = part ? nullptr : element.ParentElement();
+  if (const Element* const host = element.ParentElement();
       host && !element.FindAttribute(u"contenteditable")) {
     builder.SetUserModify(
         host->ComputedStyleOf(engine.Version())->UserModify());
@@ -1079,7 +1072,6 @@ void SetUpPseudoElementStyle(const Element& element,
 
 // The style without any animation.
 void ApplyBaseStyle(Element& element,
-                    const UserAgentPart* part,
                     StyleResolverState& state,
                     StyleCascade& cascade) {
   cascade.Apply();
@@ -1087,7 +1079,7 @@ void ApplyBaseStyle(Element& element,
   // `display` that is adjusted already.
   ComputedStyleBuilder& builder = state.builder();
   builder.SetIsOriginalDisplayInlineType(builder.IsDisplayInlineType());
-  AdjustComputedStyle(element, part, state);
+  AdjustComputedStyle(element, state);
 }
 
 // CanStartTransitions() of StyleResolver::ApplyAnimatedStyle(). Most styles
@@ -1236,7 +1228,7 @@ enum class AnimatedStyle {
   }
   if (!interpolations.empty()) {
     cascade.ApplyInterpolations(*base_style, interpolations);
-    AdjustComputedStyle(element, /*part=*/nullptr, state);
+    AdjustComputedStyle(element, state);
     builder.SetBaseStyle(base_style);
   }
   // Element::RecalcOwnStyle()
@@ -1267,6 +1259,12 @@ bool CanHavePseudoElement(const Element& element,
     case kPseudoIdBefore:
     case kPseudoIdAfter:
       return style.HasPseudoElementStyle(pseudo_id);
+    case kPseudoIdCheckMark:
+      return style.HasPseudoElementStyle(pseudo_id) &&
+             IsOptionOfBaseSelect(element, style);
+    case kPseudoIdPickerIcon:
+      return style.HasPseudoElementStyle(pseudo_id) &&
+             element.HasHTMLTagName(u"select");
     case kPseudoIdBackdrop:
       return style.HasPseudoElementStyle(pseudo_id) &&
              style.Overlay() == EOverlay::kAuto &&
@@ -1281,36 +1279,35 @@ bool CanHavePseudoElement(const Element& element,
 scoped_refptr<const ComputedStyle> ResolveStyleFrom(
     const TransitionStart& start,
     Element& element,
-    const UserAgentPart* part,
     const StyleParents& parents,
     bool is_in_display_none,
     StyleEngine& engine,
     const PositioningContext* positioning,
     bool& is_starting_style) {
   MatchResult match_result;
-  MatchRules(element, part, start.starting_style, engine, match_result);
+  MatchRules(element, start.starting_style, engine, match_result);
   is_starting_style = match_result.AffectedByStartingStyle();
   MatchPositionTryRules(positioning, match_result);
 
   const CssImageNames::Pause pause(*engine.GetDocument().StyleImageNames());
-  const ElementContext context(element, part, kPseudoIdNone, engine);
-  StyleResolverState state(StateOptions(element, part, context, kPseudoIdNone,
+  const ElementContext context(element, kPseudoIdNone, engine);
+  StyleResolverState state(StateOptions(element, context, kPseudoIdNone,
                                         parents, engine, positioning));
-  SetUpStyle(element, part, parents, engine, state);
+  SetUpStyle(element, parents, engine, state);
   StyleCascade cascade(match_result, state);
-  ApplyBaseStyle(element, part, state, cascade);
-  if (!part && ApplyAnimatedStyle(element, kPseudoIdNone, is_in_display_none,
-                                  start, engine, positioning, state,
-                                  cascade) == AnimatedStyle::kEnded) {
+  ApplyBaseStyle(element, state, cascade);
+  if (ApplyAnimatedStyle(element, kPseudoIdNone, is_in_display_none, start,
+                         engine, positioning, state,
+                         cascade) == AnimatedStyle::kEnded) {
     is_starting_style = false;
-    return ResolveStyle(element, part, parents, /*is_in_display_none=*/true,
-                        engine, positioning);
+    return ResolveStyle(element, parents, /*is_in_display_none=*/true, engine,
+                        positioning);
   }
   ComputedStyleBuilder& builder = state.builder();
-  ApplyInertness(part ? nullptr : &element, state);
+  ApplyInertness(&element, state);
 
   builder.SetPseudoElementStyles(match_result.PseudoElementStyles().bits());
-  if (is_in_display_none || !HasBoxOrContents(element, builder.Display())) {
+  if (is_in_display_none || !HasBoxOrContents(element, builder)) {
     builder.SetIsEnsuredInDisplayNone();
   }
   // A table in quirks mode has the new color once its own style is found again,
@@ -1336,26 +1333,26 @@ scoped_refptr<const ComputedStyle> ResolveStyleWith(
   const bool is_element = pseudo_id == kPseudoIdNone;
   MatchResult match_result;
   if (is_element) {
-    MatchRules(element, /*part=*/nullptr, starting_style, engine, match_result);
+    MatchRules(element, starting_style, engine, match_result);
   } else {
-    RuleMatcher(element, /*part=*/nullptr, pseudo_id, /*pseudo_argument=*/{},
-                &parents.parent, starting_style, engine, match_result)
+    RuleMatcher(element, pseudo_id, /*pseudo_argument=*/{}, &parents.parent,
+                starting_style, engine, match_result)
         .MatchAllRules();
   }
   MatchPositionTryRules(positioning, match_result);
   const CssImageNames::Pause pause(*engine.GetDocument().StyleImageNames());
-  const ElementContext context(element, /*part=*/nullptr, pseudo_id, engine,
+  const ElementContext context(element, pseudo_id, engine,
                                /*is_generated=*/!is_element);
-  StyleResolverState state(StateOptions(element, /*part=*/nullptr, context,
-                                        pseudo_id, parents, engine, positioning,
+  StyleResolverState state(StateOptions(element, context, pseudo_id, parents,
+                                        engine, positioning,
                                         /*is_generated=*/!is_element));
   if (is_element) {
-    SetUpStyle(element, /*part=*/nullptr, parents, engine, state);
+    SetUpStyle(element, parents, engine, state);
   } else {
     SetUpPseudoElementStyle(element, parents, engine, state);
   }
   StyleCascade cascade(match_result, state);
-  ApplyBaseStyle(element, /*part=*/nullptr, state, cascade);
+  ApplyBaseStyle(element, state, cascade);
   if (interpolations) {
     cascade.ApplyInterpolations(*state.builder().BuildStyle(), *interpolations);
   }
@@ -1374,7 +1371,7 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyleFrom(
     const PositioningContext* positioning,
     bool& is_starting_style) {
   MatchResult match_result;
-  RuleMatcher(element, /*part=*/nullptr, pseudo_id, argument, &parents.parent,
+  RuleMatcher(element, pseudo_id, argument, &parents.parent,
               start.starting_style, engine, match_result)
       .MatchAllRules();
   is_starting_style = match_result.AffectedByStartingStyle();
@@ -1393,15 +1390,13 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyleFrom(
   // animations goes, and they with it.
   const auto resolve =
       [&](bool is_generated) -> scoped_refptr<const ComputedStyle> {
-    const ElementContext context(element, /*part=*/nullptr, pseudo_id, engine,
-                                 is_generated);
-    StyleResolverState state(StateOptions(element, /*part=*/nullptr, context,
-                                          pseudo_id, parents, engine,
-                                          positioning, is_generated));
+    const ElementContext context(element, pseudo_id, engine, is_generated);
+    StyleResolverState state(StateOptions(element, context, pseudo_id, parents,
+                                          engine, positioning, is_generated));
     SetUpPseudoElementStyle(element, parents, engine, state);
     ComputedStyleBuilder& builder = state.builder();
     StyleCascade cascade(match_result, state);
-    ApplyBaseStyle(element, /*part=*/nullptr, state, cascade);
+    ApplyBaseStyle(element, state, cascade);
     const ComputedStyle& element_style =
         *element.ComputedStyleOf(engine.Version());
     const bool is_shown_without_animations =
@@ -1468,21 +1463,30 @@ void SetZoomedInitialLineWidths(float zoom, ComputedStyleBuilder& builder) {
   builder.SetInitialGapRuleWidth(line_width);
 }
 
+void SetUpStyleInShadowTree(const ComputedStyle& host_style,
+                            const StyleEngine& engine,
+                            ComputedStyleBuilder& builder) {
+  if (host_style.EffectiveZoom() != engine.InitialZoom()) {
+    SetZoomedInitialLineWidths(host_style.EffectiveZoom(), builder);
+  }
+  builder.SetInsideLink(host_style.InsideLink());
+  if (host_style.IsEnsuredInDisplayNone()) {
+    builder.SetIsEnsuredInDisplayNone();
+  }
+}
+
 scoped_refptr<const ComputedStyle> ResolveStyle(
     Element& element,
-    const UserAgentPart* part,
     const StyleParents& parents,
     bool is_in_display_none,
     StyleEngine& engine,
     const PositioningContext* positioning) {
   const TransitionStart start =
-      part ? TransitionStart()
-           : FindTransitionStart(element, kPseudoIdNone, is_in_display_none,
-                                 engine);
+      FindTransitionStart(element, kPseudoIdNone, is_in_display_none, engine);
   bool is_starting_style = false;
   const scoped_refptr<const ComputedStyle> style =
-      ResolveStyleFrom(start, element, part, parents, is_in_display_none,
-                       engine, positioning, is_starting_style);
+      ResolveStyleFrom(start, element, parents, is_in_display_none, engine,
+                       positioning, is_starting_style);
   if (!is_starting_style) {
     return style;
   }
@@ -1492,8 +1496,8 @@ scoped_refptr<const ComputedStyle> ResolveStyle(
   const bool is_hidden = style->Display() == EDisplay::kNone;
   return ResolveStyleFrom(
       {.old_style = is_hidden ? nullptr : style, .is_starting_style = true},
-      element, part, parents, /*is_in_display_none=*/is_hidden, engine,
-      positioning, is_starting_style);
+      element, parents, /*is_in_display_none=*/is_hidden, engine, positioning,
+      is_starting_style);
 }
 
 scoped_refptr<const ComputedStyle> StyleForInterpolations(
@@ -1528,11 +1532,10 @@ scoped_refptr<const ComputedStyle> StyleWithTransitions(
   const MatchResult match_result;
   const CssImageNames::Pause pause(*engine.GetDocument().StyleImageNames());
   const bool is_generated = pseudo_id != kPseudoIdNone;
-  const ElementContext context(element, /*part=*/nullptr, pseudo_id, engine,
-                               is_generated);
+  const ElementContext context(element, pseudo_id, engine, is_generated);
   StyleResolverState::Options options =
-      StateOptions(element, /*part=*/nullptr, context, pseudo_id, parents,
-                   engine, /*positioning=*/nullptr, is_generated);
+      StateOptions(element, context, pseudo_id, parents, engine,
+                   /*positioning=*/nullptr, is_generated);
   options.base_style = &base_style;
   StyleResolverState state(options);
   StyleCascade cascade(match_result, state);
@@ -1569,10 +1572,9 @@ std::optional<fonts::FontDescription> ComputeFont(
   const ComputedStyle& parent =
       root_style ? *root_style : engine.InitialStyleForElement();
   const StyleParents parents = {.parent = parent, .layout_parent = parent};
-  const ElementContext context(element, /*part=*/nullptr, kPseudoIdNone,
-                               engine);
-  StyleResolverState state(StateOptions(element, /*part=*/nullptr, context,
-                                        kPseudoIdNone, parents, engine,
+  const ElementContext context(element, kPseudoIdNone, engine);
+  StyleResolverState state(StateOptions(element, context, kPseudoIdNone,
+                                        parents, engine,
                                         /*positioning=*/nullptr));
   // Blink starts from a style of its own, which only sizes and weights that go
   // by the parent's have the root for. So nothing else of the root's font, such
@@ -1607,11 +1609,10 @@ InterpolationWay FindInterpolationWay(Element& element,
   const MatchResult match_result;
   const CssImageNames::Pause pause(*engine.GetDocument().StyleImageNames());
   const bool is_generated = pseudo_id != kPseudoIdNone;
-  const ElementContext context(element, /*part=*/nullptr, pseudo_id, engine,
-                               is_generated);
+  const ElementContext context(element, pseudo_id, engine, is_generated);
   StyleResolverState::Options options =
-      StateOptions(element, /*part=*/nullptr, context, pseudo_id, parents,
-                   engine, /*positioning=*/nullptr, is_generated);
+      StateOptions(element, context, pseudo_id, parents, engine,
+                   /*positioning=*/nullptr, is_generated);
   options.base_style = end.style.get();
   StyleResolverState state(options);
   return StyleCascade(match_result, state)
@@ -1638,11 +1639,10 @@ scoped_refptr<const CssValue> ComputeValue(Element& element,
        .origin = CascadeOrigin::kAuthor});
   const CssImageNames::Pause pause(*engine.GetDocument().StyleImageNames());
   const bool is_generated = pseudo_id != kPseudoIdNone;
-  const ElementContext context(element, /*part=*/nullptr, pseudo_id, engine,
-                               is_generated);
+  const ElementContext context(element, pseudo_id, engine, is_generated);
   StyleResolverState::Options options =
-      StateOptions(element, /*part=*/nullptr, context, pseudo_id, parents,
-                   engine, /*positioning=*/nullptr, is_generated);
+      StateOptions(element, context, pseudo_id, parents, engine,
+                   /*positioning=*/nullptr, is_generated);
   options.base_style = &base_style;
   StyleResolverState state(options);
   StyleCascade cascade(match_result, state);
@@ -1655,11 +1655,13 @@ bool TakesBoxOfPseudoElement(const Element& element,
                              const ComputedStyle& style,
                              PseudoId pseudo_id) {
   // The box of a ::backdrop is in the top layer, and that of a
-  // ::scroll-marker in the scroller's group. Those of a control's parts, which
-  // are elements in Chrome, are within the control's own.
+  // ::scroll-marker in the scroller's group. Those of the parts of a control or
+  // a <details>, which are elements, are within its own.
   if (pseudo_id == kPseudoIdBackdrop || pseudo_id == kPseudoIdScrollMarker ||
-      HasUserAgentPart(element, pseudo_id) ||
-      (pseudo_id == kPseudoIdPlaceholder &&
+      ((pseudo_id == kPseudoIdPlaceholder ||
+        pseudo_id == kPseudoIdFileSelectorButton ||
+        pseudo_id == kPseudoIdPickerSelect ||
+        pseudo_id == kPseudoIdDetailsContent) &&
        element.GetStyledPseudoElement(pseudo_id))) {
     return true;
   }
@@ -1701,16 +1703,16 @@ bool TakesBoxOfPseudoElement(const Element& element,
 }
 
 scoped_refptr<const ComputedStyle> ResolveUserAgentSlotStyle(
-    const ComputedStyle& parent,
-    ComputedStyleBuilder::ShadowBoundary shadow_boundary,
+    const ComputedStyle& host,
     const StyleEngine& engine) {
-  ComputedStyleBuilder builder(engine.InitialStyle(), parent, shadow_boundary);
-  if (parent.EffectiveZoom() != engine.InitialZoom()) {
-    SetZoomedInitialLineWidths(parent.EffectiveZoom(), builder);
+  ComputedStyleBuilder builder(engine.InitialStyle(), host,
+                               ComputedStyleBuilder::ShadowBoundary::kCrossed);
+  if (host.EffectiveZoom() != engine.InitialZoom()) {
+    SetZoomedInitialLineWidths(host.EffectiveZoom(), builder);
   }
-  builder.SetInsideLink(parent.InsideLink());
+  builder.SetInsideLink(host.InsideLink());
   builder.SetDisplay(EDisplay::kContents);
-  if (parent.IsEnsuredInDisplayNone()) {
+  if (host.IsEnsuredInDisplayNone()) {
     builder.SetIsEnsuredInDisplayNone();
   }
   return builder.BuildStyle();
@@ -1747,16 +1749,15 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
 }
 
 KleeneValue EvaluateContainerStyleFeature(Element& container,
-                                          const UserAgentPart* part,
                                           const ComputedStyle& style,
                                           const StyleParents& parents,
                                           const MediaQueryExp& feature,
                                           StyleEngine& engine) {
   const CssImageNames::Pause pause(*engine.GetDocument().StyleImageNames());
   const bool reads_attributes = container.GetStyleMarks().reads_attributes;
-  const ElementContext context(container, part, kPseudoIdNone, engine);
+  const ElementContext context(container, kPseudoIdNone, engine);
   StyleResolverState::Options options =
-      StateOptions(container, part, context, kPseudoIdNone, parents, engine,
+      StateOptions(container, context, kPseudoIdNone, parents, engine,
                    /*positioning=*/nullptr);
   options.base_style = &style;
   StyleResolverState state(options);
@@ -1787,8 +1788,7 @@ KleeneValue EvaluateContainerSizeFeature(
       engine.GetDocument().DocumentElement()->ComputedStyleOf(engine.Version());
   const CssToLengthConversionData::FontSizes fonts(style.GetFontSizeStyle(),
                                                    root_style);
-  const ElementContext context(container, /*part=*/nullptr, kPseudoIdNone,
-                               engine);
+  const ElementContext context(container, kPseudoIdNone, engine);
   const CssToLengthConversionData lengths(
       style.GetWritingMode(), fonts, /*line_heights=*/fonts,
       ViewportSizeFor(root_style, engine), /*zoom=*/1, flags, &context);
@@ -1803,8 +1803,7 @@ void ConvertAttributeLengths(
   const Element* const root = engine.GetDocument().DocumentElement();
   const ComputedStyle* const root_style =
       root ? root->GetComputedStyle() : nullptr;
-  const ElementContext context(element, /*part=*/nullptr, kPseudoIdNone,
-                               engine);
+  const ElementContext context(element, kPseudoIdNone, engine);
   CssToLengthConversionData::Flags flags = 0;
   convert(CssToLengthConversionData(
       style, /*parent_style=*/&style, root == &element ? nullptr : root_style,
@@ -1816,8 +1815,7 @@ bool HasRulesForPseudoElement(Element& element,
                               std::u16string_view argument,
                               StyleEngine& engine) {
   MatchResult match_result;
-  RuleMatcher(element, /*part=*/nullptr, pseudo_id, argument,
-              element.GetComputedStyle(),
+  RuleMatcher(element, pseudo_id, argument, element.GetComputedStyle(),
               ElementRuleCollector::StartingStyle::kIgnored, engine,
               match_result)
       .MatchAllRules();

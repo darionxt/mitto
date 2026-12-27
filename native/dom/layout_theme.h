@@ -41,6 +41,9 @@ void AdjustForTheme(const Element& element,
                     const bindings::RuntimeFeatureSet& features,
                     ComputedStyleBuilder& builder);
 
+// The size that the theme gives the thumb of a slider.
+void AdjustSliderThumbSize(ComputedStyleBuilder& builder);
+
 }  // namespace mitto
 
 #endif  // MITTO_DOM_LAYOUT_THEME_H_

@@ -1,0 +1,1 @@
+- A Page, whose API stays private, gives the inputs `date`, `time`, `datetime-local`, `month` and `week` the size that they have in Chrome 157 on Windows: the text of the value or its placeholders with room for the widest value, and the indicator of the picker beside it. The text now loads the page's fonts, as in Chrome ([runtime.md](docs/runtime.md#layout)).

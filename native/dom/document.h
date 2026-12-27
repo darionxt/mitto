@@ -176,6 +176,7 @@ class HTMLHeadElement;
 class HTMLImageElement;
 class HTMLInputElement;
 class HTMLScriptElement;
+class HitTestRequest;
 class HttpRefreshScheduler;
 class IdTargetObserverRegistry;
 class LayoutView;
@@ -260,6 +261,9 @@ enum class LayoutReason {
   kMediaQueriesOfFrames,
   // Styles that can start an animation, whose events and times scripts see.
   kAnimations,
+  // An image loads, whose request goes on with a higher priority once a layout
+  // finds it in the view.
+  kLoadingImages,
   // A <use> of an element in another file, which came, and which loads the
   // images of its copy.
   kUseShadowTrees,
@@ -577,19 +581,28 @@ class Document : public Node {
   // After a layout: a focused element that can't have the focus any more
   // loses it, with a blur event, in a task.
   void ClearFocusedElementIfNeeded();
-  // The elements that the mouse is over, which :hover matches, as Blink's
-  // Document has them (document_user_action.cc).
+  // The elements that the mouse is over, which :hover matches, and those that a
+  // button of it holds down, which :active does, as Blink's Document has them
+  // (document_user_action.cc).
   //
-  // Blink's UpdateHoverState(): the mouse is over `inner_element`, as a hit
-  // test found it, or over nothing in the document for null. Neither this nor
-  // the others here fire an event.
-  void UpdateHoverState(Element* inner_element);
+  // Blink's UpdateHoverActiveState(): the mouse is over `inner_element`, as a
+  // hit test for `request` found it, or over nothing in the document for null,
+  // and goes down on it, comes up or moves. Neither this nor the others here
+  // fire an event.
+  void UpdateHoverActiveState(const HitTestRequest& request,
+                              Element* inner_element);
+  // Shutdown(): none has either state any more, as their boxes are gone.
+  void ClearHoverAndActive();
   // The boxes of a hovered element have gone with it from the flat tree: the
   // nearest one around it that is left is what the mouse is over, until a task
   // has looked again.
   void HoveredElementDetached(Element& element);
-  // Element::SetIsInTopLayer() for the hovered elements, around `change`, which
-  // takes `element` into the top layer or out of it.
+  // The same for the innermost of the elements that a button holds down.
+  void ActiveChainNodeDetached(Element& element);
+  // That one, or null, which has nothing to do with document.activeElement.
+  Element* GetActiveElement() const { return active_element_.Get(); }
+  // Element::SetIsInTopLayer() for these elements, around `change`, which takes
+  // `element` into the top layer or out of it.
   void ChangeIsInTopLayer(const Element& element,
                           base::FunctionRef<void()> change);
   // EventHandler::MarkHoverStateDirty() of the topmost document around this one
@@ -673,6 +686,13 @@ class Document : public Node {
   HeapVector<HTMLInputElement>& InputsWaitingForShadowTrees() {
     return inputs_waiting_for_shadow_trees_;
   }
+  // Has `element`, a connected one of a select, bring its shadow tree of the
+  // user agent's up to date before the document's next styles
+  // (Element::UpdateUserAgentShadowTree()), where Blink does it at once.
+  // `is_scheduled` is the element's own, and says whether it waits already.
+  void ScheduleShadowTreeUpdate(Element& element, bool& is_scheduled);
+  // Whether there was any.
+  bool UpdateScheduledShadowTrees();
   // The <use> elements whose shadow trees the next update of the layout tree
   // makes again (SVGUseElement::UpdateShadowTrees()).
   HeapVector<SVGUseElement>& UsesWaitingForShadowTrees() {
@@ -1768,9 +1788,11 @@ class Document : public Node {
   // Document::DispatchBeforeUnloadEvent(): fires beforeunload at the window,
   // with the document as its target, if the document has a body. Returns
   // whether the navigation goes on, which it does even when the page cancels
-  // the event: Chrome asks the user to stay only on a page that the user has
-  // activated, which a page in a Page never is, and says so in the console.
-  bool DispatchBeforeUnloadEvent();
+  // the event. Chrome says in the console that it asks no user who has never
+  // activated the frame, and asks any other once for a navigation, which
+  // `did_allow_navigation` keeps across the frames; a Page answers for the user
+  // that they leave.
+  bool DispatchBeforeUnloadEvent(bool& did_allow_navigation);
   // Document::BeforeUnloadDoneWillUnload(): once no document has kept the
   // navigation from going on, it will unload, so its load event never fires.
   void BeforeUnloadDoneWillUnload();
@@ -1918,6 +1940,8 @@ class Document : public Node {
   // popover that the hint stack opened from, if any.
   HeapVector<HTMLElement>& PopoverAutoStack() { return popover_auto_stack_; }
   HeapVector<HTMLElement>& PopoverHintStack() { return popover_hint_stack_; }
+  // The dialogs that are open in the document, the last to open last.
+  HeapVector<HTMLDialogElement>& AllOpenDialogs() { return all_open_dialogs_; }
   // The modal dialogs, the open popovers and those that are leaving, the
   // topmost last. The backdrop of each, which Blink has here too, is right
   // below it.
@@ -2055,6 +2079,12 @@ class Document : public Node {
   void EvaluateMediaQueryListIfNeeded();
   // Brings the animations to the time of the clock, as the styles go by them.
   void UpdateAnimationTimingIfNeeded();
+  // What UpdateHoverActiveState() does with the element that the button is down
+  // on, and with the one that the mouse is over.
+  void UpdateActiveState(bool is_active,
+                         bool update_active_chain,
+                         Element* new_active_element);
+  void UpdateHoverState(Element* inner_element_in_document);
   // The list of `tree_root`, the document or one of its shadow roots, or null
   // until something has asked for it.
   static StyleSheetList* ExistingStyleSheetsOf(Node& tree_root);
@@ -2204,6 +2234,8 @@ class Document : public Node {
   // Null until an animation or a frame asks for them.
   cppgc::Member<DocumentAnimations> document_animations_;
   bool did_first_layout_ = false;
+  // Whether something was laid out since the last DidLayout().
+  bool did_lay_out_ = false;
   AnimationClock::Moment last_layout_;
   bool has_had_layout_view_ = false;
   bool did_first_layout_with_body_ = false;
@@ -2344,6 +2376,7 @@ class Document : public Node {
   // Blink's `top_layer_elements_pending_removal_`, by their reasons.
   HeapVector<Element> dialogs_leaving_top_layer_;
   HeapVector<Element> popovers_leaving_top_layer_;
+  HeapVector<HTMLDialogElement> all_open_dialogs_;
   HeapVector<HTMLElement> popover_auto_stack_;
   HeapVector<HTMLElement> popover_hint_stack_;
   cppgc::Member<HTMLElement> popover_hint_stack_parent_;
@@ -2356,12 +2389,17 @@ class Document : public Node {
   cppgc::Member<Element> focused_element_;
   // The innermost of the hovered elements, or null.
   cppgc::Member<Element> hover_element_;
+  // The innermost of those that a button of the mouse holds down, or null.
+  cppgc::Member<Element> active_element_;
   std::optional<bindings::FocusOptions> focus_options_;
   cppgc::Member<Range> sequential_focus_navigation_starting_point_;
   WeakHeapVector<HTMLInputElement> last_focused_radio_buttons_;
   // See MarkStyleSheetsDirty().
   WeakHeapVector<ShadowRoot> dirty_shadow_roots_;
   HeapVector<HTMLInputElement> inputs_waiting_for_shadow_trees_;
+  // Some may have left the document since, and those that nothing else holds
+  // go.
+  WeakHeapVector<Element> elements_with_outdated_shadow_trees_;
   HeapVector<SVGUseElement> uses_waiting_for_shadow_trees_;
   bool should_update_selection_after_layout_ = false;
   FocusType last_focus_type_ = FocusType::kNone;

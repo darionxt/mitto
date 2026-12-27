@@ -85,6 +85,11 @@ class FileInputType final : public InputType {
   FileList* Files() override;
   bool SetFiles(FileList* files) override;
   void CopyNonAttributeProperties(const HTMLInputElement& source) override;
+  void UpdateView() override;
+  HTMLInputElement* UploadButton() const override;
+  void MultipleAttributeChanged() override;
+  void DisabledAttributeChanged() override;
+  void AdjustStyle(ComputedStyleBuilder& builder) const override;
 
   // Required, and no file selected.
   bool ValueMissing(std::u16string_view value) const override;
@@ -94,9 +99,18 @@ class FileInputType final : public InputType {
 
  protected:
   std::u16string ValueMissingText() const override;
+  // Its button, and after it the name of its file.
+  void CreateShadowSubtree(ShadowRoot& root) override;
 
  private:
+  std::u16string ButtonLabel() const;
+  std::u16string FileStatusText() const;
+
   cppgc::Member<FileList> file_list_;
+  // What the button heard last, before or after it was made. As in Blink, an
+  // input that was disabled before it became one for files has a button that is
+  // not.
+  bool is_button_disabled_ = false;
 };
 
 }  // namespace mitto

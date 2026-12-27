@@ -88,13 +88,17 @@
 #include "mitto/dom/event_handler.h"
 #include "mitto/dom/event_handler_attributes.h"
 #include "mitto/dom/fragment_parser.h"
+#include "mitto/dom/html_details_element.h"
 #include "mitto/dom/html_element_factory.h"
+#include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/html_select_element.h"
 #include "mitto/dom/html_stream.h"
 #include "mitto/dom/html_template_element.h"
 #include "mitto/dom/html_tree_builder.h"
 #include "mitto/dom/id_target_observer.h"
+#include "mitto/dom/input_type.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/dom/libxml_tree_builder.h"
 #include "mitto/dom/markup_serializer.h"
@@ -1297,6 +1301,42 @@ Attr* Element::SetAttributeNodeNS(Attr* attr,
   return SetAttributeNode(attr, exception_state);
 }
 
+void Element::SetPointerCapture(int32_t pointer_id,
+                                bindings::ExceptionState& exception_state) {
+  if (!GetDocument().GetFrame()) {
+    return;
+  }
+  EventHandler& event_handler = GetDocument().EnsureEventHandler();
+  if (!event_handler.IsPointerEventActive(pointer_id)) {
+    exception_state.ThrowDOMException(
+        "NotFoundError", "No active pointer with the given id is found.");
+  } else if (!IsConnected()) {
+    exception_state.ThrowDOMException("InvalidStateError", "InvalidStateError");
+  } else {
+    event_handler.SetPointerCapture(pointer_id, *this);
+  }
+}
+
+void Element::ReleasePointerCapture(int32_t pointer_id,
+                                    bindings::ExceptionState& exception_state) {
+  if (!GetDocument().GetFrame()) {
+    return;
+  }
+  EventHandler& event_handler = GetDocument().EnsureEventHandler();
+  if (!event_handler.IsPointerEventActive(pointer_id)) {
+    exception_state.ThrowDOMException(
+        "NotFoundError", "No active pointer with the given id is found.");
+    return;
+  }
+  event_handler.ReleasePointerCapture(pointer_id, *this);
+}
+
+bool Element::HasPointerCapture(int32_t pointer_id) const {
+  const EventHandler* const event_handler =
+      GetDocument().GetFrame() ? GetDocument().ExistingEventHandler() : nullptr;
+  return event_handler && event_handler->HasPointerCapture(pointer_id, *this);
+}
+
 Attr* Element::RemoveAttributeNode(Attr* attr,
                                    bindings::ExceptionState& exception_state) {
   if (attr->OwnerElement() != this) {
@@ -1924,11 +1964,16 @@ ShadowRoot& Element::EnsureUserAgentShadowRoot() {
   }
   // CreateAndAttachShadowRoot(). Its children leave the flat tree, which they
   // were in no more than they are now (IsHiddenByUserAgent()), so no style of
-  // another element changes.
+  // another element changes. Where they come into a slot, the caller has all
+  // styles made again.
   shadow_root_ = bindings::MakeGarbageCollected<ShadowRoot>(
       *this, ShadowRootMode::kUserAgent, SlotAssignmentMode::kNamed);
   GetDocument().IncFlatTreeVersion();
   return *shadow_root_;
+}
+
+HTMLSlotElement* Element::UserAgentSlotFor(const Node& child) const {
+  return nullptr;
 }
 
 scoped_refptr<const ComputedStyle> Element::CustomStyleForLayoutObject(
@@ -2906,6 +2951,23 @@ Element* Element::GetStyledPseudoElement(PseudoId pseudo_id) const {
     const TextControlElement* const text_control =
         AsTextControl(const_cast<Element&>(*this));
     return text_control ? text_control->PlaceholderElement() : nullptr;
+  }
+  if (pseudo_id == kPseudoIdFileSelectorButton) {
+    return HasHTMLTagName(u"input") ? static_cast<const HTMLInputElement*>(this)
+                                          ->GetInputType()
+                                          .UploadButton()
+                                    : nullptr;
+  }
+  if (pseudo_id == kPseudoIdPickerSelect) {
+    return HasHTMLTagName(u"select")
+               ? static_cast<const HTMLSelectElement*>(this)
+                     ->PopoverPickerElement()
+               : nullptr;
+  }
+  if (pseudo_id == kPseudoIdDetailsContent) {
+    return HasHTMLTagName(u"details")
+               ? static_cast<const HTMLDetailsElement*>(this)->ContentSlot()
+               : nullptr;
   }
   return GetPseudoElement(pseudo_id);
 }

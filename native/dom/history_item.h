@@ -64,6 +64,24 @@ enum class ScrollRestorationType : uint8_t {
 };
 
 struct HistoryItem {
+  // Where the document's viewport is, or was as the document left the entry.
+  struct ViewState {
+    ViewState();
+    explicit ViewState(const gfx::Vector2dF& scroll_offset);
+    ViewState(const ViewState&);
+    ViewState& operator=(const ViewState&);
+    ~ViewState();
+
+    // In layout's pixels.
+    gfx::Vector2dF scroll_offset;
+    // ScrollAnchorData: a selector of what showed there first as the document
+    // went, and how far that was from the start of the viewport. The next
+    // document goes there rather than to the offset, if it has such an element.
+    // The selector is empty for none, which a scroll leaves.
+    std::u16string anchor_selector;
+    gfx::Vector2dF anchor_offset;
+  };
+
   HistoryItem();
   HistoryItem(const HistoryItem&);
   HistoryItem& operator=(const HistoryItem&);
@@ -85,7 +103,7 @@ struct HistoryItem {
   // the origin, the ID for a reload, the Navigation API's state for a
   // fragment or a reload, and, within the document or for a replace or a
   // reload of its URL but the fragment, the document's sequence number,
-  // scrollRestoration and scroll offset, and for a replace that keeps the URL,
+  // scrollRestoration and view state, and for a replace that keeps the URL,
   // or replaceState(), the entry's own sequence number and state too.
   static HistoryItem ForCommit(const HistoryItem* old_item,
                                const GURL& url,
@@ -103,10 +121,8 @@ struct HistoryItem {
   std::u16string navigation_api_id;
   scoped_refptr<const SharedSerializedScriptValue> navigation_api_state;
   ScrollRestorationType scroll_restoration = ScrollRestorationType::kAuto;
-  // Where the document's viewport is, or was as the document left the entry, in
-  // layout's pixels, as Blink's ViewState has it. None until something saves
-  // it.
-  std::optional<gfx::Vector2dF> scroll_offset;
+  // None until something saves it.
+  std::optional<ViewState> view_state;
   // Whether another document's Navigation API entries leave out its URL, as
   // Chrome's FrameNavigationEntry::protect_url_in_navigation_api() does for an
   // entry made under a referrer policy of no-referrer or origin.

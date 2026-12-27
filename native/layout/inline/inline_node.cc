@@ -59,6 +59,7 @@
 #include "mitto/layout/layout_text_combine.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/length_utils.h"
+#include "mitto/layout/list/list_marker.h"
 #include "mitto/layout/svg/svg_inline_node_data.h"
 #include "mitto/layout/svg/svg_text_layout_attributes_builder.h"
 #include "mitto/style/computed_style.h"
@@ -155,7 +156,8 @@ size_t FindShapingEnd(const InlineItemsData& data, size_t start) {
         if (!item.Length()) {
           break;
         }
-        if (ShouldBreakShapingBeforeText(item, start_item) ||
+        if (item.IsSymbolMarker() ||
+            ShouldBreakShapingBeforeText(item, start_item) ||
             // Break shaping at ZWNJ so that it prevents kerning. ZWNJ is always
             // at the beginning of an item for this purpose; see
             // InlineItemsBuilder.
@@ -1142,6 +1144,19 @@ void InlineNode::ShapeText(InlineNodeData& data,
                                    fonts::FontWidthVariant::kRegularWidth);
     }
 #endif
+    // Symbol marker is painted as graphics. Create a ShapeResult of space
+    // glyphs with the desired size to make it less special for line breaker.
+    if (start_item.IsSymbolMarker()) [[unlikely]] {
+      const LayoutUnit symbol_width = list_marker::WidthOfSymbol(
+          start_item.Style(),
+          To<LayoutText>(start_item.GetLayoutObject())->Symbol());
+      items[index++]->SetShapeResult(ToShared(ShapeResult::CreateForSpaces(
+          font, start_item.Direction(), start_item.StartOffset(),
+          start_item.Length(), symbol_width.ToFloat())));
+      is_start_of_paragraph = false;
+      continue;
+    }
+
     const fonts::HarfBuzzShaper shaper(font.cache(), text_content,
                                        data.segments);
     const HanKerning::Options options = {

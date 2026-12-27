@@ -82,6 +82,10 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // CSSOM View's members of Element, HTMLElement and HTMLImageElement that read
 // the geometry of boxes, as Blink's give them: each brings the document's
 // style and layout up to date first, maps the box through
@@ -95,6 +99,7 @@
 // Upstream: third_party/blink/renderer/core/html/html_image_element.cc
 // Upstream: third_party/blink/renderer/core/html/forms/image_input_type.cc
 // Upstream: third_party/blink/renderer/core/dom/document.cc
+// Upstream: third_party/blink/renderer/core/layout/forms/layout_fieldset.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_object.h
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 // Upstream: third_party/blink/renderer/core/scroll/scrollable_area.cc
@@ -125,6 +130,8 @@
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/adjust_for_absolute_zoom.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/forms/layout_fieldset.h"
+#include "mitto/layout/layout_block.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_box_model_object.h"
 #include "mitto/layout/layout_object.h"
@@ -206,7 +213,9 @@ PhysicalRect PhysicalClientRect(const LayoutBox& box) {
 
 // The scroll size of `box`, which HTMLInputElement's scrollWidth() and
 // scrollHeight() take for a text field from the box of its inner editor: its
-// scroll size, with what the field's client rect has around it.
+// scroll size, with what the field's client rect has around it. That of a
+// fieldset is its content's, as LayoutFieldset::ScrollWidth() and
+// ScrollHeight() have it.
 const LayoutBox* InnerEditorBoxOfTextField(const LayoutBox& box) {
   if (!box.IsTextField()) {
     return nullptr;
@@ -217,6 +226,9 @@ const LayoutBox* InnerEditorBoxOfTextField(const LayoutBox& box) {
   return inner_editor ? GetLayoutBox(*inner_editor) : nullptr;
 }
 LayoutUnit ScrollWidthOfBox(const LayoutBox& box) {
+  if (const auto* const fieldset = DynamicTo<LayoutFieldset>(box)) {
+    return mitto::ScrollWidth(*fieldset->FindAnonymousFieldsetContentBox());
+  }
   const LayoutBox* const editor_box = InnerEditorBoxOfTextField(box);
   if (!editor_box) {
     return mitto::ScrollWidth(box);
@@ -226,6 +238,9 @@ LayoutUnit ScrollWidthOfBox(const LayoutBox& box) {
   return mitto::ScrollWidth(*editor_box) + adjustment;
 }
 LayoutUnit ScrollHeightOfBox(const LayoutBox& box) {
+  if (const auto* const fieldset = DynamicTo<LayoutFieldset>(box)) {
+    return mitto::ScrollHeight(*fieldset->FindAnonymousFieldsetContentBox());
+  }
   const LayoutBox* const editor_box = InnerEditorBoxOfTextField(box);
   if (!editor_box) {
     return mitto::ScrollHeight(box);

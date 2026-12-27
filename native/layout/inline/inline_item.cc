@@ -190,12 +190,13 @@ void InlineItem::CheckTextType(std::u16string_view text_content) const {
         DCHECK(TextType() == TextItemType::kFlowControl);
       } else {
         DCHECK_EQ(Type(), kText);
-        DCHECK(TextType() == TextItemType::kNormal);
+        // A counter style that extends a disclosure one may pad with it.
+        DCHECK(TextType() == TextItemType::kNormal || IsSymbolMarker());
       }
       break;
     default:
       DCHECK_NE(Type(), kControl);
-      DCHECK(TextType() == TextItemType::kNormal);
+      DCHECK(TextType() == TextItemType::kNormal || IsSymbolMarker());
       break;
   }
 }

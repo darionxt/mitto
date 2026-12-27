@@ -112,7 +112,7 @@ std::u16string LimitLength(std::u16string string, size_t max_length) {
 HTMLDivElement* CreateDataListIndicator(Document& document) {
   HTMLDivElement* const indicator = HTMLDivElement::Create(document);
   // InitializeInShadowTree().
-  indicator->SetShadowPseudoId(u"-webkit-calendar-picker-indicator");
+  indicator->SetShadowPseudoId(kPseudoCalendarPickerIndicator);
   indicator->SetAttributeWithoutValidation(u"id", kIdPickerIndicator);
   indicator->SetInlineStyleProperties(
       u"display: list-item; list-style: disclosure-open inside; "
@@ -167,7 +167,7 @@ void TextFieldInputType::SetValue(const std::u16string& sanitized_value,
   if (value_changed ||
       (event_behavior == TextFieldEventBehavior::kDispatchNoEvent &&
        sanitized_value != GetElement().InnerEditorValue())) {
-    GetElement().UpdateInnerEditor();
+    GetElement().UpdateView();
   }
   // The following early-return can't be moved to the beginning of this
   // function. We need to update non-attribute value even if the value is not

@@ -149,11 +149,22 @@ class DateComponents;
 
 class Locale {
  public:
-  // The IDS_FORM_SUBMIT_LABEL, IDS_FORM_INPUT_WEEK_TEMPLATE and
+  // The IDS_DETAILS_WITHOUT_SUMMARY_LABEL, IDS_FORM_SUBMIT_LABEL,
+  // IDS_FORM_SELECT_MENU_LIST_TEXT, IDS_FORM_INPUT_WEEK_TEMPLATE and
   // IDS_FORM_VALIDATION_* strings of blink_strings.grd, in its order.
   enum class StringId {
+    kDetailsWithoutSummaryLabel,
     kSubmitLabel,
     kInputAlt,
+    kResetLabel,
+    kFileButtonLabel,
+    kMultipleFilesButtonLabel,
+    kFileNoFileLabel,
+    kFileMultipleUpload,
+    kPlaceholderForDayOfMonth,
+    kPlaceholderForMonth,
+    kPlaceholderForYear,
+    kSelectMenuListText,
     kInputWeekTemplate,
     kValueMissingMultipleFile,
     kTypeMismatch,

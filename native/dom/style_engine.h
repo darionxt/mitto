@@ -49,7 +49,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -216,15 +215,12 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   }
   // Whether the directions of elements go by their text.
   bool AsksForTextDirection() const { return asks_for_text_direction_; }
-  // Whether a style goes by which element has an ID that another one names.
-  bool AsksForElementsById() const { return asks_for_elements_by_id_; }
 
   // What styles turn out to go by while they are resolved, from then on:
-  // sibling-index() and sibling-count(), the text of elements, the datalists
-  // that inputs name and the styles and sizes of containers.
+  // sibling-index() and sibling-count(), the text of elements, and the styles
+  // and sizes of containers.
   void DidAskForSiblingNumbers() { asks_for_sibling_numbers_ = true; }
   void DidAskForTextDirection() { asks_for_text_direction_ = true; }
-  void DidAskForElementsById() { asks_for_elements_by_id_ = true; }
   void DidAskForContainers() { asks_for_containers_ = true; }
 
   // What ResolveStyle() asks for.
@@ -370,10 +366,9 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   const CssToLengthConversionData::ViewportSize& ViewportSize() const {
     return viewport_size_;
   }
-  // What the container answers to a feature in style(): `container`, or its
-  // part `part` unless that is kPseudoIdNone. Its own style must be up to date.
+  // What `container` answers to a feature in style(). Its own style must be up
+  // to date.
   KleeneValue EvaluateContainerStyleFeature(Element& container,
-                                            PseudoId part,
                                             const MediaQueryExp& feature);
   // The same for a feature of its size. Those around it must be up to date too.
   // `flags` gets what its lengths go by.
@@ -407,13 +402,9 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // The size of the viewport in layout's pixels, which the root box is laid out
   // in.
   PhysicalSize InitialContainingBlockSize() const;
-  // The style of the part of `host` that `pseudo_id` names, where
-  // user_agent_part.h has one. The host's must be up to date.
-  const ComputedStyle& EnsureUserAgentPartStyle(Element& host,
-                                                PseudoId pseudo_id);
-  // The style of the slot that `host` has in that part, or in none of its parts
-  // for kPseudoIdNone, for the children that IsInPlainUserAgentSlot() names.
-  const ComputedStyle& EnsureUserAgentSlotStyle(Element& host, PseudoId part);
+  // The style of the slot that stands for the shadow tree of `host`, one that
+  // HasPlainUserAgentSlot() names. The host's must be up to date.
+  const ComputedStyle& EnsureUserAgentSlotStyle(Element& host);
   bool PrefersDark() const;
   // StyleEngine::SetOwnerColorScheme(), for the document of a frame, whose
   // preferred color scheme goes by the element that holds the frame.
@@ -434,11 +425,8 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   SystemTheme GetSystemTheme() const { return system_theme_; }
   ColorSchemeFlags PageColorSchemes() const { return page_color_schemes_; }
   // StyleEngine::GetCachedRandomBaseValue(): the same for the same key, and for
-  // the same element if the key is of one. `part` says which of the user
-  // agent's parts of the element it is for, or is kPseudoIdNone.
-  double RandomBaseValue(const CssRandomKey& key,
-                         Element& element,
-                         PseudoId part);
+  // the same element if the key is of one.
+  double RandomBaseValue(const CssRandomKey& key, Element& element);
 
  private:
   // What the two initial styles are made from.
@@ -574,7 +562,6 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   absl::flat_hash_set<uint64_t> rules_with_features_;
   bool asks_for_sibling_numbers_ = false;
   bool asks_for_text_direction_ = false;
-  bool asks_for_elements_by_id_ = false;
   bool asks_for_containers_ = false;
 
   // Raised when each tree collects its rules again: when `media_values_` change
@@ -634,19 +621,12 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // EvaluateContainerStyleFeature() is open. A function that asks the next
   // container of itself more than once would double the questions with each
   // one.
-  std::map<std::tuple<const Element*, PseudoId, const MediaQueryExp*>,
-           KleeneValue>
+  std::map<std::pair<const Element*, const MediaQueryExp*>, KleeneValue>
       container_answers_;
   bool is_asking_container_ = false;
 
   // Those that all elements share.
   RandomBaseValues random_base_values_;
-
-  // What stands for each part of a control from kPseudoIdFileSelectorButton to
-  // kPseudoIdPickerSelect, once it was asked for.
-  std::array<cppgc::Member<Element>,
-             kPseudoIdPickerSelect - kPseudoIdFileSelectorButton + 1>
-      user_agent_parts_;
 };
 
 }  // namespace mitto

@@ -102,16 +102,17 @@ TEST(LayoutObjectFactoryTest, Elements) {
       {u"embed", EDisplay::kInline, "none"},
       {u"noembed", EDisplay::kInline, "none"},
       {u"noscript", EDisplay::kInline, "none"},
-      {u"fieldset", EDisplay::kBlock, "BlockFlow"},
-      {u"fieldset", EDisplay::kGrid, "BlockFlow"},
+      {u"fieldset", EDisplay::kBlock, "Fieldset"},
+      {u"fieldset", EDisplay::kGrid, "Fieldset"},
       {u"button", EDisplay::kInlineBlock, "BlockFlow"},
       {u"button", EDisplay::kInline, "BlockFlow"},
       {u"button", EDisplay::kInlineFlex, "FlexibleBox"},
       {u"textarea", EDisplay::kInline, "TextControlMultiLine"},
       {u"select", EDisplay::kInlineBlock, "FlexibleBox"},
       {u"progress", EDisplay::kInline, "Inline"},
-      // Chrome has an element of this name only behind a feature.
-      {u"fencedframe", EDisplay::kInline, "Inline"},
+      // Chrome has an element of this name only behind a feature, which the
+      // stable ones of the test's isolate hold.
+      {u"fencedframe", EDisplay::kInline, "IFrame"},
   };
   BoxTreeForTest tree;
   for (const auto& test : kCases) {

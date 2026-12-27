@@ -11,6 +11,8 @@
 #ifndef MITTO_LAYOUT_LIST_LIST_MARKER_H_
 #define MITTO_LAYOUT_LIST_LIST_MARKER_H_
 
+#include <stdint.h>
+
 #include <optional>
 
 #include "mitto/geometry/layout_unit.h"
@@ -21,6 +23,7 @@ class ComputedStyle;
 class CounterStyleMap;
 class Document;
 class LayoutObject;
+enum class SymbolMarker : uint8_t;
 
 // What the box of a list item keeps of the element's `value` attribute.
 struct ListItemValue {
@@ -31,8 +34,9 @@ struct ListItemValue {
 
 namespace list_marker {
 
-// 'list-style-image' markers have a 7px margin, as Chrome on Macs had first.
-inline constexpr int kImageMargin = 7;
+// What is between an image or a symbol and the item, in pixels, as Chrome on
+// Macs had first.
+inline constexpr int kMarkerPadding = 7;
 
 // The box of the ::marker of the list item, or null for none.
 LayoutObject* MarkerOf(const LayoutObject& list_item);
@@ -49,6 +53,9 @@ bool GeneratesImage(const ComputedStyle& list_item_style, Document& document);
 void UpdateContent(LayoutObject& marker,
                    int value,
                    const CounterStyleMap& counter_styles);
+
+// How wide a text of `style` is that shows `symbol` in place of its characters.
+LayoutUnit WidthOfSymbol(const ComputedStyle& style, SymbolMarker symbol);
 
 // Where an outside marker starts, from the inline-start edge of its item.
 LayoutUnit InlineOffsetOutside(const LayoutObject& marker,

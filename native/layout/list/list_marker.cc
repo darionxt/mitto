@@ -9,23 +9,27 @@
 #include <utility>
 
 #include "base/check.h"
+#include "base/check_op.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/dom/pseudo_element.h"
+#include "mitto/fonts/font.h"
+#include "mitto/fonts/font_height.h"
+#include "mitto/fonts/simple_font_data.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_image.h"
 #include "mitto/layout/layout_image_resource_style_image.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_text.h"
 #include "mitto/layout/list/layout_list_marker_image.h"
-#include "mitto/layout/list/layout_outside_list_marker.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/counter_style.h"
 #include "mitto/style/counter_style_map.h"
 #include "mitto/style/list_style_type_data.h"
+#include "mitto/style/style_font.h"
 #include "mitto/style/style_image.h"
 
 namespace mitto::list_marker {
@@ -47,16 +51,22 @@ std::u16string TextOf(const ListStyleTypeData& type,
   const CounterStyle& counter_style =
       counter_styles.Find(type.GetCounterStyleName());
   return counter_style.GenerateRepresentationWithPrefixAndSuffix(
-      counter_style.RendersAsSymbolMarker() ? 0 : value);
+      counter_style.Symbol() != SymbolMarker::kNone ? 0 : value);
 }
 
-// GetListStyleCategory(): whether the marker is a symbol, which Blink gives a
-// size of its own.
-bool IsSymbol(const ListStyleTypeData* type,
-              const CounterStyleMap& counter_styles) {
-  return type && type->IsCounterStyle() &&
-         counter_styles.Find(type->GetCounterStyleName())
-             .RendersAsSymbolMarker();
+LayoutUnit DisclosureSymbolSize(const ComputedStyle& style) {
+  return LayoutUnit(style.GetFontDescription().specified_size *
+                    style.EffectiveZoom() * 0.66);
+}
+
+// FontMetrics::Ascent().
+int AscentOf(const ComputedStyle& style) {
+  return style.GetFont()
+      ->GetFont()
+      .PrimaryFont()
+      .metrics()
+      .GetFontHeight()
+      .ascent.ToInt();
 }
 
 // Has `marker` show `image`. One that shows it already keeps its box.
@@ -113,16 +123,10 @@ void UpdateContent(LayoutObject& marker,
   const bool has_content = marker.Style().Content();
   const ComputedStyle& list_item_style = ListItemOf(marker).Style();
   const ListStyleTypeData* const type = list_item_style.ListStyleType();
-  const bool has_image =
-      !has_content && GeneratesImage(list_item_style, marker.GetDocument());
-  if (auto* const outside = DynamicTo<LayoutOutsideListMarker>(marker)) {
-    outside->SetHasStandInSize(!has_content && !has_image &&
-                               IsSymbol(type, counter_styles));
-  }
   if (has_content) {
     return;
   }
-  if (has_image) {
+  if (GeneratesImage(list_item_style, marker.GetDocument())) {
     UpdateImage(marker, *list_item_style.ListStyleImage());
     return;
   }
@@ -131,28 +135,57 @@ void UpdateContent(LayoutObject& marker,
     return;
   }
   std::u16string text = TextOf(*type, value, counter_styles);
+  const SymbolMarker symbol =
+      type->IsCounterStyle()
+          ? counter_styles.Find(type->GetCounterStyleName()).Symbol()
+          : SymbolMarker::kNone;
   // There should be at most one child.
   if (LayoutObject* const child = marker.SlowFirstChild()) {
     if (auto* const layout_text = DynamicTo<LayoutText>(child)) {
       layout_text->SetText(std::move(text));
+      layout_text->SetSymbol(symbol);
       return;
     }
     child->Destroy();
   }
-  marker.AddChild(LayoutText::CreateAnonymous(
+  LayoutText* const layout_text = LayoutText::CreateAnonymous(
       marker.GetDocument(), base::WrapRefCounted(&marker.Style()),
-      std::move(text)));
+      std::move(text));
+  layout_text->SetSymbol(symbol);
+  marker.AddChild(layout_text);
+}
+
+LayoutUnit WidthOfSymbol(const ComputedStyle& style, SymbolMarker symbol) {
+  DCHECK_NE(symbol, SymbolMarker::kNone);
+  if (style.GetFontDescription().specified_size == 0) [[unlikely]] {
+    // See http://crbug.com/1228157
+    return LayoutUnit();
+  }
+  return symbol == SymbolMarker::kDisclosure
+             ? DisclosureSymbolSize(style)
+             : LayoutUnit((AscentOf(style) * 2 / 3 + 1) / 2 + 2);
 }
 
 LayoutUnit InlineOffsetOutside(const LayoutObject& marker,
                                LayoutUnit marker_inline_size) {
   // InlineMarginsForOutside(). The end margin only takes back the rest, so that
-  // the marker takes no room. Blink places a symbol by the ascent of the font.
-  if (!marker.Style().Content() &&
-      GeneratesImage(ListItemOf(marker).Style(), marker.GetDocument())) {
-    return -marker_inline_size - kImageMargin;
+  // the marker takes no room.
+  const ComputedStyle& style = marker.Style();
+  if (style.Content()) {
+    // Even if a counter of its own starts it with a symbol.
+    return -marker_inline_size;
   }
-  return -marker_inline_size;
+  if (GeneratesImage(ListItemOf(marker).Style(), marker.GetDocument())) {
+    return -marker_inline_size - kMarkerPadding;
+  }
+  const auto* const text = DynamicTo<LayoutText>(marker.SlowFirstChild());
+  if (!text || text->Symbol() == SymbolMarker::kNone) {
+    return -marker_inline_size;
+  }
+  const LayoutUnit offset = text->Symbol() == SymbolMarker::kDisclosure
+                                ? DisclosureSymbolSize(style)
+                                : LayoutUnit(AscentOf(style) * 2 / 3);
+  return -offset - kMarkerPadding - 1;
 }
 
 }  // namespace mitto::list_marker

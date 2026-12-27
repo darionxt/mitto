@@ -40,6 +40,7 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/html_elements.h"
 #include "mitto/dom/html_form_element.h"
+#include "mitto/dom/html_image_fallback_helper.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_srcset_parser.h"
 #include "mitto/dom/media_query_list.h"
@@ -47,6 +48,8 @@
 #include "mitto/dom/media_query_matcher.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/resource_fetcher.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/style_invalidation.h"
 #include "mitto/dom/style_version.h"
 #include "mitto/dom/tree_scope.h"
 #include "mitto/dom/window.h"
@@ -265,14 +268,74 @@ void HTMLImageElement::DidAttachBoxes() {
   image_loader_->OnAttachLayoutTree();
 }
 
+std::optional<std::u16string> HTMLImageElement::AltText() const {
+  for (const std::u16string_view name : {u"alt", u"title"}) {
+    if (const std::u16string* const text = FindAttribute(name)) {
+      return *text;
+    }
+  }
+  return std::nullopt;
+}
+
+void HTMLImageElement::AdjustStyle(ComputedStyleBuilder& builder) const {
+  if (ShowsFallbackContent()) {
+    AdjustHostStyleForAltText(*this, builder);
+  }
+}
+
+void HTMLImageElement::EnsureFallbackContent() {
+  if (!is_fallback_image_) {
+    SetLayoutDisposition(LayoutDisposition::kFallbackContent);
+  }
+}
+
+void HTMLImageElement::EnsureFallbackForGeneratedContent() {
+  // Its box is that of the image that `content` names, whatever it shows
+  // otherwise.
+  SetLayoutDisposition(LayoutDisposition::kFallbackContent,
+                       /*force_reattach=*/true);
+}
+
+void HTMLImageElement::OnImageLoadComplete() {
+  ResetLayoutDisposition();
+}
+
+void HTMLImageElement::ResetLayoutDisposition() {
+  if (image_loader_->ImageIsPotentiallyAvailable()) {
+    SetLayoutDisposition(LayoutDisposition::kPrimaryContent);
+  } else {
+    EnsureFallbackContent();
+  }
+}
+
+void HTMLImageElement::SetLayoutDisposition(
+    LayoutDisposition layout_disposition,
+    bool force_reattach) {
+  if (layout_disposition_ == layout_disposition && !force_reattach) {
+    return;
+  }
+  if (ShadowRoot* const shadow_root = UserAgentShadowRoot()) {
+    shadow_root->RemoveChildren();
+  }
+  layout_disposition_ = layout_disposition;
+  if (ShowsFallbackContent()) {
+    CreateAltTextShadowTree(*this);
+  }
+  // Both its style and the class of its box go by what it shows.
+  style_invalidation::DidChangeStyleOf(*this);
+  SetNeedsNewBoxes();
+}
+
 void HTMLImageElement::ImageAttributeChanged(const QualifiedName& name,
                                              const std::u16string* old_value,
                                              const std::u16string* new_value) {
   if (name.namespace_uri) {
     return;
   }
-  if (name.local_name == u"src" || name.local_name == u"srcset" ||
-      name.local_name == u"sizes") {
+  if (name.local_name == u"alt" || name.local_name == u"title") {
+    UpdateAltText(*this);
+  } else if (name.local_name == u"src" || name.local_name == u"srcset" ||
+             name.local_name == u"sizes") {
     SelectSourceURL(ImageLoader::kUpdateIgnorePreviousError);
   } else if (name.local_name == u"referrerpolicy") {
     // Only a change of the policy, not of how it is written, is a relevant
@@ -373,13 +436,20 @@ Node::InsertionNotificationRequest HTMLImageElement::InsertedInto(
   if (listener_) {
     GetDocument().EnsureMediaQueryMatcher().AddViewportListener(*listener_);
   }
+  bool was_added_to_picture_parent = false;
   if (auto* const picture =
           AsHtmlElement<HTMLPictureElement>(ParentNode(), u"picture")) {
     picture->AddListenerToSourceChildren();
+    was_added_to_picture_parent = picture == &insertion_point;
+  }
+  if (was_added_to_picture_parent) {
     // An img that goes into a picture picks its source anew.
-    if (picture == &insertion_point) {
-      SelectSourceURL(ImageLoader::kUpdateIgnorePreviousError);
-    }
+    SelectSourceURL(ImageLoader::kUpdateIgnorePreviousError);
+  } else if (insertion_point.IsConnected() &&
+             !image_loader_->ImageIsPotentiallyAvailable()) {
+    // If the <img> was inserted into the tree, and the image is not
+    // potentially available, fallback rendering needs to be triggered.
+    image_loader_->NoImageResourceToLoad();
   }
   return HTMLElement::InsertedInto(insertion_point);
 }
@@ -606,6 +676,7 @@ void HTMLImageElement::SelectSourceURL(
       best_fit_image_url_ != old_url) {
     image_loader_->UpdateFromElement(behavior);
   }
+  ResetLayoutDisposition();
 }
 
 }  // namespace mitto

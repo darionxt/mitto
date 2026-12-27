@@ -403,4 +403,13 @@ std::u16string CharacterKeyName(char32_t character) {
   }
 }
 
+bool IsModifierKeyName(std::u16string_view name) {
+  static constexpr std::u16string_view kModifiers[] = {
+      u"Accel",   u"Alt",     u"AltGraph",   u"CapsLock",
+      u"Control", u"Fn",      u"FnLock",     u"Hyper",
+      u"Meta",    u"NumLock", u"Shift",      u"ScrollLock",
+      u"Super",   u"Symbol",  u"SymbolLock", u"ShiftLevel5"};
+  return std::ranges::contains(kModifiers, name);
+}
+
 }  // namespace mitto

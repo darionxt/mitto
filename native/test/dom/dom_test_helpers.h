@@ -58,6 +58,11 @@ class TestDocument {
   const cppgc::Persistent<Document> document_;
 };
 
+// Makes or updates the user agent's shadow trees of each <details> and select
+// in the document, and of a select's options and optgroups. Only a document
+// with a window does so before it updates its boxes.
+void UpdateUserAgentTrees(Document& document);
+
 }  // namespace mitto
 
 #endif  // MITTO_TEST_DOM_DOM_TEST_HELPERS_H_
