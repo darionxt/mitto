@@ -11,6 +11,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/pseudo_element.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/font_height.h"
 #include "mitto/fonts/simple_font_data.h"

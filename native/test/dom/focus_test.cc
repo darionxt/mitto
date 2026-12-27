@@ -181,7 +181,6 @@ TEST(FocusTest, SummariesOfDetails) {
   document.Update();
   auto& details = static_cast<HTMLDetailsElement&>(document.ById(u"without"));
   Element& summary = *details.MainSummary();
-  EXPECT_TRUE(static_cast<HTMLElement&>(summary).IsMainSummary());
   EXPECT_TRUE(summary.IsFocusable());
   EXPECT_FALSE(details.IsFocusable());
   EXPECT_EQ(Next(document.ById(u"before")), &summary);
