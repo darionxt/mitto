@@ -133,6 +133,13 @@ CASES: Mapping[str, Case] = {
         ["p/6 p/16", "p/10 p/0"],
         [*_DOWN, *_UP, *_DOWN, *_UP, "dblclick p", *_DOWN, *_UP, *_DOWN, *_UP],
     ),
+    # Typing over the word ends the selecting by words. By Blink's source, not recorded.
+    "Shift and a click after typing over a word": Case(
+        '<p id="p" contenteditable>alpha beta gamma</p>',
+        ["at p 7", *_CLICK, *_CLICK, "keydown x", "keyup x", "look", "keydown Shift", "at p 9", *_CLICK, "keyup Shift"],
+        ["p/7 p/7", "p/7 p/9"],
+        [*_DOWN, *_UP, *_DOWN, *_UP, "dblclick p", *_DOWN, *_UP],
+    ),
     "a drag": Case(
         _TWO, ["at p 2", "+left", "at p 5", "look", "at p 8", "-left"], ["p/2 p/5", "p/2 p/8"], [*_DOWN, *_UP]
     ),
