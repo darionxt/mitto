@@ -477,6 +477,7 @@ class SessionLink final : public PageChannel::Delegate
       case PageMessage::kLoaded:
       case PageMessage::kCancel:
       case PageMessage::kSendDeferredRequest:
+      case PageMessage::kRequestPriority:
       case PageMessage::kFollowRedirect:
       case PageMessage::kKnownGap:
       case PageMessage::kCookieStoreGet:

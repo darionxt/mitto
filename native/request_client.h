@@ -21,6 +21,7 @@
 #include "base/time/time.h"
 #include "mitto/request_channel.h"
 #include "net/base/io_buffer.h"
+#include "net/base/request_priority.h"
 #include "url/gurl.h"
 
 namespace mitto {
@@ -152,6 +153,10 @@ class RunningRequest {
   virtual void FailBody() = 0;
   // The client has taken what OnUploadProgress() last told.
   virtual void UploadProgressTaken() = 0;
+
+  // Goes on with `priority`, also after a redirect, as URLLoader::SetPriority()
+  // hands it to the request.
+  virtual void SetPriority(net::RequestPriority priority) = 0;
 
   // Follows the redirect that the client's HoldsRedirect() held.
   virtual void FollowRedirect() = 0;

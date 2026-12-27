@@ -68,6 +68,8 @@ class LayoutImageResource : public cppgc::GarbageCollected<LayoutImageResource>,
 
   // ResourceClient:
   void NotifyFinished(Resource& resource) override;
+  bool MayShowImage() const override;
+  ImageVisibility GetImageVisibility() const override;
 
  protected:
   LayoutObject& GetLayoutObject() const { return *layout_object_; }

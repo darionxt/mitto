@@ -229,6 +229,7 @@ bool IsKnown(uint32_t type) {
          (type >= static_cast<uint32_t>(PageMessage::kInput) &&
           type <= static_cast<uint32_t>(PageMessage::kInputPlayed)) ||
          type == static_cast<uint32_t>(PageMessage::kSendDeferredRequest) ||
+         type == static_cast<uint32_t>(PageMessage::kRequestPriority) ||
          (type >= static_cast<uint32_t>(PageMessage::kTraversalRequest) &&
           type <= static_cast<uint32_t>(PageMessage::kEvictDocument)) ||
          type == static_cast<uint32_t>(PageMessage::kFrameAttributes) ||
@@ -342,6 +343,8 @@ constexpr uint8_t kLastReferrerPolicy =
     static_cast<uint8_t>(PageReferrerPolicy::kUnsafeUrl);
 // 1 and net::HIGHEST, which the Page program cannot name.
 constexpr uint8_t kLastPriority = 6;
+// 1 and net::LOWEST, the lowest that a request is raised to.
+constexpr uint8_t kFirstRaisedPriority = 3;
 constexpr uint8_t kLastIncremental = 2;
 constexpr uint8_t kLastCacheMode = 5;
 constexpr uint8_t kLastRedirectMode = 2;
@@ -2793,6 +2796,13 @@ std::string EncodeSendDeferredRequest(uint64_t number) {
   return EncodeFrame(PageMessage::kSendDeferredRequest, EncodeUint64(number));
 }
 
+std::string EncodeRequestPriority(const PageRequestPriority& priority) {
+  const char value = static_cast<char>(priority.priority);
+  return EncodeFrame(PageMessage::kRequestPriority,
+                     base::StrCat({EncodeUint64(priority.number),
+                                   std::string_view(&value, 1)}));
+}
+
 std::string EncodeCredit(const PageCredit& credit) {
   return EncodeFrame(
       PageMessage::kCredit,
@@ -3605,6 +3615,18 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
       }
       frame.deferred_to_send = DecodeUint64(payload);
       return frame;
+    case PageMessage::kRequestPriority:
+      if (payload.size() != 9) {
+        return base::unexpected(
+            WrongSize("priority of a request", payload.size()));
+      }
+      frame.request_priority.number = DecodeUint64(payload);
+      frame.request_priority.priority = static_cast<uint8_t>(payload[8]);
+      if (frame.request_priority.priority < kFirstRaisedPriority ||
+          frame.request_priority.priority > kLastPriority) {
+        return base::unexpected("a priority of a request out of range");
+      }
+      return frame;
     case PageMessage::kFollowRedirect:
       if (payload.size() != 8) {
         return base::unexpected(
@@ -4320,6 +4342,7 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
     case PageMessage::kLoaded:
     case PageMessage::kCancel:
     case PageMessage::kSendDeferredRequest:
+    case PageMessage::kRequestPriority:
     case PageMessage::kFollowRedirect:
     case PageMessage::kKnownGap:
     case PageMessage::kCookieStoreGet:
