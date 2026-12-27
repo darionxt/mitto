@@ -31,13 +31,19 @@
 // a value that is a valid string of the type, or empty, and the number of
 // it, milliseconds since the epoch in UTC or, for a month, months since
 // 1970-01, which valueAsNumber, valueAsDate and stepping read and write
-// through Blink's DateComponents (date_components.h). The pickers, the
-// fields that keys edit and the localized text of a value are rendering and
-// input, which a Page does not have, and so is the stepping that keys and the
-// mouse do from the time now (roadmap, M9).
+// through Blink's DateComponents (date_components.h). It shows its value in the
+// format of the locale (date_time_edit_element.h). The pickers and the fields
+// that keys edit are input, which a Page does not have, and so is the stepping
+// that keys and the mouse do from the time now (roadmap, M9).
 //
-// Upstream: third_party/blink/renderer/core/html/forms/base_temporal_input_type.h
-// Upstream: third_party/blink/renderer/core/html/forms/base_temporal_input_type.cc
+// Upstream:
+// third_party/blink/renderer/core/html/forms/base_temporal_input_type.h
+// Upstream:
+// third_party/blink/renderer/core/html/forms/base_temporal_input_type.cc
+// Upstream:
+// third_party/blink/renderer/core/html/forms/multiple_fields_temporal_input_type_view.h
+// Upstream:
+// third_party/blink/renderer/core/html/forms/multiple_fields_temporal_input_type_view.cc
 
 #ifndef MITTO_DOM_BASE_TEMPORAL_INPUT_TYPE_H_
 #define MITTO_DOM_BASE_TEMPORAL_INPUT_TYPE_H_
@@ -47,6 +53,7 @@
 #include <string_view>
 
 #include "base/time/time.h"
+#include "mitto/dom/date_time_edit_element.h"
 #include "mitto/dom/input_type.h"
 
 namespace mitto {
@@ -59,8 +66,10 @@ class BaseTemporalInputType : public InputType {
   ValueMode GetValueMode() const override;
   std::u16string SanitizeValue(std::u16string_view proposed) const override;
   bool SupportsReadOnly() const override;
-  // Its fields are not nodes yet.
-  bool NeedsShadowSubtree() const override;
+  void UpdateView() override;
+  void AdjustStyle(ComputedStyleBuilder& builder) const override;
+  void MinOrMaxAttributeChanged() override;
+  void StepAttributeChanged() override;
   double ValueAsDate() const override;
   void SetValueAsDate(const std::optional<base::Time>& value,
                       bindings::ExceptionState& exception_state) const override;
@@ -87,6 +96,9 @@ class BaseTemporalInputType : public InputType {
  protected:
   BaseTemporalInputType(Type type, HTMLInputElement& element);
 
+  // InputType:
+  void CreateShadowSubtree(ShadowRoot& root) override;
+
   // InputType: the messages of dates and times, whose values Blink formats
   // for the locale (see LocalizeValue() below).
   std::u16string BadInputText() const override;
@@ -105,6 +117,10 @@ class BaseTemporalInputType : public InputType {
   bool ShouldHaveSecondField(const DateComponents& date) const;
 
  private:
+  // Sets the format in which the type shows a value like `date`.
+  virtual void SetupLayoutParameters(
+      DateTimeEditElement::LayoutParameters& parameters,
+      const DateComponents& date) const = 0;
   virtual bool ParseToDateComponentsInternal(std::u16string_view source,
                                              DateComponents* out) const = 0;
   virtual std::u16string SerializeWithDate(

@@ -514,6 +514,8 @@ bool InputType::IsSteppable() const {
 
 void InputType::SanitizeValueInResponseToMinOrMaxAttributeChange() {}
 
+void InputType::MinOrMaxAttributeChanged() {}
+
 void InputType::StepAttributeChanged() {}
 
 void InputType::MultipleAttributeChanged() {}

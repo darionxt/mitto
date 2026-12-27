@@ -226,8 +226,7 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   virtual std::u16string FilterBeforeTextInserted(const std::u16string& text);
   virtual void SubtreeHasChanged();
 
-  // Whether the element has parts in a shadow tree of the user agent's. Those
-  // of dates and times are not nodes yet.
+  // Whether the element has parts in a shadow tree of the user agent's.
   virtual bool NeedsShadowSubtree() const;
   bool HasCreatedShadowSubtree() const { return has_created_shadow_subtree_; }
   // Makes that tree if it needs one and has none.
@@ -301,9 +300,11 @@ class InputType : public cppgc::GarbageCollected<InputType> {
 
   // What a new min, max or step attribute does to the value, which only a
   // range's value follows, as Blink's
-  // SanitizeValueInResponseToMinOrMaxAttributeChange() and its view's
-  // StepAttributeChanged() have it.
+  // SanitizeValueInResponseToMinOrMaxAttributeChange() has it, and to what the
+  // view shows, as its MinOrMaxAttributeChanged() and StepAttributeChanged()
+  // have it.
   virtual void SanitizeValueInResponseToMinOrMaxAttributeChange();
+  virtual void MinOrMaxAttributeChanged();
   virtual void StepAttributeChanged();
   // What a new multiple attribute does to the value, as the email type's
   // view has it.

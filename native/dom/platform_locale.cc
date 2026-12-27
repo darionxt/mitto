@@ -118,7 +118,7 @@ namespace {
 
 // The English text of each string, as grit writes it from blink_strings.grd,
 // whose placeholders are $1 and $2.
-constexpr std::array<std::u16string_view, 42> kStrings = {
+constexpr std::array<std::u16string_view, 45> kStrings = {
     // IDS_FORM_SUBMIT_LABEL
     u"Submit",
     // IDS_FORM_RESET_LABEL
@@ -131,6 +131,12 @@ constexpr std::array<std::u16string_view, 42> kStrings = {
     u"No file chosen",
     // IDS_FORM_FILE_MULTIPLE_UPLOAD
     u"$1 files",
+    // IDS_FORM_PLACEHOLDER_FOR_DAY_OF_MONTH_FIELD
+    u"dd",
+    // IDS_FORM_PLACEHOLDER_FOR_MONTH_FIELD
+    u"mm",
+    // IDS_FORM_PLACEHOLDER_FOR_YEAR_FIELD
+    u"yyyy",
     // IDS_FORM_SELECT_MENU_LIST_TEXT
     u"$1 selected",
     // IDS_FORM_INPUT_WEEK_TEMPLATE
