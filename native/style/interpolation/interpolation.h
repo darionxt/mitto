@@ -25,6 +25,7 @@
 
 namespace mitto {
 
+class ComputedStyle;
 class CssValue;
 class InterpolationEnvironment;
 
@@ -33,7 +34,9 @@ struct KeyframeValue {
   KeyframeValue();
   KeyframeValue(scoped_refptr<const CssValue> value,
                 CompositeOperation composite,
-                StyleTreeId tree = StyleTreeId());
+                StyleTreeId tree = StyleTreeId(),
+                scoped_refptr<const ComputedStyle> style = nullptr,
+                scoped_refptr<const ComputedStyle> controls_style = nullptr);
   KeyframeValue(const KeyframeValue&);
   KeyframeValue(KeyframeValue&&);
   KeyframeValue& operator=(const KeyframeValue&);
@@ -51,10 +54,21 @@ struct KeyframeValue {
 
   // Null for a neutral keyframe.
   scoped_refptr<const CssValue> value;
+  // The style that has the value, for a keyframe of a transition. It says more
+  // than `value` where a declaration could not give the same.
+  scoped_refptr<const ComputedStyle> style;
+  // CSSInterpolationEnvironment::AnimationControlsStyle(): the style whose
+  // `interpolate-size` such a value goes by, or null for the one being made.
+  scoped_refptr<const ComputedStyle> controls_style;
   CompositeOperation composite = CompositeOperation::kAdd;
-  // The tree of the sheet with the @keyframes, which names in the value are of,
-  // or null for a value that a script gave.
+  // The tree of the sheet that names in the value are of, or null for a value
+  // that a script gave.
   StyleTreeId tree;
+  // Whether the value gives way to the other one halfway, as it does in a
+  // transition between styles that no type takes in, though their computed
+  // values could go over into each other: `caret-color: auto` is no color, but
+  // computes to one.
+  bool jumps_halfway = false;
 };
 
 struct Interpolation {
@@ -80,6 +94,18 @@ struct Interpolation {
   // How far the property is on the way to `end`, by the keyframe's easing.
   double fraction;
 };
+
+// How a transition gets from one value to another.
+enum class InterpolationWay {
+  // One value gives way to the other halfway, as no type takes both in.
+  kNone,
+  // A type does, but for all else it counts as that: `display` and its like.
+  kDiscrete,
+  kSmooth,
+};
+InterpolationWay FindInterpolationWay(const KeyframeValue& start,
+                                      const KeyframeValue& end,
+                                      InterpolationEnvironment& environment);
 
 // Gives the property of `environment` what `stack` comes to, which is not
 // empty: its interpolations from the lowest one up, of which only the first may

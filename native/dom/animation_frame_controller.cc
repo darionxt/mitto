@@ -421,6 +421,7 @@ DocumentAnimations& AnimationFrameController::CurrentDocumentAnimations() {
 // loaded it, coarsened. Each document has a clock of its own.
 void AnimationFrameController::UpdateAnimationTime(base::TimeTicks frame_time) {
   frame_time_ = frame_time;
+  task_of_frame_ = AnimationClock::CurrentTask();
   const v8::HandleScope handle_scope(isolate_);
   const v8::Context::Scope context_scope(context_->Get(isolate_));
   base::TimeTicks time =
@@ -580,6 +581,35 @@ bool AnimationFrameController::HadFrameSinceStyleChange() const {
   return style_change_count_of_frame_ == StyleChangeCount();
 }
 
+bool AnimationFrameController::HasHadTimeForFrameSinceStyleChange() const {
+  if (HadFrameSinceStyleChange()) {
+    return true;
+  }
+  // A frame that waits, or runs, has yet to see the change.
+  const uint32_t task = AnimationClock::CurrentTask();
+  if (!HasHadTimeForFrame() || HasScheduledFrameTasks() ||
+      task_of_frame_ == task) {
+    return false;
+  }
+  const std::optional<StyleChangeTask> last_change = LastStyleChangeTask();
+  return !last_change || (last_change->number != task &&
+                          base::TimeTicks::Now() - last_change->time >=
+                              AnimationClock::kApproximateFrameTime);
+}
+
+bool AnimationFrameController::MayHaveHadFrameSince(
+    const StyleChangeTask& change) const {
+  if (lifecycle_time_ >= change.time) {
+    return true;
+  }
+  // The frame that runs has yet to come to it.
+  const uint32_t task = AnimationClock::CurrentTask();
+  return change.number != task && task_of_frame_ != task &&
+         HasHadTimeForFrame() &&
+         base::TimeTicks::Now() - change.time >=
+             AnimationClock::kApproximateFrameTime;
+}
+
 // static
 void AnimationFrameController::UpdateLifecyclePhases(
     base::span<const base::WeakPtr<AnimationFrameController>> controllers) {
@@ -615,6 +645,7 @@ void AnimationFrameController::UpdateLifecyclePhases(
 
 void AnimationFrameController::RunStyleAndLayout() {
   style_change_count_of_frame_ = StyleChangeCount();
+  lifecycle_time_ = base::TimeTicks::Now();
   RunInContext(layout_updates_);
 }
 

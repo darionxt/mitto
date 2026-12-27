@@ -32,6 +32,9 @@
 
 namespace mitto {
 
+class ComputedStyle;
+class Element;
+
 // A keyframe's offset in a named range of a view timeline, such as
 // `entry 50%`. As mitto has no such timelines, no keyframe with one is ever
 // reached.
@@ -72,8 +75,8 @@ class Keyframe {
   size_t Index() const { return index_; }
   void SetIndex(size_t index) { index_ = index; }
 
-  // The tree of the sheet with the @keyframes that it is of, or null for one
-  // that a script gave.
+  // The tree that names in it are of: that of the sheet with its @keyframes or,
+  // for a transition, with the value. Null for a keyframe that a script gave.
   StyleTreeId Tree() const { return tree_; }
   void SetTree(StyleTreeId tree) { tree_ = tree; }
 
@@ -91,6 +94,12 @@ class Keyframe {
   // whose text runs as SetLogicalPropertyResolutionContext() says. A change of
   // the keyframe ends the span.
   virtual base::span<const CssPropertyValue> PropertyValues() const = 0;
+  // The style that has them, for a keyframe of a transition, or null.
+  virtual scoped_refptr<const ComputedStyle> StyleOfValues() const;
+  // KeyframeValue::controls_style of those, or null.
+  virtual scoped_refptr<const ComputedStyle> ControlsStyle() const;
+  // KeyframeValue::jumps_halfway of those.
+  virtual bool JumpsHalfway() const;
 
   // Whether it was given a property that goes by how the text of the element
   // runs, such as margin-inline-start.
@@ -103,8 +112,10 @@ class Keyframe {
 
   virtual std::unique_ptr<Keyframe> Clone() const = 0;
 
-  // Adds what getKeyframes() says of it, but for its computed offset.
+  // Adds what getKeyframes() says of it, but for its computed offset. `target`
+  // is that of its effect, or null.
   virtual void AddScriptMembers(v8::Isolate* isolate,
+                                const Element* target,
                                 ScriptMembers& members) const;
 
  protected:

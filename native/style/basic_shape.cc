@@ -111,7 +111,8 @@ class ShapeComputer {
         command = Command(std::move(command));
       }
       return base::MakeRefCounted<CssShapeValue>(
-          custom->wind_rule(), Point(custom->Origin()), std::move(commands));
+          custom->wind_rule(), Point(custom->Origin()), std::move(commands),
+          CssShapeValue::Phase::kComputed);
     }
     // Its numbers are pixels already. It keeps its commands, as one that goes
     // over into a shape() needs the same ones.

@@ -132,6 +132,17 @@ void StyleCascade::ApplyInterpolations(
   ApplyCollected();
 }
 
+InterpolationWay StyleCascade::FindInterpolationWay(
+    const CssPropertyRef& property,
+    const KeyframeValue& start,
+    const KeyframeValue& end,
+    const ComputedStyle& base_style) {
+  CascadeResolver resolver;
+  InterpolationEnvironment environment(property, base_style, state_, *this,
+                                       resolver);
+  return mitto::FindInterpolationWay(start, end, environment);
+}
+
 StyleCascade::Value StyleCascade::ResolveKeyframeValue(
     const CssPropertyRef& property,
     const CssValue& value,
@@ -233,7 +244,9 @@ void StyleCascade::CollectInterpolations() {
                                   ? CssPropertyRef(name.custom_property_name())
                                   : CssPropertyRef(name.id())),
              CascadePriority(CascadePriority::Declaration{
-                 .origin = CascadeOrigin::kAnimation,
+                 .origin = interpolations_->IsTransition(declaration_index)
+                               ? CascadeOrigin::kTransition
+                               : CascadeOrigin::kAnimation,
                  .rule_index = static_cast<uint16_t>(name.id()),
                  .declaration_index = declaration_index}));
   }
@@ -357,7 +370,8 @@ void StyleCascade::LookupAndApply(const CssPropertyRef& property,
   const AnchorEvaluator::Scope anchor_scope(property.id(),
                                             state_.anchor_evaluator());
   CascadeOrigin origin = priority->Origin();
-  if (origin == CascadeOrigin::kAnimation) {
+  if (origin == CascadeOrigin::kAnimation ||
+      origin == CascadeOrigin::kTransition) {
     ApplyInterpolationsOf(property, *priority, resolver);
     return;
   }
