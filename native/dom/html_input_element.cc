@@ -106,6 +106,7 @@
 #include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/listed_element.h"
 #include "mitto/dom/mouse_event.h"
+#include "mitto/dom/platform_locale.h"
 #include "mitto/dom/shadow_element_utils.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/text_control_inner_elements.h"
@@ -1206,13 +1207,13 @@ void HTMLInputElement::EnsurePrimaryContent() {
   GetInputType().EnsurePrimaryContent();
 }
 
-bool HTMLInputElement::AltTextIsEmpty() const {
+std::u16string HTMLInputElement::AltText() const {
   for (const std::u16string_view name : {u"alt", u"title", u"value"}) {
     if (const std::u16string* const text = FindAttribute(name)) {
-      return text->empty();
+      return *text;
     }
   }
-  return false;
+  return Locale::DefaultLocale().QueryString(Locale::StringId::kInputAlt);
 }
 
 void HTMLInputElement::RequestAttach() {
