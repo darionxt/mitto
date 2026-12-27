@@ -57,6 +57,10 @@ class MachineMouse {
   struct Report {
     uint64_t window = 0;
     WebMouseEvent event;
+    // Chrome's browser process sends it twice in one task, as the mouse comes
+    // into the viewport and as it moves there, so that no frame comes between
+    // the two.
+    bool comes_twice = false;
   };
 
   MachineMouse();

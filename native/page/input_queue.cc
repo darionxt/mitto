@@ -12,6 +12,7 @@
 #include <variant>
 #include <vector>
 
+#include "base/check.h"
 #include "mitto/dom/pending_user_input.h"
 #include "mitto/dom/web_keyboard_event.h"
 
@@ -51,9 +52,15 @@ void InputQueue::JoinMoves(
       ++index;
     } else if (const auto* const mouse =
                    std::get_if<InputStep::Mouse>(&step.what)) {
-      const std::optional<InputStep::Joined> joined = join(mouse->event);
+      std::optional<InputStep::Joined> joined = join(mouse->event);
       if (!joined) {
         break;
+      }
+      if (mouse->comes_twice) {
+        // One like it has just joined, so this one joins too.
+        const std::optional<InputStep::Joined> second = join(mouse->event);
+        CHECK(second);
+        joined->has_raw_update |= second->has_raw_update;
       }
       indexes.push_back(index++);
       step.what = *joined;

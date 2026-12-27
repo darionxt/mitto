@@ -330,6 +330,10 @@ class FragmentBuilder {
                                     AnchorMap::SetOptions options,
                                     AnchorMap** out_anchor_map);
 
+  void SetHasRunningAnchorTransformAnimation() {
+    has_running_anchor_transform_animation_ = true;
+  }
+
   void SetIsSelfCollapsing() { is_self_collapsing_ = true; }
 
   void SetIsPushedByFloats() { is_pushed_by_floats_ = true; }
@@ -530,6 +534,7 @@ class FragmentBuilder {
   bool oof_fragmentainer_descendants_may_have_anchors_ = false;
   bool has_out_of_flow_fragment_child_ = false;
   bool has_out_of_flow_in_fragmentainer_subtree_ = false;
+  bool has_running_anchor_transform_animation_ = false;
 
   AdjoiningObjectTypes adjoining_object_types_ = kAdjoiningNone;
   bool has_adjoining_object_descendants_ = false;

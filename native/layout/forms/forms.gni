@@ -1,0 +1,11 @@
+# The boxes of form controls, which //mitto/dom holds.
+mitto_layout_forms_sources = [
+  "//mitto/layout/forms/layout_text_control.cc",
+  "//mitto/layout/forms/layout_text_control.h",
+  "//mitto/layout/forms/layout_text_control_inner_editor.cc",
+  "//mitto/layout/forms/layout_text_control_inner_editor.h",
+  "//mitto/layout/forms/layout_text_control_multi_line.cc",
+  "//mitto/layout/forms/layout_text_control_multi_line.h",
+  "//mitto/layout/forms/layout_text_control_single_line.cc",
+  "//mitto/layout/forms/layout_text_control_single_line.h",
+]
