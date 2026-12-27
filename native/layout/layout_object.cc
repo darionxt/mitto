@@ -833,7 +833,8 @@ void LayoutObject::SetNeedsCollectInlines() {
   if (NeedsCollectInlines()) {
     return;
   }
-  if (IsSVGChild() && !IsSVGTextOrInTextContent()) [[unlikely]] {
+  if (IsSVGChild() && !IsSVGTextOrInTextContent() && !IsSVGForeignObject())
+      [[unlikely]] {
     return;
   }
   needs_collect_inlines_ = true;
@@ -994,11 +995,12 @@ bool LayoutObject::RequiresAnonymousTableWrappers(
 }
 
 bool LayoutObject::ComputeIsFixedContainer(const ComputedStyle& style) const {
-  // Blink's others have no box here: the root of a view transition, SVG's
-  // foreignObject and what a canvas of drawable content holds.
+  // Blink's others have no box here: the root of a view transition and what a
+  // canvas of drawable content holds.
   //
-  // The view holds what nothing else does.
-  if (IsLayoutView() || IsTextControl()) {
+  // The view holds what nothing else does. SVG foreignObjects become such
+  // containers, so that descendants of a foreignObject cannot escape it.
+  if (IsLayoutView() || IsSVGForeignObject() || IsTextControl()) {
     return true;
   }
   // crbug.com/1153042: If <fieldset> is a fixed container, its anonymous

@@ -138,17 +138,18 @@ bool NeedsContainerSize(const ComputedStyle& style, CssPropertyId property) {
   return by_size(*offset) || (offset->IsAuto() && by_size(*opposite));
 }
 
-// Blink's IsSVGObjectWithWidthAndHeight(), without the boxes of images and
-// foreignObjects, which are not here yet.
-bool IsSVGRect(const LayoutObject& object) {
-  return object.IsSVGShape() && IsSVGElementNamed(object.GetNode(), u"rect");
+// Blink's IsSVGObjectWithWidthAndHeight().
+bool IsSVGObjectWithWidthAndHeight(const LayoutObject& object) {
+  return object.IsSVGImage() || object.IsSVGForeignObject() ||
+         (object.IsSVGShape() && IsSVGElementNamed(object.GetNode(), u"rect"));
 }
 
 // Whether the resolved `width` and `height` of the box are the used ones. Those
 // of an inline box and of most in an `svg`, a <text>'s among them, are the
 // computed ones.
 bool HasUsedWidthAndHeight(const LayoutObject& object) {
-  return object.IsSVGChild() ? IsSVGRect(object) : object.IsBox();
+  return object.IsSVGChild() ? IsSVGObjectWithWidthAndHeight(object)
+                             : object.IsBox();
 }
 
 // The room in the box beside its border, padding and scrollbars.
@@ -526,7 +527,8 @@ std::optional<float> BoxUsedLengths::LengthOf(CssPropertyId longhand) const {
       !HasUsedWidthAndHeight(layout_object_)) {
     return std::nullopt;
   }
-  if (IsSVGRect(layout_object_)) {
+  if (layout_object_.IsSVGChild() &&
+      IsSVGObjectWithWidthAndHeight(layout_object_)) {
     // The CSS value producer will divide by EffectiveZoom, so the value
     // returned here must be in zoomed-pixel units.
     const gfx::SizeF size =

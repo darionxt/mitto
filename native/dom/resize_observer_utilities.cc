@@ -14,6 +14,7 @@
 #include "base/notreached.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/svg_element.h"
+#include "mitto/dom/svg_elements.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_offset.h"
 #include "mitto/layout/adjust_for_absolute_zoom.h"
@@ -72,12 +73,13 @@ std::optional<gfx::SizeF> ComputeZoomAdjustedSVGBox(
     ResizeObserverBoxOptions box_option,
     const LayoutObject& layout_object) {
   DCHECK(layout_object.IsSVGChild());
-  const Node* const node = layout_object.GetNode();
+  Node* const node = layout_object.GetNode();
   if (!IsSVGElement(node) ||
-      !static_cast<const SVGElement*>(node)->IsSVGGraphicsElement()) {
+      !static_cast<SVGElement*>(node)->IsSVGGraphicsElement()) {
     return std::nullopt;
   }
-  const gfx::SizeF size = layout_object.ObjectBoundingBox().size();
+  const gfx::SizeF size =
+      static_cast<SVGGraphicsElement*>(node)->GetBBox().size();
   if (box_option != ResizeObserverBoxOptions::kDevicePixelContentBox) {
     return size;
   }

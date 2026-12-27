@@ -63,6 +63,7 @@
 #include "mitto/dom/svg_animated_values.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_elements.h"
+#include "mitto/dom/svg_use_element.h"
 #include "mitto/geometry/affine_transform.h"
 #include "mitto/geometry/contoured_rect.h"
 #include "mitto/geometry/infinite_int_rect.h"
@@ -227,9 +228,9 @@ ClipPath ClipPathOf(const LayoutObject& object) {
 }
 
 // ClipPathClipper::UsesZoomedReferenceBox(): the coordinates of a box in an svg
-// are unzoomed.
+// are unzoomed, but for those of a <foreignObject>.
 bool UsesZoomedReferenceBox(const LayoutObject& object) {
-  return !object.IsSVGChild();
+  return !object.IsSVGChild() || object.IsSVGForeignObject();
 }
 
 // ClipPathClipper::LocalReferenceBox().
@@ -237,9 +238,14 @@ gfx::RectF LocalReferenceBox(const LayoutObject& object) {
   const ClipPath clip_path = ClipPathOf(object);
   if (object.IsSVGChild()) {
     // Use the object bounding box for url() references.
-    return svg_resources::ReferenceBoxForEffects(
-        object,
-        clip_path.reference ? CssValueId::kFillBox : clip_path.geometry_box);
+    const gfx::RectF unzoomed_reference_box =
+        svg_resources::ReferenceBoxForEffects(
+            object, clip_path.reference ? CssValueId::kFillBox
+                                        : clip_path.geometry_box);
+    return UsesZoomedReferenceBox(object)
+               ? gfx::ScaleRect(unzoomed_reference_box,
+                                object.Style().EffectiveZoom())
+               : unzoomed_reference_box;
   }
 
   const auto& box = To<LayoutBoxModelObject>(object);
@@ -317,13 +323,25 @@ AffineTransform UserSpaceToClipPathTransform(
 
 // The box of a child of a <clipPath>, or null for one that doesn't contribute
 // to the clip, whose DetermineClipStrategy() is ClipStrategy::kNone: only
-// shapes, paths and texts are allowed for clipping. Blink also clips by the
-// target of a <use>. The boxes in the clipper's own are not all of its
-// children: those in a <g> with `display: contents` are there too.
+// shapes, paths and texts are allowed for clipping, and a <use> that shows one
+// of them. The boxes in the clipper's own are not all of its children: those in
+// a <g> with `display: contents` are there too.
 LayoutObject* BoxForClip(const Node& child) {
   LayoutObject* const object = child.GetLayoutObject();
-  return object && object->Style().Visibility() == EVisibility::kVisible &&
-                 (object->IsSVGShape() || object->IsSVGText())
+  if (!object) {
+    return nullptr;
+  }
+  // <use> within <clipPath> have a restricted content model.
+  // (https://drafts.fxtf.org/css-masking/#ClipPathElement)
+  const LayoutObject* shape = object;
+  if (IsSVGElementNamed(&child, u"use")) {
+    const SVGGraphicsElement* const shape_element =
+        static_cast<const SVGUseElement&>(child)
+            .VisibleTargetGraphicsElementForClipping();
+    shape = shape_element ? shape_element->GetLayoutObject() : nullptr;
+  }
+  return shape && shape->Style().Visibility() == EVisibility::kVisible &&
+                 (shape->IsSVGShape() || shape->IsSVGText())
              ? object
              : nullptr;
 }
