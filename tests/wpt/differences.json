@@ -1491,7 +1491,6 @@
 {"test": "css/css-values/random-in-animations.tentative.html", "subtest": null, "chrome": "OK, 37 of 37 subtests pass", "mitto": "OK, 11 of 37 subtests pass", "differing": 26, "digest": "73d0be7d8d093584", "owner": "#736"},
 {"test": "css/css-values/random-item-computed.html", "subtest": null, "chrome": null, "mitto": "FLAKY", "owner": "#747"},
 {"test": "css/css-values/sign-in-keyframes-with-relative-units.html", "subtest": null, "chrome": "OK, 2 of 2 subtests pass", "mitto": "OK, 0 of 2 subtests pass", "differing": 2, "digest": "d96a05300182c359", "owner": "#736"},
-{"test": "css/css-values/viewport-units-scroll-no-cycles-001.tentative.html", "subtest": "CSS Values and Units Test: Viewport units and scrollbars", "chrome": "FAIL: assert_equals: expected \"visible\" but got \"scroll\"", "mitto": "FAIL: assert_equals: expected \"visible\" but got \"hidden\"", "owner": "#731"},
 {"test": "css/css-variables/variables-animation-math-functions.html", "subtest": null, "chrome": "OK, 36 of 36 subtests pass", "mitto": "OK, 10 of 36 subtests pass", "differing": 26, "digest": "5cf90747a99cc0b3", "owner": "#736"},
 {"test": "css/css-view-transitions/composite-accumulate.html", "subtest": null, "chrome": null, "mitto": "FLAKY", "owner": "#747"},
 {"test": "css/css-view-transitions/content-visibility-auto-ancestor-skipped-after-finish.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT"},
