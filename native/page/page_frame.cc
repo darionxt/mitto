@@ -3456,7 +3456,7 @@ void PageFrame::QueueTraversal(size_t index,
       base::BindOnce(&PageFrame::GoToEntry, base::Unretained(this),
                      EntryIdAt(index), std::move(key), std::move(asker), held,
                      ++traversal_asks_));
-  answer.has_come = false;
+  answer.is_traversal = true;
   browser_answers_.push_back(std::move(answer));
   // One task for the ask's way to Chrome's browser, and one for the answer's
   // way back, which that one posts: the answer comes behind the tasks that
@@ -3496,30 +3496,29 @@ void PageFrame::PostBrowserAnswer(BrowserAnswer answer) {
 }
 
 void PageFrame::TakeNextTraversal() {
-  // The asks come in their order, so this one is the first that has not.
-  for (BrowserAnswer& answer : browser_answers_) {
-    if (!answer.has_come) {
-      answer.has_come = true;
-      break;
-    }
-  }
+  ++taken_traversals_;
   PostNextBrowserAnswer();
 }
 
 void PageFrame::PostNextBrowserAnswer() {
-  if (browser_answers_.empty() || !browser_answers_.front().has_come ||
-      browser_answers_.front().is_posted) {
+  if (browser_answers_.empty()) {
     return;
   }
-  browser_answers_.front().is_posted = true;
-  EventLoop::Get()
-      ->TaskRunner(browser_answers_.front().type)
-      ->PostTask(FROM_HERE, base::BindOnce(&PageFrame::RunBrowserAnswer,
-                                           weak_factory_.GetWeakPtr()));
+  BrowserAnswer& next = browser_answers_.front();
+  if (next.is_posted || (next.is_traversal && taken_traversals_ == 0)) {
+    return;
+  }
+  next.is_posted = true;
+  EventLoop::Get()->TaskRunner(next.type)->PostTask(
+      FROM_HERE,
+      base::BindOnce(&PageFrame::RunBrowserAnswer, weak_factory_.GetWeakPtr()));
 }
 
 void PageFrame::RunBrowserAnswer() {
   base::OnceClosure task = std::move(browser_answers_.front().task);
+  if (browser_answers_.front().is_traversal) {
+    --taken_traversals_;
+  }
   browser_answers_.pop_front();
   const base::WeakPtr<PageFrame> self = weak_factory_.GetWeakPtr();
   std::move(task).Run();

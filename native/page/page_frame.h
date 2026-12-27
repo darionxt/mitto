@@ -423,8 +423,8 @@ class PageFrame final : public NavigationClient, public Frame {
   struct BrowserAnswer {
     TaskType type;
     base::OnceClosure task;
-    // Whether the ask has come to the browser, and whether the task is posted.
-    bool has_come = true;
+    // A traversal, whose ask takes a task to come to the browser.
+    bool is_traversal = false;
     bool is_posted = false;
   };
   // One that runs `task` as PostHistoryTask() does.
@@ -1299,6 +1299,9 @@ class PageFrame final : public NavigationClient, public Frame {
   // The traversals that are on their way through Chrome's browser, and what
   // the page has asked for behind the first of them. Top-level only.
   base::circular_deque<BrowserAnswer> browser_answers_;
+  // How many of the line's traversals, the first ones, have come to the
+  // browser.
+  int taken_traversals_ = 0;
   // How many traversals the page has asked for, and which of them runs, as
   // Chrome's browser makes the frames' history navigations when the ask
   // comes, each in place of its frame's navigation that began before then,
