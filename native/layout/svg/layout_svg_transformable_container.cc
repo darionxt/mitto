@@ -23,7 +23,9 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_elements.h"
+#include "mitto/layout/svg/svg_length_functions.h"
 #include "mitto/layout/svg/transform_helper.h"
+#include "mitto/style/computed_style.h"
 
 namespace mitto {
 
@@ -57,7 +59,7 @@ const char* LayoutSVGTransformableContainer::GetName() const {
 }
 
 bool LayoutSVGTransformableContainer::HasAdditionalTransform() const {
-  return false;
+  return !additional_translation_.IsZero();
 }
 
 bool LayoutSVGTransformableContainer::IsChildAllowed(
@@ -97,8 +99,19 @@ AffineTransform LayoutSVGTransformableContainer::LocalSVGTransform() const {
 
 SVGTransformChange LayoutSVGTransformableContainer::UpdateLocalTransform(
     const gfx::RectF& reference_box) {
+  // If we're the LayoutObject for a <use> element, this container needs to
+  // respect the translations induced by their corresponding use elements x/y
+  // attributes.
+  if (IsSVGElementNamed(GetElement(), u"use")) {
+    const ComputedStyle& style = Style();
+    additional_translation_ = VectorForLengthPair(
+        style.X(), style.Y(), SVGViewportResolver(this), style);
+  }
+
   const SVGTransformChangeDetector change_detector(local_transform_);
   local_transform_ = transform_helper::ComputeTransform(*this, reference_box);
+  local_transform_.Translate(additional_translation_.x(),
+                             additional_translation_.y());
   return change_detector.ComputeChange(local_transform_);
 }
 
@@ -106,6 +119,13 @@ void LayoutSVGTransformableContainer::StyleDidChange(
     const ComputedStyle* old_style,
     const ComputedStyle& new_style) {
   LayoutSVGContainer::StyleDidChange(old_style, new_style);
+
+  // Check for changes to the 'x' or 'y' properties if this is a <use> element.
+  if (old_style && IsSVGElementNamed(GetElement(), u"use") &&
+      (old_style->X() != new_style.X() || old_style->Y() != new_style.Y())) {
+    SetNeedsTransformUpdate();
+  }
+
   SetTransformUsesReferenceBox(
       transform_helper::DependsOnReferenceBox(new_style));
 }

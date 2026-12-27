@@ -66,7 +66,7 @@ class LayoutImage : public LayoutReplaced {
   float ImageDevicePixelRatio() const { return image_device_pixel_ratio_; }
 
   // The image has another state or another size.
-  virtual void ImageChanged();
+  void ImageChanged() override;
   // The image that the style gave has failed. `is_at_once` says whether it did
   // as it was loaded, as that of a `data:` URL does. Blink loads it before it
   // makes the box, so its element knows by then.

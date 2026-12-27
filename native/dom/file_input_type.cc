@@ -21,6 +21,8 @@
 
 #include "mitto/dom/file_input_type.h"
 
+#include <utility>
+
 #include "base/check.h"
 #include "base/strings/string_number_conversions.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -133,9 +135,10 @@ HTMLInputElement* FileInputType::UploadButton() const {
 }
 
 void FileInputType::DisabledAttributeChanged() {
-  is_button_disabled_ = GetElement().IsDisabledFormControl();
+  const bool was_disabled =
+      std::exchange(is_button_disabled_, GetElement().IsDisabledFormControl());
   HTMLInputElement* const button = UploadButton();
-  if (!button) {
+  if (!button || is_button_disabled_ == was_disabled) {
     return;
   }
   if (is_button_disabled_) {

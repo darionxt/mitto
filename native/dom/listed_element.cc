@@ -43,40 +43,13 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/style_invalidation.h"
+#include "mitto/dom/tree_scope.h"
 #include "mitto/dom/validity_state.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
 
 namespace {
-
-// TreeScope::getElementById() of the tree of a connected element: its shadow
-// tree's, or its document's. The document counts the IDs of its tree, as
-// Blink's map of them would answer, so an ID that no element has, such as
-// that of a form the parser has yet to reach, costs no walk of the tree; and
-// the controls whose form attribute a change of the ID tells walk it once
-// for all of them.
-Element* ElementByIdInTreeOf(const Element& element, const std::u16string& id) {
-  IdTargetObserverRegistry* const registry = IdTargetObserverRegistry::Of(
-      EventPath::TreeScopeRootOf(element), /*create=*/false);
-  if (registry) {
-    if (const std::optional<Element*> target =
-            registry->TargetWhileNotifying(id)) {
-      return *target;
-    }
-  }
-  Element* target = nullptr;
-  if (const ShadowRoot* const shadow_root = element.ContainingShadowRoot()) {
-    target = shadow_root->GetElementById(id);
-  } else if (const Document& document = element.GetDocument();
-             document.HasElementWithId(id)) {
-    target = document.GetElementById(id);
-  }
-  if (registry) {
-    registry->RememberTargetWhileNotifying(id, target);
-  }
-  return target;
-}
 
 // Whether the Page's features have `feature`, as RuntimeEnabledFeatures says,
 // which a stable feature is where an isolate has no PerIsolateData.
@@ -272,7 +245,7 @@ void ListedElement::ResetFormOwner() {
   // root's reference target names, is the form owner if it is a form.
   HTMLFormElement* new_form = nullptr;
   if (form_id && element.IsConnected()) {
-    Element* candidate = ElementByIdInTreeOf(element, *form_id);
+    Element* candidate = ElementByIdIn(TreeScopeOf(element), *form_id);
     if (candidate) {
       candidate = candidate->GetShadowReferenceTargetOrSelf();
     }

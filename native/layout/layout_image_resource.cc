@@ -36,6 +36,8 @@
 #include "base/check.h"
 #include "mitto/dom/style_version.h"
 #include "mitto/layout/layout_image.h"
+#include "mitto/layout/layout_object.h"
+#include "mitto/style/computed_style.h"
 #include "ui/gfx/geometry/size_f.h"
 
 namespace mitto {
@@ -58,19 +60,19 @@ LayoutImageResource::LayoutImageResource() = default;
 LayoutImageResource::~LayoutImageResource() = default;
 
 void LayoutImageResource::Trace(cppgc::Visitor* visitor) const {
-  visitor->Trace(layout_image_);
+  visitor->Trace(layout_object_);
   visitor->Trace(cached_image_);
   ResourceClient::Trace(visitor);
 }
 
-void LayoutImageResource::Initialize(LayoutImage* layout_image) {
-  DCHECK(!layout_image_);
-  DCHECK(layout_image);
-  layout_image_ = layout_image;
+void LayoutImageResource::Initialize(LayoutObject* layout_object) {
+  DCHECK(!layout_object_);
+  DCHECK(layout_object);
+  layout_object_ = layout_object;
 }
 
 void LayoutImageResource::Shutdown() {
-  DCHECK(layout_image_);
+  DCHECK(layout_object_);
 
   if (cached_image_) {
     cached_image_->RemoveClient(this);
@@ -78,7 +80,7 @@ void LayoutImageResource::Shutdown() {
 }
 
 void LayoutImageResource::SetImageResource(Resource* new_image) {
-  DCHECK(layout_image_);
+  DCHECK(layout_object_);
 
   if (cached_image_ == new_image) {
     return;
@@ -93,7 +95,7 @@ void LayoutImageResource::SetImageResource(Resource* new_image) {
     // One that has ended tells the box at once.
     cached_image_->AddClient(this);
   } else {
-    layout_image_->ImageChanged();
+    layout_object_->ImageChanged();
   }
 }
 
@@ -118,7 +120,7 @@ RespectImageOrientationEnum LayoutImageResource::ImageOrientation() const {
   // Always respect the orientation of opaque origin images to avoid leaking
   // image data. Otherwise pull orientation from the layout object's style.
   return cached_image_->IsCorsSameOrigin()
-             ? layout_image_->Style().ImageOrientation()
+             ? layout_object_->Style().ImageOrientation()
              : kRespectImageOrientation;
 }
 
@@ -129,7 +131,10 @@ NaturalSizingInfo LayoutImageResource::GetNaturalDimensions(
   }
   NaturalSizingInfo sizing_info = NaturalDimensionsOf(
       *cached_image_->Image(), ImageOrientation(), multiplier);
-  sizing_info.size.Scale(layout_image_->ImageDevicePixelRatio());
+  if (const auto* const layout_image =
+          DynamicTo<LayoutImage>(*layout_object_)) {
+    sizing_info.size.Scale(layout_image->ImageDevicePixelRatio());
+  }
   return sizing_info;
 }
 
@@ -137,7 +142,7 @@ void LayoutImageResource::NotifyFinished(Resource& resource) {
   if (&resource != cached_image_.Get()) {
     return;
   }
-  layout_image_->ImageChanged();
+  layout_object_->ImageChanged();
   if (!is_setting_image_) {
     RunStyleChangeCallbacks();
   }

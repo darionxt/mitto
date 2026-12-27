@@ -64,6 +64,11 @@
 // Copyright (C) 2004, 2005, 2007, 2008 Nikolas Zimmermann <zimmermann@kde.org>
 // Copyright (C) 2004, 2005, 2006, 2007 Rob Buis <buis@kde.org>
 // Copyright (C) Research In Motion Limited 2009-2010. All rights reserved.
+// Copyright (C) 2006 Apple Inc. All rights reserved.
+// Copyright (C) 2008 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2007 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2010 Rob Buis <rwlbuis@gmail.com>
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -171,6 +176,8 @@
 #include "mitto/dom/shadow_element_utils.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_elements.h"
+#include "mitto/dom/svg_image_element.h"
+#include "mitto/dom/svg_text_path_element.h"
 #include "mitto/dom/text_control_element.h"
 #include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/layout/flex/layout_flexible_box.h"
@@ -195,12 +202,15 @@
 #include "mitto/layout/list/layout_list_item.h"
 #include "mitto/layout/list/layout_outside_list_marker.h"
 #include "mitto/layout/svg/layout_svg_ellipse.h"
+#include "mitto/layout/svg/layout_svg_foreign_object.h"
 #include "mitto/layout/svg/layout_svg_hidden_container.h"
+#include "mitto/layout/svg/layout_svg_image.h"
 #include "mitto/layout/svg/layout_svg_inline.h"
 #include "mitto/layout/svg/layout_svg_path.h"
 #include "mitto/layout/svg/layout_svg_rect.h"
 #include "mitto/layout/svg/layout_svg_root.h"
 #include "mitto/layout/svg/layout_svg_text.h"
+#include "mitto/layout/svg/layout_svg_text_path.h"
 #include "mitto/layout/svg/layout_svg_transformable_container.h"
 #include "mitto/layout/svg/layout_svg_tspan.h"
 #include "mitto/layout/svg/layout_svg_viewport_container.h"
@@ -480,18 +490,20 @@ LayoutObject* CreateForSelect(HTMLSelectElement& select,
 }
 
 // The elements of SVG that have a box, but for <svg>, by the box of each.
-// Blink's <foreignObject>, <image>, <textPath> and <use> have one too, which
-// are not here yet.
 enum class SvgBox {
   kAnchor,
   kEllipse,
   kFilterPrimitive,
+  kForeignObject,
   kGroup,
   kHidden,
+  kImage,
   kMarker,
   kPath,
   kRect,
+  kSymbol,
   kText,
+  kTextPath,
   kTransformable,
   kTSpan,
 };
@@ -520,7 +532,9 @@ constexpr auto kSvgBoxes = base::MakeFixedFlatMap<std::u16string_view, SvgBox>({
     {u"feTile", SvgBox::kFilterPrimitive},
     {u"feTurbulence", SvgBox::kFilterPrimitive},
     {u"filter", SvgBox::kHidden},
+    {u"foreignObject", SvgBox::kForeignObject},
     {u"g", SvgBox::kGroup},
+    {u"image", SvgBox::kImage},
     {u"line", SvgBox::kPath},
     {u"linearGradient", SvgBox::kHidden},
     {u"marker", SvgBox::kMarker},
@@ -532,9 +546,11 @@ constexpr auto kSvgBoxes = base::MakeFixedFlatMap<std::u16string_view, SvgBox>({
     {u"radialGradient", SvgBox::kHidden},
     {u"rect", SvgBox::kRect},
     {u"switch", SvgBox::kTransformable},
-    {u"symbol", SvgBox::kHidden},
+    {u"symbol", SvgBox::kSymbol},
     {u"text", SvgBox::kText},
+    {u"textPath", SvgBox::kTextPath},
     {u"tspan", SvgBox::kTSpan},
+    {u"use", SvgBox::kTransformable},
 });
 
 // SVGSVGElement::LayoutObjectIsNeeded() and CreateLayoutObject().
@@ -549,6 +565,25 @@ LayoutObject* CreateForSvgSvg(SVGSVGElement& element,
     return MakeGarbageCollected<LayoutSVGRoot>(&element);
   }
   return MakeGarbageCollected<LayoutSVGViewportContainer>(&element);
+}
+
+// Suppress foreignObject LayoutObjects in SVG hidden containers.
+// LayoutSVGHiddenContainers does not allow the subtree to be rendered, but
+// allow LayoutObject descendants to be created. That will causes crashes in
+// the layout code if object creation is not inhibited for foreignObject
+// subtrees (https://crbug.com/1027905).
+// Note that we currently do not support foreignObject instantiation via
+// <use>, and attachShadow is not allowed on SVG elements, hence it is safe to
+// use ParentElement() here.
+bool IsInSVGHiddenContainer(const SVGElement& element) {
+  for (const Element* ancestor = element.ParentElement();
+       IsSVGElement(ancestor); ancestor = ancestor->ParentElement()) {
+    const LayoutObject* const box = ancestor->GetLayoutObject();
+    if (box && box->IsSVGHiddenContainer()) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // LayoutObjectIsNeeded() and CreateLayoutObject() of SVGElement and its
@@ -590,6 +625,11 @@ LayoutObject* CreateForSvg(SVGElement& element, const ComputedStyle& style) {
       return IsSVGElementNamed(parent, u"filter")
                  ? MakeGarbageCollected<LayoutSVGHiddenContainer>(&element)
                  : nullptr;
+    case SvgBox::kForeignObject:
+      return IsInSVGHiddenContainer(element)
+                 ? nullptr
+                 : MakeGarbageCollected<LayoutSVGForeignObject>(
+                       static_cast<SVGForeignObjectElement*>(&element));
     case SvgBox::kGroup:
       if (style.Display() == EDisplay::kNone) {
         return MakeGarbageCollected<LayoutSVGHiddenContainer>(&element);
@@ -602,15 +642,32 @@ LayoutObject* CreateForSvg(SVGElement& element, const ComputedStyle& style) {
     case SvgBox::kHidden:
     case SvgBox::kMarker:
       return MakeGarbageCollected<LayoutSVGHiddenContainer>(&element);
+    case SvgBox::kImage:
+      return MakeGarbageCollected<LayoutSVGImage>(
+          static_cast<SVGImageElement*>(&element));
     case SvgBox::kPath:
       return MakeGarbageCollected<LayoutSVGPath>(
           static_cast<SVGGeometryElement*>(&element));
     case SvgBox::kRect:
       return MakeGarbageCollected<LayoutSVGRect>(
           static_cast<SVGGeometryElement*>(&element));
+    case SvgBox::kSymbol:
+      // One that a <use> names.
+      if (element.InUseShadowTree() && parent->IsShadowRoot()) {
+        return MakeGarbageCollected<LayoutSVGViewportContainer>(
+            static_cast<SVGSymbolElement*>(&element));
+      }
+      return MakeGarbageCollected<LayoutSVGHiddenContainer>(&element);
     case SvgBox::kText:
       return MakeGarbageCollected<LayoutSVGText>(
           static_cast<SVGTextElement*>(&element));
+    case SvgBox::kTextPath:
+      // SVGTextPathElement::LayoutObjectIsNeeded().
+      return IsSVGElementNamed(parent, u"a") ||
+                     IsSVGElementNamed(parent, u"text")
+                 ? MakeGarbageCollected<LayoutSVGTextPath>(
+                       static_cast<SVGTextPathElement*>(&element))
+                 : nullptr;
     case SvgBox::kTransformable:
       return MakeGarbageCollected<LayoutSVGTransformableContainer>(
           static_cast<SVGGraphicsElement*>(&element));

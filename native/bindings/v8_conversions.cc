@@ -6,6 +6,7 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // Copyright (C) 2017 Google Inc. All rights reserved.
+// Copyright (C) 2012 Ericsson AB. All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions are
@@ -44,6 +45,7 @@
 #include <stdio.h>
 
 #include <cmath>
+#include <limits>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -421,6 +423,19 @@ bool FromV8EnforceRange(v8::Isolate* isolate,
   return true;
 }
 
+// Upstream: third_party/blink/renderer/bindings/core/v8/v8_binding_for_core.h
+float DoubleToFloat(double number) {
+  using Limits = std::numeric_limits<float>;
+  if (number > Limits::max()) {
+    return Limits::infinity();
+  }
+  if (number < Limits::lowest()) {
+    return -Limits::infinity();
+  }
+  return static_cast<float>(number);
+}
+
+// Upstream: third_party/blink/renderer/bindings/core/v8/v8_binding_for_core.cc
 bool FromV8Double(v8::Isolate* isolate,
                   v8::Local<v8::Value> value,
                   bool restricted,
@@ -429,6 +444,9 @@ bool FromV8Double(v8::Isolate* isolate,
   double number;
   if (!value->NumberValue(isolate->GetCurrentContext()).To(&number)) {
     return false;
+  }
+  if (type_name == "float") {
+    number = DoubleToFloat(number);
   }
   if (restricted && !std::isfinite(number)) {
     ThrowTypeError(isolate, base::StrCat({"The provided ", type_name,
