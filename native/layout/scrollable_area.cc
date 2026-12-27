@@ -707,6 +707,11 @@ bool ScrollableArea::ScrollOffsetIsNoop(const ScrollOffset& offset) const {
   return scroll_offset_ == ScrollOffset(gfx::ToRoundedVector2d(offset));
 }
 
+void ScrollableArea::SetScrollOffsetUnconditionally(
+    const ScrollOffset& offset) {
+  ScrollOffsetChanged(offset, ScrollType::kProgrammatic);
+}
+
 void ScrollableArea::ScrollOffsetChanged(const ScrollOffset& offset,
                                          ScrollType type) {
   UpdateScrollOffset(ScrollOffset(gfx::ToRoundedVector2d(offset)), type);

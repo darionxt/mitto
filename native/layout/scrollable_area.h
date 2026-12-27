@@ -307,6 +307,10 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
                                    ScrollBehavior behavior,
                                    ScrollCallback on_finish = ScrollCallback());
 
+  // Goes to `offset` though the content may not reach that far before the next
+  // layout.
+  void SetScrollOffsetUnconditionally(const ScrollOffset& offset);
+
   // Scrolls so that `absolute_rect`, which is in the coordinates of the box's
   // frame, shows where `params` have it. Returns the rect as it then is, or
   // will be: what of it shows in the box, or all of it if nothing does. That of

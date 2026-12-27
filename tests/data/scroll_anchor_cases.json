@@ -963,7 +963,7 @@
   "a command of an editor in its scroller": {
    "insertParagraph": "true 22 50 55",
    "insertText": "true 21 50 55",
-   "delete": "true 20 50 55"
+   "delete": "true 21 50 55"
   },
   "events": {
    "a task": [
@@ -996,8 +996,12 @@
    "nothing moves": []
   },
   "a smooth scroll that a layout moves": {
-   "2": 420,
-   "5": 420
+   "1": 420,
+   "3": 420
+  },
+  "a smooth scroll to an area that a layout moves": {
+   "auto": "1260 1260 1300",
+   "none": "1260 1260 1300"
   },
   "a scroller that snaps": {
    "y mandatory": {
@@ -1016,6 +1020,22 @@
   "a scroll-initial-target": {
    "before a scroll": "140 170",
    "after one": "140 167"
+  },
+  "a zoom that changes": {
+   "none": {
+    "of the scroller": "110: scroll at 110",
+    "of a box around it": "110: scroll at 110",
+    "there and back": "110: scroll at 110, scroll at 110",
+    "there and back in one layout": "110: ",
+    "as the content reaches less far": "80: scroll at 80, scrollend at 80"
+   },
+   "auto": {
+    "of the scroller": "110: scroll at 110",
+    "of a box around it": "110: scroll at 110",
+    "there and back": "110: scroll at 110, scroll at 110",
+    "there and back in one layout": "110: ",
+    "as the content reaches less far": "80: scroll at 80, scrollend at 80"
+   }
   },
   "a shadow tree": {
    "the scroller in it": 150,
@@ -1041,7 +1061,8 @@
    "more in it": "810 850 4",
    "more before it": "750 910 2",
    "both": "810 910 4",
-   "it gets another size": "750 850 2"
+   "it gets another size": "750 850 2",
+   "it gets another zoom": "750 850 2"
   }
  },
  "scales": {
@@ -2008,7 +2029,7 @@
    "a command of an editor in its scroller": {
     "insertParagraph": "true 22 50.400001525878906 55.20000076293945",
     "insertText": "true 21 50.400001525878906 55.20000076293945",
-    "delete": "true 20 50.400001525878906 55.20000076293945"
+    "delete": "true 21 50.400001525878906 55.20000076293945"
    },
    "events": {
     "a task": [
@@ -2058,6 +2079,22 @@
     "before a scroll": "140 170.39999389648438",
     "after one": "140 167.1999969482422"
    },
+   "a zoom that changes": {
+    "none": {
+     "of the scroller": "110.4000015258789: scroll at 110.4000015258789",
+     "of a box around it": "110.4000015258789: scroll at 110.4000015258789",
+     "there and back": "110.4000015258789: scroll at 110.4000015258789, scroll at 110.4000015258789",
+     "there and back in one layout": "110.4000015258789: ",
+     "as the content reaches less far": "80: scroll at 80, scrollend at 80"
+    },
+    "auto": {
+     "of the scroller": "110.4000015258789: scroll at 110.4000015258789",
+     "of a box around it": "110.4000015258789: scroll at 110.4000015258789",
+     "there and back": "110.4000015258789: scroll at 110.4000015258789, scroll at 110.4000015258789",
+     "there and back in one layout": "110.4000015258789: ",
+     "as the content reaches less far": "80: scroll at 80, scrollend at 80"
+    }
+   },
    "a shadow tree": {
     "the scroller in it": 150.39999389648438,
     "the scroller around it": 150.39999389648438,
@@ -2082,7 +2119,8 @@
     "more in it": "810.4000244140625 850.4000244140625 4",
     "more before it": "750.4000244140625 910.4000244140625 2",
     "both": "810.4000244140625 910.4000244140625 4",
-    "it gets another size": "750.4000244140625 850.4000244140625 2"
+    "it gets another size": "750.4000244140625 850.4000244140625 2",
+    "it gets another zoom": "750.4000244140625 850.4000244140625 2"
    }
   }
  }

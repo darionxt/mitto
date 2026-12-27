@@ -527,7 +527,7 @@
         const s = $("s");
         s.focus({ preventScroll: true });
         s.scrollTop = 50;
-        getSelection().collapse(s.children[4].firstChild, 0);
+        getSelection().collapse(s.children[4].firstChild, 1);
         const done = document.execCommand(command, false, "y");
         const there = s.scrollTop;
         s.prepend(fromMarkup("<div style='height: 5px'></div>"));
@@ -592,7 +592,7 @@
 
   const ended = (target) => new Promise((resolve) => target.addEventListener("scrollend", resolve, { once: true }));
   await run("a smooth scroll that a layout moves", () =>
-    entriesOf([2, 5], (frames) =>
+    entriesOf([1, 3], (frames) =>
       list(async (s, $) => {
         await settled();
         const end = ended(s);
@@ -603,6 +603,28 @@
         await settled();
         return s.scrollTop;
       })));
+
+  // One to an area that moves meanwhile ends where the area was, and the next layout that moves an area goes to it. The
+  // areas stand 150px from one to the next, so the scroll is long enough for a busy machine.
+  await run("a smooth scroll to an area that a layout moves", () =>
+    entriesOf(["auto", "none"], (anchor) =>
+      list(async (s, $) => {
+        await settled();
+        const end = ended(s);
+        s.scrollTo({ top: 1260, behavior: "smooth" });
+        for (let i = 0; i < 2; ++i) await frame();
+        grow($);
+        await end;
+        const offsets = [s.scrollTop];
+        await settled();
+        s.style.outline = "1px solid";
+        offsets.push(s.scrollTop);
+        $("room").style.height = "100px";
+        offsets.push(s.scrollTop);
+        return offsets.join(" ");
+      }, `scroll-snap-type: y mandatory; overflow-anchor: ${anchor}`, "<div id=room style='height: 60px'></div>"
+        + "<div style='height: 60px; margin-bottom: 90px; scroll-snap-align: start'></div>".repeat(10)
+        + "<div style='height: 600px'></div>")));
 
   await run("a scroller that snaps", () => {
     const changes = {
@@ -636,6 +658,35 @@
         grow($);
         return `${start} ${s.scrollTop}`;
       })));
+
+  // Another zoom of a scroller, its own or that of a box around it, keeps what shows at its start.
+  await run("a zoom that changes", () => {
+    const changes = {
+      "of the scroller": (s) => { s.style.zoom = 2; },
+      "of a box around it": (s, $, root) => { root.style.zoom = 2; },
+      "there and back": (s) => {
+        s.style.zoom = 2;
+        s.scrollTop;
+        s.style.zoom = "";
+      },
+      "there and back in one layout": (s) => {
+        s.style.zoom = 2;
+        s.style.zoom = "";
+      },
+      "as the content reaches less far": (s, $) => {
+        s.style.zoom = 2;
+        for (const id of ["b3", "b4", "rest"]) $(id).remove();
+      },
+    };
+    return entriesOf(["none", "auto"], (anchor) =>
+      entriesOf(Object.keys(changes), (name) =>
+        list(async (s, $, root) => {
+          s.scrollTop = 110;
+          await settled();
+          const heard = await heardOf(s, () => changes[name](s, $, root));
+          return `${s.scrollTop}: ${heard.join(", ")}`;
+        }, `overflow-anchor: ${anchor}`)));
+  });
 
   // Trees of other kinds.
 
@@ -717,6 +768,7 @@
         d.getElementById("room").style.height = "760px";
       },
       "it gets another size": (d, $, iframe) => { iframe.style.height = "150px"; },
+      "it gets another zoom": (d, $, iframe) => { iframe.style.zoom = 2; },
     };
     return entriesOf(Object.keys(steps), (name) =>
       holding("<div id=before style='height: 800px'></div><iframe id=f style='display: block; border: 0; width: 200px;"

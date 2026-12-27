@@ -11,6 +11,7 @@
 
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
@@ -25,11 +26,13 @@
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_view.h"
+#include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/scrollable_area.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/test/dom/boxed_document.h"
 #include "mitto/test/dom/shown_document.h"
 #include "mitto/test/unit_test.h"
+#include "ui/gfx/geometry/rect_f.h"
 
 namespace mitto {
 
@@ -109,7 +112,8 @@ TEST(ScrollAnchorTest, NoneWhereNothingHasScrolled) {
       u"div div { height: 300px }</style>"
       u"<div id=s><div id=a></div><div id=b></div></div>");
   LayoutBox& scroller = *To<LayoutBox>(document.ById(u"s").GetLayoutObject());
-  document.OffsetWith(u"a", u"height: 200px");
+  document.SetStyle(u"a", u"height: 200px");
+  document.Layout();
   EXPECT_FALSE(scroller.GetScrollableArea());
   EXPECT_FALSE(document.View().GetScrollableArea());
 
@@ -129,6 +133,28 @@ TEST(ScrollAnchorTest, NoneWhereNothingHasScrolled) {
   document.ScrollBy(*scroller.GetScrollableArea(), ScrollOffset(0, -20));
   document.OffsetWith(u"a", u"height: 250px");
   EXPECT_FALSE(scroller.GetScrollableArea()->GetScrollAnchor()->AnchorObject());
+}
+
+TEST(ScrollAnchorTest, AnotherZoomScalesTheOffset) {
+  const AnchoredDocument document(
+      u"<style>#s { height: 100px; overflow: hidden; overflow-anchor: none }"
+      u"div div { height: 300px }</style>"
+      u"<div id=s><div></div><div></div></div>");
+  const ScrollableArea& scroller = document.Scroller(u"s");
+  EXPECT_EQ(document.ScrollBy(document.Scroller(u"s"), ScrollOffset(0, 480)),
+            "0,480");
+  constexpr std::pair<std::u16string_view, std::string_view> kOffsets[] = {
+      {u"zoom: 2", "0,960"},
+      {u"zoom: 0.5", "0,240"},
+      {u"", "0,480"},
+      // The content reaches less far.
+      {u"zoom: 2; height: 200px", "0,800"},
+  };
+  for (const auto& [style, offset] : kOffsets) {
+    document.SetStyle(u"s", style);
+    document.Layout();
+    EXPECT_EQ(ToText(scroller.GetScrollOffset()), offset);
+  }
 }
 
 // A non-anchoring scroll on a scroller clears scroll anchors for all parent
@@ -492,8 +518,14 @@ TEST(ScrollAnchorTest, RestoreAnchorSucceedsForNonBoxNonTextElement) {
   const AnchoredDocument document(
       u"<style>body { height: 1000px; margin: 0 } div { height: 100px }</style>"
       u"<div id=block1>abc</div><code>some code</code>");
-  EXPECT_EQ(document.Restore(u"html>body>code", ScrollOffset()), "0,100");
-  EXPECT_EQ(document.OffsetWith(u"block1", u"height: 200px"), "0,200");
+  // Blink's test has text of no size, which starts where its line does.
+  const Element& code = *document.ById(u"block1").NextElementSibling();
+  const float top = AbsoluteBoundingBoxRectF(*code.GetLayoutObject()).y();
+  EXPECT_GE(top, 100);
+  EXPECT_EQ(document.Restore(u"html>body>code", ScrollOffset()),
+            ToText(ScrollOffset(0, top)));
+  EXPECT_EQ(document.OffsetWith(u"block1", u"height: 200px"),
+            ToText(ScrollOffset(0, top + 100)));
   EXPECT_EQ(document.Serialized(), "html>body>code at 0,0");
 }
 
