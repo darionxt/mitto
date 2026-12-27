@@ -2,9 +2,11 @@
 // Copyright 2014 The Chromium Authors
 // Copyright 2016 The Chromium Authors
 // Copyright 2017 The Chromium Authors
+// Copyright 2018 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
+// Upstream: third_party/blink/renderer/core/paint/css_mask_painter.cc
 // Upstream: third_party/blink/renderer/core/paint/paint_property_tree_builder.cc
 // Upstream: third_party/blink/renderer/core/paint/pre_paint_tree_walk.cc
 // Upstream: third_party/blink/renderer/core/paint/svg_root_painter.cc
@@ -16,10 +18,12 @@
 #include <algorithm>
 #include <ranges>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "base/check.h"
 #include "mitto/css/css_property_id.h"
+#include "mitto/css/css_value_id.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/heap_value_vector.h"
@@ -30,9 +34,11 @@
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/clip_path_clipper.h"
+#include "mitto/layout/geometry/box_strut.h"
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_box_model_object.h"
+#include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
@@ -41,6 +47,9 @@
 #include "mitto/layout/svg/layout_svg_viewport_container.h"
 #include "mitto/layout/svg/svg_layout_support.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/fill_layers.h"
+#include "mitto/style/length.h"
+#include "mitto/style/nine_piece_image.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/vector2d.h"
@@ -132,17 +141,10 @@ AffineTransform TransformToPixelSnappedBorderBox(
 // NeedsOverflowClip() and FragmentPaintPropertyTreeBuilder::
 // UpdateOverflowClip(). Blink's clip by rounded corners is never smaller than
 // it. A replaced box other than an outermost svg has nothing in it, but a
-// frame's document, whose view cuts it to the same box.
+// frame's document, whose view cuts it to the same box. That of an outermost
+// svg is snapped to whole pixels.
 std::optional<gfx::RectF> OverflowClip(const LayoutObject& object,
                                        const PhysicalOffset& paint_offset) {
-  if (const auto* const svg_root = DynamicTo<LayoutSVGRoot>(object)) {
-    if (!ClipsToContentBox(*svg_root)) {
-      return std::nullopt;
-    }
-    PhysicalRect clip_rect = OverflowClipRect(*svg_root);
-    clip_rect.Move(paint_offset);
-    return gfx::RectF(ToPixelSnappedRect(clip_rect));
-  }
   if (const auto* const container =
           DynamicTo<LayoutSVGViewportContainer>(object)) {
     if (!svg_layout_support::IsOverflowHidden(container->Style())) {
@@ -154,13 +156,54 @@ std::optional<gfx::RectF> OverflowClip(const LayoutObject& object,
         container->Viewport());
   }
   const auto* const box = DynamicTo<LayoutBox>(object);
-  if (!box || box->IsLayoutReplaced() ||
+  const bool is_svg_root = IsA<LayoutSVGRoot>(object);
+  if (!box || (box->IsLayoutReplaced() && !is_svg_root) ||
       box->GetOverflowClipAxes() == kNoOverflowClip) {
     return std::nullopt;
   }
   PhysicalRect clip_rect = OverflowClipRect(*box);
   clip_rect.Move(paint_offset);
-  return gfx::RectF(clip_rect);
+  return is_svg_root ? gfx::RectF(ToPixelSnappedRect(clip_rect))
+                     : gfx::RectF(clip_rect);
+}
+
+// The clip that a mask of `object` cuts it and all that is in it with, for a
+// box at `paint_offset`: CSSMaskPainter::MaskBoundingBox(). That of what is in
+// an svg is none, as Blink's there never cuts what shows.
+std::optional<gfx::RectF> MaskClip(const LayoutObject& object,
+                                   const PhysicalOffset& paint_offset) {
+  const ComputedStyle& style = object.Style();
+  if (!style.HasMask() || !HasLayer(object)) {
+    return std::nullopt;
+  }
+  if (std::ranges::any_of(style.MaskLayers().Layers(),
+                          [](const FillLayer& layer) {
+                            return layer.clip == CssValueId::kNoClip;
+                          })) {
+    // Blink's has the bounds of all that is in the box, which cut nothing.
+    return std::nullopt;
+  }
+
+  const auto* const box = DynamicTo<LayoutBox>(object);
+  PhysicalRect maximum_mask_region =
+      box ? PhysicalBorderBoxRect(*box)
+          : To<LayoutInline>(object).PhysicalLinesBoundingBox();
+  if (style.MaskBoxImage().GetImage()) {
+    // ComputedStyle::MaskBoxImageOutsets().
+    const auto outset = [](const NinePieceImage::Side& side, int border_width) {
+      const double* const number = std::get_if<double>(&side);
+      return number ? LayoutUnit(*number * border_width)
+                    : LayoutUnit(std::get<Length>(side).Pixels());
+    };
+    const NinePieceImage::Sides& outsets = style.MaskBoxImage().Outset();
+    maximum_mask_region.Expand(
+        PhysicalBoxStrut(outset(outsets.top, style.BorderTopWidth()),
+                         outset(outsets.right, style.BorderRightWidth()),
+                         outset(outsets.bottom, style.BorderBottomWidth()),
+                         outset(outsets.left, style.BorderLeftWidth())));
+  }
+  maximum_mask_region.Move(paint_offset);
+  return gfx::RectF(maximum_mask_region);
 }
 
 }  // namespace
@@ -379,15 +422,29 @@ PaintProperties::Box PaintProperties::MakeBox(const LayoutObject& object,
 
   Box result;
 
+  // A clip that holds for all that is in the box, wherever it is positioned.
+  const auto clip_everything = [&](const gfx::RectF& rect) {
+    const ClipNode* const clip = AddClip(current, rect);
+    current.clip = clip;
+    context.absolute_position.clip = clip;
+    context.fixed_position.clip = clip;
+    return clip;
+  };
+
   // UpdateClipPathClip().
   if (const auto* const box_model = DynamicTo<LayoutBoxModelObject>(object);
       box_model && box_model->Style().ClipPath() && HasLayer(object)) {
     if (std::optional<gfx::RectF> clip_path =
             LocalClipPathBoundingBox(*box_model)) {
       clip_path->Offset(gfx::Vector2dF(current.paint_offset));
-      result.clip_path_clip = AddClip(current, *clip_path);
-      current.clip = result.clip_path_clip;
+      result.clip_path_clip = clip_everything(*clip_path);
     }
+  }
+
+  // UpdateEffect().
+  if (const std::optional<gfx::RectF> mask =
+          MaskClip(object, current.paint_offset)) {
+    clip_everything(*mask);
   }
 
   // UpdateCssClip().

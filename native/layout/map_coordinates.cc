@@ -1411,21 +1411,6 @@ bool HasCSSClip(const LayoutObject& object) {
   return object.IsOutOfFlowPositioned() && !object.Style().HasAutoClip();
 }
 
-bool ClipsToContentBox(const LayoutSVGRoot& svg_root) {
-  if (svg_root.GetOverflowClipAxes() != kOverflowClipBothAxis) {
-    return false;
-  }
-  if (!svg_root.RespectsCSSOverflow()) {
-    return true;
-  }
-  const std::optional<StyleOverflowClipMargin>& margin =
-      svg_root.Style().OverflowClipMargin();
-  return margin &&
-         margin->GetReferenceBox() ==
-             StyleOverflowClipMargin::ReferenceBox::kContentBox &&
-         !margin->GetMargin();
-}
-
 namespace {
 
 // LayoutObject::ShouldClipOverflowAlongEitherAxis(), which only a box does.
@@ -1762,6 +1747,22 @@ bool InlineToVisualRectInAncestorSpace(const LayoutInline& inline_box,
 
   return MapToVisualRectInAncestorSpaceInternal(
       *container, ancestor, transform_state, visual_rect_flags);
+}
+
+// LayoutReplaced::ClipsToContentBox() of an outermost svg.
+bool ClipsToContentBox(const LayoutSVGRoot& svg_root) {
+  if (svg_root.GetOverflowClipAxes() != kOverflowClipBothAxis) {
+    return false;
+  }
+  if (!svg_root.RespectsCSSOverflow()) {
+    return true;
+  }
+  const std::optional<StyleOverflowClipMargin>& margin =
+      svg_root.Style().OverflowClipMargin();
+  return margin &&
+         margin->GetReferenceBox() ==
+             StyleOverflowClipMargin::ReferenceBox::kContentBox &&
+         !margin->GetMargin();
 }
 
 // LayoutSVGModelObject::MapToVisualRectInAncestorSpaceInternal() and

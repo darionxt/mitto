@@ -206,7 +206,6 @@ class LayoutBox;
 class LayoutBoxModelObject;
 class LayoutInline;
 class LayoutObject;
-class LayoutSVGRoot;
 class Node;
 class PhysicalBoxFragment;
 class PhysicalFragment;
@@ -467,8 +466,6 @@ PhysicalRect OverflowClipRect(const PhysicalBoxFragment& fragment);
 PhysicalRect CSSClipRect(const LayoutBox& box);
 // LayoutObject::HasCSSClip(): whether the `clip` property cuts `object`.
 bool HasCSSClip(const LayoutObject& object);
-// LayoutReplaced::ClipsToContentBox() of an outermost svg.
-bool ClipsToContentBox(const LayoutSVGRoot& svg_root);
 
 // LayoutBox::ScrolledContentOffset(): how far a scroll container has
 // scrolled.

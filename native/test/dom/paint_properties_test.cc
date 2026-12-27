@@ -170,6 +170,85 @@ TEST(PaintPropertiesTest, CSSClip) {
             "150,150 50x50");
 }
 
+TEST(PaintPropertiesTest, ClipPath) {
+  const MappedDocument document(
+      uR"HTML(<!doctype html>
+    <style>
+      body { margin: 0; }
+      .clipped { width: 100px; height: 80px; clip-path: inset(10px); }
+      #absolute, #fixed, #inner {
+        position: absolute; top: 0; left: 0; width: 200px; height: 200px;
+      }
+      #fixed { position: fixed; }
+    </style>
+    <div class='clipped'>
+      <div id='absolute'></div><div id='fixed'></div>
+    </div>
+    <div style='width: 30px; height: 30px; overflow: hidden; margin-top: -80px'>
+      <div class='clipped'><div id='inner'></div></div>
+    </div>
+  )HTML");
+  const gfx::RectF rect(0, 0, 200, 200);
+  // It also clips what it does not contain, by the clips around it too.
+  EXPECT_EQ(ToText(document.Map(u"absolute", u"", rect)), "10,10 80x60");
+  EXPECT_EQ(ToText(document.Map(u"fixed", u"", rect)), "10,10 80x60");
+  EXPECT_EQ(ToText(document.Map(u"inner", u"", rect)), "10,10 20x20");
+}
+
+TEST(PaintPropertiesTest, Mask) {
+  const MappedDocument document(
+      uR"HTML(<!doctype html>
+    <style>
+      body { margin: 0; }
+      .masked {
+        width: 100px; height: 80px;
+        mask-image: linear-gradient(black, black);
+      }
+      .child {
+        position: absolute; top: 0; left: 0; width: 200px; height: 200px;
+      }
+    </style>
+    <div class='masked'><div id='in' class='child'></div></div>
+    <div class='masked' style='mask-clip: no-clip; margin-top: -80px'>
+      <div id='in-no-clip' class='child'></div>
+    </div>
+    <div class='masked' style='margin-top: -80px; mask-image: none;
+        border: 3px solid; -webkit-mask-box-image: linear-gradient(red, red);
+        -webkit-mask-box-image-outset: 1px 2 3px 4px'>
+      <div id='in-box-image' class='child'></div>
+    </div>
+  )HTML");
+  const gfx::RectF rect(-20, -20, 220, 220);
+  EXPECT_EQ(ToText(document.Map(u"in", u"", rect)), "0,0 100x80");
+  EXPECT_EQ(ToText(document.Map(u"in-no-clip", u"", rect)), "-20,-20 220x220");
+  // A number is of widths of the border.
+  EXPECT_EQ(ToText(document.Map(u"in-box-image", u"", rect)), "-4,-1 116x90");
+}
+
+TEST(PaintPropertiesTest, ClipMarginOfOutermostSvg) {
+  const MappedDocument document(
+      uR"HTML(<!doctype html>
+    <style>
+      body { margin: 0; }
+      svg {
+        position: absolute; top: 0; left: 0; width: 100px; height: 80px;
+        overflow: clip;
+      }
+    </style>
+    <svg><rect id='cut' width='200' height='200'/></svg>
+    <svg style='overflow-clip-margin: 7px'>
+      <rect id='cut-later' width='200' height='200'/>
+    </svg>
+    <svg style='overflow: visible'>
+      <rect id='uncut' width='200' height='200'/>
+    </svg>
+  )HTML");
+  const gfx::RectF rect(0, 0, 200, 200);
+  EXPECT_EQ(ToText(document.Map(u"cut", u"", rect)), "0,0 100x80");
+  EXPECT_EQ(ToText(document.Map(u"cut-later", u"", rect)), "0,0 107x87");
+  EXPECT_EQ(ToText(document.Map(u"uncut", u"", rect)), "0,0 200x200");
+}
+
 TEST(PaintPropertiesTest, ContainPaint) {
   const MappedDocument document(
       uR"HTML(
