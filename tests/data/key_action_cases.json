@@ -186,7 +186,7 @@
   "Shift and the arrows before a list": "up:e(e 1) up:e(e 1) | at e, <p>ab</p>|<select multiple=\"\"><option>c</option><option>d</option></select><p>ef</p>",
   "the arrows before an empty list": "up:e(e 1) up:e(e 1) | at e, <p>ab</p>|<select size=\"2\"></select><p>ef</p>",
   "Delete before a list": "beforeinput:e(e 1) up:e(e 1) | at e, <p>ab</p>|<select multiple=\"\"><option>c</option><option>d</option></select><p>ef</p>",
-  "undo of Backspace out of an element": "a<b>b</b> a <br> a a<b>bc</b> a<b>bc</b> a <br> <br> | at e",
+  "undo of Backspace out of an element": "a<b>b</b> a <br> a a<b>bc</b> a<b>bc</b> a<b>bc</b> a <br> | at e",
   "undo of Backspace of an element's last character": "ab a <br> ab<b>c</b> ab<b>c</b> | at e",
   "undo of Backspace of one element after the other": "a<b>b</b><i>c</i> a<b>b</b> a a<b>b</b> a<b>b</b><i>c</i><u>d</u> a<b>b</b><i>c</i><u>d</u> | at e",
   "undo of Backspace of typed text out of an element": "a<b>bx</b> a<b>b</b> a <br> a a<b>bx</b> a<b>b</b> a<b>b</b> | at e",

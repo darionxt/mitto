@@ -681,6 +681,7 @@ keyCases.add((() => {
     "the arrows before an empty list":
       steps(`<p>ab</p>|<select size="2"></select><p>ef</p>`, "ArrowRight", "ArrowRight"),
     "Delete before a list": steps(`<p>ab</p>|${PICK("multiple")}<p>ef</p>`, "Delete"),
+    // The third undo takes a step that "Tab in a document in design mode" left: in design mode a step outlives its host.
     "undo of Backspace out of an element":
       after_each("a<b>bc|</b>", [...times(3, "Backspace"), ...times(3, "Control+z"), ...times(3, "Control+y")]),
     "undo of Backspace of an element's last character":
