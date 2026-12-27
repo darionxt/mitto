@@ -56,12 +56,15 @@
 #include "base/memory/raw_ref.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/css_property.h"
+#include "mitto/css/css_property_id.h"
 #include "mitto/css/css_token.h"
 #include "mitto/css/media_query_evaluator.h"
 #include "mitto/css/media_values.h"
 #include "mitto/css/style_rule.h"
 #include "mitto/dom/element_rule_collector.h"
 #include "mitto/dom/heap_vector.h"
+#include "mitto/dom/style_version.h"
 #include "mitto/fonts/font_selector.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/style/color_scheme_flags.h"
@@ -69,6 +72,7 @@
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/css_to_length_conversion_data.h"
 #include "mitto/style/default_style_sheets.h"
+#include "mitto/style/interpolation/interpolation.h"
 #include "mitto/style/rule_features.h"
 #include "mitto/style/rule_set.h"
 #include "mitto/style/style_initial_data.h"
@@ -99,6 +103,7 @@ class Element;
 class FontFaceCache;
 class Node;
 class WebFontFetches;
+class Window;
 struct PageStart;
 struct PositioningContext;
 struct ScopedCssName;
@@ -171,14 +176,27 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // What style_invalidation.h tells of a change of the document.
   //
   // Every style is out of date.
-  void DidChangeEverything() { is_everything_outdated_ = true; }
+  void DidChangeEverything();
   bool IsEverythingOutdated() const { return is_everything_outdated_; }
   // Those that `reach` takes in, from the element on.
   void DidChange(Element& element, StyleReach reach);
+  // Element::SetNeedsAnimationStyleRecalc(): the same for what animates the
+  // element, which starts and cancels no transition of it.
+  void DidAnimate(Element& element);
+
+  // How many styles of elements were made.
+  uint64_t MadeStyleCount() const { return made_style_count_; }
+  // A script has read the style of an element in a document that animates
+  // nothing yet. If the first transition comes in the same task, that is what
+  // it starts from. `made_style_count` is the one from before the read: if that
+  // made none, Chrome has left all others alone too.
+  void DidReadStyle(uint64_t made_style_count);
+  // The document, which `window` shows, is about to use its first animation.
+  void WillAnimateStyles(const Window& window);
   // Those of all that is in the element.
   void DidChangeContentOf(Element& element);
   // None, but another element or text may be there, which boxes go by.
-  void DidChangeTree() { has_changed_ = true; }
+  void DidChangeTree();
   // What all rules that the styles go by ask about.
   const RuleFeatures& Features() const { return rule_features_; }
   bool AsksForSiblingsBefore() const {
@@ -268,11 +286,50 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
                                              const ComputedStyle& base_style,
                                              const CssPropertyValue& property);
 
+  // For CssTransitions, while the style of the element is made.
+  //
+  // How a transition of `property` gets from `start` to `end`, which are both
+  // of a style.
+  InterpolationWay FindInterpolationWay(Element& element,
+                                        PseudoId pseudo_id,
+                                        const CssPropertyName& property,
+                                        const KeyframeValue& start,
+                                        const KeyframeValue& end);
+  // `base_style` with `interpolations` on top.
+  scoped_refptr<const ComputedStyle> StyleWithTransitions(
+      Element& element,
+      PseudoId pseudo_id,
+      const ComputedStyle& base_style,
+      const ActiveInterpolations& interpolations);
+  // CSSAnimations::EnsureAfterChangeStyle(): the style without any animation of
+  // its own or of what it is in up to `root`, an ancestor or the element of the
+  // pseudo-element. `positioning` is as for ResolveStyle().
+  scoped_refptr<const ComputedStyle> StyleWithoutAnimationsAround(
+      Element& element,
+      PseudoId pseudo_id,
+      Element& root,
+      bool with_starting_style,
+      const PositioningContext* positioning);
+  // The longhands that `transition: all` stands for, by their IDs. The value of
+  // some goes over into no other, which those of `with_discrete` do too.
+  const std::vector<CssPropertyId>& PropertiesForTransitionAll(
+      bool with_discrete);
+  // Whether the property inherits in the document.
+  bool IsInherited(const CssPropertyName& property) const;
+
+  // PostStyleUpdateScope::GetOldStyle(): the style that the element, or its
+  // pseudo-element that is not kPseudoIdNone, had when the scope began, and
+  // null for one that had no box and was hidden by nothing of its own. A style
+  // may be made more than once in a scope.
+  scoped_refptr<const ComputedStyle> OldStyleOf(Element& element,
+                                                PseudoId pseudo_id);
+
   // For PostStyleUpdateScope. Returns false in one that is in another.
   bool BeginAnimationUpdate();
   void ApplyAnimationUpdates();
   void EndAnimationUpdate();
-  // Whether a style that is made now can start or change CSS animations.
+  // Whether a style that is made now can start or change CSS animations and
+  // transitions.
   bool IsInAnimationUpdate() const { return is_in_animation_update_; }
   // These have an update that waits for the end of the scope. The next style of
   // the element may drop it again.
@@ -288,6 +345,9 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // The same for all its pseudo-elements, and for the element too unless
   // `pseudo_elements_only`.
   void CancelCssAnimationsOf(Element& element, bool pseudo_elements_only);
+  // The same for all in `element` that lies in hidden content, where the way
+  // down of the box tree does not go.
+  void CancelCssAnimationsInHiddenContent(Element& element);
   // Whether the animations do what changed right now. The styles have it.
   bool IsApplyingAnimations() const { return is_applying_animations_; }
 
@@ -402,8 +462,11 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   StyleParents FindAnimationParents(Element& element, PseudoId pseudo_id);
   // Brings the element's style, whose parent's must be up to date, up to date.
   const ComputedStyle& UpdateStyle(Element& element);
-  // Whether the element's last style is also that of this version.
-  bool CanKeepStyle(Element& element, Element* parent) const;
+  // Something that StyleVersion() does not count did.
+  void DidPutStylesOutOfDate();
+  // Whether the element's last style is also that of this version, unless a
+  // mark of the element itself says that it is out of date.
+  bool IsOnlyOutdatedByMarks(Element& element, Element* parent) const;
   // The element's style for this version, after those of the elements around
   // it. Null where no flat tree of the document has it.
   const ComputedStyle* UpdateStyleWithAncestors(Element& element);
@@ -425,6 +488,9 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   Element* ParentOfHighlight(const Element& element,
                              PseudoId pseudo_id,
                              std::u16string_view argument);
+  // Has OldStyleOf() stay the same once the box tree has the new style, where
+  // layout may go on to make that again.
+  void KeepOldStyle(Element& element, PseudoId pseudo_id);
   // Element::EnsureOwnComputedStyle(), where `parent` is that of the highlight
   // or of the pseudo-element around this one, and null for none.
   const ComputedStyle& RecalcPseudoElementStyle(
@@ -495,10 +561,31 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   bool style_affected_by_layout_ = false;
   bool has_new_position_try_rules_ = false;
 
+  uint64_t made_style_count_ = 0;
+  // The version from which on a style is one that a script has read in the task
+  // `task_of_last_read_`, or 0 for none, as since an update of all styles.
+  uint64_t first_read_version_ = 0;
+  uint32_t task_of_last_read_ = 0;
+  // StyleVersion() at the last update of all styles, and the first change since
+  // then that put a style out of date in another way, if there was one.
+  uint64_t style_version_of_update_ = 0;
+  std::optional<StyleChangeTask> first_change_;
+  // Whether a frame may have shown other styles since then, before the
+  // document's first animation.
+  bool has_outdated_box_styles_ = false;
+
   bool is_in_animation_update_ = false;
   bool is_applying_animations_ = false;
   // AddAnimationUpdate()'s, in the order of their styles.
   HeapVector<CssAnimations> animation_updates_;
+  // OldStyleOf()'s of the styles that may be made again. No script runs in a
+  // scope, so that the elements stay in the tree, which keeps them alive.
+  std::map<std::pair<const Element*, PseudoId>,
+           scoped_refptr<const ComputedStyle>>
+      old_styles_;
+  // PropertiesForTransitionAll()'s, empty until they are asked for: without
+  // those that are discrete, and with them.
+  std::array<std::vector<CssPropertyId>, 2> properties_for_transition_all_;
   WeakHeapVector<Element> missed_animation_updates_;
 
   // What containers answered to features while the outermost question of

@@ -430,6 +430,43 @@ def test_keyframes_that_a_script_gets(program: Path, rule: str, style: str, expe
     assert got == expected
 
 
+def test_two_blocks_at_one_offset(program: Path) -> None:
+    """The later one counts from its offset on. The earlier one goes into it, unless it has another easing or adds up in
+    another way: then it stays a keyframe of its own, and what is before it goes to its value."""
+    got = _evaluate(
+        program,
+        """
+        const frame = (value, more = '') => `50% { width: ${value}px; ${more} }`;
+        const cases = {
+          same: frame(100) + frame(200),
+          easing: frame(100, 'animation-timing-function: ease') + frame(200, 'animation-timing-function: linear'),
+          composition: frame(100, 'animation-composition: add') + frame(200),
+        };
+        sheet(Object.entries(cases).map(([name, blocks]) =>
+          `@keyframes ${name} { from { width: 0px } ${blocks} to { width: 300px } }`).join(' '));
+        const result = {};
+        for (const name of Object.keys(cases)) {
+          const element = add(`width: 10px; animation: ${name} 100s linear paused`);
+          const animation = only(element);
+          const widths = [25, 50, 75].map((percent) => {
+            animation.currentTime = percent * 1000;
+            return read(element, 'width');
+          });
+          const keyframes = animation.effect.getKeyframes().map(
+            ({ offset, easing, composite, width }) => `${offset} ${easing} ${composite} ${width}`);
+          result[name] = [widths, keyframes];
+        }
+        return result;
+        """,
+    )
+    first, later, last = "0 linear auto 0px", "0.5 linear auto 200px", "1 linear auto 300px"
+    assert got == {
+        "same": [["100px", "200px", "250px"], [first, later, last]],
+        "easing": [["50px", "200px", "250px"], [first, "0.5 ease auto 100px", later, last]],
+        "composition": [["55px", "200px", "250px"], [first, "0.5 linear add 100px", later, last]],
+    }
+
+
 def test_what_keyframes_go_by(program: Path) -> None:
     """A value goes by the element as it is at each time: its font size, its variables and its direction."""
     got = _evaluate(
@@ -575,6 +612,52 @@ def test_a_style_changes_an_animation_that_runs(program: Path) -> None:
         "idle",
         False,
     ]
+
+
+def test_what_a_style_changes_only_with_something_else(program: Path) -> None:
+    """A running animation takes over a new `animation-composition` with its next other change. And names that change
+    places keep their play states: a state counts as new if it is not the one that this place in the list had before."""
+    got = _evaluate(
+        program,
+        """
+        sheet(`@keyframes fixed { from, to { width: 10px } }
+          @keyframes a { to { order: 1 } } @keyframes b { to { order: 1 } }`);
+        const element = add('width: 100px; animation: fixed 100s');
+        const animation = only(element);
+        const look = () => [read(element, 'width'), animation.effect.composite, only(element) === animation];
+        const composition = [look()];
+        element.style.animationComposition = 'add';
+        composition.push(look());
+        await frames(2);
+        composition.push(look());
+        element.style.animationDuration = '200s';
+        composition.push(look());
+
+        const pair = add('animation-name: a, b; animation-duration: 100s; animation-play-state: paused, running');
+        const states = () => pair.getAnimations().map((one) => `${one.animationName} ${one.playState}`).join();
+        const places = [states()];
+        pair.style.animationName = 'b, a';
+        places.push(states());
+        await frames(2);
+        places.push(states());
+        for (const state of ['running, paused', 'paused, running']) {
+          pair.style.animationPlayState = state;
+          places.push(states());
+        }
+        return { composition, places };
+        """,
+    )
+    kept = ["10px", "replace", True]
+    assert got == {
+        "composition": [kept, kept, kept, ["110px", "add", True]],
+        "places": [
+            "a paused,b running",
+            "b running,a paused",
+            "b running,a paused",
+            "b running,a paused",
+            "b paused,a running",
+        ],
+    }
 
 
 def test_a_rule_changes_an_animation_that_runs(program: Path) -> None:
@@ -766,6 +849,89 @@ def test_an_animation_that_hides_its_pseudo_element(program: Path) -> None:
         """,
     )
     assert got == [["inline", "0"], ["none", "3"], "running", ["none", "3"], ["none", "0"], "idle", 0]
+
+
+def test_an_animation_that_hides_a_new_pseudo_element(program: Path) -> None:
+    """It never starts if the first style of the pseudo-element gives no box. One that hides a pseudo-element which is
+    there goes on, but not without its `content`."""
+    got = _evaluate(
+        program,
+        """
+        sheet(`@keyframes hide { from, to { display: none; order: 4 } }
+          @keyframes empty { from, to { content: none; order: 4 } }
+          @keyframes appear { from { display: none } to { display: block; order: 4 } }
+          .box { float: left } .box::before { content: "x"; display: block; width: 20px }
+          .item { display: list-item } .item::marker { content: "x" }
+          .hide::before, .hide::marker, dialog::backdrop { animation: hide 100s }
+          .empty::before, .empty::marker { animation: empty 100s }
+          .appear::before { animation: appear 100s }
+          .halfway::before { animation: appear 100s -50s linear paused }
+          .delayed::before { animation: hide 100s 100s }
+          .filled::before { animation: hide 100s 100s backwards }`);
+        const started = new Set();
+        document.addEventListener('animationstart', ({ target }) => started.add(target));
+        const count = (element) => element.getAnimations({ subtree: true }).length;
+        const host = (first, then = '') => {
+          const element = add();
+          element.className = first;
+          if (then) {
+            count(element);
+            element.className += ` ${then}`;
+          }
+          return element;
+        };
+        const hosts = {
+          hide: host('box hide'), empty: host('box empty'), appear: host('box appear'), halfway: host('box halfway'),
+          delayed: host('box delayed'), filled: host('box filled'),
+          hideLater: host('box', 'hide'), emptyLater: host('box', 'empty'), again: host('box', 'hide'),
+          marker: host('item empty'), markerLater: host('item', 'empty'), markerWithoutDisplay: host('item hide'),
+          backdrop: document.body.appendChild(document.createElement('dialog')),
+        };
+        hosts.backdrop.showModal();
+        const again = [count(hosts.again)];
+        hosts.again.style.display = 'none';
+        again.push(count(hosts.again));
+        hosts.again.style.display = '';
+
+        const state = (name) => {
+          const element = hosts[name];
+          if (name.startsWith('marker')) return [count(element), read(element, 'content', '::marker')];
+          const pseudo = name === 'backdrop' ? '::backdrop' : '::before';
+          const values = [count(element), read(element, 'display', pseudo), read(element, 'order', pseudo)];
+          return name === 'backdrop' ? values : [...values, read(element, 'content', pseudo), element.offsetWidth];
+        };
+        const states = () => Object.fromEntries(Object.keys(hosts).map((name) => [name, state(name)]));
+        const first = states();
+        await frames(3);
+        const last = states();
+        return {
+          again, first, isSame: JSON.stringify(first) === JSON.stringify(last),
+          started: Object.keys(hosts).filter((name) => started.has(hosts[name])),
+        };
+        """,
+    )
+    never = [0, "block", "0", '"x"', 0]
+    assert got == {
+        "again": [1, 0],
+        "first": {
+            "hide": never,
+            "empty": never,
+            "appear": never,
+            "halfway": [1, "block", "2", '"x"', 20],
+            "delayed": [1, "block", "0", '"x"', 20],
+            "filled": never,
+            "hideLater": [1, "none", "4", '"x"', 0],
+            "emptyLater": never,
+            "again": never,
+            "marker": [0, '"x"'],
+            "markerLater": [0, '"x"'],
+            # Nothing hides a marker by its `display`.
+            "markerWithoutDisplay": [1, '"x"'],
+            "backdrop": [0, "block", "0"],
+        },
+        "isSame": True,
+        "started": ["halfway", "hideLater", "markerWithoutDisplay"],
+    }
 
 
 def test_what_a_change_leaves_behind(program: Path) -> None:

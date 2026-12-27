@@ -477,6 +477,9 @@ std::optional<size_t> Element::ValidateAttributeIndex(
 void Element::AppendAttributeInternal(const QualifiedName& name,
                                       const std::u16string& value,
                                       bool record) {
+  if (record) {
+    FindAnimationIn(name, /*old_value=*/nullptr, value);
+  }
   // Blink's WillModifyAttribute(): a record for observers, and a custom
   // element's attributeChangedCallback, before the change.
   if (record) {
@@ -522,6 +525,9 @@ void Element::AppendAttributeInternal(const QualifiedName& name,
 void Element::SetAttributeValueInternal(size_t index,
                                         const std::u16string& value,
                                         bool record) {
+  if (record) {
+    FindAnimationIn(attributes_[index].name, &attributes_[index].value, value);
+  }
   // Blink's WillModifyAttribute(): a record for observers, and a custom
   // element's attributeChangedCallback, before the change, also when the
   // value stays the same.
@@ -936,6 +942,18 @@ void Element::RemovedFrom(Node& insertion_point) {
   // still has the box by now, and here UnlinkChild() has saved its offset.
   if (!GetDocument().StatePreservingAtomicMoveInProgress()) {
     saved_layer_scroll_offset_ = gfx::Vector2dF();
+    // DetachLayoutTree().
+    style_marks_.has_left_tree = true;
+    // The animations of one that had a box are over by now.
+    if (GetElementAnimations() && insertion_point.IsConnected()) {
+      if (StyleEngine* const style_engine = GetDocument().GetStyleEngine()) {
+        style_engine->CancelCssAnimationsOf(*this,
+                                            /*pseudo_elements_only=*/false);
+      }
+    }
+    if (GetDocument().IsLeavingTopLayer(*this)) {
+      GetDocument().RemoveFromTopLayer(*this);
+    }
   }
   if (has_undo_stack_) [[unlikely]] {
     GetDocument().EnsureEditor().ElementRemoved(*this);
@@ -1754,6 +1772,7 @@ Animation* Element::Animate(
   if (!effect || !GetDocument().ExecutionContextWindow()) {
     return nullptr;
   }
+  GetDocument().StyleAnimationUse()->DidUseAnimation();
 
   if (!animation_options) {
     return GetDocument().Timeline()->Play(effect, exception_state);
@@ -1772,6 +1791,7 @@ Animation* Element::Animate(
 // https://drafts.csswg.org/web-animations-1/#dom-animatable-getanimations
 std::vector<Animation*> Element::GetAnimations(
     const bindings::GetAnimationsOptions& options) {
+  GetDocument().UpdateStyleAndLayoutTreeForElement(*this);
   return GetDocument().GetDocumentAnimations().GetAnimations(
       TreeRoot(), [&](const Animation& animation) {
         const KeyframeEffect& effect = *animation.GetKeyframeEffect();
@@ -2762,6 +2782,29 @@ bool Element::IsStyledElement() const {
          tag_name_.namespace_uri == html_names::kMathMlNamespace;
 }
 
+void Element::FindAnimationIn(const QualifiedName& name,
+                              const std::u16string* old_value,
+                              const std::u16string& value) {
+  if (name.namespace_uri || name.local_name != u"style" || !IsConnected() ||
+      !IsStyledElement() || GetDocument().MayAnimateStyles() ||
+      (old_value && *old_value == value)) {
+    return;
+  }
+  // Most name none, and are parsed only once. An escape can hide a name.
+  const std::u16string text = base::ToLowerASCII(value);
+  if (!text.contains(u"animation") && !text.contains(u"transition") &&
+      !text.contains(u'\\')) {
+    return;
+  }
+  if (!IsStyleAttributeChangeAllowed(value, /*reports_violation=*/false)) {
+    return;
+  }
+  // Parsing is what tells of one.
+  ParseInlineStyleDeclaration(
+      value,
+      *GetDocument().ElementSheetParserContext()->WithMode(InlineStyleMode()));
+}
+
 void Element::StyleAttributeChanged(const QualifiedName& name,
                                     const std::u16string* old_value,
                                     const std::u16string* value) {
@@ -2778,7 +2821,8 @@ void Element::StyleAttributeChanged(const QualifiedName& name,
   }
   if (!value) {
     ClearInlineStyle();
-  } else if (IsStyleAttributeChangeAllowed(*value)) {
+  } else if (IsStyleAttributeChangeAllowed(*value,
+                                           /*reports_violation=*/true)) {
     SetInlineStyleFromString(*value);
   }
   InlineStyleChanged(/*is_attribute_behind=*/false);
@@ -2789,7 +2833,8 @@ void Element::InlineStyleChanged(bool is_attribute_behind) {
   style_invalidation::DidChangeInlineStyle(*this);
 }
 
-bool Element::IsStyleAttributeChangeAllowed(const std::u16string& value) {
+bool Element::IsStyleAttributeChangeAllowed(const std::u16string& value,
+                                            bool reports_violation) {
   // CSP is bypassed for an element in a user agent shadow tree, of which a
   // Page has none. Without policies, which allow everything, nothing more is
   // asked, so the parser's style attributes cost no more than their parsing.
@@ -2811,8 +2856,12 @@ bool Element::IsStyleAttributeChangeAllowed(const std::u16string& value) {
                 .line = position->line + 1,
                 .column = position->column + 1};
   }
+  using ReportingDisposition = ContentSecurityPolicy::ReportingDisposition;
   return csp->AllowInline(ContentSecurityPolicy::InlineType::kStyleAttribute,
-                          this, value, std::u16string_view(), location);
+                          this, value, std::u16string_view(), location,
+                          reports_violation
+                              ? ReportingDisposition::kReport
+                              : ReportingDisposition::kSuppressReporting);
 }
 
 const ComputedStyle* Element::GetComputedStyle() const {
@@ -2922,6 +2971,8 @@ void Element::SetComputedStyle(scoped_refptr<const ComputedStyle> style,
 void Element::KeepComputedStyle(uint64_t version) {
   computed_style_version_ = version;
   style_marks_.is_outdated = false;
+  style_marks_.is_only_animated = false;
+  style_marks_.has_left_tree = false;
   // They also go by the styles of other elements.
   pseudo_element_styles_.reset();
 }
