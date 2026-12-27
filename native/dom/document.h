@@ -717,7 +717,8 @@ class Document : public Node {
   // Those images.
   StyleImages& EnsureStyleImages();
   // Document::FinishedParsing()'s layout tree update and that after the load
-  // event, for the images of the document's styles and its faces alone.
+  // event, for the images of the document's styles and its faces alone. The
+  // zoom of frames only counts as updated.
   void UpdateStylesForLoads();
   // Whether both of these updates come at all, as they do with no style sheet
   // that blocks rendering left, in the top-level frame or one that had loaded

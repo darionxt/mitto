@@ -1117,12 +1117,8 @@ int32_t Window::InnerHeight() {
 }
 
 double Window::DevicePixelRatio() {
-  HTMLFrameOwnerElement* const owner = frame_ ? frame_->Owner() : nullptr;
-  if (const Window* const parent =
-          owner ? owner->GetDocument().DefaultView() : nullptr;
-      parent && parent->HadFrameSinceStyleChange()) {
-    // Chrome's frame has brought the element's style up to date by now.
-    owner->GetDocument().UpdateStyleAndLayoutTreeForElement(*owner);
+  if (HTMLFrameOwnerElement* const owner = frame_ ? frame_->Owner() : nullptr) {
+    owner->UpdateFrameZoom();
   }
   return LayoutZoomFactor();
 }
@@ -1139,8 +1135,12 @@ gfx::Size Window::GetViewportSize() {
   // Blink passes the zoom to AdjustInt() along with the size, for which it lays
   // out. Which of the two comes first is up to the compiler: Chrome on Windows
   // still reads the old zoom.
+  HTMLFrameOwnerElement* const owner = frame_->Owner();
+  if (owner) {
+    owner->UpdateFrameZoom();
+  }
   const float zoom = LayoutZoomFactor();
-  if (HTMLFrameOwnerElement* const owner = frame_->Owner()) {
+  if (owner) {
     owner->GetDocument().UpdateStyleAndLayout();
   }
   const gfx::Size size = layout_size_.value_or(gfx::Size());

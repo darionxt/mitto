@@ -244,6 +244,21 @@ void HTMLFrameOwnerElement::DidRecalcStyle(const ComputedStyle& style) {
   }
 }
 
+void HTMLFrameOwnerElement::UpdateFrameZoom() {
+  const Window* const window = GetDocument().DefaultView();
+  if (!window ||
+      (!is_frame_zoom_outdated_ && !window->HadFrameSinceStyleChange())) {
+    return;
+  }
+  GetDocument().UpdateStyleAndLayoutTreeForElement(*this);
+  is_frame_zoom_outdated_ = false;
+  const ComputedStyle* const style = LastComputedStyle().get();
+  if (style && !style->IsEnsuredInDisplayNone()) {
+    // The style may be older than the frame.
+    SetFrameZoom(style->EffectiveZoom());
+  }
+}
+
 void HTMLFrameOwnerElement::SetFrameZoom(float zoom) {
   if (std::exchange(frame_zoom_, zoom) == zoom) {
     return;
@@ -753,6 +768,8 @@ void HTMLFrameOwnerElement::MayHaveBoxAfterFrame(Window& window) {
             element->AwaitChangeForBox();
             return;
           }
+        } else {
+          element->WillTakeFrameZoom();
         }
         element->may_have_box_ = true;
       },

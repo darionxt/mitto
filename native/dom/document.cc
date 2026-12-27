@@ -2351,9 +2351,21 @@ StyleImages& Document::EnsureStyleImages() {
 }
 
 void Document::UpdateStylesForLoads() {
-  if ((NamesStyleImages() || NamesFontSources()) &&
-      MayUpdateLayoutTreeAtLoad()) {
+  if (!MayUpdateLayoutTreeAtLoad()) {
+    return;
+  }
+  if (NamesStyleImages() || NamesFontSources()) {
     UpdateStyleAndLayoutTree();
+  }
+  // Blink's update begins with the documents around, and the frames in each of
+  // them take the zoom that their elements have by now.
+  for (const Frame* frame = window_->GetFrame(); frame;
+       frame = frame->Parent()) {
+    for (size_t index = 0; index < frame->ChildCount(); ++index) {
+      if (HTMLFrameOwnerElement* const owner = frame->ChildAt(index)->Owner()) {
+        owner->WillTakeFrameZoom();
+      }
+    }
   }
 }
 

@@ -355,6 +355,26 @@
     await build(`<iframe id=a ${srcdoc(inner)} width=200 height=100 style="zoom: 2"></iframe>`);
     return zoomed($("a").contentWindow.document.getElementById("b").contentWindow);
   });
+  // Chrome has had the element's style by the time of the read, though a script has changed another one since.
+  await run("zoom: first read after another change", async () => {
+    const change = () => (work.style.color = work.style.color ? "" : "red");
+    await build(`<iframe id=a ${srcdoc(body)} width=200 height=100 style="zoom: 2"></iframe><iframe id=b ${srcdoc(body)} width=200 height=100 style="zoom: 2"></iframe>`);
+    change();
+    const results = [view($("a").contentWindow), $("b").contentWindow.devicePixelRatio / devicePixelRatio];
+    const blank = document.createElement("iframe");
+    blank.style.cssText = "zoom: 2; width: 200px; height: 100px";
+    work.append(blank);
+    await frames();
+    change();
+    results.push(view(blank.contentWindow));
+    const loaded = new Promise((resolve) => $("a").addEventListener("load", resolve, { once: true }));
+    $("a").style.zoom = 0.5;
+    $("a").srcdoc = head;
+    await loaded;
+    change();
+    results.push(view($("a").contentWindow));
+    return results.join(" ");
+  });
   await run("zoom: later, and back", async () => {
     await build(`<iframe id=a ${srcdoc(body)} width=200 height=100></iframe>`);
     const w = $("a").contentWindow;

@@ -69,6 +69,7 @@
   "zoom: around the element": "101x100 101x100 101x100 1.5 50.66666793823242,51,50.6667px 1",
   "zoom: less than 1": "202x100 202x100 202x100 0.5 101,101,101px 1",
   "zoom: frames in frames": "80x40 80x40 80x40 3 40,40,40px 1",
+  "zoom: first read after another change": "200x100 2 200x100 200x100",
   "zoom: later, and back": "200x100 200x100 200x100 1 100,100,100px 1 1 200x100 200x100 200x100 2 100,100,100px 1 200x100 200x100 200x100 1 100,100,100px 1|window 200x100, visual 200, media true, window 200x100, visual 200, media false",
   "zoom: with a size that makes up for it": "100x50 100x50 100x50 2 50,50,50px 1|window 100x50, visual 100, media true",
   "zoom: without a box": "1 1 200x100 200x100 200x100 2 100,100,100px 1 2 200",

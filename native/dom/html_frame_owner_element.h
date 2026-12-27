@@ -150,6 +150,12 @@ class HTMLFrameOwnerElement : public HTMLElement {
   // The LayoutZoomFactor() of its frame: the effective zoom of the last style
   // that gave the element a box, and its document's before the first.
   float FrameZoom() const { return frame_zoom_; }
+  // Brings FrameZoom() to what it is in Blink by now, whose frames update the
+  // element's style, as does what WillTakeFrameZoom() is called for.
+  void UpdateFrameZoom();
+  // Blink updates the element's style here, and with it the frame's zoom. A
+  // Page does so once something asks for that.
+  void WillTakeFrameZoom() { is_frame_zoom_outdated_ = true; }
   // The size of its box's frame, in layout's pixels, or nullopt without a box
   // or before the box is laid out.
   std::optional<gfx::Size> LaidOutFrameSize() const;
@@ -281,6 +287,7 @@ class HTMLFrameOwnerElement : public HTMLElement {
   int32_t margin_width_ = -1;
   int32_t margin_height_ = -1;
   float frame_zoom_ = 1;
+  bool is_frame_zoom_outdated_ = false;
   bool prefers_dark_ = false;
   bool may_have_box_ = false;
   // Whether the last style gave it one.
