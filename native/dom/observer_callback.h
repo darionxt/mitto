@@ -1,4 +1,13 @@
+// Copyright 2017 The Chromium Authors
+// Copyright 2020 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // How the observers of a frame, such as a ResizeObserver, call back.
+//
+// Upstream: third_party/blink/renderer/platform/bindings/callback_function_base.h
+// Upstream: third_party/blink/renderer/bindings/core/v8/callback_invoke_helper.cc
+// Upstream: third_party/blink/renderer/bindings/scripts/bind_gen/callback_function.py
 
 #ifndef MITTO_DOM_OBSERVER_CALLBACK_H_
 #define MITTO_DOM_OBSERVER_CALLBACK_H_

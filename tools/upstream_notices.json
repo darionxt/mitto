@@ -3075,6 +3075,7 @@
 "clip_rect.h":[["2034a37c","Copyright (C) 2003, 2009, 2012 Apple Inc. All rights reserved."]],
 "contoured_border_geometry.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "contoured_border_geometry.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"css_mask_painter.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
 "geometry_box_utils.cc":[["0a940c1a","Copyright 2025 The Chromium Authors"]],
 "hit_testing_transform_state.cc":[["69563e15","Copyright (C) 2011 Apple Inc.  All rights reserved."]],
 "hit_testing_transform_state.h":[["69563e15","Copyright (C) 2011 Apple Inc.  All rights reserved."]],
