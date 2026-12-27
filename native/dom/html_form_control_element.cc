@@ -76,6 +76,15 @@ Element* HTMLFormControlElement::FormOwner() const {
   return Form();
 }
 
+std::u16string HTMLFormControlElement::Autocapitalize() const {
+  std::u16string own = HTMLElement::Autocapitalize();
+  if (!own.empty()) {
+    return own;
+  }
+  const HTMLFormElement* const form = Form();
+  return form ? form->Autocapitalize() : std::u16string();
+}
+
 bool HTMLFormControlElement::IsFormControlElementWithState() const {
   return HasHTMLTagName(u"input") || HasHTMLTagName(u"select") ||
          HasHTMLTagName(u"textarea");
