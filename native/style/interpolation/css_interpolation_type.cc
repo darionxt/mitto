@@ -83,12 +83,28 @@ InterpolationValue CssInterpolationType::MaybeConvertStyle(
   return MaybeConvertValue(*value, environment);
 }
 
+InterpolationValue CssInterpolationType::MaybeConvertInitial(
+    const InterpolationEnvironment& environment) const {
+  return MaybeConvertStyle(environment.state().initial_style(), environment);
+}
+
+void CssInterpolationType::SetAnimationControls(
+    const ComputedStyle& style,
+    InterpolationValue& value) const {}
+
 InterpolationValue CssInterpolationType::MaybeConvertKeyframe(
     const KeyframeValue& keyframe,
     const InterpolationValue& underlying,
     InterpolationEnvironment& environment) const {
   if (keyframe.IsNeutral()) {
     return MaybeConvertNeutral(underlying);
+  }
+  if (keyframe.style) {
+    InterpolationValue value = MaybeConvertStyle(*keyframe.style, environment);
+    if (value && keyframe.controls_style) {
+      SetAnimationControls(*keyframe.controls_style, value);
+    }
+    return value;
   }
   const scoped_refptr<const CssValue> value = environment.Resolve(keyframe);
   DCHECK(value);
@@ -101,7 +117,7 @@ InterpolationValue CssInterpolationType::MaybeConvertKeyframe(
       CssProperty::Get(environment.property().id()).IsInherited();
   if (keyword->value_id() == CssValueId::kInitial ||
       (keyword->value_id() == CssValueId::kUnset && !is_inherited)) {
-    return MaybeConvertStyle(environment.state().initial_style(), environment);
+    return MaybeConvertInitial(environment);
   }
   const ComputedStyle* const parent_style = environment.ParentStyle();
   if (!parent_style) {

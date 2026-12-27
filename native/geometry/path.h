@@ -33,8 +33,8 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // A path of Skia's, how far along it a point lies, which motion paths measure,
-// whether a point is inside it, which hit tests ask, and the bounds of its
-// stroke, which SVG asks for. Blink's Path also joins paths.
+// whether a point is inside it, which hit tests ask, and its stroke with the
+// bounds of that, which SVG asks for. Blink's Path also joins paths.
 //
 // Upstream: third_party/blink/renderer/platform/geometry/path.h
 // Upstream: third_party/blink/renderer/platform/geometry/path.cc
@@ -46,6 +46,7 @@
 #include "base/containers/span.h"
 #include "third_party/skia/include/core/SkPath.h"
 #include "third_party/skia/include/core/SkPathMeasure.h"
+#include "third_party/skia/include/core/SkPathTypes.h"
 #include "third_party/skia/include/core/SkScalar.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/quad_f.h"
@@ -53,6 +54,7 @@
 
 namespace mitto {
 
+class AffineTransform;
 class FloatRoundedRect;
 struct StrokeData;
 
@@ -72,8 +74,10 @@ class Path {
   Path& operator=(const Path&);
   bool operator==(const Path&) const;
 
-  // Whether `point` is in what a fill of the path covers, by its fill type.
+  // Whether `point` is in what a fill of the path covers, by its fill type or
+  // by another. Blink takes a WindRule for that one.
   bool Contains(const gfx::PointF& point) const;
+  bool Contains(const gfx::PointF& point, SkPathFillType fill_type) const;
   // Whether that and the convex `quad` have a part in common, and not only an
   // edge or a corner. Blink asks whether Skia's Op() leaves anything of the two
   // with kIntersect_SkPathOp. Without Skia's path operations, this looks on
@@ -85,6 +89,15 @@ class Path {
   // with kDifference_SkPathOp.
   bool Intersects(const gfx::QuadF& quad,
                   base::span<const Path> clip_outs = {}) const;
+  bool Intersects(const gfx::QuadF& quad, SkPathFillType fill_type) const;
+
+  // The outline of what a stroke covers, whose curves are close enough to the
+  // stroke's after `transform`.
+  Path StrokePath(const StrokeData& stroke_data,
+                  const AffineTransform& transform) const;
+  bool StrokeContains(const gfx::PointF& point,
+                      const StrokeData& stroke_data,
+                      const AffineTransform& transform) const;
 
   // Those of its points, among them the ones that a curve only bends towards.
   gfx::RectF BoundingRect() const;
@@ -131,8 +144,8 @@ class Path {
                           float radius_y);
 
  private:
-  // The outline of what a stroke covers, whose curves are as close to the
-  // stroke's as a scale of `stroke_precision` asks for.
+  // The same with curves that are as close to the stroke's as a scale of
+  // `stroke_precision` asks for.
   SkPath StrokePath(const StrokeData& stroke_data,
                     float stroke_precision) const;
 

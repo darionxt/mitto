@@ -31,6 +31,7 @@
 #include "mitto/geometry/affine_transform.h"
 
 namespace gfx {
+class PointF;
 class RectF;
 }  // namespace gfx
 
@@ -39,6 +40,7 @@ namespace mitto {
 class ComputedStyle;
 class LayoutObject;
 class LayoutSVGRoot;
+class LayoutSVGText;
 struct StrokeData;
 
 namespace svg_layout_support {
@@ -51,16 +53,23 @@ const LayoutSVGRoot& ComputeTransformToSVGRoot(const LayoutObject& object,
 // Determines whether the passed style's `overflow` clips a box of SVG.
 bool IsOverflowHidden(const ComputedStyle& style);
 
-// ComputedStyle::HasStroke().
+// Those of ComputedStyle.
+bool HasFill(const ComputedStyle& style);
 bool HasStroke(const ComputedStyle& style);
 
-// Blink's ApplyStrokeStyleToStrokeData(), less the dashes.
-StrokeData StrokeDataFor(const LayoutObject& object);
+// Blink's ApplyStrokeStyleToStrokeData(), where `dash_scale_factor` is what
+// pathLength makes of the lengths of the dashes, and the same less the dashes.
+StrokeData StrokeDataFor(const LayoutObject& object, float dash_scale_factor);
+StrokeData StrokeDataWithoutDashesFor(const LayoutObject& object);
 
 // The bounds of a <text>, or of an inline box in one, with its stroke, from
 // those without.
 gfx::RectF ExtendTextBBoxWithStroke(const LayoutObject& object,
                                     const gfx::RectF& text_bounds);
+
+// LayoutObject::VisualRectInLocalSVGCoordinates(), of a box in an svg: all that
+// it paints, in its own coordinates.
+gfx::RectF VisualRectInLocalSVGCoordinates(const LayoutObject& object);
 
 // Whether `text` is a text that an element of a <text> may have in it: one of
 // SVG that is not empty.
@@ -69,6 +78,11 @@ bool IsLayoutableTextNode(const LayoutObject& text);
 // How much larger than in its own coordinates `object` is in those of the box
 // around the outermost svg.
 float CalculateScreenFontSizeScalingFactor(const LayoutObject& object);
+
+// The <text> in `object` whose bounds are nearest `point`, which is in the
+// coordinates of `object`, or null for none.
+const LayoutSVGText* FindClosestLayoutSVGText(const LayoutObject& object,
+                                              const gfx::PointF& point);
 
 }  // namespace svg_layout_support
 

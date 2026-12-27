@@ -658,6 +658,11 @@ mitto_bindings_interfaces = [
     header = "cssom/css_transform_value"
   },
   {
+    name = "CSSTransition"
+    file = "css_transition"
+    header = "animation/css_transition"
+  },
+  {
     name = "CSSTranslate"
     file = "css_translate"
     header = "cssom/css_transform_component"
@@ -942,6 +947,12 @@ mitto_bindings_interfaces = [
       "implementation",
       "domain",
       "designMode",
+      "execCommand",
+      "queryCommandEnabled",
+      "queryCommandIndeterm",
+      "queryCommandState",
+      "queryCommandSupported",
+      "queryCommandValue",
       "scrollingElement",
       "activeElement",
       "hasFocus",
@@ -3440,6 +3451,8 @@ mitto_bindings_interfaces = [
     header = "svg_elements"
     implemented = [
       "pathLength",
+      "isPointInFill",
+      "isPointInStroke",
       "getTotalLength",
       "getPointAtLength",
     ]
@@ -3690,6 +3703,10 @@ mitto_bindings_interfaces = [
       "createSVGTransformFromMatrix",
       "currentScale",
       "currentTranslate",
+      "getIntersectionList",
+      "getEnclosureList",
+      "checkIntersection",
+      "checkEnclosure",
       "deselectAll",
     ]
   },
@@ -4056,6 +4073,10 @@ mitto_bindings_interfaces = [
   {
     name = "TransformStreamDefaultController"
     file = "transform_stream_default_controller"
+  },
+  {
+    name = "TransitionEvent"
+    file = "transition_event"
   },
   {
     name = "TreeWalker"

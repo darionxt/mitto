@@ -340,16 +340,18 @@ bool HTMLTextAreaElement::IsLabelable() const {
 }
 
 void HTMLTextAreaElement::AppendToFormData(FormData& form_data) {
-  const std::u16string* const name = FindAttribute(u"name");
-  if (!name || name->empty()) {
+  if (const std::u16string* const name = FindAttribute(u"name");
+      !name || name->empty()) {
     return;
   }
 
+  // This may add a `style` attribute, which moves the others.
   GetDocument().UpdateStyleAndLayout();
 
-  form_data.AppendFromElement(*name, HasHardWrap(FindAttribute(u"wrap"))
-                                         ? ValueWithHardLineBreaks()
-                                         : Value());
+  form_data.AppendFromElement(*FindAttribute(u"name"),
+                              HasHardWrap(FindAttribute(u"wrap"))
+                                  ? ValueWithHardLineBreaks()
+                                  : Value());
   if (const std::u16string* const dirname = FindAttribute(u"dirname")) {
     form_data.AppendFromElement(*dirname, DirectionForFormData());
   }

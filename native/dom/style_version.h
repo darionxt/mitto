@@ -9,7 +9,10 @@
 
 #include <stdint.h>
 
+#include <optional>
+
 #include "base/functional/callback_forward.h"
+#include "base/time/time.h"
 
 namespace mitto {
 
@@ -25,6 +28,21 @@ void RunAtNextStyleChange(base::OnceClosure callback);
 void RunStyleChangeCallbacks();
 // How many such changes there were.
 uint64_t StyleChangeCount();
+
+// A task (AnimationClock::CurrentTask()) that made a change, and when it made
+// its first one.
+struct StyleChangeTask {
+  static StyleChangeTask Current();
+
+  uint32_t number;
+  base::TimeTicks time;
+};
+// The one of the last change that StyleChangeCount() counts.
+std::optional<StyleChangeTask> LastStyleChangeTask();
+
+// The first task that changed StyleVersion() after it was `version`, or an
+// earlier one if that was many tasks ago. Nullopt if it still is that.
+std::optional<StyleChangeTask> FirstStyleVersionChangeSince(uint64_t version);
 
 }  // namespace mitto
 
