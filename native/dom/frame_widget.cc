@@ -54,6 +54,7 @@
 #include "mitto/dom/focus_controller.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/keyboard_event_manager.h"
+#include "mitto/dom/machine_cursor.h"
 #include "mitto/dom/page_animator.h"
 #include "mitto/dom/web_keyboard_event.h"
 #include "mitto/dom/web_mouse_event.h"
@@ -156,6 +157,20 @@ std::vector<Frame*> LocalRootsAround(Frame& local_root) {
   return roots;
 }
 
+// `frame`, the topmost of its process, and those under it that are so too, each
+// before what is in it.
+void AppendLocalRoots(Frame& frame,
+                      std::vector<base::WeakPtr<Frame>>& local_roots) {
+  if (&LocalRootOf(frame) == &frame) {
+    local_roots.push_back(frame.GetWeakPtr());
+  }
+  for (size_t i = 0; i < frame.ChildCount(); ++i) {
+    if (Frame* const child = frame.ChildAt(i)) {
+      AppendLocalRoots(*child, local_roots);
+    }
+  }
+}
+
 // How long moves wait for a frame at most.
 constexpr base::TimeDelta kMaxRafDelay = base::Seconds(5);
 
@@ -197,8 +212,18 @@ void FrameWidget::Close() {
 
 WebInputEventResult FrameWidget::HandleKeyboardEvent(
     const WebKeyboardEvent& event) {
+  // The browser process decides whether the key hides the cursor as it sends
+  // it, and the page hears of that behind what came before the key.
+  bool hides_cursor = false;
+  RunInContextOf(top_->GetFocusController().FocusedOrMainFrame(),
+                 [&event, &hides_cursor](Document& document) {
+                   hides_cursor = machine_cursor::IsHiddenBy(event, document);
+                 });
   // What came before a key goes out before it.
   DispatchRafAlignedInput();
+  if (hides_cursor) {
+    machine_cursor::Hide();
+  }
   // The default action of a key may run what takes its realm from the current
   // context, such as a navigation: that of the window which gets the event.
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
@@ -271,6 +296,9 @@ WebInputEventResult FrameWidget::HandleCharEvent(
 }
 
 void FrameWidget::HandleMouseEvent(const WebMouseEvent& event) {
+  if (event.type != WebMouseEvent::Type::kMouseLeave) {
+    machine_cursor::Show();
+  }
   if (event.type == WebMouseEvent::Type::kMouseMove) {
     if (HasPointerRawUpdateListeners(*top_, /*in_any_process=*/true)) {
       ++queued_raw_update_count_;
@@ -566,6 +594,20 @@ void FrameWidget::DispatchRoutedEvents(const std::vector<RoutedEvent>& events,
       DispatchMouseEvent(*local_root,
                          is_move ? coalesced_events[i].back() : events[i].event,
                          coalesced_events[i], is_raw_update);
+    }
+  }
+}
+
+void FrameWidget::RecomputeMouseHoverState() {
+  std::vector<base::WeakPtr<Frame>> local_roots;
+  AppendLocalRoots(*top_, local_roots);
+  for (const base::WeakPtr<Frame>& local_root : local_roots) {
+    const Document* const document =
+        local_root ? event_handling_util::DocumentOf(*local_root) : nullptr;
+    if (document && document->ExistingEventHandler()) {
+      RunInContextOf(*local_root, [](Document& shown) {
+        shown.EnsureEventHandler().RecomputeMouseHoverStateIfNeeded();
+      });
     }
   }
 }

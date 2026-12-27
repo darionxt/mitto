@@ -101,6 +101,20 @@ class MouseEventManager final
   void SetElementUnderMouse(Element* target, const WebMouseEvent& mouse_event);
   Element* GetElementUnderMouse() const { return element_under_mouse_.Get(); }
 
+  // Where the mouse is, for as long as it is over the document.
+  void SetLastKnownMousePosition(const WebMouseEvent& mouse_event);
+  bool IsMousePositionUnknown() const { return is_mouse_position_unknown_; }
+  const gfx::PointF& LastKnownMousePosition() const {
+    return last_known_mouse_position_;
+  }
+
+  // Of the topmost document of a process: a layout or a scroll in it or in a
+  // frame of it may have brought something else under the mouse.
+  void MarkHoverStateDirty();
+  // Then gives the events of a move that did not take place, which fires none
+  // but those of what the mouse leaves and enters.
+  void RecomputeMouseHoverStateIfNeeded();
+
   void NodeWillBeRemoved(Node& node);
   void PseudoElementWillBeRemoved(PseudoElement& pseudo_element,
                                   Element& parent);
@@ -114,6 +128,12 @@ class MouseEventManager final
  private:
   const cppgc::Member<Document> document_;
   ElementUnderPointer element_under_mouse_;
+  // Until the first event, and once the mouse has left the document.
+  bool is_mouse_position_unknown_ = true;
+  bool hover_state_dirty_ = false;
+  // PositionInWidget() and PositionInScreen() of the last event.
+  gfx::PointF last_known_mouse_position_;
+  gfx::PointF last_known_mouse_screen_position_;
 };
 
 }  // namespace mitto
