@@ -173,6 +173,7 @@ class HTMLAllCollection;
 class HTMLDialogElement;
 class HTMLElement;
 class HTMLHeadElement;
+class HTMLImageElement;
 class HTMLInputElement;
 class HTMLScriptElement;
 class HttpRefreshScheduler;
@@ -187,6 +188,7 @@ class ProcessingInstruction;
 class PropertyRegistry;
 class Range;
 class RenderBlockingResourceManager;
+class ResizeObserver;
 class SVGSVGElement;
 class ScopedStyleResolver;
 class Selection;
@@ -852,6 +854,10 @@ class Document : public Node {
     return media_query_matcher_.Get();
   }
   MediaQueryMatcher& EnsureMediaQueryMatcher();
+  // A lazy image whose source goes by the width of its own box hears of each
+  // new size of it.
+  void ObserveForLazyLoadedAutoSizedImg(HTMLImageElement& image);
+  void UnobserveForLazyLoadedAutoSizedImg(HTMLImageElement& image);
   // The color scheme that the document prefers changed, and with it every style
   // of the document, or its viewport did while styles waited. Its media query
   // lists hear of that with the next update of the styles, before which a
@@ -2133,6 +2139,7 @@ class Document : public Node {
   cppgc::Member<StyleImages> style_images_;
   cppgc::Member<FrameScrolling> frame_scrolling_;
   cppgc::Member<MediaQueryMatcher> media_query_matcher_;
+  cppgc::Member<ResizeObserver> lazy_loaded_auto_sized_img_observer_;
   cppgc::Member<NavigationScroll> navigation_scroll_;
   // Weak, as Blink's EventHandlerRegistry holds its targets.
   absl::flat_hash_set<Node*> pointer_raw_update_nodes_;

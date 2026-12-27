@@ -289,6 +289,7 @@ void HTMLImageElement::ImageAttributeChanged(const QualifiedName& name,
   } else if (name.local_name == u"loading") {
     // An image that is no longer lazy loads now.
     if (!HasLazyLoadingAttribute()) {
+      GetDocument().UnobserveForLazyLoadedAutoSizedImg(*this);
       image_loader_->LoadDeferredImage();
     }
   } else if (name.local_name == u"crossorigin") {
@@ -404,9 +405,13 @@ void HTMLImageElement::RemovedFrom(Node& insertion_point) {
     }
   }
   HTMLElement::RemovedFrom(insertion_point);
+  if (!GetDocument().StatePreservingAtomicMoveInProgress()) {
+    last_auto_sizes_width_.reset();
+  }
 }
 
 void HTMLImageElement::DidMoveToNewDocument(Document& old_document) {
+  old_document.UnobserveForLazyLoadedAutoSizedImg(*this);
   image_loader_->ElementDidMoveToNewDocument();
   HTMLElement::DidMoveToNewDocument(old_document);
   SelectSourceURL(ImageLoader::kUpdateIgnorePreviousError);
@@ -498,7 +503,20 @@ float HTMLImageElement::SourceSize(Element& element) {
       bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features());
   SizesAutoContext auto_context;
   auto_context.allows_auto_sizes = AllowAutoSizes();
+  if (auto_context.allows_auto_sizes) {
+    auto_context.rendered_width = RenderedWidth();
+    auto_context.last_auto_sizes_width = last_auto_sizes_width_;
+  }
   const SizesAttributeParser parser(values, features, sizes, auto_context);
+  is_auto_sized_ = parser.IsAuto();
+  if (is_auto_sized_ && auto_context.rendered_width) {
+    last_auto_sizes_width_ = auto_context.rendered_width;
+  }
+  if (is_auto_sized_ && HasLazyLoadingAttribute()) {
+    GetDocument().ObserveForLazyLoadedAutoSizedImg(*this);
+  } else {
+    GetDocument().UnobserveForLazyLoadedAutoSizedImg(*this);
+  }
   return parser.Size();
 }
 
@@ -530,6 +548,14 @@ void HTMLImageElement::SetBestFitURLAndDPRFromImageCandidate(
     matcher.AddViewportListener(*listener_);
   } else if (listener_) {
     matcher.RemoveViewportListener(*listener_);
+  }
+}
+
+void HTMLImageElement::OnResize() {
+  // Going without a box is no reason for another source:
+  // https://html.spec.whatwg.org/#relevant-mutations
+  if (is_auto_sized_ && HasLazyLoadingAttribute() && RenderedWidth()) {
+    SelectSourceURL(ImageLoader::kUpdateSizeChanged);
   }
 }
 

@@ -158,6 +158,7 @@
 #include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_head_element.h"
+#include "mitto/dom/html_image_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_plugin_element.h"
@@ -184,6 +185,7 @@
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/range.h"
 #include "mitto/dom/render_blocking_resource_manager.h"
+#include "mitto/dom/resize_observer.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/sanitizer.h"
 #include "mitto/dom/scoped_style_resolver.h"
@@ -448,6 +450,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(style_images_);
   visitor->Trace(frame_scrolling_);
   visitor->Trace(media_query_matcher_);
+  visitor->Trace(lazy_loaded_auto_sized_img_observer_);
   visitor->Trace(navigation_scroll_);
   visitor->Trace(render_blocking_resource_manager_);
   visitor->Trace(parser_);
@@ -2907,6 +2910,25 @@ bool Document::HasNewStyle(
     }
   }
   return false;
+}
+
+void Document::ObserveForLazyLoadedAutoSizedImg(HTMLImageElement& image) {
+  if (!window_) {
+    return;
+  }
+  if (!lazy_loaded_auto_sized_img_observer_) {
+    lazy_loaded_auto_sized_img_observer_ = ResizeObserver::CreateBeforeOthers(
+        *window_, base::BindRepeating([](Element& target) {
+          static_cast<HTMLImageElement&>(target).OnResize();
+        }));
+  }
+  lazy_loaded_auto_sized_img_observer_->Observe(&image);
+}
+
+void Document::UnobserveForLazyLoadedAutoSizedImg(HTMLImageElement& image) {
+  if (lazy_loaded_auto_sized_img_observer_) {
+    lazy_loaded_auto_sized_img_observer_->Unobserve(&image);
+  }
 }
 
 void Document::MediaQueryAffectingValueChanged() {

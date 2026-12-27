@@ -30,8 +30,7 @@ struct SizesAutoContext {
   // Whether the img allows auto-sizes: lazy, and its sizes is auto or
   // starts with "auto,".
   bool allows_auto_sizes = false;
-  // Its layout box's width while it is being rendered, which a Page without
-  // layout never has.
+  // Its layout box's width while it is being rendered.
   std::optional<float> rendered_width;
   // Its last auto-sizes width.
   std::optional<float> last_auto_sizes_width;

@@ -113,6 +113,8 @@ class HTMLImageElement final : public HTMLElement {
   void SelectSourceURL(ImageLoader::UpdateFromElementBehavior behavior);
   // The viewport of its document has another size.
   void NotifyViewportChanged();
+  // Its box has another size, whose width is its source size if that is auto.
+  void OnResize();
   // Blink's StartLoadingImageDocument(): an image document's img, whose
   // image is `content`, the document's own response, which its loader feeds,
   // and whose src is then the document's URL, which fetches nothing.
@@ -159,6 +161,9 @@ class HTMLImageElement final : public HTMLElement {
   void SetBestFitURLAndDPRFromImageCandidate(const ImageCandidate& candidate);
   // Whether it allows auto-sizes: lazy, and sizes auto or "auto,...".
   bool AllowAutoSizes() const;
+  // LayoutBoxWidth() while IsBeingRendered(): the width of its content as the
+  // last layout has it, or none without a box.
+  std::optional<float> RenderedWidth() const;
 
   cppgc::Member<ImageLoader> image_loader_;
   // While srcset gave the source.
@@ -168,6 +173,10 @@ class HTMLImageElement final : public HTMLElement {
   std::optional<std::u16string> best_fit_image_url_;
   // One over the density of the candidate that srcset chose.
   float image_device_pixel_ratio_ = 1;
+  // Whether the source size was auto.
+  bool is_auto_sized_ = false;
+  // https://html.spec.whatwg.org/#last-auto-sizes-width
+  std::optional<float> last_auto_sizes_width_;
   cppgc::Member<HTMLFormElement> form_;
   bool form_was_set_by_parser_ = false;
 };
