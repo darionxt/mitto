@@ -1265,6 +1265,11 @@ def test_without_the_feature_that_forbids_it_an_insecure_context_gets_raw_update
         _move(page, 10, 10)
         seen = page.evaluate("[isSecureContext, seen]", timeout=_TIMEOUT)
         assert seen == [False, ["pointerrawupdate", "pointermove"]]
+        # So does a second button that goes down.
+        page.mouse.down(timeout=_TIMEOUT)
+        page.evaluate("seen.length = 0", timeout=_TIMEOUT)
+        page.mouse.down("right", timeout=_TIMEOUT)
+        assert page.evaluate("seen.slice(0, 2)", timeout=_TIMEOUT) == ["pointerrawupdate", "pointermove"]
 
 
 def test_moves_on_a_line_predict_the_next(page: Any) -> None:

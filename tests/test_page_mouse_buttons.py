@@ -420,6 +420,26 @@ def test_a_capture_needs_a_pointer_that_is_there(page: Any) -> None:
     assert page.evaluate("a.hasPointerCapture(1)", timeout=_TIMEOUT) is False
 
 
+# By Blink's source, which looks for the capture before what is under the mouse.
+def test_a_raw_update_goes_to_the_element_that_has_the_pointer(page: Any) -> None:
+    page.evaluate(
+        """globalThis.raw = [];
+        a.addEventListener("pointerdown", ({pointerId}) => a.setPointerCapture(pointerId));
+        addEventListener("pointerrawupdate", ({target, clientX}) => {
+          // Windows may say again where the mouse is after a button.
+          if (raw.at(-1) !== `${target.id} ${clientX}`) raw.push(`${target.id} ${clientX}`);
+        });
+        0""",
+        timeout=_TIMEOUT,
+    )
+    for step in ((50, 50), "+left", (250, 50)):
+        _do(page, step)
+    assert page.evaluate("[isSecureContext, raw]", timeout=_TIMEOUT) == [True, ["a 50", "a 250"]]
+    for step in ("-left", (260, 50)):
+        _do(page, step)
+    assert page.evaluate("raw.at(-1)", timeout=_TIMEOUT) == "b 260"
+
+
 def test_a_button_is_pressed_in_the_viewport_alone(page: Any) -> None:
     with pytest.raises(PageInputError, match="viewport"):
         page.mouse.down(timeout=_TIMEOUT)

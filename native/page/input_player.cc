@@ -251,6 +251,7 @@ void InputPlayer::PlayMouseButton(const InputSample& sample) {
     return;
   }
   // A press there would be one on Chrome's own window or on another program's.
+  // While a button is down, Windows gives the window the next one there too.
   if (goes_down && mouse_.window() != input.window) {
     Refuse(PageInputOutcome::kOutsideViewport,
            "the mouse is not in the window's viewport");
