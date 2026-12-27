@@ -1,7 +1,10 @@
-// What the keys do that type nothing: key_case_harness.js says what a case is.
+// What the keys do that type nothing: key_case_harness.js says what a case is. The input that gets the focus back, the
+// keys beside selects in an editing host, the page keys that select, and what undo and one deletion after another leave
+// are from Chrome 157 for Testing on a Mac, where a DevTools client sent Windows' commands for the page keys, for
+// deletions and for undo.
 keyCases.add((() => {
   "use strict";
-  const { find, tree } = keyCases;
+  const { find, nameOf, note, tree } = keyCases;
   const FORM = (inside) => `<form id="f">${inside}</form><button id="after">after</button>`;
   const checked = () => [...document.querySelectorAll(":checked")].map((node) => node.id).join("+") || "nothing";
   const at_hash = () => {
@@ -21,6 +24,22 @@ keyCases.add((() => {
     html: `${LINES}${inside}</div>`, keys, skip: ["keydown", "keypress", "keyup", "selectstart"],
     report: () => tree(find("e")),
   });
+  // Where the caret is after each key in an editing host.
+  const steps = (inside, ...keys) => ({
+    html: `${LINES}${inside}</div>`, keys, skip: ["keydown", "keypress", "selectstart"],
+    describe: () => `${nameOf(getSelection().focusNode)} ${getSelection().focusOffset}`, report: () => tree(find("e")),
+  });
+  const PICK = (attributes) => `<select ${attributes}><option>c</option><option>d</option></select>`;
+  const times = (count, key) => Array(count).fill(key);
+  const PLAIN = ["keydown", "keypress", "keyup", "selectstart"];
+  // What an editing host has after each key, without the caret: only a Mac selects what an undone deletion brings back,
+  // and leaves out the beforeinput of a step whose selection was in an element that has gone.
+  const after_each = (inside, keys, more) => ({
+    html: `${LINES}${inside}</div>`, keys, skip: [...PLAIN, "beforeinput", "input"],
+    still: () => note(tree(find("e")).replace(/[|^]/g, "")), ...more,
+  });
+  // With the input types.
+  const types = (inside, keys) => after_each(inside, keys, { skip: PLAIN, describe: ({ inputType }) => inputType });
   // Where the caret is after each of `count` keys that move it by words.
   const words = (text, way, count) => ({
     html: `<div id="e" contenteditable style="font: 20px/20px Arial; width: 400px; white-space: pre-wrap">` +
@@ -116,6 +135,10 @@ keyCases.add((() => {
     "Space loses its button as the focus moves": {
       html: `<button id="a">a</button><button id="b">b</button>`, focus: "a",
       keys: ["down:Space", "Tab", "up:Space"],
+    },
+    "Space holds an input button that gets the focus back": {
+      html: `<input type="button" id="a" value="a"><button id="b">b</button>`, focus: "a", keys: ["Space"],
+      on: { keypress: () => { find("b").focus(); find("a").focus(); } },
     },
     "Enter with modifiers on a button": {
       html: `<button id="a">a</button>`, focus: "a", keys: ["Shift+Enter", "Control+Enter"],
@@ -585,6 +608,11 @@ keyCases.add((() => {
         `|${"0123456789ab".split("").join("<br>")}</div>`,
       keys: ["PageDown", "Shift+PageDown", "PageUp"], report: () => tree(find("e")),
     },
+    ...Object.fromEntries([["Down", 2], ["Up", 9]].map(([way, at]) => [`Shift and Page ${way} select without selectstart`, {
+      html: `<div id="e" contenteditable style="font: 20px/20px Arial; height: 100px; width: 400px; overflow: auto">` +
+        `${[..."0123456789ab"].map((c, i) => (i === at ? `|${c}` : c)).join("<br>")}</div>`,
+      keys: [`Shift+Page${way}`], cancel: ["selectstart"], report: () => tree(find("e")),
+    }])),
     "the arrows of text from right to left": {
       html: `<div id="e" contenteditable dir="rtl" style="font: 20px/20px Arial">\u05d0|\u05d1\u05d2</div>`,
       keys: ["ArrowLeft"], report: () => tree(find("e")),
@@ -636,6 +664,53 @@ keyCases.add((() => {
       html: `${LINES}ab|c</div><button id="b">b</button>`, last: () => find("b").focus(),
       keys: ["ArrowLeft"], report: () => tree(find("e")),
     },
+    "the arrows before a drop-down":
+      steps(`<p>ab</p>|${PICK("")}<p>ef</p>`, "ArrowRight", "ArrowRight", "ArrowRight"),
+    "Shift and the arrows before a drop-down":
+      steps(`<p>ab</p>|${PICK("")}<p>ef</p>`, "Shift+ArrowRight", "Shift+ArrowRight", "Shift+ArrowRight"),
+    "the arrows behind a drop-down": steps(`<p>ab</p>${PICK("")}|<p>ef</p>`, "ArrowLeft", "ArrowLeft", "ArrowLeft"),
+    "the arrows before drop-downs that begin an editing host":
+      steps(`|${PICK("")}<select></select>ef`, "ArrowRight", "ArrowRight", "ArrowRight"),
+    "the arrows before a drop-down whose text cannot be selected":
+      steps(`<p>ab</p>|${PICK(`style="user-select: none"`)}<p>ef</p>`, "ArrowRight", "ArrowRight"),
+    "Delete before a drop-down": steps(`<p>ab</p>|${PICK("")}<p>ef</p>`, "Delete"),
+    "Delete before a drop-down in a line of text": steps(`ab|${PICK("")}ef`, "Delete"),
+    "Backspace behind a drop-down": steps(`<p>ab</p>${PICK("")}|<p>ef</p>`, "Backspace"),
+    "Shift and the arrows before a list":
+      steps(`<p>ab</p>|${PICK("multiple")}<p>ef</p>`, "Shift+ArrowRight", "Shift+ArrowRight"),
+    "the arrows before an empty list":
+      steps(`<p>ab</p>|<select size="2"></select><p>ef</p>`, "ArrowRight", "ArrowRight"),
+    "Delete before a list": steps(`<p>ab</p>|${PICK("multiple")}<p>ef</p>`, "Delete"),
+    // The third undo takes a step that "Tab in a document in design mode" left: in design mode a step outlives its host.
+    "undo of Backspace out of an element":
+      after_each("a<b>bc|</b>", [...times(3, "Backspace"), ...times(3, "Control+z"), ...times(3, "Control+y")]),
+    "undo of Backspace of an element's last character":
+      after_each("ab<b>c|</b>", [...times(3, "Backspace"), ...times(2, "Control+z")]),
+    "undo of Backspace of one element after the other":
+      after_each("a<b>b</b><i>c</i><u>d|</u>", [...times(3, "Backspace"), ...times(3, "Control+z")]),
+    "undo of Backspace of typed text out of an element":
+      after_each("a<b>b|</b>", ["x", ...times(3, "Backspace"), ...times(4, "Control+z")]),
+    "undo of Backspace of images":
+      after_each("a<img><img><img>|", [...times(3, "Backspace"), ...times(3, "Control+z")]),
+    "undo of Delete out of an element": after_each("|<b>ab</b>c", [...times(3, "Delete"), ...times(3, "Control+z")]),
+    "undo of a script's deletions out of an element": after_each("a<b>bc|</b>", ["d", "d", "d", "u", "u"], {
+      skip: [...PLAIN.slice(1), "beforeinput", "input"], cancel: ["keydown"],
+      on: { keydown: ({ key }) => document.execCommand(key === "d" ? "delete" : "undo") },
+    }),
+    "undo of Enter before elements":
+      after_each("<p>ab|<b>cd</b><i>ef</i></p>", ["x", "Enter", "y", ...times(3, "Control+z")]),
+    "undo of Enter in an element":
+      after_each("<p>ab<b>c|d</b><i>ef</i></p>", ["x", "Enter", "y", ...times(3, "Control+z")]),
+    "undo of Enter at the end": after_each("<p>ab|</p>", ["x", "Enter", "y", ...times(2, "Control+z")]),
+    "undo of Shift and Enter before elements":
+      after_each("<p>ab|<b>cd</b><i>ef</i></p>", ["x", "Shift+Enter", "y", ...times(2, "Control+z")]),
+    "Backspace of a word, then of a character": types("one two three|", ["Control+Backspace", "Backspace"]),
+    "Backspace of a character, then of a word":
+      types("one two three|", ["Backspace", "Control+Backspace", "Backspace"]),
+    "Backspace of a word, then Delete": types("one two| three", ["Control+Backspace", "Delete", "Backspace"]),
+    // On Windows alone a word goes with the space behind it.
+    "Delete of a word, then of a character": types("|one-two", ["Control+Delete", "Delete"]),
+    "Delete of a word, then Backspace": types("a |one-two", ["Control+Delete", "Backspace", "Delete"]),
     "Enter in a search field without a form": {
       html: `<input type="search" id="a">`, focus: "a", keys: ["Enter"],
     },

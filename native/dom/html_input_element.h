@@ -272,8 +272,6 @@ class HTMLInputElement final : public TextControlElement {
                          InputDeviceCapabilities* source_capabilities) override;
   // HTMLFormControlElement: a text field's.
   bool CanTriggerImplicitSubmission() const override;
-  // Fires the search event of a search input.
-  void OnSearch();
   bool IsRadioButton() const {
     return GetCheckableType() == CheckableType::kRadio;
   }
@@ -314,6 +312,7 @@ class HTMLInputElement final : public TextControlElement {
   // (input_type.h), and the message of the first that it suffers from.
   bool TooLong() const override;
   bool TooShort() const override;
+  bool HasBadInput() const override;
   bool TypeMismatch() const override;
   bool ValueMissing() const override;
   bool PatternMismatch() const override;
@@ -345,7 +344,8 @@ class HTMLInputElement final : public TextControlElement {
   uint32_t InnerEditorValueLength() const override;
   bool SupportsPlaceholder() const override;
   // What the element's tree, if it is there, shows of the value: the inner
-  // editor holds it, and the placeholder shows without one.
+  // editor holds it, but where it has what the user typed for it, which may be
+  // no value, and the placeholder shows without one.
   void UpdateView();
   // The user agent's shadow root with the parts of the element, which this
   // makes if they are not there, or null for one that has none.
@@ -356,6 +356,8 @@ class HTMLInputElement final : public TextControlElement {
   Decimal RatioValue() const;
   // Element:
   void AdjustStyle(ComputedStyleBuilder& builder) const override;
+  // What the type lets a command insert.
+  std::u16string FilterBeforeTextInserted(const std::u16string& text) override;
   // ListedElement: a file input's button is disabled with it.
   void DisabledAttributeChanged() override;
   // Document::ProcessScheduledShadowTreeCreationsNow(): a text field gets its
@@ -382,12 +384,29 @@ class HTMLInputElement final : public TextControlElement {
   }
   void SetValue(const std::u16string& value,
                 TextControlSetValueSelection selection) override;
+  // SetValue() with the events of a user's edit.
+  void SetValue(const std::u16string& value,
+                TextFieldEventBehavior event_behavior) {
+    SetValue(value, event_behavior,
+             TextControlSetValueSelection::kSetSelectionToEnd);
+  }
+  void SetValue(const std::u16string& value,
+                TextFieldEventBehavior event_behavior,
+                TextControlSetValueSelection selection);
+  void SetValueForUser(const std::u16string& value) {
+    SetValue(value, TextFieldEventBehavior::kDispatchChangeEvent);
+  }
   // Blink's SetNonAttributeValue(): its own value, now dirty.
   void SetNonAttributeValue(const std::u16string& sanitized_value);
+  // The same for a user's edit, whose change event comes later.
+  void SetNonAttributeValueByUserEdit(const std::u16string& sanitized_value);
   // Blink's SetNonDirtyValue(): SetValue(), and the value not dirty.
   void SetNonDirtyValue(const std::u16string& value);
+  // Fires the search event of its type.
+  void OnSearch();
   // Blink's SetValueFromRenderer(): its own value, dirty, set as the control
-  // would set it, which a new multiple attribute does to an email input.
+  // would set it, which typing does, and a new multiple attribute to an email
+  // input.
   void SetValueFromRenderer(const std::u16string& value);
   // Whether a script or the control has set its own value since the value
   // attribute or a type change last did.
@@ -449,6 +468,7 @@ class HTMLInputElement final : public TextControlElement {
   void CreateInnerEditorElementIfNecessary() override;
   bool IsInnerEditorValueEmpty() const override;
   Element* UpdatePlaceholderText() override;
+  void SubtreeHasChanged() override;
   // Node: a copy keeps the checkedness, whether it is dirty, and the
   // indeterminate flag, as Blink's CloneNonAttributePropertiesFrom() has it.
   Node* CloneWithoutChildren(Document& document) const override;
@@ -538,6 +558,8 @@ class HTMLInputElement final : public TextControlElement {
   // Its own value, the value of the value mode, and whether it is dirty.
   std::u16string non_attribute_value_;
   bool has_dirty_value_ = false;
+  // Whether the inner editor may hold another text than the value gives.
+  bool needs_to_update_view_value_ = true;
   bool is_checked_ = false;
   bool dirty_checkedness_ = false;
   bool is_indeterminate_ = false;

@@ -651,6 +651,7 @@ void StyleEngine::AddFeaturesOf(const RuleSet& rules, bool with_structure) {
   }
   if (with_structure) {
     rule_features_.Add(rules.Features());
+    may_have_container_rules_ |= rules.HasContainers();
   } else {
     rule_features_.AddWithoutStructure(rules.Features());
   }

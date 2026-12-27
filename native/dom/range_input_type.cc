@@ -31,16 +31,25 @@
 
 #include "mitto/dom/range_input_type.h"
 
+#include <algorithm>
+
+#include "base/check.h"
+#include "base/strings/string_util.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/event_queue_scope.h"
 #include "mitto/dom/html_div_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/platform_locale.h"
 #include "mitto/dom/shadow_element_utils.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/slider_thumb_element.h"
+#include "mitto/dom/text_control_element.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/style_text_types.h"
+#include "mitto/style/writing_mode_utils.h"
 
 namespace mitto {
 
@@ -171,6 +180,68 @@ void RangeInputType::WarnIfValueIsInvalid(std::u16string_view value) const {
       "The specified value {} cannot be parsed, or is out of range.", value);
 }
 
+void RangeInputType::HandleKeydownEvent(KeyboardEvent& event) {
+  if (GetElement().IsDisabledFormControl()) {
+    return;
+  }
+
+  const std::u16string& key = event.Key();
+
+  const Decimal current = ParseToNumberOrNaN(GetElement().Value());
+  DCHECK(current.IsFinite());
+
+  const StepRange step_range(CreateStepRange(kRejectAny));
+
+  // FIXME: We can't use stepUp() for the step value "any". So, we increase
+  // or decrease the value by 1/100 of the value range. Is it reasonable?
+  const Decimal step = base::EqualsCaseInsensitiveASCII(
+                           AttributeOf(GetElement(), u"step"), u"any")
+                           ? (step_range.Maximum() - step_range.Minimum()) / 100
+                           : step_range.Step();
+  const Decimal big_step =
+      std::max((step_range.Maximum() - step_range.Minimum()) / 10, step);
+
+  // Blink takes `appearance: slider-vertical` for `writing-mode: vertical-rl;
+  // direction: rtl` only with a feature that is off in Chrome.
+  const ComputedStyle* const style = GetElement().GetComputedStyle();
+  const PhysicalToLogical<std::u16string_view> key_mapper(
+      style ? style->GetWritingDirection()
+            : WritingDirectionMode(WritingMode::kHorizontalTb,
+                                   TextDirection::kLtr),
+      u"ArrowUp", u"ArrowRight", u"ArrowDown", u"ArrowLeft");
+  const bool is_up =
+      key == key_mapper.InlineEnd() || key == key_mapper.LineOver();
+  const bool is_down =
+      key == key_mapper.InlineStart() || key == key_mapper.LineUnder();
+
+  Decimal new_value;
+  if (is_up) {
+    new_value = current + step;
+  } else if (is_down) {
+    new_value = current - step;
+  } else if (key == u"PageUp") {
+    new_value = current + big_step;
+  } else if (key == u"PageDown") {
+    new_value = current - big_step;
+  } else if (key == u"Home") {
+    new_value = step_range.Minimum();
+  } else if (key == u"End") {
+    new_value = step_range.Maximum();
+  } else {
+    return;  // Did not match any key binding.
+  }
+
+  new_value = step_range.ClampValue(new_value);
+
+  if (new_value != current) {
+    const EventQueueScope scope;
+    SetValueAsDecimal(new_value,
+                      TextFieldEventBehavior::kDispatchInputAndChangeEvent);
+  }
+
+  event.SetDefaultHandled();
+}
+
 double RangeInputType::ValueAsDouble() const {
   return ParseToDoubleForNumberType(GetElement().Value());
 }
@@ -178,7 +249,8 @@ double RangeInputType::ValueAsDouble() const {
 void RangeInputType::SetValueAsDouble(
     double new_value,
     bindings::ExceptionState& exception_state) const {
-  SetValueAsDecimal(Decimal::FromDouble(new_value));
+  SetValueAsDecimal(Decimal::FromDouble(new_value),
+                    TextFieldEventBehavior::kDispatchNoEvent);
 }
 
 bool RangeInputType::SupportsRequired() const {
