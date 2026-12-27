@@ -77,6 +77,27 @@ def test_tasks_wait_for_the_frame_that_a_key_asked_for(page: Any) -> None:
     assert page.evaluate("firsts.filter(([first]) => first === 'frame').length", timeout=_TIMEOUT_SECONDS) >= 3
 
 
+def test_no_key_changes_a_text_field_without_its_value(page: Any) -> None:
+    script = """(() => {
+      document.body.innerHTML = `<p contenteditable>text</p><input id="a" value="field">`;
+      const [host] = document.body.children;
+      const field = document.getElementById("a");
+      window.inputs = 0;
+      field.addEventListener("input", () => ++inputs);
+      host.addEventListener("beforeinput", () => { field.focus(); field.select(); });
+      host.focus();
+      getSelection().selectAllChildren(host);
+    })()"""
+    page.evaluate(script, timeout=_TIMEOUT_SECONDS)
+    page.press("Backspace", timeout=_TIMEOUT_SECONDS)
+    left = page.evaluate(
+        '[document.activeElement.id, document.querySelector("p").textContent, a.value !== "field", inputs > 0]',
+        timeout=_TIMEOUT_SECONDS,
+    )
+    assert left[:2] == ["a", "text"]
+    assert left[2] == left[3]
+
+
 def test_control_and_a_in_a_text_field_leaves_the_document_around_it(page: Any) -> None:
     script = """(() => {
       document.body.innerHTML = `<p>text around</p><input id="a" value="field">`;

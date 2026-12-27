@@ -1130,6 +1130,9 @@ class TypeMapper:
 
     def default_value(self, idl_type: IdlType, literal: str, where: str) -> str:
         """The C++ expression of a default value, as the IDL file writes it."""
+        if self.trusted_string(idl_type) is not None and literal.startswith('"'):
+            # The string of a sink of Trusted Types, such as execCommand()'s value = "".
+            return f"bindings::TrustedString{{.value = u{literal}}}"
         idl_type = self.reduce(idl_type)
         kind = idl_type.kind
         if kind is TypeKind.BOOLEAN and literal in ("true", "false"):
