@@ -204,8 +204,10 @@ void InputPlayer::PlayMouseMove(const InputSample& sample) {
   const uint64_t window = playing_->input.window;
   const std::vector<MachineMouse::Report> reports = mouse_.Move(
       window, gfx::Point(sample.x, sample.y), keyboard_.Modifiers());
-  if (reports.empty()) {
+  if (reports.empty() && mouse_.window()) {
     Post(InputStep::KeptMove());
+  } else if (reports.empty()) {
+    Post(InputStep::Pause());
   }
   for (const MachineMouse::Report& report : reports) {
     PendingUserInput::OnEnqueue(report.window, PendingMouseEvent(report.event));
