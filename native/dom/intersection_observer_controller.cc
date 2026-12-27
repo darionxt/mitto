@@ -10,6 +10,18 @@
 //           (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
 // Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+//                     1999 Lars Knoll <knoll@kde.org>
+//                     1999 Antti Koivisto <koivisto@kde.org>
+//                     2000 Simon Hausmann <hausmann@kde.org>
+//                     2000 Stefan Schimanski <1Stein@gmx.de>
+//                     2001 George Staikos <staikos@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2005 Alexey Proskuryakov <ap@nypop.com>
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2008 Eric Seidel <eric@webkit.org>
+// Copyright (C) 2008 Google Inc.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -161,6 +173,11 @@ void IntersectionObserverController::UpdateViewportIntersectionsForSubtree(
   // dirty, this will create a degenerate "not intersecting" notification.
   if (IntersectionObserverController* const controller =
           window.GetIntersectionObserverController()) {
+    // Those with implicit roots look again already.
+    if (flags.Has(IntersectionObservation::kImplicitRootObserversNeedUpdate) &&
+        controller->HasFrameMoved(context.GetFramePlaces())) {
+      flags.Put(IntersectionObservation::kExplicitRootObserversNeedUpdate);
+    }
     controller->ComputeIntersections(flags, context);
   }
 
@@ -231,6 +248,7 @@ void IntersectionObserverController::ComputeIntersections(
         observer->SetTracker(nullptr);
         return true;
       });
+  context.ForgetRootGeometry();
   for (size_t i = 0; i < tracked_explicit_root_observers_.size(); ++i) {
     if (IntersectionObserver* const observer =
             tracked_explicit_root_observers_[i]) {
@@ -284,6 +302,34 @@ void IntersectionObserverController::ComputeIntersections(
   if (delay != base::TimeDelta::Max()) {
     ScheduleDelayedIntersection(delay);
   }
+}
+
+bool IntersectionObserverController::HasFrameMoved(FramePlaces& places) {
+  bool tracks_visibility = false;
+  bool has_observer = false;
+  for (size_t i = 0; i < tracked_explicit_root_observers_.size(); ++i) {
+    if (const IntersectionObserver* const observer =
+            tracked_explicit_root_observers_[i]) {
+      has_observer = true;
+      tracks_visibility |= observer->TrackVisibility();
+    }
+  }
+  const LayoutView* const view = window_->GetDocument().GetLayoutView();
+  if (!has_observer || !view || FramePlaces::LocalRootView(*view) != view) {
+    return false;
+  }
+  const FramePlaces::Place* const place = places.PlaceOf(*view);
+  if (!place) {
+    return false;
+  }
+  // Blink's occlusion state is unknown while nothing in the frame asks for it.
+  const bool is_not_occluded =
+      tracks_visibility && places.IsGuaranteedNotOccluded(*view);
+  const bool has_moved =
+      std::exchange(viewport_intersection_, place->viewport_intersection) !=
+      place->viewport_intersection;
+  return std::exchange(is_not_occluded_, is_not_occluded) != is_not_occluded ||
+         has_moved;
 }
 
 void IntersectionObserverController::AddTrackedObserver(

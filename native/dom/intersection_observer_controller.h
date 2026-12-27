@@ -6,6 +6,18 @@
 //           (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
 // Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+//                     1999 Lars Knoll <knoll@kde.org>
+//                     1999 Antti Koivisto <koivisto@kde.org>
+//                     2000 Simon Hausmann <hausmann@kde.org>
+//                     2000 Stefan Schimanski <1Stein@gmx.de>
+//                     2001 George Staikos <staikos@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2005 Alexey Proskuryakov <ap@nypop.com>
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2008 Eric Seidel <eric@webkit.org>
+// Copyright (C) 2008 Google Inc.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -34,6 +46,7 @@
 // Upstream: third_party/blink/renderer/core/frame/local_frame_view.cc
 // Upstream: third_party/blink/renderer/core/intersection_observer/intersection_observer_controller.h
 // Upstream: third_party/blink/renderer/core/intersection_observer/intersection_observer_controller.cc
+// Upstream: third_party/blink/renderer/core/frame/local_frame.cc
 
 #ifndef MITTO_DOM_INTERSECTION_OBSERVER_CONTROLLER_H_
 #define MITTO_DOM_INTERSECTION_OBSERVER_CONTROLLER_H_
@@ -48,6 +61,7 @@
 #include "mitto/dom/intersection_observation.h"
 #include "mitto/layout/ink_overflow.h"
 #include "mitto/layout/paint_properties.h"
+#include "ui/gfx/geometry/rect.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
@@ -77,6 +91,10 @@ class ComputeIntersectionsContext {
   // out.
   std::optional<IntersectionGeometry::RootGeometry>& GetRootGeometry(
       const IntersectionObserver& observer);
+  // The next targets are of another document. The window that is their implicit
+  // root may then be another frame's, even with the same observer: Blink has a
+  // context for each LocalFrame::LocalFrameRoot().
+  void ForgetRootGeometry() { root_geometry_observer_ = nullptr; }
   FramePlaces& GetFramePlaces() { return places_; }
 
   // An observation whose observer has a delay is due in `delay`.
@@ -143,6 +161,11 @@ class IntersectionObserverController final
 
   void ComputeIntersections(ComputeFlags flags,
                             ComputeIntersectionsContext& context);
+  // LocalFrame::SetViewportIntersectionFromParent(): whether something else
+  // shows of the window's frame than when this was last asked, or something
+  // covers it now or no longer does. Never for a frame in the process of the
+  // one around it.
+  bool HasFrameMoved(FramePlaces& places);
   // LocalFrameView::ScheduleDelayedIntersection().
   void ScheduleDelayedIntersection(base::TimeDelta delay);
   void DeliverNotifications();
@@ -158,6 +181,9 @@ class IntersectionObserverController final
   // notifications, and the DOM's own with such.
   HeapVector<IntersectionObserver> pending_intersection_observers_;
   HeapVector<IntersectionObserver> pending_synchronous_observers_;
+  // What HasFrameMoved() found last, while observers with a root ask.
+  gfx::Rect viewport_intersection_;
+  bool is_not_occluded_ = false;
   // When the task of ScheduleDelayedIntersection() runs, or null without one.
   base::TimeTicks delayed_intersection_time_;
 };
