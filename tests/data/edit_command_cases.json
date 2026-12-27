@@ -1,0 +1,799 @@
+{
+  "deleting/4922367.html": [
+    {"input": "<div contenteditable><div>|<br></div>^<table><tbody><tr><td>1</td><td>2</td></tr></tbody></table></div>", "commands": [["delete"]], "expected": "<div contenteditable><div>|<table><tbody><tr><td>1</td><td>2</td></tr></tbody></table></div></div>"}
+  ],
+  "deleting/5032066.html": [
+    {"input": "<div contenteditable><table><tbody><tr><td>abc</td></tr></tbody></table><div>|XYZ</div></div>", "commands": [["Delete"]], "expected": "<div contenteditable><table><tbody><tr><td>abc</td></tr></tbody></table>|XYZ</div>"}
+  ],
+  "deleting/5115601.html": [
+    {"input": "<div contenteditable><table border=\"1\" contenteditable=\"false\"><tr><td><span contenteditable>^foo</span></td></tr></table><span>x|</span>bar</div>", "commands": [["delete"]], "expected": "<div contenteditable><table border=\"1\" contenteditable=\"false\"><tbody><tr><td><span contenteditable>|</span></td></tr></tbody></table><span>x</span>bar</div>"}
+  ],
+  "deleting/5144139-2.html": [
+    {"input": "<div contenteditable id=\"div\">^<table contenteditable=\"false\"><tbody><tr><td>foo</td><td contenteditable>bar|</td><td>baz</td></tr></tbody></table></div>", "commands": [["Delete"]], "expected": "<div contenteditable id=\"div\">|<table contenteditable=\"false\"><tbody><tr><td>foo</td><td contenteditable>bar</td><td>baz</td></tr></tbody></table></div>"}
+  ],
+  "deleting/5272440.html": [
+    {"input": "<div><span contenteditable>x|</span></div>", "commands": [["Delete"]], "expected": "<div><span contenteditable>|</span></div>"}
+  ],
+  "deleting/5369009.html": [
+    {"input": "<style>#d1 span { float:right; }</style><div contenteditable><div id=\"d1\">Hello</div><div id=\"d2\" style=\"font-weight:bold\">|World</div></div>", "commands": [["Delete"]], "expected": "<style>#d1 span { float:right; }</style><div contenteditable><div id=\"d1\">Hello|<span style=\"font-weight: bold; float: none;\">World</span></div></div>"}
+  ],
+  "deleting/6026335.html": [
+    {"input": "<div contenteditable><div contenteditable=\"false\"><span>&nbsp;</span><span contenteditable>^Hello</span></div><div>|<br></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div contenteditable=\"false\"><span>\u00a0</span><span contenteditable>|</span></div><div><br></div></div>"},
+    {"input": "<div contenteditable><div contenteditable=\"false\"><span>\u00a0</span><span contenteditable>|</span></div><div><br></div></div>", "commands": [["insertText", "Text"]], "expected": "<div contenteditable><div contenteditable=\"false\"><span>\u00a0</span><span contenteditable>Text|</span></div><div><br></div></div>"}
+  ],
+  "deleting/backspace-merge-into-block.html": [
+    {"input": "<div contenteditable=\"true\"><h1>Heading 1:</h1>^<p>|paragraph was merged.</p></div>", "commands": [["delete"]], "expected": "<div contenteditable=\"true\"><h1>Heading 1:|paragraph was merged.</h1></div>"},
+    {"input": "<div contenteditable=\"true\"><pre>Preformatted text:</pre>^<p>|paragraph was merged.</p></div>", "commands": [["delete"]], "expected": "<div contenteditable=\"true\"><pre>Preformatted text:|paragraph was merged.</pre></div>"},
+    {"input": "<div contenteditable=\"true\"><ul><li>List Item:</li></ul>^<p>|paragraph was merged.</p></div>", "commands": [["delete"]], "expected": "<div contenteditable=\"true\"><ul><li>List Item:|paragraph was merged.</li></ul></div>"},
+    {"input": "<div contenteditable=\"true\"><table><tbody><tr><td>Table:</td></tr></tbody></table>^<p>|paragraph was merged.</p></div>", "commands": [["delete"]], "expected": "<div contenteditable=\"true\"><table><tbody><tr><td>Table:</td></tr></tbody></table>|paragraph was merged.</div>"}
+  ],
+  "deleting/backspace_after_contenteditable_false_elements.html": [
+    {"input": "<div><div contenteditable=\"true\">Hello<span class=\"ph\" contenteditable=\"false\">ph1</span><span class=\"ph\" contenteditable=\"false\">ph2</span>|</div></div>", "commands": [["delete"]], "expected": "<div><div contenteditable=\"true\">Hello<span class=\"ph\" contenteditable=\"false\">ph1</span>|</div></div>"},
+    {"input": "<div><div contenteditable=\"true\">Hello|<span class=\"ph\" contenteditable=\"false\">ph1</span><span class=\"ph\" contenteditable=\"false\">ph2</span></div></div>", "commands": [["forwardDelete"]], "expected": "<div><div contenteditable=\"true\">Hello|<span class=\"ph\" contenteditable=\"false\">ph2</span></div></div>"}
+  ],
+  "deleting/delete-3608430-fix.html": [
+    {"input": "<div contenteditable>ab <i> </i> <img src=\"../resources/abe.png\">|", "commands": [["delete"]], "expected": "<div contenteditable>ab\u00a0|</div>"},
+    {"input": "<div contenteditable>ab<i> </i> <img src=\"../resources/abe.png\">|", "commands": [["delete"]], "expected": "<div contenteditable>ab<i>\u00a0|</i></div>"}
+  ],
+  "deleting/delete-3928305-fix.html": [
+    {"input": "<div contenteditable><div><p>foo</p>^bar|<p>baz</p></div></div>", "commands": [["Delete"]], "expected": "<div contenteditable><p>foo</p>|<br><p>baz</p></div>"}
+  ],
+  "deleting/delete-across-blocks-with-uneditable-elements.html": [
+    {"input": "<div contenteditable><div>An Editable Block</div><div>|<span contenteditable=\"false\">\"First Inline Element\"</span><span contenteditable=\"false\">\"Second Inline Element\"</span></div></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div>An Editable Block<span contenteditable=\"false\">|\"First Inline Element\"</span><span contenteditable=\"false\">\"Second Inline Element\"</span></div></div>"},
+    {"input": "<div contenteditable><div>An Editable Block</div><div>|Some text<span contenteditable=\"false\">\"First Inline Element\"</span>more text<span contenteditable=\"false\">\"Second Inline Element\"</span></div></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div>An Editable Block|Some text<span contenteditable=\"false\">\"First Inline Element\"</span>more text<span contenteditable=\"false\">\"Second Inline Element\"</span></div></div>"},
+    {"input": "<div contenteditable><div>An Editable Block</div><div>|<span contenteditable=\"false\">\"First Inline Element\"</span><span contenteditable=\"false\" style=\"user-select: all;\">\"Second Inline Element\"</span></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div>An Editable Block<span contenteditable=\"false\">|\"First Inline Element\"</span><span contenteditable=\"false\" style=\"user-select: all;\">\"Second Inline Element\"</span></div></div>"}
+  ],
+  "deleting/delete-across-editable-content-boundaries-2.html": [
+    {"input": "<div contenteditable><table contenteditable=\"false\"><tr><td>foo</td><td contenteditable>bar <span>^baz</span></td><td>qux</td></tr></table>Editable <span>|content</span></div>", "commands": [["delete"]], "expected": "<div contenteditable><table contenteditable=\"false\"><tbody><tr><td>foo</td><td contenteditable>bar\u00a0|</td><td>qux</td></tr></tbody></table>Editable <span>content</span></div>"}
+  ],
+  "deleting/delete-across-editable-content-boundaries-3.html": [
+    {"input": "<div contenteditable><table contenteditable=\"false\"><tbody><tr><td contenteditable>foo|bar</td><td contenteditable>baz<span contenteditable=\"false\">abc</span>def</td></tr></tbody></table>ghi^jk</div>", "commands": [["delete"]], "expected": "<div contenteditable><table contenteditable=\"false\"><tbody><tr><td contenteditable>foobar</td><td contenteditable>baz<span contenteditable=\"false\">abc</span>def</td></tr></tbody></table>|jk</div>"}
+  ],
+  "deleting/delete-and-undo.html": [
+    {"input": "<div contenteditable>foo ^bar |baz</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>foo ^bar |baz</div>"}
+  ],
+  "deleting/delete-at-paragraph-boundaries-011.html": [
+    {"input": "<div contenteditable><p>hello</p><p>^<br></p>|<br></div>", "commands": [["Delete"]], "expected": "<div contenteditable><p>hello</p><p>|<br></p></div>"}
+  ],
+  "deleting/delete-at-start-or-end.html": [
+    {"input": "<div contenteditable>|</div>", "commands": [["delete"]], "expected": "<div contenteditable>|</div>"},
+    {"input": "<div contenteditable>|</div>", "commands": [["forwardDelete"]], "expected": "<div contenteditable>|</div>"}
+  ],
+  "deleting/delete-block-contents.html": [
+    {"input": "<div contenteditable><span>|foo   bar             baz</span></div>", "commands": [["selectAll"], ["delete"]], "expected": "<div contenteditable>|<br></div>"},
+    {"input": "<div contenteditable><span>^foo   bar             baz|</span></div>", "commands": [["delete"]], "expected": "<div contenteditable>|<br></div>"}
+  ],
+  "deleting/delete-block-merge-contents-010.html": [
+    {"input": "<div contenteditable>One<div>|Two<br><div>Three<br></div></div>Four</div>", "commands": [["delete"]], "expected": "<div contenteditable>One|Two<div><div>Three<br></div></div>Four</div>"},
+    {"input": "<div contenteditable>OneTwo<div><div>|Three<br></div></div>Four</div>", "commands": [["delete"]], "expected": "<div contenteditable>OneTwo|Three<br>Four</div>"},
+    {"input": "<div contenteditable>OneTwoThree<br>|Four</div>", "commands": [["delete"]], "expected": "<div contenteditable>OneTwoThree|Four</div>"}
+  ],
+  "deleting/delete-block-table.html": [
+    {"input": "<div contenteditable=\"true\" id=\"root\"><div>Before</div><table style=\"border:3px solid #aaa;\"><tr><td>Foo</td><td>baz</td></tr><tr><td>bar</td><td>buffalo</td></tr></table><span id=\"start\">^a|fter</span></div>", "commands": [["delete"], ["delete"], ["delete"]], "expected": "<div contenteditable=\"true\" id=\"root\"><div>Before</div><table style=\"border:3px solid #aaa;\"><tbody><tr><td>Foo</td><td>baz</td></tr><tr><td>bar</td><td>buffalo</td></tr></tbody></table>|fter</div>"}
+  ],
+  "deleting/delete-br-011.html": [
+    {"input": "<div contenteditable>foo<div><br></div>|<br></div>", "commands": [["delete"]], "expected": "<div contenteditable>foo<div>|<br></div></div>"}
+  ],
+  "deleting/delete-br-013.html": [
+    {"input": "<div contenteditable><span style=\"text-decoration: underline;\">abc</span><div>|<br></div></div>", "commands": [["Delete"]], "expected": "<div contenteditable><span style=\"text-decoration: underline;\">abc|</span></div>"}
+  ],
+  "deleting/delete-character-001.html": [
+    {"input": "<div contenteditable>fo|o   bar    baz</div>", "commands": [["delete"]], "expected": "<div contenteditable>f|o   bar    baz</div>"}
+  ],
+  "deleting/delete-contiguous-ws-001.html": [
+    {"input": "<div contenteditable><span>foo    ^bar|   \nbaz</span></div>", "commands": [["delete"]], "expected": "<div contenteditable><span>foo\u00a0| baz</span></div>"}
+  ],
+  "deleting/delete-element-with-fully-selected.html": [
+    {"input": "<div contenteditable>Test\u200b|<span></span></div>", "commands": [["delete"]], "expected": "<div contenteditable>Test|<span></span></div>"},
+    {"input": "<div contenteditable>Test\u200b|<span></span></div>", "commands": [["delete"], ["undo"], ["redo"]], "expected": "<div contenteditable>Test|<span></span></div>"},
+    {"input": "<div contenteditable>Test\u200b<span>|</span></div>", "commands": [["delete"]], "expected": "<div contenteditable>Test|</div>"},
+    {"input": "<div contenteditable>Test\u200b<span>|1</span></div>", "commands": [["delete"]], "expected": "<div contenteditable>Test|<span>1</span></div>"}
+  ],
+  "deleting/delete-first-list-item.html": [
+    {"input": "<div contenteditable><ul><li style=\"font-weight: bold\">|</li><li>bar</li></ul></div>", "commands": [["delete"]], "expected": "<div contenteditable><div><b>|<br></b></div><ul><li>bar</li></ul></div>"}
+  ],
+  "deleting/delete-hr.html": [
+    {"input": "<div contenteditable><div>Before</div><hr>a|fter</div", "commands": [["delete"], ["delete"]], "expected": "<div contenteditable><div>Before</div>|fter</div>"}
+  ],
+  "deleting/delete-leading-ws-001.html": [
+    {"input": "<div contenteditable>f   ^baz|</div>", "commands": [["delete"]], "expected": "<div contenteditable>f\u00a0|</div>"}
+  ],
+  "deleting/delete-line-001.html": [
+    {"input": "<div contenteditable><div>^There is a tide<br>|in the affairs of men</div></div>", "commands": [["Delete"]], "expected": "<div contenteditable><div>|in the affairs of men</div></div>"}
+  ],
+  "deleting/delete-line-002.html": [
+    {"input": "<div contenteditable><div>^There is a tide</div><div>|in the affairs of men</div></div>", "commands": [["Delete"]], "expected": "<div contenteditable><div>|in the affairs of men</div></div>"}
+  ],
+  "deleting/delete-line-003.html": [
+    {"input": "<div contenteditable style=\"font-size: 24px; width: 600px;\">There is a tide^<br>in the affairs of men|<br>Which taken at the flood</div>", "commands": [["delete"]], "expected": "<div contenteditable style=\"font-size: 24px; width: 600px;\">There is a tide|<br>Which taken at the flood</div>"}
+  ],
+  "deleting/delete-line-004.html": [
+    {"input": "<div contenteditable><div>There is a tide</div><div>^in the affairs of men</div><div>|Which taken at the flood</div></div>", "commands": [["Delete"]], "expected": "<div contenteditable><div>There is a tide</div><div>|Which taken at the flood</div></div>"}
+  ],
+  "deleting/delete-line-005.html": [
+    {"input": "<div contenteditable><div>^There is a tide<br>in the affairs of men<br>|Which taken at the flood</div></div>", "commands": [["Delete"]], "expected": "<div contenteditable><div>|Which taken at the flood</div></div>"}
+  ],
+  "deleting/delete-line-006.html": [
+    {"input": "<div contenteditable><div>^There is a tide</div><div>in the affairs of men</div><div>|Which taken at the flood</div></div>", "commands": [["Delete"]], "expected": "<div contenteditable><div>|Which taken at the flood</div></div>"}
+  ],
+  "deleting/delete-line-007.html": [
+    {"input": "<div contenteditable><div>^There is a tide<br>in the affairs of men</div><div>|Which taken at the flood</div></div>", "commands": [["Delete"]], "expected": "<div contenteditable><div>|Which taken at the flood</div></div>"}
+  ],
+  "deleting/delete-line-008.html": [
+    {"input": "<div contenteditable><div>^There is a tide</div><div>in the affairs of men<br>|Which taken at the flood</div></div>", "commands": [["Delete"]], "expected": "<div contenteditable><div>|Which taken at the flood</div></div>"}
+  ],
+  "deleting/delete-line-009.html": [
+    {"input": "<div contenteditable><div>^There is a tide<br>in the affairs of men|</div><div>Which taken at the flood</div></div>", "commands": [["Delete"]], "expected": "<div contenteditable><div>|<br></div><div>Which taken at the flood</div></div>"}
+  ],
+  "deleting/delete-line-010.html": [
+    {"input": "<div contenteditable><div>^abc</div><div>def|<br>ghi</div></div>", "commands": [["Delete"]], "expected": "<div contenteditable><div>|<br></div><div>ghi</div></div>"}
+  ],
+  "deleting/delete-line-011.html": [
+    {"input": "<div contenteditable><div>There is a^ tide<br>in the affairs of men</div><div>|Which taken at the flood</div></div>", "commands": [["Delete"]], "expected": "<div contenteditable><div>There is a|Which taken at the flood</div></div>"}
+  ],
+  "deleting/delete-line-012.html": [
+    {"input": "<div contenteditable><div>There is a^ tide</div><div>in the affairs of men<br>|Which taken at the flood</div></div>", "commands": [["Delete"]], "expected": "<div contenteditable><div>There is a|Which taken at the flood</div></div>"}
+  ],
+  "deleting/delete-line-015.html": [
+    {"input": "<div contenteditable><div>a</div><div>^<br></div>|<br></div>", "commands": [["Delete"]], "expected": "<div contenteditable><div>a</div><div>|<br></div></div>"}
+  ],
+  "deleting/delete-line-016.html": [
+    {"input": "<div contenteditable><div>a</div><div style=\"min-height:50px\">^</div>|<br></div>", "commands": [["Delete"]], "expected": "<div contenteditable><div>a</div><div style=\"min-height:50px\">|<br></div></div>"}
+  ],
+  "deleting/delete-line-017.html": [
+    {"input": "<div contenteditable><div>a</div>^<br><div>|b</div></div>", "commands": [["Delete"]], "expected": "<div contenteditable><div>a</div><div>|b</div></div>"}
+  ],
+  "deleting/delete-list-items-in-table-cell.html": [
+    {"input": "<div contenteditable=\"true\"><table><tr><td><ol><li>a</li><li>|</li></ol></td><td>b</td></tr></table></div>", "commands": [["Delete"]], "expected": "<div contenteditable=\"true\"><table><tbody><tr><td><ol><li>a|</li></ol></td><td>b</td></tr></tbody></table></div>"},
+    {"input": "<div contenteditable=\"true\"><table><tr><td><ul><li>a</li><li>|</li></ul></td><td>b</td></tr></table></div>", "commands": [["Delete"]], "expected": "<div contenteditable=\"true\"><table><tbody><tr><td><ul><li>a|</li></ul></td><td>b</td></tr></tbody></table></div>"},
+    {"input": "<div contenteditable=\"true\"><table><tr><td><ol><li>|</li></ol></td></tr></table></div>", "commands": [["Delete"]], "expected": "<div contenteditable=\"true\"><table><tbody><tr><td><div>|<br></div></td></tr></tbody></table></div>"},
+    {"input": "<div contenteditable=\"true\"><table><tr><td><ul><li>|</li></ul></td></tr></table></div>", "commands": [["Delete"]], "expected": "<div contenteditable=\"true\"><table><tbody><tr><td><div>|<br></div></td></tr></tbody></table></div>"}
+  ],
+  "deleting/delete-preserves-inline-structure.html": [
+    {"input": "<style>.editable p { color: blue }.red span { color: red !important; }</style><div class=\"editable\" contenteditable><p>foo</p><p>|bar</p></div>", "commands": [["delete"]], "expected": "<style>.editable p { color: blue }.red span { color: red !important; }</style><div class=\"editable\" contenteditable><p>foo|bar</p></div>"},
+    {"input": "<style>.editable p { color: blue }.red span { color: red !important; }</style><div class=\"editable red\" contenteditable><p>foo</p><p>|bar</p></div>", "commands": [["delete"]], "expected": "<style>.editable p { color: blue }.red span { color: red !important; }</style><div class=\"editable red\" contenteditable><p>foo|bar</p></div>"},
+    {"input": "<style>.editable p { color: blue }.red span { color: red !important; }</style><div class=\"editable red\" contenteditable><p>foo</p><p><span>|bar</span></p></div>", "commands": [["delete"]], "expected": "<style>.editable p { color: blue }.red span { color: red !important; }</style><div class=\"editable red\" contenteditable><p>foo|<span>bar</span></p></div>"},
+    {"input": "<style>.editable p { color: blue }.red span { color: red !important; }</style><div class=\"editable red\" contenteditable><p>foo</p><p>|<span>ba</span>r</p></div>", "commands": [["delete"]], "expected": "<style>.editable p { color: blue }.red span { color: red !important; }</style><div class=\"editable red\" contenteditable><p>foo|<span>ba</span>r</p></div>"},
+    {"input": "<style>.editable p { color: blue }.red span { color: red !important; }</style><div class=\"editable red\" contenteditable><p>foo</p><p>|b<span>a</span>r</p></div>", "commands": [["delete"]], "expected": "<style>.editable p { color: blue }.red span { color: red !important; }</style><div class=\"editable red\" contenteditable><p>foo|b<span>a</span>r</p></div>"},
+    {"input": "<style>.editable p { color: blue }.red span { color: red !important; }</style><div class=\"editable red\" contenteditable><p>foo</p><p>|ba<span>r</span></p></div>", "commands": [["delete"]], "expected": "<style>.editable p { color: blue }.red span { color: red !important; }</style><div class=\"editable red\" contenteditable><p>foo|ba<span>r</span></p></div>"}
+  ],
+  "deleting/delete-selection-001.html": [
+    {"input": "<div contenteditable>^foo|   bar    baz</div>", "commands": [["delete"]], "expected": "<div contenteditable>|\u00a0bar    baz</div>"}
+  ],
+  "deleting/delete-to-select-table.html": [
+    {"input": "<div contenteditable><table><tr><td>Foo</td><td>baz</td></tr><tr><td>bar</td><td>buffalo</td></tr></table>|</div>", "commands": [["delete"]], "expected": "<div contenteditable>^<table><tbody><tr><td>Foo</td><td>baz</td></tr><tr><td>bar</td><td>buffalo</td></tr></tbody></table>|</div>"}
+  ],
+  "deleting/delete_after_block_image.html": [
+    {"input": "<div contenteditable><img src=\"../resources/abe.png\" style=\"display:block; padding: 3px;\"><div>|<br></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><img src=\"../resources/abe.png\" style=\"display:block; padding: 3px;\">|</div>"},
+    {"input": "<div contenteditable><img src=\"../resources/abe.png\" style=\"display:block; padding: 3px;\">|<br></div>", "commands": [["delete"]], "expected": "<div contenteditable><img src=\"../resources/abe.png\" style=\"display:block; padding: 3px;\">|</div>"},
+    {"input": "<div contenteditable><img src=\"../resources/abe.png\" style=\"display:block; padding: 3px;\"><br>|</div>", "commands": [["delete"]], "expected": "<div contenteditable><img src=\"../resources/abe.png\" style=\"display:block; padding: 3px;\">|</div>"},
+    {"input": "<div contenteditable><img src=\"../resources/abe.png\" style=\"display:block; padding: 3px;\"><div>|abc</div></div>", "commands": [["delete"]], "expected": "<div contenteditable><img src=\"../resources/abe.png\" style=\"display:block; padding: 3px;\">|abc</div>"}
+  ],
+  "deleting/delete_after_span_ws.html": [
+    {"input": "<div contenteditable><span>foo</span> |baz</div>", "commands": [["delete"]], "expected": "<div contenteditable><span>foo|</span>baz</div>"},
+    {"input": "<div contenteditable><span>foo</span>    |baz</div>", "commands": [["delete"]], "expected": "<div contenteditable><span>foo|</span>baz</div>"},
+    {"input": "<div contenteditable><span>foo</span>\n\n\n    |baz</div>", "commands": [["delete"]], "expected": "<div contenteditable><span>foo|</span>baz</div>"}
+  ],
+  "deleting/delete_all_contents_with_link_crash.html": [
+    {"input": "<div contenteditable><div>^foo</div><div>bar <a href=\"http://www.apple.com/\">baz|</a></div></div>", "commands": [["delete"]], "expected": "<div contenteditable>|<br></div>"}
+  ],
+  "deleting/delete_and_retain_block.html": [
+    {"input": "<div contenteditable><div>foo</div><div><br></div><div>^<br></div><div>x|</div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div>foo</div><div><br></div><div>|<br></div></div>"},
+    {"input": "<div contenteditable><div>foo</div><div><br></div><div>|<br></div><div>x^</div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div>foo</div><div><br></div><div>|<br></div></div>"}
+  ],
+  "deleting/delete_at_end_of_cell.html": [
+    {"input": "<div contenteditable><table border=\"1\"><tbody><tr><td>XYZ|</td><td></td></tr><tr><td></td><td></td></tr></tbody></table</div>", "commands": [["Delete"]], "expected": "<div contenteditable><table border=\"1\"><tbody><tr><td>XY|</td><td></td></tr><tr><td></td><td></td></tr></tbody></table></div>"}
+  ],
+  "deleting/delete_at_paragraph_boundaries.html": [
+    {"input": "<div contenteditable><div><p>A</p><p>^<br></p><p>B|</p><p><br></p></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><p>A</p><p>|<br></p><p><br></p></div>"},
+    {"input": "<div contenteditable><div><p>A</p>^<br><p>B|</p><p><br></p></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><p>A</p>|<br><p><br></p></div>"},
+    {"input": "<div contenteditable><div><p>A</p><p>^<br></p><p>B|C</p></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><p>A</p><p>|C</p></div>"},
+    {"input": "<div contenteditable><div><p>A</p>^<br><p>B|C</p></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div><p>A</p><p>|C</p></div></div>"},
+    {"input": "<div contenteditable><div><p>A</p>^<br><p>B</p>|<br></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div><p>A</p>|<br></div></div>"},
+    {"input": "<div contenteditable><div><p>A</p><p>^<br></p><p>B</p><p>|<br></p></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div><p>A</p><p>|<br></p></div></div>"},
+    {"input": "<div contenteditable><div>one<p>two</p><p>^three</p><p>fo|ur</p></div></div>", "commands": [["delete"]], "expected": "<div contenteditable>one<p>two</p><p>|ur</p></div>"},
+    {"input": "<div contenteditable><div>one<p>two</p><p>three</p><p>fo^ur|</p></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div>one<p>two</p><p>three</p><p>fo|</p></div></div>"},
+    {"input": "<div contenteditable><div>one<p>^two</p><p>thr|ee</p><p>four</p></div></div>", "commands": [["delete"]], "expected": "<div contenteditable>one<p>|ee</p><p>four<br></p></div>"},
+    {"input": "<div contenteditable><div>one<div>two</div><div><div>before</div>^three</div><div>fo|ur</div><div>after</div></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div>one<div>two</div><div><div>before</div></div><div>|ur</div><div>after</div></div></div>"}
+  ],
+  "deleting/delete_block_merge_contents_1.html": [
+    {"input": "<div contenteditable><div>One<div>|Two</div></div></div>", "commands": [["delete"]], "expected": "<div contenteditable>One|Two</div>"},
+    {"input": "<div contenteditable><div>One<div>|Two</div>Three</div></div>", "commands": [["delete"]], "expected": "<div contenteditable>One|TwoThree<br></div>"},
+    {"input": "<div contenteditable><div>One<div>|Two<br></div>Three</div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div>One|Two<br>Three</div></div>"},
+    {"input": "<div contenteditable><div>One<div>|Two<br>\n</div>Three</div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div>One|Two<br>Three</div></div>"},
+    {"input": "<div contenteditable><div>One<div>|Two<div>Three</div></div>Four</div></div>", "commands": [["delete"]], "expected": "<div contenteditable>One|Two<div><div>Three</div></div>Four<br></div>"},
+    {"input": "<div contenteditable><div>One<div>|Two<div>Three<br></div></div>Four</div></div>", "commands": [["delete"]], "expected": "<div contenteditable>One|Two<div><div>Three<br></div></div>Four<br></div>"},
+    {"input": "<div contenteditable><div>One<div>|Two<br><div>Three<br></div></div>Four</div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div>One|Two<div><div>Three<br></div></div>Four</div></div>"},
+    {"input": "<div contenteditable><div>One<div>\n|Two<div>Three</div></div>Four</div></div>", "commands": [["delete"]], "expected": "<div contenteditable>One|Two<div><div>Three</div></div>Four<br></div>"},
+    {"input": "<div contenteditable><div>One<div>Two<br><div>|Three<br></div>Four</div>Five</div>", "commands": [["delete"]], "expected": "<div contenteditable><div>One<div>Two|Three<br>Four</div>Five</div></div>"}
+  ],
+  "deleting/delete_block_merge_empty_line.html": [
+    {"input": "<div contenteditable><div>X^<div><div>should not see this</div><div>A|B</div><div>CD</div></div></div>", "commands": [["delete"]], "expected": "<div contenteditable>X|B<div><div>CD<br></div></div></div>"},
+    {"input": "<div contenteditable><div>^AB<div>should not see this|<div>CD</div></div></div>", "commands": [["delete"]], "expected": "<div contenteditable>|<br><div><div>CD</div></div></div>"},
+    {"input": "<div contenteditable><div>^AB<div>should not see this<div>C|D</div></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div><div><div>|D</div></div></div></div>"}
+  ],
+  "deleting/delete_block_merge_end_of_line.html": [
+    {"input": "<div contenteditable><div>T^<div>x|est OK<br>...more text</div></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div>T|est OK<div>...more text</div></div></div>"},
+    {"input": "<div contenteditable><div>X^<div>should not see this content<br>|Y</div></div></div>", "commands": [["delete"]], "expected": "<div contenteditable>X|Y</div>"},
+    {"input": "<div contenteditable><div>X^<div>should not see this content<br>Y|Z</div></div></div>", "commands": [["delete"]], "expected": "<div contenteditable>X|Z</div>"},
+    {"input": "<div contenteditable><div>X^<div>should not see this content<br>Y|Z<br>AB</div></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div>X|Z<div>AB</div></div></div>"}
+  ],
+  "deleting/delete_block_merge_whitespace.html": [
+    {"input": "<div contenteditable><div><div>This is ^some text.</div><div>This is| some text.</div></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div>This is\u00a0| some text.</div></div>"},
+    {"input": "<div contenteditable><div><div>This is ^some text.</div><div>This is |some text.</div></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div>This is |some text.</div></div>"},
+    {"input": "<div contenteditable><div><div>This is^ some text.</div><div>This is| some text.</div></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div>This is| some text.</div></div>"},
+    {"input": "<div contenteditable><div><div>This is^      some text.</div><div>This is| some text.</div></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div>This is| some text.</div></div>"},
+    {"input": "<div contenteditable><div><div>This is^      some text.</div><div>This is|      some text.</div></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div>This is| some text.</div></div>"},
+    {"input": "<div contenteditable><div><div>This is      ^some text.</div><div>This is|      some text.</div></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div>This is\u00a0| some text.</div></div>"}
+  ],
+  "deleting/delete_br.html": [
+    {"input": "<div contenteditable><div>one</div>|<br><div>two</div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div>one|</div><div>two</div></div>"},
+    {"input": "<div contenteditable><div>one</div><br><div>|two</div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div>one</div><div>|two</div></div>"},
+    {"input": "<div contenteditable><div>one</div><div>|two</div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div>one|two</div></div>"}
+  ],
+  "deleting/delete_br_after_block.html": [
+    {"input": "<div contenteditable><div>foo</div>|<br>bar</div>", "commands": [["delete"]], "expected": "<div contenteditable><div>foo|</div>bar</div>"},
+    {"input": "<div contenteditable><div>f^oo</div>|<br>bar</div>", "commands": [["delete"]], "expected": "<div contenteditable><div>f|</div>bar</div>"}
+  ],
+  "deleting/delete_cell_contents.html": [
+    {"input": "<div contenteditable><table><tr><td>^foo <a href=\"abc\">bar|</a></td><td>baz</td></tr></table></div>", "commands": [["delete"]], "expected": "<div contenteditable><table><tbody><tr><td>|<br></td><td>baz</td></tr></tbody></table></div>"}
+  ],
+  "deleting/delete_image.html": [
+    {"input": "<div contenteditable>abc<img src=\"../resources/abe.png\"> <img src=\"../resources/abe.png\">| def<br>ghi<img src=\"../resources/abe.png\"></div>", "commands": [["delete"]], "expected": "<div contenteditable>abc<img src=\"../resources/abe.png\"> |\u00a0def<br>ghi<img src=\"../resources/abe.png\"></div>"},
+    {"input": "<div contenteditable>abc<img src=\"../resources/abe.png\">|def<br></div>", "commands": [["delete"]], "expected": "<div contenteditable>abc|def<br></div>"},
+    {"input": "<div contenteditable>abc^<img src=\"../resources/abe.png\"><img src=\"../resources/abe.png\">| def</div>", "commands": [["delete"]], "expected": "<div contenteditable>abc|\u00a0def</div>"},
+    {"input": "<div contenteditable>^<img src=\"../resources/abe.png\"><img src=\"../resources/abe.png\">|</div>", "commands": [["delete"]], "expected": "<div contenteditable>|</div>"}
+  ],
+  "deleting/delete_keep_style.html": [
+    {"input": "<div contenteditable><div><b>on^e</b></div><div><i>tw|o</i></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div><b>on|</b><i>o</i></div></div>"}
+  ],
+  "deleting/delete_line_end_ws.html": [
+    {"input": "<div contenteditable style=\"border: solid red 50px; font-size: 24px; line-height: 48px; padding: 24px; margin: 64px; width: 600px;\">Fourscore and seven years ago our fathers brought forth on |this continent a new nation...</div>", "commands": [["delete"]], "expected": "<div contenteditable style=\"border: solid red 50px; font-size: 24px; line-height: 48px; padding: 24px; margin: 64px; width: 600px;\">Fourscore and seven years ago our fathers brought forth on|this continent a new nation...</div>"},
+    {"input": "<div contenteditable style=\"border: solid red 50px; font-size: 24px; line-height: 48px; padding: 24px; margin: 64px; width: 600px;\">Fourscore and seven years ago our fathers brought forth on         |this continent a new nation...</div>", "commands": [["delete"]], "expected": "<div contenteditable style=\"border: solid red 50px; font-size: 24px; line-height: 48px; padding: 24px; margin: 64px; width: 600px;\">Fourscore and seven years ago our fathers brought forth on|this continent a new nation...</div>"}
+  ],
+  "deleting/delete_link_at_end_of_sentence.html": [
+    {"input": "<div contenteditable><span>this is a <a href=\"foo\">link|</a></span></div>", "commands": [["delete"]], "expected": "<div contenteditable><span>this is a <a href=\"foo\">lin|</a></span></div>"}
+  ],
+  "deleting/delete_list_item.html": [
+    {"input": "<div contenteditable><ul type=\"none\"><li>one</li><li>two</li><li>|three</li><li>four</li><li>five</li></ul></div>", "commands": [["delete"], ["delete"], ["delete"], ["delete"], ["delete"]], "expected": "<div contenteditable><ul type=\"none\"><li>one|three</li><li>four</li><li>five</li></ul></div>"},
+    {"input": "<div contenteditable><ul type=\"none\"><li>one</li><li>two</li><li>three|</li><li>four</li><li>five</li></ul></div>", "commands": [["delete"], ["delete"], ["delete"], ["delete"], ["delete"]], "expected": "<div contenteditable><ul type=\"none\"><li>one</li><li>two</li><li>|<br></li><li>four</li><li>five</li></ul></div>"}
+  ],
+  "deleting/delete_map_area.html": [
+    {"input": "<div contenteditable><span> test <map name=m><area coords=\"0,0,0,0\" href=\"\"></map> test| </span></div>", "commands": [["delete"], ["delete"], ["delete"], ["delete"], ["delete"], ["delete"], ["delete"], ["delete"], ["delete"]], "expected": "<div contenteditable>|<br></div>"}
+  ],
+  "deleting/delete_only_secondlast_item.html": [
+    {"input": "<div contenteditable=\"true\"><table><tr><td><li></li><li>|</li></td></tr></table></div>", "commands": [["Delete"]], "expected": "<div contenteditable=\"true\"><table><tbody><tr><td><li><br>|<br></li></td></tr></tbody></table></div>"}
+  ],
+  "deleting/delete_reply_test.html": [
+    {"input": "<div contenteditable><div>br</div><div><blockquote type=\"cite\"><div>foo</div><div>bar</div><div><br></div></blockquote><div>|<br></div></div></div>", "commands": [["delete"], ["delete"]], "expected": "<div contenteditable><div>br</div><div><blockquote type=\"cite\"><div>foo</div><div>bar|</div></blockquote></div></div>"}
+  ],
+  "deleting/delete_select_all.html": [
+    {"input": "<div contenteditable>^<table><tbody><tr><td>1-1</td><td>2-1</td><td>3-1</td></tr><tr><td>1-2</td><td>2-2</td><td>3-2</td></tr><tr><td>1-3</td><td>2-3</td><td>3-3</td></tr></tbody></table>|</div>", "commands": [["delete"]], "expected": "<div contenteditable>|<br></div>"},
+    {"input": "<div contenteditable>^<span style=\"visibility:hidden\">foo</span>bar|</div>", "commands": [["delete"]], "expected": "<div contenteditable>|<br></div>"},
+    {"input": "<div contenteditable>^<span style=\"display:none\">foo</span>bar|</div>", "commands": [["delete"]], "expected": "<div contenteditable>|<br></div>"},
+    {"input": "<div contenteditable><ul><li>^one</li><li>two</li><li>three|</li></ul></div>", "commands": [["delete"]], "expected": "<div contenteditable><ul><li>|<br></li></ul></div>"}
+  ],
+  "deleting/delete_selection_contains_table_row.html": [
+    {"input": "<div contenteditable><table><tbody><tr><td>1</td><td>^2</td><td>3</td></tr><tr><td>4</td><td>5</td><td>6</td></tr><tr><td>7</td><td>8|</td><td>9</td></tr></tbody></table></div>", "commands": [["Delete"]], "expected": "<div contenteditable><table><tbody><tr><td>1</td><td>|<br></td><td></td></tr><tr><td></td><td></td><td>9</td></tr></tbody></table></div>"},
+    {"input": "<div contenteditable><table><tbody><tr><td>1</td><td>2</td><td>3</td></tr><tr><td>^4</td><td>5</td><td>6|</td></tr><tr><td>7</td><td>8</td><td>9</td></tr></tbody></table></div>", "commands": [["Delete"]], "expected": "<div contenteditable><table><tbody><tr><td>1</td><td>2</td><td>3</td></tr><tr><td>|<br></td><td></td><td><br></td></tr><tr><td>7</td><td>8</td><td>9</td></tr></tbody></table></div>"},
+    {"input": "<div contenteditable><div>Hello,^world</div><table><tbody><tr><td>1</td><td>2</td><td>3</td></tr><tr><td>4</td><td>5|</td><td>6</td></tr><tr><td>7</td><td>8</td><td>9</td></tr></tbody></table></div>", "commands": [["Delete"]], "expected": "<div contenteditable><div>Hello,|</div><table><tbody><tr><td></td><td></td><td>6</td></tr><tr><td>7</td><td>8</td><td>9</td></tr></tbody></table></div>"}
+  ],
+  "deleting/delete_selection_ends_inside_empty_table_cell.html": [
+    {"input": "<div contenteditable=\"true\"><table border=\"1\"><tbody><tr><td></td><td>^Editable</td></tr></tbody></table><table border=\"1\"><tbody><tr><td>|</td><td>There should be one empty cell to the left of this one.</td></tr></tbody></table></div>", "commands": [["Delete"]], "expected": "<div contenteditable=\"true\"><table border=\"1\"><tbody><tr><td></td><td>|<br></td></tr></tbody></table><table border=\"1\"><tbody><tr><td></td><td>There should be one empty cell to the left of this one.</td></tr></tbody></table></div>"}
+  ],
+  "deleting/delete_tab.html": [
+    {"input": "<div contenteditable><span><span style=\"white-space:pre\">\t\t</span>|foo</span></div>", "commands": [["delete"]], "expected": "<div contenteditable><span><span style=\"white-space:pre\">\t|</span>foo</span></div>"},
+    {"input": "<div contenteditable><span>foo<span style=\"white-space:pre\">\t\t|</span></span></div>", "commands": [["delete"]], "expected": "<div contenteditable><span>foo<span style=\"white-space:pre\">\t|</span></span></div>"},
+    {"input": "<div contenteditable><span><br><span style=\"white-space:pre\">\t\t|</span>foo</span></div>", "commands": [["delete"]], "expected": "<div contenteditable><span><br><span style=\"white-space:pre\">\t|</span>foo</span></div>"}
+  ],
+  "deleting/delete_then_nbsp.html": [
+    {"input": "<div contenteditable><span>s <br><br>that| war. We  of that war.</span></div>", "commands": [["delete"], ["delete"], ["delete"], ["delete"]], "expected": "<div contenteditable><span>s <br><br>|\u00a0war. We  of that war.</span></div>"}
+  ],
+  "deleting/delete_to_empty_row.html": [
+    {"input": "<div contenteditable><table><tbody><tr><td>^11</td><td>12</td><td>13|</td></tr><tr><td>21</td><td>22</td><td>33</td></tr><tr><td><br></td><td><br></td><td><br></td></tr></tbody></table></div>", "commands": [["Delete"]], "expected": "<div contenteditable><table><tbody><tr><td>|<br></td><td></td><td><br></td></tr><tr><td>21</td><td>22</td><td>33</td></tr><tr><td><br></td><td><br></td><td><br></td></tr></tbody></table></div>"}
+  ],
+  "deleting/delete_trailing_ws.html": [
+    {"input": "<div contenteditable><span>^foo|   bar    baz</span></div>", "commands": [["delete"]], "expected": "<div contenteditable><span>|\u00a0bar    baz</span></div>"},
+    {"input": "<div contenteditable><span>foo<br>bar| baz</span></div>", "commands": [["delete"], ["delete"], ["delete"]], "expected": "<div contenteditable><span>foo<br>|\u00a0baz</span></div>"}
+  ],
+  "deleting/delete_with_enclosing_block.html": [
+    {"input": "<div contenteditable><div><div><b>one^</b></div><div><i>two|</i></div><div><b>three</b></div><div><i>four</i></div></div></div>", "commands": [["Delete"]], "expected": "<div contenteditable><div><div><b>one|</b></div><div><b>three</b></div><div><i>four</i></div></div></div>"}
+  ],
+  "deleting/delete_with_redundant_space.html": [
+    {"input": "<div contenteditable><span>a<img src=\"../resources/abe.png\">new <br>foo |<i> </i> <img src=\"../resources/abe.png\"> conceived</span></div>", "commands": [["delete"], ["delete"], ["delete"], ["delete"]], "expected": "<div contenteditable><span>a<img src=\"../resources/abe.png\">new <br>|<img src=\"../resources/abe.png\"> conceived</span></div>"}
+  ],
+  "deleting/delete_ws_fixup.html": [
+    {"input": "<div contenteditable>abc<i>de ef</i> gh <b> i|j </b> kl</div>", "commands": [["delete"]], "expected": "<div contenteditable>abc<i>de ef</i> gh |<b>j </b> kl</div>"},
+    {"input": "<div contenteditable>abc<i>de ef</i> gh <b> ^ij| </b> kl</div>", "commands": [["delete"]], "expected": "<div contenteditable>abc<i>de ef</i> gh |<b>\u00a0</b>kl</div>"},
+    {"input": "<div contenteditable>bar ^baz|<span>    </span>foo</div>", "commands": [["delete"]], "expected": "<div contenteditable>bar |<span>\u00a0</span>foo</div>"},
+    {"input": "<div contenteditable>bar ^baz|<span> \u00a0 </span>foo</div>", "commands": [["delete"]], "expected": "<div contenteditable>bar |<span>\u00a0 \u00a0</span>foo</div>"}
+  ],
+  "deleting/forward-delete.html": [
+    {"input": "<div contenteditable>|foo bar</div>", "commands": [["ForwardDelete"], ["ForwardDelete"], ["ForwardDelete"], ["ForwardDelete"]], "expected": "<div contenteditable>|bar</div>"}
+  ],
+  "deleting/list-item-1.html": [
+    {"input": "<div contenteditable><ul><ul><li>^foo|</li></ul><li><br></li></ul></div>", "commands": [["delete"], ["delete"]], "expected": "<div contenteditable><ul><li>|<br></li><li><br></li></ul></div>"}
+  ],
+  "deleting/merge-different-styles.html": [
+    {"input": "<div contenteditable><div>foo</div><div style=\"font-weight: bold;\">|bar</div></div>", "commands": [["Delete"]], "expected": "<div contenteditable><div>foo|<span style=\"font-weight: bold;\">bar</span></div></div>"}
+  ],
+  "deleting/merge-endOfParagraph.html": [
+    {"input": "<div contenteditable><div style=\"border: 1px solid red;\">^abc</div><div style=\"border: 1px solid blue;\">def|<br></div></div>", "commands": [["Delete"]], "expected": "<div contenteditable><div style=\"border: 1px solid red;\">|<br></div></div>"}
+  ],
+  "deleting/merge-no-br.html": [
+    {"input": "<div contenteditable><div style=\"border: 3px solid red;\">One</div><div style=\"border: 3px solid green;\">|Two<div style=\"border: 3px solid black;\">Three</div>Four</div></div>", "commands": [["Delete"]], "expected": "<div contenteditable><div style=\"border: 3px solid red;\">One|Two</div><div style=\"border: 3px solid green;\"><div style=\"border: 3px solid black;\">Three</div>Four</div></div>"}
+  ],
+  "deleting/merge-paragraph-containing-noneditable.html": [
+    {"input": "<div contenteditable><p>First Paragraph.</p><p>|First<span class=\"noneditable\" contenteditable=\"false\">Second</span>Third</p></div>", "commands": [["delete"]], "expected": "<div contenteditable><p>First Paragraph.|First<span class=\"noneditable\" contenteditable=\"false\">Second</span>Third</p></div>"}
+  ],
+  "deleting/merge-paragraph-into-blockquote.html": [
+    {"input": "<div contenteditable><blockquote>hello</blockquote> |world</div>", "commands": [["delete"]], "expected": "<div contenteditable><blockquote>hello|world</blockquote></div>"}
+  ],
+  "deleting/merge-paragraph-into-pre.html": [
+    {"input": "<div contenteditable><pre>hello</pre>\n|world</div>", "commands": [["delete"]], "expected": "<div contenteditable><pre>hello|world</pre></div>"}
+  ],
+  "deleting/merge-unrendered-space.html": [
+    {"input": "<div contenteditable>foo<br>|bar  <div>baz</div></div>", "commands": [["delete"]], "expected": "<div contenteditable>foo|bar  <div>baz</div></div>"}
+  ],
+  "deleting/merge-whitespace-pre.html": [
+    {"input": "<div contenteditable><div>foo</div><pre>|bar\nbaz</pre></div>", "commands": [["Delete"]], "expected": "<div contenteditable><div>foo|bar</div><pre>baz</pre></div>"}
+  ],
+  "deleting/merge_into_empty_block.html": [
+    {"input": "<div contenteditable><div><br></div><blockquote>|foo</blockquote></div>", "commands": [["delete"]], "expected": "<div contenteditable><blockquote>|foo</blockquote></div>"},
+    {"input": "<div contenteditable><div><br></div><ul><li>|foo</li></ul></div>", "commands": [["delete"]], "expected": "<div contenteditable><ul><li>|foo</li></ul></div>"}
+  ],
+  "deleting/merge_paragraph_from_h6.html": [
+    {"input": "<div contenteditable>foo<h6>|bar</h6></div>", "commands": [["delete"]], "expected": "<div contenteditable>foo|bar</div>"},
+    {"input": "<div contenteditable><em>foo</em><h6><font color=\"red\">|bar</font></h6></div>", "commands": [["delete"]], "expected": "<div contenteditable><em>foo|</em><span style=\"color: red;\">bar</span></div>"},
+    {"input": "<div contenteditable><em>foo</em><h6><font color=\"blue\" style=\"color:red\">|bar</font></h6></div>", "commands": [["delete"]], "expected": "<div contenteditable><em>foo|</em><span style=\"color: red;\">bar</span></div>"}
+  ],
+  "deleting/merge_paragraph_from_p_with_style.html": [
+    {"input": "<div contenteditable>foo<p style=\"font-style: italic;\">|bar</p></div>", "commands": [["delete"]], "expected": "<div contenteditable>foo|<span style=\"font-style: italic;\">bar</span></div>"},
+    {"input": "<style>div p { color: red }</style><div contenteditable style=\"color: red;\"><h1>foo</h1><p><i>|bar</i></p></div>", "commands": [["delete"]], "expected": "<style>div p { color: red }</style><div contenteditable style=\"color: red;\"><h1>foo|<i>bar</i></h1></div>"},
+    {"input": "<div contenteditable><h1>foo</h1><p><i>|bar</i></p></div>", "commands": [["delete"]], "expected": "<div contenteditable><h1>foo|<i>bar</i></h1></div>"},
+    {"input": "<div contenteditable style=\"color: red;\"><h1>foo</h1><p><font color=\"red\"><span style=\"color: green;\">|bar</span></p></div>", "commands": [["delete"]], "expected": "<div contenteditable style=\"color: red;\"><h1>foo|<span style=\"color: green;\">bar</span></h1></div>"}
+  ],
+  "deleting/merge_paragraph_into_h1.html": [
+    {"input": "<div contenteditable><h1>hello</h1> |world</div>", "commands": [["delete"]], "expected": "<div contenteditable><h1>hello|world</h1></div>"},
+    {"input": "<div contenteditable dir=\"ltr\"><h1>hello</h1><p>|world</p></div>", "commands": [["delete"]], "expected": "<div contenteditable dir=\"ltr\"><h1>hello|world</h1></div>"},
+    {"input": "<div contenteditable dir=\"ltr\"><h1>hello</h1><p><b>|worl</b>d</p></div>", "commands": [["delete"]], "expected": "<div contenteditable dir=\"ltr\"><h1>hello|<b>worl</b>d</h1></div>"},
+    {"input": "<div contenteditable><h1>hello</h1><em>|world</em></div>", "commands": [["delete"]], "expected": "<div contenteditable><h1>hello|<em>world</em></h1></div>"}
+  ],
+  "deleting/merge_paragraph_with_presentation_elements.html": [
+    {"input": "<div contenteditable><b><p>foo^</p><p>|bar</p></b></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><b><p>foo|bar</p></b></div>"},
+    {"input": "<div contenteditable><i><p>foo^</p><p>|bar</p></i></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><i><p>foo|bar</p></i></div>"},
+    {"input": "<div contenteditable><u><p>foo^</p><p>|bar</p></u></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><u><p>foo|bar</p></u></div>"},
+    {"input": "<div contenteditable><b><i><p>foo^</p><p>|bar</p></i></b></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><b><i><p>foo|bar</p></i></b></div>"}
+  ],
+  "deleting/merge_span_with_style_after_backspace_having_contenteditable.html": [
+    {"input": "<div contenteditable><h1><span style=\"background-color:red;\">Back</span></h1><h1><span style=\"background-color:red;\">|space</span></h1></div>", "commands": [["delete"]], "expected": "<div contenteditable><h1><span style=\"background-color:red;\">Back|</span><span style=\"background-color: red;\">space</span></h1></div>"}
+  ],
+  "deleting/merge_span_with_style_after_forwarddelete_having_contenteditable.html": [
+    {"input": "<div contenteditable><h1><span style=\"background-color:red;\">Back|</span></h1><h1><span style=\"background-color:red;\">space</span></h1></div>", "commands": [["ForwardDelete"]], "expected": "<div contenteditable><h1><span style=\"background-color:red;\">Back|</span><span style=\"background-color: red;\">space</span></h1></div>"}
+  ],
+  "deleting/non-smart-delete.html": [
+    {"input": "<div contenteditable> ^foo| bar baz</div>", "commands": [["delete"]], "expected": "<div contenteditable>|\u00a0bar baz</div>"}
+  ],
+  "deleting/paragraph-in-preserveNewline.html": [
+    {"input": "<div contenteditable><pre>^foo|\n</pre></div>", "commands": [["delete"]], "expected": "<div contenteditable><pre>|\n</pre></div>"},
+    {"input": "<div contenteditable><pre>^foo|\n</pre></div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable><pre>^foo|\n</pre></div>"}
+  ],
+  "deleting/pruning_after_merge.html": [
+    {"input": "<div contenteditable>b^oo<b><div>b|ar</div><div>baz</div></b></div>", "commands": [["delete"]], "expected": "<div contenteditable>b|<span style=\"font-weight: bold;\">ar</span><b><div>baz</div></b></div>"},
+    {"input": "<div contenteditable><div>foo</div><div style=\"font-weight: bold;\"><div>|bar</div></div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div>foo|<span style=\"font-weight: bold;\">bar</span></div></div>"}
+  ],
+  "deleting/replace_text_in_node_preserving_markers_crash.html": [
+    {"input": "<div contenteditable style=\"width: 3px;\">abcd efg| hijkl</div>", "commands": [["Delete"]], "expected": "<div contenteditable style=\"width: 3px;\">abcd ef| hijkl</div>"},
+    {"input": "<div contenteditable style=\"width: 3px;\">abcd ef| hijkl</div>", "commands": [["Delete"]], "expected": "<div contenteditable style=\"width: 3px;\">abcd e| hijkl</div>"},
+    {"input": "<div contenteditable style=\"width: 3px;\">abcd e| hijkl</div>", "commands": [["Delete"]], "expected": "<div contenteditable style=\"width: 3px;\">abcd\u00a0| hijkl</div>"},
+    {"input": "<div contenteditable style=\"width: 3px;\">abcd\u00a0| hijkl</div>", "commands": [["Delete"]], "expected": "<div contenteditable style=\"width: 3px;\">abcd| hijkl</div>"}
+  ],
+  "deleting/smart-delete-across-editable-boundaries.html": [
+    {"input": "<div contenteditable>^foo|<span contenteditable=\"false\"> bar</span></div>", "commands": [["delete"]], "expected": "<div contenteditable>|<span contenteditable=\"false\"> bar</span></div>"}
+  ],
+  "deleting/table-cells.html": [
+    {"input": "<div contenteditable><table><tbody><tr><td><div>abc def^GHI</div></td><td><div>JKL| mno</div></td></tr></tbody></table></div>", "commands": [["Delete"]], "expected": "<div contenteditable><table><tbody><tr><td><div>abc def|</div></td><td><div>\u00a0mno</div></td></tr></tbody></table></div>"}
+  ],
+  "deleting/type-delete-after-quote.html": [
+    {"input": "<div contenteditable><blockquote type=\"cite\"><br></blockquote>|ab</div>", "commands": [["Delete"]], "expected": "<div contenteditable><blockquote type=\"cite\">|ab</blockquote></div>"},
+    {"input": "<div contenteditable><blockquote type=\"cite\">ab<br><br></blockquote>|CD</div>", "commands": [["Delete"]], "expected": "<div contenteditable><blockquote type=\"cite\">ab<br>|CD</blockquote></div>"}
+  ],
+  "deleting/typing_one_character_delete_crash.html": [
+    {"input": "<div contenteditable><div><span>|</span></div></div>", "commands": [["insertText", "x"], ["delete"]], "expected": "<div contenteditable><div><span>|</span></div></div>"}
+  ],
+  "deleting/whitespace-pre-1.html": [
+    {"input": "<div contenteditable style=\"white-space:pre;\">foo\n|bar\nbaz</div>", "commands": [["delete"]], "expected": "<div contenteditable style=\"white-space:pre;\">foo|bar\nbaz</div>"},
+    {"input": "<div contenteditable style=\"white-space:pre;\">foo\n|bar\nbaz</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable style=\"white-space:pre;\">foo\n|bar\nbaz</div>"}
+  ],
+  "execCommand/5569741.html": [
+    {"input": "<div contenteditable><ul><li>foo<br><br>|</li></ul></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><ul><li>foo<br><br></li><li>|<br></li></ul></div>"}
+  ],
+  "execCommand/insert-paragraph-in-inline-list-item.html": [
+    {"input": "<div contenteditable><ul><li style=\"display: inline-block;\">hello |world</li></ul></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><ul><li style=\"display: inline-block;\">hello <br>|world</li></ul></div>"}
+  ],
+  "execCommand/insert-paragraph-in-list-item-anchor-crash.html": [
+    {"input": "<div contenteditable><dl><a href=\"#\"><b>foo</b>|</a></dl></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><dl><a href=\"#\"><b>foo</b></a><br>|<br></dl></div>"}
+  ],
+  "execCommand/insert-paragraph-into-table.html": [
+    {"input": "<div contenteditable><table><tbody><td style=\"display:inline-block\"><ruby><rt>a|</rt></ruby></td></tbody></table>^</div>", "commands": [["InsertParagraph"]], "expected": "<div contenteditable><table><tbody><tr><td style=\"display:inline-block\"><ruby><rt>a</rt></ruby></td></tr><tr><td style=\"display:inline-block\"><ruby><rt>|<br></rt></ruby></td></tr></tbody></table></div>"}
+  ],
+  "execCommand/insert-text-not-change-sibling.html": [
+    {"input": "<div contenteditable><span style=\"color: red;\">red</span><span>black</span><span style=\"color: red;\">^red</span><span>bla|ck</span><span style=\"color: red;\">red</span><span>black</span></div>", "commands": [["insertText", "x"]], "expected": "<div contenteditable><span style=\"color: red;\">red</span><span>black<font color=\"#ff0000\">x|</font></span><span>ck</span><span style=\"color: red;\">red</span><span>black</span></div>"},
+    {"input": "<div contenteditable><span style=\"color: red;\">red</span><span class=\"black\">black</span><span style=\"color: red;\">^red</span><span class=\"black\">bla|ck</span><span style=\"color: red;\">red</span><span class=\"black\">black</span></div>", "commands": [["insertText", "x"]], "expected": "<div contenteditable><span style=\"color: red;\">red</span><span class=\"black\">black<font color=\"#ff0000\">x|</font></span><span class=\"black\">ck</span><span style=\"color: red;\">red</span><span class=\"black\">black</span></div>"},
+    {"input": "<div contenteditable><span style=\"color: red;\">^red</span><span>bla|ck</span><span style=\"color: red;\">red</span><span>black</span><span style=\"color: red;\">red</span><span>black</span></div>", "commands": [["insertText", "x"]], "expected": "<div contenteditable><span><font color=\"#ff0000\">x|</font>ck</span><span style=\"color: red;\">red</span><span>black</span><span style=\"color: red;\">red</span><span>black</span></div>"},
+    {"input": "<div contenteditable><span style=\"color: red;\">^red</span><span class=\"black\">bla|ck</span><span style=\"color: red;\">red</span><span class=\"black\">black</span><span style=\"color: red;\">red</span><span class=\"black\">black</span></div>", "commands": [["insertText", "x"]], "expected": "<div contenteditable><span class=\"black\"><font color=\"#ff0000\">x|</font>ck</span><span style=\"color: red;\">red</span><span class=\"black\">black</span><span style=\"color: red;\">red</span><span class=\"black\">black</span></div>"}
+  ],
+  "execCommand/insert_paragraph/inside-div.html": [
+    {"input": "<div contenteditable><div>baz</div>bar<div>f|oo</div></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><div>baz</div>bar<div>f</div><div>|oo</div></div>"}
+  ],
+  "execCommand/insert_text_hyperlink_replace.html": [
+    {"input": "<div contenteditable><a href=\"#\">^test|</a></div>", "commands": [["insertText", "c"]], "expected": "<div contenteditable>c|</div>"},
+    {"input": "<div contenteditable><a href=\"#\">^test|</a></div>", "commands": [["insertText", "new"]], "expected": "<div contenteditable><a href=\"#\">new|</a></div>"},
+    {"input": "<div contenteditable><a href=\"#\">t^es|t</a></div>", "commands": [["insertText", "c"]], "expected": "<div contenteditable><a href=\"#\">tc|t</a></div>"},
+    {"input": "<div contenteditable>^<a href=\"#\">test</a>|</div>", "commands": [["insertText", "c"]], "expected": "<div contenteditable>c|</div>"},
+    {"input": "<div contenteditable><a href=\"#\">test|</a></div>", "commands": [["insertText", "c"]], "expected": "<div contenteditable><a href=\"#\">test</a>c|</div>"},
+    {"input": "<div contenteditable><a href=\"#\">|test</a></div>", "commands": [["insertText", "c"]], "expected": "<div contenteditable>c|<a href=\"#\">test</a></div>"},
+    {"input": "<div contenteditable><a href=\"#\"><i>^test|</i></a></div>", "commands": [["insertText", "c"]], "expected": "<div contenteditable><i>c|</i></div>"},
+    {"input": "<div contenteditable><a href=\"#\"><i>t^est|</i></a></div>", "commands": [["insertText", "\t"]], "expected": "<div contenteditable><a href=\"#\"><i>t<span style=\"white-space:pre\">\t|</span></i></a></div>"},
+    {"input": "<div contenteditable><a><i>test|</i></a></div>", "commands": [["insertText", "c"]], "expected": "<div contenteditable><a><i>testc|</i></a></div>"}
+  ],
+  "execCommand/insetText-table-crash.html": [
+    {"input": "<div contenteditable><table style=\"display:table-row;\">\n    <tbody><tr><td>\n    <textarea></textarea>^</td></tr></tbody>\n    </table>|\n    </div>", "commands": [["insertText"]], "expected": "<div contenteditable><table style=\"display:table-row;\">\n    <tbody><tr><td>\n    <textarea></textarea>|</td></tr></tbody></table>\n    </div>"}
+  ],
+  "execCommand/outdent/break-out-of-empty-list-iteml.html": [
+    {"input": "<div contenteditable><ul><li style=\"display:block\">line 1</li><li style=\"display:block\"><br/>|</li></ul></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><ul><li style=\"display:block\">line 1</li></ul><div>|<br></div></div>"},
+    {"input": "<div contenteditable><ul><div>line 1</div><div><br/>|</div></ul></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><ul><div>line 1</div></ul><div>|<br></div></div>"},
+    {"input": "<div contenteditable><ul><li>line 1<ul><li><br/>|</li><li style=\"display:block\">line2</li></ul></li></ul></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><ul><li>line 1</li><li>|<br></li><ul><li style=\"display:block\">line2</li></ul></ul></div>"},
+    {"input": "<div contenteditable><ul><li>line 1<ul><li><br/></li><div><br/>|</div><li style=\"display:block\">line2</li></ul></li></ul></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><ul><li>line 1</li><ul><li><br></li></ul><li>|<br></li><ul><li style=\"display:block\">line2</li></ul></ul></div>"}
+  ],
+  "execCommand/selectAll.html": [
+    {"input": "<span contenteditable id=\"test\">|foo bar<p>baz\nabc</p></span>", "commands": [["selectAll"]], "expected": "<span contenteditable id=\"test\">^foo bar<p>baz\nabc|</p></span>"}
+  ],
+  "inserting/5156401-2.html": [
+    {"input": "<div contenteditable><a href=\"#\">Foo&nbsp;<br>|</a></div>", "commands": [["InsertText", "bar baz."]], "expected": "<div contenteditable><a href=\"#\">Foo bar baz.|<br></a></div>"}
+  ],
+  "inserting/5510537.html": [
+    {"input": "<div contenteditable=\"true\">\n       |<br><blockquote type=\"cite\"><div>quote level one</div></blockquote>\n       <blockquote type=\"cite\"><div>quote level one</div><div><blockquote type=\"cite\"><div>quote level two</div></blockquote></div></blockquote>\n    </div>", "commands": [["InsertText", "unquoted"]], "expected": "<div contenteditable=\"true\">\n       unquoted|<br><blockquote type=\"cite\"><div>quote level one</div></blockquote>\n       <blockquote type=\"cite\"><div>quote level one</div><div><blockquote type=\"cite\"><div>quote level two</div></blockquote></div></blockquote>\n    </div>"},
+    {"input": "<div contenteditable=\"true\">\n       unquoted<br><blockquote type=\"cite\"><div>quote level one</div></blockquote>\n       <blockquote type=\"cite\"><div>quote level one</div></blockquote>|<br><blockquote type=\"cite\"><div><blockquote type=\"cite\"><div>quote level two</div></blockquote></div></blockquote>\n    </div>", "commands": [["InsertText", "unquoted"]], "expected": "<div contenteditable=\"true\">\n       unquoted<br><blockquote type=\"cite\"><div>quote level one</div></blockquote>\n       <blockquote type=\"cite\"><div>quote level one</div></blockquote>unquoted|<br><blockquote type=\"cite\"><div><blockquote type=\"cite\"><div>quote level two</div></blockquote></div></blockquote>\n    </div>"}
+  ],
+  "inserting/6703873.html": [
+    {"input": "<div contenteditable><blockquote type=\"cite\"><div>quoted</div><div></div></blockquote>|<br><blockquote type=\"cite\"><div>quoted</div></blockquote></div>", "commands": [["InsertText", "unquoted"]], "expected": "<div contenteditable><blockquote type=\"cite\"><div>quoted</div><div></div></blockquote>unquoted|<br><blockquote type=\"cite\"><div>quoted</div></blockquote></div>"}
+  ],
+  "inserting/before-after-input-element.html": [
+    {"input": "<div contenteditable>|<input></div>", "commands": [["insertText", "foo"]], "expected": "<div contenteditable>foo|<input></div>"},
+    {"input": "<div contenteditable><input>|</div>", "commands": [["insertText", "foo"]], "expected": "<div contenteditable><input>foo|</div>"}
+  ],
+  "inserting/break-blockquote-after-delete.html": [
+    {"input": "<div contenteditable><blockquote type=\"cite\">blue<div>^<br></div><div><blockquote type=\"cite\">|green</blockquote></div></blockquote></div>", "commands": [["Delete"]], "expected": "<div contenteditable><blockquote type=\"cite\">blue<div><blockquote type=\"cite\">|green</blockquote></div></blockquote></div>"},
+    {"input": "<div contenteditable><blockquote type=\"cite\">blue</blockquote>|<br><blockquote type=\"cite\"><div><blockquote type=\"cite\">green</blockquote></div></blockquote></div>", "commands": [["InsertText", "black"]], "expected": "<div contenteditable><blockquote type=\"cite\">blue</blockquote>black|<br><blockquote type=\"cite\"><div><blockquote type=\"cite\">green</blockquote></div></blockquote></div>"}
+  ],
+  "inserting/break-out-of-nested-lists.html": [
+    {"input": "<div contenteditable><ol><li>one</li><ul><li>1|</li><li>2</li></ul><li>two</li></ol></div>", "commands": [["insertText", "\n"]], "expected": "<div contenteditable><ol><li>one</li><ul><li>1</li><li>|<br></li><li>2</li></ul><li>two</li></ol></div>"},
+    {"input": "<div contenteditable><ol><li>one</li><ul><li>1</li><li>|<br></li><li>2</li></ul><li>two</li></ol></div>", "commands": [["insertText", "\n"]], "expected": "<div contenteditable><ol><li>one</li><ul><li>1</li></ul><li>|<br></li><ul><li>2</li></ul><li>two</li></ol></div>"},
+    {"input": "<div contenteditable><ol><li>one</li><ul><li>1</li></ul><li>|<br></li><ul><li>2</li></ul><li>two</li></ol></div>", "commands": [["insertText", "\n"]], "expected": "<div contenteditable><ol><li>one</li><ul><li>1</li></ul></ol><div>|<br></div><ol><ul><li>2</li></ul><li>two</li></ol></div>"},
+    {"input": "<div contenteditable><ol><li>one</li><ul><li>1</li></ul><li>|<br></li><ul><li>2</li></ul><li>two</li></ol></div>", "commands": [["insertText", "XYZ"]], "expected": "<div contenteditable><ol><li>one</li><ul><li>1</li></ul><li>XYZ|</li><ul><li>2</li></ul><li>two</li></ol></div>"}
+  ],
+  "inserting/editable-inline-element.html": [
+    {"input": "<span contenteditable>|foo</span>", "commands": [["insertParagraph"]], "expected": "<span contenteditable><br>|foo</span>"}
+  ],
+  "inserting/edited-whitespace-1.html": [
+    {"input": "<div contenteditable>|</div>", "commands": [["InsertText", " "], ["InsertText", "Hello"], ["InsertText", " "], ["InsertText", " "], ["InsertText", " "], ["InsertText", " "], ["InsertText", " "], ["InsertText", "World"], ["InsertText", " "]], "expected": "<div contenteditable>\u00a0Hello\u00a0 \u00a0 \u00a0World\u00a0|</div>"}
+  ],
+  "inserting/editing-empty-divs.html": [
+    {"input": "<div contenteditable>|hello</div>", "commands": [["insertText", "c"]], "expected": "<div contenteditable>c|hello</div>"},
+    {"input": "<div contenteditable>|</div>", "commands": [["insertText", "c"]], "expected": "<div contenteditable>c|</div>"},
+    {"input": "<div contenteditable>|\n</div>", "commands": [["insertText", "c"]], "expected": "<div contenteditable>c|\n</div>"},
+    {"input": "<div contenteditable style=\"min-height: 20px\">|<p></p></div>", "commands": [["insertText", "c"]], "expected": "<div contenteditable style=\"min-height: 20px\">c|<p></p></div>"},
+    {"input": "<div contenteditable style=\"min-height: 20px\">|\n<p></p>\n</div>", "commands": [["insertText", "c"]], "expected": "<div contenteditable style=\"min-height: 20px\">c|\n<p></p>\n</div>"}
+  ],
+  "inserting/insert-3800346-fix.html": [
+    {"input": "<div contenteditable><div>ab<blockquote>cd</blockquote>|<br></div></div>", "commands": [["InsertLineBreak"]], "expected": "<div contenteditable><div>ab<blockquote>cd</blockquote><br>|<br></div></div>"},
+    {"input": "<div contenteditable><div>ab<blockquote>cd</blockquote><br>|<br></div></div>", "commands": [["InsertLineBreak"]], "expected": "<div contenteditable><div>ab<blockquote>cd</blockquote><br><br>|<br></div></div>"},
+    {"input": "<div contenteditable><div>ab<blockquote>cd</blockquote><br><br>|<br></div></div>", "commands": [["InsertLineBreak"]], "expected": "<div contenteditable><div>ab<blockquote>cd</blockquote><br><br><br>|<br></div></div>"}
+  ],
+  "inserting/insert-after-delete-001.html": [
+    {"input": "<div contenteditable>^foo|</div>", "commands": [["delete"], ["insertText", "bar"]], "expected": "<div contenteditable>bar|</div>"}
+  ],
+  "inserting/insert-div-009.html": [
+    {"input": "<div contenteditable><div>abc|</div></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><div>abc</div><div>|<br></div></div>"}
+  ],
+  "inserting/insert-div-010.html": [
+    {"input": "<div contenteditable><div>|x</div></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><div><br></div><div>|x</div></div>"}
+  ],
+  "inserting/insert-div-018.html": [
+    {"input": "<div contenteditable><div style=\"height:12px\"></div>bar|<div>baz</div></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><div style=\"height:12px\"></div>bar<div>|<br><div>baz</div></div></div>"}
+  ],
+  "inserting/insert-div-019.html": [
+    {"input": "<div contenteditable><p>foo</p>|<br><p>bar</p></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><p>foo</p><div><br></div>|<br><p>bar</p></div>"}
+  ],
+  "inserting/insert-div-020.html": [
+    {"input": "<div contenteditable><span id=\"test\">foo</span><br><br>|bar</div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><span id=\"test\">foo</span><br><br><br><div>|bar</div></div>"}
+  ],
+  "inserting/insert-div-021.html": [
+    {"input": "<div contenteditable><div style=\"height: 12px\"></div>foo<br>|bar</div>", "commands": [["delete"], ["insertParagraph"], ["insertParagraph"]], "expected": "<div contenteditable><div style=\"height: 12px\"></div>foo<div><br></div><div>|bar</div></div>"}
+  ],
+  "inserting/insert-div-022.html": [
+    {"input": "<div contenteditable><p id=\"test\"><b>foo|</b><br>bar</p></div>", "commands": [["insertParagraph"], ["insertText", "x"]], "expected": "<div contenteditable><p id=\"test\"><b>foo</b></p><p id=\"test\"><b>x|<br></b>bar</p></div>"}
+  ],
+  "inserting/insert-div-025.html": [
+    {"input": "<div contenteditable><div>foo |bar</div></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><div>foo\u00a0</div><div>|bar</div></div>"}
+  ],
+  "inserting/insert-paragraph-at-end-of-line.html": [
+    {"input": "<div contenteditable><a href=\"#\">1|</a><div>3</div></div>", "commands": [["insertParagraph"], ["insertText", "2"]], "expected": "<div contenteditable><a href=\"#\">1</a><div>2|<br><div>3</div></div></div>"}
+  ],
+  "inserting/insert-space.html": [
+    {"input": "<div contenteditable><p>A|B</p></div>", "commands": [["insertText", " "]], "expected": "<div contenteditable><p>A |B</p></div>"},
+    {"input": "<div contenteditable>|<br> </div>", "commands": [["insertText", " "], ["insertText", " "], ["insertText", " "]], "expected": "<div contenteditable>\u00a0 \u00a0| </div>"},
+    {"input": "<div contenteditable>|<br>\n</div>", "commands": [["insertText", " "], ["insertText", " "], ["insertText", " "]], "expected": "<div contenteditable>\u00a0 \u00a0|\n</div>"}
+  ],
+  "inserting/insert-text-at-tabspan-001.html": [
+    {"input": "<div contenteditable>a<span style=\"white-space:pre\">|\t\t\t</span>z</div>", "commands": [["insertText", "X"]], "expected": "<div contenteditable>aX|<span style=\"white-space:pre\">\t\t\t</span>z</div>"}
+  ],
+  "inserting/insert-text-at-tabspan-002.html": [
+    {"input": "<div contenteditable>a<span style=\"white-space:pre\">\t|\t\t</span>z</div>", "commands": [["insertText", "x"]], "expected": "<div contenteditable>a<span style=\"white-space:pre\">\t</span>x|<span style=\"white-space:pre\">\t\t</span>z</div>"}
+  ],
+  "inserting/insert-text-at-tabspan-003.html": [
+    {"input": "<div contenteditable>a<span style=\"white-space:pre\">\t\t\t|</span>z</div>", "commands": [["insertText", "X"]], "expected": "<div contenteditable>a<span style=\"white-space:pre\">\t\t\t</span>X|z</div>"}
+  ],
+  "inserting/insert-text-into-tab-span.html": [
+    {"input": "<div contenteditable><span style=\"white-space: pre;\">\t<span>|hello</span></span></div>", "commands": [["insertText", "X"]], "expected": "<div contenteditable><span style=\"white-space: pre;\">\tX|<span>hello</span></span></div>"}
+  ],
+  "inserting/insert-text-with-newlines.html": [
+    {"input": "<div contenteditable>Foo | <i> bar</i></div>", "commands": [["insertText", "x"], ["insertText", "x"], ["insertText", "x"]], "expected": "<div contenteditable>Foo xxx|<i>bar</i></div>"},
+    {"input": "<div contenteditable>Foo  <i> bar</i>\n\n|baz</div>", "commands": [["insertText", "x"], ["insertText", "x"], ["insertText", "x"]], "expected": "<div contenteditable>Foo  <i> bar</i>\u00a0xxx|baz</div>"},
+    {"input": "<div contenteditable>foo|bar</div>", "commands": [["insertLineBreak"], ["insertLineBreak"]], "expected": "<div contenteditable>foo<br><br>|bar</div>"}
+  ],
+  "inserting/insert-text-with-text-transform.html": [
+    {"input": "<div contenteditable lang=\"lt\" style=\"text-transform:uppercase\">|i\u0307bar</div>", "commands": [["insertText", "X"]], "expected": "<div contenteditable lang=\"lt\" style=\"text-transform:uppercase\">X|i\u0307bar</div>"}
+  ],
+  "inserting/insert_after_delete.html": [
+    {"input": "<div contenteditable>^foo|</div>", "commands": [["delete"], ["insertText", "bar"]], "expected": "<div contenteditable>bar|</div>"}
+  ],
+  "inserting/insert_at_end.html": [
+    {"input": "<div contenteditable><div>one</div><div>two</div>|<br></div>", "commands": [["insertText", "abc"]], "expected": "<div contenteditable><div>one</div><div>two</div>abc|</div>"},
+    {"input": "<div contenteditable><div>one</div><div>two</div>|<br>\n</div>", "commands": [["insertText", "abc"]], "expected": "<div contenteditable><div>one</div><div>two</div>abc|\n</div>"}
+  ],
+  "inserting/insert_between_block_quote.html": [
+    {"input": "<div contenteditable><blockquote>foo</blockquote>|<br><blockquote>bar</blockquote></div>", "commands": [["insertText", "baz"]], "expected": "<div contenteditable><blockquote>foo</blockquote>baz|<br><blockquote>bar</blockquote></div>"}
+  ],
+  "inserting/insert_br.html": [
+    {"input": "<div contenteditable><span>foo|</span></div>", "commands": [["insertLineBreak"]], "expected": "<div contenteditable><span>foo<br>|<br></span></div>"},
+    {"input": "<div contenteditable><span>foo|<br>bar</span></div>", "commands": [["insertLineBreak"]], "expected": "<div contenteditable><span>foo<br>|<br>bar</span></div>"},
+    {"input": "<div contenteditable><span>foo|bar</span></div>", "commands": [["insertLineBreak"]], "expected": "<div contenteditable><span>foo<br>|bar</span></div>"},
+    {"input": "<div contenteditable><span>foo|</span></div>", "commands": [["insertLineBreak"], ["insertLineBreak"]], "expected": "<div contenteditable><span>foo<br><br>|<br></span></div>"},
+    {"input": "<div contenteditable><span>foo|</span></div>", "commands": [["insertLineBreak"], ["insertLineBreak"], ["insertText", "c"]], "expected": "<div contenteditable><span>foo<br><br>c|</span></div>"},
+    {"input": "<div contenteditable><span>|foo</span></div>", "commands": [["insertLineBreak"]], "expected": "<div contenteditable><span><br>|foo</span></div>"},
+    {"input": "<div contenteditable><span>foo| bar</span></div>", "commands": [["insertLineBreak"]], "expected": "<div contenteditable><span>foo<br>|\u00a0bar</span></div>"},
+    {"input": "<div contenteditable>|foo</div>", "commands": [["insertLineBreak"], ["insertText", " "]], "expected": "<div contenteditable><br>\u00a0|foo</div>"},
+    {"input": "<div contenteditable style=\"white-space:pre\">foo\n|\n</div>", "commands": [["insertLineBreak"]], "expected": "<div contenteditable style=\"white-space:pre\">foo\n\n|\n</div>"}
+  ],
+  "inserting/insert_br_at_end_of_block.html": [
+    {"input": "<div contenteditable>x|</div>", "commands": [["insertLineBreak"]], "expected": "<div contenteditable>x<br>|<br></div>"},
+    {"input": "<div contenteditable><span>x|</span></div>", "commands": [["insertLineBreak"]], "expected": "<div contenteditable><span>x<br>|<br></span></div>"}
+  ],
+  "inserting/insert_br_at_tabspan.html": [
+    {"input": "<div contenteditable>a|<span style=\"white-space:pre\">\t\t\t</span>z</div>", "commands": [["insertLineBreak"], ["insertText", "x"]], "expected": "<div contenteditable>a<br>x|<span style=\"white-space:pre\">\t\t\t</span>z</div>"},
+    {"input": "<div contenteditable>a<span style=\"white-space:pre\">\t|\t\t</span>z</div>", "commands": [["insertLineBreak"], ["insertText", "x"]], "expected": "<div contenteditable>a<span style=\"white-space:pre\">\t</span><br>x|<span style=\"white-space:pre\">\t\t</span>z</div>"},
+    {"input": "<div contenteditable>a<span style=\"white-space:pre\">\t\t\t|</span>z</div>", "commands": [["insertLineBreak"], ["insertText", "x"]], "expected": "<div contenteditable>a<span style=\"white-space:pre\">\t\t\t</span><br>x|z</div>"}
+  ],
+  "inserting/insert_div_with_attr.html": [
+    {"input": "<div contenteditable><div style=\"height: 12px\"></div><div spellcheck=\"false\">|baz</div>bar<div>foo</div><div><br class=\"xyz\"></div></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><div style=\"height: 12px\"></div><div spellcheck=\"false\"><br></div><div spellcheck=\"false\">|baz</div>bar<div>foo</div><div><br class=\"xyz\"></div></div>"},
+    {"input": "<div contenteditable><div style=\"height: 12px\"></div><div spellcheck=\"false\">baz|</div>bar<div>foo</div><div><br class=\"xyz\"></div></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><div style=\"height: 12px\"></div><div spellcheck=\"false\">baz</div><div spellcheck=\"false\">|<br></div>bar<div>foo</div><div><br class=\"xyz\"></div></div>"},
+    {"input": "<div contenteditable><div style=\"height: 12px\"></div><div spellcheck=\"false\">baz</div>|bar<div>foo</div><div><br class=\"xyz\"></div></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><div style=\"height: 12px\"></div><div spellcheck=\"false\">baz</div><div><br></div>|bar<div>foo</div><div><br class=\"xyz\"></div></div>"},
+    {"input": "<div contenteditable><div style=\"height: 12px\"></div><div spellcheck=\"false\">baz</div>bar|<div>foo</div><div><br class=\"xyz\"></div></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><div style=\"height: 12px\"></div><div spellcheck=\"false\">baz</div>bar<div>|<br><div>foo</div><div><br class=\"xyz\"></div></div></div>"},
+    {"input": "<div contenteditable><div style=\"height: 12px\"></div><div spellcheck=\"false\">baz</div>bar<div>|foo</div><div><br class=\"xyz\"></div></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><div style=\"height: 12px\"></div><div spellcheck=\"false\">baz</div>bar<div><br></div><div>|foo</div><div><br class=\"xyz\"></div></div>"},
+    {"input": "<div contenteditable><div style=\"height: 12px\"></div><div spellcheck=\"false\">baz</div>bar<div>foo|</div><div><br class=\"xyz\"></div></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><div style=\"height: 12px\"></div><div spellcheck=\"false\">baz</div>bar<div>foo</div><div>|<br></div><div><br class=\"xyz\"></div></div>"},
+    {"input": "<div contenteditable><div style=\"height: 12px\"></div><div spellcheck=\"false\">baz</div>bar<div>foo</div><div>|<br class=\"xyz\"></div></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><div style=\"height: 12px\"></div><div spellcheck=\"false\">baz</div>bar<div>foo</div><div><br class=\"xyz\"></div><div>|<br></div></div>"}
+  ],
+  "inserting/insert_div_with_style.html": [
+    {"input": "<style>.abc {font-size:24px;}</style><div contenteditable><div class=\"abc\">test|</div></div>", "commands": [["insertParagraph"]], "expected": "<style>.abc {font-size:24px;}</style><div contenteditable><div class=\"abc\">test</div><div class=\"abc\">|<br></div></div>"},
+    {"input": "<style>.abc {font-size:24px;}</style><div contenteditable><div class=\"abc\">test|</div></div>", "commands": [["insertParagraph"], ["insertText", "x"]], "expected": "<style>.abc {font-size:24px;}</style><div contenteditable><div class=\"abc\">test</div><div class=\"abc\">x|</div></div>"},
+    {"input": "<style>.abc {font-size:24px;}</style><div contenteditable><div class=\"abc\">test|test</div></div>", "commands": [["insertParagraph"]], "expected": "<style>.abc {font-size:24px;}</style><div contenteditable><div class=\"abc\">test</div><div class=\"abc\">|test</div></div>"},
+    {"input": "<style>.abc {font-size:24px;}</style><div contenteditable><div class=\"abc\">test|</div></div>", "commands": [["insertParagraph"], ["insertParagraph"]], "expected": "<style>.abc {font-size:24px;}</style><div contenteditable><div class=\"abc\">test</div><div class=\"abc\"><br></div><div class=\"abc\">|<br></div></div>"},
+    {"input": "<style>.abc {font-size:24px;}</style><div contenteditable><div class=\"abc\">test|</div></div>", "commands": [["insertParagraph"], ["insertParagraph"], ["insertText", "x"]], "expected": "<style>.abc {font-size:24px;}</style><div contenteditable><div class=\"abc\">test</div><div class=\"abc\"><br></div><div class=\"abc\">x|</div></div>"},
+    {"input": "<style>.abc {font-size:24px;}</style><div contenteditable><div class=\"abc\">|test</div></div>", "commands": [["insertParagraph"]], "expected": "<style>.abc {font-size:24px;}</style><div contenteditable><div class=\"abc\"><br></div><div class=\"abc\">|test</div></div>"},
+    {"input": "<style>.abc {font-size:24px;}</style><div contenteditable><div class=\"abc\">|test</div></div>", "commands": [["insertParagraph"], ["insertText", "x"]], "expected": "<style>.abc {font-size:24px;}</style><div contenteditable><div class=\"abc\"><br></div><div class=\"abc\">x|test</div></div>"},
+    {"input": "<style>.abc {font-size:24px;}</style><div contenteditable><div class=\"abc\">foo| bar</div></div>", "commands": [["insertParagraph"]], "expected": "<style>.abc {font-size:24px;}</style><div contenteditable><div class=\"abc\">foo</div><div class=\"abc\">|\u00a0bar</div></div>"}
+  ],
+  "inserting/insert_line_break_at_end_of_anonymous_block.html": [
+    {"input": "<div contenteditable>foo<div>bar|</div></div>", "commands": [["insertLineBreak"]], "expected": "<div contenteditable>foo<div>bar<br>|<br></div></div>"}
+  ],
+  "inserting/insert_line_break_with_tab_span.html": [
+    {"input": "<div contenteditable><div><span style=\"white-space: pre;\">^\t</span>foo</div><div>|<span style=\"white-space: pre;\">\t</span>bar</div></div>", "commands": [["InsertLineBreak"]], "expected": "<div contenteditable><div><br><span style=\"white-space: pre;\">|\t</span>bar</div></div>"}
+  ],
+  "inserting/insert_paragraph.html": [
+    {"input": "<div contenteditable>|<table><tr><td>foo</td></tr></table></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><br>|<table><tbody><tr><td>foo</td></tr></tbody></table></div>"},
+    {"input": "<div contenteditable><table><tr><td>foo</td></tr></table>|bar</div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><table><tbody><tr><td>foo</td></tr></tbody></table><br><div>|bar</div></div>"},
+    {"input": "<div contenteditable>foo|<hr>bar</div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable>foo<div>|<br><hr>bar</div></div>"},
+    {"input": "<div contenteditable><a href=\"http://example.com\">|example</a></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><div><br></div><a href=\"http://example.com\">|example</a></div>"}
+  ],
+  "inserting/insert_paragraph_and_style.html": [
+    {"input": "<div contenteditable><p>one</p><p><br></p><p><b>two|</b></p><p><br></p><p>three</p></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><p>one</p><p><br></p><p><b>two</b></p><p><b>|<br></b></p><p><br></p><p>three</p></div>"}
+  ],
+  "inserting/insert_paragraph_separator.html": [
+    {"input": "<div contenteditable>foo<br><div>|bar</div></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable>foo<br><div><br></div><div>|bar</div></div>"},
+    {"input": "<div contenteditable>foo<div>|bar</div></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable>foo<div><br></div><div>|bar</div></div>"},
+    {"input": "<div contenteditable><pre>foo\n|bar</pre></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><pre>foo\n<br>|bar</pre></div>"}
+  ],
+  "inserting/insert_tab.html": [
+    {"input": "<div contenteditable><span>|foo</span></div>", "commands": [["insertText", "\t"]], "expected": "<div contenteditable><span><span style=\"white-space:pre\">\t|</span>foo</span></div>"},
+    {"input": "<div contenteditable><span>foo|</span></div>", "commands": [["insertText", "\t"]], "expected": "<div contenteditable><span>foo<span style=\"white-space:pre\">\t|</span></span></div>"},
+    {"input": "<div contenteditable><span>fo|o</span></div>", "commands": [["insertText", "\t"]], "expected": "<div contenteditable><span>fo<span style=\"white-space:pre\">\t|</span>o</span></div>"},
+    {"input": "<div contenteditable><span>|foo</span></div>", "commands": [["insertLineBreak"], ["insertText", "\t"]], "expected": "<div contenteditable><span><br><span style=\"white-space:pre\">\t|</span>foo</span></div>"}
+  ],
+  "inserting/line-break.html": [
+    {"input": "<div contenteditable><div>|<br></div></div>", "commands": [["InsertLineBreak"]], "expected": "<div contenteditable><div><br>|<br></div></div>"}
+  ],
+  "inserting/multiple-lines-selected.html": [
+    {"input": "<div contenteditable><div>f^oo</div><div>b|ar</div></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><div>f</div><div>|ar</div></div>"}
+  ],
+  "inserting/paragraph_separator_in_table.html": [
+    {"input": "<div contenteditable><table><tbody><tr><td>Cell One</td><td>Cell |Two</td></tr></tbody></table></div>", "commands": [["InsertParagraph"]], "expected": "<div contenteditable><table><tbody><tr><td>Cell One</td><td>Cell <br>|Two</td></tr></tbody></table></div>"},
+    {"input": "<div contenteditable><table><tbody><tr><td>Cell ^One</td><td>Cell| Two</td></tr></tbody></table></div>", "commands": [["InsertParagraph"]], "expected": "<div contenteditable><table><tbody><tr><td>Cell\u00a0<br>|<br></td><td>\u00a0Two</td></tr></tbody></table></div>"}
+  ],
+  "inserting/redo_insert_text.html": [
+    {"input": "<div contenteditable>|</div>", "commands": [["insertText", "foo"], ["undo"], ["redo"]], "expected": "<div contenteditable>foo|</div>"},
+    {"input": "<div contenteditable>fo|o</div>", "commands": [["insertText", "bar"], ["undo"], ["redo"]], "expected": "<div contenteditable>fobar|o</div>"}
+  ],
+  "inserting/replace_text_with_br.html": [
+    {"input": "<div contenteditable>^foo bar|</div>", "commands": [["insertLineBreak"]], "expected": "<div contenteditable><br>|<br></div>"},
+    {"input": "<div contenteditable>^foo    <i>  bar|</i></div>", "commands": [["insertLineBreak"]], "expected": "<div contenteditable><br>|<br></div>"}
+  ],
+  "inserting/return_key_with_selection.html": [
+    {"input": "<div contenteditable><div>foo</div><div>^bar</div>|<div>baz</div></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><div>foo</div><div><br></div><div>|baz</div></div>"},
+    {"input": "<div contenteditable><div>foo</div><div>^bar</div><div>|baz</div></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><div>foo</div><div><br></div><div>|baz</div></div>"},
+    {"input": "<div contenteditable><div>foo</div><div>^bar</div><div id=\"baz\">b|baz</div></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><div>foo</div><div><br></div><div>|baz</div></div>"},
+    {"input": "<div contenteditable><div>foo</div><div>^bar|</div><div>baz</div></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><div>foo</div><div><br></div><div>|<br></div><div>baz</div></div>"}
+  ],
+  "inserting/typing-at-end-of-line.html": [
+    {"input": "<div contenteditable style=\"font: 12px lucida\\ grande; width: 871px; height: 100px;\">and Anna, you can do your regular weekly report run, and I'll extract the key sections into this. Andrew and Mark, I'd like to |include any new bits you</div>", "commands": [["insertText", " have"]], "expected": "<div contenteditable style=\"font: 12px lucida\\ grande; width: 871px; height: 100px;\">and Anna, you can do your regular weekly report run, and I'll extract the key sections into this. Andrew and Mark, I'd like to\u00a0 have|include any new bits you</div>"}
+  ],
+  "inserting/typing.html": [
+    {"input": "<div contenteditable><span>|</span></div>", "commands": [["insertText", "x"], ["insertText", "x"], ["insertText", "x"], ["insertText", "x"], ["insertText", " "], ["insertText", "x"], ["insertText", " "], ["insertText", "x"], ["insertText", "x"], ["insertText", " "]], "expected": "<div contenteditable>xxxx x xx\u00a0|<span></span></div>"}
+  ],
+  "mitto/delete_a_range_that_ends_in_an_element": [
+    {"input": "<div contenteditable>ab ^cd <span> </span>|<img> ef</div>", "commands": [["delete"]], "expected": "<div contenteditable>ab |<img> ef</div>"},
+    {"input": "<div contenteditable>ab ^cd <span> </span>|<span> </span> ef</div>", "commands": [["delete"]], "expected": "<div contenteditable>ab |ef</div>"},
+    {"input": "<div contenteditable>ab ^cd <span>  </span>|</div>", "commands": [["delete"]], "expected": "<div contenteditable>ab\u00a0|</div>"},
+    {"input": "<div contenteditable>ab ^cd <span>  </span>|<br> ef</div>", "commands": [["delete"]], "expected": "<div contenteditable>ab\u00a0|<br> ef</div>"},
+    {"input": "<div contenteditable>ab ^cd  <!--|-->  ef</div>", "commands": [["delete"]], "expected": "<div contenteditable>ab |ef</div>"},
+    {"input": "<div contenteditable>ab  <!--^-->  cd  <!--|-->  ef</div>", "commands": [["delete"]], "expected": "<div contenteditable>ab |ef</div>"},
+    {"input": "<div contenteditable>ab ^<img>  <span>\n </span>|<img>  cd</div>", "commands": [["delete"]], "expected": "<div contenteditable>ab |<img>  cd</div>"},
+    {"input": "<div contenteditable><p>ab ^cd </p>\n<!--|--></div>", "commands": [["delete"]], "expected": "<div contenteditable><p>ab\u00a0|</p>\n</div>"},
+    {"input": "<div contenteditable>ab ^cd  \n<!--|--><table><tbody><tr><td>x</td></tr></tbody></table></div>", "commands": [["delete"]], "expected": "<div contenteditable>ab\u00a0|<table><tbody><tr><td>x</td></tr></tbody></table></div>"},
+    {"input": "<div contenteditable>ab |<span>  </span><img> cd</div>", "commands": [["forwardDelete"]], "expected": "<div contenteditable>ab |\u00a0cd</div>"},
+    {"input": "<div contenteditable>ab <img><span> </span>| cd</div>", "commands": [["delete"]], "expected": "<div contenteditable>ab <img>|cd</div>"}
+  ],
+  "mitto/insert_over_a_range_that_ends_in_an_element": [
+    {"input": "<div contenteditable>ab ^cd <span> </span>|<img> ef</div>", "commands": [["insertText", "x"]], "expected": "<div contenteditable>ab x|<span> </span><img> ef</div>"},
+    {"input": "<div contenteditable>ab ^cd <span> </span>|<img> ef</div>", "commands": [["insertText", "x"], ["undo"]], "expected": "<div contenteditable>ab ^cd |<span> </span><img> ef</div>"},
+    {"input": "<div contenteditable>ab ^cd <span> </span>|<img> ef</div>", "commands": [["insertLineBreak"]], "expected": "<div contenteditable>ab <br>|<img> ef</div>"},
+    {"input": "<div contenteditable>ab ^cd <span> </span>|<img> ef</div>", "commands": [["insertLineBreak"], ["undo"]], "expected": "<div contenteditable>ab ^cd |<span> </span><img> ef</div>"},
+    {"input": "<div contenteditable>ab ^cd <span> </span>|<img> ef</div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable>ab\u00a0<div>|<img> ef</div></div>"},
+    {"input": "<div contenteditable>ab ^cd <span> </span>|<img> ef</div>", "commands": [["insertParagraph"], ["undo"]], "expected": "<div contenteditable>ab ^cd |<span> </span><img> ef</div>"},
+    {"input": "<div contenteditable>ab ^cd  <!--|-->  ef</div>", "commands": [["insertText", "x"]], "expected": "<div contenteditable>ab x|   ef</div>"},
+    {"input": "<div contenteditable>ab ^cd  <!--|-->  ef</div>", "commands": [["insertText", "x"], ["undo"]], "expected": "<div contenteditable>ab ^cd |   ef</div>"},
+    {"input": "<div contenteditable>ab ^cd  <!--|-->  ef</div>", "commands": [["insertLineBreak"]], "expected": "<div contenteditable>ab <br>|ef</div>"},
+    {"input": "<div contenteditable>ab ^cd  <!--|-->  ef</div>", "commands": [["insertLineBreak"], ["undo"]], "expected": "<div contenteditable>ab ^cd |   ef</div>"},
+    {"input": "<div contenteditable>ab ^cd  <!--|-->  ef</div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable>ab\u00a0<div>|ef</div></div>"},
+    {"input": "<div contenteditable>ab ^cd  <!--|-->  ef</div>", "commands": [["insertParagraph"], ["undo"]], "expected": "<div contenteditable>ab ^cd |   ef</div>"},
+    {"input": "<div contenteditable>ab |<span>  </span><img> cd</div>", "commands": [["insertText", "x"]], "expected": "<div contenteditable>ab x|<span></span><img> cd</div>"},
+    {"input": "<div contenteditable>ab |<span>  </span><img> cd</div>", "commands": [["insertText", "x"], ["undo"]], "expected": "<div contenteditable>ab |<span>  </span><img> cd</div>"},
+    {"input": "<div contenteditable>ab |<span>  </span><img> cd</div>", "commands": [["insertLineBreak"]], "expected": "<div contenteditable>ab <br><span>  </span>|<img> cd</div>"},
+    {"input": "<div contenteditable>ab |<span>  </span><img> cd</div>", "commands": [["insertLineBreak"], ["undo"]], "expected": "<div contenteditable>ab |<span>  </span><img> cd</div>"},
+    {"input": "<div contenteditable>ab |<span>  </span><img> cd</div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable>ab\u00a0<div><span>  </span>|<img> cd</div></div>"},
+    {"input": "<div contenteditable>ab |<span>  </span><img> cd</div>", "commands": [["insertParagraph"], ["undo"]], "expected": "<div contenteditable>ab |<span>  </span><img> cd</div>"}
+  ],
+  "mitto/undo_a_deletion_of_several_parts": [
+    {"input": "<div contenteditable>ab ^cd <span> </span>|<img> ef</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>ab ^cd |<span> </span><img> ef</div>"},
+    {"input": "<div contenteditable>ab ^cd <span> </span>|<span> </span> ef</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>ab ^cd |<span> </span><span> </span> ef</div>"},
+    {"input": "<div contenteditable>ab ^cd <span>  </span>|</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>ab ^cd| <span>  </span></div>"},
+    {"input": "<div contenteditable>ab ^cd <span>  </span>|<br> ef</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>ab ^cd| <span>  </span><br> ef</div>"},
+    {"input": "<div contenteditable>ab ^cd  <!--|-->  ef</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>ab ^cd |   ef</div>"},
+    {"input": "<div contenteditable>ab  <!--^-->  cd  <!--|-->  ef</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>ab    ^cd |   ef</div>"},
+    {"input": "<div contenteditable>ab ^<img>  <span>\n </span>|<img>  cd</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>ab ^<img> | <span>\n </span><img>  cd</div>"},
+    {"input": "<div contenteditable><p>ab ^cd </p>\n<!--|--></div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable><p>ab ^cd| </p>\n</div>"},
+    {"input": "<div contenteditable>ab ^cd  \n<!--|--><table><tbody><tr><td>x</td></tr></tbody></table></div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>ab ^cd|  \n<table><tbody><tr><td>x</td></tr></tbody></table></div>"},
+    {"input": "<div contenteditable>a^b<b>c</b>d|e</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>a^b<b>c</b>d|e</div>"},
+    {"input": "<div contenteditable>a^b<b>c</b>d|e</div>", "commands": [["delete"], ["undo"], ["redo"]], "expected": "<div contenteditable>a|e</div>"},
+    {"input": "<div contenteditable>a|b<b>c</b>d^e</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>a|b<b>c</b>d^e</div>"},
+    {"input": "<div contenteditable>abc|</div>", "commands": [["delete"], ["delete"], ["undo"]], "expected": "<div contenteditable>abc|</div>"},
+    {"input": "<div contenteditable>ab|cd</div>", "commands": [["delete"], ["forwardDelete"], ["undo"]], "expected": "<div contenteditable>ab|cd</div>"},
+    {"input": "<div contenteditable>ab|cd</div>", "commands": [["forwardDelete"], ["delete"], ["undo"]], "expected": "<div contenteditable>ab|d</div>"},
+    {"input": "<div contenteditable>a<table><tbody><tr><td>^b</td><td>c|</td></tr></tbody></table>d</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>a<table><tbody><tr><td>^b</td><td>c|</td></tr></tbody></table>d</div>"},
+    {"input": "<div contenteditable>a<table><tbody><tr><td>b</td></tr></tbody></table>|c</div>", "commands": [["delete"], ["delete"], ["undo"]], "expected": "<div contenteditable>a<table><tbody><tr><td>b</td></tr></tbody></table>|c</div>"}
+  ],
+  "selection/mixed-editability-6.html": [
+    {"input": "<div contenteditable><div>ab</div><div contenteditable=\"false\"><span>CD</span> <span contenteditable>|ef</span></div><div>gh</div></div>", "commands": [["selectAll"]], "expected": "<div contenteditable><div>^ab</div><div contenteditable=\"false\"><span>CD</span> <span contenteditable>ef</span></div><div>gh|</div></div>"}
+  ],
+  "selection/move_between_blocks.html": [
+    {"input": "<div contenteditable><div contenteditable id=\"one\">foo</div><div contenteditable id=\"two\">|bar</div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div contenteditable id=\"one\">foo|bar</div></div>"}
+  ],
+  "selection/select_all/select_all_in_contenteditable.html": [
+    {"input": "foo<div contenteditablele>|bar</div>baz", "commands": [["selectAll"]], "expected": "^foo<div contenteditablele>bar</div>baz|"}
+  ],
+  "selection/user-select/user-select-all-contenteditable.html": [
+    {"input": "<div contenteditable=\"true\" id=\"div\" style=\"-webkit-user-select:all\">|foo</div>", "commands": [["insertText", "bar"]], "expected": "<div contenteditable=\"true\" id=\"div\" style=\"-webkit-user-select:all\">bar|foo</div>"}
+  ],
+  "style/block-styles-007.html": [
+    {"input": "<div contenteditable><div>foo<b>|bar</b></div></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><div>foo</div><div><b>|bar</b></div></div>"}
+  ],
+  "style/style_boundary.html": [
+    {"input": "<div contenteditable style=\"word-wrap: break-word;\"><div><b>a|</b>c</div></div>", "commands": [["insertText", "b"]], "expected": "<div contenteditable style=\"word-wrap: break-word;\"><div><b>ab|</b>c</div></div>"}
+  ],
+  "style/typing-style-preserves-html-equivalent-tags.html": [
+    {"input": "<div contenteditable>a<b>b|</b>c</div>", "commands": [["delete"], ["insertText", "x"]], "expected": "<div contenteditable>a<b>x|</b>c</div>"},
+    {"input": "<div contenteditable>a<strong>b|</strong>c</div>", "commands": [["delete"], ["insertText", "x"]], "expected": "<div contenteditable>a<strong>x|</strong>c</div>"},
+    {"input": "<div contenteditable>a<i>b|</i>c</div>", "commands": [["delete"], ["insertText", "x"]], "expected": "<div contenteditable>a<i>x|</i>c</div>"},
+    {"input": "<div contenteditable>a<em>b|</em>c</div>", "commands": [["delete"], ["insertText", "x"]], "expected": "<div contenteditable>a<em>x|</em>c</div>"},
+    {"input": "<div contenteditable>a<u>b|</u>c</div>", "commands": [["delete"], ["insertText", "x"]], "expected": "<div contenteditable>a<u>x|</u>c</div>"},
+    {"input": "<div contenteditable>a<s>b|</s>c</div>", "commands": [["delete"], ["insertText", "x"]], "expected": "<div contenteditable>a<s>x|</s>c</div>"},
+    {"input": "<div contenteditable>a<strike>b|</strike>c</div>", "commands": [["delete"], ["insertText", "x"]], "expected": "<div contenteditable>a<strike>x|</strike>c</div>"},
+    {"input": "<div contenteditable>a<sub>b|</sub>c</div>", "commands": [["delete"], ["insertText", "x"]], "expected": "<div contenteditable>a<sub>x|</sub>c</div>"},
+    {"input": "<div contenteditable>a<sup>b|</sup>c</div>", "commands": [["delete"], ["insertText", "x"]], "expected": "<div contenteditable>a<sup>x|</sup>c</div>"},
+    {"input": "<div contenteditable>a<b><i>b|</i></b>c</div>", "commands": [["delete"], ["insertText", "x"]], "expected": "<div contenteditable>a<b><i>x|</i></b>c</div>"},
+    {"input": "<div contenteditable>a<strong><em>b|</em></strong>c</div>", "commands": [["delete"], ["insertText", "x"]], "expected": "<div contenteditable>a<strong><em>x|</em></strong>c</div>"},
+    {"input": "<div contenteditable>a<strong><u>b|</u></strong>c</div>", "commands": [["delete"], ["insertText", "x"]], "expected": "<div contenteditable>a<strong><u>x|</u></strong>c</div>"},
+    {"input": "<div contenteditable>a<strong><s>b|</s></strong>c</div>", "commands": [["delete"], ["insertText", "x"]], "expected": "<div contenteditable>a<strong><s>x|</s></strong>c</div>"},
+    {"input": "<div contenteditable>a<u><s>b|</s></u>c</div>", "commands": [["delete"], ["insertText", "x"]], "expected": "<div contenteditable>a<u><s>x|</s></u>c</div>"},
+    {"input": "<div contenteditable>a<u><sub>b|</sub></u>c</div>", "commands": [["delete"], ["insertText", "x"]], "expected": "<div contenteditable>a<u><sub>x|</sub></u>c</div>"},
+    {"input": "<div contenteditable>a<u><sup>b|</sup></u>c</div>", "commands": [["delete"], ["insertText", "x"]], "expected": "<div contenteditable>a<u><sup>x|</sup></u>c</div>"}
+  ],
+  "style/typing_style.html": [
+    {"input": "<div contenteditable>here is <i>some|</i> text</div>", "commands": [["delete"], ["delete"], ["delete"], ["delete"], ["delete"], ["insertText", "x"], ["insertText", "x"], ["insertText", "x"], ["insertText", "x"]], "expected": "<div contenteditable>here isxxxx|\u00a0text</div>"},
+    {"input": "<div contenteditable>here is <i>some|</i> text</div>", "commands": [["delete"], ["delete"], ["delete"], ["delete"], ["insertText", "x"], ["insertText", "x"], ["insertText", "x"], ["insertText", "x"]], "expected": "<div contenteditable>here is <i>xxxx|</i>\u00a0text</div>"},
+    {"input": "<div contenteditable>here is <i>some|</i> text</div>", "commands": [["delete"], ["delete"], ["delete"], ["insertText", "x"], ["insertText", "x"], ["insertText", "x"], ["insertText", "x"]], "expected": "<div contenteditable>here is <i>sxxxx|</i>\u00a0text</div>"},
+    {"input": "<div contenteditable>here is <i>^some|</i> text</div>", "commands": [["insertText", "abcd"]], "expected": "<div contenteditable>here is <i>abcd|</i> text</div>"}
+  ],
+  "undo/redo-typing-001.html": [
+    {"input": "<div contenteditable><span>|XX</span></div>", "commands": [["insertText", "a"], ["undo"], ["redo"]], "expected": "<div contenteditable><span>a|XX</span></div>"}
+  ],
+  "undo/redo_rebalance_whitespace.html": [
+    {"input": "<div contenteditable style=\"word-wrap: break-word;\"><div>( |)</div></div>", "commands": [["insertText", "this is a test. "], ["undo"], ["redo"], ["undo"], ["redo"]], "expected": "<div contenteditable style=\"word-wrap: break-word;\"><div>( this is a test. |)</div></div>"}
+  ],
+  "undo/undo-delete-boundary.html": [
+    {"input": "<div contenteditable>This wo<b>rd| </b>should be selected only on mac.</div>", "commands": [["delete"], ["delete"], ["delete"], ["delete"], ["undo"]], "expected": "<div contenteditable>This wo<b>rd| </b>should be selected only on mac.</div>"},
+    {"input": "<div contenteditable>This |wo<b>rd </b>should be selected only on mac.</div>", "commands": [["forwardDelete"], ["forwardDelete"], ["forwardDelete"], ["forwardDelete"], ["undo"]], "expected": "<div contenteditable>This |wo<b>rd </b>should be selected only on mac.</div>"},
+    {"input": "<div contenteditable>This wo|<b>rd </b>should be selected only on mac.</div>", "commands": [["delete"], ["delete"], ["forwardDelete"], ["forwardDelete"], ["undo"]], "expected": "<div contenteditable>This wo|<b>rd </b>should be selected only on mac.</div>"}
+  ],
+  "undo/undo-delete.html": [
+    {"input": "<div contenteditable>This word| should be selected only on mac.</div>", "commands": [["delete"], ["delete"], ["delete"], ["delete"], ["undo"]], "expected": "<div contenteditable>This word| should be selected only on mac.</div>"},
+    {"input": "<div contenteditable>This |word should be selected only on mac.</div>", "commands": [["forwardDelete"], ["forwardDelete"], ["forwardDelete"], ["forwardDelete"], ["undo"]], "expected": "<div contenteditable>This |word should be selected only on mac.</div>"},
+    {"input": "<div contenteditable>This wo|rd should be selected only on mac.</div>", "commands": [["delete"], ["delete"], ["forwardDelete"], ["forwardDelete"], ["undo"]], "expected": "<div contenteditable>This wo|rd should be selected only on mac.</div>"}
+  ],
+  "undo/undo-insert-delete.html": [
+    {"input": "<div contenteditable>abc|</div>", "commands": [["delete"], ["insertText", "x"], ["delete"], ["undo"]], "expected": "<div contenteditable>abx|</div>"},
+    {"input": "<div contenteditable>abx|</div>", "commands": [["insertText", "y"], ["delete"], ["undo"]], "expected": "<div contenteditable>abxy|</div>"}
+  ],
+  "undo/undo-misspellings.html": [
+    {"input": "<div contenteditable><span>|XX</span></div>", "commands": [["insertText", "sugare"], ["insertText", " "], ["insertText", "sugari"], ["insertText", " "], ["insertText", "sugarm"], ["insertText", " "], ["Undo"]], "expected": "<div contenteditable><span>|XX</span></div>"}
+  ],
+  "undo/undo-typing-001.html": [
+    {"input": "<div contenteditable><span>|XX</span></div>", "commands": [["insertText", "a"], ["undo"]], "expected": "<div contenteditable><span>|XX</span></div>"}
+  ],
+  "unsupported-content/list-delete-001.html": [
+    {"input": "<div contenteditable>abc^<ul><li>one</li><li>two</li><li>three|</li></ul>xyz</div>", "commands": [["delete"]], "expected": "<div contenteditable>abc|xyz</div>"},
+    {"input": "<div contenteditable>^abc<ul><li>one</li><li>two</li><li>three</li></ul>|xyz</div>", "commands": [["delete"]], "expected": "<div contenteditable>|xyz</div>"}
+  ],
+  "unsupported-content/list_typing.html": [
+    {"input": "<div contenteditable><ul><li>one</li><li>two</li><li>three|</li></ul></div>", "commands": [["insertText", "X"]], "expected": "<div contenteditable><ul><li>one</li><li>two</li><li>threeX|</li></ul></div>"},
+    {"input": "<div contenteditable><ul><li>|one</li><li>two</li><li>three</li></ul></div>", "commands": [["insertText", "X"]], "expected": "<div contenteditable><ul><li>X|one</li><li>two</li><li>three</li></ul></div>"}
+  ],
+  "unsupported-content/table-delete-001.html": [
+    {"input": "<div contenteditable><div>before<table><tbody><tr><td>^1</td><td>2</td><td>3</td></tr><tr><td>4</td><td>5</td><td>6</td></tr><tr><td>7</td><td>8</td><td>9|</td></tr></tbody></table>after</div></div>", "commands": [["delete"]], "expected": "<div contenteditable>before<br>|after</div>"},
+    {"input": "<div contenteditable><div>before<table><tbody><tr><td>^1</td><td>2</td><td>3</td></tr><tr><td>4</td><td>5</td><td>6</td></tr><tr><td>7</td><td>8</td><td>9</td></tr></tbody></table>|after</div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div>before|after</div></div>"},
+    {"input": "<div contenteditable><div>before^<table><tbody><tr><td>1</td><td>2</td><td>3</td></tr><tr><td>4</td><td>5</td><td>6</td></tr><tr><td>7</td><td>8</td><td>9</td></tr></tbody></table>after|</div></div>", "commands": [["delete"]], "expected": "<div contenteditable><div>before|</div></div>"},
+    {"input": "<div contenteditable><div>^before<table><tbody><tr><td>1</td><td>2</td><td>3</td></tr><tr><td>4</td><td>5</td><td>6</td></tr><tr><td>7</td><td>8</td><td>9|</td></tr></tbody></table>after</div></div>", "commands": [["delete"]], "expected": "<div contenteditable><br>|after</div>"}
+  ],
+  "unsupported-content/table-delete-002.html": [
+    {"input": "<div contenteditable><div>before<table><tbody><tr><td>1|</td></tr></tbody></table>after</div></div>", "commands": [["delete"]], "expected": "<div contenteditable>before<table><tbody><tr><td>|<br></td></tr></tbody></table>after</div>"},
+    {"input": "<div contenteditable><div>before<table><tbody><tr><td>|1</td></tr></tbody></table>after</div></div>", "commands": [["ForwardDelete"]], "expected": "<div contenteditable>before<table><tbody><tr><td>|<br></td></tr></tbody></table>after</div>"},
+    {"input": "<div contenteditable><div>before<table><tbody><tr><td>|1^</td></tr></tbody></table>after</div></div>", "commands": [["delete"]], "expected": "<div contenteditable>before<br>|after</div>"},
+    {"input": "<div contenteditable><div>before<table><tbody><tr><td>1|</td><td></td></tr></tbody></table>after</div></div>", "commands": [["delete"]], "expected": "<div contenteditable>before<table><tbody><tr><td>|<br></td><td></td></tr></tbody></table>after</div>"},
+    {"input": "<div contenteditable><div>before<table><tbody><tr><td>|1^</td><td></td></tr></tbody></table>after</div></div>", "commands": [["delete"]], "expected": "<div contenteditable>before<table><tbody><tr><td>|<br></td><td></td></tr></tbody></table>after</div>"}
+  ],
+  "unsupported-content/table_typing.html": [
+    {"input": "<div contenteditable><table><tbody><tr><td>one</td></tr><tr><td>two</td></tr><tr><td>three</td></tr></tbody></table>|</div>", "commands": [["insertText", "X"]], "expected": "<div contenteditable><table><tbody><tr><td>one</td></tr><tr><td>two</td></tr><tr><td>three</td></tr></tbody></table>X|</div>"},
+    {"input": "<div contenteditable>|<table><tbody><tr><td>one</td></tr><tr><td>two</td></tr><tr><td>three</td></tr></tbody></table></div>", "commands": [["insertText", "X"]], "expected": "<div contenteditable>X|<table><tbody><tr><td>one</td></tr><tr><td>two</td></tr><tr><td>three</td></tr></tbody></table></div>"}
+  ]
+}

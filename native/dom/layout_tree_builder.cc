@@ -175,6 +175,9 @@ bool TextLayoutObjectIsNeeded(const Text& text,
   if (!parent.CanHaveChildren()) {
     return false;
   }
+  if (text.IsEditingText()) {
+    return true;
+  }
   if (text.Data().empty()) {
     return false;
   }

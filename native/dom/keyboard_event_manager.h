@@ -90,9 +90,9 @@ class KeyboardEventManager {
   // does. Returns whether there is one.
   static bool HandleAccessKey(Frame& frame, const WebKeyboardEvent& event);
   // What `event`, which no listener canceled and no element handled, does in
-  // `frame`'s document, whose it is: the editor's commands, Tab, which moves
-  // the focus, as the arrow keys, Home and End do in a focusgroup, and Escape,
-  // which is a close request.
+  // `frame`'s document, whose it is: the editor's commands, the text that the
+  // key types, Tab, which moves the focus, as the arrow keys, Home and End do
+  // in a focusgroup, and Escape, which is a close request.
   static void DefaultKeyboardEventHandler(Frame& frame, KeyboardEvent& event);
 };
 

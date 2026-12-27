@@ -58,6 +58,7 @@ class Element;
 class Node;
 class Text;
 class UndoStep;
+struct DeleteSelectionOptions;
 
 class CompositeEditCommand : public EditCommand {
  public:
@@ -83,8 +84,9 @@ class CompositeEditCommand : public EditCommand {
   const SelectionForUndoStep& EndingSelection() const {
     return ending_selection_;
   }
-  // They are those of the edit that this one is a part of too, and the first
-  // one is only while this is its first part.
+  // They are those of the edits that this one is a part of too. The first one
+  // goes no further up than from a command that is the first part of its edit,
+  // which it becomes only once it has run.
   void SetStartingSelection(const SelectionForUndoStep& selection);
   void SetEndingSelection(const SelectionForUndoStep& selection);
 
@@ -123,7 +125,7 @@ class CompositeEditCommand : public EditCommand {
                                    const Position& position,
                                    EditingState& editing_state);
 
-  void RemoveNode(Node* node, EditingState& editing_state);
+  virtual void RemoveNode(Node* node, EditingState& editing_state);
   void RemoveNodePreservingChildren(Node& node, EditingState& editing_state);
   // With what around it would show nothing without it, up to `exclude_node`.
   void RemoveNodeAndPruneAncestors(Node& node,
@@ -159,7 +161,7 @@ class CompositeEditCommand : public EditCommand {
   void InsertTextIntoNode(Text& node,
                           uint32_t offset,
                           const std::u16string& text);
-  void DeleteTextFromNode(Text& node, uint32_t offset, uint32_t count);
+  virtual void DeleteTextFromNode(Text& node, uint32_t offset, uint32_t count);
   void ReplaceTextInNode(Text& node,
                          uint32_t offset,
                          uint32_t count,
@@ -173,6 +175,10 @@ class CompositeEditCommand : public EditCommand {
   // `position`, or the place beside the tab's span (editing_utilities.h) that
   // it is in, which it splits for one in the middle.
   Position PositionOutsideTabSpan(const Position& position);
+  // `original`, or the place beside the link that it is at an end of, but in
+  // the link where a line break or a block of it would be left out. Blink
+  // splits a link for the blocks in it, which this does not.
+  Position PositionAvoidingSpecialElementBoundary(const Position& original);
 
   // Makes the white space around `position`, or around the ends of the
   // selection, show as it did, by no-break spaces.
@@ -203,11 +209,38 @@ class CompositeEditCommand : public EditCommand {
   // `position` is at the line break of one.
   void RemovePlaceholderAt(const Position& position);
 
+  // Makes the white space at both sides of `position` show, where something is
+  // about to part it, and gives where that place is then.
+  Position PrepareWhitespaceAtPositionForSplit(const Position& position);
+
+  // Deletes what the edit leaves selected, and gives whether the edit may go
+  // on.
+  bool DeleteSelection(EditingState& editing_state,
+                       const DeleteSelectionOptions& options);
+  // Removes the empty paragraph that the edit left the caret in, but nothing
+  // around `destination`, which may be null.
+  void CleanupAfterDeletion(EditingState& editing_state,
+                            const Position& destination);
+  // Removes the empty paragraph of `paragraph` and leaves the caret at
+  // `destination`. Both are places where a caret may stand.
+  void MoveEmptyParagraph(const Position& paragraph,
+                          const Position& destination,
+                          EditingState& editing_state);
+
+  // Puts a paragraph after its list in the place of an empty item that the
+  // caret is in, or splits the list for it. False if it is in none.
+  bool BreakOutOfEmptyListItem(EditingState& editing_state);
+  // Puts a line before the quote of a mail in the place of its first one, if
+  // the caret is there and it is empty. False if it is not.
+  bool BreakOutOfEmptyMailBlockquotedParagraph(EditingState& editing_state);
+
   const HeapVector<EditCommand>& Commands() const { return commands_; }
 
  private:
   // Applies a command that never aborts the edit.
   void ApplySimpleCommand(SimpleEditCommand& command);
+  void ReplaceCollapsibleWhitespaceWithNonBreakingSpaceIfNeeded(
+      const PositionWithAffinity& position);
 
   // The edit that this is a part of, or null.
   cppgc::Member<CompositeEditCommand> parent_;

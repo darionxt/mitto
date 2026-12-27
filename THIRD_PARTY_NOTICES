@@ -17001,6 +17001,8 @@ Files:
   native/test/layout/layout_unit_test.cc
   native/test/style/css_length_conversion_test.cc
   native/test/style/timing_function_test.cc
+  native/text/backspace_boundary.cc
+  native/text/backspace_boundary.h
   native/url_user_info.cc
   native/url_user_info.h
   native/web_fonts/web_font_decoder.cc
@@ -17747,6 +17749,8 @@ Files:
   native/dom/animation_event.h
   native/dom/animation_frame_controller.cc
   native/dom/animation_frame_controller.h
+  native/dom/break_blockquote_command.cc
+  native/dom/break_blockquote_command.h
   native/dom/compare_positions.cc
   native/dom/compare_positions.h
   native/dom/composite_edit_command.cc
@@ -17771,6 +17775,9 @@ Files:
   native/dom/data_transfer.h
   native/dom/data_transfer_item_list.cc
   native/dom/data_transfer_item_list.h
+  native/dom/delete_selection_command.cc
+  native/dom/delete_selection_command.h
+  native/dom/document_exec_command.cc
   native/dom/dom_rect_list.cc
   native/dom/dom_rect_list.h
   native/dom/dom_timer.cc
@@ -17783,8 +17790,12 @@ Files:
   native/dom/editing_utilities.h
   native/dom/editor.cc
   native/dom/editor.h
+  native/dom/editor_command.cc
+  native/dom/editor_command.h
   native/dom/editor_key_bindings.cc
   native/dom/editor_key_bindings.h
+  native/dom/editor_text_input.cc
+  native/dom/editor_text_input.h
   native/dom/element_focus.cc
   native/dom/element_inner_text.cc
   native/dom/element_inner_text.h
@@ -17828,6 +17839,12 @@ Files:
   native/dom/image_header.h
   native/dom/inline_box_position.cc
   native/dom/inline_box_position.h
+  native/dom/insert_line_break_command.cc
+  native/dom/insert_line_break_command.h
+  native/dom/insert_paragraph_separator_command.cc
+  native/dom/insert_paragraph_separator_command.h
+  native/dom/insert_text_command.cc
+  native/dom/insert_text_command.h
   native/dom/local_caret_rect.cc
   native/dom/markup_serializer.cc
   native/dom/markup_serializer.h
@@ -17881,6 +17898,8 @@ Files:
   native/dom/text_iterator.h
   native/dom/transition_event.cc
   native/dom/transition_event.h
+  native/dom/typing_command.cc
+  native/dom/typing_command.h
   native/dom/visible_position.cc
   native/dom/visible_position.h
   native/dom/visible_selection.cc
@@ -17986,11 +18005,12 @@ Copyright (C) 2011 Andreas Kling (kling@webkit.org)
 Copyright (C) 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
+Copyright (C) 2005 Apple Computer, Inc.  All rights reserved.
+Copyright (C) 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2008 Apple Inc. All rights reserved.
-Copyright (C) 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2009 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008, 2010, 2011 Apple Inc. All rights reserved.
@@ -18003,24 +18023,24 @@ Copyright (C) 2008 Apple Inc. All Rights Reserved.
 Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2009 Google Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2007 Apple, Inc.  All rights reserved.
+Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
+    reserved.
 Copyright (C) 2006, 2007 Apple, Inc.  All rights reserved.
 Copyright (C) 2012 Google, Inc.  All rights reserved.
 Copyright (C) 2006, 2007, 2008, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2009 Igalia S.L.
-Copyright (C) 2009 Nokia Corporation and/or its subsidiary(-ies)
-Copyright (C) 2009 Antonio Gomes <tonikitoo@webkit.org>
-All rights reserved.
-Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
-    reserved.
-Copyright (C) 2008, 2009, 2010, 2011 Google Inc. All rights reserved.
-Copyright (C) 2011 Igalia S.L.
-Copyright (C) 2011 Motorola Mobility. All rights reserved.
-Copyright (C) 2012 Google Inc. All Rights Reserved.
 Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All rights
     reserved.
 Copyright (C) 2006 Alexey Proskuryakov (ap@webkit.org)
 Copyright (C) 2012 Digia Plc. and/or its subsidiary(-ies)
+Copyright (C) 2009 Nokia Corporation and/or its subsidiary(-ies)
+Copyright (C) 2009 Antonio Gomes <tonikitoo@webkit.org>
+All rights reserved.
+Copyright (C) 2008, 2009, 2010, 2011 Google Inc. All rights reserved.
+Copyright (C) 2011 Igalia S.L.
+Copyright (C) 2011 Motorola Mobility. All rights reserved.
+Copyright (C) 2012 Google Inc. All Rights Reserved.
 Copyright (C) 2006, 2007, 2009, 2010, 2011 Apple Inc. All rights reserved.
 Copyright (C) 1999 Lars Knoll (knoll@kde.org)
 (C) 1999 Antti Koivisto (koivisto@kde.org)
@@ -18048,6 +18068,7 @@ Copyright (C) 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)
 Copyright (C) 2004, 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2004 Apple Computer, Inc.  All rights reserved.
+Copyright (C) 2005, 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2007 Henry Mason (hmason@mac.com)
 Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights
@@ -19350,6 +19371,7 @@ Files:
   native/dom/data_transfer.h
   native/dom/document.cc
   native/dom/document.h
+  native/dom/document_exec_command.cc
   native/dom/document_focus.cc
   native/dom/document_fragment.cc
   native/dom/document_fragment.h
@@ -23325,6 +23347,7 @@ Files of mitto:
   native/dom/date_components.cc
   native/dom/document.cc
   native/dom/document.h
+  native/dom/document_exec_command.cc
   native/dom/document_focus.cc
   native/dom/document_fragment.cc
   native/dom/document_fragment.h
