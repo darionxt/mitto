@@ -77,6 +77,11 @@
     (byId("s") ?? byId("r")).scrollLeft = left;
     (byId("s") ?? byId("r")).scrollTop = top;
   };
+  const fixed = (left, top, width, height) =>
+    `<div id=t style="position: fixed; left: ${left}px; top: ${top}px; width: ${width}px; height: ${height}px"></div>`;
+  const mask = "mask-image: linear-gradient(black, black)";
+  const svg = (style) => `<svg style="position: absolute; left: 10px; top: 20px; width: 100px; height: 80px;
+    ${style}"><rect id=t x=90 y=60 width=50 height=50 /></svg>`;
   const wide = `<div style="width: 500px; height: 500px"></div>`;
   const caught = (f) => {
     try {
@@ -296,6 +301,26 @@
         own_path: at(10, 20, 100, 80, "clip-path: circle(20px)"),
         own_path_turned: at(10, 20, 100, 80, "clip-path: inset(10px); transform: rotate(45deg)"),
         own_path_none: at(10, 20, 100, 80, "clip-path: inset(50%)"),
+        // A clip path and a mask cut all that is in their box, wherever it is positioned, and that also by the clips
+        // around the box.
+        path_absolute: `<div style="width: 100px; height: 80px; clip-path: inset(10px)">${at(0, 0, 200, 200)}</div>`,
+        path_fixed: around("clip-path: inset(10px)", fixed(0, 0, 200, 200)),
+        path_absolute_in_hidden: `<div style="width: 30px; height: 30px; overflow: hidden"><div style="width: 100px;
+          height: 80px; clip-path: inset(0)">${at(0, 0, 200, 200)}</div></div>`,
+        mask: around(mask, at(-10, 60, 50, 50)),
+        mask_fixed: around(mask, fixed(0, 0, 40, 40)),
+        mask_no_clip: around("mask: linear-gradient(black, black) no-clip", at(-10, 60, 50, 50)),
+        mask_inline: `<div style="font-size: 0"><span style="padding-top: 10px; ${mask}"><span id=t style="display:
+          inline-block; position: relative; left: 10px; width: 30px; height: 10px"></span></span></div>`,
+        mask_outset: around(
+          "-webkit-mask-box-image: linear-gradient(black, black); -webkit-mask-box-image-outset: 7px",
+          at(-10, 60, 50, 50),
+        ),
+        mask_svg: `<svg width=100 height=100><mask id=m><rect width=10 height=10 fill=white /></mask><g mask="url(#m)"><rect
+          id=t width=50 height=50 /></g></svg>`,
+        own_mask: at(10, 20, 100, 80, mask),
+        svg_margin: svg("overflow: clip; overflow-clip-margin: 7px"),
+        svg_x: svg("overflow-x: clip; overflow-y: visible"),
         sticky: [
           around("overflow: hidden", `<div style="height: 30px"></div><div id=t style="position: sticky; top: 3px;
             width: 20px; height: 10px"></div>${wide}`, "id=s"),
@@ -316,6 +341,8 @@
         scrolled: [around("overflow: hidden", at(20, 30, 50, 50) + wide, "id=r"), {}, scrollTo(30, 40)],
         margin: [around("overflow: hidden", at(-20, 75, 50, 50), "id=r"), { rootMargin: "1px 2% 3px 10%" }],
         margin_turned_in: [around("overflow: hidden", at(0, 0, 100, 80), "id=r"), { rootMargin: "-60%" }],
+        margin_huge: [around("overflow: hidden", at(0, 90, 50, 50), "id=r"), { rootMargin: "99999999999px" }],
+        margin_huge_percent: [around("overflow: hidden", at(0, 90, 50, 50), "id=r"), { rootMargin: "1e30%" }],
         margin_no_clip: [around("", at(-20, 85, 50, 50), "id=r"), { rootMargin: "10px" }],
         margin_zoomed: [
           `<div style="zoom: 2">${around("overflow: hidden", at(-20, 85, 50, 50), "id=r")}</div>`,
@@ -495,7 +522,7 @@
         margins: Object.fromEntries(
           ["", " 1px ", "1px 2px", "1px 2px 3px", "1px 2px 3px 4px", "1px 2px 3px 4px 5px", "1", "0", "1em", "1vw",
             "-1.5px", "1.5%", "33.333333%", "1cm", "1in", "1pt", "1PX", "1e2px", "3e9%", "1px, 2px", "calc(1px)",
-            "auto", "1px/**/2px", "1px;", "+1px"].map((margin) => [margin, make({ rootMargin: margin })]),
+            "auto", "1px/**/2px", "1px;", "+1px", "99999999999px", "-99999999999px"].map((margin) => [margin, make({ rootMargin: margin })]),
         ),
         scroll_margin: ["1px 2px 3px 4px 5px", "1em", "0px", "1.5%"].map((scrollMargin) => make({ scrollMargin })),
         thresholds: [0.3, [], [0.5, 0.25, 0.25], -0.1, 1.1, [0, 2], NaN, "0.5", [1e-50], 1 + 1e-9].map((threshold) =>
