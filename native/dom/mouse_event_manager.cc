@@ -419,6 +419,8 @@ WebInputEventResult MouseEventManager::HandleMouseFocus(
 WebInputEventResult MouseEventManager::HandleMousePressEvent(
     const WebMouseEvent& mouse_event,
     const HitTestResult& result) {
+  ResetDragSource();
+
   document_->UpdateStyleAndLayout();
 
   const bool single_click = mouse_event.click_count <= 1;
