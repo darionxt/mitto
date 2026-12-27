@@ -89,6 +89,7 @@ enum KeyboardCode : int {
   VKEY_6 = 0x36,
   VKEY_9 = 0x39,
   VKEY_A = 0x41,
+  VKEY_Y = 0x59,
   VKEY_Z = 0x5A,
   VKEY_LWIN = 0x5B,
   VKEY_RWIN = 0x5C,

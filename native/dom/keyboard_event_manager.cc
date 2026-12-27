@@ -90,15 +90,6 @@
 namespace mitto {
 namespace {
 
-// Document::EventTargetNodeForDocument().
-Node* EventTargetNodeForDocument(const Document& document) {
-  Node* node = document.FocusedElement();
-  if (!node && document.IsHTMLDocument()) {
-    node = document.Body();
-  }
-  return node ? node : document.DocumentElement();
-}
-
 // Node::UpdateHadKeyboardEvent().
 void UpdateHadKeyboardEvent(Node& node) {
   Document& document = node.GetDocument();
@@ -199,6 +190,12 @@ bool KeyboardEventManager::HandleAccessKey(Frame& frame,
 // static
 void KeyboardEventManager::DefaultKeyboardEventHandler(Frame& frame,
                                                        KeyboardEvent& event) {
+  if (event.Type() == u"keypress") {
+    if (HandleEditingKeyboardEvent(frame.DomWindow()->GetDocument(), event)) {
+      event.SetDefaultHandled();
+    }
+    return;
+  }
   // Nothing here is for the keydown of an input method, of the key code 229.
   if (event.Type() != u"keydown" || event.KeyCode() == 0xE5) {
     return;

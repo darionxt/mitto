@@ -325,6 +325,31 @@ bool InSameBlock(const Node* original_node, const Node& new_position_node) {
   return original_block == EnclosingBlockFlowElement(new_position_node);
 }
 
+// Whether `position` is among the children of a `select`, or in an `option`.
+// Blink has these in slots of shadow trees that have no box here, and shows an
+// option's text by a copy in its tree, so that nothing that edits the document
+// gets at them. A position before the first child of a select, or after the
+// last, stands for one beside it.
+bool IsInSelectOrOption(const Position& position) {
+  const Node* const container = position.ComputeContainerNode();
+  for (const Node* node = container; node; node = node->ParentNode()) {
+    if (IsHTMLElementNamed(*node, u"option")) {
+      return true;
+    }
+    if (!IsHTMLElementNamed(*node, u"select")) {
+      continue;
+    }
+    if (node != container) {
+      return true;
+    }
+    const uint32_t offset = position.ComputeOffsetInContainerNode();
+    if (offset && offset < NodeTraversal::CountChildren(*node)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 template <typename Strategy>
 bool IsCandidate(const PositionTemplate<Strategy>& position) {
   const Node* const anchor_node = position.AnchorNode();
@@ -763,7 +788,7 @@ Position MostForwardCaretPosition(const Position& position,
 }
 
 bool IsVisuallyEquivalentCandidate(const Position& position) {
-  return IsCandidate(position);
+  return IsCandidate(position) && !IsInSelectOrOption(position);
 }
 
 bool IsVisuallyEquivalentCandidate(const PositionInFlatTree& position) {
@@ -771,7 +796,8 @@ bool IsVisuallyEquivalentCandidate(const PositionInFlatTree& position) {
 }
 
 Position CanonicalPositionOf(const Position& position) {
-  return CanonicalPosition(position);
+  return IsInSelectOrOption(position) ? Position()
+                                      : CanonicalPosition(position);
 }
 
 PositionInFlatTree CanonicalPositionOf(const PositionInFlatTree& position) {

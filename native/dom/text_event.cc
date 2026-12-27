@@ -35,7 +35,27 @@ TextEvent* TextEvent::Create() {
   return bindings::MakeGarbageCollected<TextEvent>();
 }
 
+// static
+TextEvent* TextEvent::Create(Window& window,
+                             const std::u16string& data,
+                             bool is_line_break) {
+  bindings::UIEventInit init;
+  init.bubbles = true;
+  init.cancelable = true;
+  init.composed = true;
+  init.view = &window;
+  auto* const event =
+      bindings::MakeGarbageCollected<TextEvent>(init, data, is_line_break);
+  event->SetTrusted(true);
+  return event;
+}
+
 TextEvent::TextEvent() : UIEvent(u"", bindings::UIEventInit()) {}
+
+TextEvent::TextEvent(const bindings::UIEventInit& init,
+                     const std::u16string& data,
+                     bool is_line_break)
+    : UIEvent(u"textInput", init), data_(data), is_line_break_(is_line_break) {}
 
 TextEvent::~TextEvent() = default;
 
@@ -53,6 +73,10 @@ void TextEvent::InitTextEvent(const std::u16string& type,
   }
   InitUIEvent(type, bubbles, cancelable, view, 0);
   data_ = data;
+}
+
+bool TextEvent::IsTextEvent() const {
+  return true;
 }
 
 }  // namespace mitto
