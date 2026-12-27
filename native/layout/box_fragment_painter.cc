@@ -810,10 +810,11 @@ Node* NodeForHitTest(const LayoutObject& object) {
 }
 
 Node* NodeForHitTest(const PhysicalFragment& fragment) {
-  if (fragment.IsFragmentainerBox() || !fragment.GetLayoutObject()) {
+  if (fragment.IsFragmentainerBox()) {
     return nullptr;
   }
-  return NodeForHitTest(*fragment.GetLayoutObject());
+  // That of a line is the block that it is in.
+  return NodeForHitTest(*fragment.GetSelfOrContainerLayoutObject());
 }
 
 void UpdateHitTestResult(const LayoutObject& object,

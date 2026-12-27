@@ -1,0 +1,41 @@
+{
+ "chrome": "157.0.8103.79",
+ "cases": {
+  "1": {
+   "an inline block": {"link": ["link ABBA/0", "link ABBA/4", "link ABBA/0", "link ABBA/4", "link ABBA/0", "link ABBA/4"]},
+   "an inline block in another": ["outer", "inner", "inner", "inner", "outer"],
+   "beside a text in an inline block": {"indented": ["indented ABBA/0", "indented ABBA/4", "indented ABBA/0", "indented ABBA/4", "indented ABBA/0", "indented ABBA/4"], "centered": ["centered ABBA/0", "centered ABBA/4", "centered ABBA/0", "centered ABBA/4", "centered ABBA/0", "centered ABBA/4"]},
+   "other boxes around lines": {"block": ["block ABBA/0", "block ABBA/4", "block ABBA/0", "block ABBA/4", "block ABBA/0", "block ABBA/4"], "flex": ["flex ABBA/0", "flex ABBA/4", "flex ABBA/0", "flex ABBA/4", "flex ABBA/0", "flex ABBA/4"], "inline_flex": ["inline_flex ABBA/0", "inline_flex ABBA/4", "inline_flex ABBA/0", "inline_flex ABBA/4", "inline_flex ABBA/0", "inline_flex ABBA/4"], "cell": ["cell ABBA/0", "cell ABBA/4", "cell ABBA/0", "cell ABBA/4", "cell ABBA/0", "cell ABBA/4"], "float": ["float ABBA/0", "float ABBA/4", "float ABBA/0", "float ABBA/4", "float ABBA/0", "float ABBA/4"], "placed": ["placed ABBA/0", "placed ABBA/4", "placed ABBA/0", "placed ABBA/4", "placed ABBA/0", "placed ABBA/4"], "clipped": ["clipped ABBA/0", "clipped ABBA/4", "clipped ABBA/0", "clipped ABBA/4", "clipped ABBA/0", "clipped ABBA/4"]},
+   "all elements above the text of an inline block": "link around root html",
+   "a box of generated content": ["link", "link", "link"],
+   "a paragraph": {"first": ["paragraph AAAA/4", "paragraph AAAA/4", "paragraph AAAA/4"], "second": ["paragraph BBBBBBBB/7", "paragraph BBBBBBBB/7", "paragraph BBBBBBBB/7"], "between the first two": ["paragraph AAAA/4", "paragraph BBBBBBBB/7"], "behind the first": ["paragraph AAAA/4", "paragraph AAAA/4", "paragraph AAAA/4"]},
+   "an inline box in a line": {"span": ["paragraph AA/1", "span AA/1", "paragraph AA/1"], "padding": ["paragraph BB/0", "padded BB/0", "paragraph BB/0"]},
+   "lines that a box scrolled": ["scroller BBBBBBBB/7", "scroller BBBBBBBB/7", "scroller BBBBBBBB/7", "scroller AAAA/4"],
+   "across a button": {"C": ["C", "C/0 C/1", "C", "C/0"], "D": ["D", "D/0 D/1", "D", "D/0"], "E": ["E", "E/0 E/1", "E", "E/0"], "F": ["F", "F/0 F/1", "F", "F/0"], "G": ["G", "G/0 G/1", "G", "G/0"]}
+  },
+  "1.25": {
+   "an inline block": {"link": ["link ABBA/0", "link ABBA/4", "link ABBA/0", "link ABBA/4", "link ABBA/0", "link ABBA/4"]},
+   "an inline block in another": ["outer", "inner", "inner", "inner", "outer"],
+   "beside a text in an inline block": {"indented": ["indented ABBA/0", "indented ABBA/4", "indented ABBA/0", "indented ABBA/4", "indented ABBA/0", "indented ABBA/4"], "centered": ["centered ABBA/0", "centered ABBA/4", "centered ABBA/0", "centered ABBA/4", "centered ABBA/0", "centered ABBA/4"]},
+   "other boxes around lines": {"block": ["block ABBA/0", "block ABBA/4", "block ABBA/0", "block ABBA/4", "block ABBA/0", "block ABBA/4"], "flex": ["flex ABBA/0", "flex ABBA/4", "flex ABBA/0", "flex ABBA/4", "flex ABBA/0", "flex ABBA/4"], "inline_flex": ["inline_flex ABBA/0", "inline_flex ABBA/4", "inline_flex ABBA/0", "inline_flex ABBA/4", "inline_flex ABBA/0", "inline_flex ABBA/4"], "cell": ["cell ABBA/0", "cell ABBA/4", "cell ABBA/0", "cell ABBA/4", "cell ABBA/0", "cell ABBA/4"], "float": ["float ABBA/0", "float ABBA/4", "float ABBA/0", "float ABBA/4", "float ABBA/0", "float ABBA/4"], "placed": ["placed ABBA/0", "placed ABBA/4", "placed ABBA/0", "placed ABBA/4", "placed ABBA/0", "placed ABBA/4"], "clipped": ["clipped ABBA/0", "clipped ABBA/4", "clipped ABBA/0", "clipped ABBA/4", "clipped ABBA/0", "clipped ABBA/4"]},
+   "all elements above the text of an inline block": "link around root html",
+   "a box of generated content": ["link", "link", "link"],
+   "a paragraph": {"first": ["paragraph AAAA/4", "paragraph AAAA/4", "paragraph AAAA/4"], "second": ["paragraph BBBBBBBB/7", "paragraph BBBBBBBB/7", "paragraph BBBBBBBB/7"], "between the first two": ["paragraph AAAA/4", "paragraph BBBBBBBB/7"], "behind the first": ["paragraph AAAA/4", "paragraph AAAA/4", "paragraph AAAA/4"]},
+   "an inline box in a line": {"span": ["paragraph AA/1", "span AA/1", "paragraph AA/1"], "padding": ["paragraph BB/0", "padded BB/0", "paragraph BB/0"]},
+   "lines that a box scrolled": ["scroller BBBBBBBB/7", "scroller BBBBBBBB/7", "scroller BBBBBBBB/7", "scroller AAAA/4"],
+   "across a button": {"C": ["C", "C/0 C/1", "C", "C/0"], "D": ["D", "D/0 D/1", "D", "D/0"], "E": ["E", "E/0 E/1", "E", "E/0"], "F": ["F", "F/0 F/1", "F", "F/0"], "G": ["G", "G/0 G/1", "G", "G/0"]}
+  },
+  "1.5": {
+   "an inline block": {"link": ["link ABBA/0", "link ABBA/4", "link ABBA/0", "link ABBA/4", "link ABBA/0", "link ABBA/4"]},
+   "an inline block in another": ["outer", "inner", "inner", "inner", "outer"],
+   "beside a text in an inline block": {"indented": ["indented ABBA/0", "indented ABBA/4", "indented ABBA/0", "indented ABBA/4", "indented ABBA/0", "indented ABBA/4"], "centered": ["centered ABBA/0", "centered ABBA/4", "centered ABBA/0", "centered ABBA/4", "centered ABBA/0", "centered ABBA/4"]},
+   "other boxes around lines": {"block": ["block ABBA/0", "block ABBA/4", "block ABBA/0", "block ABBA/4", "block ABBA/0", "block ABBA/4"], "flex": ["flex ABBA/0", "flex ABBA/4", "flex ABBA/0", "flex ABBA/4", "flex ABBA/0", "flex ABBA/4"], "inline_flex": ["inline_flex ABBA/0", "inline_flex ABBA/4", "inline_flex ABBA/0", "inline_flex ABBA/4", "inline_flex ABBA/0", "inline_flex ABBA/4"], "cell": ["cell ABBA/0", "cell ABBA/4", "cell ABBA/0", "cell ABBA/4", "cell ABBA/0", "cell ABBA/4"], "float": ["float ABBA/0", "float ABBA/4", "float ABBA/0", "float ABBA/4", "float ABBA/0", "float ABBA/4"], "placed": ["placed ABBA/0", "placed ABBA/4", "placed ABBA/0", "placed ABBA/4", "placed ABBA/0", "placed ABBA/4"], "clipped": ["clipped ABBA/0", "clipped ABBA/4", "clipped ABBA/0", "clipped ABBA/4", "clipped ABBA/0", "clipped ABBA/4"]},
+   "all elements above the text of an inline block": "link around root html",
+   "a box of generated content": ["link", "link", "link"],
+   "a paragraph": {"first": ["paragraph AAAA/4", "paragraph AAAA/4", "paragraph AAAA/4"], "second": ["paragraph BBBBBBBB/7", "paragraph BBBBBBBB/7", "paragraph BBBBBBBB/7"], "between the first two": ["paragraph AAAA/4", "paragraph BBBBBBBB/7"], "behind the first": ["paragraph AAAA/4", "paragraph AAAA/4", "paragraph AAAA/4"]},
+   "an inline box in a line": {"span": ["paragraph AA/1", "span AA/1", "paragraph AA/1"], "padding": ["paragraph BB/0", "padded BB/0", "paragraph BB/0"]},
+   "lines that a box scrolled": ["scroller BBBBBBBB/7", "scroller BBBBBBBB/7", "scroller BBBBBBBB/7", "scroller AAAA/4"],
+   "across a button": {"C": ["C", "C/0 C/1", "C", "C/0"], "D": ["D", "D/0 D/1", "D", "D/0"], "E": ["E", "E/0 E/1", "E", "E/0"], "F": ["F", "F/0 F/1", "F", "F/0"], "G": ["G", "G/0 G/1", "G", "G/0"]}
+  }
+ }
+}
