@@ -1,7 +1,7 @@
 """Tests of loading Baselines and finding gaps. They need no native library: a stand-in makes the requests."""
 
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -107,6 +107,7 @@ def test_a_request_without_a_response_is_one_gap() -> None:
     ("case", "field", "raised_in", "loads", "gaps"),
     [
         pytest.param("document_style", "later_frames", 0, 1, 0, id="never"),
+        pytest.param("document_style", "priority.weight", 2, 3, 0, id="before-the-request-in-two-loads"),
         pytest.param("document_style", "later_frames", 2, 3, 0, id="in-two-loads"),
         pytest.param("document_style", "later_frames", 9, 5, 1, id="in-each-load"),
         # What no frame of the page decides is a gap at once, and so is any of a case that no Page makes.
@@ -117,12 +118,17 @@ def test_a_request_without_a_response_is_one_gap() -> None:
 def test_a_page_whose_frame_raised_an_image_is_loaded_again(
     case: str, field: str, raised_in: int, loads: int, gaps: int
 ) -> None:
-    baseline = Baseline("157", case, "h2", {"request": {field: None}})
+    def fingerprint_with(value: Json) -> dict[str, Json]:
+        for name in reversed(["request", *field.split(".")]):
+            value = {name: value}
+        return cast(dict[str, Json], value)
+
+    baseline = Baseline("157", case, "h2", fingerprint_with(None))
     seen: list[str] = []
 
     def recorder(asked: Baseline) -> dict[str, Json]:
         seen.append(asked.case)
-        return {"request": {field: "raised" if len(seen) <= raised_in else None}}
+        return fingerprint_with("raised" if len(seen) <= raised_in else None)
 
     found = find_gaps([baseline], recorder)
 

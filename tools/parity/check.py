@@ -45,9 +45,10 @@ _PAGES_AT_ONCE = 8
 of them waiting to see that the Page navigates no further, and each has a server, a Session and a Page of its own."""
 
 _FIELDS_OF_A_RAISED_IMAGE = frozenset({
-    "order", "request.later_frames", "request.headers.priority", "request.priority_updates",
+    "order", "request.later_frames", "request.headers.priority", "request.priority.weight", "request.priority_updates",
 })  # fmt: skip
-"""Where it shows that a layout has raised an image, which it does only while the image's request is on its way."""
+"""Where it shows that a layout has raised an image, which it does only while the image's request is on its way: after
+the request if that has gone out, and in the request itself if not."""
 
 _LOADS = 5
 """How often a Page loads a page anew while only the fields of a raised image differ. A frame comes at a vsync, wherever
