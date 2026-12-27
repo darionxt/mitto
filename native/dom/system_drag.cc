@@ -56,6 +56,7 @@ void StartTimer(base::OneShotTimer& timer,
                 base::OnceClosure task) {
   EventLoop* const event_loop = EventLoop::Get();
   CHECK(event_loop);
+  timer.Stop();
   timer.SetTaskRunner(event_loop->TaskRunner(TaskType::kInternalDefault));
   timer.Start(FROM_HERE, delay, std::move(task));
 }
