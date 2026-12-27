@@ -888,6 +888,28 @@
     return append();
   });
 
+  // What a point in an SVG document hits, by the frame's size and zoom.
+  for (const [tag, attribute] of [["object", "data"], ["embed", "src"], ["iframe", "src"]]) {
+    await run(`hits: ${tag} with an svg document, by its size and its zoom`, async () => {
+      const element = document.createElement(tag);
+      for (const [name, value] of Object.entries({ width: 200, height: 120, [attribute]: "/shapes-svg" })) element.setAttribute(name, value);
+      const loaded = new Promise((resolve) => element.addEventListener("load", resolve, { once: true }));
+      work.append(element);
+      await loaded;
+      const hits = (scale) =>
+        [[9, 20], [11, 20], [29, 20], [31, 20], [49, 30], [51, 30]]
+          .map(([x, y]) => element.getSVGDocument().elementFromPoint(scale * x, scale * y)?.id).join(" ");
+      const results = [hits(2)];
+      element.width = 100;
+      element.height = 60;
+      results.push(hits(1));
+      element.style.zoom = 2;
+      element.offsetWidth;
+      results.push(hits(1));
+      return results.join(", ");
+    });
+  }
+
   // Styles that go by the viewport.
   // Before an SVG document says which size it wants, its element's box has the usual one, which the styles forget again.
   for (const [tag, attribute] of [["object", "data"], ["embed", "src"]]) {

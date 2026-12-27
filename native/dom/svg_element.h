@@ -111,8 +111,8 @@ class SVGElement : public Element {
   virtual bool IsSVGTextContentElement() const;
 
   // Blink's CTMScope: how far up a transform of coordinates goes, to the
-  // nearest viewport element, or to the screen.
-  enum class CTMScope { kNearestViewport, kScreen };
+  // nearest viewport element, to the screen, or to a given ancestor.
+  enum class CTMScope { kNearestViewport, kScreen, kAncestor };
   // The transform of the coordinates in it to those of its parent, and for an
   // outermost svg in the scope of the screen to the viewport.
   virtual AffineTransform LocalCoordinateSpaceTransform(CTMScope scope);

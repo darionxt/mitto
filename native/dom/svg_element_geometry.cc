@@ -13,6 +13,9 @@
 // Copyright (C) 2010 Rob Buis <rwlbuis@gmail.com>
 // Copyright (C) 2004, 2005, 2007 Nikolas Zimmermann <zimmermann@kde.org>
 // Copyright (C) 2004, 2005, 2006, 2010 Rob Buis <buis@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Nikolas Zimmermann
+// <zimmermann@kde.org>
+// Copyright (C) Research In Motion Limited 2009-2010. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -71,6 +74,7 @@
 // Upstream: third_party/blink/renderer/core/svg/svg_geometry_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_graphics_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_line_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_marker_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_path_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_poly_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_preserve_aspect_ratio.cc
@@ -91,10 +95,12 @@
 
 #include "base/check.h"
 #include "base/strings/string_util.h"
+#include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/css/computed_style_base_constants.h"
 #include "mitto/css/css_shape_values.h"
 #include "mitto/css/css_value.h"
+#include "mitto/css/css_value_clamping.h"
 #include "mitto/css/svg_path.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element_geometry.h"
@@ -112,6 +118,7 @@
 #include "mitto/geometry/float_rounded_rect.h"
 #include "mitto/geometry/path.h"
 #include "mitto/geometry/path_builder.h"
+#include "mitto/geometry/stroke_data.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_view.h"
@@ -120,11 +127,13 @@
 #include "mitto/layout/svg/layout_svg_shape.h"
 #include "mitto/layout/svg/layout_svg_text.h"
 #include "mitto/layout/svg/layout_svg_viewport_container.h"
+#include "mitto/layout/svg/svg_layout_support.h"
 #include "mitto/layout/svg/svg_length_functions.h"
 #include "mitto/layout/svg/transform_helper.h"
 #include "mitto/style/basic_shape_path.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/length.h"
+#include "mitto/style/svg_path_builder.h"
 #include "mitto/style/svg_path_query.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/rect_f.h"
@@ -303,6 +312,24 @@ void ReportIfKnownGapOfCTM(const Element& element, std::string_view member) {
   }
 }
 
+// The viewBox of an element that includes SVGFitToViewBox, or an empty rect for
+// one without an area, and its transform to a viewport.
+gfx::RectF ViewBoxOf(SVGElement& element) {
+  const SVGRectValue& value = element.ViewBox()->BaseValue();
+  const gfx::RectF view_box(value.x, value.y, value.width, value.height);
+  return view_box.IsEmpty() ? gfx::RectF() : view_box;
+}
+
+AffineTransform ViewBoxTransformOf(SVGElement& element,
+                                   const gfx::SizeF& viewport_size) {
+  const gfx::RectF view_box = ViewBoxOf(element);
+  if (view_box.IsEmpty() || viewport_size.IsEmpty()) {
+    return AffineTransform();
+  }
+  return ComputeViewBoxTransform(element.PreserveAspectRatio()->BaseValue(),
+                                 view_box, viewport_size);
+}
+
 // Blink's AsPathFromPoints(). `builder` is empty.
 void AddPoints(SVGAnimatedPointList& points, PathBuilder& builder) {
   const auto& items = points.Items();
@@ -437,6 +464,13 @@ AffineTransform SVGClipPathElement::LocalCoordinateSpaceTransform(
   return CalculateTransform(*this);
 }
 
+// SVGMarkerElement.
+
+AffineTransform SVGMarkerElement::ViewBoxToViewTransform(
+    const gfx::SizeF& viewport_size) {
+  return ViewBoxTransformOf(*this, viewport_size);
+}
+
 // SVGGraphicsElement.
 
 bool SVGGraphicsElement::IsValid() {
@@ -465,7 +499,9 @@ AffineTransform SVGGraphicsElement::LocalCoordinateSpaceTransform(
   return CalculateTransform(*this);
 }
 
-AffineTransform SVGGraphicsElement::ComputeCTM(CTMScope scope) {
+AffineTransform SVGGraphicsElement::ComputeCTM(
+    CTMScope scope,
+    const SVGGraphicsElement* ancestor) {
   AffineTransform ctm;
   for (Element* current = this; IsSVGElement(current);
        current = current->ParentOrShadowHostElement()) {
@@ -475,6 +511,10 @@ AffineTransform SVGGraphicsElement::ComputeCTM(CTMScope scope) {
     // Stop at the nearest viewport ancestor.
     if (scope == CTMScope::kNearestViewport && current != this &&
         IsViewportElement(*current)) {
+      break;
+    }
+    // Stop at the designated ancestor.
+    if (scope == CTMScope::kAncestor && current == ancestor) {
       break;
     }
   }
@@ -582,6 +622,90 @@ SVGPoint* SVGGeometryElement::GetPointAtLength(
     length = std::min(length, path.length());
   }
   return SVGPoint::CreateDetached(path.PointAtLength(length));
+}
+
+bool SVGGeometryElement::IsPointInFill(const bindings::DOMPointInit& point) {
+  // If either of the x or y properties on point are infinite or NaN, then the
+  // method must return false.
+  if (!std::isfinite(point.x) || !std::isfinite(point.y)) {
+    return false;
+  }
+  UpdateStyleAndLayoutForNode(*this);
+
+  const LayoutObject* const layout_object = GetLayoutObject();
+  if (!layout_object) {
+    return false;
+  }
+  const gfx::PointF local_point(ClampToFloat(point.x), ClampToFloat(point.y));
+  return AsPath().Contains(local_point,
+                           FillTypeOf(layout_object->Style().FillRule()));
+}
+
+bool SVGGeometryElement::IsPointInStroke(const bindings::DOMPointInit& point) {
+  // If either of the x or y properties on point are infinite or NaN, then the
+  // method must return false.
+  if (!std::isfinite(point.x) || !std::isfinite(point.y)) {
+    return false;
+  }
+  UpdateStyleAndLayoutForNode(*this);
+
+  const LayoutObject* const layout_object = GetLayoutObject();
+  if (!layout_object) {
+    return false;
+  }
+  const auto& layout_shape = To<LayoutSVGShape>(*layout_object);
+
+  PathBuilder path(AsPath());
+  gfx::PointF local_point(ClampToFloat(point.x), ClampToFloat(point.y));
+
+  AffineTransform root_transform;
+  if (layout_shape.HasNonScalingStroke()) {
+    // NonScalingStrokeTransformMode::kClearTranslation.
+    AffineTransform transform = layout_shape.ComputeNonScalingStrokeTransform();
+    transform.SetE(0);
+    transform.SetF(0);
+    path.Transform(transform);
+    local_point = transform.MapPoint(local_point);
+
+    // Un-scale to get back to the root-transform (cheaper than re-computing
+    // the root transform from scratch).
+    root_transform.Scale(layout_shape.Style().EffectiveZoom())
+        .PreConcat(transform);
+  } else {
+    root_transform = layout_shape.ComputeRootTransform();
+  }
+
+  return path.Finalize().StrokeContains(
+      local_point,
+      svg_layout_support::StrokeDataFor(layout_shape, PathLengthScaleFactor()),
+      root_transform);
+}
+
+float SVGGeometryElement::PathLengthScaleFactor() {
+  // AuthorPathLength(). "A negative value is an error"
+  if (!FindAttribute(u"pathLength")) {
+    return 1;
+  }
+  const float author_path_length = PathLength()->BaseVal();
+  if (author_path_length < 0) {
+    return 1;
+  }
+
+  // If the computed path length is zero, then the scale factor will
+  // always be zero except if the author path length is also zero - in
+  // which case performing the division would yield a NaN. Avoid the
+  // division in this case and always return zero.
+  const float computed_path_length = AsPath().length();
+  if (!computed_path_length) {
+    return 0;
+  }
+  // "A value of zero is valid and must be treated as a scaling factor
+  //  of infinity. A value of zero scaled infinitely must remain zero,
+  //  while any value greater than zero must become +Infinity."
+  // However, since 0 * Infinity is not zero (but rather NaN) per
+  // IEEE, we need to make sure to clamp the result below - avoiding
+  // the actual Infinity (and using max()) instead.
+  return ClampToFloat(computed_path_length / std::fabs(author_path_length));
 }
 
 void SVGGeometryElement::SvgAttributeChanged(const QualifiedName& name) {
@@ -842,19 +966,12 @@ std::optional<float> SVGSVGElement::IntrinsicHeight() {
 }
 
 gfx::RectF SVGSVGElement::CurrentViewBoxRect() {
-  const SVGRectValue& value = ViewBox()->BaseValue();
-  const gfx::RectF view_box(value.x, value.y, value.width, value.height);
-  return view_box.IsEmpty() ? gfx::RectF() : view_box;
+  return ViewBoxOf(*this);
 }
 
 AffineTransform SVGSVGElement::ViewBoxToViewTransform(
     const gfx::SizeF& viewport_size) {
-  const gfx::RectF view_box = CurrentViewBoxRect();
-  if (view_box.IsEmpty() || viewport_size.IsEmpty()) {
-    return AffineTransform();
-  }
-  return ComputeViewBoxTransform(PreserveAspectRatio()->BaseValue(), view_box,
-                                 viewport_size);
+  return ViewBoxTransformOf(*this, viewport_size);
 }
 
 bool SVGSVGElement::SelfHasRelativeLengths() {

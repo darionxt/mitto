@@ -32,10 +32,12 @@
 #include "mitto/dom/svg_elements.h"
 #include "mitto/dom/window.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/hit_test_location.h"
 #include "mitto/layout/layout_embedded_content.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/svg/svg_layout_info.h"
 #include "mitto/layout/svg/transform_helper.h"
+#include "mitto/layout/svg/transformed_hit_test_location.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "ui/gfx/geometry/vector2d_f.h"
@@ -227,6 +229,22 @@ OverflowClipAxes LayoutSVGRoot::GetOverflowClipAxes() const {
   }
 
   return LayoutReplaced::GetOverflowClipAxes();
+}
+
+bool LayoutSVGRoot::HitTestChildren(HitTestResult& result,
+                                    const HitTestLocation& hit_test_location,
+                                    const PhysicalOffset& accumulated_offset,
+                                    HitTestPhase phase) const {
+  const HitTestLocation local_border_box_location(hit_test_location,
+                                                  -accumulated_offset);
+  const TransformedHitTestLocation local_location(local_border_box_location,
+                                                  LocalToBorderBoxTransform());
+  return local_location && content_.HitTest(result, *local_location, phase);
+}
+
+void LayoutSVGRoot::IntersectChildren(HitTestResult& result,
+                                      const HitTestLocation& location) const {
+  content_.HitTest(result, location, HitTestPhase::kForeground);
 }
 
 void LayoutSVGRoot::StyleDidChange(const ComputedStyle* old_style,

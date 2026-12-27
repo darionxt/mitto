@@ -49,6 +49,8 @@ _SVG_DOCUMENTS = {
     "/talking-svg": b'<svg xmlns="http://www.w3.org/2000/svg" width="100" height="60"><script>'
     b"addEventListener('resize', () => parent.report(window)); parent.report(window)</script></svg>",
     "/fixed-zoom-svg": b'<svg xmlns="http://www.w3.org/2000/svg" zoomAndPan="disable"/>',
+    "/shapes-svg": b'<svg xmlns="http://www.w3.org/2000/svg" id="svg" viewBox="0 0 100 60">'
+    b'<rect id="r" x="10" y="10" width="20" height="20"/><circle id="c" cx="70" cy="30" r="20"/></svg>',
     "/sized-svg": b'<svg xmlns="http://www.w3.org/2000/svg" width="100" height="60"/>',
     "/no-size-svg": b'<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0"><style>'
     b"rect { fill: rgb(1, 1, 1); stroke-width: 10vw } @media (min-width: 1px) { rect { fill: rgb(2, 2, 2) } }"

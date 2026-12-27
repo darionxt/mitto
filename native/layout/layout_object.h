@@ -70,7 +70,9 @@
 #include "base/check.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/geometry/affine_transform.h"
+#include "mitto/geometry/physical_offset.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/hit_test_phase.h"
 #include "mitto/style/computed_style.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "v8/include/cppgc/garbage-collected.h"
@@ -82,6 +84,8 @@ namespace mitto {
 
 class Document;
 class Element;
+class HitTestLocation;
+class HitTestResult;
 class LayoutBlockFlow;
 class LayoutBox;
 class LayoutView;
@@ -639,6 +643,14 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   virtual SVGLayoutResult UpdateSVGLayout(const SVGLayoutInfo& layout_info);
   // The next layout is to compute the transform again.
   virtual void SetNeedsTransformUpdate() {}
+
+  // The hit test of a box in an svg, where `hit_test_location` is in the
+  // coordinates of its parent. Returns whether the hit test is to stop. The
+  // functions of box_fragment_painter.h test any other box.
+  virtual bool NodeAtPoint(HitTestResult& result,
+                           const HitTestLocation& hit_test_location,
+                           const PhysicalOffset& accumulated_offset,
+                           HitTestPhase phase);
 
   // Whether it or a box in it depends on the size of the viewport around it, as
   // the last layout found.
