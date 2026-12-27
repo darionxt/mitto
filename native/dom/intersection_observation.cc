@@ -20,9 +20,9 @@
 namespace mitto {
 
 IntersectionObservation::IntersectionObservation(IntersectionObserver& observer,
+                                                 const Node& root_or_target,
                                                  Element& target)
-    : observer_(observer.Root() ? observer.Root() : &target, &observer),
-      target_(&target) {}
+    : observer_(&root_or_target, &observer), target_(&target) {}
 
 IntersectionObservation::~IntersectionObservation() = default;
 

@@ -49,7 +49,11 @@ class IntersectionObservation final
   using enum ComputeFlag;
   using ComputeFlags = base::EnumSet<ComputeFlag>;
 
-  IntersectionObservation(IntersectionObserver& observer, Element& target);
+  // `root_or_target` is the root of `observer`, or `target` where that is the
+  // window.
+  IntersectionObservation(IntersectionObserver& observer,
+                          const Node& root_or_target,
+                          Element& target);
   ~IntersectionObservation();
 
   void Trace(cppgc::Visitor* visitor) const;

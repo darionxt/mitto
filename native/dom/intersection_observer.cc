@@ -272,7 +272,9 @@ double IntersectionObserver::Delay() const {
 
 void IntersectionObserver::Observe(Element* target,
                                    bindings::ExceptionState& exception_state) {
-  if (!RootIsValid()) {
+  // Held here, as the collector may run below.
+  Node* const root = Root();
+  if (!root && !RootIsImplicit()) {
     return;
   }
   ElementIntersectionObserverData& data =
@@ -281,11 +283,12 @@ void IntersectionObserver::Observe(Element* target,
     return;
   }
   auto* const observation =
-      bindings::MakeGarbageCollected<IntersectionObservation>(*this, *target);
+      bindings::MakeGarbageCollected<IntersectionObservation>(
+          *this, root ? *root : *target, *target);
   data.AddObservation(*observation);
   observations_.PushBackInPlaceOfGone(observation);
   if (Window* const window =
-          root_ ? root_->GetDocument().DefaultView() : nullptr) {
+          root ? root->GetDocument().DefaultView() : nullptr) {
     window->EnsureIntersectionObserverController().AddTrackedObserver(*this);
   }
   if (Window* const window = target->GetDocument().DefaultView()) {
