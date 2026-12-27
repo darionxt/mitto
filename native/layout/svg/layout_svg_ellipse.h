@@ -28,7 +28,9 @@
 #ifndef MITTO_LAYOUT_SVG_LAYOUT_SVG_ELLIPSE_H_
 #define MITTO_LAYOUT_SVG_LAYOUT_SVG_ELLIPSE_H_
 
+#include "mitto/css/wind_rule.h"
 #include "mitto/layout/svg/layout_svg_shape.h"
+#include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/rect_f.h"
 
 namespace mitto {
@@ -46,6 +48,16 @@ class LayoutSVGEllipse final : public LayoutSVGShape {
   void StyleDidChange(const ComputedStyle* old_style,
                       const ComputedStyle& new_style) override;
   gfx::RectF UpdateShapeFromElement() override;
+  bool ShapeDependentStrokeContains(const HitTestLocation& location) override;
+  bool ShapeDependentFillContains(const HitTestLocation& location,
+                                  WindRule fill_rule) const override;
+
+  void CalculateRadiiAndCenter();
+  bool CanUseStrokeHitTestFastPath() const;
+
+  gfx::PointF center_;
+  float radius_x_ = 0;
+  float radius_y_ = 0;
 };
 
 }  // namespace mitto

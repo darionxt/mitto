@@ -47,6 +47,8 @@
 #include "base/containers/span.h"
 #include "base/memory/stack_allocated.h"
 #include "base/numerics/angle_conversions.h"
+#include "mitto/geometry/affine_transform.h"
+#include "mitto/geometry/dash_path.h"
 #include "mitto/geometry/path_builder.h"
 #include "mitto/geometry/stroke_data.h"
 #include "third_party/skia/include/core/SkPathBuilder.h"
@@ -470,9 +472,37 @@ bool Path::Contains(const gfx::PointF& point) const {
   return path_.contains(point.x(), point.y());
 }
 
+bool Path::Contains(const gfx::PointF& point, SkPathFillType fill_type) const {
+  return path_.getFillType() == fill_type
+             ? Contains(point)
+             : Path(path_.makeFillType(fill_type)).Contains(point);
+}
+
 bool Path::Intersects(const gfx::QuadF& quad,
                       base::span<const Path> clip_outs) const {
   return PathQuadOverlap(path_, quad, clip_outs).Exists();
+}
+
+bool Path::Intersects(const gfx::QuadF& quad, SkPathFillType fill_type) const {
+  return path_.getFillType() == fill_type
+             ? Intersects(quad)
+             : Path(path_.makeFillType(fill_type)).Intersects(quad);
+}
+
+Path Path::StrokePath(const StrokeData& stroke_data,
+                      const AffineTransform& transform) const {
+  const double scale =
+      std::sqrt(std::max(transform.XScaleSquared(), transform.YScaleSquared()));
+  // ClampTo<float>().
+  const auto stroke_precision = static_cast<float>(
+      std::min<double>(scale, std::numeric_limits<float>::max()));
+  return StrokePath(stroke_data, stroke_precision);
+}
+
+bool Path::StrokeContains(const gfx::PointF& point,
+                          const StrokeData& stroke_data,
+                          const AffineTransform& transform) const {
+  return StrokePath(stroke_data, transform).Contains(point);
 }
 
 gfx::RectF Path::BoundingRect() const {
@@ -492,8 +522,7 @@ gfx::RectF Path::StrokeBoundingRect(const StrokeData& stroke_data) const {
 
 SkPath Path::StrokePath(const StrokeData& stroke_data,
                         float stroke_precision) const {
-  // skpathutils::FillPathWithPaint() of cc::PaintFlags::getFillPath(), without
-  // a path effect.
+  // skpathutils::FillPathWithPaint() of cc::PaintFlags::getFillPath().
   if (!path_.isFinite()) {
     return SkPath();
   }
@@ -505,12 +534,16 @@ SkPath Path::StrokePath(const StrokeData& stroke_data,
   stroke.setResScale(stroke_precision > 0 && std::isfinite(stroke_precision)
                          ? stroke_precision
                          : 1);
+  SkPathBuilder dashes;
+  const SkPath source = DashPath(path_, stroke_data.dashes,
+                                 stroke_data.dash_offset, stroke, dashes)
+                            ? dashes.detach()
+                            : path_;
+  // A stroke of no width is a hairline, which is the path itself, as the areas
+  // are that the dashes of a line cover.
   SkPathBuilder builder;
-  if (!stroke.applyToPath(&builder, path_)) {
-    // A stroke of no width is a hairline, which is the path itself.
-    return path_;
-  }
-  const SkPath stroke_path = builder.detach();
+  const SkPath stroke_path =
+      stroke.applyToPath(&builder, source) ? builder.detach() : source;
   return stroke_path.isFinite() ? stroke_path : SkPath();
 }
 
