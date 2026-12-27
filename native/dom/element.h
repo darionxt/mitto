@@ -761,6 +761,12 @@ class Element : public Node {
   struct StyleMarks {
     // Whether the element's own is.
     bool is_outdated = false;
+    // ElementAnimations::IsAnimationStyleChange(): whether that is only because
+    // of what animates it.
+    bool is_only_animated = false;
+    // Whether the element has been out of the tree since it got its style, from
+    // which no transition starts then.
+    bool has_left_tree = false;
     // Whether attr() in a rule has read an attribute of it.
     bool reads_attributes = false;
     // The versions from which on the styles of its children and those of all
@@ -1267,6 +1273,12 @@ class Element : public Node {
   // SynchronizeContentAttributeAndElementReference(): forgets the elements
   // set for `name` if IsElementReflectionAttribute() lists it.
   void ForgetExplicitlySetElements(const QualifiedName& name);
+  // Has the document hear of its first animation
+  // (Document::StyleAnimationUse()) before a style attribute with it changes
+  // from `old_value`, null for none, to `value`.
+  void FindAnimationIn(const QualifiedName& name,
+                       const std::u16string* old_value,
+                       const std::u16string& value);
   // Blink's StyleAttributeChanged() for a style attribute of no namespace that
   // the parser or a script changes from `old_value` to `value`, each null for
   // none: the element's inline style becomes the value's, unless a policy of
@@ -1277,7 +1289,9 @@ class Element : public Node {
   // The one call after each change of the inline style, but for a copy's.
   // `is_attribute_behind` is whether the style attribute has yet to take it.
   void InlineStyleChanged(bool is_attribute_behind);
-  bool IsStyleAttributeChangeAllowed(const std::u16string& value);
+  // `reports_violation` is whether a policy that refuses it reports that.
+  bool IsStyleAttributeChangeAllowed(const std::u16string& value,
+                                     bool reports_violation);
   void SetInlineStyleFromString(const std::u16string& value);
   // The mode that its inline style parses in.
   CssParserMode InlineStyleMode() const;

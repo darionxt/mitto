@@ -70,16 +70,21 @@
 #include "mitto/bindings/pair_iterable.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_highlight_registry.h"
+#include "mitto/bindings/v8_opaque_range.h"
 #include "mitto/dom/abstract_range.h"
 #include "mitto/dom/compare_positions.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element_from_point.h"
 #include "mitto/dom/highlight.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/opaque_range.h"
 #include "mitto/dom/position.h"
+#include "mitto/dom/selection_template.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/text_control_element.h"
+#include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/dom/window.h"
 #include "mitto/layout/hit_test_result.h"
 #include "mitto/layout/inline/offset_mapping.h"
@@ -158,19 +163,52 @@ class HighlightRegistry::IterationSource final
   const cppgc::Member<LiveCollectionIterator<Entry>> iterator_;
 };
 
-// static
 namespace {
+
+// `abstract_range` as an OpaqueRange, or null.
+const OpaqueRange* AsOpaqueRange(const AbstractRange& abstract_range) {
+  return abstract_range.GetWrapperTypeInfo() ==
+                 &bindings::V8OpaqueRange::kWrapperTypeInfo
+             ? static_cast<const OpaqueRange*>(&abstract_range)
+             : nullptr;
+}
+
+// The text control that has `node` in the user agent's shadow tree, or null.
+TextControlElement* TextControlAround(const Node& node) {
+  return node.IsInUserAgentShadowRoot() ? AsTextControl(*node.OwnerShadowHost())
+                                        : nullptr;
+}
+
+// Resolves `abstract_range`, a paintable one, to an EphemeralRange for geometry
+// queries, after the hit test has laid out `document`. That of an OpaqueRange
+// is in the inner editor of its control, and null if its offsets can't be
+// resolved. A control that was adopted since is in another document, which
+// waits for its layout still.
+EphemeralRange ResolveEphemeralRange(const AbstractRange& abstract_range,
+                                     const Document& document) {
+  if (const OpaqueRange* const opaque_range = AsOpaqueRange(abstract_range)) {
+    return &opaque_range->GetElement()->GetDocument() == &document
+               ? opaque_range->GetRangeForValueInLayout()
+               : opaque_range->GetRangeForValue();
+  }
+  return EphemeralRange(
+      Position(abstract_range.StartContainer(), abstract_range.StartOffset()),
+      Position(abstract_range.EndContainer(), abstract_range.EndOffset()));
+}
 
 // HighlightRegistry::IsAbstractRangePaintable(), of a document's ranges: those
 // whose boundary points are connected, apart and in order, as a StaticRange
 // may not be, which StaticRange::IsValid() checks. A StaticRange keeps no
 // document here, so the document of its start stands for the one whose realm
-// made it, which only a range of another frame's realm tells apart. The
-// OpaqueRange of a text control has no nodes, and what it is of in the
-// control's inner editor, as Blink's ResolveEphemeralRange() finds, comes with
-// the boxes of text controls, so none paints.
+// made it, which only a range of another frame's realm tells apart.
 bool IsAbstractRangePaintable(const AbstractRange& abstract_range,
                               const Document& document) {
+  if (const OpaqueRange* const opaque_range = AsOpaqueRange(abstract_range)) {
+    const TextControlElement* const element = opaque_range->GetElement();
+    return &opaque_range->OwnerDocument() == &document &&
+           !opaque_range->Collapsed() && element && element->IsConnected();
+  }
+
   Node* const start_container = abstract_range.StartContainer();
   Node* const end_container = abstract_range.EndContainer();
   if (!start_container || !end_container) {
@@ -208,20 +246,25 @@ bool HasCharacters(const LayoutText& text, uint32_t start, uint32_t end) {
          start < end;
 }
 
-// Whether a marker of `abstract_range` would be in `text`, as
+// Whether a marker of `range` would be in `text`, as
 // DocumentMarkerController::AddMarkerInternal() makes one for each text that
 // a TextIterator of the range emits: a character of the node that the range
 // holds, that shows and that white space does not collapse away.
-bool HasMarkerInNode(const AbstractRange& abstract_range, Text& text) {
+bool HasMarkerInNode(const EphemeralRange& range, Text& text) {
   const auto* layout_text = DynamicTo<LayoutText>(text.GetLayoutObject());
-  if (!layout_text) {
+  if (!layout_text || range.IsNull()) {
     return false;
   }
+  const Node& start_container = *range.StartPosition().ComputeContainerNode();
+  const uint32_t start_offset =
+      range.StartPosition().ComputeOffsetInContainerNode();
+  const Node& end_container = *range.EndPosition().ComputeContainerNode();
+  const uint32_t end_offset =
+      range.EndPosition().ComputeOffsetInContainerNode();
   // Most ranges of a search lie in a part of the tree that does not hold
   // `text`. To compare their ends with it would walk over all the siblings
   // between, for each of them.
-  const Node& end_container = *abstract_range.EndContainer();
-  const Node* common_ancestor = abstract_range.StartContainer();
+  const Node* common_ancestor = &start_container;
   while (common_ancestor &&
          !common_ancestor->IsInclusiveAncestorOf(end_container)) {
     common_ancestor = common_ancestor->ParentNode();
@@ -231,21 +274,15 @@ bool HasMarkerInNode(const AbstractRange& abstract_range, Text& text) {
   }
   const uint32_t length = text.Length();
   bool disconnected = false;
-  if (ComparePositionsInDomTree(*abstract_range.EndContainer(),
-                                abstract_range.EndOffset(), text, 0,
+  if (ComparePositionsInDomTree(end_container, end_offset, text, 0,
                                 &disconnected) <= 0 ||
-      ComparePositionsInDomTree(*abstract_range.StartContainer(),
-                                abstract_range.StartOffset(), text, length,
+      ComparePositionsInDomTree(start_container, start_offset, text, length,
                                 &disconnected) >= 0 ||
       disconnected) {
     return false;
   }
-  const uint32_t start = abstract_range.StartContainer() == &text
-                             ? abstract_range.StartOffset()
-                             : 0;
-  const uint32_t end = abstract_range.EndContainer() == &text
-                           ? abstract_range.EndOffset()
-                           : length;
+  const uint32_t start = &start_container == &text ? start_offset : 0;
+  const uint32_t end = &end_container == &text ? end_offset : length;
   const LayoutText* const first_letter = layout_text->GetFirstLetterPart();
   if (!first_letter) {
     return HasCharacters(*layout_text, start, end);
@@ -259,13 +296,11 @@ bool HasMarkerInNode(const AbstractRange& abstract_range, Text& text) {
                         end - rest_start));
 }
 
-// ComputeTextBounds() of the EphemeralRange of `abstract_range`: the quads of
-// the text of each node that the range holds, in the view's coordinates.
-std::vector<gfx::QuadF> ComputeTextBounds(const AbstractRange& abstract_range) {
-  const Position start_position(abstract_range.StartContainer(),
-                                abstract_range.StartOffset());
-  const Position end_position(abstract_range.EndContainer(),
-                              abstract_range.EndOffset());
+// ComputeTextBounds(): the quads of the text of each node that the range holds,
+// in the view's coordinates.
+std::vector<gfx::QuadF> ComputeTextBounds(const EphemeralRange& range) {
+  const Position& start_position = range.StartPosition();
+  const Position& end_position = range.EndPosition();
   Node* const start_container = start_position.ComputeContainerNode();
   DCHECK(start_container);
   Node* const end_container = end_position.ComputeContainerNode();
@@ -377,20 +412,35 @@ std::vector<v8::Local<v8::Value>> HighlightRegistry::HighlightsFromPoint(
 
   const std::optional<HitTestResult> result = HitTestInDocument(
       *document, x, y, "HighlightRegistry.prototype.highlightsFromPoint");
-  Node* const hit_node = result ? result->InnerNode() : nullptr;
+  Node* hit_node = result ? result->InnerNode() : nullptr;
   if (!hit_node) {
     return {};
   }
 
-  // In a text control only an OpaqueRange has a highlight, which none is
-  // painted for yet (IsAbstractRangePaintable()).
+  // For form controls, hit testing may return the inner editor element instead
+  // of its text node child. Walk to the first text node child if the hit node
+  // is the inner editor.
+  const TextControlElement* const text_control = TextControlAround(*hit_node);
+  if (text_control && hit_node == text_control->InnerEditorElement()) {
+    Node* text_child = hit_node->FirstChild();
+    while (text_child && !text_child->IsTextNode()) {
+      text_child = text_child->NextSibling();
+    }
+    if (text_child) {
+      hit_node = text_child;
+    }
+  }
+
   if (!hit_node->IsTextNode()) {
     return {};
   }
 
   // If the node hit is in a shadow tree whose root is not in |options|, we
-  // should return no highlights.
-  ShadowRoot* const scope = hit_node->ContainingShadowRoot();
+  // should return no highlights. For text control UA shadow roots, we check
+  // the text control's enclosing tree scope instead, since UA shadow roots
+  // can't be passed in |options|.
+  ShadowRoot* const scope = text_control ? text_control->ContainingShadowRoot()
+                                         : hit_node->ContainingShadowRoot();
   if (scope && !std::ranges::contains(options.shadow_roots, scope)) {
     return {};
   }
@@ -403,8 +453,15 @@ std::vector<v8::Local<v8::Value>> HighlightRegistry::HighlightsFromPoint(
   std::vector<Entry*> entries_at_hit_node;
   for (Entry* entry = entries_.head(); entry; entry = entry->next.Get()) {
     for (AbstractRange* const abstract_range : entry->highlight->GetRanges()) {
+      // The nodes of an OpaqueRange are all in its own control.
+      if (const OpaqueRange* const opaque_range =
+              AsOpaqueRange(*abstract_range);
+          opaque_range && opaque_range->GetElement() != text_control) {
+        continue;
+      }
       if (IsAbstractRangePaintable(*abstract_range, *document) &&
-          HasMarkerInNode(*abstract_range, hit_text)) {
+          HasMarkerInNode(ResolveEphemeralRange(*abstract_range, *document),
+                          hit_text)) {
         entries_at_hit_node.push_back(entry);
         break;
       }
@@ -435,15 +492,23 @@ std::vector<v8::Local<v8::Value>> HighlightRegistry::HighlightsFromPoint(
       // If the range starts and ends in a different tree scope than the hit
       // node (i.e., the range encloses a shadow tree), do not return it when
       // the hit is on a node inside that shadow tree. Only consider ranges
-      // within the same tree scope as the hit node.
+      // within the same tree scope as the hit node. OpaqueRanges are internal
+      // to a text control and always share the hit node's effective scope.
       if (!IsAbstractRangePaintable(*abstract_range, *document)) {
         continue;
       }
-      if (abstract_range->StartContainer()->ContainingShadowRoot() != scope) {
+      if (!AsOpaqueRange(*abstract_range) &&
+          abstract_range->StartContainer()->ContainingShadowRoot() !=
+              hit_node->ContainingShadowRoot()) {
         continue;
       }
 
-      const std::vector<gfx::QuadF> quads = ComputeTextBounds(*abstract_range);
+      const EphemeralRange range =
+          ResolveEphemeralRange(*abstract_range, *document);
+      if (range.IsNull()) {
+        continue;
+      }
+      const std::vector<gfx::QuadF> quads = ComputeTextBounds(range);
       if (std::ranges::any_of(quads, [&](const gfx::QuadF& quad) {
             return quad.Contains(hit_point);
           })) {

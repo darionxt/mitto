@@ -31,6 +31,7 @@
 
 #include "base/check_op.h"
 #include "base/notreached.h"
+#include "base/strings/string_util.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_text_area_element.h"
 #include "mitto/css/css_selector.h"
@@ -121,6 +122,14 @@ uint32_t PositiveOr(const Element& element,
   return *number;
 }
 
+// ParseAttribute()'s wrap: also the values of a Netscape extension of
+// HTML 3.0, which are deprecated.
+bool HasHardWrap(const std::u16string* value) {
+  return value && (base::EqualsCaseInsensitiveASCII(*value, u"physical") ||
+                   base::EqualsCaseInsensitiveASCII(*value, u"hard") ||
+                   base::EqualsCaseInsensitiveASCII(*value, u"on"));
+}
+
 // Element::SetUnsignedIntegralAttribute().
 void SetUnsignedIntegralAttribute(Element& element,
                                   std::u16string_view name,
@@ -147,6 +156,17 @@ HTMLTextAreaElement::HTMLTextAreaElement(Document& document)
 const bindings::WrapperTypeInfo* HTMLTextAreaElement::GetWrapperTypeInfo()
     const {
   return &bindings::V8HTMLTextAreaElement::kWrapperTypeInfo;
+}
+
+void HTMLTextAreaElement::AttributeChanged(const QualifiedName& name,
+                                           const std::u16string* old_value,
+                                           const std::u16string* new_value) {
+  TextControlElement::AttributeChanged(name, old_value, new_value);
+  if (!name.namespace_uri &&
+      (name.local_name == u"rows" || name.local_name == u"cols" ||
+       name.local_name == u"wrap")) {
+    SetNeedsLayoutForAttribute();
+  }
 }
 
 void HTMLTextAreaElement::AccessKeyAction() {
@@ -395,11 +415,18 @@ bool HTMLTextAreaElement::IsLabelable() const {
 }
 
 void HTMLTextAreaElement::AppendToFormData(FormData& form_data) {
-  const std::u16string* const name = FindAttribute(u"name");
-  if (!name || name->empty()) {
+  if (const std::u16string* const name = FindAttribute(u"name");
+      !name || name->empty()) {
     return;
   }
-  form_data.AppendFromElement(*name, Value());
+
+  // This may add a `style` attribute, which moves the others.
+  GetDocument().UpdateStyleAndLayout();
+
+  form_data.AppendFromElement(*FindAttribute(u"name"),
+                              HasHardWrap(FindAttribute(u"wrap"))
+                                  ? ValueWithHardLineBreaks()
+                                  : Value());
   if (const std::u16string* const dirname = FindAttribute(u"dirname")) {
     form_data.AppendFromElement(*dirname, DirectionForFormData());
   }

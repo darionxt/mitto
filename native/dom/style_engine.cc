@@ -87,6 +87,7 @@
 #include "mitto/css/property_registration.h"
 #include "mitto/css/property_registry.h"
 #include "mitto/css/style_rule.h"
+#include "mitto/dom/animation/animation_clock.h"
 #include "mitto/dom/animation/css_animations.h"
 #include "mitto/dom/animation/element_animations.h"
 #include "mitto/dom/box_tree.h"
@@ -107,10 +108,10 @@
 #include "mitto/dom/selector_checker.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/style_resolver.h"
-#include "mitto/dom/style_version.h"
 #include "mitto/dom/text_control_element.h"
 #include "mitto/dom/user_agent_part.h"
 #include "mitto/dom/web_font_fetches.h"
+#include "mitto/dom/window.h"
 #include "mitto/fonts/font_cache.h"
 #include "mitto/fonts/font_copies.h"
 #include "mitto/fonts/font_table.h"
@@ -561,16 +562,37 @@ void StyleEngine::UpdateStylesUpToLastBody() {
   }
 }
 
+void StyleEngine::DidChangeEverything() {
+  is_everything_outdated_ = true;
+  DidPutStylesOutOfDate();
+}
+
+void StyleEngine::DidChangeTree() {
+  has_changed_ = true;
+  if (StyleAffectedByLayout()) {
+    DidPutStylesOutOfDate();
+  }
+}
+
+void StyleEngine::DidPutStylesOutOfDate() {
+  if (!first_change_) {
+    first_change_ = StyleChangeTask::Current();
+  }
+}
+
 void StyleEngine::DidChange(Element& element, StyleReach reach) {
   switch (reach) {
     case StyleReach::kNone:
       return;
     case StyleReach::kElement:
       element.GetStyleMarks().is_outdated = true;
+      element.GetStyleMarks().is_only_animated = false;
       has_changed_ = true;
+      DidPutStylesOutOfDate();
       return;
     case StyleReach::kDescendants:
       element.GetStyleMarks().is_outdated = true;
+      element.GetStyleMarks().is_only_animated = false;
       DidChangeContentOf(element);
       return;
     case StyleReach::kSiblings:
@@ -585,11 +607,42 @@ void StyleEngine::DidChange(Element& element, StyleReach reach) {
   DidChangeEverything();
 }
 
+void StyleEngine::DidAnimate(Element& element) {
+  Element::StyleMarks& marks = element.GetStyleMarks();
+  if (!marks.is_outdated) {
+    marks.is_outdated = true;
+    marks.is_only_animated = true;
+  }
+  has_changed_ = true;
+}
+
+void StyleEngine::DidReadStyle(uint64_t made_style_count) {
+  const uint32_t task = AnimationClock::CurrentTask();
+  if (made_style_count_ != made_style_count || first_read_version_ == 0 ||
+      task_of_last_read_ != task) {
+    first_read_version_ = version_;
+  }
+  task_of_last_read_ = task;
+}
+
+void StyleEngine::WillAnimateStyles(const Window& window) {
+  if (task_of_last_read_ != AnimationClock::CurrentTask()) {
+    first_read_version_ = 0;
+  }
+  // Nobody made the styles here that a frame has shown since the last update.
+  const std::optional<StyleChangeTask> version_change =
+      FirstStyleVersionChangeSince(style_version_of_update_);
+  has_outdated_box_styles_ =
+      (first_change_ && window.MayHaveHadFrameSince(*first_change_)) ||
+      (version_change && window.MayHaveHadFrameSince(*version_change));
+}
+
 void StyleEngine::DidChangeContentOf(Element& element) {
   // The next version has this number or, where another document has taken it, a
   // higher one.
   element.GetStyleMarks().descendants_outdated_from = g_last_version + 1;
   has_changed_ = true;
+  DidPutStylesOutOfDate();
 }
 
 void StyleEngine::AddFeaturesOf(const RuleSet& rules, bool with_structure) {
@@ -662,6 +715,7 @@ void StyleEngine::InvalidateFonts(fonts::FontInvalidationReason reason) {
   font_selector_->FontFaceInvalidated(reason);
   fonts_need_update_ = true;
   has_changed_ = true;
+  DidPutStylesOutOfDate();
   // At once, as the next styles may bring fonts that nothing was laid out with.
   if (BoxTree* const box_tree = document_->GetBoxTree()) {
     box_tree->FontsDidChange(reason);
@@ -1106,10 +1160,10 @@ StyleParents StyleEngine::FindStyleParents(Element& element,
           .root = &element == root ? nullptr : root->ComputedStyleOf(version_)};
 }
 
-bool StyleEngine::CanKeepStyle(Element& element, Element* parent) const {
+bool StyleEngine::IsOnlyOutdatedByMarks(Element& element,
+                                        Element* parent) const {
   const uint64_t last_version = element.ComputedStyleVersion();
-  if (!element.LastComputedStyle() || last_version < valid_from_ ||
-      element.GetStyleMarks().is_outdated) {
+  if (!element.LastComputedStyle() || last_version < valid_from_) {
     return false;
   }
   if (last_version < fonts_valid_from_ && DependsOnFontMetrics(element)) {
@@ -1135,7 +1189,9 @@ const ComputedStyle& StyleEngine::UpdateStyle(Element& element) {
           std::max(marks.descendants_outdated_from, outdated_from);
     }
   }
-  if (CanKeepStyle(element, parent)) {
+  if (!IsOnlyOutdatedByMarks(element, parent)) {
+    marks.is_only_animated = false;
+  } else if (!marks.is_outdated) {
     element.KeepComputedStyle(version_);
     return *element.LastComputedStyle();
   }
@@ -1153,21 +1209,25 @@ const ComputedStyle& StyleEngine::UpdateStyle(Element& element) {
           ? element.LastComputedStyle()
           : nullptr;
   element.SetComputedStyle(RecalcStyle(element), version_);
+  ++made_style_count_;
   const ComputedStyle& style = *element.LastComputedStyle();
   element.DidRecalcStyle(style);
   // The children also go by the parts of the element that they are in, and
   // without a box of its own by the style of what it is in. Those in the user
   // agent's shadow tree go by the rules for the element, as `input.a` in
   // `input.a::placeholder`.
+  const bool has_parts =
+      element.GetShadowRoot() && element.GetShadowRoot()->IsUserAgent();
   if (last && !leaves_fallback && IsSameForChildren(*last, style) &&
       style.Display() != EDisplay::kContents &&
-      !HasUserAgentPartAroundChildren(element) &&
-      (!element.GetShadowRoot() || !element.GetShadowRoot()->IsUserAgent())) {
+      !HasUserAgentPartAroundChildren(element) && !has_parts) {
     return style;
   }
   marks.children_outdated_from = version_;
-  // Lengths in rem go by the root element's style.
-  if (asks_for_containers_ || &element == document_->DocumentElement()) {
+  // Lengths in rem go by the root element's style, and an inner editor by that
+  // of its control, however deep it is in the control's tree.
+  if (asks_for_containers_ || &element == document_->DocumentElement() ||
+      has_parts) {
     marks.descendants_outdated_from = version_;
   }
   return style;
@@ -1188,6 +1248,7 @@ scoped_refptr<const ComputedStyle> StyleEngine::RecalcStyle(
   if (style->GetPositionTryFallbacks() || style->HasAnchorFunctions()) {
     SetStyleAffectedByLayout();
   }
+  KeepOldStyle(element, kPseudoIdNone);
   return style;
 }
 
@@ -1319,12 +1380,19 @@ void StyleEngine::ApplyAnimationUpdates() {
 void StyleEngine::EndAnimationUpdate() {
   DCHECK(animation_updates_.empty()) << "Missing Apply()";
   is_in_animation_update_ = false;
+  first_read_version_ = 0;
+  style_version_of_update_ = style_version_;
+  first_change_.reset();
+  has_outdated_box_styles_ = false;
+  old_styles_.clear();
 }
 
 void StyleEngine::AddAnimationUpdate(CssAnimations& animations) {
   DCHECK(is_in_animation_update_);
   DCHECK(!is_applying_animations_);
-  animation_updates_.push_back(&animations);
+  if (animations.WaitToApply()) {
+    animation_updates_.push_back(&animations);
+  }
 }
 
 void StyleEngine::DidMissAnimationUpdate(Element& element) {
@@ -1336,7 +1404,11 @@ void StyleEngine::CancelCssAnimations(Element& element, PseudoId pseudo_id) {
   ElementAnimations* const of_element = element.GetElementAnimations();
   CssAnimations* const animations =
       of_element ? of_element->GetCssAnimations(pseudo_id) : nullptr;
-  if (!animations || animations->IsEmpty()) {
+  if (!animations) {
+    return;
+  }
+  animations->SetStyleWithoutBox(nullptr);
+  if (animations->IsEmpty()) {
     return;
   }
   if (is_in_animation_update_) {
@@ -1360,6 +1432,25 @@ void StyleEngine::CancelCssAnimationsOf(Element& element,
   }
 }
 
+void StyleEngine::CancelCssAnimationsInHiddenContent(Element& element) {
+  std::vector<const Element*> pending = {&element};
+  while (!pending.empty()) {
+    const Element* const parent = pending.back();
+    pending.pop_back();
+    for (Node* const node : FlatTreeChildren(*parent)) {
+      if (!node->IsElementNode()) {
+        continue;
+      }
+      auto& child = static_cast<Element&>(*node);
+      if (!child.BoxStyle()) {
+        CancelCssAnimationsOf(child, /*pseudo_elements_only=*/false);
+        child.ClearPseudoElements();
+        pending.push_back(&child);
+      }
+    }
+  }
+}
+
 scoped_refptr<const ComputedStyle> StyleEngine::StyleForInterpolations(
     Element& element,
     PseudoId pseudo_id,
@@ -1377,6 +1468,176 @@ scoped_refptr<const CssValue> StyleEngine::ComputeValue(
   return mitto::ComputeValue(element, pseudo_id,
                              FindAnimationParents(element, pseudo_id),
                              base_style, property, *this);
+}
+
+InterpolationWay StyleEngine::FindInterpolationWay(
+    Element& element,
+    PseudoId pseudo_id,
+    const CssPropertyName& property,
+    const KeyframeValue& start,
+    const KeyframeValue& end) {
+  return mitto::FindInterpolationWay(element, pseudo_id,
+                                     FindAnimationParents(element, pseudo_id),
+                                     property, start, end, *this);
+}
+
+scoped_refptr<const ComputedStyle> StyleEngine::StyleWithTransitions(
+    Element& element,
+    PseudoId pseudo_id,
+    const ComputedStyle& base_style,
+    const ActiveInterpolations& interpolations) {
+  return mitto::StyleWithTransitions(element, pseudo_id,
+                                     FindAnimationParents(element, pseudo_id),
+                                     base_style, interpolations, *this);
+}
+
+scoped_refptr<const ComputedStyle> StyleEngine::StyleWithoutAnimationsAround(
+    Element& element,
+    PseudoId pseudo_id,
+    Element& root,
+    bool with_starting_style,
+    const PositioningContext* positioning) {
+  // From the element outwards, or from what is around it.
+  std::vector<Element*> around;
+  for (Element* ancestor = pseudo_id == kPseudoIdNone
+                               ? element.FlatTreeParentElement()
+                               : &element;
+       ; ancestor = ancestor->FlatTreeParentElement()) {
+    around.push_back(ancestor);
+    if (ancestor == &root) {
+      break;
+    }
+  }
+
+  scoped_refptr<const ComputedStyle> parent;
+  scoped_refptr<const ComputedStyle> layout_parent;
+  const auto resolve = [&](Element& styled, PseudoId styled_pseudo_id,
+                           ElementRuleCollector::StartingStyle starting_style,
+                           const PositioningContext* styled_positioning) {
+    // One in a part of the user agent's goes by that, whose style has what is
+    // animated around it.
+    Element* const flat_parent = styled_pseudo_id == kPseudoIdNone
+                                     ? styled.FlatTreeParentElement()
+                                     : nullptr;
+    const bool is_in_part =
+        flat_parent &&
+        (UserAgentPartAround(*flat_parent, styled) != kPseudoIdNone ||
+         IsInPlainUserAgentSlot(*flat_parent, styled));
+    if (!parent || is_in_part) {
+      return ResolveBaseStyle(styled, styled_pseudo_id,
+                              FindAnimationParents(styled, styled_pseudo_id),
+                              starting_style, *this, styled_positioning);
+    }
+    return ResolveBaseStyle(
+        styled, styled_pseudo_id,
+        {.parent = *parent,
+         .layout_parent = *layout_parent,
+         .root = document_->DocumentElement()->ComputedStyleOf(version_)},
+        starting_style, *this, styled_positioning);
+  };
+  for (Element* const ancestor : base::Reversed(around)) {
+    if (!parent) {
+      layout_parent = base::WrapRefCounted(
+          &FindAnimationParents(*ancestor, kPseudoIdNone).layout_parent);
+    }
+    // @starting-style never counts for these.
+    parent = resolve(*ancestor, kPseudoIdNone,
+                     ElementRuleCollector::StartingStyle::kIgnored,
+                     /*styled_positioning=*/nullptr);
+    if (parent->Display() != EDisplay::kContents) {
+      layout_parent = parent;
+    }
+  }
+  return resolve(element, pseudo_id,
+                 with_starting_style
+                     ? ElementRuleCollector::StartingStyle::kApplied
+                     : ElementRuleCollector::StartingStyle::kIgnored,
+                 positioning);
+}
+
+const std::vector<CssPropertyId>& StyleEngine::PropertiesForTransitionAll(
+    bool with_discrete) {
+  std::vector<CssPropertyId>& properties =
+      properties_for_transition_all_[with_discrete];
+  if (!properties.empty()) {
+    return properties;
+  }
+  for (int i = kFirstCssPropertyId; i <= kLastCssPropertyId; ++i) {
+    const CssPropertyId id = static_cast<CssPropertyId>(i);
+    switch (id) {
+      case CssPropertyId::kAll:
+      // No other transition is to overlap those of perspective-origin and
+      // transform-origin.
+      case CssPropertyId::kWebkitPerspectiveOriginX:
+      case CssPropertyId::kWebkitPerspectiveOriginY:
+      case CssPropertyId::kWebkitTransformOriginX:
+      case CssPropertyId::kWebkitTransformOriginY:
+      case CssPropertyId::kWebkitTransformOriginZ:
+        continue;
+      default:
+        break;
+    }
+    const CssProperty& property = CssProperty::Get(id);
+    if (property.IsProperty() && !property.IsShorthand() &&
+        !property.IsAnimationAffecting() &&
+        (with_discrete || property.Has(CssProperty::kInterpolable)) &&
+        property.IsWebExposed(features_)) {
+      properties.push_back(id);
+    }
+  }
+  return properties;
+}
+
+bool StyleEngine::IsInherited(const CssPropertyName& property) const {
+  if (!property.IsCustomProperty()) {
+    return CssProperty::Get(property.id()).IsInherited();
+  }
+  const PropertyRegistry* const registry = document_->GetPropertyRegistry();
+  const PropertyRegistration* const registration =
+      registry ? registry->Registration(property.custom_property_name())
+               : nullptr;
+  return !registration || registration->Inherits();
+}
+
+scoped_refptr<const ComputedStyle> StyleEngine::OldStyleOf(Element& element,
+                                                           PseudoId pseudo_id) {
+  DCHECK(is_in_animation_update_);
+  const std::pair<const Element*, PseudoId> key(&element, pseudo_id);
+  if (const auto it = old_styles_.find(key); it != old_styles_.end()) {
+    return it->second;
+  }
+  const Element* const styled = pseudo_id == kPseudoIdNone
+                                    ? &element
+                                    : element.GetPseudoElement(pseudo_id);
+  const ComputedStyle* style =
+      styled && !has_outdated_box_styles_ ? styled->BoxStyle() : nullptr;
+  if (pseudo_id == kPseudoIdNone && first_read_version_ != 0 &&
+      element.ComputedStyleVersion() >= first_read_version_) {
+    // No box was made for it.
+    style = element.LastComputedStyle().get();
+    if (style && (element.GetStyleMarks().has_left_tree ||
+                  style->IsEnsuredInDisplayNone() ||
+                  style->Display() == EDisplay::kNone)) {
+      style = nullptr;
+    }
+  } else if (!style) {
+    const ElementAnimations* const of_element = element.GetElementAnimations();
+    const CssAnimations* const animations =
+        of_element ? of_element->GetCssAnimations(pseudo_id) : nullptr;
+    style = animations ? animations->StyleWithoutBox() : nullptr;
+  }
+  const scoped_refptr<const ComputedStyle> old_style(style);
+  if (StyleAffectedByLayout()) {
+    old_styles_.emplace(key, old_style);
+  }
+  return old_style;
+}
+
+void StyleEngine::KeepOldStyle(Element& element, PseudoId pseudo_id) {
+  if (is_in_animation_update_ && StyleAffectedByLayout() &&
+      document_->MayAnimateStyles() && CssAnimations::Supports(pseudo_id)) {
+    OldStyleOf(element, pseudo_id);
+  }
 }
 
 StyleParents StyleEngine::FindAnimationParents(Element& element,
@@ -1488,6 +1749,7 @@ const ComputedStyle& StyleEngine::RecalcPseudoElementStyle(
   if (result->GetPositionTryFallbacks() || result->HasAnchorFunctions()) {
     SetStyleAffectedByLayout();
   }
+  KeepOldStyle(element, pseudo_id);
   scoped_refptr<const ComputedStyle>& cached =
       element
           .EnsurePseudoElementStyles()[{pseudo_id, std::u16string(argument)}];

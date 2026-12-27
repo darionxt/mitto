@@ -65,6 +65,8 @@ class TextFieldInputType : public InputType {
   // A line break that the user types too, whose textInput event a listener may
   // have stopped the propagation of.
   bool ShouldSubmitImplicitly(const Event& event) const override;
+  // Its arrow comes or goes.
+  void ListAttributeTargetChanged() override;
   bool SupportsReadOnly() const override;
   // A required text field whose value is empty, if it is mutable.
   bool ValueMissing(std::u16string_view value) const override;
@@ -79,6 +81,10 @@ class TextFieldInputType : public InputType {
   // The keys of a spin button: the arrow to the top of the line steps up and
   // the one to its bottom steps down, but with Alt.
   void HandleKeydownEventForSpinButton(KeyboardEvent& event);
+
+  // Whether its inner editor is in a box of its own beside buttons, even
+  // without a spin button.
+  virtual bool NeedsContainer() const;
 };
 
 }  // namespace mitto

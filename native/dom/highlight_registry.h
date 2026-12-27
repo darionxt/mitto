@@ -61,7 +61,6 @@
 // iteration source does. highlightsFromPoint() hit-tests the layout and finds
 // the Highlights of the text there as Blink's markers of them have it, which
 // it works out at each call, as the hit test brings them up to date in Blink.
-// The ranges of a text control's value are no node's here, so none is found.
 //
 // Upstream: third_party/blink/renderer/core/highlight/highlight_registry.cc
 // Upstream: third_party/blink/renderer/core/highlight/highlight_registry.h

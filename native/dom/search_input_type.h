@@ -47,6 +47,8 @@ class SearchInputType final : public BaseTextInputType {
   explicit SearchInputType(HTMLInputElement& element);
 
   // InputType:
+  void CreateShadowSubtree(ShadowRoot& root) override;
+  void UpdateView() override;
   void HandleKeydownEvent(KeyboardEvent& event) override;
   void DispatchSearchEvent() override;
 
@@ -55,6 +57,11 @@ class SearchInputType final : public BaseTextInputType {
   void DidSetValueByUserEdit() override;
 
  private:
+  // TextFieldInputType:
+  bool NeedsContainer() const override;
+
+  // The cancel button of an empty field does not show and cannot be hit.
+  void UpdateCancelButtonVisibility();
   void StartSearchEventTimer();
 
   // The number of the timer that is to fire a search event: one of another

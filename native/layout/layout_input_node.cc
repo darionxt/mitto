@@ -13,6 +13,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/input_type.h"
+#include "mitto/dom/shadow_element_utils.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/layout_replaced.h"
 #include "mitto/layout/layout_view.h"
@@ -24,6 +25,10 @@
 #include "mitto/layout/table/layout_table_section.h"
 
 namespace mitto {
+
+bool LayoutInputNode::IsTextControlPlaceholder() const {
+  return IsBlock() && mitto::IsTextControlPlaceholder(box_->GetNode());
+}
 
 LayoutInputNode LayoutInputNode::NextSibling() const {
   return IsInline() ? LayoutInputNode(nullptr)

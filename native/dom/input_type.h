@@ -229,6 +229,16 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   // (user_agent_part.h).
   virtual void CreateShadowSubtree(ShadowRoot& root);
 
+  // What its view does when the inner editor shows a value anew.
+  virtual void UpdateView();
+  // How many characters wide a text field is by default, and whether that is
+  // the width of its text alone, beside its spin button.
+  struct SizeWithDecoration {
+    int size;
+    bool includes_decoration;
+  };
+  virtual SizeWithDecoration GetSizeWithDecoration() const;
+
   // Whether the dir attribute's auto reads the element's value.
   virtual bool IsAutoDirectionalityFormAssociated() const;
 
@@ -288,6 +298,9 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   // What a new multiple attribute does to the value, as the email type's
   // view has it.
   virtual void MultipleAttributeChanged();
+  // What its view does once the list attribute names another <datalist>, or
+  // the options of that one change.
+  virtual void ListAttributeTargetChanged();
   // What its view does with a new src attribute, an attachment of a layout
   // object (HTMLInputElement::RequestAttach()), and the alt text or the image
   // that an image button shows, as only ImageInputType's view does anything

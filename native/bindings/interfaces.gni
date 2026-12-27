@@ -658,6 +658,11 @@ mitto_bindings_interfaces = [
     header = "cssom/css_transform_value"
   },
   {
+    name = "CSSTransition"
+    file = "css_transition"
+    header = "animation/css_transition"
+  },
+  {
     name = "CSSTranslate"
     file = "css_translate"
     header = "cssom/css_transform_component"
@@ -2610,13 +2615,6 @@ mitto_bindings_interfaces = [
   {
     name = "OpaqueRange"
     file = "opaque_range"
-
-    # They read the boxes of a text control's value, which a Page does not
-    # make.
-    missing = [
-      "getClientRects",
-      "getBoundingClientRect",
-    ]
   },
   {
     name = "PageTransitionEvent"
@@ -4075,6 +4073,10 @@ mitto_bindings_interfaces = [
   {
     name = "TransformStreamDefaultController"
     file = "transform_stream_default_controller"
+  },
+  {
+    name = "TransitionEvent"
+    file = "transition_event"
   },
   {
     name = "TreeWalker"

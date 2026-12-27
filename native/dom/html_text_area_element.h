@@ -84,7 +84,10 @@ class HTMLTextAreaElement final : public TextControlElement {
   // count as one.
   std::u16string FilterBeforeTextInserted(const std::u16string& text) override;
   void SetFocused(bool now_focused, FocusType focus_type) override;
-
+  // Element: `rows`, `cols` and `wrap` lay it out again.
+  void AttributeChanged(const QualifiedName& name,
+                        const std::u16string* old_value,
+                        const std::u16string* new_value) override;
   // Node:
   void ChildrenChanged(ChildrenChangeType type,
                        Node& child,
@@ -105,10 +108,8 @@ class HTMLTextAreaElement final : public TextControlElement {
   bool TooLong() const override;
   bool TooShort() const override;
   std::u16string ValidationMessage() const override;
-  // Its name and its value, as Blink's AppendToFormData() gives them, with
-  // the dirname attribute's entry. Blink's value with the line breaks of
-  // wrap=hard needs the lines of its layout, which a Page has none of
-  // (roadmap, M9), so it gives the value as it is.
+  // Its name and its value, with the line breaks of its layout for wrap=hard,
+  // and the dirname attribute's entry.
   void AppendToFormData(FormData& form_data) override;
 
  protected:

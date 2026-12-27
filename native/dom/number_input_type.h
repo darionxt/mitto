@@ -75,6 +75,7 @@ class NumberInputType final : public TextFieldInputType {
   void HandleKeydownEvent(KeyboardEvent& event) override;
   // Whether what the user has typed is no number.
   bool HasBadInput() const override;
+  SizeWithDecoration GetSizeWithDecoration() const override;
 
  protected:
   // InputType: the messages of numbers.

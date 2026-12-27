@@ -22,8 +22,8 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
-// The element in a text field or a textarea that holds its text, as the user
-// agent's shadow tree of the control has it.
+// The elements in a text field or a textarea that hold its text, as the user
+// agent's shadow tree of the control has them.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/text_control_inner_elements.h
 // Upstream: third_party/blink/renderer/core/html/forms/text_control_inner_elements.cc
@@ -42,6 +42,19 @@ class ComputedStyle;
 class Document;
 class Event;
 class StyleEngine;
+
+// What is around the inner editor of a text field that has buttons beside it.
+class EditingViewPortElement final : public HTMLDivElement {
+ public:
+  static EditingViewPortElement* Create(Document& document);
+
+  explicit EditingViewPortElement(Document& document);
+
+  // Element:
+  scoped_refptr<const ComputedStyle> CustomStyleForLayoutObject(
+      StyleEngine& engine) override;
+  FocusableState SupportsFocus() const override;
+};
 
 class TextControlInnerEditorElement final : public HTMLDivElement {
  public:

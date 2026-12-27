@@ -47,6 +47,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "base/auto_reset.h"
 #include "base/memory/raw_ptr_exclusion.h"
@@ -199,6 +200,14 @@ class TextControlElement : public HTMLFormControlElement {
   static uint32_t IndexForPosition(const Element* inner_editor,
                                    const Position& position);
   static Position PositionForIndex(const Element& inner_editor, uint32_t index);
+  // The Text node of the inner editor that an offset in the value is in, or at
+  // the end of, and the offset in it, or null for no text. An offset before a
+  // newline that the value starts with has the first Text node and no offset.
+  std::pair<Text*, std::optional<uint32_t>> ResolveValueOffset(
+      uint32_t target) const;
+  // The value with a newline also where the layout, which must be up to date,
+  // breaks a line of its text, or as it is while the control has no box.
+  std::u16string ValueWithHardLineBreaks() const;
   // Appends `value` to a textarea's inner editor, or to what goes into one, as
   // Text nodes and a br for each newline.
   static void AppendTextOrBr(std::u16string_view value, Node& container);
@@ -309,6 +318,9 @@ class TextControlElement : public HTMLFormControlElement {
   virtual void CreateInnerEditorElementIfNecessary() = 0;
   // Has the inner editor, which is made if need be, hold `value`.
   void SetInnerEditorValue(const std::u16string& value);
+  // Has its box laid out again, after an attribute that gives it another size
+  // and no other style.
+  void SetNeedsLayoutForAttribute();
   // Whether the control has no text to show in place of the placeholder.
   virtual bool IsInnerEditorValueEmpty() const = 0;
 
