@@ -66,10 +66,10 @@ HTMLOptionElement* AsOption(HTMLElement& item) {
 
 // String::StripWhiteSpace().
 std::u16string StripWhiteSpace(std::u16string_view text) {
-  while (!text.empty() && IsSpaceOrNewline(text.front())) {
+  while (!text.empty() && xpath::IsSpaceOrNewline(text.front())) {
     text.remove_prefix(1);
   }
-  while (!text.empty() && IsSpaceOrNewline(text.back())) {
+  while (!text.empty() && xpath::IsSpaceOrNewline(text.back())) {
     text.remove_suffix(1);
   }
   return std::u16string(text);
