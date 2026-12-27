@@ -41,6 +41,7 @@ class CssCrossfadeValue;
 class CssValue;
 class Document;
 class LayoutImage;
+class LayoutObject;
 class StyleImages;
 
 // The image of a style that `content` or `list-style-image` names. Its loads
@@ -63,7 +64,7 @@ class LayoutImageResourceStyleImage final : public LayoutImageResource {
   void DidLoadStyleImages();
 
   // LayoutImageResource:
-  void Initialize(LayoutImage* layout_image) override;
+  void Initialize(LayoutObject* layout_object) override;
   void Shutdown() override;
   bool HasImage() const override;
   bool IsSizeAvailable() const override;
@@ -76,6 +77,8 @@ class LayoutImageResourceStyleImage final : public LayoutImageResource {
   void NotifyFinished(Resource& resource) override;
 
  private:
+  // Its box, which is always one of an image.
+  LayoutImage& GetLayoutImage() const;
   StyleImages& GetStyleImages() const;
   // Becomes a client of each resource that shows in `value`, and returns
   // whether all of them have been asked for.

@@ -35,11 +35,12 @@
 
 namespace mitto {
 
-class LayoutImage;
+class LayoutObject;
 
-// The image that a LayoutImage shows. It is a client of the resource, as the
-// box is an observer of it in Blink, so an image that still loads goes on to
-// load while a box shows it, also after its element has asked for another one.
+// The image that a LayoutImage or a LayoutSVGImage shows. It is a client of the
+// resource, as the box is an observer of it in Blink, so an image that still
+// loads goes on to load while a box shows it, also after its element has asked
+// for another one.
 class LayoutImageResource : public cppgc::GarbageCollected<LayoutImageResource>,
                             public ResourceClient {
  public:
@@ -50,7 +51,7 @@ class LayoutImageResource : public cppgc::GarbageCollected<LayoutImageResource>,
 
   void Trace(cppgc::Visitor* visitor) const override;
 
-  virtual void Initialize(LayoutImage* layout_image);
+  virtual void Initialize(LayoutObject* layout_object);
   virtual void Shutdown();
 
   void SetImageResource(Resource* new_image);
@@ -69,10 +70,10 @@ class LayoutImageResource : public cppgc::GarbageCollected<LayoutImageResource>,
   void NotifyFinished(Resource& resource) override;
 
  protected:
-  LayoutImage& GetLayoutImage() const { return *layout_image_; }
+  LayoutObject& GetLayoutObject() const { return *layout_object_; }
 
  private:
-  cppgc::Member<LayoutImage> layout_image_;
+  cppgc::Member<LayoutObject> layout_object_;
   cppgc::Member<Resource> cached_image_;
   // Whether SetImageResource() runs, which tells the box by itself.
   bool is_setting_image_ = false;

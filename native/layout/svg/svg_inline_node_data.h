@@ -24,7 +24,7 @@ class LayoutObject;
 class LayoutText;
 
 // The addressable characters from `start_index` to `end_index`, both of them in
-// it, of a box whose element has a textLength.
+// it, of a box whose element has a textLength, or of a <textPath>'s.
 struct SvgTextContentRange {
   CPPGC_DISALLOW_NEW();
 
@@ -67,6 +67,7 @@ struct SvgInlineNodeData final
 
   SvgCharacterDataList character_data_list;
   HeapValueVector<SvgTextContentRange> text_length_range_list;
+  HeapValueVector<SvgTextContentRange> text_path_range_list;
   // In the order of the texts. Those that no chunk starts in are left out.
   HeapValueVector<SvgTextChunkOffsets> chunk_offsets;
 };
