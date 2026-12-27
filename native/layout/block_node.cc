@@ -23,6 +23,7 @@
 #include "mitto/layout/flex/flex_layout_algorithm.h"
 #include "mitto/layout/fragment_repeater.h"
 #include "mitto/layout/fragmentation_utils.h"
+#include "mitto/layout/frame_set_layout_algorithm.h"
 #include "mitto/layout/grid/grid_layout_algorithm.h"
 #include "mitto/layout/inline/fragment_item.h"
 #include "mitto/layout/inline/fragment_items.h"
@@ -120,6 +121,8 @@ NOINLINE void DetermineAlgorithmAndRun(const LayoutAlgorithmParams& params,
     CreateAlgorithmAndRun<GridLayoutAlgorithm>(params, callback);
   } else if (box.IsLayoutReplaced()) {
     CreateAlgorithmAndRun<ReplacedLayoutAlgorithm>(params, callback);
+  } else if (box.IsFrameSet()) {
+    CreateAlgorithmAndRun<FrameSetLayoutAlgorithm>(params, callback);
   } else if (box.IsMulticolContainer()) {
     CreateAlgorithmAndRun<ColumnLayoutAlgorithm>(params, callback);
   } else {

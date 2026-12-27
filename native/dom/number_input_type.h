@@ -59,8 +59,22 @@ class NumberInputType final : public TextFieldInputType {
   double ValueAsDouble() const override;
   void SetValueAsDouble(double value, bindings::ExceptionState& exception_state)
       const override;
-  void SetValueAsDecimal(const Decimal& value) const override;
+  void SetValueAsDecimal(const Decimal& value,
+                         TextFieldEventBehavior event_behavior) const override;
+  void SetValue(const std::u16string& sanitized_value,
+                bool value_changed,
+                TextFieldEventBehavior event_behavior,
+                TextControlSetValueSelection selection) override;
   std::u16string VisibleValue() const override;
+  std::u16string ConvertFromVisibleValue(
+      std::u16string_view visible) const override;
+  // The characters of `text` that a number may have where the selection is,
+  // which a Japanese keyboard's wide digits and signs are too. A number does
+  // not take the maxlength attribute.
+  std::u16string FilterBeforeTextInserted(const std::u16string& text) override;
+  void HandleKeydownEvent(KeyboardEvent& event) override;
+  // Whether what the user has typed is no number.
+  bool HasBadInput() const override;
   SizeWithDecoration GetSizeWithDecoration() const override;
 
  protected:

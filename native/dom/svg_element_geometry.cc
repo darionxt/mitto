@@ -1047,6 +1047,9 @@ void SVGSVGElement::SvgAttributeChanged(const QualifiedName& name) {
     SVGGraphicsElement::SvgAttributeChanged(name);
     return;
   }
+  if (local_name == u"zoomAndPan") {
+    had_zoom_and_pan_ = true;
+  }
 
   LayoutObject* const layout_object = GetLayoutObject();
   if (!layout_object) {
@@ -1061,6 +1064,14 @@ void SVGSVGElement::SvgAttributeChanged(const QualifiedName& name) {
     layout_object->SetNeedsTransformUpdate();
   }
   MarkForLayout(*layout_object);
+}
+
+bool SVGSVGElement::ZoomAndPanEnabled() const {
+  // SVGZoomAndPan::ParseAttribute() reads only as far as its word goes, and
+  // takes an attribute that has left for one that it does not know, not for
+  // the one that the element starts with.
+  const std::u16string* const value = FindAttribute(u"zoomAndPan");
+  return value ? value->starts_with(u"magnify") : !had_zoom_and_pan_;
 }
 
 }  // namespace mitto

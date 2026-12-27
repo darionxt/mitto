@@ -159,12 +159,14 @@
 #include <utility>
 
 #include "base/functional/bind.h"
+#include "base/notreached.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/css/color.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_scrolling.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/window.h"
 #include "mitto/geometry/physical_offset.h"
@@ -174,11 +176,16 @@
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
+#include "mitto/layout/outline_rects.h"
 #include "mitto/layout/programmatic_scroll_animator.h"
 #include "mitto/layout/scroll_into_view_util.h"
+#include "mitto/layout/scroll_snap_data.h"
 #include "mitto/layout/scrollbars.h"
+#include "mitto/layout/snap_container.h"
+#include "mitto/layout/snap_selection_strategy.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/length_functions.h"
+#include "mitto/style/style_scroll_types.h"
 #include "ui/gfx/geometry/vector2d_conversions.h"
 #include "v8/include/cppgc/persistent.h"
 
@@ -270,6 +277,7 @@ void ScrollableArea::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(box_);
   visitor->Trace(frame_scrolling_);
   visitor->Trace(programmatic_scroll_animator_);
+  visitor->Trace(snap_container_);
 }
 
 // static
@@ -324,11 +332,17 @@ bool ScrollableArea::SetProgrammaticScrollOffset(const ScrollOffset& offset,
   if (behavior == ScrollBehavior::kAuto) {
     behavior = box_->Style().GetScrollBehavior();
   }
+  // After a scroller has been explicitly scrolled, we should no longer apply
+  // scroll-initial-target.
+  if (Element* const element = ElementForScrollStart()) {
+    element->SetHasBeenExplicitlyScrolled();
+  }
   // InitiateScrollAnimation().
   if (ScrollOffsetIsNoop(clamped_offset)) {
     CancelProgrammaticScrollAnimation();
     return false;
   }
+  UpdateSnapTargetsAndEnqueueScrollSnapChanging();
   if (behavior == ScrollBehavior::kSmooth) {
     if (!programmatic_scroll_animator_) {
       programmatic_scroll_animator_ =
@@ -369,10 +383,10 @@ PhysicalRect ScrollableArea::ScrollIntoView(
     ScrollCallback on_finish) {
   if (IsRootFrameViewport()) {
     // RootFrameViewport::ScrollIntoView(), which goes by fractions of a pixel.
-    const ScrollOffset new_offset =
+    const ScrollOffset new_offset = SnapEndOffset(
         ClampScrollOffset(scroll_into_view_util::GetScrollOffsetToExpose(
             *this, absolute_rect, scroll_margin, params.align_x,
-            params.align_y));
+            params.align_y)));
     if (new_offset == scroll_offset_) {
       return absolute_rect;
     }
@@ -393,10 +407,10 @@ PhysicalRect ScrollableArea::ScrollIntoView(
   }
 
   PhysicalRect local_expose_rect = AbsoluteToLocalRect(*box_, absolute_rect);
-  const ScrollOffset new_offset = ClampScrollOffset(ScrollOffset(
+  const ScrollOffset new_offset = SnapEndOffset(ClampScrollOffset(ScrollOffset(
       gfx::ToRoundedVector2d(scroll_into_view_util::GetScrollOffsetToExpose(
           *this, local_expose_rect, scroll_margin, params.align_x,
-          params.align_y))));
+          params.align_y)))));
   const ScrollOffset old_offset = scroll_offset_;
   SetProgrammaticScrollOffset(new_offset, params.behavior,
                               std::move(on_finish));
@@ -416,6 +430,129 @@ PhysicalRect ScrollableArea::ScrollIntoView(
                              !local_expose_rect.IsEmpty();
   return LocalToAbsoluteRect(*box_,
                              nothing_shows ? local_expose_rect : intersect);
+}
+
+std::optional<ScrollOffset> ScrollableArea::SnapAndSetTarget(
+    const SnapSelectionStrategy& strategy) {
+  if (!snap_container_) {
+    return std::nullopt;
+  }
+  const std::optional<gfx::PointF> position =
+      snap_container_->FindSnapPositionAndSetTarget(strategy);
+  if (!position) {
+    return std::nullopt;
+  }
+  return ScrollPositionToOffset(*position);
+}
+
+ScrollOffset ScrollableArea::SnapEndOffset(const ScrollOffset& offset) {
+  return SnapAndSetTarget(*SnapSelectionStrategy::CreateForEndPosition(
+                              ScrollOffsetToPosition(offset),
+                              /*scrolled_x=*/true,
+                              /*scrolled_y=*/true))
+      .value_or(offset);
+}
+
+void ScrollableArea::SetSnapContainerData(
+    SnapContainerData data,
+    const HeapValueVector<cppgc::Member<Element>>& elements) {
+  if (snap_container_) {
+    snap_container_->SetData(std::move(data), elements);
+  } else {
+    snap_container_ = bindings::MakeGarbageCollected<SnapContainer>(
+        std::move(data), elements);
+  }
+}
+
+void ScrollableArea::ClearSnapContainer() {
+  snap_container_ = nullptr;
+  if (Node* const node = EventTargetNode()) {
+    frame_scrolling_->EnqueueSnapEvent(*node, u"scrollsnapchange",
+                                       /*block_target=*/nullptr,
+                                       /*inline_target=*/nullptr);
+  }
+}
+
+void ScrollableArea::UpdateFocusDataForSnapAreas() {
+  if (snap_container_) {
+    snap_container_->UpdateFocus();
+  }
+}
+
+void ScrollableArea::SnapAfterLayout() {
+  // PerformSnapping().
+  const TargetSnapAreaIds previous_target_ids =
+      snap_container_->Data().target_ids();
+  const std::optional<ScrollOffset> target_offset =
+      SnapAndSetTarget(*SnapSelectionStrategy::CreateForTargetElement(
+          ScrollOffsetToPosition(scroll_offset_)));
+  if (!target_offset) {
+    UpdateSnappedTargetsAndEnqueueScrollSnapChange();
+    return;
+  }
+  // If simply tracking previously snapped targets due to a layout change, do it
+  // instantaneously. Otherwise, use author-specified scroll behavior.
+  const ScrollBehavior behavior =
+      snap_container_->Data().target_ids() == previous_target_ids
+          ? ScrollBehavior::kInstant
+          : box_->Style().GetScrollBehavior();
+  // We should set the scrollsnapchanging targets of a snap container the first
+  // time it is laid out to avoid a spurious scrollsnapchanging event firing the
+  // first time the scroller is scrolled.
+  if (!snap_container_->HasScrollSnapChangingTargets()) {
+    snap_container_->UpdateScrollSnapChangingTargets();
+  }
+  CancelProgrammaticScrollAnimation();
+  if (!SetProgrammaticScrollOffset(*target_offset, behavior)) {
+    // If no scroll happens, e.g. we got here because of a layout change, we
+    // need to re-compute snapped targets and fire scrollsnapchange if
+    // necessary.
+    UpdateSnappedTargetsAndEnqueueScrollSnapChange();
+  }
+}
+
+void ScrollableArea::ApplyScrollInitialTarget(const LayoutObject& target) {
+  // IsApplyingScrollStart().
+  const Element* const element = ElementForScrollStart();
+  if (!element || element->HasBeenExplicitlyScrolled()) {
+    return;
+  }
+  // ScrollToScrollInitialTarget().
+  const LayoutBox* const target_box = target.EnclosingBox();
+  if (!target_box) {
+    return;
+  }
+  const auto to_alignment = [](SnapAlignment align, bool starts_at_end) {
+    using Behavior = ScrollAlignment::Behavior;
+    switch (align) {
+      case SnapAlignment::kStart:
+        return ScrollAlignment::Always(Behavior::kStart);
+      case SnapAlignment::kCenter:
+        return ScrollAlignment::Always(Behavior::kCenter);
+      case SnapAlignment::kEnd:
+        return ScrollAlignment::Always(Behavior::kEnd);
+      case SnapAlignment::kNone:
+        return ScrollAlignment::Always(starts_at_end ? Behavior::kEnd
+                                                     : Behavior::kStart);
+    }
+    NOTREACHED();
+  };
+  const ScrollSnapAlign align = target.Style().GetScrollSnapAlign();
+  // Blink takes the axes for physical ones here, whatever the writing mode.
+  const ScrollAlignment align_x =
+      to_alignment(align.inline_, box_->HasLeftOverflow());
+  const ScrollAlignment align_y =
+      to_alignment(align.block, box_->HasTopOverflow());
+  const PhysicalRect local_expose_rect = AbsoluteToLocalRect(
+      *box_, AbsoluteBoundingBoxRectHandlingEmptyInline(*target_box));
+  const ScrollOffset new_offset =
+      ClampScrollOffset(SnapEndOffset(ClampScrollOffset(ScrollOffset(
+          gfx::ToRoundedVector2d(scroll_into_view_util::GetScrollOffsetToExpose(
+              *this, local_expose_rect, PhysicalBoxStrut(), align_x,
+              align_y))))));
+  if (!ScrollOffsetIsNoop(new_offset)) {
+    ScrollOffsetChanged(new_offset, ScrollType::kScrollStart);
+  }
 }
 
 PhysicalOffset ScrollableArea::LocalToScrollOriginOffset() const {
@@ -556,7 +693,32 @@ void ScrollableArea::UpdateScrollOffset(const ScrollOffset& new_offset,
   EnqueueScrollEventIfNeeded();
 }
 
+void ScrollableArea::UpdateSnappedTargetsAndEnqueueScrollSnapChange() {
+  if (!snap_container_ || !snap_container_->UpdateScrollSnapChangeTargets()) {
+    return;
+  }
+  if (Node* const node = EventTargetNode()) {
+    const SnapContainer::Targets targets =
+        snap_container_->EventTargets(box_->Style().IsHorizontalWritingMode());
+    frame_scrolling_->EnqueueSnapEvent(*node, u"scrollsnapchange",
+                                       targets.block, targets.inline_);
+  }
+}
+
+void ScrollableArea::UpdateSnapTargetsAndEnqueueScrollSnapChanging() {
+  if (!snap_container_ || !snap_container_->UpdateScrollSnapChangingTargets()) {
+    return;
+  }
+  if (Node* const node = EventTargetNode()) {
+    const SnapContainer::Targets targets =
+        snap_container_->EventTargets(box_->Style().IsHorizontalWritingMode());
+    frame_scrolling_->EnqueueSnapEvent(*node, u"scrollsnapchanging",
+                                       targets.block, targets.inline_);
+  }
+}
+
 void ScrollableArea::OnScrollFinished() {
+  UpdateSnappedTargetsAndEnqueueScrollSnapChange();
   if (Node* const node = EventTargetNode()) {
     frame_scrolling_->EnqueueScrollEndEvent(*node);
   }
@@ -620,7 +782,7 @@ ScrollableArea::ScrollThread ScrollableArea::GetScrollThread() const {
   // are too small for them to matter. A hidden box draws nothing.
   const Window* const window = box_->GetDocument().DefaultView();
   const bool prefers_lcd_text =
-      !window || window->DevicePixelRatio() < kHighDPIDeviceScaleFactor;
+      !window || window->Start().scale < kHighDPIDeviceScaleFactor;
   if (prefers_lcd_text && style.Visibility() == EVisibility::kVisible &&
       !style.ResolvedColor(style.BackgroundColor()).IsOpaque()) {
     return ScrollThread::kCompositorWithRaster;
@@ -641,6 +803,11 @@ bool ScrollableArea::EnqueueScrollEventIfNeeded() {
     return true;
   }
   return false;
+}
+
+Element* ScrollableArea::ElementForScrollStart() const {
+  return box_->IsLayoutView() ? box_->GetDocument().DocumentElement()
+                              : box_->GetElement();
 }
 
 Node* ScrollableArea::EventTargetNode() const {

@@ -68,23 +68,23 @@ _AS_CHROME = {
         "threw: TypeError: Failed to construct 'MediaRecorder': parameter 1 is not of type 'MediaStream'.",
     ),
     "a dictionary that is not an object": (
-        "return new IntersectionObserver(() => {}, 5)",
-        "threw: TypeError: Failed to construct 'IntersectionObserver': The provided value is not of type "
-        "'IntersectionObserverInit'.",
+        "return new AudioContext(5)",
+        "threw: TypeError: Failed to construct 'AudioContext': The provided value is not of type "
+        "'AudioContextOptions'.",
     ),
     "a dictionary's members read in order": (
         """const read = [];
         const init = {};
-        for (const key of ['threshold', 'root', 'rootMargin', 'delay', 'trackVisibility']) {
+        for (const key of ['sinkId', 'sampleRate', 'renderSizeHint', 'latencyHint']) {
             Object.defineProperty(init, key, {get() { read.push(key); return undefined; }});
         }
-        new IntersectionObserver(() => {}, init);
+        try { new AudioContext(init); } catch { /* A Page makes none. */ }
         return read.join();""",
-        "value: delay,root,rootMargin,threshold,trackVisibility",
+        "value: latencyHint,renderSizeHint,sampleRate,sinkId",
     ),
     "a callback that is not a function": (
-        "return new IntersectionObserver(5)",
-        "threw: TypeError: Failed to construct 'IntersectionObserver': parameter 1 is not of type 'Function'.",
+        "return new PressureObserver(5)",
+        "threw: TypeError: Failed to construct 'PressureObserver': parameter 1 is not of type 'Function'.",
     ),
     "a setter's integer, modulo its type's values": (
         "const r = new SpeechRecognition(); r.maxAlternatives = 2 ** 32 + 5; return r.maxAlternatives;",

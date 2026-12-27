@@ -604,6 +604,7 @@ void KeyframeEffect::InvalidateTargetStyle() {
   StyleEngine* const engine = target_->GetDocument().GetStyleEngine();
   if (engine && !engine->IsApplyingAnimations()) {
     engine->DidAnimate(*target_);
+    target_->GetDocument().DidAnimateStyle();
   }
 }
 

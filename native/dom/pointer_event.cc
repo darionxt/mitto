@@ -90,6 +90,10 @@ void PointerEvent::AddCoalescedEvent(PointerEvent& event) {
   coalesced_events_.push_back(&event);
 }
 
+void PointerEvent::AddPredictedEvent(PointerEvent& event) {
+  predicted_events_.push_back(&event);
+}
+
 double PointerEvent::ScreenX() const {
   return ShouldHaveIntegerCoordinates() ? MouseEvent::ScreenX() : screen_x_;
 }
