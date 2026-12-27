@@ -33,6 +33,8 @@
 #include "mitto/dom/insert_line_break_command.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/selection_template.h"
+#include "mitto/dom/shadow_element_utils.h"
+#include "mitto/dom/shadow_root.h"
 #include "mitto/dom/text_control_element.h"
 #include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/dom/typing_command.h"
@@ -314,6 +316,21 @@ TEST(TextControlTypingTest, StyleOfATooShortText) {
   EXPECT_EQ(left(), "left: 1px");
   control.SetValue(u"ab", TextControlSetValueSelection::kSetSelectionToEnd);
   EXPECT_EQ(left(), "left: auto");
+}
+
+// The button that empties a search field shows once something is typed.
+TEST(TextControlTypingTest, CancelButtonOfASearchField) {
+  const SelectedDocument document(u"<input type=search id=test>");
+  const TextControlElement& control = FocusedControl(document);
+  Element* const button =
+      control.UserAgentShadowRoot()->GetElementById(kIdSearchClearButton);
+  ASSERT_TRUE(button);
+  EXPECT_EQ(button->EnsureComputedStyle()->Opacity(), 0.0f);
+  Insert(document, u"a");
+  EXPECT_EQ(button->EnsureComputedStyle()->Opacity(), 1.0f);
+  Execute(document, u"delete");
+  EXPECT_EQ(control.Value(), u"");
+  EXPECT_EQ(button->EnsureComputedStyle()->Opacity(), 0.0f);
 }
 
 // A text that the user types renews the styles that a rule asks for alone.
