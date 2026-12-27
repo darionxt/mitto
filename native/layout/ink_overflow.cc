@@ -698,7 +698,7 @@ InkOverflow::Rects InkOverflow::ComputeReplaced(const LayoutReplaced& box) {
   const auto* const svg_root = DynamicTo<LayoutSVGRoot>(box);
   if (svg_root && svg_root->GetOverflowClipAxes() == kNoOverflowClip) {
     const gfx::RectF contents = svg_root->LocalToBorderBoxTransform().MapRect(
-        VisualRectInLocalSVGCoordinates(*svg_root));
+        svg_layout_support::VisualRectInLocalSVGCoordinates(*svg_root));
     // Condition the visual overflow rect to avoid being clipped/culled out if
     // it is huge.
     rects.contents = Intersection(PhysicalRect::EnclosingRect(contents),
