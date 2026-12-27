@@ -117,13 +117,16 @@ def test_a_navigation_without_a_click_is_not_the_user_s(session: mitto.Session, 
 def test_a_navigation_within_the_document_leaves_the_activation(
     session: mitto.Session, server: RecordingServer
 ) -> None:
-    with _open_page(session, server.page("/", _PAGE + '<a id="t" href="#next">t</a>')) as page:
+    # The page looks itself, as an activation lasts five seconds.
+    markup = """<a id="t" href="#next">t</a><script>
+      const changed = new Promise((resolve) => {
+        onhashchange = () => resolve([location.hash, navigator.userActivation.isActive]);
+      });
+    </script>"""
+    with _open_page(session, server.page("/", _PAGE + markup)) as page:
         _click(page)
-        assert page.evaluate(f"[location.hash, navigator.userActivation.isActive, {_LOGGED}]") == [
-            "#next",
-            True,
-            [True],
-        ]
+        assert page.evaluate("changed", timeout=TIMEOUT_SECONDS) == ["#next", True]
+        assert page.evaluate(_LOGGED) == [True]
 
 
 def test_a_click_opens_one_window(session: mitto.Session, server: RecordingServer) -> None:

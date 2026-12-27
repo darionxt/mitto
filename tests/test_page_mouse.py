@@ -1265,11 +1265,19 @@ def test_without_the_feature_that_forbids_it_an_insecure_context_gets_raw_update
         _move(page, 10, 10)
         seen = page.evaluate("[isSecureContext, seen]", timeout=_TIMEOUT)
         assert seen == [False, ["pointerrawupdate", "pointermove"]]
-        # So does a second button that goes down.
+        # So does a second button that goes down, whose events name it, unlike the move that may follow the first.
         page.mouse.down(timeout=_TIMEOUT)
-        page.evaluate("seen.length = 0", timeout=_TIMEOUT)
+        page.evaluate(
+            """seen.length = 0;
+            for (const type of ["pointerrawupdate", "pointermove"]) {
+              addEventListener(type, ({button}) => { if (button === 2) seen.push(`${type} right`); });
+            }
+            0""",
+            timeout=_TIMEOUT,
+        )
         page.mouse.down("right", timeout=_TIMEOUT)
-        assert page.evaluate("seen.slice(0, 2)", timeout=_TIMEOUT) == ["pointerrawupdate", "pointermove"]
+        seen = page.evaluate("seen.filter((entry) => entry.endsWith('right'))", timeout=_TIMEOUT)
+        assert seen == ["pointerrawupdate right", "pointermove right"]
 
 
 def test_moves_on_a_line_predict_the_next(page: Any) -> None:

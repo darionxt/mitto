@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 import mitto
+from mitto._input import button_samples
 from mitto._persona import WINDOWS_PERSONAS
 from tools.capture.input_form import InputBaseline, dumps_input_baseline, input_normal_form
 from tools.capture.input_gestures import Button, Key, Move, Notch, Press, Step
@@ -93,6 +94,9 @@ class _Recorder:
     def wheel(self, delta_x: float, delta_y: float, *, after: float) -> None:
         self.calls.append(("wheel", delta_x, delta_y, after))
 
+    def _play(self, samples: bytes, timeout: float | None, **options: Any) -> None:
+        self.calls.append(("_play", samples, options))
+
 
 class _Keys:
     def __init__(self, calls: list[tuple[Any, ...]]) -> None:
@@ -138,6 +142,17 @@ def test_the_replay_gives_the_page_each_run_of_moves_at_once_and_each_other_step
         ("keyup", "h", 0.085),
         ("keyup", "Shift", 0.05),
     ]
+
+
+def test_the_replay_gives_the_page_clicks_in_a_row_as_one_input() -> None:
+    page = _Recorder()
+    clicks = [Press(0.3 + at, Button.LEFT, down) for at, down in ((0, True), (0.08, False), (0.2, True), (0.28, False))]
+
+    replay(page, [Move(0, 300, 100), *clicks, Move(1, 310, 100)])
+
+    waits = [("left", True, 0.3), ("left", False, 0.08), ("left", True, 0.12), ("left", False, 0.08)]
+    samples = b"".join(button_samples(button, down=down, after=after) for button, down, after in waits)
+    assert page.calls == [("move", [(300, 100, 0)]), ("_play", samples, {"after": True}), ("move", [(310, 100, 0.42)])]
 
 
 class _OnlyMouse:
