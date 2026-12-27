@@ -278,6 +278,9 @@ class BoxFragmentPainter {
     HitTestResult* result;
   };
 
+  // The part of NodeAtPoint() that the fragment of any box has.
+  bool HitTestFragment(const HitTestContext& hit_test,
+                       const PhysicalOffset& physical_offset);
   bool NodeAtPoint(const HitTestContext& hit_test,
                    const PhysicalOffset& physical_offset);
   bool HitTestChildren(const HitTestContext& hit_test,

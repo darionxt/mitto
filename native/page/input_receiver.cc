@@ -113,6 +113,9 @@ void InputReceiver::Take(InputStep step) {
     // The system has the mouse in a drag, and no queue of the page's input.
     const bool is_for_page = !widget.IsDragging();
     widget.HandleMouseEvent(mouse->event);
+    if (mouse->comes_twice) {
+      widget.HandleMouseEvent(mouse->event);
+    }
     if (is_for_page && mouse->event.IsButton()) {
       EventLoop::Get()->DidHandleDiscreteInput();
     }

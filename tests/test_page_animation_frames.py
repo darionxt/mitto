@@ -379,6 +379,19 @@ def test_a_page_wakes_for_frames_only_while_something_asks_for_them(page_program
               scrollTo({ top: 300, behavior: "smooth" });
               await ended;
             })()""",
+            # The compositor turns the second element, which has nothing to do with the anchor that would move.
+            "beside a paused anchor": """(() => {
+              document.body.innerHTML = `
+                <div style="anchor-name: --a; width: 200px; height: 50px"></div>
+                <div style="width: 50px; height: 50px; background: green"></div>
+                <p style="position: absolute; width: 50px; height: 50px; left: anchor(--a right)"></p>`;
+              const [anchor, other] = document.body.children;
+              window.moving = anchor.animate({ transform: ["none", "translateX(200px)"] }, 100000);
+              moving.pause();
+              other.animate({ rotate: ["0deg", "360deg"] }, { duration: 1000, iterations: Infinity });
+            })()""",
+            "beside an anchor that moves": "moving.play()",
+            "without the anchor": "moving.cancel()",
             "with callbacks": "(() => { const frame = () => { requestAnimationFrame(frame); }; frame(); })()",
         }.items():
             page.evaluate(script)
@@ -386,5 +399,6 @@ def test_a_page_wakes_for_frames_only_while_something_asks_for_them(page_program
             woken[name] = _fewest_wakeups_in_a_second(pid)
 
     # One for each frame, 60 in a second, of which a busy Mac misses some.
+    assert woken.pop("beside an anchor that moves") >= 20, woken
     assert woken.pop("with callbacks") >= 20, woken
     assert all(count < 5 for count in woken.values()), woken
