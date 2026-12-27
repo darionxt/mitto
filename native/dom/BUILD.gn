@@ -1583,6 +1583,7 @@ executable("dom_test") {
     "//mitto/test/dom/machine_mouse_test.cc",
     "//mitto/test/dom/map_coordinates_test.cc",
     "//mitto/test/dom/paint_layer_test.cc",
+    "//mitto/test/dom/pending_user_input_test.cc",
     "//mitto/test/dom/per_isolate_data_test.cc",
     "//mitto/test/dom/position_iterator_test.cc",
     "//mitto/test/dom/position_test.cc",

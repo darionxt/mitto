@@ -695,14 +695,48 @@ def test_a_raw_update_has_the_moves_that_wait(page: Any) -> None:
     ]
 
 
-def test_a_handler_attribute_gets_raw_updates(page: Any) -> None:
-    page.evaluate("window.seen = 0; document.body.onpointerrawupdate = () => { seen += 1; }; 0", timeout=_TIMEOUT)
+@pytest.mark.parametrize(
+    "script",
+    [
+        "document.body.onpointerrawupdate = () => { seen += 1; };",
+        # A listener comes to the document with its element.
+        """{
+          const cover = new DOMParser().parseFromString("<div style='position: fixed; inset: 0'>", "text/html").body.firstChild;
+          cover.addEventListener("pointerrawupdate", () => { seen += 1; });
+          document.body.append(cover);
+        }""",
+    ],
+    ids=["an attribute", "an element of another document"],
+)
+def test_a_listener_of_a_node_gets_raw_updates(page: Any, script: str) -> None:
+    # The first move in the viewport counts twice.
+    _move(page, 5, 5)
+    page.evaluate(f"window.seen = 0; {script} 0", timeout=_TIMEOUT)
     _move(page, 10, 10)
     assert page.evaluate("seen", timeout=_TIMEOUT) == 1
 
 
+def test_a_raw_update_moves_from_the_last_that_was_given(page: Any) -> None:
+    _move(page, 5, 10)
+    page.evaluate(
+        """window.seen = [];
+        window.listen = () => {
+          addEventListener("pointerrawupdate", (event) => seen.push([event.clientX, event.movementX]), {once: true});
+        };
+        listen(); 0""",
+        timeout=_TIMEOUT,
+    )
+    _move(page, 10, 10)
+    # Nobody listens now, so that this move gives none.
+    _move(page, 20, 10)
+    page.evaluate("listen(); 0", timeout=_TIMEOUT)
+    _move(page, 40, 10)
+    assert page.evaluate("seen", timeout=_TIMEOUT) == [[10, 0], [40, 30]]
+
+
 def test_an_insecure_context_gets_no_raw_updates(session: mitto.Session) -> None:
     with _open_page(session, "about:blank") as page:
+        _move(page, 5, 5)
         page.evaluate(
             """window.seen = [];
             for (const type of ["pointerrawupdate", "pointermove"]) addEventListener(type, () => seen.push(type)); 0""",
@@ -753,6 +787,35 @@ def test_moves_on_a_line_predict_the_next(page: Any) -> None:
         # Only the place in the page is predicted.
         assert {screen for _, _, screen in move["predicted"]} == {screen}
     assert steady > 0
+
+
+def test_a_raw_update_in_its_turn_ends_the_line_that_is_predicted(page: Any) -> None:
+    # Blink's queue keeps the raw updates of the last two moves until the script ends, and the second key then sends them
+    # out before the moves, which starts the predictor again. The first key has no character, so that no other waits.
+    page.evaluate(
+        """{
+          window.seen = [];
+          let holds = false;
+          addEventListener("pointerrawupdate", () => {});
+          addEventListener("pointermove", (event) => {
+            if (holds) seen.push([event.getCoalescedEvents().length, event.getPredictedEvents().length]);
+          });
+          addEventListener("keydown", (event) => {
+            if (event.key !== "F7") return;
+            holds = true;
+            const end = performance.now() + 20000;
+            while (performance.now() < end && !navigator.scheduling.isInputPending()) {}
+          });
+        } 0""",
+        timeout=_TIMEOUT,
+    )
+    samples = move_samples([(10 + 4 * x, 10, x * 0.008) for x in range(20)], 1.0)
+    samples += key_samples("F7", down=True, after=None)
+    samples += move_samples([(90, 10, 0.008), (94, 10, 0.016)], 1.0)
+    samples += key_samples("b", down=True, after=None) + key_samples("b", down=False, after=None)
+    page._play(samples + key_samples("F7", down=False, after=None), _TIMEOUT)
+    # A move that is there as the first key goes out joins those before it.
+    assert page.evaluate("seen", timeout=_TIMEOUT) in ([[2, 0]], [[1, 0]], [])
 
 
 def test_the_move_into_a_frame_of_another_site_joins_those_before_it(session: mitto.Session, url: str) -> None:
@@ -919,9 +982,7 @@ _WAITING_CASES: dict[str, tuple[bool, list[tuple[int, int] | str], list[str]]] =
 }
 
 
-@pytest.mark.parametrize("name", _WAITING_CASES)
-def test_a_move_joins_the_one_before_a_key_while_both_wait(page: Any, name: str) -> None:
-    has_raw_updates, steps, seen = _WAITING_CASES[name]
+def _play_at_once(page: Any, steps: Sequence[tuple[int, int] | str]) -> None:
     samples = b""
     for step in steps:
         if not isinstance(step, str):
@@ -930,7 +991,11 @@ def test_a_move_joins_the_one_before_a_key_while_both_wait(page: Any, name: str)
             samples += key_samples(step[1:], down=step[0] == "+", after=None)
         else:
             samples += key_samples(step, down=True, after=None) + key_samples(step, down=False, after=None)
-    _move(page, 20, 20)
+    page._play(samples, _TIMEOUT)
+
+
+def _list_events(page: Any, *, has_raw_updates: bool = False) -> None:
+    """Have the page's window list the events that _WAITING_CASES tells of in `seen`."""
     types = ["pointermove", "mousemove", "keydown", "keyup", *(["pointerrawupdate"] if has_raw_updates else [])]
     page.evaluate(
         f"""{{
@@ -943,9 +1008,83 @@ def test_a_move_joins_the_one_before_a_key_while_both_wait(page: Any, name: str)
         }} 0""",
         timeout=_TIMEOUT,
     )
+
+
+@pytest.mark.parametrize("name", _WAITING_CASES)
+def test_a_move_joins_the_one_before_a_key_while_both_wait(page: Any, name: str) -> None:
+    has_raw_updates, steps, seen = _WAITING_CASES[name]
+    _move(page, 20, 20)
+    _list_events(page, has_raw_updates=has_raw_updates)
     _hold_until_input(page, 20_000, then=500)
-    page._play(samples, _TIMEOUT)
+    _play_at_once(page, steps)
     assert page.evaluate("seen", timeout=_TIMEOUT) == seen
+
+
+# A frame of another site has a process and a queue of its own in Chrome, and the page, which has the focus, gets the key.
+@pytest.mark.parametrize(
+    ("start", "steps", "seen"),
+    [
+        ((150, 60), [(160, 60), "a", (40, 60)], ["keydown a", "keyup a", *_moved("40,60", 1)]),
+        # The page has the move into the frame too.
+        ((40, 60), [(50, 60), "a", (150, 60), (60, 60)], [*_moved("60,60", 3), "keydown a", "keyup a"]),
+    ],
+    ids=["out of the frame", "into the frame and out"],
+)
+def test_a_move_joins_the_one_before_a_key_in_the_process_of_the_key(
+    session: mitto.Session, url: str, start: tuple[int, int], steps: list[tuple[int, int] | str], seen: list[str]
+) -> None:
+    with _open_page(session, f"{url}{list(CASES).index('a frame of another site')}") as page:
+        _move(page, *start)
+        _list_events(page)
+        _hold_until_input(page, 20_000, then=500)
+        _play_at_once(page, steps)
+        assert page.evaluate("seen", timeout=_TIMEOUT) == seen
+
+
+# By the source of Blink's MainThreadEventQueue: the raw update of the first move has gone out, so that the next one's has
+# none to join and keeps its place behind the key, and the one after that joins it there.
+@pytest.mark.parametrize(
+    ("steps", "seen"),
+    [
+        (["a", (60, 60)], [*_moved("60,60", 2), "keydown a", "keyup a", "pointerrawupdate 60,60 of 1"]),
+        (
+            ["a", (60, 60), "b", (70, 70)],
+            [
+                *_moved("70,70", 3),
+                "keydown a",
+                "keyup a",
+                "pointerrawupdate 70,70 of 2",
+                "keydown b",
+                "keyup b",
+            ],
+        ),
+    ],
+    ids=["one key", "two keys"],
+)
+def test_a_raw_update_with_none_to_join_stays_behind_the_key(
+    page: Any, steps: list[tuple[int, int] | str], seen: list[str]
+) -> None:
+    _move(page, 20, 20)
+    _list_events(page, has_raw_updates=True)
+    page.evaluate(
+        """addEventListener("pointerrawupdate", () => {
+          console.log("the first raw update runs");
+          let end = performance.now() + 20000;
+          while (performance.now() < end && !navigator.scheduling.isInputPending()) {}
+          end = performance.now() + 500;
+          while (performance.now() < end) {}
+        }, {once: true}); 0""",
+        timeout=_TIMEOUT,
+    )
+    with concurrent.futures.ThreadPoolExecutor(1) as pool:
+        moving = pool.submit(_play_at_once, page, [(50, 50)])
+        end = time.monotonic() + _TIMEOUT
+        while all(message.text != "the first raw update runs" for message in page.console_messages):
+            assert time.monotonic() < end, "no raw update came"
+            time.sleep(0.001)
+        _play_at_once(page, steps)
+        moving.result(_TIMEOUT)
+    assert page.evaluate("seen", timeout=_TIMEOUT) == ["pointerrawupdate 50,50 of 1", *seen]
 
 
 def test_a_selector_is_for_the_page_behind_the_moves_before_it(page: Any) -> None:

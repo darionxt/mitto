@@ -88,23 +88,33 @@ class FrameWidget {
   // DispatchRafAlignedInput(): the moves that wait, as a frame begins.
   void DispatchRafAlignedInput();
   bool HasQueuedMoves() const {
-    return !queued_moves_.empty() || !routed_events_.empty();
+    return !queued_moves_.empty() || !routed_events_.empty() ||
+           !raw_updates_.empty();
   }
-  // QueuedWebInputEvent's FilterNewEvent(): `event`, which came behind other
-  // input, waits with them if it is a move that joins the last one. Returns
-  // whether it does.
+  // QueuedWebInputEvent's FilterNewEvent(): `event`, which came behind the key
+  // that HandleKeyboardEvent() gets next, waits with the moves before the key
+  // if it is one too. The process that gets the key may only see it there if it
+  // joins the last one of its own; the others have no order with the key.
+  // Returns whether it waits.
   bool JoinQueuedMoves(const WebMouseEvent& event);
+  // A raw update of such a move that has none to join stays where the move was,
+  // and those behind it join it there. Whether there is one, and what is called
+  // once its turn has come, for the DispatchRawUpdates() behind that.
+  bool HasRawUpdatesBehindKey() const {
+    return !raw_updates_behind_key_.empty();
+  }
+  void QueueRawUpdatesBehindKey();
   // Whether `matches` is true of the frame of one of the moves that no frame
   // has got yet, as FrameAt() has it.
   bool HasQueuedMoveFor(base::FunctionRef<bool(const Frame&)> matches) const;
 
-  // SetHasPointerRawUpdateEventHandlers(): a node or a window has got a
-  // listener for pointerrawupdate. From then on each move also gives such an
-  // event, in every window. It waits for DispatchRawUpdates(), which the caller
-  // of HandleMouseEvent() runs behind the input that has already come, or for
-  // what sends the moves out.
-  static void SetHasPointerRawUpdateEventHandlers();
-  bool HasQueuedRawUpdates() const { return queued_raw_update_count_ > 0; }
+  // While something in the process that gets a move listens for
+  // pointerrawupdate, the move also gives that event. It waits for
+  // DispatchRawUpdates(), which the caller of HandleMouseEvent() runs behind
+  // the input that has already come, or for what sends the moves out.
+  bool HasQueuedRawUpdates() const {
+    return queued_raw_update_count_ > 0 || !raw_updates_.empty();
+  }
   void DispatchRawUpdates();
 
   // Runs `done` with true once no move waits, or with false in Close().
@@ -145,11 +155,8 @@ class FrameWidget {
   void SetNeedsMainFrame();
 
   // RenderWidgetHostInputEventRouter::DispatchMouseEvent(): appends to `events`
-  // what each frame gets as the mouse goes to `frame`, the innermost at its
-  // place, or to that at the top if this is null, as it can be where all are of
-  // one process.
+  // what each frame gets as the mouse goes to the one at its place.
   void RouteMouseEvent(const WebMouseEvent& event,
-                       Frame* frame,
                        std::vector<RoutedEvent>& events);
   // SendMouseEnterOrLeaveEvents(): of those, what the frames get that the mouse
   // goes out of or into, and between, on its way.
@@ -157,8 +164,12 @@ class FrameWidget {
                                    Frame& target,
                                    std::vector<RoutedEvent>& events);
   // Routes the moves that have come since the last time into routed_events_,
-  // and returns those that also give a raw update.
-  std::vector<RoutedEvent> RouteQueuedMoves();
+  // and those that also give a raw update into raw_updates_ too.
+  void RouteQueuedMoves();
+  // Whether the process that gets `routed` gets a raw update of it.
+  static bool GivesRawUpdate(const RoutedEvent& routed);
+  // Tells those of CallWhenMovesDispatched() if no move waits any more.
+  void RunWhenDispatched();
   // Hands `events` out. Each process has a queue of its own, where one event
   // stands for the moves that follow each other, with the place and the time of
   // the last, whatever the others got between them, as
@@ -178,9 +189,12 @@ class FrameWidget {
   std::vector<WebMouseEvent> queued_moves_;
   // How many of queued_moves_, its last ones, also give a raw update.
   size_t queued_raw_update_count_ = 0;
-  // The moves that a raw update went out for, or is about to, with what the
-  // frames get that the mouse went out of or into on the way.
+  // Those of the moves that are routed, with what the frames get that the mouse
+  // went out of or into on the way.
   std::vector<RoutedEvent> routed_events_;
+  // The raw updates that wait, and those of QueueRawUpdatesBehindKey().
+  std::vector<RoutedEvent> raw_updates_;
+  std::vector<RoutedEvent> raw_updates_behind_key_;
   // The frames of the moves that DispatchRoutedEvents() has yet to hand out,
   // the next at the end.
   std::vector<base::WeakPtr<Frame>> undelivered_targets_;
