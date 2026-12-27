@@ -17843,6 +17843,8 @@ Files:
   native/dom/insert_text_command.cc
   native/dom/insert_text_command.h
   native/dom/local_caret_rect.cc
+  native/dom/machine_cursor.cc
+  native/dom/machine_cursor.h
   native/dom/markup_serializer.cc
   native/dom/markup_serializer.h
   native/dom/message_channel.cc
