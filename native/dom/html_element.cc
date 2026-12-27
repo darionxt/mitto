@@ -398,6 +398,18 @@ bool IsEditableOrEditingHost(const Node& node) {
          static_cast<const Element*>(parent)->IsHTMLElement();
 }
 
+// HTMLSummaryElement::DetailsElement(): the <details> that has `summary` as a
+// child or in its shadow tree, or null.
+HTMLDetailsElement* DetailsOfSummary(const HTMLElement& summary) {
+  for (Element* const element :
+       {summary.ParentElement(), summary.OwnerShadowHost()}) {
+    if (element && element->HasHTMLTagName(u"details")) {
+      return static_cast<HTMLDetailsElement*>(element);
+    }
+  }
+  return nullptr;
+}
+
 // Blink's Element::IsClickableControl(): whether a click at `node` is one
 // on a control of its own, a form control, or a node between it and `summary`
 // with activation behaviour, an embed or a label.
@@ -443,7 +455,7 @@ void HTMLElement::RunActivationBehavior(Event& event,
   if (IsClickableControl(*this, target ? target->ToNode() : nullptr)) {
     return;
   }
-  static_cast<HTMLDetailsElement*>(ParentElement())->ToggleOpen();
+  DetailsOfSummary(*this)->ToggleOpen();
   event.SetDefaultHandled();
 }
 
@@ -490,9 +502,8 @@ bool HTMLElement::IsMainSummary() const {
   if (!HasHTMLTagName(u"summary")) {
     return false;
   }
-  Element* const parent = ParentElement();
-  return parent && parent->HasHTMLTagName(u"details") &&
-         static_cast<HTMLDetailsElement*>(parent)->MainSummary() == this;
+  const HTMLDetailsElement* const details = DetailsOfSummary(*this);
+  return details && details->MainSummary() == this;
 }
 
 v8::Local<v8::Value> HTMLElement::Hidden() const {

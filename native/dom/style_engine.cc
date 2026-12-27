@@ -72,7 +72,6 @@
 #include "base/no_destructor.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/rand_util.h"
-#include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "mitto/bindings/per_isolate_data.h"
@@ -338,7 +337,6 @@ void StyleEngine::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(web_font_fetches_);
   animation_updates_.Trace(visitor);
   missed_animation_updates_.Trace(visitor);
-  visitor->Trace(user_agent_part_);
 }
 
 const ComputedStyle* StyleEngine::EnsureComputedStyle(Element& element) {
@@ -378,15 +376,18 @@ const ComputedStyle* StyleEngine::EnsurePseudoElementStyle(
     PseudoId pseudo_id,
     std::u16string_view argument) {
   DCHECK_NE(pseudo_id, kPseudoIdNone);
-  // The placeholder, a file input's button and a select's picker are elements,
-  // which a script may ask about before the control has boxes.
+  // The placeholder, a file input's button, a select's picker and the content
+  // of a <details> are elements, which a script may ask about before the
+  // element has boxes.
   const bool is_element = (pseudo_id == kPseudoIdPlaceholder ||
                            pseudo_id == kPseudoIdFileSelectorButton ||
-                           pseudo_id == kPseudoIdPickerSelect) &&
+                           pseudo_id == kPseudoIdPickerSelect ||
+                           pseudo_id == kPseudoIdDetailsContent) &&
                           element.IsConnected();
   if (is_element && element.HasHTMLTagName(u"input")) {
     static_cast<HTMLInputElement&>(element).EnsureShadowSubtree();
-  } else if (is_element && element.HasHTMLTagName(u"select")) {
+  } else if (is_element && (element.HasHTMLTagName(u"select") ||
+                            element.HasHTMLTagName(u"details"))) {
     element.UpdateUserAgentShadowTree();
   }
   if (!EnsureComputedStyle(element)) {
@@ -435,9 +436,6 @@ const ComputedStyle* StyleEngine::EnsurePseudoElementStyle(
       break;
     }
     default:
-      if (HasUserAgentPart(element, pseudo_id)) {
-        return &EnsureUserAgentPartStyle(element, pseudo_id);
-      }
       break;
   }
 
@@ -970,19 +968,11 @@ bool StyleEngine::HasViewportDependentPropertyRegistrations() {
   return initial_data_goes_by_viewport_;
 }
 
-double StyleEngine::RandomBaseValue(const CssRandomKey& key,
-                                    Element& element,
-                                    PseudoId part) {
+double StyleEngine::RandomBaseValue(const CssRandomKey& key, Element& element) {
   RandomBaseValues& values = key.IsElementScoped()
                                  ? element.EnsureRandomBaseValues()
                                  : random_base_values_;
-  std::u16string name = NameOf(key);
-  if (key.IsElementScoped() && part != kPseudoIdNone) {
-    // No name of an author holds this character.
-    name += u'\0';
-    name += base::NumberToString16(part);
-  }
-  const auto [value, is_new] = values.try_emplace(std::move(name), 0);
+  const auto [value, is_new] = values.try_emplace(NameOf(key), 0);
   if (is_new) {
     value->second = base::RandDouble();
   }
@@ -1202,18 +1192,8 @@ StyleParents StyleEngine::FindStyleParents(Element& element,
   const ComputedStyle* layout_parent_style =
       &StyleWithBox(parent, *parent_style);
   is_in_display_none = parent && parent_style->IsEnsuredInDisplayNone();
-  if (const PseudoId part =
-          parent ? UserAgentPartAround(*parent, element) : kPseudoIdNone;
-      part != kPseudoIdNone) {
-    parent_style = &EnsureUserAgentPartStyle(*parent, part);
-    if (parent_style->Display() != EDisplay::kContents) {
-      layout_parent_style = parent_style;
-    }
-    is_in_display_none |= parent_style->IsEnsuredInDisplayNone();
-  }
-  if (parent && IsInPlainUserAgentSlot(*parent, element)) {
-    parent_style = &EnsureUserAgentSlotStyle(
-        *parent, UserAgentPartAround(*parent, element));
+  if (parent && HasPlainUserAgentSlot(*parent)) {
+    parent_style = &EnsureUserAgentSlotStyle(*parent);
   }
   Element* const root = document_->DocumentElement();
   return {.parent = *parent_style,
@@ -1273,15 +1253,13 @@ const ComputedStyle& StyleEngine::UpdateStyle(Element& element) {
   ++made_style_count_;
   const ComputedStyle& style = *element.LastComputedStyle();
   element.DidRecalcStyle(style);
-  // The children also go by the parts of the element that they are in, and
-  // without a box of its own by the style of what it is in. Those in the user
-  // agent's shadow tree go by the rules for the element, as `input.a` in
-  // `input.a::placeholder`.
+  // Without a box of its own its children also go by the style of what it is
+  // in. Those in the user agent's shadow tree go by the rules for the element,
+  // as `input.a` in `input.a::placeholder`.
   const bool has_parts =
       element.GetShadowRoot() && element.GetShadowRoot()->IsUserAgent();
   if (last && !leaves_fallback && IsSameForChildren(*last, style) &&
-      style.Display() != EDisplay::kContents &&
-      !HasUserAgentPartAroundChildren(element) && !has_parts) {
+      style.Display() != EDisplay::kContents && !has_parts) {
     return style;
   }
   marks.children_outdated_from = version_;
@@ -1304,8 +1282,7 @@ scoped_refptr<const ComputedStyle> StyleEngine::RecalcStyle(
   bool is_in_display_none;
   const StyleParents parents = FindStyleParents(element, is_in_display_none);
   scoped_refptr<const ComputedStyle> style =
-      ResolveStyle(element, /*part=*/nullptr, parents, is_in_display_none,
-                   *this, positioning);
+      ResolveStyle(element, parents, is_in_display_none, *this, positioning);
   if (style->GetPositionTryFallbacks() || style->HasAnchorFunctions()) {
     SetStyleAffectedByLayout();
   }
@@ -1315,34 +1292,19 @@ scoped_refptr<const ComputedStyle> StyleEngine::RecalcStyle(
 
 KleeneValue StyleEngine::EvaluateContainerStyleFeature(
     Element& container,
-    PseudoId part,
     const MediaQueryExp& feature) {
-  const std::tuple key(&container, part, &feature);
+  const std::pair<const Element*, const MediaQueryExp*> key(&container,
+                                                            &feature);
   const auto found = container_answers_.find(key);
   if (found != container_answers_.end()) {
     return found->second;
   }
   const bool is_outermost = !is_asking_container_;
   const base::AutoReset<bool> is_asking(&is_asking_container_, true);
-  KleeneValue answer;
-  if (part == kPseudoIdNone) {
-    bool is_in_display_none;
-    answer = mitto::EvaluateContainerStyleFeature(
-        container, /*part=*/nullptr, *container.ComputedStyleOf(version_),
-        FindStyleParents(container, is_in_display_none), feature, *this);
-  } else {
-    // As EnsureUserAgentPartStyle() resolves the part's style.
-    const ComputedStyle& part_style = EnsureUserAgentPartStyle(container, part);
-    const ComputedStyle& parent = *container.ComputedStyleOf(version_);
-    const UserAgentPart user_agent_part{.host = container, .id = part};
-    const StyleParents parents{
-        .parent = parent,
-        .layout_parent = StyleWithBox(&container, parent),
-        .root = document_->DocumentElement()->ComputedStyleOf(version_)};
-    answer = mitto::EvaluateContainerStyleFeature(*user_agent_part_,
-                                                  &user_agent_part, part_style,
-                                                  parents, feature, *this);
-  }
+  bool is_in_display_none;
+  const KleeneValue answer = mitto::EvaluateContainerStyleFeature(
+      container, *container.ComputedStyleOf(version_),
+      FindStyleParents(container, is_in_display_none), feature, *this);
   if (is_outermost) {
     container_answers_.clear();
   } else {
@@ -1360,38 +1322,12 @@ KleeneValue StyleEngine::EvaluateContainerSizeFeature(
                                              *this);
 }
 
-const ComputedStyle& StyleEngine::EnsureUserAgentPartStyle(Element& host,
-                                                           PseudoId pseudo_id) {
+const ComputedStyle& StyleEngine::EnsureUserAgentSlotStyle(Element& host) {
+  // No pseudo-element has this key.
   scoped_refptr<const ComputedStyle>& style =
-      host.EnsurePseudoElementStyles()[{pseudo_id, std::u16string()}];
+      host.EnsurePseudoElementStyles()[{kPseudoIdNone, u"slot"}];
   if (!style) {
-    if (!user_agent_part_) {
-      user_agent_part_ = CreateUserAgentPart(*document_, pseudo_id);
-    }
-    const ComputedStyle& parent = *host.ComputedStyleOf(version_);
-    const UserAgentPart part{.host = host, .id = pseudo_id};
-    const StyleParents parents{
-        .parent = parent,
-        .layout_parent = StyleWithBox(&host, parent),
-        .root = document_->DocumentElement()->ComputedStyleOf(version_)};
-    style = ResolveStyle(*user_agent_part_, &part, parents,
-                         parent.IsEnsuredInDisplayNone(), *this);
-  }
-  return *style;
-}
-
-const ComputedStyle& StyleEngine::EnsureUserAgentSlotStyle(Element& host,
-                                                           PseudoId part) {
-  using enum ComputedStyleBuilder::ShadowBoundary;
-  const ComputedStyle& parent = part == kPseudoIdNone
-                                    ? *host.ComputedStyleOf(version_)
-                                    : EnsureUserAgentPartStyle(host, part);
-  // No pseudo-element takes such an argument.
-  scoped_refptr<const ComputedStyle>& style =
-      host.EnsurePseudoElementStyles()[{part, u"slot"}];
-  if (!style) {
-    style = ResolveUserAgentSlotStyle(
-        parent, part == kPseudoIdNone ? kCrossed : kNone, *this);
+    style = ResolveUserAgentSlotStyle(*host.ComputedStyleOf(version_), *this);
   }
   return *style;
 }
@@ -1571,16 +1507,12 @@ scoped_refptr<const ComputedStyle> StyleEngine::StyleWithoutAnimationsAround(
   const auto resolve = [&](Element& styled, PseudoId styled_pseudo_id,
                            ElementRuleCollector::StartingStyle starting_style,
                            const PositioningContext* styled_positioning) {
-    // One in a part of the user agent's goes by that, whose style has what is
+    // One in a slot of the user agent's goes by that, whose style has what is
     // animated around it.
     Element* const flat_parent = styled_pseudo_id == kPseudoIdNone
                                      ? styled.FlatTreeParentElement()
                                      : nullptr;
-    const bool is_in_part =
-        flat_parent &&
-        (UserAgentPartAround(*flat_parent, styled) != kPseudoIdNone ||
-         IsInPlainUserAgentSlot(*flat_parent, styled));
-    if (!parent || is_in_part) {
+    if (!parent || (flat_parent && HasPlainUserAgentSlot(*flat_parent))) {
       return ResolveBaseStyle(styled, styled_pseudo_id,
                               FindAnimationParents(styled, styled_pseudo_id),
                               starting_style, *this, styled_positioning);
@@ -1717,13 +1649,7 @@ const ComputedStyle& StyleEngine::StyleWithBox(const Element* ancestor,
     if (!parent) {
       break;
     }
-    const PseudoId part = UserAgentPartAround(*parent, *ancestor);
-    if (part != kPseudoIdNone) {
-      result = &EnsureUserAgentPartStyle(*parent, part);
-    }
-    if (part == kPseudoIdNone || result->Display() == EDisplay::kContents) {
-      result = parent->ComputedStyleOf(version_);
-    }
+    result = parent->ComputedStyleOf(version_);
     ancestor = parent;
   }
   return *result;
@@ -1745,16 +1671,10 @@ const ComputedStyle& StyleEngine::LayoutParentOfPseudoElement(
   bool has_sibling = style.Display() != EDisplay::kContents;
   const Element* child = &element;
   while (Element* const parent = child->FlatTreeParentElement()) {
-    const PseudoId part = UserAgentPartAround(*parent, *child);
-    for (const ComputedStyle* const around :
-         {part != kPseudoIdNone ? &EnsureUserAgentPartStyle(*parent, part)
-                                : nullptr,
-          parent->ComputedStyleOf(version_)}) {
-      if (!around || around->Display() == EDisplay::kContents) {
-        continue;
-      }
+    const ComputedStyle& around = *parent->ComputedStyleOf(version_);
+    if (around.Display() != EDisplay::kContents) {
       if (has_sibling) {
-        return *around;
+        return around;
       }
       has_sibling = true;
     }

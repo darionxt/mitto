@@ -114,7 +114,6 @@
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/text.h"
-#include "mitto/dom/user_agent_part.h"
 #include "mitto/dom/whitespace_attacher.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_inline.h"
@@ -745,9 +744,7 @@ void Detach(Node& node, DetachKind kind, LayoutObject*& parent) {
       KeepStyleForTransitions(element, *style);
     }
     if (style && kind == DetachKind::kReattach &&
-        element.GetDocument().MayAnimateStyles() &&
-        (HidesContent(*style) ||
-         HasUserAgentPart(element, kPseudoIdDetailsContent))) {
+        element.GetDocument().MayAnimateStyles() && HidesContent(*style)) {
       // What it hid has no place among traversal::Children().
       element.GetDocument()
           .GetStyleEngine()

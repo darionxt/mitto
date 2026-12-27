@@ -88,6 +88,7 @@
 #include "mitto/dom/event_handler.h"
 #include "mitto/dom/event_handler_attributes.h"
 #include "mitto/dom/fragment_parser.h"
+#include "mitto/dom/html_details_element.h"
 #include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
@@ -2925,6 +2926,11 @@ Element* Element::GetStyledPseudoElement(PseudoId pseudo_id) const {
     return HasHTMLTagName(u"select")
                ? static_cast<const HTMLSelectElement*>(this)
                      ->PopoverPickerElement()
+               : nullptr;
+  }
+  if (pseudo_id == kPseudoIdDetailsContent) {
+    return HasHTMLTagName(u"details")
+               ? static_cast<const HTMLDetailsElement*>(this)->ContentSlot()
                : nullptr;
   }
   return GetPseudoElement(pseudo_id);

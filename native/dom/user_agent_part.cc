@@ -68,8 +68,6 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
-// Upstream: third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc
-// Upstream: third_party/blink/renderer/core/html/html_details_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_marquee_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_plugin_element.cc
 // Upstream: third_party/blink/renderer/core/html/forms/html_text_area_element.cc
@@ -78,85 +76,15 @@
 
 #include "mitto/dom/user_agent_part.h"
 
-#include <optional>
 #include <string_view>
-#include <utility>
-#include <vector>
 
-#include "base/check_op.h"
 #include "base/containers/fixed_flat_set.h"
-#include "base/memory/scoped_refptr.h"
-#include "mitto/css/css_identifier_value.h"
-#include "mitto/css/css_parser_mode.h"
-#include "mitto/css/css_property.h"
-#include "mitto/css/css_property_id.h"
-#include "mitto/css/css_property_value.h"
-#include "mitto/css/css_property_value_set.h"
-#include "mitto/css/css_value_id.h"
-#include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_select_element.h"
 #include "mitto/dom/node.h"
-#include "mitto/style/computed_style_constants.h"
 
 namespace mitto {
-
-namespace {
-
-CssPropertyValue Declaration(CssPropertyId property, CssValueId value) {
-  return CssPropertyValue(CssPropertyName(property),
-                          base::MakeRefCounted<CssIdentifierValue>(value));
-}
-
-// Whether `child` is the summary that its <details> shows.
-bool IsSummaryOfDetails(const Element& child) {
-  if (!child.HasHTMLTagName(u"summary")) {
-    return false;
-  }
-  for (const Element* before = child.PreviousElementSibling(); before;
-       before = before->PreviousElementSibling()) {
-    if (before->HasHTMLTagName(u"summary")) {
-      return false;
-    }
-  }
-  return true;
-}
-
-}  // namespace
-
-bool HasUserAgentPart(const Element& host, PseudoId id) {
-  return id == kPseudoIdDetailsContent && host.HasHTMLTagName(u"details");
-}
-
-std::u16string_view ShadowPseudoIdOf(PseudoId id) {
-  CHECK_EQ(id, kPseudoIdDetailsContent);
-  return u"details-content";
-}
-
-scoped_refptr<const CssPropertyValueSet> InlineStyleOf(
-    const UserAgentPart& part) {
-  std::vector<CssPropertyValue> declarations;
-  if (part.id == kPseudoIdDetailsContent) {
-    if (!part.host.FindAttribute(u"open")) {
-      declarations.push_back(
-          Declaration(CssPropertyId::kContentVisibility, CssValueId::kHidden));
-    }
-    declarations.push_back(
-        Declaration(CssPropertyId::kDisplay, CssValueId::kBlock));
-  }
-  if (declarations.empty()) {
-    return nullptr;
-  }
-  return base::MakeRefCounted<CssPropertyValueSet>(
-      std::move(declarations), CssParserMode::kHtmlStandardMode);
-}
-
-Element* CreateUserAgentPart(Document& document, PseudoId id) {
-  CHECK_EQ(id, kPseudoIdDetailsContent);
-  return document.CreateElement(html_names::kXhtmlNamespace, std::nullopt,
-                                u"slot");
-}
 
 bool IsHiddenByUserAgent(const Element& host, const Node& child) {
   if (!host.IsHTMLElement()) {
@@ -188,21 +116,7 @@ bool IsHiddenByUserAgent(const Element& host, const Node& child) {
   return false;
 }
 
-PseudoId UserAgentPartAround(const Element& host, const Element& child) {
-  if (HasUserAgentPart(host, kPseudoIdDetailsContent)) {
-    return IsSummaryOfDetails(child) ? kPseudoIdNone : kPseudoIdDetailsContent;
-  }
-  return kPseudoIdNone;
-}
-
-bool HasUserAgentPartAroundChildren(const Element& host) {
-  return HasUserAgentPart(host, kPseudoIdDetailsContent);
-}
-
-bool IsInPlainUserAgentSlot(const Element& host, const Element& child) {
-  if (HasUserAgentPart(host, kPseudoIdDetailsContent)) {
-    return IsSummaryOfDetails(child);
-  }
+bool HasPlainUserAgentSlot(const Element& host) {
   return host.HasHTMLTagName(u"embed") || host.HasHTMLTagName(u"marquee") ||
          host.HasHTMLTagName(u"object");
 }

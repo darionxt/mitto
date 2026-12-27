@@ -68,16 +68,11 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
-// The elements of the user agent's shadow trees that a pseudo-element names,
-// such as the one in a <details> that ::details-content names.
+// The shadow trees of the user agent's that a Page does not make: those of an
+// <embed>, a <marquee> and an <object>, and those of controls and of a <use>
+// before an update of the boxes has made them. Blink's elements make theirs
+// themselves.
 //
-// Blink's elements make these trees themselves, as controls do here
-// (input_type.h, select_type.h, html_elements.h). A Page makes none for
-// <details>, <embed>, <marquee> and <object>, so that an element in no tree
-// stands for a part of one where its style is asked for.
-//
-// Upstream: third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc
-// Upstream: third_party/blink/renderer/core/html/html_details_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_marquee_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_plugin_element.cc
 // Upstream: third_party/blink/renderer/core/html/forms/html_text_area_element.cc
@@ -87,55 +82,18 @@
 #ifndef MITTO_DOM_USER_AGENT_PART_H_
 #define MITTO_DOM_USER_AGENT_PART_H_
 
-#include <string_view>
-
-#include "base/memory/scoped_refptr.h"
-#include "base/memory/stack_allocated.h"
-#include "mitto/style/computed_style_constants.h"
-
 namespace mitto {
 
-class CssPropertyValueSet;
-class Document;
 class Element;
 class Node;
-
-// One part of the shadow tree of `host`.
-struct UserAgentPart {
-  STACK_ALLOCATED();
-
- public:
-  Element& host;
-  PseudoId id;
-};
-
-// Whether the shadow tree of `host` has that part. <geolocation> and its kin
-// have a ::permission-icon, which no element stands for yet.
-bool HasUserAgentPart(const Element& host, PseudoId id);
-
-// Element::ShadowPseudoId(): what a rule's selector finds the part by.
-std::u16string_view ShadowPseudoIdOf(PseudoId id);
-
-// The style attribute of the part, or null for none.
-scoped_refptr<const CssPropertyValueSet> InlineStyleOf(
-    const UserAgentPart& part);
-
-// An element that is as the part is in any host.
-Element* CreateUserAgentPart(Document& document, PseudoId id);
 
 // Whether `host` has a shadow tree of the user agent's without a slot for
 // `child`, so that no flat tree has the child.
 bool IsHiddenByUserAgent(const Element& host, const Node& child);
 
-// The part of `host` that has the slot for `child`, or kPseudoIdNone where the
-// slot is in no part, or where there is none.
-PseudoId UserAgentPartAround(const Element& host, const Element& child);
-// Whether there may be one around a child of `host`.
-bool HasUserAgentPartAroundChildren(const Element& host);
-// Whether the slot for `child` is an element of its own in that part or in the
-// tree, whose style no rule but that of every slot gives. ::details-content,
-// which is a slot itself, is none.
-bool IsInPlainUserAgentSlot(const Element& host, const Element& child);
+// Whether all children of `host` are in a slot of such a tree that no element
+// stands for, whose style no rule but that of every slot gives.
+bool HasPlainUserAgentSlot(const Element& host);
 
 }  // namespace mitto
 

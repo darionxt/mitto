@@ -18,7 +18,9 @@ namespace mitto {
 class Element;
 class Node;
 
-// The ids of shadow_element_names.json5 in an input's or a <textarea>'s tree.
+// The ids of shadow_element_names.json5 in the tree of a control or a
+// <details>.
+inline constexpr char16_t kIdDetailsContent[] = u"details-content";
 inline constexpr char16_t kIdEditingViewPort[] = u"editing-view-port";
 inline constexpr char16_t kIdFileUploadButton[] = u"file-upload-button";
 inline constexpr char16_t kIdPickerIndicator[] = u"picker";

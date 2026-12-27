@@ -32,6 +32,7 @@
 #include "mitto/dom/focus_controller.h"
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/focusgroup.h"
+#include "mitto/dom/html_details_element.h"
 #include "mitto/dom/html_dialog_element.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/node.h"
@@ -166,6 +167,29 @@ TEST(FocusTest, ByKind) {
       (std::vector<std::string>{"link", "button", "input", "textarea",
                                 "in-legend", "select", "output-tabindex",
                                 "summary", "video", "open", "span"}));
+}
+
+// The summary that Chrome gives a <details> without one can have the focus too,
+// and comes before the content, as any main summary does wherever it stands.
+TEST(FocusTest, SummariesOfDetails) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><body><a id=before href=x>a</a>"
+      u"<details id=without open><a id=in href=x>b</a></details>"
+      u"<details open><a id=content href=x>c</a><summary id=summary>s</summary>"
+      u"</details><details><a id=hidden href=x>d</a></details>"
+      u"<a id=after href=x>e</a>");
+  document.Update();
+  auto& details = static_cast<HTMLDetailsElement&>(document.ById(u"without"));
+  Element& summary = *details.MainSummary();
+  EXPECT_TRUE(static_cast<HTMLElement&>(summary).IsMainSummary());
+  EXPECT_TRUE(summary.IsFocusable());
+  EXPECT_FALSE(details.IsFocusable());
+  EXPECT_EQ(Next(document.ById(u"before")), &summary);
+  EXPECT_EQ(Next(summary), &document.ById(u"in"));
+  EXPECT_EQ(Previous(document.ById(u"in")), &summary);
+  EXPECT_EQ(Previous(summary), &document.ById(u"before"));
+  ExpectOrder(document, {u"in", u"summary", u"content"});
+  EXPECT_FALSE(document.ById(u"hidden").IsFocusable());
 }
 
 TEST(FocusTest, ByTabIndex) {

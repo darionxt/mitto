@@ -77,7 +77,6 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/out_of_flow_data.h"
 #include "mitto/dom/style_engine.h"
-#include "mitto/dom/user_agent_part.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/font_size_style.h"
 #include "mitto/style/rule_set.h"
@@ -309,16 +308,13 @@ void ContainerSize::ClearResults() {
 }
 
 ContainerQueryEvaluator::ContainerQueryEvaluator(Element& element,
-                                                 const UserAgentPart* part,
                                                  PseudoId pseudo_id,
                                                  StyleEngine& engine)
-    : start_(part ? Candidate{&part->host, kPseudoIdNone}
-             : pseudo_id != kPseudoIdNone ? Candidate{&element, kPseudoIdNone}
-                                          : Next({&element, kPseudoIdNone})),
-      size_start_(
-          !part && IsLayoutSiblingOfOriginatingElement(element, pseudo_id)
-              ? Next(start_)
-              : start_),
+    : start_(pseudo_id != kPseudoIdNone ? &element
+                                        : element.FlatTreeParentElement()),
+      size_start_(IsLayoutSiblingOfOriginatingElement(element, pseudo_id)
+                      ? start_->FlatTreeParentElement()
+                      : start_),
       engine_(engine) {}
 
 ContainerQueryEvaluator::~ContainerQueryEvaluator() = default;
@@ -326,19 +322,17 @@ ContainerQueryEvaluator::~ContainerQueryEvaluator() = default;
 // static
 bool ContainerQueryEvaluator::UpdateResults(Element& container,
                                             StyleEngine& engine) {
-  ContainerQueryEvaluator evaluator(container, /*part=*/nullptr, kPseudoIdNone,
-                                    engine);
-  const Candidate candidate{&container, kPseudoIdNone};
+  ContainerQueryEvaluator evaluator(container, kPseudoIdNone, engine);
   ContainerSize& size = container.EnsureContainerSize();
   for (auto& [query, result] : size.results) {
     CssToLengthConversionData::Flags flags = 0;
-    if (evaluator.Matches(*query->Condition(), candidate, flags) !=
+    if (evaluator.Matches(*query->Condition(), container, flags) !=
         result.matches) {
       return true;
     }
     // Without a size the query did not come to its lengths.
     SetDependencies(flags, ContainerSelector(*query),
-                    evaluator.StyleOf(candidate), result, size);
+                    evaluator.StyleOf(container), result, size);
   }
   return false;
 }
@@ -372,44 +366,43 @@ bool ContainerQueryEvaluator::Matches(const ContainerQuery& query,
   if (selector.SelectsSizeContainers()) {
     engine_.SetHadLayoutUpgradeInBlink();
   }
-  Candidate container = selector.SelectsSizeContainers() ? size_start_ : start_;
-  while (container.element && !selector.Matches(StyleOf(container))) {
-    container = Next(container);
+  Element* container = selector.SelectsSizeContainers() ? size_start_ : start_;
+  while (container && !selector.Matches(StyleOf(*container))) {
+    container = container->FlatTreeParentElement();
   }
-  if (!container.element || !condition) {
-    return !!container.element;
+  if (!container || !condition) {
+    return container != nullptr;
   }
   CssToLengthConversionData::Flags flags = 0;
-  // Layout keeps the sizes of elements alone.
-  if (!selector.SelectsSizeContainers() || container.part != kPseudoIdNone) {
-    return Matches(*condition, container, flags);
+  if (!selector.SelectsSizeContainers()) {
+    return Matches(*condition, *container, flags);
   }
   // EvalAndAdd(): only another size or style of the container has its queries
   // evaluated again, not another font face for the same style.
-  ContainerSize& size = SizeForStyles(*container.element);
+  ContainerSize& size = SizeForStyles(*container);
   const auto known = size.results.find(&query);
   if (known != size.results.end() && !size.is_outdated &&
-      IsCurrent(known->second, size, StyleOf(container))) {
+      IsCurrent(known->second, size, StyleOf(*container))) {
     engine_.SetStyleAffectedByLayout();
     return known->second.matches;
   }
-  const bool matches = Matches(*condition, container, flags);
+  const bool matches = Matches(*condition, *container, flags);
   ContainerSize::Result result{.queries = base::WrapRefCounted(&queries),
                                .matches = matches};
-  SetDependencies(flags, selector, StyleOf(container), result, size);
+  SetDependencies(flags, selector, StyleOf(*container), result, size);
   size.results.insert_or_assign(&query, std::move(result));
   return matches;
 }
 
 bool ContainerQueryEvaluator::Matches(const ConditionalExpNode& condition,
-                                      const Candidate& container,
+                                      Element& container,
                                       CssToLengthConversionData::Flags& flags) {
   class Visitor final : public ConditionalExpNodeVisitor {
     STACK_ALLOCATED();
 
    public:
     Visitor(ContainerQueryEvaluator& evaluator,
-            const Candidate& container,
+            Element& container,
             CssToLengthConversionData::Flags& flags)
         : evaluator_(evaluator), container_(container), flags_(flags) {}
 
@@ -419,45 +412,27 @@ bool ContainerQueryEvaluator::Matches(const ConditionalExpNode& condition,
 
    private:
     ContainerQueryEvaluator& evaluator_;
-    const Candidate& container_;
+    Element& container_;
     CssToLengthConversionData::Flags& flags_;
   };
   Visitor visitor(*this, container, flags);
   return condition.Evaluate(visitor) == KleeneValue::kTrue;
 }
 
-// static
-ContainerQueryEvaluator::Candidate ContainerQueryEvaluator::Next(
-    const Candidate& candidate) {
-  if (candidate.part != kPseudoIdNone) {
-    return {candidate.element, kPseudoIdNone};
-  }
-  Element* const parent = candidate.element->FlatTreeParentElement();
-  return {parent, parent ? UserAgentPartAround(*parent, *candidate.element)
-                         : kPseudoIdNone};
-}
-
 const ComputedStyle& ContainerQueryEvaluator::StyleOf(
-    const Candidate& candidate) {
-  return candidate.part != kPseudoIdNone
-             ? engine_.EnsureUserAgentPartStyle(*candidate.element,
-                                                candidate.part)
-             : *candidate.element->ComputedStyleOf(engine_.Version());
+    const Element& container) {
+  return *container.ComputedStyleOf(engine_.Version());
 }
 
 KleeneValue ContainerQueryEvaluator::EvaluateFeature(
     const MediaQueryExp& feature,
-    const Candidate& container,
+    Element& container,
     CssToLengthConversionData::Flags& flags) {
   if (IsStyleFeature(feature)) {
-    return engine_.EvaluateContainerStyleFeature(*container.element,
-                                                 container.part, feature);
+    return engine_.EvaluateContainerStyleFeature(container, feature);
   }
   if (IsAnchoredFeature(feature.feature)) {
-    return EvaluateAnchoredFeature(feature,
-                                   container.part == kPseudoIdNone
-                                       ? container.element->GetOutOfFlowData()
-                                       : nullptr,
+    return EvaluateAnchoredFeature(feature, container.GetOutOfFlowData(),
                                    StyleOf(container));
   }
   if (IsScrollStateFeature(feature.feature)) {
@@ -466,15 +441,8 @@ KleeneValue ContainerQueryEvaluator::EvaluateFeature(
     return value.IsId() && value.Id() == u"none" ? KleeneValue::kTrue
                                                  : KleeneValue::kFalse;
   }
-  // Layout keeps the sizes of elements alone, not those of the parts of the
-  // user agent's shadow trees.
-  if (container.part != kPseudoIdNone) {
-    return KleeneValue::kUnknown;
-  }
-  Element& element = *container.element;
   return engine_.EvaluateContainerSizeFeature(
-      element, feature,
-      SizeOf(element, *element.ComputedStyleOf(engine_.Version())), flags);
+      container, feature, SizeOf(container, StyleOf(container)), flags);
 }
 
 ContainerSizeValues ContainerQueryEvaluator::SizeOf(
@@ -527,13 +495,9 @@ ContainerSize& ContainerQueryEvaluator::SizeForStyles(Element& container) {
 std::optional<double> ContainerQueryEvaluator::FindSize(PhysicalAxes axis) {
   engine_.DidAskForContainers();
   const bool is_width = axis == kPhysicalAxesHorizontal;
-  for (Candidate candidate = size_start_; candidate.element;
-       candidate = Next(candidate)) {
-    if (candidate.part != kPseudoIdNone) {
-      continue;
-    }
-    Element* const container = candidate.element;
-    const ComputedStyle& style = *container->ComputedStyleOf(engine_.Version());
+  for (Element* container = size_start_; container;
+       container = container->FlatTreeParentElement()) {
+    const ComputedStyle& style = StyleOf(*container);
     const unsigned type = is_width == style.IsHorizontalWritingMode()
                               ? kContainerTypeInlineSize
                               : kContainerTypeBlockSize;
