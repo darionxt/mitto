@@ -168,12 +168,15 @@ TEST(DateFieldsTest, Parts) {
   EXPECT_EQ(document.PlaceOf(kIdPickerIndicator), "20x20@115,3");
 
   document.SetStyle(u"input", u"width: 80px");
-  EXPECT_EQ(document.PlaceOf(kIdPickerIndicator), "20x20@65,3");
+  EXPECT_EQ(document.PlaceOf(kIdPickerIndicator), "20x20@63,3");
+  // The padding around the text is at the top and the bottom in any writing
+  // mode.
   document.SetStyle(u"input", u"writing-mode: vertical-rl");
-  EXPECT_EQ(document.Size(), "26x137");
-  // The locale's direction is the input's, whatever the page says.
+  EXPECT_EQ(document.Size(), "24x137");
+  // The locale's direction is the input's, whatever the page says, but the
+  // padding is where the page's direction has the start.
   document.SetStyle(u"input", u"direction: rtl");
-  EXPECT_EQ(document.PlaceOf(kIdDateTimeEdit), "112x22@3,2");
+  EXPECT_EQ(document.PlaceOf(kIdDateTimeEdit), "112x22@2,2");
   EXPECT_EQ(document.StyleOf(u"input").Direction(), TextDirection::kLtr);
   // The zoom of the page leaves the pixels beside the fields.
   document.SetStyle(u"input", u"zoom: 2; padding: 0; border: 0");
@@ -202,7 +205,7 @@ TEST(DateFieldsTest, Changes) {
   input.SetAttributeWithoutValidation(u"step", u"1");
   EXPECT_EQ(document.Text(), u"--:--:-- --");
   EXPECT_EQ(document.Size(), TimeSize(11, 4));
-  input.SetAttributeWithoutValidation(u"value", u"14:05:06");
+  input.SetValue(u"14:05:06");
   EXPECT_EQ(document.Text(), u"02:05:06 PM");
   document.SetStyle(u"input", u"letter-spacing: 1px");
   EXPECT_EQ(
