@@ -18,9 +18,8 @@
 // Boston, MA 02110-1301, USA.
 //
 // Where a hit test looks: a point, in the coordinates of the box that is
-// tested, with the quad and bounds that it maps to through transforms. Only
-// Blink's point-based tests are here, as scripts make no rect-based one, and
-// so none of SVG's strokes and shapes.
+// tested, with the quad and bounds that it maps to through transforms, or a
+// quad, as an svg's getIntersectionList() asks for.
 //
 // Upstream: third_party/blink/renderer/core/layout/hit_test_location.h
 // Upstream: third_party/blink/renderer/core/layout/hit_test_location.cc
@@ -28,6 +27,7 @@
 #ifndef MITTO_LAYOUT_HIT_TEST_LOCATION_H_
 #define MITTO_LAYOUT_HIT_TEST_LOCATION_H_
 
+#include "mitto/css/wind_rule.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_offset.h"
 #include "mitto/geometry/physical_size.h"
@@ -36,6 +36,7 @@
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/quad_f.h"
 #include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/size_f.h"
 
 namespace mitto {
 
@@ -49,6 +50,8 @@ class HitTestLocation {
   HitTestLocation();
   explicit HitTestLocation(const PhysicalOffset&);
   explicit HitTestLocation(const gfx::PointF&);
+  // A rect-based one, of whatever `quad` meets.
+  HitTestLocation(const gfx::PointF& point, const gfx::QuadF& quad);
   // The bounding box isn't always a 1x1 rect even when the hit test is not
   // rect-based. When we hit test a transformed box and transform the hit test
   // location into the box's local coordinate space, the bounding box should
@@ -61,6 +64,7 @@ class HitTestLocation {
   const PhysicalOffset& Point() const { return point_; }
   gfx::Point RoundedPoint() const { return ToRoundedPoint(point_); }
 
+  bool IsRectBasedTest() const { return is_rect_based_; }
   const PhysicalRect& BoundingBox() const { return bounding_box_; }
 
   // Returns the 1px x 1px hit test rect for a point.
@@ -75,7 +79,16 @@ class HitTestLocation {
   bool Intersects(const ContouredRect&) const;
   bool Intersects(const gfx::QuadF&) const;
   bool Intersects(const Path&) const;
+  bool Intersects(const Path&, WindRule) const;
   bool ContainsPoint(const gfx::PointF&) const;
+
+  bool IntersectsStroke(const gfx::RectF& rect, float stroke_width) const;
+
+  bool IntersectsEllipse(const gfx::PointF& center,
+                         const gfx::SizeF& radii) const;
+  bool IntersectsCircleStroke(const gfx::PointF& center,
+                              float radius,
+                              float stroke_width) const;
 
   const gfx::PointF& TransformedPoint() const { return transformed_point_; }
   const gfx::QuadF& TransformedRect() const { return transformed_rect_; }
@@ -90,6 +103,9 @@ class HitTestLocation {
 
   gfx::PointF transformed_point_;
   gfx::QuadF transformed_rect_;
+
+  bool is_rect_based_ = false;
+  bool is_rectilinear_ = true;
 };
 
 }  // namespace mitto

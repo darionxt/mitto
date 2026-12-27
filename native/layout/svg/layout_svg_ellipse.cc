@@ -26,12 +26,15 @@
 
 #include <algorithm>
 
+#include "base/check_op.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_elements.h"
+#include "mitto/layout/hit_test_location.h"
 #include "mitto/layout/svg/svg_length_functions.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/length.h"
 #include "ui/gfx/geometry/point_f.h"
+#include "ui/gfx/geometry/size_f.h"
 #include "ui/gfx/geometry/vector2d_f.h"
 
 namespace mitto {
@@ -79,44 +82,81 @@ gfx::RectF LayoutSVGEllipse::UpdateShapeFromElement() {
   // Reset shape state.
   ClearPath();
 
-  const ComputedStyle& style = Style();
-  const bool is_circle_element = IsSVGElementNamed(GetElement(), u"circle");
-  SetGeometryDependsOnViewport(
-      CalculateGeometryDependsOnViewport(style, is_circle_element));
+  SetGeometryDependsOnViewport(CalculateGeometryDependsOnViewport(
+      Style(), IsSVGElementNamed(GetElement(), u"circle")));
 
-  // CalculateRadiiAndCenter().
+  CalculateRadiiAndCenter();
+  if (!radius_x_ || !radius_y_) {
+    SetGeometryType(GeometryType::kEmpty);
+  } else {
+    SetGeometryType(radius_x_ == radius_y_ ? GeometryType::kCircle
+                                           : GeometryType::kEllipse);
+  }
+  return gfx::RectF(center_.x() - radius_x_, center_.y() - radius_y_,
+                    radius_x_ * 2, radius_y_ * 2);
+}
+
+void LayoutSVGEllipse::CalculateRadiiAndCenter() {
+  const ComputedStyle& style = Style();
   const SVGViewportResolver viewport_resolver(*this);
-  const gfx::PointF center =
+  center_ =
       PointForLengthPair(style.Cx(), style.Cy(), viewport_resolver, style);
-  float radius_x;
-  float radius_y;
-  if (is_circle_element) {
-    radius_x = radius_y = ValueForLength(style.R(), viewport_resolver, style);
+  if (IsSVGElementNamed(GetElement(), u"circle")) {
+    radius_x_ = radius_y_ = ValueForLength(style.R(), viewport_resolver, style);
   } else {
     const gfx::Vector2dF radii =
         VectorForLengthPair(style.Rx(), style.Ry(), viewport_resolver, style);
-    radius_x = radii.x();
-    radius_y = radii.y();
-    if (TreatAsAuto(style.Rx(), radius_x)) {
-      radius_x = radius_y;
-    } else if (TreatAsAuto(style.Ry(), radius_y)) {
-      radius_y = radius_x;
+    radius_x_ = radii.x();
+    radius_y_ = radii.y();
+    if (TreatAsAuto(style.Rx(), radius_x_)) {
+      radius_x_ = radius_y_;
+    } else if (TreatAsAuto(style.Ry(), radius_y_)) {
+      radius_y_ = radius_x_;
     }
   }
 
   // "Clamp any remaining negative values to zero to disable rendering. This
   // shouldn't happen, but we still allow negative values to be parsed."
-  radius_x = std::max(radius_x, 0.f);
-  radius_y = std::max(radius_y, 0.f);
+  radius_x_ = std::max(radius_x_, 0.f);
+  radius_y_ = std::max(radius_y_, 0.f);
+}
 
-  if (!radius_x || !radius_y) {
-    SetGeometryType(GeometryType::kEmpty);
-  } else {
-    SetGeometryType(radius_x == radius_y ? GeometryType::kCircle
-                                         : GeometryType::kEllipse);
+bool LayoutSVGEllipse::CanUseStrokeHitTestFastPath() const {
+  // Non-scaling-stroke needs special handling.
+  if (HasNonScalingStroke()) {
+    return false;
   }
-  return gfx::RectF(center.x() - radius_x, center.y() - radius_y, radius_x * 2,
-                    radius_y * 2);
+  // We can compute intersections with continuous strokes on circles
+  // without using a Path.
+  return GetGeometryType() == GeometryType::kCircle &&
+         !Style().StrokeDashArray();
+}
+
+bool LayoutSVGEllipse::ShapeDependentStrokeContains(
+    const HitTestLocation& location) {
+  DCHECK_GE(radius_x_, 0);
+  DCHECK_GE(radius_y_, 0);
+  if (!radius_x_ || !radius_y_) {
+    return false;
+  }
+
+  if (!CanUseStrokeHitTestFastPath()) {
+    EnsurePath();
+    return LayoutSVGShape::ShapeDependentStrokeContains(location);
+  }
+  return location.IntersectsCircleStroke(center_, radius_x_,
+                                         StrokeWidthFor(*this));
+}
+
+bool LayoutSVGEllipse::ShapeDependentFillContains(
+    const HitTestLocation& location,
+    WindRule fill_rule) const {
+  DCHECK_GE(radius_x_, 0);
+  DCHECK_GE(radius_y_, 0);
+  if (!radius_x_ || !radius_y_) {
+    return false;
+  }
+  return location.IntersectsEllipse(center_, gfx::SizeF(radius_x_, radius_y_));
 }
 
 }  // namespace mitto

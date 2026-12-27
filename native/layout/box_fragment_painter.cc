@@ -153,11 +153,15 @@
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/physical_fragment.h"
 #include "mitto/layout/physical_fragment_link.h"
+#include "mitto/layout/pointer_events_hit_rules.h"
 #include "mitto/layout/scrollbars.h"
+#include "mitto/layout/svg/layout_svg_root.h"
+#include "mitto/layout/svg/svg_layout_support.h"
 #include "mitto/layout/text_geometry.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "ui/gfx/geometry/point.h"
+#include "ui/gfx/geometry/quad_f.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
 
@@ -241,7 +245,10 @@ bool IsInSelfHitTestingPhase(const PhysicalFragment& fragment,
     return false;
   }
   if (const auto* box = DynamicTo<LayoutBox>(fragment.GetLayoutObject())) {
-    if (box->IsLayoutBlock()) {
+    // Only hit-test the root <svg> container during the background
+    // phase. (Hit-testing during the foreground phase would make us miss for
+    // instance backgrounds of children inside <foreignObject>.)
+    if (box->IsLayoutBlock() || box->IsSVGRoot()) {
       return phase == HitTestPhase::kSelfBlockBackground;
     }
     if (phase == HitTestPhase::kForeground) {
@@ -479,11 +486,36 @@ bool IsVisibleToPaint(const FragmentItem& item, const ComputedStyle& style) {
          style.Visibility() == EVisibility::kVisible;
 }
 
-// No text is SVG's, which reads the pointer-events of SVG.
 bool IsVisibleToHitTest(const FragmentItem& item,
                         const HitTestRequest& request) {
   const ComputedStyle& style = item.Style();
-  return IsVisibleToPaint(item, style) && IsVisibleToHitTest(style, request);
+  if (!item.IsSvgText()) {
+    return IsVisibleToPaint(item, style) && IsVisibleToHitTest(style, request);
+  }
+
+  if (item.IsHiddenDueToLayout()) {
+    return false;
+  }
+  const PointerEventsHitRules hit_rules = PointerEventsHitRulesFor(
+      SvgHitTesting::kText, request, style.UsedPointerEvents());
+  if (hit_rules.require_visible &&
+      style.Visibility() != EVisibility::kVisible) {
+    return false;
+  }
+  if (hit_rules.can_hit_bounding_box ||
+      (hit_rules.can_hit_stroke &&
+       (svg_layout_support::HasStroke(style) || !hit_rules.require_stroke)) ||
+      (hit_rules.can_hit_fill &&
+       (svg_layout_support::HasFill(style) || !hit_rules.require_fill))) {
+    return IsVisibleToHitTest(style, request);
+  }
+  return false;
+}
+
+// Whether the fragment is of a <text>, as PhysicalFragment::IsSvgText() says.
+bool IsSvgText(const PhysicalBoxFragment& fragment) {
+  const LayoutObject* const layout_object = fragment.GetLayoutObject();
+  return fragment.IsCSSBox() && layout_object && layout_object->IsSVGText();
 }
 
 // FragmentItem::HasSelfPaintingLayer() and that of PhysicalFragment.
@@ -932,6 +964,22 @@ bool BoxFragmentPainter::HitTestContext::AddNodeToResultWithContentOffset(
   return AddNodeToResult(node, &container, bounds_rect, offset);
 }
 
+bool BoxFragmentPainter::HitTestContext::AddNodeToResultWithContentOffset(
+    Node* node,
+    const PhysicalBoxFragment& container,
+    const gfx::QuadF& quad,
+    PhysicalOffset offset) const {
+  if (container.IsScrollContainer()) {
+    offset +=
+        ScrolledContentOffset(To<LayoutBox>(*container.GetLayoutObject()));
+  }
+  if (node && !result->InnerNode()) {
+    result->SetNodeAndPosition(node, &container, location.Point() - offset);
+  }
+  return result->AddNodeToListBasedTestResult(node, location, quad) ==
+         kStopHitTesting;
+}
+
 bool BoxFragmentPainter::NodeAtPoint(HitTestResult& result,
                                      const HitTestLocation& hit_test_location,
                                      const PhysicalOffset& physical_offset,
@@ -1027,13 +1075,19 @@ bool BoxFragmentPainter::NodeAtPoint(const HitTestContext& hit_test,
     }
   }
 
+  bool pointer_events_bounding_box = false;
   bool hit_test_self = IsInSelfHitTestingPhase(fragment, hit_test.phase);
   if (hit_test_self) {
     // Table row and table section are never a hit target for regular hit test,
     // but they are targets when testing for occlusion.
+    // SVG <text> is not a hit target except if 'pointer-events: bounding-box'.
     if (fragment.IsTableRow() || fragment.IsTableSection()) {
       hit_test_self =
           hit_test.result->GetHitTestRequest().IsHitTestVisualOverflow();
+    } else if (IsSvgText(fragment)) {
+      pointer_events_bounding_box =
+          style.UsedPointerEvents() == EPointerEvents::kBoundingBox;
+      hit_test_self = pointer_events_bounding_box;
     }
   }
 
@@ -1058,6 +1112,10 @@ bool BoxFragmentPainter::NodeAtPoint(const HitTestContext& hit_test,
     // A hit test of visual overflow would hit where the box's ink overflow
     // is, which no hit test here asks for.
     PhysicalRect bounds_rect(physical_offset, size);
+    if (pointer_events_bounding_box) [[unlikely]] {
+      bounds_rect =
+          PhysicalRect::EnclosingRect(layout_object->ObjectBoundingBox());
+    }
     // TODO(kojii): Don't have good explanation why only inline box needs to
     // snap, but matches to legacy and fixes crbug.com/976606.
     if (fragment.IsInlineBox()) {
@@ -1139,6 +1197,11 @@ bool BoxFragmentPainter::HitTestAllPhases(
 bool BoxFragmentPainter::HitTestChildren(
     const HitTestContext& hit_test,
     const PhysicalOffset& accumulated_offset) {
+  if (const auto* const svg_root =
+          DynamicTo<LayoutSVGRoot>(box_fragment_.GetLayoutObject())) {
+    return svg_root->HitTestChildren(*hit_test.result, hit_test.location,
+                                     accumulated_offset, hit_test.phase);
+  }
   if (inline_box_cursor_) [[unlikely]] {
     InlineCursor descendants = inline_box_cursor_->CursorForDescendants();
     if (descendants) {
@@ -1185,7 +1248,17 @@ bool BoxFragmentPainter::HitTestTextItem(const HitTestContext& hit_test,
     return false;
   }
 
-  // No text is SVG's or combined upright.
+  if (text_item.HasSvgTransformForBoundingBox()) {
+    const gfx::QuadF quad = text_item.SvgUnscaledQuad();
+    if (!hit_test.location.Intersects(quad)) {
+      return false;
+    }
+    return hit_test.AddNodeToResultWithContentOffset(
+        NodeForHitTest(*text_item.GetLayoutObject()),
+        cursor.ContainerFragment(), quad, hit_test.inline_root_offset);
+  }
+
+  // No text is combined upright.
   // TODO(layout-dev): Clip to line-top/bottom.
   const PhysicalRect rect =
       ComputeTextBoundsRectForHitTest(text_item, hit_test.inline_root_offset);
@@ -1257,7 +1330,9 @@ bool BoxFragmentPainter::HitTestLineBoxFragment(
     return false;
   }
 
-  // No line is SVG text's.
+  if (IsSvgText(cursor.ContainerFragment())) {
+    return false;
+  }
 
   // Now hit test ourselves.
   if (!hit_test.location.Intersects(bounds_rect)) {
@@ -1351,13 +1426,39 @@ bool BoxFragmentPainter::HitTestChildBoxItem(
     const InlineBackwardCursor& cursor) {
   DCHECK_EQ(&item, cursor.Current().Item());
 
-  // No inline box is SVG's, whose box fragments have no geometry of theirs.
-  const PhysicalBoxFragment* child_fragment = item.BoxFragment();
-  DCHECK(child_fragment);
-  const PhysicalOffset child_offset =
-      hit_test.inline_root_offset + item.OffsetInContainerFragment();
-  return HitTestInlineChildBoxFragment(hit_test, *child_fragment, cursor,
-                                       child_offset);
+  // Box fragments for SVG's inline boxes don't have correct geometries.
+  const LayoutObject& layout_object = *item.GetLayoutObject();
+  if (!layout_object.IsSVGInline()) {
+    const PhysicalBoxFragment* child_fragment = item.BoxFragment();
+    DCHECK(child_fragment);
+    const PhysicalOffset child_offset =
+        hit_test.inline_root_offset + item.OffsetInContainerFragment();
+    return HitTestInlineChildBoxFragment(hit_test, *child_fragment, cursor,
+                                         child_offset);
+  }
+
+  if (InlineCursor descendants = cursor.CursorForDescendants()) {
+    if (HitTestItemsChildren(hit_test, container, descendants)) {
+      return true;
+    }
+  }
+
+  if (item.Style().UsedPointerEvents() != EPointerEvents::kBoundingBox) {
+    return false;
+  }
+  // Now hit test ourselves.
+  if (hit_test.phase != HitTestPhase::kForeground ||
+      !IsVisibleToHitTest(item, hit_test.result->GetHitTestRequest())) {
+    return false;
+  }
+  // In SVG <text>, we should not refer to the geometry of kBox
+  // FragmentItems because they don't have final values.
+  const PhysicalRect bounds_rect =
+      PhysicalRect::EnclosingRect(layout_object.ObjectBoundingBox());
+  return hit_test.location.Intersects(bounds_rect) &&
+         hit_test.AddNodeToResultWithContentOffset(
+             NodeForHitTest(layout_object), cursor.ContainerFragment(),
+             bounds_rect, bounds_rect.offset);
 }
 
 bool BoxFragmentPainter::ShouldHitTestCulledInlineAncestors(

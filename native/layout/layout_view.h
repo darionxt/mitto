@@ -31,6 +31,7 @@
 
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/layout_block_flow.h"
+#include "mitto/layout/svg/svg_resource_targets.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -107,6 +108,9 @@ class LayoutView final : public LayoutBlockFlow {
   // whatever changes one of these calls this. A scroll does not need to.
   void DropHitTestLayers() { hit_test_layers_ = nullptr; }
 
+  // What the url()s of boxes in SVG name.
+  SvgResourceTargets& GetSvgResourceTargets() { return svg_resource_targets_; }
+
  private:
   cppgc::Member<BoxTree> box_tree_;
   mutable cppgc::Member<PaintLayerTree> hit_test_layers_;
@@ -116,6 +120,7 @@ class LayoutView final : public LayoutBlockFlow {
   bool has_stand_in_layout_ = false;
   bool has_sticky_boxes_ = false;
   bool contains_annotations_ = false;
+  SvgResourceTargets svg_resource_targets_;
 };
 
 template <>
