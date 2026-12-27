@@ -262,13 +262,19 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool IsSVGHiddenContainer() const {
     return GetSvgType() == SvgType::kHiddenContainer;
   }
+  bool IsSVGImage() const { return GetSvgType() == SvgType::kImage; }
+  // The box of a <foreignObject>, a block with CSS's layout in it.
+  bool IsSVGForeignObject() const {
+    return GetSvgType() == SvgType::kForeignObject;
+  }
   // The box of a <text>, a block whose lines hold the inline boxes in it and
   // the texts.
   bool IsSVGText() const { return GetSvgType() == SvgType::kText; }
   bool IsSVGInline() const {
-    return GetSvgType() == SvgType::kInline || IsSVGTSpan();
+    return GetSvgType() == SvgType::kInline || IsSVGTSpan() || IsSVGTextPath();
   }
   bool IsSVGTSpan() const { return GetSvgType() == SvgType::kTSpan; }
+  bool IsSVGTextPath() const { return GetSvgType() == SvgType::kTextPath; }
   bool IsSVGInlineText() const { return GetSvgType() == SvgType::kInlineText; }
   // Whether it is one of a <text> or in one, which CSS's layout lays out.
   bool IsSVGTextOrInTextContent() const {
@@ -679,6 +685,8 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   virtual SVGLayoutResult UpdateSVGLayout(const SVGLayoutInfo& layout_info);
   // The next layout is to compute the transform again.
   virtual void SetNeedsTransformUpdate() {}
+  // The image of an <image> has come, or changed.
+  virtual void ImageChanged() {}
 
   // The hit test of a box in an svg, where `hit_test_location` is in the
   // coordinates of its parent. Returns whether the hit test is to stop. The
@@ -708,6 +716,9 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
     kInline,
     kTSpan,
     kInlineText,
+    kImage,
+    kForeignObject,
+    kTextPath,
     // More than 15 take more bits of `svg_type_`.
   };
   void SetSvgType(SvgType type) { svg_type_ = static_cast<unsigned>(type); }

@@ -12,8 +12,11 @@
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/svg/layout_svg_container.h"
+#include "mitto/layout/svg/layout_svg_foreign_object.h"
+#include "mitto/layout/svg/layout_svg_image.h"
 #include "mitto/layout/svg/layout_svg_shape.h"
 #include "mitto/layout/svg/layout_svg_text.h"
+#include "mitto/style/computed_style.h"
 
 namespace mitto {
 
@@ -30,6 +33,17 @@ void UpdateObjectBoundingBox(gfx::RectF& object_bounding_box,
     return;
   }
   object_bounding_box.UnionEvenIfEmpty(other_bounding_box);
+}
+
+gfx::RectF ObjectBoundsForPropagation(const LayoutObject& object) {
+  gfx::RectF bounds = object.ObjectBoundingBox();
+  // The local-to-parent transform for <foreignObject> contains a zoom inverse,
+  // so we need to apply zoom to the bounding box that we use for propagation to
+  // be in the correct coordinate space.
+  if (object.IsSVGForeignObject()) {
+    bounds.Scale(object.Style().EffectiveZoom());
+  }
+  return bounds;
 }
 
 bool ShouldForceLayoutChild(const SVGLayoutInfo& layout_info,
@@ -63,6 +77,13 @@ bool SVGContentContainer::HasValidBoundingBoxForContainer(
   }
   if (const auto* const text = DynamicTo<LayoutSVGText>(child)) {
     return text->IsObjectBoundingBoxValid();
+  }
+  if (const auto* const foreign_object =
+          DynamicTo<LayoutSVGForeignObject>(child)) {
+    return foreign_object->IsObjectBoundingBoxValid();
+  }
+  if (const auto* const image = DynamicTo<LayoutSVGImage>(child)) {
+    return image->IsObjectBoundingBoxValid();
   }
   return false;
 }
@@ -119,8 +140,9 @@ bool SVGContentContainer::UpdateBoundingBoxes() {
     }
     const gfx::Transform transform =
         current->LocalToSVGParentTransform().ToTransform();
-    UpdateObjectBoundingBox(object_bounding_box, object_bounding_box_valid_,
-                            transform.MapRect(current->ObjectBoundingBox()));
+    UpdateObjectBoundingBox(
+        object_bounding_box, object_bounding_box_valid_,
+        transform.MapRect(ObjectBoundsForPropagation(*current)));
     decorated_bounding_box.Union(
         transform.MapRect(current->DecoratedBoundingBox()));
   }

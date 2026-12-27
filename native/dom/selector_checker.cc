@@ -61,6 +61,7 @@
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/style_engine.h"
+#include "mitto/dom/svg_element.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/css_pseudo_id.h"
 
@@ -1312,7 +1313,9 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
       return CheckPseudoHostContext(selector, element);
     case Pseudo::kTarget:
       // The element that the fragment of its document's URL indicates.
-      return &element == element.GetDocument().CssTarget();
+      return &element == element.GetDocument().CssTarget() ||
+             (IsSVGElement(&element) &&
+              static_cast<const SVGElement&>(element).IsResourceTarget());
     // What only the user agent's style sheets ask.
     case Pseudo::kIsHtml:
       return element.GetDocument().IsHTMLDocument();
@@ -1350,15 +1353,17 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
       return element.HasFocusWithin();
     case Pseudo::kActive:
       return element.IsActive() && ShouldMatchHoverOrActive(selector, context);
+    case Pseudo::kHover:
+      return element.IsHovered() && ShouldMatchHoverOrActive(selector, context);
     case Pseudo::kMultiSelectFocus:
       return element.HasHTMLTagName(u"option") &&
              static_cast<const HTMLOptionElement&>(element)
                  .IsMultiSelectFocused();
     default:
-      // What needs input, style, layout, media, a fullscreen element, a view
-      // transition or autofill, none of which a Page has: :hover,
-      // :autofill, :fullscreen, :picture-in-picture and the rest, as Chrome
-      // answers them for a page without them.
+      // What needs style, layout, media, a fullscreen element, a view
+      // transition or autofill, none of which a Page has: :autofill,
+      // :fullscreen, :picture-in-picture and the rest, as Chrome answers them
+      // for a page without them.
       return false;
   }
 }

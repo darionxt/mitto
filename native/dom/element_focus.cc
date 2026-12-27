@@ -287,6 +287,14 @@ void Element::SetActive(bool active) {
   PseudoStateChanged(CssPseudoType::kActive);
 }
 
+void Element::SetHovered(bool hovered) {
+  if (is_hovered_ == hovered) {
+    return;
+  }
+  is_hovered_ = hovered;
+  PseudoStateChanged(CssPseudoType::kHover);
+}
+
 void Element::FocusStateChanged() {
   PseudoStateChanged(CssPseudoType::kFocus);
   PseudoStateChanged(CssPseudoType::kFocusVisible);

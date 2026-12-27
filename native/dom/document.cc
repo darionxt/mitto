@@ -198,6 +198,7 @@
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_element_factory.h"
 #include "mitto/dom/svg_elements.h"
+#include "mitto/dom/svg_use_element.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/transform_source.h"
 #include "mitto/dom/tree_walker.h"
@@ -464,11 +465,13 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   invoked_popovers_.Trace(visitor);
   visitor->Trace(popover_removal_root_);
   visitor->Trace(focused_element_);
+  visitor->Trace(hover_element_);
   visitor->Trace(sequential_focus_navigation_starting_point_);
   autofocus_candidates_.Trace(visitor);
   last_focused_radio_buttons_.Trace(visitor);
   dirty_shadow_roots_.Trace(visitor);
   inputs_waiting_for_shadow_trees_.Trace(visitor);
+  uses_waiting_for_shadow_trees_.Trace(visitor);
 }
 
 void Document::SetPopoverHintStackParent(HTMLElement* parent) {
@@ -2045,15 +2048,18 @@ void Document::UpdateLayoutTreeAndImages(LayoutTreeUpdate update) {
       box_tree_->Detach();
       box_tree_ = nullptr;
     }
-    // A frame without a box still answers its media queries.
+    // A frame without a box still answers its media queries, and makes the
+    // copies of its <use> elements.
     if (IsCurrentDocumentOfItsWindow()) {
       EvaluateMediaQueryListIfNeeded();
+      SVGUseElement::UpdateShadowTrees(*this);
     }
     return;
   }
   UpdateAnimationTimingIfNeeded();
   HTMLInputElement::CreateScheduledShadowTrees(*this);
   EvaluateMediaQueryListIfNeeded();
+  SVGUseElement::UpdateShadowTrees(*this);
   if (!box_tree_) {
     box_tree_ = bindings::MakeGarbageCollected<BoxTree>(
         *this, EnsureStyleEngineOfWindow());
@@ -2289,6 +2295,19 @@ void Document::RequestLayoutInFrame(LayoutReason reason) {
   }
 }
 
+void Document::DelayLoadUntilUseShadowTrees() {
+  if (!std::exchange(delays_load_until_use_shadow_trees_, true)) {
+    IncrementLoadEventDelayCount();
+  }
+  RequestLayoutInFrame(LayoutReason::kUseShadowTrees);
+}
+
+void Document::DidUpdateUseShadowTrees() {
+  if (std::exchange(delays_load_until_use_shadow_trees_, false)) {
+    DecrementLoadEventDelayCount();
+  }
+}
+
 void Document::RequestLayoutAtNextChange(LayoutReason reason) {
   if (!window_ || layout_reasons_at_next_change_.Has(reason)) {
     return;
@@ -2496,6 +2515,7 @@ bool Document::NeedsLayoutFor(LayoutReason reason) const {
     // A scroller's focusability lays the boxes out itself.
     case LayoutReason::kFocusedElement:
     case LayoutReason::kAnimations:
+    case LayoutReason::kUseShadowTrees:
       return false;
     case LayoutReason::kPositionFallbacks:
     case LayoutReason::kScrollOffsets:
@@ -2544,6 +2564,12 @@ base::RepeatingClosure Document::FontSourceCallback() {
         }
       },
       cppgc::WeakPersistent<Document>(this));
+}
+
+void Document::SetIsSvgResourceOf(Document& user) {
+  is_svg_resource_ = true;
+  style_image_names_ = user.StyleImageNames();
+  style_animation_use_ = user.StyleAnimationUse();
 }
 
 void Document::DidNameScrollSnapping() {
@@ -2676,7 +2702,8 @@ void Document::UpdateStylesForLoads() {
   if (!MayUpdateLayoutTreeAtLoad()) {
     return;
   }
-  if (NamesStyleImages() || NamesFontSources() || MayAnimateStyles()) {
+  if (NamesStyleImages() || NamesFontSources() || MayAnimateStyles() ||
+      delays_load_until_use_shadow_trees_) {
     UpdateStyleAndLayoutTree();
   }
   // Blink's update begins with the documents around, and the frames in each of
@@ -2783,8 +2810,10 @@ void Document::RemoveFromTopLayer(Element& element) {
     return;
   }
   const bool is_dialog = IsLeavingTopLayer(element, TopLayerReason::kDialog);
-  dialogs_leaving_top_layer_.EraseIf(is_element);
-  popovers_leaving_top_layer_.EraseIf(is_element);
+  ChangeIsInTopLayer(element, [&] {
+    dialogs_leaving_top_layer_.EraseIf(is_element);
+    popovers_leaving_top_layer_.EraseIf(is_element);
+  });
   // Element::SetIsInTopLayer()
   if (element.IsConnected()) {
     element.PseudoStateChanged(is_dialog ? CssPseudoType::kDialogInTopLayer

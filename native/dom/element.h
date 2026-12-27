@@ -484,6 +484,14 @@ class Element : public Node {
   // :active matches.
   bool IsActive() const { return is_active_; }
   void SetActive(bool active);
+  // Whether the mouse is over the element or over one inside it in the flat
+  // tree, up to the top layer: what :hover matches. A label's control has the
+  // label's state.
+  bool IsHovered() const { return is_hovered_; }
+  virtual void SetHovered(bool hovered);
+  // UserActionElementSet::DidDetach(): the element has left the flat tree, with
+  // the mouse no longer over it. No style is told, as it has none any more.
+  void ClearHovered() { is_hovered_ = false; }
   // Element::FocusStateChanged(): :focus, :focus-visible and :focus-within may
   // match the element now where they did not, or the other way round, as it or
   // its frame got the focus or lost it.
@@ -1203,6 +1211,10 @@ class Element : public Node {
   // The nodes of its attributes move with it, as Blink's
   // Element::DidMoveToNewDocument() adopts them.
   void DidMoveToNewDocument(Document& old_document) override;
+  // The one call after each change of the inline style, but for a copy's.
+  // `is_attribute_behind` is whether the style attribute has yet to take it,
+  // as after Blink's InvalidateStyleAttribute().
+  virtual void InlineStyleChanged(bool is_attribute_behind);
 
  private:
   // The index of the first attribute whose qualified name is `name`, as
@@ -1306,9 +1318,6 @@ class Element : public Node {
   void StyleAttributeChanged(const QualifiedName& name,
                              const std::u16string* old_value,
                              const std::u16string* value);
-  // The one call after each change of the inline style, but for a copy's.
-  // `is_attribute_behind` is whether the style attribute has yet to take it.
-  void InlineStyleChanged(bool is_attribute_behind);
   // `reports_violation` is whether a policy that refuses it reports that.
   bool IsStyleAttributeChangeAllowed(const std::u16string& value,
                                      bool reports_violation);
@@ -1363,6 +1372,7 @@ class Element : public Node {
   bool is_focused_ = false;
   bool has_focus_within_ = false;
   bool is_active_ = false;
+  bool is_hovered_ = false;
   bool has_undo_stack_ = false;
   bool has_been_explicitly_scrolled_ = false;
   // 0 until something asks for it.

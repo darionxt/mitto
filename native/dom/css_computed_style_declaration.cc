@@ -231,7 +231,10 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
            ? style->Display() != EDisplay::kContents
            : TakesBoxOfPseudoElement(
                  *element_, *element_->GetComputedStyleOrEnsured(), pseudo_id));
-  if (name.id() == CssPropertyId::kTransform && !has_box) {
+  // An undisplayed <g> of an icon has a layout object too, for the resources in
+  // it.
+  if (name.id() == CssPropertyId::kTransform && !has_box &&
+      !(is_element && layout_object)) {
     return base::MakeRefCounted<CssIdentifierValue>(CssValueId::kNone);
   }
   if (name.id() == CssPropertyId::kPositionVisibility) {

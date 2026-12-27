@@ -188,6 +188,7 @@ class PropertyRegistry;
 class Range;
 class RenderBlockingResourceManager;
 class SVGSVGElement;
+class SVGUseElement;
 class ScopedStyleResolver;
 class Selection;
 class StyleEngine;
@@ -256,8 +257,11 @@ enum class LayoutReason {
   kMediaQueriesOfFrames,
   // Styles that can start an animation, whose events and times scripts see.
   kAnimations,
+  // A <use> of an element in another file, which came, and which loads the
+  // images of its copy.
+  kUseShadowTrees,
   kMinValue = kPluginElements,
-  kMaxValue = kAnimations,
+  kMaxValue = kUseShadowTrees,
 };
 
 // Document::TopLayerReason: what an element is in the top layer as.
@@ -570,6 +574,26 @@ class Document : public Node {
   // After a layout: a focused element that can't have the focus any more
   // loses it, with a blur event, in a task.
   void ClearFocusedElementIfNeeded();
+  // The elements that the mouse is over, which :hover matches, as Blink's
+  // Document has them (document_user_action.cc).
+  //
+  // Blink's UpdateHoverState(): the mouse is over `inner_element`, as a hit
+  // test found it, or over nothing in the document for null. Neither this nor
+  // the others here fire an event.
+  void UpdateHoverState(Element* inner_element);
+  // The boxes of a hovered element have gone with it from the flat tree: the
+  // nearest one around it that is left is what the mouse is over, until a task
+  // has looked again.
+  void HoveredElementDetached(Element& element);
+  // Element::SetIsInTopLayer() for the hovered elements, around `change`, which
+  // takes `element` into the top layer or out of it.
+  void ChangeIsInTopLayer(const Element& element,
+                          base::FunctionRef<void()> change);
+  // EventHandler::MarkHoverStateDirty() of the topmost document around this one
+  // in its process: what is under the mouse may be something else since a
+  // layout or a scroll, which the next frame finds out.
+  void MarkHoverStateDirty();
+
   // ElementFragmentAnchor::ApplyFocusIfNeeded(): the element gets the focus if
   // it can have it, and otherwise sequential navigation starts from it and no
   // element has the focus. False if what blocks rendering keeps it waiting.
@@ -645,6 +669,11 @@ class Document : public Node {
   // CreateScheduledShadowTrees()).
   HeapVector<HTMLInputElement>& InputsWaitingForShadowTrees() {
     return inputs_waiting_for_shadow_trees_;
+  }
+  // The <use> elements whose shadow trees the next update of the layout tree
+  // makes again (SVGUseElement::UpdateShadowTrees()).
+  HeapVector<SVGUseElement>& UsesWaitingForShadowTrees() {
+    return uses_waiting_for_shadow_trees_;
   }
   // Whether the next layout sets the selection of the focused text control
   // again, whose tree is a new one that the frame's selection is not in.
@@ -762,6 +791,11 @@ class Document : public Node {
   // callbacks, as Blink's frame runs style and layout after them. The frame
   // that runs now does it if its ResizeObservers have it lay out once more.
   void RequestLayoutInFrame(LayoutReason reason);
+  // Holds the load event back until the shadow trees of the <use> elements that
+  // wait are there, as Blink's attach_load_event_delayer_ does, for what these
+  // load, which the next frame builds, if nothing else asks for them before.
+  void DelayLoadUntilUseShadowTrees();
+  void DidUpdateUseShadowTrees();
   // Whether a frame is still to do so.
   bool WaitsForLayoutInFrame(LayoutReason reason) const {
     return layout_reasons_.Has(reason);
@@ -1166,6 +1200,12 @@ class Document : public Node {
   // The window of the execution context that a document of no window is made
   // in, which by default is that of the script that makes it.
   void SetCreator(Window* window) { creator_ = window; }
+  // Makes it the document of an SVG file whose elements the <use> elements of
+  // `user` copy (svg_resource_document.h): it has no window at all, but its
+  // own style sheets and style attributes count, as they do in the page that
+  // Blink makes for one, and what they name `user` hears of.
+  void SetIsSvgResourceOf(Document& user);
+  bool IsSvgResource() const { return is_svg_resource_; }
   // The URL of the document, serialized, which URL and documentURI give.
   void SetUrl(std::u16string url);
   // The same for a URL that document.open() or a navigation within it gives
@@ -2168,6 +2208,8 @@ class Document : public Node {
   cppgc::Member<Editor> editor_;
   cppgc::Member<Selection> selection_;
   cppgc::Member<PluginUpdates> plugin_updates_;
+  bool is_svg_resource_ = false;
+  bool delays_load_until_use_shadow_trees_ = false;
   // Null until some CSS is parsed.
   scoped_refptr<CssImageNames> style_image_names_;
   // Null until the boxes are updated with such an image named.
@@ -2291,12 +2333,15 @@ class Document : public Node {
   bool state_preserving_atomic_move_in_progress_ = false;
   cppgc::Member<ContentSecurityPolicy> content_security_policy_;
   cppgc::Member<Element> focused_element_;
+  // The innermost of the hovered elements, or null.
+  cppgc::Member<Element> hover_element_;
   std::optional<bindings::FocusOptions> focus_options_;
   cppgc::Member<Range> sequential_focus_navigation_starting_point_;
   WeakHeapVector<HTMLInputElement> last_focused_radio_buttons_;
   // See MarkStyleSheetsDirty().
   WeakHeapVector<ShadowRoot> dirty_shadow_roots_;
   HeapVector<HTMLInputElement> inputs_waiting_for_shadow_trees_;
+  HeapVector<SVGUseElement> uses_waiting_for_shadow_trees_;
   bool should_update_selection_after_layout_ = false;
   FocusType last_focus_type_ = FocusType::kNone;
   bool had_keyboard_event_ = false;

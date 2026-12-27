@@ -781,6 +781,7 @@ void ScrollableArea::OnScrollFinished() {
   if (Node* const node = EventTargetNode()) {
     frame_scrolling_->EnqueueScrollEndEvent(*node);
   }
+  box_->GetDocument().MarkHoverStateDirty();
 }
 
 bool ScrollableArea::HasRunningAnimation() const {

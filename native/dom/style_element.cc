@@ -195,7 +195,8 @@ StyleElement::ProcessingResult StyleElement::Process() {
   // its text as style, whatever its type. CSP is bypassed for style elements
   // in user agent shadow DOM, of which a Page has none. A document of no
   // execution context, such as one whose window has gone on to another or
-  // been closed, has no policies to ask and refuses it.
+  // been closed, has no policies to ask and refuses it, but for that of an SVG
+  // file, which Blink gives a window of its own.
   const std::u16string* type = element.FindAttribute(u"type");
   const bool is_css = !type || type->empty() ||
                       base::EqualsCaseInsensitiveASCII(*type, u"text/css");
@@ -209,7 +210,8 @@ StyleElement::ProcessingResult StyleElement::Process() {
     text = element.ChildTextContent();
   }
   const bool passes_content_security_policy_checks =
-      context && (!asks_policies || AllowInlineStyle(*csp, text));
+      (context && (!asks_policies || AllowInlineStyle(*csp, text))) ||
+      document.IsSvgResource();
   if (sheet_) {
     ClearSheet();
   }

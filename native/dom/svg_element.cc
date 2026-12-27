@@ -62,6 +62,7 @@
 #include "mitto/dom/event_dispatcher.h"
 #include "mitto/dom/event_handler_attributes.h"
 #include "mitto/dom/html_names.h"
+#include "mitto/dom/svg_element_rare_data.h"
 #include "mitto/dom/svg_elements.h"
 
 namespace mitto {
@@ -96,6 +97,7 @@ void SVGElement::AccessKeyAction() {
 void SVGElement::Trace(cppgc::Visitor* visitor) const {
   Element::Trace(visitor);
   animated_values_.Trace(visitor);
+  visitor->Trace(svg_rare_data_);
 }
 
 bool IsSVGElement(const Node* node) {
@@ -113,9 +115,27 @@ bool IsOutermostSVGSVGElement(const SVGElement& element) {
   if (element.LocalName() != u"svg") {
     return false;
   }
+  // Element may not be in the document, pretend we're outermost for
+  // viewport(), getCTM(), etc.
   const Node* const parent = element.ParentNode();
-  return !parent || IsSVGElementNamed(parent, u"foreignObject") ||
-         !IsSVGElement(parent);
+  if (!parent) {
+    return true;
+  }
+  // We act like an outermost SVG element, if we're a direct child of a
+  // <foreignObject> element.
+  if (IsSVGElementNamed(parent, u"foreignObject")) {
+    return true;
+  }
+  // If we're living in a shadow tree, we're a <svg> element that got created as
+  // replacement for a <symbol> element or a cloned <svg> element in the
+  // referenced tree. In that case we're always an inner <svg> element.
+  if (element.InUseShadowTree() &&
+      IsSVGElement(element.ParentOrShadowHostElement())) {
+    return false;
+  }
+  // This is true whenever this is the outermost SVG, even if there are HTML
+  // elements outside it.
+  return !IsSVGElement(parent);
 }
 
 namespace {
@@ -126,8 +146,8 @@ bool HasLoadListener(const Element& element) {
   if (element.HasEventListeners(u"load")) {
     return true;
   }
-  for (const Element* ancestor = element.ParentElement(); ancestor;
-       ancestor = ancestor->ParentElement()) {
+  for (const Element* ancestor = element.ParentOrShadowHostElement(); ancestor;
+       ancestor = ancestor->ParentOrShadowHostElement()) {
     if (ancestor->HasCapturingEventListeners(u"load")) {
       return true;
     }
@@ -169,9 +189,8 @@ void SVGElement::SendSVGLoadEventToSelfAndAncestorChainIfPossible() {
   if (IsOutermostSVGSVGElement(*this)) {
     return;
   }
-  // The parent from before the event, which may change the tree. A Page has
-  // no use element's shadow tree to walk out of.
-  Element* const parent = ParentElement();
+  // The parent from before the event, which may change the tree.
+  Element* const parent = ParentOrShadowHostElement();
   if (!SendSVGLoadEventIfPossible() || GetDocument().LoadEventFinished()) {
     return;
   }
@@ -185,7 +204,8 @@ SVGSVGElement* SVGElement::OwnerSVGElement() const {
   if (IsOutermostSVGSVGElement(*this)) {
     return nullptr;
   }
-  for (Node* node = ParentNode(); node; node = node->ParentNode()) {
+  for (Node* node = ParentOrShadowHostNode(); node;
+       node = node->ParentOrShadowHostNode()) {
     if (IsSVGElementNamed(node, u"svg")) {
       return static_cast<SVGSVGElement*>(node);
     }
@@ -194,7 +214,8 @@ SVGSVGElement* SVGElement::OwnerSVGElement() const {
 }
 
 SVGElement* SVGElement::ViewportElement() const {
-  for (Node* node = ParentNode(); node; node = node->ParentNode()) {
+  for (Node* node = ParentOrShadowHostNode(); node;
+       node = node->ParentOrShadowHostNode()) {
     if (IsSVGElementNamed(node, u"svg") || IsSVGElementNamed(node, u"image") ||
         IsSVGElementNamed(node, u"symbol")) {
       return static_cast<SVGElement*>(node);
@@ -328,6 +349,7 @@ void SVGElement::SynchronizeAnimatedAttribute(
   }
   // SVGElement::BaseValueChanged().
   SvgAttributeChanged(name);
+  InvalidateInstances();
 }
 
 void SVGElement::DidCloneAttributes() {
@@ -351,6 +373,7 @@ void SVGElement::AttributeChanged(const QualifiedName& name,
       !event.empty()) {
     SetElementAttributeEventListenerFromScriptBody(*this, event, name,
                                                    new_value);
+    SynchronizeAttributeInShadowInstances(name, new_value);
     return;
   }
   if (synchronizing_) {
@@ -362,6 +385,7 @@ void SVGElement::AttributeChanged(const QualifiedName& name,
     }
   }
   SvgAttributeChanged(name);
+  SynchronizeAttributeInShadowInstances(name, new_value);
 }
 
 SVGAnimatedPropertyBase* SVGElement::FindAnimated(std::u16string_view attribute,

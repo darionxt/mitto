@@ -731,6 +731,10 @@ def test_which_animations_of_svg_the_compositor_runs() -> None:
         const target = '<rect id="t" width="10" height="10"/>';
         const strokeOfOneWidth = '<rect width="10" height="10" stroke="red" vector-effect="non-scaling-stroke"/>';
         const unfilled = '<rect id="t" width="10" height="10" fill="none"/>';
+        const defined = '<rect id="d" width="10" height="10"/>';
+        const div = '<div style="height: 10px"></div>';
+        const htmlTarget = '<div id="t" style="height: 10px"></div>';
+        const pixel = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
         return {
           'opacity of a rect': await start(fade, target),
           'transform of a rect': await start(move, target),
@@ -753,6 +757,29 @@ def test_which_animations_of_svg_the_compositor_runs() -> None:
             move, '<g id="t"><text y="20" vector-effect="non-scaling-stroke">x</text></g>'),
           'transform with a stroke of one width in a text': await start(
             move, '<g id="t"><text y="20">x<tspan vector-effect="non-scaling-stroke">x</tspan></text></g>'),
+          'opacity of a use': await start(fade, `<defs>${defined}</defs><use id="t" href="#d"/>`),
+          'transform of a use': await start(move, `<defs>${defined}</defs><use id="t" href="#d"/>`),
+          'transform of a use with an x': await start(move, `<defs>${defined}</defs><use id="t" href="#d" x="1"/>`),
+          'transform of a use whose x goes': await start(
+            move, `<defs>${defined}</defs><use id="t" href="#d" x="1"/>`, '', laidOut((use) => use.removeAttribute('x'))),
+          'transform of a use that gets an x': await start(
+            move, `<defs>${defined}</defs><use id="t" href="#d"/>`, '', laidOut((use) => use.setAttribute('x', '1'))),
+          'opacity of a use with an x': await start(fade, `<defs>${defined}</defs><use id="t" href="#d" x="1"/>`),
+          'opacity of a use of nothing': await start(fade, '<use id="t" href="#d"/>'),
+          'transform of a use of a symbol with a viewBox': await start(
+            move, `<symbol id="d" viewBox="0 0 9 9">${rect}</symbol><use id="t" href="#d"/>`),
+          'opacity of a use of a symbol with an empty viewBox': await start(
+            fade, `<symbol id="d" viewBox="0 0 0 9">${rect}</symbol><use id="t" href="#d"/>`),
+          'opacity of an image': await start(fade, `<image id="t" width="10" height="10" href="${pixel}"/>`),
+          'opacity of an image without a URL': await start(fade, '<image id="t" width="10" height="10"/>'),
+          'opacity of an image without a width': await start(
+            fade, `<image id="t" width="0" height="10" href="${pixel}"/>`),
+          'transform of a foreignObject': await start(
+            move, `<foreignObject id="t" width="10" height="10">${div}</foreignObject>`),
+          'opacity of HTML in a foreignObject': await start(
+            fade, `<foreignObject width="10" height="10">${htmlTarget}</foreignObject>`),
+          'opacity of HTML in an empty viewBox': await start(
+            fade, `<foreignObject width="10" height="10">${htmlTarget}</foreignObject>`, 'viewBox="0 0 0 10"'),
           'transform of an inner svg': await start(move, `<svg id="t">${rect}</svg>`),
           'transform of an inner svg with an x': await start(move, `<svg id="t" x="1">${rect}</svg>`),
           'transform of an inner svg whose x goes': await start(
@@ -791,6 +818,21 @@ def test_which_animations_of_svg_the_compositor_runs() -> None:
         "transform with a text": -1,
         "transform with a stroke of one width of a text": 0,
         "transform with a stroke of one width in a text": 0,
+        "opacity of a use": -1,
+        "transform of a use": -1,
+        "transform of a use with an x": 0,
+        "transform of a use whose x goes": -1,
+        "transform of a use that gets an x": 0,
+        "opacity of a use with an x": -1,
+        "opacity of a use of nothing": 0,
+        "transform of a use of a symbol with a viewBox": -1,
+        "opacity of a use of a symbol with an empty viewBox": 0,
+        "opacity of an image": -1,
+        "opacity of an image without a URL": 0,
+        "opacity of an image without a width": 0,
+        "transform of a foreignObject": -1,
+        "opacity of HTML in a foreignObject": -1,
+        "opacity of HTML in an empty viewBox": 0,
         "transform of an inner svg": -1,
         "transform of an inner svg with an x": 0,
         "transform of an inner svg whose x goes": -1,
