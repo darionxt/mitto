@@ -93,6 +93,7 @@
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_element.h"
+#include "mitto/dom/html_input_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/node_traversal.h"
 #include "mitto/dom/position.h"
@@ -216,10 +217,34 @@ void RemoveScripting(DocumentFragment& root) {
   }
 }
 
+// What the parser makes of the tag of `element`: unlike a clone, it has nothing
+// that a user or a script did to the element, such as a checkbox's state.
+Element& CopyFromAttributes(const Element& element) {
+  Element& copy = *element.GetDocument().CreateElement(
+      element.NamespaceURI(), element.Prefix(), element.LocalName(),
+      element.IsValue());
+  // An input's type waits for its attributes, unless a constructor has already
+  // given it some.
+  HTMLInputElement* const input =
+      copy.HasHTMLTagName(u"input") && !copy.HasAttributes()
+          ? static_cast<HTMLInputElement*>(&copy)
+          : nullptr;
+  if (input) {
+    input->SetCreatedByParser();
+  }
+  for (const Element::Attribute& attribute : element.attributes()) {
+    copy.SetAttributeWithoutValidation(attribute.name, attribute.value);
+  }
+  if (input) {
+    input->ParserDidSetAttributes();
+  }
+  return copy;
+}
+
 // A copy of `element`, which goes around what is copied, with nothing in it. A
 // block does not begin another paragraph in the one that it goes to.
 Element& InlineCopy(const Element& element) {
-  Element& copy = element.CloneWithoutChildren();
+  Element& copy = CopyFromAttributes(element);
   if (element.IsHTMLElement() && IsEnclosingBlock(element)) {
     std::u16string style = copy.GetAttribute(u"style").value_or(u"");
     if (!style.empty()) {
@@ -265,7 +290,7 @@ class ParagraphCopier {
 
 void ParagraphCopier::Open(const Node& node) {
   if (node.IsElementNode()) {
-    Element& copy = static_cast<const Element&>(node).CloneWithoutChildren();
+    Element& copy = CopyFromAttributes(static_cast<const Element&>(node));
     open_->ParserAppendChild(&copy);
     open_ = &copy;
     return;
