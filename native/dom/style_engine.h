@@ -347,7 +347,9 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   void SetViewportSize(const gfx::SizeF& size);
   // Whether the viewport's size can decide which rules count, or what a
   // registered property starts with: ParentLayoutUpgrade::ShouldUpgrade() asks
-  // both of a frame's document.
+  // both of a frame's document. Both look at the document's sheets as they are
+  // by now, and the first also at those of the shadow trees that
+  // Document::UpdateRulesOfShadowTrees() has asked for.
   bool MayHaveViewportDependentMediaQueries();
   bool HasViewportDependentPropertyRegistrations();
   SystemTheme GetSystemTheme() const { return system_theme_; }

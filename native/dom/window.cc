@@ -1207,6 +1207,8 @@ void Window::TakeInitialLayoutSize(HTMLFrameOwnerElement& owner,
     owner.GetDocument().UpdateStyleAndLayout();
   }
   layout_size_ = owner.LaidOutFrameSize();
+  // Of the last document, if this one has taken the window over.
+  awaits_first_layout_size_ = false;
   is_first_layout_size_known_in_blink_ = is_known_in_blink;
   document_came_ = AnimationClock::CurrentMoment();
 }
@@ -1227,9 +1229,10 @@ void Window::AwaitFirstLayoutSize() {
   // Document::DispatchLoadEventAndFinalize() lays out what has loaded. Chrome
   // does it for an initial empty document too, in a task soon after its
   // element came, which Blink's own code does not ask for. It sees what has
-  // changed since a script read the size.
+  // changed since a script read the size. An element that loads something else
+  // has no such task.
   WindowTasks* const tasks = GetTasks();
-  if (!tasks ||
+  if (!tasks || frame_->IsLoading() ||
       GetDocument().GetReadiness() != mitto::Document::Readiness::kComplete) {
     return;
   }

@@ -439,6 +439,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(sequential_focus_navigation_starting_point_);
   autofocus_candidates_.Trace(visitor);
   last_focused_radio_buttons_.Trace(visitor);
+  dirty_shadow_roots_.Trace(visitor);
   inputs_waiting_for_shadow_trees_.Trace(visitor);
 }
 
@@ -2611,6 +2612,7 @@ void Document::UpdateStyleOfFrameOwner() {
   // ParentLayoutUpgrade::ShouldUpgrade(), whose last question the update for
   // the element asks itself.
   StyleEngine& engine = EnsureStyleEngineOfWindow();
+  UpdateRulesOfShadowTrees(engine);
   if ((parent && parent->HadFrameSinceStyleChange()) ||
       engine.MayHaveViewportDependentMediaQueries() ||
       engine.HasViewportDependentPropertyRegistrations()) {
@@ -2696,7 +2698,6 @@ StyleSheetList* Document::ExistingStyleSheetsOf(Node& tree_root) {
              : static_cast<ShadowRoot&>(tree_root).ExistingStyleSheets();
 }
 
-// static
 void Document::DidChangeRulesOf(Node& tree_root) {
   ScopedStyleResolver* const resolver =
       tree_root.IsDocumentNode()
@@ -2704,6 +2705,36 @@ void Document::DidChangeRulesOf(Node& tree_root) {
           : static_cast<ShadowRoot&>(tree_root).ExistingScopedStyleResolver();
   if (resolver) {
     resolver->DidChangeStyleSheets();
+  }
+  if (tree_root.IsShadowRoot() && tree_root.IsConnected()) {
+    MarkStyleSheetsDirty(static_cast<ShadowRoot&>(tree_root));
+  }
+}
+
+void Document::MarkStyleSheetsDirty(ShadowRoot& shadow_root) {
+  const Frame* const frame = window_ ? window_->GetFrame() : nullptr;
+  if (frame && frame->Owner() && !shadow_root.HasDirtyStyleSheets()) {
+    shadow_root.SetHasDirtyStyleSheets(true);
+    dirty_shadow_roots_.push_back(&shadow_root);
+  }
+}
+
+void Document::UpdateRulesOfShadowTrees(StyleEngine& engine) {
+  if (dirty_shadow_roots_.empty()) {
+    return;
+  }
+  const HeapValueVector<cppgc::Member<ShadowRoot>> shadow_roots =
+      dirty_shadow_roots_.ToVector();
+  dirty_shadow_roots_.clear();
+  // Of this version, as the rules of an older one do not count.
+  engine.UpdateVersion();
+  for (const cppgc::Member<ShadowRoot>& shadow_root : shadow_roots) {
+    // One may have left since, and be in the list twice then.
+    if (shadow_root && shadow_root->HasDirtyStyleSheets() &&
+        &shadow_root->GetDocument() == this) {
+      shadow_root->SetHasDirtyStyleSheets(false);
+      engine.RulesOf(*shadow_root);
+    }
   }
 }
 

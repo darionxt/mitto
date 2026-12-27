@@ -40,12 +40,14 @@ _SVG_DOCUMENTS = {
     "/svg": b'<svg xmlns="http://www.w3.org/2000/svg"/>',
     "/talking-svg": b'<svg xmlns="http://www.w3.org/2000/svg" width="100" height="60"><script>'
     b"addEventListener('resize', () => parent.report(window)); parent.report(window)</script></svg>",
+    "/fixed-zoom-svg": b'<svg xmlns="http://www.w3.org/2000/svg" zoomAndPan="disable"/>',
 }
 # What "/held/<kind>/<number>" answers once "/release/<number>" is asked for.
 _HELD = {
     "document": ("text/html; charset=utf-8", _PAGES["/empty"] + b"<script>parent.report(window)</script>"),
     "script": ("text/javascript", b" "),
     "style": ("text/css", b" "),
+    "svg": ("image/svg+xml", _SVG_DOCUMENTS["/fixed-zoom-svg"]),
 }
 _RECORD = json.loads((_TESTS / "data" / "frame_viewport_cases.json").read_text(encoding="utf-8"))
 _CHROME_CASES: dict[str, str] = _RECORD["cases"] | _RECORD["windows_cases"]

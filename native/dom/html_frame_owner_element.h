@@ -275,7 +275,8 @@ class HTMLFrameOwnerElement : public HTMLElement {
   // other element has.
   FetchReferrerPolicy ReferrerPolicyAttribute() const;
   bool IsLazyLoadPending() const { return lazy_load_url_.has_value(); }
-  // Tells the document of the frame of a change.
+  // Tells the document of the frame of a change, which an SVG document can
+  // refuse.
   void SetFrameZoom(float zoom);
 
   raw_ptr<Frame> content_frame_ = nullptr;

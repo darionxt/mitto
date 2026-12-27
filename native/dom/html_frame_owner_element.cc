@@ -58,6 +58,7 @@
 #include "mitto/dom/permissions_policy_parser.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/style_version.h"
+#include "mitto/dom/svg_elements.h"
 #include "mitto/dom/window.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_embedded_content.h"
@@ -260,11 +261,22 @@ void HTMLFrameOwnerElement::UpdateFrameZoom() {
 }
 
 void HTMLFrameOwnerElement::SetFrameZoom(float zoom) {
-  if (std::exchange(frame_zoom_, zoom) == zoom) {
+  if (frame_zoom_ == zoom) {
     return;
   }
-  if (Window* const window = ContentWindow(); window && window->HasDocument()) {
-    window->GetDocument().LayoutZoomFactorChanged();
+  Window* const window = ContentWindow();
+  Document* const document =
+      window && window->HasDocument() ? &window->GetDocument() : nullptr;
+  // LocalFrame::SetZoomFactors()
+  if (document && document->IsSVGDocument()) {
+    const SVGSVGElement* const root = document->RootElement();
+    if (root && !root->ZoomAndPanEnabled()) {
+      return;
+    }
+  }
+  frame_zoom_ = zoom;
+  if (document) {
+    document->LayoutZoomFactorChanged();
   }
 }
 

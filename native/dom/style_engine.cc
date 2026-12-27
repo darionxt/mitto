@@ -885,12 +885,12 @@ void StyleEngine::SetViewportSize(const gfx::SizeF& size) {
 }
 
 bool StyleEngine::MayHaveViewportDependentMediaQueries() {
-  RulesOf(*document_);
+  UpdateVersion();
   return media_query_result_flags_.is_viewport_dependent;
 }
 
 bool StyleEngine::HasViewportDependentPropertyRegistrations() {
-  RulesOf(*document_);
+  UpdateVersion();
   UpdateInitialData();
   return initial_data_goes_by_viewport_;
 }

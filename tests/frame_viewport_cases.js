@@ -417,6 +417,52 @@
     await loaded;
     return `${window.firstRead} ${all($("a").contentWindow)}`;
   });
+  // An SVG document can refuse another zoom than the one that its frame has. If the element has no box yet when the
+  // document comes, that is the zoom of the page, so no case has another one from the start.
+  const fixed = (name, steps) =>
+    run(`zoom: an SVG document with zoomAndPan, ${name}`, async () => {
+      await build(`<iframe id=a src="/fixed-zoom-svg" width=200 height=100></iframe>`);
+      const w = $("a").contentWindow;
+      const read = () => `${w.devicePixelRatio / devicePixelRatio} ${view(w)}`;
+      const results = [read()];
+      for (const step of steps) {
+        step($("a"), w.document.documentElement);
+        results.push(read());
+        await frames();
+        results.push(read());
+      }
+      return results.join(", ");
+    });
+  await fixed("disable", [(a) => (a.style.zoom = 2)]);
+  for (const value of ["magnify", "magnify2", "", "none", null]) {
+    await fixed(`${value === null ? "taken away" : `"${value}"`}`, [
+      (a, root) => (value === null ? root.removeAttribute("zoomAndPan") : root.setAttribute("zoomAndPan", value)),
+      (a) => (a.style.zoom = 2),
+    ]);
+  }
+  for (const [name, start] of [["the first document", "/held/svg/zoom"], ["the next document", "/empty"]]) {
+    await run(`zoom: an SVG document with zoomAndPan, disable in ${name}, once the element has a box`, async () => {
+      work.innerHTML = `<iframe id=a src="${start}" width=200 height=100 style="zoom: 2"></iframe>`;
+      await frames();
+      const loaded = new Promise((resolve) => $("a").addEventListener("load", resolve, { once: true }));
+      if (start === "/empty") $("a").src = "/fixed-zoom-svg";
+      fetch("/release/zoom");
+      await loaded;
+      const w = $("a").contentWindow;
+      const read = () => `${w.devicePixelRatio / devicePixelRatio} ${view(w)}`;
+      const results = [read()];
+      await frames();
+      results.push(read());
+      $("a").style.zoom = 3;
+      await frames();
+      return results.concat(read()).join(", ");
+    });
+  }
+  await fixed("disable after a zoom", [
+    (a, root) => root.setAttribute("zoomAndPan", "magnify"),
+    (a) => (a.style.zoom = 3),
+    (a, root) => (root.setAttribute("zoomAndPan", "disable"), (a.style.zoom = 1)),
+  ]);
   await run("zoom: hits", async () => {
     await build(`<iframe id=a ${srcdoc("<div id=p style='position: absolute; left: 50px; top: 20px; width: 50px; height: 20px'></div>")} width=200 height=100 style="zoom: 2"></iframe>`);
     const { document: inner } = $("a").contentWindow;
@@ -691,6 +737,33 @@
     requestAnimationFrame(() => tell(w));
   });
 
+  // The window of the initial empty document is that of the first document of its origin too, with its listeners.
+  for (const [name, attributes] of Object.entries({
+    "a document": { src: "/empty" }, "a srcdoc document": { srcdoc: head }, "a document that waits": { src: "/held/document/listeners" },
+  })) {
+    await run(`resize: listeners from before ${name}`, async () => {
+      const element = appended(attributes);
+      const w = element.contentWindow;
+      const log = [];
+      w.mark = 1;
+      w.addEventListener("resize", () => log.push(`window ${view(w)}`));
+      w.visualViewport.addEventListener("resize", () => log.push(`visual ${w.visualViewport.width}`));
+      const loaded = new Promise((resolve) => element.addEventListener("load", resolve, { once: true }));
+      if (name.endsWith("waits")) {
+        window.report = () => log.push("script");
+        await frames();
+        log.push("released");
+        fetch("/release/listeners");
+      }
+      await loaded;
+      await frames();
+      log.push(`loaded ${w.mark}`);
+      element.width = 150;
+      await frames();
+      return log.join(", ");
+    });
+  }
+
   // The same with a load that waits, which the server ends once it is asked to.
   let held = 0;
   const hold = (name, build, change) =>
@@ -743,6 +816,44 @@
     results.push(read(), w.innerWidth, read());
     return results.join(" ");
   });
+  // What has come since the last style counts there too.
+  const pending = (name, change) =>
+    run(`units: ${name}`, async () => {
+      await build(`<iframe id=a ${srcdoc("<p id=p style='letter-spacing: 10vw'>")} width=200 height=100></iframe>`);
+      const w = $("a").contentWindow;
+      const read = () => w.getComputedStyle(w.document.getElementById("p")).letterSpacing;
+      const results = [read()];
+      change(w.document, w);
+      $("a").width = 100;
+      results.push(read(), w.innerWidth, read());
+      return results.join(" ");
+    });
+  const media = "@media (width: 100px) { p { color: red } }";
+  const shadow = (inner) => inner.createElement("div").attachShadow({ mode: "open" });
+  await pending("a new rule that needs no layout", (inner) => (inner.head.appendChild(inner.createElement("style")).textContent = "p { color: red }"));
+  await pending("a new media rule", (inner) => (inner.head.appendChild(inner.createElement("style")).textContent = media));
+  await pending("a new media rule in a shadow tree", (inner) => {
+    const root = shadow(inner);
+    root.innerHTML = `<style>${media}</style>`;
+    inner.body.append(root.host);
+  });
+  await pending("a new media rule in an adopted sheet of a shadow tree", (inner, w) => {
+    const root = shadow(inner);
+    const sheet = new w.CSSStyleSheet();
+    sheet.replaceSync(media);
+    root.adoptedStyleSheets = [sheet];
+    inner.body.append(root.host);
+  });
+  await pending("a new media rule in a shadow tree that has left", (inner) => {
+    const root = shadow(inner);
+    inner.body.append(root.host);
+    root.innerHTML = `<style>${media}</style>`;
+    root.host.remove();
+  });
+  for (const [name, value] of [["a registered property that goes by the viewport", "10vw"], ["a registered property", "10px"]]) {
+    await pending(`a new rule of ${name}`, (inner) => (inner.head.appendChild(inner.createElement("style")).textContent =
+      `@property --x { syntax: "<length>"; inherits: false; initial-value: ${value} }`));
+  }
   await run("units: percentages and media rules", async () => {
     await build(`<iframe id=a ${srcdoc(`${body}<div id=d style='width: 50%; height: 50%'>`)} width=200 height=100></iframe>`);
     const w = $("a").contentWindow;

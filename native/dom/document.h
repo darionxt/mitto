@@ -1683,6 +1683,10 @@ class Document : public Node {
   // came to the tree of `tree_root`, or left it, which is a change of its
   // sheets too.
   void DidChangeStyleSheetCandidates(Node& tree_root);
+  // StyleEngine::dirty_tree_scopes_: the tree of `shadow_root`, which is
+  // connected, has sheets that no style may have asked for yet. Only the
+  // document of a frame whose element is in this process counts them.
+  void MarkStyleSheetsDirty(ShadowRoot& shadow_root);
   // An import came into a copy of a sheet of the tree of `tree_root`, which
   // tells its owner nothing, as in Chrome: the rules apply, and the list of the
   // sheets stays as it was.
@@ -1836,7 +1840,10 @@ class Document : public Node {
   // until something has asked for it.
   static StyleSheetList* ExistingStyleSheetsOf(Node& tree_root);
   // Makes the rules of that tree anew for the next style.
-  static void DidChangeRulesOf(Node& tree_root);
+  void DidChangeRulesOf(Node& tree_root);
+  // Finds the rules of the shadow trees that MarkStyleSheetsDirty() was called
+  // for since the last call.
+  void UpdateRulesOfShadowTrees(StyleEngine& engine);
   // The document's policy changed, which the entry it is at in the session
   // history takes.
   void DidChangeReferrerPolicy();
@@ -2102,6 +2109,8 @@ class Document : public Node {
   std::optional<bindings::FocusOptions> focus_options_;
   cppgc::Member<Range> sequential_focus_navigation_starting_point_;
   WeakHeapVector<HTMLInputElement> last_focused_radio_buttons_;
+  // See MarkStyleSheetsDirty().
+  WeakHeapVector<ShadowRoot> dirty_shadow_roots_;
   HeapVector<HTMLInputElement> inputs_waiting_for_shadow_trees_;
   bool should_update_selection_after_layout_ = false;
   FocusType last_focus_type_ = FocusType::kNone;
