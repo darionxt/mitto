@@ -94,7 +94,8 @@ class SystemDrag {
 
   // The mouse where a drag goes on: a whole CSS pixel of the viewport.
   Place CurrentPlace() const;
-  // GetCursorScreenPoint(): the mouse at a whole CSS pixel of the screen.
+  // GetCursorScreenPoint(): the mouse at a whole CSS pixel of the screen, and
+  // of the viewport, whose corner Chrome takes to be at one too.
   Place CursorPlace() const;
   bool IsInViewport() const;
 

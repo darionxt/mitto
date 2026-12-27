@@ -23,6 +23,7 @@
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_widget.h"
+#include "mitto/dom/machine_mouse.h"
 #include "mitto/dom/mouse_event_geometry.h"
 #include "mitto/dom/us_keyboard.h"
 #include "mitto/dom/web_input_event.h"
@@ -237,10 +238,12 @@ SystemDrag::Place SystemDrag::CurrentPlace() const {
 SystemDrag::Place SystemDrag::CursorPlace() const {
   const float scale = LayoutZoomFactor(widget_->top().DomWindow());
   const gfx::PointF screen(gfx::ToFlooredPoint(mouse_.position_in_screen));
-  return {
-      .client = mouse_.position_in_widget +
-                gfx::ScaleVector2d(screen - mouse_.position_in_screen, scale),
-      .screen = screen};
+  // ScreenWin::ScreenToDIPRect() rounds the place of the window.
+  const gfx::PointF origin(gfx::ToRoundedPoint(
+      MachineMouse::Display::Of(widget_->top().DomWindow()->Start()).origin));
+  return {.client = gfx::PointAtOffsetFromOrigin(
+              gfx::ScaleVector2d(screen - origin, scale)),
+          .screen = screen};
 }
 
 bool SystemDrag::IsInViewport() const {
