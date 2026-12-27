@@ -47,12 +47,11 @@ def _chrome_cases(script: str) -> dict[float, dict[str, Any]]:
 
 _SCRIPTS = ("scroll_cases", "scroll_into_view_cases", "scroll_snap_cases", "scroll_anchor_cases")
 _CHROME_CASES = {script: _chrome_cases(script) for script in _SCRIPTS}
-# The cases of scroll_anchor_cases.js whose values are not Chrome's, and why.
-_ANCHOR_KNOWN_GAPS = {
-    "a transform of a box in a line of a block with a formatting context of its own": (
-        "a Page lays out the lines before the first that changed, which Chrome keeps"
-    ),
-}
+# The case of scroll_anchor_cases.js in which Chrome keeps the lines before the first that changed.
+_KEPT_LINES = "a transform of a box in a line of a block with a formatting context of its own"
+_LAYS_KEPT_LINES_OUT = pytest.mark.xfail(
+    reason="a Page lays out the lines that Chrome keeps", raises=AssertionError, strict=True
+)
 # At the scale of 1 a scroller's background says how Chrome's compositor scrolls it, and at 1.5 it does not.
 _CHROME_SMOOTH_CASES: dict[float, dict[str, Any]] = {
     float(scale): cases
@@ -149,20 +148,27 @@ def compared_anchors(request: pytest.FixtureRequest) -> tuple[dict[str, Any], di
     return _compare("scroll_anchor_cases", request.param)
 
 
-@pytest.mark.parametrize(
-    "name",
-    [
-        pytest.param(name, marks=pytest.mark.xfail(reason=_ANCHOR_KNOWN_GAPS[name], raises=AssertionError, strict=True))
-        if name in _ANCHOR_KNOWN_GAPS
-        else name
-        for name in _CHROME_CASES["scroll_anchor_cases"][1]
-    ],
-)
+@pytest.mark.parametrize("name", [name for name in _CHROME_CASES["scroll_anchor_cases"][1] if name != _KEPT_LINES])
 def test_a_layout_keeps_what_shows_as_in_chrome(
     compared_anchors: tuple[dict[str, Any], dict[str, Any]], name: str
 ) -> None:
     page, chrome = compared_anchors
     assert page.get(name) == chrome[name]
+
+
+@pytest.mark.parametrize(
+    ("block", "change"),
+    [
+        pytest.param(block, change, marks=() if change == "nothing" else _LAYS_KEPT_LINES_OUT)
+        for block, changes in _CHROME_CASES["scroll_anchor_cases"][1][_KEPT_LINES].items()
+        for change in changes
+    ],
+)
+def test_a_change_after_the_line_of_the_box_that_is_held(
+    compared_anchors: tuple[dict[str, Any], dict[str, Any]], block: str, change: str
+) -> None:
+    page, chrome = compared_anchors
+    assert page[_KEPT_LINES][block][change] == chrome[_KEPT_LINES][block][change]
 
 
 def test_the_page_runs_every_anchor_case_that_chrome_ran(

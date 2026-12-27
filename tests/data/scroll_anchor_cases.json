@@ -1279,7 +1279,12 @@
    "a box in columns": "20 20 20 20",
    "one that a sticky box is in": "20 20 20 20",
    "a scroller that a sticky box is in": "0 0 20 20",
+   "one that a sticky box without an inset is in": "0 0 20 20",
+   "a scroller along x that a box sticks in along y": "20 20 20 20",
+   "a scroller along x that a box sticks in along x": "0 0 20 20",
+   "one around a scroller along x that a box sticks in along y": "20 20 20 20",
    "one that a box that snaps is in": "20 20 20 20",
+   "a scroller along x that a box that snaps is in": "0 0 20 20",
    "a box with an absolute one in it": "20 20 20 20"
   },
   "a transform of a box in a line, and what changes further down in its block": {

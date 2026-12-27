@@ -26,6 +26,10 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
 // reserved.
 // Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
+//           (C) 2005 Allan Sandfeld Jensen (kde@carewolf.com)
+//           (C) 2005, 2006 Samuel Weinig (sam.weinig@gmail.com)
+// Copyright (C) 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
+// Copyright (C) 2010 Google Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -50,6 +54,8 @@
 //
 // Upstream: third_party/blink/renderer/core/css/css_properties.json5
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
+// Upstream: third_party/blink/renderer/core/layout/fragment_builder.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_box_model_object.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_object.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_object.h
 // Upstream: third_party/blink/renderer/core/layout/layout_object_hot.cc
@@ -73,6 +79,7 @@
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/node.h"
 #include "mitto/fonts/font.h"
+#include "mitto/layout/geometry/axis.h"
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_box_model_object.h"
@@ -195,23 +202,57 @@ bool NeedsLayoutInBlinkAfter(const ComputedStyle& old_style,
              (new_style.Visibility() == EVisibility::kCollapse);
 }
 
-// PhysicalFragment::HasPropagatedLayoutObjects(), but for anchors: whether
-// something in the box sticks to a scroll container further out, or is one of
-// the places where that one snaps or starts.
+// LayoutBoxModelObject::StickyConstrainedAxes(). A sticky box without an inset
+// along an axis is in the flow there.
+PhysicalAxes StickyConstrainedAxes(const ComputedStyle& style) {
+  PhysicalAxes axes = kPhysicalAxesNone;
+  if (style.GetPosition() != EPosition::kSticky) {
+    return axes;
+  }
+  if (!style.Top().IsAuto() || !style.Bottom().IsAuto()) {
+    axes |= kPhysicalAxesVertical;
+  }
+  if (!style.Left().IsAuto() || !style.Right().IsAuto()) {
+    axes |= kPhysicalAxesHorizontal;
+  }
+  return axes;
+}
+
+// FragmentBuilder::PropagateStickyDescendants(): whether `object`, which is in
+// `box`, sticks to a scroll container further out along one of the axes. One
+// that scrolls along a single axis lets the other through.
+bool SticksOutsideOf(const LayoutBox& box, const LayoutObject& object) {
+  PhysicalAxes pending = StickyConstrainedAxes(object.Style());
+  const LayoutBox* container = pending ? object.ContainingBlock() : nullptr;
+  while (container && pending) {
+    pending -= ScrollableAxes(*container);
+    container = container == &box ? nullptr : container->ContainingBlock();
+  }
+  return static_cast<bool>(pending);
+}
+
+// FragmentBuilder::PropagateSnapAreas() and PropagateScrollInitialTarget():
+// whether `object`, which is in `box`, is a place where a scroll container
+// further out snaps or starts. The nearest one takes it, whatever its axes.
+bool SnapsOrStartsOutsideOf(const LayoutBox& box, const LayoutObject& object) {
+  const ComputedStyle& style = object.Style();
+  if (style.GetScrollSnapAlign() == ScrollSnapAlign() &&
+      style.ScrollInitialTarget() == EScrollInitialTarget::kNone) {
+    return false;
+  }
+  const LayoutBox* const container = object.ContainingScrollContainer();
+  return !container || !container->IsDescendantOf(&box);
+}
+
+// PhysicalFragment::HasPropagatedLayoutObjects(), but for anchors.
 bool HasPropagatedLayoutObjects(const LayoutBox& box) {
-  const LayoutObject* object =
-      box.IsScrollContainer() ? nullptr : box.NextInPreOrder(&box);
-  while (object) {
-    const ComputedStyle& style = object->Style();
-    if (!object->IsText() &&
-        (object->IsStickyPositioned() ||
-         style.GetScrollSnapAlign() != ScrollSnapAlign() ||
-         style.ScrollInitialTarget() != EScrollInitialTarget::kNone)) {
+  for (const LayoutObject* object = box.NextInPreOrder(&box); object;
+       object = object->NextInPreOrder(&box)) {
+    // A text has the style of its parent.
+    if (!object->IsText() && (SticksOutsideOf(box, *object) ||
+                              SnapsOrStartsOutsideOf(box, *object))) {
       return true;
     }
-    object = object->IsScrollContainer()
-                 ? object->NextInPreOrderAfterChildren(&box)
-                 : object->NextInPreOrder(&box);
   }
   return false;
 }
@@ -1000,6 +1041,7 @@ void LayoutObject::MarkContainerChainForLayout() {
 }
 
 void LayoutObject::SetContainersNeedLayoutInBlink() {
+  LayoutView* const view = View();
   const LayoutObject* last = this;
   while (true) {
     LayoutObject* const object =
@@ -1010,12 +1052,11 @@ void LayoutObject::SetContainersNeedLayoutInBlink() {
       return;
     }
     object->needs_layout_in_blink_ = true;
-    if (ObjectIsRelayoutBoundary(*object)) {
-      LayoutView* const view = View();
-      if (view && !view->needs_layout_in_blink_) {
-        view->ScheduleRelayoutOfSubtree(*To<LayoutBox>(object));
-        return;
-      }
+    // The view goes first: the other takes a walk through all that is in it.
+    if (view && !view->needs_layout_in_blink_ &&
+        ObjectIsRelayoutBoundary(*object)) {
+      view->ScheduleRelayoutOfSubtree(*To<LayoutBox>(object));
+      return;
     }
     last = object;
   }

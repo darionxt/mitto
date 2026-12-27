@@ -476,6 +476,26 @@ TEST(ScrollAnchorTest, StyleOfTheAnchorAroundARelayoutBoundary) {
   EXPECT_EQ(offset_after(kStrict, kSticky, kOrigin, u"", kFirst), "0,170");
   EXPECT_EQ(offset_after(kStrict, kSnapping, kOrigin, u"", kFirst), "0,170");
   EXPECT_EQ(offset_after(kClipping, kSticky, kOrigin, u"", kFirst), "0,130");
+  // One without an inset sticks to nothing.
+  EXPECT_EQ(offset_after(kStrict, u"<div style='position: sticky'></div>",
+                         kOrigin, u"", kFirst),
+            "0,130");
+  // A box that scrolls along one axis takes what sticks along that one, and
+  // whatever snaps.
+  constexpr std::u16string_view kAlongX =
+      u"position: relative; overflow-x: auto; overflow-y: clip; "
+      u"width: 50px; height: 40px";
+  EXPECT_EQ(offset_after(kAlongX, kSticky, kOrigin, u"", kFirst), "0,170");
+  EXPECT_EQ(offset_after(kAlongX,
+                         u"<div style='position: sticky; left: 0'></div>",
+                         kOrigin, u"", kFirst),
+            "0,130");
+  EXPECT_EQ(offset_after(kAlongX, kSnapping, kOrigin, u"", kFirst), "0,130");
+  EXPECT_EQ(offset_after(kStrict,
+                         base::StrCat({u"<div style='", kAlongX, u"'>", kSticky,
+                                       u"</div>"}),
+                         kOrigin, u"", kFirst),
+            "0,170");
   EXPECT_EQ(offset_after(kStaticClipping, u"", kOrigin, u"", kFirst), "0,130");
   EXPECT_EQ(offset_after(kStaticClipping, kAbsolute, kOrigin, u"", kFirst),
             "0,170");

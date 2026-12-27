@@ -615,6 +615,7 @@
   });
   await run("such a style around a box that Chrome lays out alone", () => {
     const SIZE = "width: 50px; height: 40px";
+    const ALONG_X = "overflow-x: auto; overflow-y: clip";
     const boxes = {
       "in the flow": "height: 40px",
       "contain: strict": "contain: strict; height: 40px",
@@ -633,13 +634,31 @@
       "a box in columns": `position: relative; overflow: hidden; ${SIZE}`,
       "one that a sticky box is in": "contain: strict; height: 40px",
       "a scroller that a sticky box is in": `position: relative; overflow: hidden; ${SIZE}`,
+      "one that a sticky box without an inset is in": "contain: strict; height: 40px",
+      "a scroller along x that a box sticks in along y": `position: relative; ${ALONG_X}; ${SIZE}`,
+      "a scroller along x that a box sticks in along x": `position: relative; ${ALONG_X}; ${SIZE}`,
+      "one around a scroller along x that a box sticks in along y": "contain: strict; height: 40px",
       "one that a box that snaps is in": "contain: strict; height: 40px",
+      "a scroller along x that a box that snaps is in": `position: relative; ${ALONG_X}; ${SIZE}`,
       "a box with an absolute one in it": `overflow: hidden; backface-visibility: hidden; ${SIZE}`,
     };
     const held = {
       "an item of a row": "display: flex",
       "an item of a grid": "display: grid",
       "a box in columns": "columns: 1",
+    };
+    const sticky = (inset) => `<div style="position: sticky; ${inset}"></div>`;
+    const SNAPS = '<div style="scroll-snap-align: start"></div>';
+    const inside = {
+      "one that a sticky box is in": sticky("top: 0"),
+      "a scroller that a sticky box is in": sticky("top: 0"),
+      "one that a sticky box without an inset is in": sticky(""),
+      "a scroller along x that a box sticks in along y": sticky("top: 0"),
+      "a scroller along x that a box sticks in along x": sticky("left: 0"),
+      "one around a scroller along x that a box sticks in along y": `<div style="${ALONG_X}">${sticky("top: 0")}</div>`,
+      "one that a box that snaps is in": SNAPS,
+      "a scroller along x that a box that snaps is in": SNAPS,
+      "a box with an absolute one in it": '<i style="position: absolute"></i>',
     };
     const changes = {
       "alone": () => {},
@@ -649,12 +668,9 @@
     };
     return entriesOf(Object.keys(boxes), async (name) => {
       const values = [];
-      const inner = name.includes("absolute one in") ? "<i style='position: absolute'></i>"
-        : name.includes("sticky") ? "<div style='position: sticky; top: 0'></div>"
-        : name.includes("snaps") ? "<div style='scroll-snap-align: start'></div>" : "";
       const markup = `<div id=room style="height: 120px"></div>
         <div id=h style="height: 80px; position: relative; ${held[name] ?? ""}">
-        <div style="${boxes[name]}"><div id=c style="height: 10px"></div>${inner}</div></div>
+        <div style="${boxes[name]}"><div id=c style="height: 10px"></div>${inside[name] ?? ""}</div></div>
         <div id=d style="height: 10px"></div><div style="height: 600px"></div>`;
       for (const change of Object.values(changes)) {
         values.push(await list((s, $, root) => {
