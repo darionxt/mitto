@@ -9,6 +9,7 @@
 #include "mitto/dom/svg_fe_image_element.h"
 #include "mitto/dom/svg_image_element.h"
 #include "mitto/dom/svg_style_element.h"
+#include "mitto/dom/svg_text_path_element.h"
 #include "mitto/dom/svg_use_element.h"
 
 // Upstream: third_party/blink/renderer/core/svg/svg_tag_names.json5

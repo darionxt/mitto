@@ -36,6 +36,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/performance.h"
 #include "mitto/dom/pseudo_element.h"
+#include "mitto/dom/svg_element.h"
 #include "mitto/dom/window.h"
 #include "v8/include/v8-isolate.h"
 
@@ -107,6 +108,15 @@ EventTarget* Event::Target() const {
 }
 
 EventTarget* Event::CurrentTarget() const {
+  // A listener at an element that a <use> shows runs at the copy in its shadow
+  // tree too, and hears of the element itself.
+  Node* const node = current_target_ ? current_target_->ToNode() : nullptr;
+  if (IsSVGElement(node)) {
+    if (SVGElement* const element =
+            static_cast<const SVGElement*>(node)->CorrespondingElement()) {
+      return element;
+    }
+  }
   return current_target_.Get();
 }
 

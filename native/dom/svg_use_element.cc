@@ -28,7 +28,13 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
+#include "base/check.h"
+#include "base/check_op.h"
+#include "base/containers/fixed_flat_set.h"
 #include "base/functional/bind.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/per_isolate_data.h"
@@ -38,11 +44,20 @@
 #include "mitto/bindings/v8_svg_use_element.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/id_target_observer.h"
+#include "mitto/dom/node.h"
 #include "mitto/dom/resource_fetcher.h"
+#include "mitto/dom/script_forbidden_scope.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/style_engine.h"
 #include "mitto/dom/svg_animated_values.h"
 #include "mitto/dom/svg_uri_reference.h"
+#include "mitto/dom/tree_scope.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
+#include "mitto/layout/layout_object.h"
+#include "mitto/layout/svg/layout_svg_transformable_container.h"
+#include "ui/gfx/geometry/rect_f.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 
@@ -68,6 +83,119 @@ bool IsStableFeatureEnabled(bindings::RuntimeFeature feature) {
   return !features || features->IsEnabled(feature);
 }
 
+// Spec: "Any 'svg', 'symbol', 'g', graphics element or other 'use' is
+// potentially a template object that can be re-used (i.e., "instanced") in the
+// SVG document via a 'use' element." "Graphics Element" is defined as 'circle',
+// 'ellipse', 'image', 'line', 'path', 'polygon', 'polyline', 'rect', 'text'.
+// Excluded are anything that is used by reference or that only make sense to
+// appear once in a document.
+bool IsDisallowedElement(const Element& element) {
+  static constexpr auto kAllowed = base::MakeFixedFlatSet<std::u16string_view>(
+      {u"a",        u"circle",   u"desc",     u"ellipse", u"g",
+       u"image",    u"line",     u"metadata", u"path",    u"polygon",
+       u"polyline", u"rect",     u"svg",      u"switch",  u"symbol",
+       u"text",     u"textPath", u"title",    u"tspan",   u"use"});
+  return !IsSVGElement(&element) || !kAllowed.contains(element.LocalName());
+}
+
+// ElementTraversal::Next(), or its NextSkippingChildren().
+Element* NextElement(const Element& element,
+                     const Element& stay_within,
+                     bool skip_children = false) {
+  Node* node = skip_children ? element.NextInTreeSkippingChildren(&stay_within)
+                             : element.NextInTree(&stay_within);
+  while (node && !node->IsElementNode()) {
+    node = node->NextInTree(&stay_within);
+  }
+  return static_cast<Element*>(node);
+}
+
+// "The width and height properties on the 'use' element override the values for
+// the corresponding properties on a referenced 'svg' or 'symbol' element when
+// determining the used value for that property on the instance root element.
+// However, if the computed value for the property on the 'use' element is auto,
+// then the property is computed as normal for the element instance. ... Because
+// auto is the initial value, if dimensions are not explicitly set on the 'use'
+// element, the values set on the 'svg' or 'symbol' will be used as defaults."
+// (https://svgwg.org/svg2-draft/struct.html#UseElement)
+void TransferUseWidthAndHeightIfNeeded(SVGUseElement& use,
+                                       SVGElement& shadow_element,
+                                       const SVGElement& original_element) {
+  if (!IsSVGElementNamed(&original_element, u"symbol") &&
+      !IsSVGElementNamed(&original_element, u"svg")) {
+    return;
+  }
+  const auto transfer = [&](const std::u16string& name,
+                            SVGAnimatedLength& length) {
+    if (use.FindAttribute(name)) {
+      shadow_element.SetAttributeWithoutValidation(
+          name, length.BaseValue().CssText());
+    } else if (const std::u16string* const value =
+                   original_element.FindAttribute(name)) {
+      shadow_element.SetAttributeWithoutValidation(name, *value);
+    } else {
+      shadow_element.RemoveAttribute(name);
+    }
+  };
+  transfer(u"width", *use.Width());
+  transfer(u"height", *use.Height());
+}
+
+void PostProcessInstanceTree(SVGElement& target_root,
+                             SVGElement& instance_root) {
+  DCHECK(!instance_root.IsConnected());
+  // We checked this before creating the cloned subtree.
+  DCHECK(!IsDisallowedElement(instance_root));
+  // Associate the roots.
+  instance_root.SetCorrespondingElement(&target_root);
+
+  // The subtrees defined by |target_root| and |instance_root| should be
+  // isomorphic at this point, so we can walk both trees simultaneously to be
+  // able to create the corresponding element mapping.
+  //
+  // We don't walk the target tree element-by-element, and clone each element,
+  // but instead use cloneNode(deep=true). This is an optimization for the
+  // common case where <use> doesn't contain disallowed elements
+  // (ie. <foreignObject>).  Though if there are disallowed elements in the
+  // subtree, we have to remove them. For instance: <use> on <g> containing
+  // <foreignObject> (indirect case).
+  // We do that at the same time as the association back to the corresponding
+  // element is performed to avoid having instance elements in a half-way
+  // inconsistent state.
+  Element* target_element = NextElement(target_root, target_root);
+  Element* instance_element = NextElement(instance_root, instance_root);
+  while (target_element) {
+    DCHECK(instance_element);
+    if (IsDisallowedElement(*target_element)) {
+      Element* const instance_next =
+          NextElement(*instance_element, instance_root, /*skip_children=*/true);
+      // The subtree is not in the document so this won't generate events that
+      // could mutate the tree.
+      instance_element->ParentNode()->ParserRemoveChild(*instance_element);
+
+      // Since the target subtree isn't mutated, it can just be traversed in
+      // the normal way (without saving next traversal target).
+      target_element =
+          NextElement(*target_element, target_root, /*skip_children=*/true);
+      instance_element = instance_next;
+    } else {
+      // Set up the corresponding element association.
+      static_cast<SVGElement*>(instance_element)
+          ->SetCorrespondingElement(static_cast<SVGElement*>(target_element));
+      target_element = NextElement(*target_element, target_root);
+      instance_element = NextElement(*instance_element, instance_root);
+    }
+  }
+  DCHECK(!instance_element);
+}
+
+bool IsDirectReference(const SVGElement& element) {
+  static constexpr auto kNames = base::MakeFixedFlatSet<std::u16string_view>(
+      {u"circle", u"ellipse", u"path", u"polygon", u"polyline", u"rect",
+       u"text"});
+  return kNames.contains(element.LocalName());
+}
+
 }  // namespace
 
 // Blink's IncrementLoadEventDelayCount.
@@ -91,6 +219,29 @@ class SVGUseElement::LoadEventDelay {
 };
 
 // static
+void SVGUseElement::UpdateShadowTrees(Document& document) {
+  HeapVector<SVGUseElement>& waiting = document.UsesWaitingForShadowTrees();
+  if (waiting.empty()) {
+    return;
+  }
+  const ScriptForbiddenScope forbid_script;
+
+  // Breadth-first search since nested use elements add to the queue.
+  while (!waiting.empty()) {
+    std::vector<cppgc::Persistent<SVGUseElement>> elements;
+    elements.reserve(waiting.size());
+    for (size_t i = 0; i < waiting.size(); ++i) {
+      waiting[i]->shadow_tree_update_place_.reset();
+      elements.emplace_back(waiting[i]);
+    }
+    waiting.clear();
+    for (const cppgc::Persistent<SVGUseElement>& element : elements) {
+      element->BuildPendingResource();
+    }
+  }
+}
+
+// static
 SVGUseElement* SVGUseElement::Create(Document& document) {
   return bindings::MakeGarbageCollected<SVGUseElement>(document);
 }
@@ -106,7 +257,25 @@ const bindings::WrapperTypeInfo* SVGUseElement::GetWrapperTypeInfo() const {
 
 void SVGUseElement::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_content_);
+  visitor->Trace(target_id_observer_);
   SVGGraphicsElement::Trace(visitor);
+}
+
+Node::InsertionNotificationRequest SVGUseElement::InsertedInto(
+    Node& insertion_point) {
+  SVGGraphicsElement::InsertedInto(insertion_point);
+  if (insertion_point.IsConnected()) {
+    InvalidateShadowTree();
+  }
+  return InsertionNotificationRequest::kInsertionDone;
+}
+
+void SVGUseElement::RemovedFrom(Node& insertion_point) {
+  SVGGraphicsElement::RemovedFrom(insertion_point);
+  if (insertion_point.IsConnected()) {
+    ClearResourceReference();
+    CancelShadowTreeRecreation();
+  }
 }
 
 SVGAnimatedLength* SVGUseElement::X() {
@@ -140,9 +309,236 @@ bool SVGUseElement::HaveLoadedRequiredResources() {
 }
 
 void SVGUseElement::SvgAttributeChanged(const QualifiedName& name) {
+  if (!name.namespace_uri &&
+      (name.local_name == u"x" || name.local_name == u"y" ||
+       name.local_name == u"width" || name.local_name == u"height")) {
+    if (SVGElement* const instance_root = InstanceRoot()) {
+      DCHECK(instance_root->CorrespondingElement());
+      TransferUseWidthAndHeightIfNeeded(*this, *instance_root,
+                                        *instance_root->CorrespondingElement());
+    }
+    if (LayoutObject* const layout_object = GetLayoutObject()) {
+      layout_object->SetNeedsLayout();
+    }
+    return;
+  }
+
   if (IsSVGURIReferenceAttribute(name)) {
     UpdateTargetReference(SVGHrefString(*this));
+    InvalidateShadowTree();
+    return;
   }
+
+  SVGGraphicsElement::SvgAttributeChanged(name);
+}
+
+void SVGUseElement::ScheduleShadowTreeRecreation() {
+  needs_shadow_tree_recreation_ = true;
+  Document& document = GetDocument();
+  HeapVector<SVGUseElement>& waiting = document.UsesWaitingForShadowTrees();
+  DCHECK(!shadow_tree_update_place_);
+  shadow_tree_update_place_ = waiting.size();
+  waiting.push_back(this);
+  if (StyleEngine* const engine = document.GetStyleEngine()) {
+    engine->DidChangeTree();
+  }
+}
+
+void SVGUseElement::CancelShadowTreeRecreation() {
+  needs_shadow_tree_recreation_ = false;
+  if (!shadow_tree_update_place_) {
+    return;
+  }
+  // The last one takes its place.
+  HeapVector<SVGUseElement>& waiting =
+      GetDocument().UsesWaitingForShadowTrees();
+  SVGUseElement* const last = waiting.back();
+  waiting.set(*shadow_tree_update_place_, last);
+  last->shadow_tree_update_place_ = shadow_tree_update_place_;
+  shadow_tree_update_place_.reset();
+  waiting.pop_back();
+}
+
+void SVGUseElement::ClearResourceReference() {
+  if (target_id_observer_) {
+    target_id_observer_->Unregister();
+    target_id_observer_ = nullptr;
+  }
+  RemoveAllOutgoingReferences();
+}
+
+Element* SVGUseElement::ResolveTargetElement() {
+  if (IsStructurallyExternal()) {
+    return nullptr;
+  }
+  const std::u16string id =
+      SVGFragmentIdentifier(SVGHrefString(*this), GetDocument());
+  if (id.empty()) {
+    return nullptr;
+  }
+  Node& scope = OriginatingTreeScopeOf(*this);
+  // Only create observers for non-instance use elements.
+  // Instances will be updated by their corresponding elements.
+  if (!InUseShadowTree()) {
+    DCHECK(!target_id_observer_);
+    target_id_observer_ = ObserveSVGReferenceTarget(*this, scope, id);
+  }
+  return ElementByIdIn(scope, id);
+}
+
+SVGElement* SVGUseElement::InstanceRoot() const {
+  const ShadowRoot* const shadow_root = UserAgentShadowRoot();
+  return shadow_root && !ShadowTreeRebuildPending()
+             ? static_cast<SVGElement*>(shadow_root->FirstChild())
+             : nullptr;
+}
+
+void SVGUseElement::BuildPendingResource() {
+  if (!IsConnected()) {
+    DCHECK(!needs_shadow_tree_recreation_);
+    return;  // Already replaced by rebuilding ancestor.
+  }
+  CancelShadowTreeRecreation();
+
+  // Check if this element is scheduled (by an ancestor) to be replaced.
+  for (const SVGUseElement* ancestor = GeneratingUseElement(); ancestor;
+       ancestor = ancestor->GeneratingUseElement()) {
+    if (ancestor->needs_shadow_tree_recreation_) {
+      return;
+    }
+  }
+
+  DetachShadowTree();
+  ClearResourceReference();
+
+  if (Element* const target = ResolveTargetElement(); IsSVGElement(target)) {
+    DCHECK(target->IsConnected());
+    AttachShadowTree(static_cast<SVGElement&>(*target));
+  }
+  DCHECK(!needs_shadow_tree_recreation_);
+}
+
+SVGElement& SVGUseElement::CreateInstanceTree(SVGElement& target_root) {
+  auto& instance_root = static_cast<SVGElement&>(
+      *target_root.Clone(target_root.GetDocument(), /*deep=*/true));
+  TransferUseWidthAndHeightIfNeeded(*this, instance_root, target_root);
+  PostProcessInstanceTree(target_root, instance_root);
+  return instance_root;
+}
+
+void SVGUseElement::AttachShadowTree(SVGElement& target) {
+  DCHECK(!InstanceRoot());
+  DCHECK(!needs_shadow_tree_recreation_);
+
+  // Do not allow self-referencing.
+  if (IsDisallowedElement(target) || HasCycleUseReferencing(target)) {
+    return;
+  }
+
+  // Set up root SVG element in shadow tree.
+  // Clone the target subtree into the shadow tree, not handling <use> and
+  // <symbol> yet.
+  ShadowRoot& shadow_root = EnsureUserAgentShadowRoot();
+  shadow_root.ParserAppendChild(&CreateInstanceTree(target));
+
+  // Assure shadow tree building was successful.
+  DCHECK(InstanceRoot());
+  DCHECK_EQ(InstanceRoot()->GeneratingUseElement(), this);
+  DCHECK_EQ(InstanceRoot()->CorrespondingElement(), &target);
+
+  for (Node* node = shadow_root.FirstChild(); node;
+       node = node->NextInTree(&shadow_root)) {
+    if (!IsSVGElement(node)) {
+      continue;
+    }
+    auto& instance = static_cast<SVGElement&>(*node);
+    SVGElement& corresponding_element = *instance.CorrespondingElement();
+    // Transfer non-markup event listeners.
+    corresponding_element.CopyListenersNotFromMarkupTo(instance);
+    // Setup the mapping from the corresponding (original) element back to the
+    // instance.
+    corresponding_element.AddInstance(instance);
+  }
+}
+
+void SVGUseElement::DetachShadowTree() {
+  if (ShadowRoot* const shadow_root = UserAgentShadowRoot()) {
+    shadow_root->RemoveChildren();
+  }
+}
+
+SVGGraphicsElement* SVGUseElement::VisibleTargetGraphicsElementForClipping()
+    const {
+  // Spec: "If a <use> element is a child of a clipPath element, it must
+  // directly reference <path>, <text> or basic shapes elements. Indirect
+  // references are an error and the clipPath element must be ignored."
+  // https://drafts.fxtf.org/css-masking/#the-clip-path
+  SVGElement* const instance_root = InstanceRoot();
+  return instance_root && IsDirectReference(*instance_root)
+             ? static_cast<SVGGraphicsElement*>(instance_root)
+             : nullptr;
+}
+
+bool SVGUseElement::HasCycleUseReferencing(const SVGElement& target) const {
+  // Shortcut for self-references
+  if (&target == this) {
+    return true;
+  }
+  const std::u16string* const target_id = target.FindAttribute(u"id");
+  if (!target_id || target_id->empty()) {
+    return false;
+  }
+  for (const Element* element = ParentOrShadowHostElement();
+       IsSVGElement(element); element = element->ParentOrShadowHostElement()) {
+    const std::u16string* const id = element->FindAttribute(u"id");
+    if (id && *id == *target_id &&
+        &element->GetDocument() == &target.GetDocument()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool SVGUseElement::ShadowTreeRebuildPending() const {
+  // The shadow tree is torn down lazily, so check if there's a pending rebuild
+  // or if we're disconnected from the document.
+  return needs_shadow_tree_recreation_ || !IsConnected() ||
+         !ActiveWindowOf(GetDocument());
+}
+
+void SVGUseElement::InvalidateShadowTree() {
+  if (!ShadowTreeRebuildPending()) {
+    ScheduleShadowTreeRecreation();
+  }
+}
+
+void SVGUseElement::ReferenceTargetChanged() {
+  // InvalidateTargetReference().
+  InvalidateShadowTree();
+  for (const cppgc::Member<SVGElement>& instance : InstancesForElement()) {
+    static_cast<SVGUseElement*>(instance.Get())->InvalidateShadowTree();
+  }
+}
+
+bool SVGUseElement::SelfHasRelativeLengths() {
+  return X()->BaseValue().IsRelative() || Y()->BaseValue().IsRelative() ||
+         Width()->BaseValue().IsRelative() ||
+         Height()->BaseValue().IsRelative();
+}
+
+gfx::RectF SVGUseElement::GetBBox() {
+  const auto& container =
+      To<LayoutSVGTransformableContainer>(*GetLayoutObject());
+  // Don't apply the additional translation if the oBB is invalid.
+  if (!container.IsObjectBoundingBoxValid()) {
+    return gfx::RectF();
+  }
+
+  // The problem stems from including the additional translation directly on the
+  // LayoutObject corresponding to the SVGUseElement.
+  gfx::RectF bounding_box = container.ObjectBoundingBox();
+  bounding_box.Offset(container.AdditionalTranslation());
+  return bounding_box;
 }
 
 void SVGUseElement::DidCloneAttributes() {

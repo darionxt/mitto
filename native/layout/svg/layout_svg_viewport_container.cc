@@ -31,7 +31,8 @@
 
 namespace mitto {
 
-LayoutSVGViewportContainer::LayoutSVGViewportContainer(SVGSVGElement* element)
+LayoutSVGViewportContainer::LayoutSVGViewportContainer(
+    SVGViewportContainerElement* element)
     : LayoutSVGTransformableContainer(element, SvgType::kViewportContainer) {}
 
 const char* LayoutSVGViewportContainer::GetName() const {
@@ -50,7 +51,7 @@ SVGLayoutResult LayoutSVGViewportContainer::UpdateSVGLayout(
   child_layout_info.viewport_changed = SelfNeedsFullLayout();
 
   if (SelfNeedsFullLayout()) {
-    auto& svg = static_cast<SVGSVGElement&>(*GetElement());
+    auto& svg = static_cast<SVGViewportContainerElement&>(*GetElement());
     const gfx::RectF old_viewport = viewport_;
     viewport_.SetRect(svg.X()->UserUnits(), svg.Y()->UserUnits(),
                       svg.Width()->UserUnits(), svg.Height()->UserUnits());
@@ -105,12 +106,13 @@ void LayoutSVGViewportContainer::IntersectChildren(
 }
 
 gfx::RectF LayoutSVGViewportContainer::ViewBoxRect() const {
-  return static_cast<SVGSVGElement*>(GetElement())->CurrentViewBoxRect();
+  return static_cast<SVGViewportContainerElement*>(GetElement())
+      ->CurrentViewBoxRect();
 }
 
 AffineTransform LayoutSVGViewportContainer::ComputeViewboxTransform() const {
   return AffineTransform::Translation(viewport_.x(), viewport_.y()) *
-         static_cast<SVGSVGElement*>(GetElement())
+         static_cast<SVGViewportContainerElement*>(GetElement())
              ->ViewBoxToViewTransform(viewport_.size());
 }
 

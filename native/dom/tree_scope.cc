@@ -24,12 +24,17 @@
 
 #include "mitto/dom/tree_scope.h"
 
+#include <optional>
+#include <string>
 #include <vector>
 
+#include "base/check.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/id_target_observer.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/svg_element.h"
 
 namespace mitto {
 
@@ -54,6 +59,39 @@ Node& TreeScopeOf(const Node& node) {
     return *root;
   }
   return node.GetDocument();
+}
+
+Node& OriginatingTreeScopeOf(const Node& node) {
+  if (IsSVGElement(&node)) {
+    if (const SVGElement* const corresponding_element =
+            static_cast<const SVGElement&>(node).CorrespondingElement()) {
+      DCHECK(!corresponding_element->CorrespondingElement());
+      return TreeScopeOf(*corresponding_element);
+    }
+  }
+  return TreeScopeOf(node);
+}
+
+Element* ElementByIdIn(Node& scope, const std::u16string& id) {
+  IdTargetObserverRegistry* const registry =
+      IdTargetObserverRegistry::Of(scope, /*create=*/false);
+  if (registry) {
+    if (const std::optional<Element*> target =
+            registry->TargetWhileNotifying(id)) {
+      return *target;
+    }
+  }
+  Element* target = nullptr;
+  if (!scope.IsDocumentNode()) {
+    target = static_cast<const ShadowRoot&>(scope).GetElementById(id);
+  } else if (const auto& document = static_cast<const Document&>(scope);
+             document.HasElementWithId(id)) {
+    target = document.GetElementById(id);
+  }
+  if (registry) {
+    registry->RememberTargetWhileNotifying(id, target);
+  }
+  return target;
 }
 
 Node* CommonAncestorTreeScope(const Node& scope_a, const Node& scope_b) {

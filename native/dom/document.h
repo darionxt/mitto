@@ -183,6 +183,7 @@ class PropertyRegistry;
 class Range;
 class RenderBlockingResourceManager;
 class SVGSVGElement;
+class SVGUseElement;
 class ScopedStyleResolver;
 class Selection;
 class StyleEngine;
@@ -637,6 +638,11 @@ class Document : public Node {
   // CreateScheduledShadowTrees()).
   HeapVector<HTMLInputElement>& InputsWaitingForShadowTrees() {
     return inputs_waiting_for_shadow_trees_;
+  }
+  // The <use> elements whose shadow trees the next update of the layout tree
+  // makes again (SVGUseElement::UpdateShadowTrees()).
+  HeapVector<SVGUseElement>& UsesWaitingForShadowTrees() {
+    return uses_waiting_for_shadow_trees_;
   }
   // Whether the next layout sets the selection of the focused text control
   // again, whose tree is a new one that the frame's selection is not in.
@@ -2235,6 +2241,7 @@ class Document : public Node {
   // See MarkStyleSheetsDirty().
   WeakHeapVector<ShadowRoot> dirty_shadow_roots_;
   HeapVector<HTMLInputElement> inputs_waiting_for_shadow_trees_;
+  HeapVector<SVGUseElement> uses_waiting_for_shadow_trees_;
   bool should_update_selection_after_layout_ = false;
   FocusType last_focus_type_ = FocusType::kNone;
   bool had_keyboard_event_ = false;

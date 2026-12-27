@@ -36,28 +36,21 @@
 namespace mitto {
 
 SVGViewportResolver::SVGViewportResolver(const LayoutObject* context)
-    : SVGViewportResolver(context, context ? context->Parent() : nullptr) {}
+    : context_object_(context) {}
 
 SVGViewportResolver::SVGViewportResolver(const LayoutObject& context)
     : SVGViewportResolver(&context) {}
 
-SVGViewportResolver::SVGViewportResolver(const LayoutObject* context,
-                                         const LayoutObject* parent)
-    : context_object_(context), parent_(parent) {}
-
-// static
-SVGViewportResolver SVGViewportResolver::ForChildOf(
-    const LayoutObject& parent) {
-  return SVGViewportResolver(/*context=*/nullptr, &parent);
-}
-
 gfx::SizeF SVGViewportResolver::ResolveViewport() const {
+  if (!context_object_) {
+    return gfx::SizeF();
+  }
   // Root <svg> element lengths are resolved against the top level viewport.
   if (const auto* const svg_root = DynamicTo<LayoutSVGRoot>(context_object_)) {
     return svg_root->ViewportSize();
   }
   // Find the nearest viewport object and get the relevant viewport size.
-  for (const LayoutObject* object = parent_; object;
+  for (const LayoutObject* object = context_object_->Parent(); object;
        object = object->Parent()) {
     if (const auto* const outer_svg = DynamicTo<LayoutSVGRoot>(object)) {
       const gfx::SizeF viewbox_size = outer_svg->ViewBoxRect().size();

@@ -17,6 +17,10 @@
 // along with this library; see the file COPYING.LIB.  If not, write to
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
+//
+// Copyright 2025 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/dom/svg_elements.h"
 
@@ -88,7 +92,6 @@
 #include "mitto/bindings/v8_svg_symbol_element.h"
 #include "mitto/bindings/v8_svg_text_content_element.h"
 #include "mitto/bindings/v8_svg_text_element.h"
-#include "mitto/bindings/v8_svg_text_path_element.h"
 #include "mitto/bindings/v8_svg_text_positioning_element.h"
 #include "mitto/bindings/v8_svg_title_element.h"
 #include "mitto/bindings/v8_svg_tspan_element.h"
@@ -156,13 +159,6 @@ constexpr SVGEnumerationMap kMarkerUnits{kMarkerUnitsKeywords, 2};
 constexpr std::u16string_view kLengthAdjustsKeywords[] = {u"spacing",
                                                           u"spacingAndGlyphs"};
 constexpr SVGEnumerationMap kLengthAdjusts{kLengthAdjustsKeywords, 2};
-constexpr std::u16string_view kTextPathMethodsKeywords[] = {u"align",
-                                                            u"stretch"};
-constexpr SVGEnumerationMap kTextPathMethods{kTextPathMethodsKeywords, 2};
-constexpr std::u16string_view kTextPathSpacingsKeywords[] = {u"auto", u"exact"};
-constexpr SVGEnumerationMap kTextPathSpacings{kTextPathSpacingsKeywords, 2};
-constexpr std::u16string_view kTextPathSidesKeywords[] = {u"left", u"right"};
-constexpr SVGEnumerationMap kTextPathSides{kTextPathSidesKeywords, 2};
 
 }  // namespace
 
@@ -1662,8 +1658,13 @@ SVGSVGElement* SVGSVGElement::Create(Document& document) {
   return bindings::MakeGarbageCollected<SVGSVGElement>(document);
 }
 
+SVGViewportContainerElement::SVGViewportContainerElement(
+    Document& document,
+    const std::u16string& local_name)
+    : SVGGraphicsElement(document, local_name) {}
+
 SVGSVGElement::SVGSVGElement(Document& document)
-    : SVGGraphicsElement(document, u"svg") {}
+    : SVGViewportContainerElement(document, u"svg") {}
 
 SVGSVGElement::~SVGSVGElement() = default;
 
@@ -1676,22 +1677,22 @@ void SVGSVGElement::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(current_translate_);
 }
 
-SVGAnimatedLength* SVGSVGElement::X() {
+SVGAnimatedLength* SVGViewportContainerElement::X() {
   return AnimatedLength(u"x", SVGLengthMode::kWidth,
                         SVGAnimatedLength::Initial::kUnitlessZero);
 }
 
-SVGAnimatedLength* SVGSVGElement::Y() {
+SVGAnimatedLength* SVGViewportContainerElement::Y() {
   return AnimatedLength(u"y", SVGLengthMode::kHeight,
                         SVGAnimatedLength::Initial::kUnitlessZero);
 }
 
-SVGAnimatedLength* SVGSVGElement::Width() {
+SVGAnimatedLength* SVGViewportContainerElement::Width() {
   return AnimatedLength(u"width", SVGLengthMode::kWidth,
                         SVGAnimatedLength::Initial::kPercent100);
 }
 
-SVGAnimatedLength* SVGSVGElement::Height() {
+SVGAnimatedLength* SVGViewportContainerElement::Height() {
   return AnimatedLength(u"height", SVGLengthMode::kHeight,
                         SVGAnimatedLength::Initial::kPercent100);
 }
@@ -1998,7 +1999,7 @@ SVGSymbolElement* SVGSymbolElement::Create(Document& document) {
 }
 
 SVGSymbolElement::SVGSymbolElement(Document& document)
-    : SVGGraphicsElement(document, u"symbol") {}
+    : SVGViewportContainerElement(document, u"symbol") {}
 
 const bindings::WrapperTypeInfo* SVGSymbolElement::GetWrapperTypeInfo() const {
   return &bindings::V8SVGSymbolElement::kWrapperTypeInfo;
@@ -2026,36 +2027,6 @@ SVGTextElement::SVGTextElement(Document& document)
 
 const bindings::WrapperTypeInfo* SVGTextElement::GetWrapperTypeInfo() const {
   return &bindings::V8SVGTextElement::kWrapperTypeInfo;
-}
-
-// static
-SVGTextPathElement* SVGTextPathElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<SVGTextPathElement>(document);
-}
-
-SVGTextPathElement::SVGTextPathElement(Document& document)
-    : SVGTextContentElement(document, u"textPath") {}
-
-const bindings::WrapperTypeInfo* SVGTextPathElement::GetWrapperTypeInfo()
-    const {
-  return &bindings::V8SVGTextPathElement::kWrapperTypeInfo;
-}
-
-SVGAnimatedLength* SVGTextPathElement::StartOffset() {
-  return AnimatedLength(u"startOffset", SVGLengthMode::kWidth,
-                        SVGAnimatedLength::Initial::kUnitlessZero);
-}
-
-SVGAnimatedEnumeration* SVGTextPathElement::Method() {
-  return AnimatedEnumeration(u"method", kTextPathMethods, 1);
-}
-
-SVGAnimatedEnumeration* SVGTextPathElement::Spacing() {
-  return AnimatedEnumeration(u"spacing", kTextPathSpacings, 2);
-}
-
-SVGAnimatedEnumeration* SVGTextPathElement::Side() {
-  return AnimatedEnumeration(u"side", kTextPathSides, 1);
 }
 
 // static

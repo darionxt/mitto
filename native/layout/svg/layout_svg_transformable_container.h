@@ -27,12 +27,13 @@
 #include "mitto/geometry/affine_transform.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/svg/layout_svg_container.h"
+#include "ui/gfx/geometry/vector2d_f.h"
 
 namespace mitto {
 
 class SVGGraphicsElement;
 
-// The box of a <g>, an <a> or a <switch>.
+// The box of a <g>, an <a>, a <switch> or a <use>.
 class LayoutSVGTransformableContainer : public LayoutSVGContainer {
  public:
   explicit LayoutSVGTransformableContainer(SVGGraphicsElement* element);
@@ -43,6 +44,12 @@ class LayoutSVGTransformableContainer : public LayoutSVGContainer {
   AffineTransform LocalToSVGParentTransform() const override;
   AffineTransform LocalSVGTransform() const final;
 
+  // How far a <use> moves what it shows, by its x and y, which its transform
+  // takes in.
+  gfx::Vector2dF AdditionalTranslation() const {
+    return additional_translation_;
+  }
+
  protected:
   LayoutSVGTransformableContainer(SVGGraphicsElement* element, SvgType type);
 
@@ -52,6 +59,9 @@ class LayoutSVGTransformableContainer : public LayoutSVGContainer {
       const gfx::RectF& reference_box) override;
 
   AffineTransform local_transform_;
+
+ private:
+  gfx::Vector2dF additional_translation_;
 };
 
 template <>

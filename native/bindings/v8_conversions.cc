@@ -44,6 +44,7 @@
 #include <stdio.h>
 
 #include <cmath>
+#include <limits>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -421,6 +422,17 @@ bool FromV8EnforceRange(v8::Isolate* isolate,
   return true;
 }
 
+float DoubleToFloat(double number) {
+  using Limits = std::numeric_limits<float>;
+  if (number > Limits::max()) {
+    return Limits::infinity();
+  }
+  if (number < Limits::lowest()) {
+    return -Limits::infinity();
+  }
+  return static_cast<float>(number);
+}
+
 bool FromV8Double(v8::Isolate* isolate,
                   v8::Local<v8::Value> value,
                   bool restricted,
@@ -429,6 +441,9 @@ bool FromV8Double(v8::Isolate* isolate,
   double number;
   if (!value->NumberValue(isolate->GetCurrentContext()).To(&number)) {
     return false;
+  }
+  if (type_name == "float") {
+    number = DoubleToFloat(number);
   }
   if (restricted && !std::isfinite(number)) {
     ThrowTypeError(isolate, base::StrCat({"The provided ", type_name,

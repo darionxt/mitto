@@ -30,13 +30,27 @@
 #ifndef MITTO_DOM_TREE_SCOPE_H_
 #define MITTO_DOM_TREE_SCOPE_H_
 
+#include <string>
+
 namespace mitto {
 
+class Element;
 class Node;
 
 // Node::GetTreeScope(): the shadow root whose tree holds `node`, or its
 // document, which a node of no shadow tree has even out of the document.
 Node& TreeScopeOf(const Node& node);
+
+// Node::OriginatingTreeScope(): the same of the element that a copy in the
+// shadow tree of a <use> is of, for such a copy.
+Node& OriginatingTreeScopeOf(const Node& node);
+
+// TreeScope::getElementById() for an element in the tree of `scope`. The
+// document counts the IDs of its tree, as Blink's map of them would answer, so
+// an ID that no element has, such as that of a form that the parser has yet to
+// reach, costs no walk of the tree; and those that a change of the ID tells
+// walk it once for all of them.
+Element* ElementByIdIn(Node& scope, const std::u16string& id);
 
 // TreeScope::CommonAncestorTreeScope(): the innermost scope that holds both
 // scopes, or null.

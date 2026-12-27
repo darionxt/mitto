@@ -182,7 +182,7 @@ v8::MaybeLocal<v8::Value> ConvertFloatingPoint(
   const bool is_float = type.kind == IdlTypeKind::kFloat ||
                         type.kind == IdlTypeKind::kUnrestrictedFloat;
   if (is_float) {
-    number = static_cast<float>(number);
+    number = DoubleToFloat(number);
   }
   const bool restricted =
       type.kind == IdlTypeKind::kFloat || type.kind == IdlTypeKind::kDouble;

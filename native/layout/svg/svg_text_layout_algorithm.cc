@@ -8,9 +8,12 @@
 
 #include <algorithm>
 #include <limits>
+#include <memory>
+#include <optional>
 #include <string_view>
 
 #include "base/check_op.h"
+#include "base/containers/adapters.h"
 #include "base/containers/span.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/css/css_value_clamping.h"
@@ -19,9 +22,12 @@
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/simple_font_data.h"
 #include "mitto/geometry/layout_unit.h"
+#include "mitto/geometry/path.h"
+#include "mitto/layout/casting.h"
 #include "mitto/layout/geometry/logical_offset.h"
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/inline/fragment_item.h"
+#include "mitto/layout/svg/layout_svg_text_path.h"
 #include "mitto/layout/svg/resolved_text_layout_attributes_iterator.h"
 #include "mitto/layout/svg/svg_character_data.h"
 #include "mitto/layout/svg/svg_inline_node_data.h"
@@ -95,6 +101,9 @@ PhysicalSize SvgTextLayoutAlgorithm::Layout(const FragmentItemsBuilder& builder,
 
   // 7. Apply anchoring
   ApplyAnchoring(items);
+
+  // 8. Position on path
+  PositionOnPath(items);
 
   return WriteBackToFragmentItems(items);
 }
@@ -206,6 +215,12 @@ void SvgTextLayoutAlgorithm::AdjustPositionsDxDy(
     }
     if (resolve.HasY()) {
       shift.set_y(0);
+    }
+
+    // If this character is the first one in a <textPath>, reset both of x
+    // and y.
+    if (IsFirstCharacterInTextPath(i)) {
+      shift = gfx::PointF();
     }
 
     // 2.1. If resolve_x[i] is unspecified, set it to 0. If resolve_y[i] is
@@ -444,6 +459,16 @@ void SvgTextLayoutAlgorithm::AdjustPositionsXY(
       shift.set_y(ClampToFloat(shift.y()));
     }
 
+    // If this character is the first one in a <textPath>, reset the
+    // block-direction shift.
+    if (IsFirstCharacterInTextPath(i)) {
+      if (IsHorizontal()) {
+        shift.set_y(0);
+      } else {
+        shift.set_x(0);
+      }
+    }
+
     // 3.3. Let result.x[index] = result.x[index] + shift.x and
     // result.y[index] = result.y[index] + shift.y.
     info.x += shift.x();
@@ -473,9 +498,21 @@ void SvgTextLayoutAlgorithm::ApplyAnchoring(const ItemWithOffsetList& items) {
   while (!rest.empty()) {
     const auto next_anchor = std::ranges::find_if(
         rest.subspan(1u), [](const auto& info) { return info.anchored_chunk; });
-    const base::span<SvgPerCharacterInfo> chunk = rest.first(
-        static_cast<size_t>(next_anchor - rest.subspan(1u).begin()) + 1);
-    rest = rest.subspan(chunk.size());
+    size_t chunk_size =
+        static_cast<size_t>(next_anchor - rest.subspan(1u).begin()) + 1;
+    const size_t i = result_.size() - rest.size();
+    for (const SvgTextContentRange& range :
+         inline_node_.SvgNodeData().text_path_range_list) {
+      if (range.start_index <= i && i <= range.end_index) {
+        // Anchoring should be scoped within the <textPath>.
+        // Non-anchored text following <textPath> will be handled in
+        // PositionOnPath().
+        chunk_size = std::min(chunk_size, range.end_index - i + 1);
+        break;
+      }
+    }
+    const base::span<SvgPerCharacterInfo> chunk = rest.first(chunk_size);
+    rest = rest.subspan(chunk_size);
 
     // 1.1. Let a = +Infinity and b = -Infinity.
     // ==> 'a' is left/top of characters. 'b' is right/top of characters.
@@ -538,6 +575,198 @@ void SvgTextLayoutAlgorithm::ApplyAnchoring(const ItemWithOffsetList& items) {
   }
 }
 
+void SvgTextLayoutAlgorithm::PositionOnPath(const ItemWithOffsetList& items) {
+  const HeapValueVector<SvgTextContentRange>& ranges =
+      inline_node_.SvgNodeData().text_path_range_list;
+  if (ranges.empty()) {
+    return;
+  }
+
+  size_t range_index = 0;
+  std::optional<size_t> in_path_index;
+  std::unique_ptr<PathPositionMapper> path_mapper;
+
+  // 2. Set the "in path" flag to false.
+  bool in_path = false;
+  // 3. Set the "after path" flag to false.
+  bool after_path = false;
+  // 4. Let path_end be an offset for characters that follow a 'textPath'
+  // element. Set path_end to (0,0).
+  gfx::PointF path_end;
+  // 1. Set index = 0.
+  // 5. While index < count:
+  // 5.3. Set index = index + 1.
+  for (uint32_t index = 0; index < result_.size(); ++index) {
+    SvgPerCharacterInfo& info = result_[index];
+    // 5.1. If the character at index i is within a 'textPath' element and
+    // corresponds to a typographic character, then:
+    if (range_index < ranges.size() &&
+        index >= ranges[range_index].start_index &&
+        index <= ranges[range_index].end_index) {
+      if (!in_path || in_path_index != range_index) {
+        path_mapper = To<LayoutSVGTextPath>(*ranges[range_index].layout_object)
+                          .LayoutPath();
+      }
+      // 5.1.1. Set "in path" flag to true.
+      in_path = true;
+      in_path_index = range_index;
+      info.in_text_path = true;
+      if (info.middle) {
+        // 5.1.3. Otherwise, the "middle" flag of result[index] is true:
+        // 5.1.3.1. Set the position and angle values of result[index] to those
+        // in result[index - 1].
+        info.x = result_[index - 1].x;
+        info.y = result_[index - 1].y;
+        info.rotate = result_[index - 1].rotate;
+      } else {
+        // 5.1.2. If the "middle" flag of result[index] is false, then:
+        PositionCharacterOnPath(ScalingFactorAt(items, index),
+                                path_mapper.get(), info);
+      }
+    } else {
+      // 5.2. If the character at index i is not within a 'textPath' element
+      // and corresponds to a typographic character, then:
+      // 5.2.1. If the "in path" flag is true:
+      if (in_path) {
+        // 5.2.1.1. Set the "in path" flag to false.
+        in_path = false;
+        // 5.2.1.2. Set the "after path" flag to true.
+        after_path = true;
+        // 5.2.1.3. Set path_end equal to the end point of the path referenced
+        // by 'textPath' - the position of result[index].
+        if (path_mapper) {
+          const float scaling_factor = ScalingFactorAt(items, index);
+          PointAndTangent point_tangent;
+          path_mapper->PointAndNormalAtLength(path_mapper->length(),
+                                              point_tangent);
+          path_end.SetPoint(
+              ClampToFloat(point_tangent.point.x() * scaling_factor - info.x),
+              ClampToFloat(point_tangent.point.y() * scaling_factor - info.y));
+        } else {
+          // The 'current text position' should be at the next to the last
+          // drawn character. Blink looks for it from this one on, not before.
+          path_end = gfx::PointF();
+          for (const SvgPerCharacterInfo& last :
+               base::Reversed(base::span(result_).subspan(index))) {
+            if (!last.hidden && !last.middle) {
+              SvgPerCharacterInfo next = last;
+              MoveInInlineDirection(next, last.inline_size);
+              path_end.SetPoint(next.x, next.y);
+              break;
+            }
+          }
+          path_end.Offset(-info.x, -info.y);
+        }
+      }
+      // 5.2.2. If the "after path" is true.
+      if (after_path) {
+        // 5.2.2.1. If anchored chunk of result[index] is true, set the
+        // "after path" flag to false.
+        if (info.anchored_chunk) {
+          after_path = false;
+        } else {
+          // 5.2.2.2. Else, let result.x[index] = result.x[index] + path_end.x
+          // and result.y[index] = result.y[index] + path_end.y.
+          info.x += path_end.x();
+          info.y += path_end.y();
+        }
+      }
+    }
+    if (range_index < ranges.size() && index == ranges[range_index].end_index) {
+      ++range_index;
+    }
+  }
+}
+
+void SvgTextLayoutAlgorithm::PositionCharacterOnPath(
+    float scaling_factor,
+    PathPositionMapper* path_mapper,
+    SvgPerCharacterInfo& info) const {
+  // 5.1.2.1. Let path be the equivalent path of the basic shape element
+  // referenced by the 'textPath' element, or an empty path if the
+  // reference is invalid.
+  if (!path_mapper) {
+    info.hidden = true;
+    return;
+  }
+
+  // 5.1.2.4. Let offset be the value of the 'textPath' element's
+  // 'startOffset' attribute, adjusted due to any 'pathLength'
+  // attribute on the referenced element.
+  const float offset = path_mapper->StartOffset();
+
+  // 5.1.2.5. Let advance = the advance of the typographic character
+  // corresponding to character k.
+  // 5.1.2.6. Let (x, y) and angle be the position and angle in
+  // result[index].
+  // 5.1.2.7. Let mid be a coordinate value depending on the value of
+  // the "horizontal" flag:
+  //   -> true
+  //      mid is x + advance / 2 + offset
+  //   -> false
+  //      mid is y + advance / 2 + offset
+  const float mid =
+      (InlinePositionOf(info) + info.inline_size / 2) / scaling_factor + offset;
+
+  // 5.1.2.3. Let length be the length of path.
+  // 5.1.2.9. If path is a closed subpath depending on the values of
+  // text-anchor and direction of the element the character at index is
+  // in:
+  //   -> (start, ltr) or (end, rtl)
+  //      If mid-offset < 0 or mid-offset > length, set the "hidden"
+  //      flag of result[index] to true.
+  //   -> (middle, ltr) or (middle, rtl)
+  //      If mid-offset < -length/2 or mid-offset > length/2, set the
+  //      "hidden" flag of result[index] to true.
+  //   -> (start, rtl) or (end, ltr)
+  //      If mid-offset < -length or mid-offset > 0, set the "hidden"
+  //      flag of result[index] to true.
+  //
+  // ==> Major browsers don't support the special handling for closed
+  //     paths.
+
+  // 5.1.2.10. If the hidden flag is false:
+  PointAndTangent point_tangent;
+  if (path_mapper->PointAndNormalAtLength(mid, point_tangent) !=
+      PathPositionMapper::kOnPath) {
+    info.hidden = true;
+  }
+  info.rotate += point_tangent.tangent_in_degrees;
+  if (IsVerticalDownward()) {
+    info.rotate -= 90;
+  } else if (!IsHorizontal()) {
+    info.rotate += 90;
+  }
+  const float point_x = point_tangent.point.x() * scaling_factor;
+  const float point_y = point_tangent.point.y() * scaling_factor;
+  if (info.rotate == 0) {
+    if (IsHorizontal()) {
+      info.x = point_x - info.inline_size / 2;
+      info.y = point_y + info.y;
+    } else if (IsVerticalDownward()) {
+      info.x = point_x + info.x;
+      info.y = point_y - info.inline_size / 2;
+    } else {
+      info.x = point_x + info.x;
+      info.y = point_y + info.inline_size / 2;
+    }
+  } else {
+    // Unlike the specification, we just set result[index].x/y to the
+    // point along the path. The character is moved by an
+    // AffineTransform produced from baseline_shift and inline_size/2.
+    // See |FragmentItem::BuildSvgTransformForTextPath()|.
+    if (IsHorizontal()) {
+      info.baseline_shift = info.y;
+    } else {
+      info.baseline_shift = IsVerticalDownward() ? info.x : -info.x;
+    }
+    info.x = point_x;
+    info.y = point_y;
+  }
+  info.x = ClampToFloat(info.x);
+  info.y = ClampToFloat(info.y);
+}
+
 PhysicalSize SvgTextLayoutAlgorithm::WriteBackToFragmentItems(
     ItemWithOffsetList& items) const {
   gfx::RectF unscaled_visual_rect;
@@ -573,11 +802,12 @@ PhysicalSize SvgTextLayoutAlgorithm::WriteBackToFragmentItems(
     data->rect = scaled_rect;
     data->length_adjust_scale = info.length_adjust_scale;
     data->angle = info.rotate;
-    // Only a <textPath> hides characters.
+    data->baseline_shift = info.baseline_shift;
+    data->in_text_path = info.in_text_path;
     item.SetSvgFragmentData(data,
                             PhysicalRect::EnclosingRect(gfx::ScaleRect(
                                 scaled_rect, 1 / scaling_factor)),
-                            /*is_hidden=*/false);
+                            info.hidden);
 
     gfx::RectF transformed_rect =
         item.BuildSvgTransformForBoundingBox().MapRect(scaled_rect);
@@ -596,6 +826,14 @@ float SvgTextLayoutAlgorithm::ScalingFactorAt(
     const ItemWithOffsetList& items,
     uint32_t addressable_index) const {
   return items[result_[addressable_index].item_index]->SvgScalingFactor();
+}
+
+bool SvgTextLayoutAlgorithm::IsFirstCharacterInTextPath(uint32_t index) const {
+  if (!result_[index].anchored_chunk) {
+    return false;
+  }
+  return std::ranges::contains(inline_node_.SvgNodeData().text_path_range_list,
+                               index, &SvgTextContentRange::start_index);
 }
 
 }  // namespace mitto

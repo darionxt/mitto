@@ -152,11 +152,27 @@ class EventListenerEntry final
   // Whether it is the listener of an event handler attribute, such as
   // `onload`, whose callback is the handler that the attribute was set to.
   bool attribute_handler() const { return attribute_handler_; }
+  // Whether it is the listener of an event handler content attribute, compiled
+  // or not, as Blink's IsEventHandlerForContentAttribute().
+  bool from_content_attribute() const { return from_content_attribute_; }
   // Sets an event handler attribute's handler again, keeping its place.
   void set_callback(v8::Isolate* isolate, v8::Local<v8::Object> callback) {
+    set_compiled_handler(isolate, callback);
+    from_content_attribute_ = false;
+  }
+  // What the raw handler comes to.
+  void set_compiled_handler(v8::Isolate* isolate,
+                            v8::Local<v8::Object> callback) {
     callback_.Reset(isolate, callback);
     raw_handler_ = nullptr;
   }
+  // The same listener for another target.
+  EventListenerEntry* Copy(v8::Isolate* isolate) const;
+  // Whether `other`, of another target, has the same listener, of the same type
+  // and capture. The listener of an event handler attribute is its target's
+  // own, and only a copy of it is the same as long as neither is set again.
+  bool IsSameListener(v8::Isolate* isolate,
+                      const EventListenerEntry& other) const;
   // The execution context of the incumbent realm of the call that gave the
   // callback, which Blink's CallbackFunctionBase and CallbackInterfaceBase
   // keep, or none for a handler that markup gave.
@@ -178,6 +194,7 @@ class EventListenerEntry final
   void set_raw_handler(RawEventHandler* handler) {
     callback_.Reset();
     raw_handler_ = handler;
+    from_content_attribute_ = true;
     incumbent_ = nullptr;
     relevant_ = nullptr;
     incumbent_reaches_relevant_ = true;
@@ -201,6 +218,7 @@ class EventListenerEntry final
   const bool attribute_handler_;
   const bool passive_specified_;
   const bool passive_forced_for_document_target_;
+  bool from_content_attribute_ = false;
   bool removed_ = false;
   cppgc::Member<EventListenerEntry> next_;
   cppgc::Member<NativeEventListener> native_listener_;
@@ -320,10 +338,22 @@ class EventTarget : public bindings::ScriptWrappable {
   // EventTarget::RemoveAllEventListeners() does for document.open().
   void RemoveAllEventListeners();
 
+  // What an element of SVG shares with its copies in the shadow trees of <use>
+  // elements. Blink's CopyEventListenersNotCreatedFromMarkupToTarget(): those
+  // of markup came with the copy's attributes.
+  void CopyListenersNotFromMarkupTo(EventTarget& target) const;
+  // Adds the listener of another target, unless it is there already, and
+  // removes the one that is the same as another target's.
+  void AddCopyOfListener(const EventListenerEntry& entry);
+  void RemoveCopyOfListener(const EventListenerEntry& entry);
+
  protected:
   // Called once a listener of `type` has joined or left, as Blink's
   // AddedEventListener() and RemovedEventListener() are.
   virtual void ListenersChanged(std::u16string_view type) {}
+  // The same with the listener, after that, for a target that shares it.
+  virtual void DidAddListener(const EventListenerEntry& entry) {}
+  virtual void DidRemoveListener(const EventListenerEntry& entry) {}
   // Dispatches `event`: at this target alone, as Blink's
   // EventTarget::DispatchEventInternal() does. A node goes through the tree.
   virtual DispatchEventResult DispatchEventInternal(Event* event);

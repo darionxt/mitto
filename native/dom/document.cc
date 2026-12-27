@@ -190,6 +190,7 @@
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_element_factory.h"
 #include "mitto/dom/svg_elements.h"
+#include "mitto/dom/svg_use_element.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/transform_source.h"
 #include "mitto/dom/tree_walker.h"
@@ -454,6 +455,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   last_focused_radio_buttons_.Trace(visitor);
   dirty_shadow_roots_.Trace(visitor);
   inputs_waiting_for_shadow_trees_.Trace(visitor);
+  uses_waiting_for_shadow_trees_.Trace(visitor);
 }
 
 void Document::SetPopoverHintStackParent(HTMLElement* parent) {
@@ -2038,6 +2040,7 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
   UpdateAnimationTimingIfNeeded();
   HTMLInputElement::CreateScheduledShadowTrees(*this);
   EvaluateMediaQueryListIfNeeded();
+  SVGUseElement::UpdateShadowTrees(*this);
   if (!box_tree_) {
     box_tree_ = bindings::MakeGarbageCollected<BoxTree>(
         *this, EnsureStyleEngineOfWindow());

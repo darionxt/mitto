@@ -482,7 +482,8 @@ LineBreaker::LineBreaker(InlineNode node,
     const SvgInlineNodeData& svg_data = node_.SvgNodeData();
     const SvgCharacterDataList& characters = svg_data.character_data_list;
     needs_svg_segmentation_ =
-        !svg_data.text_length_range_list.empty() || characters.size() > 1 ||
+        !svg_data.text_length_range_list.empty() ||
+        !svg_data.text_path_range_list.empty() || characters.size() > 1 ||
         (!characters.empty() && characters.front().first != 0);
     if (needs_svg_segmentation_) {
       svg_resolved_iterator_.emplace(characters);
@@ -1522,6 +1523,13 @@ void LineBreaker::SplitTextIntoSegments(
 
 bool LineBreaker::ShouldCreateNewSvgSegment() {
   DCHECK(is_svg_text_);
+  for (const SvgTextContentRange& range :
+       node_.SvgNodeData().text_path_range_list) {
+    if (range.start_index <= svg_addressable_offset_ &&
+        svg_addressable_offset_ <= range.end_index) {
+      return true;
+    }
+  }
   for (const SvgTextContentRange& range :
        node_.SvgNodeData().text_length_range_list) {
     if (static_cast<SVGTextContentElement&>(*range.layout_object->GetNode())

@@ -48,6 +48,7 @@
 
 #include <optional>
 
+#include "mitto/css/svg_path.h"
 #include "mitto/geometry/path.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/rect_f.h"
@@ -66,6 +67,9 @@ std::optional<Path> GetBasicShapePath(const CssValue& shape,
 
 // The outline of a path() as it is written, in pixels of a zoom of 1.
 Path GetUnzoomedPath(const CssPathValue& path);
+// That of the data of a path, which a fill covers where any part of it goes
+// around.
+Path GetUnzoomedPath(const SvgPath& path);
 
 // Whether a circle() or an ellipse() gives its center: one that doesn't takes
 // the center from what uses it, such as offset-position.

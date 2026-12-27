@@ -195,6 +195,7 @@ class HitTestingTransformState;
 class LayoutBox;
 class LayoutBoxModelObject;
 class LayoutObject;
+class LayoutSVGForeignObject;
 class LayoutView;
 class Node;
 class PhysicalBoxFragment;
@@ -558,6 +559,9 @@ class PaintLayerTree final : public cppgc::GarbageCollected<PaintLayerTree> {
   void Trace(cppgc::Visitor* visitor) const;
 
   PaintLayer& RootLayer() const { return *root_layer_; }
+  // The layer of a <foreignObject>, whose svg hit tests it in the order of its
+  // boxes.
+  PaintLayer& LayerOf(const LayoutSVGForeignObject& foreign_object) const;
 
 #if DCHECK_IS_ON()
   // Whether the view's layers would come out the same if they were made now.
@@ -567,6 +571,10 @@ class PaintLayerTree final : public cppgc::GarbageCollected<PaintLayerTree> {
  private:
   const cppgc::Member<FragmentsByColumn> fragments_by_column_;
   cppgc::Member<PaintLayer> root_layer_;
+  // The layers of the <foreignObject>s, and which is whose. The view keeps the
+  // boxes until it drops the layers, so the keys are not traced.
+  HeapVector<PaintLayer> foreign_object_layers_;
+  absl::flat_hash_map<const LayoutObject*, size_t> foreign_object_indices_;
 };
 
 // LayoutView::HitTest() and HitTestNoLifecycleUpdate(), which the caller

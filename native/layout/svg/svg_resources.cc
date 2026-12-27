@@ -86,8 +86,8 @@ const LayoutSVGHiddenContainer* ResourceFor(const LayoutObject& object,
     return nullptr;
   }
 
-  const Element* const element =
-      object.View()->GetSvgResourceTargets().Find(TreeScopeOf(*node), id);
+  const Element* const element = object.View()->GetSvgResourceTargets().Find(
+      OriginatingTreeScopeOf(*node), id);
   return element
              ? DynamicTo<LayoutSVGHiddenContainer>(element->GetLayoutObject())
              : nullptr;

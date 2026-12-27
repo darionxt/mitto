@@ -55,6 +55,7 @@
 #include "mitto/layout/layout_image.h"
 #include "mitto/layout/layout_image_resource.h"
 #include "mitto/layout/natural_sizing_info.h"
+#include "mitto/layout/svg/layout_svg_image.h"
 #include "ui/gfx/geometry/size_f.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
@@ -674,8 +675,11 @@ void ImageLoader::UpdateImageState(Resource* new_image_content) {
 }
 
 LayoutImageResource* ImageLoader::GetLayoutImageResource() const {
-  const auto* const layout_image =
-      DynamicTo<LayoutImage>(element_->GetLayoutObject());
+  LayoutObject* const layout_object = element_->GetLayoutObject();
+  if (const auto* const svg_image = DynamicTo<LayoutSVGImage>(layout_object)) {
+    return svg_image->ImageResource();
+  }
+  const auto* const layout_image = DynamicTo<LayoutImage>(layout_object);
   // An image of the style doesn't belong to the loader.
   return layout_image && !layout_image->IsGeneratedContent()
              ? layout_image->ImageResource()

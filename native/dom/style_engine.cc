@@ -109,6 +109,7 @@
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/style_resolver.h"
 #include "mitto/dom/text_control_element.h"
+#include "mitto/dom/tree_scope.h"
 #include "mitto/dom/user_agent_part.h"
 #include "mitto/dom/web_font_fetches.h"
 #include "mitto/dom/window.h"
@@ -892,8 +893,10 @@ StyleEngine::KeyframesMatch StyleEngine::FindKeyframesRule(
       return match;
     }
   }
-  // The user agent's own are for view transitions alone.
-  return find_in(element.TreeRoot());
+  // Those of the tree that the element is of, if it is a copy of one in the
+  // shadow tree of a <use> (ScopedResolverFor()). The user agent's own are for
+  // view transitions alone.
+  return find_in(OriginatingTreeScopeOf(element));
 }
 
 PhysicalSize StyleEngine::InitialContainingBlockSize() const {
