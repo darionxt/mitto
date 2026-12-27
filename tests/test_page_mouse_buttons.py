@@ -16,6 +16,7 @@ import pytest
 import mitto
 from mitto import _native
 from mitto._errors import PageInputError, PageTimeoutError
+from mitto._input import button_samples
 from tests.local_server import QuietServer
 from tools.capture.input_form import input_normal_form
 from tools.parity import BASELINES_DIRECTORY
@@ -94,7 +95,8 @@ class Case:
     Attributes:
         body: What the page's body holds. "OTHER" stands for the address of another site with the same pages.
         steps: What happens, in turn: a place that the mouse moves to, a button that goes down ("+left") or comes up
-            ("-left"), a key ("press Tab") or a script.
+            ("-left"), several of them in one input ("+left -left"), since a page counts clicks by the time between them,
+            a key ("press Tab") or a script.
         log: What the page logs, without the moves.
         script: A script that then gives `result`.
     """
@@ -116,12 +118,12 @@ CASES: Mapping[str, Case] = {
     "the right button": Case(_TWO, [(50, 50), "+right", "-right"], [*_click("a", "right"), "contextmenu a 2,0,0"]),
     "a double click": Case(
         _TWO,
-        [(50, 50), *_CLICK, *_CLICK],
+        [(50, 50), "+left -left +left -left"],
         [*_click("a"), *_click("a", count=2), "dblclick a 0,0,2"],
     ),
     "four clicks": Case(
         _TWO,
-        [(50, 50), *_CLICK, *_CLICK, *_CLICK, *_CLICK],
+        [(50, 50), "+left -left +left -left +left -left +left -left"],
         [
             *_click("a"),
             *_click("a", count=2),
@@ -323,6 +325,9 @@ def page(session: mitto.Session, url: str) -> Iterator[Any]:
 def _do(page: Any, step: tuple[int, int] | str) -> None:
     if not isinstance(step, str):
         page.mouse.move([(*step, 0)], timeout=_TIMEOUT)
+    elif step[0] in "+-" and " " in step:
+        buttons = [button_samples(button[1:], down=button[0] == "+", after=None) for button in step.split()]
+        page._play(b"".join(buttons), _TIMEOUT)
     elif step.startswith("+"):
         page.mouse.down(step[1:], timeout=_TIMEOUT)
     elif step.startswith("-"):

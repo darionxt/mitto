@@ -14,6 +14,7 @@ import pytest
 
 import mitto
 from mitto import _native
+from mitto._input import button_samples
 from tests.local_server import QuietServer
 
 _TIMEOUT = 30
@@ -74,7 +75,8 @@ class Case:
     Attributes:
         body: What the page's body holds.
         steps: What happens, in turn: a place that the mouse moves to, in the viewport or in a text ("at p 3"; "at p 3 .9"
-            is further into that character), a button that goes down ("+left") or comes up ("-left"), a key that does
+            is further into that character), a button that goes down ("+left") or comes up ("-left"), several of them in
+            one input ("+left -left"), since a page counts clicks by the time between them, a key that does
             ("keydown Shift", "keyup Shift"), "look" for what is selected by then, or "settled" for two frames.
         selected: What each "look" gives, and the end.
         log: The events, each with its target.
@@ -87,6 +89,8 @@ class Case:
 
 
 _CLICK: Sequence[str] = ("+left", "-left")
+_DOUBLE_CLICK = "+left -left +left -left"
+_TRIPLE_CLICK = f"{_DOUBLE_CLICK} +left -left"
 _TWO = '<p id="p">alpha beta gamma</p><p id="q">one two</p>'
 _FIELD = '<p id="p">alpha beta gamma</p><input id="field" value="alpha beta">'
 # What a press that selects logs, and the click that it ends as.
@@ -101,17 +105,17 @@ CASES: Mapping[str, Case] = {
     # On Windows the word has the space behind it, but not the one before.
     "a double click": Case(
         _TWO,
-        ["at p 7", *_CLICK, "+left", "look", "-left"],
+        ["at p 7", "+left -left +left", "look", "-left"],
         ["p/6 p/11"] * 2,
         [*_DOWN, *_UP, *_DOWN, *_UP, "dblclick p"],
     ),
     "a double click on the last word": Case(
-        _TWO, ["at p 12", *_CLICK, *_CLICK], ["p/11 p/16"], [*_DOWN, *_UP, *_DOWN, *_UP, "dblclick p"]
+        _TWO, ["at p 12", _DOUBLE_CLICK], ["p/11 p/16"], [*_DOWN, *_UP, *_DOWN, *_UP, "dblclick p"]
     ),
     # A paragraph has the break behind it.
     "a triple click": Case(
         _TWO,
-        ["at p 7", *_CLICK, *_CLICK, *_CLICK],
+        ["at p 7", _TRIPLE_CLICK],
         ["p/0 q/0"],
         [*_DOWN, *_UP, *_DOWN, *_UP, "dblclick p", *_DOWN, *_UP],
     ),
@@ -129,14 +133,14 @@ CASES: Mapping[str, Case] = {
     ),
     "Shift and a click after a double click": Case(
         _TWO,
-        ["at p 7", *_CLICK, *_CLICK, "keydown Shift", "at p 12", *_CLICK, "look", "at p 2", *_CLICK, "keyup Shift"],
+        ["at p 7", _DOUBLE_CLICK, "keydown Shift", "at p 12", *_CLICK, "look", "at p 2", *_CLICK, "keyup Shift"],
         ["p/6 p/16", "p/10 p/0"],
         [*_DOWN, *_UP, *_DOWN, *_UP, "dblclick p", *_DOWN, *_UP, *_DOWN, *_UP],
     ),
     # Typing over the word ends the selecting by words. By Blink's source, not recorded.
     "Shift and a click after typing over a word": Case(
         '<p id="p" contenteditable>alpha beta gamma</p>',
-        ["at p 7", *_CLICK, *_CLICK, "keydown x", "keyup x", "look", "keydown Shift", "at p 9", *_CLICK, "keyup Shift"],
+        ["at p 7", _DOUBLE_CLICK, "keydown x", "keyup x", "look", "keydown Shift", "at p 9", *_CLICK, "keyup Shift"],
         ["p/7 p/7", "p/7 p/9"],
         [*_DOWN, *_UP, *_DOWN, *_UP, "dblclick p", *_DOWN, *_UP],
     ),
@@ -152,13 +156,13 @@ CASES: Mapping[str, Case] = {
     ),
     "a drag of words": Case(
         _TWO,
-        ["at p 7", *_CLICK, "+left", "at p 12", "look", "at p 2", "-left"],
+        ["at p 7", "+left -left +left", "at p 12", "look", "at p 2", "-left"],
         ["p/6 p/16", "p/10 p/0"],
         [*_DOWN, *_UP, *_DOWN, *_UP, "dblclick p"],
     ),
     "a drag of paragraphs": Case(
         _TWO,
-        ["at p 7", *_CLICK, *_CLICK, "+left", "at q 5", "-left"],
+        ["at p 7", "+left -left +left -left +left", "at q 5", "-left"],
         ["p/0 q/7"],
         [*_DOWN, *_UP, *_DOWN, *_UP, "dblclick p", *_DOWN, "mouseup q", "click body"],
     ),
@@ -221,7 +225,7 @@ CASES: Mapping[str, Case] = {
     ),
     "a triple click beside what user-select excludes": Case(
         '<p id="p">one <b id="b" style="user-select: none">two</b> three</p>',
-        ["at p 1", *_CLICK, *_CLICK, *_CLICK],
+        ["at p 1", _TRIPLE_CLICK],
         ["p/0 p/4"],
         [*_DOWN, *_UP, *_DOWN, *_UP, "dblclick p", *_DOWN, *_UP],
     ),
@@ -266,13 +270,13 @@ CASES: Mapping[str, Case] = {
     "a click in a field": Case(_FIELD, ["at field 2", *_CLICK], ["2-2 forward"], _FIELD_CLICK),
     "a double click in a field": Case(
         _FIELD,
-        ["at field 2", *_CLICK, *_CLICK],
+        ["at field 2", _DOUBLE_CLICK],
         ["0-6 forward"],
         [*_FIELD_CLICK, *_FIELD_CLICK, "dblclick field", "select field"],
     ),
     "a triple click in a field": Case(
         _FIELD,
-        ["at field 2", *_CLICK, *_CLICK, *_CLICK],
+        ["at field 2", _TRIPLE_CLICK],
         ["0-10 forward"],
         [*_FIELD_CLICK, *_FIELD_CLICK, "dblclick field", "select field", *_FIELD_CLICK, "select field"],
     ),
@@ -365,6 +369,9 @@ def _do(page: Any, step: tuple[int, int] | str, looks: list[str]) -> None:
     elif step.startswith("at "):
         x, y = page.evaluate(place_script(step), timeout=_TIMEOUT)
         page.mouse.move([(x, y, 0)], timeout=_TIMEOUT)
+    elif step[0] in "+-" and " " in step:
+        buttons = [button_samples(button[1:], down=button[0] == "+", after=None) for button in step.split()]
+        page._play(b"".join(buttons), _TIMEOUT)
     elif step.startswith("+"):
         page.mouse.down(step[1:], timeout=_TIMEOUT)
     elif step.startswith("-"):
