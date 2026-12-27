@@ -176,9 +176,7 @@ void FrameScrolling::RestoreHiddenViewport(LayoutView& view) {
 }
 
 void FrameScrolling::EnqueueScrollAnchoringAdjustment(ScrollableArea& area) {
-  if (!std::ranges::contains(anchoring_adjustments_.ToStdVector(), &area)) {
-    anchoring_adjustments_.push_back(&area);
-  }
+  anchoring_adjustments_.push_back(&area);
 }
 
 void FrameScrolling::PerformScrollAnchoringAdjustments() {

@@ -120,7 +120,8 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   // is not as wide as it was, and stays at its start.
   void RestoreHiddenViewport(LayoutView& view);
   // The areas that a layout goes through and whose content is to stay where it
-  // is, and the scrolls that keep it there, once the layout is done.
+  // is, each of which asks once, and the scrolls that keep it there, once the
+  // layout is done.
   void EnqueueScrollAnchoringAdjustment(ScrollableArea& area);
   void PerformScrollAnchoringAdjustments();
   // What an area owes for such a move: its events, which the frame after the

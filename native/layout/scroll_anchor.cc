@@ -39,6 +39,11 @@
 // Copyright (C) 2009 Google Inc. All rights reserved.
 // Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
 //               (http://www.torchmobile.com/)
+//           (C) 2005 Allan Sandfeld Jensen (kde@carewolf.com)
+//           (C) 2005, 2006 Samuel Weinig (sam.weinig@gmail.com)
+// Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2013 Adobe Systems Incorporated. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public

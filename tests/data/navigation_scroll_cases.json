@@ -1,5 +1,5 @@
 {
- "chrome": "Chrome/157.0.8103.39, headless on Windows, over HTTP from 127.0.0.1, its scale by --force-device-scale-factor",
+ "chrome": "Chrome/157.0.8103.39, headless on Windows, over HTTP from 127.0.0.1, its scale by --force-device-scale-factor. Those with scroll anchoring are Chrome/157.0.8103.79's, headless on macOS, which gives the others the same values",
  "cases": {
   "new document: without a fragment": {
    "lines": [
@@ -154,6 +154,18 @@
     "frame 2 0,1000",
     "frame 3 0,1000",
     "end 0,1000"
+   ],
+   "scrolled": true
+  },
+  "new document: content above it in the second frame, with scroll anchoring": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1000",
+    "frame 2 0,1000",
+    "frame 3 0,1500",
+    "end 0,1500"
    ],
    "scrolled": true
   },
@@ -645,6 +657,30 @@
    ],
    "scrolled": true
   },
+  "back: a page that has grown above": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,2000",
+    "frame 2 0,2000",
+    "frame 3 0,2000",
+    "end 0,2000"
+   ],
+   "scrolled": true
+  },
+  "back: a page that has grown above, with a fragment": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,2000",
+    "frame 2 0,2000",
+    "frame 3 0,2000",
+    "end 0,2000"
+   ],
+   "scrolled": true
+  },
   "back: a page that scrolls at DOMContentLoaded": {
    "lines": [
     "DOMContentLoaded",
@@ -848,6 +884,30 @@
     "frame 2 0,950",
     "frame 3 0,950",
     "end 0,950"
+   ],
+   "scrolled": true
+  },
+  "reload: a page that has grown above": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,2000",
+    "frame 2 0,2000",
+    "frame 3 0,2000",
+    "end 0,2000"
+   ],
+   "scrolled": true
+  },
+  "reload: a page that has grown above, with a fragment": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,2000",
+    "frame 2 0,2000",
+    "frame 3 0,2000",
+    "end 0,2000"
    ],
    "scrolled": true
   },
