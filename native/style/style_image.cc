@@ -194,7 +194,7 @@ class Resolver {
         return base::WrapRefCounted(&value);
       }
       return base::MakeRefCounted<CssCrossfadeValue>(
-          std::move(from), std::move(to), std::move(weight));
+          image->syntax(), std::move(from), std::move(to), std::move(weight));
     }
     if (const auto* const set = DynamicTo<CssImageSetValue>(&value)) {
       std::vector<CssImageSetValue::Option> options = set->Options();
@@ -371,7 +371,7 @@ class ValueBuilder {
     }
     if (const auto* const image = DynamicTo<CssCrossfadeValue>(&value)) {
       return base::MakeRefCounted<CssCrossfadeValue>(
-          Build(image->FromImage()), Build(image->ToImage()),
+          image->syntax(), Build(image->FromImage()), Build(image->ToImage()),
           base::WrapRefCounted(&image->Percentage()));
     }
     if (const auto* const image = DynamicTo<CssColorImageValue>(&value)) {
