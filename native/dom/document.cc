@@ -4107,4 +4107,12 @@ void Document::Write(const std::u16string& text,
   parser->Insert(text);
 }
 
+Node* EventTargetNodeForDocument(const Document& document) {
+  Node* node = document.FocusedElement();
+  if (!node && document.IsHTMLDocument()) {
+    node = document.Body();
+  }
+  return node ? node : document.DocumentElement();
+}
+
 }  // namespace mitto
