@@ -740,9 +740,24 @@ class AsyncPage:
             PageTimeoutError: As Page._perform_actions() does.
             RuntimeError: If this runs on another event loop than its AsyncSession's.
         """
-        # Refuses a wrong timeout before the typist takes the keys for pressed.
-        to_seconds(timeout)
-        await self._play(self._typist.perform(sources, self._scale), timeout)
+        seconds = to_seconds(timeout)
+        steps = self._typist.perform(sources, self._scale)
+        answer: object = None
+        try:
+            async with asyncio.timeout(seconds):
+                while True:
+                    try:
+                        step = steps.send(answer)
+                    except StopIteration:
+                        return
+                    if isinstance(step, str):
+                        answer = await self._evaluate(step, None, OWN_WINDOW)
+                    else:
+                        await self._play(step, None)
+                        answer = None
+        except TimeoutError:
+            assert seconds is not None
+            raise PageTimeoutError(seconds, INPUT_END) from None
 
     async def _evaluate(self, expression: str, timeout: float | None, window: int) -> Any:
         """Run a script in `window`, as evaluate() does in the Page's own."""

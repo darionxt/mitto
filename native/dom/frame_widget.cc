@@ -55,6 +55,7 @@
 #include "mitto/dom/drag_controller.h"
 #include "mitto/dom/drag_operation.h"
 #include "mitto/dom/drop_data.h"
+#include "mitto/dom/element.h"
 #include "mitto/dom/event_handler.h"
 #include "mitto/dom/event_handling_util.h"
 #include "mitto/dom/event_loop.h"
@@ -318,6 +319,11 @@ WebInputEventResult FrameWidget::HandleKeyEvent(const WebKeyboardEvent& event) {
     // WebViewImpl::SendContextMenuEvent().
     RunInContextOf(top_->GetFocusController().FocusedOrMainFrame(),
                    [](Document& document) {
+                     // Firefox reveal focus based on "keydown" event but not
+                     // "contextmenu" event, we match FF.
+                     if (Element* const focused = document.FocusedElement()) {
+                       focused->ScrollIntoViewIfNeeded(std::nullopt);
+                     }
                      document.EnsureEventHandler().ShowNonLocatedContextMenu();
                    });
     return WebInputEventResult::kHandledSystem;

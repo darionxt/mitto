@@ -15,7 +15,7 @@ import pytest
 
 import mitto
 from mitto import _native
-from mitto._errors import PageInputError
+from mitto._errors import PageInputError, PageTimeoutError
 from tests.local_server import QuietServer
 from tools.capture.input_form import input_normal_form
 from tools.parity import BASELINES_DIRECTORY
@@ -456,17 +456,126 @@ def test_a_button_is_pressed_in_the_viewport_alone(page: Any) -> None:
     assert _taken(page) == [*_click("a"), *_click("a", "right"), "contextmenu a 2,0,0"]
 
 
-def test_webdrivers_pointer_clicks_an_element(page: Any) -> None:
-    actions: list[dict[str, object]] = [
-        {"type": "pointerMove", "x": 0, "y": 0, "origin": {"selector": "#b"}},
-        {"type": "pointerDown", "button": 0},
-        {"type": "pause", "duration": 20},
-        {"type": "pointerUp", "button": 0},
-    ]
-    page.evaluate("addEventListener('click', ({clientX, clientY}) => { globalThis.at = [clientX, clientY]; }); 0")
+def _point(page: Any, *actions: dict[str, object]) -> None:
+    """Play the actions of a WebDriver pointer."""
     page._perform_actions([{"type": "pointer", "id": "mouse", "actions": actions}], timeout=_TIMEOUT)
+
+
+def _to(*selectors: str, x: float = 0, y: float = 0) -> dict[str, object]:
+    return {"type": "pointerMove", "x": x, "y": y, "origin": {"selectors": list(selectors)}}
+
+
+def _drive(what: str) -> dict[str, object]:
+    return {"type": what, "button": 0}
+
+
+_LOG_CLICKS = "addEventListener('click', ({clientX, clientY}) => { globalThis.at = [clientX, clientY]; }); 0"
+
+
+# By the source of ChromeDriver, as are the tests of WebDriver's pointer after it.
+def test_webdrivers_pointer_clicks_an_element(page: Any) -> None:
+    page.evaluate(_LOG_CLICKS, timeout=_TIMEOUT)
+    pause = {"type": "pause", "duration": 20}
+    _point(page, _to("#b"), _drive("pointerDown"), pause, _drive("pointerUp"))
     assert _taken(page) == _click("b")
     assert page.evaluate("at", timeout=_TIMEOUT) == [250, 50]
-    actions[0]["origin"] = {"selector": "#missing"}
-    with pytest.raises(PageInputError, match="#missing"):
-        page._perform_actions([{"type": "pointer", "id": "mouse", "actions": actions}], timeout=_TIMEOUT)
+
+
+def test_webdrivers_pointer_finds_an_element_in_a_shadow_tree(page: Any) -> None:
+    page.evaluate(
+        """b.attachShadow({mode: "open"}).innerHTML =
+          `<style>div { position: absolute; top: 60px; width: 100px; height: 20px }</style><div></div>`;"""
+        + _LOG_CLICKS,
+        timeout=_TIMEOUT,
+    )
+    _point(page, _to("#b", "div", x=-10.5, y=3), _drive("pointerDown"), _drive("pointerUp"))
+    assert page.evaluate("at", timeout=_TIMEOUT) == [239, 73]
+
+
+# An inline element's first box has no width where its line breaks before its text.
+def test_webdrivers_pointer_goes_to_the_first_box_with_a_size(page: Any) -> None:
+    page.evaluate(
+        """document.body.innerHTML = `<div style="width: 100px; font: 20px/20px monospace"><span id="text"><img
+          style="width: 0; height: 20px"><br><img style="width: 60px; height: 20px"></span></div>`;"""
+        + _LOG_CLICKS,
+        timeout=_TIMEOUT,
+    )
+    [first, second] = page.evaluate(
+        "[...text.getClientRects()].map(({x, y, width, height}) => [x, y, width, height])", timeout=_TIMEOUT
+    )
+    assert first[2] == 0
+    _point(page, _to("#text"), _drive("pointerDown"), _drive("pointerUp"))
+    x, y, width, height = second
+    assert page.evaluate("at", timeout=_TIMEOUT) == [int(x + width / 2), int(y + height / 2)]
+
+
+def test_webdrivers_pointer_scrolls_to_an_element(page: Any) -> None:
+    page.evaluate("b.style.top = '3000px';" + _LOG_CLICKS, timeout=_TIMEOUT)
+    _point(page, _to("#b"), _drive("pointerDown"), _drive("pointerUp"))
+    at, scrolled, height = page.evaluate("[at, scrollY, innerHeight]", timeout=_TIMEOUT)
+    # At the viewport's end.
+    assert (at, scrolled) == ([250, height - 50], 3100 - height)
+    # One in view stays where it is.
+    page.evaluate("scrollBy(0, 100); 0", timeout=_TIMEOUT)
+    _point(page, _to("#b"))
+    assert page.evaluate("scrollY", timeout=_TIMEOUT) == scrolled + 100
+
+
+# As one that another element covers is not in view.
+def test_webdrivers_pointer_scrolls_to_a_covered_element(page: Any) -> None:
+    page.evaluate(
+        """document.body.style.height = "5000px"; b.style.top = "1000px"; scrollTo(0, 900);
+        a.style = "position: fixed; left: 200px; top: 100px"; 0""",
+        timeout=_TIMEOUT,
+    )
+    _point(page, _to("#b"))
+    assert page.evaluate("scrollY === 1100 - innerHeight", timeout=_TIMEOUT)
+
+
+def test_webdrivers_pointer_goes_on_from_where_it_was(page: Any) -> None:
+    page.evaluate(_LOG_CLICKS, timeout=_TIMEOUT)
+    _point(page, _to("#b"))
+    # The element goes, the pointer stays.
+    page.evaluate("b.style.left = '400px'; 0", timeout=_TIMEOUT)
+    move = {"type": "pointerMove", "x": -200, "y": 1, "origin": "pointer"}
+    _point(page, move, _drive("pointerDown"), _drive("pointerUp"))
+    assert page.evaluate("at", timeout=_TIMEOUT) == [50, 51]
+
+
+def test_an_action_that_fails_leaves_what_came_before_it(page: Any) -> None:
+    with pytest.raises(PageInputError, match="no element matches '#missing'"):
+        _point(page, _to("#b"), _drive("pointerDown"), _to("#missing"), _drive("pointerUp"))
+    assert _taken(page) == _down("b")
+    with pytest.raises(PageInputError, match="outside the viewport"):
+        _point(page, _to("#b", y=100_000))
+    page.evaluate("b.insertAdjacentHTML('beforeend', '<p id=hidden hidden>'); 0", timeout=_TIMEOUT)
+    with pytest.raises(PageInputError, match="has no box"):
+        _point(page, _to("#hidden"))
+    _point(page, _drive("pointerUp"))
+    assert _taken(page) == _click("b")[2:]
+
+
+def test_webdrivers_actions_have_one_timeout(page: Any) -> None:
+    actions = [{"type": "pause", "duration": 200}] * 3 + [{"type": "pointerMove", "x": 50, "y": 50}]
+    page.evaluate("globalThis.moved = 0; onmousemove = () => ++moved; 0", timeout=_TIMEOUT)
+    with pytest.raises(PageTimeoutError, match=r"the end of the input did not arrive within 0\.3 seconds"):
+        page._perform_actions([{"type": "pointer", "id": "mouse", "actions": actions}], timeout=0.3)
+    # Waits for the pause that was played then, and nothing comes behind it.
+    _point(page, {"type": "pause", "duration": 300})
+    assert page.evaluate("moved", timeout=_TIMEOUT) == 0
+
+
+# By the source of Blink's WebFrameWidgetImpl, which reveals the element before the event, as Chrome's menu does.
+def test_the_menu_key_scrolls_to_the_element_with_the_focus(page: Any) -> None:
+    page.evaluate(
+        """document.body.insertAdjacentHTML("beforeend", '<button id="button" style="top: 3000px"></button>');
+        button.focus({preventScroll: true});
+        addEventListener("contextmenu", ({clientY}) => { globalThis.at = [clientY, scrollY]; });
+        0""",
+        timeout=_TIMEOUT,
+    )
+    assert page.evaluate("scrollY", timeout=_TIMEOUT) == 0
+    page.press("ContextMenu", timeout=_TIMEOUT)
+    at, scrolled, height = page.evaluate("[at[0], at[1], innerHeight]", timeout=_TIMEOUT)
+    assert scrolled == round(3050 - height / 2)
+    assert at == pytest.approx(height / 2, abs=1)

@@ -6,17 +6,23 @@ a Session's Machine belongs to. It waits for nothing and knows no Page. The Page
 from the same US layout, so nothing here says what an event holds.
 """
 
+# Upstream: chrome/test/chromedriver/js/get_element_location.js
+# Upstream: chrome/test/chromedriver/window_commands.cc
+
+import itertools
+import json
 import math
 import random
 import secrets
 import string
 import struct
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from statistics import NormalDist
 from typing import Final, Self, cast
 
 from mitto._arguments import require_type
+from mitto._errors import PageInputError
 from mitto._timeout import is_number
 
 __all__ = [
@@ -46,7 +52,6 @@ _FOCUS = 5
 _MOUSE_MOVE = 16
 _MOUSE_DOWN = 17
 _MOUSE_UP = 18
-_MOUSE_MOVE_TO_ELEMENT = 20
 
 _SAYS_SHIFT = 1
 _NEVER_REPEATS = 2
@@ -195,6 +200,40 @@ _WEBDRIVER_KEYS: Final = {
     "\t": ("Tab", ""),
     "\b": ("Backspace", ""),
 }
+
+# WindowViewportSize().
+_VIEWPORT_SCRIPT = "[Math.floor(innerWidth), Math.floor(innerHeight)]"
+
+# GetElementLocationInViewCenter(), whose element WebDriver has a reference to. A test's selectors find it here: the
+# first one in the document, and each other one in the shadow tree of the element before.
+_ELEMENT_SCRIPT = """
+(selectors => {
+  let element = null;
+  let tree = document;
+  for (const selector of selectors) {
+    element = tree?.querySelector(selector);
+    if (!element) return `no element matches '${selector}'`;
+    tree = element.shadowRoot;
+  }
+  const middle = () => {
+    const rects = [...element.getClientRects()];
+    const rect = rects.find(({width, height}) => width > 0 && height > 0) ?? rects[0];
+    return rect && [
+      0.5 * (Math.max(0, rect.left) + Math.min(innerWidth, rect.right)),
+      0.5 * (Math.max(0, rect.top) + Math.min(innerHeight, rect.bottom)),
+    ];
+  };
+  const isInView = () => {
+    const place = middle();
+    if (!place || place[0] <= 0 || place[1] <= 0 || place[0] >= innerWidth || place[1] >= innerHeight) return false;
+    for (let inner = element; inner; inner = inner.getRootNode().host) {
+      if (!inner.getRootNode().elementsFromPoint(...place).includes(inner)) return false;
+    }
+    return true;
+  };
+  if (!isInView()) element.scrollIntoView({behavior: "instant", block: "end", inline: "nearest"});
+  return middle() ?? `the element that matches '${selectors.at(-1)}' has no box`;
+})"""
 
 
 def find_key(name: str) -> UsKey:
@@ -457,7 +496,9 @@ class Typist:
         # The values and the buttons that WebDriver's actions have pressed and not released, and where they have moved a
         # pointer to, by the ID of their input source.
         self._pressed: dict[str, set[str]] = {}
-        self._places: dict[str, _Place] = {}
+        self._places: dict[str, tuple[int, int]] = {}
+        # Where the mouse was last moved for one of them.
+        self._pointed: tuple[int, int] | None = None
 
     def type(
         self,
@@ -540,60 +581,76 @@ class Typist:
         copied = _text(0.0, _CLIPBOARD, _encoded("text", text))
         return _packed([copied, *self._chord([_KEYS[_CONTROL], _KEYS["KeyV"]], self._hold())])
 
-    def perform(self, sources: Sequence[Mapping[str, object]], scale: float) -> bytes:
-        """Return the samples of WebDriver's actions, as ChromeDriver takes them, tick by tick.
+    def perform(self, sources: Sequence[Mapping[str, object]], scale: float) -> Generator[bytes | str, object, None]:
+        """Play WebDriver's actions tick by tick, as ChromeDriver does, which waits in a tick for the longest of its pauses
+        and moves. A pointer moves once at the start of its tick, however long that takes.
 
-        A pointer moves once at the start of its tick, however long that takes, as ChromeDriver moves one.
+        What an action presses is pressed for the calls after this one too, also if a later action fails.
 
         Args:
             sources: The input sources, each with its "type" and its "actions", whose durations are in milliseconds. The
-                origin of a pointer's move is "viewport", "pointer" or a dict with the "selector" of an element, which a
-                test names in place of WebDriver's reference to it.
+                origin of a pointer's move is "viewport", "pointer" or a dict with the "selectors" of an element, as
+                testdriver.js names one in place of WebDriver's reference to it.
             scale: The display's pixels to a CSS pixel.
 
+        Yields:
+            The samples to play next, or a script to run in the Page, whose result it is to be sent. Each has to have
+            ended before the next one is asked for.
+
         Raises:
-            ValueError: If the actions are not WebDriver's, or press a key that no US keyboard has.
-            NotImplementedError: If a source is a wheel, or a pointer that is no mouse.
+            ValueError: If the actions are not WebDriver's, or press a key that no US keyboard has, before anything is
+                yielded.
+            NotImplementedError: If a source is a wheel, or a pointer that is no mouse, before anything is yielded.
+            PageInputError: If no element matches the selectors that a pointer moves from, or it has no box, or the
+                pointer goes to a place outside the viewport.
         """
-        pressed = {source: set(values) for source, values in self._pressed.items()}
-        places = dict(self._places)
         columns = [_source_actions(source) for source in sources]
-        samples: list[_Sample] = []
-        at = 0.0
-        for tick in range(max((len(column.actions) for column in columns), default=0)):
+        width = height = 0.0
+        if any(column.is_pointer and column.actions for column in columns):
+            width, height = _two_numbers((yield _VIEWPORT_SCRIPT))
+        for tick in itertools.zip_longest(*(column.actions for column in columns)):
             longest = 0.0
-            for column in columns:
-                if tick >= len(column.actions):
-                    continue
-                action = column.actions[tick]
-                held = pressed.setdefault(column.source, set())
+            for column, action in zip(columns, tick, strict=True):
+                held = self._pressed.setdefault(column.source, set())
+                before = self._places.get(column.source, (0, 0))
                 match action:
-                    case {"type": "pause"}:
-                        longest = max(longest, _action_seconds(action))
-                    case {"type": "keyDown" | "keyUp" as kind, "value": str(value)} if not column.is_pointer:
-                        samples += _webdriver_key(at, kind == "keyDown", value, held)
-                    case {"type": "pointerMove"} if column.is_pointer:
-                        places[column.source] = _webdriver_place(action, places.get(column.source, _Place()))
-                        samples.append(places[column.source].move(at, scale))
-                        longest = max(longest, _action_seconds(action))
-                    case {"type": "pointerDown" | "pointerUp" as kind, "button": int(button)} if (
-                        column.is_pointer and button in _WEBDRIVER_BUTTONS
-                    ):
-                        # A pointer that has not moved is in the viewport's corner.
-                        if column.source not in places:
-                            places[column.source] = _Place()
-                            samples.append(places[column.source].move(at, scale))
-                        samples += _webdriver_button(at, kind == "pointerDown", button, held)
-                    case _:
-                        what = action.get("button" if column.is_pointer else "value")
-                        raise ValueError(f"no {column.kind} action is {action.get('type')!r} of {what!r}")
-            at += longest
-        # The last tick ends with its longest pause.
-        samples.append(_Sample(at, _PAUSE))
-        packed = _packed(samples)
-        self._pressed = {source: held for source, held in pressed.items() if held}
-        self._places = places
-        return packed
+                    case _PauseAction(seconds):
+                        longest = max(longest, seconds)
+                    case _KeyAction():
+                        # Each press is one of its own, which ChromeDriver never calls a repeat, and a release of a key
+                        # that this source has not pressed plays nothing.
+                        if action.down or action.value in held:
+                            (held.add if action.down else held.discard)(action.value)
+                            yield _packed([action.sample()])
+                    case _MoveAction(origin, x, y, seconds):
+                        if origin == "pointer":
+                            x, y = before[0] + x, before[1] + y
+                        elif origin != "viewport":
+                            place = yield f"{_ELEMENT_SCRIPT}({json.dumps(origin)})"
+                            if isinstance(place, str):
+                                raise PageInputError(place)
+                            left, top = _two_numbers(place)
+                            x, y = int(left) + x, int(top) + y
+                        if not (0 <= x <= width and 0 <= y <= height):
+                            raise PageInputError(f"the pointer would go to {x:g},{y:g}, which is outside the viewport")
+                        self._places[column.source] = self._pointed = (int(x), int(y))
+                        yield _packed([_move(0, *self._pointed, scale)])
+                        longest = max(longest, seconds)
+                    case _ButtonAction(down, button):
+                        # WebDriver passes over a press of a button that is down and a release of one that is up.
+                        value = f"button {button}"
+                        if (value in held) == down:
+                            continue
+                        # One mouse stands for all the pointers, each of which is in the viewport's corner at first.
+                        if self._pointed != before:
+                            self._pointed = before
+                            yield _packed([_move(0, *before, scale)])
+                        (held.add if down else held.discard)(value)
+                        yield _packed([_button(0, down, button)])
+                    case None:
+                        pass
+            if longest:
+                yield _packed([_Sample(longest, _PAUSE)])
 
     def _strokes(
         self, typed: Sequence[tuple[UsKey, bool]], gaps: Sequence[float] | None, hold: float | None
@@ -640,18 +697,57 @@ class Typist:
 
 
 @dataclass(frozen=True, slots=True)
+class _PauseAction:
+    seconds: float
+
+
+@dataclass(frozen=True, slots=True)
+class _KeyAction:
+    down: bool
+    value: str
+
+    def sample(self) -> _Sample:
+        if (known := _WEBDRIVER_KEYS.get(self.value)) is not None:
+            code, character = known
+            return _key(0, self.down, _KEYS[code], flags=_NEVER_REPEATS, character=character)
+        key, shift = _TYPED.get(self.value, (UsKey("", 0), False))
+        flags = _NEVER_REPEATS | (_SAYS_SHIFT if shift else 0)
+        return _key(0, self.down, key, flags=flags, character=self.value)
+
+
+@dataclass(frozen=True, slots=True)
+class _ButtonAction:
+    down: bool
+    button: int
+
+
+@dataclass(frozen=True, slots=True)
+class _MoveAction:
+    """A pointer goes `x` and `y` CSS pixels from the "viewport"'s top left corner, from where the "pointer" is, or from the
+    middle of what shows of the element that the selectors find."""
+
+    origin: str | list[str]
+    x: float
+    y: float
+    seconds: float
+
+
+type _Action = _PauseAction | _KeyAction | _ButtonAction | _MoveAction
+
+
+@dataclass(frozen=True, slots=True)
 class _SourceActions:
     """What an input source of WebDriver does, tick by tick.
 
     Attributes:
         source: The ID of the source.
         kind: "key", "pointer" or "none".
-        actions: Its action of each tick.
+        actions: Its action of each tick, but for those that ChromeDriver plays nothing for, which are None.
     """
 
     source: str
     kind: str
-    actions: Sequence[Mapping[str, object]]
+    actions: Sequence[_Action | None]
 
     @property
     def is_pointer(self) -> bool:
@@ -673,11 +769,44 @@ def _source_actions(source: Mapping[str, object]) -> _SourceActions:
         raise NotImplementedError(f"a Page takes no pointer of the type {pointer!r} yet")
     if pointer != "mouse":
         raise ValueError(f"no pointer is of the type {pointer!r}")
+    actions = cast(Sequence[Mapping[str, object]], source.get("actions", ()))
     return _SourceActions(
         source=str(source.get("id", "")),
         kind=str(kind),
-        actions=cast(Sequence[Mapping[str, object]], source.get("actions", ())),
+        actions=[_webdriver_action(str(kind), action) for action in actions],
     )
+
+
+def _webdriver_action(kind: str, action: Mapping[str, object]) -> _Action | None:
+    """Return what an action of a source of the type `kind` does."""
+    match kind, action:
+        case _, {"type": "pause"}:
+            return _PauseAction(_action_seconds(action))
+        case "key", {"type": "keyDown" | "keyUp" as what, "value": str(value)}:
+            if len(value) != 1:
+                raise ValueError(f"the value of a key action is one character, not {value!r}")
+            if value not in _WEBDRIVER_KEYS and "\ue000" <= value <= "\uf8ff":
+                raise ValueError(f"no key of a US keyboard is WebDriver's U+{ord(value):04X}")
+            _encoded("value", value)
+            # ChromeDriver plays nothing for a carriage return.
+            return None if value == "\r" else _KeyAction(what == "keyDown", value)
+        case "pointer", {"type": "pointerDown" | "pointerUp" as what, "button": int(button)} if (
+            button in _WEBDRIVER_BUTTONS
+        ):
+            return _ButtonAction(what == "pointerDown", button)
+        case "pointer", {"type": "pointerMove"}:
+            x, y = _two_numbers([action.get("x"), action.get("y")])
+            match action.get("origin", "viewport"):
+                case "viewport" | "pointer" as origin:
+                    pass
+                case {"selectors": [str(), *_] as selectors}:
+                    origin = [str(selector) for selector in cast(Sequence[object], selectors)]
+                case origin:
+                    raise ValueError(f"no pointer moves from {origin!r}")
+            return _MoveAction(origin, x, y, _action_seconds(action))
+        case _:
+            what = action.get("button" if kind == "pointer" else "value")
+            raise ValueError(f"no {kind} action is {action.get('type')!r} of {what!r}")
 
 
 def _action_seconds(action: Mapping[str, object]) -> float:
@@ -688,74 +817,13 @@ def _action_seconds(action: Mapping[str, object]) -> float:
     return _require_seconds("the duration of an action", float(cast(float, milliseconds)) / 1000)
 
 
-@dataclass(frozen=True, slots=True)
-class _Place:
-    """Where a pointer of WebDriver is: so many CSS pixels from the viewport's top left corner, or from the middle of what
-    shows of the first element that `selector` matches as the pointer goes there. ChromeDriver keeps whole ones."""
-
-    x: int = 0
-    y: int = 0
-    selector: str | None = None
-
-    def move(self, at: float, scale: float) -> _Sample:
-        """Return the sample that moves the mouse here."""
-        if self.selector is None:
-            return _move(at, self.x, self.y, scale)
-        if self.x not in _MOUSE_PLACES or self.y not in _MOUSE_PLACES:
-            raise ValueError(f"{self.x},{self.y} is too far from an element for the mouse")
-        selector = _encoded_selector(self.selector)
-        return _Sample(at, _MOUSE_MOVE_TO_ELEMENT, struct.pack("<iiI", self.x, self.y, len(selector)) + selector)
-
-
-def _webdriver_place(action: Mapping[str, object], before: _Place) -> _Place:
-    """Return where a pointerMove goes, from the place `before` it for one that starts at the pointer. If that was at an
-    element, so is the new one, which mitto looks for again."""
-    x, y = action.get("x"), action.get("y")
-    if not is_number(x) or not is_number(y) or not (math.isfinite(cast(float, x)) and math.isfinite(cast(float, y))):
-        raise ValueError(f"a pointer moves to two numbers, not {x!r} and {y!r}")
-    x, y = math.floor(cast(float, x)), math.floor(cast(float, y))
-    match action.get("origin", "viewport"):
-        case "viewport":
-            return _Place(x, y)
-        case "pointer":
-            return _Place(before.x + x, before.y + y, before.selector)
-        case {"selector": str(selector)}:
-            return _Place(x, y, selector)
-        case origin:
-            raise ValueError(f"no pointer moves from {origin!r}")
-
-
-def _webdriver_button(at: float, down: bool, button: int, pressed: set[str]) -> list[_Sample]:
-    """Return the sample of a WebDriver button action, or none for a press of one that is among those `pressed` or a
-    release of one that is not, which WebDriver passes over. This keeps those up to date."""
-    value = f"button {button}"
-    if (value in pressed) == down:
-        return []
-    (pressed.add if down else pressed.discard)(value)
-    return [_button(at, down, button)]
-
-
-def _webdriver_key(at: float, down: bool, value: str, pressed: set[str]) -> list[_Sample]:
-    """Return the sample of a WebDriver key action, or none for one that ChromeDriver plays nothing for: a release of a
-    value that is not among those `pressed`, which this keeps up to date, or a carriage return."""
-    if len(value) != 1:
-        raise ValueError(f"the value of a key action is one character, not {value!r}")
-    if value == "\r" or (not down and value not in pressed):
-        return []
-    # Each press is one of its own, which ChromeDriver never calls a repeat.
-    flags = _NEVER_REPEATS
-    if (known := _WEBDRIVER_KEYS.get(value)) is not None:
-        code, character = known
-        key = _KEYS[code]
-    elif "\ue000" <= value <= "\uf8ff":
-        raise ValueError(f"no key of a US keyboard is WebDriver's U+{ord(value):04X}")
-    else:
-        _encoded("value", value)
-        character = value
-        key, shift = _TYPED.get(value, (UsKey("", 0), False))
-        flags |= _SAYS_SHIFT if shift else 0
-    (pressed.add if down else pressed.discard)(value)
-    return [_key(at, down, key, flags=flags, character=character)]
+def _two_numbers(place: object) -> tuple[float, float]:
+    """Return the x and y of an action, or of a script's result, which a page can change."""
+    match place:
+        case [x, y] if is_number(x) and is_number(y) and math.isfinite(x) and math.isfinite(y):
+            return float(x), float(y)
+        case _:
+            raise ValueError(f"a pointer moves to two numbers, not {place!r}")
 
 
 def _chord(keys: str) -> list[str]:

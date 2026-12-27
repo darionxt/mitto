@@ -128,15 +128,6 @@ base::expected<InputSample, std::string> InputSampleReader::Next() {
                           base::NumberToString(sample.button)}));
       }
       break;
-    case InputSampleKind::kMouseMoveToElement:
-      if (std::optional<std::string> refusal = ReadMousePlace(reader, sample)) {
-        return base::unexpected(*std::move(refusal));
-      }
-      if (std::optional<std::string> refusal =
-              ReadSelector(reader, sample.text)) {
-        return base::unexpected(*std::move(refusal));
-      }
-      break;
     default:
       return base::unexpected(base::StrCat(
           {"an input of the unknown kind ", base::NumberToString(kind)}));

@@ -1060,21 +1060,37 @@ class Page:
         self._play(self._typist.paste(text), timeout)
 
     def _perform_actions(self, sources: Sequence[Mapping[str, object]], *, timeout: float | None = None) -> None:
-        """Play the input sources of WebDriver's Perform Actions, as ChromeDriver does, and block until the last tick is
-        over, for the tests that drive a browser through it.
+        """Play the input sources of WebDriver's Perform Actions, tick by tick, as ChromeDriver does, and block until the
+        last tick is over, for the tests that drive a browser through it.
 
         Raises:
             ValueError: If the actions are not WebDriver's, or press a key that no US keyboard has, and as type() does.
             NotImplementedError: If a source is a wheel, or a pointer that is no mouse.
-            PageInputError: If no element matches the selector that a pointer moves from, or the pointer goes to a place
-                outside the viewport from there or presses a button outside it.
+            PageInputError: If no element matches the selectors that a pointer moves from, or it has no box, or the pointer
+                goes to a place outside the viewport. What came before that has been played.
             PageError: As type() does.
             PageEndedError: As type() does.
-            PageTimeoutError: As type() does.
+            PageTimeoutError: If the timeout passes before the last tick is over. What comes after the action that is
+                played then is not.
         """
-        # Refuses a wrong timeout before the typist takes the keys for pressed.
-        to_seconds(timeout)
-        self._play(self._typist.perform(sources, self._scale), timeout)
+        seconds = to_seconds(timeout)
+        deadline = None if seconds is None else time.monotonic() + seconds
+        steps = self._typist.perform(sources, self._scale)
+        answer: object = None
+        while True:
+            try:
+                step = steps.send(answer)
+            except StopIteration:
+                return
+            if isinstance(step, str):
+                start = functools.partial(self._native.evaluate, step, OWN_WINDOW)
+            else:
+                start = functools.partial(self._native.play_input, step, OWN_WINDOW, after=False)
+            result = self._result_by(deadline, start)
+            if result is None:
+                assert seconds is not None
+                raise PageTimeoutError(seconds, INPUT_END)
+            answer = outcome_of(result)
 
     def _evaluate(self, expression: str, timeout: float | None, window: int) -> Any:
         """Run a script in `window`, as evaluate() does in the Page's own."""
@@ -1089,20 +1105,23 @@ class Page:
     def _call(self, start: Callable[[], int], timeout: float | None, timed_out: Callable[[float], PageError]) -> Any:
         """Send the call that `start` starts, which returns its number, and block until its result has arrived."""
         seconds = to_seconds(timeout)
-        deadline = None if seconds is None else time.monotonic() + seconds
+        result = self._result_by(None if seconds is None else time.monotonic() + seconds, start)
+        if result is None:
+            assert seconds is not None
+            raise timed_out(seconds)
+        return outcome_of(result)
+
+    def _result_by(self, deadline: float | None, start: Callable[[], int]) -> PageEvaluated | PageInputPlayed | None:
+        """Send the call that `start` starts, and block until its result has arrived, or return None at `deadline`."""
         with self._lock:
             self._require_open()
             # Under the lock, so that no thread that takes events can take this result before it is expected.
             call = start()
             self._record.expect(call)
             try:
-                result = self._wait_until(lambda: self._record.take(call), deadline)
+                return self._wait_until(lambda: self._record.take(call), deadline)
             finally:
                 self._record.forget(call)
-        if result is None:
-            assert seconds is not None
-            raise timed_out(seconds)
-        return outcome_of(result)
 
     def wait_for_load(self, seconds: float | None) -> None:
         """Block until the document that opening the Page navigated to has loaded, and take its URL as the Page's.
