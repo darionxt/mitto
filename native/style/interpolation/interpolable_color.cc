@@ -121,6 +121,10 @@ void InterpolableColor::MakeCompatible(InterpolableColor& a,
   }
 }
 
+void InterpolableColor::AssumeSpaceOf(const InterpolableColor& other) {
+  std::get<Sum>(value_).space = std::get<Sum>(other.value_).space;
+}
+
 // static
 void InterpolableColor::MakeCompatibleToComposite(InterpolableColor& underlying,
                                                   InterpolableColor& value) {
