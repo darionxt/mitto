@@ -1485,10 +1485,6 @@ class Document : public Node {
   bool LoadEventFinished() const {
     return load_event_progress_ >= LoadEventProgress::kLoadEventCompleted;
   }
-  // Whether Blink has laid out the document around a frame's before the frame's
-  // load event, as styles that go by the viewport ask for it, and that event
-  // has begun.
-  bool HadViewportBeforeLoadEvent();
   bool LoadEventStillNeeded() const {
     return load_event_progress_ == LoadEventProgress::kLoadEventNotRun;
   }
@@ -1869,6 +1865,12 @@ class Document : public Node {
   // Brings the style of the element that holds the document's frame up to date,
   // if there is one, as the document's own styles go by it.
   void UpdateStyleOfFrameOwner();
+  // Blink's update of the styles at the end of FinishedParsing() lays out the
+  // document around a frame's if the styles in the frame go by the viewport,
+  // which has its first size before the load event then. Here that is so where
+  // a page can tell, and otherwise noted.
+  void UpdateViewportAfterParsing();
+  bool HasViewportDependentMediaQueries();
   void EvaluateMediaQueryListIfNeeded();
   // Brings the animations to the time of the clock, as the styles go by them.
   void UpdateAnimationTimingIfNeeded();
@@ -1920,9 +1922,6 @@ class Document : public Node {
              bindings::ExceptionState& exception_state);
   // Document::DispatchLoadEventAndFinalize().
   void DispatchLoadEventAndFinalize();
-  // Lays out the document around a frame's before the frame's load event, where
-  // Blink has by then and a page can tell.
-  void UpdateViewportBeforeLoadEvent();
   // Blink's Document::UpdateBaseURL().
   void UpdateBaseUrl();
 
@@ -2055,6 +2054,8 @@ class Document : public Node {
   bool names_font_sources_ = false;
   bool has_new_font_sources_ = false;
   bool rendering_has_begun_ = false;
+  // Whether one of its trees has had a style sheet or an element for one.
+  bool may_have_style_sheets_ = false;
   bool updates_svg_documents_in_frames_ = false;
   // Null until some CSS is parsed or a script starts an animation.
   scoped_refptr<CssAnimationUse> style_animation_use_;

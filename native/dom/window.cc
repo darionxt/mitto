@@ -1283,10 +1283,6 @@ void Window::AwaitFirstLayoutSize() {
       awaits_first_layout_size_ || HasHadFirstLayoutSizeInBlink()) {
     return;
   }
-  if (GetDocument().HadViewportBeforeLoadEvent()) {
-    is_first_layout_size_known_in_blink_ = true;
-    return;
-  }
   awaits_first_layout_size_ = true;
   // Document::DispatchLoadEventAndFinalize() lays out what has loaded. Chrome
   // does it for an initial empty document too, in a task soon after its

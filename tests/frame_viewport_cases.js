@@ -820,11 +820,11 @@
       do await frame();
       while (element.contentDocument.URL === "about:blank" || element.contentDocument.readyState !== "complete");
       let entries;
-      let left = 600;
+      const end = performance.now() + 6000;
       do {
         await frames();
         entries = element.contentWindow.performance.getEntriesByType("resource");
-      } while (entries.length < count && left-- > 0);
+      } while (entries.length < count && performance.now() < end);
       const files = entries.map((entry) => entry.name.split("/").at(-1) +
         (entry.initiatorType === "link" && entry.name.endsWith(".css") ? ` ${entry.renderBlockingStatus}` : ""));
       const shown = Array.from(element.contentDocument.images, (image) => image.currentSrc.split("/").at(-1));

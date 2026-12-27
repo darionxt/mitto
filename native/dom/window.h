@@ -635,6 +635,15 @@ class Window final : public WindowProperties, public ExecutionContext {
   bool AwaitsFirstLayoutSize() const {
     return awaits_first_layout_size_ && !HasLayoutSize();
   }
+  // Whether the viewport has its first size, or has it in Blink by now.
+  bool HasHadFirstLayoutSize() const {
+    return HasLayoutSize() ||
+           (!awaits_first_layout_size_ && HasHadFirstLayoutSizeInBlink());
+  }
+  // One of Blink's layouts gives it now, which nothing here waits for.
+  void SetHasHadFirstLayoutSizeInBlink() {
+    is_first_layout_size_known_in_blink_ = true;
+  }
   // Document::EnqueueResizeEvent() and EnqueueVisualViewportResizeEvent(): the
   // next frame dispatches `resize` at the window and at its visual viewport.
   void EnqueueResizeEvents();

@@ -2765,6 +2765,7 @@ StyleSheetList* Document::ExistingStyleSheetsOf(Node& tree_root) {
 }
 
 void Document::DidChangeRulesOf(Node& tree_root) {
+  may_have_style_sheets_ = true;
   ScopedStyleResolver* const resolver =
       tree_root.IsDocumentNode()
           ? static_cast<Document&>(tree_root).scoped_style_resolver_.Get()
@@ -3645,6 +3646,7 @@ void Document::FinishedParsing() {
   if (window_) {
     if (!IsInitialEmptyDocument()) {
       UpdateStylesForLoads();
+      UpdateViewportAfterParsing();
     }
     if (PluginUpdates* const plugin_updates = plugin_updates_.Get()) {
       plugin_updates->DidFinishParsing();
@@ -3774,12 +3776,9 @@ void Document::CheckCompleted() {
       !AllDescendantsAreComplete()) {
     return;
   }
+  SetReadiness(Readiness::kComplete);
   const bool load_event_runs =
       load_event_progress_ == LoadEventProgress::kLoadEventNotRun;
-  if (load_event_runs) {
-    UpdateViewportBeforeLoadEvent();
-  }
-  SetReadiness(Readiness::kComplete);
   if (load_event_runs) {
     DispatchLoadEventAndFinalize();
   }
@@ -3836,8 +3835,8 @@ bool Document::AllDescendantsAreComplete() const {
   return true;
 }
 
-bool Document::HadViewportBeforeLoadEvent() {
-  if (initial_empty_ || readiness_ != Readiness::kComplete) {
+bool Document::HasViewportDependentMediaQueries() {
+  if (!may_have_style_sheets_) {
     return false;
   }
   StyleEngine& engine = EnsureStyleEngineOfWindow();
@@ -3845,21 +3844,22 @@ bool Document::HadViewportBeforeLoadEvent() {
   return engine.MayHaveViewportDependentMediaQueries();
 }
 
-// Document::FinishedParsing() updates the styles, which lays out the document
-// around if a media query goes by the viewport. Otherwise the layout after the
-// load event is the first, whose new size fires `resize`.
-void Document::UpdateViewportBeforeLoadEvent() {
-  const Frame* const frame = window_ ? window_->GetFrame() : nullptr;
+void Document::UpdateViewportAfterParsing() {
+  const Frame* const frame = window_->GetFrame();
   const HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr;
-  if (!owner || !(window_->AwaitsFirstLayoutSize() ||
-                  (IsSVGDocument() && DynamicTo<LayoutEmbeddedObject>(
-                                          owner->GetLayoutObject())))) {
+  if (!owner || !MayUpdateLayoutTreeAtLoad()) {
     return;
   }
-  StyleEngine& engine = EnsureStyleEngineOfWindow();
-  UpdateRulesOfShadowTrees(engine);
-  if (engine.MayHaveViewportDependentMediaQueries()) {
+  const bool sizes_element = IsSVGDocument() && DynamicTo<LayoutEmbeddedObject>(
+                                                    owner->GetLayoutObject());
+  if ((!sizes_element && window_->HasHadFirstLayoutSize()) ||
+      !HasViewportDependentMediaQueries()) {
+    return;
+  }
+  if (sizes_element || window_->AwaitsFirstLayoutSize()) {
     owner->GetDocument().UpdateStyleAndLayout();
+  } else {
+    window_->SetHasHadFirstLayoutSizeInBlink();
   }
 }
 
