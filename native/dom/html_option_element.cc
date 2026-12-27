@@ -432,7 +432,9 @@ void HTMLOptionElement::UpdateLabel() {
 }
 
 void HTMLOptionElement::ScheduleShadowTreeUpdate() {
-  if (label_container_ || !nearest_ancestor_select_ ||
+  // An option of a drop-down has a style in the closed picker too, and so
+  // would the elements in it without its slot, which hides them.
+  if (label_container_ || was_element_inserted_ || !nearest_ancestor_select_ ||
       !nearest_ancestor_select_->UsesMenuList()) {
     GetDocument().ScheduleShadowTreeUpdate(*this,
                                            is_shadow_tree_update_scheduled_);

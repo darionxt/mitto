@@ -196,6 +196,25 @@ def _which_cases() -> Iterator[Case]:
         ),
     )
     yield Case(
+        "which-options",
+        _styled(
+            "#a option { background: url(option.png) } #a optgroup { background: url(group.png) }"
+            "#a option::before { content: 'x'; background: url(before.png) } #a i { background: url(i.png) }"
+            "#a [hidden] { background: url(hidden.png) } #a [hidden] option { background: url(option-in-hidden.png) }"
+            "#a div { background: url(div.png) } #a button { background: url(button.png) }"
+            "#d i { background: url(i-of-base-picker.png) } #d::picker(select) { appearance: base-select }"
+            "#b option { background: url(option-of-list.png) } #b optgroup { background: url(group-of-list.png) }"
+            "#c option { background: url(option-of-base.png) } #c, #c::picker(select) { appearance: base-select }"
+            "#c::picker(select) { background: url(picker.png) } #c::picker-icon { background: url(icon.png) }"
+            "#c option::checkmark { background: url(checkmark.png) }",
+            "<select id=d><option>x<i>x</i></select><select id=a><button>x</button><div>x</div>"
+            "<option>x<i>x</i><optgroup label=x><option>x</optgroup>"
+            "<optgroup hidden label=x><option>x</optgroup></select>"
+            "<select id=b size=3><option>x<optgroup label=x><option>x</optgroup></select>"
+            "<select id=c><option>x</select>",
+        ),
+    )
+    yield Case(
         "which-backdrop",
         _styled("dialog::backdrop { background: url(backdrop.png) }", "<dialog id=x>x</dialog><dialog open>x</dialog>"),
         "const before = started('backdrop.png'); x.showModal(); await frames2(); return before;",
