@@ -43,6 +43,7 @@
 #include <vector>
 
 #include "base/check.h"
+#include "base/containers/adapters.h"
 #include "base/containers/span.h"
 #include "base/functional/bind.h"
 #include "base/functional/function_ref.h"
@@ -129,13 +130,6 @@ void AppendLocalRoots(Frame& frame,
   }
 }
 
-// WebMouseEvent::CanCoalesce(): whether a later event of the same frame may
-// join `event`.
-bool CanCoalesce(const WebMouseEvent& event, const WebMouseEvent& later) {
-  return event.type == WebMouseEvent::Type::kMouseMove &&
-         event.type == later.type && event.modifiers == later.modifiers;
-}
-
 // Whether a frame is what `event` waits for: a move or a turn of the wheel.
 bool IsContinuous(
     const std::variant<WebMouseEvent, WebMouseWheelEvent>& event) {
@@ -183,8 +177,8 @@ bool FrameWidget::RoutedEvent::Join(const RoutedEvent& later) {
     }
     wheel->Coalesce(later_wheel);
   } else {
-    if (!CanCoalesce(std::get<WebMouseEvent>(event),
-                     std::get<WebMouseEvent>(later.event))) {
+    if (!std::get<WebMouseEvent>(event).CanCoalesce(
+            std::get<WebMouseEvent>(later.event))) {
       return false;
     }
     event = later.event;
@@ -498,6 +492,36 @@ void FrameWidget::CallWhenInputDispatched(
     return;
   }
   when_dispatched_.push_back(std::move(done));
+}
+
+template <typename Event>
+const Event* FrameWidget::LastRoutedEvent() const {
+  for (const RoutedEvent& routed : base::Reversed(routed_events_)) {
+    if (const auto* const event = std::get_if<Event>(&routed.event)) {
+      return event;
+    }
+  }
+  return nullptr;
+}
+
+bool FrameWidget::JoinQueuedMoves(const WebMouseEvent& event) {
+  const WebMouseEvent* const last = queued_moves_.empty()
+                                        ? LastRoutedEvent<WebMouseEvent>()
+                                        : &queued_moves_.back();
+  const bool joins = last && last->CanCoalesce(event);
+  if (joins) {
+    HandleMouseEvent(event);
+  }
+  return joins;
+}
+
+bool FrameWidget::JoinQueuedWheels(const WebMouseWheelEvent& event) {
+  const auto* const last = LastRoutedEvent<WebMouseWheelEvent>();
+  const bool joins = last && wheel_scroller_.WouldJoin(*last, event);
+  if (joins) {
+    HandleWheelEvent(event);
+  }
+  return joins;
 }
 
 bool FrameWidget::HasQueuedInputFor(

@@ -27,7 +27,9 @@
 #include "mitto/dom/web_keyboard_event.h"
 #include "mitto/dom/web_mouse_event.h"
 #include "mitto/dom/web_mouse_wheel_event.h"
+#include "mitto/dom/web_mouse_wheel_event.h"
 #include "mitto/dom/window.h"
+#include "mitto/page/input_queue.h"
 #include "mitto/page/page_frame.h"
 #include "mitto/page/page_window.h"
 #include "mitto/page/script_runner.h"
@@ -51,13 +53,20 @@ constexpr base::TimeDelta kLongestScroll = base::Seconds(3);
 }  // namespace
 
 InputReceiver::InputReceiver(ScriptRunner& runner,
+                             InputQueue& queue,
                              scoped_refptr<base::SingleThreadTaskRunner> input,
                              Answer answer)
-    : runner_(runner), input_(std::move(input)), answer_(std::move(answer)) {}
+    : runner_(runner),
+      queue_(queue),
+      input_(std::move(input)),
+      answer_(std::move(answer)) {}
 
 InputReceiver::~InputReceiver() = default;
 
 void InputReceiver::Take(InputStep step) {
+  if (std::holds_alternative<InputStep::Joined>(step.what)) {
+    return;
+  }
   const auto* const mouse = std::get_if<InputStep::Mouse>(&step.what);
   const auto* const wheel = std::get_if<InputStep::Wheel>(&step.what);
   if (mouse || wheel || std::holds_alternative<WebKeyboardEvent>(step.what)) {
@@ -93,10 +102,16 @@ void InputReceiver::Take(InputStep step) {
   if (const auto* const key = std::get_if<WebKeyboardEvent>(&step.what)) {
     // The widget is the top-level frame's, whatever the event does to the
     // window, which lives until the task ends.
-    window->frame().GetFrameWidget().HandleKeyboardEvent(*key);
+    FrameWidget& widget = window->frame().GetFrameWidget();
+    JoinWaitingInput(step.window, widget, /*joins_moves=*/true);
+    widget.HandleKeyboardEvent(*key);
     EventLoop::Get()->DidHandleDiscreteInput();
   } else if (mouse) {
-    window->frame().GetFrameWidget().HandleMouseEvent(mouse->event);
+    FrameWidget& widget = window->frame().GetFrameWidget();
+    if (mouse->event.type != WebMouseEvent::Type::kMouseMove) {
+      JoinWaitingInput(step.window, widget, /*joins_moves=*/false);
+    }
+    widget.HandleMouseEvent(mouse->event);
     if (mouse->event.IsButton()) {
       EventLoop::Get()->DidHandleDiscreteInput();
     }
@@ -123,6 +138,22 @@ void InputReceiver::RefuseUnknownWindow(uint64_t window) {
   runner_->refuse().Run(
       base::StrCat({"an input in window ", base::NumberToString(window),
                     ", which the Page never opened"}));
+}
+
+void InputReceiver::JoinWaitingInput(uint64_t window,
+                                     FrameWidget& widget,
+                                     bool joins_moves) {
+  if (!widget.HasQueuedInput()) {
+    return;
+  }
+  queue_->JoinInput(
+      window,
+      [&widget, joins_moves](const WebMouseEvent& event) {
+        return joins_moves && widget.JoinQueuedMoves(event);
+      },
+      [&widget](const WebMouseWheelEvent& event) {
+        return widget.JoinQueuedWheels(event);
+      });
 }
 
 void InputReceiver::PostRawUpdates(uint64_t window) {

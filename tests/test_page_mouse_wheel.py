@@ -17,6 +17,7 @@ import pytest
 import mitto
 from mitto import _native
 from mitto._errors import PageInputError
+from mitto._input import button_samples, key_samples, wheel_samples
 from tests.local_server import QuietServer
 from tools.capture.input_form import input_normal_form
 from tools.parity import BASELINES_DIRECTORY
@@ -254,6 +255,46 @@ def test_both_ways_at_once_are_two_events_for_a_listener_that_may_cancel(page: A
     _notch(page, dx=100)
     _evaluate(page, "settled()")
     assert _evaluate(page, "turns()") == ["wheel tall 0,100", "wheel tall 100,0"]
+
+
+_KEY = key_samples("a", down=True, after=None) + key_samples("a", down=False, after=None)
+_CLICK = button_samples("left", down=True, after=None) + button_samples("left", down=False, after=None)
+
+
+# As Blink's MainThreadEventQueue and MouseWheelEventQueue say. DevTools' Input domain can't bring it about, since it keeps
+# the wheel back until the page has a frame.
+@pytest.mark.parametrize(
+    ("between", "is_passive", "seen"),
+    [
+        (_KEY, True, ["wheel tall 0,300", "keydown", "keyup"]),
+        (_CLICK, True, ["wheel tall 0,300", "mousedown", "mouseup"]),
+        # The second turn waits for the answer to the first.
+        (_KEY, False, ["wheel tall 0,100", "keydown", "keyup", "wheel tall 0,200"]),
+        # It has another key than the first.
+        (key_samples("Shift", down=True, after=None), True, ["wheel tall 0,100", "keydown", "wheel tall 0,200"]),
+    ],
+    ids=["a-key", "a-click", "a-listener-that-may-cancel", "Shift"],
+)
+def test_a_turn_joins_the_one_before_other_input_while_both_wait(
+    page: Any, between: bytes, is_passive: bool, seen: list[str]
+) -> None:
+    _evaluate(
+        page,
+        f"""{{
+          tall.addEventListener("wheel", () => {{}}, {{passive: {str(is_passive).lower()}}});
+          for (const type of ["keydown", "keyup", "mousedown", "mouseup"]) addEventListener(type, () => put(type), true);
+          settled().then(() => setTimeout(() => {{
+            const pending = () => navigator.scheduling.isInputPending({{includeContinuous: true}});
+            let end = performance.now() + 20_000;
+            while (performance.now() < end && !pending()) {{}}
+            end = performance.now() + 500;
+            while (performance.now() < end) {{}}
+          }}, 0));
+        }} settled()""",
+    )
+    page._play(wheel_samples(0, 100, after=None) + between + wheel_samples(0, 200, after=None), _TIMEOUT)
+    _evaluate(page, "settled()")
+    assert _evaluate(page, "log.filter((entry) => !entry.startsWith('scrollend'))") == seen
 
 
 def test_a_canceled_event_scrolls_nothing(page: Any) -> None:

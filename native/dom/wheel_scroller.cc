@@ -117,6 +117,17 @@ WheelScroller::WheelScroller(Frame& top, Send send)
 
 WheelScroller::~WheelScroller() = default;
 
+bool WheelScroller::WouldJoin(const WebMouseWheelEvent& last,
+                              WebMouseWheelEvent event) const {
+  // While the page has yet to answer, MouseWheelEventQueue holds the event.
+  if (event.is_precise || event_sent_ || !sequence_ ||
+      !sequence_->GoesOnWith(event) || document_.Get() != DocumentOf(*top_)) {
+    return false;
+  }
+  event.phase = WebMouseWheelEvent::Phase::kChanged;
+  return last.CanCoalesce(event);
+}
+
 void WheelScroller::HandleWheelEvent(WebMouseWheelEvent event) {
   if (Document* const document = DocumentOf(*top_);
       document_.Get() != document) {
@@ -141,9 +152,7 @@ void WheelScroller::HandleWheelEvent(WebMouseWheelEvent event) {
 
   // MouseWheelPhaseHandler::AddPhaseIfNeededAndScheduleEndEvent(). The main
   // thread may be late for the timer.
-  if (sequence_ &&
-      (event.time_stamp - sequence_->last.time_stamp >= kLatchingTransaction ||
-       sequence_->BreaksAt(event))) {
+  if (sequence_ && !sequence_->GoesOnWith(event)) {
     EndSequence();
   }
   if (sequence_) {
@@ -160,6 +169,12 @@ void WheelScroller::HandleWheelEvent(WebMouseWheelEvent event) {
       FROM_HERE, kLatchingTransaction,
       base::BindOnce(&WheelScroller::EndSequence, base::Unretained(this)));
   QueueEvent(event);
+}
+
+bool WheelScroller::Sequence::GoesOnWith(
+    const WebMouseWheelEvent& event) const {
+  return event.time_stamp - last.time_stamp < kLatchingTransaction &&
+         !BreaksAt(event);
 }
 
 bool WheelScroller::Sequence::BreaksAt(const WebMouseWheelEvent& event) const {

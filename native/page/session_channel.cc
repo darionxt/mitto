@@ -32,6 +32,7 @@
 #include "mitto/dom/style_engine.h"
 #include "mitto/fonts/font_copies.h"
 #include "mitto/page/input_player.h"
+#include "mitto/page/input_queue.h"
 #include "mitto/page/input_receiver.h"
 #include "mitto/page/script_runner.h"
 #include "mitto/page/session_cookie_jar.h"
@@ -131,10 +132,10 @@ class SessionLink final : public PageChannel::Delegate
         base::Unretained(this)));
     input_player_ = std::make_unique<InputPlayer>(base::BindRepeating(
         [](SessionLink* link, InputStep step) {
-          link->input_->PostTask(
-              FROM_HERE,
-              base::BindOnce(&SessionLink::InputOnMainThread,
-                             base::Unretained(link), std::move(step)));
+          link->input_queue_.Push(std::move(step));
+          link->input_->PostTask(FROM_HERE,
+                                 base::BindOnce(&SessionLink::InputOnMainThread,
+                                                base::Unretained(link)));
         },
         base::Unretained(this)));
     channel_->Send(EncodeHello());
@@ -594,7 +595,7 @@ class SessionLink final : public PageChannel::Delegate
       return;
     }
     input_receiver_ = std::make_unique<InputReceiver>(
-        *runner_, input_,
+        *runner_, input_queue_, input_,
         base::BindRepeating(
             [](scoped_refptr<base::SingleThreadTaskRunner> io_thread,
                SessionLink* link, InputAnswer answer) {
@@ -628,11 +629,11 @@ class SessionLink final : public PageChannel::Delegate
     }
   }
 
-  void InputOnMainThread(InputStep step) {
+  void InputOnMainThread() {
     if (input_receiver_) {
       runner_->RunTask(base::BindOnce(&InputReceiver::Take,
                                       base::Unretained(input_receiver_.get()),
-                                      std::move(step)));
+                                      input_queue_.Pop()));
     }
   }
 
@@ -766,6 +767,8 @@ class SessionLink final : public PageChannel::Delegate
   // Made on the I/O thread before the start, which the main thread reads
   // after it.
   scoped_refptr<SessionSender> sender_;
+  // The steps on their way from the I/O thread's player to the main thread.
+  InputQueue input_queue_;
   // The I/O thread's.
   std::unique_ptr<InputPlayer> input_player_;
   bool hello_received_ = false;

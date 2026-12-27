@@ -71,6 +71,8 @@ struct InputStep {
   struct Wheel {
     WebMouseWheelEvent event;
   };
+  // It was a Mouse or a Wheel, which has gone out with one before it.
+  struct Joined {};
   // The last sample's events have all gone before it.
   struct End {};
   // No input, but a kLocate, which comes behind no call: where is the first
@@ -101,6 +103,7 @@ struct InputStep {
                Refuse,
                Mouse,
                Wheel,
+               Joined,
                End,
                Locate>
       what;
