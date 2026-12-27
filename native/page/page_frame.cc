@@ -3495,6 +3495,24 @@ void PageFrame::PostBrowserAnswer(BrowserAnswer answer) {
       ->PostTask(FROM_HERE, std::move(answer.task));
 }
 
+bool PageFrame::QueueResponse(uint64_t number) {
+  // The answers in the line run one after the other, each in a task of its own,
+  // where Chrome's browser takes what the page asked for at once, before a
+  // response that comes after it: a second back() finds the first one's load
+  // waiting, however quick its response is.
+  PageFrame& top = Top();
+  if (top.browser_answers_.empty()) {
+    return false;
+  }
+  top.browser_answers_.push_back(
+      {TaskType::kInternalLoading,
+       base::BindOnce(
+           &ScriptRunner::RunTask, base::Unretained(&*runner_),
+           base::BindOnce(&PageRequests::DeliverHeld,
+                          base::Unretained(&runner_->requests()), number))});
+  return true;
+}
+
 void PageFrame::TakeNextTraversal() {
   ++taken_traversals_;
   PostNextBrowserAnswer();

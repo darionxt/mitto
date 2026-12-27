@@ -721,6 +721,8 @@ void PageRequests::DeliverHeld(uint64_t number) {
       ProcessUploadProgress(*upload);
     } else if (auto* const redirect = std::get_if<PageRedirect>(&message)) {
       ProcessRedirect(*redirect);
+    } else if (auto* const restore = std::get_if<Restore>(&message)) {
+      ProcessRestore(restore->number);
     } else {
       ProcessRequestBodyCredit(std::get<PageCredit>(message));
     }
@@ -778,7 +780,12 @@ bool PageRequests::ShouldHold(uint64_t number) const {
     return true;
   }
   const auto found = open_.find(number);
-  return found != open_.end() && IsFrozen(found->second);
+  if (found == open_.end()) {
+    return false;
+  }
+  const Open& open = found->second;
+  return IsFrozen(open) ||
+         (open.client && !open.started && open.client->ShouldWaitForBrowser());
 }
 
 void PageRequests::HoldMessage(uint64_t number, Held message) {
@@ -849,6 +856,14 @@ void PageRequests::ForbidRestore(uint64_t number) {
 }
 
 void PageRequests::OnRestore(uint64_t number) {
+  if (ShouldHold(number)) {
+    HoldMessage(number, Restore{number});
+    return;
+  }
+  ProcessRestore(number);
+}
+
+void PageRequests::ProcessRestore(uint64_t number) {
   Open* const open = Find(number, "a restore");
   if (!open) {
     return;

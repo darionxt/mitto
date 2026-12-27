@@ -370,6 +370,11 @@ class PageFrame final : public NavigationClient, public Frame {
   // its place, thaws, and shows again, as Chrome's browser restores a page
   // from its BackForwardCacheImpl. `loader` goes.
   void RestoreDocument(DocumentLoader& loader);
+  // The response of the frame's navigation `number` has come, or its end or its
+  // restore. While the page's asks before it wait for their answers, it goes
+  // behind them, and PageRequests::DeliverHeld() hands it over. Returns whether
+  // it waits.
+  bool QueueResponse(uint64_t number);
   // A top-level frame takes the focus if no frame has it, as a navigation has
   // given it a new document: the frame that had the focus went with the last
   // one. RenderFrameHostManager::CommitPending() focuses the view of the new
