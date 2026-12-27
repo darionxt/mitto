@@ -267,6 +267,32 @@
     return places();
   });
 
+  await run("scroll: an initial target", () => {
+    scroller("auto", b("b", "scroll-initial-target: nearest"));
+    const seen = [scrolled()];
+    $("b").style.marginTop = "20px";
+    seen.push(scrolled());
+    $("f").scrollTop = 5;
+    seen.push(scrolled());
+    $("b").style.marginTop = "0";
+    seen.push(scrolled());
+    return seen.join("|");
+  });
+  await run("scroll: an initial target in a scroller inside", () => {
+    scroller("auto", '<div id=s style="height: 50px; overflow: hidden"><div style="height: 70px"></div>' +
+      b("b", "scroll-initial-target: nearest") + '<div style="height: 90px"></div></div>');
+    return `${scrolled()} ${scrolled($("s"))}`;
+  });
+  await run("scroll: places to snap to", () => {
+    scroller("auto", b("b", "scroll-snap-align: start"));
+    const seen = [scrolled()];
+    $("f").style.scrollSnapType = "y mandatory";
+    seen.push(scrolled());
+    $("f").scrollTop = 10;
+    seen.push(scrolled());
+    return seen.join("|");
+  });
+
   // Hits.
   await run("hit: the parts of a fieldset", () => {
     work.innerHTML = f("border-width: 21px; height: 60px; width: 200px", both);
