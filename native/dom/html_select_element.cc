@@ -847,6 +847,8 @@ void HTMLSelectElement::OptionRemoved(HTMLOptionElement& option) {
       ResetToDefaultSelection(kResetReasonOptionInsertedOrRemoved);
     }
   }
+  // As in Chrome, a drop-down that takes several options goes on showing the
+  // text for those that were chosen until then.
   if (last_on_change_option_ == &option) {
     last_on_change_option_ = nullptr;
   }

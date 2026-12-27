@@ -102,6 +102,7 @@
   "baselines: margin: 7px 0 9px": "94x24@12,7 12x20@0,9 600x40; 93x102@12,7 12x20@0,98 600x118; 93x52@12,7 12x20@0,48 600x68",
   "change: another option is chosen": "70x24 70x24 70x24",
   "change: an option comes and goes": "70x24 106x24 70x24 46x24 22x24",
+  "change: the options of a drop-down that takes several": "142x24 142x24 142x24 214x24 214x24",
   "change: the text of the chosen option": "70x24 118x24",
   "change: the text of another option": "70x24 70x24 70x24 120x26 120x26 120x26",
   "change: the label of an option": "70x24 118x24 118x24 142x24",
