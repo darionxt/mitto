@@ -204,6 +204,7 @@
 #include "url/url_canon.h"
 #include "url/url_constants.h"
 #include "url/url_util.h"
+#include "v8/include/cppgc/liveness-broker.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
@@ -388,6 +389,9 @@ const bindings::WrapperTypeInfo* Document::GetWrapperTypeInfo() const {
 
 void Document::Trace(cppgc::Visitor* visitor) const {
   Node::Trace(visitor);
+  visitor->RegisterWeakCallbackMethod<Document,
+                                      &Document::ProcessPointerRawUpdateNodes>(
+      this);
   visitor->Trace(id_target_observer_registry_);
   visitor->Trace(window_);
   visitor->Trace(custom_element_registry_);
@@ -2295,6 +2299,22 @@ void Document::AddListenerTypeIfNeeded(std::u16string_view type) {
   } else if (type == u"animationcancel") {
     animation_listeners_.Put(AnimationListener::kAnimationCancel);
   }
+}
+
+void Document::UpdatePointerRawUpdateNode(Node& node) {
+  if (&node.GetDocument() == this &&
+      node.HasEventListeners(u"pointerrawupdate")) {
+    pointer_raw_update_nodes_.insert(&node);
+  } else {
+    pointer_raw_update_nodes_.erase(&node);
+  }
+}
+
+void Document::ProcessPointerRawUpdateNodes(
+    const cppgc::LivenessBroker& broker) {
+  absl::erase_if(pointer_raw_update_nodes_, [&broker](const Node* node) {
+    return !broker.IsHeapObjectAlive(node);
+  });
 }
 
 void Document::AddAnimationListenersOf(const Document& old_document) {

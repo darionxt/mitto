@@ -7,8 +7,10 @@
 
 #include <stddef.h>
 
+#include <optional>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include "mitto/dom/pending_user_input.h"
 #include "mitto/dom/web_keyboard_event.h"
@@ -35,38 +37,44 @@ InputStep InputQueue::Pop() {
 
 void InputQueue::JoinInput(
     uint64_t window,
-    base::FunctionRef<bool(const WebMouseEvent&)> join_move,
+    base::FunctionRef<std::optional<InputStep::Joined>(const WebMouseEvent&)>
+        join_move,
     base::FunctionRef<bool(const WebMouseWheelEvent&)> join_wheel) {
   TakePushed();
   bool joins_moves = true;
   bool joins_wheels = true;
   // Of the events for `window` that PendingUserInput has.
   size_t index = 0;
+  std::vector<size_t> indexes;
   for (InputStep& step : steps_) {
     if (!joins_moves && !joins_wheels) {
-      return;
+      break;
     }
     if (step.window != window) {
       continue;
     }
-    bool has_joined = false;
+    std::optional<InputStep::Joined> joined;
     if (const auto* const mouse = std::get_if<InputStep::Mouse>(&step.what)) {
-      joins_moves = joins_moves && join_move(mouse->event);
-      has_joined = joins_moves;
+      if (joins_moves) {
+        joined = join_move(mouse->event);
+        joins_moves = joined.has_value();
+      }
     } else if (const auto* const wheel =
                    std::get_if<InputStep::Wheel>(&step.what)) {
       joins_wheels = joins_wheels && join_wheel(wheel->event);
-      has_joined = joins_wheels;
+      if (joins_wheels) {
+        joined.emplace();
+      }
     } else if (!std::holds_alternative<WebKeyboardEvent>(step.what)) {
       continue;
     }
-    if (has_joined) {
-      PendingUserInput::OnDequeue(window, index);
-      step.what = InputStep::Joined();
-    } else {
-      ++index;
+    if (joined) {
+      indexes.push_back(index);
+      step.what = *joined;
     }
+    ++index;
   }
+  PendingUserInput::OnJoin(window, indexes);
 }
 
 void InputQueue::TakePushed() {
