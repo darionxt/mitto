@@ -1,1 +1,0 @@
-- The mouse of a Page, whose API stays private, drags what Chrome 157 drags on Windows: an element with `draggable`, an image, a link and the selection, with `dragstart`, `drag`, `dragenter`, `dragover`, `dragleave`, `drop` and `dragend`, their `DataTransfer` and its effects, until the button comes up or Escape ends it ([runtime.md](docs/runtime.md#input)).

@@ -396,6 +396,22 @@ def test_the_events_of_a_drag_are_chromes(session: mitto.Session, url: str, name
         assert page.evaluate(case.script, timeout=_TIMEOUT) == case.result
 
 
+def test_the_events_of_a_drag_are_counted(session: mitto.Session, url: str) -> None:
+    """As Event Timing has them: each but `drag`, whether or not anything listens."""
+    case = CASES["a drop on what takes it"]
+    with _open_page(session, url, case.body) as page:
+        for step in case.steps:
+            _do(page, step)
+        counted = "['dragstart', 'dragenter', 'dragleave', 'drop', 'dragend']"
+        assert page.evaluate(f"{counted}.map((type) => performance.eventCounts.get(type))", timeout=_TIMEOUT) == (
+            page.evaluate(
+                f"{counted}.map((type) => log.filter((line) => line.startsWith(`${{type}} `)).length)", timeout=_TIMEOUT
+            )
+        )
+        assert page.evaluate("performance.eventCounts.get('dragover') >= 3", timeout=_TIMEOUT)
+        assert not page.evaluate("performance.eventCounts.has('drag')", timeout=_TIMEOUT)
+
+
 def test_a_drag_goes_on_at_rest(session: mitto.Session, url: str) -> None:
     """Windows says again where the mouse is, about 16 times a second."""
     with _open_page(session, url, _REST) as page:

@@ -843,6 +843,7 @@ DragOperation FrameWidget::DragTargetDragOver(Frame& local_root,
                                               const SystemDrag::Place& place,
                                               DragOperationsMask operations,
                                               uint32_t modifiers) {
+  WillHandleInput();
   drag_operations_ = operations;
   drag_modifiers_ = modifiers;
   const DragData drag_data = {
@@ -871,6 +872,7 @@ void FrameWidget::DragTargetDragLeave(
     Frame& local_root,
     const std::optional<SystemDrag::Place>& place) {
   if (drag_data_) {
+    WillHandleInput();
     const DragData drag_data = {
         .platform_data = drag_data_.Get(),
         .client_position =
@@ -893,6 +895,7 @@ void FrameWidget::DragTargetDrop(Frame& local_root,
     DragTargetDragLeave(local_root, place);
     return;
   }
+  WillHandleInput();
   drag_data_ = data.ToDataObject();
   const DragData drag_data = {
       .platform_data = drag_data_.Get(),
@@ -913,6 +916,7 @@ void FrameWidget::DragTargetDrop(Frame& local_root,
 void FrameWidget::DragSourceEndedAt(Frame& local_root,
                                     const SystemDrag::Place& place,
                                     DragOperation operation) {
+  WillHandleInput();
   WebMouseEvent fake_mouse_move;
   fake_mouse_move.button = WebPointerProperties::Button::kLeft;
   fake_mouse_move.time_stamp = base::TimeTicks::Now();
