@@ -216,6 +216,11 @@
     border_image: all(
       target() + beside("border: 1px solid; border-image: linear-gradient(red, blue) 1 / 1px / 25px stretch"),
     ),
+    // Of less than a pixel for each of the border's.
+    border_image_far_from_a_thick_border: all(
+      target() +
+        box(71, 20, 0, 0, "border: 200px solid; border-image: linear-gradient(red, red) 1 / 1 / 0.01 stretch"),
+    ),
     border_image_none: all(target() + beside("border: 1px solid; border-image: none 1 / 1px / 25px stretch")),
     text_shadow: all(target() + beside("font-size: 20px; text-shadow: -40px 0 red", "x")),
     text_shadow_short: all(target() + beside("font-size: 20px; text-shadow: -10px 0 red", "x")),
