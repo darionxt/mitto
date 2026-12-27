@@ -78,7 +78,7 @@ void PageAnimator::ScheduleAnimationIfNeeded() {
   const std::vector<Frame*> frames = FramesInTreeOrder(*top_);
   // The moves of the mouse that wait ask for a frame too, as
   // MainThreadEventQueue::SetNeedsMainFrame() does.
-  if (!top_->GetFrameWidget().HasQueuedMoves() &&
+  if (!top_->GetFrameWidget().HasQueuedMoves() && !needs_hover_update_ &&
       std::ranges::none_of(frames, [](const Frame* frame) {
         const AnimationFrameController* const controller = ControllerOf(*frame);
         return controller && controller->CanBeginFrames() &&
@@ -91,6 +91,14 @@ void PageAnimator::ScheduleAnimationIfNeeded() {
   CHECK(event_loop);
   event_loop->RequestBeginFrame(base::BindOnce(
       &PageAnimator::ServiceScriptedAnimations, weak_factory_.GetWeakPtr()));
+}
+
+void PageAnimator::ScheduleHoverUpdate() {
+  if (servicing_animations_) {
+    return;
+  }
+  needs_hover_update_ = true;
+  ScheduleAnimationIfNeeded();
 }
 
 void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
@@ -111,6 +119,13 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
   if (!self || !can_begin_frames()) {
     return;
   }
+  // WebFrameWidgetImpl::BeginMainFrame().
+  needs_hover_update_ = false;
+  top_->GetFrameWidget().RecomputeMouseHoverState();
+  if (!self || !can_begin_frames()) {
+    return;
+  }
+  servicing_animations_ = true;
   // GetAllDocuments(): each document's clock takes the frame's time, and those
   // whose views cannot throttle take part. EventTimingMatchingHTML is on, so
   // each takes part whether or not it waits for anything: a callback that an
@@ -249,6 +264,9 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
         controller->LetAnimationClockMoveOn();
       }
     }
+  }
+  if (weak_this) {
+    servicing_animations_ = false;
   }
 }
 

@@ -101,6 +101,17 @@ HTMLElement* HTMLLabelElement::Control() const {
   return control;
 }
 
+void HTMLLabelElement::SetHovered(bool hovered) {
+  // Update our status first.
+  HTMLElement::SetHovered(hovered);
+
+  // Also update our corresponding control.
+  HTMLElement* const element = Control();
+  if (element && element->IsHovered() != IsHovered()) {
+    element->SetHovered(IsHovered());
+  }
+}
+
 HTMLElement* HTMLLabelElement::FormForBinding() const {
   HTMLElement* const control = Control();
   if (!control) {

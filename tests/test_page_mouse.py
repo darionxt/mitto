@@ -1,13 +1,15 @@
 """The mouse of a Page from Python, through both APIs: the events of its moves as Chrome 157 gives them, when they come,
-and how a call ends.
+what :hover matches, and how a call ends.
 
 What Chrome on Windows gave is in the Baseline of input that only moves, tests/baselines/157/input/move_path.json, which is
-replayed here. CASES has what else the mouse may move over. docs/runtime.md, "Input", says what a Page does.
+replayed here. CASES has what else the mouse may move over, and HOVER_CASES what it hovers there. docs/runtime.md, "Input",
+says what a Page does.
 """
 
 import concurrent.futures
 import dataclasses
 import http.server
+import json
 import threading
 import time
 from collections.abc import Iterator, Mapping, Sequence
@@ -23,7 +25,6 @@ from mitto._input import key_samples, move_samples
 from tests.local_server import QuietServer
 from tests.page_tasks import start_task
 from tools.capture.input_form import input_normal_form
-from tools.capture.probe import RecordValue
 from tools.parity import BASELINES_DIRECTORY
 from tools.parity import input as input_check
 from tools.parity.input import load_input_baselines, record_input
@@ -50,6 +51,15 @@ _LISTENER = """<script>
   addEventListener("message", ({data, source}) => {
     if (inFrame) source.postMessage("", "*"); else if (data) put("frame", data); else answers.shift()();
   });
+  // What :hover matches, in the order of the tree, with that of a shadow tree behind its host and that of a frame, whose
+  // names get a prefix, behind its element.
+  function hovered(root = document) {
+    return [...root.querySelectorAll(":hover")].flatMap((element) => [
+      nameOf(element),
+      ...(element.shadowRoot ? hovered(element.shadowRoot) : []),
+      ...(element.localName === "iframe" ? hovered(element.contentDocument).map((name) => `frame-${name}`) : []),
+    ]);
+  }
   // Takes the logs, once every frame has sent what it logged before.
   function taken() {
     return Promise.all([...document.querySelectorAll("iframe")].map((frame) => new Promise((resolve) => {
@@ -83,6 +93,12 @@ _FRAMES = {
       });
     </script>""",
 }
+# Lets the page have a frame with what has changed, which tells what has come under a mouse that rests. Chrome does so by
+# itself, while a Page's frame lays nothing out that no script has asked for.
+_SETTLED = """new Promise((resolve) => {
+  document.body.offsetWidth;
+  requestAnimationFrame(() => requestAnimationFrame(() => resolve(0)));
+})"""
 # Logs what comes for each move without waiting for a frame, in the page and in its frames, which are of its site.
 _LISTEN_TO_RAW_UPDATES = """
   for (const shown of [document, ...[...document.querySelectorAll("iframe")].map((frame) => frame.contentDocument)]) {
@@ -110,7 +126,8 @@ class Case:
 
     Attributes:
         body: What the page's body holds, with OTHER for a server of another site.
-        steps: Each place that the mouse goes to, once the page has had the events of the one before it, or a script.
+        steps: Each place that the mouse goes to, or a script. The page has had the events of one, and a frame, before
+            the next.
         logs: What each document logs, "page" for the page's own and "frame" for that of the frame in it.
     """
 
@@ -119,6 +136,7 @@ class Case:
     logs: Mapping[str, Sequence[str]]
 
 
+_FINISH = "document.getAnimations().forEach((animation) => animation.finish())"
 _PARENTS = '<div id="grandparent"><div id="parent"><div id="child"></div></div></div>'
 
 # As Chrome for Testing 157.0.8103.79 gave them on macOS, headless, from chrome.gpuBenchmarking.pointerActionSequence() with
@@ -166,8 +184,6 @@ CASES = {
             (200, 50),
             "addEventListener('mouseover', () => document.querySelector('#child').remove(), {once: true})",
             (50, 50),
-            # Chrome tells the parent in its next frame, before the mouse moves again, and a Page with this move.
-            (51, 50),
         ],
         {
             "page": [
@@ -179,7 +195,6 @@ CASES = {
                 )[:-1],
                 "mousemove parent 50,50",
                 *_boundaries("over parent < parent"),
-                *_moves("parent 51,50"),
             ]
         },
     ),
@@ -226,7 +241,8 @@ CASES = {
                     "over host < null, enter document < null, enter html < null, enter body < null, enter host < null"
                 ),
                 *_moves("host 20,20"),
-                *_boundaries("leave host < body, over body < host"),
+                *_boundaries("over host < host"),
+                *_boundaries("out host < body, leave host < body, over body < host"),
                 *_moves("body 200,20"),
             ]
         },
@@ -323,6 +339,53 @@ CASES = {
             ],
         },
     ),
+    "an element that comes under a mouse that rests": Case(
+        '<div id="under"></div>',
+        [(50, 50), "document.body.insertAdjacentHTML('beforeend', '<div id=new></div>')"],
+        {
+            "page": [
+                *_boundaries(
+                    "over under < null, enter document < null, enter html < null, enter body < null, enter under < null"
+                ),
+                *_moves("under 50,50"),
+                *_boundaries("out under < new, leave under < new, over new < under, enter new < under"),
+            ]
+        },
+    ),
+    "a page that scrolls under a mouse that rests": Case(
+        '<div id="first"></div><div id="second" style="top: 200px"></div><div style="left: 500px; height: 3000px"></div>',
+        [(50, 50), "scrollTo(0, 200)"],
+        {
+            "page": [
+                *_boundaries(
+                    "over first < null, enter document < null, enter html < null, enter body < null, enter first < null"
+                ),
+                *_moves("first 50,50"),
+                *_boundaries("out first < second, leave first < second, over second < first, enter second < first"),
+            ]
+        },
+    ),
+    "an element of a frame that goes under a mouse that rests": Case(
+        '<iframe src="/frame"></iframe>',
+        [
+            (50, 60),
+            "const shown = document.querySelector('iframe').contentDocument; "
+            "shown.querySelector('#inside').remove(); shown.body.offsetWidth",
+        ],
+        {
+            "page": _boundaries(
+                "over iframe < null, enter document < null, enter html < null, enter body < null, enter iframe < null"
+            ),
+            "frame": [
+                *_boundaries(
+                    "over inside < null, enter document < null, enter html < null, enter body < null, "
+                    "enter inside < null"
+                ),
+                *_moves("inside 50,60"),
+                *_boundaries("over body < body"),
+            ],
+        },
+    ),
     "raw updates": Case(
         '<div id="before"></div><iframe src="/frame" style="left: 100px; top: 50px"></iframe>',
         [(50, 60), _LISTEN_TO_RAW_UPDATES, (60, 60), (150, 60)],
@@ -351,11 +414,150 @@ CASES = {
 }
 
 
+@dataclass(frozen=True, slots=True)
+class HoverCase:
+    """What the mouse hovers.
+
+    Attributes:
+        body: What the page's body holds.
+        steps: Each place that the mouse goes to, or a script, with the names that hovered() gives once the page has had
+            a frame.
+    """
+
+    body: str
+    steps: Sequence[tuple[tuple[int, int] | str, str]]
+
+
+# Recorded with CASES.
+HOVER_CASES = {
+    "an element in another": HoverCase(
+        '<div id="outer" style="left: 100px; top: 100px; width: 200px; height: 200px">'
+        '<div id="inner" style="left: 50px; top: 50px"></div></div>',
+        [((200, 200), "html body outer inner"), ((110, 120), "html body outer"), ((50, 60), "html body")],
+    ),
+    "a label and what it labels": HoverCase(
+        "<style>label { position: absolute; width: 200px; height: 100px }</style>"
+        '<label id="label" for="far"></label><label id="around" style="top: 200px"><button id="near"></button></label>'
+        '<button id="far" style="left: 300px"></button>',
+        [
+            ((50, 50), "html body label far"),
+            ((350, 50), "html body far"),
+            ((50, 50), "html body label far"),
+            ((50, 250), "html body around near"),
+            ((150, 250), "html body around near"),
+            ((50, 400), "html body"),
+        ],
+    ),
+    # The slot and what is around it keep the hover of what no slot takes any more, as Blink forgets where that was.
+    "an element in a slot": HoverCase(
+        '<div id="host"><template shadowrootmode="open"><section id="section"><slot id="slot"></slot></section>'
+        '</template><div id="child" style="width: 50px"></div></div>',
+        [
+            ((80, 20), "html body host"),
+            ((20, 20), "html body host section slot child"),
+            ("document.querySelector('#child').slot = 'none'", "html body host section slot"),
+        ],
+    ),
+    "a pseudo-element": HoverCase(
+        "<style>#host::before { content: ''; position: absolute; left: 100px; top: 0; width: 50px; height: 50px }"
+        '</style><div id="host"></div>',
+        [((120, 20), "html body host"), ((120, 80), "html body")],
+    ),
+    "a frame": HoverCase(
+        '<div id="before"></div><iframe src="/frame" style="left: 100px; top: 50px"></iframe>',
+        [
+            ((50, 60), "html body before"),
+            ((150, 60), "html body iframe frame-html frame-body frame-inside"),
+            ((50, 60), "html body before"),
+        ],
+    ),
+    "an element that a script removes": HoverCase(
+        _PARENTS,
+        [
+            ((50, 50), "html body grandparent parent child"),
+            ("document.querySelector('#child').remove()", "html body grandparent parent"),
+            ("document.querySelector('#grandparent').remove()", "html body"),
+        ],
+    ),
+    "an element that loses its box": HoverCase(
+        _PARENTS,
+        [
+            ((50, 50), "html body grandparent parent child"),
+            ("document.querySelector('#child').style.display = 'none'", "html body grandparent parent"),
+            ("document.querySelector('#parent').style.display = 'contents'", "html body grandparent"),
+        ],
+    ),
+    # Those around its old place keep the hover, as the same element is under the mouse.
+    "an element that moveBefore() moves": HoverCase(
+        _PARENTS,
+        [
+            ((50, 50), "html body grandparent parent child"),
+            ("document.body.moveBefore(document.querySelector('#child'), null)", "html body grandparent parent child"),
+        ],
+    ),
+    "a popover": HoverCase(
+        '<div id="under"></div><div id="popover" popover style="inset: auto; left: 0; top: 0">'
+        '<div id="inside"></div></div>',
+        [
+            ((50, 50), "html body under"),
+            ("document.querySelector('#popover').showPopover()", "popover inside"),
+            ("document.querySelector('#popover').hidePopover()", "html body under"),
+        ],
+    ),
+    "a modal dialog": HoverCase(
+        '<div id="under"></div><dialog id="dialog" style="width: 50px; height: 50px; margin: 0; padding: 0; border: 0">'
+        "</dialog>",
+        [
+            ((80, 80), "html body under"),
+            # Its backdrop, which is in the top layer too.
+            ("document.querySelector('#dialog').showModal()", ""),
+            ((20, 20), "dialog"),
+            ("document.querySelector('#dialog').close()", "html body under"),
+        ],
+    ),
+    # The rest is read from Blink's Element::SetIsInTopLayer() and ApplyInertness(), not recorded: what closes is in the
+    # top layer until its `overlay` says otherwise. The first two are always shown, as one that only a transition of
+    # `display` still shows is inert, like the last.
+    "a popover that a transition keeps in the top layer": HoverCase(
+        '<div id="under"></div><div id="popover" popover style="display: block; inset: auto; left: 0; top: 0; '
+        'transition: overlay 100s allow-discrete"><div id="inside"></div></div>',
+        [
+            ((50, 50), "html body popover inside"),
+            ("document.querySelector('#popover').showPopover()", "popover inside"),
+            # The way back from a transition that has only begun is short.
+            (_FINISH, "popover inside"),
+            ("document.querySelector('#popover').hidePopover()", "popover inside"),
+            (_FINISH, "html body popover inside"),
+        ],
+    ),
+    "a modal dialog that a transition keeps in the top layer": HoverCase(
+        '<div id="under"></div><dialog id="dialog" style="display: block; width: 50px; height: 50px; margin: 0; '
+        'padding: 0; border: 0; transition: overlay 100s allow-discrete"></dialog>',
+        [
+            ("document.querySelector('#dialog').showModal()", ""),
+            (_FINISH, ""),
+            ((20, 20), "dialog"),
+            ("document.querySelector('#dialog').close()", "dialog"),
+            (_FINISH, "html body dialog"),
+        ],
+    ),
+    "a popover on its way out": HoverCase(
+        '<div id="under"></div><div id="popover" popover style="inset: auto; left: 0; top: 0; '
+        'transition: overlay 100s allow-discrete, display 100s allow-discrete"><div id="inside"></div></div>',
+        [
+            ((50, 50), "html body under"),
+            ("document.querySelector('#popover').showPopover()", "popover inside"),
+            ("document.querySelector('#popover').hidePopover()", "html body under"),
+        ],
+    ),
+}
+
+
 class CaseHandler(http.server.BaseHTTPRequestHandler):
-    """Gives the page of each case at its number, such as /0, one with nothing in it at /, what the frames show at /frame,
-    at /asking a frame that says at each move whether another waits, at /removing one that also removes its own frame, at
-    /silent a page that listens to nothing, at /blocked one that waits for a style sheet, /never, which doesn't come, and
-    at /unfinished one whose body doesn't."""
+    """Gives the page of each case at its number, such as /0, those of HOVER_CASES behind those of CASES, a page with
+    nothing in it at /, what the frames show at /frame, at /asking a frame that says at each move whether another waits,
+    at /removing one that also removes its own frame, at /silent a page that listens to nothing, at /blocked one that
+    waits for a style sheet, /never, which doesn't come, and at /unfinished one whose body doesn't."""
 
     def do_GET(self) -> None:
         name = self.path.strip("/")
@@ -370,7 +572,8 @@ class CaseHandler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(b"<!DOCTYPE html><title>t</title>")
             self.rfile.read(1)
             return
-        body = list(CASES.values())[int(name)].body if name.isdecimal() else _FRAMES.get(name, "")
+        bodies = [case.body for case in (*CASES.values(), *HOVER_CASES.values())]
+        body = bodies[int(name)] if name.isdecimal() else _FRAMES.get(name, "")
         other = f"http://localhost:{cast(http.server.HTTPServer, self.server).server_port}"
         head = _STYLE + ("" if name == "silent" else _LISTENER)
         head += "<link rel=stylesheet href=/never>" if name == "blocked" else ""
@@ -425,6 +628,14 @@ def _move(window: Any, x: float, y: float) -> None:
     window.mouse.move([(x, y, 0)], timeout=_TIMEOUT)
 
 
+def _do(window: Any, step: tuple[int, int] | str) -> None:
+    if isinstance(step, str):
+        window.evaluate(f"{{ {step} }} 0", timeout=_TIMEOUT)
+    else:
+        _move(window, *step)
+    window.evaluate(_SETTLED, timeout=_TIMEOUT)
+
+
 def _hold_until_input(page: Any, longest: int, *, then: int = 0) -> None:
     """Have a script hold the page's main thread until it knows of an input, which `known` then says, but `longest`
     milliseconds at most, and `then` milliseconds more."""
@@ -445,16 +656,25 @@ def _taken(window: Any) -> dict[str, list[str]]:
     return window.evaluate("taken()", timeout=_TIMEOUT)
 
 
+def _hovered(window: Any) -> list[str]:
+    return window.evaluate("hovered()", timeout=_TIMEOUT)
+
+
 @pytest.mark.parametrize("name", CASES)
 def test_the_events_of_a_place_are_chromes(session: mitto.Session, url: str, name: str) -> None:
     case = CASES[name]
     with _open_page(session, f"{url}{list(CASES).index(name)}") as page:
         for step in case.steps:
-            if isinstance(step, str):
-                page.evaluate(f"{{ {step} }} 0", timeout=_TIMEOUT)
-            else:
-                _move(page, *step)
+            _do(page, step)
         assert _taken(page) == case.logs
+
+
+@pytest.mark.parametrize("name", HOVER_CASES)
+def test_hover_is_where_chrome_has_it(session: mitto.Session, url: str, name: str) -> None:
+    with _open_page(session, f"{url}{len(CASES) + list(HOVER_CASES).index(name)}") as page:
+        for step, hovered in HOVER_CASES[name].steps:
+            _do(page, step)
+            assert _hovered(page) == hovered.split(), step
 
 
 # What a window hears by listeners in the capture phase for the enter and leave events of WINDOW_LISTENER_PLACES, by what
@@ -503,12 +723,6 @@ def test_a_listener_of_the_window_alone_hears_no_enter_or_leave(session: mitto.S
         assert page.evaluate("heard", timeout=_TIMEOUT) == heard
 
 
-def _window_events(form: Mapping[str, RecordValue]) -> list[dict[str, Any]]:
-    """The events of a Normal Form without the page's state, whose :hover does not follow the mouse yet."""
-    events = cast(list[dict[str, Any]], form["events"])
-    return [{name: value for name, value in event.items() if name != "state"} for event in events]
-
-
 def test_the_events_of_a_path_are_chromes(page_program: None, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(input_check, "Session", mitto.Session)
     [baseline] = [
@@ -520,7 +734,7 @@ def test_the_events_of_a_path_are_chromes(page_program: None, monkeypatch: pytes
     record = record_input(baseline).record
 
     assert record is not None
-    assert _window_events(input_normal_form(record)) == _window_events(baseline.baseline.form)
+    assert input_normal_form(record)["events"] == baseline.baseline.form["events"]
     # Every report of the mouse is in the event of the frame that it came before.
     reports = [
         [point[0], point[1], point[6]]
@@ -623,12 +837,225 @@ def test_the_mouse_leaves_at_a_place_outside_the_viewport(page: Any) -> None:
     _move(page, -1, 30)
     leaves = "out body < null, leave body < null, leave html < null, leave document < null"
     assert _taken(page) == {"page": _boundaries(leaves)}
-    # It is out, so it leaves no more.
+    assert _hovered(page) == []
+    # It is out, so it leaves no more, and no frame finds anything under it.
+    page.evaluate(_SETTLED, timeout=_TIMEOUT)
     _move(page, -5, 40)
     assert _taken(page) == {}
     enters = "over body < null, enter document < null, enter html < null, enter body < null"
     _move(page, 0, 0)
     assert _taken(page) == {"page": [*_boundaries(enters), *_moves("body 0,0")]}
+
+
+def test_styles_go_by_the_hover(page: Any) -> None:
+    page.evaluate(
+        """{
+          document.body.innerHTML = `<style>
+              #one:hover { width: 200px }
+              #one:hover p { order: 1 }
+              #one:hover + #two { order: 2 }
+              body:has(#one:hover) { order: 3 }
+            </style><div id=one><p></p></div><div id=two style="top: 200px"></div>`;
+          window.styles = () => [getComputedStyle(one).width,
+            ...["p", "#two", "body"].map((selector) => getComputedStyle(document.querySelector(selector)).order)];
+        } 0""",
+        timeout=_TIMEOUT,
+    )
+    without = ["100px", "0", "0", "0"]
+    assert page.evaluate("styles()", timeout=_TIMEOUT) == without
+    _move(page, 50, 50)
+    assert page.evaluate("styles()", timeout=_TIMEOUT) == ["200px", "1", "2", "3"]
+    # It is as wide as the hover makes it.
+    _move(page, 150, 50)
+    assert page.evaluate("styles()", timeout=_TIMEOUT) == ["200px", "1", "2", "3"]
+    _move(page, 250, 50)
+    assert page.evaluate("styles()", timeout=_TIMEOUT) == without
+    _move(page, 150, 50)
+    assert page.evaluate("styles()", timeout=_TIMEOUT) == without
+
+
+# By the source of Blink's HitTestResult and of its Document, which has a hover for an area although it has no box.
+def test_an_area_of_an_image_map_is_under_the_mouse_in_place_of_the_image(page: Any) -> None:
+    page.evaluate(
+        """document.body.innerHTML = `<img id=image usemap="#map"
+            style="position: absolute; left: 0; top: 0; width: 100px; height: 100px">
+          <map id=map name=map><area id=area coords="20,20,60,60"></map>`; 0""",
+        timeout=_TIMEOUT,
+    )
+    _move(page, 80, 80)
+    assert _hovered(page) == ["html", "body", "image"]
+    _taken(page)
+    _move(page, 40, 40)
+    assert _hovered(page) == ["html", "body", "map", "area"]
+    into = "out image < area, leave image < area, over area < image, enter map < image, enter area < image"
+    assert _taken(page) == {"page": [*_boundaries(into), *_moves("area 40,40")]}
+    _move(page, 80, 80)
+    assert _hovered(page) == ["html", "body", "image"]
+
+
+def test_an_element_that_goes_loses_the_hover_at_once(page: Any) -> None:
+    page.evaluate(f"document.body.innerHTML = {json.dumps(_PARENTS)}; 0", timeout=_TIMEOUT)
+    _move(page, 50, 50)
+    around = ["html", "body", "grandparent", "parent"]
+    result = page.evaluate(
+        """{
+          const child = document.querySelector("#child");
+          child.remove();
+          const removed = child.matches(":hover");
+          document.querySelector("#parent").append(child);
+          [removed, child.matches(":hover"), hovered()];
+        }""",
+        timeout=_TIMEOUT,
+    )
+    assert result == [False, False, around]
+    # A task finds it again under the mouse, which rests, without a frame.
+    page.evaluate(
+        """new Promise((resolve) => {
+          const look = () => document.querySelector("#child").matches(":hover") ? resolve(0) : setTimeout(look, 5);
+          look();
+        })""",
+        timeout=_TIMEOUT,
+    )
+    assert _hovered(page) == [*around, "child"]
+
+
+# By Blink's source: a change of the page asks for a frame, and Document::Shutdown() takes the boxes away.
+def test_a_layout_under_a_mouse_that_rests_asks_for_a_frame(page: Any) -> None:
+    page.evaluate("document.body.innerHTML = '<div id=under></div>'; 0", timeout=_TIMEOUT)
+    _move(page, 50, 50)
+    page.evaluate(
+        """new Promise((resolve) => {
+          document.body.insertAdjacentHTML("beforeend", "<div id=new></div>");
+          document.body.offsetWidth;
+          const look = () => document.querySelector("#new").matches(":hover") ? resolve(0) : setTimeout(look, 5);
+          look();
+        })""",
+        timeout=_TIMEOUT,
+    )
+
+
+def test_an_element_of_a_frame_that_goes_is_not_hovered(page: Any) -> None:
+    page.evaluate(
+        """new Promise((resolve) => {
+          document.body.innerHTML = '<iframe style="border: 0; position: absolute; left: 0; top: 0"></iframe>';
+          const frame = document.querySelector("iframe");
+          frame.onload = () => resolve(0);
+          frame.srcdoc = '<div id="inner" style="height: 100px"></div>';
+        })""",
+        timeout=_TIMEOUT,
+    )
+    _move(page, 50, 50)
+    result = page.evaluate(
+        """{
+          const frame = document.querySelector("iframe");
+          const inner = frame.contentDocument.querySelector("#inner");
+          const before = inner.matches(":hover");
+          frame.remove();
+          [before, inner.matches(":hover"), inner.parentNode.matches(":hover")];
+        }""",
+        timeout=_TIMEOUT,
+    )
+    assert result == [True, False, False]
+
+
+# By the source of CursorManager in Chrome's browser process, which hides the cursor on Windows while a user types, and of
+# Blink's MouseEventManager. The Baselines' case that types into an editing host has it too, after a click.
+@pytest.mark.parametrize(
+    ("field", "key", "is_hidden"),
+    [
+        *(
+            ("<div id=field contenteditable>ab</div>", key, True)
+            for key in ("a", "Shift+a", "Enter", "Backspace", "Tab")
+        ),
+        *(
+            ("<div id=field contenteditable>ab</div>", key, False)
+            for key in ("ArrowRight", "F2", "Escape", "Control+b")
+        ),
+        ("<input id=field>", "a", True),
+        ("<input id=field type=number>", "1", True),
+        ("<textarea id=field></textarea>", "a", True),
+        ("<input id=field readonly>", "a", False),
+        ("<input id=field type=checkbox>", "a", False),
+        ("<div id=field tabindex=0></div>", "a", False),
+    ],
+)
+def test_nothing_comes_under_a_mouse_that_typing_hides(page: Any, field: str, key: str, is_hidden: bool) -> None:
+    body = f"{field}<div id=cover hidden></div>"
+    page.evaluate(f"document.body.innerHTML = {json.dumps(body)}; field.focus(); 0", timeout=_TIMEOUT)
+    _move(page, 50, 50)
+    before = _hovered(page)
+    _taken(page)
+    page.press(key, timeout=_TIMEOUT)
+    _do(page, "cover.hidden = false")
+    assert _hovered(page) == (before if is_hidden else ["html", "body", "cover"])
+    assert bool(_taken(page)) != is_hidden
+    # A move shows it.
+    _move(page, 51, 50)
+    assert _hovered(page) == ["html", "body", "cover"]
+    _do(page, "cover.hidden = true")
+    assert "cover" not in _hovered(page)
+
+
+def test_a_hover_that_goes_while_typing_hides_the_mouse_finds_nothing_else(page: Any) -> None:
+    body = '<div id=below></div><div id=gone></div><input id=field style="position: absolute; top: 200px">'
+    page.evaluate(f"document.body.innerHTML = {json.dumps(body)}; field.focus(); 0", timeout=_TIMEOUT)
+    _move(page, 50, 50)
+    page.press("a", timeout=_TIMEOUT)
+    _do(page, "gone.remove()")
+    assert _hovered(page) == ["html", "body"]
+    _move(page, 51, 50)
+    assert _hovered(page) == ["html", "body", "below"]
+
+
+@pytest.mark.parametrize(
+    ("steps", "hovered"),
+    [
+        ([(50, 50), "a"], []),
+        ([(50, 50), "a", (60, 60)], ["cover"]),
+        ([(50, 50), "a", "b", (60, 60)], ["cover"]),
+        ([(50, 50), "a", (60, 60), "b"], []),
+    ],
+    ids=["a key behind a move", "a key between moves", "two keys between moves", "a key behind each move"],
+)
+def test_a_move_behind_a_key_shows_the_mouse_while_both_wait(
+    page: Any, steps: list[tuple[int, int] | str], hovered: list[str]
+) -> None:
+    body = '<div id=cover hidden></div><input id=field style="position: absolute; top: 200px">'
+    page.evaluate(f"document.body.innerHTML = {json.dumps(body)}; field.focus(); 0", timeout=_TIMEOUT)
+    _move(page, 20, 20)
+    _hold_until_input(page, 20_000, then=500)
+    _play_at_once(page, steps)
+    _do(page, "cover.hidden = false")
+    assert _hovered(page) == ["html", "body", *hovered]
+
+
+def test_a_move_within_a_pixel_shows_the_mouse_though_the_page_hears_nothing(page_program: None, url: str) -> None:
+    # At a scale of 2, where a pixel of the page is four of the display.
+    machine = mitto.Machine.draw(seed=1, display_width=3840, display_height=2160, scale=2.0)
+    with mitto.Session(machine=machine) as session, _open_page(session, url) as page:
+        body = '<div id=cover hidden></div><input id=field style="position: absolute; top: 200px">'
+        page.evaluate(f"document.body.innerHTML = {json.dumps(body)}; field.focus(); 0", timeout=_TIMEOUT)
+        _move(page, 50, 50)
+        page.press("a", timeout=_TIMEOUT)
+        _taken(page)
+        _move(page, 50.5, 50.5)
+        assert not _taken(page)
+        _do(page, "cover.hidden = false")
+        assert _hovered(page) == ["html", "body", "cover"]
+
+
+def test_a_new_document_hears_nothing_of_a_mouse_that_rests_until_it_moves(page: Any) -> None:
+    """As Chrome 157 has it on Windows, half a second after the navigation."""
+    _move(page, 50, 50)
+    page.evaluate("location.href = '/frame'; 0", timeout=_TIMEOUT)
+    page.wait_for_navigation(timeout=_TIMEOUT)
+    _do(page, "document.body.append('text')")
+    assert _taken(page) == {}
+    assert _hovered(page) == []
+    _move(page, 60, 50)
+    enters = "over inside < null, enter document < null, enter html < null, enter body < null, enter inside < null"
+    assert _taken(page) == {"page": [*_boundaries(enters), *_moves("inside 60,50")]}
+    assert _hovered(page) == ["html", "body", "inside"]
 
 
 def test_the_mouse_goes_from_one_window_to_another(page: Any) -> None:
