@@ -50,6 +50,12 @@ namespace mitto {
 
 class AnimationClock {
  public:
+  // A point in time, and the task of the page's main thread that it is in.
+  struct Moment {
+    base::TimeTicks time;
+    uint32_t task = 0;
+  };
+
   // How long Blink takes a frame to be, whatever the display's refresh rate.
   static constexpr base::TimeDelta kApproximateFrameTime =
       base::Seconds(1 / 60.0);
@@ -72,6 +78,7 @@ class AnimationClock {
   // A task of the page's main thread starts. The number of the one that runs.
   static void NotifyTaskStart();
   static uint32_t CurrentTask();
+  static Moment CurrentMoment();
 
   // `clock` outlives this one, which starts at its time.
   void OverrideDynamicClockForTesting(const base::TickClock* clock);

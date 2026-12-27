@@ -42,6 +42,15 @@ namespace mitto {
 class SearchInputType final : public BaseTextInputType {
  public:
   explicit SearchInputType(HTMLInputElement& element);
+
+  // InputType:
+  void CreateShadowSubtree(ShadowRoot& root) override;
+  // The cancel button of an empty field cannot be hit.
+  void UpdateView() override;
+
+ private:
+  // TextFieldInputType:
+  bool NeedsContainer() const override;
 };
 
 }  // namespace mitto

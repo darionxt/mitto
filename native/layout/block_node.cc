@@ -5,6 +5,7 @@
 #include "mitto/layout/block_node.h"
 
 #include <algorithm>
+#include <optional>
 #include <utility>
 
 #include "base/check.h"
@@ -22,6 +23,7 @@
 #include "mitto/layout/flex/flex_layout_algorithm.h"
 #include "mitto/layout/fragment_repeater.h"
 #include "mitto/layout/fragmentation_utils.h"
+#include "mitto/layout/frame_set_layout_algorithm.h"
 #include "mitto/layout/grid/grid_layout_algorithm.h"
 #include "mitto/layout/inline/fragment_item.h"
 #include "mitto/layout/inline/fragment_items.h"
@@ -74,6 +76,28 @@ bool LacksColumns(const LayoutBox& box) {
          static_cast<const Element&>(*node).HasHTMLTagName(u"fieldset");
 }
 
+// What the min-content size of a control is that a percentage of its container
+// makes as narrow as that is. Blink's other controls of the kind, a `select`, a
+// file input and a range, and a horizontal `marquee`, have no sizes here yet.
+std::optional<LayoutUnit> ContentMinimumInlineSize(
+    const BlockNode& block_node,
+    const BoxStrut& border_padding) {
+  const ComputedStyle& style = block_node.Style();
+  const Length& main_inline_size = style.LogicalWidth();
+  if (!main_inline_size.HasPercent() || !block_node.IsTextControl() ||
+      style.FieldSizing() != EFieldSizing::kFixed) {
+    return std::nullopt;
+  }
+
+  // Manually resolve the main-length against zero. calc() expressions may
+  // resolve to something greater than "zero".
+  const LayoutUnit inline_size =
+      MinimumValueForLength(main_inline_size, LayoutUnit());
+  return style.BoxSizing() == EBoxSizing::kBorderBox
+             ? std::max(border_padding.InlineSum(), inline_size)
+             : inline_size + border_padding.InlineSum();
+}
+
 template <typename Callback>
 NOINLINE void DetermineAlgorithmAndRun(const LayoutAlgorithmParams& params,
                                        const Callback& callback) {
@@ -97,6 +121,8 @@ NOINLINE void DetermineAlgorithmAndRun(const LayoutAlgorithmParams& params,
     CreateAlgorithmAndRun<GridLayoutAlgorithm>(params, callback);
   } else if (box.IsLayoutReplaced()) {
     CreateAlgorithmAndRun<ReplacedLayoutAlgorithm>(params, callback);
+  } else if (box.IsFrameSet()) {
+    CreateAlgorithmAndRun<FrameSetLayoutAlgorithm>(params, callback);
   } else if (box.IsMulticolContainer()) {
     CreateAlgorithmAndRun<ColumnLayoutAlgorithm>(params, callback);
   } else {
@@ -724,6 +750,13 @@ MinMaxSizesResult BlockNode::ComputeMinMaxSizes(
     result = ComputeMinMaxSizesWithAlgorithm(
         LayoutAlgorithmParams(*this, fragment_geometry, constraint_space),
         updated_input);
+
+    const BoxStrut border_padding =
+        fragment_geometry.border + fragment_geometry.padding;
+    if (const std::optional<LayoutUnit> min_size =
+            ContentMinimumInlineSize(*this, border_padding)) {
+      result->sizes.min_size = *min_size;
+    }
 
     // Update the cache with this intermediate value.
     box_->SetIntrinsicLogicalWidths(

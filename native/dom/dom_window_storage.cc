@@ -38,6 +38,7 @@
 #include "mitto/dom/cached_storage_area.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/storage.h"
 #include "mitto/dom/storage_backend.h"
 #include "mitto/dom/window.h"
@@ -122,8 +123,12 @@ Storage* Window::SessionStorage(bindings::ExceptionState& exception_state) {
 }
 
 // DOMWindowStorageController::DidAddEventListener(): a window hears of storage
-// events once it has its Storage objects, which a listener of them makes.
+// events once it has its Storage objects, which a listener of them makes. That
+// of a frame is laid out for its `resize`.
 void Window::ListenersChanged(std::u16string_view type) {
+  if (type == u"resize" && IsInFrame() && HasDocument()) {
+    GetDocument().EnsureFrameScrolling().ResizeListenersChanged();
+  }
   if (HasDocument() && HasEventListeners(type)) {
     GetDocument().AddListenerTypeIfNeeded(type);
   }

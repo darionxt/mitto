@@ -195,9 +195,9 @@ _FIELD = "<input id=b required style='position: absolute; top: 0'>"
             30,
             (),
         ),
-        # A text field's value scrolls in a box that a Page does not build.
+        # A text field scrolls its value, which has room here.
         ("<input id=a>", "a.scrollLeft = 5; a.scrollLeft", 0, ()),
-        ("<input id=a value=text>", "a.scrollLeft = 5; a.scrollLeft", 0, ("Element.prototype.scrollLeft",)),
+        ("<input id=a value=text>", "a.scrollLeft = 5; a.scrollLeft", 0, ()),
         # Layout only stands in for that of text that is fitted, so the content may reach another end.
         (_FITTED_TEXT, "a.scrollTop = 30; a.scrollTop", 30, ("Element.prototype.scrollTop",)),
         (_FITTED_TEXT, "scrollTo(0, 30); scrollY", 30, ("Window.prototype.scrollTo",)),
@@ -573,6 +573,62 @@ def test_the_visual_viewport_is_resized_by_the_scrollbars_alone(style: str, befo
         body=f"<style>html {{ {style} }}</style><div id=a style='height: {before}'></div>",
     )
     assert json.loads(result) == [0, 1, 15]
+
+
+# The size that is left of a frame's viewport of 300 by 150 pixels with a document of 900 by 900 pixels in it.
+_SIZES_BY_SCROLLING = """(async () => {
+  const sizes = {};
+  const told = new Map();
+  addEventListener("message", ({ data: [name, width, height] }) => {
+    told.get(name)(`${width}x${height}`);
+  });
+  const frame = async (tag, host, scrolling) => {
+    const name = `${tag} ${host} ${scrolling}`;
+    const e = document.createElement(tag);
+    e.style.cssText = "border: 0; width: 300px; height: 150px";
+    if (scrolling !== null) e.setAttribute("scrolling", scrolling);
+    if (tag === "object") e.type = "text/html";
+    e[tag === "object" ? "data" : "src"] = `http://${host}:${location.port}/tall#${encodeURIComponent(name)}`;
+    const size = new Promise((resolve) => told.set(name, resolve));
+    document.body.append(e);
+    sizes[name] = await size;
+    e.remove();
+  };
+  for (const host of ["127.0.0.1", "localhost"]) {
+    for (const scrolling of [null, "auto", "no", "off", "noscroll", "NO"]) await frame("iframe", host, scrolling);
+    await frame("object", host, "no");
+  }
+  return JSON.stringify(sizes);
+})()"""
+_TALL_PAGE = """<!doctype html><meta charset=utf-8><title>t</title>
+<body style="margin: 0; width: 900px; height: 900px"><script>
+  onload = async () => {
+    // A frame in another process hears of its size after its load.
+    while (innerWidth !== 300) await new Promise((resolve) => setTimeout(resolve, 10));
+    const { clientWidth, clientHeight } = document.documentElement;
+    parent.postMessage([decodeURIComponent(location.hash.slice(1)), clientWidth, clientHeight], "*");
+  };
+</script>"""
+
+
+def test_a_frame_whose_element_forbids_it_has_no_scrollbars_whatever_its_origin() -> None:
+    library_path = _native.find_library()
+    if library_path is None or not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no native library with a Page program beside it")
+    with RecordingServer() as server, mitto.Session(persona=WINDOWS_PERSONAS["157"]) as session:
+        url = server.page("/", _PAGE)
+        server.page("/tall", _TALL_PAGE)
+        with session._open_page(url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+            sizes = json.loads(page.evaluate(_SIZES_BY_SCROLLING, timeout=_TIMEOUT_SECONDS))
+    # Which have scrollbars is what Chrome for Testing 157.0.8103.79 on macOS gave, whose scrollbars were set to take room,
+    # and how much they take is what tests/data/scroll_cases.json has of Windows. The page is at 127.0.0.1, so that
+    # localhost is another origin.
+    without = ["no", "off", "noscroll", "NO"]
+    assert sizes == {
+        f"iframe {host} {scrolling}": "300x150" if scrolling in without else "285x135"
+        for host in ("127.0.0.1", "localhost")
+        for scrolling in ("null", "auto", *without)
+    } | {f"object {host} no": "285x135" for host in ("127.0.0.1", "localhost")}
 
 
 def _heights_of_the_page_area(**display: Any) -> list[Any]:

@@ -98,7 +98,7 @@ TEST(LayoutObjectFactoryTest, Elements) {
       // Without a frame in it.
       {u"iframe", EDisplay::kInline, "none"},
       {u"frame", EDisplay::kBlock, "none"},
-      {u"frameset", EDisplay::kNone, "Replaced"},
+      {u"frameset", EDisplay::kNone, "FrameSet"},
       {u"embed", EDisplay::kInline, "none"},
       {u"noembed", EDisplay::kInline, "none"},
       {u"noscript", EDisplay::kInline, "none"},
@@ -107,7 +107,7 @@ TEST(LayoutObjectFactoryTest, Elements) {
       {u"button", EDisplay::kInlineBlock, "BlockFlow"},
       {u"button", EDisplay::kInline, "BlockFlow"},
       {u"button", EDisplay::kInlineFlex, "FlexibleBox"},
-      {u"textarea", EDisplay::kInline, "BlockFlow"},
+      {u"textarea", EDisplay::kInline, "TextControlMultiLine"},
       {u"select", EDisplay::kInlineBlock, "FlexibleBox"},
       {u"progress", EDisplay::kInline, "Inline"},
       // Chrome has an element of this name only behind a feature.
@@ -140,8 +140,10 @@ TEST(LayoutObjectFactoryTest, Inputs) {
   EXPECT_EQ(BoxOfInput(tree, u"hidden", EDisplay::kInline), "none");
   EXPECT_EQ(BoxOfInput(tree, u"image", EDisplay::kInline), "Image");
   EXPECT_EQ(BoxOfInput(tree, u"range", EDisplay::kInlineBlock), "FlexibleBox");
-  EXPECT_EQ(BoxOfInput(tree, u"text", EDisplay::kInlineBlock), "BlockFlow");
-  EXPECT_EQ(BoxOfInput(tree, u"text", EDisplay::kInline), "BlockFlow");
+  EXPECT_EQ(BoxOfInput(tree, u"text", EDisplay::kInlineBlock),
+            "TextControlSingleLine");
+  EXPECT_EQ(BoxOfInput(tree, u"text", EDisplay::kInline),
+            "TextControlSingleLine");
   EXPECT_EQ(BoxOfInput(tree, u"submit", EDisplay::kFlex), "BlockFlow");
   EXPECT_EQ(BoxOfInput(tree, u"checkbox", EDisplay::kInline), "Inline");
   EXPECT_EQ(BoxOfInput(tree, u"checkbox", EDisplay::kInlineBlock), "BlockFlow");

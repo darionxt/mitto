@@ -134,6 +134,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
+#include "mitto/layout/forms/layout_text_control.h"
 #include "mitto/layout/geometry/box_strut.h"
 #include "mitto/layout/geometry/contoured_border_geometry.h"
 #include "mitto/layout/hit_test_location.h"
@@ -539,14 +540,13 @@ const HTMLElement* HtmlElementOf(const LayoutBox& box) {
 // apart from an image here.
 bool IsImageOrSvgRoot(const LayoutBox& box) {
   const HTMLElement* const element = HtmlElementOf(box);
-  return !element ||
-         std::ranges::none_of(
-             std::to_array<std::u16string_view>(
-                 {u"audio", u"canvas", u"embed", u"fencedframe", u"frame",
-                  u"frameset", u"iframe", u"object", u"video"}),
-             [element](std::u16string_view name) {
-               return element->LocalName() == name;
-             });
+  return !element || std::ranges::none_of(
+                         std::to_array<std::u16string_view>(
+                             {u"audio", u"canvas", u"embed", u"fencedframe",
+                              u"frame", u"iframe", u"object", u"video"}),
+                         [element](std::u16string_view name) {
+                           return element->LocalName() == name;
+                         });
 }
 
 // CanPaintMultipleFragments(): the fragments of an inline box are its parts on
@@ -1001,6 +1001,19 @@ bool BoxFragmentPainter::NodeAtPoint(HitTestResult& result,
 
 bool BoxFragmentPainter::NodeAtPoint(const HitTestContext& hit_test,
                                      const PhysicalOffset& physical_offset) {
+  const bool stop_hit_testing = HitTestFragment(hit_test, physical_offset);
+  // The text controls have a NodeAtPoint() of their own in Blink.
+  const LayoutObject* const layout_object = box_fragment_.GetLayoutObject();
+  if (layout_object && layout_object->IsTextControl()) {
+    HandHitToInnerEditor(To<LayoutBox>(*layout_object), hit_test.location,
+                         physical_offset, *hit_test.result);
+  }
+  return stop_hit_testing;
+}
+
+bool BoxFragmentPainter::HitTestFragment(
+    const HitTestContext& hit_test,
+    const PhysicalOffset& physical_offset) {
   const PhysicalBoxFragment& fragment = box_fragment_;
   // Creating a BoxFragmentPainter is a significant cost, especially in broad
   // trees. Should check before getting here, whether the fragment might

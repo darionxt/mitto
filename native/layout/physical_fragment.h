@@ -158,6 +158,9 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
   bool IsCSSBox() const { return !IsLineBox() && !IsFragmentainerBox(); }
 
   bool IsBlockFlow() const;
+  // The boxes of a text field's container and of a text control's placeholder.
+  bool IsTextControlContainer() const;
+  bool IsTextControlPlaceholder() const;
   bool IsAnonymousBlockFlow() const {
     return IsCSSBox() && layout_object_->IsAnonymousBlockFlow();
   }

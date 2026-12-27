@@ -1235,6 +1235,20 @@ FragmentGeometry CalculateInitialFragmentGeometry(
     bool is_intrinsic) {
   const auto& style = node.Style();
 
+  if (node.IsFrameSet()) {
+    // Neither its style's sizes nor its border and padding count.
+    if (node.IsInFrameSet()) {
+      DCHECK(space.IsFixedInlineSize());
+      DCHECK(space.IsFixedBlockSize());
+      return {space.AvailableSize(), {}, {}, {}};
+    }
+    return {ToLogicalSize(node.InitialContainingBlockSize(),
+                          style.GetWritingMode()),
+            {},
+            {},
+            {}};
+  }
+
   const auto border = ComputeBorders(space, node);
   const auto padding = ComputePadding(space, style);
   auto scrollbar = ComputeScrollbars(space, node);
@@ -1458,6 +1472,18 @@ std::optional<MinMaxSizesResult> CalculateMinMaxSizesIgnoringChildren(
     return MinMaxSizesResult{sizes, /* depends_on_block_constraints */ false};
   }
 
+  // Check if we have a "default" size (a <textarea>).
+  const LayoutUnit default_size = node.DefaultIntrinsicContentInlineSize();
+  if (default_size != kIndefiniteSize) {
+    sizes += default_size;
+    // <textarea>'s intrinsic size should ignore scrollbar existence.
+    if (node.IsTextArea()) {
+      sizes -= ComputeScrollbarsForNonAnonymous(node).InlineSum();
+    }
+    return MinMaxSizesResult{sizes,
+                             /* depends_on_block_constraints */ false};
+  }
+
   // Size contained elements don't consider children for intrinsic sizing.
   // Also, if we don't have children, we can determine the size immediately.
   if (node.ShouldApplyInlineSizeContainment() || !node.FirstChild()) {
@@ -1475,6 +1501,17 @@ LayoutUnit CalculateIntrinsicBlockSizeIgnoringChildren(
   const LayoutUnit override_size = node.OverrideIntrinsicContentBlockSize();
   if (override_size != kIndefiniteSize) {
     return override_size + border_scrollbar_padding.BlockSum();
+  }
+
+  // Check if we have a "default" size (a <textarea>).
+  const LayoutUnit default_size = node.DefaultIntrinsicContentBlockSize();
+  if (default_size != kIndefiniteSize) {
+    // <textarea>'s intrinsic size should ignore scrollbar existence.
+    if (node.IsTextArea()) {
+      return default_size - ComputeScrollbarsForNonAnonymous(node).BlockSum() +
+             border_scrollbar_padding.BlockSum();
+    }
+    return default_size + border_scrollbar_padding.BlockSum();
   }
 
   if (node.ShouldApplyBlockSizeContainment()) {

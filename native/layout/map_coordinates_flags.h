@@ -48,7 +48,9 @@ enum class VisualRectFlag {
   // obtain the unclipped geometry and once without it for the fully clipped
   // rect, ensuring identical transform and scroll offset logic.
   kSkipAncestorAndViewportClips,
-  kMaxValue = kSkipAncestorAndViewportClips,
+  // Ignore the clip-path of the mapped object itself, for PaintProperties.
+  kIgnoreLocalClipPath,
+  kMaxValue = kIgnoreLocalClipPath,
 };
 
 using VisualRectFlags = base::EnumSet<VisualRectFlag>;

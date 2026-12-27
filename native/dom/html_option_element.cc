@@ -32,6 +32,7 @@
 #include "mitto/css/css_selector.h"
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/html_data_list_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_opt_group_element.h"
 #include "mitto/dom/html_parser_idioms.h"
@@ -208,7 +209,14 @@ void HTMLOptionElement::AttributeChanged(const QualifiedName& name,
                                          const std::u16string* new_value) {
   HTMLElement::AttributeChanged(name, old_value, new_value);
   // ParseAttribute().
-  if (!name.namespace_uri && name.local_name == u"selected") {
+  if (name.namespace_uri) {
+    return;
+  }
+  if (name.local_name == u"value") {
+    if (HTMLDataListElement* const data_list = OwnerDataListElement()) {
+      data_list->OptionElementChildrenChanged();
+    }
+  } else if (name.local_name == u"selected") {
     if (!old_value != !new_value && !is_dirty_) {
       SetSelected(new_value != nullptr);
     }
@@ -357,7 +365,22 @@ bool HTMLOptionElement::NeedsMutationObserver() const {
   return false;
 }
 
-void HTMLOptionElement::DidChangeTextContent() {}
+void HTMLOptionElement::DidChangeTextContent() {
+  if (HTMLDataListElement* const data_list = OwnerDataListElement()) {
+    data_list->OptionElementChildrenChanged();
+  }
+}
+
+HTMLDataListElement* HTMLOptionElement::OwnerDataListElement() const {
+  // Traversal<HTMLDataListElement>::FirstAncestor().
+  for (Element* ancestor = ParentElement(); ancestor;
+       ancestor = ancestor->ParentElement()) {
+    if (ancestor->HasHTMLTagName(u"datalist")) {
+      return static_cast<HTMLDataListElement*>(ancestor);
+    }
+  }
+  return nullptr;
+}
 
 std::u16string HTMLOptionElement::Label() const {
   if (const std::u16string* const label = FindAttribute(u"label")) {
