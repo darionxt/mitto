@@ -189,6 +189,13 @@ TEST(RuleFeaturesTest, Sum) {
   EXPECT_EQ(sum.OfClass(u"c"), StyleReach::kSiblings);
   EXPECT_FALSE(sum.AskForSiblingsBefore());
   EXPECT_FALSE(sum.AskForRelatives());
+
+  const Sheet asks_for_container(u"@container (width > 1px) { .d { } }");
+  sum.AddWithoutStructure(*asks_for_container);
+  EXPECT_EQ(sum.OfClass(u"d"), StyleReach::kElement);
+  EXPECT_FALSE(sum.AskForContainers());
+  sum.Add(*asks_for_container);
+  EXPECT_TRUE(sum.AskForContainers());
 }
 
 }  // namespace mitto

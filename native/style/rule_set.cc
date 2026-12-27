@@ -386,6 +386,7 @@ void RuleSet::AddChildRules(const StyleRuleList& rules,
         const auto& container = To<StyleRuleContainer>(*rule);
         containers_.push_back(std::make_unique<const StyleContainer>(
             base::WrapRefCounted(&container), place.container));
+        features_.AddContainer();
         RulePlace in_container = place;
         in_container.container = containers_.back().get();
         AddChildRules(container.ChildRules(), evaluator, in_container);

@@ -2108,10 +2108,6 @@ bool Document::LayOutDocumentsAround() {
   if (!owner || SizesElementOfFrame()) {
     return false;
   }
-  if (is_viewport_after_parsing_open_) {
-    // Blink has laid out at the end of the parse then.
-    window_->SetHasHadFirstLayoutSizeInBlink();
-  }
   owner->GetDocument().UpdateStyleAndLayout();
   return true;
 }
@@ -4064,7 +4060,6 @@ bool Document::HasViewportDependentMediaQueries() {
 }
 
 void Document::UpdateViewportAfterParsing() {
-  is_viewport_after_parsing_open_ = false;
   const Frame* const frame = window_->GetFrame();
   const HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr;
   if (!owner || !MayUpdateLayoutTreeAtLoad()) {
@@ -4080,26 +4075,23 @@ void Document::UpdateViewportAfterParsing() {
     } else {
       window_->SetHasHadFirstLayoutSizeInBlink();
     }
-  } else if (window_->AwaitsFirstLayoutSize()) {
-    UpdateStyleAndLayoutTree();
-    if (style_engine_ && style_engine_->HadLayoutUpgradeInBlink()) {
-      UpdateStyleAndLayout();
-    }
-  } else {
-    is_viewport_after_parsing_open_ = !sizes_element;
-  }
-}
-
-void Document::SettleViewportAfterParsing() {
-  if (!is_viewport_after_parsing_open_) {
     return;
   }
-  // This settles it where the styles here go by a layout too.
+  const bool awaits_size = window_->AwaitsFirstLayoutSize();
+  if (sizes_element ||
+      (!awaits_size && !(may_have_style_sheets_ &&
+                         style_engine_->Features().AskForContainers()))) {
+    return;
+  }
   UpdateStyleAndLayoutTree();
-  if (style_engine_ && style_engine_->HadLayoutUpgradeInBlink()) {
+  if (!style_engine_ || !style_engine_->HadLayoutUpgradeInBlink()) {
+    return;
+  }
+  if (awaits_size) {
+    UpdateStyleAndLayout();
+  } else {
     window_->SetHasHadFirstLayoutSizeInBlink();
   }
-  is_viewport_after_parsing_open_ = false;
 }
 
 bool Document::SizesElementOfFrame() const {

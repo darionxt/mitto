@@ -744,9 +744,6 @@ class Document : public Node {
   // LocalFrameView::DidFirstLayout(): whether the last has run while the window
   // showed the document, which a frame that loses its box does not change.
   bool DidFirstLayout() const { return did_first_layout_; }
-  // Finds out now whether Blink's update at the end of the parse has given the
-  // viewport its first size, if that was left open.
-  void SettleViewportAfterParsing();
   // When the boxes were last laid out, or found to need no layout.
   const AnimationClock::Moment& LastLayout() const { return last_layout_; }
   // Whether the document has had a layout view, and so its frame a size, which
@@ -1952,7 +1949,9 @@ class Document : public Node {
   // Blink's update of the styles at the end of FinishedParsing() lays out the
   // document around a frame's if the styles in the frame go by the viewport or
   // by a layout, so that the viewport has its first size before the load event.
-  // Here that is so where a page can tell, and otherwise noted.
+  // Here that is so where a page can tell, and otherwise noted. The styles are
+  // made for it only if somebody listens for `resize` by now or a rule asks for
+  // a container.
   void UpdateViewportAfterParsing();
   bool HasViewportDependentMediaQueries();
   void EvaluateMediaQueryListIfNeeded();
@@ -2107,9 +2106,6 @@ class Document : public Node {
   // Null until an animation or a frame asks for them.
   cppgc::Member<DocumentAnimations> document_animations_;
   bool did_first_layout_ = false;
-  // Whether UpdateViewportAfterParsing() has left open if the styles go by a
-  // layout, as nothing asked for them.
-  bool is_viewport_after_parsing_open_ = false;
   AnimationClock::Moment last_layout_;
   bool has_had_layout_view_ = false;
   bool rendering_had_begun_for_last_style_update_ = false;

@@ -1289,9 +1289,6 @@ scoped_refptr<const ComputedStyle> StyleEngine::RecalcStyle(
   if (style->GetPositionTryFallbacks() || style->HasAnchorFunctions()) {
     SetStyleAffectedByLayout();
   }
-  if (style->IsContainerForSizeContainerQueries()) {
-    SetHadLayoutUpgradeInBlink();
-  }
   KeepOldStyle(element, kPseudoIdNone);
   return style;
 }

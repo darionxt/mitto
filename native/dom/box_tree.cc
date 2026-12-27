@@ -1633,6 +1633,8 @@ void BoxTree::UpdateCounters(Element& element,
       return;
     }
     if (HasContentThatWaits(element, *box)) {
+      // The first attachment of the document comes to each of them.
+      style_engine_->SetHadLayoutUpgradeInBlink();
       counters_changed_ = counters_changed_ || HasCountersInside(element);
       return;
     }

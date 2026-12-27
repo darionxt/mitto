@@ -67,6 +67,7 @@ void RuleFeatures::Add(const RuleFeatures& other) {
   asks_for_siblings_before_ |= other.asks_for_siblings_before_;
   asks_for_siblings_after_ |= other.asks_for_siblings_after_;
   asks_for_relatives_ |= other.asks_for_relatives_;
+  asks_for_containers_ |= other.asks_for_containers_;
 }
 
 void RuleFeatures::AddWithoutStructure(const RuleFeatures& other) {

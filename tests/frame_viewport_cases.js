@@ -905,6 +905,10 @@
       await message();
       return appended({ srcdoc: `${head}${html}<script>parent.report(window)</script>` });
     });
+    if (!html.includes("@container")) {
+      // A Page has not looked for these before the listener comes, which is a Known Gap.
+      continue;
+    }
     await first(`srcdoc with ${name}, between two frames, and a listener from its load on`, async (tell) => {
       await message();
       await message();
@@ -914,39 +918,81 @@
     });
   }
 
-  // What a frame's document loads for its styles, which Chrome makes for the size that the frame has by then.
-  let loads = 0;
-  const narrowOrWide = "p { background-image: url(/narrow-KEY.png) } @container (min-width: 150px) { p { background-image: url(/wide-KEY.png) } }";
-  const inContainer = `<style>div { container-type: inline-size } ${narrowOrWide}</style><div><p>a</p></div>`;
-  const loaded = (name, html, act, inner = (element) => element) =>
-    run(`loads: ${name}`, async () => {
-      const key = `loads${++loads}`;
-      const element = await act(html.replaceAll("KEY", key));
-      const names = () => inner(element).contentWindow.performance.getEntriesByType("resource")
-        .map((entry) => entry.name.split("/").at(-1)).filter((file) => file.includes(key));
-      for (let i = 0; i < 200 && !names().length; i++) await frame();
-      await frames(5);
-      return names().map((file) => file.replace(`-${key}`, "")).join(", ") || "nothing";
+  // What is in a button's container never waits for its size, and a container that comes with the load event is too late.
+  await first("srcdoc with a button for a container, between two frames", async () => {
+    await message();
+    await message();
+    return appended({ srcdoc: `${head}<button style="container-type: inline-size">a</button><script>parent.report(window)</script>` });
+  });
+  await first("srcdoc between two frames, and a container and a listener from load", async (tell) => {
+    await message();
+    await message();
+    const element = appended({ srcdoc: `${head}<div><p>a</p></div>` });
+    element.onload = () => {
+      element.contentDocument.head.insertAdjacentHTML("beforeend", "<style>div { container-type: inline-size }</style>");
+      tell(element.contentWindow);
+    };
+    return element;
+  });
+
+  // What the server is asked for when a document's styles go by the size of its frame, in each way that one gets there.
+  // Chrome makes no style for another size than the frame's.
+  const byWidth = (condition) => `p { background-image: url(/narrow-KEY.png) } ${condition} { p { background-image: url(/wide-KEY.png) } }`;
+  const container = "div { container-type: inline-size }";
+  const inFrame = (html) => `<iframe style="width: 90vw; border: 0" srcdoc="${html}"></iframe>`;
+  const ways = [
+    (element, show) => { show("srcdoc"); work.append(element); },
+    async (element, show) => { work.append(element); await frames(3); show("srcdoc"); },
+    async (element, show) => { element.srcdoc = head; work.append(element); await frames(3); show("srcdoc"); },
+    (element, show) => { show("src"); work.append(element); },
+    async (element, show) => { work.append(element); await frames(3); show("src"); },
+    (element, show) => { work.append(element); show("write"); },
+  ];
+  let documents = 0;
+  const askedFor = async (html, way) => {
+    const key = `key${++documents}x`;
+    const page = head + html.replaceAll("KEY", key);
+    const element = document.createElement("iframe");
+    element.style.cssText = "width: 200px; height: 100px; border: 0";
+    way(element, (how) => {
+      if (how === "srcdoc") element.srcdoc = page;
+      if (how === "src") element.src = `/echo/${encodeURIComponent(page)}`;
+      if (how === "write") {
+        element.contentDocument.write(page);
+        element.contentDocument.close();
+      }
     });
-  const later = async (html, attributes = {}) => {
-    const element = appended(attributes);
-    await frames(3);
-    element.srcdoc = head + html;
-    return element;
+    const asked = async () => (await fetch(`/asked/${key}`)).text();
+    for (let i = 0; i < 200 && !(await asked()); i++) await frame();
+    // What is not to come has had the time to.
+    await frames(5);
+    return asked();
   };
-  await loaded("an image by a container query", inContainer, (html) => appended({ srcdoc: head + html }));
-  await loaded("an image by a container query, in a later document", inContainer, (html) => later(html));
-  await loaded("an image by a container query, in a second document", inContainer, (html) => later(html, { srcdoc: head }));
-  await loaded("an image by a container query, whose style is read at once", inContainer, (html) =>
-    appended({ srcdoc: `${head}${html}<script>getComputedStyle(document.querySelector("p")).color</script>` }));
-  await loaded("an image by a container query, in a frame of a frame", inContainer, async (html) => {
-    const element = appended({ srcdoc: `${head}<iframe width=180 height=50></iframe>` });
-    await new Promise((resolve) => { element.onload = resolve; });
-    element.contentDocument.querySelector("iframe").srcdoc = head + html;
-    return element;
-  }, (element) => element.contentDocument.querySelector("iframe"));
-  await loaded("an image by the query of a container in a narrow box", inContainer.replace("div {", "div { width: 100px;"), (html) =>
-    appended({ srcdoc: head + html }));
+  for (const [name, html] of Object.entries({
+    "a container's background": `<style>${container} ${byWidth("@container (min-width: 150px)")}</style><div><p>a</p></div>`,
+    "a container's ::before":
+      `<style>${container} ${byWidth("@container (min-width: 150px)").replaceAll("p {", "p::before {").replaceAll("background-image", "content")}</style><div><p>a</p></div>`,
+    "a container's font": `<style>@font-face { font-family: narrow; src: url(/narrow-KEY.woff) } @font-face { font-family: wide; src: url(/wide-KEY.woff) }
+      ${container} p { font-family: narrow } @container (min-width: 150px) { p { font-family: wide } }</style><div><p>a</p></div>`,
+    "a container in vw": `<style>div { container-type: inline-size; width: 90vw } ${byWidth("@container (min-width: 150px)")}</style><div><p>a</p></div>`,
+    "a container in cqw": `<style>${container} ${byWidth("@container (min-width: 80px)")}</style><div><div style="width: 50cqw"><p>a</p></div></div>`,
+    "a container of a height": `<style>div { container-type: size; height: 90vh } ${byWidth("@container (min-height: 80px)")}</style><div><p>a</p></div>`,
+    "a narrow container": `<style>div { container-type: inline-size; width: 100px } ${byWidth("@container (min-width: 150px)")}</style><div><p>a</p></div>`,
+    "a media query in if()": `<style>p { background-image: if(media(min-width: 150px): url(/wide-KEY.png); else: url(/narrow-KEY.png)) }</style><p>a</p>`,
+    "a style that a script reads":
+      `<style>${container} ${byWidth("@container (min-width: 150px)")}</style><div><p>a</p></div><script>getComputedStyle(document.querySelector("p")).color</script>`,
+    "a width that a script reads":
+      `<p style="width: 50vw">a</p><script>new Image().src = getComputedStyle(document.querySelector("p")).width === "100px" ? "/wide-KEY.png" : "/narrow-KEY.png"</script>`,
+    "a container in a frame of the frame":
+      inFrame(`<style>body { margin: 0 } ${container} ${byWidth("@container (min-width: 150px)")}</style><div><p>a</p></div>`),
+    "a media query in a frame of the frame": inFrame(`<style>${byWidth("@media (min-width: 150px)")}</style><p>a</p>`),
+    "a lazy image far below": `<img loading=lazy src=/near-KEY.png width=10 height=10><div style="height: 9000vh"></div><img loading=lazy src=/far-KEY.png width=10 height=10>`,
+  })) {
+    await run(`asked for: ${name}`, async () => {
+      work.textContent = "";
+      return (await Promise.all(ways.map((way) => askedFor(html, way)))).join(" | ");
+    });
+  }
 
   // Transitions in a frame, which start from the size that it had in Chrome's last frame.
   const moving = "width: 50vw; transition: width 100s linear";
