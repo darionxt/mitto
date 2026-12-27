@@ -91,7 +91,8 @@ bool LayoutSVGViewportContainer::NodeAtPoint(
     const PhysicalOffset& accumulated_offset,
     HitTestPhase phase) {
   // Respect the viewport clip which is in parent coordinates.
-  if (svg_layout_support::IsOverflowHidden(Style())) {
+  if (svg_layout_support::IsOverflowHidden(Style()) &&
+      !result.GetHitTestRequest().IsHitTestVisualOverflow()) {
     const TransformedHitTestLocation local_transformed_hit_location(
         hit_test_location, LocalSVGTransform());
     if (!local_transformed_hit_location ||

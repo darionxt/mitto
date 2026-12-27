@@ -278,6 +278,12 @@
     svg_text_shadow: svg(shape() + `<text x=90 y=40 font-size=20 style="text-shadow: -40px 0 red">x</text>`),
     svg_image: svg(shape() + `<image x=40 y=40 width=50 height=50 href="${gif}" />`),
     svg_foreign_object: svg(shape() + `<foreignObject x=40 y=40 width=50 height=50></foreignObject>`),
+    svg_inner: svg(shape() + `<svg x=40 y=40 width=50 height=50>${shape("")}</svg>`),
+    svg_inner_beside: svg(shape() + `<svg x=90 y=20 width=50 height=50>${shape("")}</svg>`),
+    svg_inner_cuts_off: svg(shape() + `<svg x=90 y=20 width=50 height=50>${shape("x=-60")}</svg>`),
+    svg_inner_shadow: svg(
+      shape() + `<svg x=90 y=20 width=50 height=50 style="filter: drop-shadow(-25px 0 red)">${shape("")}</svg>`,
+    ),
 
     // An inline target, whose descendants count as its own.
     inline: all(`<span id=t>text</span>`),
