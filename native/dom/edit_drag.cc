@@ -54,6 +54,7 @@
 #include "mitto/dom/event_handling_util.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_selection.h"
+#include "mitto/dom/html_element.h"
 #include "mitto/dom/input_event.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/range.h"
