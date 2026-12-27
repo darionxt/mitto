@@ -548,12 +548,11 @@ bool FrameWidget::JoinQueuedMoves(const WebMouseEvent& event) {
 }
 
 bool FrameWidget::JoinQueuedWheels(const WebMouseWheelEvent& event) {
-  const auto last =
-      std::find_if(routed_events_.rbegin(), routed_events_.rend(),
-                   [](const RoutedEvent& routed) {
-                     return std::holds_alternative<WebMouseWheelEvent>(
-                         routed.event);
-                   });
+  const auto last = std::find_if(
+      routed_events_.rbegin(), routed_events_.rend(),
+      [](const RoutedEvent& routed) {
+        return std::holds_alternative<WebMouseWheelEvent>(routed.event);
+      });
   const bool joins = last != routed_events_.rend() &&
                      wheel_scroller_.WouldJoin(
                          std::get<WebMouseWheelEvent>(last->event), event);
