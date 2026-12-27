@@ -84,6 +84,7 @@ class CSSAnimation final : public Animation {
   // Animation:
   const CSSAnimation* AsCssAnimation() const override;
   Element* OwningElement() const override;
+  PseudoId OwningPseudoId() const override;
   void FlushPendingUpdates() const override;
   bool IsEventDispatchAllowed() const override;
 
@@ -93,7 +94,7 @@ class CSSAnimation final : public Animation {
  protected:
   AnimationEffect::EventDelegate* CreateEventDelegate(
       Element& target,
-      const AnimationEffect::EventDelegate& old_delegate) override;
+      const AnimationEffect::EventDelegate* old_delegate) override;
 
  private:
   cppgc::Member<Element> owning_element_;

@@ -38,6 +38,7 @@
 #include "mitto/style/cascade_resolver.h"
 #include "mitto/style/css_property_ref.h"
 #include "mitto/style/css_token_sequence.h"
+#include "mitto/style/interpolation/interpolation.h"
 #include "mitto/style/match_result.h"
 #include "mitto/style/style_resolver_state.h"
 #include "mitto/style/style_tree_id.h"
@@ -73,6 +74,12 @@ class StyleCascade {
   // The properties that make animations are left as they are.
   void ApplyInterpolations(const ComputedStyle& base_style,
                            const ActiveInterpolations& interpolations);
+  // mitto::FindInterpolationWay() for `property` on an element that has
+  // `base_style`, which that of the state is made from.
+  InterpolationWay FindInterpolationWay(const CssPropertyRef& property,
+                                        const KeyframeValue& start,
+                                        const KeyframeValue& end,
+                                        const ComputedStyle& base_style);
 
   // What `value` of a keyframe for `property`, out of a sheet of `tree`, comes
   // to, for InterpolationEnvironment::Resolve().
@@ -84,7 +91,8 @@ class StyleCascade {
   // Gives the state such a value, for InterpolationEnvironment::Apply().
   void ApplyKeyframeValue(const CssPropertyRef& property,
                           const CssValue& value,
-                          StyleTreeId tree);
+                          StyleTreeId tree,
+                          bool is_attr_tainted);
 
   // MediaQueryEvaluator::EvalStyleFeature(): whether the custom property of a
   // container has the value that style() in @container asks for. `state` is

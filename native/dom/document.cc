@@ -96,14 +96,17 @@
 #include "mitto/bindings/v8_document.h"
 #include "mitto/bindings/v8_window.h"
 #include "mitto/css/css_parser_context.h"
+#include "mitto/css/css_selector.h"
 #include "mitto/css/css_url_data.h"
 #include "mitto/css/media_values.h"
 #include "mitto/css/property_registry.h"
 #include "mitto/dom/adopted_style_sheet_list.h"
 #include "mitto/dom/animation/animation.h"
 #include "mitto/dom/animation/animation_clock.h"
+#include "mitto/dom/animation/css_animations.h"
 #include "mitto/dom/animation/document_animations.h"
 #include "mitto/dom/animation/document_timeline.h"
+#include "mitto/dom/animation/element_animations.h"
 #include "mitto/dom/animation/post_style_update_scope.h"
 #include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/attached_traversals.h"
@@ -434,6 +437,8 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(parser_);
   visitor->Trace(load_timing_);
   top_layer_elements_.Trace(visitor);
+  dialogs_leaving_top_layer_.Trace(visitor);
+  popovers_leaving_top_layer_.Trace(visitor);
   popover_auto_stack_.Trace(visitor);
   popover_hint_stack_.Trace(visitor);
   visitor->Trace(popover_hint_stack_parent_);
@@ -2031,11 +2036,11 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
   }
   has_new_font_sources_ = false;
   bool goes_by_layout;
-  {
+  do {
     // This ends before the images load, as one that fails updates all again,
     // which may end an animation that has just begun.
     PostStyleUpdateScope animation_update(*style_engine_);
-    box_tree_->Update();
+    const bool did_update = box_tree_->Update();
     goes_by_layout = style_engine_->StyleAffectedByLayout() &&
                      (!is_for_one_element || MayAnimateStyles() ||
                       box_tree_->HasImagesThatWait());
@@ -2045,7 +2050,12 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
       did_first_layout_ = true;
     }
     animation_update.Apply();
-  }
+    if (did_update) {
+      rendering_had_begun_for_last_style_update_ =
+          !window_->LifecycleUpdatesDeferred();
+    }
+    // What has left the top layer has another style.
+  } while (RemoveFinishedTopLayerElements());
   box_tree_->LoadImages();
   if (box_tree_->HasFailedImage()) {
     // One failed at once, as that of a data: URL can, which Blink knows before
@@ -2357,12 +2367,27 @@ scoped_refptr<CssAnimationUse> Document::StyleAnimationUse() {
     style_animation_use_ = base::MakeRefCounted<CssAnimationUse>(base::BindOnce(
         [](const cppgc::WeakPersistent<Document>& document) {
           if (document) {
-            document->RequestLayoutInFrame(LayoutReason::kAnimations);
+            document->WillAnimateStyles();
           }
         },
         cppgc::WeakPersistent<Document>(this)));
   }
   return style_animation_use_;
+}
+
+void Document::WillAnimateStyles() {
+  // Blink brings all styles up to date in each frame, and a transition starts
+  // from those. So if nothing has changed since then, they are made now, before
+  // the change that names an animation.
+  if (IsCurrentDocumentOfItsWindow()) {
+    StyleEngine& engine = EnsureStyleEngineOfWindow();
+    engine.WillAnimateStyles(*window_);
+    if (!engine.IsInAnimationUpdate() &&
+        window_->HasHadTimeForFrameSinceStyleChange()) {
+      UpdateStyleAndLayoutTree();
+    }
+  }
+  RequestLayoutInFrame(LayoutReason::kAnimations);
 }
 
 bool Document::MayAnimateStyles() const {
@@ -2384,6 +2409,14 @@ void Document::AddListenerTypeIfNeeded(std::u16string_view type) {
     }
   } else if (type == u"animationcancel") {
     animation_listeners_.Put(AnimationListener::kAnimationCancel);
+  } else if (type == u"transitionrun") {
+    animation_listeners_.Put(AnimationListener::kTransitionRun);
+  } else if (type == u"transitionstart") {
+    animation_listeners_.Put(AnimationListener::kTransitionStart);
+  } else if (type == u"webkitTransitionEnd" || type == u"transitionend") {
+    animation_listeners_.Put(AnimationListener::kTransitionEnd);
+  } else if (type == u"transitioncancel") {
+    animation_listeners_.Put(AnimationListener::kTransitionCancel);
   }
 }
 
@@ -2403,7 +2436,7 @@ StyleImages& Document::EnsureStyleImages() {
 }
 
 void Document::UpdateStylesForLoads() {
-  if ((NamesStyleImages() || NamesFontSources()) &&
+  if ((NamesStyleImages() || NamesFontSources() || MayAnimateStyles()) &&
       MayUpdateLayoutTreeAtLoad()) {
     UpdateStyleAndLayoutTree();
   }
@@ -2435,7 +2468,11 @@ bool Document::MayUpdateLayoutTreeAtLoad() const {
 
 void Document::AddToTopLayer(Element& element) {
   if (std::ranges::contains(top_layer_elements_.ToStdVector(), &element)) {
-    return;
+    if (!IsLeavingTopLayer(element)) {
+      return;
+    }
+    // One that opens again while it is leaving goes on top of all others.
+    RemoveFromTopLayer(element);
   }
   top_layer_elements_.push_back(&element);
   // Need to force re-attachment in case the element was removed and re-added
@@ -2446,21 +2483,90 @@ void Document::AddToTopLayer(Element& element) {
   }
 }
 
-void Document::RemoveFromTopLayer(const Element& element) {
-  for (size_t i = 0; i < top_layer_elements_.size(); ++i) {
-    if (top_layer_elements_[i] == &element) {
-      top_layer_elements_.erase(i);
-      // RemoveFromTopLayerImmediately(): a popover that leaves has no implicit
-      // anchor any more.
-      if (element.IsHTMLElement()) {
-        if (PopoverData* const popover =
-                static_cast<const HTMLElement&>(element).GetPopoverData()) {
-          popover->set_implicit_anchor(nullptr);
-        }
-      }
-      return;
+void Document::ScheduleForTopLayerRemoval(Element& element,
+                                          TopLayerReason reason) {
+  if (!std::ranges::contains(top_layer_elements_.ToStdVector(), &element)) {
+    return;
+  }
+  // The next style has `overlay: none` for sure if nothing animates it.
+  if (!MayAnimateStyles()) {
+    RemoveFromTopLayer(element);
+    return;
+  }
+  if (!IsLeavingTopLayer(element, reason)) {
+    (reason == TopLayerReason::kDialog ? dialogs_leaving_top_layer_
+                                       : popovers_leaving_top_layer_)
+        .push_back(&element);
+  }
+}
+
+bool Document::IsLeavingTopLayer(const Element& element,
+                                 TopLayerReason reason) const {
+  const HeapVector<Element>& leaving = reason == TopLayerReason::kDialog
+                                           ? dialogs_leaving_top_layer_
+                                           : popovers_leaving_top_layer_;
+  return !leaving.empty() &&
+         std::ranges::contains(leaving.ToStdVector(), &element);
+}
+
+bool Document::IsLeavingTopLayer(const Element& element) const {
+  return IsLeavingTopLayer(element, TopLayerReason::kDialog) ||
+         IsLeavingTopLayer(element, TopLayerReason::kPopover);
+}
+
+void Document::RemoveFromTopLayer(Element& element) {
+  const auto is_element = [&element](const Element* other) {
+    return other == &element;
+  };
+  const size_t old_size = top_layer_elements_.size();
+  top_layer_elements_.EraseIf(is_element);
+  if (top_layer_elements_.size() == old_size) {
+    return;
+  }
+  // A popover that leaves has no implicit anchor any more.
+  if (element.IsHTMLElement()) {
+    if (PopoverData* const popover =
+            static_cast<const HTMLElement&>(element).GetPopoverData()) {
+      popover->set_implicit_anchor(nullptr);
     }
   }
+  if (!IsLeavingTopLayer(element)) {
+    return;
+  }
+  const bool is_dialog = IsLeavingTopLayer(element, TopLayerReason::kDialog);
+  dialogs_leaving_top_layer_.EraseIf(is_element);
+  popovers_leaving_top_layer_.EraseIf(is_element);
+  // Element::SetIsInTopLayer()
+  if (element.IsConnected()) {
+    element.PseudoStateChanged(is_dialog ? CssPseudoType::kDialogInTopLayer
+                                         : CssPseudoType::kPopoverInTopLayer);
+  }
+}
+
+bool Document::RemoveFinishedTopLayerElements() {
+  if (dialogs_leaving_top_layer_.empty() &&
+      popovers_leaving_top_layer_.empty()) {
+    return false;
+  }
+  bool has_removed = false;
+  for (Element* const element : top_layer_elements_.ToVector()) {
+    if (!IsLeavingTopLayer(*element)) {
+      continue;
+    }
+    const ComputedStyle* style = element->BoxStyle();
+    if (!style) {
+      const ElementAnimations* const animations =
+          element->GetElementAnimations();
+      const CssAnimations* const css_animations =
+          animations ? animations->GetCssAnimations(kPseudoIdNone) : nullptr;
+      style = css_animations ? css_animations->StyleWithoutBox() : nullptr;
+    }
+    if (!style || style->Overlay() == EOverlay::kNone) {
+      RemoveFromTopLayer(*element);
+      has_removed = true;
+    }
+  }
+  return has_removed;
 }
 
 LayoutView* Document::GetLayoutView() const {
@@ -2506,6 +2612,15 @@ void Document::UpdateStyleAndLayoutTreeForElement(
   // CSSComputedStyleDeclaration::StyledElement(): a pseudo-element counts if it
   // had a box so far.
   const bool has_pseudo_element = element.GetStyledPseudoElement(pseudo_id);
+  const uint64_t made_style_count = engine.MadeStyleCount();
+  if (MayAnimateStyles() && box_tree_ && !element.BoxStyle() &&
+      WasHiddenByAncestor(element, kPseudoIdNone)) {
+    // An update leaves out hidden content, where a read alone starts and ends
+    // animations.
+    PostStyleUpdateScope animation_update(engine);
+    box_tree_->UpdateStylesInHiddenContent(element);
+    animation_update.Apply();
+  }
   engine.EnsureComputedStyle(element);
   // Blink brings every style up to date here if that of the element, or of one
   // around it, is out of date, and so loads the images and the fonts before
@@ -2537,6 +2652,11 @@ void Document::UpdateStyleAndLayoutTreeForElement(
       has_pseudo_element
           ? engine.EnsurePseudoElementStyle(element, pseudo_id, argument)
           : nullptr;
+  if (!MayAnimateStyles()) {
+    rendering_had_begun_for_last_style_update_ =
+        !window_->LifecycleUpdatesDeferred();
+    engine.DidReadStyle(made_style_count);
+  }
   if (!engine.StyleAffectedByLayout()) {
     return;
   }
