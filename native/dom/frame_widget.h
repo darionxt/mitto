@@ -58,6 +58,7 @@
 #include "base/functional/function_ref.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/weak_ptr.h"
+#include "base/time/time.h"
 #include "base/timer/timer.h"
 #include "mitto/dom/drag_operation.h"
 #include "mitto/dom/system_drag.h"
@@ -181,6 +182,26 @@ class FrameWidget {
   // Those who wait for the moves also wait for the drag that one began.
   void DidBeginSystemDrag() { RunWhenDispatched(); }
 
+  // ChromeClient::NotifyPresentationTime(): runs `callback` in a task of its
+  // own with the time when the display showed the next frame of the window, or
+  // the one that runs now. If that frame had nothing new to show, it is the
+  // time when the frame ended. As in Blink, waiting asks for no frame: the
+  // callback runs once something else does.
+  using PresentationCallback =
+      base::OnceCallback<void(base::TimeTicks presentation_time)>;
+  void NotifyPresentationTime(PresentationCallback callback);
+  bool AwaitsPresentation() const { return !presentation_callbacks_.empty(); }
+  // LocalFrameView::ScheduleVisualUpdateForPaintInvalidationIfNeeded(): asks
+  // for a frame that may find nothing new to show, while somebody waits for
+  // one.
+  void ScheduleVisualUpdate();
+  bool NeedsVisualUpdate() const {
+    return needs_visual_update_ && AwaitsPresentation();
+  }
+  // The frame that began at `frame_time` ends, and has something new to show if
+  // `needs_commit`.
+  void DidFinishFrame(base::TimeTicks frame_time, bool needs_commit);
+
  private:
   // An event on its way from the browser process.
   struct RoutedEvent {
@@ -201,6 +222,11 @@ class FrameWidget {
     // was looked for.
     base::WeakPtr<Frame> frame;
   };
+
+  // PageAnimator::AssumeChangesShown() as input comes, unless what waits for
+  // the display has yet to see a frame.
+  void WillHandleInput();
+  void RequestFrameForPresentation();
 
   WebInputEventResult HandleKeyEvent(const WebKeyboardEvent& event);
   WebInputEventResult HandleCharEvent(const WebKeyboardEvent& event);
@@ -306,6 +332,12 @@ class FrameWidget {
   DragOperationsMask drag_operations_ = kDragOperationNone;
   uint32_t drag_modifiers_ = 0;
   DragOperation drag_operation_ = DragOperation::kNone;
+
+  std::vector<PresentationCallback> presentation_callbacks_;
+  bool needs_visual_update_ = false;
+  // Whether RequestFrameForPresentation() runs at the next change of styles.
+  bool observes_style_changes_ = false;
+  base::WeakPtrFactory<FrameWidget> weak_factory_{this};
 };
 
 }  // namespace mitto

@@ -38,6 +38,10 @@ mitto::DataTransfer* DragEvent::DataTransfer() const {
   return data_transfer_.Get();
 }
 
+bool DragEvent::IsDragEvent() const {
+  return true;
+}
+
 bool DragEvent::IsMouseEvent() const {
   return false;
 }

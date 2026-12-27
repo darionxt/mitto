@@ -94,6 +94,7 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/event_target.h"
+#include "mitto/dom/event_timing_queue.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_scrolling.h"
@@ -320,17 +321,20 @@ void AnimationFrameController::Resume() {
   ScheduleAnimationIfNeeded();
 }
 
-PageAnimator* AnimationFrameController::GetPageAnimator() const {
+Window* AnimationFrameController::GetWindow() const {
   if (worker_time_origin_) {
     return nullptr;
   }
   const v8::HandleScope handle_scope(isolate_);
   ExecutionContext* const context =
       ExecutionContext::From(isolate_, context_->Get(isolate_));
-  if (!context || !context->IsWindow()) {
-    return nullptr;
-  }
-  Frame* const frame = static_cast<Window*>(context)->GetFrame();
+  return context && context->IsWindow() ? static_cast<Window*>(context)
+                                        : nullptr;
+}
+
+PageAnimator* AnimationFrameController::GetPageAnimator() const {
+  const Window* const window = GetWindow();
+  Frame* const frame = window ? window->GetFrame() : nullptr;
   return frame ? &frame->GetPageAnimator() : nullptr;
 }
 
@@ -484,15 +488,8 @@ void AnimationFrameController::UpdateAnimationsAtEnd() {
 }
 
 FrameScrolling* AnimationFrameController::GetFrameScrolling() const {
-  if (worker_time_origin_) {
-    return nullptr;
-  }
-  ExecutionContext* const context =
-      ExecutionContext::From(isolate_, context_->Get(isolate_));
-  if (!context || !context->IsWindow()) {
-    return nullptr;
-  }
-  const Document* const document = static_cast<Window*>(context)->Document();
+  const Window* const window = GetWindow();
+  const Document* const document = window ? window->Document() : nullptr;
   return document ? document->ExistingFrameScrolling() : nullptr;
 }
 
@@ -607,6 +604,23 @@ bool AnimationFrameController::HadFrameSinceStyleChange() const {
   return style_change_count_of_frame_ == StyleChangeCount();
 }
 
+bool AnimationFrameController::HasUnshownChange() const {
+  return needs_commit_ || shown_style_change_count_ != StyleChangeCount();
+}
+
+void AnimationFrameController::AssumeChangesShown() {
+  needs_commit_ = false;
+  shown_style_change_count_ = StyleChangeCount();
+}
+
+void AnimationFrameController::NotifyPaintFinished() {
+  const Window* const window = GetWindow();
+  if (const Performance* const performance =
+          window ? window->ExistingPerformance() : nullptr) {
+    performance->EventTimings()->OnPaintFinished();
+  }
+}
+
 bool AnimationFrameController::HasHadTimeForFrameSinceStyleChange() const {
   if (HadFrameSinceStyleChange()) {
     return true;
@@ -670,6 +684,8 @@ void AnimationFrameController::UpdateLifecyclePhases(
 }
 
 void AnimationFrameController::RunStyleAndLayout() {
+  needs_commit_ = HasUnshownChange();
+  shown_style_change_count_ = StyleChangeCount();
   style_change_count_of_frame_ = StyleChangeCount();
   lifecycle_time_ = base::TimeTicks::Now();
   RunInContext(layout_updates_);

@@ -1199,7 +1199,6 @@ mitto_bindings_interfaces = [
   {
     name = "EventCounts"
     file = "event_counts"
-    made_by_known_gaps = true
     implemented = [ "maplike" ]
   },
   {
@@ -2641,9 +2640,6 @@ mitto_bindings_interfaces = [
   {
     name = "Performance"
     file = "performance"
-
-    # eventCounts makes its class's object, and interactionCount stays 0, as
-    # a Page takes no input.
     implemented = [
       "now",
       "timeOrigin",
@@ -2659,6 +2655,8 @@ mitto_bindings_interfaces = [
       "measure",
       "clearMeasures",
       "memory",
+      "eventCounts",
+      "interactionCount",
       "toJSON",
     ]
   },
@@ -2676,6 +2674,14 @@ mitto_bindings_interfaces = [
       "navigationId",
       "toJSON",
     ]
+  },
+  {
+    name = "PerformanceEventTiming"
+    file = "performance_event_timing"
+
+    # targetSelector is behind EventTimingTargetSelector, which the stable set
+    # lacks.
+    missing = [ "targetSelector" ]
   },
   {
     name = "PerformanceMark"

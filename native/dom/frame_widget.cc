@@ -46,6 +46,7 @@
 #include "base/functional/bind.h"
 #include "base/functional/function_ref.h"
 #include "base/location.h"
+#include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/current_input_event.h"
@@ -63,6 +64,7 @@
 #include "mitto/dom/keyboard_event_manager.h"
 #include "mitto/dom/machine_cursor.h"
 #include "mitto/dom/page_animator.h"
+#include "mitto/dom/style_version.h"
 #include "mitto/dom/system_drag.h"
 #include "mitto/dom/us_keyboard.h"
 #include "mitto/dom/web_input_event.h"
@@ -81,6 +83,9 @@ namespace {
 
 using event_handling_util::HasPointerRawUpdateListeners;
 using event_handling_util::LocalRootOf;
+
+// How long before a vsync a frame has to end for the display to show it then.
+constexpr base::TimeDelta kPresentationDeadline = base::Milliseconds(2);
 
 // Whether a frame under `frame` is in another process than its parent.
 bool HasRemoteFrames(const Frame& frame) {
@@ -252,6 +257,7 @@ WebInputEventResult FrameWidget::HandleKeyboardEvent(
     system_drag_.HandleKeyboardEvent(event);
     return WebInputEventResult::kHandledSuppressed;
   }
+  WillHandleInput();
   // The browser process decides whether the key hides the cursor as it sends
   // it, and the page hears of that behind what came before the key.
   bool hides_cursor = false;
@@ -367,6 +373,7 @@ void FrameWidget::HandleMouseEvent(const WebMouseEvent& event) {
     system_drag_.HandleMouseEvent(event);
     return;
   }
+  WillHandleInput();
   if (event.type == WebMouseEvent::Type::kMouseMove) {
     if (HasPointerRawUpdateListeners(*top_, /*in_any_process=*/true)) {
       ++queued_raw_update_count_;
@@ -924,6 +931,74 @@ void FrameWidget::DragSourceSystemDragEnded() {
 void FrameWidget::ForgetDrag() {
   drag_data_ = nullptr;
   drag_operation_ = DragOperation::kNone;
+}
+
+void FrameWidget::NotifyPresentationTime(PresentationCallback callback) {
+  presentation_callbacks_.push_back(std::move(callback));
+  RequestFrameForPresentation();
+}
+
+void FrameWidget::ScheduleVisualUpdate() {
+  needs_visual_update_ = true;
+  if (AwaitsPresentation()) {
+    top_->GetPageAnimator().ScheduleAnimationIfNeeded();
+  }
+}
+
+void FrameWidget::RequestFrameForPresentation() {
+  if (!AwaitsPresentation()) {
+    return;
+  }
+  top_->GetPageAnimator().ScheduleAnimationIfNeeded();
+  if (!observes_style_changes_) {
+    observes_style_changes_ = true;
+    RunAtNextStyleChange(base::BindOnce(
+        [](base::WeakPtr<FrameWidget> widget) {
+          if (widget) {
+            widget->observes_style_changes_ = false;
+            widget->RequestFrameForPresentation();
+          }
+        },
+        weak_factory_.GetWeakPtr()));
+  }
+}
+
+void FrameWidget::DidFinishFrame(base::TimeTicks frame_time,
+                                 bool needs_commit) {
+  needs_visual_update_ = false;
+  if (!AwaitsPresentation()) {
+    return;
+  }
+  // Without a commit, ProxyMain breaks the promises of the frame at its end.
+  const base::TimeTicks now = base::TimeTicks::Now();
+  base::TimeTicks presentation_time = now;
+  base::TimeDelta delay;
+  if (const Window* const window = top_->DomWindow(); window && needs_commit) {
+    // The display shows it at the first vsync that comes 2 ms or more after its
+    // end, which its process hears at the next. Measured with Chrome 157 on
+    // Windows 11 at 60 Hz, 2026-12.
+    const base::TimeDelta vsync_interval =
+        base::Hertz(window->Start().refresh_rate);
+    presentation_time = (now + kPresentationDeadline)
+                            .SnappedToNextTick(frame_time, vsync_interval);
+    delay = presentation_time + vsync_interval - now;
+  }
+  EventLoop* const event_loop = EventLoop::Get();
+  CHECK(event_loop);
+  for (PresentationCallback& callback :
+       std::exchange(presentation_callbacks_, {})) {
+    event_loop->TaskRunner(TaskType::kInternalDefault)
+        ->PostDelayedTask(
+            FROM_HERE, base::BindOnce(std::move(callback), presentation_time),
+            delay);
+  }
+}
+
+void FrameWidget::WillHandleInput() {
+  if (!AwaitsPresentation()) {
+    needs_visual_update_ = false;
+    top_->GetPageAnimator().AssumeChangesShown();
+  }
 }
 
 }  // namespace mitto

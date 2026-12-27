@@ -240,6 +240,14 @@ bool Event::IsMouseEvent() const {
   return false;
 }
 
+bool Event::IsDragEvent() const {
+  return false;
+}
+
+bool Event::IsCompositionEvent() const {
+  return false;
+}
+
 bool Event::IsErrorEvent() const {
   return false;
 }
@@ -287,6 +295,15 @@ CSSPseudoElement* Event::PseudoTarget() const {
 
 void Event::SetPseudoElementTarget(PseudoElement& pseudo_element_target) {
   pseudo_element_target_ = CSSPseudoElement::From(pseudo_element_target);
+}
+
+bool Event::IsFullyTrusted() const {
+  for (const Event* event = this; event; event = event->UnderlyingEvent()) {
+    if (!event->IsTrusted()) {
+      return false;
+    }
+  }
+  return true;
 }
 
 void Event::SetUnderlyingEvent(const Event* event) {

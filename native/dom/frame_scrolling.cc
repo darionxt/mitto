@@ -131,6 +131,11 @@ void FrameScrolling::WillMoveInDocument(const Node& root) {
 void FrameScrolling::DidScroll(const ScrollableArea& area, ScrollType type) {
   has_scrolled_ = true;
   RequestLayouts();
+  const Window* const window = document_->DefaultView();
+  if (AnimationFrameController* const frames =
+          window ? window->GetAnimationFrames() : nullptr) {
+    frames->SetNeedsCommit();
+  }
   document_->DidScroll();
   document_->EnsureNavigationScroll().DidScroll(area.IsViewport(), type);
 }

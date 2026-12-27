@@ -37,6 +37,7 @@ class DragEvent final : public MouseEvent {
 
   // Event:
   bool IsMouseEvent() const override;
+  bool IsDragEvent() const override;
   DispatchEventResult DispatchEvent(EventDispatcher& dispatcher) override;
 
  private:

@@ -64,7 +64,6 @@
 #include <string>
 #include <string_view>
 
-#include "mitto/css/css_selector.h"
 #include "mitto/dom/close_watcher.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/editor_key_bindings.h"
@@ -75,6 +74,7 @@
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/focusgroup.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/frame_widget.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/input_device_capabilities.h"
 #include "mitto/dom/keyboard_event.h"
@@ -99,8 +99,7 @@ void UpdateHadKeyboardEvent(Node& node) {
   document.SetHadKeyboardEvent(true);
   // Changes to HadKeyboardEvent may affect :focus-visible matching.
   if (node.GetLayoutObject() && node.IsElementNode()) {
-    static_cast<Element&>(node).PseudoStateChanged(
-        CssPseudoType::kFocusVisible);
+    static_cast<Element&>(node).FocusVisibleStateChanged();
   }
 }
 
@@ -243,6 +242,11 @@ WebInputEventResult KeyboardEventManager::KeyEvent(
   if (!node) {
     return WebInputEventResult::kNotHandled;
   }
+
+  // Something in Chrome asks for a frame with each key, also one that changes
+  // nothing: the key's entries come without a frame of the page's own. Not a
+  // port, but what Chrome for Testing 157 gave on macOS, 2026-12.
+  frame.GetFrameWidget().ScheduleVisualUpdate();
 
   // To be meaningful enough to indicate user intention, a keyboard event needs
   // - not to be a modifier event

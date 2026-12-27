@@ -515,6 +515,9 @@ class Element : public Node {
   // match the element now where they did not, or the other way round, as it or
   // its frame got the focus or lost it.
   void FocusStateChanged();
+  // Element::FocusVisibleStateChanged(): :focus-visible may match the element
+  // now where it did not, or the other way round, with the focus as it was.
+  void FocusVisibleStateChanged();
   // UserActionElementTraversal::Next(): the parent in the flat tree, which
   // :focus-within goes up to, but none for an element of the top layer, whose
   // focus stays inside it.

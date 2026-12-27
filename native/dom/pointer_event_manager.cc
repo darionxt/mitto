@@ -16,6 +16,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_handling_util.h"
 #include "mitto/dom/event_path.h"
+#include "mitto/dom/event_timing.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/mouse_event.h"
 #include "mitto/dom/mouse_event_manager.h"
@@ -116,12 +117,16 @@ WebInputEventResult PointerEventManager::DispatchPointerEvent(
     Node* target,
     PointerEvent& event,
     bool check_for_listener) {
-  if (!target ||
-      (check_for_listener && !target->HasEventListeners(event.Type()))) {
+  if (!target) {
     return WebInputEventResult::kNotHandled;
   }
   // We are about to dispatch this event. It has to be trusted at this point.
   event.SetTrusted(true);
+  // Here, as Event Timing measures it whether or not anything listens.
+  const EventTiming event_timing(target->GetDocument().GetFrame(), event);
+  if (check_for_listener && !target->HasEventListeners(event.Type())) {
+    return WebInputEventResult::kNotHandled;
+  }
   if (event.Type() == u"pointerdown") {
     pointer_down_target_.Set(event_handling_util::OriginatingNodeOf(*target),
                              event);
