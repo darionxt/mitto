@@ -433,6 +433,22 @@ WebInputEventResult PointerEventManager::HandleRawUpdate(
   return WebInputEventResult::kHandledSystem;
 }
 
+void PointerEventManager::HandlePointerInterruption(
+    base::TimeTicks time_stamp) {
+  PointerEvent* const pointer_event =
+      pointer_event_factory_.CreateCancel(time_stamp);
+  // If we are sending a pointercancel we have sent the pointerevent to some
+  // target before.
+  DispatchPointerEvent(
+      capture_target_ ? capture_target_.Get() : element_under_pointer_.Get(),
+      *pointer_event);
+  ReleaseMousePointerCapture();
+  // Send the leave/out events and lostpointercapture if needed. The element
+  // under the mouse stays the one that has the events of the mouse.
+  ProcessPendingPointerCapture(*pointer_event);
+  SetElementUnderPointer(*pointer_event, /*target=*/nullptr);
+}
+
 void PointerEventManager::NodeWillBeRemoved(Node& node) {
   element_under_pointer_.NodeWillBeRemoved(node);
   // ElementRemoved(). An element that moveBefore() moves keeps the mouse.

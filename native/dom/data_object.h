@@ -30,7 +30,7 @@
 // A drag data store, as Blink's DataObject: its items in order, strings of
 // types that differ and files, and the observers that hear of each change of
 // the list, as a DataTransfer keeps its FileList by it. The Runtime's are
-// those of a DataTransfer that a page made; the clipboard's and a drag's come
+// those of a DataTransfer that a page made and of a drag; the clipboard's come
 // with input (roadmap, M9).
 //
 // Upstream: third_party/blink/renderer/core/clipboard/data_object.h

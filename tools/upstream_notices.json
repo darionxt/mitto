@@ -333,6 +333,7 @@
 },
 "content/browser/renderer_host":{
 "ancestor_throttle.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"data_transfer_util.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "frame_navigation_entry.cc":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
 "frame_tree_node.cc":[["0a940c1a","Copyright 2013 The Chromium Authors"]],
 "mixed_content_checker.cc":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
@@ -364,7 +365,9 @@
 "webotp_service.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]]
 },
 "content/browser/web_contents":{
-"web_contents_impl.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
+"web_contents_impl.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]],
+"web_contents_view_aura.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]],
+"web_contents_view_drag_security_info.cc":[["0a940c1a","Copyright 2023 The Chromium Authors"]]
 },
 "content/browser/webauth":{
 "authenticator_common_impl.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
@@ -382,6 +385,7 @@
 "runtime_features.cc":[["0a940c1a","Copyright 2013 The Chromium Authors"]]
 },
 "content/public/common":{
+"drop_data.h":[["0a940c1a","Copyright 2013 The Chromium Authors"]],
 "referrer.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "url_constants.h":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
 },
@@ -654,6 +658,9 @@
 },
 "third_party/blink/public/common/notifications":{
 "notification_constants.h":[["0a940c1a","Copyright 2019 The Chromium Authors"]]
+},
+"third_party/blink/public/common/page":{
+"drag_operation.h":[["62026297","Copyright (C) 2009 Google Inc. All rights reserved."]]
 },
 "third_party/blink/public/common/renderer_preferences":{
 "renderer_preferences.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]]
@@ -3122,6 +3129,8 @@
 "create_window.cc":[["69563e15","Copyright (C) 2006, 2007, 2008, 2010 Apple Inc. All rights reserved.","Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)"]],
 "drag_controller.cc":[["69563e15","Copyright (C) 2007, 2009, 2010 Apple Inc. All rights reserved.","Copyright (C) 2008 Google Inc."]],
 "drag_controller.h":[["69563e15","Copyright (C) 2007, 2009 Apple Inc. All rights reserved."]],
+"drag_data.h":[["69563e15","Copyright (C) 2007 Apple Inc.  All rights reserved."]],
+"drag_state.h":[["69563e15","Copyright (C) 2011 Google Inc."]],
 "focus_controller.cc":[["69563e15","Copyright (C) 2006, 2007 Apple Inc. All rights reserved.","Copyright (C) 2008 Nuanti Ltd."]],
 "focus_controller.h":[["69563e15","Copyright (C) 2006, 2007 Apple Inc. All rights reserved."]],
 "focus_controller_test.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
@@ -4456,6 +4465,13 @@
 "SkDashPath.cpp":[["65868f6c","Copyright 2014 Google Inc."]],
 "SkDashPathPriv.h":[["65868f6c","Copyright 2014 Google Inc."]]
 },
+"ui/base/dragdrop":{
+"drag_source_win.cc":[["0a940c1a","Copyright 2011 The Chromium Authors"]],
+"os_exchange_data_provider_win.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
+},
+"ui/base/dragdrop/mojom":{
+"drag_drop_types.mojom":[["0a940c1a","Copyright 2020 The Chromium Authors"]]
+},
 "ui/base/ime/win":{
 "input_method_win_base.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]]
 },
@@ -4525,6 +4541,9 @@
 "ui/native_theme":{
 "native_theme_fluent.h":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
 "os_settings_provider.cc":[["0a940c1a","Copyright 2025 The Chromium Authors"]]
+},
+"ui/views/widget/desktop_aura":{
+"desktop_drop_target_win.cc":[["0a940c1a","Copyright 2011 The Chromium Authors"]]
 },
 "ui/wm/core":{
 "compound_event_filter.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]],

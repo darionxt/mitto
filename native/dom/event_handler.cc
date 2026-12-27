@@ -53,6 +53,7 @@
 #include "mitto/dom/remote_window.h"
 #include "mitto/dom/selection_controller.h"
 #include "mitto/dom/selection_template.h"
+#include "mitto/dom/shadow_root.h"
 #include "mitto/dom/visible_selection.h"
 #include "mitto/dom/web_input_event.h"
 #include "mitto/dom/web_mouse_event.h"
@@ -209,6 +210,7 @@ void EventHandler::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(pointer_event_manager_);
   visitor->Trace(selection_controller_);
   visitor->Trace(capturing_subframe_element_);
+  visitor->Trace(drag_target_);
 }
 
 WebInputEventResult EventHandler::HandleQueuedMouseEvent(
@@ -579,6 +581,156 @@ EventHandler::MouseEventTarget EventHandler::GetMouseEventTarget(
   result.SetNodeAndPosition(capture_target, point);
   document_->UpdateHoverActiveState(request, capture_target);
   return {.result = result, .subframe = subframe};
+}
+
+EventHandler* EventHandler::SubframeHandlerOf(Element* target) const {
+  Frame* const frame =
+      target
+          ? LocalSubframeOf(event_handling_util::SubframeForTargetNode(target))
+          : nullptr;
+  Document* const document =
+      frame ? event_handling_util::DocumentOf(*frame) : nullptr;
+  return document ? &document->EnsureEventHandler() : nullptr;
+}
+
+WebInputEventResult EventHandler::UpdateDragAndDrop(
+    const WebMouseEvent& event,
+    DataTransfer& data_transfer) {
+  WebInputEventResult event_result = WebInputEventResult::kNotHandled;
+  if (!document_->GetLayoutView()) {
+    return event_result;
+  }
+
+  const HitTestResult result = event_handling_util::PerformMouseEventHitTest(
+      *document_, event.position_in_widget, HitTestRequest::kReadOnly);
+  // Drag events should never go to text nodes (following IE, and proper
+  // mouseover/out dispatch), nor to a pseudo-element.
+  Element* new_target = result.InnerElement();
+
+  // The drag target could be something inside a UA shadow root, in which case
+  // it should be retargeted to the shadow host.
+  const ShadowRoot* containing_root =
+      new_target ? new_target->ContainingShadowRoot() : nullptr;
+  while (containing_root && containing_root->IsUserAgent()) {
+    new_target = containing_root->Host();
+    containing_root = new_target->ContainingShadowRoot();
+  }
+
+  // Blink scrolls a box here whose edge the mouse rests at.
+
+  if (drag_target_.Get() != new_target) {
+    // FIXME: this ordering was explicitly chosen to match WinIE. However,
+    // it is sometimes incorrect when dragging within subframes, as seen with
+    // web_tests/fast/events/drag-in-frames.html.
+    //
+    // Moreover, this ordering conforms to section 7.9.4 of the HTML 5 spec.
+    // <http://dev.w3.org/html5/spec/Overview.html#drag-and-drop-processing-model>.
+    if (EventHandler* const handler = SubframeHandlerOf(new_target)) {
+      event_result = handler->UpdateDragAndDrop(event, data_transfer);
+    } else if (new_target) {
+      // As per section 7.9.4 of the HTML 5 spec., we must always fire a drag
+      // event before firing a dragenter, dragleave, or dragover event.
+      if (mouse_event_manager_->HasDragSource()) {
+        // For now we don't care if event handler cancels default behavior,
+        // since there is none.
+        mouse_event_manager_->DispatchDragSrcEvent(u"drag", event);
+      }
+      event_result = mouse_event_manager_->DispatchDragEvent(
+          u"dragenter", *new_target, drag_target_, event, data_transfer);
+    }
+
+    if (EventHandler* const handler = SubframeHandlerOf(drag_target_)) {
+      event_result = handler->UpdateDragAndDrop(event, data_transfer);
+    } else if (drag_target_) {
+      mouse_event_manager_->DispatchDragEvent(u"dragleave", *drag_target_,
+                                              new_target, event, data_transfer);
+    }
+
+    if (new_target) {
+      // We do not explicitly call m_mouseEventManager->dispatchDragEvent here
+      // because it could ultimately result in the appearance that two dragover
+      // events fired. So, we mark that we should only fire a dragover event on
+      // the next call to this function.
+      should_only_fire_drag_over_event_ = true;
+    }
+  } else {
+    if (EventHandler* const handler = SubframeHandlerOf(new_target)) {
+      event_result = handler->UpdateDragAndDrop(event, data_transfer);
+    } else if (new_target) {
+      // Note, when dealing with sub-frames, we may need to fire only a dragover
+      // event as a drag event may have been fired earlier.
+      if (!should_only_fire_drag_over_event_ &&
+          mouse_event_manager_->HasDragSource()) {
+        // For now we don't care if event handler cancels default behavior,
+        // since there is none.
+        mouse_event_manager_->DispatchDragSrcEvent(u"drag", event);
+      }
+      event_result = mouse_event_manager_->DispatchDragEvent(
+          u"dragover", *new_target, /*related_target=*/nullptr, event,
+          data_transfer);
+      should_only_fire_drag_over_event_ = false;
+    }
+  }
+  drag_target_ = new_target;
+
+  return event_result;
+}
+
+void EventHandler::CancelDragAndDrop(const WebMouseEvent& event,
+                                     DataTransfer& data_transfer) {
+  if (EventHandler* const handler = SubframeHandlerOf(drag_target_)) {
+    handler->CancelDragAndDrop(event, data_transfer);
+  } else if (drag_target_) {
+    if (mouse_event_manager_->HasDragSource()) {
+      mouse_event_manager_->DispatchDragSrcEvent(u"drag", event);
+    }
+    mouse_event_manager_->DispatchDragEvent(u"dragleave", *drag_target_,
+                                            /*related_target=*/nullptr, event,
+                                            data_transfer);
+  }
+  ClearDragState();
+}
+
+WebInputEventResult EventHandler::PerformDragAndDrop(
+    const WebMouseEvent& event,
+    DataTransfer& data_transfer) {
+  WebInputEventResult result = WebInputEventResult::kNotHandled;
+  if (EventHandler* const handler = SubframeHandlerOf(drag_target_)) {
+    result = handler->PerformDragAndDrop(event, data_transfer);
+  } else if (drag_target_) {
+    result = mouse_event_manager_->DispatchDragEvent(u"drop", *drag_target_,
+                                                     /*related_target=*/nullptr,
+                                                     event, data_transfer);
+  }
+  ClearDragState();
+  return result;
+}
+
+void EventHandler::ClearDragState() {
+  drag_target_ = nullptr;
+  capturing_subframe_element_ = nullptr;
+  ReleaseMouseCaptureFromLocalRoot();
+  should_only_fire_drag_over_event_ = false;
+}
+
+void EventHandler::DragSourceEndedAt(const WebMouseEvent& event,
+                                     DragOperation operation) {
+  // Asides from routing the event to the correct frame, the hit test is also an
+  // opportunity for Layer to update the :hover and :active pseudoclasses.
+  const MouseEventTarget target =
+      HitTestForMouseEvent(HitTestRequest::kRelease, event);
+  Document* const document =
+      target.subframe ? event_handling_util::DocumentOf(*target.subframe)
+                      : nullptr;
+  if (document) {
+    document->EnsureEventHandler().DragSourceEndedAt(event, operation);
+    return;
+  }
+  mouse_event_manager_->DragSourceEndedAt(event, operation);
+}
+
+void EventHandler::HandlePointerInterruption(base::TimeTicks time_stamp) {
+  pointer_event_manager_->HandlePointerInterruption(time_stamp);
 }
 
 EventHandler::MouseEventTarget EventHandler::HitTestForMouseEvent(

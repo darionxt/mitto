@@ -40,6 +40,8 @@
 
 #include "base/memory/stack_allocated.h"
 #include "base/memory/weak_ptr.h"
+#include "base/time/time.h"
+#include "mitto/dom/drag_operation.h"
 #include "mitto/dom/input_event_prediction.h"
 #include "mitto/dom/web_input_event.h"
 #include "mitto/layout/hit_test_request.h"
@@ -50,6 +52,7 @@
 
 namespace mitto {
 
+class DataTransfer;
 class Document;
 class Element;
 class Frame;
@@ -92,6 +95,21 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
   // The same for the key that asks for the menu: at the selection, or else at
   // the element that has the focus.
   WebInputEventResult ShowNonLocatedContextMenu();
+
+  // The mouse is where `event` is with a drag, in this document, whose window
+  // is a topmost one of its process, or in a frame of it: the events of what it
+  // leaves, enters or is over. Handled if a listener takes the drag.
+  WebInputEventResult UpdateDragAndDrop(const WebMouseEvent& event,
+                                        DataTransfer& data_transfer);
+  // It has left the page, or drops the drag there.
+  void CancelDragAndDrop(const WebMouseEvent& event,
+                         DataTransfer& data_transfer);
+  WebInputEventResult PerformDragAndDrop(const WebMouseEvent& event,
+                                         DataTransfer& data_transfer);
+  // The drag that began in this document or in a frame of it is over.
+  void DragSourceEndedAt(const WebMouseEvent& event, DragOperation operation);
+  // A drag that has begun takes the mouse from the page.
+  void HandlePointerInterruption(base::TimeTicks time_stamp);
 
   // What Element's methods of these names ask, of the frame's pointers.
   bool IsPointerEventActive(int32_t pointer_id) const;
@@ -160,6 +178,10 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
   Element* EffectiveMouseEventTargetElement(Element* target_element) const;
   // `frame`, if it is in the process of this document, or null.
   Frame* LocalSubframeOf(Frame* frame) const;
+  // LocalFrameFromTargetNode(): the handler of the document in the frame that
+  // `target` holds, if that is so, or null.
+  EventHandler* SubframeHandlerOf(Element* target) const;
+  void ClearDragState();
 
   // Whether the topmost frame of the process gets the events of the mouse while
   // a button is down, wherever that goes.
@@ -175,6 +197,9 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
   // The element of the frame that a button went down in, which gets the mouse
   // until that is up.
   cppgc::Member<Element> capturing_subframe_element_;
+  // What the mouse was last over with a drag.
+  cppgc::Member<Element> drag_target_;
+  bool should_only_fire_drag_over_event_ = false;
   // Of the topmost document of a process.
   bool is_widget_capturing_mouse_events_ = false;
   InputEventPrediction event_prediction_;

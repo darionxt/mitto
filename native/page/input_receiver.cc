@@ -109,8 +109,11 @@ void InputReceiver::Take(InputStep step) {
     widget.HandleKeyboardEvent(*key);
     EventLoop::Get()->DidHandleDiscreteInput();
   } else if (mouse) {
-    window->frame().GetFrameWidget().HandleMouseEvent(mouse->event);
-    if (mouse->event.IsButton()) {
+    FrameWidget& widget = window->frame().GetFrameWidget();
+    // The system has the mouse in a drag, and no queue of the page's input.
+    const bool is_for_page = !widget.IsDragging();
+    widget.HandleMouseEvent(mouse->event);
+    if (is_for_page && mouse->event.IsButton()) {
       EventLoop::Get()->DidHandleDiscreteInput();
     }
     PostRawUpdates(step.window);

@@ -49,7 +49,9 @@
 #define MITTO_DOM_FRAME_WIDGET_H_
 
 #include <stddef.h>
+#include <stdint.h>
 
+#include <optional>
 #include <vector>
 
 #include "base/functional/callback.h"
@@ -57,13 +59,19 @@
 #include "base/memory/raw_ref.h"
 #include "base/memory/weak_ptr.h"
 #include "base/timer/timer.h"
+#include "mitto/dom/drag_operation.h"
+#include "mitto/dom/system_drag.h"
 #include "mitto/dom/web_input_event.h"
 #include "mitto/dom/web_mouse_event.h"
 #include "ui/gfx/geometry/point_f.h"
+#include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
 
+class DataObject;
+class DragController;
 class Frame;
+struct DropData;
 struct WebKeyboardEvent;
 
 class FrameWidget {
@@ -134,6 +142,45 @@ class FrameWidget {
   // in the window's documents, this lays them out.
   Frame& FrameAt(const gfx::PointF& position) const;
 
+  Frame& top() const { return *top_; }
+
+  // Page::GetDragController(), of the window.
+  DragController& GetDragController();
+  // StartDragging(): the document of `source` begins to drag `data` where the
+  // mouse is. From now until the drag is over, no input reaches the page.
+  void StartDragging(Frame& source,
+                     DataObject& data,
+                     DragOperationsMask operations);
+  bool IsDragging() const { return system_drag_.IsActive(); }
+
+  // What SystemDrag says of the drag, for the process of `local_root`, its
+  // topmost frame. An entry comes with an event of its own, and both say what a
+  // drop there would do. `modifiers` are those of WebInputEvent.
+  DragOperation DragTargetDragEnter(Frame& local_root,
+                                    const DropData& data,
+                                    const SystemDrag::Place& place,
+                                    DragOperationsMask operations,
+                                    uint32_t modifiers);
+  DragOperation DragTargetDragOver(Frame& local_root,
+                                   const SystemDrag::Place& place,
+                                   DragOperationsMask operations,
+                                   uint32_t modifiers);
+  // At the top left of `local_root` and of the screen without a place.
+  void DragTargetDragLeave(Frame& local_root,
+                           const std::optional<SystemDrag::Place>& place);
+  void DragTargetDrop(Frame& local_root,
+                      const DropData& data,
+                      const SystemDrag::Place& place,
+                      uint32_t modifiers);
+  // The drag that began in the process of `local_root` is over, with what was
+  // made of it.
+  void DragSourceEndedAt(Frame& local_root,
+                         const SystemDrag::Place& place,
+                         DragOperation operation);
+  void DragSourceSystemDragEnded();
+  // Those who wait for the moves also wait for the drag that one began.
+  void DidBeginSystemDrag() { RunWhenDispatched(); }
+
  private:
   // An event on its way from the browser process.
   struct RoutedEvent {
@@ -203,7 +250,11 @@ class FrameWidget {
   void RouteQueuedMoves();
   // Whether the process that gets `routed` gets a raw update of it.
   static bool GivesRawUpdate(const RoutedEvent& routed);
-  // Tells those of CallWhenMovesDispatched() if no move waits any more.
+  // Whether those of CallWhenMovesDispatched() still wait.
+  bool HasUndispatchedInput() const {
+    return HasQueuedMoves() || system_drag_.IsStarting();
+  }
+  // Tells them if they do not.
   void RunWhenDispatched();
   // Hands `events` out. Each process has a queue of its own, where one event
   // stands for the moves that follow each other, with the place and the time of
@@ -216,6 +267,9 @@ class FrameWidget {
                           const WebMouseEvent& event,
                           const std::vector<WebMouseEvent>& coalesced_events,
                           bool is_raw_update = false);
+
+  // CancelDrag().
+  void ForgetDrag();
 
   const raw_ref<Frame> top_;
   // keyPress events to be suppressed if the associated keyDown event was
@@ -244,6 +298,16 @@ class FrameWidget {
   // gets the mouse until all are up.
   base::WeakPtr<Frame> last_mouse_down_target_;
   base::WeakPtr<Frame> mouse_capture_target_;
+  WebMouseEvent last_mouse_event_;
+
+  SystemDrag system_drag_{*this};
+  cppgc::Persistent<DragController> drag_controller_;
+  // What the page that the mouse is in with a drag gets of it, the operations
+  // that the source allows, and what a drop there would do.
+  cppgc::Persistent<DataObject> drag_data_;
+  DragOperationsMask drag_operations_ = kDragOperationNone;
+  uint32_t drag_modifiers_ = 0;
+  DragOperation drag_operation_ = DragOperation::kNone;
 };
 
 }  // namespace mitto

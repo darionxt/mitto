@@ -36,8 +36,10 @@
 
 #include "base/memory/stack_allocated.h"
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/dom/drag_operation.h"
 #include "mitto/dom/pointer_event_factory.h"
 #include "mitto/dom/web_input_event.h"
+#include "mitto/dom/web_mouse_event.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "v8/include/cppgc/garbage-collected.h"
@@ -46,7 +48,9 @@
 
 namespace mitto {
 
+class DataTransfer;
 class Document;
+class DragController;
 class Element;
 class HitTestResult;
 class InputDeviceCapabilities;
@@ -54,7 +58,6 @@ class MouseEvent;
 class Node;
 class PseudoElement;
 class Window;
-struct WebMouseEvent;
 
 // The element that a pointer was last over, or, once that is gone from the
 // document, the nearest one that is left of those that held it, as Blink's
@@ -136,6 +139,19 @@ class MouseEventManager final
                                               const HitTestResult& result);
   WebInputEventResult HandleMouseReleaseEvent(const WebMouseEvent& mouse_event,
                                               const HitTestResult& result);
+  // `type` of a drag at `drag_target`, where `event` is.
+  WebInputEventResult DispatchDragEvent(std::u16string_view type,
+                                        Node& drag_target,
+                                        Node* related_target,
+                                        const WebMouseEvent& event,
+                                        DataTransfer& data_transfer);
+  // "drag", "dragstart" or "dragend", at what is dragged.
+  WebInputEventResult DispatchDragSrcEvent(std::u16string_view type,
+                                           const WebMouseEvent& event);
+  // Whether something is dragged.
+  bool HasDragSource() const;
+  void DragSourceEndedAt(const WebMouseEvent& event, DragOperation operation);
+
   void HandleMousePressEventUpdateStates(const WebMouseEvent& mouse_event);
   void HandleMouseReleaseEventUpdateStates();
 
@@ -176,8 +192,17 @@ class MouseEventManager final
                              bindings::MouseEventInit& init);
 
  private:
-  // HandleDrag(): whether the move is a drag's, and does not select anything.
-  bool HandleDrag();
+  // HandleDrag(): whether the move is a drag's, which it may begin, and does
+  // not select anything.
+  bool HandleDrag(const WebMouseEvent& mouse_event);
+  bool TryStartDrag(const WebMouseEvent& mouse_event);
+  bool DragThresholdExceeded(
+      const gfx::Point& drag_location_in_root_frame) const;
+  // Drops what the drag has taken along, for good.
+  void ClearDragDataTransfer();
+  void ResetDragSource();
+  // The window's, or null in a document without one.
+  DragController* GetDragController() const;
 
   const cppgc::Member<Document> document_;
   ElementUnderPointer element_under_mouse_;
@@ -188,6 +213,8 @@ class MouseEventManager final
   // the topmost one of the process, once a listener has let it.
   gfx::Point mouse_down_pos_;
   gfx::Point drag_start_pos_in_root_frame_;
+  // The press of the button, once a listener has let it.
+  WebMouseEvent mouse_down_;
   int click_count_ = 0;
   // The element that the button went down on, until that goes out of the
   // document or the button is up.
