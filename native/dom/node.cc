@@ -63,7 +63,6 @@
 #include "mitto/dom/event_handler.h"
 #include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/frame_selection.h"
-#include "mitto/dom/frame_widget.h"
 #include "mitto/dom/html_collection.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/keyboard_event.h"
@@ -1482,12 +1481,11 @@ std::u16string Node::ChildTextContent() const {
 }
 
 void Node::ListenersChanged(std::u16string_view type) {
-  if (!HasEventListeners(type)) {
-    return;
-  }
-  GetDocument().AddListenerTypeIfNeeded(type);
   if (type == u"pointerrawupdate") {
-    FrameWidget::SetHasPointerRawUpdateEventHandlers();
+    GetDocument().UpdatePointerRawUpdateNode(*this);
+  }
+  if (HasEventListeners(type)) {
+    GetDocument().AddListenerTypeIfNeeded(type);
   }
 }
 
@@ -1513,6 +1511,8 @@ void Node::SetTreeDocument(Document& document) {
     }
     if (node->HasEventListeners()) {
       document.AddAnimationListenersOf(*old_document);
+      old_document->UpdatePointerRawUpdateNode(*node);
+      document.UpdatePointerRawUpdateNode(*node);
     }
     node->DidMoveToNewDocument(*old_document);
   }

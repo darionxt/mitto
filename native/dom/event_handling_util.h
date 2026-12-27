@@ -1,4 +1,5 @@
 // Copyright 2016 The Chromium Authors
+// Copyright 2014 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -59,6 +60,7 @@
 // Upstream: third_party/blink/renderer/core/input/event_handling_util.h
 // Upstream: third_party/blink/renderer/core/input/event_handling_util.cc
 // Upstream: third_party/blink/renderer/core/dom/document.cc
+// Upstream: third_party/blink/renderer/core/frame/event_handler_registry.cc
 // Upstream: third_party/blink/renderer/core/frame/local_frame.cc
 // Upstream: third_party/blink/renderer/core/frame/local_frame_view.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_embedded_content.cc
@@ -103,6 +105,11 @@ Document* DocumentOf(const Frame& frame);
 // LocalFrame::LocalFrameRoot(): the topmost of the frames around `frame` that
 // are all in its process.
 Frame& LocalRootOf(Frame& frame);
+
+// EventHandlerRegistry::HasEventHandlers() of kPointerRawUpdateEvent: whether a
+// window or a node listens for pointerrawupdate in `frame` or a frame under it,
+// but for those of other processes unless `in_any_process`.
+bool HasPointerRawUpdateListeners(const Frame& frame, bool in_any_process);
 
 // Whether the node, or the element that a pseudo-element comes from, is in a
 // document.

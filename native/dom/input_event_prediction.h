@@ -34,10 +34,10 @@ class InputEventPrediction {
   std::vector<WebMouseEvent> HandleEvents(
       const WebMouseEvent& event,
       const std::vector<WebMouseEvent>& coalesced_events);
+  // KalmanPredictor's: that line ends here.
+  void Reset();
 
  private:
-  // KalmanPredictor's.
-  void Reset();
   void Update(const WebMouseEvent& event);
   // Return the filtered value of time intervals.
   base::TimeDelta TimeInterval() const;

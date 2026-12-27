@@ -42,7 +42,6 @@
 #include <vector>
 
 #include "base/check.h"
-#include "base/containers/span.h"
 #include "base/functional/bind.h"
 #include "base/functional/function_ref.h"
 #include "base/location.h"
@@ -71,10 +70,7 @@
 namespace mitto {
 namespace {
 
-// Whether SetHasPointerRawUpdateEventHandlers() was called, on the main thread,
-// which alone has nodes and windows.
-bool g_has_pointerrawupdate_handlers = false;
-
+using event_handling_util::HasPointerRawUpdateListeners;
 using event_handling_util::LocalRootOf;
 
 // Whether a frame under `frame` is in another process than its parent.
@@ -229,6 +225,8 @@ void FrameWidget::Close() {
   queued_moves_.clear();
   queued_raw_update_count_ = 0;
   routed_events_.clear();
+  raw_updates_.clear();
+  raw_updates_behind_key_.clear();
   for (base::OnceCallback<void(bool)>& done :
        std::exchange(when_dispatched_, {})) {
     std::move(done).Run(/*dispatched=*/false);
@@ -333,7 +331,7 @@ WebInputEventResult FrameWidget::HandleCharEvent(
 
 void FrameWidget::HandleMouseEvent(const WebMouseEvent& event) {
   if (event.type == WebMouseEvent::Type::kMouseMove) {
-    if (g_has_pointerrawupdate_handlers) {
+    if (HasPointerRawUpdateListeners(*top_, /*in_any_process=*/true)) {
       ++queued_raw_update_count_;
     }
     queued_moves_.push_back(event);
@@ -343,9 +341,10 @@ void FrameWidget::HandleMouseEvent(const WebMouseEvent& event) {
   DispatchRafAlignedInput();
   std::vector<RoutedEvent> events;
   RouteMouseEvent(event, events);
-  if (g_has_pointerrawupdate_handlers) {
-    DispatchRoutedEvents(MovesIn(events), /*is_raw_update=*/true);
-  }
+  std::vector<RoutedEvent> raw_updates;
+  std::ranges::copy_if(events, std::back_inserter(raw_updates),
+                       &GivesRawUpdate);
+  DispatchRoutedEvents(raw_updates, /*is_raw_update=*/true);
   DispatchRoutedEvents(events, /*is_raw_update=*/false);
   // Dispatch the contextmenu event regardless of if the click was swallowed. On
   // Windows, it comes on mouse up.
@@ -440,38 +439,29 @@ void FrameWidget::SetNeedsMainFrame() {
   top_->GetPageAnimator().ScheduleAnimationIfNeeded();
 }
 
-// static
-void FrameWidget::SetHasPointerRawUpdateEventHandlers() {
-  g_has_pointerrawupdate_handlers = true;
-}
-
-// static
-bool FrameWidget::HasPointerRawUpdateEventHandlers() {
-  return g_has_pointerrawupdate_handlers;
-}
-
 void FrameWidget::DispatchRawUpdates() {
   if (HasQueuedRawUpdates()) {
-    DispatchRoutedEvents(RouteQueuedMoves(), /*is_raw_update=*/true);
+    RouteQueuedMoves();
+    DispatchRoutedEvents(std::exchange(raw_updates_, {}),
+                         /*is_raw_update=*/true);
+    RunWhenDispatched();
   }
+}
+
+void FrameWidget::QueueRawUpdatesBehindKey() {
+  std::ranges::move(std::exchange(raw_updates_behind_key_, {}),
+                    std::back_inserter(raw_updates_));
 }
 
 // static
-std::vector<FrameWidget::RoutedEvent> FrameWidget::MovesIn(
-    base::span<const RoutedEvent> events) {
-  std::vector<RoutedEvent> moves;
-  std::ranges::copy_if(
-      events, std::back_inserter(moves), [](const RoutedEvent& routed) {
-        return routed.event.type == WebMouseEvent::Type::kMouseMove;
-      });
-  return moves;
+bool FrameWidget::GivesRawUpdate(const RoutedEvent& routed) {
+  return routed.event.type == WebMouseEvent::Type::kMouseMove &&
+         routed.local_root &&
+         HasPointerRawUpdateListeners(*routed.local_root,
+                                      /*in_any_process=*/false);
 }
 
-std::vector<FrameWidget::RoutedEvent> FrameWidget::RouteQueuedMoves() {
-  std::vector<RoutedEvent> raw_updates;
-  if (queued_moves_.empty()) {
-    return raw_updates;
-  }
+void FrameWidget::RouteQueuedMoves() {
   const std::vector<WebMouseEvent> moves = std::exchange(queued_moves_, {});
   const size_t first_raw_update =
       moves.size() - std::exchange(queued_raw_update_count_, 0);
@@ -479,20 +469,35 @@ std::vector<FrameWidget::RoutedEvent> FrameWidget::RouteQueuedMoves() {
     const size_t begin = routed_events_.size();
     RouteMouseEvent(moves[i], routed_events_);
     if (i >= first_raw_update) {
-      std::ranges::move(MovesIn(base::span(routed_events_).subspan(begin)),
-                        std::back_inserter(raw_updates));
+      std::copy_if(routed_events_.begin() + begin, routed_events_.end(),
+                   std::back_inserter(raw_updates_), &GivesRawUpdate);
     }
   }
-  return raw_updates;
 }
 
 void FrameWidget::DispatchRafAlignedInput() {
   raf_fallback_timer_.Stop();
-  DispatchRawUpdates();
   RouteQueuedMoves();
+  // HandleEventResampling(): a raw update that goes out in its turn, and not
+  // ahead of the moves, ends the line that the predictor of its process
+  // follows.
+  for (const RoutedEvent& raw_update : raw_updates_) {
+    Document* const document =
+        raw_update.local_root
+            ? event_handling_util::DocumentOf(*raw_update.local_root)
+            : nullptr;
+    if (document) {
+      document->EnsureEventHandler().ResetPrediction();
+    }
+  }
+  DispatchRawUpdates();
   // What script does may bring more, for the next frame.
   DispatchRoutedEvents(std::exchange(routed_events_, {}),
                        /*is_raw_update=*/false);
+  RunWhenDispatched();
+}
+
+void FrameWidget::RunWhenDispatched() {
   if (!HasQueuedMoves()) {
     for (base::OnceCallback<void(bool)>& done :
          std::exchange(when_dispatched_, {})) {
@@ -511,14 +516,45 @@ void FrameWidget::CallWhenMovesDispatched(
 }
 
 bool FrameWidget::JoinQueuedMoves(const WebMouseEvent& event) {
-  const bool joins = queued_moves_.empty()
-                         ? !routed_events_.empty() &&
-                               routed_events_.back().event.CanCoalesce(event)
-                         : queued_moves_.back().CanCoalesce(event);
-  if (joins) {
-    HandleMouseEvent(event);
+  if (event.type != WebMouseEvent::Type::kMouseMove) {
+    return false;
   }
-  return joins;
+  RouteQueuedMoves();
+  // What the routing below changes, for the event to go through it again.
+  const base::WeakPtr<Frame> last_move_target = last_mouse_move_target_;
+  const base::WeakPtr<Frame> last_down_target = last_mouse_down_target_;
+  const base::WeakPtr<Frame> capture_target = mouse_capture_target_;
+  std::vector<RoutedEvent> events;
+  RouteMouseEvent(event, events);
+
+  const Frame* const key_root =
+      &LocalRootOf(top_->GetFocusController().FocusedOrMainFrame());
+  const auto is_for_key = [key_root](const RoutedEvent& routed) {
+    return routed.local_root.get() == key_root;
+  };
+  // Each process gets one event of a move at most.
+  const auto for_key = std::ranges::find_if(events, is_for_key);
+  if (for_key != events.end()) {
+    const auto last = std::find_if(routed_events_.rbegin(),
+                                   routed_events_.rend(), is_for_key);
+    if (last == routed_events_.rend() ||
+        !last->event.CanCoalesce(for_key->event)) {
+      last_mouse_move_target_ = last_move_target;
+      last_mouse_down_target_ = last_down_target;
+      mouse_capture_target_ = capture_target;
+      return false;
+    }
+  }
+
+  for (const RoutedEvent& routed : events) {
+    if (GivesRawUpdate(routed)) {
+      const bool stays_behind =
+          is_for_key(routed) && std::ranges::none_of(raw_updates_, is_for_key);
+      (stays_behind ? raw_updates_behind_key_ : raw_updates_).push_back(routed);
+    }
+  }
+  std::ranges::move(events, std::back_inserter(routed_events_));
+  return true;
 }
 
 bool FrameWidget::HasQueuedMoveFor(
@@ -550,7 +586,8 @@ void FrameWidget::RouteMouseEvent(const WebMouseEvent& event,
   // behind it and move the frames, make the innermost matter.
   Frame* const frame =
       event.type != WebMouseEvent::Type::kMouseLeave &&
-              (g_has_pointerrawupdate_handlers || HasRemoteFrames(*top_))
+              (HasPointerRawUpdateListeners(*top_, /*in_any_process=*/true) ||
+               HasRemoteFrames(*top_))
           ? &FrameAt(event.position_in_widget)
           : nullptr;
   Frame& local_root = frame ? LocalRootOf(*frame) : *top_;

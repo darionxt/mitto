@@ -1,4 +1,5 @@
 // Copyright 2016 The Chromium Authors
+// Copyright 2014 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -228,6 +229,22 @@ Frame& LocalRootOf(Frame& frame) {
     root = root->Parent();
   }
   return *root;
+}
+
+bool HasPointerRawUpdateListeners(const Frame& frame, bool in_any_process) {
+  const Document* const document = DocumentOf(frame);
+  if (document && (document->HasPointerRawUpdateNodes() ||
+                   frame.DomWindow()->HasEventListeners(u"pointerrawupdate"))) {
+    return true;
+  }
+  for (size_t i = 0; i < frame.ChildCount(); ++i) {
+    const Frame* const child = frame.ChildAt(i);
+    if (child && (in_any_process || !IsLocalRoot(*child)) &&
+        HasPointerRawUpdateListeners(*child, in_any_process)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 gfx::PointF ConvertFromRootFrame(const Frame& frame,
