@@ -63,6 +63,7 @@
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/paint_layer.h"
+#include "mitto/layout/svg/layout_svg_foreign_object.h"
 #include "mitto/layout/svg/layout_svg_root.h"
 #include "mitto/layout/svg/layout_svg_viewport_container.h"
 #include "mitto/layout/svg/svg_layout_support.h"
@@ -299,6 +300,12 @@ gfx::Transform PaintProperties::LocalToViewTransform(
         svg_layout_support::ComputeTransformToSVGRoot(object, to_border_box);
     gfx::Transform transform = LocalToViewTransform(svg_root);
     transform.PreConcat(to_border_box.ToTransform());
+    // LayoutSVGBlock::MapLocalToAncestor(): the coordinates of a
+    // <foreignObject> are those of its border box.
+    if (const auto* const foreign_object =
+            DynamicTo<LayoutSVGForeignObject>(object)) {
+      transform.Translate(gfx::Vector2dF(foreign_object->PhysicalLocation()));
+    }
     return transform;
   }
   const State& local = LocalBorderBox(object);

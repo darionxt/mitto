@@ -33,7 +33,6 @@
 
 #include <algorithm>
 #include <optional>
-#include <string_view>
 #include <vector>
 
 #include "base/check.h"
@@ -155,13 +154,15 @@ std::vector<Element*> ComputeIntersectionList(SVGSVGElement& root,
 
 // One of the element types that can cause graphics to be drawn onto the target
 // canvas. Specifically: circle, ellipse, image, line, path, polygon, polyline,
-// rect, text and use. An image and a use have no box here yet.
+// rect, text and use.
 bool IsEnclosureTarget(const LayoutObject* layout_object) {
   if (!layout_object ||
       layout_object->Style().UsedPointerEvents() == EPointerEvents::kNone) {
     return false;
   }
-  return layout_object->IsSVGShape() || layout_object->IsSVGText();
+  return layout_object->IsSVGShape() || layout_object->IsSVGText() ||
+         layout_object->IsSVGImage() ||
+         IsSVGElementNamed(layout_object->GetNode(), u"use");
 }
 
 // Whether `rect`, in the coordinates in `svg_root`, holds all that `element`
@@ -187,15 +188,6 @@ bool IsEnclosed(SVGSVGElement& svg_root,
   return rect.Contains(ctm.MapRect(visual_rect));
 }
 
-// Reports `member` where an element in `subtree_root`, the elements that it
-// looks at, has no box here yet. Null for none of them.
-void ReportIfKnownGapOfList(const SVGElement* subtree_root,
-                            std::string_view member) {
-  if (subtree_root && HoldsSVGElementWithoutBox(*subtree_root)) {
-    ReportKnownGapOfGeometry(member);
-  }
-}
-
 }  // namespace
 
 NodeList* SVGSVGElement::GetIntersectionList(SVGRect* rect,
@@ -203,8 +195,6 @@ NodeList* SVGSVGElement::GetIntersectionList(SVGRect* rect,
   const std::vector<Element*> elements =
       ComputeIntersectionList(*this, reference_element, rect->Rect(),
                               ElementResultFilter::kOnlyDescendants);
-  ReportIfKnownGapOfList(InnermostCommonSubtreeRoot(*this, reference_element),
-                         "SVGSVGElement.prototype.getIntersectionList");
   return NodeList::CreateStatic({elements.begin(), elements.end()});
 }
 
@@ -220,7 +210,6 @@ bool SVGSVGElement::CheckIntersection(SVGElement* element, SVGRect* rect) {
                               ElementResultFilter::kDescendantsOrReference);
   const base::flat_set<const Element*> intersecting_element_set(
       intersecting_elements.begin(), intersecting_elements.end());
-  ReportIfKnownGapOfList(element, "SVGSVGElement.prototype.checkIntersection");
 
   // This implements the spec section named "find the non-container graphics
   // elements" combined with the step that checks if all such elements are also
@@ -245,7 +234,6 @@ NodeList* SVGSVGElement::GetEnclosureList(SVGRect* query_rect,
                                           SVGElement* reference_element) {
   UpdateStyleAndLayoutForNode(*this);
   SVGElement* const root = InnermostCommonSubtreeRoot(*this, reference_element);
-  ReportIfKnownGapOfList(root, "SVGSVGElement.prototype.getEnclosureList");
 
   const gfx::RectF rect = query_rect->Rect();
   std::vector<Node*> nodes;
@@ -263,7 +251,6 @@ NodeList* SVGSVGElement::GetEnclosureList(SVGRect* query_rect,
 
 bool SVGSVGElement::CheckEnclosure(SVGElement* element, SVGRect* rect) {
   UpdateStyleAndLayoutForNode(*this);
-  ReportIfKnownGapOfList(element, "SVGSVGElement.prototype.checkEnclosure");
   return IsEnclosed(*this, *element, rect->Rect());
 }
 
