@@ -240,6 +240,10 @@ mitto_bindings_interfaces = [
     ]
   },
   {
+    name = "ClipboardEvent"
+    file = "clipboard_event"
+  },
+  {
     name = "CommandEvent"
     file = "command_event"
   },

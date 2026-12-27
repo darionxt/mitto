@@ -260,11 +260,14 @@ void TextFieldInputType::SubtreeHasChanged() {
 void TextFieldInputType::DidSetValueByUserEdit() {}
 
 bool TextFieldInputType::ShouldSubmitImplicitly(const Event& event) const {
-  // Blink leaves out the text of a paste or a drop, which fires no textInput
-  // event in a Page yet.
-  return (event.IsTextEvent() &&
-          static_cast<const TextEvent&>(event).Data() == u"\n") ||
-         InputType::ShouldSubmitImplicitly(event);
+  // Blink leaves out the text of a drop too, which a Page has none of yet.
+  if (event.IsTextEvent()) {
+    const auto& text_event = static_cast<const TextEvent&>(event);
+    if (!text_event.IsPaste() && text_event.Data() == u"\n") {
+      return true;
+    }
+  }
+  return InputType::ShouldSubmitImplicitly(event);
 }
 
 void TextFieldInputType::HandleKeydownEventForSpinButton(KeyboardEvent& event) {

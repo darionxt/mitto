@@ -455,12 +455,12 @@ Element* TabSpanElementOf(const Node& node) {
                                              : nullptr;
 }
 
-Element* CreateTabSpanElement(Document& document) {
+Element* CreateTabSpanElement(Document& document, const std::u16string& tabs) {
   // Make the span to hold the tab.
   Element* const span_element = CreateHTMLElement(document, u"span");
   span_element->SetAttributeWithoutValidation(u"style", u"white-space:pre");
   // Add tab text to that span.
-  span_element->ParserAppendChild(Text::Create(document, u"\t"));
+  span_element->ParserAppendChild(Text::Create(document, tabs));
   return span_element;
 }
 

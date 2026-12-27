@@ -11,15 +11,8 @@ import pytest
 
 from tests.key_cases import empty_page, unlike_chrome
 
-# What docs/runtime.md names as Known Gaps: the parts of a date or time input take no keys, and the keys that copy, cut and
-# paste change nothing.
-_GAPS = {
-    "typing a time",
-    "Control and C, Control and V in a field",
-    "Control and V of a longer text than fits",
-    "Control and V of two lines in a field",
-    "Control and V of two lines in a text area",
-}
+# What docs/runtime.md names as a Known Gap: the parts of a date or time input take no keys.
+_GAPS = {"typing a time"}
 
 
 @pytest.fixture
