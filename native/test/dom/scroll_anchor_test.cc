@@ -521,7 +521,7 @@ TEST(ScrollAnchorTest, RestoreAnchorSucceedsForNonBoxNonTextElement) {
   // Blink's test has text of no size, which starts where its line does.
   const Element& code = *document.ById(u"block1").NextElementSibling();
   const float top = AbsoluteBoundingBoxRectF(*code.GetLayoutObject()).y();
-  EXPECT_GE(top, 100);
+  EXPECT_TRUE(top >= 100);
   EXPECT_EQ(document.Restore(u"html>body>code", ScrollOffset()),
             ToText(ScrollOffset(0, top)));
   EXPECT_EQ(document.OffsetWith(u"block1", u"height: 200px"),
