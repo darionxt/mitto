@@ -50,6 +50,8 @@ class SVGElementRareData final
   WeakHeapVector<SVGElement> element_instances;
   // The element that this one is such a copy of, or null.
   cppgc::Member<SVGElement> corresponding_element;
+  // Whether a <use> of another document names it, or did.
+  bool is_resource_target = false;
 };
 
 }  // namespace mitto

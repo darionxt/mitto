@@ -58,6 +58,7 @@
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/svg/layout_svg_transformable_container.h"
 #include "ui/gfx/geometry/rect_f.h"
+#include "url/url_util.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 
@@ -189,6 +190,21 @@ void PostProcessInstanceTree(SVGElement& target_root,
   DCHECK(!instance_element);
 }
 
+// Whether both are one element of an SVG file, which each fetch parses anew.
+bool IsSameElementOfFile(const SVGElement& a, const SVGElement& b) {
+  const Document& document_of_a = a.GetDocument();
+  const Document& document_of_b = b.GetDocument();
+  if (!document_of_a.IsSvgResource() ||
+      document_of_a.url() != document_of_b.url()) {
+    return false;
+  }
+  const std::u16string* const id_of_a = a.FindAttribute(u"id");
+  const std::u16string* const id_of_b = b.FindAttribute(u"id");
+  return (id_of_a && id_of_b && *id_of_a == *id_of_b) ||
+         (document_of_a.DocumentElement() == &a &&
+          document_of_b.DocumentElement() == &b);
+}
+
 bool IsDirectReference(const SVGElement& element) {
   static constexpr auto kNames = base::MakeFixedFlatSet<std::u16string_view>(
       {u"circle", u"ellipse", u"path", u"polygon", u"polyline", u"rect",
@@ -222,6 +238,7 @@ class SVGUseElement::LoadEventDelay {
 void SVGUseElement::UpdateShadowTrees(Document& document) {
   HeapVector<SVGUseElement>& waiting = document.UsesWaitingForShadowTrees();
   if (waiting.empty()) {
+    document.DidUpdateUseShadowTrees();
     return;
   }
   const ScriptForbiddenScope forbid_script;
@@ -239,6 +256,7 @@ void SVGUseElement::UpdateShadowTrees(Document& document) {
       element->BuildPendingResource();
     }
   }
+  document.DidUpdateUseShadowTrees();
 }
 
 // static
@@ -369,7 +387,30 @@ void SVGUseElement::ClearResourceReference() {
 
 Element* SVGUseElement::ResolveTargetElement() {
   if (IsStructurallyExternal()) {
-    return nullptr;
+    // SVGResourceDocumentContent::GetResourceTarget().
+    Document* const document =
+        document_content_ ? document_content_->GetSvgDocument(GetDocument())
+                          : nullptr;
+    if (!document) {
+      return nullptr;
+    }
+    const std::u16string id(
+        url::UrlEscapeDecoder(element_url_.ref(),
+                              url::DecodeUrlMode::kUtf8OrIsomorphic)
+            .view());
+    Element* target = document->GetElementById(id);
+    if (id.empty() && IsStableFeatureEnabled(
+                          bindings::RuntimeFeature::
+                              kAllowSvgUseToReferenceExternalDocumentRoot)) {
+      target = document->DocumentElement();
+      if (target && target->LocalName() != u"svg") {
+        return nullptr;
+      }
+    }
+    if (IsSVGElement(target)) {
+      static_cast<SVGElement*>(target)->SetIsResourceTarget();
+    }
+    return target;
   }
   const std::u16string id =
       SVGFragmentIdentifier(SVGHrefString(*this), GetDocument());
@@ -484,6 +525,19 @@ bool SVGUseElement::HasCycleUseReferencing(const SVGElement& target) const {
   if (&target == this) {
     return true;
   }
+  if (target.GetDocument().IsSvgResource()) {
+    // Its copies are of this document, so their elements are what counts here.
+    for (const Element* element = ParentOrShadowHostElement();
+         IsSVGElement(element);
+         element = element->ParentOrShadowHostElement()) {
+      const SVGElement* const corresponding =
+          static_cast<const SVGElement*>(element)->CorrespondingElement();
+      if (corresponding && IsSameElementOfFile(*corresponding, target)) {
+        return true;
+      }
+    }
+    return false;
+  }
   const std::u16string* const target_id = target.FindAttribute(u"id");
   if (!target_id || target_id->empty()) {
     return false;
@@ -566,8 +620,11 @@ void SVGUseElement::DidMoveToNewDocument(Document& old_document) {
 void SVGUseElement::UpdateTargetReference(
     const std::optional<std::u16string>& href) {
   // No href is Blink's null string, which completes to no URL.
+  // A copy has the URL of its element, which may be of another file.
   Document& document = GetDocument();
-  element_url_ = href ? document.CompleteUrl(*href) : GURL();
+  element_url_ =
+      href ? OriginatingTreeScopeOf(*this).GetDocument().CompleteUrl(*href)
+           : GURL();
   element_url_is_local_ = href && !href->empty() && href->front() == u'#';
   if (!IsStructurallyExternal() || !ActiveWindowOf(document) ||
       !element_url_.is_valid()) {
@@ -653,6 +710,12 @@ void SVGUseElement::NotifyFinished(Resource& resource) {
   notification_pending_ = false;
   if (IsConnected()) {
     QueuePendingEvent(resource.ErrorOccurred());
+    InvalidateShadowTree();
+    if (ActiveWindowOf(GetDocument()) &&
+        IsStableFeatureEnabled(bindings::RuntimeFeature::
+                                   kSvgUseNestedResourceDocumentsDelayLoad)) {
+      GetDocument().DelayLoadUntilUseShadowTrees();
+    }
   }
   // After the event's task holds the load event back.
   notification_delay_.reset();
@@ -667,28 +730,12 @@ void SVGUseElement::QueuePendingEvent(bool is_error) {
   }
   const uint64_t event = ++last_event_;
   pending_event_ = event;
-  // With SvgUseNestedResourceDocumentsDelayLoad, Blink holds the document's
-  // load event back until it builds the instance tree, at the next update of
-  // the rendering, after the event's task; a Page builds none, so the task
-  // holds it, whether or not the event fires.
-  const bool delays_load = IsStableFeatureEnabled(
-      bindings::RuntimeFeature::kSvgUseNestedResourceDocumentsDelayLoad);
-  if (delays_load) {
-    document.IncrementLoadEventDelayCount();
-  }
-  tasks->PostTask(TaskType::kDOMManipulation,
-                  base::BindOnce(
-                      [](const cppgc::Persistent<SVGUseElement>& element,
-                         const cppgc::WeakPersistent<Document>& document,
-                         uint64_t event, bool is_error, bool delays_load) {
-                        element->DispatchPendingEvent(event, is_error);
-                        if (delays_load && document) {
-                          document->DecrementLoadEventDelayCount();
-                        }
-                      },
-                      cppgc::Persistent<SVGUseElement>(this),
-                      cppgc::WeakPersistent<Document>(&document), event,
-                      is_error, delays_load));
+  tasks->PostTask(
+      TaskType::kDOMManipulation,
+      base::BindOnce(
+          [](const cppgc::Persistent<SVGUseElement>& element, uint64_t event,
+             bool is_error) { element->DispatchPendingEvent(event, is_error); },
+          cppgc::Persistent<SVGUseElement>(this), event, is_error));
 }
 
 void SVGUseElement::DispatchPendingEvent(uint64_t event, bool is_error) {

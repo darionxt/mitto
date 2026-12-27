@@ -2031,9 +2031,11 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
       box_tree_->Detach();
       box_tree_ = nullptr;
     }
-    // A frame without a box still answers its media queries.
+    // A frame without a box still answers its media queries, and makes the
+    // copies of its <use> elements.
     if (IsCurrentDocumentOfItsWindow()) {
       EvaluateMediaQueryListIfNeeded();
+      SVGUseElement::UpdateShadowTrees(*this);
     }
     return;
   }
@@ -2256,6 +2258,19 @@ void Document::RequestLayoutInFrame(LayoutReason reason) {
   }
 }
 
+void Document::DelayLoadUntilUseShadowTrees() {
+  if (!std::exchange(delays_load_until_use_shadow_trees_, true)) {
+    IncrementLoadEventDelayCount();
+  }
+  RequestLayoutInFrame(LayoutReason::kUseShadowTrees);
+}
+
+void Document::DidUpdateUseShadowTrees() {
+  if (std::exchange(delays_load_until_use_shadow_trees_, false)) {
+    DecrementLoadEventDelayCount();
+  }
+}
+
 void Document::RequestLayoutAtNextChange(LayoutReason reason) {
   if (!window_ || layout_reasons_at_next_change_.Has(reason)) {
     return;
@@ -2465,6 +2480,7 @@ bool Document::NeedsLayoutFor(LayoutReason reason) const {
     // A scroller's focusability lays the boxes out itself.
     case LayoutReason::kFocusedElement:
     case LayoutReason::kAnimations:
+    case LayoutReason::kUseShadowTrees:
       return false;
     case LayoutReason::kPositionFallbacks:
     case LayoutReason::kScrollOffsets:
@@ -2500,6 +2516,12 @@ base::RepeatingClosure Document::FontSourceCallback() {
         }
       },
       cppgc::WeakPersistent<Document>(this));
+}
+
+void Document::SetIsSvgResourceOf(Document& user) {
+  is_svg_resource_ = true;
+  style_image_names_ = user.StyleImageNames();
+  style_animation_use_ = user.StyleAnimationUse();
 }
 
 scoped_refptr<CssImageNames> Document::StyleImageNames() {
@@ -2596,7 +2618,8 @@ void Document::UpdateStylesForLoads() {
   if (!MayUpdateLayoutTreeAtLoad()) {
     return;
   }
-  if (NamesStyleImages() || NamesFontSources() || MayAnimateStyles()) {
+  if (NamesStyleImages() || NamesFontSources() || MayAnimateStyles() ||
+      delays_load_until_use_shadow_trees_) {
     UpdateStyleAndLayoutTree();
   }
   // Blink's update begins with the documents around, and the frames in each of

@@ -103,6 +103,16 @@ void SVGElement::SetCorrespondingElement(SVGElement* corresponding_element) {
   EnsureSVGRareData().corresponding_element = corresponding_element;
 }
 
+void SVGElement::SetIsResourceTarget() {
+  EnsureSVGRareData().is_resource_target = true;
+}
+
+bool SVGElement::IsResourceTarget() const {
+  const SVGElement* const corresponding = CorrespondingElement();
+  const SVGElement& element = corresponding ? *corresponding : *this;
+  return element.svg_rare_data_ && element.svg_rare_data_->is_resource_target;
+}
+
 SVGUseElement* SVGElement::GeneratingUseElement() const {
   if (const ShadowRoot* const root = ContainingShadowRoot()) {
     if (Element* const host = root->Host(); IsSVGElementNamed(host, u"use")) {

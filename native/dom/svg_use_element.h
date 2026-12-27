@@ -39,9 +39,9 @@
 // loading whatever comes of the element, with the document's load event waiting
 // for it. Once the document has come, or failed, the element fires load or
 // error from a task of the DOM manipulation task source if it is in a document
-// by then, which the document's load event waits for too. Blink parses that
-// document and copies the element that the URL names, whose elements load what
-// they name in turn; a Page shows nothing of it.
+// by then, which the document's load event waits for too, and for the frame
+// that shows the copy, which takes the rules of that document's own sheets and
+// loads the images that they and its elements name (svg_resource_document.h).
 //
 // Upstream: third_party/blink/renderer/core/svg/svg_use_element.h
 // Upstream: third_party/blink/renderer/core/svg/svg_use_element.cc

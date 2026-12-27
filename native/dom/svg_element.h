@@ -174,6 +174,10 @@ class SVGElement : public Element {
   void SetCorrespondingElement(SVGElement* corresponding_element);
   SVGUseElement* GeneratingUseElement() const;
   bool InUseShadowTree() const;
+  // Whether a <use> of another document names this element, or the one that it
+  // is a copy of, which :target then matches.
+  void SetIsResourceTarget();
+  bool IsResourceTarget() const;
   // Its own instances.
   HeapValueVector<cppgc::Member<SVGElement>> InstancesForElement() const;
   void AddInstance(SVGElement& instance);

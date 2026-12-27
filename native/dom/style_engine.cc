@@ -286,6 +286,16 @@ bool DependsOnFontMetrics(const Element& element) {
          });
 }
 
+// The rules of an SVG file that a <use> names an element of, whose media are
+// those of the page of its own that Blink gives it, which has no size.
+MatchRequest RequestRulesOfSvgResource(ScopedStyleResolver& resolver,
+                                       uint64_t rules_version) {
+  MediaValues media;
+  media.media_type = "screen";
+  return resolver.Request(MediaQueryEvaluator(media, /*result_flags=*/nullptr),
+                          rules_version);
+}
+
 ScopedStyleResolver& ScopedStyleResolverOf(Node& tree_root) {
   return tree_root.IsDocumentNode()
              ? static_cast<Document&>(tree_root).EnsureScopedStyleResolver()
@@ -674,7 +684,11 @@ const scoped_refptr<const RuleSet>& StyleEngine::DefaultRules(
 MatchRequest StyleEngine::RulesOf(Node& tree_root) {
   ScopedStyleResolver& resolver = ScopedStyleResolverOf(tree_root);
   const bool has_same_rules = resolver.IsCurrent(rules_version_);
-  const MatchRequest request = resolver.Request(evaluator_, rules_version_);
+  const MatchRequest request =
+      tree_root.IsDocumentNode() &&
+              static_cast<Document&>(tree_root).IsSvgResource()
+          ? RequestRulesOfSvgResource(resolver, rules_version_)
+          : resolver.Request(evaluator_, rules_version_);
   if (!has_same_rules) {
     for (const scoped_refptr<const RuleSet>& rules : request.rule_sets) {
       AddFeaturesOf(*rules, /*with_structure=*/true);
@@ -682,8 +696,9 @@ MatchRequest StyleEngine::RulesOf(Node& tree_root) {
     if (resolver.TakeHasNewPositionTryRules()) {
       has_new_position_try_rules_ = true;
     }
-    // Blink drops the faces of a shadow tree's rules too.
-    if (tree_root.IsDocumentNode()) {
+    // Blink drops the faces of a shadow tree's rules too, and those of an SVG
+    // file that a <use> names an element of stay with that file.
+    if (&tree_root == document_.Get()) {
       UpdateFontFaces(request);
     }
   }

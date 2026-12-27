@@ -48,6 +48,7 @@
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/style_version.h"
 #include "mitto/dom/svg_image_element.h"
+#include "mitto/dom/tree_scope.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/geometry/physical_size.h"
@@ -357,7 +358,8 @@ GURL ImageLoader::ImageSourceToUrl(
   if (stripped.empty()) {
     return GURL();
   }
-  return element_->GetDocument().CompleteUrl(stripped);
+  // A copy in the shadow tree of a <use> has the URL of its element.
+  return OriginatingTreeScopeOf(*element_).GetDocument().CompleteUrl(stripped);
 }
 
 bool ImageLoader::ShouldLoadImmediately(const GURL& url) const {

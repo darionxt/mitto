@@ -2817,7 +2817,7 @@ bool Element::IsStyleAttributeChangeAllowed(const std::u16string& value,
   // parser's style attributes cost no more than their parsing.
   Window* const context = GetDocument().ExecutionContextWindow();
   if (!context) {
-    return false;
+    return GetDocument().IsSvgResource();
   }
   ContentSecurityPolicy* const csp = context->GetContentSecurityPolicy();
   if (csp->GetParsedPolicies().empty()) {

@@ -1312,6 +1312,8 @@ source_set("dom") {
     "svg_length_mode.h",
     "svg_lists.cc",
     "svg_lists.h",
+    "svg_resource_document.cc",
+    "svg_resource_document.h",
     "svg_style_element.cc",
     "svg_style_element.h",
     "svg_text_content_element.cc",
