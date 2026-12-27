@@ -200,6 +200,24 @@
     () => ($("a").style.height = "10px"),
     () => ($("f").style.borderWidth = "80px"),
     () => $("a").remove());
+  // A box in front of the legend goes behind the others if what comes after the legend has no box.
+  const first = b("x", "position: absolute");
+  const hidden = '<div style="display: none"></div>';
+  for (const [next, html] of [["a box", ""], ["white space", " "], ["a hidden box", hidden]]) {
+    await show(`change: a box in front of the legend, then ${next}`, f("", first + l() + html + b()),
+      () => ($("x").style.position = ""),
+      () => ($("x").style.float = "left"),
+      () => $("x").remove(),
+      () => $("l").insertAdjacentHTML("beforebegin", b("x")));
+  }
+  await run("change: other scrollbars leave the content as it was", () => {
+    work.innerHTML = f("width: 100px; height: 100px; overflow: scroll", l() + '<div id=a style="height: 20px"></div>');
+    const width = $("a").offsetWidth;
+    return ["none", "thin", "auto"].map((value) => {
+      $("f").style.scrollbarWidth = value;
+      return $("a").offsetWidth === width;
+    }).join(" ");
+  });
 
   // Scrolling.
   const tall = '<div id=a style="width: 500px; height: 300px"></div>';
