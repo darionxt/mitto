@@ -162,8 +162,24 @@ EphemeralRange OpaqueRange::GetRangeForValueInLayout() const {
     return EphemeralRange();
   }
 
-  return EphemeralRange(Position(start_node, start_local),
-                        Position(end_node, end_local));
+  // As Position::ComputeOffsetInContainerNode() clamps Blink's offset of what
+  // is before the first text.
+  Position start(start_node, start_local.value_or(start_node->Length()));
+  const Position end(end_node, end_local.value_or(end_node->Length()));
+  // Such a start can be behind the end, to which a Range then collapses.
+  if (start_node == end_node &&
+      start.OffsetInContainerNode() > end.OffsetInContainerNode()) {
+    start = end;
+  }
+  return EphemeralRange(start, end);
+}
+
+bool OpaqueRange::IsCollapsedInText(const EphemeralRange& range) const {
+  if (Collapsed()) {
+    return true;
+  }
+  return range.IsCollapsed() &&
+         element_->ResolveValueOffset(start_offset_in_value_).second;
 }
 
 }  // namespace mitto
