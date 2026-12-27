@@ -6479,9 +6479,11 @@ void PageFrame::EndOldDocumentInWindow() {
   worker_starter_->TerminateWorkers();
   animation_frames_->DropEvents();
   window_->ResetBackForwardCacheBlockers();
-  // Document::Shutdown(): its slots fire no slotchange that waits.
+  // Document::Shutdown(): its slots fire no slotchange that waits, and the
+  // mouse is over none of its elements.
   if (window_->HasDocument()) {
     MutationObserver::CleanSlotChangeList(window_->GetDocument());
+    window_->GetDocument().UpdateHoverState(nullptr);
   }
 }
 
@@ -6504,9 +6506,11 @@ void PageFrame::DetachWindow() {
     Window::Current().SetTasks(nullptr);
     Window::Current().SetWorkerStarter(nullptr);
     Window::Current().SetWorkletScopeFactory(nullptr);
-    // Document::Shutdown(): its slots fire no slotchange that waits.
+    // Document::Shutdown(): its slots fire no slotchange that waits, and the
+    // mouse is over none of its elements.
     if (Window::Current().HasDocument()) {
       MutationObserver::CleanSlotChangeList(Window::Current().GetDocument());
+      Window::Current().GetDocument().UpdateHoverState(nullptr);
     }
   }
   // A timer, an idle or animation frame callback, a task or a fetch's client

@@ -499,6 +499,8 @@ void BoxTree::Layout(const PhysicalSize& size) {
     document_->EnsureFrameScrolling().SetNeedsSnapUpdate();
   }
   view_->UpdateStickyPositions(*view_);
+  // LocalFrameView::PerformPostLayoutTasks().
+  document_->MarkHoverStateDirty();
 }
 
 void BoxTree::UpdateForSizeContainer(Element& container,
@@ -726,7 +728,8 @@ void BoxTree::Detach() {
   view_->DropHitTestLayers();
   view_->DisposeScrollableArea();
   if (Element* const root = document_->DocumentElement()) {
-    DetachLayoutTree(*root);
+    // The hover is the document's, and no hit test has ended it.
+    DetachLayoutTree(*root, DetachKind::kForNewPlace);
   }
   document_->BoxState().box = nullptr;
 }
@@ -774,7 +777,7 @@ void BoxTree::DidUpdateStyle(Element& element,
     const bool is_new = state.parent.Get() != &element;
     if (is_new) {
       // It may come from another slot.
-      DetachLayoutTree(*child);
+      DetachLayoutTree(*child, DetachKind::kForNewPlace);
       state.parent = &element;
     }
     if (reattach) {
@@ -1228,7 +1231,9 @@ void BoxTree::DetachFormerChildren(Element& element,
     if (has_hidden) {
       DetachLayoutTree(node, DetachKind::kHidden);
     } else {
-      DetachWithSizes(node);
+      // Of a slot's, some may go to another.
+      DetachWithSizes(node, node.FlatTreeParent() ? DetachKind::kForNewPlace
+                                                  : DetachKind::kForGood);
     }
   };
   if (element.HasHTMLTagName(u"slot") &&
@@ -1261,7 +1266,7 @@ void BoxTree::DetachFormerChildren(Element& element,
     }
     if (next != kept.size()) {
       for (Node* const node : kept) {
-        DetachLayoutTree(*node);
+        DetachLayoutTree(*node, DetachKind::kForNewPlace);
       }
     }
     list.clear();

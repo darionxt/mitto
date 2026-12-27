@@ -179,6 +179,7 @@ class HTMLScriptElement;
 class HttpRefreshScheduler;
 class IdTargetObserverRegistry;
 class LayoutView;
+class LazyLoadMediaObserver;
 class Location;
 class MediaQueryMatcher;
 class NavigationScroll;
@@ -576,6 +577,26 @@ class Document : public Node {
   // After a layout: a focused element that can't have the focus any more
   // loses it, with a blur event, in a task.
   void ClearFocusedElementIfNeeded();
+  // The elements that the mouse is over, which :hover matches, as Blink's
+  // Document has them (document_user_action.cc).
+  //
+  // Blink's UpdateHoverState(): the mouse is over `inner_element`, as a hit
+  // test found it, or over nothing in the document for null. Neither this nor
+  // the others here fire an event.
+  void UpdateHoverState(Element* inner_element);
+  // The boxes of a hovered element have gone with it from the flat tree: the
+  // nearest one around it that is left is what the mouse is over, until a task
+  // has looked again.
+  void HoveredElementDetached(Element& element);
+  // Element::SetIsInTopLayer() for the hovered elements, around `change`, which
+  // takes `element` into the top layer or out of it.
+  void ChangeIsInTopLayer(const Element& element,
+                          base::FunctionRef<void()> change);
+  // EventHandler::MarkHoverStateDirty() of the topmost document around this one
+  // in its process: what is under the mouse may be something else since a
+  // layout or a scroll, which the next frame finds out.
+  void MarkHoverStateDirty();
+
   // ElementFragmentAnchor::ApplyFocusIfNeeded(): the element gets the focus if
   // it can have it, and otherwise sequential navigation starts from it and no
   // element has the focus. False if what blocks rendering keeps it waiting.
@@ -903,6 +924,12 @@ class Document : public Node {
     return frame_scrolling_.Get();
   }
   FrameScrolling& EnsureFrameScrolling();
+  // Null while no element of the page has waited to come near its viewport.
+  // Only a top-level document has it.
+  LazyLoadMediaObserver* GetLazyLoadMediaObserver() const {
+    return lazy_load_media_observer_.Get();
+  }
+  LazyLoadMediaObserver& EnsureLazyLoadMediaObserver();
   // Null while no script has made a MediaQueryList of the document.
   MediaQueryMatcher* GetMediaQueryMatcher() const {
     return media_query_matcher_.Get();
@@ -2207,6 +2234,7 @@ class Document : public Node {
   // Null until the boxes are updated with such an image named.
   cppgc::Member<StyleImages> style_images_;
   cppgc::Member<FrameScrolling> frame_scrolling_;
+  cppgc::Member<LazyLoadMediaObserver> lazy_load_media_observer_;
   cppgc::Member<MediaQueryMatcher> media_query_matcher_;
   cppgc::Member<ResizeObserver> lazy_loaded_auto_sized_img_observer_;
   cppgc::Member<NavigationScroll> navigation_scroll_;
@@ -2326,6 +2354,8 @@ class Document : public Node {
   bool state_preserving_atomic_move_in_progress_ = false;
   cppgc::Member<ContentSecurityPolicy> content_security_policy_;
   cppgc::Member<Element> focused_element_;
+  // The innermost of the hovered elements, or null.
+  cppgc::Member<Element> hover_element_;
   std::optional<bindings::FocusOptions> focus_options_;
   cppgc::Member<Range> sequential_focus_navigation_starting_point_;
   WeakHeapVector<HTMLInputElement> last_focused_radio_buttons_;

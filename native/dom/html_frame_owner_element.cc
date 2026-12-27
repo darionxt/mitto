@@ -54,6 +54,7 @@
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/lazy_load_frame_observer.h"
 #include "mitto/dom/permissions_policy.h"
 #include "mitto/dom/permissions_policy_parser.h"
 #include "mitto/dom/style_engine.h"
@@ -157,6 +158,7 @@ HTMLFrameOwnerElement::~HTMLFrameOwnerElement() = default;
 void HTMLFrameOwnerElement::Trace(cppgc::Visitor* visitor) const {
   HTMLElement::Trace(visitor);
   visitor->Trace(feature_policy_);
+  visitor->Trace(lazy_load_frame_observer_);
 }
 
 FrameOwnerElementType HTMLFrameOwnerElement::OwnerType() const {
@@ -600,7 +602,7 @@ void HTMLFrameOwnerElement::OpenURL() {
     DidCreateFrame(*window);
     // A frame that the element makes again, once it has had a lazy one, does
     // not wait.
-    if (!has_lazy_load_observer_ && LazyLoadIfPossible(url)) {
+    if (!lazy_load_frame_observer_ && LazyLoadIfPossible(url)) {
       return;
     }
     // HTMLFrameOwnerElement::LoadOrRedirectSubframe() asks
@@ -656,7 +658,7 @@ bool HTMLFrameOwnerElement::LoadOrRedirectSubframe(const GURL& url,
     return false;
   }
   DidCreateFrame(*window);
-  if (!has_lazy_load_observer_ &&
+  if (!lazy_load_frame_observer_ &&
       LazyLoadIfPossible(url, replace_current_item)) {
     return true;
   }
@@ -682,8 +684,9 @@ void HTMLFrameOwnerElement::LoadingAttributeChanged(
   if (GetDocument().DefaultView() &&
       (eager || !lazy || GetDocument().Hidden())) {
     should_lazy_load_children_ = false;
-    if (IsLazyLoadPending()) {
-      LoadLazyFrameImmediately();
+    if (lazy_load_frame_observer_ &&
+        lazy_load_frame_observer_->IsLazyLoadPending()) {
+      lazy_load_frame_observer_->LoadImmediately();
     }
   }
 }
@@ -717,31 +720,17 @@ bool HTMLFrameOwnerElement::LazyLoadIfPossible(const GURL& url,
   }
   should_lazy_load_children_ = false;
   CancelPendingLazyLoad();
-  has_lazy_load_observer_ = true;
+  lazy_load_frame_observer_ =
+      bindings::MakeGarbageCollected<LazyLoadFrameObserver>(*this);
   // CheckAndRecordIfShouldLazilyLoadFrame(): only loading=lazy, in a page in
   // front.
   if (!loading_lazy || GetDocument().Hidden()) {
     return false;
   }
-  // LazyLoadFrameObserver::DeferLoadUntilNearViewport(): its intersection
-  // observer goes from the next rendering opportunity's post-lifecycle steps.
-  // A Page lays nothing out, so a frame that waits comes near the viewport
-  // then, as a lazy image does.
-  // It keeps its request as it was, with the referrer policy that the element
-  // had then.
-  lazy_load_url_ = url;
-  lazy_load_referrer_policy_ = ReferrerPolicyAttribute();
-  lazy_load_replace_current_item_ = replace_current_item;
-  const uint64_t number = ++lazy_load_number_;
-  window->RequestPostLifecycleSteps(base::BindOnce(
-      [](const cppgc::WeakPersistent<HTMLFrameOwnerElement>& element,
-         uint64_t number) {
-        if (element && element->lazy_load_number_ == number &&
-            element->IsLazyLoadPending()) {
-          element->LoadLazyFrameImmediately();
-        }
-      },
-      cppgc::WeakPersistent<HTMLFrameOwnerElement>(this), number));
+  // It keeps its request as it is now, with the referrer policy that the
+  // element has.
+  lazy_load_frame_observer_->DeferLoadUntilNearViewport(
+      url, ReferrerPolicyAttribute(), replace_current_item);
   return true;
 }
 
@@ -792,20 +781,10 @@ void HTMLFrameOwnerElement::MayHaveBoxAfterFrame(Window& window) {
       cppgc::WeakPersistent<HTMLFrameOwnerElement>(this)));
 }
 
-void HTMLFrameOwnerElement::LoadLazyFrameImmediately() {
-  const GURL url = *std::exchange(lazy_load_url_, std::nullopt);
-  ++lazy_load_number_;
-  // Its frame stays the one it waited in, as the element's disconnect cancels
-  // the wait.
-  if (content_frame_) {
-    content_frame_->NavigateFromOwner(url, lazy_load_referrer_policy_,
-                                      lazy_load_replace_current_item_);
-  }
-}
-
 void HTMLFrameOwnerElement::CancelPendingLazyLoad() {
-  lazy_load_url_.reset();
-  ++lazy_load_number_;
+  if (lazy_load_frame_observer_) {
+    lazy_load_frame_observer_->CancelPendingLazyLoad();
+  }
 }
 
 void HTMLFrameOwnerElement::DisconnectContentFrame() {

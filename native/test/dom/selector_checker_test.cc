@@ -243,6 +243,30 @@ TEST(SelectorCheckerTest, HostAndSlotted) {
   EXPECT_FALSE(applies(u"div > slot::slotted(i)", u"slotted"));
 }
 
+// https://quirks.spec.whatwg.org/#the-active-and-hover-quirk
+TEST(SelectorCheckerTest, Hover) {
+  for (const std::u16string_view doctype : {u"", u"<!doctype html>"}) {
+    const TestDocument document(base::StrCat(
+        {doctype, u"<p id=text class=c></p><a id=link href=/></a>"}));
+    const bool in_quirks_mode = doctype.empty();
+    const auto applies = [&](std::u16string_view selector,
+                             std::u16string_view id) {
+      return Applies(selector, {.element = &document.ById(id)}, &*document);
+    };
+    EXPECT_FALSE(applies(u"p:hover", u"text"));
+    EXPECT_FALSE(applies(u":hover", u"link"));
+    document.ById(u"text").SetHovered(true);
+    document.ById(u"link").SetHovered(true);
+    EXPECT_TRUE(applies(u"p:hover", u"text"));
+    EXPECT_TRUE(applies(u".c:hover", u"text"));
+    EXPECT_TRUE(applies(u":hover", u"link"));
+    EXPECT_EQ(applies(u":hover", u"text"), !in_quirks_mode);
+    EXPECT_EQ(applies(u"*:hover", u"text"), !in_quirks_mode);
+    document.ById(u"text").SetHovered(false);
+    EXPECT_FALSE(applies(u"p:hover", u"text"));
+  }
+}
+
 }  // namespace
 
 }  // namespace mitto

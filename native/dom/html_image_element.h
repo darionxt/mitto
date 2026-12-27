@@ -119,6 +119,8 @@ class HTMLImageElement final : public HTMLElement {
   // image is `content`, the document's own response, which its loader feeds,
   // and whose src is then the document's URL, which fetches nothing.
   void StartLoadingImageDocument(Resource& content);
+  // Its image, which waited to come near the viewport, loads after a microtask.
+  void LoadDeferredImageFromMicrotask();
 
   // Its form owner, which the form's named getter reads, as Blink's
   // HTMLImageElement keeps it: the form that the parser associated it with,

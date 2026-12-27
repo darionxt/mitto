@@ -7,6 +7,8 @@
 // The frames are those of ShownDocument, which the tests run themselves.
 // tests/resize_observer_cases.js has what a page's scripts see of them.
 
+#include "mitto/dom/resize_observer.h"
+
 #include <stddef.h>
 
 #include <string>
@@ -21,7 +23,6 @@
 #include "mitto/dom/dom_rect_read_only.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/resize_observation.h"
-#include "mitto/dom/resize_observer.h"
 #include "mitto/dom/resize_observer_controller.h"
 #include "mitto/dom/resize_observer_entry.h"
 #include "mitto/dom/resize_observer_utilities.h"
