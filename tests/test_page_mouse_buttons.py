@@ -515,7 +515,7 @@ def test_webdrivers_pointer_goes_to_the_first_box_with_a_size(page: Any) -> None
 
 
 def test_webdrivers_pointer_scrolls_to_an_element(page: Any) -> None:
-    page.evaluate("b.style.top = '3000px';" + _LOG_CLICKS, timeout=_TIMEOUT)
+    page.evaluate("document.body.style.height = '5000px'; b.style.top = '3000px';" + _LOG_CLICKS, timeout=_TIMEOUT)
     _point(page, _to("#b"), _drive("pointerDown"), _drive("pointerUp"))
     at, scrolled, height = page.evaluate("[at, scrollY, innerHeight]", timeout=_TIMEOUT)
     # At the viewport's end.
@@ -526,15 +526,15 @@ def test_webdrivers_pointer_scrolls_to_an_element(page: Any) -> None:
     assert page.evaluate("scrollY", timeout=_TIMEOUT) == scrolled + 100
 
 
-# As one that another element covers is not in view.
-def test_webdrivers_pointer_scrolls_to_a_covered_element(page: Any) -> None:
+# ChromeDriver looks for it among all the elements at its middle.
+def test_webdrivers_pointer_does_not_scroll_to_a_covered_element(page: Any) -> None:
     page.evaluate(
         """document.body.style.height = "5000px"; b.style.top = "1000px"; scrollTo(0, 900);
         a.style = "position: fixed; left: 200px; top: 100px"; 0""",
         timeout=_TIMEOUT,
     )
     _point(page, _to("#b"))
-    assert page.evaluate("scrollY === 1100 - innerHeight", timeout=_TIMEOUT)
+    assert page.evaluate("scrollY", timeout=_TIMEOUT) == 900
 
 
 def test_webdrivers_pointer_goes_on_from_where_it_was(page: Any) -> None:
@@ -573,7 +573,8 @@ def test_webdrivers_actions_have_one_timeout(page: Any) -> None:
 # By the source of Blink's WebFrameWidgetImpl, which reveals the element before the event, as Chrome's menu does.
 def test_the_menu_key_scrolls_to_the_element_with_the_focus(page: Any) -> None:
     page.evaluate(
-        """document.body.insertAdjacentHTML("beforeend", '<button id="button" style="top: 3000px"></button>');
+        """document.body.style.height = "5000px";
+        document.body.insertAdjacentHTML("beforeend", '<button id="button" style="top: 3000px"></button>');
         button.focus({preventScroll: true});
         addEventListener("contextmenu", ({clientY}) => { globalThis.at = [clientY, scrollY]; });
         0""",

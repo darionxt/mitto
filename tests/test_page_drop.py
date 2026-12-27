@@ -274,13 +274,14 @@ CASES: Mapping[str, Case] = {
         "https://example.com/x",
         "field.value",
     ),
+    # A move with the button down goes to the frame that it is over, so the drag begins before it is there.
     "a selection into the document of a frame": Case(
         _TEXT + '<iframe id="f" class="place" style="top: 400px; left: 100px; border: 0"></iframe>',
         f"{_SELECT_ALPHA}; f.contentDocument.designMode = 'on'; f.contentDocument.body.id = 'inner'; "
         "f.contentDocument.body.style = 'margin: 0; height: 40px'; "
         "f.contentWindow.addEventListener('dragover', ({clientX}) => { dragover = `inner ${clientX}`; })",
         (20, 15),
-        [((150, 415), "inner", 50)],
+        [((40, 15), "p", 40), ((150, 415), "inner", 50)],
         [_WORDS, "alpha"],
         "[p.textContent, f.contentDocument.body.textContent]",
     ),
