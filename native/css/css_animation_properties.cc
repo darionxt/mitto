@@ -657,6 +657,21 @@ bool IsValidPropertyList(const Values& values) {
 
 // One item of a longhand of `animation` or `transition`, or null. Those that
 // `animation` only resets have none.
+// A transition-duration or transition-delay. Without one above 0 no transition
+// starts, as in the `transition: none` of many a page.
+scoped_refptr<const CssValue> ConsumeTransitionTime(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context,
+    CssValueRange range) {
+  scoped_refptr<const CssPrimitiveValue> time =
+      ConsumeTime(stream, context, local_context, range);
+  if (time && time->GetValueIfKnown().value_or(1) > 0) {
+    context.DidUseAnimation();
+  }
+  return time;
+}
+
 scoped_refptr<const CssValue> ConsumeAnimationItem(
     CssPropertyId longhand,
     CssTokenStream& stream,
@@ -664,8 +679,10 @@ scoped_refptr<const CssValue> ConsumeAnimationItem(
     CssParserLocalContext& local_context) {
   switch (longhand) {
     case CssPropertyId::kAnimationDelay:
-    case CssPropertyId::kTransitionDelay:
       return ConsumeTime(stream, context, local_context, CssValueRange::kAll);
+    case CssPropertyId::kTransitionDelay:
+      return ConsumeTransitionTime(stream, context, local_context,
+                                   CssValueRange::kAll);
     case CssPropertyId::kAnimationDirection:
       return ConsumeAnimationDirection(stream);
     case CssPropertyId::kAnimationDuration:
@@ -686,8 +703,8 @@ scoped_refptr<const CssValue> ConsumeAnimationItem(
     case CssPropertyId::kAnimationRangeEnd:
       return nullptr;
     case CssPropertyId::kTransitionDuration:
-      return ConsumeTime(stream, context, local_context,
-                         CssValueRange::kNonNegative);
+      return ConsumeTransitionTime(stream, context, local_context,
+                                   CssValueRange::kNonNegative);
     case CssPropertyId::kTransitionProperty:
       return ConsumeTransitionProperty(stream, context, local_context);
     case CssPropertyId::kTransitionBehavior:
@@ -1176,7 +1193,10 @@ scoped_refptr<const CssValue> ParseTransitionDelay(
     CssTokenStream& stream,
     const CssParserContext& context,
     CssParserLocalContext& local_context) {
-  return ParseAnimationDelay(stream, context, local_context);
+  return ConsumeCommaSeparatedList(stream, [&] {
+    return ConsumeTransitionTime(stream, context, local_context,
+                                 CssValueRange::kAll);
+  });
 }
 
 scoped_refptr<const CssValue> ParseTransitionDuration(
@@ -1184,8 +1204,8 @@ scoped_refptr<const CssValue> ParseTransitionDuration(
     const CssParserContext& context,
     CssParserLocalContext& local_context) {
   return ConsumeCommaSeparatedList(stream, [&] {
-    return ConsumeTime(stream, context, local_context,
-                       CssValueRange::kNonNegative);
+    return ConsumeTransitionTime(stream, context, local_context,
+                                 CssValueRange::kNonNegative);
   });
 }
 

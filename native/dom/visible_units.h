@@ -78,7 +78,8 @@ PositionInFlatTree MostForwardCaretPosition(
     EditingBoundaryCrossingRule rule =
         EditingBoundaryCrossingRule::kCannotCross);
 
-// Whether a caret may stand at `position`, which is then a candidate.
+// Whether a caret may stand at `position`, which is then a candidate. In the
+// document's own tree none does inside a `select` or an `option`.
 bool IsVisuallyEquivalentCandidate(const Position& position);
 bool IsVisuallyEquivalentCandidate(const PositionInFlatTree& position);
 
@@ -89,8 +90,9 @@ bool HasRenderedNonAnonymousDescendantsWithHeight(
 
 // The candidate that stands for `position`: the first of its place, or else
 // the nearest one past or before it, in the same block and the same editing
-// host if there is one. Null where the nearest ones are in another host. This
-// is where Blink's VisiblePosition is.
+// host if there is one. Null where the nearest ones are in another host, and
+// inside a `select` or an `option` in the document's own tree. This is where
+// Blink's VisiblePosition is.
 Position CanonicalPositionOf(const Position& position);
 PositionInFlatTree CanonicalPositionOf(const PositionInFlatTree& position);
 

@@ -458,6 +458,7 @@ def test_a_sink_of_html_takes_the_string_or_the_trusted_htmls_data_and_which() -
 
     assert types.argument_type(union, "a") == "const bindings::TrustedString&"
     assert types.value_type(union, "a") == "bindings::TrustedString"
+    assert types.default_value(union, '""', "a") == 'bindings::TrustedString{.value = u""}'
     lines = "\n".join(types.from_v8(union, "info[0]", "value", Site(fail="return;"), "a"))
     assert lines.startswith("bindings::TrustedString value;\n")
     assert "if (mitto::TrustedHTML* const trusted = V8TrustedHTML::ToWrappable(isolate, info[0])) {" in lines

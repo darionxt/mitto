@@ -100,6 +100,10 @@ class DocumentAnimations final
   // next frame.
   void AddPending(Animation& animation);
 
+  // The number of the next style change that starts transitions, by which
+  // those are ordered.
+  uint64_t IncrementTransitionGeneration() { return ++transition_generation_; }
+
   // Whether `animation` lives on though nothing else holds it, as Blink's
   // HasPendingActivity() keeps one that a script may yet hear from.
   void SetKeptAlive(Animation& animation, bool is_kept_alive);
@@ -160,6 +164,7 @@ class DocumentAnimations final
   HeapVector<Animation> pending_;
   bool has_task_for_pending_ = false;
   HeapVector<Animation> kept_alive_;
+  uint64_t transition_generation_ = 0;
 };
 
 }  // namespace mitto

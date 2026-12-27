@@ -39,8 +39,11 @@ class CustomProperty {
   void ApplyInitial(StyleResolverState& state) const;
   void ApplyInherit(StyleResolverState& state) const;
   // `value` is no CSS-wide keyword. It is a declaration's, or one made from
-  // others, which only a registered property takes.
-  void ApplyValue(StyleResolverState& state, const CssValue& value) const;
+  // others, which only a registered property takes. That has the mark that it
+  // came from attr() if `value` does or `is_attr_tainted` says so.
+  void ApplyValue(StyleResolverState& state,
+                  const CssValue& value,
+                  bool is_attr_tainted) const;
 
  private:
   // Whether the property can have no value at all, as every one but those with

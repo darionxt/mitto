@@ -8,9 +8,11 @@
 #include <utility>
 
 #include "base/check.h"
+#include "base/check_op.h"
 #include "base/memory/stack_allocated.h"
 #include "base/no_destructor.h"
 #include "mitto/css/css_value.h"
+#include "mitto/style/computed_style.h"
 #include "mitto/style/interpolation/interpolable_value.h"
 #include "mitto/style/interpolation/interpolation_environment.h"
 #include "mitto/style/interpolation/interpolation_type.h"
@@ -87,6 +89,11 @@ InterpolatedValue Interpolate(const Interpolation& interpolation,
   const KeyframeValue& start = interpolation.start;
   const KeyframeValue& end = interpolation.end;
   const double fraction = interpolation.fraction;
+  DCHECK_EQ(start.jumps_halfway, end.jumps_halfway);
+  if (start.jumps_halfway) {
+    // That of any value, which comes last.
+    types = types.last(1u);
+  }
   for (const InterpolationType* const type : types) {
     if ((start.IsNeutral() || end.IsNeutral()) && underlying.type != type) {
       continue;
@@ -115,8 +122,14 @@ KeyframeValue::KeyframeValue() = default;
 
 KeyframeValue::KeyframeValue(scoped_refptr<const CssValue> value,
                              CompositeOperation composite,
-                             StyleTreeId tree)
-    : value(std::move(value)), composite(composite), tree(tree) {
+                             StyleTreeId tree,
+                             scoped_refptr<const ComputedStyle> style,
+                             scoped_refptr<const ComputedStyle> controls_style)
+    : value(std::move(value)),
+      style(std::move(style)),
+      controls_style(std::move(controls_style)),
+      composite(composite),
+      tree(tree) {
   DCHECK(this->value);
 }
 
@@ -148,6 +161,20 @@ Interpolation& Interpolation::operator=(const Interpolation&) = default;
 Interpolation& Interpolation::operator=(Interpolation&&) = default;
 
 Interpolation::~Interpolation() = default;
+
+InterpolationWay FindInterpolationWay(const KeyframeValue& start,
+                                      const KeyframeValue& end,
+                                      InterpolationEnvironment& environment) {
+  for (const InterpolationType* const type :
+       InterpolationTypesOf(environment.property().id())) {
+    if (type->MaybeConvertPairwise(start, end, /*underlying=*/{},
+                                   environment)) {
+      return type->IsDiscrete() ? InterpolationWay::kDiscrete
+                                : InterpolationWay::kSmooth;
+    }
+  }
+  return InterpolationWay::kNone;
+}
 
 void ApplyInterpolationStack(base::span<const Interpolation* const> stack,
                              InterpolationEnvironment& environment) {

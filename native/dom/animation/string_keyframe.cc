@@ -25,8 +25,6 @@
 
 #include "mitto/dom/animation/string_keyframe.h"
 
-#include <stdint.h>
-
 #include <algorithm>
 #include <utility>
 
@@ -40,23 +38,11 @@
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_property_value.h"
 #include "mitto/dom/animation/animation_input_helpers.h"
-#include "mitto/string_hasher.h"
 #include "mitto/style/logical_property.h"
 
 namespace mitto {
 
 namespace {
-
-// KeyTraits::kMinimumTableSize, and the bounds of HashTable.
-constexpr size_t kMinimumBuckets = 8;
-constexpr size_t kMaxLoad = 2;
-constexpr size_t kMinLoad = 6;
-
-// PropertyHandle::GetHash()
-uint32_t HashOf(const CssPropertyName& name) {
-  return name.IsCustomProperty() ? HashWideString24(name.custom_property_name())
-                                 : static_cast<uint32_t>(name.id());
-}
 
 CssPropertyId ToPhysical(CssPropertyId id, WritingDirectionMode direction) {
   const CssProperty& property = CssProperty::Get(id);
@@ -85,104 +71,6 @@ std::u16string StringKeyframe::Input::CssText(
     const bindings::RuntimeFeatureSet& features) const {
   return longhands ? longhands->GetPropertyValue(name, features)
                    : value->CssText();
-}
-
-StringKeyframe::InputMap::InputMap() = default;
-
-StringKeyframe::InputMap::InputMap(const InputMap&) = default;
-
-StringKeyframe::InputMap::~InputMap() = default;
-
-StringKeyframe::InputMap::Bucket::Bucket() = default;
-
-StringKeyframe::InputMap::Bucket::Bucket(const Bucket&) = default;
-
-StringKeyframe::InputMap::Bucket::Bucket(Bucket&&) = default;
-
-StringKeyframe::InputMap::Bucket& StringKeyframe::InputMap::Bucket::operator=(
-    Bucket&&) = default;
-
-StringKeyframe::InputMap::Bucket::~Bucket() = default;
-
-void StringKeyframe::InputMap::Set(Input input) {
-  if (buckets_.empty()) {
-    buckets_.resize(kMinimumBuckets);
-  }
-  Bucket& bucket = BucketFor(input.name);
-  const bool is_new = !bucket.input;
-  bucket.input = std::move(input);
-  if (!is_new) {
-    return;
-  }
-  ++size_;
-  if (std::exchange(bucket.was_erased, false)) {
-    --erased_count_;
-  }
-  // HashTable::ShouldExpand() and MustRehashInPlace()
-  if ((size_ + erased_count_) * kMaxLoad >= buckets_.size()) {
-    Rehash(size_ * kMinLoad < buckets_.size() * 2 ? buckets_.size()
-                                                  : buckets_.size() * 2);
-  }
-}
-
-void StringKeyframe::InputMap::Erase(const CssPropertyName& name) {
-  if (buckets_.empty()) {
-    return;
-  }
-  Bucket& bucket = BucketFor(name);
-  if (!bucket.input) {
-    return;
-  }
-  bucket.input.reset();
-  bucket.was_erased = true;
-  --size_;
-  ++erased_count_;
-  // HashTable::ShouldShrink()
-  if (size_ * kMinLoad < buckets_.size() && buckets_.size() > kMinimumBuckets) {
-    Rehash(buckets_.size() / 2);
-  }
-}
-
-std::vector<const StringKeyframe::Input*> StringKeyframe::InputMap::InOrder()
-    const {
-  std::vector<const Input*> inputs;
-  inputs.reserve(size_);
-  for (const Bucket& bucket : buckets_) {
-    if (bucket.input) {
-      inputs.push_back(&*bucket.input);
-    }
-  }
-  return inputs;
-}
-
-StringKeyframe::InputMap::Bucket& StringKeyframe::InputMap::BucketFor(
-    const CssPropertyName& name) {
-  const size_t mask = buckets_.size() - 1;
-  Bucket* erased = nullptr;
-  size_t index = HashOf(name) & mask;
-  for (size_t probe_count = 1;; ++probe_count) {
-    Bucket& bucket = buckets_[index];
-    if (bucket.was_erased) {
-      erased = &bucket;
-    } else if (!bucket.input) {
-      return erased ? *erased : bucket;
-    } else if (bucket.input->name == name) {
-      return bucket;
-    }
-    index = (index + probe_count) & mask;
-  }
-}
-
-void StringKeyframe::InputMap::Rehash(size_t bucket_count) {
-  std::vector<Bucket> old(bucket_count);
-  old.swap(buckets_);
-  erased_count_ = 0;
-  for (Bucket& bucket : old) {
-    if (bucket.input) {
-      Bucket& target = BucketFor(bucket.input->name);
-      target.input = std::move(bucket.input);
-    }
-  }
 }
 
 StringKeyframe::StringKeyframe() = default;
@@ -229,7 +117,7 @@ bool StringKeyframe::SetPropertyValue(const CssPropertyName& property,
   if (!input.value && !input.longhands) {
     return true;
   }
-  inputs_.Set(std::move(input));
+  inputs_.Set({property, std::move(input)});
   property_values_ = nullptr;
   return true;
 }
@@ -243,7 +131,7 @@ void StringKeyframe::SetPropertyValue(const CssPropertyName& property,
            CssProperty::Get(property.id()).IsLogical()));
   Input input(property);
   input.value = std::move(value);
-  inputs_.Set(std::move(input));
+  inputs_.Set({property, std::move(input)});
   property_values_ = nullptr;
 }
 
@@ -254,7 +142,9 @@ void StringKeyframe::RemoveCustomProperty(const CssPropertyName& property) {
 }
 
 bool StringKeyframe::HasLogicalProperty() const {
-  return std::ranges::any_of(inputs_.InOrder(), &Input::is_logical);
+  return std::ranges::any_of(inputs_.InOrder(), [](const auto* entry) {
+    return entry->value.is_logical;
+  });
 }
 
 bool StringKeyframe::SetLogicalPropertyResolutionContext(
@@ -283,14 +173,15 @@ std::unique_ptr<StringKeyframe> StringKeyframe::CloneAsString() const {
 }
 
 void StringKeyframe::AddScriptMembers(v8::Isolate* isolate,
+                                      const Element* target,
                                       ScriptMembers& members) const {
-  Keyframe::AddScriptMembers(isolate, members);
+  Keyframe::AddScriptMembers(isolate, target, members);
   const bindings::RuntimeFeatureSet& features =
       bindings::PerIsolateData::From(isolate)->features();
-  for (const Input* const input : inputs_.InOrder()) {
+  for (const auto* const entry : inputs_.InOrder()) {
     members.emplace_back(
-        base::UTF16ToUTF8(CssPropertyToKeyframeAttribute(input->name)),
-        bindings::ToV8String(isolate, input->CssText(features)));
+        base::UTF16ToUTF8(CssPropertyToKeyframeAttribute(entry->name)),
+        bindings::ToV8String(isolate, entry->value.CssText(features)));
   }
 }
 
@@ -314,11 +205,12 @@ const CssPropertyValueSet& StringKeyframe::EnsurePropertyValues() const {
   const auto values = base::MakeRefCounted<MutableCssPropertyValueSet>(
       CssParserMode::kHtmlStandardMode);
   std::vector<const Input*> standard;
-  for (const Input* const input : inputs_.InOrder()) {
-    if (input->name.IsCustomProperty()) {
-      values->SetLonghandProperty(CssPropertyValue(input->name, input->value));
+  for (const auto* const entry : inputs_.InOrder()) {
+    if (entry->name.IsCustomProperty()) {
+      values->SetLonghandProperty(
+          CssPropertyValue(entry->name, entry->value.value));
     } else {
-      standard.push_back(input);
+      standard.push_back(&entry->value);
     }
   }
   std::ranges::stable_sort(standard, &HasLowerPriority);

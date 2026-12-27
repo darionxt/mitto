@@ -1,6 +1,7 @@
 // The tests of which documents bring their styles up to date for a CSS
-// animation: one that names none has to pay nothing for it.
-// tests/test_page_css_animations.py has the tests of what an animation does.
+// animation or transition: one that has none has to pay nothing for it.
+// tests/test_page_css_animations.py and tests/test_page_css_transitions.py have
+// the tests of what those do.
 
 #include "mitto/dom/animation/css_animations.h"
 
@@ -49,6 +50,31 @@ TEST(CssAnimationsTest, DeclarationsThatMayAnimate) {
     SCOPED_TRACE(base::UTF16ToUTF8(declaration));
     EXPECT_FALSE(MayAnimateByRule(declaration));
   }
+}
+
+TEST(CssAnimationsTest, DeclarationsThatMayStartTransitions) {
+  for (const std::u16string_view declaration :
+       {u"transition: 1s", u"transition: width 1s", u"transition: none 1s",
+        u"transition: all 0s 1s", u"transition: a, b 1ms",
+        u"-webkit-transition: 1s", u"transition: var(--x)",
+        u"transition-duration: 1s", u"transition-duration: 0s, 1ms",
+        u"transition-duration: var(--x)", u"-webkit-transition-duration: 1s",
+        u"transition-delay: 1s", u"transition-delay: var(--x)"}) {
+    SCOPED_TRACE(base::UTF16ToUTF8(declaration));
+    EXPECT_TRUE(MayAnimateByRule(declaration));
+  }
+  for (const std::u16string_view declaration :
+       {u"transition: none", u"transition: width",
+        u"transition: all 0s ease 0s", u"transition-duration: 0s",
+        u"transition-duration: unset", u"transition-delay: -1s",
+        u"transition-property: width", u"transition-property: var(--x)",
+        u"transition-timing-function: linear",
+        u"transition-behavior: allow-discrete"}) {
+    SCOPED_TRACE(base::UTF16ToUTF8(declaration));
+    EXPECT_FALSE(MayAnimateByRule(declaration));
+  }
+  EXPECT_TRUE(MayAnimate(
+      u"<style>@starting-style { div { color: red } }</style><div></div>"));
 }
 
 TEST(CssAnimationsTest, PlacesOfADeclarationThatMayAnimate) {

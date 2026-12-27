@@ -1303,7 +1303,12 @@ void HTMLElement::HidePopoverInternal(
     }
   }
   SetPopoverInvoker(nullptr);
-  document.RemoveFromTopLayer(*this);
+  if (transition_behavior ==
+      HidePopoverTransitionBehavior::kFireEventsAndWaitForTransitions) {
+    document.ScheduleForTopLayerRemoval(*this, TopLayerReason::kPopover);
+  } else {
+    document.RemoveFromTopLayer(*this);
+  }
   popover_data_->set_visibility_state(PopoverVisibilityState::kHidden);
   PseudoStateChanged(CssPseudoType::kPopoverOpen);
 

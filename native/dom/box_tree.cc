@@ -147,6 +147,7 @@
 #include <variant>
 
 #include "base/check.h"
+#include "base/containers/adapters.h"
 #include "base/memory/ref_counted.h"
 #include "base/memory/values_equivalent.h"
 #include "base/strings/string_util.h"
@@ -167,6 +168,7 @@
 #include "mitto/dom/counters_attachment_context.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/flat_tree.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/html_element.h"
@@ -379,16 +381,17 @@ void BoxTree::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(style_images_);
   visitor->Trace(sized_container_);
   visitor->Trace(body_of_root_);
+  visitor->Trace(innermost_hiding_element_);
   visitor->Trace(positioned_element_);
 }
 
-void BoxTree::Update() {
+bool BoxTree::Update() {
   if (document_->NamesStyleImages()) {
     style_images_ = &document_->EnsureStyleImages();
   }
   const uint64_t version = style_engine_->UpdateVersion();
   if (version_ == version) {
-    return;
+    return false;
   }
   version_ = version;
   view_->DropHitTestLayers();
@@ -431,6 +434,7 @@ void BoxTree::Update() {
   if (style_engine_->StyleAffectedByLayout()) {
     LoadFontsIn(*view_);
   }
+  return true;
 }
 
 void BoxTree::InvalidatePositionTry() {
@@ -787,6 +791,10 @@ bool BoxTree::UpdateOwnStyle(Element& element, const ComputedStyle& style) {
     counters_changed_ = true;
   }
   element.SetBoxStyle(base::WrapRefCounted(&style));
+  const PseudoId pseudo_id = element.GetPseudoId();
+  SetStyleWithoutBox(
+      pseudo_id == kPseudoIdNone ? element : *traversal::ParentElement(element),
+      pseudo_id, /*style=*/nullptr);
   // As in Blink, a box that becomes an inline one keeps the size that its last
   // layout gave it.
   if (element.GetContainerSize() &&
@@ -832,22 +840,31 @@ void BoxTree::UpdatePseudoElement(Element& element,
   if (!pseudo_style || pseudo_style->IsEnsuredInDisplayNone() ||
       (pseudo_id == kPseudoIdMarker &&
        !HasMarkerContent(style, *pseudo_style))) {
-    if (pseudo_element) {
-      if (pseudo_element->BoxStyle()) {
-        DetachWithSizes(*pseudo_element, DetachKind::kReattach);
-      }
-      // One that its own animation hides stays, as does one of hidden content:
-      // the animation would not be of the one that comes in its place.
-      const bool stays = pseudo_style
-                             ? pseudo_element->StaysWithoutBox()
-                             : CanGeneratePseudoElement(style, pseudo_id) &&
-                                   style.HasPseudoElementStyle(pseudo_id);
-      if (!stays || !HasPseudoElementAnimations(element, pseudo_id)) {
-        element.SetPseudoElement(pseudo_id, nullptr);
-        style_engine_->CancelCssAnimations(element, pseudo_id);
+    // One of hidden content is still there in Blink, with its style, but for a
+    // backdrop: DisplayLockContext::DetachDescendantTopLayerElements().
+    const bool is_hidden = !is_shown && pseudo_id != kPseudoIdBackdrop &&
+                           CanGeneratePseudoElement(style, pseudo_id) &&
+                           style.HasPseudoElementStyle(pseudo_id);
+    if (pseudo_element && pseudo_element->BoxStyle()) {
+      DetachWithSizes(*pseudo_element,
+                      is_hidden ? DetachKind::kHidden : DetachKind::kReattach);
+    }
+    // One that its own animation hides stays, as does one of hidden content:
+    // the animation would not be of the one that comes in its place.
+    const bool stays =
+        pseudo_element && HasPseudoElementAnimations(element, pseudo_id) &&
+        (is_hidden || (pseudo_style && pseudo_element->StaysWithoutBox()));
+    if (stays) {
+      // It lost this along with its box.
+      pseudo_element->BoxState().parent = &element;
+    } else if (pseudo_element) {
+      element.SetPseudoElement(pseudo_id, nullptr);
+    }
+    if (!is_hidden) {
+      if (stays) {
+        SetStyleWithoutBox(element, pseudo_id, pseudo_style);
       } else {
-        // One that stays without its box lost this along with it.
-        pseudo_element->BoxState().parent = &element;
+        style_engine_->CancelCssAnimations(element, pseudo_id);
       }
     }
     return;
@@ -885,8 +902,30 @@ void BoxTree::DidLoseStyle(Element& element) {
     DetachWithSizes(element, keeps_animations ? DetachKind::kKeepAnimations
                                               : DetachKind::kReattach);
   } else if (animations) {
+    // Whether it was in hidden content, and with it all that is in it. A style
+    // that ended an animation of its own has dropped the last one already.
+    const bool was_hidden =
+        css_animations && (css_animations->StyleWithoutBox() ||
+                           css_animations->IsCancelledInUpdate());
     style_engine_->CancelCssAnimationsOf(
         element, /*pseudo_elements_only=*/keeps_animations);
+    if (was_hidden && !keeps_animations) {
+      style_engine_->CancelCssAnimationsInHiddenContent(element);
+    }
+  }
+  if (keeps_animations) {
+    SetStyleWithoutBox(element, kPseudoIdNone,
+                       element.LastComputedStyle().get());
+  }
+}
+
+void BoxTree::SetStyleWithoutBox(const Element& element,
+                                 PseudoId pseudo_id,
+                                 const ComputedStyle* style) {
+  const ElementAnimations* const animations = element.GetElementAnimations();
+  if (CssAnimations* const css_animations =
+          animations ? animations->GetCssAnimations(pseudo_id) : nullptr) {
+    css_animations->SetStyleWithoutBox(base::WrapRefCounted(style));
   }
 }
 
@@ -999,6 +1038,15 @@ bool HidDetailsContentByLastStyle(Element& element) {
   return HidesDetailsContent(element);
 }
 
+// Whether `element`, which has `style`, hides its child `child`.
+bool HidesChild(Element& element,
+                const ComputedStyle& style,
+                const Element& child) {
+  return HidesContent(style) ||
+         (HidesDetailsContent(element) &&
+          UserAgentPartAround(element, child) == kPseudoIdDetailsContent);
+}
+
 // Whether the content of something that `element` is in is hidden, by the
 // styles that `style_of` gives and by what `hides_details_content` says of a
 // <details>, or that of `element` if it `counts` too. An element in
@@ -1053,11 +1101,15 @@ bool IsContentHidden(Element& element) {
                           &HidesDetailsContent);
 }
 
+bool WasHiddenByAncestor(Element& element, PseudoId pseudo_id) {
+  return IsHiddenByStyles(element, /*counts=*/pseudo_id != kPseudoIdNone,
+                          &BoxStyleOf, &HidDetailsContent);
+}
+
 bool IsInHiddenContentCrossingFrames(Element& element) {
   // A script may have opened a <details> since the layout, and then what it
   // shows has no size yet.
-  if (IsHiddenByStyles(element, /*counts=*/false, &BoxStyleOf,
-                       &HidDetailsContent)) {
+  if (WasHiddenByAncestor(element, kPseudoIdNone)) {
     return true;
   }
   // Document::IsInFrameWithoutBox() had these elements get their styles, though
@@ -1076,6 +1128,67 @@ bool IsInHiddenContentCrossingFrames(Element& element) {
     }
   }
   return false;
+}
+
+void BoxTree::UpdateStylesInHiddenContent(Element& element) {
+  const uint64_t version = style_engine_->UpdateVersion();
+  std::vector<Element*> path;
+  for (Element* ancestor = &element; ancestor;
+       ancestor = ancestor->FlatTreeParentElement()) {
+    path.push_back(ancestor);
+  }
+  // Those that hide it, from the outermost in. Nothing in there has a box.
+  std::vector<const Element*> hiding;
+  Element* outermost = nullptr;
+  for (size_t i = path.size() - 1; i > 0; --i) {
+    Element& ancestor = *path[i];
+    const ComputedStyle* const style =
+        outermost ? style_engine_->EnsureComputedStyle(ancestor)
+                  : ancestor.BoxStyle();
+    if (!style || style->IsEnsuredInDisplayNone()) {
+      break;
+    }
+    if (HidesChild(ancestor, *style, *path[i - 1])) {
+      hiding.push_back(&ancestor);
+      outermost = outermost ? outermost : &ancestor;
+    }
+  }
+  if (!outermost || (hidden_styles_version_ == version &&
+                     innermost_hiding_element_.Get() == hiding.back())) {
+    return;
+  }
+  hidden_styles_version_ = version;
+  innermost_hiding_element_ = hiding.back();
+
+  std::vector<Element*> pending = {outermost};
+  while (!pending.empty()) {
+    Element& current = *pending.back();
+    pending.pop_back();
+    const ComputedStyle* style = current.BoxStyle();
+    if (!style) {
+      style = style_engine_->EnsureComputedStyle(current);
+      if (!style) {
+        continue;
+      }
+      if (style->IsEnsuredInDisplayNone()) {
+        DidLoseStyle(current);
+        continue;
+      }
+      current.EnsureElementAnimations()
+          .EnsureCssAnimations(current, kPseudoIdNone)
+          .SetStyleWithoutBox(base::WrapRefCounted(style));
+    }
+    std::vector<Node*> children = FlatTreeChildren(current);
+    // What another one in there hides stays as it is.
+    if (!std::ranges::contains(hiding, &current)) {
+      EraseHiddenContent(current, *style, children);
+    }
+    for (Node* const child : base::Reversed(children)) {
+      if (child->IsElementNode() && !static_cast<Element*>(child)->BoxStyle()) {
+        pending.push_back(static_cast<Element*>(child));
+      }
+    }
+  }
 }
 
 bool BoxTree::EraseHiddenContent(Element& element,
@@ -1347,6 +1460,9 @@ void BoxTree::PropagateStyleToViewport() {
   builder.SetScrollPaddingRight(from_root.ScrollPaddingRight());
   builder.SetScrollPaddingBottom(from_root.ScrollPaddingBottom());
   builder.SetScrollPaddingLeft(from_root.ScrollPaddingLeft());
+  // StyleResolver::StyleForViewport(), from the initial style of an element.
+  builder.SetUserModify(document_->InDesignMode() ? EUserModify::kReadWrite
+                                                  : EUserModify::kReadOnly);
   view_->SetStyle(builder.BuildStyle());
 }
 

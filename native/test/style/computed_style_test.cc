@@ -243,6 +243,21 @@ TEST(ComputedStyleTest, CopyOnWrite) {
   EXPECT_TRUE(ComputedStyle::Initial().Width().IsAuto());
 }
 
+TEST(ComputedStyleTest, StyleWithoutItsAnimations) {
+  const StylePtr base = Build([](auto& builder) { builder.SetOpacity(0.5f); });
+  EXPECT_TRUE(&base->BaseStyleOrThis() == base.get());
+  const StylePtr animated = Build([&base](auto& builder) {
+    builder.SetOpacity(0.7f);
+    builder.SetBaseStyle(base);
+  });
+  EXPECT_TRUE(&animated->BaseStyleOrThis() == base.get());
+  // No value of the style.
+  EXPECT_TRUE(*animated ==
+              *Build([](auto& builder) { builder.SetOpacity(0.7f); }));
+  const StylePtr copy = ComputedStyleBuilder(*animated).BuildStyle();
+  EXPECT_TRUE(&copy->BaseStyleOrThis() == copy.get());
+}
+
 TEST(ComputedStyleTest, BasicBuilder) {
   const ComputedStyle& original = ComputedStyle::Initial();
   const Length left = Length::Fixed(1);
