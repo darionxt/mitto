@@ -223,13 +223,18 @@ _WEBDRIVER_KEYS: Final = {
 _VIEWPORT_SCRIPT = "[Math.floor(innerWidth), Math.floor(innerHeight)]"
 
 # GetElementLocationInViewCenter(), whose element WebDriver has a reference to. A test's selectors find it here: the
-# first one in the document, and each other one in the shadow tree of the element before.
+# first one in the document, and each other one in the shadow tree of the element before. It gives null for text that is
+# no selector.
 _ELEMENT_SCRIPT = """
 (selectors => {
   let element = null;
   let tree = document;
   for (const selector of selectors) {
-    element = tree?.querySelector(selector);
+    try {
+      element = tree?.querySelector(selector);
+    } catch {
+      return null;
+    }
     if (!element) return `no element matches '${selector}'`;
     tree = element.shadowRoot;
   }
@@ -694,7 +699,7 @@ class Typist:
 
         Raises:
             ValueError: If the actions are not WebDriver's, or press a key that no US keyboard has, before anything is
-                yielded.
+                yielded, or if a selector that a pointer moves from or a wheel turns at is not valid, as its tick comes.
             NotImplementedError: If a source is a pointer that is no mouse, before anything is yielded.
             PageInputError: If no element matches the selectors that a pointer moves from or a wheel turns at, or it
                 has no box, or the place is outside the viewport.
@@ -723,6 +728,8 @@ class Typist:
                             x, y = before[0] + x, before[1] + y
                         elif origin != "viewport":
                             place = yield f"{_ELEMENT_SCRIPT}({json.dumps(origin)})"
+                            if place is None:
+                                raise ValueError(f"{', '.join(map(repr, origin))} is not a valid selector")
                             if isinstance(place, str):
                                 raise PageInputError(place)
                             left, top = _two_numbers(place)

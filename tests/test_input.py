@@ -513,6 +513,11 @@ def test_an_element_is_looked_for_as_its_tick_comes(typist: Typist) -> None:
     assert _whats(cast(bytes, played.send([3, 4]))) == "move 3,4"
 
 
+def test_a_pointer_moves_from_no_element_without_a_selector(typist: Typist) -> None:
+    with pytest.raises(ValueError, match=r"'a', '\[' is not a valid selector"):
+        _perform(typist, _pointer(_move(0, 0, origin=_from("a", "["))), places=[None])
+
+
 def test_what_came_before_an_action_that_fails_stays_pressed(typist: Typist) -> None:
     missing = _pointer(_button("pointerDown"), _move(0, 0, origin=_from("a")), _button("pointerUp"))
     with pytest.raises(PageInputError, match="nothing here"):

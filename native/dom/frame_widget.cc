@@ -243,6 +243,11 @@ WebInputEventResult FrameWidget::HandleKeyboardEvent(
   if (hides_cursor) {
     machine_cursor::Hide();
   }
+  if (IsDragging()) {
+    // One of the moves that waited has begun it.
+    system_drag_.HandleKeyboardEvent(event);
+    return WebInputEventResult::kHandledSuppressed;
+  }
   const CurrentInputEvent::Scope current_input_event(event);
   // The default action of a key may run what takes its realm from the current
   // context, such as a navigation: that of the window which gets the event.

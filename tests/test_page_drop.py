@@ -91,7 +91,7 @@ class Case:
         result: What `script` gives after the drop.
         script: An expression.
         log: The events from `before` to the end, or None where a case does not look at them.
-        with_control: Whether Control goes down before the last place.
+        control_at: How many of the places come before Control goes down, or None if it stays up.
     """
 
     body: str
@@ -101,7 +101,7 @@ class Case:
     result: Any
     script: str = _VALUES
     log: Sequence[str] | None = None
-    with_control: bool = False
+    control_at: int | None = None
 
 
 _FIELD = ((150, 210), "field", 150)
@@ -135,6 +135,17 @@ CASES: Mapping[str, Case] = {
             'input field insertFromDrop "alpha"',
             "dragend #text copy",
         ],
+    ),
+    # As a copy has it: the text of the document, without what a user cannot select.
+    "a selection that shows in capitals": Case(
+        _TEXT.replace("margin: 0", "margin: 0; text-transform: uppercase").replace(
+            "beta", '<span style="user-select: none">beta</span>'
+        ),
+        "getSelection().setBaseAndExtent(p.firstChild, 0, p.lastChild, 6)",
+        (20, 15),
+        [_FIELD],
+        "alpha  gamma",
+        "field.value",
     ),
     "a selection of the page into an editing host": Case(
         _TEXT,
@@ -203,7 +214,25 @@ CASES: Mapping[str, Case] = {
             'input a insertFromDrop "Hello"',
             "dragend a copy",
         ],
-        with_control=True,
+        control_at=1,
+    ),
+    # Windows asks again what a drop would do as a key changes, though the mouse rests.
+    "a selection of a text field, with Control at the end": Case(
+        _AREAS,
+        _SELECT_HELLO,
+        (20, 15),
+        [((250, 15), "a", 250)],
+        ["Hello WorldHello", "Hello"],
+        "[a.value, selected()]",
+        log=[
+            "focus a",
+            "drop a copy",
+            'textInput a "Hello"',
+            'beforeinput a insertFromDrop "Hello"',
+            'input a insertFromDrop "Hello"',
+            "dragend a copy",
+        ],
+        control_at=1,
     ),
     "one undo for all that a drop did": Case(
         _AREAS,
@@ -338,11 +367,13 @@ def _drag(page: Any, case: Case) -> None:
     page.evaluate(f"{case.before}; 0", timeout=_TIMEOUT)
     page.mouse.move([(*case.start, 0)], timeout=_TIMEOUT)
     page.mouse.down(timeout=_TIMEOUT)
-    for place, name, x in case.way:
-        if case.with_control and place == case.way[-1][0]:
+    for count, (place, name, x) in enumerate(case.way):
+        if case.control_at == count:
             page.keyboard.down("Control", timeout=_TIMEOUT)
         page.mouse.move([(*place, 0)], timeout=_TIMEOUT)
         page.evaluate(f"over({json.dumps(name)}, {x}).then(() => 0)", timeout=_TIMEOUT)
+    if case.control_at == len(case.way):
+        page.keyboard.down("Control", timeout=_TIMEOUT)
     page.mouse.up(timeout=_TIMEOUT)
 
 

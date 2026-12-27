@@ -556,6 +556,8 @@ def test_an_action_that_fails_leaves_what_came_before_it(page: Any) -> None:
     page.evaluate("b.insertAdjacentHTML('beforeend', '<p id=hidden hidden>'); 0", timeout=_TIMEOUT)
     with pytest.raises(PageInputError, match="has no box"):
         _point(page, _to("#hidden"))
+    with pytest.raises(ValueError, match=r"'\[' is not a valid selector"):
+        _point(page, _to("["))
     _point(page, _drive("pointerUp"))
     assert _taken(page) == _click("b")[2:]
 

@@ -63,6 +63,15 @@ std::u16string TextOfUrls(const std::vector<GURL>& urls) {
   return base::UTF8ToUTF16(text);
 }
 
+// OSExchangeDataProviderWin::GetPlainTextURL().
+std::optional<GURL> UrlOfText(std::u16string_view text) {
+  GURL url(text);
+  if (!url.is_valid() || !url.SchemeIsHTTPOrHTTPS()) {
+    return std::nullopt;
+  }
+  return url;
+}
+
 }  // namespace
 
 DropData::DropData() = default;
@@ -89,6 +98,12 @@ DropData::DropData(DataObject& data) {
   }
   if (text && text->empty()) {
     text = std::nullopt;
+  }
+  // OSExchangeDataProviderWin::GetURLs(): a text that is a URL is one too.
+  if (text && urls.empty()) {
+    if (std::optional<GURL> url = UrlOfText(*text)) {
+      urls.push_back(*std::move(url));
+    }
   }
   if (html && html->empty()) {
     html = std::nullopt;

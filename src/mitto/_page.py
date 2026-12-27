@@ -1252,7 +1252,8 @@ class Page:
         last tick is over, for the tests that drive a browser through it.
 
         Raises:
-            ValueError: If the actions are not WebDriver's, or press a key that no US keyboard has, and as type() does.
+            ValueError: If the actions are not WebDriver's, press a key that no US keyboard has, or have a selector that is
+                not valid, and as type() does.
             NotImplementedError: If a source is a pointer that is no mouse.
             PageInputError: If no element matches the selectors that a pointer moves from or a wheel turns at, or it has no
                 box, or the place is outside the viewport. What came before that has been played.
