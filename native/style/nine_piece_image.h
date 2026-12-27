@@ -106,8 +106,12 @@ class NinePieceImage {
   const StyleImage* GetImage() const { return image_.get(); }
   // The widths of the border's sides, as border-image-width has them.
   const Sides& BorderSlices() const { return border_slices_; }
+  const LengthBox& ImageSlices() const { return image_slices_; }
+  bool Fill() const { return fill_; }
 
   void SetImage(scoped_refptr<const StyleImage> image);
+  // As they are, where SetValue() makes whole numbers of them.
+  void SetImageSlices(LengthBox slices, bool fill);
   void SetInitial(Part part);
   void Inherit(Part part, const NinePieceImage& parent);
   void SetValue(Part part, StyleResolverState& state, const CssValue& value);

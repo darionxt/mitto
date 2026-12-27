@@ -172,6 +172,75 @@ _VALUE_CASES: list[tuple[str, str, str, dict[float, str]]] = [
     ("grid-template-rows", "['10px 20px', '10px']", "", {0.4: "10px 20px", 0.5: "10px"}),
     ("column-rule-color", "['repeat(2, red)', 'blue']", "", {0.3: "rgb(179, 0, 77), rgb(179, 0, 77)"}),
     ("row-rule-width", "['10px, 20px', '30px']", "row-rule-style: solid", {0.5: "20px, 25px"}),
+    # Images, of which Chrome shows a cross-fade() that a sheet may not have yet, and only of a url() in a background.
+    (
+        "border-image-source",
+        "['url(data:,a)', 'linear-gradient(red, blue)']",
+        "",
+        {
+            0: 'url("data:,a")',
+            0.25: 'cross-fade(url("data:,a") 75%, linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255)))',
+        },
+    ),
+    ("list-style-image", "['none', 'url(data:,b)']", "", {0.4: "none", 0.5: 'url("data:,b")'}),
+    (
+        "background-image",
+        "['url(data:,a), url(data:,b)', 'url(data:,c)']",
+        "",
+        {0.25: ", ".join(f'cross-fade(url("data:,{name}") 75%, url("data:,c"))' for name in "ab")},
+    ),
+    (
+        "background-image",
+        "['linear-gradient(red, blue)', 'url(data:,b)']",
+        "",
+        {0.4: "linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))", 0.5: 'url("data:,b")'},
+    ),
+    ("mask-image", "['url(data:,a)', 'url(data:,b)']", "", {0.4: 'url("data:,a")', 0.5: 'url("data:,b")'}),
+    ("border-image-slice", "['0', '1 fill']", "", {0.4: "0", 0.5: "1 fill"}),
+    ("border-image-slice", "['0 10%', '1 20%']", "", {0.25: "0.25 12.5%"}),
+    ("border-image-slice", "['calc(-10)', '20']", "", {0: "0", 0.5: "5"}),
+    # An animated number of the image's pixels is zoomed, unlike a declared one.
+    ("border-image-slice", "['10', '30']", "zoom: 2", {0.5: "40"}),
+    ("border-image-slice", "['30']", "zoom: 2; border-image-slice: 10", {0: "10", 0.5: "35"}),
+    ("border-image-width", "['10px 20% 30 40px', '80px 70% 60 50px']", "", {0.3: "31px 35% 39 43px"}),
+    ("border-image-width", "['10%', '20px']", "", {0: "10%", 0.3: "calc(7% + 6px)", 1: "calc(0% + 20px)"}),
+    ("border-image-outset", "['1 2px', '3 4px']", "", {0.5: "2 3px"}),
+    # Fonts, whose sizes and palettes are lengths and mixes of palettes on the way.
+    ("font-size", "['10px', '20px']", "", {0.3: "13px"}),
+    ("font-size", "['initial', '23px']", "font-family: monospace", {0: "13px", 0.5: "18px"}),
+    ("font-weight", "['bold', '900']", "", {0.5: "800"}),
+    ("font-stretch", "['ultra-condensed', 'condensed']", "", {0.5: "62.5%"}),
+    ("font-stretch", "['calc(50% - 100%)', '100%']", "", {0: "0%", 0.5: "25%"}),
+    ("font-style", "['normal', 'oblique 10deg']", "", {0: "normal", 0.25: "oblique 2.5deg", 1: "oblique 10deg"}),
+    ("font-style", "['oblique', 'oblique 14deg']", "", {0.4: "oblique", 0.5: "oblique 14deg"}),
+    ("font-style", "['italic', 'oblique 20deg']", "", {0.4: "italic", 0.5: "oblique 20deg"}),
+    ("font-variation-settings", '[\'"wght" 1, "wdth" 2\', \'"wdth" 4, "wght" 3\']', "", {0.5: '"wdth" 3, "wght" 2'}),
+    ("font-size-adjust", "['cap-height 0.4', 'cap-height 0.8']", "", {0.5: "cap-height 0.6"}),
+    ("font-size-adjust", "['calc(1 - 2)', '1']", "", {0: "0", 0.75: "0.5"}),
+    ("font-palette", "['light', 'dark']", "", {0.3: "palette-mix(in oklab, light 70%, dark 30%)", 1: "dark"}),
+    # Single properties.
+    ("aspect-ratio", "['1 / 2', '2 / 1']", "", {0: "0.5 / 1", 0.5: "1 / 1"}),
+    ("aspect-ratio", "['auto', '2']", "", {0.4: "auto", 0.5: "2 / 1"}),
+    ("contain-intrinsic-width", "['auto 10px', 'auto 20px']", "zoom: 2", {0.5: "auto 15px"}),
+    (
+        "dynamic-range-limit",
+        "['no-limit', 'standard']",
+        "",
+        {0.25: "dynamic-range-limit-mix(standard 25%, no-limit 75%)", 1: "standard"},
+    ),
+    ("text-size-adjust", "['60%', '50%']", "", {0.5: "55%"}),
+    ("interest-delay-start", "['1.25s']", "", {0: "0.25s", 0.5: "0.75s"}),
+    ("interest-delay-end", "['normal', '2s']", "", {0.4: "normal", 0.5: "2s"}),
+    ("text-indent", "['10%', '30px']", "", {0.5: "calc(5% + 15px)"}),
+    ("text-indent", "['0px hanging', '50px hanging']", "", {0.5: "25px hanging"}),
+    # Chrome takes a keyframe that is left out for one without a keyword.
+    ("text-indent", "['40px']", "text-indent: 10px hanging", {0: "0px", 0.5: "20px"}),
+    ("text-decoration-inset", "['auto', '11px 21px']", "font-size: 16px", {0: "1px", 0.5: "6px 11px"}),
+    ("text-decoration-inset", "['auto', '0px']", "text-decoration-thickness: 3px; zoom: 2", {0.5: "0.5px"}),
+    # Chrome has no color for currentcolor here, and mixes the numbers of two color spaces as they are.
+    ("scrollbar-color", "['black white', 'white black']", "", {0.2: "rgb(51, 51, 51) rgb(204, 204, 204)"}),
+    ("scrollbar-color", "['currentcolor red', 'blue red']", "", {0.5: "rgba(0, 0, 255, 0.5) rgb(255, 0, 0)"}),
+    ("scrollbar-color", "['rgb(200, 0, 0) red', 'oklab(0.5 0 0) red']", "", {0.5: "rgb(100, 0, 0) rgb(255, 0, 0)"}),
 ]
 
 

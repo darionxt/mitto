@@ -35,6 +35,7 @@
 #include <vector>
 
 #include "base/check.h"
+#include "base/containers/fixed_flat_set.h"
 #include "base/notreached.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_util.h"
@@ -59,9 +60,12 @@
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/script_values.h"
 #include "mitto/dom/style_engine.h"
+#include "mitto/dom/svg_elements.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/svg/layout_svg_shape.h"
+#include "mitto/layout/svg/layout_svg_transformable_container.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/css_pseudo_id.h"
 #include "mitto/style/interpolation/active_interpolations.h"
@@ -84,6 +88,99 @@ bool IsTransformProperty(const CssPropertyName& property) {
     default:
       return false;
   }
+}
+
+// IsPartOfSVGResource() of Blink's compositor_animations.cc: whether the box is
+// of an element that others refer to, or in one. Those are never painted
+// themselves.
+bool IsPartOfSvgResource(const LayoutObject& layout_object) {
+  static constexpr auto kResources =
+      base::MakeFixedFlatSet<std::u16string_view>(
+          {u"clipPath", u"filter", u"linearGradient", u"marker", u"mask",
+           u"pattern", u"radialGradient"});
+  for (const LayoutObject* object = &layout_object;
+       object && object->IsSVGChild(); object = object->Parent()) {
+    if (object->IsSVGHiddenContainer() &&
+        kResources.contains(object->GetElement()->LocalName())) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// LayoutObject::TransformAffectsVectorEffect(), which Blink's layout keeps:
+// whether the strokes of a shape in it stay as wide as they are when it is
+// transformed.
+bool TransformAffectsVectorEffect(const LayoutObject& target) {
+  const LayoutObject* object = target.IsSVGChild() ? &target : nullptr;
+  while (object) {
+    const auto* const shape = DynamicTo<LayoutSVGShape>(object);
+    if (shape && shape->HasNonScalingStroke()) {
+      return true;
+    }
+    object = object->IsSVGHiddenContainer()
+                 ? object->NextInPreOrderAfterChildren(&target)
+                 : object->NextInPreOrder(&target);
+  }
+  return false;
+}
+
+// CompositorAnimations::CheckCanStartTransformAnimationOnCompositorForSVG()
+bool CanTransformSvgOnCompositor(const LayoutObject& layout_object) {
+  const auto* const container =
+      DynamicTo<LayoutSVGTransformableContainer>(&layout_object);
+  return layout_object.Style().EffectiveZoom() == 1 &&
+         !(container && container->HasAdditionalTransform()) &&
+         !TransformAffectsVectorEffect(layout_object);
+}
+
+// Whether the compositor can change a property of the box in the first place.
+bool IsPropertyForCompositor(const CssPropertyName& property,
+                             const LayoutObject& layout_object) {
+  if (property.id() == CssPropertyId::kOpacity) {
+    return true;
+  }
+  // LayoutObject::IsTransformApplicable()
+  if (!IsTransformProperty(property) || layout_object.IsLayoutInline()) {
+    return false;
+  }
+  return !layout_object.IsSVG() ||
+         (property.id() == CssPropertyId::kTransform &&
+          CanTransformSvgOnCompositor(layout_object));
+}
+
+// Whether nothing of what is in a box is painted: in what SVG never draws, in
+// an svg without a size or with an empty viewBox, and in an empty scroller.
+bool HidesContent(const LayoutObject& object) {
+  if (object.IsSVGHiddenContainer()) {
+    return true;
+  }
+  if ((object.IsSVGRoot() || object.IsSVGViewportContainer()) &&
+      static_cast<const SVGSVGElement*>(object.GetElement())
+          ->HasEmptyViewBox()) {
+    return true;
+  }
+  const auto* const box = DynamicTo<LayoutBox>(&object);
+  return box && (box->IsScrollContainer() || box->IsSVGRoot()) &&
+         box->StitchedSize().IsEmpty();
+}
+
+// Whether a visible box of its own, without its content, is painted.
+bool PaintsItself(const LayoutObject& object) {
+  // SVGShapePainter::Paint()
+  if (const auto* const shape = DynamicTo<LayoutSVGShape>(&object)) {
+    return !shape->IsShapeEmpty() &&
+           (!shape->DecoratedBoundingBox().IsEmpty() ||
+            shape->Style().HasOutline());
+  }
+  if (object.Style().HasOutline()) {
+    return true;
+  }
+  if (const auto* const box = DynamicTo<LayoutBox>(&object)) {
+    return !box->StitchedSize().IsEmpty() && !box->IsTableRow() &&
+           !box->IsTableSection();
+  }
+  return object.IsText() && object.HasInlineFragments();
 }
 
 // The pseudo-element that `selector` names, whose text becomes the canonical
@@ -338,15 +435,12 @@ bool KeyframeEffect::IsForCompositor() const {
     return false;
   }
   const std::vector<CssPropertyName> properties = model_->ChangingProperties();
-  // LayoutObject::IsTransformApplicable()
-  const bool can_transform = !layout_object->IsLayoutInline();
-  return !properties.empty() &&
-         std::ranges::all_of(
-             properties,
-             [can_transform](const CssPropertyName& property) {
-               return property.id() == CssPropertyId::kOpacity ||
-                      (can_transform && IsTransformProperty(property));
-             }) &&
+  return !properties.empty() && !IsPartOfSvgResource(*layout_object) &&
+         std::ranges::all_of(properties,
+                             [layout_object](const CssPropertyName& property) {
+                               return IsPropertyForCompositor(property,
+                                                              *layout_object);
+                             }) &&
          std::ranges::none_of(
              model_->Frames(), [this](const std::unique_ptr<Keyframe>& frame) {
                return frame->Composite().value_or(model_->Composite()) !=
@@ -357,25 +451,25 @@ bool KeyframeEffect::IsForCompositor() const {
 // PaintArtifactCompositor::HasComposited(): the compositor has a node for the
 // box only if something is painted in it. That is each visible box with a size,
 // which PaintController::RecordHitTestData() notes for the hit tests, but for
-// the rows and sections of a table. A box too far outside of the viewport to be
-// painted counts here.
+// the rows and sections of a table, and each shape of SVG with an area or a
+// stroke. A box too far outside of the viewport to be painted counts here.
 bool KeyframeEffect::IsTargetPainted() const {
   const LayoutObject* const target = effect_target_->GetLayoutObject();
+  for (const LayoutObject* object = target;
+       object && object->IsSVGChild() && object->Parent();
+       object = object->Parent()) {
+    if (HidesContent(*object->Parent())) {
+      return false;
+    }
+  }
   const LayoutObject* object = target;
   while (object) {
-    const auto* const box = DynamicTo<LayoutBox>(object);
-    const bool is_empty_box = box && box->StitchedSize().IsEmpty();
-    const ComputedStyle& style = object->Style();
-    if (style.Visibility() == EVisibility::kVisible &&
-        (style.HasOutline() ||
-         (box ? !is_empty_box && !box->IsTableRow() && !box->IsTableSection()
-              : object->IsText() && object->HasInlineFragments()))) {
+    if (object->Style().Visibility() == EVisibility::kVisible &&
+        PaintsItself(*object)) {
       return true;
     }
-    // An empty scroller shows nothing of its content.
-    object = is_empty_box && box->IsScrollContainer()
-                 ? object->NextInPreOrderAfterChildren(target)
-                 : object->NextInPreOrder(target);
+    object = HidesContent(*object) ? object->NextInPreOrderAfterChildren(target)
+                                   : object->NextInPreOrder(target);
   }
   return false;
 }

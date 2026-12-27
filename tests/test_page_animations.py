@@ -603,48 +603,61 @@ def test_an_animation_of_the_compositor_starts_at_the_uncoarsened_time_of_its_fr
     assert out == {"fade": [True, True, False], "both": [True, True, False], "grow": [True, True, True]}
 
 
+# Gives the sign of the start times that all animations get which `animate` makes in a new document, in whose first frame
+# the page around it still has a time from before it, or what there was instead.
+_START_IN_A_FRAME_FROM_BEFORE = """
+  // The first document of an iframe is there at once, so that the task that makes it asks for its frame too. That frame
+  // has the time of the last vsync, unless one comes meanwhile, however long the frame itself takes. A vsync may come
+  // right after the document too, whose callbacks then have 0 as well, as their time is coarsened. The time that the
+  // page around it has for the same frame tells the two apart.
+  const startInNewDocument = (markup, animate) => new Promise((resolve) => {
+    const madeAt = performance.now();
+    const frameTime = new Promise(requestAnimationFrame);
+    const frame = document.createElement('iframe');
+    document.body.append(frame);
+    const {contentDocument, contentWindow} = frame;
+    contentDocument.body.innerHTML = markup;
+    contentWindow.requestAnimationFrame(async (time) => {
+      const started = animate(contentDocument);
+      await Promise.all(started.map(({ready}) => ready));
+      const starts = started.map(({startTime}) => startTime);
+      frame.remove();
+      resolve({isFromBefore: await frameTime < madeAt - 1, time, starts});
+    });
+  });
+  const startInFrameFromBefore = async (markup, animate) => {
+    for (let i = 0; i < 30; ++i) {
+      // Three vsyncs, after which no more frames are on their way for the last document.
+      await new Promise((resolve) => setTimeout(resolve, 125));
+      const {isFromBefore, time, starts} = await startInNewDocument(markup, animate);
+      if (isFromBefore) {
+        return time === 0 && starts.every((start) => start === starts[0]) ? Math.sign(starts[0]) : [time, starts];
+      }
+    }
+    return 'no such frame';
+  };
+"""
+
+
 @pytest.mark.usefixtures("page_program")
 def test_an_animation_of_the_compositor_starts_at_the_time_of_a_frame_from_before_the_navigation() -> None:
     """A document that comes between two vsyncs gets a first frame that has the time of the earlier one, for which its
     timeline and its callbacks have 0. An animation that Chrome's compositor runs starts at the frame's own time then,
     which is negative, and so does each that starts along with it."""
     machine = mitto.Machine.draw(seed=4, refresh_rate=24)
-    script = """
-      (async () => {
-        // The first document of an iframe is there at once, so that the task that makes it asks for its frame too. That
-        // frame has the time of the last vsync, unless one comes meanwhile, however long the frame itself takes. A vsync
-        // may come right after the document too, whose callbacks then have 0 as well, as their time is coarsened. The
-        // time that the page around it has for the same frame tells the two apart.
-        const startInNewDocument = (animations) => new Promise((resolve) => {
-          const madeAt = performance.now();
-          const frameTime = new Promise(requestAnimationFrame);
-          const frame = document.createElement('iframe');
-          document.body.append(frame);
-          const {contentDocument, contentWindow} = frame;
-          contentDocument.body.innerHTML = '<div>box</div><div>box</div>';
-          contentWindow.requestAnimationFrame(async (time) => {
-            const started = animations.map(([keyframes, options, style, box], index) => {
-              const target = contentDocument.querySelectorAll('div')[box ?? index];
-              target.style = style ?? '';
-              return target.animate(keyframes, {duration: 100000, ...options});
-            });
-            await Promise.all(started.map(({ready}) => ready));
-            const starts = started.map(({startTime}) => startTime);
-            frame.remove();
-            resolve({isFromBefore: await frameTime < madeAt - 1, time, starts});
-          });
-        });
-        const startsInFrameFromBefore = async (...animations) => {
-          for (let i = 0; i < 30; ++i) {
-            // Three vsyncs, after which no more frames are on their way for the last document.
-            await new Promise((resolve) => setTimeout(resolve, 125));
-            const {isFromBefore, time, starts} = await startInNewDocument(animations);
-            if (isFromBefore) {
-              return time === 0 && starts.every((start) => start === starts[0]) ? Math.sign(starts[0]) : [time, starts];
-            }
-          }
-          return 'no such frame';
-        };
+    script = (
+        f"""
+      (async () => {{
+        {_START_IN_A_FRAME_FROM_BEFORE}
+"""
+        + """
+        const startsInFrameFromBefore = (...animations) => startInFrameFromBefore(
+          '<div>box</div><div>box</div>',
+          (document) => animations.map(([keyframes, options, style, box], index) => {
+            const target = document.querySelectorAll('div')[box ?? index];
+            target.style = style ?? '';
+            return target.animate(keyframes, {duration: 100000, ...options});
+          }));
         const move = {transform: ['none', 'rotate(1deg)']};
         const grow = {width: ['1px', '2px']};
         return {
@@ -665,6 +678,7 @@ def test_an_animation_of_the_compositor_starts_at_the_time_of_a_frame_from_befor
         };
       })()
     """
+    )
     with mitto.Session(machine=machine) as session, session._open_page("about:blank") as page:  # pyright: ignore[reportPrivateUsage]
         out = page.evaluate(script, timeout=_TIMEOUT_SECONDS)
 
@@ -684,6 +698,115 @@ def test_an_animation_of_the_compositor_starts_at_the_time_of_a_frame_from_befor
         "transform and opacity of one box": -1,
         "opacity of a hidden box": 0,
     }
+
+
+@pytest.mark.usefixtures("page_program")
+def test_which_animations_of_svg_the_compositor_runs() -> None:
+    """Those start at the time of a frame from before the navigation, as the test before this one has it. A shape is painted
+    if it has an area or a stroke, whatever it is filled with, and is in nothing that is never drawn. Of the transform
+    properties, Chrome's compositor takes `transform` alone for an element of SVG, and only without a zoom, a transform
+    that its content has besides, or a stroke that keeps its width."""
+    machine = mitto.Machine.draw(seed=4, scale=1, refresh_rate=24)
+    script = (
+        f"""
+      (async () => {{
+        {_START_IN_A_FRAME_FROM_BEFORE}
+"""
+        + """
+        const start = (keyframes, content, attributes = '') => startInFrameFromBefore(
+          `<svg width="100" height="100" ${attributes}>${content}</svg>`,
+          (document) => [(document.getElementById('t') ?? document.querySelector('svg')).animate(keyframes, 100000)]);
+        const fade = {opacity: [0, 1]};
+        const move = {transform: ['none', 'rotate(1deg)']};
+        const rect = '<rect width="10" height="10"/>';
+        const target = '<rect id="t" width="10" height="10"/>';
+        const strokeOfOneWidth = '<rect width="10" height="10" stroke="red" vector-effect="non-scaling-stroke"/>';
+        const unfilled = '<rect id="t" width="10" height="10" fill="none"/>';
+        return {
+          'opacity of a rect': await start(fade, target),
+          'transform of a rect': await start(move, target),
+          'translate of a rect': await start({translate: ['0px', '1px']}, target),
+          'opacity of an unfilled rect': await start(fade, unfilled),
+          'opacity of a rect without a width': await start(fade, '<rect id="t" height="10"/>'),
+          'opacity of a line without a stroke': await start(fade, '<line id="t" x2="10"/>'),
+          'opacity of a line': await start(fade, '<line id="t" x2="10" stroke="red"/>'),
+          'opacity of a hidden rect': await start(fade, '<rect id="t" width="10" height="10" visibility="hidden"/>'),
+          'opacity of a rect in defs': await start(fade, `<defs>${target}</defs>`),
+          'opacity of a rect in a clipPath': await start(fade, `<clipPath>${target}</clipPath>`),
+          'opacity of a rect in an empty viewBox': await start(fade, target, 'viewBox="0 0 0 10"'),
+          'opacity of a g': await start(fade, `<g id="t">${rect}</g>`),
+          'opacity of an empty g': await start(fade, '<g id="t"></g>'),
+          'transform of a g': await start(move, `<g id="t">${rect}</g>`),
+          'transform with a stroke of one width': await start(move, `<g id="t">${strokeOfOneWidth}</g>`),
+          'opacity with a stroke of one width': await start(fade, `<g id="t">${strokeOfOneWidth}</g>`),
+          'transform of an inner svg': await start(move, `<svg id="t">${rect}</svg>`),
+          'transform of an inner svg with an x': await start(move, `<svg id="t" x="1">${rect}</svg>`),
+          'opacity of an inner svg with an x': await start(fade, `<svg id="t" x="1">${rect}</svg>`),
+          'transform with a zoom': await start(move, target, 'style="zoom: 2"'),
+          'opacity with a zoom': await start(fade, target, 'style="zoom: 2"'),
+          'transform of the outer svg': await start(move, rect),
+          'translate of the outer svg': await start({translate: ['0px', '1px']}, rect),
+        };
+      })()
+    """
+    )
+    with mitto.Session(machine=machine) as session, session._open_page("about:blank") as page:  # pyright: ignore[reportPrivateUsage]
+        out = page.evaluate(script, timeout=_TIMEOUT_SECONDS)
+
+    assert out == {
+        "opacity of a rect": -1,
+        "transform of a rect": -1,
+        "translate of a rect": 0,
+        "opacity of an unfilled rect": -1,
+        "opacity of a rect without a width": 0,
+        "opacity of a line without a stroke": 0,
+        "opacity of a line": -1,
+        "opacity of a hidden rect": 0,
+        "opacity of a rect in defs": 0,
+        "opacity of a rect in a clipPath": 0,
+        "opacity of a rect in an empty viewBox": 0,
+        "opacity of a g": -1,
+        "opacity of an empty g": 0,
+        "transform of a g": -1,
+        "transform with a stroke of one width": 0,
+        "opacity with a stroke of one width": -1,
+        "transform of an inner svg": -1,
+        "transform of an inner svg with an x": 0,
+        "opacity of an inner svg with an x": -1,
+        "transform with a zoom": 0,
+        "opacity with a zoom": -1,
+        "transform of the outer svg": -1,
+        "translate of the outer svg": 0,
+    }
+
+
+@pytest.mark.usefixtures("page_program")
+def test_the_compositor_transforms_nothing_of_svg_on_a_scaled_display() -> None:
+    """The scale counts as a zoom, with which it runs no such animation."""
+    machine = mitto.Machine.draw(seed=4, scale=1.25, refresh_rate=24)
+    script = (
+        f"""
+      (async () => {{
+        {_START_IN_A_FRAME_FROM_BEFORE}
+"""
+        + """
+        const start = (selector, keyframes) => startInFrameFromBefore(
+          '<div>box</div><svg width="100" height="100"><rect width="10" height="10"/></svg>',
+          (document) => [document.querySelector(selector).animate(keyframes, 100000)]);
+        const move = {transform: ['none', 'rotate(1deg)']};
+        return [
+          await start('div', move),
+          await start('svg', move),
+          await start('rect', move),
+          await start('rect', {opacity: [0, 1]}),
+        ];
+      })()
+    """
+    )
+    with mitto.Session(machine=machine) as session, session._open_page("about:blank") as page:  # pyright: ignore[reportPrivateUsage]
+        out = page.evaluate(script, timeout=_TIMEOUT_SECONDS)
+
+    assert out == [-1, 0, 0, -1]
 
 
 @pytest.mark.usefixtures("page_program")

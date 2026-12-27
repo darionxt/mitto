@@ -43,6 +43,10 @@ class LayoutSVGTransformableContainer : public LayoutSVGContainer {
   AffineTransform LocalToSVGParentTransform() const override;
   AffineTransform LocalSVGTransform() const final;
 
+  // Whether its content has another transform than the element's own. Blink's
+  // asks for the x and y of a <use> too, which has no box yet.
+  virtual bool HasAdditionalTransform() const;
+
  protected:
   LayoutSVGTransformableContainer(SVGGraphicsElement* element, SvgType type);
 

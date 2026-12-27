@@ -1624,6 +1624,339 @@ TEST(InterpolationTest, WidthsOfGapRulesOfAZoomedElement) {
   EXPECT_EQ(inherited.Apply("", "column-rule-width", options), "20px");
 }
 
+TEST(InterpolationTest, Images) {
+  constexpr std::string_view kA = "url(data:,a)";
+  constexpr std::string_view kB = "url(data:,b)";
+  for (const std::string_view property :
+       {"border-image-source", "list-style-image",
+        "-webkit-mask-box-image-source", "background-image"}) {
+    SCOPED_TRACE(property);
+    EXPECT_EQ(Between(property, kA, kB, -0.3), "url(\"data:,a\")");
+    EXPECT_EQ(Between(property, kA, kB, 0), "url(\"data:,a\")");
+    EXPECT_EQ(Between(property, kA, kB, 0.3),
+              "cross-fade(url(\"data:,a\") 70%, url(\"data:,b\"))");
+    EXPECT_EQ(Between(property, kA, kB, 1), "url(\"data:,b\")");
+    EXPECT_EQ(Between(property, kA, kB, 1.5), "url(\"data:,b\")");
+    EXPECT_EQ(Between(property, "none", kB, 0.4), "none");
+    EXPECT_EQ(Between(property, "none", kB, 0.5), "url(\"data:,b\")");
+    // Images have no sum.
+    EXPECT_EQ(OnTopOf(kA, property, {}, {kB, kAdd}, 0.5),
+              "cross-fade(url(\"data:,a\") 50%, url(\"data:,b\"))");
+  }
+  EXPECT_EQ(Between("mask-image", kA, kB, 0.4), "url(\"data:,a\")");
+}
+
+TEST(InterpolationTest, KindsOfImages) {
+  constexpr std::string_view kSource = "border-image-source";
+  constexpr std::string_view kGradient = "linear-gradient(red, blue)";
+  constexpr std::string_view kUrl = "url(data:,b)";
+  EXPECT_EQ(Between(kSource, kGradient, kUrl, 0.5),
+            "cross-fade(linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255)) 50%, "
+            "url(\"data:,b\"))");
+  EXPECT_EQ(Between(kSource, "-webkit-cross-fade(url(data:,a), none, 50%)",
+                    kUrl, 0.4),
+            "-webkit-cross-fade(url(\"data:,a\"), none, 0.5)");
+  // Only a url() goes over in a list.
+  EXPECT_EQ(Between("background-image", kGradient, kUrl, 0.4),
+            "linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))");
+  EXPECT_EQ(Between("background-image", kGradient, kUrl, 0.5),
+            "url(\"data:,b\")");
+}
+
+TEST(InterpolationTest, ListsOfImages) {
+  EXPECT_EQ(Between("background-image", "url(data:,a), url(data:,b)",
+                    "url(data:,c)", 0.25),
+            "cross-fade(url(\"data:,a\") 75%, url(\"data:,c\")), "
+            "cross-fade(url(\"data:,b\") 75%, url(\"data:,c\"))");
+
+  // One that is on its way already does not go over to a third.
+  TestAnimations animations;
+  animations.Add("background-image", {"url(data:,a)"}, {"url(data:,b)"}, 0.5);
+  animations.Add("background-image", {}, {"url(data:,c)"}, 0.4);
+  EXPECT_EQ(animations.Apply("", "background-image"),
+            "cross-fade(url(\"data:,a\") 50%, url(\"data:,b\"))");
+}
+
+// The values are those of Blink's own tests.
+TEST(InterpolationTest, SlicesOfImages) {
+  constexpr std::string_view kSlice = "border-image-slice";
+  EXPECT_EQ(Between(kSlice, "10 20% 30", "50 60% 90", 0.25), "20 30% 45");
+  // A declaration has whole numbers alone.
+  EXPECT_EQ(Between(kSlice, "0", "1", 0.25), "0.25");
+  EXPECT_EQ(Between(kSlice, "50", "50", 1.3), "50");
+  EXPECT_EQ(OnTopOf("1 2 3 4", kSlice, {"1 2 3 4", kAdd},
+                    {"101 102 103 104", kAdd}, -0.25),
+            "0");
+  EXPECT_EQ(OnTopOf("1 2 3% 4%", kSlice, {"1 2 3% 4%", kAdd},
+                    {"101 102 103% 104%", kAdd}, 0.25),
+            "27 29 31% 33%");
+  EXPECT_EQ(OnTopOf("100 200 300 400 fill", kSlice, {"100 fill", kAdd},
+                    {"200 300 500 fill", kAdd}, 0.25),
+            "225 350 500 550 fill");
+  // Numbers and percentages do not go over into each other.
+  EXPECT_EQ(OnTopOf("10 20", kSlice, {"100% 150%", kAdd},
+                    {"200% 250% fill", kAdd}, 0.25),
+            "100% 150%");
+  EXPECT_EQ(OnTopOf("10 20", kSlice, {"100% 150%", kAdd},
+                    {"200% 250% fill", kAdd}, 0.5),
+            "200% 250% fill");
+  EXPECT_EQ(Between("-webkit-mask-box-image-slice", "10 fill", "30 fill", 0.5),
+            "20 fill");
+}
+
+TEST(InterpolationTest, WidthsOfBorderImages) {
+  constexpr std::string_view kWidth = "border-image-width";
+  EXPECT_EQ(Between(kWidth, "10px 20% 30 40px", "80px 70% 60 50px", 0.3),
+            "31px 35% 39 43px");
+  EXPECT_EQ(Between(kWidth, "10px 20% 30 40px", "80px 70% 60 50px", -0.3),
+            "0px 5% 21 37px");
+  EXPECT_EQ(Between(kWidth, "10%", "20px", 0), "10%");
+  EXPECT_EQ(Between(kWidth, "10%", "20px", 0.3), "calc(7% + 6px)");
+  EXPECT_EQ(Between(kWidth, "auto 10px", "auto 20px", 0.5), "auto 15px");
+  EXPECT_EQ(Between(kWidth, "auto", "20px", 0.4), "auto");
+  EXPECT_EQ(Between(kWidth, "10px", "20", 0.5), "20");
+  EXPECT_EQ(OnTopOf("auto 10px", kWidth, {}, {"auto 20px", kAdd}, 0.5),
+            "auto 20px");
+  EXPECT_EQ(OnTopOf("1 2 3px 4px", "border-image-outset", {"1 2 3px 4px", kAdd},
+                    {"101 102 103px 104px", kAdd}, 0.25),
+            "27 29 31px 33px");
+  EXPECT_EQ(Between("-webkit-mask-box-image-width", "10px", "20px", 0.5),
+            "15px");
+  EXPECT_EQ(Between("-webkit-mask-box-image-outset", "1", "2", 0.5), "1.5");
+}
+
+TEST(InterpolationTest, BorderImagesOfAZoomedElement) {
+  TestAnimations animations;
+  animations.Add("border-image-slice", {"10"}, {"30"}, 0.5);
+  animations.Add("border-image-width", {"10px"}, {"30px"}, 0.5);
+  EXPECT_EQ(animations.Apply("zoom:2", "border-image-width"), "20px");
+  // Blink zooms the number of pixels of the image, though no declaration's.
+  EXPECT_EQ(animations.Apply("zoom:2", "border-image-slice"), "40");
+}
+
+// The values of the tests from here on are those of the web-platform-tests and
+// of Blink's own tests, where they have one.
+TEST(InterpolationTest, FontSizes) {
+  constexpr std::string_view kSize = "font-size";
+  EXPECT_EQ(Between(kSize, "4px", "14px", -2), "0px");
+  EXPECT_EQ(Between(kSize, "4px", "14px", 0.3), "7px");
+  EXPECT_EQ(Between(kSize, "4px", "14px", 1.5), "19px");
+  EXPECT_EQ(Between(kSize, "initial", "20px", 0.3), "17.2px");
+  // The parent has 16px.
+  EXPECT_EQ(Between(kSize, "100%", "30px", 0.5), "23px");
+  EXPECT_EQ(Between(kSize, "larger", "10px", 0), "19.2px");
+  EXPECT_EQ(Between(kSize, "xx-large", "10px", 0.5), "21px");
+  EXPECT_EQ(OnTopOf("50px", kSize, {"10px", kAdd}, {"20px", kAdd}, 0.5),
+            "65px");
+
+  // A keyword goes by the element's family.
+  TestAnimations animations;
+  animations.Add(kSize, {"initial"}, {"23px"}, 0.5);
+  EXPECT_EQ(animations.Apply("font-family:monospace", kSize), "18px");
+}
+
+TEST(InterpolationTest, FontWeights) {
+  constexpr std::string_view kWeight = "font-weight";
+  EXPECT_EQ(Between(kWeight, "initial", "900", -0.8), "1");
+  EXPECT_EQ(Between(kWeight, "normal", "900", 0.5), "650");
+  EXPECT_EQ(Between(kWeight, "bold", "900", 0.5), "800");
+  EXPECT_EQ(Between(kWeight, "bold", "900", 2), "1000");
+  EXPECT_EQ(Between(kWeight, "lighter", "900", 0), "100");
+  EXPECT_EQ(OnTopOf("200", kWeight, {"100", kAdd}, {"200", kAdd}, 0.5), "350");
+}
+
+TEST(InterpolationTest, FontStretches) {
+  constexpr std::string_view kStretch = "font-stretch";
+  EXPECT_EQ(Between(kStretch, "100%", "200%", -2), "0%");
+  EXPECT_EQ(Between(kStretch, "100%", "200%", 0.25), "125%");
+  EXPECT_EQ(Between(kStretch, "ultra-condensed", "condensed", 0.5), "62.5%");
+  // A calculation may leave the range on the way.
+  EXPECT_EQ(Between(kStretch, "calc(50% - 100%)", "100%", 0.5), "25%");
+}
+
+TEST(InterpolationTest, FontStyles) {
+  constexpr std::string_view kStyle = "font-style";
+  EXPECT_EQ(Between(kStyle, "normal", "oblique 10deg", -0.25),
+            "oblique -2.5deg");
+  EXPECT_EQ(Between(kStyle, "normal", "oblique 10deg", 0), "normal");
+  EXPECT_EQ(Between(kStyle, "normal", "oblique 10deg", 0.25), "oblique 2.5deg");
+  EXPECT_EQ(Between(kStyle, "oblique -90deg", "oblique 90deg", 0.5), "normal");
+  EXPECT_EQ(Between(kStyle, "oblique -90deg", "oblique 90deg", 1.5),
+            "oblique 90deg");
+  EXPECT_EQ(Between(kStyle, "italic", "oblique 20deg", 0.4), "italic");
+  EXPECT_EQ(Between(kStyle, "italic", "oblique 20deg", 0.5), "oblique 20deg");
+  EXPECT_EQ(Between(kStyle, "oblique", "oblique 14deg", 0.4), "oblique");
+  EXPECT_EQ(OnTopOf("oblique 10deg", kStyle, {"oblique 5deg", kAdd},
+                    {"oblique 15deg", kAdd}, 0.5),
+            "oblique 20deg");
+  EXPECT_EQ(OnTopOf("italic", kStyle, {"oblique 5deg", kAdd},
+                    {"oblique 15deg", kAdd}, 0.5),
+            "oblique 10deg");
+}
+
+TEST(InterpolationTest, FontVariationSettings) {
+  constexpr std::string_view kSettings = "font-variation-settings";
+  EXPECT_EQ(Between(kSettings, "'test' 10", "'test' 20", 0.25),
+            "\"test\" 12.5");
+  EXPECT_EQ(Between(kSettings, "'aaaa' 0, 'bbbb' 10, 'cccc' 20",
+                    "'cccc' 10, 'bbbb' 20, 'aaaa' 30", 0.5),
+            "\"aaaa\" 15, \"bbbb\" 15, \"cccc\" 15");
+  EXPECT_EQ(Between(kSettings, "normal", "'test' 50", 0.4), "normal");
+  EXPECT_EQ(Between(kSettings, "'aaaa' 1", "'bbbb' 1", 0.5), "\"bbbb\" 1");
+  EXPECT_EQ(OnTopOf("'wght' 400", kSettings, {"'wght' 10", kAdd},
+                    {"'wght' 20", kAdd}, 0.5),
+            "\"wght\" 415");
+  EXPECT_EQ(OnTopOf("'wght' 400", kSettings, {"'wdth' 10", kAdd},
+                    {"'wdth' 20", kAdd}, 0.5),
+            "\"wdth\" 15");
+}
+
+TEST(InterpolationTest, FontSizeAdjusts) {
+  constexpr std::string_view kAdjust = "font-size-adjust";
+  EXPECT_EQ(Between(kAdjust, "1", "2", 0.25), "1.25");
+  EXPECT_EQ(Between(kAdjust, "1", "2", -2), "0");
+  EXPECT_EQ(Between(kAdjust, "cap-height 0", "cap-height 1", 0.5),
+            "cap-height 0.5");
+  EXPECT_EQ(Between(kAdjust, "1", "cap-height 2", 0.4), "1");
+  EXPECT_EQ(Between(kAdjust, "none", "2", 0.4), "none");
+  EXPECT_EQ(Between(kAdjust, "calc(1 - 2)", "1", 0.75), "0.5");
+  EXPECT_EQ(OnTopOf("2", kAdjust, {"1", kAdd}, {"2", kAdd}, 0.5), "3.5");
+  EXPECT_EQ(OnTopOf("cap-height 2", kAdjust, {"1", kAdd}, {"2", kAdd}, 0.5),
+            "1.5");
+}
+
+TEST(InterpolationTest, FontPalettes) {
+  constexpr std::string_view kPalette = "font-palette";
+  EXPECT_EQ(Between(kPalette, "light", "dark", -0.25), "light");
+  EXPECT_EQ(Between(kPalette, "light", "dark", 0.25),
+            "palette-mix(in oklab, light 75%, dark 25%)");
+  EXPECT_EQ(Between(kPalette, "light", "dark", 1.5), "dark");
+  EXPECT_EQ(Between(kPalette, "--a", "normal", 0.75),
+            "palette-mix(in oklab, --a 25%, normal 75%)");
+  EXPECT_EQ(Between(kPalette, "initial", "normal", 0.5), "normal");
+  // Palettes have no sum.
+  EXPECT_EQ(OnTopOf("light", kPalette, {"dark", kAdd}, {"dark", kAdd}, 0.5),
+            "dark");
+}
+
+TEST(InterpolationTest, AspectRatios) {
+  constexpr std::string_view kRatio = "aspect-ratio";
+  EXPECT_EQ(Between(kRatio, "1 / 2", "2 / 1", -0.5), "0.25 / 1");
+  EXPECT_EQ(Between(kRatio, "1 / 2", "2 / 1", 0.5), "1 / 1");
+  EXPECT_EQ(Between(kRatio, "auto 0.5", "auto 2", 1.5), "auto 4 / 1");
+  EXPECT_EQ(Between(kRatio, "auto", "2", 0.4), "auto");
+  EXPECT_EQ(Between(kRatio, "auto 1", "2", 0.4), "auto 1 / 1");
+  EXPECT_EQ(Between(kRatio, "1 / 0", "1", 0.4), "1 / 0");
+  // Blink adds up what it interpolates, the logarithms.
+  EXPECT_EQ(OnTopOf("2", kRatio, {"2", kAdd}, {"2", kAdd}, 0.5), "4 / 1");
+}
+
+TEST(InterpolationTest, IntrinsicSizes) {
+  constexpr std::string_view kWidth = "contain-intrinsic-width";
+  for (const std::string_view property :
+       {kWidth, std::string_view("contain-intrinsic-height")}) {
+    SCOPED_TRACE(property);
+    EXPECT_EQ(Between(property, "10px", "20px", 0.5), "15px");
+    EXPECT_EQ(Between(property, "10px", "20px", -2), "0px");
+    EXPECT_EQ(Between(property, "auto 10px", "auto 20px", 0.5), "auto 15px");
+    EXPECT_EQ(Between(property, "10px", "auto 20px", 0.4), "10px");
+    EXPECT_EQ(Between(property, "none", "20px", 0.4), "none");
+    EXPECT_EQ(OnTopOf("auto 50px", property, {"auto 10px", kAdd},
+                      {"auto 20px", kAdd}, 0.5),
+              "auto 65px");
+  }
+  TestAnimations animations;
+  animations.Add(kWidth, {"10px"}, {"20px"}, 0.5);
+  EXPECT_EQ(animations.Apply("zoom:2", kWidth), "15px");
+}
+
+TEST(InterpolationTest, DynamicRangeLimits) {
+  constexpr std::string_view kLimit = "dynamic-range-limit";
+  EXPECT_EQ(Between(kLimit, "no-limit", "standard", 0.25),
+            "dynamic-range-limit-mix(standard 25%, no-limit 75%)");
+  EXPECT_EQ(Between(kLimit, "constrained", "standard", 0.5),
+            "dynamic-range-limit-mix(standard 50%, constrained 50%)");
+  EXPECT_EQ(Between(kLimit, "no-limit", "standard", 2), "standard");
+  // Limits have no sum.
+  EXPECT_EQ(
+      OnTopOf("standard", kLimit, {"no-limit", kAdd}, {"no-limit", kAdd}, 0.5),
+      "no-limit");
+}
+
+TEST(InterpolationTest, TextSizeAdjusts) {
+  constexpr std::string_view kAdjust = "text-size-adjust";
+  EXPECT_EQ(Between(kAdjust, "60%", "50%", 0.5), "55%");
+  EXPECT_EQ(Between(kAdjust, "10%", "0%", 1.5), "0%");
+  EXPECT_EQ(Between(kAdjust, "auto", "50%", 0.4), "auto");
+  EXPECT_EQ(OnTopOf("70%", kAdjust, {}, {"50%"}, 0.5), "60%");
+}
+
+TEST(InterpolationTest, InterestDelays) {
+  for (const std::string_view property :
+       {"interest-delay-start", "interest-delay-end"}) {
+    SCOPED_TRACE(property);
+    EXPECT_EQ(Between(property, "1s", "2000ms", 0.5), "1.5s");
+    EXPECT_EQ(Between(property, "1s", "2s", -2), "0s");
+    EXPECT_EQ(Between(property, "normal", "2s", 0.4), "normal");
+  }
+  // The element's own `normal` stands for a time.
+  EXPECT_EQ(OnTopOf("normal", "interest-delay-start", {}, {"1.25s"}, 0.5),
+            "0.75s");
+}
+
+TEST(InterpolationTest, TextIndents) {
+  constexpr std::string_view kIndent = "text-indent";
+  EXPECT_EQ(Between(kIndent, "10px", "30px", -1), "-10px");
+  EXPECT_EQ(Between(kIndent, "10%", "30px", 0.5), "calc(5% + 15px)");
+  EXPECT_EQ(Between(kIndent, "0px hanging", "50px hanging", 0.5),
+            "25px hanging");
+  EXPECT_EQ(Between(kIndent, "10px", "20px hanging", 0.4), "10px");
+  EXPECT_EQ(OnTopOf("50%", kIndent, {"-100%"}, {"50%", kAdd}, 0.5), "0%");
+  EXPECT_EQ(OnTopOf("250px each-line", kIndent, {"50px each-line", kAdd},
+                    {"150px hanging"}, 0.4),
+            "300px each-line");
+  EXPECT_EQ(OnTopOf("10px", kIndent, {}, {"40px"}, 0.5), "25px");
+  // Blink takes a keyframe that is left out for one without a keyword, so
+  // nothing of what is underneath stays.
+  EXPECT_EQ(OnTopOf("10px hanging", kIndent, {}, {"40px"}, 0.5), "20px");
+}
+
+TEST(InterpolationTest, TextDecorationInsets) {
+  constexpr std::string_view kInset = "text-decoration-inset";
+  EXPECT_EQ(Between(kInset, "10px 20px", "20px 40px", 0.5), "15px 30px");
+  EXPECT_EQ(Between(kInset, "0px", "1em", 0.5), "8px");
+  // auto is half of a thickness of 1.6px, but at least 1px.
+  EXPECT_EQ(Between(kInset, "auto", "11px 21px", 0), "1px");
+  EXPECT_EQ(Between(kInset, "auto", "11px 21px", 0.5), "6px 11px");
+  EXPECT_EQ(Between(kInset, "auto", "auto", 0.5), "auto");
+  TestAnimations animations;
+  animations.Add(kInset, {"auto"}, {"0px"}, 0.5);
+  EXPECT_EQ(animations.Apply("text-decoration-thickness:3px", kInset),
+            "0.75px");
+  EXPECT_EQ(animations.Apply("text-decoration-thickness:100%", kInset), "1px");
+  EXPECT_EQ(animations.Apply("text-decoration-thickness:3px;zoom:2", kInset),
+            "0.5px");
+}
+
+TEST(InterpolationTest, ScrollbarColors) {
+  constexpr std::string_view kColor = "scrollbar-color";
+  EXPECT_EQ(Between(kColor, "rgb(0, 0, 0) rgb(100, 100, 100)",
+                    "rgb(20, 40, 60) rgb(0, 0, 0)", 0.5),
+            "rgb(10, 20, 30) rgb(50, 50, 50)");
+  EXPECT_EQ(Between(kColor, "auto", "red blue", 0.4), "auto");
+  EXPECT_EQ(OnTopOf("rgb(10, 20, 30) rgb(1, 2, 3)", kColor,
+                    {"rgb(1, 1, 1) rgb(1, 1, 1)", kAdd},
+                    {"rgb(3, 3, 3) rgb(3, 3, 3)", kAdd}, 0.5),
+            "rgb(12, 22, 32) rgb(3, 4, 5)");
+  // currentcolor has no color in Blink here.
+  EXPECT_EQ(Between(kColor, "currentcolor red", "rgb(0, 0, 100) red", 0.5),
+            "rgba(0, 0, 100, 0.5) rgb(255, 0, 0)");
+  // Nor does Blink convert one of two color spaces, of which an older syntax
+  // has numbers up to 255.
+  EXPECT_EQ(Between(kColor, "rgb(200, 0, 0) red", "oklab(0.5 0 0) red", 0.5),
+            "rgb(100, 0, 0) rgb(255, 0, 0)");
+}
+
 TEST(InterpolationTest, TransitionsGiveWayToAnimations) {
   TestAnimations animations;
   animations.Add("order", {"1"}, {"1"}, 0);

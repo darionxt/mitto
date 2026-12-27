@@ -107,6 +107,7 @@
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/dom/navigator.h"
+#include "mitto/dom/svg_animated_values.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_elements.h"
 #include "mitto/dom/svg_geometry.h"
@@ -967,6 +968,17 @@ std::optional<float> SVGSVGElement::IntrinsicHeight() {
 
 gfx::RectF SVGSVGElement::CurrentViewBoxRect() {
   return ViewBoxOf(*this);
+}
+
+bool SVGSVGElement::HasEmptyViewBox() const {
+  // An invalid one has the base value of an empty one.
+  const std::optional<std::array<float, 4>> view_box =
+      ParseSVGRect(GetAttribute(u"viewBox").value_or(u""));
+  if (!view_box) {
+    return false;
+  }
+  const auto [x, y, width, height] = *view_box;
+  return width >= 0 && height >= 0 && gfx::RectF(x, y, width, height).IsEmpty();
 }
 
 AffineTransform SVGSVGElement::ViewBoxToViewTransform(
