@@ -2,6 +2,7 @@
 // rights reserved.
 // Copyright (C) 2005 Alexey Proskuryakov.
 // Copyright (C) 2004, 2006, 2009 Apple Inc. All rights reserved.
+// Copyright (C) 2004, 2008, 2009, 2010 Apple Inc. All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
@@ -35,14 +36,18 @@
 #include <stdint.h>
 
 #include <algorithm>
+#include <initializer_list>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "base/check.h"
 #include "base/check_op.h"
 #include "mitto/dom/box_tree.h"
 #include "mitto/dom/character_data.h"
+#include "mitto/dom/compare_positions.h"
 #include "mitto/dom/editing_strategy.h"
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/element.h"
@@ -57,6 +62,7 @@
 #include "mitto/dom/selection_template.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/tree_scope.h"
+#include "mitto/dom/visible_position.h"
 #include "mitto/dom/visible_units.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/inline/inline_node_data.h"
@@ -84,6 +90,10 @@ struct TextIteratorBehavior {
   bool emits_characters_between_all_visible_positions = false;
   bool emits_small_x_for_text_security = false;
   bool emits_original_text = false;
+  bool ignores_style_visibility = false;
+  bool enters_text_controls = false;
+  bool ignores_css_text_transforms = false;
+  bool emits_image_alt_text = false;
 };
 
 constexpr TextIteratorBehavior kSelectionToString = {
@@ -92,6 +102,14 @@ constexpr TextIteratorBehavior kCaretText = {
     .emits_characters_between_all_visible_positions = true,
     .emits_small_x_for_text_security = true};
 constexpr TextIteratorBehavior kOriginalText = {.emits_original_text = true};
+constexpr TextIteratorBehavior kOriginalTextIgnoringVisibility = {
+    .emits_original_text = true,
+    .ignores_style_visibility = true};
+constexpr TextIteratorBehavior kClipboardText = {
+    .skips_unselectable_content = true,
+    .enters_text_controls = true,
+    .ignores_css_text_transforms = true,
+    .emits_image_alt_text = true};
 
 // The node that `node` is in, where a shadow root is in its host.
 template <typename Strategy>
@@ -192,6 +210,24 @@ bool IsReplacedForText(const Node& node, const LayoutObject& layout_object) {
   return std::ranges::any_of(kWhateverTheBox, is_named) ||
          (layout_object.IsLayoutReplaced() &&
           std::ranges::none_of(kNotAnImage, is_named));
+}
+
+// The text of `node` in the place of its image, or null if it is none.
+std::optional<std::u16string> AltTextOf(const Node& node) {
+  if (IsHTMLElementNamed(node, u"img")) {
+    for (const std::u16string_view name : {u"alt", u"title"}) {
+      if (const std::u16string* const value =
+              static_cast<const Element&>(node).FindAttribute(name)) {
+        return *value;
+      }
+    }
+    return std::u16string();
+  }
+  if (IsHTMLElementNamed(node, u"input") &&
+      static_cast<const HTMLInputElement&>(node).IsImageButton()) {
+    return static_cast<const HTMLInputElement&>(node).AltText();
+  }
+  return std::nullopt;
 }
 
 bool ShouldEmitTabBeforeNode(const Node& node) {
@@ -430,8 +466,8 @@ class TextIterator final {
   uint32_t position_offset_ = 0;
   char16_t character_ = 0;
   std::u16string_view text_;
-  // What `text_` is of for a text that hides its characters.
-  std::u16string small_x_;
+  // What `text_` is of where it is neither of a node nor of its lines.
+  std::u16string own_text_;
 
   // Used when deciding whether to emit a "positioning" (e.g. newline) before
   // any other content.
@@ -516,11 +552,12 @@ void TextIterator<Strategy>::Advance() {
     // calling ExitNode() as we come back thru a parent node.
     //
     // 1. Iterate over child nodes, if we haven't done yet.
-    const Node* next = progress_ < Progress::kHandledChildren &&
-                               !IsHTMLElementNamed(*node_, u"img") &&
-                               !IsTextControl(*node_)
-                           ? Strategy::FirstChild(*node_)
-                           : nullptr;
+    const Node* next =
+        progress_ < Progress::kHandledChildren &&
+                !IsHTMLElementNamed(*node_, u"img") &&
+                (behavior_.enters_text_controls || !IsTextControl(*node_))
+            ? Strategy::FirstChild(*node_)
+            : nullptr;
     if (!next) {
       // We are skipping children, check that `past_end_node_` is not a
       // descendant, since we shouldn't iterate past it.
@@ -660,7 +697,8 @@ bool TextIterator<Strategy>::HandleRemainingTextRuns() {
     const LayoutObject* const layout_object =
         AssociatedLayoutObjectOf(*node_, unit.DOMStart());
     if (!layout_object ||
-        layout_object->Style().Visibility() != EVisibility::kVisible) {
+        (layout_object->Style().Visibility() != EVisibility::kVisible &&
+         !behavior_.ignores_style_visibility)) {
       continue;
     }
     const uint32_t length = unit.TextContentEnd() - unit.TextContentStart();
@@ -668,8 +706,19 @@ bool TextIterator<Strategy>::HandleRemainingTextRuns() {
         text_content_.substr(unit.TextContentStart(), length);
     if (behavior_.emits_small_x_for_text_security &&
         layout_object->Style().TextSecurity() != ETextSecurity::kNone) {
-      small_x_.assign(length, u'x');
-      text = small_x_;
+      own_text_.assign(length, u'x');
+      text = own_text_;
+    }
+    if (behavior_.ignores_css_text_transforms &&
+        layout_object->Style().TextTransform() != ETextTransform::kNone &&
+        layout_object->Style().TextSecurity() == ETextSecurity::kNone) {
+      own_text_ = static_cast<const CharacterData*>(node_)->Data().substr(
+          unit.DOMStart(), unit.DOMEnd() - unit.DOMStart());
+      if (!layout_object->Style().ShouldPreserveBreaks()) {
+        std::ranges::replace(own_text_, u'\n', u' ');
+        std::ranges::replace(own_text_, u'\t', u' ');
+      }
+      text = own_text_;
     }
     if (behavior_.emits_original_text) {
       text =
@@ -686,7 +735,12 @@ template <typename Strategy>
 void TextIterator<Strategy>::HandleReplacedElement(
     const LayoutObject& layout_object) {
   if (fully_clipped_.back() ||
-      layout_object.Style().Visibility() != EVisibility::kVisible) {
+      (layout_object.Style().Visibility() != EVisibility::kVisible &&
+       !behavior_.ignores_style_visibility)) {
+    return;
+  }
+  if (behavior_.enters_text_controls && IsTextControl(*node_)) {
+    // What is in it comes next.
     return;
   }
   if (behavior_.emits_characters_between_all_visible_positions) {
@@ -694,6 +748,13 @@ void TextIterator<Strategy>::HandleReplacedElement(
     // finding, so we use a comma.
     EmitCharacter(u',', PositionType::kAsNode, *node_);
     return;
+  }
+  if (behavior_.emits_image_alt_text) {
+    if (std::optional<std::u16string> alt_text = AltTextOf(*node_)) {
+      own_text_ = *std::move(alt_text);
+      EmitText(own_text_, PositionType::kAsNode, /*offset_in_node=*/0);
+      return;
+    }
   }
   EmitText({}, PositionType::kAsNode, /*offset_in_node=*/0);
 }
@@ -972,6 +1033,33 @@ std::u16string PlainText(const EphemeralRange& range) {
 
 std::u16string OriginalText(const EphemeralRange& range) {
   return PlainTextWith(range, kOriginalText);
+}
+
+std::u16string OriginalTextIgnoringVisibility(const EphemeralRange& range) {
+  return PlainTextWith(range, kOriginalTextIgnoringVisibility);
+}
+
+std::u16string ClipboardText(const SelectionInDomTree& selection) {
+  const SelectionInFlatTree in_flat_tree = ToSelectionInFlatTree(selection);
+  if (in_flat_tree.IsNone()) {
+    return std::u16string();
+  }
+  // ComputeRangeForSerialization().
+  const PositionInFlatTree start =
+      CreateVisiblePosition(in_flat_tree.ComputeStartPosition()).GetPosition();
+  const PositionInFlatTree end =
+      CreateVisiblePosition(in_flat_tree.ComputeEndPosition()).GetPosition();
+  if (start.IsNull() || end.IsNull() || ComparePositions(start, end) >= 0) {
+    return std::u16string();
+  }
+  std::u16string text =
+      PlainTextWith(SelectionInFlatTree{MostForwardCaretPosition(start),
+                                        MostBackwardCaretPosition(end)}
+                        .ComputeRange(),
+                    kClipboardText);
+  // They do not show.
+  std::erase(text, u'\0');
+  return text;
 }
 
 std::u16string CaretText(const EphemeralRangeInFlatTree& range) {
