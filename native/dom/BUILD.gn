@@ -309,6 +309,8 @@ source_set("dom") {
     "cssom/style_property_map_read_only.h",
     "cssom/style_value_factory.cc",
     "cssom/style_value_factory.h",
+    "current_input_event.cc",
+    "current_input_event.h",
     "custom_element.cc",
     "custom_element.h",
     "custom_element_definition.cc",

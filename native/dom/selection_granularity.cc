@@ -167,21 +167,14 @@ bool IsInTableCell(const PositionInFlatTree& position) {
   return false;
 }
 
-const Node* TableElementJustBefore(const PositionInFlatTree& position) {
-  const PositionInFlatTree upstream = MostBackwardCaretPosition(position);
-  return IsDisplayInsideTable(upstream.AnchorNode()) &&
-                 upstream.AtLastEditingPositionForNode()
-             ? upstream.AnchorNode()
-             : nullptr;
-}
-
 // Past the paragraph break after `end`, a visible position at the end of a
 // paragraph, or `end` where there is none.
 PositionInFlatTree IncludeParagraphBreak(
     const PositionInFlatTreeWithAffinity& end) {
   const PositionInFlatTreeWithAffinity after_break =
       NextPositionOf(end, EditingBoundaryCrossingRule::kCanCross);
-  const Node* const table = TableElementJustBefore(after_break.GetPosition());
+  const Element* const table =
+      TableElementJustBefore(after_break.GetPosition());
   if (!table) {
     return after_break.IsNull() ? end.GetPosition() : after_break.GetPosition();
   }

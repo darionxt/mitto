@@ -117,8 +117,7 @@ class Frame;
 class Window;
 
 // LocalFrame::CanNavigate(): whether the document of `source` may navigate
-// `target` to `url`, and if not, its console says why. A Page has no user
-// activation, so nothing that takes one may.
+// `target` to `url`, and if not, its console says why.
 bool CanNavigate(Frame& source, Frame& target, const GURL& url);
 
 // SecurityOrigin::CanDisplay() and SchemeRegistry::IsDirectLaunchScheme():

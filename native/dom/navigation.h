@@ -90,6 +90,9 @@ class Navigation final : public EventTarget {
     bool cross_document = false;
     // On the stack only, as the garbage collector scans it.
     RAW_PTR_EXCLUSION Element* source_element = nullptr;
+    // UserNavigationInvolvement::kActivation: whether an event of the user's
+    // started it.
+    bool user_initiated = false;
   };
 
   // An entry that the session history gives a new document, as Chrome's

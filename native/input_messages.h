@@ -103,6 +103,11 @@ class InputSampleReader {
 // Why a Page refuses the samples, or nothing if it plays them.
 std::optional<std::string> InputSamplesRefusal(std::string_view samples);
 
+// How many of the samples can give a page the user's activation: each button of
+// the mouse that goes down, and each key, but for a modifier and Escape.
+// InputSamplesRefusal() finds nothing wrong with the samples.
+size_t CountActivatingSamples(std::string_view samples);
+
 struct PageInput {
   // The number of the call, from the same counter as kEvaluate's.
   uint64_t call = 0;

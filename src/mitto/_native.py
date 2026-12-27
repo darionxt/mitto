@@ -908,7 +908,7 @@ class PageLoaded:
 
 @dataclass(frozen=True, slots=True)
 class PageWindowOpened:
-    """A page of the Page opened a window, a Popup, with window.open(), which only a Page that allows pop-ups lets it.
+    """A page of the Page opened a window, a Popup, with the user's activation or in a Page that allows pop-ups.
 
     Its document is about:blank, until a PageNavigationStarted of the window says where it goes.
 
