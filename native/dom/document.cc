@@ -2991,6 +2991,21 @@ void Document::SetMayHaveColorSchemeMeta() {
   may_have_color_scheme_meta_ = true;
 }
 
+void Document::RequestResizeResponsiveIframe(
+    bindings::ExceptionState& exception_state) {
+  if (!IsHTMLDocument() || !responsive_embedded_sizing_) {
+    exception_state.ThrowDOMException(
+        "NotAllowedError",
+        "Requesting resize is allowed only from HTML documents with "
+        "`responsive-embedded-sizing` meta tags.");
+    return;
+  }
+  // Blink throws another error in a frame that no element holds, whose
+  // document no meta element lets come this far.
+  bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+      ->ReportKnownGapOfBehaviour("Window.prototype.requestResize");
+}
+
 std::string Document::OutgoingReferrer() const {
   const Window* const window = ExecutionContextWindow();
   return window ? mitto::OutgoingReferrer(*window).spec() : std::string();

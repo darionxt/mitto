@@ -906,6 +906,11 @@ class Document : public Node {
   // Whether a meta element of its tree may have named color schemes.
   bool MayHaveColorSchemeMeta() const { return may_have_color_scheme_meta_; }
   void SetMayHaveColorSchemeMeta();
+  // A meta element before the body lets the element of the document's frame
+  // take the document's size.
+  void SetResponsiveEmbeddedSizing() { responsive_embedded_sizing_ = true; }
+  // Throws unless a meta element does. The frame keeps its size, a Known Gap.
+  void RequestResizeResponsiveIframe(bindings::ExceptionState& exception_state);
   // What text of CSS in the document is read in, but for a style sheet's:
   // ElementSheet()'s parser context.
   scoped_refptr<const CssParserContext> MakeCssParserContext(
@@ -2134,6 +2139,7 @@ class Document : public Node {
   bool rendering_had_begun_for_last_style_update_ = false;
   TextLinkColors text_link_colors_;
   bool may_have_color_scheme_meta_ = false;
+  bool responsive_embedded_sizing_ = false;
   bool is_json_document_ = false;
   // Null until a page asks for it.
   cppgc::Member<AdoptedStyleSheetList> adopted_style_sheets_;

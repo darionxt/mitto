@@ -28,6 +28,8 @@
 #include "mitto/dom/html_meta_element.h"
 
 #include <string>
+#include <string_view>
+#include <vector>
 
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
@@ -36,10 +38,12 @@
 #include "mitto/content_security_policy.h"
 #include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/frame.h"
 #include "mitto/dom/http_refresh_scheduler.h"
 #include "mitto/dom/navigation_client.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/window.h"
+#include "url/origin.h"
 
 namespace mitto {
 
@@ -114,6 +118,10 @@ void HTMLMetaElement::ProcessContent() {
     return;
   }
   Document& document = GetDocument();
+  if (base::EqualsCaseInsensitiveASCII(*name, u"responsive-embedded-sizing") &&
+      !document.Body() && IsAllowOrigins()) {
+    document.SetResponsiveEmbeddedSizing();
+  }
   if (base::EqualsCaseInsensitiveASCII(*name, u"color-scheme")) {
     document.SetMayHaveColorSchemeMeta();
   }
@@ -123,6 +131,32 @@ void HTMLMetaElement::ProcessContent() {
     document.ParseAndSetReferrerPolicy(
         *content, Document::ReferrerPolicySource::kMetaTag);
   }
+}
+
+bool HTMLMetaElement::IsAllowOrigins() const {
+  const Window* const window = GetDocument().DefaultView();
+  const Frame* const frame = window ? window->GetFrame() : nullptr;
+  const Frame* const parent = frame ? frame->Parent() : nullptr;
+  const std::u16string* const content = FindAttribute(u"content");
+  constexpr std::u16string_view kPrefix = u"allow-origins=";
+  if (!parent || !content || !content->starts_with(kPrefix)) {
+    return false;
+  }
+  // ParseAllowOrigins(): the syntax is that of frame-ancestors.
+  std::vector<std::string> parsing_errors;
+  const network::CSPSourceList source_list = network::ParseSourceList(
+      network::CSPDirectiveName::kFrameAncestors,
+      base::UTF16ToUTF8(std::u16string_view(*content).substr(kPrefix.size())),
+      parsing_errors);
+  const url::Origin self_origin = window->GetSecurityOrigin();
+  const network::CSPSource self_source(
+      self_origin.scheme(), self_origin.host(), self_origin.port(),
+      /*path=*/std::string(), /*is_host_wildcard=*/false,
+      /*is_port_wildcard=*/false);
+  return CSPSourceListAllows(source_list, self_source,
+                             parent->DomWindow()->GetSecurityOrigin().GetURL(),
+                             /*followed_redirect=*/false)
+      .IsAllowed();
 }
 
 void HTMLMetaElement::ProcessHttpEquiv() {

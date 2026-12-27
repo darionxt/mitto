@@ -1076,6 +1076,12 @@ mitto::Selection* Window::GetSelection() const {
   return document_->GetSelection();
 }
 
+void Window::RequestResize(bindings::ExceptionState& exception_state) {
+  if (document_) {
+    document_->RequestResizeResponsiveIframe(exception_state);
+  }
+}
+
 mitto::Performance* Window::Performance() {
   if (!performance_) {
     performance_ = Performance::Create(TimeOrigin(), &GetDocumentLoadTiming(),

@@ -289,7 +289,13 @@
   "units: a new media rule in a shadow tree that has left": "20px 20px 100 10px",
   "units: a new rule of a registered property that goes by the viewport": "20px 10px 100 10px",
   "units: a new rule of a registered property": "20px 20px 100 10px",
-  "units: percentages and media rules": "100 7 100|60 120 60|rgb(0, 0, 0)"
+  "units: percentages and media rules": "100 7 100|60 120 60|rgb(0, 0, 0)",
+  "requestResize: the page": "NotAllowedError true: Failed to execute 'requestResize' on 'Window': Requesting resize is allowed only from HTML documents with `responsive-embedded-sizing` meta tags.",
+  "requestResize: a frame": "NotAllowedError true: Failed to execute 'requestResize' on 'Window': Requesting resize is allowed only from HTML documents with `responsive-embedded-sizing` meta tags.",
+  "requestResize: by the origins that a meta element allows": "undefined undefined NotAllowedError NotAllowedError NotAllowedError NotAllowedError undefined NotAllowedError undefined undefined NotAllowedError NotAllowedError undefined NotAllowedError NotAllowedError undefined",
+  "requestResize: by where and when the meta element comes": "undefined NotAllowedError NotAllowedError undefined NotAllowedError undefined undefined undefined NotAllowedError NotAllowedError undefined",
+  "requestResize: other frames": "undefined undefined NotAllowedError NotAllowedError",
+  "requestResize: an opaque origin": "none NotAllowedError"
  },
  "windows": "157.0.8103.39, headless on Windows, where these cases differ",
  "windows_cases": {

@@ -240,6 +240,9 @@ class Window final : public WindowProperties, public ExecutionContext {
   // getSelection(): its document's while its frame shows it, as Blink's
   // IsCurrentlyDisplayedInFrame() asks, and null otherwise.
   mitto::Selection* GetSelection() const;
+  // Asks the element of the window's frame to take the size of the document,
+  // Document::RequestResizeResponsiveIframe().
+  void RequestResize(bindings::ExceptionState& exception_state);
   mitto::Performance* Performance() override;
   // The document's.
   CacheStorageHost* GetCacheStorageHost() const override;

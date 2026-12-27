@@ -1,8 +1,8 @@
 // The viewports of frames, which tests/test_page_frame_viewports.py runs in the Page program and compares with what
 // Chrome 157 gave for the same script on the same page, in tests/data/frame_viewport_cases.json: their sizes by the boxes
 // of their elements, what a frame reads before its element's document has laid out, and what a change of the size does
-// and in which order: `resize`, media queries and viewport units. No value depends on a font or a scrollbar. The value is
-// the record as JSON, each case's value or error by name.
+// and in which order: `resize`, media queries and viewport units, and who may call `requestResize()`. No value depends
+// on a font or a scrollbar. The value is the record as JSON, each case's value or error by name.
 
 (async () => {
   const cases = {};
@@ -1393,6 +1393,57 @@
     const before = read();
     $("a").width = 120;
     return `${before}|${read()}|${w.getComputedStyle(w.document.getElementById("q")).color}`;
+  });
+
+  // Who may ask for the size of its document. The frames keep their sizes, as no style here lets them change.
+  const ask = (w) => {
+    try {
+      return String(w.requestResize());
+    } catch (e) {
+      return `${e.name} ${e instanceof w.DOMException}: ${e.message}`;
+    }
+  };
+  const permit = (content) => `<meta name=responsive-embedded-sizing content="${content}">`;
+  await run("requestResize: the page", () => ask(window));
+  await run("requestResize: a frame", async () => {
+    await build(`<iframe id=a ${srcdoc("")}></iframe>`);
+    return ask($("a").contentWindow);
+  });
+  const askAll = async (elements) => {
+    await build(elements.join(""));
+    return Array.from(work.querySelectorAll("iframe, object"), (element) => ask(element.contentWindow).split(" ")[0]).join(" ");
+  };
+  await run("requestResize: by the origins that a meta element allows", () =>
+    askAll(["allow-origins=*", "allow-origins='self'", "allow-origins='none'", "allow-origins=", "",
+      "allow-origins", "allow-origins=http:", "allow-origins=https:", `allow-origins=${location.origin}`,
+      "allow-origins=http://127.0.0.1:*", "allow-origins=http://127.0.0.1:1", "allow-origins=http://other.test",
+      "allow-origins=http://other.test 'self'", "Allow-Origins=*", " allow-origins=*", "allow-origins= *",
+    ].map((content) => `<iframe ${srcdoc(permit(content))}></iframe>`)));
+  await run("requestResize: by where and when the meta element comes", () => {
+    const later = (after = "") => `const meta = document.createElement("meta"); meta.name = "responsive-embedded-sizing";
+      document.head.append(meta); meta.content = "allow-origins=*"; ${after}`;
+    return askAll([permit("allow-origins=*") + "<body>", "<body>" + permit("allow-origins=*"), "text" + permit("allow-origins=*"),
+      permit("allow-origins=*").replace("responsive", "RESPONSIVE"), "<meta name=responsive-embedded-sizing>",
+      `<script>${later()}</script>`, `<script>${later("meta.remove()")}</script>`, `<script>${later("meta.content = ''")}</script>`,
+      `<body><script>${later()}</script>`, `<script>onload = () => { ${later()} }</script>`,
+      permit("allow-origins=*") + permit("allow-origins='none'"),
+    ].map((html) => `<iframe ${srcdoc(html)}></iframe>`));
+  });
+  await run("requestResize: other frames", () => {
+    const page = `/echo/${encodeURIComponent(permit("allow-origins=*"))}`;
+    return askAll([`<iframe src="${page}"></iframe>`, `<object data="${page}" type="text/html"></object>`,
+      '<iframe src="/svg"></iframe>', "<iframe></iframe>"]);
+  });
+  await run("requestResize: an opaque origin", async () => {
+    const said = [];
+    const listener = (event) => said.push(event.data);
+    addEventListener("message", listener);
+    for (const origins of ["*", "'self'"]) {
+      await build(`<iframe sandbox="allow-scripts" ${srcdoc(permit(`allow-origins=${origins}`) +
+        `<script>let r = "none"; try { requestResize() } catch (e) { r = e.name } parent.postMessage(r, "*")</script>`)}></iframe>`);
+    }
+    removeEventListener("message", listener);
+    return said.join(" ");
   });
 
   work.textContent = "";
