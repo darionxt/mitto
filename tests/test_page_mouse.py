@@ -239,7 +239,8 @@ CASES = {
                     "over host < null, enter document < null, enter html < null, enter body < null, enter host < null"
                 ),
                 *_moves("host 20,20"),
-                *_boundaries("leave host < body, over body < host"),
+                *_boundaries("over host < host"),
+                *_boundaries("out host < body, leave host < body, over body < host"),
                 *_moves("body 200,20"),
             ]
         },
