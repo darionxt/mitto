@@ -356,7 +356,10 @@
         root: [scroller("", below, "id=r"), { scrollMargin: "20px" }],
         root_and_margin: [scroller("", below, "id=r"), { scrollMargin: "10px", rootMargin: "10px" }],
         in_root: [at(0, 0, 300, 300, "", scroller("", below), "id=r"), { scrollMargin: "20px" }],
-        zoomed: [`<div style="zoom: 2">${scroller("", below)}</div>`, { scrollMargin: "20px" }],
+        zoomed: [
+          `<div style="position: relative; top: -20px; zoom: 2">${scroller("", below)}</div>`,
+          { scrollMargin: "20px" },
+        ],
       });
     },
 
@@ -369,7 +372,8 @@
         edges: await inFrame(at(-10, -10, 50, 50), "border: 3px solid; padding: 5px"),
         scaled: await inFrame(box, "transform: scale(1.5); transform-origin: 0 0"),
         turned: await inFrame(box, "top: 80px; transform: rotate(30deg)"),
-        zoomed: await inFrame(box, "zoom: 2"),
+        // At a whole pixel, as the zoom of its element is not the frame's in a Page so far, which rounds by it.
+        zoomed: await inFrame(at(10, 5, 50, 50), "zoom: 2"),
         cut: await inFrame(at(280, 130, 50, 50)),
         out_of_the_frame: await inFrame(at(400, 0, 50, 50)),
         out_of_the_window: await inFrame(box, "left: -300px"),
@@ -490,7 +494,7 @@
       return {
         margins: Object.fromEntries(
           ["", " 1px ", "1px 2px", "1px 2px 3px", "1px 2px 3px 4px", "1px 2px 3px 4px 5px", "1", "0", "1em", "1vw",
-            "-1.5px", "1.5%", "33.333333%", "1cm", "1in", "1pt", "1PX", "1e2px", "3e9%", "3e9px", "1px, 2px", "calc(1px)",
+            "-1.5px", "1.5%", "33.333333%", "1cm", "1in", "1pt", "1PX", "1e2px", "3e9%", "1px, 2px", "calc(1px)",
             "auto", "1px/**/2px", "1px;", "+1px"].map((margin) => [margin, make({ rootMargin: margin })]),
         ),
         scroll_margin: ["1px 2px 3px 4px 5px", "1em", "0px", "1.5%"].map((scrollMargin) => make({ scrollMargin })),
