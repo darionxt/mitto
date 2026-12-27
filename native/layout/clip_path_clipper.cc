@@ -49,6 +49,7 @@
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_value_list.h"
 #include "mitto/geometry/contoured_rect.h"
+#include "mitto/geometry/infinite_int_rect.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/path.h"
 #include "mitto/geometry/physical_size.h"
@@ -213,9 +214,9 @@ std::optional<gfx::RectF> LocalClipPathBoundingBox(
   if (!list) {
     return std::nullopt;
   }
-  const gfx::RectF reference_box =
-      LocalReferenceBox(GeometryBoxOf(*list), object);
+  gfx::RectF reference_box = LocalReferenceBox(GeometryBoxOf(*list), object);
   if (IsGeometryBoxAlone(*list)) {
+    reference_box.Intersect(gfx::RectF(InfiniteIntRect()));
     return reference_box;
   }
   const std::optional<Path> path = GetBasicShapePath(
@@ -223,7 +224,10 @@ std::optional<gfx::RectF> LocalClipPathBoundingBox(
   if (!path) {
     return std::nullopt;
   }
-  return path->BoundingRect();
+  gfx::RectF bounding_box = path->BoundingRect();
+  // It also puts an empty one at the origin.
+  bounding_box.Intersect(gfx::RectF(InfiniteIntRect()));
+  return bounding_box;
 }
 
 bool HitTestClipPath(const LayoutBoxModelObject& object,

@@ -507,10 +507,11 @@ TEST(IntersectionObserverTest, InaccessibleTarget) {
   for (const std::unique_ptr<TestObserver>& observer : observers) {
     EXPECT_TRUE(observer->Calls() == std::vector<int>({1}));
   }
+  // The boxes of the targets go with the next frame, which tells of that too.
+  document.RunFrameAndTasks();
   // The stack may still refer to a few.
   EXPECT_TRUE(CollectAndCount(weak_observers) < kCount / 2);
   EXPECT_TRUE(CollectAndCount(targets) < kCount / 2);
-  document.RunFrameAndTasks();
 }
 
 TEST(IntersectionObserverTest, RootMarginDevicePixelRatio) {
