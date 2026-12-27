@@ -23,7 +23,7 @@ from typing import Any, Self
 
 from mitto._arguments import require_type
 from mitto._errors import PageEndedError, PageError, PageInputError, PageTimeoutError, ScriptError
-from mitto._input import Typist, key_samples
+from mitto._input import Typist, key_samples, move_samples
 from mitto._native import (
     OWN_WINDOW,
     ConsoleMessage,
@@ -579,6 +579,38 @@ class Keyboard:
         self._play(self._typist.type(text, gaps=gaps, hold=hold), timeout, False)
 
 
+class Mouse:
+    """The mouse of a Page's window. Page.mouse and PagePopup.mouse give it.
+
+    A Page has one mouse, which stays where it is from one call to the next: in another window of the Page, it leaves the
+    window that it was in.
+    """
+
+    def __init__(self, scale: float, play: Callable[[bytes, float | None, bool], None]) -> None:
+        self._scale = scale
+        self._play = play
+
+    def move(self, path: Sequence[tuple[float, float, float]], *, timeout: float | None = None) -> None:
+        """Move the mouse through the places of `path`, and block until the Page's scripts have had its events.
+
+        The page gets the moves that came since its last frame as one event as it begins the next, as Chrome gives them.
+
+        Args:
+            path: Each place in CSS pixels from the top left corner of the window's viewport, and when the mouse is there,
+                in seconds from the call's start. The mouse leaves the page at a place outside the viewport.
+            timeout: How many seconds to wait for the end, or None to wait for as long as it takes.
+
+        Raises:
+            TypeError: If `path` does not hold threes of numbers, or `timeout` is neither a number nor None.
+            ValueError: If `path` is empty or longer than 65,536 places, a place is further than 32,767 of the display's
+                pixels from the corner, a time goes back, is negative or over an hour, and as Page.type() does.
+            PageError: As Page.type() does.
+            PageEndedError: As Page.type() does.
+            PageTimeoutError: As Page.type() does.
+        """
+        self._play(move_samples(path, self._scale), timeout, False)
+
+
 @dataclass(frozen=True, slots=True)
 class _PopupCalls:
     """What a PagePopup asks of its Page, which takes the events of every window of the Page, with a lock.
@@ -590,6 +622,7 @@ class _PopupCalls:
         wait_for_load: Waits, with a timeout, until a Popup's document has loaded.
         wait_for_navigation: Waits, with a timeout, for the next navigation of a window, and returns how it ended.
         typist: Works out the samples of what a caller types.
+        scale: The display's pixels to a CSS pixel.
         play: Plays the samples of an input in a window, with a timeout, after a wait that counts from the end of the
             input before if the last argument says so.
     """
@@ -600,6 +633,7 @@ class _PopupCalls:
     wait_for_load: Callable[[float | None, WindowRecord], None]
     wait_for_navigation: Callable[[float | None, WindowRecord], PageNavigation]
     typist: Typist
+    scale: float
     play: Callable[[bytes, float | None, int, bool], None]
 
 
@@ -616,6 +650,9 @@ class PagePopup:
         self._calls = calls
         self._keyboard = Keyboard(
             calls.typist, lambda samples, timeout, after: calls.play(samples, timeout, record.number, after)
+        )
+        self._mouse = Mouse(
+            calls.scale, lambda samples, timeout, after: calls.play(samples, timeout, record.number, after)
         )
 
     @property
@@ -684,6 +721,11 @@ class PagePopup:
         """The keyboard, whose keys go to what has the focus in the Popup."""
         return self._keyboard
 
+    @property
+    def mouse(self) -> Mouse:
+        """The mouse, in the Popup's viewport."""
+        return self._mouse
+
     def type(
         self,
         selector: str,
@@ -739,13 +781,14 @@ class Page:
     hands each the result it waits for.
     """
 
-    def __init__(self, native: NativePage, url: str, typist: Typist) -> None:
+    def __init__(self, native: NativePage, url: str, typist: Typist, scale: float) -> None:
         self._native = native
         self._url = url
         self._typist = typist
         self._keyboard = Keyboard(
             typist, lambda samples, timeout, after: self._play(samples, timeout, OWN_WINDOW, after)
         )
+        self._mouse = Mouse(scale, lambda samples, timeout, after: self._play(samples, timeout, OWN_WINDOW, after))
         self._record = PageRecord()
         self._lock = threading.Lock()
         self._event_taken = threading.Condition(self._lock)
@@ -762,6 +805,7 @@ class Page:
             wait_for_load=self._wait_for_popup_load,
             wait_for_navigation=self._wait_for_navigation,
             typist=typist,
+            scale=scale,
             play=self._play,
         )
 
@@ -894,6 +938,11 @@ class Page:
     def keyboard(self) -> Keyboard:
         """The keyboard, whose keys go to what has the focus in the Page's own window."""
         return self._keyboard
+
+    @property
+    def mouse(self) -> Mouse:
+        """The mouse, in the viewport of the Page's own window."""
+        return self._mouse
 
     def type(
         self,
