@@ -15,8 +15,12 @@
 
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/dom/event.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
+
+class MediaQueryList;
 
 class MediaQueryListEvent final : public Event {
  public:
@@ -26,16 +30,22 @@ class MediaQueryListEvent final : public Event {
 
   MediaQueryListEvent(const std::u16string& type,
                       const bindings::MediaQueryListEventInit& init);
+  // The `change` of `list`, which reads what the list has at each read.
+  explicit MediaQueryListEvent(MediaQueryList& list);
+  ~MediaQueryListEvent() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  void Trace(cppgc::Visitor* visitor) const override;
 
   // The members of the interface.
-  const std::u16string& Media() const { return media_; }
-  bool Matches() const { return matches_; }
+  std::u16string Media() const;
+  bool Matches() const;
 
  private:
+  // Null for one that a script made, which has the other two.
+  const cppgc::Member<MediaQueryList> list_;
   const std::u16string media_;
-  const bool matches_;
+  const bool matches_ = false;
 };
 
 }  // namespace mitto
