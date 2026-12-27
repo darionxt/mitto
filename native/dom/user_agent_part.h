@@ -80,8 +80,7 @@
 // Upstream: third_party/blink/renderer/core/html/html_details_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_marquee_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_plugin_element.cc
-// Upstream:
-// third_party/blink/renderer/core/html/forms/html_text_area_element.cc
+// Upstream: third_party/blink/renderer/core/html/forms/html_text_area_element.cc
 // Upstream: third_party/blink/renderer/core/html/forms/select_type.cc
 // Upstream: third_party/blink/renderer/core/html/forms/text_field_input_type.cc
 
