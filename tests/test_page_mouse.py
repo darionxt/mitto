@@ -7,6 +7,7 @@ says what a Page does.
 """
 
 import concurrent.futures
+import dataclasses
 import http.server
 import json
 import threading
@@ -987,6 +988,28 @@ def test_an_insecure_context_gets_no_raw_updates(session: mitto.Session) -> None
         assert page.evaluate("[isSecureContext, seen]", timeout=_TIMEOUT) == [False, ["pointermove"]]
 
 
+def test_without_the_feature_that_forbids_it_an_insecure_context_gets_raw_updates(
+    monkeypatch: pytest.MonkeyPatch, session: mitto.Session
+) -> None:
+    to_option = _native.PageFeatures.to_option
+
+    def without_feature(features: _native.PageFeatures) -> dict[str, object]:
+        disabled = (*features.disable_blink_features, "PointerRawUpdateOnlyInSecureContext")
+        return to_option(dataclasses.replace(features, disable_blink_features=disabled))
+
+    monkeypatch.setattr(_native.PageFeatures, "to_option", without_feature)
+    with _open_page(session, "about:blank") as page:
+        _move(page, 5, 5)
+        page.evaluate(
+            """window.seen = [];
+            for (const type of ["pointerrawupdate", "pointermove"]) addEventListener(type, () => seen.push(type)); 0""",
+            timeout=_TIMEOUT,
+        )
+        _move(page, 10, 10)
+        seen = page.evaluate("[isSecureContext, seen]", timeout=_TIMEOUT)
+        assert seen == [False, ["pointerrawupdate", "pointermove"]]
+
+
 def test_moves_on_a_line_predict_the_next(page: Any) -> None:
     page.evaluate(
         """{
@@ -1315,6 +1338,32 @@ def test_a_raw_update_with_none_to_join_stays_behind_the_key(
 ) -> None:
     _move(page, 20, 20)
     _list_events(page, has_raw_updates=True)
+    _play_during_raw_update(page, (50, 50), steps)
+    assert page.evaluate("seen", timeout=_TIMEOUT) == ["pointerrawupdate 50,50 of 1", *seen]
+
+
+# By the source of Blink's PointerEventManager, which makes no event then, so that the movement of the next one is from the
+# last that it made.
+def test_a_raw_update_behind_the_key_that_ends_its_listeners_does_not_count(page: Any) -> None:
+    page.evaluate(
+        """{
+          window.seen = [];
+          const note = (event) => seen.push([event.type, event.clientX, event.movementX]);
+          window.listen = () => addEventListener("pointerrawupdate", note);
+          listen();
+          addEventListener("keydown", () => { seen.push("keydown"); removeEventListener("pointerrawupdate", note); });
+        } 0""",
+        timeout=_TIMEOUT,
+    )
+    _play_during_raw_update(page, (50, 50), ["a", (60, 60)])
+    page.evaluate("listen(); 0", timeout=_TIMEOUT)
+    _move(page, 80, 80)
+    seen = page.evaluate("seen", timeout=_TIMEOUT)
+    assert seen == [["pointerrawupdate", 50, 0], "keydown", ["pointerrawupdate", 80, 30]]
+
+
+def _play_during_raw_update(page: Any, place: tuple[int, int], steps: Sequence[tuple[int, int] | str]) -> None:
+    """Move to `place`, and play `steps` while the first listener of its raw update still runs."""
     page.evaluate(
         """addEventListener("pointerrawupdate", () => {
           console.log("the first raw update runs");
@@ -1326,14 +1375,13 @@ def test_a_raw_update_with_none_to_join_stays_behind_the_key(
         timeout=_TIMEOUT,
     )
     with concurrent.futures.ThreadPoolExecutor(1) as pool:
-        moving = pool.submit(_play_at_once, page, [(50, 50)])
+        moving = pool.submit(_play_at_once, page, [place])
         end = time.monotonic() + _TIMEOUT
         while all(message.text != "the first raw update runs" for message in page.console_messages):
             assert time.monotonic() < end, "no raw update came"
             time.sleep(0.001)
         _play_at_once(page, steps)
         moving.result(_TIMEOUT)
-    assert page.evaluate("seen", timeout=_TIMEOUT) == ["pointerrawupdate 50,50 of 1", *seen]
 
 
 def test_a_selector_is_for_the_page_behind_the_moves_before_it(page: Any) -> None:
