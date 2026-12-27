@@ -1,7 +1,8 @@
 // When an image of a data: URL is there at once because another document has it, which tests/test_page_data_images.py
 // runs in the Page program and compares with what Chrome 157 gave for the same script, in
 // tests/data/data_image_cases.json. An image is told by `complete` and by its natural width, which no two cases share.
-// The value is the record as JSON.
+// The page's `data-other` is its address at another port, a frame of which has the same renderer but another origin.
+// There the page loads the images that it is asked for by a message. The value is the record as JSON.
 
 (async () => {
   const cases = {};
@@ -25,7 +26,9 @@
     for (const [name, value] of Object.entries(attributes)) {
       element.setAttribute(name, value);
     }
-    element.srcdoc ||= "<!DOCTYPE html><body>";
+    if (!attributes.src) {
+      element.srcdoc ||= "<!DOCTYPE html><body>";
+    }
     element.onload = () => resolve(element);
     work.append(element);
   });
@@ -138,6 +141,32 @@
     work.insertAdjacentHTML("beforeend", `<div style='width: 20px; height: 20px; background: url("${src}")'></div>`);
     await new Promise((resolve) => setTimeout(resolve, 200));
     return [look(add(contentDocument, src)), look(add(document, src))].join("; ");
+  });
+  // What a frame of another origin says of an image of `src` with each of the attributes, one after the other's load.
+  const ask = (element, src, attributes) => new Promise((resolve) => {
+    addEventListener("message", (event) => resolve(event.data), { once: true });
+    element.contentWindow.postMessage([src, attributes], "*");
+  });
+  await record("a frame of another origin", async () => {
+    const src = gif(17, "origin");
+    const element = await frame({ src: work.dataset.other });
+    return [await once(document, src),
+      await ask(element, src, [{}, { crossorigin: "" }, { crossorigin: "" }, {}])].join("; ");
+  });
+  await record("a page after a frame of another origin", async () => {
+    const src = gif(18, "second");
+    const element = await frame({ src: work.dataset.other });
+    const first = await ask(element, src, [{}]);
+    const image = add(document, src, { crossorigin: "" });
+    const second = look(image);
+    await loaded(image);
+    return [first, second, look(image), look(add(document, src, { crossorigin: "" })), look(add(document, src))]
+      .join("; ");
+  });
+  await record("a frame of another origin alone", async () => {
+    const src = gif(19, "alone");
+    const element = await frame({ src: work.dataset.other });
+    return ask(element, src, [{ crossorigin: "" }, { crossorigin: "" }, {}]);
   });
   return JSON.stringify(cases);
 })()

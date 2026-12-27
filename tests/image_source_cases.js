@@ -56,9 +56,11 @@
     const name = `k${++key}x`;
     const element = document.createElement("iframe");
     element.style.cssText = `width: ${width}px; height: 200px; border: 0`;
+    // The element is laid out before its document comes, as the preload scanner goes by the size of the viewport.
+    work.append(element);
+    await frame();
     const loaded = new Promise((resolve) => { element.onload = resolve; });
     element.srcdoc = (head + html).replaceAll("KEY", name);
-    work.append(element);
     await loaded;
     const inner = element.contentWindow;
     await rest(inner);
@@ -165,6 +167,27 @@
     const asked = files(await get(`/asked/${files_of}`)).split(", ").slice(before);
     cases[`${name}, grows`] =
       `${inner.eval("now()")}. Files: ${asked.slice(0, 6).sort().join(", ")}, then ${asked.slice(6).sort().join(", ")}`;
+    element.remove();
+  }
+
+  // A frame without a source has its document at once, before the element's first layout. An image picks its source for
+  // a viewport of 0 then, and another once the viewport has its first size.
+  for (const [name, html] of Object.entries({
+    "a width": byViewport["a width"], "a width and one file": `<img id=w srcset="/w-300-KEY.png 300w">`,
+    "a picture": byViewport["a picture"],
+  })) {
+    const files_of = `k${++key}x`;
+    const element = document.createElement("iframe");
+    element.style.cssText = "width: 300px; height: 200px; border: 0";
+    work.append(element);
+    const inner = element.contentWindow;
+    inner.document.body.innerHTML = html.replaceAll("KEY", files_of);
+    const [image] = inner.document.images;
+    for (let i = 0; i < 6; i++) await frame();
+    while (!image.complete) await frame();
+    const asked = files(await get(`/asked/${files_of}`));
+    cases[`${name}, before the first size`] =
+      `${image.currentSrc.split("/").at(-1).split("-")[1]}/${image.naturalWidth}. Files: ${asked}`;
     element.remove();
   }
 

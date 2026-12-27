@@ -24,6 +24,8 @@
 #ifndef MITTO_DOM_MEDIA_QUERY_LIST_LISTENER_H_
 #define MITTO_DOM_MEDIA_QUERY_LIST_LISTENER_H_
 
+#include <stdint.h>
+
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -41,6 +43,15 @@ class MediaQueryListListener
 
  protected:
   MediaQueryListListener() = default;
+
+ private:
+  friend class MediaQueryMatcher;
+
+  // The number of the matcher that it last came to hear of the viewport from,
+  // and that of the calls that it last waited for: whether a matcher has it
+  // already, without a search. Blink's matcher has sets.
+  uint64_t matcher_of_viewport_ = 0;
+  uint64_t calls_ = 0;
 };
 
 }  // namespace mitto

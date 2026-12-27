@@ -4307,9 +4307,12 @@ void Document::DispatchLoadEventAndFinalize() {
     if (window->GetFrame()) {
       UpdateStylesForLoads();
       if (window->AwaitsFirstLayoutSize() ||
+          (frame_scrolling_ && frame_scrolling_->AwaitsResize()) ||
           (navigation_scroll_ && navigation_scroll_->AwaitsLayout() &&
            HaveRenderBlockingResourcesLoaded())) {
-        // What waits to scroll does so before the first frame then.
+        // What waits to scroll does so before the first frame then, and what
+        // listens for a new size hears of one that the load event's listeners
+        // gave.
         UpdateStyleAndLayout();
       }
     }

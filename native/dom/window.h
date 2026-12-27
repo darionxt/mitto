@@ -638,9 +638,10 @@ class Window final : public WindowProperties, public ExecutionContext {
   // does, has it updated first.
   bool IsViewportSizeOutdated() const;
   void UpdateViewportSize();
-  // The window or its visual viewport has got a listener for `resize`: if one
-  // of Blink's layouts gives the viewport its first size from here on, one of
-  // mitto's does so then, and not once something else asks for it.
+  // The window or its visual viewport has got a listener for `resize`, or an
+  // image a source that goes by the viewport: if one of Blink's layouts gives
+  // the viewport its first size from here on, one of mitto's does so then, and
+  // not once something else asks for it.
   void AwaitFirstLayoutSize();
   // Whether that is still to come at the end of the document's load.
   bool AwaitsFirstLayoutSize() const {

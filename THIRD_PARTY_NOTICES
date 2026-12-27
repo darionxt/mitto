@@ -17840,6 +17840,7 @@ Files:
   native/dom/html_canvas_element.cc
   native/dom/html_canvas_element.h
   native/dom/html_elements.cc
+  native/dom/html_elements.h
   native/dom/html_media_element.cc
   native/dom/html_media_element.h
   native/dom/html_video_element.cc

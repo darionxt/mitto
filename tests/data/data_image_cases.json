@@ -14,6 +14,9 @@
   "the image has gone": "false 0 then true 13; true 13",
   "a sandboxed frame": "false 0 then true 14; false 0",
   "events": "true 15; microtask; load",
-  "a style's image": "true 16; true 16"
+  "a style's image": "true 16; true 16",
+  "a frame of another origin": "false 0 then true 17; true 17 then true 17; false 0 then true 17; false 0 then true 17; true 17 then true 17",
+  "a page after a frame of another origin": "false 0 then true 18; false 0; true 18; false 0; true 18",
+  "a frame of another origin alone": "false 0 then true 19; true 19 then true 19; false 0 then true 19"
  }
 }

@@ -28,6 +28,8 @@
 #ifndef MITTO_DOM_MEDIA_QUERY_MATCHER_H_
 #define MITTO_DOM_MEDIA_QUERY_MATCHER_H_
 
+#include <stdint.h>
+
 #include "mitto/dom/heap_vector.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
@@ -62,7 +64,7 @@ class MediaQueryMatcher final
   // `listener` hears of each new size of the viewport of a frame. That of the
   // page's top-level document never changes.
   void AddViewportListener(MediaQueryListListener& listener);
-  void RemoveViewportListener(const MediaQueryListListener& listener);
+  void RemoveViewportListener(MediaQueryListListener& listener);
   void ViewportChanged();
   // Document::EnqueueMediaQueryChangeListeners(): calls `listener` in the
   // document's next frame, once.
@@ -90,6 +92,9 @@ class MediaQueryMatcher final
   void AwaitNewSize();
 
   const cppgc::Member<Document> document_;
+  // Its own, and that of the next calls of its listeners. No two are the same.
+  const uint64_t number_;
+  uint64_t number_of_calls_;
   // In the order they were made.
   WeakHeapVector<MediaQueryList> media_lists_;
   HeapVector<MediaQueryList> listened_to_;

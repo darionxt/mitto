@@ -35,6 +35,7 @@
 #include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/memory/raw_ref.h"
+#include "base/memory/stack_allocated.h"
 #include "base/notreached.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
@@ -381,44 +382,58 @@ bool ImageLoader::ShouldLoadImmediately(const GURL& url) const {
 
 namespace {
 
-// The image of a data: URL that a document in the tree of `frame` has, of those
-// in `process`, or null. Blink's memory cache holds one for every document of a
-// renderer, so that an image of the same URL in another one is there at once.
-// No server sees it, unlike that of another URL (runtime.md, Known Gaps).
-Resource* DataImageOfProcess(const Frame& frame,
-                             const RendererProcess& process,
-                             const GURL& url) {
+// What Blink's memory cache has of an image's URL, and the document whose
+// request made it.
+struct CachedImage {
+  STACK_ALLOCATED();
+
+ public:
+  const Resource* resource = nullptr;
+  const Document* requestor = nullptr;
+};
+
+const Resource* CachedResourceOf(const Document& document, const GURL& url) {
+  const ResourceFetcher* const fetcher = document.ExistingFetcher();
+  return fetcher ? fetcher->CachedResource(url) : nullptr;
+}
+
+// Has `first` be the first image of a data: URL that the documents of `process`
+// in the tree of `frame` asked for, or what it is already. Blink's memory cache
+// keeps that one for every document of a renderer, so that an image of the same
+// URL in another one is there at once. No server sees it, unlike that of
+// another URL (runtime.md, Known Gaps).
+void FindFirstDataImage(const Frame& frame,
+                        const RendererProcess& process,
+                        const GURL& url,
+                        CachedImage& first) {
   const Window* const window = frame.DomWindow();
   if (window && window->HasDocument() &&
       IsInSameProcess(window->Process(), process)) {
-    const ResourceFetcher* const fetcher =
-        window->GetDocument().ExistingFetcher();
-    if (Resource* const resource =
-            fetcher ? fetcher->CachedResource(url) : nullptr) {
-      return resource;
+    const Document& document = window->GetDocument();
+    const Resource* const resource = CachedResourceOf(document, url);
+    if (resource &&
+        (!first.resource || resource->Number() < first.resource->Number())) {
+      first.resource = resource;
+      first.requestor = &document;
     }
   }
   for (size_t i = 0; i < frame.ChildCount(); ++i) {
-    if (Resource* const resource =
-            DataImageOfProcess(*frame.ChildAt(i), process, url)) {
-      return resource;
-    }
+    FindFirstDataImage(*frame.ChildAt(i), process, url, first);
   }
-  return nullptr;
 }
 
-// The resource of `url` that Blink's memory cache has for `document`, or null.
-Resource* CachedResourceFor(const Document& document, const GURL& url) {
-  const ResourceFetcher* const fetcher = document.ExistingFetcher();
-  if (Resource* const resource =
-          fetcher ? fetcher->CachedResource(url) : nullptr) {
-    return resource;
-  }
+CachedImage CachedImageFor(const Document& document, const GURL& url) {
+  CachedImage image;
   const Window* const window = document.DefaultView();
-  return window && window->GetFrame() && url.SchemeIs(url::kDataScheme)
-             ? DataImageOfProcess(window->GetFrame()->Top(), window->Process(),
-                                  url)
-             : nullptr;
+  if (window && window->GetFrame() && url.SchemeIs(url::kDataScheme)) {
+    FindFirstDataImage(window->GetFrame()->Top(), window->Process(), url,
+                       image);
+  }
+  if (!image.resource) {
+    image.resource = CachedResourceOf(document, url);
+    image.requestor = &document;
+  }
+  return image;
 }
 
 }  // namespace
@@ -428,19 +443,22 @@ bool ImageLoader::IsInListOfAvailableImages(const GURL& url) const {
     return false;
   }
   const Document& document = element_->GetDocument();
-  Resource* const resource = CachedResourceFor(document, url);
-  if (!resource || resource->ErrorOccurred()) {
+  const CachedImage image = CachedImageFor(document, url);
+  if (!image.resource || image.resource->ErrorOccurred()) {
     return false;
   }
   // The list of available images' tuple matching: an image fetched with
-  // credentials only for its own origin takes a crossorigin of anonymous.
+  // credentials only for its own origin takes a crossorigin of anonymous. That
+  // of a data: URL goes by the origin that asked for it first.
   const CrossOriginAttribute cross_origin = CrossOriginOf(*element_);
   if (cross_origin != CrossOriginAttribute::kNotSet &&
-      !url.SchemeIs(url::kDataScheme) &&
-      !document.GetOrigin().IsSameOriginWith(url)) {
+      !(url.SchemeIs(url::kDataScheme)
+            ? document.GetOrigin().IsSameOriginWith(
+                  image.requestor->GetOrigin())
+            : document.GetOrigin().IsSameOriginWith(url))) {
     return false;
   }
-  return !(resource->Credentials() == FetchCredentialsMode::kSameOrigin &&
+  return !(image.resource->Credentials() == FetchCredentialsMode::kSameOrigin &&
            cross_origin != CrossOriginAttribute::kAnonymous);
 }
 
@@ -453,7 +471,7 @@ bool IsLoadedDataImage(const Document& document, const GURL& url) {
   if (!url.SchemeIs(url::kDataScheme)) {
     return false;
   }
-  const Resource* const resource = CachedResourceFor(document, url);
+  const Resource* const resource = CachedImageFor(document, url).resource;
   return resource && resource->IsLoaded() && !resource->ErrorOccurred();
 }
 

@@ -2,9 +2,9 @@
 
 Blink's memory cache holds one image for all documents of a renderer, so an `img` in a frame is complete at once if the
 frame's page, or another frame, has loaded the same data: URL before. tests/data_image_cases.js runs on a page that a
-local server serves at 127.0.0.1 to a Page that a Session opened, and each case's value is compared with what Chrome for
-Testing 157.0.8103.79 on macOS gave for the same script, in tests/data/data_image_cases.json. No value depends on a font.
-docs/runtime.md, "Images", says what a Page does.
+local server serves at 127.0.0.1 to a Page that a Session opened, with frames of a second server at another port, and
+each case's value is compared with what Chrome for Testing 157.0.8103.79 on macOS gave for the same script, in
+tests/data/data_image_cases.json. No value depends on a font. docs/runtime.md, "Images", says what a Page does.
 """
 
 import http.server
@@ -27,18 +27,43 @@ _CASES = (_TESTS / "data_image_cases.js").read_text(encoding="utf-8")
 _CHROME_CASES: dict[str, str] = json.loads((_TESTS / "data" / "data_image_cases.json").read_text(encoding="utf-8"))[
     "cases"
 ]
-_PAGE = b"<!DOCTYPE html><title>Images</title><body><div id=work></div></body>"
+_PAGE = """<!DOCTYPE html><title>Images</title><body><div id=work data-other="http://127.0.0.1:OTHER/"></div><script>
+// In a frame: loads an image of the URL with each of the attributes and says what it was at first and after its load.
+onmessage = async ({ data: [src, attributes], source }) => {
+  if (parent === window) return;
+  const look = (image) => `${image.complete} ${image.naturalWidth}`;
+  const said = [];
+  for (const each of attributes) {
+    const image = document.createElement("img");
+    for (const name in each) image.setAttribute(name, each[name]);
+    image.src = src;
+    document.body.append(image);
+    const first = look(image);
+    await new Promise((resolve) => { image.onload = resolve; });
+    said.push(`${first} then ${look(image)}`);
+  }
+  source.postMessage(said.join("; "), "*");
+};
+</script></body>"""
+
+
+class _PageServer(QuietServer):
+    """Serves `_PAGE` at any path, with the port that it is told of."""
+
+    other_port = 0
 
 
 class _PageHandler(http.server.BaseHTTPRequestHandler):
-    """Serves `_PAGE` at any path."""
+    """Answers for a `_PageServer`."""
 
     def do_GET(self) -> None:
+        assert isinstance(self.server, _PageServer)
+        body = _PAGE.replace("OTHER", str(self.server.other_port)).encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
-        self.send_header("Content-Length", str(len(_PAGE)))
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(_PAGE)
+        self.wfile.write(body)
 
     def log_message(self, format: str, *args: Any) -> None:
         """Print nothing."""
@@ -52,16 +77,18 @@ def cases() -> dict[str, str]:
         pytest.skip(f"no native library; set {_native.LIBRARY_ENV_VAR} to run this test")
     if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
         pytest.skip("no Page program beside the library")
-    server = QuietServer(("127.0.0.1", 0), _PageHandler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
+    server, other = (_PageServer(("127.0.0.1", 0), _PageHandler) for _ in range(2))
+    server.other_port = other.server_port
+    for each in (server, other):
+        threading.Thread(target=each.serve_forever, daemon=True).start()
     try:
         url = f"http://127.0.0.1:{server.server_port}/"
         with mitto.Session(machine=_MACHINE) as session, session._open_page(url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
             result = page.evaluate(_CASES, timeout=_TIMEOUT_SECONDS)
     finally:
-        server.shutdown()
-        server.server_close()
+        for each in (server, other):
+            each.shutdown()
+            each.server_close()
     assert isinstance(result, str)
     page_cases: dict[str, str] = json.loads(result)
     return page_cases
