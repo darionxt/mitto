@@ -540,14 +540,13 @@ void HTMLImageElement::SetBestFitURLAndDPRFromImageCandidate(
        bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
            ->features()
            .IsEnabled(bindings::RuntimeFeature::kImageSrcsetReselection));
-  MediaQueryMatcher& matcher = GetDocument().EnsureMediaQueryMatcher();
   if (goes_by_viewport) {
     if (!listener_) {
       listener_ = bindings::MakeGarbageCollected<ViewportChangeListener>(*this);
     }
-    matcher.AddViewportListener(*listener_);
+    GetDocument().EnsureMediaQueryMatcher().AddViewportListener(*listener_);
   } else if (listener_) {
-    matcher.RemoveViewportListener(*listener_);
+    GetDocument().EnsureMediaQueryMatcher().RemoveViewportListener(*listener_);
   }
 }
 
