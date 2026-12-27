@@ -21,9 +21,9 @@
     return work.querySelector("details");
   };
   const number = (value) => String(Math.round(value * 100) / 100);
-  // Where an element is in the details, or "none" without a box.
+  // Where an element is in the details, or "none" for one that has no box or that a closed details hides.
   const place = (element, details) => {
-    if (!element.getClientRects().length) {
+    if (!element.checkVisibility()) {
       return "none";
     }
     const [rect, around] = [element.getBoundingClientRect(), details.getBoundingClientRect()];
