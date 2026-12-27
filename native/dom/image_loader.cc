@@ -35,11 +35,11 @@
 #include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/memory/raw_ref.h"
-#include "base/memory/stack_allocated.h"
 #include "base/notreached.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/data_images.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_exception.h"
 #include "mitto/dom/fetcher.h"
@@ -52,7 +52,6 @@
 #include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/html_video_element.h"
 #include "mitto/dom/lazy_load_media_observer.h"
-#include "mitto/dom/remote_window.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/style_version.h"
 #include "mitto/dom/svg_image_element.h"
@@ -380,71 +379,25 @@ bool ImageLoader::ShouldLoadImmediately(const GURL& url) const {
          kind_ == ElementKind::kVideo;
 }
 
-namespace {
-
-// What Blink's memory cache has of an image's URL, and the document whose
-// request made it.
-struct CachedImage {
-  STACK_ALLOCATED();
-
- public:
-  const Resource* resource = nullptr;
-  const Document* requestor = nullptr;
-};
-
-const Resource* CachedResourceOf(const Document& document, const GURL& url) {
-  const ResourceFetcher* const fetcher = document.ExistingFetcher();
-  return fetcher ? fetcher->CachedResource(url) : nullptr;
-}
-
-// Has `first` be the first image of a data: URL that the documents of `process`
-// in the tree of `frame` asked for, or what it is already. Blink's memory cache
-// keeps that one for every document of a renderer, so that an image of the same
-// URL in another one is there at once. No server sees it, unlike that of
-// another URL (runtime.md, Known Gaps).
-void FindFirstDataImage(const Frame& frame,
-                        const RendererProcess& process,
-                        const GURL& url,
-                        CachedImage& first) {
-  const Window* const window = frame.DomWindow();
-  if (window && window->HasDocument() &&
-      IsInSameProcess(window->Process(), process)) {
-    const Document& document = window->GetDocument();
-    const Resource* const resource = CachedResourceOf(document, url);
-    if (resource &&
-        (!first.resource || resource->Number() < first.resource->Number())) {
-      first.resource = resource;
-      first.requestor = &document;
-    }
-  }
-  for (size_t i = 0; i < frame.ChildCount(); ++i) {
-    FindFirstDataImage(*frame.ChildAt(i), process, url, first);
-  }
-}
-
-CachedImage CachedImageFor(const Document& document, const GURL& url) {
-  CachedImage image;
-  const Window* const window = document.DefaultView();
-  if (window && window->GetFrame() && url.SchemeIs(url::kDataScheme)) {
-    FindFirstDataImage(window->GetFrame()->Top(), window->Process(), url,
-                       image);
-  }
-  if (!image.resource) {
-    image.resource = CachedResourceOf(document, url);
-    image.requestor = &document;
-  }
-  return image;
-}
-
-}  // namespace
-
 bool ImageLoader::IsInListOfAvailableImages(const GURL& url) const {
   if (!url.is_valid()) {
     return false;
   }
   const Document& document = element_->GetDocument();
-  const CachedImage image = CachedImageFor(document, url);
-  if (!image.resource || image.resource->ErrorOccurred()) {
+  const bool is_data_url = url.SchemeIs(url::kDataScheme);
+  DataImage image;
+  if (is_data_url) {
+    image = FindDataImage(document, url);
+  } else if (const ResourceFetcher* const fetcher =
+                 document.ExistingFetcher()) {
+    image.first = fetcher->CachedResource(url);
+  }
+  if (!image.first || image.first->ErrorOccurred()) {
+    return false;
+  }
+  // Blink's one resource has yet to load if it waits in another document, where
+  // a new one of this document's would be there at once.
+  if (is_data_url && !image.is_loaded && image.requestor != &document) {
     return false;
   }
   // The list of available images' tuple matching: an image fetched with
@@ -452,30 +405,14 @@ bool ImageLoader::IsInListOfAvailableImages(const GURL& url) const {
   // of a data: URL goes by the origin that asked for it first.
   const CrossOriginAttribute cross_origin = CrossOriginOf(*element_);
   if (cross_origin != CrossOriginAttribute::kNotSet &&
-      !(url.SchemeIs(url::kDataScheme)
-            ? document.GetOrigin().IsSameOriginWith(
-                  image.requestor->GetOrigin())
-            : document.GetOrigin().IsSameOriginWith(url))) {
+      !(is_data_url ? document.GetOrigin().IsSameOriginWith(
+                          image.requestor->GetOrigin())
+                    : document.GetOrigin().IsSameOriginWith(url))) {
     return false;
   }
-  return !(image.resource->Credentials() == FetchCredentialsMode::kSameOrigin &&
+  return !(image.first->Credentials() == FetchCredentialsMode::kSameOrigin &&
            cross_origin != CrossOriginAttribute::kAnonymous);
 }
-
-namespace {
-
-// Whether a document of the process has loaded the image of a data: URL without
-// a decode error. A lazy image takes that at once, as from Blink's memory
-// cache.
-bool IsLoadedDataImage(const Document& document, const GURL& url) {
-  if (!url.SchemeIs(url::kDataScheme)) {
-    return false;
-  }
-  const Resource* const resource = CachedImageFor(document, url).resource;
-  return resource && resource->IsLoaded() && !resource->ErrorOccurred();
-}
-
-}  // namespace
 
 bool ImageLoader::ImageIsPotentiallyAvailable() const {
   if (lazy_image_load_state_ == LazyImageLoadState::kDeferred) {
@@ -662,7 +599,10 @@ void ImageLoader::DoUpdateFromElement(UpdateFromElementBehavior behavior,
         lazy_image_load_state_ != LazyImageLoadState::kFullImage &&
         ShouldDeferImageLoad()) {
       lazy_image_load_state_ = LazyImageLoadState::kDeferred;
-      params.defer_image_load = !IsLoadedDataImage(document, url);
+      // One of a data: URL that a document of the process has loaded is there
+      // at once, as from Blink's memory cache.
+      params.defer_image_load = !url.SchemeIs(url::kDataScheme) ||
+                                !FindDataImage(document, url).is_loaded;
     }
     // A once-deferred lazy image does not hold the load event back, as
     // FetchParameters::SetLazyImageNonBlocking() lets it go.

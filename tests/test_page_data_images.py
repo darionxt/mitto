@@ -1,9 +1,10 @@
 """Images of data: URLs that several documents of a Page have, as in Chrome 157.
 
 Blink's memory cache holds one image for all documents of a renderer, so an `img` in a frame is complete at once if the
-frame's page, or another frame, has loaded the same data: URL before. tests/data_image_cases.js runs on a page that a
-local server serves at 127.0.0.1 to a Page that a Session opened, with frames of a second server at another port, and
-each case's value is compared with what Chrome for Testing 157.0.8103.79 on macOS gave for the same script, in
+frame's page, another frame or a window of the page's has loaded the same data: URL before, and one that waits for its
+place gets its size as another document loads the URL. tests/data_image_cases.js runs on a page that a local server
+serves at 127.0.0.1 to a Page that a Session opened, with frames of a second server at another port, and each case's
+value is compared with what Chrome for Testing 157.0.8103.79 on macOS gave for the same script, in
 tests/data/data_image_cases.json. No value depends on a font. docs/runtime.md, "Images", says what a Page does.
 """
 
@@ -83,7 +84,10 @@ def cases() -> dict[str, str]:
         threading.Thread(target=each.serve_forever, daemon=True).start()
     try:
         url = f"http://127.0.0.1:{server.server_port}/"
-        with mitto.Session(machine=_MACHINE) as session, session._open_page(url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        with (
+            mitto.Session(machine=_MACHINE, _allow_popups=True) as session,
+            session._open_page(url, timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+        ):
             result = page.evaluate(_CASES, timeout=_TIMEOUT_SECONDS)
     finally:
         for each in (server, other):

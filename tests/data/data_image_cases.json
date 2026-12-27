@@ -17,6 +17,12 @@
   "a style's image": "true 16; true 16",
   "a frame of another origin": "false 0 then true 17; true 17 then true 17; false 0 then true 17; false 0 then true 17; true 17 then true 17",
   "a page after a frame of another origin": "false 0 then true 18; false 0; true 18; false 0; true 18",
-  "a frame of another origin alone": "false 0 then true 19; true 19 then true 19; false 0 then true 19"
+  "a frame of another origin alone": "false 0 then true 19; true 19 then true 19; false 0 then true 19",
+  "a window after its page": "false 0 then true 20; true 20; true 20",
+  "a page after its window": "false 0 then true 21; true 21",
+  "a frame of a window after its page": "false 0 then true 22; true 22",
+  "one that waits, in one document": "false 0; false 0 then true 23; false 23; true 23; true 23",
+  "one that waits, in another frame": "false 0; false 0 then true 24; true 24; false 24; true 24; true 24; false 24",
+  "two that wait": "false 0; false 0; false 25; true 25"
  }
 }

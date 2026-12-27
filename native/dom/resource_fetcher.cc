@@ -74,6 +74,7 @@
 #include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/blob_url_registry.h"
+#include "mitto/dom/data_images.h"
 #include "mitto/dom/data_url.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/frame_navigation.h"
@@ -872,8 +873,11 @@ Resource* ResourceFetcher::RequestUpgradedResource(
     }
     existing->SetLastAsked(++asks_);
     // ResourceNeedsLoad().
-    if (!is_deferred) {
+    if (!is_deferred && existing->StillNeedsLoad()) {
       existing->StartLoadIfNeeded(params.load_blocking);
+      if (data_url && params.type == ResourceType::kImage) {
+        LoadWaitingDataImages(*document, params.url);
+      }
     }
     return existing;
   }
@@ -955,6 +959,9 @@ Resource* ResourceFetcher::RequestUpgradedResource(
     resource->ResponseReceived(std::move(head), std::move(data->mime_type));
     resource->AppendData(data->body);
     resource->Finish(0);
+    if (params.type == ResourceType::kImage) {
+      LoadWaitingDataImages(*document, params.url);
+    }
   } else {
     StartLoad(*resource, params, MakeRequest(*resource, params));
   }

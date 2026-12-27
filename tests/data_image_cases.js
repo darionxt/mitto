@@ -168,5 +168,71 @@
     const element = await frame({ src: work.dataset.other });
     return ask(element, src, [{ crossorigin: "" }, { crossorigin: "" }, {}]);
   });
+  // The first image of the page, and one in a window that it opened, or the other way around.
+  await record("a window after its page", async () => {
+    const src = gif(20, "opened");
+    const first = await once(document, src);
+    const opened = window.open("about:blank");
+    const looks = [look(add(opened.document, src)), look(add(opened.document, src, { crossorigin: "" }))];
+    opened.close();
+    return [first, ...looks].join("; ");
+  });
+  await record("a page after its window", async () => {
+    const src = gif(21, "opener");
+    const opened = window.open("about:blank");
+    const looks = [await once(opened.document, src), look(add(document, src))];
+    opened.close();
+    return looks.join("; ");
+  });
+  await record("a frame of a window after its page", async () => {
+    const src = gif(22, "inner");
+    const first = await once(document, src);
+    const opened = window.open("about:blank");
+    const element = opened.document.createElement("iframe");
+    opened.document.body.append(element);
+    const second = look(add(element.contentDocument, src));
+    opened.close();
+    return [first, second].join("; ");
+  });
+  // Lazy images without a box, which wait for good, and what others that load do to them.
+  const waiting = { loading: "lazy", hidden: "" };
+  const until = async (condition) => {
+    for (let i = 0; i < 400 && !condition(); ++i) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  };
+  await record("one that waits, in one document", async () => {
+    const src = gif(23, "waits");
+    const image = add(document, src, waiting);
+    const log = [look(image)];
+    image.onload = () => log.push("load");
+    log.push(await once(document, src));
+    await until(() => image.naturalWidth);
+    log.push(look(image), look(add(document, src, waiting)), look(add(document, src)));
+    return log.join("; ");
+  });
+  await record("one that waits, in another frame", async () => {
+    const src = gif(24, "waits there");
+    const [a, b, c] = [await frame(), await frame(), await frame()];
+    const image = add(a.contentDocument, src, waiting);
+    const log = [look(image)];
+    image.onload = () => log.push("load");
+    log.push(await once(b.contentDocument, src), look(add(c.contentDocument, src, waiting)));
+    await until(() => image.naturalWidth);
+    log.push(look(image), look(add(c.contentDocument, src)), look(add(a.contentDocument, src)), look(image));
+    return log.join("; ");
+  });
+  await record("two that wait", async () => {
+    const src = gif(25, "both wait");
+    const [a, b] = [await frame(), await frame()];
+    const images = [add(a.contentDocument, src, waiting), add(b.contentDocument, src, waiting)];
+    await until(() => true);
+    const log = images.map(look);
+    images[1].loading = "eager";
+    await loaded(images[1]);
+    await until(() => images[0].naturalWidth);
+    return [...log, ...images.map(look)].join("; ");
+  });
   return JSON.stringify(cases);
 })()

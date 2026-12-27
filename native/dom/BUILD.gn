@@ -331,6 +331,8 @@ source_set("dom") {
     "data_transfer_item.h",
     "data_transfer_item_list.cc",
     "data_transfer_item_list.h",
+    "data_images.cc",
+    "data_images.h",
     "data_url.cc",
     "data_url.h",
     "date_components.cc",
