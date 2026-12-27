@@ -35,6 +35,7 @@
 #include "mitto/bindings/runtime_features.h"
 #include "mitto/css/css_selector.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/event_queue_scope.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/qualified_name.h"
@@ -46,16 +47,16 @@ namespace mitto {
 namespace {
 
 // Fires a trusted event that bubbles, as Blink's Event::CreateBubble() and
-// DispatchScopedEvent() do.
+// DispatchScopedEvent() do: at the end of an edit that is on.
 void FireBubblingEvent(Node& target,
                        const std::u16string& type,
                        bool composed) {
   bindings::EventInit init;
   init.bubbles = true;
   init.composed = composed;
-  const cppgc::Persistent<Event> event(Event::Create(type, init));
+  Event* const event = Event::Create(type, init);
   event->SetTrusted(true);
-  target.DispatchEvent(event.Get());
+  DispatchScopedEvent(target, *event);
 }
 
 }  // namespace

@@ -237,18 +237,18 @@ void FrameWidget::Close() {
 
 WebInputEventResult FrameWidget::HandleKeyboardEvent(
     const WebKeyboardEvent& event) {
-  // The browser process hides the cursor before the page gets the key. A move
-  // that came behind the key has shown it again.
-  if (!std::exchange(has_move_behind_key_, false)) {
-    RunInContextOf(top_->GetFocusController().FocusedOrMainFrame(),
-                   [&event](Document& document) {
-                     if (machine_cursor::IsHiddenBy(event, document)) {
-                       machine_cursor::Hide();
-                     }
-                   });
-  }
+  // The browser process decides whether the key hides the cursor as it sends
+  // it, and the page hears of that behind what came before the key.
+  bool hides_cursor = false;
+  RunInContextOf(top_->GetFocusController().FocusedOrMainFrame(),
+                 [&event, &hides_cursor](Document& document) {
+                   hides_cursor = machine_cursor::IsHiddenBy(event, document);
+                 });
   // What came before a key goes out before it.
   DispatchRafAlignedInput();
+  if (hides_cursor) {
+    machine_cursor::Hide();
+  }
   const CurrentInputEvent::Scope current_input_event(event);
   // The default action of a key may run what takes its realm from the current
   // context, such as a navigation: that of the window which gets the event.
@@ -581,8 +581,6 @@ bool FrameWidget::JoinQueuedMoves(const WebMouseEvent& event) {
     }
   }
   std::ranges::move(events, std::back_inserter(routed_events_));
-  has_move_behind_key_ = true;
-  machine_cursor::Show();
   return true;
 }
 

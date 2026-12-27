@@ -65,6 +65,7 @@
 #include "mitto/dom/svg_elements.h"
 #include "mitto/geometry/affine_transform.h"
 #include "mitto/geometry/contoured_rect.h"
+#include "mitto/geometry/infinite_int_rect.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/path.h"
 #include "mitto/geometry/path_builder.h"
@@ -84,6 +85,7 @@
 #include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/map_coordinates.h"
+#include "mitto/layout/paint_layer.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/svg/layout_svg_hidden_container.h"
 #include "mitto/layout/svg/svg_layout_support.h"
@@ -172,10 +174,9 @@ PhysicalBoxStrut MarginOutsets(const LayoutBoxModelObject& object) {
     }
     return LayoutUnit();
   };
-  return {compute_margin(style.MarginTop()),
-          compute_margin(style.MarginRight()),
-          compute_margin(style.MarginBottom()),
-          compute_margin(style.MarginLeft())};
+  return {
+      compute_margin(style.MarginTop()), compute_margin(style.MarginRight()),
+      compute_margin(style.MarginBottom()), compute_margin(style.MarginLeft())};
 }
 
 // GeometryBoxUtils::ReferenceBoxBorderBoxOutsets().
@@ -431,6 +432,37 @@ gfx::RectF ResourceBoundingBox(const LayoutSVGHiddenContainer& clipper,
 }
 
 }  // namespace
+
+std::optional<gfx::RectF> LocalClipPathBoundingBox(const LayoutObject& object) {
+  if (object.IsText() || !object.Style().ClipPath() ||
+      (!object.IsSVGChild() && !HasLayer(object))) {
+    return std::nullopt;
+  }
+
+  gfx::RectF bounding_box = LocalReferenceBox(object);
+  const ClipPath clip_path = ClipPathOf(object);
+  if (clip_path.reference) {
+    const LayoutSVGHiddenContainer* const clipper =
+        svg_resources::ClipperFor(object, clip_path.reference);
+    if (!clipper) {
+      return std::nullopt;
+    }
+    bounding_box =
+        UserSpaceToClipPathTransform(*clipper, bounding_box, object)
+            .MapRect(ResourceBoundingBox(
+                *clipper, UnzoomedReferenceBox(bounding_box, object)));
+  } else if (clip_path.shape) {
+    const std::optional<Path> path =
+        GetPathWithObjectZoom(*clip_path.shape, bounding_box, object);
+    if (!path) {
+      return std::nullopt;
+    }
+    bounding_box = path->BoundingRect();
+  }
+  // It also puts an empty one at the origin.
+  bounding_box.Intersect(gfx::RectF(InfiniteIntRect()));
+  return bounding_box;
+}
 
 bool HitTestClipPath(const LayoutObject& object,
                      const HitTestLocation& location) {

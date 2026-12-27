@@ -54,12 +54,14 @@
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/position.h"
+#include "mitto/dom/selection_template.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
 
 class HTMLBRElement;
+class InputDeviceCapabilities;
 class OpaqueRange;
 class TextControlInnerEditorElement;
 class TextOverflowData;
@@ -72,6 +74,15 @@ enum TextFieldSelectionDirection {
   kSelectionHasNoDirection,
   kSelectionHasForwardDirection,
   kSelectionHasBackwardDirection
+};
+
+// Which events a new value fires. A script's fires none, and one that a user
+// steps to fires them for the control: the change event of a text field that
+// has the focus waits until it loses it, and an input event fires instead.
+enum class TextFieldEventBehavior {
+  kDispatchNoEvent,
+  kDispatchChangeEvent,
+  kDispatchInputAndChangeEvent,
 };
 
 enum class TextControlSetValueSelection {
@@ -207,6 +218,10 @@ class TextControlElement : public HTMLFormControlElement {
   // Has the inner editor end with such a line break where its text needs one.
   void AdjustPlaceholderBreakElement();
 
+  // The selection that the control keeps, as one in its inner editor, or none
+  // where that is not there.
+  SelectionInDomTree Selection() const;
+
   // The frame's selection, in this control, changed. `user_triggered` says
   // that a user did it, who then also selects.
   void SelectionChanged(bool user_triggered);
@@ -225,6 +240,23 @@ class TextControlElement : public HTMLFormControlElement {
   virtual std::u16string InnerEditorValue() const;
   virtual uint32_t InnerEditorValueLength() const;
 
+  // The value before the user's first edit since the last change event, if
+  // there was one. SetValueBeforeFirstUserEditIfNotSet() keeps the value for
+  // it, and CheckIfValueWasReverted() drops it if `value` is that again.
+  void SetValueBeforeFirstUserEditIfNotSet();
+  void CheckIfValueWasReverted(const std::u16string& value);
+  void ClearValueBeforeFirstUserEdit();
+  // Fires a change event if the user's edits since the last one have changed
+  // the value.
+  void DispatchFormControlChangeEvent();
+  // How much of its text an insertion replaces: what is selected in a control
+  // that has the focus.
+  uint32_t LengthToReplace() const;
+  // Whether the user, not a script, made the last change of the value, which
+  // `tooLong` and `tooShort` take.
+  bool LastChangeWasUserEdit() const;
+  void SetLastChangeWasNotUserEdit() { last_change_was_user_edit_ = false; }
+
   // The OpaqueRanges of the control's value.
   void RegisterOpaqueRange(OpaqueRange* range);
   void UnregisterOpaqueRange(OpaqueRange* range);
@@ -241,6 +273,13 @@ class TextControlElement : public HTMLFormControlElement {
     return skip_next_set_value_auto_diff_;
   }
 
+  // Element: a command has changed the inner editor. The value follows it, and
+  // the selection that the control keeps.
+  void NotifyEditableContentChanged() final;
+  // A control that loses the focus fires the change event of the edits.
+  void SetFocused(bool now_focused, FocusType focus_type) override;
+  // Node: beforeinput takes what the OpaqueRanges need of the value.
+  void DefaultEventHandler(Event& event) override;
   // Element: the placeholder's visibility is up to date for the listeners.
   void DispatchFocusEvent(
       Element* old_focused_element,
@@ -294,6 +333,13 @@ class TextControlElement : public HTMLFormControlElement {
   // Shows or hides that element by the value.
   void UpdatePlaceholderVisibility();
 
+  // The value follows the inner editor, which a command has changed.
+  virtual void SubtreeHasChanged() = 0;
+  // CloneNonAttributePropertiesFrom(): what a copy of `source` keeps of it.
+  void CopyUserEditStateFrom(const TextControlElement& source);
+  // Moves the OpaqueRanges by the user's edit since beforeinput.
+  void CommitOpaqueRangeEdit();
+
   // Sets the selection that Blink's RestoreCachedSelection() sets again,
   // which schedules a select event if it changed.
   void RestoreCachedSelection();
@@ -326,6 +372,7 @@ class TextControlElement : public HTMLFormControlElement {
                                       uint32_t deleted_count,
                                       uint32_t inserted_count,
                                       uint32_t value_length) const;
+  void CaptureOpaqueRangePreEdit();
   void ApplyOpaqueRangeUpdate(const std::u16string& old_value,
                               uint32_t selection_start,
                               uint32_t selection_end);
@@ -343,7 +390,17 @@ class TextControlElement : public HTMLFormControlElement {
     base::AutoReset<bool> auto_reset_;
   };
 
+  // The value before a user's edit, and the selection in it.
+  struct PendingUserEditSnapshot {
+    std::u16string old_value;
+    uint32_t selection_start;
+    uint32_t selection_end;
+  };
+
   cppgc::Member<TextControlInnerEditorElement> inner_editor_;
+  std::optional<std::u16string> value_before_first_user_edit_;
+  bool last_change_was_user_edit_ = false;
+  std::optional<PendingUserEditSnapshot> pending_user_edit_;
   // Whether its placeholder shows, as of UpdatePlaceholderVisibility().
   bool is_placeholder_visible_ = false;
   uint32_t cached_selection_start_ = 0;

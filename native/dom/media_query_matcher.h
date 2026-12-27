@@ -53,8 +53,13 @@ class MediaQueryMatcher final
   // Queues an event for each list with another answer than before that has a
   // listener for it. It runs no script, and updates no styles.
   void MediaFeaturesChanged();
+  // Has each list answer again, but queues no event.
+  void UpdateAnswers();
 
   bool IsListenedTo() const { return !listened_to_.empty(); }
+  // Whether a list with a listener goes by the viewport, so that the document
+  // around a frame has to be laid out for it.
+  bool AwaitsResize() const;
   // Whether a list of a document in a frame of `document`, or in one of the
   // frames in that, has a listener.
   static bool IsListenedToInFramesOf(const Document& document);

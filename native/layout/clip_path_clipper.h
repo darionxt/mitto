@@ -21,6 +21,12 @@ namespace mitto {
 class HitTestLocation;
 class LayoutObject;
 
+// ClipPathClipper::LocalClipPathBoundingBox(): the bounds, in the coordinates
+// of `object`, of the clip-path that its style has, or nullopt if that cuts
+// nothing: there is none, `object` is a text or has no layer of its own, or the
+// url() refers to no <clipPath>.
+std::optional<gfx::RectF> LocalClipPathBoundingBox(const LayoutObject& object);
+
 // ClipPathClipper::HitTest(): whether `location`, in the coordinates of
 // `object`, is inside the clip-path that its style has.
 bool HitTestClipPath(const LayoutObject& object,

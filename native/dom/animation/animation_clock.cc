@@ -94,6 +94,11 @@ uint32_t AnimationClock::CurrentTask() {
   return CurrentTaskOfMainThread();
 }
 
+// static
+AnimationClock::Moment AnimationClock::CurrentMoment() {
+  return {.time = base::TimeTicks::Now(), .task = CurrentTask()};
+}
+
 void AnimationClock::OverrideDynamicClockForTesting(
     const base::TickClock* clock) {
   clock_ = clock;

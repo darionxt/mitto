@@ -20,6 +20,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/frame_widget.h"
+#include "mitto/dom/machine_cursor.h"
 #include "mitto/dom/pending_user_input.h"
 #include "mitto/dom/web_keyboard_event.h"
 #include "mitto/dom/web_mouse_event.h"
@@ -50,6 +51,9 @@ InputReceiver::~InputReceiver() = default;
 
 void InputReceiver::Take(InputStep step) {
   if (const auto* const joined = std::get_if<InputStep::Joined>(&step.what)) {
+    // WidgetInputHandlerImpl::CursorVisibilityChanged(): the move shows the
+    // cursor in its own place among the input.
+    machine_cursor::Show();
     PageWindow* const window =
         joined->has_raw_update ? runner_->FindWindow(step.window) : nullptr;
     if (window) {
@@ -118,6 +122,8 @@ void InputReceiver::Take(InputStep step) {
       EventLoop::Get()->DidHandleDiscreteInput();
     }
     PostRawUpdates(step.window);
+  } else if (std::holds_alternative<InputStep::KeptMove>(step.what)) {
+    machine_cursor::Show();
   } else if (auto* const set_clipboard =
                  std::get_if<InputStep::SetClipboard>(&step.what)) {
     clipboard_ = std::move(set_clipboard->text);

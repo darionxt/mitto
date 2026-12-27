@@ -40,6 +40,7 @@
 
 namespace mitto {
 
+class LayoutEmbeddedObject;
 class SVGSVGElement;
 enum class SVGTransformChange;
 
@@ -55,6 +56,12 @@ class LayoutSVGRoot final : public LayoutReplaced {
 
   // Lays out the boxes in it, for the content box that it is about to get.
   void LayoutRoot(const PhysicalRect& content_rect);
+
+  // The natural size that its element says, without its zoom.
+  NaturalSizingInfo UnscaledNaturalSizingInfo() const;
+  // Whether it is that of the SVG document in the frame of an <object> or an
+  // <embed>, which takes that size, and which it fills.
+  bool IsEmbeddedThroughFrameContainingSVGDocument() const;
 
   // Something that its natural size goes by has changed.
   void IntrinsicSizingInfoChanged();
@@ -99,7 +106,9 @@ class LayoutSVGRoot final : public LayoutReplaced {
 
  private:
   SVGSVGElement& GetSVGElement() const;
-  NaturalSizingInfo UnscaledNaturalSizingInfo() const;
+  // The box of the <object> or the <embed> whose frame shows its SVG document,
+  // or null for none.
+  LayoutEmbeddedObject* BoxAroundSVGDocument() const;
   bool IntrinsicSizeIsFontMetricsDependent() const;
   bool StyleChangeAffectsIntrinsicSize(const ComputedStyle& old_style) const;
   SVGTransformChange BuildLocalToBorderBoxTransform(
