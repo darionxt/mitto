@@ -70,7 +70,9 @@ void UpdateUserAgentTreesIn(Node& parent) {
     if (element.HasHTMLTagName(u"option")) {
       const HTMLSelectElement* const select =
           static_cast<HTMLOptionElement&>(element).OwnerSelectElement();
-      has_tree = !select || !select->UsesMenuList();
+      // HTMLOptionElement::ScheduleShadowTreeUpdate().
+      has_tree =
+          !select || !select->UsesMenuList() || element.FirstElementChild();
     }
     if (has_tree) {
       element.UpdateUserAgentShadowTree();
