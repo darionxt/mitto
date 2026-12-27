@@ -463,6 +463,8 @@
         log("change");
         inner.style.width = "20px";
         await settle(2);
+        // The frame's element has no size any more, but none is told of it. So it stays out of step for ours, and each
+        // frame reports the loop's error and asks for the next one.
         log("removed");
         iframe.remove();
         outer.style.width = "120px";
