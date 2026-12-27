@@ -75,6 +75,7 @@ class LayoutImageResourceStyleImage final : public LayoutImageResource {
 
   // ResourceClient:
   void NotifyFinished(Resource& resource) override;
+  ImageVisibility GetImageVisibility() const override;
 
  private:
   // Its box, which is always one of an image.

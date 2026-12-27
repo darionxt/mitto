@@ -216,8 +216,8 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   // Returns false if they were.
   bool Update();
   // LocalFrameView::UpdateLayout(), after Update(). The viewport has `size`, in
-  // layout's pixels.
-  void Layout(const PhysicalSize& size);
+  // layout's pixels. Returns false if nothing had to be laid out.
+  bool Layout(const PhysicalSize& size);
   // The page's faces are others, or one of them gives another font: marks the
   // boxes that were laid out with a font which may not be the right one now.
   void FontsDidChange(fonts::FontInvalidationReason reason);

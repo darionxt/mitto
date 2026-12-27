@@ -62,6 +62,17 @@ void ResourceLoadScheduler::Request(ClientId id,
   MaybeRun();
 }
 
+void ResourceLoadScheduler::SetPriority(ClientId id, FetchPriority priority) {
+  const auto it = pending_.find(id);
+  if (it == pending_.end()) {
+    return;
+  }
+  pending_throttleable_.erase({-static_cast<int>(it->second.priority), id});
+  it->second.priority = priority;
+  pending_throttleable_.insert({-static_cast<int>(priority), id});
+  MaybeRun();
+}
+
 void ResourceLoadScheduler::Release(ClientId id, bool schedule) {
   if (id == kInvalidClientId) {
     return;

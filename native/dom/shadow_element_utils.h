@@ -20,6 +20,7 @@ class Node;
 
 // The ids of shadow_element_names.json5 in the tree of a control or a
 // <details>.
+inline constexpr char16_t kIdDateTimeEdit[] = u"date-time-edit";
 inline constexpr char16_t kIdDetailsContent[] = u"details-content";
 inline constexpr char16_t kIdEditingViewPort[] = u"editing-view-port";
 inline constexpr char16_t kIdFileUploadButton[] = u"file-upload-button";
@@ -33,6 +34,8 @@ inline constexpr char16_t kIdSpinButton[] = u"spin";
 inline constexpr char16_t kIdTextFieldContainer[] = u"text-field-container";
 
 // Its names of pseudo-elements.
+inline constexpr char16_t kPseudoCalendarPickerIndicator[] =
+    u"-webkit-calendar-picker-indicator";
 inline constexpr char16_t kPseudoFileUploadButton[] =
     u"-webkit-file-upload-button";
 inline constexpr char16_t kPseudoMeterInnerElement[] =

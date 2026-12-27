@@ -112,7 +112,7 @@ std::u16string LimitLength(std::u16string string, size_t max_length) {
 HTMLDivElement* CreateDataListIndicator(Document& document) {
   HTMLDivElement* const indicator = HTMLDivElement::Create(document);
   // InitializeInShadowTree().
-  indicator->SetShadowPseudoId(u"-webkit-calendar-picker-indicator");
+  indicator->SetShadowPseudoId(kPseudoCalendarPickerIndicator);
   indicator->SetAttributeWithoutValidation(u"id", kIdPickerIndicator);
   indicator->SetInlineStyleProperties(
       u"display: list-item; list-style: disclosure-open inside; "

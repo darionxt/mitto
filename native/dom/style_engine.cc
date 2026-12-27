@@ -270,6 +270,7 @@ std::u16string NameOf(const CssRandomKey& key) {
 // has.
 bool DependsOnFontMetrics(const ComputedStyle& style) {
   return style.HasGlyphRelativeUnits() ||
+         style.CustomStyleCallbackDependsOnFont() ||
          style.GetFontDescription().size_adjust;
 }
 

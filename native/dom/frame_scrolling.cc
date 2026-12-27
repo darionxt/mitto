@@ -70,6 +70,7 @@
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
+#include "mitto/layout/scroll_anchor.h"
 #include "mitto/layout/snap_coordinator.h"
 #include "mitto/page_messages.h"
 #include "v8/include/cppgc/member.h"
@@ -85,6 +86,7 @@ FrameScrolling::~FrameScrolling() = default;
 void FrameScrolling::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
   scrollable_areas_.Trace(visitor);
+  anchoring_adjustments_.Trace(visitor);
   deferred_scroll_events_.Trace(visitor);
   animating_scrollable_areas_.Trace(visitor);
   hidden_scrollers_.Trace(visitor);
@@ -117,6 +119,7 @@ void FrameScrolling::RemoveScrollableArea(const ScrollableArea& area) {
     return other == &area;
   };
   scrollable_areas_.EraseIf(is_area);
+  anchoring_adjustments_.EraseIf(is_area);
   deferred_scroll_events_.EraseIf(is_area);
   animating_scrollable_areas_.EraseIf(is_area);
 }
@@ -174,6 +177,26 @@ void FrameScrolling::RestoreHiddenViewport(LayoutView& view) {
   if (ScrollContainerOverflowRect(view).size == hidden.contents_size &&
       ScrollOrigin(view) == hidden.origin) {
     area.SetProgrammaticScrollOffset(hidden.offset, ScrollBehavior::kInstant);
+  }
+}
+
+void FrameScrolling::EnqueueScrollAnchoringAdjustment(ScrollableArea& area) {
+  anchoring_adjustments_.push_back(&area);
+}
+
+void FrameScrolling::PerformScrollAnchoringAdjustments() {
+  const HeapValueVector<cppgc::Member<ScrollableArea>> areas =
+      anchoring_adjustments_.ToVector();
+  anchoring_adjustments_.clear();
+  for (ScrollableArea* const area : areas) {
+    ScrollAnchor& anchor = *area->GetScrollAnchor();
+    // The CSS scroll-start property should take precedence over scroll
+    // anchoring.
+    if (area->IsApplyingScrollStart()) {
+      anchor.CancelAdjustment();
+    } else {
+      anchor.Adjust();
+    }
   }
 }
 

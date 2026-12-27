@@ -145,6 +145,7 @@
 #include "net/base/load_flags.h"
 #include "net/base/mime_sniffer.h"
 #include "net/base/net_errors.h"
+#include "net/base/request_priority.h"
 #include "net/base/schemeful_site.h"
 #include "net/base/url_util.h"
 #include "net/cookies/cookie_access_delegate.h"
@@ -2085,6 +2086,18 @@ class PageHost::Request final : public RequestClient {
   int coop_ignored() const { return coop_ignored_; }
 
   void set_job(base::WeakPtr<RunningRequest> job) { job_ = std::move(job); }
+  void set_priority(net::RequestPriority priority) { priority_ = priority; }
+  // Has the job go on with `priority`, unless it has that or a higher one, as
+  // Blink never lowers one.
+  void RaisePriority(net::RequestPriority priority) {
+    if (priority <= priority_) {
+      return;
+    }
+    priority_ = priority;
+    if (job_) {
+      job_->SetPriority(priority);
+    }
+  }
   // Whether the Page has a redirect of it to answer, which this takes.
   bool TakeHeldRedirect() { return std::exchange(holds_redirect_, false); }
   // Follows the redirect that the Page let go, or ends the request where
@@ -2435,6 +2448,7 @@ class PageHost::Request final : public RequestClient {
   std::optional<OrbSniffing> orb_sniffing_;
   bool orb_blocked_ = false;
   ResponseChecks response_checks_;
+  net::RequestPriority priority_ = net::DEFAULT_PRIORITY;
   // A keepalive request's place among those in flight.
   bool follows_redirects_ = true;
   std::unique_ptr<KeepaliveShare> keepalive_share_;
@@ -2662,6 +2676,7 @@ void PageHost::StartRequest(uint64_t number,
       context ? context->orb_state
               : std::make_shared<network::orb::PerFactoryState>());
   request->set_follows_redirects(options.follow_redirects);
+  request->set_priority(options.priority);
   if (body_channel) {
     request->set_body_channel(body_channel);
   }
@@ -3279,6 +3294,9 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
       // dedicated worker's own script (ShouldSniffContent()).
       .sniffs = (asked.kind != PageRequestKind::kFetch || asked.link_preload) &&
                 (asked.kind != PageRequestKind::kWorker || outside_settings),
+      .is_image = asked.kind == PageRequestKind::kImage ||
+                  asked.kind == PageRequestKind::kObjectImage ||
+                  asked.kind == PageRequestKind::kEmbedImage,
       .empty_destination = asked.kind == PageRequestKind::kFetch ||
                            asked.kind == PageRequestKind::kBeacon ||
                            asked.kind == PageRequestKind::kPing ||
@@ -3354,6 +3372,29 @@ void PageHost::OnSendDeferredRequest(uint64_t number) {
     return;
   }
   SendDeferredRequest(number);
+}
+
+void PageHost::OnRequestPriority(const PageRequestPriority& raised) {
+  const auto found = requests_.find(raised.number);
+  if (found == requests_.end()) {
+    // The request may have ended since the Page raised it.
+    if (raised.number > last_request_number_) {
+      Refuse(base::StrCat({"a priority of request ",
+                           base::NumberToString(raised.number),
+                           ", which the Page has not asked for"}));
+    }
+    return;
+  }
+  // What raises a priority, a layout that finds the box in the view or a use
+  // that takes a preload, a Page has for images alone.
+  if (!found->second->checks().is_image) {
+    Refuse(base::StrCat({"a priority of request ",
+                         base::NumberToString(raised.number),
+                         ", which is no image's"}));
+    return;
+  }
+  found->second->RaisePriority(
+      static_cast<net::RequestPriority>(raised.priority - 1));
 }
 
 bool PageHost::IsPastKeepaliveLimits(
@@ -5782,6 +5823,7 @@ void PageHost::PlayInput(PageInput input) {
                                   .window = window});
   if (channel_) {
     input.window = found->first;
+    windows_allowed_ += CountActivatingSamples(input.samples);
     channel_->Send(EncodeInput(input));
   }
 }
@@ -6970,11 +7012,16 @@ void PageHost::OnDocumentOpened(uint64_t document, uint64_t opener_id) {
 
 void PageHost::OnWindowOpened(const PageWindowOpened& opened) {
   // Chrome's pop-up blocker lets a page open a window only with the user's
-  // activation, which a Page never has, or where its content setting allows
-  // pop-ups, as a Session that allows them does.
+  // activation, which the window uses up, or where its content setting allows
+  // pop-ups, as a Session that allows them does. How long an activation holds,
+  // and what else has used it up, the Page alone knows, so a window that comes
+  // late is no reason to refuse it.
   if (!options_.start.allow_popups) {
-    Refuse("a window opened in a Session that blocks pop-ups");
-    return;
+    if (!windows_allowed_) {
+      Refuse("a window opened without an input that allows it");
+      return;
+    }
+    --windows_allowed_;
   }
   if (opening_window_) {
     Refuse("a window opened before the initial about:blank of the one before");
@@ -8277,6 +8324,9 @@ void PageHost::OnFrame(uint32_t type, std::string payload) {
       return;
     case PageMessage::kSendDeferredRequest:
       OnSendDeferredRequest(frame->deferred_to_send);
+      return;
+    case PageMessage::kRequestPriority:
+      OnRequestPriority(frame->request_priority);
       return;
     case PageMessage::kFollowRedirect:
       OnFollowRedirect(frame->redirect_followed);

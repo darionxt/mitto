@@ -35,6 +35,7 @@
 #include "base/check.h"
 #include "mitto/dom/date_components.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/platform_locale.h"
 
 namespace mitto {
 
@@ -113,6 +114,12 @@ bool MonthInputType::SetMillisecondToDateComponents(
     DateComponents* date) const {
   DCHECK(date);
   return date->SetMonthsSinceEpoch(value);
+}
+
+void MonthInputType::SetupLayoutParameters(
+    DateTimeEditElement::LayoutParameters& parameters,
+    const DateComponents& date) const {
+  parameters.date_time_format = Locale::DefaultLocale().MonthFormat();
 }
 
 }  // namespace mitto

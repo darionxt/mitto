@@ -39,6 +39,7 @@
 #include "mitto/css/css_selector.h"
 #include "mitto/dom/close_watcher.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/dom_rect.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/flat_tree.h"
@@ -98,6 +99,62 @@ void HTMLDialogElement::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(request_close_source_element_);
   visitor->Trace(previously_focused_element_);
   visitor->Trace(close_watcher_);
+}
+
+// static
+void HTMLDialogElement::HandleLightDismissForClick(
+    const PointerEventFactory::PointerTarget& pointer_down_target,
+    const PointerEventFactory::PointerTarget& pointer_up_target) {
+  // If there aren't any open dialogs, there's nothing to light dismiss.
+  Document& document = pointer_down_target.node->GetDocument();
+  if (document.AllOpenDialogs().empty()) {
+    return;
+  }
+
+  const HTMLDialogElement* const pointer_down_dialog =
+      FindNearestDialog(pointer_down_target);
+  if (pointer_down_dialog != FindNearestDialog(pointer_up_target)) {
+    return;
+  }
+  HTMLDialogElement* const topmost_dialog = document.AllOpenDialogs().back();
+  if (pointer_down_dialog == topmost_dialog) {
+    return;
+  }
+  if (topmost_dialog->ClosedByStateOf() == ClosedByState::kAny) {
+    topmost_dialog->RequestCloseInternal(/*return_value=*/std::nullopt,
+                                         /*invoker=*/nullptr);
+  }
+}
+
+// static
+const HTMLDialogElement* HTMLDialogElement::FindNearestDialog(
+    const PointerEventFactory::PointerTarget& target) {
+  // First check if this is a click on a dialog's backdrop, which will show up
+  // as a click on the dialog directly.
+  if (target.node->IsElementNode() &&
+      static_cast<const Element&>(*target.node).HasHTMLTagName(u"dialog")) {
+    auto& dialog = static_cast<HTMLDialogElement&>(*target.node);
+    if (dialog.IsOpenAndActive() && dialog.IsModal()) {
+      const DOMRect* const rect = dialog.GetBoundingClientRectForBinding();
+      // IsPointInside().
+      if (target.client_x < rect->Left() || target.client_x >= rect->Right() ||
+          target.client_y < rect->Top() || target.client_y >= rect->Bottom()) {
+        return nullptr;  // Return nullptr for a backdrop click.
+      }
+    }
+  }
+  // Otherwise, walk up the tree looking for an open dialog.
+  for (const Node* node = target.node.Get(); node;
+       node = node->FlatTreeParent()) {
+    if (node->IsElementNode() &&
+        static_cast<const Element*>(node)->HasHTMLTagName(u"dialog")) {
+      const auto* const dialog = static_cast<const HTMLDialogElement*>(node);
+      if (dialog->IsOpenAndActive()) {
+        return dialog;
+      }
+    }
+  }
+  return nullptr;
 }
 
 bool HTMLDialogElement::IsOpen() const {
@@ -249,7 +306,7 @@ void HTMLDialogElement::CloseInternal(
       return_value_ = *return_value;
     }
     ScheduleCloseEvent();
-    DestroyCloseWatcher();
+    DidCloseInDocument();
   }
   // The element that had the focus before the dialog focusing steps gets it
   // back, last, as its listeners may change the dialog: if the dialog was
@@ -396,7 +453,7 @@ Node::InsertionNotificationRequest HTMLDialogElement::InsertedInto(
   // A dialog that moveBefore() moves keeps its close watcher.
   if (IsOpen() && insertion_point.IsConnected() &&
       !GetDocument().StatePreservingAtomicMoveInProgress()) {
-    CreateCloseWatcher();
+    DidOpenInDocument();
   }
   return request;
 }
@@ -410,7 +467,7 @@ void HTMLDialogElement::RemovedFrom(Node& insertion_point) {
   }
   SetIsModal(false);
   GetDocument().RemoveFromTopLayer(*this);
-  DestroyCloseWatcher();
+  DidCloseInDocument();
 }
 
 void HTMLDialogElement::AttributeChanged(const QualifiedName& name,
@@ -430,9 +487,9 @@ void HTMLDialogElement::AttributeChanged(const QualifiedName& name,
     // Opening or closing it by the attribute alone fires no event, and a
     // modal one stays modal.
     if (!new_value) {
-      DestroyCloseWatcher();
+      DidCloseInDocument();
     } else if (!old_value && IsConnected()) {
-      CreateCloseWatcher();
+      DidOpenInDocument();
     }
   }
 }
@@ -497,7 +554,8 @@ void HTMLDialogElement::ScheduleCloseEvent() {
   window->EnqueueAnimationFrameEvent(*this, *event);
 }
 
-void HTMLDialogElement::CreateCloseWatcher() {
+void HTMLDialogElement::DidOpenInDocument() {
+  GetDocument().AllOpenDialogs().push_back(this);
   Window* const window = GetDocument().DefaultView();
   if (!window) {
     return;
@@ -516,7 +574,9 @@ void HTMLDialogElement::CreateCloseWatcher() {
   }
 }
 
-void HTMLDialogElement::DestroyCloseWatcher() {
+void HTMLDialogElement::DidCloseInDocument() {
+  GetDocument().AllOpenDialogs().EraseIf(
+      [this](const HTMLDialogElement* dialog) { return dialog == this; });
   if (close_watcher_) {
     close_watcher_->Destroy();
     close_watcher_ = nullptr;

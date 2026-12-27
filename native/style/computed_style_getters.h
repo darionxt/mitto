@@ -106,6 +106,11 @@ class ComputedStyleGetters : public ComputedStyleBase {
     const EPosition position = GetPosition();
     return position == EPosition::kAbsolute || position == EPosition::kFixed;
   }
+  bool HasStickyConstrainedPosition() const {
+    return GetPosition() == EPosition::kSticky &&
+           (!Top().IsAuto() || !Left().IsAuto() || !Right().IsAuto() ||
+            !Bottom().IsAuto());
+  }
   bool IsFloating() const { return Floating() != EFloat::kNone; }
   bool HasClear() const { return Clear() != EClear::kNone; }
   // The sides that float and clear name, where inline-start and inline-end
@@ -369,6 +374,11 @@ class ComputedStyleGetters : public ComputedStyleBase {
   EUserModify UsedUserModify() const {
     return IsInert() ? EUserModify::kReadOnly : UserModify();
   }
+  // The user-select that an element of the style has: of an inert one nothing
+  // can be selected.
+  EUserSelect UsedUserSelect() const {
+    return IsInert() ? EUserSelect::kNone : UserSelect();
+  }
   // Whether the user can select what a box of the style shows.
   bool IsSelectable() const {
     return !IsInert() && !(UserSelect() == EUserSelect::kNone &&
@@ -405,6 +415,10 @@ class ComputedStyleGetters : public ComputedStyleBase {
       return EPointerEvents::kNone;
     }
     return PointerEvents();
+  }
+  bool VisibleToHitTesting() const {
+    return Visibility() == EVisibility::kVisible &&
+           UsedPointerEvents() != EPointerEvents::kNone;
   }
 
   DefaultAnchorData GetDefaultAnchorData() const {

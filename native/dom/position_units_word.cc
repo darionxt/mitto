@@ -256,6 +256,29 @@ std::optional<TextBoundary> FindStartOfWord(std::u16string_view text,
   return Before(static_cast<size_t>(result));
 }
 
+// The two where a place between two words is in the first.
+
+std::optional<TextBoundary> FindEndOfPreviousWord(std::u16string_view text,
+                                                  size_t offset,
+                                                  bool is_first_text) {
+  if (is_first_text) {
+    if (!offset) {
+      return Before(0);
+    }
+    --offset;
+  }
+  return FindEndOfWord(text, offset, /*is_first_text=*/false);
+}
+
+std::optional<TextBoundary> FindStartOfPreviousWord(std::u16string_view text,
+                                                    size_t offset,
+                                                    bool is_first_text) {
+  if (is_first_text && !offset) {
+    return Before(0);
+  }
+  return FindStartOfWord(text, offset, /*is_first_text=*/false);
+}
+
 using WordFinder = std::optional<TextBoundary> (*)(std::u16string_view text,
                                                    size_t offset,
                                                    bool is_first_text);
@@ -302,12 +325,18 @@ PositionInFlatTree PreviousWordPosition(const PositionInFlatTree& start) {
   return FindBackward(start, FindPreviousWord);
 }
 
-PositionInFlatTree StartOfWordPosition(const PositionInFlatTree& position) {
-  return FindBackward(position, FindStartOfWord);
+PositionInFlatTree StartOfWordPosition(const PositionInFlatTree& position,
+                                       WordSide side) {
+  return FindBackward(position, side == WordSide::kNextWordIfOnBoundary
+                                    ? FindStartOfWord
+                                    : FindStartOfPreviousWord);
 }
 
-PositionInFlatTree EndOfWordPosition(const PositionInFlatTree& position) {
-  return FindForward(position, FindEndOfWord);
+PositionInFlatTree EndOfWordPosition(const PositionInFlatTree& position,
+                                     WordSide side) {
+  return FindForward(position, side == WordSide::kNextWordIfOnBoundary
+                                   ? FindEndOfWord
+                                   : FindEndOfPreviousWord);
 }
 
 }  // namespace mitto

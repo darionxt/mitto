@@ -45,6 +45,7 @@
 #include <string>
 
 #include "mitto/dom/html_element.h"
+#include "mitto/dom/pointer_event_factory.h"
 #include "mitto/dom/qualified_name.h"
 #include "v8/include/cppgc/member.h"
 
@@ -111,6 +112,13 @@ class HTMLDialogElement final : public HTMLElement {
   // The element that had the focus gets it back when the dialog closes.
   void SetFocusForDialog();
 
+  // Blink's HandleDialogLightDismissForClick(): the mouse was clicked, going
+  // down and up at the two targets, which asks the last dialog that opened to
+  // close if both are outside it and closedby is any.
+  static void HandleLightDismissForClick(
+      const PointerEventFactory::PointerTarget& pointer_down_target,
+      const PointerEventFactory::PointerTarget& pointer_up_target);
+
   // Whether it has the open attribute.
   bool IsOpen() const;
   // Whether showModal() opened it, which :modal matches, until close() or a
@@ -136,6 +144,11 @@ class HTMLDialogElement final : public HTMLElement {
   // dialog, or no element if it can't either.
   void SetFocusForDialogLegacy();
 
+  // The open dialog that the target is in, or null, as for one that is on the
+  // backdrop of a modal dialog.
+  static const HTMLDialogElement* FindNearestDialog(
+      const PointerEventFactory::PointerTarget& target);
+
   enum class ClosedByState { kAny, kCloseRequest, kNone };
 
   ClosedByState ClosedByStateOf() const;
@@ -155,13 +168,15 @@ class HTMLDialogElement final : public HTMLElement {
   // for a document that has a window.
   void ScheduleCloseEvent();
 
-  // The close watcher that the dialog has while it is open in a connected tree
-  // of a document that has a window, and what the dialog does as it fires.
+  // The dialog is open in a connected tree, or no longer. While it is, it is
+  // one of AllOpenDialogs() and has a close watcher, if its document has a
+  // window.
+  void DidOpenInDocument();
+  void DidCloseInDocument();
+  // What the dialog does as its close watcher fires.
   friend class DialogCloseWatcherEventListener;
   void CloseWatcherFiredCancel(Event& close_watcher_event);
   void CloseWatcherFiredClose();
-  void CreateCloseWatcher();
-  void DestroyCloseWatcher();
   // Blink's SetCloseWatcherEnabledState(): enabled unless closedBy is none.
   void SetCloseWatcherEnabledState();
 

@@ -83,6 +83,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <string>
 
 #include "base/notreached.h"
 #include "mitto/bindings/dictionaries.h"
@@ -92,6 +93,7 @@
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/event_handler.h"
 #include "mitto/dom/flat_tree.h"
 #include "mitto/dom/focus_controller.h"
 #include "mitto/dom/frame.h"
@@ -101,15 +103,23 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/node_traversal.h"
 #include "mitto/dom/range.h"
+#include "mitto/dom/selection_controller.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/text_control_element.h"
 #include "mitto/dom/typing_command.h"
 #include "mitto/dom/visible_position.h"
 #include "mitto/dom/visible_units.h"
 #include "mitto/dom/window.h"
+#include "mitto/geometry/physical_offset.h"
 #include "mitto/layout/geometry/physical_rect.h"
+#include "mitto/layout/hit_test_location.h"
+#include "mitto/layout/hit_test_request.h"
+#include "mitto/layout/hit_test_result.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_view.h"
+#include "mitto/layout/paint_layer.h"
 #include "mitto/layout/scroll_into_view_util.h"
+#include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rect.h"
 
 namespace mitto {
@@ -294,10 +304,42 @@ VisibleSelection FrameSelection::ComputeVisibleSelectionInDomTree() const {
   return VisibleSelection(GetSelectionInDomTree());
 }
 
+VisibleSelectionInFlatTree FrameSelection::ComputeVisibleSelectionInFlatTree()
+    const {
+  return VisibleSelectionInFlatTree(
+      ToSelectionInFlatTree(GetSelectionInDomTree()));
+}
+
+bool FrameSelection::Contains(const gfx::Point& point) const {
+  const LayoutView* const view = GetDocument().GetLayoutView();
+  // Treat a collapsed selection like no selection. Blink also takes one for
+  // none in the flat tree that is none in the DOM tree.
+  const VisibleSelectionInFlatTree visible_selection =
+      ComputeVisibleSelectionInFlatTree();
+  if (!view || !visible_selection.IsRange() ||
+      ComputeVisibleSelectionInDomTree().IsNone()) {
+    return false;
+  }
+
+  const HitTestLocation location{PhysicalOffset(point)};
+  HitTestResult result(
+      HitTestRequest(HitTestRequest::kReadOnly | HitTestRequest::kActive),
+      location);
+  HitTestView(*view, location, result);
+  const PositionInFlatTree position =
+      ToPositionInFlatTree(result.GetPosition()).GetPosition();
+  const PositionInFlatTree start =
+      visible_selection.VisibleStart().GetPosition();
+  const PositionInFlatTree end = visible_selection.VisibleEnd().GetPosition();
+  return position.IsNotNull() && start.IsNotNull() && end.IsNotNull() &&
+         ComparePositions(start, position) <= 0 &&
+         ComparePositions(position, end) <= 0;
+}
+
 bool FrameSelection::SelectionHasFocus() const {
   GetDocument().UpdateStyleAndLayout();
-  const VisibleSelectionInFlatTree selection(
-      ToSelectionInFlatTree(GetSelectionInDomTree()));
+  const VisibleSelectionInFlatTree selection =
+      ComputeVisibleSelectionInFlatTree();
   if (selection.IsNone()) {
     return false;
   }
@@ -386,13 +428,15 @@ bool FrameSelection::IsHidden() const {
   return host && IsTextControl(*host);
 }
 
-bool FrameSelection::SetSelectionDeprecated(
-    const SelectionInDomTree& selection) {
+bool FrameSelection::SetSelectionDeprecated(const SelectionInDomTree& selection,
+                                            TextGranularity granularity) {
   TypingCommand::CloseTyping(GetDocument());
-  return ChangeSelection(selection);
+  return ChangeSelection(selection, granularity);
 }
 
-bool FrameSelection::ChangeSelection(const SelectionInDomTree& selection) {
+bool FrameSelection::ChangeSelection(const SelectionInDomTree& selection,
+                                     TextGranularity granularity) {
+  granularity_ = granularity;
   // A selection is directional already, and the handles that Blink tells of
   // apart from it are never shown in a Page.
   if (GetSelectionInDomTree() == selection) {
@@ -429,6 +473,7 @@ void FrameSelection::DidSetSelectionDeprecated(
             : ScrollAlignment::ToEdgeIfNeeded(),
         RevealExtentOption::kRevealExtent);
   }
+  NotifyEventHandlerForSelectionChange();
   ScheduleSelectionchangeEvent();
 }
 
@@ -443,15 +488,40 @@ void FrameSelection::NotifyTextControlOfSelectionChange(
 void FrameSelection::SetSelection(const SelectionInDomTree& selection,
                                   SelectionFocus focus,
                                   SetSelectionBy set_selection_by,
+                                  TextGranularity granularity,
                                   CursorAlignOnScroll align) {
-  if (SetSelectionDeprecated(selection)) {
+  if (SetSelectionDeprecated(selection, granularity)) {
     DidSetSelectionDeprecated(selection, focus, set_selection_by, align);
   }
 }
 
 void FrameSelection::SetSelectionByEdit(const SelectionInDomTree& selection) {
-  if (ChangeSelection(selection)) {
+  if (ChangeSelection(selection, TextGranularity::kCharacter)) {
     DidSetSelectionDeprecated(selection, SelectionFocus::kSet);
+  }
+}
+
+// If a selection range is programmatically set (e.g. via setSelectionRange)
+// to the same range, we notify the selection controller so that subsequent
+// mouse releases do not collapse it. However, if this occurs during a mouse
+// release event (mouseup, click, pointerup), the user is clicking on an
+// already-selected range, so the selection should still collapse as expected.
+void FrameSelection::MaybeNotifyEventHandlerForSelectionChange() {
+  const Window* const window = GetDocument().DefaultView();
+  if (const Event* const event = window ? window->CurrentEvent() : nullptr) {
+    const std::u16string type = event->Type();
+    if (type == u"mouseup" || type == u"click" || type == u"pointerup" ||
+        type == u"touchend") {
+      return;
+    }
+  }
+  NotifyEventHandlerForSelectionChange();
+}
+
+void FrameSelection::NotifyEventHandlerForSelectionChange() {
+  if (const EventHandler* const event_handler =
+          GetDocument().ExistingEventHandler()) {
+    event_handler->GetSelectionController().NotifySelectionChanged();
   }
 }
 
@@ -504,6 +574,7 @@ bool FrameSelection::ModifyByPage(SelectionModifyAlteration alter,
     return false;
   }
   SetSelection(*modified, SelectionFocus::kSet, SetSelectionBy::kUser,
+               TextGranularity::kCharacter,
                alter == SelectionModifyAlteration::kMove
                    ? CursorAlignOnScroll::kAlways
                    : CursorAlignOnScroll::kIfNeeded);

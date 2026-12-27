@@ -44,10 +44,13 @@ fonts::ShapeResult Shape(std::u16string_view text, const fonts::Font& font) {
 }  // namespace
 
 float ComputeTextWidth(std::u16string_view text, const ComputedStyle& style) {
+  return ComputeTextWidth(text, style.GetFont()->GetFont());
+}
+
+float ComputeTextWidth(std::u16string_view text, const fonts::Font& font) {
   if (text.empty()) {
     return 0;
   }
-  const fonts::Font& font = style.GetFont()->GetFont();
   fonts::ShapeResult result = Shape(text, font);
   if (const fonts::ShapeResultSpacing spacing(text, font.description());
       spacing.HasSpacing()) {

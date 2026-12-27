@@ -145,6 +145,14 @@ enum class ResourceStatus {
   kDecodeError,
 };
 
+// Whether an image is in the view of its frame, by what shows it.
+enum class ImageVisibility {
+  kNotVisible,
+  // The boxes whose styles name it say, among which StyleImages looks.
+  kByStyles,
+  kVisible,
+};
+
 // Hears of a resource's end. The resource holds its clients weakly.
 class ResourceClient : public cppgc::GarbageCollectedMixin {
  public:
@@ -161,6 +169,11 @@ class ResourceClient : public cppgc::GarbageCollectedMixin {
   // asked for the font, which still loads.
   virtual void FontLoadShortLimitExceeded(Resource& resource) {}
   virtual void FontLoadLongLimitExceeded(Resource& resource) {}
+  // Whether the client shows an image in a box, or will once the page is laid
+  // out.
+  virtual bool MayShowImage() const;
+  // ImageResourceObserver::ComputeResourcePriority(), just after a layout.
+  virtual ImageVisibility GetImageVisibility() const;
 };
 
 // FontResource's LoadLimitState: how long text has waited for a font.
@@ -356,9 +369,32 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   }
   base::OnceClosure TakeCancelLoad() { return std::move(cancel_load_); }
 
-  // The priority that the request of a load that waits is to have.
+  // The priority and the hint of its request.
   FetchPriority Priority() const { return priority_; }
-  void SetPriority(FetchPriority priority) { priority_ = priority; }
+  FetchPriorityHint PriorityHint() const { return priority_hint_; }
+  void SetPriority(FetchPriority priority, FetchPriorityHint hint) {
+    priority_ = priority;
+    priority_hint_ = hint;
+  }
+  // What tells the load of a new priority while it runs or waits.
+  using PriorityCallback = base::RepeatingCallback<void(FetchPriority)>;
+  void SetPriorityCallback(PriorityCallback callback) {
+    priority_callback_ = std::move(callback);
+  }
+  void DidChangePriority(FetchPriority priority);
+  // Where its request has gone, by now after a redirect, or empty while it
+  // waits.
+  const GURL& RequestedUrl() const { return requested_url_; }
+  void SetRequestedUrl(const GURL& url) { requested_url_ = url; }
+  // Whether a frame laid out nothing for it, an image, as its server would not
+  // have seen the new priority.
+  bool MissedLayout() const { return missed_layout_; }
+  void SetMissedLayout(bool missed) { missed_layout_ = missed; }
+  // Whether one of its clients may show it.
+  bool MayShowImage() const;
+  // ImageResourceContent::PriorityFromObservers(): the most that one of its
+  // clients says.
+  ImageVisibility GetImageVisibility() const;
   // Has the load wait for StartLoadIfNeeded(), which runs `start_load`.
   using LoadStarter =
       base::OnceCallback<void(ResourceFetcher&, Resource&, bool load_blocking)>;
@@ -446,6 +482,10 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   cppgc::WeakMember<ResourceFetcher> fetcher_;
   base::OnceClosure cancel_load_;
   FetchPriority priority_ = FetchPriority::kLow;
+  FetchPriorityHint priority_hint_ = FetchPriorityHint::kAuto;
+  PriorityCallback priority_callback_;
+  GURL requested_url_;
+  bool missed_layout_ = false;
   LoadStarter start_load_;
   bool is_starting_load_ = false;
   // Whether it ended meanwhile, which the clients hear of from a task.

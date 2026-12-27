@@ -14,10 +14,15 @@
 
 namespace mitto {
 
+namespace fonts {
+class Font;
+}
+
 class ComputedStyle;
 
 // In pixels along the line, for a text that runs from left to right as a whole.
 float ComputeTextWidth(std::u16string_view text, const ComputedStyle& style);
+float ComputeTextWidth(std::u16string_view text, const fonts::Font& font);
 
 }  // namespace mitto
 

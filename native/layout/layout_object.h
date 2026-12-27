@@ -507,6 +507,8 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // The same for a box of the position `absolute` or `fixed` in this one.
   LayoutBox* ContainingBlockForAbsolutePosition() const;
   LayoutBox* ContainingBlockForFixedPosition() const;
+  // The nearest box that scrolls it, or null in a tree without a view.
+  LayoutBox* ContainingScrollContainer() const;
   // Itself where it is a box, else its ContainingBlock().
   LayoutBox* InclusiveContainingBlock();
   // The multicol container that breaks this into columns, or null. A box that
@@ -573,6 +575,17 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   void ClearNeedsLayout();
   // Marks its containers up to the view for what it needs itself.
   void MarkContainerChainForLayout();
+  // The part of it that says that Blink lays the containers out. It goes up to
+  // the view too, or only to a box that Blink lays out by itself as long as the
+  // view needs no layout.
+  void SetContainersNeedLayoutInBlink();
+  // Whether all that it needs a layout for is what Blink does not lay it out
+  // for, such as another transform.
+  bool NeedsLayoutButNotInBlink() const {
+    return NeedsLayout() && !needs_layout_in_blink_;
+  }
+  // The box that it is laid out with, which is the block for what is in a line.
+  LayoutObject* LaidOutWith();
   // Marks every box between a positioned one and its containing block, as
   // their last results may hold the place that it would have had in the flow.
   // The same for a column spanner, which their results hold as well.
@@ -595,6 +608,17 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   void SetTableColumnConstraintsDirty(bool is_dirty) {
     is_table_column_constraints_dirty_ = is_dirty;
   }
+
+  // Whether a change of its style may have moved it since Blink would last have
+  // laid it out, so that no scroll makes up for that.
+  bool ScrollAnchorDisablingStyleChanged() const {
+    return scroll_anchor_disabling_style_changed_;
+  }
+  void SetScrollAnchorDisablingStyleChanged(bool changed) {
+    scroll_anchor_disabling_style_changed_ = changed;
+  }
+  // Says so of the scroller around it, as it goes into the flow or out of it.
+  void SetScrollAnchorDisablingStyleChangedOnAncestor();
 
   // Whether its last results are not to be used again, as they are from a
   // layout that did not come to its end.
@@ -822,6 +846,13 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
 
   void InvalidateContainerIntrinsicLogicalWidths();
 
+  // SetNeedsLayoutAndIntrinsicWidthsRecalc() for a change of its style for
+  // which Blink lays out at most its containing block.
+  void SetNeedsLayoutButNotInBlink();
+  // The part of MarkContainerChainForLayout() that says that mitto lays the
+  // containers out.
+  void MarkContainerChain();
+
   // The document for an anonymous one.
   cppgc::Member<Node> node_;
   cppgc::Member<LayoutObject> parent_;
@@ -860,6 +891,11 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool is_grid_placement_dirty_ : 1 = true;
   bool is_subgrid_min_max_sizes_cache_dirty_ : 1 = true;
   bool is_table_column_constraints_dirty_ : 1 = false;
+  bool scroll_anchor_disabling_style_changed_ : 1 = false;
+  // Whether Blink lays it out too where it needs a layout, which ends what a
+  // change of its style says of scroll anchoring. If so, it does the same for
+  // each of its containers up to the one that it starts at.
+  bool needs_layout_in_blink_ : 1 = false;
 
   bool may_contain_anchor_ : 1 = false;
   bool whitespace_children_may_change_ : 1 = false;
