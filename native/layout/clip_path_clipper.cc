@@ -146,9 +146,10 @@ PhysicalBoxStrut MarginOutsets(const LayoutBoxModelObject& object) {
     }
     return LayoutUnit();
   };
-  return {
-      compute_margin(style.MarginTop()), compute_margin(style.MarginRight()),
-      compute_margin(style.MarginBottom()), compute_margin(style.MarginLeft())};
+  return {compute_margin(style.MarginTop()),
+          compute_margin(style.MarginRight()),
+          compute_margin(style.MarginBottom()),
+          compute_margin(style.MarginLeft())};
 }
 
 // GeometryBoxUtils::ReferenceBoxBorderBoxOutsets().
@@ -245,9 +246,9 @@ bool HitTestClipPath(const LayoutBoxModelObject& object,
     return location.Intersects(RoundedReferenceBox(geometry_box, object));
   }
 
-  const std::optional<Path> path =
-      GetBasicShapePath(list->First(), LocalReferenceBox(geometry_box, object),
-                        object.Style().EffectiveZoom());
+  const std::optional<Path> path = GetBasicShapePath(
+      list->First(), LocalReferenceBox(geometry_box, object),
+      object.Style().EffectiveZoom());
   return !path || location.Intersects(*path);
 }
 
