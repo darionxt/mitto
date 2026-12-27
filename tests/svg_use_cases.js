@@ -500,6 +500,24 @@ async (font) => {
       return found;
     },
   );
+  // Chrome places the text again for a new style of its path only if the path is in a resource, such as a <clipPath>.
+  await changed(
+    "a text whose path has another style",
+    `<style>.moved { d: path("M60 60h200") }</style><defs><path id=line d="M10 10h200" /></defs><clipPath><path id=in_clip d="M10 10h200" /></clipPath>
+     <text id=text><textPath href="#line">AB</textPath></text><text id=other><textPath href="#in_clip">AB</textPath></text>`,
+    (id) => {
+      const start = (key) => ((p) => `${near(p.x)},${near(p.y)}`)(id(key).getStartPositionOfChar(0));
+      const found = {};
+      const then = (key, change) => (["line", "in_clip"].forEach((path) => change(id(path))), (found[key] = `${start("text")} | ${start("other")}`));
+      then("start", () => {});
+      then("a d", (path) => path.style.setProperty("d", 'path("M30 30h200")'));
+      then("a layout of the text", () => id("text").setAttribute("dx", 1));
+      then("a class", (path) => (path.removeAttribute("style"), path.setAttribute("class", "moved")));
+      then("a transform", (path) => (path.style.transform = "translate(5px, 7px)"));
+      then("an attribute", (path) => (path.removeAttribute("style"), path.removeAttribute("class"), path.setAttribute("d", "M70 70h200")));
+      return found;
+    },
+  );
   await changed(
     "what a page reads of texts in an svg",
     `<text id=text>AB<tspan>A</tspan></text><text id=on><textPath id=path href="#p_line">BA</textPath></text>${paths}<defs><text id=in_defs>AAA</text></defs>

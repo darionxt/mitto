@@ -19812,6 +19812,8 @@ Files:
   native/layout/svg/layout_svg_inline.h
   native/layout/svg/layout_svg_inline_text.cc
   native/layout/svg/layout_svg_inline_text.h
+  native/layout/svg/layout_svg_model_object.cc
+  native/layout/svg/layout_svg_model_object.h
   native/layout/svg/layout_svg_path.cc
   native/layout/svg/layout_svg_path.h
   native/layout/svg/layout_svg_root.cc
@@ -23830,6 +23832,8 @@ Files of mitto:
   native/layout/svg/layout_svg_inline.h
   native/layout/svg/layout_svg_inline_text.cc
   native/layout/svg/layout_svg_inline_text.h
+  native/layout/svg/layout_svg_model_object.cc
+  native/layout/svg/layout_svg_model_object.h
   native/layout/svg/layout_svg_path.cc
   native/layout/svg/layout_svg_path.h
   native/layout/svg/layout_svg_root.cc
