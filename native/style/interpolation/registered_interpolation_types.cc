@@ -32,6 +32,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/check_op.h"
 #include "base/memory/raw_ptr_exclusion.h"
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
@@ -72,7 +73,6 @@
 #include "mitto/style/transform_blending.h"
 #include "mitto/style/transform_operations.h"
 #include "ui/gfx/geometry/size_f.h"
-#include "ui/gfx/geometry/transform.h"
 
 namespace mitto {
 
@@ -407,10 +407,9 @@ class TransformType final : public RegisteredInterpolationType {
     const TransformOperations& operations =
         InterpolableTransform::From(value).operations();
     if (values_ == Values::kFunction) {
-      // There is none where a neutral keyframe has nothing underneath that is a
-      // function, which Blink does not get over.
-      return operations.empty() ? MatrixValue(gfx::Transform(), /*zoom=*/1)
-                                : ValueOf(operations.front());
+      // A neutral keyframe has the function underneath by now.
+      CHECK_EQ(operations.size(), 1u);
+      return ValueOf(operations.front());
     }
     if (operations.empty()) {
       return base::MakeRefCounted<CssIdentifierValue>(CssValueId::kNone);
@@ -525,7 +524,10 @@ class ListType final : public RegisteredInterpolationType {
                             composite)
                         .interpolable_value);
     }
-    return ValueOf(std::move(sum));
+    InterpolationValue result = ValueOf(std::move(sum));
+    // As in Blink, where the value goes into the list underneath.
+    result.is_attr_tainted = underlying.is_attr_tainted;
+    return result;
   }
   scoped_refptr<const CssValue> CreateCssValue(
       const InterpolableValue& value,

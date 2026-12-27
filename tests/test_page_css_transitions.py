@@ -1689,6 +1689,83 @@ def test_a_transition_keeps_its_way(program: Path) -> None:
     assert got == ["250px", "250px", ["width"]]
 
 
+def test_transitions_of_registered_properties(program: Path) -> None:
+    """Values that go over by the property's syntax have a transition without `allow-discrete`."""
+    got = _evaluate(
+        program,
+        """
+        let count = 0;
+        const look = (syntax, from, to, behavior = '', property) => {
+          const name = `--x${++count}`;
+          CSS.registerProperty({ name, syntax, inherits: false, initialValue: from });
+          const element = add(`${name}: ${from}; transition: ${property ?? name} 100s linear ${behavior}`);
+          element.style.setProperty(name, to);
+          const value = read(element, name);
+          const transitions = element.getAnimations();
+          if (!transitions.length) return `none ${value}`;
+          pauseAt(element, 40000);
+          return read(element, name);
+        };
+        return {
+          length: look('<length>', '10px', '20px'),
+          percentage: look('<length-percentage>', '10px', '20%'),
+          color: look('<color>', 'rgb(0, 0, 0)', 'rgb(100, 100, 100)'),
+          transform: look('<transform-function>', 'scale(1)', 'scale(2)'),
+          transforms: look('<transform-list>', 'scale(1) rotate(0deg)', 'scale(2) rotate(10deg)'),
+          list: look('<number>#', '1, 2', '2, 4'),
+          // Blink starts one also where the matrix would wait for the box, which then changes in one step.
+          boxes: look('<transform-list>', 'translateX(50%)', 'scale(4)'),
+          ident: look('<custom-ident>', 'a', 'b'),
+          fewer: look('<number>#', '1, 2', '2'),
+          flat: look('<transform-list>', 'scale(0)', 'rotate(90deg)'),
+          discreteIdent: look('<custom-ident>', 'a', 'b', 'allow-discrete'),
+          discreteFewer: look('<number>#', '1, 2', '2', 'allow-discrete'),
+          discreteFlat: look('<transform-list>', 'scale(0)', 'rotate(90deg)', 'allow-discrete'),
+          // Chrome takes no custom property for one of all.
+          all: look('<length>', '10px', '20px', '', 'all'),
+        };
+        """,
+    )
+    assert got == {
+        "length": "14px",
+        "percentage": "calc(8% + 6px)",
+        "color": "rgb(40, 40, 40)",
+        "transform": "scale(1.4)",
+        "transforms": "scale(1.4) rotate(4deg)",
+        "list": "1.4, 2.8",
+        "boxes": "translateX(50%)",
+        "ident": "none b",
+        "fewer": "none 2",
+        "flat": "none rotate(90deg)",
+        "discreteIdent": "a",
+        "discreteFewer": "1, 2",
+        "discreteFlat": "scale(0)",
+        "all": "none 20px",
+    }
+
+
+def test_a_transition_of_a_registered_property_that_turns_back(program: Path) -> None:
+    """It goes back from where it is, in the time that it has taken so far, and events name it."""
+    got = _evaluate(
+        program,
+        """
+        CSS.registerProperty({ name: '--x', syntax: '<length>', inherits: true, initialValue: '0px' });
+        const element = add('--x: 10px; transition: --x 100s linear');
+        const child = add('width: var(--x)', element);
+        element.style.setProperty('--x', '20px');
+        pauseAt(element, 25000);
+        const there = [read(element, '--x'), read(child, 'width')];
+        element.style.setProperty('--x', '10px');
+        const back = only(element);
+        const { duration } = back.effect.getComputedTiming();
+        const keyframes = back.effect.getKeyframes().map((keyframe) => keyframe['--x']);
+        pauseAt(element, 12500);
+        return [...there, back.transitionProperty, duration, keyframes, read(element, '--x'), read(child, 'width')];
+        """,
+    )
+    assert got == ["12.5px", "12.5px", "--x", 25000, ["12.5px", "10px"], "11.25px", "11.25px"]
+
+
 _FROM_ATTRIBUTES = """
   sheet(`@property --string { syntax: "<string>"; inherits: false; initial-value: "" }
          @property --any { syntax: "*"; inherits: false }`);

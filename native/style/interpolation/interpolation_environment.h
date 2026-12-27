@@ -56,7 +56,7 @@ class InterpolationEnvironment {
   // value of the property, or null for a custom property in a circle.
   scoped_refptr<const CssValue> Resolve(const KeyframeValue& keyframe) const;
   // Gives the property the value, whose names are of `tree`. `is_attr_tainted`
-  // is KeyframeValue's.
+  // is InterpolationValue's.
   void Apply(const CssValue& value,
              StyleTreeId tree,
              bool is_attr_tainted) const;

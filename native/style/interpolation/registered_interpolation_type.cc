@@ -55,13 +55,8 @@ InterpolationValue RegisteredInterpolationType::MaybeConvertSingle(
   }
   value.is_attr_tainted |= keyframe.is_attr_tainted;
   if (keyframe.composite != CompositeOperation::kReplace && underlying) {
-    // Blink loses the mark of one of the two here where the type adds them up
-    // before the interpolation.
-    const bool is_attr_tainted =
-        value.is_attr_tainted || underlying.is_attr_tainted;
-    value = AddBeforeInterpolation(std::move(value), underlying,
-                                   keyframe.composite);
-    value.is_attr_tainted = is_attr_tainted;
+    return AddBeforeInterpolation(std::move(value), underlying,
+                                  keyframe.composite);
   }
   return value;
 }

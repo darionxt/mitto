@@ -20,8 +20,8 @@ namespace mitto {
 class InterpolationEnvironment;
 struct KeyframeValue;
 
-// There is one object of each class, for all of its properties, and it is
-// compared by its address.
+// The objects are constants, each for all the properties whose values it takes
+// in, and are compared by their addresses.
 class InterpolationType {
  public:
   InterpolationType(const InterpolationType&) = delete;
