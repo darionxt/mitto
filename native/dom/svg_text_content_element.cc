@@ -57,25 +57,6 @@ LayoutObject* TextOrInlineBox(const Element& element) {
              : nullptr;
 }
 
-// Reports `member` of an element of a text with a <textPath> in it, whose
-// characters are missing.
-void ReportIfKnownGapOfTextPath(const Element& element,
-                                std::string_view member) {
-  if (!element.IsConnected()) {
-    return;
-  }
-  const Element* outermost = &element;
-  for (const Element* current = &element; IsSVGElement(current);
-       current = current->ParentElement()) {
-    if (IsSVGElementNamed(current, u"text")) {
-      outermost = current;
-    }
-  }
-  if (HoldsSVGElementWithoutBox(*outermost)) {
-    ReportKnownGapOfGeometry(member);
-  }
-}
-
 // MarkForLayoutAndParentResourceInvalidation() for an element of a text, whose
 // positions are to be found again.
 void MarkTextForLayout(LayoutObject& layout_object) {
@@ -92,8 +73,6 @@ void MarkTextForLayout(LayoutObject& layout_object) {
 
 int32_t SVGTextContentElement::GetNumberOfChars() {
   UpdateStyleAndLayoutForNode(*this);
-  ReportIfKnownGapOfTextPath(
-      *this, "SVGTextContentElement.prototype.getNumberOfChars");
   const LayoutObject* const object = TextOrInlineBox(*this);
   return object
              ? static_cast<int32_t>(SvgTextQuery(*object).NumberOfCharacters())
@@ -102,8 +81,6 @@ int32_t SVGTextContentElement::GetNumberOfChars() {
 
 float SVGTextContentElement::GetComputedTextLength() {
   UpdateStyleAndLayoutForNode(*this);
-  ReportIfKnownGapOfTextPath(
-      *this, "SVGTextContentElement.prototype.getComputedTextLength");
   const LayoutObject* const object = TextOrInlineBox(*this);
   if (!object) {
     return 0;
@@ -116,9 +93,7 @@ float SVGTextContentElement::GetSubStringLength(
     uint32_t charnum,
     uint32_t nchars,
     bindings::ExceptionState& exception_state) {
-  if (!CheckCharacterIndex(charnum,
-                           "SVGTextContentElement.prototype.getSubStringLength",
-                           exception_state)) {
+  if (!CheckCharacterIndex(charnum, exception_state)) {
     return 0;
   }
   const SvgTextQuery query(*TextOrInlineBox(*this));
@@ -129,9 +104,7 @@ float SVGTextContentElement::GetSubStringLength(
 SVGPoint* SVGTextContentElement::GetStartPositionOfChar(
     uint32_t charnum,
     bindings::ExceptionState& exception_state) {
-  if (!CheckCharacterIndex(
-          charnum, "SVGTextContentElement.prototype.getStartPositionOfChar",
-          exception_state)) {
+  if (!CheckCharacterIndex(charnum, exception_state)) {
     return nullptr;
   }
   return SVGPoint::CreateDetached(
@@ -141,9 +114,7 @@ SVGPoint* SVGTextContentElement::GetStartPositionOfChar(
 SVGPoint* SVGTextContentElement::GetEndPositionOfChar(
     uint32_t charnum,
     bindings::ExceptionState& exception_state) {
-  if (!CheckCharacterIndex(
-          charnum, "SVGTextContentElement.prototype.getEndPositionOfChar",
-          exception_state)) {
+  if (!CheckCharacterIndex(charnum, exception_state)) {
     return nullptr;
   }
   return SVGPoint::CreateDetached(
@@ -153,9 +124,7 @@ SVGPoint* SVGTextContentElement::GetEndPositionOfChar(
 SVGRect* SVGTextContentElement::GetExtentOfChar(
     uint32_t charnum,
     bindings::ExceptionState& exception_state) {
-  if (!CheckCharacterIndex(charnum,
-                           "SVGTextContentElement.prototype.getExtentOfChar",
-                           exception_state)) {
+  if (!CheckCharacterIndex(charnum, exception_state)) {
     return nullptr;
   }
   return SVGRect::CreateDetached(
@@ -165,9 +134,7 @@ SVGRect* SVGTextContentElement::GetExtentOfChar(
 float SVGTextContentElement::GetRotationOfChar(
     uint32_t charnum,
     bindings::ExceptionState& exception_state) {
-  if (!CheckCharacterIndex(charnum,
-                           "SVGTextContentElement.prototype.getRotationOfChar",
-                           exception_state)) {
+  if (!CheckCharacterIndex(charnum, exception_state)) {
     return 0;
   }
   return SvgTextQuery(*TextOrInlineBox(*this)).RotationOfCharacter(charnum);
@@ -181,8 +148,6 @@ int32_t SVGTextContentElement::GetCharNumAtPosition(
     return -1;
   }
   UpdateStyleAndLayoutForNode(*this);
-  ReportIfKnownGapOfTextPath(
-      *this, "SVGTextContentElement.prototype.getCharNumAtPosition");
   const LayoutObject* const object = TextOrInlineBox(*this);
   return object ? SvgTextQuery(*object).CharacterNumberAtPosition(
                       gfx::PointF(ClampToFloat(point.x), ClampToFloat(point.y)))
@@ -193,9 +158,7 @@ void SVGTextContentElement::SelectSubString(
     uint32_t charnum,
     uint32_t nchars,
     bindings::ExceptionState& exception_state) {
-  if (!CheckCharacterIndex(charnum,
-                           "SVGTextContentElement.prototype.selectSubString",
-                           exception_state)) {
+  if (!CheckCharacterIndex(charnum, exception_state)) {
     return;
   }
   const uint32_t number_of_chars =
@@ -206,10 +169,8 @@ void SVGTextContentElement::SelectSubString(
 
 bool SVGTextContentElement::CheckCharacterIndex(
     uint32_t charnum,
-    std::string_view member,
     bindings::ExceptionState& exception_state) {
   UpdateStyleAndLayoutForNode(*this);
-  ReportIfKnownGapOfTextPath(*this, member);
   const LayoutObject* const object = TextOrInlineBox(*this);
   const uint32_t number_of_chars =
       object ? SvgTextQuery(*object).NumberOfCharacters() : 0;

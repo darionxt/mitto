@@ -98,6 +98,7 @@ namespace fonts {
 class FontCustomPlatformData;
 }  // namespace fonts
 
+class Document;
 class ExecutionContext;
 class Resource;
 class ResourceFetcher;
@@ -246,6 +247,10 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   // OtsParsingMessage() then says why, if it was not empty.
   const scoped_refptr<const fonts::FontCustomPlatformData>& GetCustomFontData();
   const std::string& OtsParsingMessage() const { return ots_parsing_message_; }
+  // SVGResourceDocumentContent::GetDocument(): the document of the body, which
+  // the first call parses for the <use> elements of `user`, or null for a load
+  // that has not ended or failed.
+  Document* GetSvgDocument(Document& user);
   // FontResource::StartLoadLimitTimersIfNecessary(), once text asks for the
   // font, which a preload may have loaded for a while by then.
   void StartLoadLimitTimersIfNecessary(ExecutionContext& context);
@@ -420,6 +425,7 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   std::optional<ImageHeader> image_;
   scoped_refptr<const fonts::FontCustomPlatformData> font_;
   std::string ots_parsing_message_;
+  cppgc::Member<Document> svg_document_;
   FontLoadLimit load_limit_ = FontLoadLimit::kLoadNotStarted;
   IntegrityMetadataSet integrity_;
   std::string charset_;

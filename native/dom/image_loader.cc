@@ -53,6 +53,7 @@
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/style_version.h"
 #include "mitto/dom/svg_image_element.h"
+#include "mitto/dom/tree_scope.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/geometry/physical_size.h"
@@ -60,6 +61,7 @@
 #include "mitto/layout/layout_image.h"
 #include "mitto/layout/layout_image_resource.h"
 #include "mitto/layout/natural_sizing_info.h"
+#include "mitto/layout/svg/layout_svg_image.h"
 #include "ui/gfx/geometry/size_f.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
@@ -363,7 +365,8 @@ GURL ImageLoader::ImageSourceToUrl(
   if (stripped.empty()) {
     return GURL();
   }
-  return element_->GetDocument().CompleteUrl(stripped);
+  // A copy in the shadow tree of a <use> has the URL of its element.
+  return OriginatingTreeScopeOf(*element_).GetDocument().CompleteUrl(stripped);
 }
 
 bool ImageLoader::ShouldLoadImmediately(const GURL& url) const {
@@ -663,8 +666,11 @@ void ImageLoader::UpdateImageState(Resource* new_image_content) {
 }
 
 LayoutImageResource* ImageLoader::GetLayoutImageResource() const {
-  const auto* const layout_image =
-      DynamicTo<LayoutImage>(element_->GetLayoutObject());
+  LayoutObject* const layout_object = element_->GetLayoutObject();
+  if (const auto* const svg_image = DynamicTo<LayoutSVGImage>(layout_object)) {
+    return svg_image->ImageResource();
+  }
+  const auto* const layout_image = DynamicTo<LayoutImage>(layout_object);
   // An image of the style doesn't belong to the loader.
   return layout_image && !layout_image->IsGeneratedContent()
              ? layout_image->ImageResource()

@@ -49,17 +49,11 @@ class SVGViewportResolver {
   explicit SVGViewportResolver(const LayoutObject* context);
   explicit SVGViewportResolver(const LayoutObject& context);
 
-  // For an element whose box would be in `parent` and is not made yet.
-  static SVGViewportResolver ForChildOf(const LayoutObject& parent);
-
   gfx::SizeF ResolveViewport() const;
   float ViewportDimension(SVGLengthMode mode) const;
 
  private:
-  SVGViewportResolver(const LayoutObject* context, const LayoutObject* parent);
-
   const LayoutObject* const context_object_;
-  const LayoutObject* const parent_;
 };
 
 float ValueForLength(const Length& length, float zoom, float dimension);
