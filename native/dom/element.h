@@ -97,6 +97,7 @@ class LayoutBox;
 class NamedNodeMap;
 class PseudoElement;
 class PseudoElementData;
+class ResizeObserverData;
 class ScrollPromiseResolver;
 class ShadowRoot;
 class StyleEngine;
@@ -802,6 +803,11 @@ class Element : public Node {
     return element_animations_.Get();
   }
   ElementAnimations& EnsureElementAnimations();
+  // The ResizeObservers that observe it, or null if none ever did.
+  ResizeObserverData* GetResizeObserverData() const {
+    return resize_observer_data_.Get();
+  }
+  ResizeObserverData& EnsureResizeObserverData();
   // Its size as @container sees it, which its layout tells, or null.
   ContainerSize* GetContainerSize() const { return container_size_.get(); }
   ContainerSize& EnsureContainerSize();
@@ -1348,6 +1354,7 @@ class Element : public Node {
   scoped_refptr<const ComputedStyle> box_style_;
   cppgc::Member<PseudoElementData> pseudo_elements_;
   cppgc::Member<ElementAnimations> element_animations_;
+  cppgc::Member<ResizeObserverData> resize_observer_data_;
   std::unique_ptr<ContainerSize> container_size_;
   std::unique_ptr<OutOfFlowData> out_of_flow_data_;
   gfx::Vector2dF saved_layer_scroll_offset_;

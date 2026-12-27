@@ -105,6 +105,7 @@
 #include "mitto/dom/property_set_css_style_declaration.h"
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/render_blocking_resource_manager.h"
+#include "mitto/dom/resize_observation.h"
 #include "mitto/dom/script_values.h"
 #include "mitto/dom/selector_query.h"
 #include "mitto/dom/shadow_root.h"
@@ -295,6 +296,7 @@ void Element::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(class_list_);
   visitor->Trace(pseudo_elements_);
   visitor->Trace(element_animations_);
+  visitor->Trace(resize_observer_data_);
   visitor->Trace(part_);
   visitor->Trace(dataset_);
   visitor->Trace(focusgroup_last_focused_);
@@ -2980,6 +2982,14 @@ ElementAnimations& Element::EnsureElementAnimations() {
     element_animations_ = bindings::MakeGarbageCollected<ElementAnimations>();
   }
   return *element_animations_;
+}
+
+ResizeObserverData& Element::EnsureResizeObserverData() {
+  if (!resize_observer_data_) {
+    resize_observer_data_ =
+        bindings::MakeGarbageCollected<ResizeObserverData>();
+  }
+  return *resize_observer_data_;
 }
 
 std::map<std::u16string, double>& Element::EnsureRandomBaseValues() {

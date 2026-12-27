@@ -10,28 +10,21 @@
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
-#include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
-#include "mitto/dom/dom_timer.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/popover_data.h"
-#include "mitto/dom/window.h"
-#include "mitto/layout/casting.h"
-#include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/test/dom/boxed_document.h"
-#include "mitto/test/dom/styled_document.h"
+#include "mitto/test/dom/shown_document.h"
 #include "mitto/test/unit_test.h"
 #include "v8/include/cppgc/common.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/testing.h"
-#include "v8/include/v8-context.h"
 #include "v8/include/v8-cppgc.h"
 #include "v8/include/v8-isolate.h"
-#include "v8/include/v8-local-handle.h"
 
 namespace mitto {
 
@@ -862,52 +855,6 @@ TEST(AnchorPositioningTest, LastSuccessfulFallbackInHiddenContent) {
       document.PlaceWith(u"height: 50px; position-try-fallbacks: flip-block"),
       "10x50@120,120");
 }
-
-// A document that a window shows, laid out by its reads and its frames alone.
-class ShownDocument {
- public:
-  explicit ShownDocument(std::u16string_view markup)
-      : document_(markup),
-        handle_scope_(v8::Isolate::GetCurrent()),
-        context_(v8::Context::New(v8::Isolate::GetCurrent())),
-        timers_(v8::Isolate::GetCurrent(), context_),
-        frames_(v8::Isolate::GetCurrent(), context_) {
-    // No event loop runs its frames.
-    frames_.DeferLifecycleUpdates();
-    Window* const window = Window::Create();
-    window->SetTimers(&timers_);
-    window->SetAnimationFrames(&frames_);
-    window->SetDocument(&*document_);
-  }
-  ShownDocument(const ShownDocument&) = delete;
-  ShownDocument& operator=(const ShownDocument&) = delete;
-  ~ShownDocument() {
-    document_->DefaultView()->SetAnimationFrames(nullptr);
-    document_->DefaultView()->SetTimers(nullptr);
-  }
-
-  void RunFrame() { frames_.RunPostLifecycleSteps(); }
-  bool WaitsForFrame() const { return frames_.HasScheduledFrameTasks(); }
-  bool IsLaidOut() const { return document_->DidFirstLayout(); }
-  void SetStyle(std::u16string_view id, std::u16string_view style) const {
-    document_.ById(id).SetAttributeWithoutValidation(u"style",
-                                                     std::u16string(style));
-  }
-  // What a script that reads it gets.
-  int TopOf(std::u16string_view id) const {
-    document_->UpdateStyleAndLayout();
-    return To<LayoutBox>(document_.ById(id).GetLayoutObject())
-        ->PhysicalLocation()
-        .top.ToInt();
-  }
-
- private:
-  const StyledDocument document_;
-  const v8::HandleScope handle_scope_;
-  const v8::Local<v8::Context> context_;
-  DOMTimerCoordinator timers_;
-  AnimationFrameController frames_;
-};
 
 std::u16string PageWithFallback() {
   return Page(base::StrCat({kAnchor,
