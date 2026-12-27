@@ -19,6 +19,7 @@ import mitto
 from mitto import _native
 from mitto._errors import PageError, PageInputError
 from tests.local_server import QuietServer
+from tests.page_tasks import start_task
 from tools.capture.input_form import input_normal_form
 from tools.capture.probe import RecordValue
 from tools.parity import BASELINES_DIRECTORY
@@ -356,6 +357,22 @@ def _move(window: Any, x: float, y: float) -> None:
     window.mouse.move([(x, y, 0)], timeout=_TIMEOUT)
 
 
+def _hold_until_input(page: Any, longest: int, *, then: int = 0) -> None:
+    """Have a script hold the page's main thread until it knows of an input, which `known` then says, but `longest`
+    milliseconds at most, and `then` milliseconds more."""
+    start_task(
+        page,
+        f"""
+          const pending = () => navigator.scheduling.isInputPending({{includeContinuous: true}});
+          let end = performance.now() + {longest};
+          while (performance.now() < end && !pending()) {{}}
+          window.known = performance.now() < end;
+          end = performance.now() + {then};
+          while (performance.now() < end) {{}}
+        """,
+    )
+
+
 def _taken(window: Any) -> dict[str, list[str]]:
     return window.evaluate("taken()", timeout=_TIMEOUT)
 
@@ -550,16 +567,7 @@ def test_a_move_back_into_the_viewport_counts_from_there(page: Any) -> None:
 
 def _hold_frames(page: Any) -> None:
     """Keep the page busy until the moves of the next call are there, so that they all wait for one frame."""
-    page.evaluate(
-        """setTimeout(() => {
-          const end = performance.now() + 20_000;
-          const pending = () => navigator.scheduling.isInputPending({includeContinuous: true});
-          while (performance.now() < end && !pending()) {}
-          const last = performance.now() + 300;
-          while (performance.now() < last) {}
-        }, 0); 0""",
-        timeout=_TIMEOUT,
-    )
+    _hold_until_input(page, 20_000, then=300)
 
 
 def test_a_frame_has_the_moves_since_the_one_before(page: Any) -> None:
@@ -643,15 +651,7 @@ def test_a_frame_knows_of_a_move_behind_the_one_that_it_gets(
 @pytest.mark.parametrize(("x", "is_known"), [(50, True), (150, False)], ids=["the-page", "a-frame-of-another-site"])
 def test_a_page_knows_of_the_moves_that_wait_for_it(session: mitto.Session, url: str, x: int, is_known: bool) -> None:
     with _open_page(session, f"{url}{list(CASES).index('a frame of another site')}") as page:
-        page.evaluate(
-            f"""setTimeout(() => {{
-              const end = performance.now() + {20_000 if is_known else 1_000};
-              const pending = () => navigator.scheduling.isInputPending({{includeContinuous: true}});
-              while (performance.now() < end && !pending()) {{}}
-              window.known = performance.now() < end;
-            }}, 0); 0""",
-            timeout=_TIMEOUT,
-        )
+        _hold_until_input(page, 20_000 if is_known else 1_000)
         # The first move of the mouse in the window.
         _move(page, x, 60)
         assert page.evaluate("known", timeout=_TIMEOUT) is is_known
