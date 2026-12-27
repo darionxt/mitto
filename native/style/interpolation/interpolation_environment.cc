@@ -5,7 +5,9 @@
 
 #include "mitto/style/interpolation/interpolation_environment.h"
 
+#include "base/check.h"
 #include "mitto/css/css_value.h"
+#include "mitto/style/interpolation/interpolation.h"
 #include "mitto/style/style_cascade.h"
 #include "mitto/style/style_resolver_state.h"
 
@@ -32,8 +34,15 @@ const ComputedStyle* InterpolationEnvironment::ParentStyle() const {
 }
 
 scoped_refptr<const CssValue> InterpolationEnvironment::Resolve(
-    const CssValue& value) const {
-  return cascade_.ResolveKeyframeValue(property_, value, resolver_);
+    const KeyframeValue& keyframe) const {
+  DCHECK(!keyframe.IsNeutral());
+  return cascade_.ResolveKeyframeValue(property_, *keyframe.value,
+                                       keyframe.tree, resolver_);
+}
+
+void InterpolationEnvironment::Apply(const CssValue& value,
+                                     StyleTreeId tree) const {
+  cascade_.ApplyKeyframeValue(property_, value, tree);
 }
 
 }  // namespace mitto

@@ -111,6 +111,10 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   // HTMLPlugInElement::IsImageType(): what the element names is an image,
   // by its type or its URL's.
   bool IsImageType() const;
+  // HTMLPlugInElement::GetLayoutEmbeddedObject(): whether the element's box
+  // is that of a frame or a plugin, whether or not it shows one, and not an
+  // image's or that of fallback content.
+  bool HasLayoutEmbeddedObject() const;
 
   // Element's: what makes any element focusable makes it so; otherwise it is
   // while it shows its frame or a plugin. Chrome makes a placeholder plugin,

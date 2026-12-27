@@ -1,5 +1,6 @@
 #include "mitto/input_messages.h"
 
+#include <algorithm>
 #include <utility>
 
 #include "base/check.h"
@@ -83,6 +84,23 @@ base::expected<InputSample, std::string> InputSampleReader::Next() {
         return base::unexpected("an input of a selector that is not UTF-8");
       }
       break;
+    case InputSampleKind::kMouseMove: {
+      uint32_t x = 0;
+      uint32_t y = 0;
+      if (!reader.U32(x) || !reader.U32(y)) {
+        return CutShort();
+      }
+      sample.x = static_cast<int32_t>(x);
+      sample.y = static_cast<int32_t>(y);
+      if (std::min(sample.x, sample.y) < kMinMousePlace ||
+          std::max(sample.x, sample.y) > kMaxMousePlace) {
+        return base::unexpected(
+            base::StrCat({"an input that moves the mouse to ",
+                          base::NumberToString(sample.x), ",",
+                          base::NumberToString(sample.y)}));
+      }
+      break;
+    }
     default:
       return base::unexpected(base::StrCat(
           {"an input of the unknown kind ", base::NumberToString(kind)}));

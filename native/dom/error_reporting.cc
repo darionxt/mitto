@@ -119,6 +119,23 @@ ErrorEvent* ErrorEventOf(v8::Isolate* isolate,
                                           info.column, exception);
 }
 
+// The ErrorEvent of an error of `execution_context` that no script threw, at
+// the place that CaptureSourceLocation() gives while none runs.
+ErrorEvent* ErrorEventWithoutException(ExecutionContext& execution_context,
+                                       const std::u16string& text) {
+  std::optional<MarkupPosition> position;
+  if (execution_context.IsWindow()) {
+    position = static_cast<Window&>(execution_context)
+                   .GetDocument()
+                   .ParsingLinePosition();
+  }
+  return ErrorEvent::CreateForScriptError(
+      text, execution_context.Url(),
+      position ? static_cast<uint32_t>(position->line + 1) : 0,
+      position ? static_cast<uint32_t>(position->column + 1) : 0,
+      v8::Local<v8::Value>());
+}
+
 }  // namespace
 
 ErrorMessageInfo::ErrorMessageInfo() = default;
@@ -170,12 +187,13 @@ void ReportUncaughtError(v8::Isolate* isolate,
   }
   bool canceled = false;
   EventTarget* const target = context->ErrorEventTarget();
-  if (target && !message.IsEmpty()) {
+  if (target && (!message.IsEmpty() || exception.IsEmpty())) {
     const v8::HandleScope handle_scope(isolate);
     // A script whose errors are muted shows the context's listeners nothing
     // of its error.
     const cppgc::Persistent<ErrorEvent> event(
-        message->IsSharedCrossOrigin()
+        exception.IsEmpty() ? ErrorEventWithoutException(*context, text)
+        : message->IsSharedCrossOrigin()
             ? ErrorEventOf(isolate, *context, message, exception, text)
             : ErrorEvent::CreateSanitized());
     event->SetTrusted(true);
@@ -208,6 +226,9 @@ std::u16string ExtractMessageForConsole(v8::Isolate* isolate,
 std::u16string MessageForConsole(v8::Isolate* isolate,
                                  v8::Local<v8::Value> exception,
                                  const std::u16string& text) {
+  if (exception.IsEmpty()) {
+    return text;
+  }
   const std::u16string for_console =
       ExtractMessageForConsole(isolate, exception);
   return for_console.empty() ? text : u"Uncaught " + for_console;

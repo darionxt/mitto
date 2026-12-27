@@ -25,7 +25,8 @@
 // though not the fieldset itself, which :disabled matches all the same. A
 // change of its disabled attribute, or of its legends, tells the
 // form-associated custom elements under it, or under its legends, whose
-// formDisabledCallback may hear of it.
+// formDisabledCallback may hear of it, and takes the focus from a control that
+// it leaves disabled.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/html_field_set_element.cc
 
@@ -84,10 +85,14 @@ class HTMLFieldSetElement final : public HTMLFormControlElement {
   bool RecalcWillValidate() const override;
 
  private:
-  // Blink's InvalidateDescendantDisabledStateAndFindFocusedOne(), but for the
-  // focus: the form-associated custom elements under `base` hear that the
-  // disabled state of an ancestor changed.
+  // Blink's InvalidateDescendantDisabledStateAndFindFocusedOne() in two parts,
+  // as few pages have an element that hears of it. This one tells the
+  // form-associated custom elements under `base` that the disabled state of an
+  // ancestor changed.
   static void InvalidateDescendantDisabledState(Node& base);
+  // The element under `base` that has the focus, if it is disabled, which
+  // loses it at once.
+  Element* FindDisabledFocusedElement(Node& base) const;
 
   cppgc::Member<HTMLCollection> elements_;
 };

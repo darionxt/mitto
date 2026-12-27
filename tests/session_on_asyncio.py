@@ -14,7 +14,7 @@ from types import TracebackType
 from typing import Any, Self
 
 import mitto
-from mitto._async_api import AsyncKeyboard, AsyncPage, AsyncPagePopup
+from mitto._async_api import AsyncKeyboard, AsyncMouse, AsyncPage, AsyncPagePopup
 from mitto._native import ConsoleMessage
 from mitto._page import PageNavigation
 
@@ -116,6 +116,17 @@ class _BlockingKeyboard:
         self._run(self._keyboard.type(text, **options))
 
 
+class _BlockingMouse:
+    """What AsyncMouse has, called on the event loop: what mitto._page.Mouse has."""
+
+    def __init__(self, mouse: AsyncMouse, run: _Run) -> None:
+        self._mouse = mouse
+        self._run = run
+
+    def move(self, path: Sequence[tuple[float, float, float]], **options: Any) -> None:
+        self._run(self._mouse.move(path, **options))
+
+
 class _BlockingPopup:
     """What AsyncPagePopup has, called on the event loop: what mitto._page.PagePopup has."""
 
@@ -149,6 +160,10 @@ class _BlockingPopup:
     @property
     def keyboard(self) -> _BlockingKeyboard:
         return _BlockingKeyboard(self._popup.keyboard, self._run)
+
+    @property
+    def mouse(self) -> _BlockingMouse:
+        return _BlockingMouse(self._popup.mouse, self._run)
 
     def type(self, selector: str, text: str, **options: Any) -> None:
         self._run(self._popup.type(selector, text, **options))
@@ -230,6 +245,10 @@ class _BlockingPage:
     @property
     def keyboard(self) -> _BlockingKeyboard:
         return _BlockingKeyboard(self._page.keyboard, self._run)
+
+    @property
+    def mouse(self) -> _BlockingMouse:
+        return _BlockingMouse(self._page.mouse, self._run)
 
     def type(self, selector: str, text: str, **options: Any) -> None:
         self._run(self._page.type(selector, text, **options))

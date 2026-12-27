@@ -114,8 +114,9 @@
 // scrolled: Element's and Window's. A read or a scroll brings the document's
 // style and layout up to date first, as Blink's members do.
 //
-// While nothing in a document has scrolled, every offset is 0, whatever the
-// layout, so a read then costs no layout. Many pages read scrollY as they load.
+// While nothing in a document has scrolled and no navigation is to scroll it,
+// every offset is 0, whatever the layout, so a read then costs no layout. Many
+// pages read scrollY as they load.
 //
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/frame/local_dom_window.cc
@@ -123,13 +124,12 @@
 // Upstream: third_party/blink/renderer/core/scroll/scrollable_area.cc
 // Upstream: third_party/blink/renderer/core/scroll/scrollable_area.h
 
-#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 
-#include "base/functional/bind.h"
 #include "base/numerics/safe_conversions.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -138,14 +138,18 @@
 #include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/input_type.h"
+#include "mitto/dom/navigation_scroll.h"
 #include "mitto/dom/scroll_promise_resolver.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/dom/window.h"
 #include "mitto/layout/adjust_for_absolute_zoom.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/geometry/axis.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_view.h"
+#include "mitto/layout/outline_rects.h"
+#include "mitto/layout/scroll_into_view_util.h"
 #include "mitto/layout/scrollable_area.h"
 #include "mitto/style/computed_style.h"
 #include "ui/gfx/geometry/vector2d_conversions.h"
@@ -199,26 +203,17 @@ ScrollPromiseResolver& MakeScrollPromiseResolver() {
   return *bindings::MakeGarbageCollected<ScrollPromiseResolver>();
 }
 
-// Has the promise wait for a scroll, which drops this if it goes nowhere.
-ScrollableArea::ScrollCallback OnFinishOf(ScrollPromiseResolver& resolver) {
-  return base::BindOnce(
-      [](std::unique_ptr<ScrollPromiseResolver::ActiveScrollTracker> tracker,
-         ScrollableArea::ScrollCompletionMode mode) {
-        if (mode ==
-            ScrollableArea::ScrollCompletionMode::kInterruptedByScroll) {
-          tracker->MarkInterrupted();
-        }
-      },
-      resolver.CreateActiveScrollTracker());
-}
-
-// Whether something in `document` may be scrolled. If so, its layout is up to
-// date. If not, the boxes that it may have are, since a style that a script
-// changes starts its transitions at such a read.
+// Whether something in `document` may be scrolled, or be so after its next
+// layout. If so, its layout is up to date. If not, the boxes that it may have
+// are, since a style that a script changes starts its transitions at such a
+// read.
 bool UpdateIfScrolled(Document& document) {
   const FrameScrolling* const frame_scrolling =
       document.ExistingFrameScrolling();
-  if (frame_scrolling && frame_scrolling->HasScrolled()) {
+  const NavigationScroll* const navigation_scroll =
+      document.ExistingNavigationScroll();
+  if ((frame_scrolling && frame_scrolling->HasScrolled()) ||
+      (navigation_scroll && navigation_scroll->AwaitsLayout())) {
     document.UpdateStyleAndLayout();
     return true;
   }
@@ -317,6 +312,44 @@ void ScrollViewport(const Document& document,
   }
 }
 
+// ScrollLogicalPosition of a script's options. An axis has `auto_position` for
+// `auto`: ResolveAutoAlignment(), as `scroll-snap-align` decides nothing while
+// Blink's ScrollIntoViewAlignAuto is off.
+scroll_into_view_util::LogicalPosition ToLogicalPosition(
+    std::u16string_view position,
+    scroll_into_view_util::LogicalPosition auto_position) {
+  using scroll_into_view_util::LogicalPosition;
+  if (position == u"start") {
+    return LogicalPosition::kStart;
+  }
+  if (position == u"center") {
+    return LogicalPosition::kCenter;
+  }
+  if (position == u"end") {
+    return LogicalPosition::kEnd;
+  }
+  return position == u"nearest" ? LogicalPosition::kNearest : auto_position;
+}
+
+// CreateScrollIntoViewParams(), for an element of the style.
+ScrollIntoViewParams ToParams(const bindings::ScrollIntoViewOptions& options,
+                              const ComputedStyle& style) {
+  using scroll_into_view_util::LogicalPosition;
+  const LogicalPosition block_position =
+      ToLogicalPosition(options.block, LogicalPosition::kStart);
+  const LogicalPosition inline_position =
+      ToLogicalPosition(options.inline_position, LogicalPosition::kNearest);
+  const auto align = [&](PhysicalAxis axis) {
+    return scroll_into_view_util::ResolveToPhysicalAlignment(
+        inline_position, block_position, axis, style);
+  };
+  return {.align_x = align(PhysicalAxis::kHorizontal),
+          .align_y = align(PhysicalAxis::kVertical),
+          .behavior = ToScrollBehavior(options.behavior),
+          .include_self = false,
+          .only_nearest_container = options.container == u"nearest"};
+}
+
 // Element::InActiveDocument().
 bool InActiveDocument(const Element& element) {
   return element.IsConnected() &&
@@ -402,7 +435,8 @@ v8::Local<v8::Promise> Element::ScrollTo(
   ScrollPromiseResolver& resolver = MakeScrollPromiseResolver();
   if (InActiveDocument(*this)) {
     ScrollElement(*this, ScrollBoxTo, ToRequest(options),
-                  "Element.prototype.scrollTo", OnFinishOf(resolver));
+                  "Element.prototype.scrollTo",
+                  resolver.CreateScrollCallback());
   }
   return resolver.CreateScriptPromise();
 }
@@ -416,9 +450,85 @@ v8::Local<v8::Promise> Element::ScrollBy(
   ScrollPromiseResolver& resolver = MakeScrollPromiseResolver();
   if (InActiveDocument(*this)) {
     ScrollElement(*this, ScrollBoxBy, ToRequest(options),
-                  "Element.prototype.scrollBy", OnFinishOf(resolver));
+                  "Element.prototype.scrollBy",
+                  resolver.CreateScrollCallback());
   }
   return resolver.CreateScriptPromise();
+}
+
+v8::Local<v8::Promise> Element::ScrollIntoView(
+    const bindings::ScrollIntoViewOptionsOrBoolean& arg) {
+  ScrollPromiseResolver& resolver = MakeScrollPromiseResolver();
+  bindings::ScrollIntoViewOptions options;
+  if (const bool* const align_to_top = std::get_if<bool>(&arg)) {
+    options.block = *align_to_top ? u"start" : u"end";
+    options.inline_position = u"nearest";
+  } else {
+    options = std::get<bindings::ScrollIntoViewOptions>(arg);
+  }
+  // scrollIntoViewWithOptions().
+  if (InActiveDocument(*this)) {
+    GetDocument().UpdateStyleAndLayout();
+    // The style that the element computes, as the root's box has the writing
+    // mode and the direction of the body.
+    if (GetLayoutObject() &&
+        ScrollIntoViewNoVisualUpdate(ToParams(options, *GetComputedStyle()),
+                                     &resolver)) {
+      FrameScrolling::ReportKnownGap("Element.prototype.scrollIntoView");
+    }
+  }
+  return resolver.CreateScriptPromise();
+}
+
+void Element::ScrollIntoViewIfNeeded(std::optional<bool> center_if_needed) {
+  if (!InActiveDocument(*this)) {
+    return;
+  }
+  GetDocument().UpdateStyleAndLayout();
+  const bool is_known_gap = center_if_needed.value_or(true)
+                                ? ScrollRectToVisible(ScrollIntoViewParams())
+                                : ScrollToNearestEdge();
+  if (is_known_gap) {
+    FrameScrolling::ReportKnownGap("Element.prototype.scrollIntoViewIfNeeded");
+  }
+}
+
+bool Element::ScrollToNearestEdge() {
+  if (!InActiveDocument(*this)) {
+    return false;
+  }
+  GetDocument().UpdateStyleAndLayout();
+  return ScrollRectToVisible({.align_x = ScrollAlignment::ToEdgeIfNeeded(),
+                              .align_y = ScrollAlignment::ToEdgeIfNeeded()});
+}
+
+bool Element::ScrollIntoViewNoVisualUpdate(const ScrollIntoViewParams& params,
+                                           ScrollPromiseResolver* resolver) {
+  if (!GetLayoutObject()) {
+    return false;
+  }
+  const bool is_known_gap = ScrollRectToVisible(params, resolver);
+  // Avoid creating a starting point before the first sequential focus
+  // navigation.
+  Document& document = GetDocument();
+  if (document.FocusedElement() ||
+      document.HasSequentialFocusNavigationStartingPoint()) {
+    document.SetSequentialFocusNavigationStartingPoint(this);
+  }
+  return is_known_gap;
+}
+
+bool Element::ScrollRectToVisible(const ScrollIntoViewParams& params,
+                                  ScrollPromiseResolver* resolver) {
+  const LayoutObject* const layout_object = GetLayoutObject();
+  if (!layout_object) {
+    return false;
+  }
+  // Node::BoundingBoxForScrollIntoView().
+  return scroll_into_view_util::ScrollRectToVisible(
+      *layout_object,
+      AbsoluteBoundingBoxRectHandlingEmptyInline(*layout_object), params,
+      resolver);
 }
 
 double Window::ScrollX() {
@@ -456,7 +566,7 @@ v8::Local<v8::Promise> Window::ScrollTo(
         (frame_scrolling && (frame_scrolling->HasScrolled() ||
                              frame_scrolling->HasAnimatingScrollableAreas()))) {
       ScrollViewport(document, ScrollBoxTo, ToRequest(options),
-                     OnFinishOf(resolver));
+                     resolver.CreateScrollCallback());
     }
   }
   return resolver.CreateScriptPromise();
@@ -473,7 +583,7 @@ v8::Local<v8::Promise> Window::ScrollBy(
     Document()->UpdateStyleAndLayout();
     ReportIfKnownGapOfLayout(*Document(), "Window.prototype.scrollBy");
     ScrollViewport(*Document(), ScrollBoxBy, ToRequest(options),
-                   OnFinishOf(resolver));
+                   resolver.CreateScrollCallback());
   }
   return resolver.CreateScriptPromise();
 }

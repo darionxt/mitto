@@ -2,10 +2,12 @@
 
 tests/text_control_box_cases.js runs on tests/data/text_control_box_page.html, which a local server serves at 127.0.0.1
 to a Page that a Session opened, and each case's value is compared with what Chrome for Testing 157.0.8103.79 on macOS
-gave for the same script on the same page, in tests/data/text_control_box_cases.json. The cases are the sizes of the
-controls by their attributes, styles and text, the baselines, the places of their text, the arrow of a field with a
-list, how far they scroll and what a point of them hits. The page's font, which the server makes, gives each character one width, and the page gives the
-buttons in the fields their sizes, so that no value depends on a system's fonts or controls.
+gave twice for the same script on the same page, in tests/data/text_control_box_cases.json. Chrome 157.0.8103.39 on
+Windows gave the same for all but the group "list" and three that came later, which it did not run: calc() widths in
+narrow boxes, white space without a box and highlights of two trees. The cases are the sizes of the controls by their
+attributes, styles and text, the baselines, the places of their text, the arrow of a field with a list, how far they
+scroll and what a point of them hits. The page's font, which the server makes, gives each character one width, and
+the page gives the buttons in the fields their sizes, so that no value depends on a system's fonts or controls.
 native/test/dom/text_control_boxes_test.cc looks at what does: the buttons and the scrollbars of Windows.
 docs/runtime.md, "Layout", says what a Page does.
 """
