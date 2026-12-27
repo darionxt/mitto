@@ -959,32 +959,46 @@ def test_transitions_in_hidden_content(program: Path) -> None:
     ]
 
 
-@pytest.mark.parametrize("change", ["opacity: 0", "width: 100px"])
-def test_the_end_of_a_transition_that_was_hidden(program: Path, change: str) -> None:
-    """It comes once the element shows again, also if a script has read the style since and asks for no frame."""
+@pytest.mark.parametrize(
+    ("change", "is_read"),
+    [("opacity: 0", False), ("opacity: 0", True), ("width: 100px", False), ("width: 100px", True)],
+)
+def test_the_end_of_a_transition_that_was_hidden(program: Path, change: str, is_read: bool) -> None:
+    """It comes in the frame after the one that shows the element again. The transition asks for that frame itself,
+    unless a script's read has taken it past its end since, as in Chrome."""
     got = _evaluate(
         program,
         f"""
-        const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
         const box = add();
-        const element = add('opacity: 1; width: 0px; transition: all 50ms', box);
+        const element = add('opacity: 1; width: 0px; transition: all 500ms', box);
         element.style.cssText += '{change}';
         const transition = only(element);
         const log = [];
         transition.finished.then(() => log.push('finished'));
         await transition.ready;
+        const end = performance.now() + 600;
         box.style.contentVisibility = 'hidden';
-        await wait(150);
-        read(element, 'opacity');
-        const seen = [transition.playState, log.length];
-        await wait(150);
-        seen.push(log.length);
+        // This frame's styles hide it, long before its end.
+        await nextFrame();
+        await task();
+        while (performance.now() < end);
+        // In the same task, as a frame that comes first would have the time that the read then sees.
+        if ({json.dumps(is_read)}) read(element, 'opacity');
+        const wait = () => new Promise((resolve) => setTimeout(resolve, 100));
+        await wait();
+        const seen = [log.length];
         box.style.contentVisibility = 'visible';
+        if ({json.dumps(is_read)}) {{
+          await wait();
+          // `playState` reads the style too, so that the other case does not ask for it.
+          seen.push(transition.playState, log.length);
+          await nextFrame();
+        }}
         await transition.finished;
         return [...seen, log.length];
         """,
     )
-    assert got == ["finished", 0, 0, 1]
+    assert got == [0, *(["finished", 0] if is_read else []), 1]
 
 
 def test_animations_in_hidden_content_that_a_script_reads(program: Path) -> None:
