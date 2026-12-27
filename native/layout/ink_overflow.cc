@@ -106,7 +106,6 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
-#include <vector>
 
 #include "base/check.h"
 #include "base/check_op.h"
@@ -469,6 +468,21 @@ gfx::RectF VisualOverflowRectOfChildren(const LayoutObject& container) {
   return visual_overflow;
 }
 
+// The layer after `layer` among those in `stay_within`, null after the last.
+const PaintLayer* NextInPreOrder(const PaintLayer& layer,
+                                 const PaintLayer& stay_within) {
+  if (const PaintLayer* const child = layer.FirstChild()) {
+    return child;
+  }
+  for (const PaintLayer* current = &layer; current != &stay_within;
+       current = current->Parent()) {
+    if (const PaintLayer* const sibling = current->NextSibling()) {
+      return sibling;
+    }
+  }
+  return nullptr;
+}
+
 // PaintLayer::KnownToClipSubtreeToPaddingBox().
 bool KnownToClipSubtreeToPaddingBox(const PaintLayer& layer) {
   const LayoutBox* const box = layer.GetLayoutBox();
@@ -479,20 +493,14 @@ bool KnownToClipSubtreeToPaddingBox(const PaintLayer& layer) {
   }
   // HasNonContainedAbsolutePositionDescendant() and
   // HasFixedPositionDescendant().
-  std::vector<const PaintLayer*> layers = {&layer};
-  while (!layers.empty()) {
-    const PaintLayer* const current = layers.back();
-    layers.pop_back();
-    for (const PaintLayer* child = current->FirstChild(); child;
-         child = child->NextSibling()) {
-      const LayoutObject& object = child->GetLayoutObject();
-      if (object.IsFixedPositioned()
-              ? !box->CanContainFixedPositionObjects()
-              : object.IsAbsolutePositioned() &&
-                    !object.Container()->IsDescendantOf(box)) {
-        return false;
-      }
-      layers.push_back(child);
+  for (const PaintLayer* descendant = NextInPreOrder(layer, layer); descendant;
+       descendant = NextInPreOrder(*descendant, layer)) {
+    const LayoutObject& object = descendant->GetLayoutObject();
+    if (object.IsFixedPositioned()
+            ? !box->CanContainFixedPositionObjects()
+            : object.IsAbsolutePositioned() &&
+                  !object.Container()->IsDescendantOf(box)) {
+      return false;
     }
   }
   return true;
@@ -778,16 +786,10 @@ const PaintLayer* InkOverflow::LayerOf(const LayoutObject& object) {
     return nullptr;
   }
   if (!layers_.contains(&object)) {
-    std::vector<const PaintLayer*> layers = {
-        &object.View()->HitTestLayers().RootLayer()};
-    while (!layers.empty()) {
-      const PaintLayer* const layer = layers.back();
-      layers.pop_back();
+    const PaintLayer& root = object.View()->HitTestLayers().RootLayer();
+    for (const PaintLayer* layer = &root; layer;
+         layer = NextInPreOrder(*layer, root)) {
       layers_.emplace(&layer->GetLayoutObject(), layer);
-      for (const PaintLayer* child = layer->FirstChild(); child;
-           child = child->NextSibling()) {
-        layers.push_back(child);
-      }
     }
   }
   const auto found = layers_.find(&object);
