@@ -20,6 +20,7 @@ from mitto import _native
 from mitto._errors import PageError, PageInputError
 from mitto._input import key_samples, move_samples
 from tests.local_server import QuietServer
+from tests.page_tasks import start_task
 from tools.capture.input_form import input_normal_form
 from tools.capture.probe import RecordValue
 from tools.parity import BASELINES_DIRECTORY
@@ -395,28 +396,18 @@ def _move(window: Any, x: float, y: float) -> None:
 
 def _hold_until_input(page: Any, longest: int, *, then: int = 0) -> None:
     """Have a script hold the page's main thread until it knows of an input, which `known` then says, but `longest`
-    milliseconds at most, and `then` milliseconds more.
-
-    The script runs once this returns, as an input that comes before it may have its frame first: in a page that has had no
-    frame for 100 ms, a frame goes before a timer.
-    """
-    held = f"held {len(page.console_messages)}"
-    page.evaluate(
-        f"""setTimeout(() => {{
-          console.log("{held}");
+    milliseconds at most, and `then` milliseconds more."""
+    start_task(
+        page,
+        f"""
           const pending = () => navigator.scheduling.isInputPending({{includeContinuous: true}});
           let end = performance.now() + {longest};
           while (performance.now() < end && !pending()) {{}}
           window.known = performance.now() < end;
           end = performance.now() + {then};
           while (performance.now() < end) {{}}
-        }}, 0); 0""",
-        timeout=_TIMEOUT,
+        """,
     )
-    end = time.monotonic() + _TIMEOUT
-    while all(message.text != held for message in page.console_messages):
-        assert time.monotonic() < end, "the script never ran"
-        time.sleep(0.001)
 
 
 def _taken(window: Any) -> dict[str, list[str]]:
