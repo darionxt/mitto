@@ -152,7 +152,7 @@ class MouseEventManager final
 
   // Of the topmost document of a process: a layout or a scroll in it or in a
   // frame of it may have brought something else under the mouse.
-  void MarkHoverStateDirty() { hover_state_dirty_ = true; }
+  void MarkHoverStateDirty();
   // Then gives the events of a move that did not take place, which fires none
   // but those of what the mouse leaves and enters.
   void RecomputeMouseHoverStateIfNeeded();
