@@ -97,6 +97,7 @@
   "range: vertical": "30x129 30x200 16x129",
   "range: with a datalist": "129x22 129x16",
   "range: a datalist that comes": "129x16 129x22 129x16",
+  "range: another datalist, or none": "129x22 129x16 129x22 129x16 129x22 129x16 129x22 129x22 129x16 129x22 129x16",
   "range: scrolling": "50,16,50,16",
   "color: the swatch": "50x27 48x46 42x42 50x27 30x32 24x28 50x27 102x14 96x10 50x27 12x54 6x50",
   "color: with a datalist": "50x27 12x14",
@@ -104,6 +105,7 @@
   "file: buttons": "408x26 (148px 26px 0px 6px inline-block); 408x26 (300px 26px 0px 6px inline-block); 408x50 (500px 50px 0px 6px inline-block); 408x20 (auto auto 0px 6px none); 408x66 (148px 26px 20px 6px inline-block); 584x66 (412px 66px 0px 6px inline-block); 408x20 (132px 20px 0px 0px inline-block); 408x26 (148px 26px 0px 6px block); 408x46 (148px 26px 0px 6px block); 408x20 (148px 26px 0px 6px block); 408x26 (204px 26px 0px 6px inline-block); 408x26 (400px 20px 0px 6px inline-block); 540x26 (368px 26px 0px 6px inline-block); 408x148 (26px 148px 0px 1px inline-block); 764x104 (148px 26px 0px 6px inline-block)",
   "file: a new number of files": "148px 26px 0px 6px inline-block; 160px 26px 0px 6px inline-block; 148px 26px 0px 6px inline-block",
   "file: the button in a fieldset that is disabled": "false true; true false; true false; true false; false true; true false; false true; true false; false false; false true; false true; true false; false true; true false; false true",
+  "file: the button in the legend of a changed fieldset": "false false; false false; false false; true true; false false; false false; true true; false false; false false; true true; false false; false false",
   "file: scrolling": "50,26,316,26",
   "meter: parts": "200x40 200x40 0x0 0x0 0x30 0x30 20x20 20x20 0x0 0x0 0x0 0x0 2x60 0x60 0x0 0x0 0x0 0x0 0x0 0x0 0x0 0x0 0x0 0x0",
   "progress: parts": "0x0 200x40 200x40 0x0 0x0 0x0 0x0 0x30 0x30 0x0 20x20 20x20 0x0 200x40 200x40 0x0 0x0 0x0 0x0 0x30 0x30 0x0 20x20 20x20 0x0 0x0 0x0 0x0 0x0 0x0 0x0 0x0 0x0 0x0 20x20 20x20",
@@ -111,9 +113,12 @@
   "meter: which value": "0x20 0x20 0x60 0x40 0x20 0x60 0x40 0x40 0x20",
   "progress: a new value": "100x0 100x25 100x50 100x100 100x0 100x0",
   "a control's look that changes": "13x13 129x16 0x0 100x20; 0x0 129x16 0x0 100x20; 13x13 129x16 0x0 100x20; 0x0 129x16 0x0 100x20",
+  "image: where a click was": "a.x=17&a.y=7 | a.x=-3&a.y=-3 | a.x=197&a.y=-53 | a.x=17&a.y=8 | x=9&y=11 | x=54&y=34 | x=27&y=17 | x=5&y=6 | x=12&y=13 | x=0&y=47 | a.x=0&a.y=0 | a.x=0&a.y=0",
+  "image: where a click was, for a dialog": "false 11,13 false 0,0",
   "types that change": "13x13 408x26 129x16 50x27 88x26 13x13 16x26 0x0 76x26",
   "pseudo-elements of parts": "true 129px inline-block; true 129px inline-block; false  ; true 50px inline-block; true 408px inline-block; true auto inline",
   "what a point hits": "true,true,true,true,true,true,true,true,true,true",
+  "audio and video: the caret at a point": "DIV,1,DIV,1, DIV,1,DIV,1; DIV,1,DIV,1, DIV,1,DIV,1; VIDEO,0,VIDEO,0, DIV,2,DIV,2; DIV,1,DIV,1, DIV,1,DIV,1",
   "the text of a button in the page's": "aef,aef,5,DIV"
  }
 }
