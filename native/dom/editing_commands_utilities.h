@@ -70,6 +70,7 @@ bool IsTableCell(const Node& node);
 bool IsTableStructureNode(const Node& node);
 // The table right before or after `position`, or null.
 Element* TableElementJustBefore(const Position& position);
+Element* TableElementJustBefore(const PositionInFlatTree& position);
 Element* TableElementJustAfter(const Position& position);
 
 // The nearest node from the anchor of `position` up of which `is_of_type` is
