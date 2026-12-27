@@ -6,8 +6,9 @@ twice for the same script on the same page, or Chrome 157.0.8103.39 on Windows w
 `innerWidth` after another zoom still goes by the old one. tests/data/frame_viewport_cases.json has both. The cases are
 the sizes of frames by the boxes of their elements, those of objects by the SVG documents in them, what a frame reads
 before the document around it has laid out, without a box and after a navigation, the zoom of those elements, and what
-another size does and in which order: `resize`, media queries and viewport units. Each frame has the page's site. No
-value depends on a font or a scrollbar. docs/runtime.md, "Frames", says what a Page does.
+another size does and in which order: `resize`, media queries and viewport units, and what a document that has just come
+makes of its first size: `resize`, transitions and which files the server is asked for. Each frame has the page's
+site. No value depends on a font or a scrollbar. docs/runtime.md, "Frames", says what a Page does.
 """
 
 import http.server
@@ -16,6 +17,7 @@ import threading
 from collections import defaultdict
 from pathlib import Path
 from typing import Any, ClassVar
+from urllib.parse import unquote
 
 import pytest
 
@@ -28,6 +30,8 @@ from tests.local_server import QuietServer
 _MACHINE = mitto.Machine.draw(seed=1, display_width=1920, display_height=1080, scale=1.0)
 # Longer than the page's load and the cases' frames take, even on a busy runner.
 _TIMEOUT_SECONDS = 120.0
+# How long a document has to ask for its first file.
+_ASK_SECONDS = 10.0
 _TESTS = Path(__file__).resolve().parent
 _CASES = (_TESTS / "frame_viewport_cases.js").read_text(encoding="utf-8")
 # The page and what its frames show, as the recording's server had them.
@@ -69,9 +73,14 @@ _CHROME_CASES: dict[str, str] = _RECORD["cases"] | _RECORD["windows_cases"]
 
 
 class _PageHandler(http.server.BaseHTTPRequestHandler):
-    """Serves `_PAGES`, `_HELD` once it may, and an empty 404 at any other path."""
+    """Serves `_PAGES`, `_HELD` once it may, the page that "/echo/" has in its path, and an empty 404 at any other path.
 
-    _lock = threading.Lock()
+    "/asked/<key>" lists the files with that key in their name that were asked for, in the order of their names, once
+    there is one, and says "nothing" if there is none for `_ASK_SECONDS`.
+    """
+
+    _lock = threading.Condition()
+    _asked: ClassVar[list[str]] = []
     _released: ClassVar[defaultdict[str, threading.Event]] = defaultdict(threading.Event)
 
     def do_GET(self) -> None:
@@ -83,8 +92,16 @@ class _PageHandler(http.server.BaseHTTPRequestHandler):
         elif kind == "held":
             content_type, page = _HELD[rest[0]]
             self._event(rest[1]).wait(_TIMEOUT_SECONDS)
+        elif kind == "echo":
+            page = unquote(rest[0]).encode()
+        elif kind == "asked":
+            page = self._files_asked_for(f"-{rest[0]}")
         elif self.path in _SVG_DOCUMENTS:
             content_type, page = "image/svg+xml", _SVG_DOCUMENTS[self.path]
+        else:
+            with self._lock:
+                self._asked.append(kind)
+                self._lock.notify_all()
         self.send_response(404 if page is None else 200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(page or b"")))
@@ -92,10 +109,17 @@ class _PageHandler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(page or b"")
 
     @classmethod
-    def hold_all(cls) -> None:
-        """Hold again what earlier runs have released."""
+    def start_again(cls) -> None:
+        """Hold again what earlier runs have released, and forget what they asked for."""
         with cls._lock:
             cls._released.clear()
+            cls._asked.clear()
+
+    def _files_asked_for(self, key: str) -> bytes:
+        with self._lock:
+            self._lock.wait_for(lambda: any(key in name for name in self._asked), _ASK_SECONDS)
+            names = sorted(name.replace(key, "") for name in self._asked if key in name)
+        return ", ".join(names or ["nothing"]).encode()
 
     def _event(self, number: str) -> threading.Event:
         with self._lock:
@@ -113,7 +137,7 @@ def _run(script: str) -> str:
     if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
         pytest.skip("no Page program beside the library")
     # A worker that comes back to these tests runs the cases again.
-    _PageHandler.hold_all()
+    _PageHandler.start_again()
     server = QuietServer(("127.0.0.1", 0), _PageHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
