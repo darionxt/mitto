@@ -20,7 +20,7 @@ import pytest
 import mitto
 from mitto import _native
 from mitto._errors import PageError, PageInputError
-from mitto._input import key_samples, move_samples
+from mitto._input import button_samples, key_samples, move_samples
 from tests.local_server import QuietServer
 from tools.capture.input_form import input_normal_form
 from tools.parity import BASELINES_DIRECTORY
@@ -1129,8 +1129,8 @@ def _moved(place: str, count: int) -> list[str]:
     return [f"pointermove {place} of {count}", f"mousemove {place}"]
 
 
-# Places that the mouse goes to and keys that go down and up, but for Shift, which goes the way that is said, and what the
-# window hears of them, with whether it listens for pointerrawupdate. All of them come while a script runs. As Chrome for
+# Places that the mouse goes to, clicks there, and keys that go down and up, but for Shift, which goes the way that is
+# said, and what the window hears of them, with whether it listens for pointerrawupdate. All of them come while a script runs. As Chrome for
 # Testing 157.0.8103.79 gave them on macOS, headless, from DevTools' Input domain, twice.
 _WAITING_CASES: dict[str, tuple[bool, list[tuple[int, int] | str], list[str]]] = {
     "a key between moves": (False, [(50, 50), "a", (60, 60)], [*_moved("60,60", 2), "keydown a", "keyup a"]),
@@ -1149,6 +1149,11 @@ _WAITING_CASES: dict[str, tuple[bool, list[tuple[int, int] | str], list[str]]] =
         [(50, 50), "a", (60, 60)],
         ["pointerrawupdate 60,60 of 2", *_moved("60,60", 2), "keydown a", "keyup a"],
     ),
+    "a click between moves": (
+        False,
+        [(50, 50), "click", (60, 60)],
+        [*_moved("50,50", 1), "mousedown 50,50", "mouseup 50,50", *_moved("60,60", 1)],
+    ),
 }
 
 
@@ -1159,12 +1164,15 @@ def test_a_move_joins_the_one_before_a_key_while_both_wait(page: Any, name: str)
     for step in steps:
         if not isinstance(step, str):
             samples += move_samples([(*step, 0)], 1.0)
+        elif step == "click":
+            samples += button_samples("left", down=True, after=None) + button_samples("left", down=False, after=None)
         elif step[0] in "+-":
             samples += key_samples(step[1:], down=step[0] == "+", after=None)
         else:
             samples += key_samples(step, down=True, after=None) + key_samples(step, down=False, after=None)
     _move(page, 20, 20)
-    types = ["pointermove", "mousemove", "keydown", "keyup", *(["pointerrawupdate"] if has_raw_updates else [])]
+    types = ["pointermove", "mousemove", "mousedown", "mouseup", "keydown", "keyup"]
+    types += ["pointerrawupdate"] if has_raw_updates else []
     page.evaluate(
         f"""{{
           window.seen = [];
