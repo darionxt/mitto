@@ -305,7 +305,11 @@ std::optional<scoped_refptr<const CssVariableData>> StyleCascade::FindVariable(
     // Either this property or one that it needs is in the circle.
     return std::nullopt;
   }
-  return base::WrapRefCounted(state_.builder().GetVariableData(name));
+  const CssVariableData* data = state_.builder().GetVariableData(name);
+  if (data && !resolver.AllowSubstitution(*data)) {
+    data = nullptr;
+  }
+  return base::WrapRefCounted(data);
 }
 
 bool StyleCascade::ResolveVarInto(CssTokenStream& stream,

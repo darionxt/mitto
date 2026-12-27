@@ -93,7 +93,8 @@ InterpolationValue ValueOf(Keyword keyword) {
 
 }  // namespace
 
-bool CssKeywordInterpolationType::IsDiscrete() const {
+bool CssKeywordInterpolationType::IsDiscrete(
+    const PairwiseInterpolationValue& pair) const {
   return property_id_ != CssPropertyId::kVisibility;
 }
 
