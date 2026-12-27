@@ -515,36 +515,39 @@ HOVER_CASES = {
             ("document.querySelector('#dialog').close()", "html body under"),
         ],
     ),
-    # These are read from Blink's Element::SetIsInTopLayer(), not recorded: what closes is in the top layer until its
-    # `overlay` says otherwise.
+    # The rest is read from Blink's Element::SetIsInTopLayer() and ApplyInertness(), not recorded: what closes is in the
+    # top layer until its `overlay` says otherwise. The first two are always shown, as one that only a transition of
+    # `display` still shows is inert, like the last.
     "a popover that a transition keeps in the top layer": HoverCase(
+        '<div id="under"></div><div id="popover" popover style="display: block; inset: auto; left: 0; top: 0; '
+        'transition: overlay 100s allow-discrete"><div id="inside"></div></div>',
+        [
+            ((50, 50), "html body popover inside"),
+            ("document.querySelector('#popover').showPopover()", "popover inside"),
+            # The way back from a transition that has only begun is short.
+            (_FINISH, "popover inside"),
+            ("document.querySelector('#popover').hidePopover()", "popover inside"),
+            (_FINISH, "html body popover inside"),
+        ],
+    ),
+    "a modal dialog that a transition keeps in the top layer": HoverCase(
+        '<div id="under"></div><dialog id="dialog" style="display: block; width: 50px; height: 50px; margin: 0; '
+        'padding: 0; border: 0; transition: overlay 100s allow-discrete"></dialog>',
+        [
+            ("document.querySelector('#dialog').showModal()", ""),
+            (_FINISH, ""),
+            ((20, 20), "dialog"),
+            ("document.querySelector('#dialog').close()", "dialog"),
+            (_FINISH, "html body dialog"),
+        ],
+    ),
+    "a popover on its way out": HoverCase(
         '<div id="under"></div><div id="popover" popover style="inset: auto; left: 0; top: 0; '
         'transition: overlay 100s allow-discrete, display 100s allow-discrete"><div id="inside"></div></div>',
         [
             ((50, 50), "html body under"),
             ("document.querySelector('#popover').showPopover()", "popover inside"),
-            ("document.querySelector('#popover').hidePopover()", "popover inside"),
-            (_FINISH, "html body under"),
-        ],
-    ),
-    "a popover that a transition keeps out of the top layer": HoverCase(
-        '<div id="under"></div><div id="popover" popover style="inset: auto; left: 0; top: 0; '
-        'transition: display 100s allow-discrete"><div id="inside"></div></div>',
-        [
-            ((50, 50), "html body under"),
-            ("document.querySelector('#popover').showPopover()", "popover inside"),
-            ("document.querySelector('#popover').hidePopover()", "html body popover inside"),
-            (_FINISH, "html body under"),
-        ],
-    ),
-    "a modal dialog that a transition keeps in the top layer": HoverCase(
-        '<div id="under"></div><dialog id="dialog" style="width: 50px; height: 50px; margin: 0; padding: 0; border: 0; '
-        'transition: overlay 100s allow-discrete, display 100s allow-discrete"></dialog>',
-        [
-            ("document.querySelector('#dialog').showModal()", ""),
-            ((20, 20), "dialog"),
-            ("document.querySelector('#dialog').close()", "dialog"),
-            (_FINISH, "html body under"),
+            ("document.querySelector('#popover').hidePopover()", "html body under"),
         ],
     ),
 }
