@@ -13,6 +13,7 @@
 #include <string_view>
 
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/compare_positions.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/edit_command.h"
 #include "mitto/dom/editing_commands_utilities.h"
@@ -28,6 +29,8 @@
 #include "mitto/dom/selection_template.h"
 #include "mitto/dom/stored_position.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/visible_position.h"
+#include "mitto/dom/visible_units.h"
 #include "mitto/test/dom/editing_document.h"
 #include "mitto/test/dom/test_frame.h"
 #include "mitto/test/unit_test.h"
@@ -56,6 +59,7 @@ class SampleCommand final : public CompositeEditCommand {
   using CompositeEditCommand::InsertNodeBefore;
   using CompositeEditCommand::IsRemovableBlock;
   using CompositeEditCommand::MergeIdenticalElements;
+  using CompositeEditCommand::MoveParagraph;
   using CompositeEditCommand::MoveRemainingSiblingsToNewParent;
   using CompositeEditCommand::PositionOutsideTabSpan;
   using CompositeEditCommand::RebalanceWhitespaceAt;
@@ -451,6 +455,89 @@ TEST(CompositeEditCommandTest, ReplaceSelectedTextInNode) {
 }
 
 // Edits, and what the editor keeps of them.
+
+TEST(CompositeEditCommandTest, MoveParagraphWithBr) {
+  EditedDocument document(
+      u"<ol><li id=li><span><br id=br1></span></li></ol><br id=br2>");
+  const Element& li = document.ById(u"li");
+  Element& br1 = document.ById(u"br1");
+  br1.ParserAppendChild(Text::Create(*document, u"x"));
+  document->UpdateStyleAndLayout();
+
+  // The start precedes the end, but when using MostFor/BackwardCaretPosition
+  // to constrain the range, the resulting end would precede the start.
+  const Position start =
+      CreateVisiblePosition(Position::FirstPositionInNode(li)).GetPosition();
+  const Position end =
+      CreateVisiblePosition(Position::LastPositionInNode(li)).GetPosition();
+  const Position destination =
+      CreateVisiblePosition(Position::BeforeNode(document.ById(u"br2")))
+          .GetPosition();
+  EXPECT_TRUE(start == Position::BeforeNode(br1));
+  EXPECT_TRUE(end == Position(&br1, 0u));
+  EXPECT_TRUE(ComparePositions(start, end) < 0);
+  EXPECT_TRUE(ComparePositions(MostForwardCaretPosition(start),
+                               MostBackwardCaretPosition(end)) > 0);
+
+  // Should not crash
+  document.Sample().MoveParagraph(start, end, destination, document.State());
+  EXPECT_FALSE(document.State().IsAborted());
+  EXPECT_EQ(document.Body(),
+            u"<ol><li id=\"li\"><span><br id=\"br1\"></span></li></ol>"
+            u"<br id=\"br2\">");
+}
+
+TEST(CompositeEditCommandTest, MoveParagraphWithInlineBlocks) {
+  EditedDocument document(
+      u"<style>span {display: inline-block; width: 0; height: 10px}</style>"
+      u"<div id=div><span id=a></span><span id=b></span>&#x20;</div>"
+      u"<br id=br>");
+  document->UpdateStyleAndLayout();
+  const std::u16string before = document.Body();
+  const Element& div = document.ById(u"div");
+  const Position start =
+      CreateVisiblePosition(Position::FirstPositionInNode(div)).GetPosition();
+  const Position end =
+      CreateVisiblePosition(Position::LastPositionInNode(div)).GetPosition();
+  EXPECT_TRUE(start == Position::BeforeNode(document.ById(u"a")));
+  EXPECT_TRUE(end == Position::BeforeNode(document.ById(u"b")));
+
+  // Should not crash
+  document.Sample().MoveParagraph(
+      start, end,
+      CreateVisiblePosition(Position::BeforeNode(document.ById(u"br")))
+          .GetPosition(),
+      document.State());
+  EXPECT_FALSE(document.State().IsAborted());
+  EXPECT_EQ(document.Body(), before);
+}
+
+// http://crbug.com/1310613
+TEST(CompositeEditCommandTest, MoveParagraphWithTableAndCaption) {
+  EditedDocument document(
+      u"<style>table { writing-mode: vertical-lr; }"
+      u"caption { appearance: radio; }</style>"
+      u"<table><caption id=host><div><br id=br></div><input id=input></caption>"
+      u"</table>");
+  document->SetDesignMode(u"on");
+  document->UpdateStyleAndLayout();
+  const Element& input = document.ById(u"input");
+  const Position start =
+      CreateVisiblePosition(Position::FirstPositionInNode(input)).GetPosition();
+  const Position end =
+      CreateVisiblePosition(Position::AfterNode(input)).GetPosition();
+  EXPECT_TRUE(start == Position::BeforeNode(input));
+  EXPECT_TRUE(end == Position::AfterNode(input));
+
+  // Should not crash.
+  document.Sample().MoveParagraph(
+      start, end,
+      CreateVisiblePosition(Position::BeforeNode(document.ById(u"br")))
+          .GetPosition(),
+      document.State());
+  EXPECT_FALSE(document.State().IsAborted());
+  EXPECT_EQ(document.Host(), u"<div><input id=\"input\"></div>");
+}
 
 TEST(EditorTest, UndoAndRedo) {
   const EditedDocument document(

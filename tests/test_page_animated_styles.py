@@ -7,6 +7,7 @@ Animations and CSS that Chrome passes. An animation is paused at the time that a
 about time passing.
 """
 
+import base64
 import json
 import os
 import subprocess
@@ -14,6 +15,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
+from tests.page_fonts import font
 
 _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
 _TIMEOUT_SECONDS = 60
@@ -172,6 +175,75 @@ _VALUE_CASES: list[tuple[str, str, str, dict[float, str]]] = [
     ("grid-template-rows", "['10px 20px', '10px']", "", {0.4: "10px 20px", 0.5: "10px"}),
     ("column-rule-color", "['repeat(2, red)', 'blue']", "", {0.3: "rgb(179, 0, 77), rgb(179, 0, 77)"}),
     ("row-rule-width", "['10px, 20px', '30px']", "row-rule-style: solid", {0.5: "20px, 25px"}),
+    # Images, of which Chrome shows a cross-fade() that a sheet may not have yet, and only of a url() in a background.
+    (
+        "border-image-source",
+        "['url(data:,a)', 'linear-gradient(red, blue)']",
+        "",
+        {
+            0: 'url("data:,a")',
+            0.25: 'cross-fade(url("data:,a") 75%, linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255)))',
+        },
+    ),
+    ("list-style-image", "['none', 'url(data:,b)']", "", {0.4: "none", 0.5: 'url("data:,b")'}),
+    (
+        "background-image",
+        "['url(data:,a), url(data:,b)', 'url(data:,c)']",
+        "",
+        {0.25: ", ".join(f'cross-fade(url("data:,{name}") 75%, url("data:,c"))' for name in "ab")},
+    ),
+    (
+        "background-image",
+        "['linear-gradient(red, blue)', 'url(data:,b)']",
+        "",
+        {0.4: "linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))", 0.5: 'url("data:,b")'},
+    ),
+    ("mask-image", "['url(data:,a)', 'url(data:,b)']", "", {0.4: 'url("data:,a")', 0.5: 'url("data:,b")'}),
+    ("border-image-slice", "['0', '1 fill']", "", {0.4: "0", 0.5: "1 fill"}),
+    ("border-image-slice", "['0 10%', '1 20%']", "", {0.25: "0.25 12.5%"}),
+    ("border-image-slice", "['calc(-10)', '20']", "", {0: "0", 0.5: "5"}),
+    # An animated number of the image's pixels is zoomed, unlike a declared one.
+    ("border-image-slice", "['10', '30']", "zoom: 2", {0.5: "40"}),
+    ("border-image-slice", "['30']", "zoom: 2; border-image-slice: 10", {0: "10", 0.5: "35"}),
+    ("border-image-width", "['10px 20% 30 40px', '80px 70% 60 50px']", "", {0.3: "31px 35% 39 43px"}),
+    ("border-image-width", "['10%', '20px']", "", {0: "10%", 0.3: "calc(7% + 6px)", 1: "calc(0% + 20px)"}),
+    ("border-image-outset", "['1 2px', '3 4px']", "", {0.5: "2 3px"}),
+    # Fonts, whose sizes and palettes are lengths and mixes of palettes on the way.
+    ("font-size", "['10px', '20px']", "", {0.3: "13px"}),
+    ("font-size", "['initial', '23px']", "font-family: monospace", {0: "13px", 0.5: "18px"}),
+    ("font-weight", "['bold', '900']", "", {0.5: "800"}),
+    ("font-stretch", "['ultra-condensed', 'condensed']", "", {0.5: "62.5%"}),
+    ("font-stretch", "['calc(50% - 100%)', '100%']", "", {0: "0%", 0.5: "25%"}),
+    ("font-style", "['normal', 'oblique 10deg']", "", {0: "normal", 0.25: "oblique 2.5deg", 1: "oblique 10deg"}),
+    ("font-style", "['oblique', 'oblique 14deg']", "", {0.4: "oblique", 0.5: "oblique 14deg"}),
+    ("font-style", "['italic', 'oblique 20deg']", "", {0.4: "italic", 0.5: "oblique 20deg"}),
+    ("font-variation-settings", '[\'"wght" 1, "wdth" 2\', \'"wdth" 4, "wght" 3\']', "", {0.5: '"wdth" 3, "wght" 2'}),
+    ("font-size-adjust", "['cap-height 0.4', 'cap-height 0.8']", "", {0.5: "cap-height 0.6"}),
+    ("font-size-adjust", "['calc(1 - 2)', '1']", "", {0: "0", 0.75: "0.5"}),
+    ("font-palette", "['light', 'dark']", "", {0.3: "palette-mix(in oklab, light 70%, dark 30%)", 1: "dark"}),
+    # Single properties.
+    ("aspect-ratio", "['1 / 2', '2 / 1']", "", {0: "0.5 / 1", 0.5: "1 / 1"}),
+    ("aspect-ratio", "['auto', '2']", "", {0.4: "auto", 0.5: "2 / 1"}),
+    ("contain-intrinsic-width", "['auto 10px', 'auto 20px']", "zoom: 2", {0.5: "auto 15px"}),
+    (
+        "dynamic-range-limit",
+        "['no-limit', 'standard']",
+        "",
+        {0.25: "dynamic-range-limit-mix(standard 25%, no-limit 75%)", 1: "standard"},
+    ),
+    ("text-size-adjust", "['60%', '50%']", "", {0.5: "55%"}),
+    ("interest-delay-start", "['1.25s']", "", {0: "0.25s", 0.5: "0.75s"}),
+    ("interest-delay-end", "['normal', '2s']", "", {0.4: "normal", 0.5: "2s"}),
+    ("text-indent", "['10%', '30px']", "", {0.5: "calc(5% + 15px)"}),
+    ("text-indent", "['0px hanging', '50px hanging']", "", {0.5: "25px hanging"}),
+    # Chrome takes a keyframe that is left out for one without a keyword.
+    ("text-indent", "['40px']", "text-indent: 10px hanging", {0: "0px", 0.5: "20px"}),
+    ("text-decoration-inset", "['auto', '11px 21px']", "font-size: 16px", {0: "1px", 0.5: "6px 11px"}),
+    ("text-decoration-inset", "['auto', '0px']", "text-decoration-thickness: 3px; zoom: 2", {0.5: "0.5px"}),
+    # Chrome has no color for currentcolor here, and mixes the numbers of two color spaces as they are.
+    ("scrollbar-color", "['black white', 'white black']", "", {0.2: "rgb(51, 51, 51) rgb(204, 204, 204)"}),
+    ("scrollbar-color", "['currentcolor red', 'blue red']", "", {0.5: "rgba(0, 0, 255, 0.5) rgb(255, 0, 0)"}),
+    ("scrollbar-color", "['rgb(200, 0, 0) red', 'oklab(0.5 0 0) red']", "", {0.5: "rgb(100, 0, 0) rgb(255, 0, 0)"}),
 ]
 
 
@@ -568,6 +640,92 @@ def test_an_animated_row_opens_and_closes(program: Path) -> None:
         """,
     )
     assert got == [[0, "0px"], [25, "6.25px"], [50, "25px"], [100, "100px"], [0, "0px"]]
+
+
+def test_an_animated_image_sizes_its_marker(program: Path) -> None:
+    """An image on its way to a wider one has a width in between, which moves the text after the marker. The width is
+    rounded once the shares of both images are floats."""
+    got = _evaluate(
+        program,
+        """
+        const image = (width) =>
+            `url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='${width}' height='10'/>")`;
+        const textAfter = (style = '') => {
+          const item = add(`display: list-item; list-style-position: inside; white-space: nowrap; ${style}`);
+          item.textContent = 'x';
+          return item;
+        };
+        const left = (item) => {
+          const range = document.createRange();
+          range.selectNodeContents(item);
+          return range.getBoundingClientRect().left;
+        };
+        const widths = [1, 10, 30, 2544];
+        const plain = widths.map((width) => textAfter(`list-style-image: ${image(width)}`));
+        const animated = [[10, 30, 0], [10, 30, 0.25], [10, 30, 0.75], [1, 2544, 0.002]].map(([from, to, progress]) => {
+          const item = textAfter();
+          still(item, { listStyleImage: [image(from), image(to)] }, progress);
+          return item;
+        });
+        const start = () => left(plain[0]) - 1;
+        for (let i = 0; i < 100 && plain.some((item, i) => left(item) - start() !== widths[i]); ++i) {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        return [...plain, ...animated].map((item) => left(item) - start());
+        """,
+        *_WITH_VIEWPORT,
+    )
+    assert got == [1, 10, 30, 2544, 10, 15, 25, 6.0625]
+
+
+def test_an_inset_goes_by_the_line_of_a_loaded_font(program: Path) -> None:
+    """An inset of `auto` is half as long as the line under the text is thick, but at least 1px and at most 2px. The
+    font's own line is 3px thick here."""
+    data = base64.b64encode(font({"x": 600})).decode()
+    got = _evaluate(
+        program,
+        f"""
+        const font = new FontFace('ruled', 'url(data:font/ttf;base64,{data})');
+        document.fonts.add(font);
+        await font.load();
+        """
+        """
+        const element = add('font: 60px ruled; text-decoration-thickness: from-font');
+        return [0, 0.5].map((progress) => {
+          const animation = still(element, { textDecorationInset: ['auto', '11.5px'] }, progress);
+          const inset = read(element, 'text-decoration-inset');
+          animation.cancel();
+          return inset;
+        });
+        """,
+    )
+    assert got == ["1.5px", "6.5px"]
+
+
+def test_an_animated_row_beyond_its_keyframes(program: Path) -> None:
+    """An easing can take a factor of `fr` below 0, which no declaration can have. As in Blink it stays so, and the row
+    has no height."""
+    got = _evaluate(
+        program,
+        """
+        const rows = (style, from, to, progress) => {
+          const element = add(style);
+          still(element, { gridTemplateRows: [from, to] }, progress, { easing: 'cubic-bezier(0.3, -1, 0.7, 2)' });
+          return read(element, 'grid-template-rows');
+        };
+        return {
+          factor: rows('display: none', '0fr 1fr', '1fr 1fr', 0.2),
+          minmax: rows('display: none', 'minmax(10px, 0fr) 1fr', 'minmax(10px, 1fr) 1fr', 0.2),
+          grid: [0.2, 0.5, 0.8].map((progress) =>
+              rows('display: grid; height: 100px', '0fr 1fr', '1fr 1fr', progress)),
+        };
+        """,
+    )
+    assert got == {
+        "factor": "-0.175258fr 1fr",
+        "minmax": "minmax(10px, -0.175258fr) 1fr",
+        "grid": ["0px 85.0781px", "33.3281px 66.6719px", "54.0156px 45.9688px"],
+    }
 
 
 def test_an_animation_changes_the_style_only_while_it_is_in_effect(program: Path) -> None:
