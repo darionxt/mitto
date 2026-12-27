@@ -103,7 +103,11 @@ void InputReceiver::Take(InputStep step) {
     widget.HandleKeyboardEvent(*key);
     EventLoop::Get()->DidHandleDiscreteInput();
   } else if (mouse) {
-    window->frame().GetFrameWidget().HandleMouseEvent(mouse->event);
+    FrameWidget& widget = window->frame().GetFrameWidget();
+    widget.HandleMouseEvent(mouse->event);
+    if (mouse->comes_twice) {
+      widget.HandleMouseEvent(mouse->event);
+    }
     PostRawUpdates(step.window);
   } else if (auto* const set_clipboard =
                  std::get_if<InputStep::SetClipboard>(&step.what)) {
