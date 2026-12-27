@@ -40,6 +40,7 @@
 #include "mitto/style/css_token_sequence.h"
 #include "mitto/style/match_result.h"
 #include "mitto/style/style_resolver_state.h"
+#include "mitto/style/style_tree_id.h"
 
 namespace mitto {
 
@@ -73,12 +74,17 @@ class StyleCascade {
   void ApplyInterpolations(const ComputedStyle& base_style,
                            const ActiveInterpolations& interpolations);
 
-  // What `value` of a keyframe for `property` comes to, for
-  // InterpolationEnvironment::Resolve().
+  // What `value` of a keyframe for `property`, out of a sheet of `tree`, comes
+  // to, for InterpolationEnvironment::Resolve().
   scoped_refptr<const CssValue> ResolveKeyframeValue(
       const CssPropertyRef& property,
       const CssValue& value,
+      StyleTreeId tree,
       CascadeResolver& resolver);
+  // Gives the state such a value, for InterpolationEnvironment::Apply().
+  void ApplyKeyframeValue(const CssPropertyRef& property,
+                          const CssValue& value,
+                          StyleTreeId tree);
 
   // MediaQueryEvaluator::EvalStyleFeature(): whether the custom property of a
   // container has the value that style() in @container asks for. `state` is
@@ -117,14 +123,15 @@ class StyleCascade {
                              CascadeResolver& resolver);
 
   // What `value` of the declaration with `priority` comes to, without
-  // references and the keywords that go back to another declaration. `origin`
-  // gets the origin of the one that counts.
+  // references and the keywords that go back to another declaration. `tree` is
+  // that of its sheet, or null for none. `origin` gets the origin of the one
+  // that counts.
   Value Resolve(const CssPropertyRef& property,
                 const CssValue& value,
+                const Node* tree,
                 CascadePriority priority,
                 CascadeOrigin& origin,
                 CascadeResolver& resolver);
-  // `tree` is that of the declaration's sheet, or null for none.
   Value ResolveSubstitutions(const CssPropertyRef& property,
                              const CssValue& value,
                              const Node* tree,
@@ -151,6 +158,7 @@ class StyleCascade {
   // turned as its tactic says.
   Value ResolveFlipRevert(const CssPropertyRef& property,
                           const CssFlipRevertValue& value,
+                          const Node* tree,
                           CascadePriority priority,
                           CascadeOrigin& origin,
                           CascadeResolver& resolver);

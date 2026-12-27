@@ -13,6 +13,9 @@ from tools.wpt.tests import ListedTest
 
 __all__ = ["Count", "OwnerCount", "change_report", "count_by", "count_by_owner", "owner_table", "table"]
 
+_TITLES = {part.ticket: f"{part.ticket} {part.title}" for part in PARTS if is_ticket(part.ticket)}
+"""What a table names each ticket that has a part, in the order of the parts."""
+
 
 @dataclass(slots=True)
 class Count:
@@ -118,20 +121,18 @@ def count_by_owner(
         count.differences += len(owned)
         count.tests += 1
         count.differing_subtests += differing_subtests(chrome.get(test, []), owned)
-    order = [part.ticket for part in PARTS]
-    others = sorted((owner for owner in counts if is_ticket(owner) and owner not in order), key=lambda t: int(t[1:]))
+    others = sorted((owner for owner in counts if is_ticket(owner) and owner not in _TITLES), key=lambda t: int(t[1:]))
     later = sorted(
         (owner for owner in counts if not is_ticket(owner) and owner not in (NO_OWNER, LEFT_OUT)),
         key=lambda m: int(m[1:]),
     )
-    return {owner: counts[owner] for owner in [*order, *others, NO_OWNER, *later, LEFT_OUT] if owner in counts}
+    return {owner: counts[owner] for owner in [*_TITLES, *others, NO_OWNER, *later, LEFT_OUT] if owner in counts}
 
 
 def owner_table(counts: Mapping[str, OwnerCount]) -> Iterator[str]:
     """Yield a Markdown table of what each owner owns, with the total of the tickets, on which M8's exit is judged,
     after them, and the total of all at the end, past the differences that nothing owns, the later milestones and
     those left out."""
-    titles = {part.ticket: f"{part.ticket} {part.title}" for part in PARTS}
     yield "| Owner | Differences | Tests | Subtests that differ |"
     yield "| --- | ---: | ---: | ---: |"
     tickets = OwnerCount()
@@ -142,7 +143,7 @@ def owner_table(counts: Mapping[str, OwnerCount]) -> Iterator[str]:
         if not is_ticket(owner) and not tickets_written:
             yield _owner_row("Tickets", tickets)
             tickets_written = True
-        yield _owner_row(titles.get(owner, owner), count)
+        yield _owner_row(_TITLES.get(owner, owner), count)
         if is_ticket(owner):
             _add(tickets, count)
         _add(total, count)
@@ -198,13 +199,12 @@ def change_report(
         f"as many in {as_many:,} and more in {len(more):,}."
     )
     owned_before, owned_after = count_by_owner(chrome, before), count_by_owner(chrome, after)
-    titles = {part.ticket: f"{part.ticket} {part.title}" for part in PARTS}
     rows: list[str] = []
     for owner in count_by_owner(chrome, [*before, *after]):
         was, now = owned_before.get(owner, OwnerCount()), owned_after.get(owner, OwnerCount())
         if was != now:
             rows.append(
-                f"| {titles.get(owner, owner)} | {was.differences:,} → {now.differences:,} | "
+                f"| {_TITLES.get(owner, owner)} | {was.differences:,} → {now.differences:,} | "
                 f"{was.tests:,} → {now.tests:,} | {was.differing_subtests:,} → {now.differing_subtests:,} |"
             )
     if rows:
