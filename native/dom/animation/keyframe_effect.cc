@@ -307,8 +307,17 @@ bool KeyframeEffect::NeedsFrames(bool is_hidden) {
   if (is_hidden) {
     return !properties.empty();
   }
-  if (effect_target_->GetLayoutObject()) {
-    return !properties.empty() && !CanStartOnCompositor();
+  if (const LayoutObject* const box = effect_target_->GetLayoutObject()) {
+    // LocalFrameView::ForceCommitCriteria(): each step of a transform on the
+    // compositor has a frame of the page while a box goes by an anchor that one
+    // moves. That one asks for them while it plays, and none that runs beside
+    // it does.
+    return !properties.empty() &&
+           (!CanStartOnCompositor() ||
+            (box->MayContainAnchor() &&
+             std::ranges::any_of(properties, &IsTransformProperty) &&
+             effect_target_->GetDocument()
+                 .HasRunningAnchorTransformAnimation()));
   }
   // What the compositor can't do is reason enough for them without a box too.
   return !std::ranges::all_of(properties, [](const CssPropertyName& property) {
@@ -491,6 +500,7 @@ void KeyframeEffect::InvalidateTargetStyle() {
   StyleEngine* const engine = target_->GetDocument().GetStyleEngine();
   if (engine && !engine->IsApplyingAnimations()) {
     engine->DidAnimate(*target_);
+    target_->GetDocument().DidAnimateStyle();
   }
 }
 

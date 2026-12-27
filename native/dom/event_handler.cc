@@ -79,9 +79,24 @@ void EventHandler::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(pointer_event_manager_);
 }
 
-WebInputEventResult EventHandler::HandleMouseMoveOrLeaveEvent(
+WebInputEventResult EventHandler::HandleQueuedMouseEvent(
     const WebMouseEvent& mouse_event,
     const std::vector<WebMouseEvent>& coalesced_events) {
+  return HandleMouseMoveOrLeaveEvent(
+      mouse_event, coalesced_events,
+      event_prediction_.HandleEvents(mouse_event, coalesced_events));
+}
+
+WebInputEventResult EventHandler::HandlePointerRawUpdate(
+    const WebMouseEvent& mouse_event,
+    const std::vector<WebMouseEvent>& coalesced_events) {
+  return pointer_event_manager_->HandleRawUpdate(mouse_event, coalesced_events);
+}
+
+WebInputEventResult EventHandler::HandleMouseMoveOrLeaveEvent(
+    const WebMouseEvent& mouse_event,
+    const std::vector<WebMouseEvent>& coalesced_events,
+    const std::vector<WebMouseEvent>& predicted_events) {
   Window* const window = document_->DefaultView();
   Frame* const frame = window ? window->GetFrame() : nullptr;
   if (!frame) {
@@ -119,7 +134,7 @@ WebInputEventResult EventHandler::HandleMouseMoveOrLeaveEvent(
     if (Document* const last_document =
             event_handling_util::DocumentOf(*last_mouse_move_event_subframe_)) {
       last_document->EnsureEventHandler().HandleMouseMoveOrLeaveEvent(
-          leave, /*coalesced_events=*/{});
+          leave, /*coalesced_events=*/{}, /*predicted_events=*/{});
     }
   }
 
@@ -137,7 +152,7 @@ WebInputEventResult EventHandler::HandleMouseMoveOrLeaveEvent(
       // PassMouseMoveEventToSubframe().
       event_result =
           subframe_document->EnsureEventHandler().HandleMouseMoveOrLeaveEvent(
-              mouse_event, coalesced_events);
+              mouse_event, coalesced_events, predicted_events);
       if (event_result == WebInputEventResult::kNotHandled) {
         event_result = WebInputEventResult::kHandledSystem;
       }
@@ -150,7 +165,7 @@ WebInputEventResult EventHandler::HandleMouseMoveOrLeaveEvent(
     return event_result;
   }
   event_result = pointer_event_manager_->SendMousePointerEvent(
-      target, mouse_event, coalesced_events);
+      target, mouse_event, coalesced_events, predicted_events);
   if (mouse_event.type == WebMouseEvent::Type::kMouseLeave) {
     pointer_event_manager_->RemoveLastMousePosition();
   }

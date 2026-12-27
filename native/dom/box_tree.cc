@@ -205,6 +205,7 @@
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/list/list_marker.h"
 #include "mitto/layout/scrollbars.h"
+#include "mitto/layout/svg/layout_svg_root.h"
 #include "mitto/style/anchor_evaluator.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
@@ -395,7 +396,9 @@ bool BoxTree::Update() {
   }
   version_ = version;
   view_->DropHitTestLayers();
-  if (!view_->HasStyle()) {
+  // The zoom is another one once that of a frame's element is.
+  if (!view_->HasStyle() ||
+      view_->Style().EffectiveZoom() != style_engine_->InitialZoom()) {
     view_->SetStyle(StyleForViewport(*style_engine_));
   }
 
@@ -462,7 +465,12 @@ void BoxTree::Layout(const PhysicalSize& size) {
   are_fonts_marked_ = false;
   view_->DropHitTestLayers();
   // LocalFrameView::PerformLayout().
-  if (is_first_layout_with_body_ && document_->Body()) {
+  Element* const body = document_->Body();
+  if (LayoutObject* const box = body ? body->GetLayoutObject() : nullptr;
+      box && box->IsFrameSet()) {
+    box->SetChildNeedsLayout();
+  }
+  if (is_first_layout_with_body_ && body) {
     is_first_layout_with_body_ = false;
     if (Scrollbars* const scrollbars = view_->GetScrollbars()) {
       scrollbars->ForceVerticalForFirstLayout(*view_);
@@ -1469,7 +1477,15 @@ void BoxTree::PropagateStyleToViewport() {
 bool BoxTree::ForbidsScrollbars() const {
   // LayoutView::CalculateScrollbarModes(). Framesets can't scroll.
   const Element* const body = document_->Body();
-  if (body && body->HasHTMLTagName(u"frameset") && body->GetLayoutObject()) {
+  if (body && body->GetLayoutObject() &&
+      body->GetLayoutObject()->IsFrameSet()) {
+    return true;
+  }
+  // Overflow is always hidden when stand-alone SVG documents are embedded.
+  const Element* const root = document_->DocumentElement();
+  if (const auto* const svg_root =
+          root ? DynamicTo<LayoutSVGRoot>(root->GetLayoutObject()) : nullptr;
+      svg_root && svg_root->IsEmbeddedThroughFrameContainingSVGDocument()) {
     return true;
   }
   // The attribute is HTMLFrameElementBase's, so that of an object doesn't

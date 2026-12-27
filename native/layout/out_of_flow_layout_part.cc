@@ -1301,11 +1301,21 @@ const LayoutResult* OutOfFlowLayoutPart::LayoutOOFNode(
 OutOfFlowLayoutPart::OffsetInfo OutOfFlowLayoutPart::CalculateOffset(
     const NodeInfo& node_info,
     bool is_inside_fragmentation_context) {
-  const LayoutBox& box = *node_info.box;
   // Note: This assumes @position-try rounds can't affect
   // writing-mode/position-anchor.
   AnchorEvaluatorImpl anchor_evaluator =
       CreateAnchorEvaluator(node_info, is_inside_fragmentation_context);
+  const OffsetInfo offset_info = CalculateOffset(node_info, anchor_evaluator);
+  if (anchor_evaluator.DidResolveAnchorWithRunningTransformAnimation()) {
+    container_builder_.SetHasRunningAnchorTransformAnimation();
+  }
+  return offset_info;
+}
+
+OutOfFlowLayoutPart::OffsetInfo OutOfFlowLayoutPart::CalculateOffset(
+    const NodeInfo& node_info,
+    AnchorEvaluatorImpl& anchor_evaluator) {
+  const LayoutBox& box = *node_info.box;
   OOFCandidateStyleIterator iter(box, anchor_evaluator);
   if (!iter.Fallbacks()) {
     return *TryCalculateOffset(node_info, box.Style(), anchor_evaluator,

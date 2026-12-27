@@ -14,6 +14,7 @@
 #ifndef MITTO_DOM_PENDING_USER_INPUT_H_
 #define MITTO_DOM_PENDING_USER_INPUT_H_
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include <vector>
@@ -39,10 +40,12 @@ class PendingUserInput {
   };
 
   // An event for the Page's window `window` goes to the end of the main
-  // thread's queue, on any thread, and the first of those for the window goes
-  // out of it again as the main thread begins to handle it.
+  // thread's queue, on any thread. The first of those for the window goes out
+  // of it again as the main thread begins to handle it.
   static void OnEnqueue(uint64_t window, const Event& event);
   static void OnDequeue(uint64_t window);
+  // Those at `indexes`, in their order, go out as they join one before them.
+  static void OnJoin(uint64_t window, const std::vector<size_t>& indexes);
   // Whether one of those that wait for `window` is a kFocusedFrame.
   static bool HasKey(uint64_t window);
   // Where the kTargetedFrames are that wait for `window`, in their order,

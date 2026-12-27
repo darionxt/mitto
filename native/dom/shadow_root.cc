@@ -214,11 +214,23 @@ void ShadowRoot::ProcessDetachedAttrs(const cppgc::LivenessBroker& broker) {
   });
 }
 
+Node::InsertionNotificationRequest ShadowRoot::InsertedInto(
+    Node& insertion_point) {
+  // StyleEngine::ShadowRootInsertedToDocument(): an element that has a sheet
+  // tells of its own.
+  if (IsConnected() && adopted_style_sheets_ &&
+      !adopted_style_sheets_->Sheets().empty()) {
+    GetDocument().MarkStyleSheetsDirty(*this);
+  }
+  return DocumentFragment::InsertedInto(insertion_point);
+}
+
 void ShadowRoot::RemovedFrom(Node& insertion_point) {
   // StyleEngine::ShadowRootRemovedFromDocument(): the rules go, since a sheet
   // tells only connected trees of its changes, and are collected again once an
   // element of the tree needs a style. A tree that was not connected has none.
   scoped_style_resolver_ = nullptr;
+  has_dirty_style_sheets_ = false;
   DocumentFragment::RemovedFrom(insertion_point);
 }
 

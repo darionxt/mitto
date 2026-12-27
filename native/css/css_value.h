@@ -109,6 +109,7 @@ class CssValue : public base::RefCounted<CssValue> {
     kCrossfade,
     kPaint,
     kImageSet,
+    kImageSetOption,
     kCursorImage,
     kReflect,
     kRepeatStyle,
