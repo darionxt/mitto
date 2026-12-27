@@ -1565,10 +1565,6 @@ bool IsInHiddenContent(const Element& element) {
   return false;
 }
 
-namespace {
-
-// Element::SkipStyleRecalcForContainer(), for the new box of `element`: whether
-// what is in it waits for the size that layout gives it.
 bool HasContentThatWaits(const Element& element, const LayoutObject& box) {
   const ComputedStyle& style = box.Style();
   return CanMatchSizeContainerQueries(element, style) &&
@@ -1580,6 +1576,8 @@ bool HasContentThatWaits(const Element& element, const LayoutObject& box) {
          (!element.IsHTMLElement() ||
           !static_cast<const HTMLElement&>(element).IsFormControlElement());
 }
+
+namespace {
 
 // Whether something in `element` has to do with counters, so that all are
 // counted again once it gets its style and its box.
@@ -1633,8 +1631,6 @@ void BoxTree::UpdateCounters(Element& element,
       return;
     }
     if (HasContentThatWaits(element, *box)) {
-      // The first attachment of the document comes to each of them.
-      style_engine_->SetHadLayoutUpgradeInBlink();
       counters_changed_ = counters_changed_ || HasCountersInside(element);
       return;
     }

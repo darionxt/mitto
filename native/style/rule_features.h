@@ -48,13 +48,10 @@ class RuleFeatures {
   void AddSelector(const CssComplexSelector& selector);
   // What says which elements the rules in the scope are for.
   void AddScope(const StyleRuleScope& scope);
-  // The sheet has a rule in an @container.
-  void AddContainer() { asks_for_containers_ = true; }
   // Forgets the lists that it has read, which only adding needs.
   void DoneAdding();
   void Add(const RuleFeatures& other);
-  // The same without what `other` asks of siblings, by :has() and of
-  // containers.
+  // The same without what `other` asks of siblings and by :has().
   void AddWithoutStructure(const RuleFeatures& other);
 
   // How far a change reaches of whether the element has the ID or the class, of
@@ -70,8 +67,6 @@ class RuleFeatures {
   bool AskForSiblingsAfter() const { return asks_for_siblings_after_; }
   // Whether it may depend on what is in an element or after it, by :has().
   bool AskForRelatives() const { return asks_for_relatives_; }
-  // Whether it may depend on a container.
-  bool AskForContainers() const { return asks_for_containers_; }
 
  private:
   using ReachByName = absl::flat_hash_map<std::u16string, StyleReach>;
@@ -101,7 +96,6 @@ class RuleFeatures {
   bool asks_for_siblings_before_ = false;
   bool asks_for_siblings_after_ = false;
   bool asks_for_relatives_ = false;
-  bool asks_for_containers_ = false;
 };
 
 }  // namespace mitto

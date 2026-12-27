@@ -897,6 +897,7 @@
   for (const [name, html] of Object.entries({
     "a container": sized,
     "a container and a query": `${sized}<style>@container (min-width: 1px) { p { color: red } }</style>`,
+    "a container after its first boxes": `<p>a</p><script>document.queryCommandEnabled("bold")</script>${sized}`,
     "a query without a container": "<style>@container (min-width: 1px) { p { color: red } }</style><p>a</p>",
     "a media query in if()": "<style>p { color: if(media(min-width: 150px): red; else: blue) }</style><p>a</p>",
     "an anchor": "<style>div { anchor-name: --a } p { position: absolute; left: anchor(--a right, 1px) }</style><div>a</div><p>a</p>",

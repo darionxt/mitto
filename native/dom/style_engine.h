@@ -386,6 +386,9 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // can tell whether the styles are up to date.
   bool StyleAffectedByLayout() const { return style_affected_by_layout_; }
   void SetStyleAffectedByLayout() { style_affected_by_layout_ = true; }
+  // Whether any rule so far was in an @container, as no sheet that goes takes
+  // that back.
+  bool MayHaveContainerRules() const { return may_have_container_rules_; }
   // LayoutUpgrade::ShouldUpgrade() for any update so far. Blink lays out for
   // some styles that are right here without a layout: for what is in a size
   // container, whether or not a rule asks for its size, and for a rule that
@@ -597,6 +600,7 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   ColorSchemeFlags page_color_schemes_ = ColorSchemeFlags::kNormal;
   bool style_affected_by_layout_ = false;
   bool had_layout_upgrade_in_blink_ = false;
+  bool may_have_container_rules_ = false;
   bool has_new_position_try_rules_ = false;
 
   uint64_t made_style_count_ = 0;

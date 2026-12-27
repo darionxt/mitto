@@ -4078,9 +4078,9 @@ void Document::UpdateViewportAfterParsing() {
     return;
   }
   const bool awaits_size = window_->AwaitsFirstLayoutSize();
-  if (sizes_element ||
-      (!awaits_size && !(may_have_style_sheets_ &&
-                         style_engine_->Features().AskForContainers()))) {
+  const bool may_ask_for_container =
+      may_have_style_sheets_ && style_engine_->MayHaveContainerRules();
+  if (sizes_element || (!awaits_size && !may_ask_for_container)) {
     return;
   }
   UpdateStyleAndLayoutTree();

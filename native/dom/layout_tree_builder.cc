@@ -384,6 +384,9 @@ void AttachElement(Element& element, AttachContext& context) {
       children_context.parent = layout_object;
       children_context.next_sibling = nullptr;
       children_context.next_sibling_valid = true;
+      if (HasContentThatWaits(element, *layout_object)) {
+        element.GetDocument().GetStyleEngine()->SetHadLayoutUpgradeInBlink();
+      }
     } else if (style->Display() != EDisplay::kContents) {
       // The layout object creation was suppressed for other reasons than
       // being display:none or display:contents (E.g.

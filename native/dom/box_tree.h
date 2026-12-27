@@ -423,6 +423,10 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
 // each display lock that find-in-page can open.
 bool IsInHiddenContent(const Element& element);
 
+// Element::SkipStyleRecalcForContainer(), for the new box of `element`: whether
+// what is in it waits for the size that layout gives it.
+bool HasContentThatWaits(const Element& element, const LayoutObject& box);
+
 }  // namespace mitto
 
 #endif  // MITTO_DOM_BOX_TREE_H_

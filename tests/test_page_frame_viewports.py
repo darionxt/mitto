@@ -30,6 +30,8 @@ from tests.local_server import QuietServer
 _MACHINE = mitto.Machine.draw(seed=1, display_width=1920, display_height=1080, scale=1.0)
 # Longer than the page's load and the cases' frames take, even on a busy runner.
 _TIMEOUT_SECONDS = 120.0
+# How long a document has to ask for its first file.
+_ASK_SECONDS = 10.0
 _TESTS = Path(__file__).resolve().parent
 _CASES = (_TESTS / "frame_viewport_cases.js").read_text(encoding="utf-8")
 # The page and what its frames show, as the recording's server had them.
@@ -74,7 +76,7 @@ class _PageHandler(http.server.BaseHTTPRequestHandler):
     """Serves `_PAGES`, `_HELD` once it may, the page that "/echo/" has in its path, and an empty 404 at any other path.
 
     "/asked/<key>" lists the files with that key in their name that were asked for, in the order of their names, once
-    there is one.
+    there is one, and says "nothing" if there is none for `_ASK_SECONDS`.
     """
 
     _lock = threading.Condition()
@@ -115,8 +117,9 @@ class _PageHandler(http.server.BaseHTTPRequestHandler):
 
     def _files_asked_for(self, key: str) -> bytes:
         with self._lock:
-            self._lock.wait_for(lambda: any(key in name for name in self._asked), _TIMEOUT_SECONDS)
-            return ", ".join(sorted(name.replace(key, "") for name in self._asked if key in name)).encode()
+            self._lock.wait_for(lambda: any(key in name for name in self._asked), _ASK_SECONDS)
+            names = sorted(name.replace(key, "") for name in self._asked if key in name)
+        return ", ".join(names or ["nothing"]).encode()
 
     def _event(self, number: str) -> threading.Event:
         with self._lock:
