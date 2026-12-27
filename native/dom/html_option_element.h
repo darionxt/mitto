@@ -220,6 +220,8 @@ class HTMLOptionElement final : public HTMLElement {
   bool was_element_inserted_ = false;
   // From then on, its text as it last heard of it, which its label shows.
   std::u16string label_text_;
+  // The version of the document's tree that this text is of.
+  std::optional<uint64_t> label_text_version_;
   bool is_label_update_posted_ = false;
   bool is_shadow_tree_update_scheduled_ = false;
 };
