@@ -461,7 +461,7 @@ def test_a_button_is_pressed_in_the_viewport_alone(page: Any) -> None:
     assert _taken(page) == [*_click("a"), *_click("a", "right"), "contextmenu a 2,0,0"]
 
 
-def _point(page: Any, *actions: dict[str, object]) -> None:
+def _point(page: Any, *actions: Mapping[str, object]) -> None:
     """Play the actions of a WebDriver pointer."""
     page._perform_actions([{"type": "pointer", "id": "mouse", "actions": actions}], timeout=_TIMEOUT)
 

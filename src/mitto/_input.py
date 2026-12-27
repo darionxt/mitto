@@ -613,7 +613,8 @@ class Typist:
         width = height = 0.0
         if any(column.is_pointer and column.actions for column in columns):
             width, height = _two_numbers((yield _VIEWPORT_SCRIPT))
-        for tick in itertools.zip_longest(*(column.actions for column in columns)):
+        ticks = itertools.zip_longest(*(column.actions for column in columns))
+        for tick in cast(Iterator[tuple[_Action | None, ...]], ticks):
             longest = 0.0
             for column, action in zip(columns, tick, strict=True):
                 held = self._pressed.setdefault(column.source, set())
@@ -801,17 +802,22 @@ def _webdriver_action(kind: str, action: Mapping[str, object]) -> _Action | None
             return _ButtonAction(what == "pointerDown", button)
         case "pointer", {"type": "pointerMove"}:
             x, y = _two_numbers([action.get("x"), action.get("y")])
-            match action.get("origin", "viewport"):
-                case "viewport" | "pointer" as origin:
-                    pass
-                case {"selectors": [str(), *_] as selectors}:
-                    origin = [str(selector) for selector in cast(Sequence[object], selectors)]
-                case origin:
-                    raise ValueError(f"no pointer moves from {origin!r}")
-            return _MoveAction(origin, x, y, _action_seconds(action))
+            return _MoveAction(_origin(action), x, y, _action_seconds(action))
         case _:
             what = action.get("button" if kind == "pointer" else "value")
             raise ValueError(f"no {kind} action is {action.get('type')!r} of {what!r}")
+
+
+def _origin(action: Mapping[str, object]) -> str | list[str]:
+    """Return what a pointer moves from: the viewport or itself, by those names, or an element, by its selectors."""
+    origin = action.get("origin", "viewport")
+    if origin in ("viewport", "pointer"):
+        return str(origin)
+    selectors = cast(Mapping[str, object], origin).get("selectors") if isinstance(origin, Mapping) else None
+    names = cast(Sequence[object], selectors) if isinstance(selectors, list | tuple) else ()
+    if not names or not all(isinstance(name, str) for name in names):
+        raise ValueError(f"no pointer moves from {origin!r}")
+    return [str(name) for name in names]
 
 
 def _action_seconds(action: Mapping[str, object]) -> float:
@@ -824,11 +830,11 @@ def _action_seconds(action: Mapping[str, object]) -> float:
 
 def _two_numbers(place: object) -> tuple[float, float]:
     """Return the x and y of an action, or of a script's result, which a page can change."""
-    match place:
-        case [x, y] if is_number(x) and is_number(y) and math.isfinite(x) and math.isfinite(y):
-            return float(x), float(y)
-        case _:
-            raise ValueError(f"a pointer moves to two numbers, not {place!r}")
+    numbers = cast(Sequence[object], place) if isinstance(place, list) else ()
+    if len(numbers) != 2 or not all(is_number(number) and math.isfinite(cast(float, number)) for number in numbers):
+        raise ValueError(f"a pointer moves to two numbers, not {place!r}")
+    x, y = cast(Sequence[float], numbers)
+    return float(x), float(y)
 
 
 def _chord(keys: str) -> list[str]:
