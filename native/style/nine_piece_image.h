@@ -62,6 +62,7 @@
 
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_value_id.h"
+#include "mitto/geometry/layout_unit.h"
 #include "mitto/style/length.h"
 #include "mitto/style/length_types.h"
 #include "mitto/style/style_image.h"
@@ -91,6 +92,13 @@ class NinePieceImage {
     Side bottom;
     Side left;
   };
+
+  // How far `side` of an outset goes, beside a border of `border_width`.
+  static LayoutUnit ComputeOutset(const Side& side, int border_width) {
+    const double* const number = std::get_if<double>(&side);
+    return number ? LayoutUnit(*number * border_width)
+                  : LayoutUnit(std::get<Length>(side).Pixels());
+  }
 
   // With the initial value of everything.
   explicit NinePieceImage(Type type);

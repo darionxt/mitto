@@ -19696,6 +19696,7 @@ Files:
   native/layout/outline_rects.h
   native/layout/paint_layer.cc
   native/layout/paint_layer.h
+  native/layout/paint_properties.cc
   native/layout/position_for_point.cc
   native/layout/position_for_point.h
   native/layout/scrollable_area.cc
@@ -23656,6 +23657,7 @@ Files of mitto:
   native/layout/outline_rects.h
   native/layout/paint_layer.cc
   native/layout/paint_layer.h
+  native/layout/paint_properties.cc
   native/layout/position_for_point.cc
   native/layout/position_for_point.h
   native/layout/scroll_into_view_util.cc

@@ -6,10 +6,31 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
+// Copyright (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
 // Upstream: third_party/blink/renderer/core/paint/css_mask_painter.cc
 // Upstream: third_party/blink/renderer/core/paint/paint_property_tree_builder.cc
 // Upstream: third_party/blink/renderer/core/paint/pre_paint_tree_walk.cc
 // Upstream: third_party/blink/renderer/core/paint/svg_root_painter.cc
+// Upstream: third_party/blink/renderer/core/style/computed_style.cc
 // Upstream: third_party/blink/renderer/platform/graphics/paint/geometry_mapper.cc
 // Upstream: third_party/blink/renderer/platform/graphics/paint/geometry_mapper_transform_cache.cc
 
@@ -18,7 +39,6 @@
 #include <algorithm>
 #include <ranges>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include "base/check.h"
@@ -48,7 +68,6 @@
 #include "mitto/layout/svg/svg_layout_support.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/fill_layers.h"
-#include "mitto/style/length.h"
 #include "mitto/style/nine_piece_image.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/rect.h"
@@ -167,20 +186,32 @@ std::optional<gfx::RectF> OverflowClip(const LayoutObject& object,
                      : gfx::RectF(clip_rect);
 }
 
-// The clip that a mask of `object` cuts it and all that is in it with, for a
-// box at `paint_offset`: CSSMaskPainter::MaskBoundingBox(). That of what is in
-// an svg is none, as Blink's there never cuts what shows.
+// Whether a mask of `object` clips all that is in it. That of what is in an svg
+// doesn't, as Blink's clip there never cuts what shows.
+bool HasMaskClip(const LayoutObject& object) {
+  return object.Style().HasMask() && HasLayer(object);
+}
+
+// ComputedStyle::MaskBoxImageOutsets().
+PhysicalBoxStrut MaskBoxImageOutsets(const ComputedStyle& style) {
+  const NinePieceImage::Sides& outset = style.MaskBoxImage().Outset();
+  return PhysicalBoxStrut(
+      NinePieceImage::ComputeOutset(outset.top, style.BorderTopWidth()),
+      NinePieceImage::ComputeOutset(outset.right, style.BorderRightWidth()),
+      NinePieceImage::ComputeOutset(outset.bottom, style.BorderBottomWidth()),
+      NinePieceImage::ComputeOutset(outset.left, style.BorderLeftWidth()));
+}
+
+// The rect of that clip for a box at `paint_offset`:
+// CSSMaskPainter::MaskBoundingBox(). None if it has the bounds of all that is
+// in the box, which cut nothing.
 std::optional<gfx::RectF> MaskClip(const LayoutObject& object,
                                    const PhysicalOffset& paint_offset) {
   const ComputedStyle& style = object.Style();
-  if (!style.HasMask() || !HasLayer(object)) {
-    return std::nullopt;
-  }
   if (std::ranges::any_of(style.MaskLayers().Layers(),
                           [](const FillLayer& layer) {
                             return layer.clip == CssValueId::kNoClip;
                           })) {
-    // Blink's has the bounds of all that is in the box, which cut nothing.
     return std::nullopt;
   }
 
@@ -189,18 +220,7 @@ std::optional<gfx::RectF> MaskClip(const LayoutObject& object,
       box ? PhysicalBorderBoxRect(*box)
           : To<LayoutInline>(object).PhysicalLinesBoundingBox();
   if (style.MaskBoxImage().GetImage()) {
-    // ComputedStyle::MaskBoxImageOutsets().
-    const auto outset = [](const NinePieceImage::Side& side, int border_width) {
-      const double* const number = std::get_if<double>(&side);
-      return number ? LayoutUnit(*number * border_width)
-                    : LayoutUnit(std::get<Length>(side).Pixels());
-    };
-    const NinePieceImage::Sides& outsets = style.MaskBoxImage().Outset();
-    maximum_mask_region.Expand(
-        PhysicalBoxStrut(outset(outsets.top, style.BorderTopWidth()),
-                         outset(outsets.right, style.BorderRightWidth()),
-                         outset(outsets.bottom, style.BorderBottomWidth()),
-                         outset(outsets.left, style.BorderLeftWidth())));
+    maximum_mask_region.Expand(MaskBoxImageOutsets(style));
   }
   maximum_mask_region.Move(paint_offset);
   return gfx::RectF(maximum_mask_region);
@@ -442,9 +462,15 @@ PaintProperties::Box PaintProperties::MakeBox(const LayoutObject& object,
   }
 
   // UpdateEffect().
-  if (const std::optional<gfx::RectF> mask =
-          MaskClip(object, current.paint_offset)) {
-    clip_everything(*mask);
+  if (HasMaskClip(object)) {
+    if (const std::optional<gfx::RectF> mask =
+            MaskClip(object, current.paint_offset)) {
+      clip_everything(*mask);
+    } else {
+      // It still is below the clips around the box.
+      context.absolute_position.clip = current.clip;
+      context.fixed_position.clip = current.clip;
+    }
   }
 
   // UpdateCssClip().

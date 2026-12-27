@@ -212,6 +212,11 @@ TEST(PaintPropertiesTest, Mask) {
     <div class='masked' style='mask-clip: no-clip; margin-top: -80px'>
       <div id='in-no-clip' class='child'></div>
     </div>
+    <div style='height: 80px; margin-top: -80px'>
+      <div style='width: 30px; height: 30px; overflow: hidden'>
+        <div class='masked' style='mask-clip: no-clip'>
+          <div id='in-hidden' class='child'></div></div></div>
+    </div>
     <div class='masked' style='margin-top: -80px; mask-image: none;
         border: 3px solid; -webkit-mask-box-image: linear-gradient(red, red);
         -webkit-mask-box-image-outset: 1px 2 3px 4px'>
@@ -221,6 +226,8 @@ TEST(PaintPropertiesTest, Mask) {
   const gfx::RectF rect(-20, -20, 220, 220);
   EXPECT_EQ(ToText(document.Map(u"in", u"", rect)), "0,0 100x80");
   EXPECT_EQ(ToText(document.Map(u"in-no-clip", u"", rect)), "-20,-20 220x220");
+  // That has no bounds of its own, but those around the mask hold in it.
+  EXPECT_EQ(ToText(document.Map(u"in-hidden", u"", rect)), "0,0 30x30");
   // A number is of widths of the border.
   EXPECT_EQ(ToText(document.Map(u"in-box-image", u"", rect)), "-4,-1 116x90");
 }
