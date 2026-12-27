@@ -92,6 +92,7 @@ _CLICK: Sequence[str] = ("+left", "-left")
 _DOUBLE_CLICK = "+left -left +left -left"
 _TRIPLE_CLICK = f"{_DOUBLE_CLICK} +left -left"
 _TWO = '<p id="p">alpha beta gamma</p><p id="q">one two</p>'
+_EDITABLE = f"<div contenteditable>{_TWO}</div>"
 _FIELD = '<p id="p">alpha beta gamma</p><input id="field" value="alpha beta">'
 # What a press that selects logs, and the click that it ends as.
 _DOWN = ["mousedown p", "selectstart #text"]
@@ -136,6 +137,20 @@ CASES: Mapping[str, Case] = {
         ["at p 7", _DOUBLE_CLICK, "keydown Shift", "at p 12", *_CLICK, "look", "at p 2", *_CLICK, "keyup Shift"],
         ["p/6 p/16", "p/10 p/0"],
         [*_DOWN, *_UP, *_DOWN, *_UP, "dblclick p", *_DOWN, *_UP, *_DOWN, *_UP],
+    ),
+    # As selection/contenteditable/modifying-selection-with-non-primary-mouse-button.tentative.html of web-platform-tests
+    # has it, not recorded: the press moves the caret, and neither the moves nor the release do.
+    "the middle button": Case(
+        _EDITABLE,
+        ["at p 2", *_CLICK, "look", "at q 3", "+middle", "look", "at p 7", "-middle"],
+        ["p/2 p/2", "q/3 q/3", "q/3 q/3"],
+        [*_DOWN, *_UP, "mousedown q", "selectstart #text", "mouseup p"],
+    ),
+    "Shift and the middle button": Case(
+        _EDITABLE,
+        ["at p 2", *_CLICK, "keydown Shift", "at q 3", "+middle", "-middle", "keyup Shift"],
+        ["p/2 q/3"],
+        [*_DOWN, *_UP, "mousedown q", "selectstart #text", "mouseup q"],
     ),
     # Typing over the word ends the selecting by words. By Blink's source, not recorded.
     "Shift and a click after typing over a word": Case(
