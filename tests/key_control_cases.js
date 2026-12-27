@@ -32,6 +32,24 @@ keyCases.add((() => {
   });
   const input = (attributes, keys, more) => one(`<input id="a" ${attributes}>`, keys, more);
   const area = (inside, keys, more) => one(`<textarea id="a">${inside}</textarea>`, keys, more);
+  // What has become of ranges of the value, and the lines that their rects are on, one with no width in brackets.
+  const ranges = (inside, keys, more) => {
+    let made = [];
+    const lines = (range) => [...range.getClientRects()].map(({ top, width }) => {
+      const line = Math.round((top - find("a").getBoundingClientRect().top) / 20);
+      return width > 0 ? line : `[${line}]`;
+    });
+    return area(inside, keys, {
+      ...more,
+      last: () => {
+        find("a").style = "font: 20px/20px Arial; border: 0; padding: 0; width: 200px; height: 200px";
+        find("a").setSelectionRange(...more.at);
+        made = [[0, 0], [0, 1], [1, 1], [0, 2], [1, 3]].map(([from, to]) => find("a").createValueRange(from, to));
+      },
+      report: () =>
+        [say(), ...made.map((range) => `${range.startOffset}-${range.endOffset}:${lines(range)}`)].join(" "),
+    });
+  };
   // Longer than a search field waits for the next letter.
   const later = () => new Promise((resolve) => setTimeout(resolve, 700));
   const become = (...types) => () => { for (const type of types) find("a").type = type; };
@@ -120,6 +138,23 @@ keyCases.add((() => {
     "Shift and an arrow down in a text area": area("abc\na", ["Shift+ArrowDown"], { at: [1, 1] }),
     "Home and End in a text area": area("abc\ndef", ["Home", "x", "Control+Home", "y"]),
     "Tab leaves a text area": area("ab", ["x", "Tab"]),
+    // The parser drops the first of two line breaks. Chrome for Testing 157 on a Mac played these fourteen.
+    "typing before the line break that begins a text area": area("\n\nab", ["x", "y"], { at: [0, 0] }),
+    "typing behind the line break that begins a text area": area("\n\nab", ["x"], { at: [1, 1] }),
+    "Enter before the line break that begins a text area": area("\n\nab", ["Enter", "x"], { at: [0, 0] }),
+    "Backspace over the line break that begins a text area": area("\n\nab", ["Backspace", "x"], { at: [1, 1] }),
+    "Delete of the line break that begins a text area": area("\n\nab", ["Delete", "x"], { at: [0, 0] }),
+    "typing over the line break that begins a text area": area("\n\nab", ["x"], { at: [0, 1] }),
+    "Shift and an arrow down over the line break that begins a text area":
+      area("\n\nab", ["Shift+ArrowDown", "Control+z"], { at: [0, 0] }),
+    "typing before a line break alone": area("\n\n", ["x"], { at: [0, 0] }),
+    "typing behind a line break alone": area("\n\n", ["x"], { at: [1, 1] }),
+    "the ranges of a value that begins with a line break": ranges("\n\nab", ["Shift"], { at: [0, 0] }),
+    "the ranges of a value behind typing before its first line break": ranges("\n\nab", ["x"], { at: [0, 0] }),
+    "the ranges of a value behind typing behind its first line break": ranges("\n\nab", ["x"], { at: [1, 1] }),
+    "the ranges of a value behind Enter before its first line break": ranges("\n\nab", ["Enter"], { at: [0, 0] }),
+    "the ranges of a value behind Backspace over its first line break":
+      ranges("\n\nab", ["Backspace"], { at: [1, 1] }),
     "a text area of a length": one(`<textarea id="a" maxlength="3">ab</textarea>`, ["Enter", "x"]),
     "Control and Z in a text area": area("ab", ["Enter", "x", "Control+z"]),
     "Control and V of two lines in a text area": area("a\nb", ["Control+c", "Control+End", "Control+v"],
