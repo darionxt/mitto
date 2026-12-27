@@ -140,7 +140,8 @@ class DocumentAnimations final
   // PendingAnimations::Update(), in a frame or not.
   void StartPendingAnimations(bool is_in_frame);
   // Whether those of `animations` that start in this frame do so at its own
-  // time and not at that of their timelines, where these differ.
+  // time and not at that of their timelines, which is coarsened and has 0 for a
+  // frame from before the navigation.
   bool StartAtFrameTime(const std::vector<Animation*>& animations);
   // Whether an animation that Chrome's compositor would run ends in this frame
   // though its timeline needs no other. The compositor's word of it takes one.

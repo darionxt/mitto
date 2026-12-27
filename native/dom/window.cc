@@ -553,6 +553,7 @@ bool Window::AnimationsNeedFrame() const {
   const DocumentAnimations* const animations =
       GetDocument().GetDocumentAnimationsIfExists();
   return animation_frames_->AnimationsNeedFrame() ||
+         GetDocument().WaitsForLayoutInFrame(LayoutReason::kAnimations) ||
          (animations && animations->WaitsToWake());
 }
 

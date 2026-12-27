@@ -121,6 +121,19 @@ void InterpolableColor::MakeCompatible(InterpolableColor& a,
   }
 }
 
+// static
+void InterpolableColor::MakeCompatibleToComposite(InterpolableColor& underlying,
+                                                  InterpolableColor& value) {
+  const auto* const underlying_sum = std::get_if<Sum>(&underlying.value_);
+  const auto* const sum = std::get_if<Sum>(&value.value_);
+  const auto space_of = [](const Sum& color) {
+    return color.alpha == 0 ? ColorSpace::kSRGBLegacy : color.space;
+  };
+  if (!underlying_sum || !sum || space_of(*underlying_sum) != space_of(*sum)) {
+    MakeCompatible(underlying, value);
+  }
+}
+
 std::unique_ptr<InterpolableColor> InterpolableColor::CreateNeutral() const {
   const auto* const sum = std::get_if<Sum>(&value_);
   auto neutral = base::WrapUnique(new InterpolableColor(

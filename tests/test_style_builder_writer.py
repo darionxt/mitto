@@ -157,6 +157,16 @@ def test_a_property_of_animations_sets_its_part_of_their_data() -> None:
     assert f"builder.SetAnimations(style_builder_converter::{inherited});" in switches["inherit"]
 
 
+def test_names_of_animations_keep_the_tree_of_their_sheet() -> None:
+    changes = {"style_builder_template": "animation", "style_builder_template_args": {"attribute": "Name"}}
+    _, switches = _write(_property("animation-name", **changes))
+
+    part = "StyleAnimationData::Part::kName"
+    value = f"style_builder_converter::ConvertAnimationPart(state, {part}, value)"
+    change = f"StyleAnimationData::With(builder.Animations(), {part}, {value}, state.ValueTreeId())"
+    assert f"builder.SetAnimations({change});" in switches["value"]
+
+
 def test_a_property_of_counters_sets_their_list() -> None:
     changes = {"style_builder_template": "counter", "style_builder_template_args": {"action": "Reset"}}
     _, switches = _write(_property("counter-reset", **changes))
