@@ -36,6 +36,7 @@
 
 #include <stdint.h>
 
+#include <compare>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -44,6 +45,7 @@
 #include "mitto/dom/animation/animation_effect.h"
 #include "mitto/dom/animation/animation_time_delta.h"
 #include "mitto/dom/event_target.h"
+#include "mitto/style/computed_style_constants.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-forward.h"
@@ -57,6 +59,7 @@ class ExceptionState;
 
 class AnimationTimeline;
 class CSSAnimation;
+class CSSTransition;
 class Document;
 class Element;
 class KeyframeEffect;
@@ -144,9 +147,13 @@ class Animation : public EventTarget {
 
   // This, if it is one that an animation-name has made, or null.
   virtual const CSSAnimation* AsCssAnimation() const;
+  // The same for one that a transition-property has made.
+  virtual const CSSTransition* AsCssTransition() const;
   // The element that owns it, whose style it goes by, or the one that has the
   // pseudo-element which does. Null for an animation that no style owns.
   virtual Element* OwningElement() const;
+  // Which pseudo-element of it that is, or kPseudoIdNone for itself.
+  virtual PseudoId OwningPseudoId() const;
   // Has the style that it goes by, if any, up to date, and it with that.
   virtual void FlushPendingUpdates() const {}
   // Whether its effect may tell the owning element of what happens to it.
@@ -166,9 +173,11 @@ class Animation : public EventTarget {
     return CalculatePlayState() == AnimationPlayState::kPaused;
   }
 
-  // Whether `right` animates over `left`: those that a style owns come first,
-  // by the tree and their places in it, and then the others as they were made.
+  // Whether `right` animates over `left`: the transitions that a style owns
+  // come first, and then its animations, both by their elements and their
+  // places in it, and then the others as they were made.
   // https://drafts.csswg.org/web-animations-1/#the-effect-stack
+  // https://drafts.csswg.org/css-transitions-2/#animation-composite-order
   // https://drafts.csswg.org/css-animations-2/#animation-composite-order
   static bool HasLowerCompositeOrdering(const Animation* left,
                                         const Animation* right);
@@ -217,18 +226,30 @@ class Animation : public EventTarget {
   }
   void RemoveReplacedAnimation();
 
+  // Whether a frame has seen it idle or finished since it last played.
+  bool Inactive() const { return inactive_; }
+
  protected:
   enum class AutoRewind { kDisabled, kEnabled };
+
+  // The order of what owns an animation: the element, or its pseudo-element
+  // that is not kPseudoIdNone.
+  static std::weak_ordering CompareOwners(Element& left,
+                                          PseudoId left_pseudo_id,
+                                          Element& right,
+                                          PseudoId right_pseudo_id,
+                                          ElementOrder element_order);
 
   // Plays or pauses it where no script asks for that, so that nothing can be
   // thrown: as in Blink, one that cannot play stays as it is.
   void PlayWithoutException(AutoRewind auto_rewind);
   void PauseWithoutException();
-  // What fires the events of the owning element from another effect as
-  // `old_delegate` did, for `target`. Null for an animation without such.
+  // What fires the events of the owning element at `target` from another
+  // effect, in place of `old_delegate`, which is null if the last one fired
+  // none. Null for an animation without such events.
   virtual AnimationEffect::EventDelegate* CreateEventDelegate(
       Element& target,
-      const AnimationEffect::EventDelegate& old_delegate);
+      const AnimationEffect::EventDelegate* old_delegate);
 
   // EventTarget:
   std::optional<ExecutionContext*> OwnerContext() override;
@@ -250,6 +271,9 @@ class Animation : public EventTarget {
   // The timeline that knows the animation: one of no timeline is known to its
   // document's, so that getAnimations() finds it.
   AnimationTimeline& AttachedTimeline() const;
+  // IsInDisplayLockedSubtree(): whether it is in content that is hidden, by the
+  // element or the pseudo-element that owns it.
+  bool IsHidden() const;
   // Whether it has a timeline whose time does not only grow.
   bool HasFiniteTimeline() const;
 
@@ -328,7 +352,6 @@ class Animation : public EventTarget {
   // Whether a finite timeline is to give it a start time once it is active,
   // as no script has given it a time.
   bool auto_align_start_time_ = true;
-  // Whether a frame has seen it idle or finished since it last played.
   bool inactive_ = true;
   bool is_kept_alive_ = false;
 };

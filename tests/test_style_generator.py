@@ -31,6 +31,7 @@ from style_generator.model import (
     check_names,
     keyword_mode,
 )
+from style_generator.property_equality_writer import ALWAYS_EQUAL, BY_COMPUTED_VALUE, GETTERS
 from style_generator.shared_parsers import SHARED_LONGHAND_PARSERS, SHARED_SHORTHAND_PARSERS, check_shared_parsers
 
 from tests.computed_style_model import computed_style, enums_with_aliases, value_keywords
@@ -272,7 +273,11 @@ def _read_model(_files: DataFiles, unparsed_properties: tuple[str, ...] = ()) ->
         for index, type_name in enumerate(enums_with_aliases())
     ]
     # The generator refuses the name of a property that Blink dropped.
-    known = {*BY_HAND, *CONVERSIONS, *WITHOUT_VALUE} - {"color"}
+    known = {
+        *(BY_HAND | WITHOUT_VALUE | ALWAYS_EQUAL | BY_COMPUTED_VALUE),
+        *CONVERSIONS,
+        *GETTERS,
+    } - {"color"}
     longhands = [
         _property("color", inherited=True),
         _property("margin-top"),

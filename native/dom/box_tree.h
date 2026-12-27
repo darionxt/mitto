@@ -193,6 +193,11 @@ bool IsContentHidden(Element& element);
 // that its frame is in, hides its content. The element itself does not count,
 // but that of its frame does.
 bool IsInHiddenContentCrossingFrames(Element& element);
+// DisplayLockUtilities::LockedAncestorPreventingPaint(), as of the last update
+// of the boxes, which has left `element` out of any `display: none`: whether
+// something that it is in, or that its pseudo-element `pseudo_id` is in, hides
+// its content. A ::backdrop goes when its element does so. This makes no style.
+bool WasHiddenByAncestor(Element& element, PseudoId pseudo_id);
 
 class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
  public:
@@ -207,7 +212,8 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   LayoutView& View() const { return *view_; }
 
   // Document::UpdateStyleAndLayoutTree(): brings styles and boxes up to date.
-  void Update();
+  // Returns false if they were.
+  bool Update();
   // LocalFrameView::UpdateLayout(), after Update(). The viewport has `size`, in
   // layout's pixels.
   void Layout(const PhysicalSize& size);
@@ -265,11 +271,21 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
                                      const ComputedStyle& style);
   // `element` is in `display: none`.
   void DidLoseStyle(Element& element);
+  // DisplayLockUtilities::ScopedForcedUpdate: for an `element` that an
+  // ancestor hid, gives a style to all that is hidden along with it. What has
+  // had one keeps it, for transitions, and starts and ends its animations by
+  // it, but not those of its pseudo-elements.
+  void UpdateStylesInHiddenContent(Element& element);
 
  private:
   // Takes `style` for `element`, and gives it to its box unless that has to be
   // another one, which this returns.
   bool UpdateOwnStyle(Element& element, const ComputedStyle& style);
+  // Keeps the style of what an animation of its own hides for the next one,
+  // whose transitions start from it. `style` may be null.
+  void SetStyleWithoutBox(const Element& element,
+                          PseudoId pseudo_id,
+                          const ComputedStyle* style);
   // Element::UpdatePseudoElement(): makes the pseudo-element, updates it or
   // takes it away. `is_shown` is false where the element's content is hidden,
   // and `reattach` tells that the element gets other boxes.
@@ -373,6 +389,10 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   cppgc::Member<const Element> positioned_element_;
   // The StyleEngine::Version() that the boxes are of.
   uint64_t version_ = 0;
+  // What UpdateStylesInHiddenContent() did last: the StyleEngine::Version() of
+  // the styles, and the innermost element that hides them.
+  uint64_t hidden_styles_version_ = 0;
+  cppgc::WeakMember<const Element> innermost_hiding_element_;
   // Whether LoadFontsIn() left texts out, until the end of the layout.
   bool do_texts_wait_ = false;
   // Whether every box is marked for its font since the last layout.
