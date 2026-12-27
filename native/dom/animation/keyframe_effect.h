@@ -26,12 +26,17 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright 2021 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // An effect that animates the properties of an element, or of one of its
 // pseudo-elements, by keyframes.
 //
 // Upstream: third_party/blink/renderer/core/animation/compositor_animations.cc
 // Upstream: third_party/blink/renderer/core/animation/keyframe_effect.h
 // Upstream: third_party/blink/renderer/core/animation/keyframe_effect.cc
+// Upstream: third_party/blink/renderer/core/layout/svg/layout_svg_text.cc
 
 #ifndef MITTO_DOM_ANIMATION_KEYFRAME_EFFECT_H_
 #define MITTO_DOM_ANIMATION_KEYFRAME_EFFECT_H_

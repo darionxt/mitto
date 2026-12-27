@@ -107,8 +107,9 @@ bool IsHTMLElementNamed(const Node& node, std::u16string_view name);
 bool IsTabSpanElement(const Node& node);
 // The one that `node`, a text, is in, or null.
 Element* TabSpanElementOf(const Node& node);
-// A new one, with a tab in it.
-Element* CreateTabSpanElement(Document& document);
+// A new one, with `tabs` in it, or a tab.
+Element* CreateTabSpanElement(Document& document,
+                              const std::u16string& tabs = u"\t");
 // The nearest link around `position`, itself null for none, or null.
 Element* EnclosingAnchorElement(const Position& position);
 // Whether `node` is a table with a box.

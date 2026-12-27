@@ -1008,6 +1008,8 @@ class SVGSVGElement final : public SVGGraphicsElement {
   std::optional<float> IntrinsicHeight();
   // The viewBox, or an empty rect for none.
   gfx::RectF CurrentViewBoxRect();
+  // Whether its viewBox is valid and has no area, for which it shows nothing.
+  bool HasEmptyViewBox() const;
   AffineTransform ViewBoxToViewTransform(const gfx::SizeF& viewport_size);
   gfx::Vector2dF CurrentTranslateOffset() const;
   // currentScale or currentTranslate has changed.

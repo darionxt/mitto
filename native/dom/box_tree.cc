@@ -1581,14 +1581,11 @@ bool IsInHiddenContent(const Element& element) {
   return false;
 }
 
-namespace {
-
-// Element::SkipStyleRecalcForContainer(), for the new box of `element`: whether
-// what is in it waits for the size that layout gives it.
 bool HasContentThatWaits(const Element& element, const LayoutObject& box) {
   const ComputedStyle& style = box.Style();
   return CanMatchSizeContainerQueries(element, style) &&
-         box.ShouldApplyInlineSizeContainment() &&
+         // A display lock keeps styles from it before its container does.
+         !HidesContent(style) && box.ShouldApplyInlineSizeContainment() &&
          !traversal::IsRenderedInTopLayer(element, style) &&
          // Their boxes are beside the container's, so layout may not make them.
          !style.GetScrollMarkerGroup() &&
@@ -1596,6 +1593,8 @@ bool HasContentThatWaits(const Element& element, const LayoutObject& box) {
          (!element.IsHTMLElement() ||
           !static_cast<const HTMLElement&>(element).IsFormControlElement());
 }
+
+namespace {
 
 // Whether something in `element` has to do with counters, so that all are
 // counted again once it gets its style and its box.

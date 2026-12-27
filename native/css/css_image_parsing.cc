@@ -564,8 +564,9 @@ scoped_refptr<const CssValue> ConsumeCrossfade(
     percentage = CssNumericLiteralValue::Create(
         std::clamp(literal->ClampedDoubleValue(), 0.0, 1.0), CssUnit::kNumber);
   }
-  return base::MakeRefCounted<CssCrossfadeValue>(std::move(from), std::move(to),
-                                                 std::move(percentage));
+  return base::MakeRefCounted<CssCrossfadeValue>(
+      CssCrossfadeValue::Syntax::kPrefixed, std::move(from), std::move(to),
+      std::move(percentage));
 }
 
 // What is in the parentheses of `function`, if it is one that gives an image,

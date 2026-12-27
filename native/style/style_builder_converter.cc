@@ -875,6 +875,17 @@ FontSelectionValue ConvertFontStyle(StyleResolverState& state,
                                 : fonts::kNormalSlopeValue);
 }
 
+StyleFontDescription::StyleSyntax ConvertFontStyleSyntax(
+    const CssValue& value) {
+  using StyleSyntax = StyleFontDescription::StyleSyntax;
+  if (KeywordOf(value) == CssValueId::kItalic) {
+    return StyleSyntax::kItalicKeyword;
+  }
+  const auto* const range = DynamicTo<CssFontStyleRangeValue>(&value);
+  return range && !range->ObliqueValues().empty() ? StyleSyntax::kExplicitAngle
+                                                  : StyleSyntax::kImplicitAngle;
+}
+
 bool ConvertFontSynthesis(const CssValue& value) {
   return KeywordOf(value) != CssValueId::kNone;
 }

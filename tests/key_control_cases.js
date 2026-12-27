@@ -50,6 +50,22 @@ keyCases.add((() => {
         [say(), ...made.map((range) => `${range.startOffset}-${range.endOffset}:${lines(range)}`)].join(" "),
     });
   };
+  // A script gives the control `value`, or the one that it has, behind each key.
+  const given = (html, value) =>
+    one(html, ["a", "b"], { still: () => { find("a").value = value ?? find("a").value; } });
+  // What has become of a range of the middle of "abc" behind a script's command over all of the value and the keys.
+  const commanded = (html, keys, ...command) => {
+    let range = null;
+    return one(html, keys, {
+      last: () => {
+        find("a").value = "abc";
+        find("a").select();
+        range = find("a").createValueRange(1, 2);
+        if (command.length > 0) document.execCommand(...command);
+      },
+      report: () => `${say()} ${range.startOffset}-${range.endOffset}`,
+    });
+  };
   // Longer than a search field waits for the next letter.
   const later = () => new Promise((resolve) => setTimeout(resolve, 700));
   const become = (...types) => () => { for (const type of types) find("a").type = type; };
@@ -155,6 +171,18 @@ keyCases.add((() => {
     "the ranges of a value behind Enter before its first line break": ranges("\n\nab", ["Enter"], { at: [0, 0] }),
     "the ranges of a value behind Backspace over its first line break":
       ranges("\n\nab", ["Backspace"], { at: [1, 1] }),
+    // A script's own change. Chrome for Testing 157 on a Mac played these nine.
+    "a script gives a text area the value it has": given(`<textarea id="a" minlength="5"></textarea>`),
+    "a script gives a field the value it has": given(`<input id="a" minlength="5">`),
+    "a script gives a text area another value": given(`<textarea id="a" minlength="5"></textarea>`, "cd"),
+    "a range behind a script's deletion in a text area":
+      commanded(`<textarea id="a"></textarea>`, ["Shift"], "delete"),
+    "a range behind a script's deletion in a field": commanded(`<input id="a">`, ["Shift"], "delete"),
+    "a range behind a script's text in a text area":
+      commanded(`<textarea id="a"></textarea>`, ["Shift"], "insertText", false, "wxyz"),
+    "a range behind Delete in a text area": commanded(`<textarea id="a"></textarea>`, ["Delete"]),
+    "a range behind Delete in a field": commanded(`<input id="a">`, ["Delete"]),
+    "a range behind a script's deletion and typing": commanded(`<textarea id="a"></textarea>`, ["x"], "delete"),
     "a text area of a length": one(`<textarea id="a" maxlength="3">ab</textarea>`, ["Enter", "x"]),
     "Control and Z in a text area": area("ab", ["Enter", "x", "Control+z"]),
     "Control and V of two lines in a text area": area("a\nb", ["Control+c", "Control+End", "Control+v"],

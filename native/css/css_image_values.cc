@@ -423,10 +423,12 @@ bool CssColorImageValue::EqualsSameType(const CssValue& other) const {
 }
 
 CssCrossfadeValue::CssCrossfadeValue(
+    Syntax syntax,
     scoped_refptr<const CssValue> from,
     scoped_refptr<const CssValue> to,
     scoped_refptr<const CssPrimitiveValue> percentage)
     : CssValue(Type::kCrossfade),
+      syntax_(syntax),
       from_(std::move(from)),
       to_(std::move(to)),
       percentage_(std::move(percentage)) {}
@@ -434,14 +436,18 @@ CssCrossfadeValue::CssCrossfadeValue(
 CssCrossfadeValue::~CssCrossfadeValue() = default;
 
 std::u16string CssCrossfadeValue::CssText() const {
+  if (syntax_ == Syntax::kStandard) {
+    return u"cross-fade(" + from_->CssText() + u' ' + percentage_->CssText() +
+           u", " + to_->CssText() + u')';
+  }
   return u"-webkit-cross-fade(" + from_->CssText() + u", " + to_->CssText() +
          u", " + percentage_->CssText() + u')';
 }
 
 bool CssCrossfadeValue::EqualsSameType(const CssValue& other) const {
   const auto& crossfade = To<CssCrossfadeValue>(other);
-  return *from_ == *crossfade.from_ && *to_ == *crossfade.to_ &&
-         *percentage_ == *crossfade.percentage_;
+  return syntax_ == crossfade.syntax_ && *from_ == *crossfade.from_ &&
+         *to_ == *crossfade.to_ && *percentage_ == *crossfade.percentage_;
 }
 
 CssPaintValue::CssPaintValue(scoped_refptr<const CssCustomIdentValue> name)
