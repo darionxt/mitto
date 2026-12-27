@@ -107,6 +107,9 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
   WebInputEventResult HandleQueuedMouseEvent(
       const WebMouseEvent& mouse_event,
       const std::vector<WebMouseEvent>& coalesced_events);
+  // InputEventPrediction::ResetPredictor(): the next moves are predicted
+  // without those before them.
+  void ResetPrediction() { event_prediction_.Reset(); }
   // HandlePointerEvent() of the pointerrawupdate that stands for
   // `coalesced_events`, the last of which is `mouse_event`.
   WebInputEventResult HandlePointerRawUpdate(

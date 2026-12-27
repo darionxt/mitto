@@ -15,7 +15,6 @@
 #include "mitto/dom/event_handling_util.h"
 #include "mitto/dom/event_path.h"
 #include "mitto/dom/frame.h"
-#include "mitto/dom/frame_widget.h"
 #include "mitto/dom/mouse_event.h"
 #include "mitto/dom/mouse_event_manager.h"
 #include "mitto/dom/node.h"
@@ -276,7 +275,10 @@ WebInputEventResult PointerEventManager::SendMousePointerEvent(
   }
 
   if (mouse_event.IsButton() && pointer_event->Type() == u"pointermove" &&
-      FrameWidget::HasPointerRawUpdateEventHandlers() &&
+      document_->GetFrame() &&
+      event_handling_util::HasPointerRawUpdateListeners(
+          event_handling_util::LocalRootOf(*document_->GetFrame()),
+          /*in_any_process=*/false) &&
       document_->DefaultView() && document_->DefaultView()->IsSecureContext()) {
     // This is a chorded button move event. We need to also send a
     // pointerrawupdate for it.

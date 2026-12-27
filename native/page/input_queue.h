@@ -14,6 +14,8 @@
 
 #include <stdint.h>
 
+#include <optional>
+
 #include "base/containers/circular_deque.h"
 #include "base/functional/function_ref.h"
 #include "base/synchronization/lock.h"
@@ -42,11 +44,14 @@ class InputQueue {
   // turn of the wheel the last one of the wheel. So while such events of
   // `window` wait for their frame, and other input is to go out behind them,
   // those of the mouse behind that go to `join_move` first and those of the
-  // wheel to `join_wheel`, each up to one that joins nothing, for which it
-  // returns false. In the place of each that does, an InputStep::Joined stays.
-  void JoinInput(uint64_t window,
-                 base::FunctionRef<bool(const WebMouseEvent&)> join_move,
-                 base::FunctionRef<bool(const WebMouseWheelEvent&)> join_wheel);
+  // wheel to `join_wheel`, each up to one that joins nothing, for which
+  // they return none and false. In the place of each that does stays an
+  // InputStep::Joined, which `join_move` returns.
+  void JoinInput(
+      uint64_t window,
+      base::FunctionRef<std::optional<InputStep::Joined>(const WebMouseEvent&)>
+          join_move,
+      base::FunctionRef<bool(const WebMouseWheelEvent&)> join_wheel);
 
  private:
   void TakePushed();

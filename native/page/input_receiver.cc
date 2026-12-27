@@ -63,7 +63,13 @@ InputReceiver::InputReceiver(ScriptRunner& runner,
 InputReceiver::~InputReceiver() = default;
 
 void InputReceiver::Take(InputStep step) {
-  if (std::holds_alternative<InputStep::Joined>(step.what)) {
+  if (const auto* const joined = std::get_if<InputStep::Joined>(&step.what)) {
+    PageWindow* const window =
+        joined->has_raw_update ? runner_->FindWindow(step.window) : nullptr;
+    if (window) {
+      window->frame().GetFrameWidget().QueueRawUpdatesBehindKey();
+      PostRawUpdates(step.window);
+    }
     return;
   }
   const auto* const mouse = std::get_if<InputStep::Mouse>(&step.what);
@@ -147,8 +153,15 @@ void InputReceiver::JoinWaitingInput(uint64_t window,
   }
   queue_->JoinInput(
       window,
-      [&widget, joins_moves](const WebMouseEvent& event) {
-        return joins_moves && widget.JoinQueuedMoves(event);
+      [&widget, joins_moves](
+          const WebMouseEvent& event) -> std::optional<InputStep::Joined> {
+        const bool had_raw_update = widget.HasRawUpdatesBehindKey();
+        if (!joins_moves || !widget.JoinQueuedMoves(event)) {
+          return std::nullopt;
+        }
+        return InputStep::Joined{.has_raw_update =
+                                     !had_raw_update &&
+                                     widget.HasRawUpdatesBehindKey()};
       },
       [&widget](const WebMouseWheelEvent& event) {
         return widget.JoinQueuedWheels(event);

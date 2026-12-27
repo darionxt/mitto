@@ -41,10 +41,11 @@ class PendingUserInput {
 
   // An event for the Page's window `window` goes to the end of the main
   // thread's queue, on any thread. The first of those for the window goes out
-  // of it again as the main thread begins to handle it, or that at `index`, if
-  // it joins one before it.
+  // of it again as the main thread begins to handle it.
   static void OnEnqueue(uint64_t window, const Event& event);
-  static void OnDequeue(uint64_t window, size_t index = 0);
+  static void OnDequeue(uint64_t window);
+  // Those at `indexes`, in their order, go out as they join one before them.
+  static void OnJoin(uint64_t window, const std::vector<size_t>& indexes);
   // Whether one of those that wait for `window` is a kFocusedFrame.
   static bool HasKey(uint64_t window);
   // Where the kTargetedFrames are that wait for `window`, in their order,

@@ -71,8 +71,11 @@ struct InputStep {
   struct Wheel {
     WebMouseWheelEvent event;
   };
-  // It was a Mouse or a Wheel, which has gone out with one before it.
-  struct Joined {};
+  // It was a Mouse or a Wheel, which has gone out with one before it, but for
+  // the raw update of a Mouse if `has_raw_update`.
+  struct Joined {
+    bool has_raw_update = false;
+  };
   // The last sample's events have all gone before it.
   struct End {};
   // No input, but a kLocate, which comes behind no call: where is the first
