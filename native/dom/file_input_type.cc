@@ -91,6 +91,7 @@ std::u16string FileInputType::ValueInFilenameValueMode() const {
 
 void FileInputType::SetValue(const std::u16string&,
                              bool value_changed,
+                             TextFieldEventBehavior,
                              TextControlSetValueSelection) {
   if (!value_changed) {
     return;

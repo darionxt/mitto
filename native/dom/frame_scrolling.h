@@ -169,16 +169,24 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   // not.
   static gfx::Size VisibleViewportSize(const Document& document);
   // LocalFrameView::PerformPostLayoutTasks() and
-  // Document::EnqueueVisualViewportResizeEvent(): a layout is done.
+  // Document::EnqueueVisualViewportResizeEvent(): a layout is done, which tells
+  // of scrollbars that came or went. Of another size of a frame,
+  // Document::LayoutViewportWasResized() does.
   void DidLayout();
 
-  // The visual viewport has got its first listener for `resize`, or lost its
-  // last one.
-  void VisualViewportListenersChanged();
+  // The visual viewport, or the window of a frame, has got its first listener
+  // for `resize`, or lost its last one, or a media query of a frame one for
+  // `change`.
+  void ResizeListenersChanged();
 
   // For the next frames: a layout for each change that one of the two above
   // has to hear of.
   void RequestLayouts();
+
+  // Whether the visual viewport, or the window of a frame, has a listener for
+  // `resize`, or a media query of a frame that goes by the viewport one for
+  // `change`.
+  bool AwaitsResize() const;
 
  private:
   // LayoutView::CachedScrollDimensions.
@@ -194,9 +202,13 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   // Whether a layout can move some area, also one that is yet to come back.
   bool IsAnywhereScrolled();
   bool VisualViewportAwaitsResize() const;
+  // The document around that of a frame, or null.
+  Document* DocumentAround() const;
   void EnqueueEvent(Node& target, const char16_t* type);
   // LocalFrameView::UpdateCompositorScrollAnimations(), at the end of a frame.
   void UpdateCompositorScrollAnimations();
+  // What VisibleViewportSize() leaves out of the viewport of `document`.
+  static gfx::Size SizeOfScrollbars(const Document& document);
   // Has the end of the next frame call that.
   void RequestAnimationSteps();
   // Has the end of the next frame call ProcessDeferredScrollEvents().
@@ -213,9 +225,9 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   // Whether the viewport owes the events of the move to its start as the frame
   // lost its box. If it has an area again, that knows whether they are due.
   bool hidden_viewport_owes_events_ = false;
-  // VisibleViewportSize() after the last layout that told of itself, or before
-  // the first, once a listener waits for that one.
-  std::optional<gfx::Size> viewport_size_;
+  // SizeOfScrollbars() after the last layout that told of itself, or before the
+  // first, once a listener waits for that one.
+  std::optional<gfx::Size> size_of_scrollbars_;
   bool has_scrolled_ = false;
   bool needs_snap_update_ = false;
   bool has_requested_animation_steps_ = false;

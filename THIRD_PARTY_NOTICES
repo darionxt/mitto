@@ -16777,6 +16777,8 @@ Files:
   native/dom/html_anchor_element.h
   native/dom/html_data_list_element.cc
   native/dom/html_data_list_element.h
+  native/dom/html_dimension.cc
+  native/dom/html_dimension.h
   native/dom/html_input_element.cc
   native/dom/html_input_element.h
   native/dom/html_link_element.cc
@@ -19470,6 +19472,8 @@ Files:
   native/dom/html_form_element.h
   native/dom/html_frame_owner_element.cc
   native/dom/html_frame_owner_element.h
+  native/dom/html_frame_set_element.cc
+  native/dom/html_frame_set_element.h
   native/dom/html_head_element.cc
   native/dom/html_head_element.h
   native/dom/html_heading_element.cc
@@ -23453,6 +23457,8 @@ Files of mitto:
   native/dom/html_form_element.h
   native/dom/html_frame_owner_element.cc
   native/dom/html_frame_owner_element.h
+  native/dom/html_frame_set_element.cc
+  native/dom/html_frame_set_element.h
   native/dom/html_head_element.cc
   native/dom/html_head_element.h
   native/dom/html_heading_element.cc

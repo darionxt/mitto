@@ -46,8 +46,7 @@ class LayoutReplaced : public LayoutBox {
   bool RespectsCSSOverflow() const override;
 
   // The size that the content has, in layout's units, where the style has no
-  // say. This class gives a size of zero, which is that of the frames of a
-  // <frameset>.
+  // say. This class gives a size of zero.
   virtual PhysicalNaturalSizingInfo GetNaturalDimensions() const;
   // The same with an `object-view-box` applied.
   PhysicalNaturalSizingInfo ComputeNaturalSizingInfo() const;

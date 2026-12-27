@@ -135,6 +135,40 @@ TEST(SelectionModifierTest, Extend) {
             "<p>foo |bar^ baz</p>");
 }
 
+TEST(SelectionModifierTest, Selects) {
+  // What Chrome does with Selection.modify(). The step forward goes past the
+  // text that a drop-down shows, which takes no edits.
+  EXPECT_EQ(Modify(u"<div contenteditable>|<select><option>a</select>b</div>",
+                   kMove, kForward, kCharacter),
+            "<div><select><option>a</option></select>|b</div>");
+  EXPECT_EQ(Modify(u"<div contenteditable>|<select></select>b</div>", kExtend,
+                   kForward, kCharacter),
+            "<div>^<select></select>|b</div>");
+  EXPECT_EQ(Modify(u"<div contenteditable><select><option>a</select>|</div>",
+                   kExtend, kBackward, kCharacter),
+            "<div>|<select><option>a</option></select>^</div>");
+  // It goes nowhere from before one whose text the user cannot select, or in a
+  // document that can only be read, or from before a list.
+  for (const std::u16string_view body :
+       {std::u16string_view(
+            u"<div contenteditable>|<select style='user-select: none'>"
+            u"<option>a</select><p>b</p></div>"),
+        std::u16string_view(
+            u"<div contenteditable>|<select style='appearance: base-select'>"
+            u"<option>a</select><p>b</p></div>"),
+        std::u16string_view(u"<div>|<select><option>a</select><p>b</p></div>"),
+        std::u16string_view(u"<div>|<select></select><p>b</p></div>"),
+        std::u16string_view(
+            u"<div contenteditable>|<select size=2></select><p>b</p></div>")}) {
+    const EditingDocument document(body);
+    const std::optional<ModifiedSelection> modified =
+        ModifySelection(document.Selection(), kMove, kForward, kCharacter);
+    EXPECT_EQ(
+        document.Markup(modified ? modified->selection : document.Selection()),
+        document.Markup(document.Selection()));
+  }
+}
+
 TEST(SelectionModifierTest, MoveOfRange) {
   // A range collapses to its end first, by character.
   constexpr std::u16string_view kRange = u"<p>a^bc|d</p>";
