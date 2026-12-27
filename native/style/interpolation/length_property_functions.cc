@@ -100,7 +100,9 @@ std::optional<double> GetPixelsOfKeyword(CssPropertyId property_id,
     case CssPropertyId::kBorderLeftWidth:
     case CssPropertyId::kBorderRightWidth:
     case CssPropertyId::kBorderTopWidth:
+    case CssPropertyId::kColumnRuleWidth:
     case CssPropertyId::kOutlineWidth:
+    case CssPropertyId::kRowRuleWidth:
       switch (keyword) {
         case CssValueId::kThin:
           return 1;

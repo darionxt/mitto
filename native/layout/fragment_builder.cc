@@ -412,6 +412,8 @@ void FragmentBuilder::PropagateFromFragment(
     LogicalOffset relative_offset,
     const OofInlineContainer<LogicalOffset>* inline_container) {
   PropagateChildAnchors(child, child_offset + relative_offset);
+  has_running_anchor_transform_animation_ |=
+      child.HasRunningAnchorTransformAnimation();
 
   // Propagate info about OOF descendants if necessary. This part must be
   // skipped when adding OOF children to fragmentainers, as propagation is
