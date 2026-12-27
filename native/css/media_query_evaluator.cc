@@ -22,6 +22,10 @@
 // Copyright (C) 2013 Apple Inc. All rights reserved.
 // Copyright (C) 2013 Intel Corporation. All rights reserved.
 //
+// CSS Media Query
+//
+// Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies).
+//
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
 // are met:
@@ -50,6 +54,7 @@
 #include <optional>
 #include <string_view>
 
+#include "base/containers/fixed_flat_set.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
@@ -900,10 +905,74 @@ KleeneValue ApplyRestrictor(MediaQuery::RestrictorType restrictor,
   return value;
 }
 
+// MediaQueryExp::IsViewportDependent(), with the features that Blink names
+// there and no others, so without min-resolution and max-resolution.
+// Upstream: third_party/blink/renderer/core/css/media_query_exp.cc
+bool IsViewportDependent(std::u16string_view feature) {
+  static constexpr auto kFeatures =
+      base::MakeFixedFlatSet<std::u16string_view>({
+          u"-webkit-device-pixel-ratio",
+          u"-webkit-max-device-pixel-ratio",
+          u"-webkit-min-device-pixel-ratio",
+          u"aspect-ratio",
+          u"height",
+          u"max-aspect-ratio",
+          u"max-height",
+          u"max-width",
+          u"min-aspect-ratio",
+          u"min-height",
+          u"min-width",
+          u"orientation",
+          u"resolution",
+          u"width",
+      });
+  return kFeatures.contains(feature);
+}
+
+// Notes whether a value asks for the viewport's size, or for the container's,
+// which is the viewport in a media query.
+class ViewportUnitFinder final : public CssLengthResolver {
+ public:
+  ViewportUnitFinder() : CssLengthResolver(/*zoom=*/1) {}
+
+  bool found() const { return found_; }
+
+ private:
+  double FontRelativeSize(CssUnit) const override { return 1; }
+  double ViewportWidth(Viewport) const override { return Found(); }
+  double ViewportHeight(Viewport) const override { return Found(); }
+  double ContainerWidth() const override { return Found(); }
+  double ContainerHeight() const override { return Found(); }
+  bool IsHorizontalWritingMode() const override { return true; }
+
+  double Found() const {
+    found_ = true;
+    return 1;
+  }
+
+  mutable bool found_ = false;
+};
+
+// MediaQueryExp::GetUnitFlags(), for the units of the viewport.
+bool HasViewportUnits(const MediaQueryExpBounds& bounds) {
+  ViewportUnitFinder finder;
+  for (const MediaQueryExpValue* value :
+       {&bounds.left.value, &bounds.right.value}) {
+    if (value->IsValue()) {
+      value->Value(finder);
+    } else if (value->IsRatio()) {
+      value->Numerator(finder);
+      value->Denominator(finder);
+    }
+  }
+  return finder.found();
+}
+
 }  // namespace
 
-MediaQueryEvaluator::MediaQueryEvaluator(const MediaValues& media_values)
-    : media_values_(media_values) {}
+MediaQueryEvaluator::MediaQueryEvaluator(const MediaValues& media_values,
+                                         MediaQueryResultFlags* result_flags)
+    : media_values_(media_values), result_flags_(result_flags) {}
 
 MediaQueryEvaluator::~MediaQueryEvaluator() = default;
 
@@ -964,6 +1033,10 @@ KleeneValue MediaQueryEvaluator::EvalFeature(const MediaQueryExp& exp) const {
   }
   if (!func) {
     return KleeneValue::kFalse;
+  }
+  if (result_flags_) {
+    result_flags_->is_viewport_dependent |= IsViewportDependent(exp.feature);
+    result_flags_->has_viewport_units |= HasViewportUnits(exp.bounds);
   }
   return EvalBounds(exp.bounds, [&](const MediaQueryExpValue& value, Op op) {
     return func(value, op, *media_values_);
