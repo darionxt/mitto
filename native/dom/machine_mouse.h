@@ -66,6 +66,9 @@ class MachineMouse {
                            const gfx::Point& place,
                            uint32_t modifiers);
 
+  // The window whose viewport the mouse is in.
+  const std::optional<uint64_t>& window() const { return window_; }
+
   void OnWindowClosed(uint64_t window);
 
  private:

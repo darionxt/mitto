@@ -16526,6 +16526,7 @@ Files:
   native/dom/box_tree.h
   native/dom/container_query_evaluator.cc
   native/dom/document_focus.cc
+  native/dom/document_user_action.cc
   native/dom/editing_utilities.cc
   native/dom/element_from_point.cc
   native/dom/event_dispatcher.cc
@@ -17859,6 +17860,8 @@ Files:
   native/dom/insert_text_command.cc
   native/dom/insert_text_command.h
   native/dom/local_caret_rect.cc
+  native/dom/machine_cursor.cc
+  native/dom/machine_cursor.h
   native/dom/markup_serializer.cc
   native/dom/markup_serializer.h
   native/dom/message_channel.cc
@@ -18258,6 +18261,7 @@ Files:
   native/dom/document_parser.h
   native/dom/document_script_runner.cc
   native/dom/document_script_runner.h
+  native/dom/document_user_action.cc
   native/dom/dom_string_list.cc
   native/dom/dom_string_list.h
   native/dom/element_from_point.cc
@@ -19415,6 +19419,7 @@ Files:
   native/dom/document_parser.h
   native/dom/document_type.cc
   native/dom/document_type.h
+  native/dom/document_user_action.cc
   native/dom/dom_implementation.cc
   native/dom/dom_implementation.h
   native/dom/dom_matrix_read_only.cc
@@ -23424,6 +23429,7 @@ Files of mitto:
   native/dom/document_parser.h
   native/dom/document_type.cc
   native/dom/document_type.h
+  native/dom/document_user_action.cc
   native/dom/dom_implementation.cc
   native/dom/dom_implementation.h
   native/dom/dom_matrix_read_only.cc

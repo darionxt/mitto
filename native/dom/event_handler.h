@@ -34,6 +34,8 @@
 #ifndef MITTO_DOM_EVENT_HANDLER_H_
 #define MITTO_DOM_EVENT_HANDLER_H_
 
+#include <stdint.h>
+
 #include <vector>
 
 #include "base/memory/weak_ptr.h"
@@ -87,6 +89,12 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
       const WebMouseEvent& mouse_event,
       const std::vector<WebMouseEvent>& coalesced_events);
 
+  // A task that soon looks which elements the mouse is over, and tells them
+  // without an event, unless a move comes first.
+  void ScheduleHoverStateUpdate();
+  void MarkHoverStateDirty();
+  void RecomputeMouseHoverStateIfNeeded();
+
   // `node` goes out of the document with all that is in it.
   void NodeWillBeRemoved(Node& node);
   // `pseudo_element` goes from `parent`, the element that it is of, which its
@@ -95,11 +103,16 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
                                   Element& parent);
 
  private:
+  void HoverTimerFired();
+
   const cppgc::Member<Document> document_;
   const cppgc::Member<MouseEventManager> mouse_event_manager_;
   const cppgc::Member<PointerEventManager> pointer_event_manager_;
   base::WeakPtr<Frame> last_mouse_move_event_subframe_;
   InputEventPrediction event_prediction_;
+  // Blink's hover_timer_: the task that waits, or 0, and the last one posted.
+  uint64_t hover_task_ = 0;
+  uint64_t last_hover_task_ = 0;
 };
 
 }  // namespace mitto
