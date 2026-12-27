@@ -312,7 +312,7 @@ void WheelScroller::BeginScroll(const WebMouseWheelEvent& event,
   // We may not have let go of the last area yet, if the scroll ended but still
   // runs. Then go on with the same one.
   ScrollableArea* area = LatchedArea();
-  if (!area || !area->EnsureCompositorScroll().IsAnimating()) {
+  if (!area || !area->EnsureCompositorScroll().KeepsLatch()) {
     area = FindAreaToLatch(event.position_in_widget, update.delta);
     latched_area_ = area;
   }

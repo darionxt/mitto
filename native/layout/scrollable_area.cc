@@ -364,7 +364,10 @@ bool ScrollableArea::SetProgrammaticScrollOffset(const ScrollOffset& offset,
     CancelProgrammaticScrollAnimation();
     return false;
   }
-  UpdateSnapTargetsAndEnqueueScrollSnapChanging();
+  if (snap_container_) {
+    UpdateSnapTargetsAndEnqueueScrollSnapChanging(
+        snap_container_->Data().target_ids());
+  }
   if (behavior == ScrollBehavior::kSmooth) {
     if (!programmatic_scroll_animator_) {
       programmatic_scroll_animator_ =
@@ -598,7 +601,8 @@ bool ScrollableArea::PerformSnapping(const SnapSelectionStrategy& strategy,
   // time it is laid out to avoid a spurious scrollsnapchanging event firing the
   // first time the scroller is scrolled.
   if (!snap_container_->HasScrollSnapChangingTargets()) {
-    snap_container_->UpdateScrollSnapChangingTargets();
+    snap_container_->UpdateScrollSnapChangingTargets(
+        snap_container_->Data().target_ids());
   }
   CancelProgrammaticScrollAnimation();
   if (!SetProgrammaticScrollOffset(*target_offset, behavior)) {
@@ -910,21 +914,31 @@ void ScrollableArea::UpdateSnappedTargetsAndEnqueueScrollSnapChange() {
   }
   if (Node* const node = EventTargetNode()) {
     const SnapContainer::Targets targets =
-        snap_container_->EventTargets(box_->Style().IsHorizontalWritingMode());
+        snap_container_->EventTargets(snap_container_->Data().target_ids(),
+                                      box_->Style().IsHorizontalWritingMode());
     frame_scrolling_->EnqueueSnapEvent(*node, u"scrollsnapchange",
                                        targets.block, targets.inline_);
   }
 }
 
-void ScrollableArea::UpdateSnapTargetsAndEnqueueScrollSnapChanging() {
-  if (!snap_container_ || !snap_container_->UpdateScrollSnapChangingTargets()) {
+void ScrollableArea::UpdateSnapTargetsAndEnqueueScrollSnapChanging(
+    const TargetSnapAreaIds& target_ids) {
+  if (!snap_container_->UpdateScrollSnapChangingTargets(target_ids)) {
     return;
   }
   if (Node* const node = EventTargetNode()) {
-    const SnapContainer::Targets targets =
-        snap_container_->EventTargets(box_->Style().IsHorizontalWritingMode());
+    const SnapContainer::Targets targets = snap_container_->EventTargets(
+        target_ids, box_->Style().IsHorizontalWritingMode());
     frame_scrolling_->EnqueueSnapEvent(*node, u"scrollsnapchanging",
                                        targets.block, targets.inline_);
+  }
+}
+
+void ScrollableArea::EnqueueScrollSnapChangingFromCompositor(
+    const SnapSelectionStrategy& strategy) {
+  if (snap_container_) {
+    UpdateSnapTargetsAndEnqueueScrollSnapChanging(
+        snap_container_->Data().FindSnapPosition(strategy).target_ids);
   }
 }
 

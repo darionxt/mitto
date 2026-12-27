@@ -493,7 +493,8 @@ std::optional<SnapSearchResult> SnapContainerData::FindClosestValidArea(
         SnapSelectionStrategy::CreateForDirection(
             strategy.current_position(),
             strategy.IntendedPosition() - strategy.current_position(),
-            SnapSelectionStrategy::StopAlwaysFilter::kRequire);
+            SnapSelectionStrategy::StopAlwaysFilter::kRequire,
+            strategy.UsesFractionalOffsets());
     const std::optional<SnapSearchResult> must_only_result =
         FindClosestValidAreaInternal(axis, *must_only_strategy,
                                      cross_axis_result,

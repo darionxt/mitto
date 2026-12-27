@@ -88,13 +88,15 @@ class DirectionStrategy final : public SnapSelectionStrategy {
                     StepPreference preferred_step,
                     const gfx::Vector2dF& preferred_min_displacement,
                     const gfx::Vector2dF& preferred_max_displacement,
-                    StopAlwaysFilter filter)
+                    StopAlwaysFilter filter,
+                    bool uses_fractional_offsets = false)
       : SnapSelectionStrategy(current_position),
         step_(step),
         preferred_step_(preferred_step),
         preferred_min_displacement_(preferred_min_displacement),
         preferred_max_displacement_(preferred_max_displacement),
-        filter_(filter) {}
+        filter_(filter),
+        uses_fractional_offsets_(uses_fractional_offsets) {}
 
   bool ShouldSnapOnX() const override { return step_.x() != 0; }
   bool ShouldSnapOnY() const override { return step_.y() != 0; }
@@ -119,7 +121,9 @@ class DirectionStrategy final : public SnapSelectionStrategy {
     // fraction, which the container's own offset has not. So a position less
     // than 1 away counts as the one that the scroll starts from.
     float delta = position - Along(axis, current_position());
-    delta = delta > 0 ? std::floor(delta) : std::ceil(delta);
+    if (!uses_fractional_offsets_) {
+      delta = delta > 0 ? std::floor(delta) : std::ceil(delta);
+    }
     const float step = Along(axis, step_);
     return (step > 0 && delta > 0) || (step < 0 && delta < 0);
   }
@@ -131,6 +135,10 @@ class DirectionStrategy final : public SnapSelectionStrategy {
   }
 
   bool ShouldRespectSnapStop() const override { return true; }
+
+  bool UsesFractionalOffsets() const override {
+    return uses_fractional_offsets_;
+  }
 
   const std::optional<SnapSearchResult>& PickBestResult(
       const std::optional<SnapSearchResult>& closest,
@@ -182,6 +190,7 @@ class DirectionStrategy final : public SnapSelectionStrategy {
   const gfx::Vector2dF preferred_min_displacement_;
   const gfx::Vector2dF preferred_max_displacement_;
   const StopAlwaysFilter filter_;
+  const bool uses_fractional_offsets_;
 };
 
 }  // namespace
@@ -205,10 +214,11 @@ SnapSelectionStrategy::CreateForEndPosition(const gfx::PointF& position,
 std::unique_ptr<SnapSelectionStrategy>
 SnapSelectionStrategy::CreateForDirection(const gfx::PointF& current_position,
                                           const gfx::Vector2dF& step,
-                                          StopAlwaysFilter filter) {
+                                          StopAlwaysFilter filter,
+                                          bool uses_fractional_offsets) {
   return std::make_unique<DirectionStrategy>(
       current_position, step, DirectionStrategy::StepPreference::kDirection,
-      gfx::Vector2dF(), gfx::Vector2dF(), filter);
+      gfx::Vector2dF(), gfx::Vector2dF(), filter, uses_fractional_offsets);
 }
 
 // static
@@ -275,6 +285,10 @@ bool SnapSelectionStrategy::HasIntendedDirection() const {
 }
 
 bool SnapSelectionStrategy::ShouldRespectSnapStop() const {
+  return false;
+}
+
+bool SnapSelectionStrategy::UsesFractionalOffsets() const {
   return false;
 }
 

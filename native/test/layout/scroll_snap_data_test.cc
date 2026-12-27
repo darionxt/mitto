@@ -306,6 +306,23 @@ TEST(ScrollSnapDataTest, NothingInTheDirection) {
             "none to 0,0");
 }
 
+TEST(ScrollSnapDataTest, AStepFromAPositionWithFractions) {
+  const SnapContainerData container =
+      Container(SnapAxis::kX, gfx::RectF(0, 0, 200, 300), gfx::PointF(600, 800),
+                {Area(10, kStart, gfx::RectF(100.5, 0, 1, 1)),
+                 Area(20, kStart, gfx::RectF(200, 0, 1, 1))});
+  const auto snap = [&](float x, bool uses_fractional_offsets) {
+    return Snap(container, SnapSelectionStrategy::CreateForDirection(
+                               gfx::PointF(x, 0), gfx::Vector2dF(5, 0),
+                               SnapSelectionStrategy::StopAlwaysFilter::kIgnore,
+                               uses_fractional_offsets));
+  };
+  // The main thread's position 100 may be that of the first area.
+  EXPECT_EQ(snap(100, false), "aligned 200,0 to 20,0");
+  EXPECT_EQ(snap(100, true), "aligned 100.5,0 to 10,0");
+  EXPECT_EQ(snap(100.5, true), "aligned 200,0 to 20,0");
+}
+
 TEST(ScrollSnapDataTest, ScrollByAPage) {
   // An area at each of `tops`, whose number is the place in the list.
   const auto container = [](const std::vector<float>& tops) {

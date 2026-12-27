@@ -495,7 +495,12 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   ScrollOffset SnapEndOffset(const ScrollOffset& offset);
   // Queue the event if the box is snapped to other areas than at the last one.
   void UpdateSnappedTargetsAndEnqueueScrollSnapChange();
-  void UpdateSnapTargetsAndEnqueueScrollSnapChanging();
+  void UpdateSnapTargetsAndEnqueueScrollSnapChanging(
+      const TargetSnapAreaIds& target_ids);
+  // EnqueueScrollSnapChangingEventFromImplIfNeeded(): the compositor scrolls,
+  // and will snap by `strategy`.
+  void EnqueueScrollSnapChangingFromCompositor(
+      const SnapSelectionStrategy& strategy);
 
   // GetElementForScrollStart(): what keeps whether the box has been scrolled.
   Element* ElementForScrollStart() const;

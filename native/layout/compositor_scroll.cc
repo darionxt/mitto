@@ -8,8 +8,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "mitto/layout/layout_box.h"
+#include "mitto/layout/snap_container.h"
+#include "mitto/layout/snap_selection_strategy.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/size.h"
 
@@ -55,10 +58,27 @@ gfx::Vector2dF CompositorScroll::ComputeScrollDelta(
   return updated_delta;
 }
 
+void CompositorScroll::Begin() {
+  is_latched_ = true;
+  if (!is_snap_of_its_own_) {
+    return;
+  }
+  // DidLatchToScroller() ends the snap after a sequence before this one. Its
+  // `scrollend` comes with that of this one, if this one scrolls.
+  is_snap_of_its_own_ = false;
+  animating_snap_targets_.reset();
+  animation_curve_.reset();
+  is_finished_ = false;
+  snap_strategy_.reset();
+  did_scroll_x_ = false;
+  did_scroll_y_ = false;
+}
+
 bool CompositorScroll::Update(const gfx::Vector2dF& delta,
                               bool is_precise,
                               const ScrollableArea::CompositorFrame& frame,
                               base::TimeDelta delayed_by) {
+  frame_interval_ = frame.interval;
   // A scroll of the user's that begins ends one of a script, as that of a key
   // does in ScrollableArea::UserScroll(). cc runs the two side by side, and
   // nothing there says which one the box follows. One that moves nothing leaves
@@ -67,14 +87,16 @@ bool CompositorScroll::Update(const gfx::Vector2dF& delta,
     // ScrollBegin() of such a scroll stops one that runs. ScrollSingleNode().
     const ScrollOffset old_offset = CurrentOffset();
     animation_curve_.reset();
+    animating_snap_targets_.reset();
+    is_finished_ = false;
     const ScrollOffset offset = scrollable_area_->ClampScrollOffset(
         old_offset + UserScrollableDelta(delta));
     const bool scrolled = IsScroll(offset - old_offset);
     if (scrolled) {
       scrollable_area_->CancelProgrammaticScrollAnimation();
+      DidScroll(offset - old_offset, offset, is_precise);
     }
     moved_to_ = offset;
-    did_scroll_ |= scrolled;
     RequestFrames();
     return scrolled;
   }
@@ -90,13 +112,29 @@ bool CompositorScroll::Update(const gfx::Vector2dF& delta,
         LocalTime(frame.time) - delayed_by,
         scrollable_area_->ScrollOffsetToPosition(target));
     is_finished_ = false;
-    did_scroll_ |= IsScroll(delta);
+    // The animation is no longer targeting a snap position. By clearing the
+    // target, this will ensure that we attempt to resnap at the end of this
+    // animation.
+    animating_snap_targets_.reset();
+    if (IsScroll(delta)) {
+      DidScroll(delta, target, is_precise);
+    }
     RequestFrames();
     return IsScroll(delta);
   }
 
-  // LayerTreeHostImpl::ScrollAnimationCreate().
   const gfx::Vector2dF applied_delta = ComputeScrollDelta(delta);
+  if (IsScroll(applied_delta)) {
+    DidScroll(
+        delta,
+        scrollable_area_->ClampScrollOffset(CurrentOffset() + applied_delta),
+        is_precise);
+  }
+  return Animate(applied_delta, delayed_by);
+}
+
+bool CompositorScroll::Animate(const gfx::Vector2dF& applied_delta,
+                               base::TimeDelta delayed_by) {
   const ScrollOffset current_offset = CurrentOffset();
   const ScrollOffset target_offset =
       scrollable_area_->ClampScrollOffset(current_offset + applied_delta);
@@ -115,12 +153,75 @@ bool CompositorScroll::Update(const gfx::Vector2dF& delta,
   animation_curve_->SetInitialValue(
       scrollable_area_->ScrollOffsetToPosition(current_offset), delayed_by);
   // Start the animation one full frame in.
-  hold_time_ = frame.interval;
+  hold_time_ = frame_interval_;
   start_time_.reset();
   is_finished_ = false;
-  did_scroll_ = true;
   RequestFrames();
   return true;
+}
+
+void CompositorScroll::DidScroll(const gfx::Vector2dF& delta,
+                                 const ScrollOffset& offset,
+                                 bool is_precise) {
+  did_scroll_x_ |= std::abs(delta.x()) > kScrollEpsilon;
+  did_scroll_y_ |= std::abs(delta.y()) > kScrollEpsilon;
+  // CreateSnapStrategy(). A notch of the wheel goes on to the next position in
+  // its direction, whose scroll has ended long before the sequence does.
+  const gfx::PointF position = scrollable_area_->ScrollOffsetToPosition(offset);
+  snap_strategy_ = is_precise
+                       ? SnapSelectionStrategy::CreateForEndPosition(
+                             position, did_scroll_x_, did_scroll_y_)
+                       : SnapSelectionStrategy::CreateForDirection(
+                             position, delta,
+                             SnapSelectionStrategy::StopAlwaysFilter::kIgnore,
+                             /*uses_fractional_offsets=*/true);
+}
+
+bool CompositorScroll::SnapAtScrollEnd(SnapReason reason) {
+  const SnapContainer* const container = scrollable_area_->snap_container_;
+  if (!container) {
+    return false;
+  }
+  const gfx::PointF current_position =
+      scrollable_area_->ScrollOffsetToPosition(CurrentOffset());
+  if (!snap_strategy_) {
+    snap_strategy_ = SnapSelectionStrategy::CreateForEndPosition(
+        current_position, did_scroll_x_, did_scroll_y_);
+  }
+  const SnapPositionData snap =
+      container->Data().FindSnapPosition(*snap_strategy_);
+  if (snap.type == SnapPositionData::Type::kNone) {
+    // Leaves the areas that the box is snapped to until the sequence is over.
+    if (reason == SnapReason::kSequenceEnd) {
+      SetSnapTargets(snap.target_ids);
+    }
+    return false;
+  }
+  if (Animate(snap.position - current_position, base::TimeDelta()) &&
+      IsAnimating()) {
+    // Forget the scroll container that is currently latched so that any scroll
+    // gesture that occurs during the snap animation will be allowed to scroll
+    // the appropriate container. Only do this when the gesture has ended.
+    is_snap_of_its_own_ = !is_latched_;
+    // The updated snap target will be set when the animation is completed.
+    animating_snap_targets_ = snap.target_ids;
+    return true;
+  }
+  SetSnapTargets(snap.target_ids);
+  return false;
+}
+
+void CompositorScroll::SetSnapTargets(const TargetSnapAreaIds& target_ids) {
+  SnapContainer* const container = scrollable_area_->snap_container_;
+  if (!container ||
+      (!new_snap_targets_ && container->Data().target_ids() == target_ids)) {
+    return;
+  }
+  if (scrollable_area_->RegisterForAnimation()) {
+    new_snap_targets_ = target_ids;
+  } else {
+    container->SetTargetIds(target_ids);
+  }
 }
 
 void CompositorScroll::End() {
@@ -128,7 +229,8 @@ void CompositorScroll::End() {
     return;
   }
   is_latched_ = false;
-  if (!IsAnimating()) {
+  // Snaps at its end if it still runs.
+  if (!IsAnimating() && !SnapAtScrollEnd(SnapReason::kSequenceEnd)) {
     DidEnd();
   }
 }
@@ -163,6 +265,15 @@ void CompositorScroll::ApplyCompositorUpdate(base::TimeTicks frame_time) {
         scrollable_area_->ScrollPositionToOffset(
             animation_curve_->GetValue(local_time)));
   }
+  // ScrollingCoordinator::DidCompositorScroll(), and then
+  // WebFrameWidgetImpl::UpdateCompositorScrollState().
+  if (new_snap_targets_ && scrollable_area_->snap_container_) {
+    scrollable_area_->snap_container_->SetTargetIds(*new_snap_targets_);
+  }
+  new_snap_targets_.reset();
+  if (snap_strategy_) {
+    scrollable_area_->EnqueueScrollSnapChangingFromCompositor(*snap_strategy_);
+  }
   if (is_scroll_end_due_) {
     is_scroll_end_due_ = false;
     scrollable_area_->OnScrollFinished(/*enqueue_scrollend=*/true);
@@ -175,7 +286,13 @@ void CompositorScroll::UpdateAnimationState() {
   }
   // ScrollOffsetAnimationFinished().
   is_finished_ = false;
+  is_snap_of_its_own_ = false;
   animation_curve_.reset();
+  if (animating_snap_targets_) {
+    SetSnapTargets(*std::exchange(animating_snap_targets_, std::nullopt));
+  } else if (SnapAtScrollEnd(SnapReason::kScrollAnimationFinished)) {
+    return;
+  }
   if (!is_latched_) {
     DidEnd();
   }
@@ -216,12 +333,15 @@ void CompositorScroll::RequestFrames() {
 }
 
 void CompositorScroll::DidEnd() {
+  snap_strategy_.reset();
+  const bool did_scroll = did_scroll_x_ || did_scroll_y_;
+  did_scroll_x_ = false;
+  did_scroll_y_ = false;
   // Only indicate that the scroll gesture ended if scrolling actually occurred
   // so that we don't fire a "scrollend" event.
-  if (!did_scroll_) {
+  if (!did_scroll) {
     return;
   }
-  did_scroll_ = false;
   is_scroll_end_due_ = scrollable_area_->RegisterForAnimation();
 }
 

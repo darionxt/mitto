@@ -41,6 +41,9 @@ _PAGE = """<!DOCTYPE html><title>t</title>
   #far { position: absolute; top: 0; left: 300px; }
   #box > div { height: 350px; }
   iframe { display: block; width: 200px; height: 200px; border: 0; }
+  #snap { position: relative; width: 500px; height: 500px; overflow: scroll; scroll-snap-type: x mandatory; }
+  #space { width: 2000px; height: 2000px; }
+  #snap > p { position: absolute; top: 0; width: 100px; height: 100px; margin: 0; scroll-snap-align: start; }
 </style>
 <script>
   const prefix = parent === window ? "" : "frame-";
@@ -76,10 +79,15 @@ _PAGE = """<!DOCTYPE html><title>t</title>
 
 _TALL = '<div id="tall"></div>'
 _BOX = '<div id="box"><div id="inner"></div></div><div id="tall"></div>'
+_SNAP = (
+    '<div id="snap"><div id="space"></div><p id="first"></p><p id="second" style="left: 120px"></p>'
+    '<p id="third" style="left: 240px"></p></div>'
+)
 _BODIES: Mapping[str, str] = {
     "": _TALL,
     "wide": '<div id="wide"></div>',
     "box": _BOX,
+    "snap": _SNAP,
     "frame": '<iframe src="/"></iframe><div id="tall"></div>',
     "other": '<iframe src="OTHER/"></iframe><div id="tall"></div>',
 }
@@ -200,6 +208,28 @@ CASES: Mapping[str, Case] = {
         [100, 0],
     ),
     "a frame of another site": Case("other", ["frame-wheel tall 0,100", "frame-scrollend document"], "scrollY", 0),
+    # Where Blink's own web test, fast/scroll-snap/snaps-after-wheel-scrolling.html, has the box go. The next position in
+    # the direction comes first, not the nearest.
+    "to the next snap position": Case(
+        "snap", ["wheel space 10,0", "scrollend snap"], "snap.scrollLeft", 120, turn=(10, 0)
+    ),
+    "back to the last snap position": Case(
+        "snap",
+        ["wheel space -10,0", "scrollend snap"],
+        "snap.scrollLeft",
+        0,
+        prepare="snap.scrollLeft = 120; await ended(1);",
+        turn=(-10, 0),
+    ),
+    "over a snap position": Case(
+        "snap", ["wheel space 140,0", "scrollend snap"], "snap.scrollLeft", 240, turn=(140, 0)
+    ),
+    "over the last snap position": Case(
+        "snap", ["wheel space 300,0", "scrollend snap"], "snap.scrollLeft", 240, turn=(300, 0)
+    ),
+    "along the axis without snap positions": Case(
+        "snap", ["wheel space 0,100", "scrollend snap"], "[snap.scrollLeft, snap.scrollTop]", [0, 100]
+    ),
 }
 
 
@@ -477,3 +507,53 @@ def test_webdrivers_wheel_scrolls_at_once(session: mitto.Session, url: str) -> N
         page._perform_actions([{"type": "wheel", "id": "wheel", "actions": [scroll]}], timeout=_TIMEOUT)
         assert _evaluate(page, "ended(1)") == ["wheel inner 0,30", "scrollend box"]
         assert _evaluate(page, "places") == [30]
+
+
+def _log_snaps(page: Any) -> None:
+    _evaluate(
+        page,
+        """globalThis.places = [];
+        globalThis.snaps = [];
+        snap.addEventListener("scroll", () => places.push(snap.scrollLeft));
+        for (const type of ["scrollsnapchanging", "scrollsnapchange"]) {
+          snap.addEventListener(type, (event) => snaps.push(`${type} ${event.snapTargetInline?.id}`));
+        } 0""",
+    )
+
+
+# WebDriver's wheel counts in pixels, as a touchpad does, so the nearest position is the one.
+@pytest.mark.parametrize(
+    ("dx", "place", "snaps"), [(70, 120, ["scrollsnapchanging second", "scrollsnapchange second"]), (50, 0, [])]
+)
+def test_webdrivers_wheel_snaps_to_the_nearest_position(
+    session: mitto.Session, url: str, dx: int, place: int, snaps: list[str]
+) -> None:
+    with _open_page(session, f"{url}snap") as page:
+        _log_snaps(page)
+        scroll = {"type": "scroll", "x": 0, "y": 0, "deltaX": dx, "deltaY": 0, "origin": {"selectors": ["#snap"]}}
+        page._perform_actions([{"type": "wheel", "id": "wheel", "actions": [scroll]}], timeout=_TIMEOUT)
+        assert _evaluate(page, "ended(1)") == [f"wheel space {dx},0", "scrollend snap"]
+        _evaluate(page, "settled()")
+        assert _evaluate(page, "[places.at(-1), snaps]") == [place, snaps]
+
+
+def test_the_page_hears_of_the_snap_once(session: mitto.Session, url: str) -> None:
+    with _open_page(session, f"{url}snap") as page:
+        _log_snaps(page)
+        _notch(page, dy=0, dx=10)
+        _evaluate(page, "ended(1)")
+        _evaluate(page, "settled()")
+        places, snaps, ends = _evaluate(page, "[places, snaps, ends]")
+        # It goes on from where the wheel took it, without a way back and without another end.
+        assert places == sorted(places)
+        assert (places[-1], ends) == (120, 1)
+        assert snaps == ["scrollsnapchanging second", "scrollsnapchange second"]
+
+
+def test_the_wheel_goes_on_from_a_snap(session: mitto.Session, url: str) -> None:
+    with _open_page(session, f"{url}snap") as page:
+        _notch(page, dy=0, dx=10)
+        _evaluate(page, "ended(1)")
+        _notch(page, dy=0, dx=10)
+        _evaluate(page, "ended(2)")
+        assert _evaluate(page, "snap.scrollLeft") == 240
