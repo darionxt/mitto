@@ -26,14 +26,17 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
-// The input type search, as Blink's SearchInputType, without the search event
-// that typing fires.
+// The input type search, as Blink's SearchInputType: Escape empties the field,
+// and with the incremental attribute a search event fires once the user stops
+// typing.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/search_input_type.h
 // Upstream: third_party/blink/renderer/core/html/forms/search_input_type.cc
 
 #ifndef MITTO_DOM_SEARCH_INPUT_TYPE_H_
 #define MITTO_DOM_SEARCH_INPUT_TYPE_H_
+
+#include <stdint.h>
 
 #include "mitto/dom/base_text_input_type.h"
 
@@ -45,12 +48,25 @@ class SearchInputType final : public BaseTextInputType {
 
   // InputType:
   void CreateShadowSubtree(ShadowRoot& root) override;
-  // The cancel button of an empty field cannot be hit.
   void UpdateView() override;
+  void HandleKeydownEvent(KeyboardEvent& event) override;
+  void DispatchSearchEvent() override;
+
+ protected:
+  // TextFieldInputType:
+  void DidSetValueByUserEdit() override;
 
  private:
   // TextFieldInputType:
   bool NeedsContainer() const override;
+
+  // The cancel button of an empty field does not show and cannot be hit.
+  void UpdateCancelButtonVisibility();
+  void StartSearchEventTimer();
+
+  // The number of the timer that is to fire a search event: one of another
+  // number has been stopped.
+  uint64_t search_event_timer_ = 0;
 };
 
 }  // namespace mitto

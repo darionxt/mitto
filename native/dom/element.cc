@@ -84,6 +84,7 @@
 #include "mitto/dom/dom_token_list.h"
 #include "mitto/dom/dom_tree_version.h"
 #include "mitto/dom/editor.h"
+#include "mitto/dom/element_intersection_observer_data.h"
 #include "mitto/dom/event_handler.h"
 #include "mitto/dom/event_handler_attributes.h"
 #include "mitto/dom/fragment_parser.h"
@@ -297,6 +298,7 @@ void Element::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(pseudo_elements_);
   visitor->Trace(element_animations_);
   visitor->Trace(resize_observer_data_);
+  visitor->Trace(intersection_observer_data_);
   visitor->Trace(part_);
   visitor->Trace(dataset_);
   visitor->Trace(focusgroup_last_focused_);
@@ -853,6 +855,14 @@ Node::InsertionNotificationRequest Element::InsertedInto(
   // connectedCallback, as in Blink's Element::InsertedInto().
   if (insertion_point.IsConnected()) {
     EnqueueAutofocus();
+    // What observes it, or has it as its root, has let it go after it left a
+    // document.
+    if (intersection_observer_data_) {
+      if (Window* const window = GetDocument().DefaultView()) {
+        intersection_observer_data_->TrackWithController(
+            window->EnsureIntersectionObserverController());
+      }
+    }
   }
   // A custom element queues connectedCallback, or connectedMoveCallback in a
   // moveBefore(), as Blink's Element::InsertedInto() does. The state goes
@@ -2758,6 +2768,9 @@ Node* Element::CloneWithoutChildren(Document& document) const {
   if (&document != &GetDocument() && GetDocument().MayAnimateStyles()) {
     document.StyleAnimationUse()->DidUseAnimation();
   }
+  if (&document != &GetDocument() && GetDocument().MayScrollSnap()) {
+    document.DidNameScrollSnapping();
+  }
   if (!attributes_.empty()) {
     document.IncDOMTreeVersion();
   }
@@ -3079,6 +3092,14 @@ ResizeObserverData& Element::EnsureResizeObserverData() {
   return *resize_observer_data_;
 }
 
+ElementIntersectionObserverData& Element::EnsureIntersectionObserverData() {
+  if (!intersection_observer_data_) {
+    intersection_observer_data_ =
+        bindings::MakeGarbageCollected<ElementIntersectionObserverData>();
+  }
+  return *intersection_observer_data_;
+}
+
 std::map<std::u16string, double>& Element::EnsureRandomBaseValues() {
   if (!random_base_values_) {
     random_base_values_ = std::make_unique<std::map<std::u16string, double>>();
@@ -3333,6 +3354,9 @@ void Element::DidMoveToNewDocument(Document& old_document) {
   }
   if (old_document.MayAnimateStyles()) {
     document.StyleAnimationUse()->DidUseAnimation();
+  }
+  if (old_document.MayScrollSnap()) {
+    document.DidNameScrollSnapping();
   }
   if (inline_style_ && old_document.BaseUrl() != document.BaseUrl()) {
     for (const CssPropertyValue& property : inline_style_->Properties()) {

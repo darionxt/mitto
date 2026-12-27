@@ -49,6 +49,9 @@ class URLInputType final : public BaseTextInputType {
 
   // InputType:
   std::u16string SanitizeValue(std::u16string_view proposed) const override;
+  // What the user types keeps the spaces around it.
+  std::u16string SanitizeUserInputValue(
+      std::u16string_view proposed) const override;
   bool TypeMismatchFor(std::u16string_view value) const override;
   bool TypeMismatch() const override;
 

@@ -93,6 +93,7 @@ WorkerScheduler::WorkerQueue QueueOf(TaskType type) {
     case TaskType::kMachineLearning:
     case TaskType::kInternalDefault:
     case TaskType::kInternalWebCrypto:
+    case TaskType::kInternalIntersectionObserver:
     case TaskType::kInternalContinueScriptLoading:
     case TaskType::kInternalNavigationAssociated:
       return WorkerQueue::kPausable;

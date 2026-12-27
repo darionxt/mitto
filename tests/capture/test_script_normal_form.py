@@ -316,7 +316,6 @@ def test_a_frame_keeps_its_own_viewport_and_hides_the_rest_of_the_machine() -> N
         'viewport.segments["0"].bottom',
         f'{MEDIA_KEYWORDS}["orientation"]',
         f'{MEDIA_AGREEMENT}["width = innerWidth"]',
-        f'{MEDIA_AGREEMENT}["height = innerHeight"]',
         f'{MEDIA_AGREEMENT}["aspect-ratio = innerWidth / innerHeight"]',
     }
     assert getters_of(form, "globalThis")["innerWidth"] == "value 1 of globalThis.innerWidth"

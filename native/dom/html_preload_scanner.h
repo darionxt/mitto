@@ -71,7 +71,6 @@
 // Upstream: third_party/blink/renderer/core/html/parser/css_preload_scanner.cc
 // Upstream: third_party/blink/renderer/core/html/parser/preload_request.cc
 // Upstream: third_party/blink/renderer/core/loader/preload_helper.cc
-// Upstream: third_party/blink/renderer/core/html/html_dimension.cc
 
 #ifndef MITTO_DOM_HTML_PRELOAD_SCANNER_H_
 #define MITTO_DOM_HTML_PRELOAD_SCANNER_H_
@@ -92,21 +91,12 @@
 #include "mitto/html/html_token.h"
 #include "mitto/html/html_tokenizer.h"
 #include "url/gurl.h"
+#include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
 
 class Document;
-
-// ParseDimensionValue(): the rules for parsing dimension values, with Blink's
-// deviations.
-struct HtmlDimension {
-  // kRelative is a number with a `*` after it, which is no valid length.
-  enum class Kind { kAbsolute, kPercentage, kRelative };
-
-  double value = 0;
-  Kind kind = Kind::kAbsolute;
-};
-std::optional<HtmlDimension> ParseDimensionValue(std::u16string_view input);
+class Window;
 
 // Blink's PreloadRequest: what the scanner fetches, and how.
 struct PreloadRequest {
@@ -248,6 +238,12 @@ class TokenPreloadScanner {
   };
 
   void UpdatePredictedBaseUrl(const HtmlToken& token);
+  // Whether what a start tag loads may go by the viewport. `tag` is the
+  // element that the tree builder makes of it.
+  bool GoesByViewport(std::u16string_view tag, const HtmlToken& token) const;
+  // Gives the media values the size that the viewport had in Blink when the
+  // scanner came, or that its page has given it since.
+  void UpdateViewport();
 
   const GURL document_url_;
   const ScannerType scanner_type_;
@@ -255,6 +251,8 @@ class TokenPreloadScanner {
   MediaValues media_values_;
   MediaQueryFeatures features_;
   float device_pixel_ratio_;
+  // The window, while the media values lack that size, which takes a layout.
+  cppgc::WeakPersistent<Window> window_with_outdated_viewport_;
   bool in_style_ = false;
   bool in_picture_ = false;
   bool seen_body_ = false;

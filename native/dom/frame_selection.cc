@@ -582,7 +582,8 @@ void FrameSelection::SelectAll(SetSelectionBy set_selection_by) {
   SetSelection(SelectionInDomTree{Position::FirstPositionInNode(*root),
                                   Position::LastPositionInNode(*root)},
                SelectionFocus::kSet);
-  // A text control fires select even if all of it was selected already.
+  // A text control fires select even if all of it was selected already, and a
+  // script's command counts as a user's here.
   if (IsAvailable()) {
     NotifyTextControlOfSelectionChange(SetSelectionBy::kUser);
   }

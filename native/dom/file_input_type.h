@@ -80,6 +80,7 @@ class FileInputType final : public InputType {
   bool CanSetValue(std::u16string_view value) override;
   void SetValue(const std::u16string& sanitized_value,
                 bool value_changed,
+                TextFieldEventBehavior event_behavior,
                 TextControlSetValueSelection selection) override;
   FileList* Files() override;
   bool SetFiles(FileList* files) override;

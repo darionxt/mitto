@@ -3,8 +3,7 @@
 // tests/data/navigation_scroll_cases.json: a URL's fragment in a new document, after a redirect and within a document,
 // what a traversal of the session history and a reload restore, and what the Navigation API's intercept() scrolls. Its
 // value is a promise of the record as JSON, each case's value or error by name. Each case has a frame of its own, 300
-// by 150 as each frame of a Page is, at tests/data/navigation_scroll_page.html, whose trace says what its events and
-// its first frames found.
+// by 150, at tests/data/navigation_scroll_page.html, whose trace says what its events and its first frames found.
 
 (async () => {
   const cases = {};

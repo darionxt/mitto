@@ -87,7 +87,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/html_body_element.h"
-#include "mitto/dom/html_elements.h"
+#include "mitto/dom/html_frame_set_element.h"
 #include "mitto/dom/message_port.h"
 #include "mitto/dom/window.h"
 #include "v8/include/v8-primitive.h"
