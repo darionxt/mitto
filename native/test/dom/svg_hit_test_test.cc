@@ -25,7 +25,6 @@
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/dom/box_tree.h"
-#include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/node_list.h"
@@ -42,7 +41,6 @@
 #include "mitto/layout/svg/layout_svg_text.h"
 #include "mitto/layout/svg/svg_layout_support.h"
 #include "mitto/layout/svg/svg_markers.h"
-#include "mitto/layout/svg/svg_resource_targets.h"
 #include "mitto/test/dom/boxed_document.h"
 #include "mitto/test/unit_test.h"
 #include "ui/gfx/geometry/point_f.h"
@@ -495,39 +493,32 @@ TEST(SvgHitTestTest, ResourcesOfTreesThatChange) {
       uR"HTML(
     <svg id="svg" width="100" height="100">
       <rect id="rect" width="100" height="100" clip-path="url(#clip)"/>
-      <clipPath id="other"><rect width="50" height="100"/></clipPath>
+      <clipPath id="wide"><rect width="50" height="100"/></clipPath>
+      <clipPath id="narrow"><rect width="10" height="100"/></clipPath>
     </svg>
   )HTML");
+  Element& wide = document.ById(u"wide");
+  Element& narrow = document.ById(u"narrow");
 
   // A reference to nothing clips nothing.
   EXPECT_EQ(document.HitTest(75, 50), "rect");
-  Element& other = document.ById(u"other");
-  other.SetAttributeWithoutValidation(u"id", u"clip");
+
+  narrow.SetAttributeWithoutValidation(u"id", u"clip");
+  document.LayOut();
+  EXPECT_EQ(document.HitTest(75, 50), "svg");
+  EXPECT_EQ(document.HitTest(25, 50), "svg");
+  EXPECT_EQ(document.HitTest(5, 50), "rect");
+
+  // The first in the tree counts.
+  wide.SetAttributeWithoutValidation(u"id", u"clip");
   document.LayOut();
   EXPECT_EQ(document.HitTest(75, 50), "svg");
   EXPECT_EQ(document.HitTest(25, 50), "rect");
-  other.SetAttributeWithoutValidation(u"id", u"other");
+
+  wide.SetAttributeWithoutValidation(u"id", u"wide");
+  narrow.SetAttributeWithoutValidation(u"id", u"narrow");
   document.LayOut();
   EXPECT_EQ(document.HitTest(75, 50), "rect");
-}
-
-TEST(SvgHitTestTest, ResourcesThatAreMissing) {
-  const HitDocument document(u"<svg><clipPath id='clip'/></svg>");
-  SvgResourceTargets& targets = document.View().GetSvgResourceTargets();
-  Element* const clip = &document.ById(u"clip");
-  EXPECT_TRUE(targets.Find(*document, u"clip") == clip);
-
-  // More than are kept.
-  constexpr int kMissing = 2500;
-  int found = 0;
-  for (int i = 0; i < kMissing; ++i) {
-    const std::u16string id =
-        base::StrCat({u"missing", base::NumberToString16(i)});
-    found += targets.Find(*document, id) != nullptr;
-  }
-  EXPECT_EQ(found, 0);
-  EXPECT_TRUE(targets.Find(*document, u"clip") == clip);
-  EXPECT_EQ(targets.GetSizeForTesting(), 1001u);
 }
 
 }  // namespace mitto

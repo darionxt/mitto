@@ -1,7 +1,7 @@
 // The elements that the url()s of a document's boxes in SVG name by ID, as the
-// SVGTreeScopeResources of each of Blink's trees keep theirs. An ID is looked
-// for once until a tree changes (dom_tree_version.h), as a hit test asks for
-// the same few for each of many boxes.
+// SVGTreeScopeResources of each of Blink's trees keep theirs. The IDs of a tree
+// are listed once and kept until a tree changes (dom_tree_version.h), as a hit
+// test asks for those of many boxes, some of which may name nothing.
 
 #ifndef MITTO_LAYOUT_SVG_SVG_RESOURCE_TARGETS_H_
 #define MITTO_LAYOUT_SVG_SVG_RESOURCE_TARGETS_H_
@@ -10,6 +10,7 @@
 #include <stdint.h>
 
 #include <map>
+#include <set>
 #include <string>
 #include <utility>
 
@@ -34,17 +35,17 @@ class SvgResourceTargets {
   // shadow root, or null.
   Element* Find(const Node& scope_root, const std::u16string& id);
 
-  size_t GetSizeForTesting() const { return elements_.size(); }
-
  private:
+  void AddElementsOf(const Node& scope_root);
+
   // The number of the trees that the rest is of.
   uint64_t dom_tree_version_ = 0;
-  // Where in `elements_` what a root and an ID give is. No root goes away
-  // before a tree changes.
+  // The roots of the trees that are listed. None goes away before a tree
+  // changes.
+  std::set<const Node*> roots_;
+  // Where in `elements_` what a root and an ID give is.
   std::map<std::pair<const Node*, std::u16string>, size_t> index_;
   WeakHeapVector<Element> elements_;
-  // How many of `elements_` are null.
-  size_t missing_count_ = 0;
 };
 
 }  // namespace mitto
