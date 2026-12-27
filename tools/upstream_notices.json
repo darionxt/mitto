@@ -168,6 +168,12 @@
 "chrome/renderer/media":{
 "flash_embed_rewrite.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]]
 },
+"chrome/test/chromedriver":{
+"window_commands.cc":[["0a940c1a","Copyright 2013 The Chromium Authors"]]
+},
+"chrome/test/chromedriver/js":{
+"get_element_location.js":[["0a940c1a","Copyright 2019 The Chromium Authors"]]
+},
 "components":{
 "components_locale_settings.grd":[]
 },

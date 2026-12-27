@@ -1,3 +1,8 @@
+# Copyright 2019 The Chromium Authors
+# Copyright 2013 The Chromium Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file of Chromium's source tree.
+
 """What a caller types in a Page and where they move its mouse, as the samples of the message that its process plays
 (docs/runtime.md, "Input").
 
