@@ -27,7 +27,6 @@
 #include "mitto/dom/web_keyboard_event.h"
 #include "mitto/dom/web_mouse_event.h"
 #include "mitto/dom/web_mouse_wheel_event.h"
-#include "mitto/dom/web_mouse_wheel_event.h"
 #include "mitto/dom/window.h"
 #include "mitto/page/input_queue.h"
 #include "mitto/page/page_frame.h"
