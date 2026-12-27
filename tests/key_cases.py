@@ -23,6 +23,8 @@ from tests.local_server import QuietServer
 _TIMEOUT_SECONDS = 60
 _TESTS = Path(__file__).resolve().parent
 _PAGE = b"<!DOCTYPE html><html><head><title>t</title></head><body></body></html>"
+# How often a case is played at most whose keys or frames come too late for what it is to show.
+_TRIES = 10
 # Settles in a task after the next animation frame.
 _NEXT_FRAME = "new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))"
 
@@ -92,6 +94,14 @@ def _run(page: Any, name: str) -> str:
     return result
 
 
+def _run_in_time(page: Any, name: str) -> str:
+    """Play a case again while it says that a key or a frame came too late, as on a busy machine."""
+    for _ in range(_TRIES):
+        if result := _run(page, name):
+            return result
+    return f"too late, {_TRIES} times"
+
+
 def unlike_chrome(page: Any, part: str) -> dict[str, tuple[str, str]]:
     """Play the cases of `part`, and return what the Page and Chrome gave for each that is not as in Chrome."""
     for script in ("key_case_harness.js", f"key_{part}_cases.js"):
@@ -100,5 +110,5 @@ def unlike_chrome(page: Any, part: str) -> dict[str, tuple[str, str]]:
     chrome: dict[str, str] = json.loads(recorded)["cases"]
     names: list[str] = json.loads(page.evaluate("keyCases.names()", timeout=_TIMEOUT_SECONDS))
     assert names == list(chrome)
-    results = {name: _run(page, name) for name in names}
+    results = {name: _run_in_time(page, name) for name in names}
     return {name: (result, chrome[name]) for name, result in results.items() if result != chrome[name]}

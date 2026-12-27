@@ -45,6 +45,7 @@
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/image_loader.h"
+#include "mitto/dom/lazy_load_media_observer.h"
 #include "mitto/dom/miscellaneous_operations.h"
 #include "mitto/dom/window.h"
 #include "mitto/layout/casting.h"
@@ -117,18 +118,27 @@ Node::InsertionNotificationRequest HTMLVideoElement::InsertedInto(
     Node& insertion_point) {
   const InsertionNotificationRequest request =
       HTMLMediaElement::InsertedInto(insertion_point);
-  if (lazy_media_load_state_ == LazyMediaLoadState::kDeferred) {
-    StartMonitoring();
+  if (IsConnected() &&
+      lazy_media_load_state_ == LazyMediaLoadState::kDeferred) {
+    LazyLoadMediaObserver::StartMonitoring(*this);
   } else if (poster_deferred_for_lazy_load_ &&
              lazy_media_load_state_ == LazyMediaLoadState::kNone &&
-             GetDocument().DefaultView()) {
+             GetDocument().DefaultView() &&
+             (!HasMediaSources() || ShouldDeferMediaLoad())) {
     // A poster alone, set before the element was inserted. One beside a film
     // waits here too, for which the film's selection defers it in Blink.
     lazy_media_load_state_ = LazyMediaLoadState::kDeferred;
-    StartMonitoring();
+    LazyLoadMediaObserver::StartMonitoring(*this);
   }
   RequestBoxIfLazy();
   return request;
+}
+
+void HTMLVideoElement::RemovedFrom(Node& insertion_point) {
+  if (lazy_media_load_state_ == LazyMediaLoadState::kDeferred) {
+    LazyLoadMediaObserver::StopMonitoring(*this);
+  }
+  HTMLMediaElement::RemovedFrom(insertion_point);
 }
 
 void HTMLVideoElement::DidMoveToNewDocument(Document& old_document) {
@@ -186,7 +196,7 @@ void HTMLVideoElement::VideoAttributeChanged(const QualifiedName& name,
   } else if (name.local_name == u"src" && new_value) {
     // InvokeLoadAlgorithm(), which selects the film later.
     lazy_media_load_state_ = LazyMediaLoadState::kNone;
-    ++monitoring_;
+    LazyLoadMediaObserver::StopMonitoring(*this);
     EnqueueMicrotaskOf(&HTMLVideoElement::DeferMediaIfLazy);
   }
 }
@@ -223,7 +233,7 @@ void HTMLVideoElement::UpdatePosterImageInternal() {
     poster_deferred_for_lazy_load_ = true;
     if (!HasMediaSources() && GetDocument().DefaultView()) {
       lazy_media_load_state_ = LazyMediaLoadState::kDeferred;
-      StartMonitoring();
+      LazyLoadMediaObserver::StartMonitoring(*this);
     } else {
       DeferMediaIfLazy();
     }
@@ -243,6 +253,12 @@ bool HTMLVideoElement::HasLazyLoadingAttribute() const {
   return HasLazyLoadVideoAndAudio() && IsLazy(FindAttribute(u"loading"));
 }
 
+bool HTMLVideoElement::ShouldDeferMediaLoad() const {
+  Window* const window = GetDocument().DefaultView();
+  return HasLazyLoadingAttribute() && window &&
+         window->CanExecuteScripts(/*about_to_execute=*/false);
+}
+
 bool HTMLVideoElement::HasMediaSources() const {
   if (FindAttribute(u"src")) {
     return true;
@@ -258,30 +274,14 @@ bool HTMLVideoElement::HasMediaSources() const {
 
 void HTMLVideoElement::DeferMediaIfLazy() {
   if (lazy_media_load_state_ == LazyMediaLoadState::kFullMedia ||
-      !HasMediaSources() || !HasLazyLoadingAttribute() ||
-      !GetDocument().DefaultView()) {
+      !HasMediaSources() || !ShouldDeferMediaLoad()) {
     return;
   }
   lazy_media_load_state_ = LazyMediaLoadState::kDeferred;
   // One out of the document waits until it is inserted.
-  StartMonitoring();
-}
-
-void HTMLVideoElement::StartMonitoring() {
-  Window* const window = GetDocument().DefaultView();
-  if (!window || !IsConnected()) {
-    return;
+  if (IsConnected()) {
+    LazyLoadMediaObserver::StartMonitoring(*this);
   }
-  const uint64_t monitoring = ++monitoring_;
-  window->RequestPostLifecycleSteps(base::BindOnce(
-      [](const cppgc::WeakPersistent<HTMLVideoElement>& element,
-         uint64_t monitoring) {
-        if (element && element->monitoring_ == monitoring &&
-            element->IsConnected()) {
-          element->LoadDeferredMediaIfNeeded();
-        }
-      },
-      cppgc::WeakPersistent<HTMLVideoElement>(this), monitoring));
 }
 
 void HTMLVideoElement::LoadDeferredMediaIfNeeded() {
@@ -289,7 +289,7 @@ void HTMLVideoElement::LoadDeferredMediaIfNeeded() {
     return;
   }
   lazy_media_load_state_ = LazyMediaLoadState::kFullMedia;
-  ++monitoring_;
+  LazyLoadMediaObserver::StopMonitoring(*this);
   EnqueueMicrotaskOf(&HTMLVideoElement::OnLazyLoadResumed);
 }
 

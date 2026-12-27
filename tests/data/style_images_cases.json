@@ -585,6 +585,135 @@
    ],
    "value": null
   },
+  "which-drawn-parts": {
+   "requests": [
+    [
+     "/button.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/cancel.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/meter-bar.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/meter-optimum.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/spin.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/swatch.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/thumb.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/track.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/wrapper.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/button.png",
+     "css"
+    ],
+    [
+     "{A}/cancel.png",
+     "css"
+    ],
+    [
+     "{A}/meter-bar.png",
+     "css"
+    ],
+    [
+     "{A}/meter-optimum.png",
+     "css"
+    ],
+    [
+     "{A}/spin.png",
+     "css"
+    ],
+    [
+     "{A}/swatch.png",
+     "css"
+    ],
+    [
+     "{A}/thumb.png",
+     "css"
+    ],
+    [
+     "{A}/track.png",
+     "css"
+    ],
+    [
+     "{A}/wrapper.png",
+     "css"
+    ]
+   ],
+   "value": null
+  },
+  "which-drawn-parts-in-no-box": {
+   "requests": [],
+   "entries": [],
+   "value": null
+  },
   "which-options": {
    "requests": [
     [

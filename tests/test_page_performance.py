@@ -658,6 +658,40 @@ def test_the_navigation_s_redirects_show_unless_one_went_to_another_origin(
     assert result == expected
 
 
+# Types with bytes above 0x7F, whose characters here are the bytes, and the contentType that Chrome 157 gave of each.
+_ODD_TYPES = {
+    "application/v\xefd.api+json": "application/v\xefd.api+json",
+    "application/v\xc3\xafd.api+json": "application/v\xc3\xafd.api+json",
+    "text/v\xefd": "text/v\xefd",
+    "text/v\xc3\xafd": "text/v\xc3\xafd",
+    "Text/V\xcfD": "text/v\xcfd",
+    "image/v\xefd": "",
+    "application/v\xefd+xml": "application/xml",
+}
+
+
+@pytest.mark.usefixtures("page_program")
+def test_the_timeline_reads_the_bytes_of_a_type_as_latin_1(origins: tuple[_Origin, _Origin]) -> None:
+    page, _ = origins
+    page.routes["/"] = _html("<!doctype html>")
+    for number, line in enumerate(_ODD_TYPES):
+        page.routes[f"/{number}"] = lambda line=line: (200, [("Content-Type", line)], b"{}")
+    with mitto.Session() as session, _open_page(session, page.url("/")) as opened:
+        types = opened.evaluate(
+            """(async (count) => {
+              const types = [];
+              for (let i = 0; i < count; ++i) {
+                await (await fetch(`/${i}`)).text();
+                types.push(performance.getEntriesByName(new URL(i, location).href)[0].contentType);
+              }
+              return types;
+            })"""
+            f"({len(_ODD_TYPES)})"
+        )
+
+    assert dict(zip(_ODD_TYPES, types, strict=True)) == _ODD_TYPES
+
+
 @pytest.mark.usefixtures("page_program")
 def test_a_restart_for_critical_ch_is_a_redirect_of_the_navigation(origins: tuple[_Origin, _Origin]) -> None:
     page, _ = origins

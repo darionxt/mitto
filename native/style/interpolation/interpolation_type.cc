@@ -26,10 +26,16 @@ PairwiseInterpolationValue InterpolationType::MaybeConvertPairwise(
   if (!end_value) {
     return {};
   }
-  return MaybeMergeSingles(std::move(start_value), std::move(end_value));
+  const bool is_attr_tainted =
+      start_value.is_attr_tainted || end_value.is_attr_tainted;
+  PairwiseInterpolationValue pair =
+      MaybeMergeSingles(std::move(start_value), std::move(end_value));
+  pair.is_attr_tainted = is_attr_tainted;
+  return pair;
 }
 
-bool InterpolationType::IsDiscrete() const {
+bool InterpolationType::IsDiscrete(
+    const PairwiseInterpolationValue& pair) const {
   return false;
 }
 

@@ -829,7 +829,8 @@ Resource* ResourceFetcher::RequestUpgradedResource(
   // GetDeferPolicy(): a font loads once text uses it, unless a link preloads
   // it.
   const bool is_deferred =
-      params.type == ResourceType::kFont && !params.is_link_preload;
+      (params.type == ResourceType::kFont && !params.is_link_preload) ||
+      params.defer_image_load;
   // MatchPreload() first: an unused preload of the URL and type, which a
   // newer resource of the URL and another type does not hide, and then the
   // newest resource of the URL, as Blink's memory cache keeps one.
@@ -863,10 +864,16 @@ Resource* ResourceFetcher::RequestUpgradedResource(
     if (existing->ShouldRevalidateStaleResponse()) {
       ScheduleStaleRevalidate(*existing);
     }
+    // A request of a higher priority raises that of an image's load that waits.
+    const FetchPriority priority = ComputeLoadPriority(params);
+    if (params.type == ResourceType::kImage && existing->StillNeedsLoad() &&
+        priority > existing->Priority()) {
+      existing->SetPriority(priority);
+    }
     existing->SetLastAsked(++asks_);
     // ResourceNeedsLoad().
     if (!is_deferred) {
-      existing->StartLoadIfNeeded();
+      existing->StartLoadIfNeeded(params.load_blocking);
     }
     return existing;
   }
@@ -902,6 +909,14 @@ Resource* ResourceFetcher::RequestUpgradedResource(
              WithoutFragment(cached->Url()) == key;
     });
   }
+  // Nor is an image that no element waits with any more, which Blink's weak map
+  // of the resources lets go.
+  if (params.defer_image_load) {
+    resources_.EraseIf([](Resource* cached) {
+      return cached->GetType() == ResourceType::kImage &&
+             cached->StillNeedsLoad() && !cached->HasClients();
+    });
+  }
   resources_.push_back(resource);
   if (is_deferred) {
     FetchRequestData request = MakeRequest(*resource, params);
@@ -910,9 +925,17 @@ Resource* ResourceFetcher::RequestUpgradedResource(
     if (request.referrer == kClientReferrer) {
       request.referrer = document->OutgoingReferrer();
     }
+    resource->SetPriority(
+        request.priority.value_or(TypeToPriority(params.type)));
     resource->DeferLoad(base::BindOnce(
         [](FetchParameters params, FetchRequestData request,
-           ResourceFetcher& fetcher, Resource& resource) {
+           ResourceFetcher& fetcher, Resource& resource, bool load_blocking) {
+          params.load_blocking = load_blocking;
+          // The request that starts it may have raised it.
+          request.priority.reset();
+          if (resource.Priority() != TypeToPriority(params.type)) {
+            request.priority = resource.Priority();
+          }
           fetcher.StartLoad(resource, params, std::move(request));
         },
         params, std::move(request)));

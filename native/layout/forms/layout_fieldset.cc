@@ -77,9 +77,10 @@ void LayoutFieldset::AddChild(LayoutObject* new_child,
     const Node* const next =
         layout_tree_builder_traversal::NextLayoutSibling(
             *before_child->GetNode());
-    before_child = next ? next->GetLayoutObject() : nullptr;
-    // Blink doesn't ask whether that box is in the content, which one in the
-    // top layer isn't.
+    // Blink takes the box as it is. But one in the top layer isn't in the
+    // content, and a text may be in an anonymous inline box.
+    before_child = layout_tree_builder_traversal::InsertionPointFor(
+        next ? next->GetLayoutObject() : nullptr);
     if (before_child && !before_child->IsDescendantOf(fieldset_content)) {
       before_child = nullptr;
     }

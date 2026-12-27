@@ -313,11 +313,16 @@ Operation ZoomOperation(Operation operation, double factor) {
   return operation;
 }
 
-std::optional<Operation> BlendAsMatrices(base::span<const Operation> from,
-                                         base::span<const Operation> to,
-                                         double progress) {
+std::optional<Operation> BlendAsMatrices(
+    base::span<const Operation> from,
+    base::span<const Operation> to,
+    double progress,
+    BoxDependentMatrix box_dependent_matrix) {
   if (std::ranges::any_of(from, &Operation::DependsOnBoxSize) ||
       std::ranges::any_of(to, &Operation::DependsOnBoxSize)) {
+    if (box_dependent_matrix == BoxDependentMatrix::kDisallow) {
+      return std::nullopt;
+    }
     return Operation(CssValueId::kInvalid,
                      Operation::Interpolated(
                          TransformOperations(from.begin(), from.end()),
@@ -460,7 +465,8 @@ std::optional<Operation> AccumulateOperations(const Operation& underlying,
 
 TransformOperations BlendTransforms(const TransformOperations& from,
                                     const TransformOperations& to,
-                                    double progress) {
+                                    double progress,
+                                    BoxDependentMatrix box_dependent_matrix) {
   if (from == to) {
     return to;
   }
@@ -478,7 +484,8 @@ TransformOperations BlendTransforms(const TransformOperations& from,
   if (matching_length < std::max(from.size(), to.size())) {
     std::optional<Operation> blended =
         BlendAsMatrices(base::span(from).subspan(matching_length),
-                        base::span(to).subspan(matching_length), progress);
+                        base::span(to).subspan(matching_length), progress,
+                        box_dependent_matrix);
     if (!blended) {
       return nearer;
     }
