@@ -10,7 +10,7 @@ docs/runtime.md, "SVG", says what a point can hit and what it cannot hit yet.
 
 import base64
 import json
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -38,7 +38,7 @@ def script() -> str:
 
 
 @contextmanager
-def _open_page() -> Iterator[Page]:
+def _open_page() -> Generator[Page]:
     # An empty Page that a Session opened, or a skip without a Page program.
     library_path = _native.find_library()
     if library_path is None or not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
