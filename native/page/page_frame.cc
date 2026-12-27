@@ -2300,35 +2300,23 @@ void PageFrame::ExpectOpeningNavigation() {
 }
 
 void PageFrame::TakeFragmentFromAnotherProcess(base::OnceClosure commit) {
-  // ShouldIgnoreIncomingRendererRequest(): the browser ignores it while a
-  // history navigation of the frame waits, as BeginNavigation() has it.
-  if (TraversalWaits()) {
-    return;
-  }
   DidTakeNavigationFromAnotherProcess();
   if (PageFrame& top = Top(); !top.browser_answers_.empty()) {
-    top.browser_answers_.push_back(AnswerInWindow(
-        TaskType::kInternalLoading,
-        base::BindOnce(&PageFrame::CommitFragmentUnlessTraversalWaits,
-                       base::Unretained(this), std::move(commit))));
+    top.browser_answers_.push_back(
+        AnswerInWindow(TaskType::kInternalLoading, std::move(commit)));
   } else if (window_->GetTasks()) {
     window_->GetTasks()->PostTask(TaskType::kInternalLoading,
                                   std::move(commit));
   }
 }
 
-void PageFrame::CommitFragmentUnlessTraversalWaits(base::OnceClosure commit) {
-  // One that was in the line before it may have begun by now.
-  if (!TraversalWaits()) {
-    std::move(commit).Run();
-  }
-}
-
 void PageFrame::DidTakeNavigationFromAnotherProcess() {
   // Chrome's browser drops its pending entry as it takes the navigation, but
   // for one that it ignores while the frame's history navigation waits, so
-  // the next go() counts from the current entry again.
+  // the next go() counts from the current entry again, also where the entry is
+  // that of a traversal whose task has yet to run, which goes there still.
   if (!TraversalWaits()) {
+    Top().pending_traversal_index_.reset();
     history().SetPendingIndex(std::nullopt);
   }
 }

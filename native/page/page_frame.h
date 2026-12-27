@@ -439,7 +439,6 @@ class PageFrame final : public NavigationClient, public Frame {
   void PostNextBrowserAnswer();
   void RunBrowserAnswer();
   void RunInCurrentWindow(base::OnceClosure task);
-  void CommitFragmentUnlessTraversalWaits(base::OnceClosure commit);
   // The task of a traversal to the entry of ID `entry_id`, which goes nowhere
   // if a new entry has pruned it since, and cancels the traverseTo() of `key`
   // then.

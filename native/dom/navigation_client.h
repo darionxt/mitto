@@ -169,8 +169,7 @@ class NavigationClient {
   // NavigateFromFrameProxy(): Chrome's browser takes a navigation within the
   // window's document that a document of another process asked it for, as
   // BeginNavigation() tells of the others. `commit` makes it, from a task of
-  // the window behind the traversals that the page asked for before, unless one
-  // of the frame waits for its response by then.
+  // the window behind the traversals that the page asked for before.
   virtual void TakeFragmentFromAnotherProcess(base::OnceClosure commit) = 0;
 
   // A navigation within the window's document gave it the entry `item`: a

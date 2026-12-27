@@ -486,44 +486,6 @@ def test_a_fragment_of_a_frame_of_another_process_keeps_its_order_beside_a_trave
         ) == [events, *end]
 
 
-@pytest.mark.parametrize("delay", [None, 30], ids=["in the same task", "later"])
-def test_a_fragment_of_a_frame_of_another_process_goes_nowhere_while_a_traversal_of_the_frame_waits(
-    session: mitto.Session, server: RecordingServer, delay: int | None
-) -> None:
-    url = server.page("/", "<title>Wait</title>")
-    second = server.page("/second", _FAR_PAGE, _NO_STORE).replace("127.0.0.1", "localhost")
-    goes = f"far.location = {json.dumps(second + '#x')};"
-    held = threading.Event()
-
-    with _open_page(session, url) as page:
-        _open_far_frame(page, server, "/first")
-        page.evaluate(
-            "new Promise(resolve => { frame.onload = () => resolve(0);"
-            f" far.location = {json.dumps(second)}; window.loads = 0; }})",
-            timeout=TIMEOUT_SECONDS,
-        )
-        server.routes["/first"].hold = held
-        asks = (
-            f"history.back(); {goes}" if delay is None else f"history.back(); setTimeout(() => {{ {goes} }}, {delay});"
-        )
-        try:
-            # As in Chrome for Testing 157, 10 times out of 10 each: the frame stays where it is while it waits, and the
-            # traversal goes on.
-            assert page.evaluate(
-                "new Promise(resolve => { frame.onload = () => { ++loads; }; setTimeout(() => {"
-                f" {asks} setTimeout(() => read().then(resolve), 100); }}, 0); }})",
-                timeout=TIMEOUT_SECONDS,
-            ) == [[], "", ["", ""]]
-        finally:
-            held.set()
-        assert page.evaluate(
-            "new Promise(resolve => { const look = () => loads"
-            " ? read().then(last => resolve([loads, last])) : setTimeout(look, 10); look(); })",
-            timeout=TIMEOUT_SECONDS,
-        ) == [1, [[], "", ["", ""]]]
-        assert server.paths().count("/first") == 2
-
-
 # Asks for a traversal from a timer that runs before the parse ends: the script runs for longer than the parser's budget
 # of 10 ms, so the parser yields after it, and, as the document's body had ended while the parser waited for the script
 # before, it ends the parse from a second task, which the first one queues.
