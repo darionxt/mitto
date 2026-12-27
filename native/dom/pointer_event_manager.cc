@@ -9,6 +9,8 @@
 #include <string_view>
 #include <vector>
 
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/dom/boundary_event_dispatcher.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
@@ -27,6 +29,7 @@
 #include "mitto/layout/hit_test_result.h"
 #include "mitto/style/computed_style_constants.h"
 #include "ui/gfx/geometry/point_f.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 namespace {
@@ -81,6 +84,14 @@ Element* NonDeletedElementTarget(Element* target,
     }
   }
   return target;
+}
+
+bool IsRawUpdateOnlyInSecureContext() {
+  const bindings::RuntimeFeatureSet* const features =
+      bindings::PerIsolateData::FeaturesOf(v8::Isolate::GetCurrent());
+  return !features ||
+         features->IsEnabled(
+             bindings::RuntimeFeature::kPointerRawUpdateOnlyInSecureContext);
 }
 
 }  // namespace
@@ -378,7 +389,13 @@ WebInputEventResult PointerEventManager::HandleRawUpdate(
     const WebMouseEvent& mouse_event,
     const std::vector<WebMouseEvent>& coalesced_events) {
   Window* const window = document_->DefaultView();
-  if (!window || !window->IsSecureContext()) {
+  Frame* const frame = window ? window->GetFrame() : nullptr;
+  // What ran since the event was queued may have taken the listeners away.
+  if (!frame || !event_handling_util::HasPointerRawUpdateListeners(
+                    *frame, /*in_any_process=*/false)) {
+    return WebInputEventResult::kHandledSystem;
+  }
+  if (!window->IsSecureContext() && IsRawUpdateOnlyInSecureContext()) {
     return WebInputEventResult::kHandledSystem;
   }
 
