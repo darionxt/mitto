@@ -349,14 +349,19 @@ scoped_refptr<const CssValue> ConsumeAnimationName(
     return none;
   }
   if (stream.Peek().type != CssTokenType::kString) {
-    return css_parsing_utils::ConsumeCustomIdent(stream, context,
-                                                 local_context);
+    scoped_refptr<const CssValue> name =
+        css_parsing_utils::ConsumeCustomIdent(stream, context, local_context);
+    if (name) {
+      context.DidUseAnimation();
+    }
+    return name;
   }
   std::u16string name(stream.ConsumeIncludingWhitespace().value);
   // https://github.com/w3c/csswg-drafts/issues/7762
   if (name.empty()) {
     return nullptr;
   }
+  context.DidUseAnimation();
   if (css_parsing_utils::IsValidIdentAnimationName(name, context.features())) {
     return base::MakeRefCounted<CssCustomIdentValue>(std::move(name));
   }
