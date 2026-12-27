@@ -806,7 +806,8 @@ class Document : public Node {
   void RequestLayoutAtNextChange(LayoutReason reason);
   // An animation has put a style of the document out of date, which is no such
   // change, as most documents need no style for it. But it may be the size of a
-  // frame that it changes, whose `resize` has to come.
+  // frame that it changes, whose `resize` has to come, or move what an
+  // IntersectionObserver looks at.
   void DidAnimateStyle();
   // In a frame, after RequestLayoutInFrame()'s update: what fits of the
   // positioned boxes with position-try-fallbacks counts from now on. Gives

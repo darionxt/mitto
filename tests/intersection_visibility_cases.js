@@ -420,6 +420,10 @@
         (o) => o.animate({ transform: ["none", "translateX(-40px)"] }, { duration: 60, fill: "forwards" }),
         (o) => o.getAnimations()[0].cancel(),
         (o) => o.animate({ opacity: [1, 0] }, { duration: 60, fill: "forwards" }),
+        (o) => o.getAnimations()[0].cancel(),
+        // One that no compositor runs.
+        (o) => o.animate({ left: ["90px", "40px"] }, { duration: 60, fill: "forwards" }),
+        (o) => o.getAnimations()[0].cancel(),
       ]),
     colors: () => steps(both, style("background", "red", "")),
   };
