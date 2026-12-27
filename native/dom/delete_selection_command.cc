@@ -909,12 +909,16 @@ void DeleteSelectionCommand::MergeParagraphs(EditingState& editing_state) {
     return;
   }
 
+  // In the flat tree a paragraph that may go past what is not editable ends at
+  // the host of a shadow tree.
+  const PositionInFlatTree flat_origin = ToPositionInFlatTree(merge_origin);
   const Position start_of_paragraph_to_move =
-      CreateVisiblePosition(StartOfParagraph(merge_origin)).GetPosition();
+      CreateVisiblePosition(ToPositionInDomTree(StartOfParagraph(flat_origin)))
+          .GetPosition();
   const Position end_of_paragraph_to_move =
       CreateVisiblePosition(
-          EndOfParagraph(merge_origin,
-                         EditingBoundaryCrossingRule::kCanSkipOver))
+          ToPositionInDomTree(EndOfParagraph(
+              flat_origin, EditingBoundaryCrossingRule::kCanSkipOver)))
           .GetPosition();
   if (merge_destination == end_of_paragraph_to_move) {
     return;
@@ -970,24 +974,18 @@ void DeleteSelectionCommand::MergeParagraphs(EditingState& editing_state) {
     return;
   }
 
-  // A paragraph that is not empty does not move yet.
-  if (start_of_paragraph_to_move != end_of_paragraph_to_move) {
-    ending_position_ = upstream_start_;
-    return;
-  }
-
-  // MoveEmptyParagraph() will insert placeholders if it removes blocks that
-  // would require their use, don't let block removals that it does cause the
+  // MoveParagraph() will insert placeholders if it removes blocks that would
+  // require their use, don't let block removals that it does cause the
   // insertion of *another* placeholder.
   const bool need_placeholder = need_placeholder_;
-  MoveEmptyParagraph(start_of_paragraph_to_move, merge_destination,
-                     editing_state);
+  MoveParagraph(start_of_paragraph_to_move, end_of_paragraph_to_move,
+                merge_destination, editing_state);
   if (editing_state.IsAborted()) {
     return;
   }
   need_placeholder_ = need_placeholder;
   // The ending position was likely clobbered by the move, so recompute it
-  // (MoveEmptyParagraph() moves the caret).
+  // (MoveParagraph() moves the caret).
   ending_position_ = StoredPosition(EndingVisibleSelection().Start());
 }
 
