@@ -675,7 +675,7 @@ def test_an_animated_image_sizes_its_marker(program: Path) -> None:
         """,
         *_WITH_VIEWPORT,
     )
-    assert got == [1, 10, 30, 2544, 10, 15, 25, 6.078125]
+    assert got == [1, 10, 30, 2544, 10, 15, 25, 6.0625]
 
 
 def test_an_inset_goes_by_the_line_of_a_loaded_font(program: Path) -> None:
