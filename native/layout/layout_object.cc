@@ -416,6 +416,27 @@ bool LayoutObject::IsMenuList() const {
          static_cast<const HTMLSelectElement*>(element)->UsesMenuList();
 }
 
+bool LayoutObject::IsTextField() const {
+  return false;
+}
+
+bool LayoutObject::IsTextArea() const {
+  return false;
+}
+
+bool LayoutObject::IsTextControlInnerEditor() const {
+  return false;
+}
+
+const LayoutObject* LayoutObject::ScrollerForTextOverflow() const {
+  return this;
+}
+
+scoped_refptr<const ComputedStyle> LayoutObject::CreateAnonymousChildStyle(
+    EDisplay display) const {
+  return CreateAnonymousStyle(Style(), display);
+}
+
 bool LayoutObject::CanHaveFirstLineOrLetter() const {
   // Only block containers have a first formatted line.
   if (!IsLayoutBlockFlow() || !Style().IsDisplayBlockContainer()) {
@@ -878,7 +899,7 @@ void LayoutObject::PropagateStyleToAnonymousChildren() {
         child->AnonymousHasStylePropagationOverride()) {
       continue;
     }
-    child->SetStyle(CreateAnonymousStyle(Style(), child->Style().Display()));
+    child->SetStyle(CreateAnonymousChildStyle(child->Style().Display()));
   }
 
   // The texts of a pseudo-element have its own style, and quotes and images one
@@ -935,11 +956,11 @@ bool LayoutObject::RequiresAnonymousTableWrappers(
 
 bool LayoutObject::ComputeIsFixedContainer(const ComputedStyle& style) const {
   // Blink's others have no box here: the root of a view transition, SVG's
-  // foreignObject, the parts of a text control, a fieldset's anonymous box and
-  // what a canvas of drawable content holds.
+  // foreignObject, a fieldset's anonymous box and what a canvas of drawable
+  // content holds.
   //
   // The view holds what nothing else does.
-  if (IsLayoutView()) {
+  if (IsLayoutView() || IsTextControl()) {
     return true;
   }
   // https://www.w3.org/TR/filter-effects-1/#FilterProperty

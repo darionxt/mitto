@@ -215,9 +215,8 @@ _READS = (
         ),
         # An inline box ignores one.
         ("<p><span style='offset-path: ray(0deg)'><img id=target></span></p>", ()),
-        # A text field's scroll size is its client size, which Chrome's is while its value fits.
-        ("<input id=target>", ()),
-        ("<input id=target value=text>", ("Element.prototype.scrollWidth",)),
+        # A text field's value is laid out in it.
+        ("<input id=target value=text>", ()),
     ],
 )
 def test_a_read_of_layout_that_is_not_chromes_is_a_known_gap(markup: str, known_gaps: tuple[str, ...]) -> None:

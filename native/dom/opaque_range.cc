@@ -11,6 +11,9 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_opaque_range.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/position.h"
+#include "mitto/dom/selection_template.h"
+#include "mitto/dom/text.h"
 #include "mitto/dom/text_control_element.h"
 
 namespace mitto {
@@ -135,6 +138,48 @@ void OpaqueRange::Disconnect() {
   }
   start_offset_in_value_ = 0;
   end_offset_in_value_ = 0;
+}
+
+EphemeralRange OpaqueRange::GetRangeForValue() const {
+  if (!element_ || !element_->IsConnected()) {
+    return EphemeralRange();
+  }
+
+  element_->GetDocument().UpdateStyleAndLayout();
+  return GetRangeForValueInLayout();
+}
+
+EphemeralRange OpaqueRange::GetRangeForValueInLayout() const {
+  if (!element_ || !element_->IsConnected() || !element_->GetLayoutObject()) {
+    return EphemeralRange();
+  }
+
+  const auto [start_node, start_local] =
+      element_->ResolveValueOffset(start_offset_in_value_);
+  const auto [end_node, end_local] =
+      element_->ResolveValueOffset(end_offset_in_value_);
+  if (!start_node || !end_node) {
+    return EphemeralRange();
+  }
+
+  // As Position::ComputeOffsetInContainerNode() clamps Blink's offset of what
+  // is before the first text.
+  Position start(start_node, start_local.value_or(start_node->Length()));
+  const Position end(end_node, end_local.value_or(end_node->Length()));
+  // Such a start can be behind the end, to which a Range then collapses.
+  if (start_node == end_node &&
+      start.OffsetInContainerNode() > end.OffsetInContainerNode()) {
+    start = end;
+  }
+  return EphemeralRange(start, end);
+}
+
+bool OpaqueRange::IsCollapsedInText(const EphemeralRange& range) const {
+  if (Collapsed()) {
+    return true;
+  }
+  return range.IsCollapsed() &&
+         element_->ResolveValueOffset(start_offset_in_value_).second;
 }
 
 }  // namespace mitto
