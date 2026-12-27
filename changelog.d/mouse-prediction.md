@@ -1,1 +1,2 @@
 - A mouse that a caller moves in a Page gives `getPredictedEvents()` of a `pointermove` as Chrome 157 predicts them, and `pointerrawupdate` to a page that listens for it, without waiting for the next frame ([runtime.md](docs/runtime.md#input)).
+- The first move of the mouse into a page gives one `pointermove` and one `mousemove`, as in Chrome. On a busy machine a page could get both twice.

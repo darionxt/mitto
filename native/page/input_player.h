@@ -64,6 +64,8 @@ struct InputStep {
   struct Mouse {
     WebMouseEvent event;
     bool may_have_closed = false;
+    // MachineMouse::Report's.
+    bool comes_twice = false;
   };
   // It was a Mouse, which has gone out with one before it, but for its raw
   // update if `has_raw_update`.

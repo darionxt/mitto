@@ -32,12 +32,17 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
+// Copyright 2025 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // CSSOM View's members of Range that read the geometry of what it holds, as
 // Blink's give them: the border box quads of each element that it holds
 // whole, outermost first, and the quads of the characters of each text that
 // it holds in part or whole, each in the view and without the zoom.
 //
 // Upstream: third_party/blink/renderer/core/dom/range.cc
+// Upstream: third_party/blink/renderer/core/dom/opaque_range.cc
 // Upstream: third_party/blink/renderer/core/dom/document.cc
 
 #include <algorithm>
@@ -50,7 +55,10 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/element_geometry.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/opaque_range.h"
+#include "mitto/dom/position.h"
 #include "mitto/dom/range.h"
+#include "mitto/dom/selection_template.h"
 #include "mitto/layout/adjust_for_absolute_zoom.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_object.h"
@@ -61,6 +69,7 @@
 #include "mitto/layout/text_geometry.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "ui/gfx/geometry/quad_f.h"
+#include "ui/gfx/geometry/rect_f.h"
 
 namespace mitto {
 
@@ -196,6 +205,32 @@ std::vector<gfx::QuadF> GetBorderAndTextQuads(const Document& owner_document,
   return quads;
 }
 
+// The same of the Range that Blink's OpaqueRange makes of `range`.
+std::vector<gfx::QuadF> GetBorderAndTextQuads(const EphemeralRange& range) {
+  const Position& start = range.StartPosition();
+  const Position& end = range.EndPosition();
+  return GetBorderAndTextQuads(
+      *start.GetDocument(), *start.ComputeContainerNode(),
+      start.ComputeOffsetInContainerNode(), *end.ComputeContainerNode(),
+      end.ComputeOffsetInContainerNode(), start.NodeAsRangeFirstNode(),
+      end.NodeAsRangePastLastNode());
+}
+
+// The bounds of `quads` as Range::BoundingRect() has them.
+gfx::RectF BoundingRectOf(const std::vector<gfx::QuadF>& quads) {
+  gfx::RectF result;
+  for (const gfx::QuadF& quad : quads) {
+    result.Union(quad.BoundingBox());  // Skips empty rects.
+  }
+
+  // If all rects are empty, return the first rect.
+  if (result.IsEmpty() && !quads.empty()) {
+    return quads.front().BoundingBox();
+  }
+
+  return result;
+}
+
 }  // namespace
 
 DOMRectList* Range::GetClientRects() const {
@@ -218,22 +253,31 @@ DOMRect* Range::GetBoundingClientRect() const {
 
 gfx::RectF Range::BoundingRect() const {
   owner_document_->UpdateStyleAndLayout();
-
-  const std::vector<gfx::QuadF> quads = GetBorderAndTextQuads(
+  return BoundingRectOf(GetBorderAndTextQuads(
       *owner_document_, *start_container_, start_offset_, *end_container_,
-      end_offset_, FirstNode(), PastLastNode());
+      end_offset_, FirstNode(), PastLastNode()));
+}
 
-  gfx::RectF result;
-  for (const gfx::QuadF& quad : quads) {
-    result.Union(quad.BoundingBox());  // Skips empty rects.
+DOMRectList* OpaqueRange::GetClientRects() const {
+  const EphemeralRange range = GetRangeForValue();
+  if (const LayoutView* const view = owner_document_->GetLayoutView()) {
+    ReportIfStandInLayout(*view, "OpaqueRange.prototype.getClientRects");
   }
-
-  // If all rects are empty, return the first rect.
-  if (result.IsEmpty() && !quads.empty()) {
-    return quads.front().BoundingBox();
+  if (range.IsNull() || IsCollapsedInText(range)) {
+    return bindings::MakeGarbageCollected<DOMRectList>();
   }
+  return bindings::MakeGarbageCollected<DOMRectList>(
+      GetBorderAndTextQuads(range));
+}
 
-  return result;
+DOMRect* OpaqueRange::GetBoundingClientRect() const {
+  const EphemeralRange range = GetRangeForValue();
+  if (const LayoutView* const view = owner_document_->GetLayoutView()) {
+    ReportIfStandInLayout(*view, "OpaqueRange.prototype.getBoundingClientRect");
+  }
+  return DOMRect::FromRectF(range.IsNull()
+                                ? gfx::RectF()
+                                : BoundingRectOf(GetBorderAndTextQuads(range)));
 }
 
 }  // namespace mitto
