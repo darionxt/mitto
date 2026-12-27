@@ -146,6 +146,10 @@
 #include "mitto/layout/hit_test_phase.h"
 #include "v8/include/cppgc/macros.h"
 
+namespace gfx {
+class QuadF;
+}  // namespace gfx
+
 namespace mitto {
 
 class HitTestLocation;
@@ -258,6 +262,10 @@ class BoxFragmentPainter {
     bool AddNodeToResultWithContentOffset(Node* node,
                                           const PhysicalBoxFragment& container,
                                           const PhysicalRect& bounds_rect,
+                                          PhysicalOffset offset) const;
+    bool AddNodeToResultWithContentOffset(Node* node,
+                                          const PhysicalBoxFragment& container,
+                                          const gfx::QuadF& quad,
                                           PhysicalOffset offset) const;
 
     HitTestPhase phase;

@@ -3450,6 +3450,8 @@ mitto_bindings_interfaces = [
     header = "svg_elements"
     implemented = [
       "pathLength",
+      "isPointInFill",
+      "isPointInStroke",
       "getTotalLength",
       "getPointAtLength",
     ]
@@ -3700,6 +3702,10 @@ mitto_bindings_interfaces = [
       "createSVGTransformFromMatrix",
       "currentScale",
       "currentTranslate",
+      "getIntersectionList",
+      "getEnclosureList",
+      "checkIntersection",
+      "checkEnclosure",
       "deselectAll",
     ]
   },

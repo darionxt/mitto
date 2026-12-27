@@ -8,6 +8,7 @@
 
 #include "base/check.h"
 #include "mitto/geometry/affine_transform.h"
+#include "mitto/geometry/physical_offset.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/svg/layout_svg_container.h"
@@ -31,20 +32,6 @@ void UpdateObjectBoundingBox(gfx::RectF& object_bounding_box,
   object_bounding_box.UnionEvenIfEmpty(other_bounding_box);
 }
 
-bool HasValidBoundingBoxForContainer(const LayoutObject& object) {
-  if (const auto* const shape = DynamicTo<LayoutSVGShape>(object)) {
-    return !shape->IsShapeEmpty();
-  }
-  if (const auto* const container = DynamicTo<LayoutSVGContainer>(object)) {
-    return container->IsObjectBoundingBoxValid() &&
-           !container->IsSVGHiddenContainer();
-  }
-  if (const auto* const text = DynamicTo<LayoutSVGText>(object)) {
-    return text->IsObjectBoundingBoxValid();
-  }
-  return false;
-}
-
 bool ShouldForceLayoutChild(const SVGLayoutInfo& layout_info,
                             const LayoutObject& child) {
   return layout_info.force_layout || layout_info.scale_factor_changed ||
@@ -62,6 +49,22 @@ bool SVGContentContainer::IsChildAllowed(const LayoutObject& child) {
   // An outermost svg can be a child for a foreign element around it with
   // `display: contents`.
   return child.IsSVGChild() && !child.IsSVGInline() && !child.IsSVGInlineText();
+}
+
+// static
+bool SVGContentContainer::HasValidBoundingBoxForContainer(
+    const LayoutObject& child) {
+  if (const auto* const shape = DynamicTo<LayoutSVGShape>(child)) {
+    return !shape->IsShapeEmpty();
+  }
+  if (const auto* const container = DynamicTo<LayoutSVGContainer>(child)) {
+    return container->IsObjectBoundingBoxValid() &&
+           !container->IsSVGHiddenContainer();
+  }
+  if (const auto* const text = DynamicTo<LayoutSVGText>(child)) {
+    return text->IsObjectBoundingBoxValid();
+  }
+  return false;
 }
 
 SVGLayoutResult SVGContentContainer::Layout(const SVGLayoutInfo& layout_info) {
@@ -89,6 +92,18 @@ SVGLayoutResult SVGContentContainer::Layout(const SVGLayoutInfo& layout_info) {
   }
   return {.bounds_changed = bounds_changed,
           .has_viewport_dependence = has_viewport_dependence};
+}
+
+bool SVGContentContainer::HitTest(HitTestResult& result,
+                                  const HitTestLocation& location,
+                                  HitTestPhase phase) const {
+  for (LayoutObject* child = children_.LastChild(); child;
+       child = child->PreviousSibling()) {
+    if (child->NodeAtPoint(result, location, PhysicalOffset(), phase)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 bool SVGContentContainer::UpdateBoundingBoxes() {
