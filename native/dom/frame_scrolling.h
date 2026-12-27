@@ -103,8 +103,8 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   // Whether anything in the document has scrolled so far. Until then every
   // offset is 0, whatever a layout would find.
   bool HasScrolled() const { return has_scrolled_; }
-  // An area has another offset than before.
-  void DidScroll();
+  // `area` has another offset than before.
+  void DidScroll(const ScrollableArea& area, ScrollType type);
 
   // The end of a layout of the document: each area goes back to where its
   // content still reaches.

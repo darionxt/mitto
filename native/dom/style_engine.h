@@ -61,6 +61,7 @@
 #include "mitto/css/media_values.h"
 #include "mitto/css/style_rule.h"
 #include "mitto/dom/element_rule_collector.h"
+#include "mitto/dom/heap_vector.h"
 #include "mitto/fonts/font_selector.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/style/color_scheme_flags.h"
@@ -90,6 +91,7 @@ class FontCopies;
 class ActiveInterpolations;
 class BoxTree;
 class Color;
+class CssAnimations;
 class CounterStyleMap;
 class CssFontSelector;
 class CssRandomKey;
@@ -221,6 +223,10 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // The tree of `tree_root`, the document or one of its shadow roots, and null
   // for an element that stands for a shadow root of Chrome's own.
   StyleTreeId TreeIdOf(const Node& tree_root) const;
+  // The root of the tree, out of those whose sheets can give `element` a value,
+  // its own or one that it inherits. Null for null, and for a tree that is no
+  // longer around it.
+  const Node* FindTreeRoot(StyleTreeId tree, const Element& element) const;
   // StyleEngine::FindFunctionAcrossScopes(): the @function of the name that
   // counts in the tree of `tree_root`, or else in the nearest tree around it,
   // and the root of that tree. Both are null without one.
@@ -231,12 +237,61 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // `element` names. Null without one.
   const StyleRulePositionTry* FindPositionTryRule(const ScopedCssName& name,
                                                   const Element& element);
+  // StyleResolver::FindKeyframesRule(): the @keyframes that `name` stands for
+  // in the animation-name of `element`, and the tree of its sheet. Both are
+  // null without one. `name_tree` is the tree of the declaration that gives the
+  // name, or null for one that no tree gives.
+  struct KeyframesMatch {
+    scoped_refptr<const StyleRuleKeyframes> rule;
+    StyleTreeId tree;
+  };
+  KeyframesMatch FindKeyframesRule(const Element& element,
+                                   std::u16string_view name,
+                                   const Node* name_tree);
   // Whether some tree has had other @position-try rules since the last call.
   bool TakeHasNewPositionTryRules();
   // The counter styles that a value of `element` out of a sheet of `tree` can
   // name: those of the tree, of the trees around it and Chrome's.
   scoped_refptr<const CounterStyleMap> CounterStylesFor(StyleTreeId tree,
                                                         const Element& element);
+  // StyleResolver::StyleForInterpolations(): what the style of the element, or
+  // of its pseudo-element that is not kPseudoIdNone, would be if its animations
+  // did only `interpolations` to it. The document's styles must be up to date,
+  // and stay as they are.
+  scoped_refptr<const ComputedStyle> StyleForInterpolations(
+      Element& element,
+      PseudoId pseudo_id,
+      const ActiveInterpolations& interpolations);
+  // StyleResolver::ComputeValue(): the computed value that a declaration of no
+  // custom property has there, where the style is `base_style`, or null.
+  scoped_refptr<const CssValue> ComputeValue(Element& element,
+                                             PseudoId pseudo_id,
+                                             const ComputedStyle& base_style,
+                                             const CssPropertyValue& property);
+
+  // For PostStyleUpdateScope. Returns false in one that is in another.
+  bool BeginAnimationUpdate();
+  void ApplyAnimationUpdates();
+  void EndAnimationUpdate();
+  // Whether a style that is made now can start or change CSS animations.
+  bool IsInAnimationUpdate() const { return is_in_animation_update_; }
+  // These have an update that waits for the end of the scope. The next style of
+  // the element may drop it again.
+  void AddAnimationUpdate(CssAnimations& animations);
+  // The style of `element` was made outside such a scope, and would have
+  // changed its CSS animations or those of its pseudo-elements. The next scope
+  // has it made again.
+  void DidMissAnimationUpdate(Element& element);
+  // CSSAnimations::Cancel(): the box goes that `element`, or its pseudo-element
+  // that is not kPseudoIdNone, has. In a scope this waits for the end, as a
+  // later style may give it a box again.
+  void CancelCssAnimations(Element& element, PseudoId pseudo_id);
+  // The same for all its pseudo-elements, and for the element too unless
+  // `pseudo_elements_only`.
+  void CancelCssAnimationsOf(Element& element, bool pseudo_elements_only);
+  // Whether the animations do what changed right now. The styles have it.
+  bool IsApplyingAnimations() const { return is_applying_animations_; }
+
   const MediaQueryEvaluator& GetMediaQueryEvaluator() const {
     return evaluator_;
   }
@@ -252,12 +307,6 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   KleeneValue EvaluateContainerStyleFeature(Element& container,
                                             PseudoId part,
                                             const MediaQueryExp& feature);
-  // StyleResolver::StyleForInterpolations(): what the element's style would be
-  // if its animations did only `interpolations` to it. The document's styles
-  // must be up to date, and stay as they are.
-  scoped_refptr<const ComputedStyle> StyleForInterpolations(
-      Element& element,
-      const ActiveInterpolations& interpolations);
   // The same for a feature of its size. Those around it must be up to date too.
   // `flags` gets what its lengths go by.
   KleeneValue EvaluateContainerSizeFeature(
@@ -361,6 +410,8 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // The styles that the element's goes by, which must be up to date, and
   // whether its parent is in an element without a box for it.
   StyleParents FindStyleParents(Element& element, bool& is_in_display_none);
+  // The same for one that is animated, or its pseudo-element.
+  StyleParents FindAnimationParents(Element& element, PseudoId pseudo_id);
   // Brings the element's style, whose parent's must be up to date, up to date.
   const ComputedStyle& UpdateStyle(Element& element);
   // Whether the element's last style is also that of this version.
@@ -395,10 +446,6 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
       const ComputedStyle* parent,
       const PositioningContext* positioning = nullptr);
 
-  // The root of the tree, out of those whose sheets can give `element` a value,
-  // its own or one that it inherits. Null for null, and for a tree that is no
-  // longer around it.
-  const Node* FindTreeRoot(StyleTreeId tree, const Element& element) const;
   scoped_refptr<const CounterStyleMap> CounterStylesOf(const Node& tree_root);
 
   const cppgc::Member<Document> document_;
@@ -464,6 +511,12 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   ColorSchemeFlags page_color_schemes_ = ColorSchemeFlags::kNormal;
   bool style_affected_by_layout_ = false;
   bool has_new_position_try_rules_ = false;
+
+  bool is_in_animation_update_ = false;
+  bool is_applying_animations_ = false;
+  // AddAnimationUpdate()'s, in the order of their styles.
+  HeapVector<CssAnimations> animation_updates_;
+  WeakHeapVector<Element> missed_animation_updates_;
 
   // What containers answered to features while the outermost question of
   // EvaluateContainerStyleFeature() is open. A function that asks the next

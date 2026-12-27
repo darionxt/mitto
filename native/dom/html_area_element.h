@@ -52,6 +52,9 @@ class HTMLAreaElement final : public HTMLAnchorElementBase {
   bool IsFocusableStyle() const override;
   FocusableState IsFocusableState() const override;
   bool IsKeyboardFocusable() const override;
+  // The image scrolls into view for it, too.
+  void UpdateSelectionOnFocus(SelectionBehaviorOnFocus behavior,
+                              const bindings::FocusOptions& options) override;
 
   // Whether its shape is the whole image.
   bool IsDefault() const;

@@ -230,6 +230,14 @@ bool SetLength(ComputedStyleBuilder& builder,
       {"padding-top",
        [](Builder& b, Length l) { b.SetPaddingTop(std::move(l)); }},
       {"right", [](Builder& b, Length l) { b.SetRight(std::move(l)); }},
+      {"scroll-padding-bottom",
+       [](Builder& b, Length l) { b.SetScrollPaddingBottom(std::move(l)); }},
+      {"scroll-padding-left",
+       [](Builder& b, Length l) { b.SetScrollPaddingLeft(std::move(l)); }},
+      {"scroll-padding-right",
+       [](Builder& b, Length l) { b.SetScrollPaddingRight(std::move(l)); }},
+      {"scroll-padding-top",
+       [](Builder& b, Length l) { b.SetScrollPaddingTop(std::move(l)); }},
       {"top", [](Builder& b, Length l) { b.SetTop(std::move(l)); }},
       {"width", [](Builder& b, Length l) { b.SetWidth(std::move(l)); }},
   };
@@ -582,12 +590,21 @@ void SetDeclaration(ComputedStyleBuilder& builder,
   if (SetLength(builder, property, value)) {
     return;
   }
-  if (property == "margin" || property == "padding") {
+  if (property == "margin" || property == "padding" ||
+      property == "scroll-padding") {
     const Sides sides = ToSides(value);
     SetLength(builder, base::StrCat({property, "-top"}), sides.top);
     SetLength(builder, base::StrCat({property, "-right"}), sides.right);
     SetLength(builder, base::StrCat({property, "-bottom"}), sides.bottom);
     SetLength(builder, base::StrCat({property, "-left"}), sides.left);
+    return;
+  }
+  if (property == "scroll-margin") {
+    const Sides sides = ToSides(value);
+    builder.SetScrollMarginTop(ToLength(sides.top).Pixels());
+    builder.SetScrollMarginRight(ToLength(sides.right).Pixels());
+    builder.SetScrollMarginBottom(ToLength(sides.bottom).Pixels());
+    builder.SetScrollMarginLeft(ToLength(sides.left).Pixels());
     return;
   }
   if (property == "overflow") {

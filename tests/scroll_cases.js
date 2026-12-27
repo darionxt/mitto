@@ -1,9 +1,9 @@
 // Scrolling in a Page that a Session opened at an empty page, which tests/test_page_scrolling.py runs and compares with
 // what Chrome 157 gave for the same script on the same page, in tests/data/scroll_cases.json: how far a script scrolls
 // a box and the viewport, what scrolls at all, the scroll and scrollend events and their frames, the promises, what
-// keeps an offset and what loses it, sticky boxes, the scrollbars' sizes and visualViewport. Its value is a promise of
-// the record as JSON, each case's value or error by name. No case has text whose size shows, scrolls smoothly, or
-// depends on how large the window is.
+// keeps an offset and what loses it, sticky boxes, hit tests, the scrollbars' sizes and visualViewport. Its value is a
+// promise of the record as JSON, each case's value or error by name. No case has text whose size shows, scrolls
+// smoothly, or depends on how large the window is.
 
 (async () => {
   const cases = {};
@@ -561,6 +561,73 @@
         return values;
       },
     ));
+
+  // Hit tests of what has scrolled: each element by its id, or by its name if it has none.
+
+  const nameOf = (e) => (e ? e.id || e.localName : null);
+  const hit = (x, y, d = document) => nameOf(d.elementFromPoint(x, y));
+  const hits = (x, y) => document.elementsFromPoint(x, y).map(nameOf).join(" ");
+  // Cells of 50px by 50px that fill 300px by 250px, each named after its row and column.
+  const cell = (r, c) =>
+    `<div id=r${r}c${c} style="position: absolute; left: ${50 * c}px; top: ${50 * r}px; width: 50px; height: 50px"></div>`;
+  const CELLS = `<div id=c style="position: relative; width: 300px; height: 250px">${
+    [0, 1, 2, 3, 4].flatMap((r) => [0, 1, 2, 3, 4, 5].map((c) => cell(r, c))).join("")}</div>`;
+  const AT = "position: fixed; left: 20px; top: 30px";
+  const FAR = "position: absolute; left: 200px; top: 3000px";
+
+  await run("elementFromPoint() in a scroller", () =>
+    holding(`<div id=s style="${SCROLLER}; ${AT}">${CELLS}</div>`, ($) => {
+      const before = hit(25, 35);
+      $("s").scrollTo(30, 60);
+      const points = [[25, 35], [70, 35], [119, 129], [19, 35], [25, 135]].map(([x, y]) => hit(x, y));
+      const list = hits(25, 35);
+      $("s").scrollTo(200, 150);
+      return [before, points, list, hit(25, 35)];
+    }));
+
+  await run("elementFromPoint() over scrollbars", () =>
+    holding(`<div id=s style="${SCROLLER}; ${AT}; overflow: scroll">${CELLS}</div>`, ($) => {
+      $("s").scrollTo(30, 60);
+      return [hit(100, 110), hit(115, 80), hit(70, 125), hit(115, 125)];
+    }));
+
+  await run("elementFromPoint() in a scrolled viewport", () =>
+    holding(
+      `${TALL}<div id=b style="${FAR}; width: 100px; height: 50px"></div>
+      <div id=f style="position: fixed; left: 10px; top: 10px; width: 20px; height: 20px"></div>`,
+      () => {
+        const read = () => [hit(150, 120), hit(99, 120), hit(150, 99), hit(15, 15)];
+        const before = read();
+        scrollTo(100, 2900);
+        return [before, read(), hits(150, 120)];
+      }));
+
+  await run("elementFromPoint() in a scroller in a scrolled viewport", () =>
+    holding(`${TALL}<div id=s style="${SCROLLER}; ${FAR}">${CELLS}</div>`, ($) => {
+      scrollTo(100, 2900);
+      $("s").scrollTo(30, 60);
+      return [hit(105, 105), hit(199, 199), hit(99, 105)];
+    }));
+
+  await run("elementFromPoint() under a sticky box", () =>
+    holding(
+      `<div id=s style="${SCROLLER}; ${AT}"><div id=h style="position: sticky; top: 0; height: 20px"></div>
+      ${["a", "b", "d"].map((id) => `<div id=${id} style="height: 100px"></div>`).join("")}</div>`,
+      ($) => {
+        const read = () => [hit(25, 35), hit(25, 55)];
+        const before = read();
+        $("s").scrollTo(0, 130);
+        return [before, read()];
+      }));
+
+  await run("elementFromPoint() in a scrolled frame", () =>
+    framed(
+      `<!doctype html><body style="margin: 0">${TALL}<div id=b style="${FAR}; width: 100px; height: 50px"></div>`,
+      (w, d) => {
+        const before = hit(150, 120, d);
+        w.scrollTo(100, 2900);
+        return [before, hit(150, 120, d), hit(99, 120, d)];
+      }));
 
   // Scrollbars and visualViewport.
 

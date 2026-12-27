@@ -367,5 +367,76 @@
     });
   }
 
+  // The animations of #a and what it generates, and the events that it had of them.
+  const animations = () => $("a").getAnimations({ subtree: true });
+  const heard = [];
+  for (const type of ["animationstart", "animationcancel"]) {
+    work.addEventListener(type, (event) => heard.push(`${type.slice(9)}${event.pseudoElement}`));
+  }
+  const animate = async (keyframes, html) => {
+    work.innerHTML = `<style>@keyframes move { ${keyframes} }</style>${html}`;
+    const at_once = animations().length;
+    heard.length = 0;
+    await settle();
+    return `${at_once} ${animations().length} [${heard}]`;
+  };
+  const tint = "from { color: red } to { color: blue }";
+  const list = (image) => `<style>#a::marker { animation: move 100s }</style>
+    <ul style="font-size: 0"><li id=a style="list-style: none url('${image}')"></ul>`;
+  await run("animation: of a marker whose image fails", () => animate(tint, list(broken + "-marker")));
+  await run("animation: of a marker whose image loads", () => animate(tint, list(large)));
+  await run("animation: of a marker whose next image fails", async () => {
+    const before = await animate(tint, list(large));
+    $("a").style.listStyleImage = `url("${broken}-next")`;
+    const at_once = animations().length;
+    await settle();
+    return `${before} ${at_once} ${animations().length} [${heard}]`;
+  });
+  const before = (image, animation = "move 100s") => `<style>
+    #a::before { content: url("${image}"); display: block; animation: ${animation} }</style>
+    <div id=a style="font-size: 0"></div>`;
+  await run("animation: of content whose image fails", async () => animate(tint, before(broken + "-before")));
+  await run("animation: that hides content of an image", async () => {
+    const hide = "0%, 49% { display: block } 50%, 100% { display: none }";
+    const values = [await animate(hide, before(large, "move 100s paused")), size()];
+    const [animation] = animations();
+    for (const time of [60000, 1000]) {
+      animation.currentTime = time;
+      values.push(size());
+      await settle();
+      values.push(size());
+    }
+    return `${values.join(" ")} ${animations()[0] === animation} [${heard}]`;
+  });
+  await run("animation: that names an image in content", async () => {
+    const start = await animate(`from, to { content: url("${large}") }`, before(small, "move 100s paused"));
+    return `${start} ${size()}`;
+  });
+  const grow = "from { width: 0 } to { width: 100px }";
+  for (const [name, html] of Object.entries({
+    "an image": `<img id=a src="${large}"`,
+    "an image whose content fails": `<img id=a src="${large}" data-content="${broken}-image"`,
+    "an element of content": `<div id=a data-content="${large}"`,
+    "a video": "<video id=a",
+  })) {
+    await run(`animation: of the width of ${name}`, async () => {
+      const content = /data-content="(.*?)"/.exec(html);
+      const style = `animation: move 100s linear -50s paused${content ? `; content: url('${content[1]}')` : ""}`;
+      return `${await animate(grow, `${html} style="${style}"></div>`)} ${size()}`;
+    });
+  }
+  for (const keyword of ["revert", "revert-layer"]) {
+    for (const [name, html] of Object.entries({
+      "an image": `<img id=a src="${large}"`,
+      "a frame": "<iframe id=a frameborder=0",
+    })) {
+      await run(`animation: to ${keyword} of the attributes of ${name}`, async () => {
+        await animate(`from, to { width: ${keyword}; height: ${keyword} }`,
+          `${html} width=44 height=33 style="animation: move 2s -1s paused"></iframe>`);
+        return size();
+      });
+    }
+  }
+
   return JSON.stringify(cases);
 })();

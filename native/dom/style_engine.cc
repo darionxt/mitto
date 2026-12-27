@@ -53,6 +53,7 @@
 // Upstream: third_party/blink/renderer/core/css/style_engine.cc
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
 // Upstream: third_party/blink/renderer/core/css/style_recalc_context.cc
+// Upstream: third_party/blink/renderer/core/css/post_style_update_scope.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/style/computed_style.h
 // Upstream: third_party/blink/renderer/core/view_transition/view_transition_utils.cc
@@ -86,6 +87,8 @@
 #include "mitto/css/property_registration.h"
 #include "mitto/css/property_registry.h"
 #include "mitto/css/style_rule.h"
+#include "mitto/dom/animation/css_animations.h"
+#include "mitto/dom/animation/element_animations.h"
 #include "mitto/dom/box_tree.h"
 #include "mitto/dom/css_font_selector.h"
 #include "mitto/dom/document.h"
@@ -100,6 +103,7 @@
 #include "mitto/dom/out_of_flow_data.h"
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/scoped_style_resolver.h"
+#include "mitto/dom/script_forbidden_scope.h"
 #include "mitto/dom/selector_checker.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/style_resolver.h"
@@ -319,6 +323,8 @@ void StyleEngine::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
   visitor->Trace(font_face_cache_);
   visitor->Trace(web_font_fetches_);
+  animation_updates_.Trace(visitor);
+  missed_animation_updates_.Trace(visitor);
   for (const cppgc::Member<Element>& part : user_agent_parts_) {
     visitor->Trace(part);
   }
@@ -747,20 +753,26 @@ const Node* StyleEngine::FindTreeRoot(StyleTreeId tree,
   if (tree.is_null()) {
     return nullptr;
   }
+  const Element* last = nullptr;
   for (const Element* ancestor = &element; ancestor;
        ancestor = layout_tree_builder_traversal::ParentElement(*ancestor)) {
     // The element of a pseudo-element comes next, with the same trees.
     if (ancestor->GetPseudoId() != kPseudoIdNone) {
       continue;
     }
-    const Node& root = ancestor->TreeRoot();
-    if (TreeIdOf(root) == tree) {
-      return &root;
+    // The parent of the last one in its tree has the same root, which takes a
+    // walk of its own to find.
+    if (!last || last->ParentNode() != ancestor) {
+      const Node& root = ancestor->TreeRoot();
+      if (TreeIdOf(root) == tree) {
+        return &root;
+      }
     }
     const ShadowRoot* const shadow_root = ancestor->GetShadowRoot();
     if (shadow_root && TreeIdOf(*shadow_root) == tree) {
       return shadow_root;
     }
+    last = ancestor;
   }
   return nullptr;
 }
@@ -802,6 +814,32 @@ scoped_refptr<const CounterStyleMap> StyleEngine::CounterStylesOf(
   Node& root = const_cast<Node&>(tree_root);
   RulesOf(root);
   return ScopedStyleResolverOf(root).CounterStyles(std::move(outer));
+}
+
+StyleEngine::KeyframesMatch StyleEngine::FindKeyframesRule(
+    const Element& element,
+    std::u16string_view name,
+    const Node* name_tree) {
+  const auto find_in = [&](Node& root) {
+    RulesOf(root);
+    const ScopedStyleResolver& resolver = ScopedStyleResolverOf(root);
+    const StyleRuleKeyframes* const rule = resolver.FindKeyframesRule(name);
+    return rule ? KeyframesMatch{base::WrapRefCounted(rule), resolver.TreeId()}
+                : KeyframesMatch();
+  };
+  Node* const tree = const_cast<Node*>(name_tree);
+  // The trees around that one don't count, in contrast to the standard.
+  if (tree && !RulesOf(*tree).rule_sets.empty()) {
+    return find_in(*tree);
+  }
+  // CollectScopedResolversForHostedShadowTrees()
+  if (ShadowRoot* const shadow_root = element.GetShadowRoot()) {
+    if (KeyframesMatch match = find_in(*shadow_root); match.rule) {
+      return match;
+    }
+  }
+  // The user agent's own are for view transitions alone.
+  return find_in(element.TreeRoot());
 }
 
 PhysicalSize StyleEngine::InitialContainingBlockSize() const {
@@ -1279,12 +1317,116 @@ const ComputedStyle& StyleEngine::EnsureUserAgentSlotStyle(Element& host,
   return *style;
 }
 
+bool StyleEngine::BeginAnimationUpdate() {
+  if (is_in_animation_update_) {
+    return false;
+  }
+  is_in_animation_update_ = true;
+  // Nothing else may hold one of them.
+  for (size_t i = 0; i < missed_animation_updates_.size(); ++i) {
+    if (Element* const element = missed_animation_updates_[i]) {
+      DidChange(*element, StyleReach::kElement);
+    }
+  }
+  missed_animation_updates_.clear();
+  return true;
+}
+
+void StyleEngine::ApplyAnimationUpdates() {
+  if (animation_updates_.empty()) {
+    return;
+  }
+  const ScriptForbiddenScope forbid_script;
+  // `animation_updates_` keeps them alive until the end. In Blink an animation
+  // whose box goes ends as it does, before all others change. The style of its
+  // element, which may be read without a box, has yet to lose what it did.
+  const std::vector<CssAnimations*> updates = animation_updates_.ToStdVector();
+  for (CssAnimations* const animations : updates) {
+    if (animations->IsCancelledInUpdate()) {
+      animations->Cancel();
+    }
+  }
+  {
+    const base::AutoReset<bool> is_applying(&is_applying_animations_, true);
+    for (CssAnimations* const animations : updates) {
+      animations->ApplyPendingUpdate();
+    }
+  }
+  animation_updates_.clear();
+}
+
+void StyleEngine::EndAnimationUpdate() {
+  DCHECK(animation_updates_.empty()) << "Missing Apply()";
+  is_in_animation_update_ = false;
+}
+
+void StyleEngine::AddAnimationUpdate(CssAnimations& animations) {
+  DCHECK(is_in_animation_update_);
+  DCHECK(!is_applying_animations_);
+  animation_updates_.push_back(&animations);
+}
+
+void StyleEngine::DidMissAnimationUpdate(Element& element) {
+  DCHECK(!is_in_animation_update_);
+  missed_animation_updates_.push_back(&element);
+}
+
+void StyleEngine::CancelCssAnimations(Element& element, PseudoId pseudo_id) {
+  ElementAnimations* const of_element = element.GetElementAnimations();
+  CssAnimations* const animations =
+      of_element ? of_element->GetCssAnimations(pseudo_id) : nullptr;
+  if (!animations || animations->IsEmpty()) {
+    return;
+  }
+  if (is_in_animation_update_) {
+    animations->CancelInUpdate();
+    AddAnimationUpdate(*animations);
+  } else {
+    animations->Cancel();
+  }
+}
+
+void StyleEngine::CancelCssAnimationsOf(Element& element,
+                                        bool pseudo_elements_only) {
+  if (!element.GetElementAnimations()) {
+    return;
+  }
+  if (!pseudo_elements_only) {
+    CancelCssAnimations(element, kPseudoIdNone);
+  }
+  for (const PseudoId pseudo_id : CssAnimations::kPseudoIds) {
+    CancelCssAnimations(element, pseudo_id);
+  }
+}
+
 scoped_refptr<const ComputedStyle> StyleEngine::StyleForInterpolations(
     Element& element,
+    PseudoId pseudo_id,
     const ActiveInterpolations& interpolations) {
-  bool is_in_display_none;
-  const StyleParents parents = FindStyleParents(element, is_in_display_none);
-  return mitto::StyleForInterpolations(element, parents, interpolations, *this);
+  return mitto::StyleForInterpolations(element, pseudo_id,
+                                       FindAnimationParents(element, pseudo_id),
+                                       interpolations, *this);
+}
+
+scoped_refptr<const CssValue> StyleEngine::ComputeValue(
+    Element& element,
+    PseudoId pseudo_id,
+    const ComputedStyle& base_style,
+    const CssPropertyValue& property) {
+  return mitto::ComputeValue(element, pseudo_id,
+                             FindAnimationParents(element, pseudo_id),
+                             base_style, property, *this);
+}
+
+StyleParents StyleEngine::FindAnimationParents(Element& element,
+                                               PseudoId pseudo_id) {
+  if (pseudo_id == kPseudoIdNone) {
+    bool is_in_display_none;
+    return FindStyleParents(element, is_in_display_none);
+  }
+  return {.parent = *element.ComputedStyleOf(version_),
+          .layout_parent = LayoutParentOfPseudoElement(element, pseudo_id),
+          .root = document_->DocumentElement()->ComputedStyleOf(version_)};
 }
 
 const ComputedStyle& StyleEngine::StyleWithBox(const Element* ancestor,

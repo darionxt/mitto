@@ -129,6 +129,9 @@ void Window::ListenersChanged(std::u16string_view type) {
   if (type == u"resize" && IsInFrame() && HasDocument()) {
     GetDocument().EnsureFrameScrolling().ResizeListenersChanged();
   }
+  if (HasDocument() && HasEventListeners(type)) {
+    GetDocument().AddListenerTypeIfNeeded(type);
+  }
   if (type == u"storage" && HasEventListeners(type)) {
     WindowStorage(*this, PageStorageKind::kLocal, local_storage_,
                   /*exception_state=*/nullptr);
