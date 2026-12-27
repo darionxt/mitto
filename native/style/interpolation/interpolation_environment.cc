@@ -41,8 +41,9 @@ scoped_refptr<const CssValue> InterpolationEnvironment::Resolve(
 }
 
 void InterpolationEnvironment::Apply(const CssValue& value,
-                                     StyleTreeId tree) const {
-  cascade_.ApplyKeyframeValue(property_, value, tree);
+                                     StyleTreeId tree,
+                                     bool is_attr_tainted) const {
+  cascade_.ApplyKeyframeValue(property_, value, tree, is_attr_tainted);
 }
 
 }  // namespace mitto

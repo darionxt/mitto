@@ -684,8 +684,18 @@ bool IsPopoverOpen(const Element& element) {
          static_cast<const HTMLElement&>(element).PopoverOpen();
 }
 
+bool IsDialogInTopLayer(const Element& element) {
+  return IsModal(element) || element.GetDocument().IsLeavingTopLayer(
+                                 element, TopLayerReason::kDialog);
+}
+
+bool IsPopoverInTopLayer(const Element& element) {
+  return IsPopoverOpen(element) || element.GetDocument().IsLeavingTopLayer(
+                                       element, TopLayerReason::kPopover);
+}
+
 bool IsInTopLayer(const Element& element) {
-  return IsModal(element) || IsPopoverOpen(element);
+  return IsDialogInTopLayer(element) || IsPopoverInTopLayer(element);
 }
 
 bool IsTextField(const Element& element) {

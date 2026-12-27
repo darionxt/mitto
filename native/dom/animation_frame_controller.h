@@ -121,6 +121,7 @@ class Event;
 class EventTarget;
 class FrameScrolling;
 class PageAnimator;
+struct StyleChangeTask;
 
 class AnimationFrameController {
  public:
@@ -165,6 +166,11 @@ class AnimationFrameController {
   // Whether the lifecycle of a frame has seen the last change that
   // StyleChangeCount() counts.
   bool HadFrameSinceStyleChange() const;
+  // The same of Chrome, which has frames that nothing here asks for.
+  bool HasHadTimeForFrameSinceStyleChange() const;
+  // Whether the lifecycle of a frame, here or in Chrome, may have seen
+  // `change`, the first of some.
+  bool MayHaveHadFrameSince(const StyleChangeTask& change) const;
 
   // The animations of the window's document need a frame. Its end, which
   // UpdateAnimationsAtEnd() is, does away with the need.
@@ -309,6 +315,8 @@ class AnimationFrameController {
   // StyleChangeCount() where the last frame laid out last, or none before the
   // first frame.
   std::optional<uint64_t> style_change_count_of_frame_;
+  // When that was.
+  base::TimeTicks lifecycle_time_;
   int32_t last_id_ = 0;
   bool animations_need_frame_ = false;
   bool frame_requested_ = false;
@@ -317,8 +325,9 @@ class AnimationFrameController {
   // When the window's document could first have a frame, and in which task.
   base::TimeTicks rendering_begin_;
   uint32_t task_of_rendering_begin_ = 0;
-  // FrameTime().
+  // FrameTime(), and the task of that frame.
   base::TimeTicks frame_time_;
+  std::optional<uint32_t> task_of_frame_;
   base::WeakPtrFactory<AnimationFrameController> weak_factory_{this};
 };
 

@@ -345,10 +345,28 @@ bool CssPathValue::EqualsSameType(const CssValue& other) const {
   return wind_rule_ == path.wind_rule_ && path_ == path.path_;
 }
 
+bool CssShapeCommand::ControlPoint::operator==(
+    const ControlPoint& other) const {
+  return origin == other.origin && base::ValuesEquivalent(point, other.point);
+}
+
+bool CssShapeCommand::Arc::operator==(const Arc& other) const {
+  return base::ValuesEquivalent(angle, other.angle) &&
+         base::ValuesEquivalent(radius, other.radius) &&
+         base::ValuesEquivalent(added_radius, other.added_radius) &&
+         is_large == other.is_large && is_clockwise == other.is_clockwise;
+}
+
 CssShapeCommand::CssShapeCommand() = default;
 CssShapeCommand::CssShapeCommand(const CssShapeCommand&) = default;
 CssShapeCommand& CssShapeCommand::operator=(const CssShapeCommand&) = default;
 CssShapeCommand::~CssShapeCommand() = default;
+
+bool CssShapeCommand::operator==(const CssShapeCommand& other) const {
+  return type == other.type &&
+         base::ValuesEquivalent(end_point, other.end_point) &&
+         control_points == other.control_points && arc == other.arc;
+}
 
 std::u16string CssShapeCommand::CssText() const {
   if (type == SvgPathCommand::kClosePath) {
@@ -390,11 +408,13 @@ std::u16string CssShapeCommand::CssText() const {
 
 CssShapeValue::CssShapeValue(WindRule wind_rule,
                              scoped_refptr<const CssValuePair> origin,
-                             std::vector<CssShapeCommand> commands)
+                             std::vector<CssShapeCommand> commands,
+                             Phase phase)
     : CssValue(Type::kShape),
       wind_rule_(wind_rule),
       origin_(std::move(origin)),
-      commands_(std::move(commands)) {
+      commands_(std::move(commands)),
+      phase_(phase) {
   CHECK(!commands_.empty());
 }
 
@@ -412,7 +432,11 @@ std::u16string CssShapeValue::CssText() const {
 }
 
 bool CssShapeValue::EqualsSameType(const CssValue& other) const {
-  return this == &other;
+  const auto& shape = To<CssShapeValue>(other);
+  return this == &shape ||
+         (phase_ == Phase::kComputed && shape.phase_ == Phase::kComputed &&
+          wind_rule_ == shape.wind_rule_ && *origin_ == *shape.origin_ &&
+          commands_ == shape.commands_);
 }
 
 CssRayValue::CssRayValue(scoped_refptr<const CssPrimitiveValue> angle,

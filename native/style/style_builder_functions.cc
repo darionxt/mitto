@@ -32,10 +32,12 @@
 #include <algorithm>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "base/check_op.h"
+#include "base/containers/fixed_flat_set.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/notreached.h"
 #include "base/numerics/clamped_math.h"
@@ -55,6 +57,7 @@
 #include "mitto/style/style_builder.h"
 #include "mitto/style/style_builder_converter.h"
 #include "mitto/style/style_resolver_state.h"
+#include "mitto/style/style_tree_id.h"
 
 namespace mitto::style_builder_functions {
 
@@ -646,6 +649,15 @@ void ApplyValueVerticalAlign(StyleResolverState& state, const CssValue& value) {
   }
 }
 
+// Those that no @counter-style defines anew:
+// https://drafts.csswg.org/css-counter-styles/#the-counter-style-rule
+bool IsNonOverridableCounterStyle(std::u16string_view name) {
+  static constexpr auto kNames = base::MakeFixedFlatSet<std::u16string_view>(
+      {u"circle", u"decimal", u"disc", u"disclosure-closed", u"disclosure-open",
+       u"square"});
+  return kNames.contains(name);
+}
+
 void ApplyValueListStyleType(StyleResolverState& state, const CssValue& value) {
   scoped_refptr<const ListStyleTypeData> type;
   if (const auto* const string = DynamicTo<CssStringValue>(&value)) {
@@ -653,8 +665,10 @@ void ApplyValueListStyleType(StyleResolverState& state, const CssValue& value) {
   } else if (const auto* const symbols = DynamicTo<CssSymbolsValue>(&value)) {
     type = ListStyleTypeData::CreateSymbols(base::WrapRefCounted(symbols));
   } else if (const auto* const name = DynamicTo<CssCustomIdentValue>(&value)) {
-    type = ListStyleTypeData::CreateCounterStyle(name->Value(),
-                                                 state.ValueTreeId());
+    type = ListStyleTypeData::CreateCounterStyle(
+        name->Value(), IsNonOverridableCounterStyle(name->Value())
+                           ? StyleTreeId()
+                           : state.ValueTreeId());
   } else {
     DCHECK(To<CssIdentifierValue>(value).value_id() == CssValueId::kNone);
   }
