@@ -340,7 +340,12 @@ void FrameWidget::HandleMouseEvent(const WebMouseEvent& event) {
   }
   DispatchRafAlignedInput();
   std::vector<RoutedEvent> events;
-  RouteMouseEvent(event, events);
+  // No frame below the top is where the mouse is that left the window.
+  RouteMouseEvent(
+      event,
+      /*finds_frame=*/event.type != WebMouseEvent::Type::kMouseLeave &&
+          MustFindFrames(),
+      events);
   std::vector<RoutedEvent> raw_updates;
   std::ranges::copy_if(events, std::back_inserter(raw_updates),
                        &GivesRawUpdate);
@@ -463,11 +468,15 @@ bool FrameWidget::GivesRawUpdate(const RoutedEvent& routed) {
 
 void FrameWidget::RouteQueuedMoves() {
   const std::vector<WebMouseEvent> moves = std::exchange(queued_moves_, {});
+  if (moves.empty()) {
+    return;
+  }
   const size_t first_raw_update =
       moves.size() - std::exchange(queued_raw_update_count_, 0);
+  const bool finds_frames = MustFindFrames();
   for (size_t i = 0; i < moves.size(); ++i) {
     const size_t begin = routed_events_.size();
-    RouteMouseEvent(moves[i], routed_events_);
+    RouteMouseEvent(moves[i], finds_frames, routed_events_);
     if (i >= first_raw_update) {
       std::copy_if(routed_events_.begin() + begin, routed_events_.end(),
                    std::back_inserter(raw_updates_), &GivesRawUpdate);
@@ -525,7 +534,7 @@ bool FrameWidget::JoinQueuedMoves(const WebMouseEvent& event) {
   const base::WeakPtr<Frame> last_down_target = last_mouse_down_target_;
   const base::WeakPtr<Frame> capture_target = mouse_capture_target_;
   std::vector<RoutedEvent> events;
-  RouteMouseEvent(event, events);
+  RouteMouseEvent(event, MustFindFrames(), events);
 
   const Frame* const key_root =
       &LocalRootOf(top_->GetFocusController().FocusedOrMainFrame());
@@ -578,18 +587,17 @@ Frame& FrameWidget::FrameAt(const gfx::PointF& position) const {
   return FindFrameAt(*top_, position);
 }
 
+bool FrameWidget::MustFindFrames() const {
+  return HasPointerRawUpdateListeners(*top_, /*in_any_process=*/true) ||
+         HasRemoteFrames(*top_);
+}
+
 void FrameWidget::RouteMouseEvent(const WebMouseEvent& event,
+                                  bool finds_frame,
                                   std::vector<RoutedEvent>& events) {
-  // FindViewAtLocation() with RenderWidgetTargeter's answer. No frame below the
-  // top is where the mouse is that left the window. Where all are of one
-  // process, only the listeners of a raw update, which may ask for the moves
-  // behind it and move the frames, make the innermost matter.
+  // FindViewAtLocation() with RenderWidgetTargeter's answer.
   Frame* const frame =
-      event.type != WebMouseEvent::Type::kMouseLeave &&
-              (HasPointerRawUpdateListeners(*top_, /*in_any_process=*/true) ||
-               HasRemoteFrames(*top_))
-          ? &FrameAt(event.position_in_widget)
-          : nullptr;
+      finds_frame ? &FrameAt(event.position_in_widget) : nullptr;
   Frame& local_root = frame ? LocalRootOf(*frame) : *top_;
   Frame& target = FindMouseEventTarget(event, local_root);
   const size_t begin = events.size();
