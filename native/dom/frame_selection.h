@@ -169,6 +169,8 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
       const SelectionInDomTree& selection,
       SelectionFocus focus,
       SetSelectionBy set_selection_by = SetSelectionBy::kSystem);
+  // Tells the text control that the selection is in, if it is in one.
+  void NotifyTextControlOfSelectionChange(SetSelectionBy set_selection_by);
   // Both, as Blink's SetSelection() runs them.
   void SetSelection(const SelectionInDomTree& selection,
                     SelectionFocus focus,

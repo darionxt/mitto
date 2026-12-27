@@ -19534,6 +19534,8 @@ Files:
   native/dom/inline_style_sheet_cache.h
   native/dom/input_type.cc
   native/dom/input_type.h
+  native/dom/intersection_observer_controller.cc
+  native/dom/intersection_observer_controller.h
   native/dom/keyboard_event.cc
   native/dom/keyboard_event.h
   native/dom/keyboard_event_manager.cc
@@ -19783,6 +19785,7 @@ Files:
   native/layout/outline_rects.h
   native/layout/paint_layer.cc
   native/layout/paint_layer.h
+  native/layout/paint_properties.cc
   native/layout/position_for_point.cc
   native/layout/position_for_point.h
   native/layout/scrollable_area.cc
@@ -23517,6 +23520,8 @@ Files of mitto:
   native/dom/inline_style_sheet_cache.h
   native/dom/input_type.cc
   native/dom/input_type.h
+  native/dom/intersection_observer_controller.cc
+  native/dom/intersection_observer_controller.h
   native/dom/keyboard_event.cc
   native/dom/keyboard_event.h
   native/dom/keyboard_event_manager.cc
@@ -23781,6 +23786,7 @@ Files of mitto:
   native/layout/outline_rects.h
   native/layout/paint_layer.cc
   native/layout/paint_layer.h
+  native/layout/paint_properties.cc
   native/layout/pointer_events_hit_rules.cc
   native/layout/pointer_events_hit_rules.h
   native/layout/position_for_point.cc

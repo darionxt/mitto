@@ -19,7 +19,8 @@ class Element;
 // Laid out by its reads and its frames alone, of which each is the test's.
 class ShownDocument {
  public:
-  explicit ShownDocument(std::u16string_view markup);
+  explicit ShownDocument(std::u16string_view markup,
+                         const StyledDocumentOptions& options = {});
   ShownDocument(const ShownDocument&) = delete;
   ShownDocument& operator=(const ShownDocument&) = delete;
   ~ShownDocument();

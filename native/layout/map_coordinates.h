@@ -430,6 +430,10 @@ gfx::RectF AbsoluteBoundingBoxRectF(const LayoutObject& object,
 gfx::Rect AbsoluteBoundingBoxRect(const LayoutObject& object,
                                   MapCoordinatesFlags flags = {});
 
+// LayoutBoxModelObject::StickyPositionOffset(), or nothing for what is not
+// sticky, or not kept anywhere.
+PhysicalOffset StickyPositionOffset(const LayoutObject& object);
+
 // The rects of a box, in its own coordinates.
 PhysicalRect PhysicalBorderBoxRect(const LayoutBox& box);
 PhysicalRect PhysicalContentBoxRect(const LayoutBox& box);
@@ -460,6 +464,8 @@ PhysicalRect OverflowClipRect(const LayoutBox& box);
 // coordinates.
 PhysicalRect OverflowClipRect(const PhysicalBoxFragment& fragment);
 PhysicalRect CSSClipRect(const LayoutBox& box);
+// LayoutObject::HasCSSClip(): whether the `clip` property cuts `object`.
+bool HasCSSClip(const LayoutObject& object);
 
 // LayoutBox::ScrolledContentOffset(): how far a scroll container has
 // scrolled.

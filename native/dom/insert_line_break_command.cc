@@ -33,6 +33,7 @@
 #include "mitto/dom/editing_strategy.h"
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_br_element.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/node.h"
@@ -41,6 +42,7 @@
 #include "mitto/dom/selection_for_undo_step.h"
 #include "mitto/dom/selection_template.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/text_control_element.h"
 #include "mitto/dom/visible_position.h"
 #include "mitto/dom/visible_selection.h"
 #include "mitto/layout/layout_object.h"
@@ -58,6 +60,9 @@ bool ShouldUseBreakElement(const Position& insertion_position) {
   // the input element, and in that case we need to check the input element's
   // parent's layoutObject.
   const Position position = insertion_position.ParentAnchoredEquivalent();
+  if (const Element* const text_control = EnclosingTextControl(position)) {
+    return IsHTMLElementNamed(*text_control, u"textarea");
+  }
   // Use <br> for <pre> elements to align with other browsers
   if (EnclosingHTMLElementWithTag(position, u"pre")) {
     return true;
@@ -124,12 +129,21 @@ void InsertLineBreakCommand::DoApply(EditingState& editing_state) {
       return;
     }
     if (need_extra_line_break) {
-      Node& extra_node = clone();
-      InsertNodeAfter(extra_node, *node_to_insert, editing_state);
+      Node* extra_node = nullptr;
+      if (const TextControlElement* const text_control =
+              EnclosingTextControl(node_to_insert)) {
+        extra_node = text_control->CreatePlaceholderBreakElement();
+        // The placeholder BR should be the last child.  There might be
+        // empty Text nodes at `position`.
+        AppendNode(*extra_node, *node_to_insert->ParentNode(), editing_state);
+      } else {
+        extra_node = &clone();
+        InsertNodeAfter(*extra_node, *node_to_insert, editing_state);
+      }
       if (editing_state.IsAborted()) {
         return;
       }
-      node_to_insert = &extra_node;
+      node_to_insert = extra_node;
     }
     set_caret(Position::BeforeNode(*node_to_insert));
   } else if (position.ComputeEditingOffset() <=

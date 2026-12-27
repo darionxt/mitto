@@ -145,6 +145,8 @@ mitto_layout_sources = [
   "//mitto/layout/outline_rects.h",
   "//mitto/layout/paint_layer.cc",
   "//mitto/layout/paint_layer.h",
+  "//mitto/layout/paint_properties.cc",
+  "//mitto/layout/paint_properties.h",
   "//mitto/layout/parts_without_boxes.cc",
   "//mitto/layout/parts_without_boxes.h",
   "//mitto/layout/physical_box_fragment.cc",

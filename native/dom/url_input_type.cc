@@ -44,6 +44,12 @@ std::u16string URLInputType::SanitizeValue(std::u16string_view proposed) const {
   return BaseTextInputType::SanitizeValue(StripHTMLSpaces(proposed));
 }
 
+std::u16string URLInputType::SanitizeUserInputValue(
+    std::u16string_view proposed) const {
+  // Do not call URLInputType::SanitizeValue.
+  return BaseTextInputType::SanitizeValue(proposed);
+}
+
 bool URLInputType::TypeMismatchFor(std::u16string_view value) const {
   return !value.empty() && !ResolvedURL(ResolvedURL(), value).IsValid();
 }

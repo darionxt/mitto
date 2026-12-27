@@ -400,7 +400,9 @@ void DidChangePseudoClass(Element& element, CssPseudoType type) {
     case CssPseudoType::kState:
       engine->DidChange(element, engine->Features().OfPseudoClass(type));
       return;
+    case CssPseudoType::kInRange:
     case CssPseudoType::kInvalid:
+    case CssPseudoType::kOutOfRange:
     case CssPseudoType::kPlaceholderShown:
     case CssPseudoType::kUserInvalid:
     case CssPseudoType::kUserValid:
