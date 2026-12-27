@@ -50,16 +50,40 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
+// Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+//                     1999 Lars Knoll <knoll@kde.org>
+//                     1999 Antti Koivisto <koivisto@kde.org>
+//                     2000 Dirk Mueller <mueller@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+//           (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2009 Google Inc. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
 // The animation frame callbacks of a window's context: requestAnimationFrame(),
 // webkitRequestAnimationFrame() and cancelAnimationFrame() as Chrome runs
 // them. A callback runs in the next frame that the page's animator begins,
 // with the frame's time on the document's clock, coarsened, and every
 // callback of a frame gets the same time. A callback asked for in a frame runs
 // in the next. Events that the DOM queues for a frame, such as a dialog's
-// close, fire in it before the callbacks, pagereveal first. The Page lays
-// nothing out, so these are the only rendering steps that its frames run. A
-// window with no frame, the program's given a script, asks the event loop for
-// its frames itself.
+// close, fire in it before the callbacks, pagereveal first, and once these have
+// run, the document is laid out, if something waits for that, and its
+// ResizeObservers hear of it. A window with no frame, the program's given a
+// script, asks the event loop for its frames itself.
 //
 // A dedicated worker's, as Blink's WorkerAnimationFrameProvider runs them,
 // runs all of a frame's callbacks in one microtask, each with the frame's time
@@ -69,6 +93,7 @@
 // Upstream: third_party/blink/renderer/core/dom/scripted_animation_controller.cc
 // Upstream: third_party/blink/renderer/core/dom/frame_request_callback_collection.cc
 // Upstream: third_party/blink/renderer/core/page/page_animator.cc
+// Upstream: third_party/blink/renderer/core/frame/local_frame_view.cc
 
 #ifndef MITTO_DOM_ANIMATION_FRAME_CONTROLLER_H_
 #define MITTO_DOM_ANIMATION_FRAME_CONTROLLER_H_
@@ -80,6 +105,7 @@
 #include <optional>
 #include <vector>
 
+#include "base/containers/span.h"
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
@@ -128,10 +154,13 @@ class AnimationFrameController {
   // of a fragment's element does.
   void EnqueueTask(base::OnceClosure task);
 
+  // `update` lays out the window's document where the next frame lays out
+  // each, or the frame that runs now, if it has yet to do so once more.
+  void RequestLayout(base::OnceClosure update);
   // LocalFrameView's post-lifecycle steps, where an intersection observer
   // that delivers in them, as Blink's observer of lazy images does, hears of
   // what came near the viewport: `steps` runs at the end of the next frame,
-  // after its callbacks.
+  // once everything is laid out.
   void RequestPostLifecycleSteps(base::OnceClosure steps);
   // Whether the lifecycle of a frame has seen the last change that
   // StyleChangeCount() counts.
@@ -175,12 +204,12 @@ class AnimationFrameController {
     return !frozen_ && !lifecycle_updates_deferred_;
   }
   // HasScheduledFrameTasks(): whether a callback, an event, a task, an
-  // animation, post-lifecycle steps or the document's autofocus candidates
-  // wait for a frame.
+  // animation, a layout, post-lifecycle steps or the document's autofocus
+  // candidates wait for a frame.
   bool HasScheduledFrameTasks() const {
     return HasFrameCallback() || !events_.empty() || !tasks_.empty() ||
-           animations_need_frame_ || !post_lifecycle_steps_.empty() ||
-           has_autofocus_candidates_;
+           animations_need_frame_ || !layout_updates_.empty() ||
+           !post_lifecycle_steps_.empty() || has_autofocus_candidates_;
   }
   bool HasFrameCallback() const { return !callbacks_.empty(); }
   base::WeakPtr<AnimationFrameController> GetWeakPtr() {
@@ -204,6 +233,8 @@ class AnimationFrameController {
     kResize,
     // `scroll` and `scrollend`, and what comes with scroll snapping.
     kScroll,
+    // The MediaQueryListEvents.
+    kMediaQuery,
     // Those of no other step, such as a dialog's close.
     kOther,
   };
@@ -217,6 +248,13 @@ class AnimationFrameController {
   void FlushAutofocusCandidates();
   void SetHasAutofocusCandidates(bool has);
   void RunFrameCallbacks();
+  // LocalFrameView::UpdateLifecyclePhasesInternal() for the documents of
+  // `controllers`, up to where a frame would paint: lays out each, then tells
+  // their ResizeObservers, and does so again for as long as one of these had
+  // anything to hear. They run script, which may end the context of any of the
+  // documents.
+  static void UpdateLifecyclePhases(
+      base::span<const base::WeakPtr<AnimationFrameController>> controllers);
   // DocumentAnimations::UpdateAnimations(), once the styles are up to date.
   void UpdateAnimationsAtEnd();
   void RunPostLifecycleSteps();
@@ -241,6 +279,18 @@ class AnimationFrameController {
   void ServiceScriptedAnimations(base::TimeTicks frame_time);
   void ExecuteFrameCallbacks(double high_res_now_ms,
                              double high_res_now_ms_legacy);
+  // Runs those of `waiting` that wait now, in the order they came, until one
+  // ends the window's context. One that comes meanwhile waits on.
+  void RunInContext(std::vector<base::OnceClosure>& waiting);
+  // RunStyleAndLayoutLifecyclePhases(): what RequestLayout() asked for.
+  void RunStyleAndLayout();
+  // The rest of it: what the window's ResizeObservers observe, in this document
+  // or another.
+  void UpdateLayoutForResizeObservers();
+  // LocalFrameView::RunResizeObserverSteps(): whether the boxes may be out of
+  // date after it.
+  bool RunResizeObserverSteps();
+  void ClearResizeObserverLimit();
   // The microtask of a worker's frame.
   static void RunWorkerFrameCallbacks(void* data);
 
@@ -254,8 +304,10 @@ class AnimationFrameController {
   std::vector<std::unique_ptr<QueuedEvent>> events_;
   std::vector<base::OnceClosure> tasks_;
   bool has_autofocus_candidates_ = false;
+  std::vector<base::OnceClosure> layout_updates_;
   std::vector<base::OnceClosure> post_lifecycle_steps_;
-  // StyleChangeCount() at the last frame, or none before the first.
+  // StyleChangeCount() where the last frame laid out last, or none before the
+  // first frame.
   std::optional<uint64_t> style_change_count_of_frame_;
   int32_t last_id_ = 0;
   bool animations_need_frame_ = false;

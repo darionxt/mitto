@@ -5,7 +5,8 @@ what Chrome 157.0.8103.39 on Windows gave for the same script on the same page, 
 far a script scrolls a box and the viewport, the scroll and scrollend events and the frames that they fire in, the
 promises, what keeps an offset, sticky boxes, the scrollbars' sizes and visualViewport. The recording is Windows'
 because the Persona's scrollbars are, and holds each scale of a display that Chrome was started with. In the same way
-tests/smooth_scroll_cases.js scrolls smoothly, and each frame is compared with Chrome's in
+tests/scroll_into_view_cases.js scrolls elements into view, and is compared with tests/data/scroll_into_view_cases.json,
+and tests/smooth_scroll_cases.js scrolls smoothly, and each frame is compared with Chrome's in
 tests/data/smooth_scroll_cases.json. docs/runtime.md, "Scrolling", says what a Page does.
 """
 
@@ -29,15 +30,19 @@ from tests.page_server import RecordingServer
 # Longer than any local load and the cases' frames take, even on a busy runner.
 _TIMEOUT_SECONDS = 60.0
 _TESTS = Path(__file__).resolve().parent
-_CASES = (_TESTS / "scroll_cases.js").read_text(encoding="utf-8")
 _SMOOTH_CASES = (_TESTS / "smooth_scroll_cases.js").read_text(encoding="utf-8")
 _PAGE = "<!doctype html><meta charset=utf-8><title>t</title><body style='margin: 0'>"
-_CHROME: dict[str, Any] = json.loads((_TESTS / "data" / "scroll_cases.json").read_text(encoding="utf-8"))
-# What Chrome gave at each scale: at a scale of 1, and the cases that another scale gives another value.
-_AT_ONE: dict[str, Any] = _CHROME["cases"]
-_CHROME_CASES: dict[float, dict[str, Any]] = {1: _AT_ONE} | {
-    float(scale): _AT_ONE | changed for scale, changed in _CHROME["scales"].items()
-}
+
+
+def _chrome_cases(script: str) -> dict[float, dict[str, Any]]:
+    """Return what Chrome gave for a script's cases at each scale."""
+    recorded: dict[str, Any] = json.loads((_TESTS / "data" / f"{script}.json").read_text(encoding="utf-8"))
+    # What it gave at a scale of 1, and the cases that another scale gives another value.
+    at_one: dict[str, Any] = recorded["cases"]
+    return {1: at_one} | {float(scale): at_one | changed for scale, changed in recorded["scales"].items()}
+
+
+_CHROME_CASES = {script: _chrome_cases(script) for script in ("scroll_cases", "scroll_into_view_cases")}
 # At the scale of 1 a scroller's background says how Chrome's compositor scrolls it, and at 1.5 it does not.
 _CHROME_SMOOTH_CASES: dict[float, dict[str, Any]] = {
     float(scale): cases
@@ -67,14 +72,20 @@ def _evaluate(script: str, *, scale: float = 1, body: str = "", **display: Any) 
         return result, tuple(page.known_gaps)
 
 
-@pytest.fixture(scope="module", params=list(_CHROME_CASES), ids=lambda scale: f"scale {scale:g}")
+def _compare(script: str, scale: float) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Return what each case of a script gives in a Page, and what it gave in Chrome, at a scale."""
+    result, _ = _evaluate((_TESTS / f"{script}.js").read_text(encoding="utf-8"), scale=scale)
+    return json.loads(result), _CHROME_CASES[script][scale]
+
+
+# Each script has a fixture with the scales as its own parameters: pytest would run the script again for each case if
+# a test gave the fixture its parameters beside the case's name.
+@pytest.fixture(scope="module", params=list(_CHROME_CASES["scroll_cases"]), ids=lambda scale: f"scale {scale:g}")
 def compared(request: pytest.FixtureRequest) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Return what each case gave in a Page, and in Chrome, at a scale."""
-    result, _ = _evaluate(_CASES, scale=request.param)
-    return json.loads(result), _CHROME_CASES[request.param]
+    return _compare("scroll_cases", request.param)
 
 
-@pytest.mark.parametrize("name", list(_AT_ONE))
+@pytest.mark.parametrize("name", list(_CHROME_CASES["scroll_cases"][1]))
 def test_a_case_gives_what_chrome_gives(compared: tuple[dict[str, Any], dict[str, Any]], name: str) -> None:
     page, chrome = compared
     assert page.get(name) == chrome[name]
@@ -82,6 +93,28 @@ def test_a_case_gives_what_chrome_gives(compared: tuple[dict[str, Any], dict[str
 
 def test_the_page_runs_every_case_that_chrome_ran(compared: tuple[dict[str, Any], dict[str, Any]]) -> None:
     page, chrome = compared
+    assert list(page) == list(chrome)
+
+
+@pytest.fixture(
+    scope="module", params=list(_CHROME_CASES["scroll_into_view_cases"]), ids=lambda scale: f"scale {scale:g}"
+)
+def compared_into_view(request: pytest.FixtureRequest) -> tuple[dict[str, Any], dict[str, Any]]:
+    return _compare("scroll_into_view_cases", request.param)
+
+
+@pytest.mark.parametrize("name", list(_CHROME_CASES["scroll_into_view_cases"][1]))
+def test_a_scroll_into_view_goes_as_in_chrome(
+    compared_into_view: tuple[dict[str, Any], dict[str, Any]], name: str
+) -> None:
+    page, chrome = compared_into_view
+    assert page.get(name) == chrome[name]
+
+
+def test_the_page_runs_every_scroll_into_view_that_chrome_ran(
+    compared_into_view: tuple[dict[str, Any], dict[str, Any]],
+) -> None:
+    page, chrome = compared_into_view
     assert list(page) == list(chrome)
 
 
@@ -146,6 +179,7 @@ def test_every_smooth_scroll_that_the_script_has_is_compared() -> None:
 
 _SCROLLER = "<div id=a style='overflow: hidden; height: 100px'><div style='height: 500px'></div></div>"
 _FITTED_TEXT = _SCROLLER + "<div style='text-fit: grow; height: 9000px'>text</div>"
+_FIELD = "<input id=b required style='position: absolute; top: 0'>"
 
 
 @pytest.mark.parametrize(
@@ -168,6 +202,10 @@ _FITTED_TEXT = _SCROLLER + "<div style='text-fit: grow; height: 9000px'>text</di
         (_FITTED_TEXT, "a.scrollTop = 30; a.scrollTop", 30, ("Element.prototype.scrollTop",)),
         (_FITTED_TEXT, "scrollTo(0, 30); scrollY", 30, ("Window.prototype.scrollTo",)),
         (_FITTED_TEXT, "scrollBy(0, 30); scrollY", 30, ("Window.prototype.scrollBy",)),
+        (_FITTED_TEXT, "a.scrollIntoView(); scrollY", 0, ("Element.prototype.scrollIntoView",)),
+        (_FITTED_TEXT, "a.scrollIntoViewIfNeeded(); scrollY", 0, ("Element.prototype.scrollIntoViewIfNeeded",)),
+        # It scrolls the field as that does, which the script has not called.
+        (_FITTED_TEXT + _FIELD, "b.reportValidity(); scrollY", 0, ()),
         # The start needs no layout.
         (_FITTED_TEXT, "scrollTo(0, 0); scrollY", 0, ()),
     ],
@@ -176,6 +214,152 @@ def test_what_a_scroll_cannot_do_yet_is_a_known_gap(
     body: str, script: str, value: int, known_gaps: tuple[str, ...]
 ) -> None:
     assert _evaluate(script, body=body) == (value, known_gaps)
+
+
+def test_a_document_element_scrolls_into_view_in_the_process_around_its_own() -> None:
+    # The values are Chrome's, which scrolls another process' frame a little after the call. No scroller is the nearest
+    # container of a document element, so the scroll goes on to the end of the frames in its process, and from there to
+    # the parent's, as in Blink's PerformBubblingScrollIntoViewWithResult().
+    room = "<div style='height: 3000px'></div>"
+    frame = (
+        "<iframe {} style='display: block; width: 300px; height: 150px; border: 0'"
+        " srcdoc=\"<!doctype html><body style='margin: 0; height: 1000px'>"
+        "<script>onmessage = (e) => {{ scrollTo(0, 100); document[e.data].scrollIntoView({{ container: 'nearest' }});"
+        " parent.postMessage(scrollY, '*') }}</script>\"></iframe>"
+    )
+    result, gaps = _evaluate(
+        """(async () => {
+          const places = [];
+          for (const frame of document.querySelectorAll("iframe")) {
+            for (const target of ["documentElement", "body"]) {
+              scrollTo(0, 0);
+              const said = new Promise((resolve) => addEventListener("message", resolve, { once: true }));
+              frame.contentWindow.postMessage(target, "*");
+              const { data } = await said;
+              places.push([target, data, scrollY]);
+            }
+          }
+          return JSON.stringify(places);
+        })()""",
+        body=room + frame.format("") + room + frame.format("sandbox=allow-scripts") + room,
+    )
+    assert gaps == ()
+    assert json.loads(result) == [
+        ["documentElement", 0, 0],
+        ["body", 0, 0],
+        # A frame of an opaque origin has a process of its own in Chrome.
+        ["documentElement", 0, 6150],
+        ["body", 0, 0],
+    ]
+
+
+def test_a_scroll_into_view_goes_by_the_direction_that_the_element_computes() -> None:
+    # The value is Chrome's. The document element's box has the direction of the body, so its right edge is the
+    # viewport's to start with, but `start` is the left one of its own direction.
+    result, gaps = _evaluate(
+        """(() => {
+          document.documentElement.style.width = "3000px";
+          document.body.style.direction = "rtl";
+          const before = scrollX;
+          document.documentElement.scrollIntoView({ inline: "start" });
+          return JSON.stringify([before, scrollX - (innerWidth - 3000)]);
+        })()"""
+    )
+    assert gaps == ()
+    assert json.loads(result) == [0, 0]
+
+
+@pytest.mark.parametrize("scale", [1, 1.25])
+def test_the_text_of_an_svg_scrolls_into_view_by_its_characters(scale: float) -> None:
+    # The values are Chrome's. A `tspan` and an `a` in a `text` go by the bounds of their characters, which
+    # getBoundingClientRect() gives, and a `text` by those with the stroke's width on each side, 20 pixels here.
+    result, gaps = _evaluate(
+        """(() => {
+          const box = document.createElement("div");
+          box.style.cssText = "width: 200px; height: 200px; overflow: scroll";
+          box.innerHTML = `<svg width="2000" height="6000" viewBox="0 0 1000 3000" style="display: block">
+            <text id="text" x="100" y="500" font-size="20" stroke="black" stroke-width="10">one
+              <tspan id="span" tabindex="0" x="300" y="1200">two</tspan>
+              <tspan x="500" y="2000"><a id="link">three</a></tspan></text></svg>`;
+          document.body.append(box);
+          const bounds = (id) => document.getElementById(id).getBoundingClientRect();
+          const values = {};
+          for (const id of ["text", "span", "link"]) {
+            document.getElementById(id).scrollIntoView({ block: "start", inline: "start" });
+            const { left, top } = box.getBoundingClientRect();
+            values[id] = [Math.round(bounds(id).left - left), Math.round(bounds(id).top - top)];
+          }
+          box.scrollTo(0, 0);
+          document.getElementById("span").focus();
+          const middle = ({ top, bottom }) => (top + bottom) / 2;
+          const visible = box.getBoundingClientRect().top + box.clientHeight / 2;
+          values.focused = document.activeElement.id;
+          values.centered = Math.abs(middle(bounds("span")) - visible) <= 1;
+          return JSON.stringify(values);
+        })()""",
+        scale=scale,
+    )
+    # The bounds of a text in a font of the Machine are a Known Gap. The differences here don't depend on them.
+    assert gaps == ("Element.prototype.getBoundingClientRect",)
+    assert json.loads(result) == {
+        "text": [20, 20],
+        "span": [0, 0],
+        "link": [0, 0],
+        "focused": "span",
+        "centered": True,
+    }
+
+
+def test_a_fixed_box_two_frames_deep_scrolls_into_view_in_another_process() -> None:
+    # The value is Chrome's: the scroll ends at the fixed box, and the outermost frame of its process asks the parent's to
+    # show the box's rect, which counts from the inner frame.
+    result, gaps = _evaluate(
+        """(async () => {
+          const inner = `<!doctype html>
+            <div id=t style="position: fixed; left: 150px; top: 70px; width: 30px; height: 20px"></div>
+            <script>onmessage = () => { t.scrollIntoView(); parent.postMessage("scrolled", "*") }</script>`;
+          const middle = `<!doctype html><body style="margin: 0"><div style="height: 40px"></div>
+            <iframe id=f></iframe><div style="height: 1000px"></div>
+            <script>
+              f.srcdoc = ${JSON.stringify(inner).replaceAll("<", "\\\\x3c")};
+              onmessage = ({ data }) =>
+                data === "scroll" ? f.contentWindow.postMessage("", "*") : parent.postMessage(scrollY, "*");
+            </script>`;
+          const outer = document.createElement("iframe");
+          outer.setAttribute("sandbox", "allow-scripts");
+          outer.style.cssText = "display: block; width: 300px; height: 150px; border: 0";
+          outer.srcdoc = middle;
+          const loaded = new Promise((resolve) => outer.addEventListener("load", resolve, { once: true }));
+          a.after(outer);
+          await loaded;
+          const said = new Promise((resolve) => addEventListener("message", resolve, { once: true }));
+          outer.contentWindow.postMessage("scroll", "*");
+          const { data } = await said;
+          return JSON.stringify([data, scrollY]);
+        })()""",
+        body="<div id=a style='height: 3000px'></div><div style='height: 3000px'></div>",
+    )
+    assert gaps == ()
+    assert json.loads(result) == [0, 3070]
+
+
+def test_a_scroll_through_a_frame_with_stand_in_layout_is_a_known_gap() -> None:
+    result, gaps = _evaluate(
+        """(async () => {
+          const frame = document.createElement("iframe");
+          frame.srcdoc = "<!doctype html><body style='margin: 0; height: 1000px'><div id=t></div>";
+          const loaded = new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
+          document.body.prepend(frame);
+          await loaded;
+          const target = frame.contentDocument.getElementById("t");
+          // The nearest scroller is the frame's viewport, whose layout is Chrome's.
+          target.scrollIntoView({ container: "nearest" });
+          target.scrollIntoViewIfNeeded();
+          return frame.contentWindow.scrollY;
+        })()""",
+        body=_FITTED_TEXT,
+    )
+    assert (result, gaps) == (0, ("Element.prototype.scrollIntoViewIfNeeded",))
 
 
 def test_the_result_of_a_scroll_is_of_the_realm_of_its_receiver() -> None:
@@ -331,7 +515,8 @@ def test_a_smooth_scroll_waits_for_the_one_before_as_many_frames_at_120_hz() -> 
 
 
 # The values of the next three follow from Blink's code: DOMVisualViewport::width() and scale(), the size that
-# LocalFrameView::UpdateStyleAndLayout() compares, and a frame's, which is 0 by 0 until it first shows.
+# LocalFrameView::UpdateStyleAndLayout() compares, and a frame's, which is 0 by 0 until it first shows. Chrome
+# 157.0.8103.39 on Windows gives those of the first two.
 
 
 def test_the_visual_viewport_of_a_frame_that_has_not_shown_yet_is_empty() -> None:

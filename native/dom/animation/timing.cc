@@ -52,7 +52,9 @@ namespace mitto {
 
 namespace {
 
-using Members = std::vector<std::pair<std::string_view, v8::Local<v8::Value>>>;
+// The names and values of a dictionary's members.
+using MemberValues =
+    std::vector<std::pair<std::string_view, v8::Local<v8::Value>>>;
 
 std::u16string_view FillModeName(Timing::FillMode fill_mode) {
   switch (fill_mode) {
@@ -99,11 +101,11 @@ v8::Local<v8::Value> NumberOrNull(v8::Isolate* isolate,
 
 // The members of EffectTiming, in the order of Blink's generated code. A
 // duration of nullopt is `auto`.
-Members EffectTimingMembers(v8::Isolate* isolate,
-                            const Timing& timing,
-                            Timing::FillMode fill_mode,
-                            std::optional<AnimationTimeDelta> duration) {
-  Members members;
+MemberValues EffectTimingMembers(v8::Isolate* isolate,
+                                 const Timing& timing,
+                                 Timing::FillMode fill_mode,
+                                 std::optional<AnimationTimeDelta> duration) {
+  MemberValues members;
   members.emplace_back("delay", Milliseconds(isolate, timing.start_delay));
   members.emplace_back(
       "direction",
@@ -255,8 +257,8 @@ v8::Local<v8::Object> Timing::ToComputedEffectTiming(
     const NormalizedTiming& normalized_timing) const {
   // Those of getTiming(), but that the fill mode and the duration are resolved:
   // https://drafts.csswg.org/web-animations-1/#dom-animationeffect-getcomputedtiming
-  Members members = EffectTimingMembers(isolate, *this, ResolvedFillMode(),
-                                        normalized_timing.iteration_duration);
+  MemberValues members = EffectTimingMembers(
+      isolate, *this, ResolvedFillMode(), normalized_timing.iteration_duration);
   const bool is_in_effect = calculated_timing.is_in_effect;
   members.emplace_back(
       "activeDuration",

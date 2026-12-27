@@ -110,6 +110,8 @@ struct NodeBoxState {
   bool child_needs_reattach = false;
   // The data of a text have changed, which its box still has as they were.
   bool text_changed = false;
+  // The last update left out the content of a <details>, which was hidden.
+  bool hides_details_content = false;
 };
 
 class Node : public EventTarget {
@@ -497,6 +499,7 @@ class Node : public EventTarget {
 
   // EventTarget: through the tree.
   DispatchEventResult DispatchEventInternal(Event* event) override;
+  void ListenersChanged(std::u16string_view type) override;
 
  private:
   // The DOM standard's "ensure pre-insertion validity" with Blink's checks

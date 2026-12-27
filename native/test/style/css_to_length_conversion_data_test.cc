@@ -610,11 +610,13 @@ TEST(CssToLengthConversionDataTest, AnchorsWithAnotherZoom) {
               ConvertLength(copy, u"calc(30px + 10%)", kRight));
 }
 
-TEST(CssToLengthConversionDataTest, ResolveAnchorFunctions) {
+TEST(CssToLengthConversionDataTest, ResolveTreeFunctions) {
   Styles styles;
   TestAnchorEvaluator evaluator;
   Data::Flags flags = 0;
-  Data data = styles.ConversionData({.css_zoom = 2}, flags);
+  const TestElement element;
+  Data data =
+      styles.ConversionData({.css_zoom = 2, .element = &element}, flags);
   const Data without_anchors = data;
   data.SetAnchorData({evaluator, styles.element().GetDefaultAnchorData(),
                       /*area=*/std::nullopt});
@@ -629,6 +631,9 @@ TEST(CssToLengthConversionDataTest, ResolveAnchorFunctions) {
       {u"calc(anchor(--a left) + 10%)", u"calc(30px + 10%)"},
       {u"calc(anchor(--b left, min(5px, 1%)) * 2)", u"calc(min(5px, 1%) * 2)"},
       {u"max(1em, anchor(--a left, 1px), 10%)", u"max(1em, 30px, 10%)"},
+      {u"calc(sibling-index() * 4px + sibling-count() * 1%)",
+       u"calc(8px + 5%)"},
+      {u"anchor(--b left, calc(sibling-count() * 1px))", u"5px"},
   };
   for (const auto& each : kCases) {
     SCOPED_TRACE(each.text);
@@ -636,8 +641,9 @@ TEST(CssToLengthConversionDataTest, ResolveAnchorFunctions) {
         CssPropertyId::kRight, each.text, *MakeTestParserContext());
     ASSERT_TRUE(value);
     const scoped_refptr<const CssMathFunctionValue> resolved =
-        ResolveAnchorFunctions(To<CssMathFunctionValue>(*value), data);
-    EXPECT_FALSE(HasAnchorFunctions(*resolved));
+        ResolveTreeFunctions(To<CssMathFunctionValue>(*value), data);
+    EXPECT_TRUE(HasTreeFunctions(To<CssMathFunctionValue>(*value)));
+    EXPECT_FALSE(HasTreeFunctions(*resolved));
     EXPECT_TRUE(
         ConvertToLength(*resolved, without_anchors) ==
         ConvertLength(without_anchors, each.expected, CssPropertyId::kRight));

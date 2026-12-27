@@ -1,0 +1,1226 @@
+{
+ "chrome": "Chrome/157.0.8103.39, headless on Windows, over HTTP from 127.0.0.1, its scale by --force-device-scale-factor",
+ "cases": {
+  "new document: without a fragment": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,0",
+    "frame 2 0,0",
+    "frame 3 0,0",
+    "end 0,0"
+   ],
+   "scrolled": false
+  },
+  "new document: an element": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1000",
+    "frame 2 0,1000",
+    "frame 3 0,1000",
+    "end 0,1000"
+   ],
+   "scrolled": true
+  },
+  "new document: an element, read by the events": {
+   "lines": [
+    "DOMContentLoaded 0,0",
+    "load 0,1000",
+    "pageshow 0,1000",
+    "frame 1 0,1000",
+    "frame 2 0,1000",
+    "frame 3 0,1000",
+    "end 0,1000"
+   ],
+   "scrolled": true
+  },
+  "new document: a named anchor": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1050",
+    "frame 2 0,1050",
+    "frame 3 0,1050",
+    "end 0,1050"
+   ],
+   "scrolled": true
+  },
+  "new document: nothing": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,0",
+    "frame 2 0,0",
+    "frame 3 0,0",
+    "end 0,0"
+   ],
+   "scrolled": false
+  },
+  "new document: top": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,0",
+    "frame 2 0,0",
+    "frame 3 0,0",
+    "end 0,0"
+   ],
+   "scrolled": false
+  },
+  "new document: content above it during parsing": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1500",
+    "frame 2 0,1500",
+    "frame 3 0,1500",
+    "end 0,1500"
+   ],
+   "scrolled": true
+  },
+  "new document: content above it at DOMContentLoaded": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1500",
+    "frame 2 0,1500",
+    "frame 3 0,1500",
+    "end 0,1500"
+   ],
+   "scrolled": true
+  },
+  "new document: content above it at load": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1500",
+    "frame 2 0,1500",
+    "frame 3 0,1500",
+    "end 0,1500"
+   ],
+   "scrolled": true
+  },
+  "new document: content above it at load, read by the events": {
+   "lines": [
+    "DOMContentLoaded 0,0",
+    "load 0,1000",
+    "pageshow 0,1000",
+    "frame 1 0,1000",
+    "frame 2 0,1000",
+    "frame 3 0,1000",
+    "end 0,1000"
+   ],
+   "scrolled": true
+  },
+  "new document: content above it at pageshow": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1500",
+    "frame 2 0,1500",
+    "frame 3 0,1500",
+    "end 0,1500"
+   ],
+   "scrolled": true
+  },
+  "new document: content above it in the first frame": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1000",
+    "frame 2 0,1000",
+    "frame 3 0,1000",
+    "end 0,1000"
+   ],
+   "scrolled": true
+  },
+  "new document: content above it in the second frame": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1000",
+    "frame 2 0,1000",
+    "frame 3 0,1000",
+    "end 0,1000"
+   ],
+   "scrolled": true
+  },
+  "new document: a scroll at DOMContentLoaded": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1000",
+    "frame 2 0,1000",
+    "frame 3 0,1000",
+    "end 0,1000"
+   ],
+   "scrolled": true
+  },
+  "new document: a scroll at load": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,70",
+    "frame 2 0,70",
+    "frame 3 0,70",
+    "end 0,70"
+   ],
+   "scrolled": true
+  },
+  "new document: a scroll at DOMContentLoaded and content above": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1500",
+    "frame 2 0,1500",
+    "frame 3 0,1500",
+    "end 0,1500"
+   ],
+   "scrolled": true
+  },
+  "new document: nothing below it until load": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1000",
+    "frame 2 0,1000",
+    "frame 3 0,1000",
+    "end 0,1000"
+   ],
+   "scrolled": true
+  },
+  "new document: nothing below it until the first frame": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,950",
+    "frame 2 0,950",
+    "frame 3 0,950",
+    "end 0,950"
+   ],
+   "scrolled": true
+  },
+  "new document: nothing below it until the second frame": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,950",
+    "frame 2 0,950",
+    "frame 3 0,950",
+    "end 0,950"
+   ],
+   "scrolled": true
+  },
+  "new document: a scroll padding": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,970",
+    "frame 2 0,970",
+    "frame 3 0,970",
+    "end 0,970"
+   ],
+   "scrolled": true
+  },
+  "new document: manual restoration": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1000",
+    "frame 2 0,1000",
+    "frame 3 0,1000",
+    "end 0,1000"
+   ],
+   "scrolled": true
+  },
+  "new document: a smooth viewport": [
+   true,
+   "0,1000"
+  ],
+  "document that loads slowly: nothing changes": {
+   "offsets": [
+    "0,1000",
+    "0,1000",
+    "interactive"
+   ],
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1000",
+    "frame 2 0,1000",
+    "frame 3 0,1000",
+    "end 0,1000"
+   ],
+   "scrolls": [
+    "scroll 0,1000",
+    "scrollend 0,1000",
+    "scroll 0,1000",
+    "scrollend 0,1000"
+   ]
+  },
+  "document that loads slowly: content above it": {
+   "offsets": [
+    "0,1000",
+    "0,1500",
+    "interactive"
+   ],
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1500",
+    "frame 2 0,1500",
+    "frame 3 0,1500",
+    "end 0,1500"
+   ],
+   "scrolls": [
+    "scroll 0,1000",
+    "scrollend 0,1000",
+    "scroll 0,1000",
+    "scrollend 0,1000",
+    "scroll 0,1500",
+    "scrollend 0,1500"
+   ]
+  },
+  "document that loads slowly: a scroll": {
+   "offsets": [
+    "0,1000",
+    "0,70",
+    "interactive"
+   ],
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,70",
+    "frame 2 0,70",
+    "frame 3 0,70",
+    "end 0,70"
+   ],
+   "scrolls": [
+    "scroll 0,1000",
+    "scrollend 0,1000",
+    "scroll 0,1000",
+    "scrollend 0,1000",
+    "scroll 0,70",
+    "scrollend 0,70"
+   ]
+  },
+  "document that loads slowly: a scroll and content above it": {
+   "offsets": [
+    "0,1000",
+    "0,70",
+    "interactive"
+   ],
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,70",
+    "frame 2 0,70",
+    "frame 3 0,70",
+    "end 0,70"
+   ],
+   "scrolls": [
+    "scroll 0,1000",
+    "scrollend 0,1000",
+    "scroll 0,1000",
+    "scrollend 0,1000",
+    "scroll 0,70",
+    "scrollend 0,70"
+   ]
+  },
+  "redirect to a fragment": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1000",
+    "frame 2 0,1000",
+    "frame 3 0,1000",
+    "end 0,1000"
+   ],
+   "scrolled": true
+  },
+  "redirect that keeps the fragment": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1000",
+    "frame 2 0,1000",
+    "frame 3 0,1000",
+    "end 0,1000"
+   ],
+   "scrolled": true
+  },
+  "redirect with a fragment for another": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1000",
+    "frame 2 0,1000",
+    "frame 3 0,1000",
+    "end 0,1000"
+   ],
+   "scrolled": true
+  },
+  "focus of the target": [
+   "target",
+   true,
+   "IFRAME"
+  ],
+  "frame without a box until later": [
+   "0,0",
+   "0,0"
+  ],
+  "frame that does not show, of same origin: an element that takes the focus": true,
+  "frame that does not show, of same origin: another": true,
+  "frame that does not show, of another origin: an element that takes the focus": true,
+  "frame that does not show, of another origin: another": false,
+  "within: location.hash": {
+   "values": [
+    "0,1000",
+    "0,1000",
+    "0,5",
+    "0,5",
+    "0,0",
+    "0,0"
+   ],
+   "lines": [
+    "popstate 0,0",
+    "hashchange 0,1000",
+    "popstate 0,5",
+    "popstate 0,5",
+    "hashchange 0,0",
+    "hashchange 0,0"
+   ],
+   "scrolls": [
+    "scroll 0,1000",
+    "scrollend 0,1000",
+    "scroll 0,0",
+    "scrollend 0,0"
+   ]
+  },
+  "within: a link, without a read": {
+   "values": [
+    "0,1000",
+    "target"
+   ],
+   "lines": [
+    "popstate",
+    "hashchange"
+   ],
+   "scrolls": [
+    "scroll 0,1000",
+    "scrollend 0,1000"
+   ]
+  },
+  "within: content above it afterwards": {
+   "values": [
+    "0,1500",
+    "0,1500"
+   ],
+   "lines": [
+    "popstate",
+    "hashchange"
+   ],
+   "scrolls": [
+    "scroll 0,1500",
+    "scrollend 0,1500"
+   ]
+  },
+  "within: a smooth viewport": [
+   "0,0",
+   true,
+   "0,1000"
+  ],
+  "within: pushState and replaceState": {
+   "values": "0,40",
+   "lines": [],
+   "scrolls": [
+    "scroll 0,40",
+    "scrollend 0,40"
+   ]
+  },
+  "within: back and forward, auto": {
+   "values": [
+    "0,1200",
+    "0,1200",
+    "0,40",
+    "0,40",
+    "0,1200",
+    "0,1200",
+    "0,80",
+    "0,80"
+   ],
+   "lines": [
+    "popstate 0,40",
+    "hashchange 0,80",
+    "popstate 0,80",
+    "popstate 0,1200",
+    "hashchange 0,40",
+    "popstate 0,40",
+    "hashchange 0,1200",
+    "popstate 0,1200"
+   ],
+   "scrolls": [
+    "scroll 0,80",
+    "scrollend 0,80",
+    "scroll 0,1200",
+    "scrollend 0,1200",
+    "scroll 0,40",
+    "scrollend 0,40",
+    "scroll 0,1200",
+    "scrollend 0,1200",
+    "scroll 0,80",
+    "scrollend 0,80"
+   ]
+  },
+  "within: back and forward, manual": {
+   "values": [
+    "0,80",
+    "0,80",
+    "0,80",
+    "0,80",
+    "0,80",
+    "0,80",
+    "0,80",
+    "0,80"
+   ],
+   "lines": [
+    "popstate 0,40",
+    "hashchange 0,80",
+    "popstate 0,80",
+    "popstate 0,80",
+    "hashchange 0,80",
+    "popstate 0,80",
+    "hashchange 0,80",
+    "popstate 0,80"
+   ],
+   "scrolls": [
+    "scroll 0,80",
+    "scrollend 0,80"
+   ]
+  },
+  "back: to an offset": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1500",
+    "frame 2 0,1500",
+    "frame 3 0,1500",
+    "end 0,1500"
+   ],
+   "scrolled": true
+  },
+  "back: to an offset, read by the events": {
+   "lines": [
+    "DOMContentLoaded 0,1500",
+    "load 0,1500",
+    "pageshow 0,1500",
+    "frame 1 0,1500",
+    "frame 2 0,1500",
+    "frame 3 0,1500",
+    "end 0,1500"
+   ],
+   "scrolled": true
+  },
+  "back: to the start": {
+   "lines": [
+    "DOMContentLoaded 0,0",
+    "load 0,0",
+    "pageshow 0,0",
+    "frame 1 0,0",
+    "frame 2 0,0",
+    "frame 3 0,0",
+    "end 0,0"
+   ],
+   "scrolled": false
+  },
+  "back: to an offset with a fragment": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1500",
+    "frame 2 0,1500",
+    "frame 3 0,1500",
+    "end 0,1500"
+   ],
+   "scrolled": true
+  },
+  "back: to an offset with a fragment, read by the events": {
+   "lines": [
+    "DOMContentLoaded 0,1500",
+    "load 0,1500",
+    "pageshow 0,1500",
+    "frame 1 0,1500",
+    "frame 2 0,1500",
+    "frame 3 0,1500",
+    "end 0,1500"
+   ],
+   "scrolled": true
+  },
+  "back: to the start with a fragment": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,0",
+    "frame 2 0,0",
+    "frame 3 0,0",
+    "end 0,0"
+   ],
+   "scrolled": true
+  },
+  "back: a page that grows at load": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1500",
+    "frame 2 0,1500",
+    "frame 3 0,1500",
+    "end 0,1500"
+   ],
+   "scrolled": true
+  },
+  "back: a page that grows at load, read by the events": {
+   "lines": [
+    "DOMContentLoaded 0,0",
+    "load 0,0",
+    "pageshow 0,1500",
+    "frame 1 0,1500",
+    "frame 2 0,1500",
+    "frame 3 0,1500",
+    "end 0,1500"
+   ],
+   "scrolled": true
+  },
+  "back: a page that grows in the first frame": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,950",
+    "frame 2 0,950",
+    "frame 3 0,950",
+    "end 0,950"
+   ],
+   "scrolled": true
+  },
+  "back: a page that grows in the second frame": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,950",
+    "frame 2 0,950",
+    "frame 3 0,950",
+    "end 0,950"
+   ],
+   "scrolled": true
+  },
+  "back: a page that scrolls at DOMContentLoaded": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1500",
+    "frame 2 0,1500",
+    "frame 3 0,1500",
+    "end 0,1500"
+   ],
+   "scrolled": true
+  },
+  "back: a page that scrolls at load": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1500",
+    "frame 2 0,1500",
+    "frame 3 0,1500",
+    "end 0,1500"
+   ],
+   "scrolled": true
+  },
+  "back: manual": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,0",
+    "frame 2 0,0",
+    "frame 3 0,0",
+    "end 0,0"
+   ],
+   "scrolled": false
+  },
+  "back: manual with a fragment": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,0",
+    "frame 2 0,0",
+    "frame 3 0,0",
+    "end 0,0"
+   ],
+   "scrolled": false
+  },
+  "back: a smooth viewport": [
+   true,
+   "0,1500"
+  ],
+  "back: a document that loads slowly": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1500",
+    "frame 2 0,1500",
+    "frame 3 0,1500",
+    "end 0,1500"
+   ],
+   "scrolls": [
+    "scroll 0,1500",
+    "scrollend 0,1500"
+   ]
+  },
+  "back: a document that loads slowly, with a fragment": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1500",
+    "frame 2 0,1500",
+    "frame 3 0,1500",
+    "end 0,1500"
+   ],
+   "scrolls": [
+    "scroll 0,1000",
+    "scrollend 0,1000",
+    "scroll 0,1000",
+    "scrollend 0,1000",
+    "scroll 0,1500",
+    "scrollend 0,1500"
+   ]
+  },
+  "reload: to an offset": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1500",
+    "frame 2 0,1500",
+    "frame 3 0,1500",
+    "end 0,1500"
+   ],
+   "scrolled": true
+  },
+  "reload: to an offset, read by the events": {
+   "lines": [
+    "DOMContentLoaded 0,1500",
+    "load 0,1500",
+    "pageshow 0,1500",
+    "frame 1 0,1500",
+    "frame 2 0,1500",
+    "frame 3 0,1500",
+    "end 0,1500"
+   ],
+   "scrolled": true
+  },
+  "reload: to the start": {
+   "lines": [
+    "DOMContentLoaded 0,0",
+    "load 0,0",
+    "pageshow 0,0",
+    "frame 1 0,0",
+    "frame 2 0,0",
+    "frame 3 0,0",
+    "end 0,0"
+   ],
+   "scrolled": false
+  },
+  "reload: to an offset with a fragment": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1500",
+    "frame 2 0,1500",
+    "frame 3 0,1500",
+    "end 0,1500"
+   ],
+   "scrolled": true
+  },
+  "reload: to an offset with a fragment, read by the events": {
+   "lines": [
+    "DOMContentLoaded 0,1500",
+    "load 0,1500",
+    "pageshow 0,1500",
+    "frame 1 0,1500",
+    "frame 2 0,1500",
+    "frame 3 0,1500",
+    "end 0,1500"
+   ],
+   "scrolled": true
+  },
+  "reload: to the start with a fragment": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,0",
+    "frame 2 0,0",
+    "frame 3 0,0",
+    "end 0,0"
+   ],
+   "scrolled": true
+  },
+  "reload: a page that grows at load": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1500",
+    "frame 2 0,1500",
+    "frame 3 0,1500",
+    "end 0,1500"
+   ],
+   "scrolled": true
+  },
+  "reload: a page that grows at load, read by the events": {
+   "lines": [
+    "DOMContentLoaded 0,0",
+    "load 0,0",
+    "pageshow 0,1500",
+    "frame 1 0,1500",
+    "frame 2 0,1500",
+    "frame 3 0,1500",
+    "end 0,1500"
+   ],
+   "scrolled": true
+  },
+  "reload: a page that grows in the first frame": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,950",
+    "frame 2 0,950",
+    "frame 3 0,950",
+    "end 0,950"
+   ],
+   "scrolled": true
+  },
+  "reload: a page that grows in the second frame": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,950",
+    "frame 2 0,950",
+    "frame 3 0,950",
+    "end 0,950"
+   ],
+   "scrolled": true
+  },
+  "reload: a page that scrolls at DOMContentLoaded": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1500",
+    "frame 2 0,1500",
+    "frame 3 0,1500",
+    "end 0,1500"
+   ],
+   "scrolled": true
+  },
+  "reload: a page that scrolls at load": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1500",
+    "frame 2 0,1500",
+    "frame 3 0,1500",
+    "end 0,1500"
+   ],
+   "scrolled": true
+  },
+  "reload: manual": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,0",
+    "frame 2 0,0",
+    "frame 3 0,0",
+    "end 0,0"
+   ],
+   "scrolled": false
+  },
+  "reload: manual with a fragment": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1000",
+    "frame 2 0,1000",
+    "frame 3 0,1000",
+    "end 0,1000"
+   ],
+   "scrolled": true
+  },
+  "reload: a smooth viewport": [
+   true,
+   "0,1500"
+  ],
+  "reload: a document that loads slowly": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1500",
+    "frame 2 0,1500",
+    "frame 3 0,1500",
+    "end 0,1500"
+   ],
+   "scrolls": [
+    "scroll 0,1500",
+    "scrollend 0,1500"
+   ]
+  },
+  "reload: a document that loads slowly, with a fragment": {
+   "lines": [
+    "DOMContentLoaded",
+    "load",
+    "pageshow",
+    "frame 1 0,1500",
+    "frame 2 0,1500",
+    "frame 3 0,1500",
+    "end 0,1500"
+   ],
+   "scrolls": [
+    "scroll 0,1000",
+    "scrollend 0,1000",
+    "scroll 0,1000",
+    "scrollend 0,1000",
+    "scroll 0,1500",
+    "scrollend 0,1500"
+   ]
+  },
+  "intercept: scrolls after it": {
+   "values": [
+    "handler 0,40",
+    "before 0,40",
+    "success 0,1000",
+    "after 0,1000"
+   ],
+   "lines": [],
+   "scrolls": [
+    "scroll 0,40",
+    "scrollend 0,40",
+    "scroll 0,1000",
+    "scrollend 0,1000"
+   ]
+  },
+  "intercept: after-transition": {
+   "values": [
+    "handler 0,40",
+    "before 0,40",
+    "success 0,1000",
+    "after 0,1000"
+   ],
+   "lines": [],
+   "scrolls": [
+    "scroll 0,40",
+    "scrollend 0,40",
+    "scroll 0,1000",
+    "scrollend 0,1000"
+   ]
+  },
+  "intercept: manual": {
+   "values": [
+    "handler 0,40",
+    "before 0,40",
+    "success 0,40",
+    "after 0,40"
+   ],
+   "lines": [],
+   "scrolls": [
+    "scroll 0,40",
+    "scrollend 0,40"
+   ]
+  },
+  "intercept: a scroll() in the handler": {
+   "values": [
+    "handler 0,40",
+    "scroll() 0,1000",
+    "before 0,60",
+    "success 0,60",
+    "after 0,60"
+   ],
+   "lines": [],
+   "scrolls": [
+    "scroll 0,60",
+    "scrollend 0,60"
+   ]
+  },
+  "intercept: a manual one's scroll()": {
+   "values": [
+    "handler 0,40",
+    "scroll() 0,1000",
+    "before 0,1000",
+    "success 0,1000",
+    "after 0,1000"
+   ],
+   "lines": [],
+   "scrolls": [
+    "scroll 0,1000",
+    "scrollend 0,1000"
+   ]
+  },
+  "intercept: a traversal, after-transition": {
+   "values": [
+    "handler 0,80",
+    "finished 0,1500",
+    "after 0,1500"
+   ],
+   "lines": [
+    "popstate"
+   ],
+   "scrolls": [
+    "scroll 0,80",
+    "scrollend 0,80",
+    "scroll 0,1500",
+    "scrollend 0,1500"
+   ]
+  },
+  "intercept: a traversal, manual": {
+   "values": [
+    "handler 0,80",
+    "finished 0,80",
+    "after 0,80"
+   ],
+   "lines": [
+    "popstate"
+   ],
+   "scrolls": [
+    "scroll 0,80",
+    "scrollend 0,80"
+   ]
+  }
+ },
+ "scales": {
+  "1.25": {
+   "new document: a named anchor": {
+    "lines": [
+     "DOMContentLoaded",
+     "load",
+     "pageshow",
+     "frame 1 0,1050.4000244140625",
+     "frame 2 0,1050.4000244140625",
+     "frame 3 0,1050.4000244140625",
+     "end 0,1050.4000244140625"
+    ],
+    "scrolled": true
+   },
+   "new document: a scroll at load": {
+    "lines": [
+     "DOMContentLoaded",
+     "load",
+     "pageshow",
+     "frame 1 0,70.4000015258789",
+     "frame 2 0,70.4000015258789",
+     "frame 3 0,70.4000015258789",
+     "end 0,70.4000015258789"
+    ],
+    "scrolled": true
+   },
+   "new document: nothing below it until the first frame": {
+    "lines": [
+     "DOMContentLoaded",
+     "load",
+     "pageshow",
+     "frame 1 0,949.5999755859375",
+     "frame 2 0,949.5999755859375",
+     "frame 3 0,949.5999755859375",
+     "end 0,949.5999755859375"
+    ],
+    "scrolled": true
+   },
+   "new document: nothing below it until the second frame": {
+    "lines": [
+     "DOMContentLoaded",
+     "load",
+     "pageshow",
+     "frame 1 0,949.5999755859375",
+     "frame 2 0,949.5999755859375",
+     "frame 3 0,949.5999755859375",
+     "end 0,949.5999755859375"
+    ],
+    "scrolled": true
+   },
+   "new document: a scroll padding": {
+    "lines": [
+     "DOMContentLoaded",
+     "load",
+     "pageshow",
+     "frame 1 0,970.4000244140625",
+     "frame 2 0,970.4000244140625",
+     "frame 3 0,970.4000244140625",
+     "end 0,970.4000244140625"
+    ],
+    "scrolled": true
+   },
+   "document that loads slowly: a scroll": {
+    "offsets": [
+     "0,1000",
+     "0,70.4000015258789",
+     "interactive"
+    ],
+    "lines": [
+     "DOMContentLoaded",
+     "load",
+     "pageshow",
+     "frame 1 0,70.4000015258789",
+     "frame 2 0,70.4000015258789",
+     "frame 3 0,70.4000015258789",
+     "end 0,70.4000015258789"
+    ],
+    "scrolls": [
+     "scroll 0,1000",
+     "scrollend 0,1000",
+     "scroll 0,1000",
+     "scrollend 0,1000",
+     "scroll 0,70.4000015258789",
+     "scrollend 0,70.4000015258789"
+    ]
+   },
+   "document that loads slowly: a scroll and content above it": {
+    "offsets": [
+     "0,1000",
+     "0,70.4000015258789",
+     "interactive"
+    ],
+    "lines": [
+     "DOMContentLoaded",
+     "load",
+     "pageshow",
+     "frame 1 0,70.4000015258789",
+     "frame 2 0,70.4000015258789",
+     "frame 3 0,70.4000015258789",
+     "end 0,70.4000015258789"
+    ],
+    "scrolls": [
+     "scroll 0,1000",
+     "scrollend 0,1000",
+     "scroll 0,1000",
+     "scrollend 0,1000",
+     "scroll 0,70.4000015258789",
+     "scrollend 0,70.4000015258789"
+    ]
+   },
+   "within: location.hash": {
+    "values": [
+     "0,1000",
+     "0,1000",
+     "0,4.800000190734863",
+     "0,4.800000190734863",
+     "0,0",
+     "0,0"
+    ],
+    "lines": [
+     "popstate 0,0",
+     "hashchange 0,1000",
+     "popstate 0,4.800000190734863",
+     "popstate 0,4.800000190734863",
+     "hashchange 0,0",
+     "hashchange 0,0"
+    ],
+    "scrolls": [
+     "scroll 0,1000",
+     "scrollend 0,1000",
+     "scroll 0,0",
+     "scrollend 0,0"
+    ]
+   },
+   "back: a page that grows in the first frame": {
+    "lines": [
+     "DOMContentLoaded",
+     "load",
+     "pageshow",
+     "frame 1 0,949.5999755859375",
+     "frame 2 0,949.5999755859375",
+     "frame 3 0,949.5999755859375",
+     "end 0,949.5999755859375"
+    ],
+    "scrolled": true
+   },
+   "back: a page that grows in the second frame": {
+    "lines": [
+     "DOMContentLoaded",
+     "load",
+     "pageshow",
+     "frame 1 0,949.5999755859375",
+     "frame 2 0,949.5999755859375",
+     "frame 3 0,949.5999755859375",
+     "end 0,949.5999755859375"
+    ],
+    "scrolled": true
+   },
+   "reload: a page that grows in the first frame": {
+    "lines": [
+     "DOMContentLoaded",
+     "load",
+     "pageshow",
+     "frame 1 0,949.5999755859375",
+     "frame 2 0,949.5999755859375",
+     "frame 3 0,949.5999755859375",
+     "end 0,949.5999755859375"
+    ],
+    "scrolled": true
+   },
+   "reload: a page that grows in the second frame": {
+    "lines": [
+     "DOMContentLoaded",
+     "load",
+     "pageshow",
+     "frame 1 0,949.5999755859375",
+     "frame 2 0,949.5999755859375",
+     "frame 3 0,949.5999755859375",
+     "end 0,949.5999755859375"
+    ],
+    "scrolled": true
+   }
+  }
+ }
+}

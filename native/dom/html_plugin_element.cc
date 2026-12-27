@@ -466,6 +466,13 @@ bool HTMLPlugInElement::UsesFallbackContent() const {
   return false;
 }
 
+bool HTMLPlugInElement::HasLayoutEmbeddedObject() const {
+  // The box is there a little before AttachLayoutTree(), which settles whether
+  // it is an image's.
+  return GetLayoutObject() && !UsesFallbackContent() &&
+         !(has_layout_object_ ? layout_object_is_image_ : IsImageType());
+}
+
 bool HTMLPlugInElement::LayoutObjectIsNeeded() const {
   return IsInLaidOutFlatTree(*this);
 }

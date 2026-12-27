@@ -111,6 +111,24 @@ FlatOptions Flatten(
   return flat;
 }
 
+// Blink's LegacyType(), or empty.
+std::u16string_view LegacyTypeOf(const Event& event) {
+  if (!event.IsTrusted()) {
+    return {};
+  }
+  const std::u16string type = event.Type();
+  if (type == u"animationstart") {
+    return u"webkitAnimationStart";
+  }
+  if (type == u"animationend") {
+    return u"webkitAnimationEnd";
+  }
+  if (type == u"animationiteration") {
+    return u"webkitAnimationIteration";
+  }
+  return {};
+}
+
 bool IsTouchScrollBlockingEvent(std::u16string_view type) {
   return type == u"touchstart" || type == u"touchmove";
 }
@@ -1120,6 +1138,20 @@ bool EventTarget::FireEventListeners(Event* event) {
   if (!has_event_target_data_) {
     return false;
   }
+  // The listeners of the prefixed type run only where none is of the event's
+  // own, and see the event with theirs.
+  const std::u16string_view legacy_type = LegacyTypeOf(*event);
+  if (legacy_type.empty() || HasEventListeners(event->Type())) {
+    return FireListenersOfType(event);
+  }
+  const std::u16string type = event->Type();
+  event->SetType(std::u16string(legacy_type));
+  const bool fired = FireListenersOfType(event);
+  event->SetType(type);
+  return fired;
+}
+
+bool EventTarget::FireListenersOfType(Event* event) {
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   // Don't reenter V8 once its execution is terminating.
   if (isolate->IsExecutionTerminating()) {
