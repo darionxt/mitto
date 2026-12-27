@@ -502,11 +502,11 @@ void ResourceFetcher::Trace(cppgc::Visitor* visitor) const {
 
 Resource* ResourceFetcher::CachedResource(const GURL& url,
                                           ResourceType type) const {
-  const GURL key = WithoutFragment(url);
+  const std::string_view key = CacheKeyOf(url);
   const bool svg_document = type == ResourceType::kSVGDocument;
   for (size_t i = resources_.size(); i > 0; --i) {
     Resource* const resource = resources_[i - 1];
-    if (WithoutFragment(resource->Url()) == key && resource->InMemoryCache() &&
+    if (CacheKeyOf(resource->Url()) == key && resource->InMemoryCache() &&
         (resource->GetType() == ResourceType::kSVGDocument) == svg_document &&
         !IsRevokedBlob(*resource)) {
       return resource;
@@ -660,9 +660,11 @@ bool ResourceFetcher::CanUse(const Resource& existing,
   if (existing.GetType() != params.type) {
     return false;
   }
-  // A data: URL's resource is static.
+  // A data: URL's resource is static. One that is no image left Blink's memory
+  // cache, as ImageResource::DecodeError() removes it, so an image that may
+  // wait for its place does.
   if (existing.Url().SchemeIs(url::kDataScheme)) {
-    return true;
+    return !params.defer_image_load || !existing.ErrorOccurred();
   }
   if (IsRevokedBlob(existing)) {
     return false;
@@ -875,7 +877,8 @@ Resource* ResourceFetcher::RequestUpgradedResource(
     // ResourceNeedsLoad().
     if (!is_deferred && existing->StillNeedsLoad()) {
       existing->StartLoadIfNeeded(params.load_blocking);
-      if (data_url && params.type == ResourceType::kImage) {
+      if (data_url && params.type == ResourceType::kImage &&
+          !existing->ErrorOccurred()) {
         LoadWaitingDataImages(*document, params.url);
       }
     }
@@ -923,6 +926,9 @@ Resource* ResourceFetcher::RequestUpgradedResource(
   }
   resources_.push_back(resource);
   if (is_deferred) {
+    if (data_url && params.type == ResourceType::kImage) {
+      WillWaitForDataImage(params.url);
+    }
     FetchRequestData request = MakeRequest(*resource, params);
     // PrepareResourceRequest() names the referrer now, which a script may
     // change until the load begins.
@@ -959,7 +965,7 @@ Resource* ResourceFetcher::RequestUpgradedResource(
     resource->ResponseReceived(std::move(head), std::move(data->mime_type));
     resource->AppendData(data->body);
     resource->Finish(0);
-    if (params.type == ResourceType::kImage) {
+    if (params.type == ResourceType::kImage && !resource->ErrorOccurred()) {
       LoadWaitingDataImages(*document, params.url);
     }
   } else {

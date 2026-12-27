@@ -200,6 +200,16 @@
     const inner = element.contentWindow;
     inner.document.body.innerHTML = html.replaceAll("KEY", files_of);
     const [image] = inner.document.images;
+    // The first source is asked for in a microtask. A request that holds the page up keeps the frame back, which
+    // cancels that one for another, until the server has it.
+    await null;
+    const end = performance.now() + 10000;
+    let asked_first;
+    do {
+      asked_first = new XMLHttpRequest();
+      asked_first.open("GET", `/asked/${files_of}`, false);
+      asked_first.send();
+    } while (asked_first.responseText === "[]" && performance.now() < end);
     for (let i = 0; i < 6; i++) await frame();
     while (!image.complete) await frame();
     const asked = files(await get(`/asked/${files_of}`));

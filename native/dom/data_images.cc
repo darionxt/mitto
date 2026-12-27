@@ -2,7 +2,12 @@
 
 #include <stddef.h>
 
+#include <functional>
+#include <set>
+#include <string>
+
 #include "base/functional/function_ref.h"
+#include "base/no_destructor.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/remote_window.h"
@@ -14,6 +19,17 @@
 namespace mitto {
 
 namespace {
+
+// The hashes of the URLs whose images have waited, few of which a page has, so
+// that every other image loads without a look through the documents.
+std::set<size_t>& UrlsOfWaitingImages() {
+  static base::NoDestructor<std::set<size_t>> urls;
+  return *urls;
+}
+
+size_t HashOf(const GURL& url) {
+  return std::hash<std::string>()(url.possibly_invalid_spec());
+}
 
 using ImageCallback =
     base::FunctionRef<void(const Document& document, Resource& image)>;
@@ -27,8 +43,10 @@ void ForEachImageIn(const Frame& frame,
       IsInSameProcess(window->Process(), process)) {
     const Document& document = window->GetDocument();
     const ResourceFetcher* const fetcher = document.ExistingFetcher();
+    // Another type's of the URL, such as an unused font's, waits on.
     if (Resource* const image =
-            fetcher ? fetcher->CachedResource(url) : nullptr) {
+            fetcher ? fetcher->CachedResource(url) : nullptr;
+        image && image->GetType() == ResourceType::kImage) {
       callback(document, *image);
     }
   }
@@ -59,16 +77,27 @@ DataImage FindDataImage(const Document& document, const GURL& url) {
   const Document* requestor = nullptr;
   bool is_loaded = false;
   ForEachImage(document, url, [&](const Document& each, Resource& image) {
+    if (image.ErrorOccurred()) {
+      return;
+    }
     if (!first || image.Number() < first->Number()) {
       first = &image;
       requestor = &each;
     }
-    is_loaded |= image.IsLoaded() && !image.ErrorOccurred();
+    is_loaded |= image.IsLoaded();
   });
   return {.first = first, .requestor = requestor, .is_loaded = is_loaded};
 }
 
+void WillWaitForDataImage(const GURL& url) {
+  UrlsOfWaitingImages().insert(HashOf(url));
+}
+
 void LoadWaitingDataImages(const Document& document, const GURL& url) {
+  if (UrlsOfWaitingImages().empty() ||
+      !UrlsOfWaitingImages().contains(HashOf(url))) {
+    return;
+  }
   ForEachImage(document, url, [](const Document&, Resource& image) {
     image.StartLoadIfNeeded(/*load_blocking=*/false);
   });

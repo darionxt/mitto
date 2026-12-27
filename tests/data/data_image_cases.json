@@ -23,6 +23,9 @@
   "a frame of a window after its page": "false 0 then true 22; true 22",
   "one that waits, in one document": "false 0; false 0 then true 23; false 23; true 23; true 23",
   "one that waits, in another frame": "false 0; false 0 then true 24; true 24; false 24; true 24; true 24; false 24",
-  "two that wait": "false 0; false 0; false 25; true 25"
+  "two that wait": "false 0; false 0; false 25; true 25",
+  "one that waits, and another whose source goes at once": "false 0; false 0; true 0; false 0; true 0",
+  "one that waits, and is no image": "false 0 then true 0; false 0; false 0; false 0",
+  "a font that waits": "false 0 then true 27; unloaded"
  }
 }

@@ -23,10 +23,11 @@ struct DataImage {
 
  public:
   // The oldest resource, whose request Blink's one would have, and the document
-  // that asked for it. Null for none.
+  // that asked for it. Null for none, as for one that turned out to be no
+  // image, which leaves Blink's memory cache.
   const Resource* first = nullptr;
   const Document* requestor = nullptr;
-  // Whether any document has loaded the image without an error.
+  // Whether any document has loaded the image.
   bool is_loaded = false;
 };
 
@@ -34,8 +35,11 @@ struct DataImage {
 // window and of those that it opened or was opened by.
 DataImage FindDataImage(const Document& document, const GURL& url);
 
+// An image of `url` is about to wait for its place in a document.
+void WillWaitForDataImage(const GURL& url);
+
 // Loads the images of `url` that wait for their place in any of those
-// documents, as `document` loads one. None holds back a load event.
+// documents, as `document` has loaded one. None holds back a load event.
 void LoadWaitingDataImages(const Document& document, const GURL& url);
 
 }  // namespace mitto

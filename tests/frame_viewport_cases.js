@@ -309,6 +309,19 @@
       return `${script}${w.eval(read)}`;
     });
   }
+  // Without a query, a style alone doesn't lay out the page around, so units go by a viewport of 0 until something does.
+  for (const [name, wait] of [["at once", 0], ["after a frame", 1]]) {
+    await run(`first read: computed letter-spacing without a query, ${name}`, async () => {
+      const element = document.createElement("iframe");
+      element.width = 200;
+      work.append(element);
+      const w = element.contentWindow;
+      w.document.body.innerHTML = "<p id=p style='letter-spacing: 10vw'>";
+      await frames(wait);
+      const read = () => w.eval(reads["computed letter-spacing"]);
+      return [read(), read(), w.innerWidth, read()].join(" ");
+    });
+  }
   await run("first read: after a change of the element's size", async () => {
     const results = [];
     for (const read of Object.values(reads)) {

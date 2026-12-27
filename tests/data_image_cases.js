@@ -234,5 +234,43 @@
     await until(() => images[0].naturalWidth);
     return [...log, ...images.map(look)].join("; ");
   });
+  await record("one that waits, and another whose source goes at once", async () => {
+    const src = gif(26, "goes");
+    const [a, b] = [await frame(), await frame()];
+    const image = add(a.contentDocument, src, waiting);
+    const other = add(b.contentDocument, src);
+    const log = [look(image), look(other)];
+    other.removeAttribute("src");
+    log.push(look(other));
+    // Nothing tells that no size comes.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    return [...log, look(image), look(other)].join("; ");
+  });
+  await record("one that waits, and is no image", async () => {
+    const src = "data:image/gif;base64,AAAB";
+    const [a, b] = [await frame(), await frame()];
+    const log = [];
+    const wait = (doc, name) => {
+      const image = add(doc, src, waiting);
+      image.onload = image.onerror = (event) => log.push(`${event.type} ${name}`);
+      return image;
+    };
+    const images = [wait(a.contentDocument, "first")];
+    log.push(await once(b.contentDocument, src));
+    await until(() => true);
+    images.push(wait(a.contentDocument, "second"), wait(b.contentDocument, "third"));
+    await until(() => true);
+    return [...log, ...images.map(look)].join("; ");
+  });
+  await record("a font that waits", async () => {
+    const src = gif(27, "font");
+    const { contentDocument } = await frame();
+    const font = new FontFace("waits", `url("${src}")`);
+    document.fonts.add(font);
+    const first = await once(contentDocument, src);
+    await until(() => true);
+    document.fonts.delete(font);
+    return [first, font.status].join("; ");
+  });
   return JSON.stringify(cases);
 })()

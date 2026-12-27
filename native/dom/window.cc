@@ -1214,11 +1214,13 @@ bool Window::IsViewportSizeOutdated() const {
       is_taking_initial_layout_size_ || GetDocument().IsSVGDocument()) {
     return false;
   }
-  return HasLayoutSize() ? parent_window->HasHadFrameSince(
-                               owner->GetDocument().LastLayout())
-                         : HasHadFirstLayoutSizeInBlink() ||
-                               (GetDocument().LoadEventFinished() &&
-                                !GetDocument().IsInitialEmptyDocument());
+  return HasLayoutSize()
+             ? parent_window->HasHadFrameSince(
+                   owner->GetDocument().LastLayout())
+             : HasHadFirstLayoutSizeInBlink() ||
+                   // Document::DispatchLoadEventAndFinalize()
+                   (GetDocument().LoadEventFinished() &&
+                    !GetDocument().IsInitialOrSynchronousAboutBlank());
 }
 
 void Window::UpdateViewportSize() {

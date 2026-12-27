@@ -60,6 +60,8 @@
   "first read: computed letter-spacing": "20px 20px",
   "first read: computed colour": "rgb(1, 2, 3) rgb(1, 2, 3)",
   "first read: offsetWidth": "100 100",
+  "first read: computed letter-spacing without a query, at once": "normal normal 200 20px",
+  "first read: computed letter-spacing without a query, after a frame": "20px 20px 200 20px",
   "first read: after a change of the element's size": "200 200 true 200 100px 7px 20px rgb(1, 2, 3) 100",
   "no box: from the start": "0x0 0x0 0x0 false true 200x100 200x100 200x100 true",
   "no box: hidden later": "200x100 200x100 200x100 true 200x100 200x100 200x100 150x100 150x100 150x100|window 150x100, visual 150, media false",
