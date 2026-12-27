@@ -205,10 +205,12 @@ class LayoutObject;
 class LayoutView;
 class Node;
 class ProgrammaticScrollAnimator;
+class ScrollAnchor;
 class SnapContainer;
 class SnapContainerData;
 class SnapSelectionStrategy;
 struct ScrollIntoViewParams;
+struct SerializedAnchor;
 
 using ScrollOffset = gfx::Vector2dF;
 
@@ -222,6 +224,8 @@ enum class ScrollType {
   kCompositor,
   // A layout that has the box start at a `scroll-initial-target`.
   kScrollStart,
+  // Scroll anchoring: a layout that moved what shows, which stays where it is.
+  kAnchoring,
 };
 
 constexpr bool IsExplicitScrollType(ScrollType type) {
@@ -338,6 +342,24 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   // once something has scrolled the box.
   void ApplyScrollInitialTarget(const LayoutObject& target);
 
+  // Whether nothing has scrolled the box, so that it stays at such a target.
+  bool IsApplyingScrollStart() const;
+
+  // The box is about to be laid out: what shows of its content is to stay where
+  // it is, unless `overflow-anchor` is `none`. Does nothing for a box that is
+  // at the start of its block axis.
+  void NotifyBeforeLayout();
+  // Null until a layout finds that the box has scrolled.
+  ScrollAnchor* GetScrollAnchor() const { return scroll_anchor_.Get(); }
+  ScrollAnchor& EnsureScrollAnchor();
+  bool IsScrolledAlongBlockAxis() const;
+  // The scroll of the anchor, to `offset` or as near as the content reaches. No
+  // smooth scroll ends with it, and what is anchored stays so.
+  void SetAnchoringScrollOffset(const ScrollOffset& offset);
+  // Goes to where the box was in an earlier document. Returns false if what
+  // showed there is not found.
+  bool RestoreScrollAnchor(const SerializedAnchor& serialized_anchor);
+
   // How far the scroll origin is from what the box's coordinates count from.
   PhysicalOffset LocalToScrollOriginOffset() const;
   // What shows of the content within the scroll padding, from the scroll
@@ -424,6 +446,7 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   const cppgc::Member<FrameScrolling> frame_scrolling_;
   // Null until the first smooth scroll.
   cppgc::Member<ProgrammaticScrollAnimator> programmatic_scroll_animator_;
+  cppgc::Member<ScrollAnchor> scroll_anchor_;
   // Null while the box has no `scroll-snap-type`.
   cppgc::Member<SnapContainer> snap_container_;
   ScrollOffset scroll_offset_;

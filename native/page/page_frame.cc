@@ -1815,7 +1815,7 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
         item.document_sequence_number =
             old_history_item->document_sequence_number;
         // CopyViewStateFrom().
-        item.scroll_offset = old_history_item->scroll_offset;
+        item.view_state = old_history_item->view_state;
         item.scroll_restoration = old_history_item->scroll_restoration;
       }
       // The same entry, at the same URL.
@@ -3232,7 +3232,7 @@ void PageFrame::DidUpdateCurrentHistoryItem(const HistoryItem& item) {
 }
 
 void PageFrame::DidSaveScrollState(const HistoryItem& item) {
-  history().SetCurrentScrollOffset(parent_ ? id_ : 0, item);
+  history().SetCurrentViewState(parent_ ? id_ : 0, item);
 }
 
 void PageFrame::DidChangeProtectUrlInNavigationApi(bool protect) {

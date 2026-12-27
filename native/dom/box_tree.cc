@@ -137,6 +137,7 @@
 // Upstream: third_party/blink/renderer/core/html/html_html_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_slot_element.cc
 // Upstream: third_party/blink/renderer/core/layout/adjust_for_absolute_zoom.h
+// Upstream: third_party/blink/renderer/core/layout/layout_object.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 // Upstream: third_party/blink/renderer/core/style/computed_style.cc
 
@@ -1350,6 +1351,11 @@ void BoxTree::UpdateStyleOfBox(Element& element,
   if (needs_reinsert) {
     traversal::ParentLayoutObject(element)->AddChild(
         &box, traversal::NextSiblingLayoutObject(element));
+    // LayoutObject::UpdateAfterReinsert().
+    if (old_style.HasOutOfFlowPosition() !=
+        box.Style().HasOutOfFlowPosition()) {
+      box.SetScrollAnchorDisablingStyleChangedOnAncestor();
+    }
   }
   if (box.IsStickyPositioned()) {
     view_->SetHasStickyBoxes(true);
@@ -1462,6 +1468,10 @@ void BoxTree::PropagateStyleToViewport() {
   builder.SetOverflowY(forbids_scrollbars
                            ? EOverflow::kHidden
                            : OverflowOfViewport(overflow_style.OverflowY()));
+  builder.SetOverflowAnchor(overflow_style.OverflowAnchor() ==
+                                    EOverflowAnchor::kVisible
+                                ? EOverflowAnchor::kAuto
+                                : overflow_style.OverflowAnchor());
   builder.SetScrollbarGutter(from_root.ScrollbarGutter());
   builder.SetScrollbarWidth(from_root.ScrollbarWidth());
   builder.SetOverscrollBehaviorX(from_root.OverscrollBehaviorX());

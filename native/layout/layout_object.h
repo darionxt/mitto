@@ -494,6 +494,8 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // The same for a box of the position `absolute` or `fixed` in this one.
   LayoutBox* ContainingBlockForAbsolutePosition() const;
   LayoutBox* ContainingBlockForFixedPosition() const;
+  // The nearest box that scrolls it, or null in a tree without a view.
+  LayoutBox* ContainingScrollContainer() const;
   // Itself where it is a box, else its ContainingBlock().
   LayoutBox* InclusiveContainingBlock();
   // The multicol container that breaks this into columns, or null. A box that
@@ -582,6 +584,14 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   void SetTableColumnConstraintsDirty(bool is_dirty) {
     is_table_column_constraints_dirty_ = is_dirty;
   }
+
+  // Whether a change of its style may have moved it since Blink would last have
+  // laid it out, so that no scroll makes up for that.
+  bool ScrollAnchorDisablingStyleChanged() const {
+    return scroll_anchor_disabling_style_changed_;
+  }
+  // Says so of the scroller around it, as it goes into the flow or out of it.
+  void SetScrollAnchorDisablingStyleChangedOnAncestor();
 
   // Whether its last results are not to be used again, as they are from a
   // layout that did not come to its end.
@@ -842,6 +852,9 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool is_grid_placement_dirty_ : 1 = true;
   bool is_subgrid_min_max_sizes_cache_dirty_ : 1 = true;
   bool is_table_column_constraints_dirty_ : 1 = false;
+  bool scroll_anchor_disabling_style_changed_ : 1 = false;
+  // Whether it is laid out only for how it is drawn, which Blink does not do.
+  bool needs_layout_for_paint_alone_ : 1 = false;
 
   bool may_contain_anchor_ : 1 = false;
   bool whitespace_children_may_change_ : 1 = false;

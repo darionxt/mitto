@@ -43,18 +43,22 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
+// Upstream: third_party/blink/renderer/core/css/css_properties.json5
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_object.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_object.h
 // Upstream: third_party/blink/renderer/core/layout/layout_object_hot.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_object_inl.h
 // Upstream: third_party/blink/renderer/core/layout/layout_object_inlines.h
+// Upstream: third_party/blink/renderer/core/style/computed_style.cc
 
 #include "mitto/layout/layout_object.h"
 
+#include <algorithm>
 #include <utility>
 
 #include "base/check_op.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/notreached.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/dom/document.h"
@@ -71,8 +75,12 @@
 #include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_text_fragment.h"
 #include "mitto/layout/layout_view.h"
+#include "mitto/layout/scroll_anchor.h"
+#include "mitto/layout/scrollable_area.h"
 #include "mitto/layout/svg/svg_layout_info.h"
 #include "mitto/layout/table/layout_table.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/css_property_equality.h"
 
 namespace mitto {
 
@@ -110,6 +118,88 @@ bool NeedsLayoutAfter(const ComputedStyle& old_style,
   builder.SetOutlineColor(new_style.OutlineColor());
   builder.SetBoxShadow(new_style.BoxShadow());
   return !(*builder.BuildStyle() == new_style);
+}
+
+// Whether that is so for more than how Chrome's compositor draws the box, for
+// which Blink does no layout.
+bool NeedsLayoutInBlinkAfter(const ComputedStyle& old_style,
+                             const ComputedStyle& new_style) {
+  ComputedStyleBuilder builder(old_style);
+  builder.SetOpacity(new_style.Opacity());
+  builder.SetTransform(new_style.Transform());
+  builder.SetTranslate(base::WrapRefCounted(new_style.Translate()));
+  builder.SetRotate(base::WrapRefCounted(new_style.Rotate()));
+  builder.SetScale(base::WrapRefCounted(new_style.Scale()));
+  builder.SetHasCurrentOpacityAnimation(new_style.HasCurrentOpacityAnimation());
+  builder.SetHasCurrentTransformAnimation(
+      new_style.HasCurrentTransformAnimation());
+  builder.SetHasCurrentTranslateAnimation(
+      new_style.HasCurrentTranslateAnimation());
+  builder.SetHasCurrentRotateAnimation(new_style.HasCurrentRotateAnimation());
+  builder.SetHasCurrentScaleAnimation(new_style.HasCurrentScaleAnimation());
+  return NeedsLayoutAfter(*builder.BuildStyle(), new_style);
+}
+
+// StyleDifference::disable_scroll_anchoring: whether the change is one of those
+// that css_properties.json5 marks with "scroll-anchor", or of a transform.
+// https://drafts.csswg.org/css-scroll-anchoring-1/#suppression-triggers
+bool DisablesScrollAnchoring(const ComputedStyle& old_style,
+                             const ComputedStyle& new_style) {
+  static constexpr CssPropertyId kProperties[] = {
+      // "scroll-anchor".
+      CssPropertyId::kBottom,
+      CssPropertyId::kContainIntrinsicHeight,
+      CssPropertyId::kContainIntrinsicWidth,
+      CssPropertyId::kFrameSizing,
+      CssPropertyId::kHeight,
+      CssPropertyId::kLeft,
+      CssPropertyId::kMarginBottom,
+      CssPropertyId::kMarginLeft,
+      CssPropertyId::kMarginRight,
+      CssPropertyId::kMarginTop,
+      CssPropertyId::kMaxHeight,
+      CssPropertyId::kMaxWidth,
+      CssPropertyId::kMinHeight,
+      CssPropertyId::kMinWidth,
+      CssPropertyId::kPaddingBottom,
+      CssPropertyId::kPaddingLeft,
+      CssPropertyId::kPaddingRight,
+      CssPropertyId::kPaddingTop,
+      CssPropertyId::kPosition,
+      CssPropertyId::kRight,
+      CssPropertyId::kTop,
+      CssPropertyId::kWidth,
+      // "transform-property" and "transform-other".
+      CssPropertyId::kOffsetAnchor,
+      CssPropertyId::kOffsetDistance,
+      CssPropertyId::kOffsetPath,
+      CssPropertyId::kOffsetPosition,
+      CssPropertyId::kOffsetRotate,
+      CssPropertyId::kPerspective,
+      CssPropertyId::kPerspectiveOrigin,
+      CssPropertyId::kRotate,
+      CssPropertyId::kScale,
+      CssPropertyId::kTransform,
+      CssPropertyId::kTransformBox,
+      CssPropertyId::kTransformOrigin,
+      CssPropertyId::kTranslate,
+  };
+  return old_style.HasTransform() != new_style.HasTransform() ||
+         !std::ranges::all_of(kProperties, [&](CssPropertyId id) {
+           return css_property_equality::LonghandsEqual(id, old_style,
+                                                        new_style);
+         });
+}
+
+void ClearAncestorScrollAnchors(const LayoutObject& object) {
+  for (const LayoutObject* ancestor = object.Parent(); ancestor;
+       ancestor = ancestor->Parent()) {
+    const auto* const box = DynamicTo<LayoutBox>(ancestor);
+    const ScrollableArea* const area = box ? box->GetScrollableArea() : nullptr;
+    if (area && area->GetScrollAnchor()) {
+      area->GetScrollAnchor()->Clear();
+    }
+  }
 }
 
 LayoutObject* FindColumnSpannerContainer(
@@ -674,9 +764,34 @@ bool LayoutObject::IsReplacedNormalFlowStackingContext() const {
   return false;
 }
 
+LayoutBox* LayoutObject::ContainingScrollContainer() const {
+  LayoutBox* container = ContainingBlock();
+  while (container && !container->IsScrollContainer()) {
+    container = container->ContainingBlock();
+  }
+  return container;
+}
+
+void LayoutObject::SetScrollAnchorDisablingStyleChangedOnAncestor() {
+  // Walk up the parent chain and find the first scrolling block to disable
+  // scroll anchoring on.
+  const Element* const viewport_defining_element =
+      GetDocument().ViewportDefiningElement();
+  for (LayoutObject* object = Parent(); object; object = object->Parent()) {
+    if (object->IsLayoutBlock() &&
+        (object->IsScrollContainer() ||
+         (viewport_defining_element &&
+          object->GetNode() == viewport_defining_element))) {
+      object->scroll_anchor_disabling_style_changed_ = true;
+      return;
+    }
+  }
+}
+
 void LayoutObject::SetNeedsLayout(MarkingBehavior mark_parents) {
   const bool already_needed_layout = self_needs_full_layout_;
   self_needs_full_layout_ = true;
+  needs_layout_for_paint_alone_ = false;
   is_subgrid_min_max_sizes_cache_dirty_ = true;
   is_table_column_constraints_dirty_ = true;
   if (!already_needed_layout && mark_parents == kMarkContainerChain) {
@@ -709,6 +824,12 @@ void LayoutObject::SetNeedsSimplifiedLayout() {
 
 void LayoutObject::ClearNeedsLayout() {
   ever_had_layout_ = true;
+  if (child_needs_full_layout_ || needs_simplified_layout_) {
+    needs_layout_for_paint_alone_ = false;
+  }
+  if (!needs_layout_for_paint_alone_) {
+    scroll_anchor_disabling_style_changed_ = false;
+  }
   self_needs_full_layout_ = false;
   child_needs_full_layout_ = false;
   needs_simplified_layout_ = false;
@@ -881,9 +1002,21 @@ void LayoutObject::StyleDidChange(const ComputedStyle* old_style,
       old_style->GetPosition() != new_style.GetPosition()) {
     MarkContainerChainForLayout();
   }
+  if (DisablesScrollAnchoring(*old_style, new_style)) {
+    scroll_anchor_disabling_style_changed_ = true;
+  }
+  if (old_style->OverflowAnchor() != new_style.OverflowAnchor()) {
+    ClearAncestorScrollAnchors(*this);
+  }
   if (new_style.HasAnchorFunctionsWithoutEvaluator() ||
       NeedsLayoutAfter(*old_style, new_style)) {
+    // LayoutBox::TransformsChangeMayRequireLayout() asks for an anchor in it.
+    const bool is_for_paint_alone =
+        (!self_needs_full_layout_ || needs_layout_for_paint_alone_) &&
+        !new_style.HasAnchorFunctionsWithoutEvaluator() &&
+        !MayContainAnchor() && !NeedsLayoutInBlinkAfter(*old_style, new_style);
     SetNeedsLayoutAndIntrinsicWidthsRecalc();
+    needs_layout_for_paint_alone_ = is_for_paint_alone;
   }
 }
 

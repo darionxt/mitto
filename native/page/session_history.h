@@ -139,8 +139,8 @@ class FrameNavigationEntry final
   const std::string& unique_name() const { return unique_name_; }
   const HistoryItem& item() const { return item_; }
   void set_item(HistoryItem item) { item_ = std::move(item); }
-  void set_scroll_offset(const std::optional<gfx::Vector2dF>& offset) {
-    item_.scroll_offset = offset;
+  void set_view_state(const std::optional<HistoryItem::ViewState>& state) {
+    item_.view_state = state;
   }
   // The origin of the document that committed it, which its URL does not say
   // once document.open() gave the document another's.
@@ -331,7 +331,7 @@ class SessionHistory final {
   void SetCurrentProtectUrl(uint64_t frame_id, bool protect);
   // The same frame's entry takes the scroll offset of `item`, if it is of the
   // same item and document.
-  void SetCurrentScrollOffset(uint64_t frame_id, const HistoryItem& item);
+  void SetCurrentViewState(uint64_t frame_id, const HistoryItem& item);
   // The item that the top-level document is at changed in place: the
   // current entry's takes it, if it is of the same item and document, as
   // UpdateStateForFrame() drops it otherwise.

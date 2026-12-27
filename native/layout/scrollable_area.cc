@@ -162,6 +162,7 @@
 #include "base/notreached.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/css/color.h"
+#include "mitto/css/computed_style_base_constants.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/frame.h"
@@ -178,10 +179,12 @@
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/outline_rects.h"
 #include "mitto/layout/programmatic_scroll_animator.h"
+#include "mitto/layout/scroll_anchor.h"
 #include "mitto/layout/scroll_into_view_util.h"
 #include "mitto/layout/scroll_snap_data.h"
 #include "mitto/layout/scrollbars.h"
 #include "mitto/layout/snap_container.h"
+#include "mitto/layout/snap_coordinator.h"
 #include "mitto/layout/snap_selection_strategy.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/length_functions.h"
@@ -277,6 +280,7 @@ void ScrollableArea::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(box_);
   visitor->Trace(frame_scrolling_);
   visitor->Trace(programmatic_scroll_animator_);
+  visitor->Trace(scroll_anchor_);
   visitor->Trace(snap_container_);
 }
 
@@ -555,6 +559,46 @@ void ScrollableArea::ApplyScrollInitialTarget(const LayoutObject& target) {
   }
 }
 
+bool ScrollableArea::IsApplyingScrollStart() const {
+  const Element* const element = ElementForScrollStart();
+  return element && !element->HasBeenExplicitlyScrolled() &&
+         box_->GetDocument().MayHaveScrollInitialTarget() &&
+         snap_coordinator::FindScrollInitialTarget(*box_);
+}
+
+void ScrollableArea::NotifyBeforeLayout() {
+  // ShouldPerformScrollAnchoring().
+  if (box_->Style().OverflowAnchor() != EOverflowAnchor::kNone &&
+      (scroll_anchor_ || IsScrolledAlongBlockAxis())) {
+    EnsureScrollAnchor().NotifyBeforeLayout();
+  }
+}
+
+ScrollAnchor& ScrollableArea::EnsureScrollAnchor() {
+  if (!scroll_anchor_) {
+    scroll_anchor_ = bindings::MakeGarbageCollected<ScrollAnchor>(*this);
+  }
+  return *scroll_anchor_;
+}
+
+bool ScrollableArea::IsScrolledAlongBlockAxis() const {
+  return (box_->Style().IsHorizontalWritingMode() ? scroll_offset_.y()
+                                                  : scroll_offset_.x()) != 0;
+}
+
+void ScrollableArea::SetAnchoringScrollOffset(const ScrollOffset& offset) {
+  const ScrollOffset clamped_offset = ClampScrollOffset(offset);
+  if (!ScrollOffsetIsNoop(clamped_offset)) {
+    ScrollOffsetChanged(clamped_offset, ScrollType::kAnchoring);
+  }
+}
+
+bool ScrollableArea::RestoreScrollAnchor(
+    const SerializedAnchor& serialized_anchor) {
+  return box_->Style().OverflowAnchor() != EOverflowAnchor::kNone &&
+         EnsureScrollAnchor().RestoreAnchor(serialized_anchor);
+}
+
 PhysicalOffset ScrollableArea::LocalToScrollOriginOffset() const {
   // There may be a scrollbar between the border's corner and the scroll origin.
   return PhysicalOffset::FromVector2dFFloor(scroll_offset_) -
@@ -674,8 +718,15 @@ void ScrollableArea::UpdateScrollOffset(const ScrollOffset& new_offset,
     return;
   }
   scroll_offset_ = new_offset;
+  if (IsExplicitScrollType(type) || type == ScrollType::kScrollStart) {
+    if (scroll_anchor_) {
+      scroll_anchor_->Clear();
+    } else {
+      ScrollAnchor::ClearAnchorsAround(*box_);
+    }
+  }
   frame_scrolling_->DidScroll(*this, type);
-  if (type == ScrollType::kClamping) {
+  if (type == ScrollType::kClamping || type == ScrollType::kAnchoring) {
     // Don't enqueue a scroll event yet for scroll reasons that are not about
     // explicit changes to scroll. Instead, only do so at the time of the next
     // lifecycle update, to avoid scroll events that are out of date or don't
@@ -683,6 +734,10 @@ void ScrollableArea::UpdateScrollOffset(const ScrollOffset& new_offset,
     if (box_->GetNode()) {
       frame_scrolling_->SetNeedsEnqueueDeferredScrollEvent(*this);
     }
+  } else {
+    EnqueueScrollEventIfNeeded();
+  }
+  if (type == ScrollType::kClamping) {
     // The end of the layout finds where the sticky boxes are.
     return;
   }
@@ -690,7 +745,6 @@ void ScrollableArea::UpdateScrollOffset(const ScrollOffset& new_offset,
   if (LayoutView* const view = box_->View(); view && !view->NeedsLayout()) {
     view->UpdateStickyPositions(*box_);
   }
-  EnqueueScrollEventIfNeeded();
 }
 
 void ScrollableArea::UpdateSnappedTargetsAndEnqueueScrollSnapChange() {

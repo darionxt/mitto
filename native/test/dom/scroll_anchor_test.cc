@@ -1,0 +1,539 @@
+// Of Blink's tests, those of a pinch zoom, a scrollbar, printing, find-in-page
+// and foreignObject are not here, as nothing that they test is.
+//
+// Upstream: third_party/blink/renderer/core/layout/scroll_anchor_test.cc
+
+#include "mitto/layout/scroll_anchor.h"
+
+#include <string>
+#include <string_view>
+
+#include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
+#include "base/strings/utf_string_conversions.h"
+#include "mitto/dom/box_tree.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/frame_scrolling.h"
+#include "mitto/geometry/layout_unit.h"
+#include "mitto/geometry/physical_size.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_view.h"
+#include "mitto/layout/scrollable_area.h"
+#include "mitto/style/computed_style_constants.h"
+#include "mitto/test/dom/boxed_document.h"
+#include "mitto/test/unit_test.h"
+
+namespace mitto {
+
+namespace {
+
+std::string ToText(const ScrollOffset& offset) {
+  return base::StrCat({base::NumberToString(offset.x()), ",",
+                       base::NumberToString(offset.y())});
+}
+
+// A document in a viewport of 800 by 600.
+class AnchoredDocument : public BoxedDocument {
+ public:
+  explicit AnchoredDocument(std::u16string_view markup)
+      : BoxedDocument(base::StrCat({u"<!doctype html>", markup})) {
+    Layout();
+  }
+
+  void Layout() const {
+    Update();
+    GetBoxTree().Layout(PhysicalSize(LayoutUnit(800), LayoutUnit(600)));
+    (**this).EnsureFrameScrolling().PerformScrollAnchoringAdjustments();
+  }
+
+  ScrollableArea& Viewport() const { return View().EnsureScrollableArea(); }
+  ScrollableArea& Scroller(std::u16string_view id) const {
+    return To<LayoutBox>(ById(id).GetLayoutObject())->EnsureScrollableArea();
+  }
+
+  // A script's scroll by `delta`, and where that leaves `area`.
+  static std::string ScrollBy(ScrollableArea& area, const ScrollOffset& delta) {
+    area.SetProgrammaticScrollOffset(area.GetScrollOffset() + delta,
+                                     ScrollBehavior::kInstant);
+    return ToText(area.GetScrollOffset());
+  }
+  std::string ScrollBy(float x, float y) const {
+    return ScrollBy(Viewport(), ScrollOffset(x, y));
+  }
+
+  // Where the viewport is after a layout with `style` on the element `id`.
+  std::string OffsetWith(std::u16string_view id,
+                         std::u16string_view style) const {
+    SetStyle(id, style);
+    Layout();
+    return ToText(Viewport().GetScrollOffset());
+  }
+
+  // Whether the anchor of `area` is the box of `id`.
+  bool IsAnchor(std::u16string_view id, const ScrollableArea& area) const {
+    return area.GetScrollAnchor() && ById(id).GetLayoutObject() &&
+           area.GetScrollAnchor()->AnchorObject() == ById(id).GetLayoutObject();
+  }
+
+  // What a history entry keeps of the viewport's anchor, such as
+  // "#a>p at 0,-20", or "none".
+  std::string Serialized() const {
+    const SerializedAnchor anchor =
+        Viewport().EnsureScrollAnchor().GetSerializedAnchor();
+    return anchor.IsValid() ? base::StrCat({base::UTF16ToUTF8(anchor.selector),
+                                            " at ", ToText(anchor.offset)})
+                            : "none";
+  }
+
+  // Where the viewport goes for what an entry keeps, or "none".
+  std::string Restore(std::u16string_view selector,
+                      const ScrollOffset& offset) const {
+    return Viewport().RestoreScrollAnchor(
+               SerializedAnchor(std::u16string(selector), offset))
+               ? ToText(Viewport().GetScrollOffset())
+               : "none";
+  }
+};
+
+TEST(ScrollAnchorTest, NoneWhereNothingHasScrolled) {
+  const AnchoredDocument document(
+      u"<style>#s { height: 100px; overflow: hidden }"
+      u"div div { height: 300px }</style>"
+      u"<div id=s><div id=a></div><div id=b></div></div>");
+  LayoutBox& scroller = *To<LayoutBox>(document.ById(u"s").GetLayoutObject());
+  document.OffsetWith(u"a", u"height: 200px");
+  EXPECT_FALSE(scroller.GetScrollableArea());
+  EXPECT_FALSE(document.View().GetScrollableArea());
+
+  // Nor where something asked for the offset, or scrolled along the lines.
+  document.Scroller(u"s");
+  document.SetStyle(u"b", u"width: 2000px");
+  document.Layout();
+  EXPECT_EQ(document.ScrollBy(document.Scroller(u"s"), ScrollOffset(50, 0)),
+            "50,0");
+  document.OffsetWith(u"a", u"height: 250px");
+  EXPECT_FALSE(scroller.GetScrollableArea()->GetScrollAnchor());
+
+  // One that comes back to the start keeps no anchor.
+  document.ScrollBy(*scroller.GetScrollableArea(), ScrollOffset(0, 20));
+  document.OffsetWith(u"a", u"height: 200px");
+  EXPECT_TRUE(document.IsAnchor(u"a", *scroller.GetScrollableArea()));
+  document.ScrollBy(*scroller.GetScrollableArea(), ScrollOffset(0, -20));
+  document.OffsetWith(u"a", u"height: 250px");
+  EXPECT_FALSE(scroller.GetScrollableArea()->GetScrollAnchor()->AnchorObject());
+}
+
+// A non-anchoring scroll on a scroller clears scroll anchors for all parent
+// scrollers.
+TEST(ScrollAnchorTest, ClearScrollAnchorsOnAncestors) {
+  const AnchoredDocument document(
+      u"<style>body { height: 1000px } div { height: 200px }"
+      u"#scroller { height: 100px; width: 200px; overflow: scroll }</style>"
+      u"<div id=changer>abc</div><div id=anchor>def</div>"
+      u"<div id=scroller><div></div></div>");
+  document.ScrollBy(0, 250);
+  EXPECT_EQ(document.OffsetWith(u"changer", u"height: 300px"), "0,350");
+  EXPECT_TRUE(document.IsAnchor(u"anchor", document.Viewport()));
+
+  document.ScrollBy(document.Scroller(u"scroller"), ScrollOffset(0, 100));
+  EXPECT_FALSE(document.Viewport().GetScrollAnchor()->AnchorObject());
+}
+
+TEST(ScrollAnchorTest, AncestorClearingWithSiblingReference) {
+  const AnchoredDocument document(
+      u"<style>.scroller { overflow: scroll; width: 400px; height: 400px }"
+      u".space { width: 100px; height: 600px }</style>"
+      u"<div id=s1 class=scroller><div id=anchor class=space></div></div>"
+      u"<div id=s2 class=scroller><div class=space></div></div>");
+  // Set non-zero scroll offsets for #s1 and #document
+  document.ScrollBy(document.Scroller(u"s1"), ScrollOffset(0, 100));
+  document.ScrollBy(0, 100);
+  // This forces layout, during which both #s1 and #document will anchor to
+  // #anchor. Then the scroll clears #s2 and #document.
+  document.OffsetWith(u"anchor", u"height: 500px");
+  EXPECT_TRUE(document.IsAnchor(u"anchor", document.Scroller(u"s1")));
+  EXPECT_TRUE(document.IsAnchor(u"anchor", document.Viewport()));
+  document.ScrollBy(document.Scroller(u"s2"), ScrollOffset(0, 100));
+  EXPECT_TRUE(document.IsAnchor(u"anchor", document.Scroller(u"s1")));
+  EXPECT_FALSE(document.Viewport().GetScrollAnchor()->AnchorObject());
+  document.Remove(u"anchor");
+  document.Layout();
+}
+
+TEST(ScrollAnchorTest, FractionalOffsetsAreRoundedBeforeComparing) {
+  const AnchoredDocument document(
+      u"<style>body { height: 1000px }</style>"
+      u"<div id=block1 style='height: 50.4px'>abc</div>"
+      u"<div id=block2 style='height: 100px'>def</div>");
+  document.ScrollBy(0, 100);
+  EXPECT_EQ(document.OffsetWith(u"block1", u"height: 50.6px"), "0,101");
+}
+
+TEST(ScrollAnchorTest, AvoidStickyAnchorWhichMovesWithScroll) {
+  const AnchoredDocument document(
+      u"<style>body { height: 1000px }</style>"
+      u"<div id=block1 style='height: 50px'>abc</div>"
+      u"<div id=block2 style='height: 100px; position: sticky; top: 0'>def"
+      u"</div>");
+  document.ScrollBy(0, 60);
+  EXPECT_EQ(document.OffsetWith(u"block1", u"height: 100px"), "0,60");
+}
+
+TEST(ScrollAnchorTest, AnchorInScrollingDiv) {
+  const AnchoredDocument document(
+      u"<style>#scroller { overflow: scroll; width: 500px; height: 400px }"
+      u"div { height: 100px } #block2 { overflow: hidden }"
+      u"#space { height: 1000px }</style>"
+      u"<div id=scroller><div id=space>"
+      u"<div id=block1>abc</div><div id=block2>def</div></div></div>");
+  ScrollableArea& scroller = document.Scroller(u"scroller");
+  document.ScrollBy(scroller, ScrollOffset(0, 150));
+  document.OffsetWith(u"block1", u"height: 200px");
+  EXPECT_EQ(ToText(scroller.GetScrollOffset()), "0,250");
+  EXPECT_TRUE(document.IsAnchor(u"block2", scroller));
+
+  // The anchor object can be destroyed without affecting the scroll position.
+  document.Remove(u"block2");
+  document.Layout();
+  EXPECT_EQ(ToText(scroller.GetScrollOffset()), "0,250");
+}
+
+TEST(ScrollAnchorTest, RemoveScrollerWithAnchorOfTwo) {
+  const AnchoredDocument document(
+      u"<style>body { height: 2000px }"
+      u"#scroller { overflow: scroll; width: 500px; height: 400px }"
+      u"#block1 { height: 100px; width: 100px; overflow: hidden }"
+      u"#anchor { height: 1000px }</style><div id=changer1></div>"
+      u"<div id=scroller><div id=changer2></div><div id=block1></div>"
+      u"<div id=anchor></div></div>");
+  ScrollableArea& scroller = document.Scroller(u"scroller");
+  document.ScrollBy(scroller, ScrollOffset(0, 150));
+  document.ScrollBy(0, 50);
+
+  // In this layout pass both the inner and outer scroller will anchor to
+  // #anchor.
+  document.OffsetWith(u"changer1", u"height: 100px");
+  document.OffsetWith(u"changer2", u"height: 100px");
+  EXPECT_EQ(ToText(scroller.GetScrollOffset()), "0,250");
+  EXPECT_TRUE(document.IsAnchor(u"anchor", scroller));
+  EXPECT_TRUE(document.IsAnchor(u"anchor", document.Viewport()));
+
+  // Test that the inner scroller can be destroyed without crashing.
+  document.Remove(u"scroller");
+  document.Layout();
+}
+
+constexpr std::u16string_view kFlexbox =
+    u"<style>html { overflow: hidden }"
+    u"body { position: absolute; display: flex; top: 0; bottom: 0; margin: 0 }"
+    u"#scroller { overflow: auto } #spacer { width: 600px; height: 1200px }"
+    u"#before { height: 50px } #anchor { width: 100px; height: 100px }</style>"
+    u"<div id=scroller><div id=spacer>";
+
+TEST(ScrollAnchorTest, FlexboxDelayedClampingAlsoDelaysAdjustment) {
+  const AnchoredDocument document(base::StrCat(
+      {kFlexbox, u"<div id=before></div><div id=anchor></div></div></div>"}));
+  ScrollableArea& scroller = document.Scroller(u"scroller");
+  document.ScrollBy(scroller, ScrollOffset(0, 100));
+  document.OffsetWith(u"before", u"height: 100px");
+  EXPECT_EQ(ToText(scroller.GetScrollOffset()), "0,150");
+}
+
+TEST(ScrollAnchorTest, FlexboxDelayedAdjustmentRespectsStyleChanges) {
+  const AnchoredDocument document(base::StrCat(
+      {kFlexbox,
+       u"<div id=anchor style='position: relative; top: 50px'></div>"
+       u"</div></div>"}));
+  ScrollableArea& scroller = document.Scroller(u"scroller");
+  document.ScrollBy(scroller, ScrollOffset(0, 100));
+  document.OffsetWith(u"spacer", u"margin-top: 50px");
+  EXPECT_EQ(ToText(scroller.GetScrollOffset()), "0,100");
+}
+
+// Blink lays nothing out for a `transform` or an `opacity` alone, so what such
+// a change says of the box holds until something else does lay it out.
+TEST(ScrollAnchorTest, StyleOfTheAnchor) {
+  constexpr std::u16string_view kMarkup =
+      u"<style>body { height: 3000px; margin: 0 }"
+      u"#before, #anchor { height: 100px }</style>"
+      u"<div id=before></div><div id=anchor><p id=p></p></div>";
+  const auto offset_after = [&](std::u16string_view style) {
+    const AnchoredDocument document(kMarkup);
+    document.ScrollBy(0, 120);
+    document.OffsetWith(u"before", u"height: 110px");
+    document.OffsetWith(u"anchor", style);
+    return document.OffsetWith(u"before", u"height: 150px");
+  };
+  EXPECT_EQ(offset_after(u""), "0,170");
+  EXPECT_EQ(offset_after(u"color: red"), "0,170");
+  EXPECT_EQ(offset_after(u"opacity: 0.5"), "0,170");
+  EXPECT_EQ(offset_after(u"padding-top: 1px"), "0,170");
+  EXPECT_EQ(offset_after(u"transform: translateX(1px)"), "0,130");
+  EXPECT_EQ(offset_after(u"transform: translateX(1px); opacity: 0.5"), "0,130");
+  EXPECT_EQ(offset_after(u"transform: translateX(1px); padding-top: 1px"),
+            "0,170");
+
+  const AnchoredDocument document(kMarkup);
+  document.ScrollBy(0, 120);
+  document.OffsetWith(u"anchor", u"transform: translateX(1px)");
+  document.OffsetWith(u"p", u"height: 5px");
+  EXPECT_EQ(document.OffsetWith(u"before", u"height: 150px"), "0,170");
+}
+
+TEST(ScrollAnchorTest, SerializeAnchorSimple) {
+  const AnchoredDocument document(
+      u"<style>body { height: 1000px; margin: 0 } div { height: 100px }</style>"
+      u"<div id=block1>abc</div><div id=block2>def</div>");
+  document.ScrollBy(0, 150);
+  EXPECT_EQ(document.Serialized(), "#block2 at 0,-50");
+  // SerializeAnchorSetsSavedRelativeOffset.
+  document.Viewport().EnsureScrollAnchor().Clear();
+  EXPECT_EQ(document.Serialized(), "#block2 at 0,-50");
+  EXPECT_EQ(document.OffsetWith(u"block1", u"height: 200px"), "0,250");
+}
+
+// A text is told by the element that it is in, so that is where the offset
+// counts from too.
+TEST(ScrollAnchorTest, SerializeAnchorOfAText) {
+  const AnchoredDocument document(
+      u"<style>body { height: 1000px; margin: 0 }"
+      u"div { height: 100px; padding-top: 30px }</style>"
+      u"<div id=block1></div><div id=block2>def</div>");
+  document.ScrollBy(0, 150);
+  EXPECT_EQ(document.Serialized(), "#block2 at 0,-20");
+  EXPECT_TRUE(document.Viewport().GetScrollAnchor()->AnchorObject()->IsText());
+}
+
+TEST(ScrollAnchorTest, SerializeAnchorForSvgText) {
+  const AnchoredDocument document(
+      u"<style>* { margin: 0; padding: 0 } body { height: 2000px }"
+      u"#svg { width: 100px; height: 100px }</style>"
+      u"<svg id=svg width=100 height=100><text id=svg-text x=0 y=20"
+      u" font-size=20 fill=blue>Hello</text></svg>");
+  document.ScrollBy(0, 15);
+  const SerializedAnchor anchor =
+      document.Viewport().EnsureScrollAnchor().GetSerializedAnchor();
+  EXPECT_EQ(base::UTF16ToUTF8(anchor.selector), "#svg-text");
+  EXPECT_EQ(document.ScrollBy(0, -15), "0,0");
+  EXPECT_EQ(document.Restore(anchor.selector, anchor.offset), "0,15");
+}
+
+TEST(ScrollAnchorTest, SerializeAnchorUsesTheLeastSpecificSelector) {
+  const auto serialized = [](std::u16string_view markup, float y) {
+    const AnchoredDocument document(base::StrCat(
+        {u"<style>body { height: 1000px; margin: 0 }"
+         u"a, span { display: block; height: 100px }"
+         u".hundred { height: 100px } .thousand { height: 1000px }</style>",
+         markup}));
+    document.ScrollBy(0, y);
+    return document.Serialized();
+  };
+  // Its name.
+  EXPECT_EQ(serialized(u"<div id=ancestor><a class=foobar>abc</a>"
+                       u"<span class=barbaz>def</span></div>",
+                       150),
+            "#ancestor>span at 0,-50");
+  // Its class.
+  EXPECT_EQ(serialized(u"<div id=ancestor><span class=foobar>abc</span>"
+                       u"<span class='foobar barbaz'>def</span></div>",
+                       150),
+            "#ancestor>.barbaz at 0,-50");
+  // Its place.
+  EXPECT_EQ(serialized(u"<div id=ancestor><span class=foobar>abc</span>"
+                       u"<span class=foobar>def</span></div>",
+                       150),
+            "#ancestor>:nth-child(2) at 0,-50");
+  constexpr std::u16string_view kDeep =
+      u" class=thousand><div class=hundred>abc</div>"
+      u"<div class=hundred>def</div><div class=hundred>"
+      u"<div class='hundred foobar'><div class=hundred>ghi</div></div>"
+      u"<div class='hundred barbaz'></div></div></div>";
+  EXPECT_EQ(serialized(base::StrCat({u"<div id=ancestor", kDeep}), 250),
+            "#ancestor>:nth-child(3)>.foobar>div at 0,-50");
+  EXPECT_EQ(serialized(base::StrCat({u"<div", kDeep}), 250),
+            "html>body>div>:nth-child(3)>.foobar>div at 0,-50");
+  // An ID that others have too is none.
+  EXPECT_EQ(serialized(u"<div id=ancestor></div>"
+                       u"<div id=ancestor><span class=foobar>abc</span>"
+                       u"<span class=barbaz>def</span></div>",
+                       150),
+            "html>body>:nth-child(2)>.barbaz at 0,-50");
+  // A name with a prefix, as the parser of HTML makes one.
+  EXPECT_EQ(serialized(u"<div class=hundred>foobar</div>"
+                       u"<ns:div style='height: 100px; display: block'>abc"
+                       u"</ns:div>",
+                       150),
+            "html>body>ns\\:div at 0,-50");
+}
+
+TEST(ScrollAnchorTest, SerializeAnchorChangesWithScroll) {
+  const AnchoredDocument document(
+      u"<style>body { height: 1000px; margin: 0 }"
+      u"span { margin: 0; display: block; height: 100px }</style>"
+      u"<div id=ancestor><span class=foobar>abc</span>"
+      u"<span class=barbaz>def</span></div>");
+  document.ScrollBy(0, 50);
+  EXPECT_EQ(document.Serialized(), "#ancestor>.foobar at 0,-50");
+  document.ScrollBy(0, 100);
+  EXPECT_EQ(document.Serialized(), "#ancestor>.barbaz at 0,-50");
+  document.ScrollBy(0, -100);
+  EXPECT_EQ(document.Serialized(), "#ancestor>.foobar at 0,-50");
+  document.ScrollBy(0, -49);
+  EXPECT_EQ(document.Serialized(), "#ancestor>.foobar at 0,-1");
+}
+
+TEST(ScrollAnchorTest, SerializeAnchorVerticalWritingMode) {
+  const AnchoredDocument document(
+      u"<style>body { height: 100px; width: 1000px; margin: 0;"
+      u" writing-mode: vertical-lr } div { width: 100px; height: 100px }"
+      u"</style><div class=foobar>abc</div><div class=barbaz>def</div>");
+  document.ScrollBy(50, 0);
+  EXPECT_EQ(document.Serialized(), "html>body>.foobar at -50,0");
+  document.ScrollBy(25, 0);
+  EXPECT_EQ(document.Serialized(), "html>body>.foobar at -75,0");
+  document.ScrollBy(75, 0);
+  EXPECT_EQ(document.Serialized(), "html>body>.barbaz at -50,0");
+}
+
+TEST(ScrollAnchorTest, NoSelectorForTheAnchor) {
+  const AnchoredDocument long_name(base::StrCat(
+      {u"<style>body { height: 1000px; margin: 0 }</style>"
+       u"<div style='height: 100px'>foobar</div><",
+       std::u16string(501, u'a'), u" style='display: block; height: 100px'>"}));
+  long_name.ScrollBy(0, 150);
+  EXPECT_EQ(long_name.Serialized(), "none");
+
+  const AnchoredDocument pseudo_element(
+      u"<style>body { height: 1000px; margin: 0 } div { height: 100px }"
+      u"div::after { content: 'foobar'; display: block; margin-top: 50px }"
+      u"</style><div>abc</div><div>def</div>");
+  pseudo_element.ScrollBy(0, 50);
+  EXPECT_EQ(pseudo_element.Serialized(), "none");
+
+  const AnchoredDocument shadow_tree(
+      u"<style>body { height: 5000px; margin: 0 } div { height: 200px }"
+      u"</style><div id=host><template shadowrootmode=open>"
+      u"<style>div { height: 100px }</style><div></div></template></div>"
+      u"<div></div><div></div>");
+  shadow_tree.ScrollBy(0, 50);
+  EXPECT_EQ(shadow_tree.Serialized(), "none");
+  EXPECT_TRUE(shadow_tree.Viewport()
+                  .GetScrollAnchor()
+                  ->AnchorObject()
+                  ->GetNode()
+                  ->IsInShadowTree());
+}
+
+constexpr std::u16string_view kTwoBlocks =
+    u"<style>body { height: 1000px; margin: 0 } div { height: 100px }</style>"
+    u"<div id=block1>abc</div><div id=block2>def</div>";
+
+TEST(ScrollAnchorTest, RestoreAnchorSimple) {
+  const AnchoredDocument document(kTwoBlocks);
+  EXPECT_EQ(document.Restore(u"#block2", ScrollOffset()), "0,100");
+  EXPECT_EQ(document.OffsetWith(u"block1", u"height: 200px"), "0,200");
+  EXPECT_EQ(document.OffsetWith(u"block1", u"height: 50px"), "0,50");
+}
+
+TEST(ScrollAnchorTest, RestoreAnchorNonTrivialSelector) {
+  const AnchoredDocument document(
+      u"<style>body { height: 1000px; margin: 0 }"
+      u".hundred { height: 100px } .thousand { height: 1000px }</style>"
+      u"<div id=block1 class=hundred>abc</div>"
+      u"<div id=ancestor class=thousand><div class=hundred>abc</div>"
+      u"<div class=hundred>def</div><div class=hundred>"
+      u"<div class='hundred foobar'><div class=hundred>ghi</div></div>"
+      u"<div class='hundred barbaz'></div></div></div>");
+  EXPECT_EQ(document.Restore(u"#ancestor>:nth-child(3)>.foobar>div",
+                             ScrollOffset(0, -50)),
+            "0,350");
+  EXPECT_EQ(document.OffsetWith(u"block1", u"height: 200px"), "0,450");
+}
+
+TEST(ScrollAnchorTest, RestoreAnchorVerticalRlWritingMode) {
+  const AnchoredDocument document(
+      u"<style>body { height: 100px; margin: 0; writing-mode: vertical-rl }"
+      u"div.big { width: 800px } div { width: 100px; height: 100px }</style>"
+      u"<div class=big></div><div id=last></div>");
+  EXPECT_EQ(document.Restore(u"#last", ScrollOffset()), "0,0");
+}
+
+TEST(ScrollAnchorTest, RestoreAnchorFailsForInvalidSelectors) {
+  const AnchoredDocument document(kTwoBlocks);
+  for (const std::u16string_view selector :
+       {u"article", u"", u"foobar", u".md:flex", u".1", u">"}) {
+    EXPECT_EQ(document.Restore(selector, ScrollOffset()), "none");
+  }
+  EXPECT_EQ(ToText(document.Viewport().GetScrollOffset()), "0,0");
+  EXPECT_FALSE(document.Viewport().GetScrollAnchor()->AnchorObject());
+}
+
+// Ensure that when the serialized selector refers to a non-box, non-text
+// element(meaning its corresponding LayoutObject can't be the anchor object)
+// that restoration will still succeed.
+TEST(ScrollAnchorTest, RestoreAnchorSucceedsForNonBoxNonTextElement) {
+  const AnchoredDocument document(
+      u"<style>body { height: 1000px; margin: 0 } div { height: 100px }</style>"
+      u"<div id=block1>abc</div><code>some code</code>");
+  EXPECT_EQ(document.Restore(u"html>body>code", ScrollOffset()), "0,100");
+  EXPECT_EQ(document.OffsetWith(u"block1", u"height: 200px"), "0,200");
+  EXPECT_EQ(document.Serialized(), "html>body>code at 0,0");
+}
+
+TEST(ScrollAnchorTest, RestoreAnchorSucceedsWithExistingAnchorObject) {
+  const AnchoredDocument document(kTwoBlocks);
+  EXPECT_EQ(document.Restore(u"#block1", ScrollOffset()), "0,0");
+  EXPECT_TRUE(document.Viewport().GetScrollAnchor()->AnchorObject());
+  EXPECT_EQ(document.Restore(u"#block1", ScrollOffset()), "0,0");
+  EXPECT_EQ(document.Restore(u"#block2", ScrollOffset()), "none");
+}
+
+TEST(ScrollAnchorTest, RestoreAnchorNotOfAViewportWithoutAnchoring) {
+  const AnchoredDocument document(base::StrCat(
+      {u"<style>html { overflow-anchor: none }</style>", kTwoBlocks}));
+  EXPECT_EQ(document.Restore(u"#block2", ScrollOffset()), "none");
+}
+
+TEST(ScrollAnchorTest, DeleteAnonymousBlock) {
+  // Removing #deleteMe will also remove the anonymous block around the text
+  // node.
+  const AnchoredDocument document(
+      u"<div><div id=deleteMe style='height: 20000px'></div>torsk</div>");
+  document.ScrollBy(0, 20000);
+  document.Remove(u"deleteMe");
+  document.Layout();
+  EXPECT_EQ(ToText(document.Viewport().GetScrollOffset()), "0,0");
+}
+
+TEST(ScrollAnchorTest, DynamicMultiColumn) {
+  const AnchoredDocument document(
+      u"<div id=target style='container: foo / size; overflow-y: hidden;"
+      u" writing-mode: vertical-rl'>x</div>");
+  document.OffsetWith(u"target",
+                      u"container: foo / size; overflow-y: hidden;"
+                      u"writing-mode: vertical-rl; font-size: 0");
+  document.OffsetWith(u"target",
+                      u"container: foo / size; overflow-y: hidden;"
+                      u"writing-mode: vertical-rl; font-size: 0; columns: 2");
+}
+
+TEST(ScrollAnchorTest, SuppressScrollAnchorScope) {
+  {
+    const SuppressScrollAnchorScope scope(nullptr);
+  }
+  const AnchoredDocument document(kTwoBlocks);
+  document.ScrollBy(0, 150);
+  {
+    const SuppressScrollAnchorScope scope(&document.Viewport());
+    EXPECT_EQ(document.OffsetWith(u"block1", u"height: 120px"), "0,150");
+  }
+  // The anchor is still where it was found.
+  EXPECT_EQ(document.OffsetWith(u"block1", u"height: 130px"), "0,180");
+}
+
+}  // namespace
+
+}  // namespace mitto
