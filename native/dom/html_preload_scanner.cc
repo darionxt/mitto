@@ -62,7 +62,6 @@
 #include <utility>
 
 #include "base/memory/raw_ref.h"
-#include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/per_isolate_data.h"
@@ -72,6 +71,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_write_intervention.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/html_dimension.h"
 #include "mitto/dom/html_image_element.h"
 #include "mitto/dom/html_link_element.h"
 #include "mitto/dom/html_parser_idioms.h"
@@ -84,6 +84,7 @@
 #include "mitto/encoding/text_encoding_registry.h"
 #include "mitto/encoding/url_with_encoding.h"
 #include "mitto/mime_types.h"
+#include "ui/gfx/geometry/size_f.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -190,47 +191,6 @@ std::optional<PreloadRequest> CreatePreloadRequestIfNeeded(
 }
 
 }  // namespace
-
-std::optional<HtmlDimension> ParseDimensionValue(std::u16string_view input) {
-  size_t current = 0;
-  while (current < input.size() && IsHtmlSpace(input[current])) {
-    ++current;
-  }
-  const size_t number_start = current;
-  if (current >= input.size() || !base::IsAsciiDigit(input[current])) {
-    return std::nullopt;
-  }
-  while (current < input.size() && base::IsAsciiDigit(input[current])) {
-    ++current;
-  }
-  if (current < input.size() && input[current] == '.') {
-    ++current;
-    while (current < input.size() && base::IsAsciiDigit(input[current])) {
-      ++current;
-    }
-  }
-  double value = 0;
-  if (!base::StringToDouble(
-          base::UTF16ToUTF8(input.substr(number_start, current - number_start)),
-          &value)) {
-    // "1." does not convert, though Blink's CharactersToDouble() takes it.
-    if (!base::StringToDouble(base::UTF16ToUTF8(input.substr(
-                                  number_start, current - number_start - 1)),
-                              &value)) {
-      return std::nullopt;
-    }
-  }
-  HtmlDimension dimension;
-  dimension.value = value;
-  if (current < input.size()) {
-    if (input[current] == '%') {
-      dimension.kind = HtmlDimension::Kind::kPercentage;
-    } else if (input[current] == '*') {
-      dimension.kind = HtmlDimension::Kind::kRelative;
-    }
-  }
-  return dimension;
-}
 
 PreloadRequest::PreloadRequest() = default;
 PreloadRequest::PreloadRequest(const PreloadRequest&) = default;
@@ -1117,7 +1077,10 @@ TokenPreloadScanner::TokenPreloadScanner(Document& document,
       device_pixel_ratio_(1) {
   if (Window* const window = document.DefaultView()) {
     media_values_ = CachedMediaValuesFor(*window);
-    device_pixel_ratio_ = static_cast<float>(window->DevicePixelRatio());
+    device_pixel_ratio_ = window->LayoutZoomFactor();
+    if (window->IsViewportSizeOutdated()) {
+      window_with_outdated_viewport_ = window;
+    }
   }
   media_values_.strict_mode = !document.InQuirksMode();
   css_scanner_.SetReferrerPolicy(referrer_policy_);
@@ -1260,6 +1223,9 @@ void TokenPreloadScanner::Scan(const HtmlToken& token,
       if (!foreign_content_stack_.empty()) {
         foreign_content = foreign_content_stack_.back();
       }
+      if (window_with_outdated_viewport_ && GoesByViewport(tag, token)) {
+        UpdateViewport();
+      }
       StartTagScanner scanner(tag, media_values_, features_,
                               device_pixel_ratio_, scanner_type_,
                               foreign_content);
@@ -1281,6 +1247,41 @@ void TokenPreloadScanner::Scan(const HtmlToken& token,
     default:
       return;
   }
+}
+
+bool TokenPreloadScanner::GoesByViewport(std::u16string_view tag,
+                                         const HtmlToken& token) const {
+  const bool is_source = tag == u"source" && in_picture_;
+  if (((tag == u"img" || is_source) && TokenAttribute(token, u"srcset")) ||
+      (tag == u"link" && TokenAttribute(token, u"imagesrcset"))) {
+    return true;
+  }
+  if (!is_source && tag != u"link" && tag != u"style") {
+    return false;
+  }
+  const std::u16string* const media = TokenAttribute(token, u"media");
+  if (!media) {
+    return false;
+  }
+  MediaQueryResultFlags flags;
+  MediaQueryEvaluator(media_values_, &flags)
+      .Eval(*ParseMediaQuerySet(*media, features_));
+  return flags.GoesByViewport();
+}
+
+void TokenPreloadScanner::UpdateViewport() {
+  Window* const window = window_with_outdated_viewport_.Get();
+  window_with_outdated_viewport_.Clear();
+  if (!window->IsInFrame()) {
+    return;
+  }
+  window->UpdateViewportSize();
+  const gfx::SizeF viewport = window->ViewportSize();
+  media_values_.viewport_width = viewport.width();
+  media_values_.viewport_height = viewport.height();
+  // Its element's zoom may have changed with it.
+  device_pixel_ratio_ = window->LayoutZoomFactor();
+  media_values_.device_pixel_ratio = device_pixel_ratio_;
 }
 
 void TokenPreloadScanner::UpdatePredictedBaseUrl(const HtmlToken& token) {

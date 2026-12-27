@@ -60,6 +60,7 @@
 
 #include "base/memory/raw_ref.h"
 #include "base/memory/weak_ptr.h"
+#include "mitto/dom/animation/animation_clock.h"
 #include "mitto/dom/sandbox_flags.h"
 #include "mitto/dom/user_activation_state.h"
 #include "url/gurl.h"
@@ -320,6 +321,8 @@ class Frame {
   // Frame::NotifyUserActivationInFrame().
   void NotifyUserActivationInFrame();
 
+  // When its element got it.
+  const AnimationClock::Moment created_ = AnimationClock::CurrentMoment();
   int navigation_disable_count_ = 0;
   UserActivationState user_activation_state_;
   HistoryUserActivationState history_user_activation_state_;

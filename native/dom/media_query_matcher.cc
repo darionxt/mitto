@@ -23,6 +23,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/media_query_list.h"
@@ -94,6 +95,9 @@ void MediaQueryMatcher::ListenersChanged(MediaQueryList& list) {
        around = DocumentAround(*around)) {
     around->RequestLayoutInFrame(LayoutReason::kMediaQueriesOfFrames);
   }
+  if (AwaitsResize()) {
+    document_->EnsureFrameScrolling().ResizeListenersChanged();
+  }
 }
 
 void MediaQueryMatcher::MediaFeaturesChanged() {
@@ -106,6 +110,23 @@ void MediaQueryMatcher::MediaFeaturesChanged() {
           *list, *bindings::MakeGarbageCollected<MediaQueryListEvent>(*list));
     }
   }
+}
+
+void MediaQueryMatcher::UpdateAnswers() {
+  for (MediaQueryList* const list : media_lists_.ToVector()) {
+    if (list) {
+      list->MediaFeaturesChanged();
+    }
+  }
+}
+
+bool MediaQueryMatcher::AwaitsResize() const {
+  for (size_t i = 0; i < listened_to_.size(); ++i) {
+    if (listened_to_[i]->IsViewportDependent()) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // static

@@ -227,7 +227,7 @@ bool LayoutBox::IsMonolithicInBlink() const {
   return IsInline() || IsSemiReplaced() || IsLayoutReplaced() ||
          IsLayoutOutsideListMarker() || IsScrollContainer() ||
          (Parent() && IsWritingModeRoot()) || ShouldApplySizeContainment() ||
-         Style().HasLineClamp();
+         IsFrameSet() || Style().HasLineClamp();
 }
 
 bool LayoutBox::CreatesNewFormattingContext() const {

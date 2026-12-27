@@ -677,6 +677,18 @@ bool LayoutObject::IsImage() const {
   return false;
 }
 
+bool LayoutObject::IsLayoutEmbeddedContent() const {
+  return false;
+}
+
+bool LayoutObject::IsFrame() const {
+  return false;
+}
+
+bool LayoutObject::IsFrameSet() const {
+  return false;
+}
+
 bool LayoutObject::IsCanvas() const {
   return false;
 }
