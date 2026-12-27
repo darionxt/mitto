@@ -68,6 +68,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/frame_loader.h"
 #include "mitto/dom/remote_window.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
@@ -505,7 +506,7 @@ bool FrameLoadsFromCache(const Window& window) {
     if (document.LoadEventFinished()) {
       return false;
     }
-    if (document.IsLoadedByTraversal()) {
+    if (document.LoadType() == FrameLoadType::kBackForward) {
       return true;
     }
   }

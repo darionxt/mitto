@@ -1,0 +1,52 @@
+<!doctype html>
+<meta charset=utf-8>
+<title>d</title>
+<style>
+  html { overflow-anchor: none }
+  body { margin: 0 }
+</style>
+<script>
+  // What tests/navigation_scroll_cases.js loads in its frames. The frame's name has the case's options, which stay as
+  // the frame goes from one document to the next.
+  const options = JSON.parse(window.name || "{}");
+  const trace = [];
+  const at = () => `${scrollX},${scrollY}`;
+  // A read lays the document out, so a case whose events read nothing shows what the frames do alone.
+  const note = (what) => trace.push(options.reads ? `${what} ${at()}` : what);
+  const change = (when) => {
+    if (options.above === when) document.getElementById("above").style.height = "500px";
+    if (options.grow === when) document.getElementById("below").style.height = "3000px";
+    if (options.scroll === when) scrollTo(0, 70);
+  };
+  if (options.style) document.documentElement.style.cssText = options.style;
+  if (options.restoration) history.scrollRestoration = options.restoration;
+  document.addEventListener("DOMContentLoaded", () => { note("DOMContentLoaded"); change("DOMContentLoaded"); });
+  document.addEventListener("scroll", () => trace.push(`scroll ${at()}`));
+  document.addEventListener("scrollend", () => trace.push(`scrollend ${at()}`));
+  for (const type of ["load", "pageshow", "popstate", "hashchange"]) {
+    addEventListener(type, () => { note(type); change(type); });
+  }
+  addEventListener("load", async () => {
+    for (let i = 1; i <= 3; ++i) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      trace.push(`frame ${i} ${at()}`);
+      change(`frame ${i}`);
+    }
+    trace.push("done");
+  });
+  // Holds the load event back for as long as the server holds the script, which has a URL of its own for each kind of
+  // navigation, so that no cache has it.
+  if (options.waits) {
+    const [{ type }] = performance.getEntriesByType("navigation");
+    document.head.append(Object.assign(document.createElement("script"), { src: `/held.js?${options.waits}-${type}` }));
+  }
+</script>
+<div id=above></div>
+<div style="height: 1000px"></div>
+<div id=target tabindex=-1 style="height: 50px"></div>
+<a name=named style="display: block; height: 50px"></a>
+<div id=below></div>
+<script>
+  if (!options.grow) document.getElementById("below").style.height = "3000px";
+  change("parsing");
+</script>
