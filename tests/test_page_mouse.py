@@ -6,6 +6,7 @@ replayed here. CASES has what else the mouse may move over. docs/runtime.md, "In
 """
 
 import concurrent.futures
+import dataclasses
 import http.server
 import threading
 import time
@@ -18,6 +19,7 @@ import pytest
 import mitto
 from mitto import _native
 from mitto._errors import PageError, PageInputError
+from mitto._input import key_samples, move_samples
 from tests.local_server import QuietServer
 from tests.page_tasks import start_task
 from tools.capture.input_form import input_normal_form
@@ -81,6 +83,16 @@ _FRAMES = {
       });
     </script>""",
 }
+# Logs what comes for each move without waiting for a frame, in the page and in its frames, which are of its site.
+_LISTEN_TO_RAW_UPDATES = """
+  for (const shown of [document, ...[...document.querySelectorAll("iframe")].map((frame) => frame.contentDocument)]) {
+    shown.addEventListener("pointerrawupdate", (event) => {
+      put(shown === document ? "page" : "frame", [
+        event.type, nameOf(event.target), `${event.clientX},${event.clientY}`, event.view === window,
+        event.cancelable, event.composed, event.getCoalescedEvents().length, event.getPredictedEvents().length,
+      ].join(" "));
+    }, true);
+  }"""
 
 
 def _boundaries(events: str) -> list[str]:
@@ -311,13 +323,39 @@ CASES = {
             ],
         },
     ),
+    "raw updates": Case(
+        '<div id="before"></div><iframe src="/frame" style="left: 100px; top: 50px"></iframe>',
+        [(50, 60), _LISTEN_TO_RAW_UPDATES, (60, 60), (150, 60)],
+        {
+            "page": [
+                *_boundaries(
+                    "over before < null, enter document < null, enter html < null, enter body < null, "
+                    "enter before < null"
+                ),
+                *_moves("before 50,60"),
+                "pointerrawupdate before 60,60 true false true 1 0",
+                *_moves("before 60,60"),
+                *_boundaries("out before < iframe, leave before < iframe, over iframe < before, enter iframe < before"),
+            ],
+            "frame": [
+                # Its place is that in the page, whose window it names.
+                "pointerrawupdate inside 150,60 true false true 1 0",
+                *_boundaries(
+                    "over inside < null, enter document < null, enter html < null, enter body < null, "
+                    "enter inside < null"
+                ),
+                *_moves("inside 50,10"),
+            ],
+        },
+    ),
 }
 
 
 class CaseHandler(http.server.BaseHTTPRequestHandler):
     """Gives the page of each case at its number, such as /0, one with nothing in it at /, what the frames show at /frame,
     at /asking a frame that says at each move whether another waits, at /removing one that also removes its own frame, at
-    /blocked one that waits for a style sheet, /never, which doesn't come, and at /unfinished one whose body doesn't."""
+    /silent a page that listens to nothing, at /blocked one that waits for a style sheet, /never, which doesn't come, and
+    at /unfinished one whose body doesn't."""
 
     def do_GET(self) -> None:
         name = self.path.strip("/")
@@ -334,7 +372,8 @@ class CaseHandler(http.server.BaseHTTPRequestHandler):
             return
         body = list(CASES.values())[int(name)].body if name.isdecimal() else _FRAMES.get(name, "")
         other = f"http://localhost:{cast(http.server.HTTPServer, self.server).server_port}"
-        head = _STYLE + _LISTENER + ("<link rel=stylesheet href=/never>" if name == "blocked" else "")
+        head = _STYLE + ("" if name == "silent" else _LISTENER)
+        head += "<link rel=stylesheet href=/never>" if name == "blocked" else ""
         page = f"<!DOCTYPE html><title>t</title>{head}<body>{body.replace('OTHER', other)}</body>"
         data = page.encode()
         self.send_response(200)
@@ -416,6 +455,52 @@ def test_the_events_of_a_place_are_chromes(session: mitto.Session, url: str, nam
             else:
                 _move(page, *step)
         assert _taken(page) == case.logs
+
+
+# What a window hears by listeners in the capture phase for the enter and leave events of WINDOW_LISTENER_PLACES, by what
+# else listens for them. Chrome gives such an event only where the target has a listener or a node around it one in the
+# capture phase, and doesn't ask the window. As Chrome for Testing 157.0.8103.79 gave them on macOS, headless, from
+# Input.dispatchMouseEvent, twice.
+WINDOW_LISTENER_CASES: dict[str, tuple[str, list[str]]] = {
+    "alone": ("0", []),
+    "with the document": (
+        "document.addEventListener(type, () => {}, true)",
+        [
+            *(f"pointerenter {name}" for name in ("document", "html", "body", "outer", "inner")),
+            *(f"mouseenter {name}" for name in ("document", "html", "body", "outer", "inner")),
+            *("pointerleave inner", "mouseleave inner", "pointerleave outer", "mouseleave outer"),
+        ],
+    ),
+    "with the target": (
+        "inner.addEventListener(type, () => {})",
+        ["pointerenter inner", "mouseenter inner", "pointerleave inner", "mouseleave inner"],
+    ),
+}
+WINDOW_LISTENER_PLACES = [(50, 50), (150, 150), (400, 300)]
+
+
+def window_listener_script(other: str) -> str:
+    """Has the window of /silent listen, and run `other` for each type."""
+    return f"""{{
+      document.body.innerHTML = '<div id="outer" style="width: 200px; height: 200px"><div id="inner"></div></div>';
+      window.heard = [];
+      for (const type of ["pointerenter", "pointerleave", "mouseenter", "mouseleave"]) {{
+        addEventListener(type, ({{target}}) => {{
+          heard.push(`${{type}} ${{target === document ? "document" : target.id || target.localName}}`);
+        }}, true);
+        {other};
+      }}
+    }} 0"""
+
+
+@pytest.mark.parametrize("name", WINDOW_LISTENER_CASES)
+def test_a_listener_of_the_window_alone_hears_no_enter_or_leave(session: mitto.Session, url: str, name: str) -> None:
+    other, heard = WINDOW_LISTENER_CASES[name]
+    with _open_page(session, f"{url}silent") as page:
+        page.evaluate(window_listener_script(other), timeout=_TIMEOUT)
+        for x, y in WINDOW_LISTENER_PLACES:
+            _move(page, x, y)
+        assert page.evaluate("heard", timeout=_TIMEOUT) == heard
 
 
 def _window_events(form: Mapping[str, RecordValue]) -> list[dict[str, Any]]:
@@ -614,6 +699,178 @@ def test_a_frame_has_the_moves_since_the_one_before(page: Any) -> None:
     assert times[-1] - times[0] > 90 - 25
 
 
+def test_a_raw_update_has_the_moves_that_wait(page: Any) -> None:
+    _move(page, 0, 10)
+    page.evaluate(
+        """{
+          window.seen = [];
+          for (const type of ["pointerrawupdate", "pointermove"]) {
+            addEventListener(type, (event) => {
+              seen.push([type, event.clientX, event.movementX, event.getCoalescedEvents().map((one) => one.clientX)]);
+            });
+          }
+        } 0""",
+        timeout=_TIMEOUT,
+    )
+    _move(page, 1, 10)
+    # The first raw update has no other before it to have moved from.
+    assert page.evaluate("seen.splice(0)", timeout=_TIMEOUT) == [
+        ["pointerrawupdate", 1, 0, [1]],
+        ["pointermove", 1, 1, [1]],
+    ]
+    _hold_frames(page)
+    page.mouse.move([(x, 10, x / 100) for x in range(2, 11)], timeout=_TIMEOUT)
+    assert page.evaluate("seen", timeout=_TIMEOUT) == [
+        ["pointerrawupdate", 10, 9, list(range(2, 11))],
+        ["pointermove", 10, 9, list(range(2, 11))],
+    ]
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        "document.body.onpointerrawupdate = () => { seen += 1; };",
+        # A listener comes to the document with its element.
+        """{
+          const cover = new DOMParser().parseFromString("<div style='position: fixed; inset: 0'>", "text/html").body.firstChild;
+          cover.addEventListener("pointerrawupdate", () => { seen += 1; });
+          document.body.append(cover);
+        }""",
+    ],
+    ids=["an attribute", "an element of another document"],
+)
+def test_a_listener_of_a_node_gets_raw_updates(page: Any, script: str) -> None:
+    # The first move in the viewport counts twice.
+    _move(page, 5, 5)
+    page.evaluate(f"window.seen = 0; {script} 0", timeout=_TIMEOUT)
+    _move(page, 10, 10)
+    assert page.evaluate("seen", timeout=_TIMEOUT) == 1
+
+
+def test_a_raw_update_moves_from_the_last_that_was_given(page: Any) -> None:
+    _move(page, 5, 10)
+    page.evaluate(
+        """window.seen = [];
+        window.listen = () => {
+          addEventListener("pointerrawupdate", (event) => seen.push([event.clientX, event.movementX]), {once: true});
+        };
+        listen(); 0""",
+        timeout=_TIMEOUT,
+    )
+    _move(page, 10, 10)
+    # Nobody listens now, so that this move gives none.
+    _move(page, 20, 10)
+    page.evaluate("listen(); 0", timeout=_TIMEOUT)
+    _move(page, 40, 10)
+    assert page.evaluate("seen", timeout=_TIMEOUT) == [[10, 0], [40, 30]]
+
+
+def test_an_insecure_context_gets_no_raw_updates(session: mitto.Session) -> None:
+    with _open_page(session, "about:blank") as page:
+        _move(page, 5, 5)
+        page.evaluate(
+            """window.seen = [];
+            for (const type of ["pointerrawupdate", "pointermove"]) addEventListener(type, () => seen.push(type)); 0""",
+            timeout=_TIMEOUT,
+        )
+        _move(page, 10, 10)
+        assert page.evaluate("[isSecureContext, seen]", timeout=_TIMEOUT) == [False, ["pointermove"]]
+
+
+def test_without_the_feature_that_forbids_it_an_insecure_context_gets_raw_updates(
+    monkeypatch: pytest.MonkeyPatch, session: mitto.Session
+) -> None:
+    to_option = _native.PageFeatures.to_option
+
+    def without_feature(features: _native.PageFeatures) -> dict[str, object]:
+        disabled = (*features.disable_blink_features, "PointerRawUpdateOnlyInSecureContext")
+        return to_option(dataclasses.replace(features, disable_blink_features=disabled))
+
+    monkeypatch.setattr(_native.PageFeatures, "to_option", without_feature)
+    with _open_page(session, "about:blank") as page:
+        _move(page, 5, 5)
+        page.evaluate(
+            """window.seen = [];
+            for (const type of ["pointerrawupdate", "pointermove"]) addEventListener(type, () => seen.push(type)); 0""",
+            timeout=_TIMEOUT,
+        )
+        _move(page, 10, 10)
+        seen = page.evaluate("[isSecureContext, seen]", timeout=_TIMEOUT)
+        assert seen == [False, ["pointerrawupdate", "pointermove"]]
+
+
+def test_moves_on_a_line_predict_the_next(page: Any) -> None:
+    page.evaluate(
+        """{
+          window.moves = [];
+          addEventListener("pointermove", (event) => {
+            const place = (one) => [one.clientX, one.timeStamp, one.screenX];
+            const predicted = event.getPredictedEvents();
+            moves.push({
+              all: event.getCoalescedEvents().map(place), predicted: predicted.map(place),
+              same: predicted.every((one) => one.type === "pointermove" && one.isTrusted && !one.bubbles
+                && !one.cancelable && one.target === event.target && one.clientY === event.clientY),
+            });
+          });
+        } 0""",
+        timeout=_TIMEOUT,
+    )
+    page.mouse.move([(10 + 4 * x, 10, x * 0.008) for x in range(100)], timeout=_TIMEOUT)
+    moves = page.evaluate("moves", timeout=_TIMEOUT)
+
+    line: list[float] = []
+    steady = 0
+    for move in moves:
+        for _, at, _ in move["all"]:
+            # A page's times are to 0.1 ms, so an interval near the predictor's 20 ms may be on either side of it.
+            if line and at - line[-1] > 19.8:
+                line = []
+            line.append(at)
+        if len(line) < 10:
+            continue
+        steady += 1
+        [x, at, screen] = move["all"][-1]
+        places = [place for place, _, _ in move["predicted"]]
+        times = [time for _, time, _ in move["predicted"]]
+        assert move["same"]
+        assert places
+        assert [x, *places] == sorted({x, *places})
+        assert [at, *times] == sorted({at, *times})
+        assert times[-1] - at < 25.2
+        # Only the place in the page is predicted.
+        assert {screen for _, _, screen in move["predicted"]} == {screen}
+    assert steady > 0
+
+
+def test_a_raw_update_in_its_turn_ends_the_line_that_is_predicted(page: Any) -> None:
+    # Blink's queue keeps the raw updates of the last two moves until the script ends, and the second key then sends them
+    # out before the moves, which starts the predictor again. The first key has no character, so that no other waits.
+    page.evaluate(
+        """{
+          window.seen = [];
+          let holds = false;
+          addEventListener("pointerrawupdate", () => {});
+          addEventListener("pointermove", (event) => {
+            if (holds) seen.push([event.getCoalescedEvents().length, event.getPredictedEvents().length]);
+          });
+          addEventListener("keydown", (event) => {
+            if (event.key !== "F7") return;
+            holds = true;
+            const end = performance.now() + 20000;
+            while (performance.now() < end && !navigator.scheduling.isInputPending()) {}
+          });
+        } 0""",
+        timeout=_TIMEOUT,
+    )
+    samples = move_samples([(10 + 4 * x, 10, x * 0.008) for x in range(20)], 1.0)
+    samples += key_samples("F7", down=True, after=None)
+    samples += move_samples([(90, 10, 0.008), (94, 10, 0.016)], 1.0)
+    samples += key_samples("b", down=True, after=None) + key_samples("b", down=False, after=None)
+    page._play(samples + key_samples("F7", down=False, after=None), _TIMEOUT)
+    # A move that is there as the first key goes out joins those before it.
+    assert page.evaluate("seen", timeout=_TIMEOUT) in ([[2, 0]], [[1, 0]], [])
+
+
 def test_the_move_into_a_frame_of_another_site_joins_those_before_it(session: mitto.Session, url: str) -> None:
     # The page and the frame have a process each in Chrome, whose browser tells the page's of that move too: there it
     # waits behind the others for the page's next frame.
@@ -749,6 +1006,165 @@ def test_a_key_comes_behind_the_moves_before_it(page: Any) -> None:
         page.keyboard.down("a", timeout=_TIMEOUT)
         moving.result(_TIMEOUT)
     assert page.evaluate("seen", timeout=_TIMEOUT) == ["mousemove", "keydown"]
+
+
+def _moved(place: str, count: int) -> list[str]:
+    return [f"pointermove {place} of {count}", f"mousemove {place}"]
+
+
+# Places that the mouse goes to and keys that go down and up, but for Shift, which goes the way that is said, and what the
+# window hears of them, with whether it listens for pointerrawupdate. All of them come while a script runs. As Chrome for
+# Testing 157.0.8103.79 gave them on macOS, headless, from DevTools' Input domain, twice.
+_WAITING_CASES: dict[str, tuple[bool, list[tuple[int, int] | str], list[str]]] = {
+    "a key between moves": (False, [(50, 50), "a", (60, 60)], [*_moved("60,60", 2), "keydown a", "keyup a"]),
+    "keys between moves": (
+        False,
+        ["a", (50, 50), "b", (60, 60), "a", (70, 70)],
+        ["keydown a", "keyup a", *_moved("70,70", 3), "keydown b", "keyup b", "keydown a", "keyup a"],
+    ),
+    "a key that the moves have": (
+        False,
+        [(50, 50), "+Shift", (60, 60), "-Shift"],
+        [*_moved("50,50", 1), "keydown Shift", *_moved("60,60", 1), "keyup Shift"],
+    ),
+    "a key between raw updates": (
+        True,
+        [(50, 50), "a", (60, 60)],
+        ["pointerrawupdate 60,60 of 2", *_moved("60,60", 2), "keydown a", "keyup a"],
+    ),
+}
+
+
+def _play_at_once(page: Any, steps: Sequence[tuple[int, int] | str]) -> None:
+    samples = b""
+    for step in steps:
+        if not isinstance(step, str):
+            samples += move_samples([(*step, 0)], 1.0)
+        elif step[0] in "+-":
+            samples += key_samples(step[1:], down=step[0] == "+", after=None)
+        else:
+            samples += key_samples(step, down=True, after=None) + key_samples(step, down=False, after=None)
+    page._play(samples, _TIMEOUT)
+
+
+def _list_events(page: Any, *, has_raw_updates: bool = False) -> None:
+    """Have the page's window list the events that _WAITING_CASES tells of in `seen`."""
+    types = ["pointermove", "mousemove", "keydown", "keyup", *(["pointerrawupdate"] if has_raw_updates else [])]
+    page.evaluate(
+        f"""{{
+          window.seen = [];
+          for (const type of {types}) addEventListener(type, (event) => {{
+            const place = event.key ?? `${{event.clientX}},${{event.clientY}}`;
+            const count = event.getCoalescedEvents ? ` of ${{event.getCoalescedEvents().length}}` : "";
+            seen.push(`${{type}} ${{place}}${{count}}`);
+          }});
+        }} 0""",
+        timeout=_TIMEOUT,
+    )
+
+
+@pytest.mark.parametrize("name", _WAITING_CASES)
+def test_a_move_joins_the_one_before_a_key_while_both_wait(page: Any, name: str) -> None:
+    has_raw_updates, steps, seen = _WAITING_CASES[name]
+    _move(page, 20, 20)
+    _list_events(page, has_raw_updates=has_raw_updates)
+    _hold_until_input(page, 20_000, then=500)
+    _play_at_once(page, steps)
+    assert page.evaluate("seen", timeout=_TIMEOUT) == seen
+
+
+# A frame of another site has a process and a queue of its own in Chrome, and the page, which has the focus, gets the key.
+@pytest.mark.parametrize(
+    ("start", "steps", "seen"),
+    [
+        ((150, 60), [(160, 60), "a", (40, 60)], ["keydown a", "keyup a", *_moved("40,60", 1)]),
+        # The page has the move into the frame too.
+        ((40, 60), [(50, 60), "a", (150, 60), (60, 60)], [*_moved("60,60", 3), "keydown a", "keyup a"]),
+    ],
+    ids=["out of the frame", "into the frame and out"],
+)
+def test_a_move_joins_the_one_before_a_key_in_the_process_of_the_key(
+    session: mitto.Session, url: str, start: tuple[int, int], steps: list[tuple[int, int] | str], seen: list[str]
+) -> None:
+    with _open_page(session, f"{url}{list(CASES).index('a frame of another site')}") as page:
+        _move(page, *start)
+        _list_events(page)
+        _hold_until_input(page, 20_000, then=500)
+        _play_at_once(page, steps)
+        assert page.evaluate("seen", timeout=_TIMEOUT) == seen
+
+
+# By the source of Blink's MainThreadEventQueue: the raw update of the first move has gone out, so that the next one's has
+# none to join and keeps its place behind the key, and the one after that joins it there.
+@pytest.mark.parametrize(
+    ("steps", "seen"),
+    [
+        (["a", (60, 60)], [*_moved("60,60", 2), "keydown a", "keyup a", "pointerrawupdate 60,60 of 1"]),
+        (
+            ["a", (60, 60), "b", (70, 70)],
+            [
+                *_moved("70,70", 3),
+                "keydown a",
+                "keyup a",
+                "pointerrawupdate 70,70 of 2",
+                "keydown b",
+                "keyup b",
+            ],
+        ),
+    ],
+    ids=["one key", "two keys"],
+)
+def test_a_raw_update_with_none_to_join_stays_behind_the_key(
+    page: Any, steps: list[tuple[int, int] | str], seen: list[str]
+) -> None:
+    _move(page, 20, 20)
+    _list_events(page, has_raw_updates=True)
+    _play_during_raw_update(page, (50, 50), steps)
+    assert page.evaluate("seen", timeout=_TIMEOUT) == ["pointerrawupdate 50,50 of 1", *seen]
+
+
+# By the source of Blink's PointerEventManager, which makes no event then, so that the movement of the next one is from the
+# last that it made.
+def test_a_raw_update_behind_the_key_that_ends_its_listeners_does_not_count(page: Any) -> None:
+    # The first move into the window makes two reports.
+    _move(page, 20, 20)
+    page.evaluate(
+        """{
+          window.seen = [];
+          const note = (event) => seen.push([event.type, event.clientX, event.movementX]);
+          window.listen = () => addEventListener("pointerrawupdate", note);
+          listen();
+          addEventListener("keydown", () => { seen.push("keydown"); removeEventListener("pointerrawupdate", note); });
+        } 0""",
+        timeout=_TIMEOUT,
+    )
+    _play_during_raw_update(page, (50, 50), ["a", (60, 60)])
+    page.evaluate("listen(); 0", timeout=_TIMEOUT)
+    _move(page, 80, 80)
+    seen = page.evaluate("seen", timeout=_TIMEOUT)
+    assert seen == [["pointerrawupdate", 50, 0], "keydown", ["pointerrawupdate", 80, 30]]
+
+
+def _play_during_raw_update(page: Any, place: tuple[int, int], steps: Sequence[tuple[int, int] | str]) -> None:
+    """Move to `place`, and play `steps` while the first listener of its raw update still runs."""
+    page.evaluate(
+        """addEventListener("pointerrawupdate", () => {
+          console.log("the first raw update runs");
+          let end = performance.now() + 20000;
+          while (performance.now() < end && !navigator.scheduling.isInputPending()) {}
+          end = performance.now() + 500;
+          while (performance.now() < end) {}
+        }, {once: true}); 0""",
+        timeout=_TIMEOUT,
+    )
+    with concurrent.futures.ThreadPoolExecutor(1) as pool:
+        moving = pool.submit(_play_at_once, page, [place])
+        end = time.monotonic() + _TIMEOUT
+        while all(message.text != "the first raw update runs" for message in page.console_messages):
+            assert time.monotonic() < end, "no raw update came"
+            time.sleep(0.001)
+        _play_at_once(page, steps)
+        moving.result(_TIMEOUT)
 
 
 def test_a_selector_is_for_the_page_behind_the_moves_before_it(page: Any) -> None:

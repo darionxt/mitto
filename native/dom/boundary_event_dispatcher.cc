@@ -62,6 +62,8 @@ Ancestors BuildAncestorChain(Node* target) {
   return ancestors;
 }
 
+// Whether one of `ancestors` listens in the capture phase. Their window may do
+// so too, but Chrome doesn't ask it.
 bool HasCapturingListeners(const Ancestors& ancestors,
                            std::u16string_view type) {
   return std::ranges::any_of(
