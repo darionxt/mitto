@@ -17,6 +17,7 @@ import pytest
 
 import mitto
 from mitto import _native
+from mitto._input import key_samples, move_samples
 from tests.local_server import QuietServer
 
 _TIMEOUT = 30
@@ -327,7 +328,17 @@ _IMAGE = (
   yes.ondrop = ({dataTransfer}) => got.push(dataTransfer.getData("text/uri-list"), dataTransfer.getData("text/html"));
 </script>"""
 )
-_PAGES: Sequence[str] = [*(case.body for case in CASES.values()), _REST, _SELECTION, _IMAGE]
+_GIVEN_TEXT = (
+    '<div id="a" class="box" draggable="true"></div>'
+    + _TAKER
+    + """<script>
+  const got = [];
+  let text;
+  a.ondragstart = ({dataTransfer}) => dataTransfer.setData("text/plain", text);
+  yes.ondrop = ({dataTransfer}) => got.push(...dataTransfer.types, dataTransfer.getData("text/uri-list"));
+</script>"""
+)
+_PAGES: Sequence[str] = [*(case.body for case in CASES.values()), _REST, _SELECTION, _IMAGE, _GIVEN_TEXT]
 
 
 class _CaseHandler(http.server.BaseHTTPRequestHandler):
@@ -445,3 +456,39 @@ def test_a_drag_takes_the_url_and_the_markup_of_an_image(session: mitto.Session,
         for step in ((50, 50), "+left", (250, 50), "over yes", "-left"):
             _do(page, step)
         assert page.evaluate("got", timeout=_TIMEOUT) == page.evaluate("[i.src, i.outerHTML]", timeout=_TIMEOUT)
+
+
+# By the source of Chrome's OSExchangeDataProviderWin, which looks for a URL in the text that Windows gives it.
+@pytest.mark.parametrize(
+    ("text", "dropped"),
+    [
+        ("https://example.com/a b", ["text/plain", "text/uri-list", "https://example.com/a%20b"]),
+        (" HTTP://EXAMPLE.com", ["text/plain", "text/uri-list", "http://example.com/"]),
+        ("mailto:a@example.com", ["text/plain", ""]),
+        ("example.com", ["text/plain", ""]),
+    ],
+)
+def test_a_dragged_text_that_is_a_url_is_dropped_as_one_too(
+    session: mitto.Session, url: str, text: str, dropped: list[str]
+) -> None:
+    with _open_page(session, url, _GIVEN_TEXT) as page:
+        page.evaluate(f"text = {text!r}, 0", timeout=_TIMEOUT)
+        for step in ((50, 50), "+left", (250, 50), "over yes", "-left"):
+            _do(page, step)
+        assert page.evaluate("got", timeout=_TIMEOUT) == dropped
+
+
+# By the source of Blink's WebFrameWidgetImpl, which passes over the page's input from the moment that a drag starts,
+# and of Windows' loop, which starts later and sees no key that has gone to the page.
+def test_a_key_behind_the_move_that_starts_a_drag_does_nothing(session: mitto.Session, url: str) -> None:
+    case = CASES["a drop on what takes it"]
+    escape = [key_samples("Escape", down=down, after=None) for down in (True, False)]
+    with _open_page(session, url, case.body) as page:
+        page.evaluate("onkeydown = onkeyup = ({key}) => put(key); 0", timeout=_TIMEOUT)
+        for step in ((50, 50), "+left"):
+            _do(page, step)
+        # In one message, for the move to wait for its frame still as the key comes.
+        page._play(b"".join([move_samples([(70, 50, 0)], 1), *escape]), _TIMEOUT)
+        for step in case.steps[case.steps.index("over a") :]:
+            _do(page, step)
+        assert page.evaluate("log", timeout=_TIMEOUT) == case.log

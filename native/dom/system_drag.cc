@@ -36,9 +36,8 @@ namespace mitto {
 namespace {
 
 // The timing of DoDragDrop(), as Chrome 157 was recorded with it: a place comes
-// again with the next frame of a display of 60 Hz once the mouse has moved, and
-// 50 to 75 milliseconds after the last time while it rests.
-constexpr base::TimeDelta kFrameInterval = base::Hertz(60);
+// again with the display's next frame once the mouse has moved, and 50 to 75
+// milliseconds after the last time while it rests.
 constexpr base::TimeDelta kRestInterval = base::Microseconds(62500);
 
 // What Windows tells of the keyboard and of the mouse in a drag.
@@ -103,8 +102,10 @@ void SystemDrag::HandleMouseEvent(const WebMouseEvent& event) {
     Update();
     if (state_ == State::kDragging && !frame_timer_.IsRunning()) {
       const base::TimeTicks now = base::TimeTicks::Now();
+      const base::TimeDelta frame_interval =
+          base::Hertz(widget_->top().DomWindow()->Start().refresh_rate);
       StartTimer(frame_timer_,
-                 now.SnappedToNextTick(begin_time_, kFrameInterval) - now,
+                 now.SnappedToNextTick(begin_time_, frame_interval) - now,
                  base::BindOnce(&SystemDrag::Update, base::Unretained(this)));
     }
     return;
@@ -117,12 +118,21 @@ void SystemDrag::HandleMouseEvent(const WebMouseEvent& event) {
 }
 
 void SystemDrag::HandleKeyboardEvent(const WebKeyboardEvent& event) {
-  mouse_.modifiers = (mouse_.modifiers & ~kKeys) | (event.modifiers & kKeys);
-  if (state_ == State::kDragging &&
-      event.type == WebKeyboardEvent::Type::kRawKeyDown &&
+  const uint32_t before = mouse_.modifiers;
+  mouse_.modifiers = (before & ~kKeys) | (event.modifiers & kKeys);
+  // A key that comes while the drag starts has gone to the page before
+  // DoDragDrop() could see it.
+  if (state_ != State::kDragging) {
+    return;
+  }
+  if (event.type == WebKeyboardEvent::Type::kRawKeyDown &&
       event.windows_key_code == VKEY_ESCAPE) {
     Exit();
     End(DragOperation::kNone);
+  } else if (mouse_.modifiers != before) {
+    // DoDragDrop() calls IDropTarget::DragOver() for a change of the keys too,
+    // and a drop does what the last call said.
+    Update();
   }
 }
 

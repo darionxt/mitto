@@ -77,8 +77,8 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/resolved_url.h"
 #include "mitto/dom/script_values.h"
+#include "mitto/dom/selection_template.h"
 #include "mitto/dom/text_iterator.h"
-#include "mitto/dom/visible_selection.h"
 #include "third_party/icu/source/common/unicode/uchar.h"
 #include "url/gurl.h"
 #include "v8/include/v8-isolate.h"
@@ -524,10 +524,9 @@ void DataTransfer::DeclareAndWriteDragImage(const Element& element,
 }
 
 void DataTransfer::WriteSelection(const FrameSelection& selection) {
-  data_object_->SetData(kMimeTypePlainText,
-                        NormalizeForClipboard(PlainText(
-                            selection.ComputeVisibleSelectionInDomTree()
-                                .ToNormalizedEphemeralRange())));
+  data_object_->SetData(
+      kMimeTypePlainText,
+      NormalizeForClipboard(ClipboardText(selection.GetSelectionInDomTree())));
 }
 
 DataTransferItemList* DataTransfer::Items() {
