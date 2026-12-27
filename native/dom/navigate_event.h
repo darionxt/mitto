@@ -56,6 +56,7 @@ class NavigateEvent final : public Event {
     std::u16string navigation_type;
     RAW_PTR_EXCLUSION NavigationDestination* destination = nullptr;
     bool can_intercept = false;
+    bool user_initiated = false;
     bool hash_change = false;
     bool cancelable = true;
     std::optional<std::u16string> download_request;

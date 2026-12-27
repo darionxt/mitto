@@ -106,8 +106,9 @@
 // A navigation within the document, such as one to a fragment, gave it
 // another URL, with no request.
 #define MITTO_PAGE_EVENT_URL_CHANGED 9
-// A page of the Page opened a window, a popup, with window.open(), which only a
-// Page whose "start" option has "allow_popups" may. Its document is
+// A page of the Page opened a window, a popup, with window.open(), a link or a
+// form, which takes the user's activation, which input gives, or a Page whose
+// "start" option has "allow_popups". Its document is
 // about:blank, until a MITTO_PAGE_EVENT_NAVIGATION_STARTED of the window says
 // where it goes. The window's number, in `window`, names it from then on: 1
 // for the first, then 2 and so on, never used again.
@@ -120,13 +121,17 @@
 
 // How the input of a MITTO_PAGE_EVENT_INPUT_PLAYED went: all of it was played;
 // no element matches a selector of it; a selector of it doesn't parse; an
-// element of it doesn't have the focus, which only a pointer gives it; or its
-// window has closed. What came after the sample that failed was not played.
+// element of it doesn't have the focus, which only a pointer gives it; its
+// window has closed; a button of the mouse was to go down outside the window's
+// viewport; or a button was to go down that is down, or up that is up. What
+// came after the sample that failed was not played.
 #define MITTO_PAGE_INPUT_PLAYED 0
 #define MITTO_PAGE_INPUT_NO_ELEMENT 1
 #define MITTO_PAGE_INPUT_BAD_SELECTOR 2
 #define MITTO_PAGE_INPUT_NEEDS_POINTER 3
 #define MITTO_PAGE_INPUT_WINDOW_CLOSED 4
+#define MITTO_PAGE_INPUT_OUTSIDE_VIEWPORT 5
+#define MITTO_PAGE_INPUT_BUTTON_STATE 6
 
 // A flag of mitto_page_input(): the first sample's wait counts from the last
 // sample of the input before.
@@ -979,7 +984,8 @@ MITTO_EXPORT void mitto_event_free(MittoEvent* event);
 //   - "allow_popups", which may only be true, lets the Page's pages open
 //     windows without the user's activation, as Chrome lets them where its
 //     content setting allows pop-ups. Without it, Chrome's pop-up blocker
-//     blocks each window that a page opens, as a Page has no user activation.
+//     blocks each window that a page opens without the activation that
+//     mitto_page_input() gives.
 //     It is a setting of each Page that a caller opens, not of the Session,
 //     so a caller whose Session allows pop-ups, as Python's does with
 //     _allow_popups, puts it in every Page that it opens. The windows that the

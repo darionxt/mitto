@@ -150,6 +150,7 @@
 //
 // Copyright 2015 The Chromium Authors
 // Copyright 2020 The Chromium Authors
+// Copyright 2019 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -178,6 +179,7 @@
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/outline_rects.h"
 #include "mitto/layout/programmatic_scroll_animator.h"
+#include "mitto/layout/scroll_animator.h"
 #include "mitto/layout/scroll_into_view_util.h"
 #include "mitto/layout/scroll_snap_data.h"
 #include "mitto/layout/scrollbars.h"
@@ -194,6 +196,11 @@ namespace {
 
 // From which scale on Chrome composites text without its subpixels.
 constexpr double kHighDPIDeviceScaleFactor = 1.5;
+
+// Those of cc/input/scroll_utils.h, of which only a Mac limits how much of the
+// last page a new one shows.
+constexpr int kPixelsPerLineStep = 40;
+constexpr float kMinFractionToStepWhenPaging = 0.875f;
 
 }  // namespace
 
@@ -277,6 +284,7 @@ void ScrollableArea::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(box_);
   visitor->Trace(frame_scrolling_);
   visitor->Trace(programmatic_scroll_animator_);
+  visitor->Trace(scroll_animator_);
   visitor->Trace(snap_container_);
 }
 
@@ -297,6 +305,10 @@ void ScrollableArea::Dispose() {
     // DetachElement().
     programmatic_scroll_animator_->CancelAnimation();
     programmatic_scroll_animator_ = nullptr;
+  }
+  if (scroll_animator_) {
+    scroll_animator_->CancelAnimation();
+    scroll_animator_ = nullptr;
   }
   frame_scrolling_->RemoveScrollableArea(*this);
   box_ = nullptr;
@@ -332,12 +344,12 @@ bool ScrollableArea::SetProgrammaticScrollOffset(const ScrollOffset& offset,
   if (behavior == ScrollBehavior::kAuto) {
     behavior = box_->Style().GetScrollBehavior();
   }
-  // After a scroller has been explicitly scrolled, we should no longer apply
-  // scroll-initial-target.
-  if (Element* const element = ElementForScrollStart()) {
-    element->SetHasBeenExplicitlyScrolled();
+  StopApplyingScrollStart();
+  // InitiateScrollAnimation(). We don't want two scroll animations running at
+  // the same time.
+  if (behavior == ScrollBehavior::kSmooth && scroll_animator_) {
+    scroll_animator_->CancelAnimation();
   }
-  // InitiateScrollAnimation().
   if (ScrollOffsetIsNoop(clamped_offset)) {
     CancelProgrammaticScrollAnimation();
     return false;
@@ -353,8 +365,9 @@ bool ScrollableArea::SetProgrammaticScrollOffset(const ScrollOffset& offset,
         base::BindOnce(
             [](const cppgc::WeakPersistent<ScrollableArea>& area,
                ScrollCallback on_finish, ScrollCompletionMode mode) {
-              if (area && mode == ScrollCompletionMode::kFinished) {
-                area->OnScrollFinished();
+              if (area) {
+                area->OnScrollFinished(/*enqueue_scrollend=*/mode ==
+                                       ScrollCompletionMode::kFinished);
               }
               if (on_finish) {
                 std::move(on_finish).Run(mode);
@@ -363,17 +376,77 @@ bool ScrollableArea::SetProgrammaticScrollOffset(const ScrollOffset& offset,
             cppgc::WeakPersistent<ScrollableArea>(this), std::move(on_finish)));
     return true;
   }
+  const gfx::Vector2d adjustment = gfx::ToRoundedVector2d(clamped_offset) -
+                                   gfx::ToRoundedVector2d(scroll_offset_);
   if (programmatic_scroll_animator_) {
     programmatic_scroll_animator_->ScrollToOffsetWithoutAnimation(
         clamped_offset);
   } else {
     ScrollOffsetChanged(clamped_offset, ScrollType::kProgrammatic);
   }
-  OnScrollFinished();
+  // If the programmatic scroll was not animated, we should adjust, but not
+  // cancel, a user scroll animation already in progress.
+  if (scroll_animator_) {
+    scroll_animator_->AdjustAnimation(adjustment);
+  }
+  OnScrollFinished(/*enqueue_scrollend=*/true);
   if (on_finish) {
     std::move(on_finish).Run(ScrollCompletionMode::kFinished);
   }
   return true;
+}
+
+bool ScrollableArea::SnapForUserScroll(ScrollGranularity granularity,
+                                       ScrollDirectionPhysical direction) {
+  if (!snap_container_) {
+    return false;
+  }
+  const gfx::PointF current_position = ScrollOffsetToPosition(scroll_offset_);
+  const ScrollOffset delta = ResolveScrollDelta(granularity, direction);
+  switch (granularity) {
+    case ScrollGranularity::kScrollByLine:
+      return PerformSnapping(
+          *SnapSelectionStrategy::CreateForDirection(current_position, delta),
+          PerformSnapReason::kScroll);
+    case ScrollGranularity::kScrollByPage:
+      return PerformSnapping(*SnapSelectionStrategy::CreateForPageScroll(
+                                 current_position, delta, PageSize()),
+                             PerformSnapReason::kScroll);
+    case ScrollGranularity::kScrollByDocument: {
+      const bool scrolled_x =
+          direction == ScrollDirectionPhysical::kScrollLeft ||
+          direction == ScrollDirectionPhysical::kScrollRight;
+      return PerformSnapping(
+          *SnapSelectionStrategy::CreateForEndPosition(
+              current_position + delta, scrolled_x, /*scrolled_y=*/!scrolled_x),
+          PerformSnapReason::kScroll);
+    }
+  }
+}
+
+bool ScrollableArea::UserScroll(ScrollGranularity granularity,
+                                ScrollDirectionPhysical direction,
+                                ScrollCallback on_finish) {
+  ScrollOffset delta = ResolveScrollDelta(granularity, direction);
+  if (!UserInputScrollable(Axis::kHorizontal)) {
+    delta.set_x(0);
+  }
+  if (!UserInputScrollable(Axis::kVertical)) {
+    delta.set_y(0);
+  }
+  if (!scroll_animator_) {
+    scroll_animator_ = bindings::MakeGarbageCollected<ScrollAnimator>(*this);
+  }
+  if (scroll_animator_->ComputeDeltaToConsume(delta).IsZero()) {
+    if (on_finish) {
+      std::move(on_finish).Run(ScrollCompletionMode::kZeroDelta);
+    }
+    return false;
+  }
+  if (programmatic_scroll_animator_) {
+    programmatic_scroll_animator_->CancelAnimation();
+  }
+  return scroll_animator_->UserScroll(delta, std::move(on_finish));
 }
 
 PhysicalRect ScrollableArea::ScrollIntoView(
@@ -401,7 +474,7 @@ PhysicalRect ScrollableArea::ScrollIntoView(
                                             ScrollBehavior::kInstant,
                                             std::move(on_finish))) {
       // It comes to the same pixel, but this scroll has ended as well.
-      OnScrollFinished();
+      OnScrollFinished(/*enqueue_scrollend=*/true);
     }
     return absolute_rect;
   }
@@ -480,22 +553,39 @@ void ScrollableArea::UpdateFocusDataForSnapAreas() {
 }
 
 void ScrollableArea::SnapAfterLayout() {
-  // PerformSnapping().
+  PerformSnapping(*SnapSelectionStrategy::CreateForTargetElement(
+                      ScrollOffsetToPosition(scroll_offset_)),
+                  PerformSnapReason::kLayout);
+}
+
+bool ScrollableArea::PerformSnapping(const SnapSelectionStrategy& strategy,
+                                     PerformSnapReason reason) {
   const TargetSnapAreaIds previous_target_ids =
       snap_container_->Data().target_ids();
-  const std::optional<ScrollOffset> target_offset =
-      SnapAndSetTarget(*SnapSelectionStrategy::CreateForTargetElement(
-          ScrollOffsetToPosition(scroll_offset_)));
+  const std::optional<ScrollOffset> target_offset = SnapAndSetTarget(strategy);
   if (!target_offset) {
     UpdateSnappedTargetsAndEnqueueScrollSnapChange();
-    return;
+    return false;
   }
-  // If simply tracking previously snapped targets due to a layout change, do it
-  // instantaneously. Otherwise, use author-specified scroll behavior.
-  const ScrollBehavior behavior =
-      snap_container_->Data().target_ids() == previous_target_ids
-          ? ScrollBehavior::kInstant
-          : box_->Style().GetScrollBehavior();
+  // SelectScrollBehaviorForSnapReason(). If simply tracking previously snapped
+  // targets due to a layout change, do it instantaneously. Otherwise, use
+  // author-specified scroll behavior.
+  ScrollBehavior behavior = ScrollBehavior::kSmooth;
+  if (reason == PerformSnapReason::kLayout) {
+    behavior = snap_container_->Data().target_ids() == previous_target_ids
+                   ? ScrollBehavior::kInstant
+                   : box_->Style().GetScrollBehavior();
+  }
+  // If we're targeting the same offset in an existing animation, then we should
+  // just continue running that animation. RootFrameViewport does not know of
+  // that of the top-level viewport, which ends below where it has come to, as
+  // its animator does not start again for the same offset.
+  if (behavior == ScrollBehavior::kSmooth && !IsRootFrameViewport() &&
+      programmatic_scroll_animator_ &&
+      programmatic_scroll_animator_->HasRunningAnimation() &&
+      programmatic_scroll_animator_->TargetOffset() == *target_offset) {
+    return true;
+  }
   // We should set the scrollsnapchanging targets of a snap container the first
   // time it is laid out to avoid a spurious scrollsnapchanging event firing the
   // first time the scroller is scrolled.
@@ -509,6 +599,7 @@ void ScrollableArea::SnapAfterLayout() {
     // necessary.
     UpdateSnappedTargetsAndEnqueueScrollSnapChange();
   }
+  return true;
 }
 
 void ScrollableArea::ApplyScrollInitialTarget(const LayoutObject& target) {
@@ -550,8 +641,19 @@ void ScrollableArea::ApplyScrollInitialTarget(const LayoutObject& target) {
           gfx::ToRoundedVector2d(scroll_into_view_util::GetScrollOffsetToExpose(
               *this, local_expose_rect, PhysicalBoxStrut(), align_x,
               align_y))))));
-  if (!ScrollOffsetIsNoop(new_offset)) {
-    ScrollOffsetChanged(new_offset, ScrollType::kScrollStart);
+  ScrollForLayout(new_offset, ScrollType::kScrollStart);
+}
+
+void ScrollableArea::ScrollForLayout(const ScrollOffset& offset,
+                                     ScrollType type) {
+  if (ScrollOffsetIsNoop(offset)) {
+    return;
+  }
+  const gfx::Vector2d adjustment =
+      gfx::ToRoundedVector2d(offset) - gfx::ToRoundedVector2d(scroll_offset_);
+  ScrollOffsetChanged(offset, type);
+  if (scroll_animator_) {
+    scroll_animator_->AdjustAnimation(adjustment);
   }
 }
 
@@ -574,27 +676,30 @@ PhysicalRect ScrollableArea::VisibleScrollSnapportRect() const {
 }
 
 void ScrollableArea::ClampScrollOffsetAfterOverflowChange() {
-  const ScrollOffset clamped_offset = ClampScrollOffset(scroll_offset_);
-  if (!ScrollOffsetIsNoop(clamped_offset)) {
-    ScrollOffsetChanged(clamped_offset, ScrollType::kClamping);
-  }
+  ScrollForLayout(ClampScrollOffset(scroll_offset_), ScrollType::kClamping);
 }
 
 void ScrollableArea::ProcessDeferredScrollEvents() {
   // If we scrolled but aren't animating or gesture scrolling, it means the
   // scroll is already finished and we should enqueue scrollend.
   if (box_ && EnqueueScrollEventIfNeeded() && !HasRunningAnimation()) {
-    OnScrollFinished();
+    OnScrollFinished(/*enqueue_scrollend=*/true);
   }
 }
 
 void ScrollableArea::ApplyCompositorUpdate(base::TimeTicks frame_time) {
+  if (scroll_animator_) {
+    scroll_animator_->ApplyCompositorUpdate(frame_time);
+  }
   if (programmatic_scroll_animator_) {
     programmatic_scroll_animator_->ApplyCompositorUpdate(frame_time);
   }
 }
 
 void ScrollableArea::ServiceScrollAnimations(base::TimeTicks frame_time) {
+  if (scroll_animator_) {
+    scroll_animator_->TickAnimation(frame_time);
+  }
   if (programmatic_scroll_animator_) {
     programmatic_scroll_animator_->TickAnimation(frame_time);
   }
@@ -607,11 +712,65 @@ void ScrollableArea::UpdateCompositorScrollAnimations(
     programmatic_scroll_animator_->UpdateCompositorAnimations(frame_time,
                                                               frame_interval);
   }
+  if (scroll_animator_) {
+    scroll_animator_->UpdateCompositorAnimations();
+  }
 }
 
 bool ScrollableArea::NeedsFrames() const {
-  return programmatic_scroll_animator_ &&
-         programmatic_scroll_animator_->NeedsFrames();
+  return (programmatic_scroll_animator_ &&
+          programmatic_scroll_animator_->NeedsFrames()) ||
+         (scroll_animator_ && scroll_animator_->NeedsFrames());
+}
+
+bool ScrollableArea::UserInputScrollable(Axis axis) const {
+  const ComputedStyle& style = box_->Style();
+  return axis == Axis::kHorizontal ? style.ScrollsOverflowX()
+                                   : style.ScrollsOverflowY();
+}
+
+gfx::Size ScrollableArea::PageSize() const {
+  return ToPixelSnappedRect(VisibleScrollSnapportRect()).size();
+}
+
+ScrollOffset ScrollableArea::ResolveScrollDelta(
+    ScrollGranularity granularity,
+    ScrollDirectionPhysical direction) const {
+  switch (direction) {
+    case ScrollDirectionPhysical::kScrollUp:
+      return ScrollOffset(0, -ScrollStep(granularity, Axis::kVertical));
+    case ScrollDirectionPhysical::kScrollDown:
+      return ScrollOffset(0, ScrollStep(granularity, Axis::kVertical));
+    case ScrollDirectionPhysical::kScrollLeft:
+      return ScrollOffset(-ScrollStep(granularity, Axis::kHorizontal), 0);
+    case ScrollDirectionPhysical::kScrollRight:
+      return ScrollOffset(ScrollStep(granularity, Axis::kHorizontal), 0);
+  }
+}
+
+int ScrollableArea::ScrollStep(ScrollGranularity granularity, Axis axis) const {
+  const bool horizontal = axis == Axis::kHorizontal;
+  switch (granularity) {
+    case ScrollGranularity::kScrollByLine: {
+      // PixelsPerLineStep().
+      Window* const window = box_->GetDocument().DefaultView();
+      return static_cast<int>(
+          kPixelsPerLineStep *
+          static_cast<float>(window ? window->DevicePixelRatio() : 1));
+    }
+    case ScrollGranularity::kScrollByPage: {
+      // PageStep() and cc::ScrollUtils::CalculatePageStep().
+      const gfx::Size page_size = PageSize();
+      const int length = horizontal ? page_size.width() : page_size.height();
+      return std::max(static_cast<int>(length * kMinFractionToStepWhenPaging),
+                      1);
+    }
+    case ScrollGranularity::kScrollByDocument: {
+      // ScrollSize().
+      const gfx::Vector2d size = MaximumScrollOffset() - MinimumScrollOffset();
+      return horizontal ? size.x() : size.y();
+    }
+  }
 }
 
 void ScrollableArea::CancelProgrammaticScrollAnimation() {
@@ -717,17 +876,23 @@ void ScrollableArea::UpdateSnapTargetsAndEnqueueScrollSnapChanging() {
   }
 }
 
-void ScrollableArea::OnScrollFinished() {
-  UpdateSnappedTargetsAndEnqueueScrollSnapChange();
-  if (Node* const node = EventTargetNode()) {
-    frame_scrolling_->EnqueueScrollEndEvent(*node);
+void ScrollableArea::OnScrollFinished(bool enqueue_scrollend) {
+  if (!box_) {
+    return;
+  }
+  if (enqueue_scrollend) {
+    UpdateSnappedTargetsAndEnqueueScrollSnapChange();
+    if (Node* const node = EventTargetNode()) {
+      frame_scrolling_->EnqueueScrollEndEvent(*node);
+    }
   }
   box_->GetDocument().MarkHoverStateDirty();
 }
 
 bool ScrollableArea::HasRunningAnimation() const {
-  return programmatic_scroll_animator_ &&
-         programmatic_scroll_animator_->HasRunningAnimation();
+  return (programmatic_scroll_animator_ &&
+          programmatic_scroll_animator_->HasRunningAnimation()) ||
+         (scroll_animator_ && scroll_animator_->HasRunningAnimation());
 }
 
 bool ScrollableArea::RegisterForAnimation() {
@@ -737,6 +902,7 @@ bool ScrollableArea::RegisterForAnimation() {
 void ScrollableArea::DidCompositorScroll(const ScrollOffset& offset) {
   const ScrollOffset clamped_offset = ClampScrollOffset(offset);
   if (!ScrollOffsetIsNoop(clamped_offset)) {
+    StopApplyingScrollStart();
     ScrollOffsetChanged(clamped_offset, ScrollType::kCompositor);
   }
 }
@@ -807,14 +973,26 @@ bool ScrollableArea::EnqueueScrollEventIfNeeded() {
 }
 
 Element* ScrollableArea::ElementForScrollStart() const {
-  return box_->IsLayoutView() ? box_->GetDocument().DocumentElement()
-                              : box_->GetElement();
+  if (box_->IsLayoutView()) {
+    return box_->GetDocument().DocumentElement();
+  }
+  if (!box_->GetNode() && box_->Parent() && box_->Parent()->IsFieldset()) {
+    return box_->Parent()->GetElement();
+  }
+  return box_->GetElement();
+}
+
+void ScrollableArea::StopApplyingScrollStart() {
+  if (Element* const element = ElementForScrollStart()) {
+    element->SetHasBeenExplicitlyScrolled();
+  }
 }
 
 Node* ScrollableArea::EventTargetNode() const {
-  // Blink takes the fieldset for the box around its content, which no fieldset
-  // has here yet.
-  Node* const node = box_->GetNode();
+  Node* node = box_->GetNode();
+  if (!node && box_->Parent() && box_->Parent()->IsFieldset()) {
+    node = box_->Parent()->GetNode();
+  }
   if (node && node->IsElementNode() &&
       !static_cast<const Element*>(node)->GetLayoutBoxForScrolling()) {
     return nullptr;

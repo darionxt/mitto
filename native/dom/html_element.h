@@ -75,7 +75,7 @@ class HTMLElement : public Element {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
 
   // The members of the interface beyond its reflected attributes.
-  std::u16string Autocapitalize() const;
+  virtual std::u16string Autocapitalize() const;
   void SetAutocapitalize(const std::u16string& value);
   // The hidden attribute: false for none, "until-found" for that keyword in
   // any case, and true for any other value, as Blink's hidden() gives it.
@@ -184,6 +184,11 @@ class HTMLElement : public Element {
       Document& document,
       HidePopoverFocusBehavior focus_behavior,
       HidePopoverTransitionBehavior transition_behavior);
+  // Blink's HandlePopoverLightDismissForClick(): the mouse was clicked, going
+  // down at the one node and up at the other, which hides the popovers above
+  // the one that both are in or invoke, or all if they are in none.
+  static void HandlePopoverLightDismissForClick(const Node& pointer_down_target,
+                                                const Node& pointer_up_target);
   // The open popover that an element entering the top layer, such as a
   // dialog that shows, is nested in, whose stack keeps its popovers open.
   static const HTMLElement* TopLayerElementPopoverAncestor(
@@ -283,6 +288,9 @@ class HTMLElement : public Element {
   // of a class that says so, or one whose shadow root's reference target
   // names one that is, or a form-associated custom element.
   virtual bool IsLabelable() const;
+  // Whether a button of the mouse holds down a label that labels it, as Blink's
+  // HasActiveLabel() finds it.
+  bool HasActiveLabel() const;
   // The labels that label it, a live list (labels_node_list.h), or null for
   // an element that a label cannot label, as Blink's labels() gives them.
   NodeList* Labels();

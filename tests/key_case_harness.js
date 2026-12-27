@@ -15,6 +15,7 @@ globalThis.keyCases = (() => {
   const cases = new Map();
   let current = null;
   let log = [];
+  let is_late = false;
 
   const nameOf = (node) => {
     if (node === window) return "window";
@@ -120,6 +121,7 @@ globalThis.keyCases = (() => {
     window.scrollTo(0, 0);
     await settled();
     log = [];
+    is_late = false;
     current = wanted;
     return JSON.stringify(wanted.keys);
   };
@@ -129,7 +131,7 @@ globalThis.keyCases = (() => {
     const report = current.report?.();
     if (report !== undefined) left.push(String(report));
     current = null;
-    return `${log.join(" ")} | ${left.join(", ")}`;
+    return is_late ? "" : `${log.join(" ")} | ${left.join(", ")}`;
   };
 
   return {
@@ -142,6 +144,9 @@ globalThis.keyCases = (() => {
     },
     names: () => JSON.stringify([...cases.keys()]),
     note: (text) => log.push(text),
+    // A key or a frame of the case came too late for what it is to show, as on a busy machine. The result is empty
+    // then, and whoever plays the keys plays the case again.
+    tooLate: () => { is_late = true; },
     start, settled, result, tree, nameOf, find,
   };
 })();

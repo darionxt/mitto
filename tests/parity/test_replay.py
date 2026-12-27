@@ -73,9 +73,9 @@ _MADE_BY_A_PAGE_OF_M9: dict[str, int | None] = {
     "css_module_cross_site": None,
     "priority_image_in_viewport": None,
     "priority_image_below": None,
-    "user_link": 739,
-    "user_form": 739,
-    "user_window_open": 739,
+    "user_link": None,
+    "user_form": None,
+    "user_window_open": None,
 }
 
 

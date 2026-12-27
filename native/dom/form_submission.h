@@ -108,6 +108,8 @@ class FormSubmission final : public cppgc::GarbageCollected<FormSubmission> {
                  FrameLoadType load_type,
                  Window* origin_window,
                  NavigationPolicy navigation_policy,
+                 bool user_gesture,
+                 bool from_trusted_event,
                  network::SourceLocation source_location,
                  std::optional<std::string> post_body,
                  std::string post_content_type);
@@ -123,9 +125,8 @@ class FormSubmission final : public cppgc::GarbageCollected<FormSubmission> {
 
   // Blink's Navigate(): the navigation of the target's frame, unless that
   // window has lost its frame since. One whose activating click asked for a
-  // new tab or window, which the form's own frame then asks for, navigates
-  // nothing, as Chrome's pop-up blocker refuses it without the user's
-  // activation (navigation_policy.h).
+  // new tab or window goes there, which the form's own frame then asks for, if
+  // the user's activation lets one open (navigation_policy.h).
   void Navigate();
 
  private:
@@ -137,6 +138,10 @@ class FormSubmission final : public cppgc::GarbageCollected<FormSubmission> {
   FrameLoadType load_type_ = FrameLoadType::kStandard;
   cppgc::WeakMember<Window> origin_window_;
   NavigationPolicy navigation_policy_ = NavigationPolicy::kCurrentTab;
+  // Whether the form's frame had transient user activation as it was
+  // submitted, and whether an event of the user's submitted it.
+  bool user_gesture_ = false;
+  bool from_trusted_event_ = false;
   // Where the submission began, which the browser's form-action check names.
   network::SourceLocation source_location_;
   // A POST's body and its Content-Type, which go with its navigation.

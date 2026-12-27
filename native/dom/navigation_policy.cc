@@ -30,11 +30,16 @@
 
 #include "mitto/dom/navigation_policy.h"
 
+#include "mitto/dom/current_input_event.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/mouse_event.h"
 #include "mitto/dom/sandbox_flags.h"
 #include "mitto/dom/ui_event_with_key_state.h"
+#include "mitto/dom/us_keyboard.h"
+#include "mitto/dom/web_input_event.h"
+#include "mitto/dom/web_keyboard_event.h"
+#include "mitto/dom/web_mouse_event.h"
 #include "mitto/dom/window.h"
 
 namespace mitto {
@@ -54,6 +59,43 @@ NavigationPolicy NavigationPolicyFromEventInternal(const Event* event,
   return NavigationPolicyFromEventModifiers(button, keys.CtrlKey(),
                                             keys.ShiftKey(), keys.AltKey(),
                                             keys.MetaKey(), mac);
+}
+
+// NavigationPolicyFromCurrentEvent(): what the input that is handled asks for,
+// a button that comes up or a key of Enter, which clicks.
+NavigationPolicy NavigationPolicyFromCurrentEvent(bool mac) {
+  int16_t button = 0;
+  uint32_t modifiers = 0;
+  if (const WebMouseEvent* const mouse_event =
+          CurrentInputEvent::GetMouseEvent()) {
+    if (mouse_event->type != WebMouseEvent::Type::kMouseUp) {
+      return NavigationPolicy::kCurrentTab;
+    }
+    switch (mouse_event->button) {
+      case WebPointerProperties::Button::kLeft:
+        button = 0;
+        break;
+      case WebPointerProperties::Button::kMiddle:
+        button = 1;
+        break;
+      case WebPointerProperties::Button::kRight:
+        button = 2;
+        break;
+      default:
+        return NavigationPolicy::kCurrentTab;
+    }
+    modifiers = mouse_event->modifiers;
+  } else if (const WebKeyboardEvent* const key_event =
+                 CurrentInputEvent::GetKeyboardEvent();
+             key_event && key_event->windows_key_code == VKEY_RETURN) {
+    modifiers = key_event->modifiers;
+  } else {
+    return NavigationPolicy::kCurrentTab;
+  }
+  return NavigationPolicyFromEventModifiers(
+      button, modifiers & WebInputEvent::kControlKey,
+      modifiers & WebInputEvent::kShiftKey, modifiers & WebInputEvent::kAltKey,
+      modifiers & WebInputEvent::kMetaKey, mac);
 }
 
 }  // namespace
@@ -79,10 +121,12 @@ NavigationPolicy NavigationPolicyFromEventModifiers(int16_t button,
 
 NavigationPolicy NavigationPolicyFromEvent(const Event* event,
                                            const Window& window) {
-  const NavigationPolicy event_policy = NavigationPolicyFromEventInternal(
-      event, window.Start().navigator.platform == "MacIntel");
-  // NavigationPolicyFromCurrentEvent() is always the current tab here: what a
-  // person's own event adds comes with the mouse (roadmap, M9).
+  const bool mac = window.Start().navigator.platform == "MacIntel";
+  const NavigationPolicy event_policy =
+      NavigationPolicyFromEventInternal(event, mac);
+  if (event_policy == NavigationPolicyFromCurrentEvent(mac)) {
+    return event_policy;
+  }
   switch (event_policy) {
     // No downloads from synthesized events without user intention.
     case NavigationPolicy::kDownload:

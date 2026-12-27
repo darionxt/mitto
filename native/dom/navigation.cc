@@ -891,6 +891,7 @@ Navigation::DispatchResult Navigation::DispatchNavigateEvent(
   fields.cancelable =
       !traverse || (!params.cross_document && window_->GetFrame() &&
                     !window_->GetFrame()->Parent());
+  fields.user_initiated = params.user_initiated;
   fields.hash_change = params.fragment && params.url != document_url &&
                        EqualIgnoringFragment(params.url, document_url);
   fields.source_element = source_element;
@@ -939,6 +940,9 @@ Navigation::DispatchResult Navigation::DispatchNavigateEvent(
   has_dropped_navigation_ = false;
   DispatchEvent(event);
   if (event->DefaultPrevented()) {
+    if (Frame* const frame = window_->GetFrame(); traverse && frame) {
+      frame->ConsumeHistoryUserActivation();
+    }
     if (!event->Signal()->Aborted()) {
       AbortOngoingNavigation();
     }

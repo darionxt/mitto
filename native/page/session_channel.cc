@@ -591,11 +591,11 @@ class SessionLink final : public PageChannel::Delegate
         *runner_, input_queue_, input_,
         base::BindRepeating(
             [](scoped_refptr<base::SingleThreadTaskRunner> io_thread,
-               SessionLink* link, uint64_t call, bool goes_on) {
+               SessionLink* link, InputAnswer answer) {
               io_thread->PostTask(
                   FROM_HERE,
                   base::BindOnce(&SessionLink::AnswerInput,
-                                 base::Unretained(link), call, goes_on));
+                                 base::Unretained(link), std::move(answer)));
             },
             io_thread, base::Unretained(this)));
     runner_->SetWindowClosedCallback(base::BindRepeating(
@@ -693,11 +693,13 @@ class SessionLink final : public PageChannel::Delegate
     input_player_->Start(display);
   }
   void EndInputOf(uint64_t window) { input_player_->OnWindowClosed(window); }
-  void AnswerInput(uint64_t call, bool goes_on) {
-    if (goes_on) {
-      input_player_->Continue(call);
+  void AnswerInput(InputAnswer answer) {
+    if (!answer.goes_on) {
+      input_player_->Stop(answer.call);
+    } else if (answer.place) {
+      input_player_->GoTo(answer.call, *answer.place);
     } else {
-      input_player_->Stop(call);
+      input_player_->Continue(answer.call);
     }
   }
 

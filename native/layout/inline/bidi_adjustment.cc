@@ -8,6 +8,8 @@
 
 #include <stdint.h>
 
+#include <optional>
+
 #include "base/check.h"
 #include "base/memory/stack_allocated.h"
 #include "mitto/layout/inline/inline_caret_position.h"
@@ -42,6 +44,9 @@ class LeafBox {
 
   bool IsNull() const { return line_cursor_.IsNull(); }
   bool IsNotNull() const { return line_cursor_.IsNotNull(); }
+  bool operator==(const LeafBox& other) const {
+    return line_cursor_ == other.line_cursor_;
+  }
 
   // Returns containing block rooted cursor instead of line rooted cursor for
   // ease of handling, e.g. equality check, move to next/previous line, etc.
@@ -249,6 +254,81 @@ LeafBoxSide AdjustHitTestFor(const LeafBox& box, Side forward) {
           box.Direction() == forward_most_box.Direction() ? forward : backward};
 }
 
+// Whether |caret_position| is at the start or end of its fragment.
+bool IsAtFragmentEdge(const InlineCaretPosition& caret_position) {
+  if (caret_position.position_type != InlineCaretPositionType::kAtTextOffset) {
+    return true;
+  }
+  const InlineCursorPosition& current = caret_position.cursor.Current();
+  return caret_position.text_offset == current.TextStartOffset() ||
+         caret_position.text_offset == current.TextEndOffset();
+}
+
+// Blink's RangeSelectionAdjuster::RenderedPosition: the box that a caret is in,
+// and the side of a run of text that it is at, if it is at one.
+class RenderedPosition {
+  STACK_ALLOCATED();
+
+ public:
+  explicit RenderedPosition(const InlineCaretPosition& caret_position) {
+    if (caret_position.IsNull()) {
+      return;
+    }
+    box_ = LeafBox(caret_position.cursor);
+    if (!IsAtFragmentEdge(caret_position)) {
+      return;
+    }
+
+    // When at bidi boundary, ensure that |box_| belongs to the higher-level
+    // bidi run.
+    // For example, abc FED |ghi should be changed into abc FED| ghi, and
+    // abc| FED ghi into abc |FED ghi.
+    const Side side = SideOf(caret_position);
+    const LeafBox neighbor = box_.Neighbor(side, LineBreaks::kIgnore);
+    if (neighbor.IsNotNull() && neighbor.BidiLevel() > box_.BidiLevel()) {
+      box_ = neighbor;
+      boundary_ = Opposite(side);
+    } else if (neighbor.IsNull() || neighbor.BidiLevel() != box_.BidiLevel()) {
+      boundary_ = side;
+    }
+  }
+
+  bool operator==(const RenderedPosition& other) const {
+    return box_ == other.box_ && boundary_ == other.boundary_;
+  }
+
+  bool IsNull() const { return box_.IsNull(); }
+  bool AtBidiBoundary() const { return boundary_.has_value(); }
+
+  // Given |other|, which is a boundary of a bidi run, returns true if |this|
+  // can be the other boundary of that run by checking some conditions.
+  bool IsPossiblyOtherBoundaryOf(const RenderedPosition& other) const {
+    DCHECK(other.AtBidiBoundary());
+    return AtBidiBoundary() && boundary_ != other.boundary_ &&
+           box_.BidiLevel() >= other.box_.BidiLevel();
+  }
+
+  // Callable only when |this| is at boundary of a bidi run. Returns true if
+  // |other| is in that bidi run.
+  bool BidiRunContains(const RenderedPosition& other) const {
+    DCHECK(AtBidiBoundary());
+    DCHECK(!other.IsNull());
+    const UBiDiLevel level = box_.BidiLevel();
+    return level <= other.box_.BidiLevel() &&
+           box_ == FindBoundaryOfBidiRun(other.box_, level, *boundary_,
+                                         LineBreaks::kIgnore);
+  }
+
+  InlineCaretPosition GetPosition() const {
+    DCHECK(AtBidiBoundary());
+    return ToInlineCaretPosition(LeafBoxSide{box_, *boundary_});
+  }
+
+ private:
+  LeafBox box_;
+  std::optional<Side> boundary_;
+};
+
 }  // namespace
 
 InlineCaretPosition AdjustForInlineCaretPositionResolution(
@@ -261,6 +341,31 @@ InlineCaretPosition AdjustForHitTest(
     const InlineCaretPosition& caret_position) {
   return ToInlineCaretPosition(AdjustHitTestFor(
       LeafBox(caret_position.cursor), Opposite(SideOf(caret_position))));
+}
+
+std::optional<AdjustedRangeEnd> AdjustForRangeSelection(
+    const InlineCaretPosition& anchor,
+    const InlineCaretPosition& focus) {
+  const RenderedPosition rendered_anchor(anchor);
+  const RenderedPosition rendered_focus(focus);
+  if (rendered_anchor.IsNull() || rendered_focus.IsNull() ||
+      rendered_anchor == rendered_focus) {
+    return std::nullopt;
+  }
+  if (rendered_anchor.AtBidiBoundary()) {
+    if (rendered_focus.IsPossiblyOtherBoundaryOf(rendered_anchor) ||
+        !rendered_anchor.BidiRunContains(rendered_focus)) {
+      return std::nullopt;
+    }
+    return AdjustedRangeEnd{.is_anchor = true,
+                            .position = rendered_anchor.GetPosition()};
+  }
+  if (!rendered_focus.AtBidiBoundary() ||
+      !rendered_focus.BidiRunContains(rendered_anchor)) {
+    return std::nullopt;
+  }
+  return AdjustedRangeEnd{.is_anchor = false,
+                          .position = rendered_focus.GetPosition()};
 }
 
 }  // namespace mitto

@@ -119,6 +119,9 @@ void MarkAncestorsWithChildNeedsReattachLayoutTree(Node& node);
 
 // Makes the boxes of `node` and of all that is in it.
 void AttachLayoutTree(Node& node, AttachContext& context);
+// Makes the boxes of all that is in `element` anew, and clears its marks. Its
+// own box stays, as it is being laid out.
+void ReattachLayoutTreeChildren(Element& element);
 // What becomes of what layout told the elements that lose their boxes: the
 // sizes of containers, and the fallbacks of position-try that fit.
 enum class DetachKind {

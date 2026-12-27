@@ -216,6 +216,14 @@ _FAKE_PAGE = textwrap.dedent(
         assert message_type == 1, message_type
         return struct.unpack("<I", receive_exactly(size))[0]
 
+    def next_input():
+        # Waits for the library's next input, whatever else it says before, and returns the number of its call.
+        while True:
+            size, message_type = struct.unpack("<II", receive_exactly(8))
+            payload = receive_exactly(size)
+            if message_type == 440:
+                return struct.unpack_from("<Q", payload)[0]
+
     def hello():
         # Speaks the library's version back, as a Page of the same tree does.
         send(1, struct.pack("<I", library_version()))
@@ -1199,6 +1207,11 @@ def test_a_message_that_one_side_does_not_take_ends_the_page_with_an_error_that_
     )
 
 
+# The first window that document 1 opens, and the second.
+_WINDOW = "send(340, struct.pack('<QQB', 2, 1, 0))"
+_SECOND_WINDOW = "send(340, struct.pack('<QQB', 3, 1, 0))"
+_WITHOUT_INPUT = "the library refused a message from the Page: a window opened without an input that allows it"
+
 _UNTIL_REQUEST_ENDED = """
 while True:
     size, message_type = struct.unpack("<II", receive_exactly(8))
@@ -1206,6 +1219,42 @@ while True:
     if message_type == 15:
         break
 """
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the fake Page program is a script")
+@pytest.mark.parametrize(
+    ("name", "script", "played", "why"),
+    [
+        pytest.param("no-input", _WINDOW, 0, _WITHOUT_INPUT, id="none-left"),
+        pytest.param("a-move", f"next_input()\n{_WINDOW}", 0, _WITHOUT_INPUT, id="a-move-alone"),
+        # What it is refused for is the message after the window.
+        pytest.param(
+            "a-click",
+            f"send(441, struct.pack('<QB', next_input(), 0))\nnext_input()\n{_WINDOW}\nsend(77, b'')",
+            1,
+            "the library refused a message from the Page: message type 77 is unknown",
+            id="one-left",
+        ),
+        pytest.param(
+            "two-windows",
+            f"send(441, struct.pack('<QB', next_input(), 0))\nnext_input()\n{_WINDOW}\n{_SECOND_WINDOW}",
+            1,
+            _WITHOUT_INPUT,
+            id="used-up",
+        ),
+    ],
+)
+def test_a_page_opens_a_window_for_each_input_that_can_activate_it(
+    tmp_path: Path, name: str, script: str, played: int, why: str
+) -> None:
+    """The test program moves the mouse and, once the Page has played that, clicks, in a Page that may open no window
+    without the user's activation."""
+    program = _fake_page_program(tmp_path, name, f"{_HELLO}\n{script}")
+
+    assert _run(program, "page-move-and-click") == (
+        "played with outcome 0\n" * played
+        + f"failed, refused: {why}\nended, refused: {why}\nthe Page process is gone\n"
+    )
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the fake Page program is a script")

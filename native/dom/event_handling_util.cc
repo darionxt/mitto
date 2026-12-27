@@ -62,9 +62,11 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/element_geometry.h"
+#include "mitto/dom/flat_tree.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/remote_window.h"
 #include "mitto/dom/window.h"
 #include "mitto/geometry/physical_offset.h"
@@ -76,6 +78,8 @@
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/paint_layer.h"
 #include "mitto/style/computed_style_constants.h"
+#include "ui/gfx/geometry/point.h"
+#include "ui/gfx/geometry/point_conversions.h"
 #include "ui/gfx/geometry/vector2d_f.h"
 
 namespace mitto::event_handling_util {
@@ -138,6 +142,19 @@ gfx::PointF ConvertFromParent(const Frame& frame,
          gfx::Vector2dF(PhysicalContentBoxRect(*box).offset);
 }
 
+// The other way.
+gfx::PointF ConvertToParent(const Frame& frame,
+                            const gfx::PointF& point_in_frame) {
+  const HTMLFrameOwnerElement* const owner = frame.Owner();
+  const auto* const box =
+      owner ? DynamicTo<LayoutBox>(owner->GetLayoutObject()) : nullptr;
+  return box ? LocalToAbsolutePoint(
+                   *box,
+                   point_in_frame +
+                       gfx::Vector2dF(PhysicalContentBoxRect(*box).offset))
+             : point_in_frame;
+}
+
 }  // namespace
 
 WebInputEventResult MergeEventResult(WebInputEventResult result_a,
@@ -180,6 +197,21 @@ Node& OriginatingNodeOf(Node& node) {
     }
   }
   return *origin;
+}
+
+Element* EnclosingLinkOf(Node& node) {
+  for (Node* current = &node; current;
+       current = FlatTreeTraversal::Parent(*current)) {
+    if (!current->IsElementNode()) {
+      continue;
+    }
+    Element* const element = static_cast<Element*>(current);
+    if (pseudo_class_state::IsLink(*element) &&
+        !element->HasHTMLTagName(u"img")) {
+      return element;
+    }
+  }
+  return nullptr;
 }
 
 Document* DocumentOf(const Frame& frame) {
@@ -232,6 +264,28 @@ gfx::PointF ConvertFromWindow(const Frame& frame,
                 : point_in_window;
 }
 
+gfx::Point ConvertFromRootFrame(const Frame& frame,
+                                const gfx::Point& point_in_root_frame) {
+  return gfx::ToRoundedPoint(
+      ConvertFromRootFrame(frame, gfx::PointF(point_in_root_frame)));
+}
+
+gfx::PointF ConvertToRootFrame(const Frame& frame,
+                               const gfx::PointF& point_in_frame) {
+  return IsLocalRoot(frame)
+             ? point_in_frame
+             : ConvertToRootFrame(*frame.Parent(),
+                                  ConvertToParent(frame, point_in_frame));
+}
+
+gfx::PointF ConvertToWindow(const Frame& frame,
+                            const gfx::PointF& point_in_frame) {
+  const Frame* const parent = frame.Parent();
+  return parent
+             ? ConvertToWindow(*parent, ConvertToParent(frame, point_in_frame))
+             : point_in_frame;
+}
+
 HitTestResult PerformMouseEventHitTest(
     Document& document,
     const gfx::PointF& point_in_root_frame,
@@ -258,19 +312,26 @@ HitTestResult PerformMouseEventHitTest(
   return result;
 }
 
-Frame* GetTargetSubframe(const HitTestResult& result) {
-  const Node* const node = result.InnerNode();
+Frame* SubframeForTargetNode(const Node* node) {
   const HTMLFrameOwnerElement* const owner =
       node ? AsFrameOwner(*node) : nullptr;
-  const auto* const box =
-      owner ? DynamicTo<LayoutBox>(owner->GetLayoutObject()) : nullptr;
-  // Check to see if we are really over the frame itself (and not just in the
-  // border/padding area).
-  if (!box || !PhysicalContentBoxRect(*box).Contains(result.LocalPoint())) {
+  if (!owner || !DynamicTo<LayoutBox>(owner->GetLayoutObject())) {
     return nullptr;
   }
   Frame* const frame = owner->ContentFrame();
   return frame && DocumentOf(*frame) ? frame : nullptr;
+}
+
+Frame* GetTargetSubframe(const HitTestResult& result) {
+  Frame* const frame = SubframeForTargetNode(result.InnerNode());
+  // Check to see if we are really over the frame itself (and not just in the
+  // border/padding area).
+  return frame && PhysicalContentBoxRect(
+                      *DynamicTo<LayoutBox>(
+                          result.InnerNode()->GetLayoutObject()))
+                      .Contains(result.LocalPoint())
+             ? frame
+             : nullptr;
 }
 
 }  // namespace mitto::event_handling_util

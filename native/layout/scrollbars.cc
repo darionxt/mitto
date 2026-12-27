@@ -130,6 +130,12 @@ ScrollbarModes ModesFor(const LayoutBox& box) {
           .vertical = ModeFor(box.Style().OverflowY())};
 }
 
+// ScrollbarStyleSource(): what is around an anonymous box, as a fieldset's
+// content has none of its style's `scrollbar-width`.
+const ComputedStyle& StyleOfScrollbars(const LayoutBox& box) {
+  return box.GetNode() || !box.Parent() ? box.Style() : box.Parent()->Style();
+}
+
 // The size inside the borders, with the room of the scrollbars or without it.
 PhysicalSize InnerSize(const LayoutBox& box, bool with_scrollbars) {
   PhysicalBoxStrut insets = box.BorderOutsets();
@@ -170,7 +176,7 @@ Scrollbars::FreezeScope::~FreezeScope() {
 
 // static
 int Scrollbars::Thickness(const LayoutBox& box) {
-  const EScrollbarWidth width = box.Style().ScrollbarWidth();
+  const EScrollbarWidth width = StyleOfScrollbars(box).ScrollbarWidth();
   if (width == EScrollbarWidth::kNone) {
     return 0;
   }
@@ -281,7 +287,7 @@ bool Scrollbars::CanRemoveBothAutomatic(const LayoutBox& box,
 
 bool Scrollbars::RemoveOutdated(const LayoutBox& box) {
   if ((!has_horizontal_ && !has_vertical_) ||
-      width_ == box.Style().ScrollbarWidth()) {
+      width_ == StyleOfScrollbars(box).ScrollbarWidth()) {
     return false;
   }
   // Frozen or not.
@@ -299,7 +305,7 @@ void Scrollbars::Set(bool has_horizontal,
   if (!IsVerticalFrozen()) {
     has_vertical_ = has_vertical;
   }
-  width_ = box.Style().ScrollbarWidth();
+  width_ = StyleOfScrollbars(box).ScrollbarWidth();
 }
 
 bool Scrollbars::IsHorizontalFrozen() const {

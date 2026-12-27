@@ -234,6 +234,13 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   virtual bool IsTextArea() const;
   bool IsTextControl() const { return IsTextArea() || IsTextField(); }
   virtual bool IsTextControlInnerEditor() const;
+  virtual bool IsFieldset() const;
+  // Whether it can be the rendered legend of a fieldset.
+  bool IsRenderedLegendCandidate() const;
+  // Return true if this is the "rendered legend" of a fieldset. They get
+  // special treatment, in that they establish a new formatting context, and
+  // shrink to fit if no logical width is specified.
+  bool IsRenderedLegend() const;
   bool IsTableCaption() const { return HasType(kTableCaption); }
   bool IsTableCell() const { return HasType(kTableCell); }
   bool IsLayoutTableCol() const { return HasType(kTableCol); }
