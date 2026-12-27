@@ -55,6 +55,7 @@
 #include "mitto/dom/focus_controller.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/keyboard_event_manager.h"
+#include "mitto/dom/machine_cursor.h"
 #include "mitto/dom/page_animator.h"
 #include "mitto/dom/style_version.h"
 #include "mitto/dom/us_keyboard.h"
@@ -240,6 +241,16 @@ void FrameWidget::Close() {
 
 WebInputEventResult FrameWidget::HandleKeyboardEvent(
     const WebKeyboardEvent& event) {
+  // The browser process hides the cursor before the page gets the key. A move
+  // that came behind the key has shown it again.
+  if (!std::exchange(has_move_behind_key_, false)) {
+    RunInContextOf(top_->GetFocusController().FocusedOrMainFrame(),
+                   [&event](Document& document) {
+                     if (machine_cursor::IsHiddenBy(event, document)) {
+                       machine_cursor::Hide();
+                     }
+                   });
+  }
   WillHandleInput();
   // What came before a key goes out before it.
   DispatchRafAlignedInput();
@@ -336,6 +347,10 @@ WebInputEventResult FrameWidget::HandleCharEvent(
 }
 
 void FrameWidget::HandleMouseEvent(const WebMouseEvent& event) {
+  machine_cursor::SetHasButtonDown(event.HasButtonDown());
+  if (event.type != WebMouseEvent::Type::kMouseLeave) {
+    machine_cursor::Show();
+  }
   WillHandleInput();
   if (event.type == WebMouseEvent::Type::kMouseMove) {
     if (HasPointerRawUpdateListeners(*top_, /*in_any_process=*/true)) {
@@ -570,6 +585,8 @@ bool FrameWidget::JoinQueuedMoves(const WebMouseEvent& event) {
     }
   }
   std::ranges::move(events, std::back_inserter(routed_events_));
+  has_move_behind_key_ = true;
+  machine_cursor::Show();
   return true;
 }
 
