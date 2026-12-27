@@ -138,8 +138,9 @@ CASES: Mapping[str, Case] = {
         ["p/6 p/16", "p/10 p/0"],
         [*_DOWN, *_UP, *_DOWN, *_UP, "dblclick p", *_DOWN, *_UP, *_DOWN, *_UP],
     ),
-    # As selection/contenteditable/modifying-selection-with-non-primary-mouse-button.tentative.html of web-platform-tests
-    # has it, not recorded: the press moves the caret, and neither the moves nor the release do.
+    # The press moves the caret, and neither the moves nor the release do. As Chrome for Testing 157.0.8103.79 gave on
+    # macOS, and as selection/contenteditable/modifying-selection-with-non-primary-mouse-button.tentative.html of
+    # web-platform-tests has it.
     "the middle button": Case(
         _EDITABLE,
         ["at p 2", *_CLICK, "look", "at q 3", "+middle", "look", "at p 7", "-middle"],
@@ -151,6 +152,12 @@ CASES: Mapping[str, Case] = {
         ["at p 2", *_CLICK, "keydown Shift", "at q 3", "+middle", "-middle", "keyup Shift"],
         ["p/2 q/3"],
         [*_DOWN, *_UP, "mousedown q", "selectstart #text", "mouseup q"],
+    ),
+    "the middle button on what is selected": Case(
+        _TWO + "<script>getSelection().setBaseAndExtent(p.firstChild, 0, p.firstChild, 5);</script>",
+        ["at p 2", "look", "+middle", "look", "-middle"],
+        ["p/0 p/5", "p/0 p/5", "None"],
+        ["mousedown p", "mouseup p"],
     ),
     # Typing over the word ends the selecting by words. By Blink's source, not recorded.
     "Shift and a click after typing over a word": Case(
