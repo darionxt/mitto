@@ -224,6 +224,10 @@ bool Event::IsKeyboardEvent() const {
   return false;
 }
 
+bool Event::IsTextEvent() const {
+  return false;
+}
+
 bool Event::IsPointerEvent() const {
   return false;
 }
