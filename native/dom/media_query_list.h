@@ -19,13 +19,11 @@
 // written back as Chrome writes it, whether it matches the Page's window and
 // machine, and its change listeners.
 //
-// A Page's Machine does not change while it runs, nor does its window, so no
-// change event is ever fired, as none would be in Chrome on that machine, but
-// for one in a frame whose element gets another color scheme. The
-// listeners are kept as an EventTarget keeps them. Blink also keeps a list
-// with change listeners alive while its document is, which matters only to a
-// WeakRef; here the collector takes it once nothing else holds it. The
-// bindings run onchange, as they run every event handler attribute.
+// A Page's Machine does not change while it runs, nor does its window, so a
+// change event fires only in a frame whose element gets another color scheme
+// (media_query_matcher.h). A list with change listeners stays while its
+// document does. The bindings run onchange, as they run every event handler
+// attribute.
 //
 // Upstream: third_party/blink/renderer/core/css/media_query_list.h
 // Upstream: third_party/blink/renderer/core/css/media_query_list.cc
@@ -36,6 +34,7 @@
 
 #include <memory>
 #include <string>
+#include <string_view>
 
 #include "mitto/css/media_query.h"
 #include "mitto/css/media_query_parser.h"
@@ -50,6 +49,7 @@
 namespace mitto {
 
 class Document;
+class MediaQueryMatcher;
 class Window;
 
 // What the media features of a window read, from the Page's start: its
@@ -75,7 +75,9 @@ class MediaQueryList final : public EventTarget {
   // The list of `query`, which `window` evaluates.
   static MediaQueryList* Create(Window* window, const std::u16string& query);
 
-  MediaQueryList(Window* window, std::unique_ptr<MediaQuerySet> media);
+  MediaQueryList(Window* window,
+                 MediaQueryMatcher& matcher,
+                 std::unique_ptr<MediaQuerySet> media);
   ~MediaQueryList() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
@@ -83,13 +85,26 @@ class MediaQueryList final : public EventTarget {
 
   // The members of the interface.
   std::u16string Media() const;
-  bool Matches() const;
+  bool Matches();
   void AddDeprecatedListener(v8::Local<v8::Object> listener);
   void RemoveDeprecatedListener(v8::Local<v8::Object> listener);
 
+  // What its matcher calls once a media feature may have changed: whether its
+  // `change` is to fire.
+  bool MediaFeaturesChanged();
+
+ protected:
+  void ListenersChanged(std::u16string_view type) override;
+
  private:
-  cppgc::Member<Window> window_;
+  // Whether the answer is another than at the last call, which a script's read
+  // is too, so that one which a script saw first fires no event.
+  bool UpdateMatches();
+
+  const cppgc::Member<Window> window_;
+  const cppgc::Member<MediaQueryMatcher> matcher_;
   const std::unique_ptr<MediaQuerySet> media_;
+  bool matches_ = false;
 };
 
 }  // namespace mitto

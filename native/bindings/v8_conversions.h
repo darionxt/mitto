@@ -523,6 +523,10 @@ void ReportExceptionInCallbackRealm(v8::Isolate* isolate,
 void ReportException(v8::Isolate* isolate,
                      v8::Local<v8::Value> exception,
                      v8::Local<v8::Message> message);
+// Reports an error of the current context that no script threw and which says
+// `text`, such as that of the ResizeObservers' loop. The exception reporter
+// gets it with no exception and no message.
+void ReportErrorWithoutException(v8::Isolate* isolate, std::u16string text);
 
 // The number of the call's arguments, but for the undefined ones at the end,
 // which bind_gen counts to call the class without the optional arguments that
