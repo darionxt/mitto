@@ -883,6 +883,84 @@ def test_an_element_that_goes_loses_the_hover_at_once(page: Any) -> None:
     assert _hovered(page) == [*around, "child"]
 
 
+# By the source of CursorManager in Chrome's browser process, which hides the cursor on Windows while a user types, and of
+# Blink's MouseEventManager. The Baselines' case that types into an editing host has it too, after a click.
+@pytest.mark.parametrize(
+    ("field", "key", "is_hidden"),
+    [
+        *(
+            ("<div id=field contenteditable>ab</div>", key, True)
+            for key in ("a", "Shift+a", "Enter", "Backspace", "Tab")
+        ),
+        *(
+            ("<div id=field contenteditable>ab</div>", key, False)
+            for key in ("ArrowRight", "F2", "Escape", "Control+b")
+        ),
+        ("<input id=field>", "a", True),
+        ("<input id=field type=number>", "1", True),
+        ("<textarea id=field></textarea>", "a", True),
+        ("<input id=field readonly>", "a", False),
+        ("<input id=field type=checkbox>", "a", False),
+        ("<div id=field tabindex=0></div>", "a", False),
+    ],
+)
+def test_nothing_comes_under_a_mouse_that_typing_hides(page: Any, field: str, key: str, is_hidden: bool) -> None:
+    body = f"{field}<div id=cover hidden></div>"
+    page.evaluate(f"document.body.innerHTML = {json.dumps(body)}; field.focus(); 0", timeout=_TIMEOUT)
+    _move(page, 50, 50)
+    before = _hovered(page)
+    _taken(page)
+    page.press(key, timeout=_TIMEOUT)
+    _do(page, "cover.hidden = false")
+    assert _hovered(page) == (before if is_hidden else ["html", "body", "cover"])
+    assert bool(_taken(page)) != is_hidden
+    # A move shows it.
+    _move(page, 51, 50)
+    assert _hovered(page) == ["html", "body", "cover"]
+    _do(page, "cover.hidden = true")
+    assert "cover" not in _hovered(page)
+
+
+def test_typing_hides_no_mouse_with_a_button_down(page: Any) -> None:
+    body = "<div id=field contenteditable>ab</div><div id=cover hidden></div>"
+    page.evaluate(f"document.body.innerHTML = {json.dumps(body)}; field.focus(); 0", timeout=_TIMEOUT)
+    _move(page, 50, 50)
+    page.mouse.down(timeout=_TIMEOUT)
+    _taken(page)
+    page.press("a", timeout=_TIMEOUT)
+    _do(page, "cover.hidden = false")
+    into = "out field < cover, leave field < cover, over cover < field, enter cover < field"
+    assert _taken(page) == {"page": _boundaries(into)}
+
+
+def test_a_hover_that_goes_while_typing_hides_the_mouse_finds_nothing_else(page: Any) -> None:
+    body = '<div id=below></div><div id=gone></div><input id=field style="position: absolute; top: 200px">'
+    page.evaluate(f"document.body.innerHTML = {json.dumps(body)}; field.focus(); 0", timeout=_TIMEOUT)
+    _move(page, 50, 50)
+    page.press("a", timeout=_TIMEOUT)
+    _do(page, "gone.remove()")
+    assert _hovered(page) == ["html", "body"]
+    _move(page, 51, 50)
+    assert _hovered(page) == ["html", "body", "below"]
+
+
+@pytest.mark.parametrize(
+    ("steps", "hovered"),
+    [([(50, 50), "a"], []), ([(50, 50), "a", (60, 60)], ["cover"])],
+    ids=["a key behind a move", "a key between moves"],
+)
+def test_a_move_behind_a_key_shows_the_mouse_while_both_wait(
+    page: Any, steps: list[tuple[int, int] | str], hovered: list[str]
+) -> None:
+    body = '<div id=cover hidden></div><input id=field style="position: absolute; top: 200px">'
+    page.evaluate(f"document.body.innerHTML = {json.dumps(body)}; field.focus(); 0", timeout=_TIMEOUT)
+    _move(page, 20, 20)
+    _hold_until_input(page, 20_000, then=500)
+    _play_at_once(page, steps)
+    _do(page, "cover.hidden = false")
+    assert _hovered(page) == ["html", "body", *hovered]
+
+
 def test_the_mouse_goes_from_one_window_to_another(page: Any) -> None:
     page.evaluate("window.popup = open(location.href); 0", timeout=_TIMEOUT)
     popup = page.wait_for_popup(timeout=_TIMEOUT)
