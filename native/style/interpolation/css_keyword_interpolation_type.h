@@ -30,7 +30,7 @@ class CssKeywordInterpolationType final : public CssInterpolationType {
   ~CssKeywordInterpolationType() = default;
 
   // InterpolationType:
-  bool IsDiscrete() const override;
+  bool IsDiscrete(const PairwiseInterpolationValue& pair) const override;
   void Composite(InterpolationValue& underlying,
                  double underlying_fraction,
                  InterpolationValue value,

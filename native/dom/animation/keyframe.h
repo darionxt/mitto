@@ -34,6 +34,7 @@ namespace mitto {
 
 class ComputedStyle;
 class Element;
+class InterpolationType;
 
 // A keyframe's offset in a named range of a view timeline, such as
 // `entry 50%`. As mitto has no such timelines, no keyframe with one is ever
@@ -100,6 +101,8 @@ class Keyframe {
   virtual scoped_refptr<const ComputedStyle> ControlsStyle() const;
   // KeyframeValue::jumps_halfway of those.
   virtual bool JumpsHalfway() const;
+  // KeyframeValue::type of those, or null.
+  virtual const InterpolationType* TypeOfValues() const;
   // KeyframeValue::is_attr_tainted of those.
   virtual bool IsAttrTainted() const;
 
