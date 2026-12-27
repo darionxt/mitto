@@ -324,6 +324,29 @@
       range.selectNodeContents(select.options[1]);
       return `${range.getClientRects().length} ${size(range)} "${range}"`;
     }).join(" | "));
+  // Which texts have a page's font fetched: the face is for the letter z alone.
+  let faces = 0;
+  const fetched = (markup) => {
+    const family = `probe-${++faces}`;
+    const face = new FontFace(family, `url(${family}.ttf)`, { unicodeRange: "U+7A" });
+    document.fonts.add(face);
+    const select = build(markup);
+    select.style.fontFamily = `${family}, even`;
+    size(select);
+    const { status } = face;
+    document.fonts.delete(face);
+    return status;
+  };
+  run("fonts that are fetched", () =>
+    [
+      `<select>${options("z", "a")}</select>`, `<select>${options("a", "z")}</select>`,
+      `<select>${options("a", "b")}</select>`, "<select><option>a<option label=z>b</select>",
+      "<select><optgroup label=z><option>a</optgroup></select>", `<select size=4>${options("a", "z")}</select>`,
+      "<select size=4><optgroup label=z><option>a</optgroup></select>",
+      "<select size=4><option>a<option hidden>z</select>",
+      `<select style="appearance: base-select">${options("a", "z")}</select>`,
+      `<select style="appearance: base-select">${options("z", "a")}</select>`,
+    ].map(fetched).join(" "));
   run("shadow roots and slots", () => {
     const select = build(`<select size=4><optgroup label=a>${options("b")}</optgroup></select>`);
     size(select);
