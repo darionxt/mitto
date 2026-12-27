@@ -31,7 +31,6 @@
     } finally {
       root.remove();
       scrollTo({ left: 0, top: 0, behavior: "instant" });
-      await settled();
     }
   };
   const at = (e) => `${e.scrollLeft},${e.scrollTop}`;
@@ -265,6 +264,7 @@
 
   // What a layout scrolls.
 
+  await settled();
   await run("the first layout", () =>
     entriesOf(TYPES, (type) =>
       holding(scroller(`scroll-snap-type: ${type}`, [["scroll-snap-align: start", 30, 40, 60, 40]]), ($) =>
@@ -369,6 +369,7 @@
 
   // The events.
 
+  await settled();
   const NAMES = ["scrollsnapchanging", "scrollsnapchange", "scroll", "scrollend"];
   const nameOf = (node) => (node ? node.id || node.localName || node.nodeName : null);
   // What `target` hears once `f` has run, each `scroll` event after the first one left out.

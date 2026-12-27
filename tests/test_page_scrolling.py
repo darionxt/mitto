@@ -7,8 +7,9 @@ promises, what keeps an offset, sticky boxes, the scrollbars' sizes and visualVi
 because the Persona's scrollbars are, and holds each scale of a display that Chrome was started with. In the same way
 tests/scroll_into_view_cases.js scrolls elements into view, and is compared with tests/data/scroll_into_view_cases.json,
 tests/scroll_snap_cases.js has scrollers snap to what is in them, and is compared with tests/data/scroll_snap_cases.json,
-and tests/smooth_scroll_cases.js scrolls smoothly, and each frame is compared with Chrome's in
-tests/data/smooth_scroll_cases.json. docs/runtime.md, "Scrolling", says what a Page does.
+which Chrome 157.0.8103.79 on macOS gave, as nothing in it is Windows' own, and tests/smooth_scroll_cases.js scrolls
+smoothly, and each frame is compared with Chrome's in tests/data/smooth_scroll_cases.json. docs/runtime.md, "Scrolling",
+says what a Page does.
 """
 
 import json
