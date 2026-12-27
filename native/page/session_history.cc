@@ -469,12 +469,12 @@ void SessionHistory::SetCurrentProtectUrl(uint64_t frame_id, bool protect) {
   node->entry->set_item(item);
 }
 
-void SessionHistory::SetCurrentScrollOffset(uint64_t frame_id,
-                                            const HistoryItem& item) {
+void SessionHistory::SetCurrentViewState(uint64_t frame_id,
+                                         const HistoryItem& item) {
   Node& root = entries_[current_].root;
   if (Node* const node = frame_id == 0 ? &root : FindNode(root, frame_id);
       node && node->entry && IsOfItem(*node->entry, item)) {
-    node->entry->set_scroll_offset(item.scroll_offset);
+    node->entry->set_view_state(item.view_state);
   }
 }
 

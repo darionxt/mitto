@@ -59,6 +59,9 @@ class SelectorQuery {
       const std::u16string& selectors,
       const Node& node,
       bindings::ExceptionState& exception_state);
+  // The same, but throws nothing, for selectors that no script gave.
+  static std::optional<SelectorQuery> TryParse(const std::u16string& selectors,
+                                               const Node& node);
 
   SelectorQuery(SelectorQuery&&);
   SelectorQuery& operator=(SelectorQuery&&);

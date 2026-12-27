@@ -145,6 +145,8 @@
 #include "mitto/dom/navigation_client.h"
 #include "mitto/dom/window.h"
 #include "mitto/layout/layout_view.h"
+#include "mitto/layout/scroll_anchor.h"
+#include "mitto/layout/scrollable_area.h"
 
 namespace mitto {
 
@@ -162,6 +164,12 @@ ScrollableArea* ViewportArea(const Document& document) {
   return view ? view->GetScrollableArea() : nullptr;
 }
 
+// Whether a viewport that nothing has scrolled is where `view_state` has it.
+bool IsAtStart(const HistoryItem::ViewState& view_state) {
+  return view_state.scroll_offset.IsZero() &&
+         view_state.anchor_selector.empty();
+}
+
 }  // namespace
 
 NavigationScroll::NavigationScroll(Document& document) : document_(&document) {}
@@ -177,8 +185,8 @@ void NavigationScroll::RestoreScrollPosition() {
   const Window* const window = document_->DefaultView();
   const HistoryItem* const item =
       window ? window->CurrentHistoryItem() : nullptr;
-  if (item && item->scroll_offset) {
-    RestoreScrollPosition(document_->LoadType(), *item->scroll_offset,
+  if (item && item->view_state) {
+    RestoreScrollPosition(document_->LoadType(), *item->view_state,
                           item->scroll_restoration);
   }
 }
@@ -199,10 +207,10 @@ void NavigationScroll::ProcessFragmentOfNewDocument(const GURL& url) {
 void NavigationScroll::ProcessScrollForSameDocumentNavigation(
     const GURL& url,
     FrameLoadType load_type,
-    const std::optional<ScrollOffset>& offset,
+    const std::optional<HistoryItem::ViewState>& view_state,
     ScrollRestorationType scroll_restoration) {
-  if (offset) {
-    RestoreScrollPosition(load_type, *offset, scroll_restoration);
+  if (view_state) {
+    RestoreScrollPosition(load_type, *view_state, scroll_restoration);
   }
   // It scrolls to the fragment whether or not that changed, since the document
   // may have scrolled since the previous navigation.
@@ -215,19 +223,58 @@ void NavigationScroll::ScrollToStart() {
   }
 }
 
-void NavigationScroll::SaveScrollState() {
+HistoryItem* NavigationScroll::ItemToSave() const {
   Window* const window = document_->DefaultView();
-  HistoryItem* const item =
-      window ? window->MutableCurrentHistoryItem() : nullptr;
   // Shouldn't clobber anything if we might still restore later.
-  if (!item || !document_->IsCurrentDocumentOfItsWindow() ||
-      (NeedsHistoryItemRestore(document_->LoadType()) &&
-       !was_scrolled_by_user_)) {
+  return window && document_->IsCurrentDocumentOfItsWindow() &&
+                 (!NeedsHistoryItemRestore(document_->LoadType()) ||
+                  was_scrolled_by_user_)
+             ? window->MutableCurrentHistoryItem()
+             : nullptr;
+}
+
+void NavigationScroll::SaveScrollState() {
+  HistoryItem* const item = ItemToSave();
+  if (!item) {
     return;
   }
+  // For performance reasons, we don't save scroll anchors as often as we save
+  // scroll offsets. In order to avoid keeping around a stale anchor, we clear
+  // it when the saved scroll offset changes.
   const ScrollableArea* const area = ViewportArea(*document_);
-  item->scroll_offset = area ? area->GetScrollOffset() : ScrollOffset();
-  if (NavigationClient* const client = window->GetNavigationClient()) {
+  item->view_state =
+      HistoryItem::ViewState(area ? area->GetScrollOffset() : ScrollOffset());
+  if (NavigationClient* const client =
+          document_->DefaultView()->GetNavigationClient()) {
+    client->DidSaveScrollState(*item);
+  }
+}
+
+void NavigationScroll::SaveScrollAnchor() {
+  const FrameScrolling* const frame_scrolling =
+      document_->ExistingFrameScrolling();
+  if (!ItemToSave() || !ViewportArea(*document_) || !frame_scrolling ||
+      !frame_scrolling->HasScrolled()) {
+    return;
+  }
+  if (ViewportArea(*document_)->GetScrollOffset().IsZero()) {
+    // No frame has had to lay the document out since it came back there.
+    document_->UpdateStyleAndLayout();
+  }
+  HistoryItem* const item = ItemToSave();
+  ScrollableArea* const area = ViewportArea(*document_);
+  if (!item || !item->view_state || !area) {
+    return;
+  }
+  const SerializedAnchor anchor =
+      area->EnsureScrollAnchor().GetSerializedAnchor();
+  if (!anchor.IsValid()) {
+    return;
+  }
+  item->view_state->anchor_selector = anchor.selector;
+  item->view_state->anchor_offset = anchor.offset;
+  if (NavigationClient* const client =
+          document_->DefaultView()->GetNavigationClient()) {
     client->DidSaveScrollState(*item);
   }
 }
@@ -235,7 +282,7 @@ void NavigationScroll::SaveScrollState() {
 void NavigationScroll::DidScroll(bool is_viewport, ScrollType type) {
   if (is_viewport) {
     SaveScrollState();
-    if (type == ScrollType::kCompositor) {
+    if (type == ScrollType::kCompositor || type == ScrollType::kUser) {
       was_scrolled_by_user_ = true;
     }
   }
@@ -274,8 +321,7 @@ void NavigationScroll::ApplyScrollRestorationLogic() {
   const Window* const window = document_->DefaultView();
   const HistoryItem* const item =
       window ? window->CurrentHistoryItem() : nullptr;
-  if (!item || !item->scroll_offset ||
-      !HasPendingHistoryRestoreScrollOffset()) {
+  if (!item || !item->view_state || !HasPendingHistoryRestoreScrollOffset()) {
     return;
   }
 
@@ -287,7 +333,7 @@ void NavigationScroll::ApplyScrollRestorationLogic() {
   // 4. ignoring clamp detection if the scroll offset is not being restored, or
   //    if the load is complete.
   const auto can_restore_without_clamping = [&] {
-    const ScrollOffset& offset = *item->scroll_offset;
+    const ScrollOffset& offset = item->view_state->scroll_offset;
     return offset.IsZero() ||
            (view &&
             view->EnsureScrollableArea().ClampScrollOffset(offset) == offset);
@@ -298,11 +344,17 @@ void NavigationScroll::ApplyScrollRestorationLogic() {
        !can_restore_without_clamping())) {
     return;
   }
-  if (const std::optional<ScrollOffset> offset =
-          std::exchange(pending_offset_, std::nullopt);
-      offset && view && (view->GetScrollableArea() || !offset->IsZero())) {
-    view->EnsureScrollableArea().SetProgrammaticScrollOffset(
-        *offset, ScrollBehavior::kAuto);
+  const std::optional<HistoryItem::ViewState> view_state =
+      std::exchange(pending_view_state_, std::nullopt);
+  if (view_state && view &&
+      (view->GetScrollableArea() || !IsAtStart(*view_state))) {
+    // ApplyPendingHistoryRestoreScrollOffset().
+    ScrollableArea& area = view->EnsureScrollableArea();
+    if (!area.RestoreScrollAnchor(SerializedAnchor(
+            view_state->anchor_selector, view_state->anchor_offset))) {
+      area.SetProgrammaticScrollOffset(view_state->scroll_offset,
+                                       ScrollBehavior::kAuto);
+    }
   }
   visual_viewport_is_pending_ = false;
   did_restore_from_history_ = true;
@@ -310,7 +362,7 @@ void NavigationScroll::ApplyScrollRestorationLogic() {
 
 void NavigationScroll::RestoreScrollPosition(
     FrameLoadType load_type,
-    const ScrollOffset& offset,
+    const HistoryItem::ViewState& view_state,
     ScrollRestorationType scroll_restoration) {
   const Window* const window = document_->DefaultView();
   const Frame* const frame = window ? window->GetFrame() : nullptr;
@@ -324,14 +376,14 @@ void NavigationScroll::RestoreScrollPosition(
       fragment_anchor_ || GURL(document_->UrlForBinding()).has_ref() ||
       (frame_scrolling && (frame_scrolling->HasScrolled() ||
                            frame_scrolling->HasAnimatingScrollableAreas()));
-  if (offset.IsZero() && !may_be_scrolled) {
+  if (IsAtStart(view_state) && !may_be_scrolled) {
     // The next layout would find the viewport there, so none has to come for
     // this.
     did_restore_from_history_ = true;
     return;
   }
   if (scroll_restoration != ScrollRestorationType::kManual) {
-    pending_offset_ = offset;
+    pending_view_state_ = view_state;
   }
   visual_viewport_is_pending_ = !frame->Parent();
   ScheduleAnimation();

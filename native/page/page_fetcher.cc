@@ -294,10 +294,13 @@ class PageFetcher::Request final : public PageRequests::Client,
   bool AllowsRedirect(const GURL& new_url,
                       bool insecure_scheme_was_upgraded) override {
     ExecutionContext* const context = context_.Get();
-    return !context ||
-           ::mitto::AllowsRedirect(*context, redirect_checks_, new_url,
-                                   insecure_scheme_was_upgraded,
-                                   client_->IsUnusedPreload());
+    if (context && !::mitto::AllowsRedirect(*context, redirect_checks_, new_url,
+                                            insecure_scheme_was_upgraded,
+                                            client_->IsUnusedPreload())) {
+      return false;
+    }
+    CallClient([&] { client_->OnRedirect(new_url); });
+    return true;
   }
 
   // FetchController:
@@ -354,6 +357,11 @@ class PageFetcher::Request final : public PageRequests::Client,
     fetcher_->requests_->SendDeferred(number_);
     // Destroys this.
     fetcher_->Finished(number_);
+  }
+  void RaisePriority(FetchPriority priority) override {
+    if (!stopped_) {
+      fetcher_->requests_->RaisePriority(number_, ToPagePriority(priority));
+    }
   }
   size_t BodyRoom() const override {
     return stopped_ ? 0 : fetcher_->requests_->BodyCredit(number_);
@@ -931,6 +939,10 @@ void PageFetcher::FetchSynchronously(FetchRequestData data,
 
 bool PageFetcher::HasFinishedResponse(std::string_view url) const {
   return finished_responses_.contains(url);
+}
+
+bool PageFetcher::MayShowPriority(const GURL& url) const {
+  return !requests_->AnswersOverHttp1(url);
 }
 
 void PageFetcher::PrefetchDns(const GURL& url) {

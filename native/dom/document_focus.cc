@@ -118,6 +118,8 @@
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
+#include "mitto/layout/layout_object.h"
+#include "mitto/layout/scroll_anchor.h"
 #include "url/gurl.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-exception.h"
@@ -172,6 +174,18 @@ bool IsInIndeterminateObjectAncestor(const Element& element) {
     }
   }
   return false;
+}
+
+// Node::NotifyPriorityScrollAnchorStatusChanged(): the scrollers that `element`
+// is in may have another anchor, as one that a user types in comes first.
+void NotifyPriorityScrollAnchorStatusChanged(const Element* element) {
+  const Node* node = element;
+  while (node && !node->GetLayoutObject()) {
+    node = node->FlatTreeParent();
+  }
+  if (node) {
+    ScrollAnchor::ClearAnchorsAround(*node->GetLayoutObject());
+  }
 }
 
 }  // namespace
@@ -359,8 +373,10 @@ bool Document::SetFocusedElement(Element* new_focused_element,
     }
   }
 
-  // NotifyFocusedElementChanged() tells the accessibility tree and the
+  // NotifyFocusedElementChanged() also tells the accessibility tree and the
   // browser, neither of which a Page has.
+  NotifyPriorityScrollAnchorStatusChanged(old_focused_element);
+  NotifyPriorityScrollAnchorStatusChanged(focused_element_);
   UpdateStyleAndLayoutTree();
   return !focus_change_blocked;
 }

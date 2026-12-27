@@ -41,7 +41,6 @@
 #include <optional>
 
 #include "base/check.h"
-#include "base/notreached.h"
 #include "base/strings/string_util.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -73,6 +72,7 @@
 #include "mitto/dom/visible_position.h"
 #include "mitto/dom/visible_selection.h"
 #include "mitto/layout/layout_text.h"
+#include "mitto/layout/scroll_into_view_util.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -625,13 +625,18 @@ bool DeleteByKey(Document& document,
       EditingState editing_state;
       TypingCommand::ForwardDeleteKeyPressed(document, editing_state,
                                              granularity);
-      return true;
+      if (editing_state.IsAborted()) {
+        return true;
+      }
+      break;
     }
     case DeleteDirection::kBackward:
       TypingCommand::DeleteKeyPressed(document, granularity);
-      return true;
+      break;
   }
-  NOTREACHED();
+  document.EnsureFrameSelection().RevealSelection(
+      ScrollAlignment::ToEdgeIfNeeded());
+  return true;
 }
 
 bool InsertNewlineByKey(Document& document,

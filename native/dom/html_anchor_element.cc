@@ -442,22 +442,20 @@ void FollowLink(Element& link,
   if (!window) {
     return;
   }
-  // A GetNavigationPolicy() value other than kNavigationPolicyCurrentTab
-  // indicates that a user event modified the navigation policy (e.g., a
-  // ctrl-click). Let the user's action override any target attribute: the
-  // link's own frame asks the browser for a new tab or window, which Chrome's
-  // pop-up blocker refuses without the user's activation, so nothing
-  // navigates.
-  if (NavigationPolicyForFrame(NavigationPolicyFromEvent(&event, *window),
-                               !event.IsTrusted(),
-                               *window) != NavigationPolicy::kCurrentTab) {
-    return;
-  }
+  FrameLoadRequest request;
+  request.url = url;
+  request.reason = ClientNavigationReason::kAnchorClick;
+  request.source_element = &link;
+  request.origin_window = window;
+  request.user_gesture = HasUserGesture(*window);
+  request.from_trusted_event = event.IsTrusted();
+  request.navigation_policy = NavigationPolicyForFrame(
+      NavigationPolicyFromEvent(&event, *window), !event.IsTrusted(), *window);
   // FrameLoadRequest::CleanNavigationTarget(): a target that may hold markup
   // left open is a new window's. FindOrCreateFrameForNavigation() looks for
   // it, and any name of no frame, _blank among them, opens a new window, as
-  // the link's rel asks, which Chrome's pop-up blocker refuses to a click that
-  // the user did not make, unless the Session allows pop-ups, and then nothing
+  // the link's rel asks, which Chrome's pop-up blocker refuses without the
+  // user's activation, unless the Session allows pop-ups, and then nothing
   // navigates. The Page program's own window has no frame, and names itself
   // alone.
   if (target.find_first_of(u"\n\r\t") != std::u16string::npos &&
@@ -465,6 +463,19 @@ void FollowLink(Element& link,
     target = u"_blank";
   }
   WindowFeatures features = RelWindowFeatures(link, target);
+  // AnchorElementUtils::HandleRelAttribute(): noreferrer sends no referrer to
+  // whichever frame the link navigates.
+  if (features.noreferrer) {
+    request.referrer_policy = FetchReferrerPolicy::kNoReferrer;
+  }
+  // A GetNavigationPolicy() value other than kNavigationPolicyCurrentTab
+  // indicates that a user event modified the navigation policy (e.g., a
+  // ctrl-click). Let the user's action override any target attribute: the
+  // link's own frame asks the browser for a new tab or window.
+  if (request.navigation_policy != NavigationPolicy::kCurrentTab) {
+    Navigate(*window, request, FrameLoadType::kStandard);
+    return;
+  }
   Window* navigated = window;
   bool without_opener = false;
   if (Frame* const frame = window->GetFrame()) {
@@ -483,16 +494,6 @@ void FollowLink(Element& link,
   }
   if (!navigated) {
     return;
-  }
-  FrameLoadRequest request;
-  request.url = url;
-  request.reason = ClientNavigationReason::kAnchorClick;
-  request.source_element = &link;
-  request.origin_window = window;
-  // AnchorElementUtils::HandleRelAttribute(): noreferrer sends no referrer to
-  // whichever frame the link navigates.
-  if (features.noreferrer) {
-    request.referrer_policy = FetchReferrerPolicy::kNoReferrer;
   }
   if (without_opener) {
     LoadWindowWithNoOpener(*navigated, request);

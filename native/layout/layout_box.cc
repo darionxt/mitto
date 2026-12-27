@@ -174,6 +174,10 @@ LayoutBox::LayoutBox(Node* node) : LayoutBoxModelObject(node) {
 
 LayoutBox::~LayoutBox() = default;
 
+LayoutBox* LayoutBox::ContentLayoutBox() {
+  return this;
+}
+
 void LayoutBox::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(scrollable_area_);
   visitor->Trace(layout_results_);
@@ -759,6 +763,18 @@ const LayoutResult* LayoutBox::GetCachedMeasureResult(
                               fragment_geometry);
 }
 
+bool LayoutBox::IsInAnotherSpaceSince(const LayoutResult& last_result) {
+  if (layout_results_.empty()) {
+    return true;
+  }
+  // As CachedLayoutResult() compares the two for a box that needs no layout.
+  std::optional<FragmentGeometry> fragment_geometry;
+  return CalculateSizeBasedLayoutCacheStatus(
+             BlockNode(this), /*break_token=*/nullptr, last_result,
+             layout_results_[0]->GetConstraintSpaceForCaching(),
+             &fragment_geometry) != LayoutCacheStatus::kHit;
+}
+
 const LayoutResult* LayoutBox::CachedLayoutResult(
     const ConstraintSpace& new_space,
     const BlockBreakToken* break_token,
@@ -1166,6 +1182,23 @@ void LayoutBox::StyleWillChange(const ComputedStyle* old_style,
 void LayoutBox::StyleDidChange(const ComputedStyle* old_style,
                                const ComputedStyle& new_style) {
   LayoutBoxModelObject::StyleDidChange(old_style, new_style);
+
+  // If our zoom factor changes and we have a defined scrollLeft/Top, we need to
+  // adjust that value into the new zoomed coordinate space.  Note that the new
+  // scroll offset may be outside the normal min/max range of the scrollable
+  // area, which is weird but OK, because the next layout clamps it.
+  if (scrollable_area_ && old_style &&
+      old_style->EffectiveZoom() != new_style.EffectiveZoom()) {
+    // We use GetScrollOffset() rather than ScrollPosition(), because scroll
+    // offset is the distance from the beginning of flow for the box, which is
+    // the dimension we want to preserve.
+    ScrollOffset offset = scrollable_area_->GetScrollOffset();
+    if (!offset.IsZero()) {
+      offset.Scale(new_style.EffectiveZoom() / old_style->EffectiveZoom());
+      scrollable_area_->SetScrollOffsetUnconditionally(offset);
+    }
+  }
+
   UpdateGridPositionAfterStyleChange(old_style);
   if (!old_style) {
     return;

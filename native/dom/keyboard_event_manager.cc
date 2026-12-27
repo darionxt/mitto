@@ -61,6 +61,7 @@
 #include "mitto/dom/keyboard_event_manager.h"
 
 #include <algorithm>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -75,29 +76,23 @@
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/focusgroup.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/input_device_capabilities.h"
 #include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/scroll_manager.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/us_keyboard.h"
 #include "mitto/dom/web_input_event.h"
 #include "mitto/dom/web_keyboard_event.h"
 #include "mitto/dom/window.h"
+#include "mitto/layout/scrollable_area.h"
 #include "third_party/icu/source/common/unicode/uchar.h"
 #include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
 namespace {
-
-// KeycodeConverter::IsDomKeyForModifier(), by the names of the keys.
-bool IsModifier(std::u16string_view key) {
-  static constexpr std::u16string_view kModifiers[] = {
-      u"Accel",   u"Alt",     u"AltGraph",   u"CapsLock",
-      u"Control", u"Fn",      u"FnLock",     u"Hyper",
-      u"Meta",    u"NumLock", u"Shift",      u"ScrollLock",
-      u"Super",   u"Symbol",  u"SymbolLock", u"ShiftLevel5"};
-  return std::ranges::contains(kModifiers, key);
-}
 
 // Node::UpdateHadKeyboardEvent().
 void UpdateHadKeyboardEvent(Node& node) {
@@ -166,6 +161,92 @@ void DefaultTabEventHandler(Frame& frame, KeyboardEvent& event) {
   }
 }
 
+struct KeyScroll {
+  ScrollDirection direction;
+  ScrollGranularity granularity;
+};
+
+// What a key without a character scrolls, if any.
+std::optional<KeyScroll> MapKeyCodeForScroll(const KeyboardEvent& event) {
+  // A key with Alt is one of the system's.
+  if (event.ShiftKey() || event.MetaKey() || event.AltKey()) {
+    return std::nullopt;
+  }
+  const int key_code = event.KeyCode();
+  // Match FF behavior in the sense that Ctrl+home/end are the only Ctrl key
+  // combinations which affect scrolling.
+  if (event.CtrlKey() && key_code != VKEY_HOME && key_code != VKEY_END) {
+    return std::nullopt;
+  }
+  switch (key_code) {
+    case VKEY_LEFT:
+      return KeyScroll{ScrollDirection::kScrollLeftIgnoringWritingMode,
+                       ScrollGranularity::kScrollByLine};
+    case VKEY_RIGHT:
+      return KeyScroll{ScrollDirection::kScrollRightIgnoringWritingMode,
+                       ScrollGranularity::kScrollByLine};
+    case VKEY_UP:
+      return KeyScroll{ScrollDirection::kScrollUpIgnoringWritingMode,
+                       ScrollGranularity::kScrollByLine};
+    case VKEY_DOWN:
+      return KeyScroll{ScrollDirection::kScrollDownIgnoringWritingMode,
+                       ScrollGranularity::kScrollByLine};
+    case VKEY_HOME:
+      return KeyScroll{ScrollDirection::kScrollUpIgnoringWritingMode,
+                       ScrollGranularity::kScrollByDocument};
+    case VKEY_END:
+      return KeyScroll{ScrollDirection::kScrollDownIgnoringWritingMode,
+                       ScrollGranularity::kScrollByDocument};
+    case VKEY_PRIOR:  // page up
+      return KeyScroll{ScrollDirection::kScrollUpIgnoringWritingMode,
+                       ScrollGranularity::kScrollByPage};
+    case VKEY_NEXT:  // page down
+      return KeyScroll{ScrollDirection::kScrollDownIgnoringWritingMode,
+                       ScrollGranularity::kScrollByPage};
+    default:
+      return std::nullopt;
+  }
+}
+
+void DefaultSpaceEventHandler(Frame& frame, KeyboardEvent& event) {
+  if (event.CtrlKey() || event.MetaKey() || event.AltKey()) {
+    return;
+  }
+  FrameScrolling& frame_scrolling =
+      frame.DomWindow()->GetDocument().EnsureFrameScrolling();
+  frame_scrolling.WillScrollByKey();
+  // Unlike the keys below, it leaves the frames around this one alone.
+  if (ScrollManager::LogicalScroll(
+          frame,
+          event.ShiftKey() ? ScrollDirection::kScrollBlockDirectionBackward
+                           : ScrollDirection::kScrollBlockDirectionForward,
+          ScrollGranularity::kScrollByPage, /*start_node=*/nullptr,
+          /*via_key=*/true) == ScrollManager::LogicalScrollResult::kScrolled) {
+    frame_scrolling.DidScrollByKey(event.KeyCode());
+    event.SetDefaultHandled();
+  }
+}
+
+void DefaultNavigationKeyEventHandler(Frame& frame, KeyboardEvent& event) {
+  Document& document = frame.DomWindow()->GetDocument();
+  if (focusgroup::HandleKeyboardEvent(event, document)) {
+    event.SetDefaultHandled();
+    return;
+  }
+  const std::optional<KeyScroll> scroll = MapKeyCodeForScroll(event);
+  if (!scroll) {
+    return;
+  }
+  FrameScrolling& frame_scrolling = document.EnsureFrameScrolling();
+  frame_scrolling.WillScrollByKey();
+  if (ScrollManager::BubblingScroll(frame, scroll->direction,
+                                    scroll->granularity,
+                                    /*start_node=*/nullptr, /*via_key=*/true)) {
+    frame_scrolling.DidScrollByKey(event.KeyCode());
+    event.SetDefaultHandled();
+  }
+}
+
 }  // namespace
 
 // static
@@ -199,9 +280,24 @@ bool KeyboardEventManager::HandleAccessKey(Frame& frame,
 // static
 void KeyboardEventManager::DefaultKeyboardEventHandler(Frame& frame,
                                                        KeyboardEvent& event) {
+  Document& document = frame.DomWindow()->GetDocument();
+  // The editor's events may have taken the document away.
+  const auto shows_document = [&frame, &document] {
+    return frame.DomWindow() && frame.DomWindow()->HasDocument() &&
+           &frame.DomWindow()->GetDocument() == &document;
+  };
   if (event.Type() == u"keypress") {
-    if (HandleEditingKeyboardEvent(frame.DomWindow()->GetDocument(), event)) {
+    if (HandleEditingKeyboardEvent(document, event)) {
       event.SetDefaultHandled();
+    } else if (event.CharCode() == u' ' && shows_document()) {
+      DefaultSpaceEventHandler(frame, event);
+    }
+    return;
+  }
+  if (event.Type() == u"keyup") {
+    if (FrameScrolling* const scrolling = document.ExistingFrameScrolling();
+        scrolling && !event.DefaultHandled()) {
+      scrolling->DidReleaseKey(event.KeyCode());
     }
     return;
   }
@@ -209,7 +305,6 @@ void KeyboardEventManager::DefaultKeyboardEventHandler(Frame& frame,
   if (event.Type() != u"keydown" || event.KeyCode() == 0xE5) {
     return;
   }
-  Document& document = frame.DomWindow()->GetDocument();
   // Editor commands can consume Home/End before focusgroup navigation, so try
   // focusgroup navigation first.
   const std::u16string& key = event.Key();
@@ -220,9 +315,7 @@ void KeyboardEventManager::DefaultKeyboardEventHandler(Frame& frame,
     return;
   }
 
-  // The editor's events may have taken the document away.
-  if (!frame.DomWindow() || !frame.DomWindow()->HasDocument() ||
-      &frame.DomWindow()->GetDocument() != &document) {
+  if (!shows_document()) {
     return;
   }
   if (key == u"Tab") {
@@ -230,10 +323,8 @@ void KeyboardEventManager::DefaultKeyboardEventHandler(Frame& frame,
   } else if (key == u"Escape") {
     // DefaultEscapeEventHandler().
     frame.DomWindow()->GetCloseWatcherStack().EscapeKeyHandler(event);
-  } else if (key != u"Enter" &&
-             focusgroup::HandleKeyboardEvent(event, document)) {
-    // DefaultNavigationKeyEventHandler().
-    event.SetDefaultHandled();
+  } else if (key != u"Enter") {
+    DefaultNavigationKeyEventHandler(frame, event);
   }
 }
 
@@ -256,8 +347,10 @@ WebInputEventResult KeyboardEventManager::KeyEvent(
   // To be meaningful enough to indicate user intention, a keyboard event needs
   // - not to be a modifier event
   // https://crbug.com/709765
+  // The library counts the keys of a caller by the same rule, in
+  // CountActivatingSamples().
   const bool down = key.type == WebKeyboardEvent::Type::kRawKeyDown;
-  if (down && !IsModifier(key.key) && key.key != u"Escape") {
+  if (down && !IsModifierKeyName(key.key) && key.key != u"Escape") {
     frame.NotifyUserActivation();
   }
 

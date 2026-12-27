@@ -50,9 +50,12 @@
 #include "mitto/test/dom/shown_document.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
+#include "v8/include/cppgc/common.h"
 #include "v8/include/cppgc/persistent.h"
+#include "v8/include/cppgc/testing.h"
 #include "v8/include/v8-container.h"
 #include "v8/include/v8-context.h"
+#include "v8/include/v8-cppgc.h"
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-external.h"
 #include "v8/include/v8-function-callback.h"
@@ -349,10 +352,20 @@ void TestFirstVisibility(std::u16string_view markup, bool is_visible) {
   ExpectVisibilityInNextFrame(document, observer, is_visible);
 }
 
+// A precise collection, for which only the heap and its persistent handles keep
+// objects alive, and no pointer that is left on the stack.
+void CollectGarbage() {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const cppgc::testing::OverrideEmbedderStackStateScope no_stack(
+      isolate->GetCppHeap()->GetHeapHandle(),
+      cppgc::EmbedderStackState::kNoHeapPointers);
+  isolate->LowMemoryNotification();
+}
+
 // How many of `items` the collector leaves.
 template <typename T>
 size_t CollectAndCount(std::vector<cppgc::WeakPersistent<T>>& items) {
-  v8::Isolate::GetCurrent()->LowMemoryNotification();
+  CollectGarbage();
   std::erase_if(items,
                 [](const cppgc::WeakPersistent<T>& item) { return !item; });
   return items.size();
@@ -543,9 +556,8 @@ TEST(IntersectionObserverTest, InaccessibleTarget) {
   }
   // The boxes of the targets go with the next frame, which tells of that too.
   document.RunFrameAndTasks();
-  // The stack may still refer to a few.
-  EXPECT_TRUE(CollectAndCount(weak_observers) < kCount / 2);
-  EXPECT_TRUE(CollectAndCount(targets) < kCount / 2);
+  EXPECT_EQ(CollectAndCount(weak_observers), 0u);
+  EXPECT_EQ(CollectAndCount(targets), 0u);
 }
 
 // A target does not hold an observer whose root is gone, which hears of nothing
@@ -580,8 +592,7 @@ TEST(IntersectionObserverTest, RootIsCollected) {
   }
   // The boxes of the roots go with the next frame.
   document.RunFrameAndTasks();
-  // The stack may still refer to a few.
-  EXPECT_TRUE(CollectAndCount(weak_observers) < kCount / 2);
+  EXPECT_EQ(CollectAndCount(weak_observers), 0u);
 
   // The target can be observed again, and moved among the documents.
   const TestObserver observer(document);
@@ -617,22 +628,17 @@ TEST(IntersectionObserverTest, RootIsCollectedBeforeDelivery) {
     roots.emplace_back(&root);
   }
   document.RunFrame();
-  v8::Isolate::GetCurrent()->LowMemoryNotification();
-
-  std::vector<bool> has_root;
-  for (const cppgc::WeakPersistent<Element>& root : roots) {
-    has_root.push_back(!!root);
+  CollectGarbage();
+  EXPECT_TRUE(roots[0].Get() == kept_root.Get());
+  for (size_t i = 1; i < kCount; ++i) {
+    EXPECT_FALSE(roots[i].Get());
   }
-  // The stack may still refer to a few.
-  EXPECT_TRUE(std::ranges::count(has_root, false) >
-              static_cast<ptrdiff_t>(kCount / 2));
+
   document.RunTasks();
   EXPECT_TRUE(observers[0]->Calls() == std::vector<int>({1}));
   for (size_t i = 1; i < kCount; ++i) {
-    if (!has_root[i]) {
-      EXPECT_TRUE(observers[i]->Calls().empty());
-      EXPECT_FALSE(observers[i]->TakeEntry());
-    }
+    EXPECT_TRUE(observers[i]->Calls().empty());
+    EXPECT_FALSE(observers[i]->TakeEntry());
   }
 }
 

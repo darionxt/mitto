@@ -45,6 +45,7 @@ MOUSE_STEPS: dict[str, tuple[int, int] | str] = {
     "no handler": "rect.onmousemove = null",
     "a move without a handler": (28, 25),
     "into the second": (125, 25),
+    "where hovering made it higher": (125, 55),
     "into the use of a use": (225, 25),
     "a handler by its attribute": """rect.setAttribute("onmousemove", "tell('late markup', this, evt)")""",
     "a move with the attribute": (226, 25),
@@ -84,7 +85,7 @@ def test_a_case_gives_what_chrome_gives(cases: dict[str, Any], name: str) -> Non
     assert cases[name] == _CASES[name]
 
 
-def test_events_in_a_use_are_chromes() -> None:
+def test_events_and_the_hover_in_a_use_are_chromes() -> None:
     with _open_page(MOUSE_PAGE) as page:
         for name, step in MOUSE_STEPS.items():
             if isinstance(step, str):

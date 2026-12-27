@@ -249,7 +249,7 @@ NavigateEvent::NavigateEvent(Window* window,
       navigation_type_(fields.navigation_type),
       destination_(fields.destination),
       can_intercept_(fields.can_intercept),
-      user_initiated_(false),
+      user_initiated_(fields.user_initiated),
       hash_change_(fields.hash_change),
       has_ua_visual_transition_(false),
       download_request_(fields.download_request),
@@ -457,7 +457,7 @@ void NavigateEvent::ProcessScrollBehavior() {
   // `auto` whatever the entry says, since the scroll is what was asked for.
   navigation_scroll.ProcessScrollForSameDocumentNavigation(
       url_, load_type_,
-      destination_item_ ? destination_item_->scroll_offset : std::nullopt,
+      destination_item_ ? destination_item_->view_state : std::nullopt,
       ScrollRestorationType::kAuto);
 }
 

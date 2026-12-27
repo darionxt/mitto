@@ -572,7 +572,7 @@ v8::Local<v8::Promise> CredentialsContainer::Get(
   if (options.ui_mode == u"immediate") {
     if (options.password) {
       // ForwardRequestToAuthenticator() with immediate mediation, which needs
-      // a user's activation.
+      // a user's activation. Refused with it too, a Known Gap.
       RejectNow(isolate, resolver, "NotAllowedError",
                 "A user activation is required to request immediate "
                 "credentials.");
@@ -624,8 +624,9 @@ void CredentialsContainer::GetDigital(
                            "allowed protocol requests.");
     return;
   }
-  // CheckUserActivationOrReject(): a Page has no user activation, nor a
-  // delegated capability.
+  // CheckUserActivationOrReject(). Refused with the user's activation and a
+  // delegated capability too, a Known Gap: Chrome's dialog asks the user for a
+  // phone.
   RejectNow(
       isolate, resolver, "NotAllowedError",
       IsEnabled(
