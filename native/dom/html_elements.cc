@@ -9,6 +9,7 @@
 // reserved.
 // Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
 // Copyright (C) 2004, 2005, 2006, 2007, 2010 Apple Inc. All rights reserved.
+// Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies).
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -1035,6 +1036,8 @@ void SetInlineSizeInBar(Element& part, double ratio) {
 }  // namespace
 
 // HTMLMeterElement.
+//
+// Upstream: third_party/blink/renderer/core/html/html_meter_element.cc
 
 double HTMLMeterElement::Min() const {
   return NumberOr(*this, u"min", 0);
@@ -1135,6 +1138,8 @@ void HTMLMeterElement::UpdateValueAppearance() {
 }
 
 // HTMLProgressElement.
+//
+// Upstream: third_party/blink/renderer/core/html/html_progress_element.cc
 
 double HTMLProgressElement::Max() const {
   const double max = NumberOr(*this, u"max", 1);

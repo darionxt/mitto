@@ -73,6 +73,22 @@
   ]) {
     run(`all, in a box: ${style}`, () => inside(style));
   }
+  // The box is as wide as it can be, or as narrow.
+  const everything = [...types.map((type) => `<input type=${type} `), "<meter value=.5 ", "<progress value=.5 "];
+  for (const box of [
+    "width: min-content", "width: max-content", "float: left", "display: grid; grid-template-columns: min-content",
+  ]) {
+    for (const style of [
+      "width: 100%", "width: calc(50% + 20px)", "max-width: 100%", "width: 100%; field-sizing: content",
+      "width: 50%; padding: 3px; box-sizing: content-box",
+    ]) {
+      run(`all, of a part of the box: ${style}, in ${box}`, () =>
+        everything.map((start) => {
+          build(`<div style="${box}">${start}style="${style}"></div>`);
+          return `${number(work.firstChild.getBoundingClientRect().width)}(${size(work.querySelector(controls))})`;
+        }).join(" "));
+    }
+  }
 
   // Beside a text, whose top shows where the control's baseline is.
   const baselines = (style) =>
@@ -208,6 +224,33 @@
     input.multiple = false;
     seen.push(button(input));
     return seen.join("; ");
+  });
+  // Whether the input is disabled, and whether its button looks as at first, which it does if neither is disabled.
+  run("file: the button in a fieldset that is disabled", () => {
+    build("<fieldset><legend></legend><input type=file></fieldset>");
+    const [fieldset, legend, input] = ["fieldset", "legend", "input"].map((name) => work.querySelector(name));
+    const style = getComputedStyle(input, "::file-selector-button");
+    const first = style.color;
+    return [
+      () => {},
+      () => (fieldset.disabled = true),
+      () => (input.disabled = true),
+      () => (input.disabled = false),
+      () => (fieldset.disabled = false),
+      () => (input.disabled = true),
+      () => (input.disabled = false),
+      () => (fieldset.disabled = true),
+      () => legend.append(input),
+      () => (fieldset.disabled = false),
+      () => (fieldset.disabled = true),
+      () => legend.before(document.createElement("legend")),
+      () => legend.previousElementSibling.remove(),
+      () => fieldset.append(input),
+      () => fieldset.after(input),
+    ].map((change) => {
+      change();
+      return `${input.matches(":disabled")} ${style.color === first}`;
+    }).join("; ");
   });
   run("file: scrolling", () => {
     build("<input type=file style='width: 50px'>");
