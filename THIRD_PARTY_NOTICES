@@ -17854,6 +17854,7 @@ Files:
   native/dom/resolved_url.h
   native/dom/resource.cc
   native/dom/resource.h
+  native/dom/search_input_type.cc
   native/dom/selection_adjuster.cc
   native/dom/selection_adjuster.h
   native/dom/selection_modifier.cc
@@ -17870,6 +17871,7 @@ Files:
   native/dom/text_control_inner_elements.h
   native/dom/text_event.cc
   native/dom/text_event.h
+  native/dom/text_field_input_type.cc
   native/dom/text_iterator.cc
   native/dom/text_iterator.h
   native/dom/visible_position.cc

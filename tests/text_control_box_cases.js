@@ -429,6 +429,11 @@
       })
       .join(" ");
   });
+  run("hard lines: a style set just before, which a rule waits for", () => {
+    build("<style>[style] { font-weight: normal }</style><form id=f><textarea id=a name=a cols=5 rows=9 wrap=hard>abcdefgh</textarea></form>");
+    $("a").style.width = "36px";
+    return sent($("f"));
+  });
   run("hard lines: white space without a box", () =>
     ["", "readonly"]
       .map((attributes) =>

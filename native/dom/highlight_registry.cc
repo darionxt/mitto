@@ -180,11 +180,12 @@ TextControlElement* TextControlAround(const Node& node) {
 }
 
 // Resolves `abstract_range`, a paintable one, to an EphemeralRange for geometry
-// queries. That of an OpaqueRange is in the inner editor of its control, and
-// null if its offsets can't be resolved.
+// queries, after the hit test has laid out the document. That of an OpaqueRange
+// is in the inner editor of its control, and null if its offsets can't be
+// resolved.
 EphemeralRange ResolveEphemeralRange(const AbstractRange& abstract_range) {
   if (const OpaqueRange* const opaque_range = AsOpaqueRange(abstract_range)) {
-    return opaque_range->GetRangeForValue();
+    return opaque_range->GetRangeForValueInLayout();
   }
   return EphemeralRange(
       Position(abstract_range.StartContainer(), abstract_range.StartOffset()),
@@ -448,6 +449,12 @@ std::vector<v8::Local<v8::Value>> HighlightRegistry::HighlightsFromPoint(
   std::vector<Entry*> entries_at_hit_node;
   for (Entry* entry = entries_.head(); entry; entry = entry->next.Get()) {
     for (AbstractRange* const abstract_range : entry->highlight->GetRanges()) {
+      // The nodes of an OpaqueRange are all in its own control.
+      if (const OpaqueRange* const opaque_range =
+              AsOpaqueRange(*abstract_range);
+          opaque_range && opaque_range->GetElement() != text_control) {
+        continue;
+      }
       if (IsAbstractRangePaintable(*abstract_range, *document) &&
           HasMarkerInNode(ResolveEphemeralRange(*abstract_range), hit_text)) {
         entries_at_hit_node.push_back(entry);

@@ -70,6 +70,8 @@ class OpaqueRange final : public AbstractRange {
   // The range in the text of the control's inner editor, whose style and layout
   // it brings up to date, or a null one while the control has no box.
   EphemeralRange GetRangeForValue() const;
+  // The same in a document whose layout is up to date.
+  EphemeralRange GetRangeForValueInLayout() const;
 
   // Returns the associated text control element, or nullptr if disconnected.
   TextControlElement* GetElement() const { return element_.Get(); }
