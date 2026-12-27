@@ -62,6 +62,7 @@
 #include "mitto/layout/layout_image_resource.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_view.h"
+#include "mitto/layout/paint_layer.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "ui/gfx/geometry/point.h"
@@ -195,7 +196,8 @@ void PrepareDataTransferForImageDrag(DataTransfer& data_transfer,
   if (IsRichlyEditable(element)) {
     document.EnsureFrameSelection().SetSelection(
         SelectionInDomTree{.anchor = Position::InParentBeforeNode(element),
-                           .focus = Position::InParentAfterNode(element)});
+                           .focus = Position::InParentAfterNode(element)},
+        SelectionFocus::kSet);
   }
   data_transfer.DeclareAndWriteDragImage(element, link_url, image_url);
 }
