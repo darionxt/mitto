@@ -385,6 +385,12 @@ void FrameScrolling::ResizeListenersChanged() {
     }
     document_->UpdateStyleAndLayout();
   } else {
+    if (!window.HasLayoutSize()) {
+      // One of Blink's frames has given the viewport its first size by now, 0
+      // by 0 without a box, and this listener hears of what changes from here
+      // on.
+      window.UpdateViewportSize();
+    }
     if (!size_of_scrollbars_) {
       size_of_scrollbars_ = SizeOfScrollbars(*document_);
     }
