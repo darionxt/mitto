@@ -26,8 +26,10 @@
 #include "mitto/layout/svg/layout_svg_rect.h"
 
 #include "mitto/dom/svg_elements.h"
+#include "mitto/layout/hit_test_location.h"
 #include "mitto/layout/svg/svg_length_functions.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 #include "mitto/style/length.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/size_f.h"
@@ -49,6 +51,27 @@ bool CalculateGeometryDependsOnViewport(const ComputedStyle& style) {
   return style.Width().HasPercent() || style.Height().HasPercent() ||
          style.X().HasPercent() || style.Y().HasPercent() ||
          style.Rx().HasPercent() || style.Ry().HasPercent();
+}
+
+bool DefinitelyHasSimpleStroke(const ComputedStyle& style) {
+  // The four angles of a rect are 90 degrees. Using the formula at:
+  // http://www.w3.org/TR/SVG/painting.html#StrokeMiterlimitProperty
+  // when the join style of the rect is "miter", the ratio of the miterLength
+  // to the stroke-width is found to be
+  // miterLength / stroke-width = 1 / sin(45 degrees)
+  //                            = 1 / (1 / sqrt(2))
+  //                            = sqrt(2)
+  //                            = 1.414213562373095...
+  // When sqrt(2) exceeds the miterlimit, then the join style switches to
+  // "bevel". When the miterlimit is greater than or equal to sqrt(2) then
+  // the join style remains "miter".
+  //
+  // An approximation of sqrt(2) is used here because at certain precise
+  // miterlimits, the join style used might not be correct (e.g. a miterlimit
+  // of 1.4142135 should result in bevel joins, but may be drawn using miter
+  // joins).
+  return !style.StrokeDashArray() && style.JoinStyle() == kMiterJoin &&
+         style.StrokeMiterLimit() >= 1.5;
 }
 
 }  // namespace
@@ -98,6 +121,34 @@ gfx::RectF LayoutSVGRect::UpdateShapeFromElement() {
     }
   }
   return bounding_box;
+}
+
+bool LayoutSVGRect::CanUseStrokeHitTestFastPath() const {
+  // Non-scaling-stroke needs special handling.
+  if (HasNonScalingStroke()) {
+    return false;
+  }
+  // We can compute intersections with simple, continuous strokes on
+  // regular rectangles without using a Path.
+  return GetGeometryType() == GeometryType::kRectangle &&
+         DefinitelyHasSimpleStroke(Style());
+}
+
+bool LayoutSVGRect::ShapeDependentStrokeContains(
+    const HitTestLocation& location) {
+  if (!CanUseStrokeHitTestFastPath()) {
+    EnsurePath();
+    return LayoutSVGShape::ShapeDependentStrokeContains(location);
+  }
+  return location.IntersectsStroke(ObjectBoundingBox(), StrokeWidthFor(*this));
+}
+
+bool LayoutSVGRect::ShapeDependentFillContains(const HitTestLocation& location,
+                                               WindRule fill_rule) const {
+  if (GetGeometryType() != GeometryType::kRectangle) {
+    return LayoutSVGShape::ShapeDependentFillContains(location, fill_rule);
+  }
+  return location.Intersects(ObjectBoundingBox());
 }
 
 }  // namespace mitto

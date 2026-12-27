@@ -37,6 +37,7 @@
 
 #include <optional>
 #include <string_view>
+#include <vector>
 
 #include "mitto/layout/hit_test_request.h"
 #include "mitto/layout/hit_test_result.h"
@@ -44,6 +45,8 @@
 namespace mitto {
 
 class Document;
+class Element;
+class Node;
 
 // HitTestInDocument(): brings the document's style and layout up to date and
 // hit tests its view at (`x`, `y`), in CSS pixels of the viewport, or gives
@@ -57,6 +60,12 @@ std::optional<HitTestResult> HitTestInDocument(
     std::string_view member,
     HitTestRequest::HitTestRequestType request_type =
         HitTestRequest::kReadOnly | HitTestRequest::kActive);
+
+// TreeScope::ElementsFromHitTestResult(): the elements of a list-based
+// `result`, as the tree whose root is `scope_root` sees them, and the document
+// element in the end.
+std::vector<Element*> ElementsFromHitTestResult(const Node& scope_root,
+                                                const HitTestResult& result);
 
 }  // namespace mitto
 

@@ -49,6 +49,12 @@ PhysicalRect ComputeTextBoundsRectForHitTest(
   const PhysicalOffset offset =
       inline_root_offset + item.OffsetInContainerFragment();
   const PhysicalRect border_rect(offset, item.Size());
+  // We should not ignore fractional parts of border_rect in SVG because this
+  // item might have much larger screen size than border_rect.
+  // See svg/hittest/text-small-font-size.html.
+  if (item.IsSvgText()) {
+    return border_rect;
+  }
   return PhysicalRect(ToPixelSnappedRect(border_rect));
 }
 
