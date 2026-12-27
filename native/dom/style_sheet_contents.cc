@@ -115,9 +115,10 @@ void PrepareFetchOfCssUrl(const Document& document,
                           FetchParameters& params) {
   // CSSUrlData::ResolveUrl(): one that may be dangling markup has to show it,
   // which the fetch of it blocks.
-  params.url = url.IsPotentiallyDanglingMarkup() && !url.UnresolvedUrl().empty()
-                   ? document.CompleteUrlKeepingFailure(url.UnresolvedUrl())
-                   : url.ResolvedUrl();
+  params.url =
+      url.IsPotentiallyDanglingMarkup() && !url.UnresolvedUrl().empty()
+          ? document.CompleteUrlKeepingFailure(url.UnresolvedUrl())
+          : url.ResolvedUrl();
   const CssReferrer* const referrer = url.Referrer();
   if (referrer) {
     params.referrer_policy = referrer->policy;
