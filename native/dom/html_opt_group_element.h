@@ -95,6 +95,8 @@ class HTMLOptGroupElement final : public HTMLElement {
   cppgc::Member<HTMLDivElement> label_;
   cppgc::Member<HTMLSlotElement> slot_;
   bool is_shadow_tree_update_scheduled_ = false;
+  // Whether a <legend> takes the place of its label.
+  bool is_label_hidden_ = false;
 };
 
 }  // namespace mitto

@@ -46,6 +46,7 @@
 
 namespace mitto {
 
+class ComputedStyle;
 class HTMLDataListElement;
 class HTMLOptGroupElement;
 class HTMLSelectElement;
@@ -125,6 +126,10 @@ class HTMLOptionElement final : public HTMLElement {
 
   // Element: it is selected in its select, or no longer.
   void AccessKeyAction() override;
+
+  // Element: it needs its shadow tree once it has a box, which one of a
+  // drop-down has if the page's rules show the picker.
+  void DidRecalcStyle(const ComputedStyle& style) override;
 
   // Its own disabled attribute.
   bool OwnElementDisabled() const;

@@ -1297,6 +1297,9 @@ void HTMLSelectElement::ChangeRendering() {
       shadow_root->RemoveChildren();
     }
     was_appearance_base_.reset();
+    // The parts of the new tree have no style yet, so theirs goes by the button
+    // that is there now.
+    had_slotted_button_ = HasSlottedButton();
     ScheduleShadowTreeUpdate();
   }
   // How many rows it shows, or how many options it takes, is another too.

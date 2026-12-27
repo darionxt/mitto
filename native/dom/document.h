@@ -651,7 +651,8 @@ class Document : public Node {
   // (Element::UpdateUserAgentShadowTree()), where Blink does it at once.
   // `is_scheduled` is the element's own, and says whether it waits already.
   void ScheduleShadowTreeUpdate(Element& element, bool& is_scheduled);
-  void UpdateScheduledShadowTrees();
+  // Whether there was any.
+  bool UpdateScheduledShadowTrees();
   // Whether the next layout sets the selection of the focused text control
   // again, whose tree is a new one that the frame's selection is not in.
   bool ShouldUpdateSelectionAfterLayout() const {

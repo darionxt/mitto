@@ -70,6 +70,7 @@
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/miscellaneous_operations.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/script_forbidden_scope.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
@@ -329,7 +330,14 @@ std::weak_ordering Animation::CompareOwners(Element& left,
                                             PseudoId right_pseudo_id,
                                             ElementOrder element_order) {
   if (&left == &right) {
-    return PseudoPriority(left_pseudo_id) <=> PseudoPriority(right_pseudo_id);
+    const int left_priority = PseudoPriority(left_pseudo_id);
+    const int right_priority = PseudoPriority(right_pseudo_id);
+    if (left_priority != right_priority || left_pseudo_id == right_pseudo_id) {
+      return left_priority <=> right_priority;
+    }
+    // Those of one place go by their names.
+    return PseudoElementTagName(left_pseudo_id) <=>
+           PseudoElementTagName(right_pseudo_id);
   }
   if (element_order == ElementOrder::kAddress) {
     return std::compare_three_way()(&left, &right);
