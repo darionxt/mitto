@@ -103,6 +103,7 @@ class HTMLFormElement;
 class HTMLInputElement;
 class ImageLoader;
 class InputType;
+class ListAttributeTargetObserver;
 class OpaqueRange;
 
 // While a form resets its controls, the radio button of each name of its
@@ -173,6 +174,12 @@ class HTMLInputElement final : public TextControlElement {
   // and DataList(), the datalist itself.
   HTMLElement* ListForBinding() const;
   HTMLDataListElement* DataList() const;
+  // Whether that datalist offers an option, one with a value that is not
+  // disabled.
+  bool HasValidDataListOptions() const;
+  // Its list attribute may name another element, or that datalist's options
+  // have changed.
+  void ListAttributeTargetChanged();
   // isMutable(): neither disabled nor read-only, for a type that has
   // read-only.
   bool IsMutable() const;
@@ -284,6 +291,7 @@ class HTMLInputElement final : public TextControlElement {
   bool IsActivatedSubmit() const override;
   void SetActivatedSubmit(bool flag) override;
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
+  void DidNotifySubtreeInsertionsToDocument() override;
   void RemovedFrom(Node& insertion_point) override;
   void DidMoveToNewDocument(Document& old_document) override;
   // Element's: the keyboard reaches a radio button only where it is checked,
@@ -506,6 +514,10 @@ class HTMLInputElement final : public TextControlElement {
   // UnscheduleShadowTreeCreation().
   void ScheduleShadowTreeCreation();
   void UnscheduleShadowTreeCreation();
+  // Blink's of these names: a connected one with a list attribute hears of
+  // the elements of that ID in its tree.
+  void SetListAttributeTargetObserver(ListAttributeTargetObserver* observer);
+  void ResetListAttributeTargetObserver();
 
   // Its type, which the parser makes once it has set every attribute.
   cppgc::Member<InputType> input_type_;
@@ -534,6 +546,7 @@ class HTMLInputElement final : public TextControlElement {
   size_t radio_button_group_slot_ = 0;
   bool has_been_password_field_ = false;
   cppgc::Member<ImageLoader> image_loader_;
+  cppgc::Member<ListAttributeTargetObserver> list_attribute_target_observer_;
   // The attachment that RequestAttach() asked for, at the layout tree update.
   void AttachLayoutTree();
 

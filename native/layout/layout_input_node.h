@@ -104,6 +104,9 @@ class LayoutInputNode {
   bool IsFlexItem() const { return IsBlock() && box_->IsFlexItem(); }
   bool IsFlexibleBox() const { return IsBlock() && box_->IsFlexibleBox(); }
   bool IsGrid() const { return IsBlock() && box_->IsLayoutGrid(); }
+  bool IsTextArea() const { return box_->IsTextArea(); }
+  bool IsTextControl() const { return box_->IsTextControl(); }
+  bool IsTextControlPlaceholder() const;
 
   bool IsListItem() const { return IsBlock() && box_->IsLayoutListItem(); }
   // Returns the list marker if |this.IsListItem()| with an outside list marker
@@ -230,6 +233,14 @@ class LayoutInputNode {
   }
   LayoutUnit OverrideIntrinsicContentBlockSize() const {
     return box_->OverrideIntrinsicContentBlockSize();
+  }
+
+  // Return the default intrinsic size of a form control, or kIndefiniteSize.
+  LayoutUnit DefaultIntrinsicContentInlineSize() const {
+    return box_->DefaultIntrinsicContentInlineSize();
+  }
+  LayoutUnit DefaultIntrinsicContentBlockSize() const {
+    return box_->DefaultIntrinsicContentBlockSize();
   }
 
   // The natural size of a replaced box, or nullopt for a direction in which its

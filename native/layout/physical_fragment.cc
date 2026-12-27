@@ -7,6 +7,7 @@
 #include "base/check.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/shadow_element_utils.h"
 #include "mitto/layout/anchor_map.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/casting.h"
@@ -137,6 +138,15 @@ bool PhysicalFragment::IsHiddenDueToLayout() const {
 
 bool PhysicalFragment::IsBlockFlow() const {
   return !IsLineBox() && layout_object_->IsLayoutBlockFlow();
+}
+
+bool PhysicalFragment::IsTextControlContainer() const {
+  return IsCSSBox() && mitto::IsTextControlContainer(layout_object_->GetNode());
+}
+
+bool PhysicalFragment::IsTextControlPlaceholder() const {
+  return IsCSSBox() &&
+         mitto::IsTextControlPlaceholder(layout_object_->GetNode());
 }
 
 bool PhysicalFragment::IsMonolithic() const {
