@@ -643,14 +643,15 @@ def test_an_animated_row_opens_and_closes(program: Path) -> None:
 
 
 def test_an_animated_image_sizes_its_marker(program: Path) -> None:
-    """An image on its way to a wider one has a width in between, which moves the text after the marker."""
+    """An image on its way to a wider one has a width in between, which moves the text after the marker. The width is
+    rounded once the shares of both images are floats."""
     got = _evaluate(
         program,
         """
         const image = (width) =>
             `url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='${width}' height='10'/>")`;
         const textAfter = (style = '') => {
-          const item = add(`display: list-item; list-style-position: inside; ${style}`);
+          const item = add(`display: list-item; list-style-position: inside; white-space: nowrap; ${style}`);
           item.textContent = 'x';
           return item;
         };
@@ -659,20 +660,22 @@ def test_an_animated_image_sizes_its_marker(program: Path) -> None:
           range.selectNodeContents(item);
           return range.getBoundingClientRect().left;
         };
-        const [narrow, wide] = [10, 30].map((width) => textAfter(`list-style-image: ${image(width)}`));
-        const animated = [0, 0.25, 0.75].map((progress) => {
+        const widths = [1, 10, 30, 2544];
+        const plain = widths.map((width) => textAfter(`list-style-image: ${image(width)}`));
+        const animated = [[10, 30, 0], [10, 30, 0.25], [10, 30, 0.75], [1, 2544, 0.002]].map(([from, to, progress]) => {
           const item = textAfter();
-          still(item, { listStyleImage: [image(10), image(30)] }, progress);
+          still(item, { listStyleImage: [image(from), image(to)] }, progress);
           return item;
         });
-        for (let i = 0; i < 100 && left(wide) - left(narrow) !== 20; ++i) {
+        const start = () => left(plain[0]) - 1;
+        for (let i = 0; i < 100 && plain.some((item, i) => left(item) - start() !== widths[i]); ++i) {
           await new Promise((resolve) => setTimeout(resolve, 20));
         }
-        return [wide, ...animated].map((item) => left(item) - left(narrow));
+        return [...plain, ...animated].map((item) => left(item) - start());
         """,
         *_WITH_VIEWPORT,
     )
-    assert got == [20, 0, 5, 15]
+    assert got == [1, 10, 30, 2544, 10, 15, 25, 6.078125]
 
 
 def test_an_inset_goes_by_the_line_of_a_loaded_font(program: Path) -> None:

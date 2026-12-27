@@ -52,7 +52,8 @@
 #include "mitto/dom/script_forbidden_scope.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
-#include "mitto/layout/layout_object.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/svg/layout_svg_transformable_container.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-microtask-queue.h"
@@ -283,9 +284,12 @@ bool DocumentAnimations::StartAtFrameTime(
   const auto waits_for_layout = [](const Animation* animation) {
     const KeyframeEffect* const effect = animation->GetKeyframeEffect();
     const Element* const target = effect ? effect->EffectTarget() : nullptr;
-    const LayoutObject* const box =
-        target ? target->GetLayoutObject() : nullptr;
-    return box && box->IsSVGChild() && box->NeedsLayout();
+    const auto* const container =
+        target ? DynamicTo<LayoutSVGTransformableContainer>(
+                     target->GetLayoutObject())
+               : nullptr;
+    return container && container->NeedsLayout() &&
+           container->HasAdditionalTransform();
   };
   document_->UpdateStyleAndLayoutTree();
   if (std::ranges::none_of(animations, [&](const Animation* animation) {
