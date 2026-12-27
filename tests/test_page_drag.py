@@ -1,5 +1,6 @@
-"""What a Page's mouse drags from Python, through both APIs, as Chrome 157 on Windows does it: an element, a link and a
-selection, over what takes them and what does not, into a frame, at rest, and to its end by the button and by Escape.
+"""What a Page's mouse drags from Python, through both APIs, as Chrome 157 on Windows does it: an element, a link, an
+image and a selection, over what takes them and what does not, into a frame, at rest, and to its end by the button and by
+Escape.
 
 The events of the first cases and of the link are as a recording of Chrome 157 on Windows 11 has them. docs/runtime.md,
 "Input", says what a Page does.
@@ -316,7 +317,16 @@ _SELECTION = (
     + _TAKER
     + "<script>const got = []; yes.ondrop = (event) => got.push(event.dataTransfer.getData('text/plain'));</script>"
 )
-_PAGES: Sequence[str] = [*(case.body for case in CASES.values()), _REST, _SELECTION]
+# One transparent pixel.
+_IMAGE = (
+    '<img id="i" class="box" alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">'
+    + _TAKER
+    + """<script>
+  const got = [];
+  yes.ondrop = ({dataTransfer}) => got.push(dataTransfer.getData("text/uri-list"), dataTransfer.getData("text/html"));
+</script>"""
+)
+_PAGES: Sequence[str] = [*(case.body for case in CASES.values()), _REST, _SELECTION, _IMAGE]
 
 
 class _CaseHandler(http.server.BaseHTTPRequestHandler):
@@ -411,3 +421,10 @@ def test_a_drag_takes_the_text_of_the_selection(session: mitto.Session, url: str
         assert page.evaluate("got", timeout=_TIMEOUT) == ["alpha"]
         # A press on the selection that drags it leaves it as it is.
         assert page.evaluate("getSelection().toString()", timeout=_TIMEOUT) == "alpha"
+
+
+def test_a_drag_takes_the_url_and_the_markup_of_an_image(session: mitto.Session, url: str) -> None:
+    with _open_page(session, url, _IMAGE) as page:
+        for step in ((50, 50), "+left", (250, 50), "over yes", "-left"):
+            _do(page, step)
+        assert page.evaluate("got", timeout=_TIMEOUT) == page.evaluate("[i.src, i.outerHTML]", timeout=_TIMEOUT)
