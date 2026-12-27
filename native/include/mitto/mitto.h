@@ -106,8 +106,9 @@
 // A navigation within the document, such as one to a fragment, gave it
 // another URL, with no request.
 #define MITTO_PAGE_EVENT_URL_CHANGED 9
-// A page of the Page opened a window, a popup, with window.open(), which only a
-// Page whose "start" option has "allow_popups" may. Its document is
+// A page of the Page opened a window, a popup, with window.open(), a link or a
+// form, which takes the user's activation, which input gives, or a Page whose
+// "start" option has "allow_popups". Its document is
 // about:blank, until a MITTO_PAGE_EVENT_NAVIGATION_STARTED of the window says
 // where it goes. The window's number, in `window`, names it from then on: 1
 // for the first, then 2 and so on, never used again.
@@ -983,7 +984,8 @@ MITTO_EXPORT void mitto_event_free(MittoEvent* event);
 //   - "allow_popups", which may only be true, lets the Page's pages open
 //     windows without the user's activation, as Chrome lets them where its
 //     content setting allows pop-ups. Without it, Chrome's pop-up blocker
-//     blocks each window that a page opens, as a Page has no user activation.
+//     blocks each window that a page opens without the activation that
+//     mitto_page_input() gives.
 //     It is a setting of each Page that a caller opens, not of the Session,
 //     so a caller whose Session allows pop-ups, as Python's does with
 //     _allow_popups, puts it in every Page that it opens. The windows that the

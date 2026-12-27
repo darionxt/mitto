@@ -169,6 +169,9 @@ std::optional<char16_t> UsKeyCharacter(const UsKey& key, const KeyState& state);
 // name.
 std::u16string CharacterKeyName(char32_t character);
 
+// KeycodeConverter::IsDomKeyForModifier(), by a key's KeyboardEvent.key.
+bool IsModifierKeyName(std::u16string_view name);
+
 }  // namespace mitto
 
 #endif  // MITTO_DOM_US_KEYBOARD_H_

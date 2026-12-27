@@ -1724,6 +1724,10 @@ class PageHost final : public PageChannel::Delegate {
   };
   // The Page answers them in any order.
   std::map<uint64_t, Call> calls_;
+  // How many windows a Page without `allow_popups` may still open: one for each
+  // sample that PlayInput() sent and that can give a document the user's
+  // activation, as only input does, and as a window uses that up.
+  uint64_t windows_allowed_ = 0;
   // The Cache API of the Page's contexts, from its first call until the Page
   // goes.
   std::unique_ptr<PageCacheStorage> cache_storage_;
