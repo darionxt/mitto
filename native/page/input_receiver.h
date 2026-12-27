@@ -12,6 +12,7 @@
 
 #include "base/functional/callback.h"
 #include "base/memory/raw_ref.h"
+#include "base/memory/weak_ptr.h"
 #include "mitto/input_messages.h"
 #include "mitto/page/input_player.h"
 
@@ -42,6 +43,9 @@ class InputReceiver {
   void NeedFocus(uint64_t call,
                  PageWindow& window,
                  const std::string& selector);
+  // The end of a call that has not failed, once the moves of the mouse that
+  // wait for the next frame of `window` have reached the page.
+  void EndCall(uint64_t call, PageWindow& window);
   // The call has failed, so that nothing more of it reaches a page.
   void Fail(uint64_t call, PageInputOutcome outcome, std::string why);
   void Settle(uint64_t call, PageInputOutcome outcome, std::string why);
@@ -51,6 +55,7 @@ class InputReceiver {
   // The calls that have failed and whose End hasn't come.
   std::set<uint64_t> failed_;
   std::string clipboard_;
+  base::WeakPtrFactory<InputReceiver> weak_factory_{this};
 };
 
 }  // namespace mitto

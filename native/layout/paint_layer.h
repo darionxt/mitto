@@ -169,10 +169,13 @@
 #ifndef MITTO_LAYOUT_PAINT_LAYER_H_
 #define MITTO_LAYOUT_PAINT_LAYER_H_
 
-#include <deque>
+#include <stddef.h>
+
 #include <optional>
 #include <vector>
 
+#include "base/dcheck_is_on.h"
+#include "mitto/dom/heap_vector.h"
 #include "mitto/geometry/infinite_int_rect.h"
 #include "mitto/geometry/physical_offset.h"
 #include "mitto/layout/geometry/physical_rect.h"
@@ -180,7 +183,10 @@
 #include "mitto/layout/hit_test_phase.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
 #include "ui/gfx/geometry/transform.h"
+#include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/macros.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
 
@@ -270,36 +276,42 @@ struct PaintLayerFragment {
 
 class PaintLayerTree;
 
-// Which fragments of boxes are in which columns, for one hit test. Blink asks
-// its property trees instead. The columns of a box are listed the first time
-// that it is asked for, as many layers, and each fragment of one, ask for the
-// same boxes.
-class FragmentsByColumn {
-  CPPGC_STACK_ALLOCATED();
-
+// Which fragments of boxes are in which columns, for the layers of one tree.
+// Blink asks its property trees instead. The columns of a box are listed the
+// first time that it is asked for, as many layers, and each fragment of one,
+// ask for the same boxes.
+class FragmentsByColumn final
+    : public cppgc::GarbageCollected<FragmentsByColumn> {
  public:
   FragmentsByColumn();
   FragmentsByColumn(const FragmentsByColumn&) = delete;
   FragmentsByColumn& operator=(const FragmentsByColumn&) = delete;
   ~FragmentsByColumn();
 
+  void Trace(cppgc::Visitor* visitor) const {}
+
   // Which fragment of the box is in `column` or in a column that this is in, or
   // nothing if none is.
   std::optional<size_t> Around(const LayoutBox& box,
                                const PhysicalBoxFragment* column);
 
+#if DCHECK_IS_ON()
+  // Whether the boxes that were asked for still have those fragments.
+  bool IsUpToDate() const;
+#endif
+
  private:
-  absl::flat_hash_map<const LayoutBox*,
-                      absl::flat_hash_map<const PhysicalBoxFragment*, size_t>>
-      boxes_;
+  using FragmentMap = absl::flat_hash_map<const PhysicalBoxFragment*, size_t>;
+
+  static FragmentMap ListFragments(const LayoutBox& box);
+
+  // The boxes keep their fragments, and the view its boxes, until it drops the
+  // layers, so nothing here is traced.
+  absl::flat_hash_map<const LayoutBox*, FragmentMap> boxes_;
 };
 
-// A layer of a box. It lives in the PaintLayerTree that made it, which a
-// hit test keeps on the stack, and so it points at the box plainly, which
-// the document keeps.
-class PaintLayer {
-  CPPGC_STACK_ALLOCATED();
-
+// A layer of a box, in the PaintLayerTree that made it.
+class PaintLayer final : public cppgc::GarbageCollected<PaintLayer> {
  public:
   PaintLayer(const LayoutBoxModelObject& layout_object,
              PaintLayer* parent,
@@ -307,6 +319,8 @@ class PaintLayer {
   PaintLayer(const PaintLayer&) = delete;
   PaintLayer& operator=(const PaintLayer&) = delete;
   ~PaintLayer();
+
+  void Trace(cppgc::Visitor* visitor) const;
 
   const LayoutBoxModelObject& GetLayoutObject() const {
     return *layout_object_;
@@ -346,10 +360,10 @@ class PaintLayer {
   // in it, those of a z-index of 0 or more and then those of less, each by
   // z-index and then in the order of the tree, with the boxes of the top
   // layer after all the others in the root's.
-  const std::vector<PaintLayer*>& PosZOrderList() const {
+  const HeapVector<PaintLayer>& PosZOrderList() const {
     return pos_z_order_list_;
   }
-  const std::vector<PaintLayer*>& NegZOrderList() const {
+  const HeapVector<PaintLayer>& NegZOrderList() const {
     return neg_z_order_list_;
   }
 
@@ -396,8 +410,15 @@ class PaintLayer {
   void UpdateHasVisibleContent();
   // PaintLayerStackingNode::RebuildZOrderLists() and CollectLayers().
   void RebuildZOrderLists();
-  void CollectLayers(PaintLayer& paint_layer);
+  static void CollectLayers(PaintLayer& paint_layer,
+                            std::vector<PaintLayer*>& pos_z_order_list,
+                            std::vector<PaintLayer*>& neg_z_order_list);
   void Update3DTransformedDescendantStatus();
+
+#if DCHECK_IS_ON()
+  // Whether `other`, of another tree, is the same but for the layers inside.
+  bool IsSameAs(const PaintLayer& other) const;
+#endif
 
   // The children that `children_to_visit` names, the last to paint first, as
   // PaintLayerPaintOrderReverseIterator gives them.
@@ -496,17 +517,17 @@ class PaintLayer {
       const PaintLayerFragment& fragment,
       ShouldRespectOverflowClipType respect_overflow_clip) const;
 
-  const LayoutBoxModelObject* const layout_object_;
-  PaintLayer* const parent_;
-  FragmentsByColumn* const fragments_by_column_;
-  PaintLayer* first_ = nullptr;
-  PaintLayer* last_ = nullptr;
-  PaintLayer* next_ = nullptr;
-  PaintLayer* previous_ = nullptr;
+  const cppgc::Member<const LayoutBoxModelObject> layout_object_;
+  const cppgc::Member<PaintLayer> parent_;
+  const cppgc::Member<FragmentsByColumn> fragments_by_column_;
+  cppgc::Member<PaintLayer> first_;
+  cppgc::Member<PaintLayer> last_;
+  cppgc::Member<PaintLayer> next_;
+  cppgc::Member<PaintLayer> previous_;
 
   const std::optional<gfx::Transform> transform_;
-  std::vector<PaintLayer*> pos_z_order_list_;
-  std::vector<PaintLayer*> neg_z_order_list_;
+  HeapVector<PaintLayer> pos_z_order_list_;
+  HeapVector<PaintLayer> neg_z_order_list_;
 
   const bool is_self_painting_layer_;
   // IsStacked() and IsStackingContext() of the box.
@@ -520,26 +541,32 @@ class PaintLayer {
   bool has_3d_transformed_descendant_ = false;
 };
 
-// The layers of a view's boxes, made for one hit test: each box that
-// HasLayer() gets one, a child of the layer of its nearest ancestor that has
-// one, in the order of the boxes, as Blink inserts its layers. Blink keeps its
-// layers from one paint to the next, but here nothing paints, so each hit test
-// builds all of them anew.
-class PaintLayerTree {
-  CPPGC_STACK_ALLOCATED();
-
+// The layers of a view's boxes: each box that HasLayer() gets one, a child of
+// the layer of its nearest ancestor that has one, in the order of the boxes, as
+// Blink inserts its layers. Blink updates its layers with the styles and the
+// layout. Here a hit test makes all of them, and LayoutView::HitTestLayers()
+// keeps them for the next one until something changes that they are made from.
+// They hold nothing that a scroll changes: a hit test asks for the offsets and
+// the clips of its boxes itself.
+class PaintLayerTree final : public cppgc::GarbageCollected<PaintLayerTree> {
  public:
   explicit PaintLayerTree(const LayoutView& view);
   PaintLayerTree(const PaintLayerTree&) = delete;
   PaintLayerTree& operator=(const PaintLayerTree&) = delete;
   ~PaintLayerTree();
 
-  PaintLayer& RootLayer() { return layers_.front(); }
+  void Trace(cppgc::Visitor* visitor) const;
+
+  PaintLayer& RootLayer() const { return *root_layer_; }
+
+#if DCHECK_IS_ON()
+  // Whether the view's layers would come out the same if they were made now.
+  bool IsUpToDate(const LayoutView& view) const;
+#endif
 
  private:
-  FragmentsByColumn fragments_by_column_;
-  // Where each layer stays put as the others are made.
-  std::deque<PaintLayer> layers_;
+  const cppgc::Member<FragmentsByColumn> fragments_by_column_;
+  cppgc::Member<PaintLayer> root_layer_;
 };
 
 // LayoutView::HitTest() and HitTestNoLifecycleUpdate(), which the caller

@@ -385,6 +385,7 @@ void BoxTree::Update() {
     return;
   }
   version_ = version;
+  view_->DropHitTestLayers();
   if (!view_->HasStyle()) {
     view_->SetStyle(StyleForViewport(*style_engine_));
   }
@@ -449,6 +450,7 @@ void BoxTree::Layout(const PhysicalSize& size) {
     return;
   }
   are_fonts_marked_ = false;
+  view_->DropHitTestLayers();
   // LocalFrameView::PerformLayout().
   if (is_first_layout_with_body_ && document_->Body()) {
     is_first_layout_with_body_ = false;
@@ -702,6 +704,7 @@ void BoxTree::FontsDidChange(fonts::FontInvalidationReason reason) {
 }
 
 void BoxTree::Detach() {
+  view_->DropHitTestLayers();
   view_->DisposeScrollableArea();
   if (Element* const root = document_->DocumentElement()) {
     DetachLayoutTree(*root);
@@ -836,6 +839,9 @@ void BoxTree::UpdatePseudoElement(Element& element,
       if (!stays || !HasPseudoElementAnimations(element, pseudo_id)) {
         element.SetPseudoElement(pseudo_id, nullptr);
         style_engine_->CancelCssAnimations(element, pseudo_id);
+      } else {
+        // One that stays without its box lost this along with it.
+        pseudo_element->BoxState().parent = &element;
       }
     }
     return;
@@ -845,8 +851,6 @@ void BoxTree::UpdatePseudoElement(Element& element,
         bindings::MakeGarbageCollected<PseudoElement>(element, pseudo_id);
     element.SetPseudoElement(pseudo_id, pseudo_element);
   }
-  // One that stayed without its box lost this along with it.
-  pseudo_element->BoxState().parent = &element;
   if (reattach) {
     pseudo_element->BoxState().needs_reattach = true;
   }

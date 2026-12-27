@@ -159,6 +159,7 @@ class Editor;
 class Element;
 class ElementFragmentAnchor;
 class Event;
+class EventHandler;
 class FontFaceSet;
 class FrameScrolling;
 class FrameSelection;
@@ -1681,6 +1682,10 @@ class Document : public Node {
   AttachedTraversals& Traversals();
   // Null while none was ever attached, so that a change costs nothing then.
   AttachedTraversals* ExistingTraversals() const { return traversals_.Get(); }
+  // LocalFrame::GetEventHandler(), which Blink clears for each document of its
+  // frame, made when the mouse first comes, and the same or null before.
+  EventHandler& EnsureEventHandler();
+  EventHandler* ExistingEventHandler() const { return event_handler_.Get(); }
   // The selection of the document while its window's frame shows it
   // (frame_selection.h), made when getSelection() first asks for one, which
   // the DOM tells of its changes from then on.
@@ -1964,6 +1969,7 @@ class Document : public Node {
   bool is_cap_alert_ = false;
   cppgc::Member<DOMImplementation> implementation_;
   cppgc::Member<AttachedTraversals> traversals_;
+  cppgc::Member<EventHandler> event_handler_;
   cppgc::Member<FrameSelection> frame_selection_;
   cppgc::Member<Editor> editor_;
   cppgc::Member<Selection> selection_;

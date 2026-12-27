@@ -69,6 +69,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/editor_key_bindings.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/event_handling_util.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/focus_controller.h"
 #include "mitto/dom/focus_params.h"
@@ -118,17 +119,6 @@ void UpdateHadKeyboardEvent(Node& node) {
   if (node.GetLayoutObject() && node.IsElementNode()) {
     static_cast<Element&>(node).PseudoStateChanged(
         CssPseudoType::kFocusVisible);
-  }
-}
-
-WebInputEventResult ToWebInputEventResult(DispatchEventResult result) {
-  switch (result) {
-    case DispatchEventResult::kNotCanceled:
-      return WebInputEventResult::kNotHandled;
-    case DispatchEventResult::kCanceledByEventHandler:
-      return WebInputEventResult::kHandledApplication;
-    case DispatchEventResult::kCanceledByDefaultEventHandler:
-      return WebInputEventResult::kHandledSystem;
   }
 }
 
@@ -288,7 +278,7 @@ WebInputEventResult KeyboardEventManager::KeyEvent(
       &frame.GetFocusController().FocusedOrMainFrame() != &frame) {
     return WebInputEventResult::kHandledSystem;
   }
-  return ToWebInputEventResult(result);
+  return event_handling_util::ToWebInputEventResult(result);
 }
 
 }  // namespace mitto
