@@ -32,17 +32,17 @@
 
 namespace mitto {
 
-class SVGSVGElement;
+class SVGViewportContainerElement;
 
-// The box of an <svg> in another. It supports the `transform` property in
-// addition to establishing a viewport via `viewBox`, so it shares the transform
-// handling with `LayoutSVGTransformableContainer` and layers the viewBox
-// transform on top of the element's local transform. Blink's is of a <symbol>
-// in a <use> too.
+// The box of an <svg> in another, and of a <symbol> that a <use> shows. It
+// supports the `transform` property in addition to establishing a viewport via
+// `viewBox`, so it shares the transform handling with
+// `LayoutSVGTransformableContainer` and layers the viewBox transform on top of
+// the element's local transform.
 class LayoutSVGViewportContainer final
     : public LayoutSVGTransformableContainer {
  public:
-  explicit LayoutSVGViewportContainer(SVGSVGElement* element);
+  explicit LayoutSVGViewportContainer(SVGViewportContainerElement* element);
 
   const char* GetName() const override;
   AffineTransform LocalToSVGParentTransform() const override;

@@ -196,12 +196,8 @@ void CountSiblings(const SVGElement& element,
 
 // SVGLengthContext::ComputedStyleForLengthResolving(): the style of the box of
 // `context`, or else of the nearest one around it, or null for none, where
-// Blink has the initial style. An element whose box is not made yet has the
-// style that its box would have.
+// Blink has the initial style.
 const ComputedStyle* StyleForLengthResolving(const SVGElement& context) {
-  if (BoxAroundElementWithoutBox(const_cast<SVGElement&>(context))) {
-    return context.BoxStyle();
-  }
   for (const Node* node = &context; node; node = node->ParentNode()) {
     if (const LayoutObject* const box = node->GetLayoutObject()) {
       return &box->Style();
@@ -239,17 +235,9 @@ void WithLengthResolver(
   convert(CssFixedLengthResolver(sizes));
 }
 
-// What a percentage of `context` goes by: the viewport around its box, or
-// around the box that an element is in whose own is not made yet.
-SVGViewportResolver ViewportResolverFor(const SVGElement& context) {
-  const LayoutObject* const around =
-      BoxAroundElementWithoutBox(const_cast<SVGElement&>(context));
-  return around ? SVGViewportResolver::ForChildOf(*around)
-                : SVGViewportResolver(context.GetLayoutObject());
-}
-
+// What a percentage of `context` goes by: the viewport around its box.
 float ViewportDimension(const SVGElement& context, SVGLengthMode mode) {
-  return ViewportResolverFor(context).ViewportDimension(mode);
+  return SVGViewportResolver(context.GetLayoutObject()).ViewportDimension(mode);
 }
 
 // ConvertValueToUserUnits(): `value` in `unit` in user units.
@@ -329,7 +317,7 @@ float ResolveToUserUnits(const SVGLengthValue& value,
       return;
     }
     result = ValueForLength(ConvertToLength(*value.Math(), resolver),
-                            ViewportResolverFor(*context),
+                            SVGViewportResolver(context->GetLayoutObject()),
                             /*zoom=*/1, mode);
   });
   return result;
@@ -1034,6 +1022,22 @@ const SVGLengthValue& SVGAnimatedLength::BaseValue() {
 
 float SVGAnimatedLength::UserUnits() {
   return ResolveToUserUnits(BaseValue(), &Element(), mode_);
+}
+
+float SVGAnimatedLength::UserUnitsIn(float dimension) {
+  const SVGLengthValue value = BaseValue();
+  if (value.IsNumeric() && value.Unit() == CssUnit::kPercentage) {
+    return ClampToCssLengthRange(value.Number() * dimension / 100);
+  }
+  if (value.Math() && value.Math()->HasPercentage()) {
+    float result = 0;
+    WithLengthResolver(Element(), [&](const CssLengthResolver& resolver) {
+      result = ValueForLength(ConvertToLength(*value.Math(), resolver),
+                              /*zoom=*/1, dimension);
+    });
+    return result;
+  }
+  return UserUnits();
 }
 
 void SVGAnimatedLength::SetBaseValue(const SVGLengthValue& value) {

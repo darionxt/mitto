@@ -461,6 +461,13 @@ bool FragmentItem::InclusiveContains(const gfx::PointF& position) const {
 //
 // (x, y) is the center of the rotation.
 AffineTransform FragmentItem::BuildSvgTransformForPaint() const {
+  DCHECK(IsSvgText());
+  if (svg_data_->in_text_path) {
+    if (svg_data_->angle == 0) {
+      return BuildSvgTransformForLengthAdjust();
+    }
+    return BuildSvgTransformForTextPath(BuildSvgTransformForLengthAdjust());
+  }
   AffineTransform transform = BuildSvgTransformForBoundingBox();
   const AffineTransform length_adjust = BuildSvgTransformForLengthAdjust();
   if (!length_adjust.IsIdentity()) {
@@ -475,16 +482,68 @@ AffineTransform FragmentItem::BuildSvgTransformForLengthAdjust() const {
   if (scale == 1) {
     return AffineTransform();
   }
+  // Inline offset adjustment is not necessary if this works with textPath
+  // rotation.
+  const bool with_text_path_transform =
+      svg_data_->in_text_path && svg_data_->angle != 0;
   // We'd like to scale only inline-size without moving inline position.
   if (IsHorizontal()) {
     const float x = svg_data_->rect.x();
-    return AffineTransform(scale, 0, 0, 1, x - scale * x, 0);
+    return AffineTransform(scale, 0, 0, 1,
+                           with_text_path_transform ? 0 : x - scale * x, 0);
   }
   // The rect is a physical bounding rectangle including lengthAdjust scaling.
   // So all vertical writing modes including sideways-lr need the same
   // transform.
   const float y = svg_data_->rect.y();
-  return AffineTransform(1, 0, 0, scale, 0, y - scale * y);
+  return AffineTransform(1, 0, 0, scale, 0,
+                         with_text_path_transform ? 0 : y - scale * y);
+}
+
+AffineTransform FragmentItem::BuildSvgTransformForTextPath(
+    const AffineTransform& length_adjust) const {
+  DCHECK(IsSvgText());
+  DCHECK(svg_data_->in_text_path);
+  DCHECK_NE(svg_data_->angle, 0);
+
+  AffineTransform transform;
+  transform.Rotate(svg_data_->angle);
+
+  // https://svgwg.org/svg2-draft/text.html#TextpathLayoutRules
+  // The rotation should be about the center of the baseline.
+  const fonts::FontMetrics& metrics =
+      ScaledFont().GetFont().PrimaryFont().metrics();
+  const FontBaseline font_baseline = Style().GetFontBaseline();
+  // |x| in the horizontal writing-mode and |y| in the vertical writing-mode
+  // point the center of the baseline.  See |SvgTextLayoutAlgorithm::
+  // PositionOnPath()|.
+  float x = svg_data_->rect.x();
+  float y = svg_data_->rect.y();
+  switch (GetWritingMode()) {
+    case WritingMode::kHorizontalTb:
+      y += metrics.FixedAscent(font_baseline).ToFloat();
+      transform.Translate(-svg_data_->rect.width() / 2,
+                          svg_data_->baseline_shift);
+      break;
+    case WritingMode::kVerticalLr:
+    case WritingMode::kVerticalRl:
+    case WritingMode::kSidewaysRl:
+      x += metrics.FixedDescent(font_baseline).ToFloat();
+      transform.Translate(svg_data_->baseline_shift,
+                          -svg_data_->rect.height() / 2);
+      break;
+    case WritingMode::kSidewaysLr:
+      x += metrics.FixedAscent(font_baseline).ToFloat();
+      y = svg_data_->rect.bottom();
+      transform.Translate(-svg_data_->baseline_shift,
+                          svg_data_->rect.height() / 2);
+      break;
+  }
+  transform.PreConcat(length_adjust);
+  transform.SetE(transform.E() + x);
+  transform.SetF(transform.F() + y);
+  transform.Translate(-x, -y);
+  return transform;
 }
 
 AffineTransform FragmentItem::BuildSvgTransformForBoundingBox() const {
@@ -492,6 +551,9 @@ AffineTransform FragmentItem::BuildSvgTransformForBoundingBox() const {
   AffineTransform transform;
   if (!HasSvgTransformForBoundingBox()) {
     return transform;
+  }
+  if (svg_data_->in_text_path) {
+    return BuildSvgTransformForTextPath(transform);
   }
   transform.Rotate(svg_data_->angle);
   // https://svgwg.org/svg2-draft/text.html#TextElementRotateAttribute

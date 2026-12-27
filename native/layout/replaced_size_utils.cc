@@ -17,6 +17,7 @@
 #include "mitto/layout/casting.h"
 #include "mitto/layout/constraint_space.h"
 #include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_replaced.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/layout/min_max_sizes.h"
@@ -33,7 +34,8 @@ namespace {
 
 LogicalSize ComputeDefaultNaturalSize(const BlockNode& node) {
   const auto& style = node.Style();
-  PhysicalSize natural_size(LayoutUnit(300), LayoutUnit(150));
+  PhysicalSize natural_size{LayoutUnit(LayoutReplaced::kDefaultWidth),
+                            LayoutUnit(LayoutReplaced::kDefaultHeight)};
   natural_size.Scale(style.EffectiveZoom());
   return ToLogicalSize(natural_size, style.GetWritingMode());
 }

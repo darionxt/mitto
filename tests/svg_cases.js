@@ -100,7 +100,7 @@
     size,
   );
   markup(
-    "sprites without a box",
+    "sprites",
     `<svg id=sheet style="display: none">
        <symbol id=symbol viewBox="0 0 24 24"><path id=in_symbol d="M0 0h24v12H0z"/></symbol>
        <path id=in_sheet d="M0 0h10v5H0z"/>
@@ -334,6 +334,16 @@
     place,
   );
   markup(
+    "places over what a foreignObject holds",
+    `<svg id=svg width=48 height=48 style="display: block">
+       <foreignObject id=foreign x=10 y=20 width=30 height=20>
+         <div id=inner style="height: 5px; margin: 3px"><b id=none style="display: none"></b></div>
+         <svg id=held width=9 height=9 style="display: block"><rect id=in_held width=5 height=5 /><title id=title></title></svg>
+       </foreignObject>
+     </svg>`,
+    place,
+  );
+  markup(
     "places over a scaled icon",
     `<svg id=svg width=24 height=24 style="display: block; transform: scale(2); transform-origin: 0 0">
        <g id=group transform="rotate(90)"><rect id=inner width=5 height=5 /></g><text id=text></text>
@@ -383,6 +393,40 @@
       e.blur();
       return has_focus;
     },
+  );
+  // An undisplayed group is there for the resources in it.
+  markup(
+    "transforms of undisplayed elements",
+    `<svg id=svg width=200 height=100 style="display: block">
+       <g id=group transform="translate(5 6)" style="display: none">
+         <rect id=in_group transform="scale(2)" width=5 height=5 />
+         <g id=inner style="display: none; transform: translate(3px, 4px)" />
+       </g>
+       <g id=percent style="display: none; transform: translate(50%, 10px)" />
+       <g id=own_box style="display: none; transform: translate(50%, 10px); transform-box: fill-box"><rect width=9 height=9 /></g>
+       <rect id=rect transform="scale(2)" style="display: none" width=5 height=5 />
+       <defs id=defs transform="scale(2)"><g id=in_defs transform="translate(1 2)" style="display: none" /></defs>
+     </svg>
+     <svg style="display: none"><g id=in_none transform="scale(2)" /></svg>
+     <div id=box style="display: none; transform: scale(2)"></div>`,
+    (e) => getComputedStyle(e).transform,
+  );
+  markup(
+    "colors of animations",
+    `<svg id=svg fill=lime><g id=group fill=red /><animate id=animate fill=red /><animateMotion id=motion fill=red />
+       <animateTransform id=transform fill=red /><set id=set fill=red stroke=red /></svg>`,
+    (e) => `${getComputedStyle(e).fill} ${getComputedStyle(e).stroke}`,
+  );
+  changed("numbers beyond a float", `<svg id=svg />`, (byId) =>
+    [3.402824e38, -3.402824e38, 3.4028235e38, 3.4028234663852886e38, -3.4028234663852886e38, 1e-50].map((value) => {
+      const number = byId("svg").createSVGNumber();
+      try {
+        number.value = value;
+      } catch (e) {
+        return `${e.name}: ${e.message}`;
+      }
+      return number.value;
+    }),
   );
   return JSON.stringify(cases);
 })();

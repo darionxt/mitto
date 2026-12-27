@@ -39,6 +39,10 @@ namespace mitto {
 
 class LayoutReplaced : public LayoutBox {
  public:
+  // The size of a content that has none of its own.
+  static constexpr int kDefaultWidth = 300;
+  static constexpr int kDefaultHeight = 150;
+
   explicit LayoutReplaced(Node* node);
 
   const char* GetName() const override;
