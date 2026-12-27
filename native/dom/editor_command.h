@@ -108,6 +108,12 @@ bool InsertTextByKey(Document& document, const KeyboardEvent& keypress);
 bool UndoByKey(Document& document);
 bool RedoByKey(Document& document);
 
+// The user's key copies or cuts the selection into the clipboard
+// (clipboard_commands.h), which it always does what it can of. A frame shows
+// `document`.
+bool CopyByKey(Document& document);
+bool CutByKey(Document& document);
+
 // The user's key selects all (FrameSelection::SelectAll()). Returns whether it
 // may: not in an editing host that looks empty. A frame shows `document`.
 bool SelectAllByKey(Document& document);

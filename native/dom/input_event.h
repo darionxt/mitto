@@ -97,9 +97,15 @@ class InputEvent final : public UIEvent {
       Kind kind,
       const std::optional<std::u16string>& data,
       Range* target_range);
-  // The input event that tells of an edit.
+  // The same with what a user pastes, or null.
+  static InputEvent* CreateBeforeInput(Kind kind,
+                                       mitto::DataTransfer* data_transfer,
+                                       Range* target_range);
+  // The input event that tells of an edit, by its text or by what was pasted,
+  // where `data_transfer` is not null.
   static InputEvent* CreateInput(Kind kind,
-                                 const std::optional<std::u16string>& data);
+                                 const std::optional<std::u16string>& data,
+                                 mitto::DataTransfer* data_transfer = nullptr);
 
   InputEvent(const std::u16string& type,
              const bindings::InputEventInit& init,
@@ -108,6 +114,7 @@ class InputEvent final : public UIEvent {
              const bindings::UIEventInit& init,
              Kind kind,
              const std::optional<std::u16string>& data,
+             mitto::DataTransfer* data_transfer,
              Range* target_range);
   ~InputEvent() override;
 
