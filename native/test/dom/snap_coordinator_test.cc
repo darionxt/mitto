@@ -21,6 +21,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
+#include "mitto/layout/casting.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/scroll_snap_data.h"
 #include "mitto/layout/scrollable_area.h"
@@ -48,7 +49,7 @@ class SnappingDocument : public BoxedDocument {
 
   // What the box of `id` has been found to be, or null.
   const SnapContainerData* Data(std::u16string_view id) const {
-    const LayoutBox* const box = ById(id).GetLayoutBox();
+    const auto* const box = To<LayoutBox>(ById(id).GetLayoutObject());
     const ScrollableArea* const area = box->GetScrollableArea();
     const SnapContainer* const container =
         area ? area->GetSnapContainer() : nullptr;
@@ -149,7 +150,7 @@ TEST(SnapCoordinatorTest, VerticalRl) {
 TEST(SnapCoordinatorTest, ScrolledRects) {
   const SnappingDocument document(kOneArea);
   document.Layout();
-  LayoutBox& scroller = *document.ById(u"s").GetLayoutBox();
+  LayoutBox& scroller = *To<LayoutBox>(document.ById(u"s").GetLayoutObject());
   EXPECT_TRUE(scroller.EnsureScrollableArea().SetProgrammaticScrollOffset(
       ScrollOffset(20, 20), ScrollBehavior::kInstant));
   document.SetStyle(u"a", u"scroll-snap-align: start");

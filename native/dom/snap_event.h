@@ -5,8 +5,8 @@
 // SnapEvent: scrollsnapchange and scrollsnapchanging, which tell a scroll
 // container that it snaps to another element than before along an axis:
 // https://drafts.csswg.org/css-scroll-snap-2/#scrollsnapchange-and-scrollsnapchanging
-// Its constructor is behind CSSScrollSnapEventConstructorExposed, which is not
-// in Chrome 157.
+// Its constructor is behind CSSScrollSnapEventConstructorExposed, which is off
+// in Chrome 157, so no page can call it.
 //
 // Upstream: third_party/blink/renderer/core/scroll/snap_event.cc
 // Upstream: third_party/blink/renderer/core/scroll/snap_event.h
@@ -22,10 +22,17 @@
 
 namespace mitto {
 
+namespace bindings {
+struct SnapEventInit;
+}  // namespace bindings
+
 class Node;
 
 class SnapEvent final : public Event {
  public:
+  // As in Blink, whatever the init says, it does not bubble.
+  static SnapEvent* Create(const std::u16string& type,
+                           const bindings::SnapEventInit& init);
   // One that the engine fires. A target is null where the container does not
   // snap along that axis.
   static SnapEvent* CreateTrusted(const std::u16string& type,

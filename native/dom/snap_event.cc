@@ -22,6 +22,13 @@ bindings::EventInit InitOf(bool bubbles) {
 }  // namespace
 
 // static
+SnapEvent* SnapEvent::Create(const std::u16string& type,
+                             const bindings::SnapEventInit& init) {
+  return bindings::MakeGarbageCollected<SnapEvent>(
+      type, /*bubbles=*/false, init.snap_target_block, init.snap_target_inline);
+}
+
+// static
 SnapEvent* SnapEvent::CreateTrusted(const std::u16string& type,
                                     bool bubbles,
                                     Node* block_target,
