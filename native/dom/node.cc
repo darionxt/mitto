@@ -1482,8 +1482,12 @@ std::u16string Node::ChildTextContent() const {
 }
 
 void Node::ListenersChanged(std::u16string_view type) {
-  if (HasEventListeners(type)) {
-    GetDocument().AddListenerTypeIfNeeded(type);
+  if (!HasEventListeners(type)) {
+    return;
+  }
+  GetDocument().AddListenerTypeIfNeeded(type);
+  if (type == u"pointerrawupdate") {
+    FrameWidget::SetHasPointerRawUpdateEventHandlers();
   }
 }
 
@@ -1556,12 +1560,6 @@ void Node::LinkChild(Node& child, Node* next) {
   if (AttachedTraversals* const traversals =
           child.GetDocument().ExistingTraversals()) {
     traversals->DidInsertNode(child);
-  }
-}
-
-void Node::ListenersChanged(std::u16string_view type) {
-  if (type == u"pointerrawupdate" && HasEventListeners(type)) {
-    FrameWidget::SetHasPointerRawUpdateEventHandlers();
   }
 }
 
