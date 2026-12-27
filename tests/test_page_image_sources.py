@@ -82,7 +82,9 @@ class _PageHandler(http.server.BaseHTTPRequestHandler):
 
     def _note_image(self, name: str) -> None:
         key = name.removesuffix(".png").rpartition("-")[2]
-        headers = [f"{header}: {value}" for header, value in self.headers.items() if header.lower() not in _OTHER_HEADERS]
+        headers = [
+            f"{header}: {value}" for header, value in self.headers.items() if header.lower() not in _OTHER_HEADERS
+        ]
         with self._lock:
             self._asked.append((name, headers))
             self._lock.notify_all()
