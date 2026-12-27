@@ -135,6 +135,9 @@ class SVGRect final : public bindings::ScriptWrappable {
   float Height() const { return Target().height; }
   void SetHeight(float value, bindings::ExceptionState& exception_state);
 
+  // SVGRect::Rect().
+  gfx::RectF Rect() const;
+
  private:
   SVGRectValue Target() const;
   void Set(float SVGRectValue::* field,
