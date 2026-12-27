@@ -65,16 +65,17 @@ void PendingUserInput::OnEnqueue(uint64_t window, const Event& event) {
 }
 
 // static
-void PendingUserInput::OnDequeue(uint64_t window) {
+void PendingUserInput::OnDequeue(uint64_t window, size_t index) {
   Queues& queues = GetQueues();
   const base::AutoLock lock(queues.lock);
   const auto found = queues.by_window.find(window);
   CHECK(found != queues.by_window.end());
   Queue& queue = found->second;
-  if (size_t* const count = CountOf(queue, queue.events.front())) {
+  const auto event = queue.events.begin() + index;
+  if (size_t* const count = CountOf(queue, *event)) {
     --*count;
   }
-  queue.events.pop_front();
+  queue.events.erase(event);
   if (queue.events.empty()) {
     queues.by_window.erase(found);
   }
