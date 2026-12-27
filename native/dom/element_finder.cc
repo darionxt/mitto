@@ -77,8 +77,9 @@ gfx::Vector2d ScrollTo(ScrollableArea& area,
   return gfx::ToRoundedVector2d(reached);
 }
 
-// The boxes that scroll `object`, from the innermost one out. The tree of boxes
-// keeps them alive, and nothing here changes it.
+// The boxes that scroll `object`, from the innermost one out, each with a
+// scrollable area, which a box that has not scrolled may be without so far. The
+// tree of boxes keeps them alive, and nothing here changes it.
 std::vector<LayoutBox*> ScrollersOf(const LayoutObject& object) {
   std::vector<LayoutBox*> scrollers;
   for (const LayoutObject* inner = &object; inner;) {
@@ -86,7 +87,8 @@ std::vector<LayoutBox*> ScrollersOf(const LayoutObject& object) {
     // The viewport does not scroll what is fixed to it.
     if (container &&
         !(container->IsLayoutView() && inner->IsFixedPositioned()) &&
-        container->GetScrollableArea()) {
+        container->IsScrollContainer()) {
+      container->EnsureScrollableArea();
       scrollers.push_back(container);
     }
     inner = container;

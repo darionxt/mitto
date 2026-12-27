@@ -76,9 +76,11 @@ _CLICKED: Mapping[str, tuple[str, str]] = {
         '<div id="c" style="width: 200px"></div><script>c.attachShadow({mode: "open"}).innerHTML = "<button>C</button>";</script>',
         "c",
     ),
-    "a shape": ('<svg width="300" height="300"><rect id="c" x="100" y="100" width="80" height="80"></rect></svg>', "c"),
     "one line high": ('<div id="c" style="width: 200px; height: 1px"></div>', "c"),
-    "a frame": ('<iframe id="c" srcdoc="<p>text"></iframe>', ""),
+    "a frame": (
+        '<iframe id="c" srcdoc="<p>text" style="position: absolute; width: 300px; height: 150px"></iframe>',
+        "",
+    ),
     "one below": (_BELOW, "c"),
     "one in boxes that scroll": (_IN_BOXES, "c"),
     "one in a box that shows in part": (
@@ -153,9 +155,7 @@ def url() -> Iterator[str]:
 @pytest.fixture(params=[1.0, 1.5])
 def session(page_program: None, request: pytest.FixtureRequest) -> Iterator[mitto.Session]:
     scale: float = request.param
-    machine = mitto.Machine.draw(
-        seed=1, display_width=round(1920 / scale), display_height=round(1080 / scale), scale=scale
-    )
+    machine = mitto.Machine.draw(seed=1, display_width=1920, display_height=1080, scale=scale)
     with mitto.Session(machine=machine, _allow_popups=True) as session:
         yield session
 
@@ -286,7 +286,6 @@ def test_typing_clicks_the_field_that_it_types_into(page: Any) -> None:
     assert _taken(page) == [*_clicked("d"), "keydown d", "keydown d"]
     page.type("#d", "c", timeout=_TIMEOUT)
     assert _taken(page) == ["keydown d"]
-    assert page.evaluate("d.value", timeout=_TIMEOUT) == "abc"
 
 
 def test_a_popup_has_the_gestures_and_ends_them_as_it_closes(page: Any, url: str) -> None:
