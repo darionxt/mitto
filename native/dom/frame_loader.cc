@@ -421,6 +421,15 @@ void CommitFragmentFromBrowser(cppgc::WeakPersistent<Document> document,
   }
 }
 
+// Posts `commit`, a CommitFragmentFromBrowser(), to `window`, if it is still
+// there.
+void PostFragmentFromBrowser(cppgc::WeakPersistent<Window> window,
+                             base::OnceClosure commit) {
+  if (window && window->GetTasks()) {
+    window->GetTasks()->PostTask(TaskType::kInternalLoading, std::move(commit));
+  }
+}
+
 // Runs the script of a javascript: URL of `document` in the current window,
 // from its task, as Blink's ScriptController::ExecuteJavaScriptURL() does: the
 // URL's text after the scheme, its escapes decoded as UTF-8, run as a classic
@@ -821,22 +830,19 @@ void StartNavigation(Window& window,
     if (!IsOfAnotherProcess(request.origin_window, window)) {
       CommitSameDocumentNavigation(window, request, type,
                                    /*from_browser=*/false);
-    } else if (window.GetTasks()) {
-      if (NavigationClient* const client = window.GetNavigationClient()) {
-        client->DidTakeNavigationFromAnotherProcess();
-      }
+    } else if (NavigationClient* const client = window.GetNavigationClient()) {
       // It comes from the browser, in a task of its own, with no element.
       FrameLoadRequest kept = request;
       kept.source_element = nullptr;
       kept.origin_window = nullptr;
       kept.referrer = referrer;
       kept.referrer_policy = referrer_policy;
-      window.GetTasks()->PostTask(
-          TaskType::kInternalLoading,
+      client->TakeFragmentFromAnotherProcess(base::BindOnce(
+          &PostFragmentFromBrowser, cppgc::WeakPersistent<Window>(&window),
           base::BindOnce(&CommitFragmentFromBrowser,
                          cppgc::WeakPersistent<Document>(&document),
                          cppgc::Persistent<Window>(request.origin_window),
-                         std::move(kept), type));
+                         std::move(kept), type)));
     }
     return;
   }

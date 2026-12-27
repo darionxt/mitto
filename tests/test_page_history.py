@@ -316,6 +316,30 @@ _LOGGED_ASKS = {
         ["message", "popstate #1", "hashchange #2 #1", "popstate ", "hashchange #1 "],
         ("", ["", "#1", "#2"]),
     ),
+    # A traversal that a later task asks for comes behind what a task that waited before it queues, as the first one does.
+    # The task takes 20 ms, for which the first one's answer waits in Chrome.
+    "a traversal of a later task": (
+        """history.back();
+        const turn = then => {
+          const channel = new MessageChannel();
+          channel.port1.onmessage = then;
+          channel.port2.postMessage(0);
+        };
+        turn(() => {
+          for (const end = performance.now() + 20; performance.now() < end;);
+          turn(() => { log.push('message'); post('message of the message'); });
+          history.back();
+        });""",
+        [
+            "popstate #1",
+            "message",
+            "hashchange #2 #1",
+            "message of the message",
+            "popstate ",
+            "hashchange #1 ",
+        ],
+        ("", ["", "#1", "#2"]),
+    ),
     "a fragment between two traversals": (
         "history.back(); location.hash = '#x'; history.back();",
         [
@@ -362,9 +386,76 @@ def test_what_a_page_asks_for_beside_a_traversal_keeps_its_order(
     })()"""
 
     with _open_page(session, url) as page:
-        # As in Chrome for Testing 157, each in a frame, 10 times out of 10.
+        # As in Chrome for Testing 157, each in a frame, 10 times out of 10, and that of a later task 19 out of 20.
         ran = script.replace("ASK", json.dumps(ask)).replace("EVENTS", str(len(events)))
-        assert page.evaluate(ran) == [events, *end]
+        assert page.evaluate(ran, timeout=TIMEOUT_SECONDS) == [events, *end]
+
+
+_FAR_PAGE = """<!doctype html><title>Far</title><body><script>
+  const log = [];
+  addEventListener('popstate', () => log.push('popstate ' + location.hash));
+  addEventListener('hashchange', event =>
+    log.push(`hashchange ${new URL(event.oldURL).hash} ${new URL(event.newURL).hash}`));
+  addEventListener('message', event => {
+    const entries = navigation.entries().map(entry => new URL(entry.url).hash);
+    event.source.postMessage([log, location.hash, entries], '*');
+  });
+</script>"""
+
+
+@pytest.mark.parametrize(
+    ("ask", "events", "end"),
+    [
+        (
+            "history.back(); far.location = url + '#x';",
+            ["popstate #1", "hashchange #2 #1", "popstate #x", "hashchange #1 #x"],
+            ("#x", ["", "#1", "#x"]),
+        ),
+        (
+            "far.location = url + '#x'; history.back();",
+            ["popstate #x", "hashchange #2 #x", "popstate #1", "hashchange #x #1"],
+            ("#1", ["", "#1", "#2", "#x"]),
+        ),
+    ],
+    ids=["after", "before"],
+)
+def test_a_fragment_of_a_frame_of_another_process_keeps_its_order_beside_a_traversal(
+    session: mitto.Session, server: RecordingServer, ask: str, events: list[str], end: tuple[str, list[str]]
+) -> None:
+    url = server.page("/", "<title>Order</title>")
+    # localhost is another site than 127.0.0.1, so the frame is in another process in Chrome.
+    far = server.page("/far", _FAR_PAGE).replace("127.0.0.1", "localhost")
+    script = """(async () => {
+      const url = URL;
+      const frame = document.createElement('iframe');
+      const loaded = new Promise(resolve => { frame.onload = resolve; });
+      frame.src = url;
+      document.body.append(frame);
+      await loaded;
+      const far = frame.contentWindow;
+      const read = () => new Promise(resolve => {
+        addEventListener('message', event => resolve(event.data), {once: true});
+        far.postMessage(0, '*');
+      });
+      const reached = async count => {
+        let last;
+        while ((last = await read())[0].length < count) await new Promise(resolve => setTimeout(resolve, 10));
+        return last;
+      };
+      far.location = url + '#1';
+      await reached(2);
+      far.location = url + '#2';
+      await reached(4);
+      setTimeout(Function('far', 'url', ASK), 0, far, url);
+      const [log, ...end] = await reached(4 + EVENTS);
+      return [log.slice(4), ...end];
+    })()"""
+
+    with _open_page(session, url) as page:
+        # As in Chrome for Testing 157, 20 times out of 20 each.
+        for name, value in (("URL", json.dumps(far)), ("ASK", json.dumps(ask)), ("EVENTS", str(len(events)))):
+            script = script.replace(name, value, 1)
+        assert page.evaluate(script, timeout=TIMEOUT_SECONDS) == [events, *end]
 
 
 # Asks for a traversal from a timer that runs before the parse ends: the script runs for longer than the parser's budget
@@ -417,7 +508,8 @@ def test_a_traversal_comes_after_the_end_of_a_parse_that_is_queued(
         # The document's body has ended before the script comes.
         assert page.evaluate(
             "new Promise(resolve => { const look = () => frame.contentWindow.performance.timing.responseEnd"
-            " ? resolve(frame.contentDocument.readyState) : setTimeout(look, 5); look(); })"
+            " ? resolve(frame.contentDocument.readyState) : setTimeout(look, 5); look(); })",
+            timeout=TIMEOUT_SECONDS,
         ) == ("loading")
         held.set()
         # As in Chrome for Testing 157, in a frame, 50 times out of 50. The log is there once the script has run.
@@ -425,7 +517,8 @@ def test_a_traversal_comes_after_the_end_of_a_parse_that_is_queued(
             "new Promise(resolve => { const look = () => {"
             " const log = frame.contentWindow.eval('typeof log == `undefined` ? [] : log');"
             " const last = log.lastIndexOf('hashchange'); log.includes('load') && last > log.indexOf('timeout loading')"
-            " && last > log.lastIndexOf('popstate') ? resolve(log) : setTimeout(look, 10); }; look(); })"
+            " && last > log.lastIndexOf('popstate') ? resolve(log) : setTimeout(look, 10); }; look(); })",
+            timeout=TIMEOUT_SECONDS,
         ) == [
             *before,
             "timeout loading",

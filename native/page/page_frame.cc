@@ -2299,6 +2299,16 @@ void PageFrame::ExpectOpeningNavigation() {
   runner_->requests().SetNavigationClient(*opening_);
 }
 
+void PageFrame::TakeFragmentFromAnotherProcess(base::OnceClosure post) {
+  DidTakeNavigationFromAnotherProcess();
+  if (PageFrame& top = Top(); !top.browser_answers_.empty()) {
+    top.browser_answers_.push_back(
+        {TaskType::kInternalLoading, std::move(post)});
+  } else {
+    std::move(post).Run();
+  }
+}
+
 void PageFrame::DidTakeNavigationFromAnotherProcess() {
   // Chrome's browser drops its pending entry as it takes the navigation, but
   // for one that it ignores while the frame's history navigation waits, so
@@ -3438,19 +3448,19 @@ void PageFrame::QueueTraversal(size_t index,
                                bool held) {
   pending_traversal_index_ = index;
   ++waiting_traversals_;
-  browser_answers_.push_back(HistoryAnswer(base::BindOnce(
+  BrowserAnswer answer = HistoryAnswer(base::BindOnce(
       &PageFrame::GoToEntry, base::Unretained(this), EntryIdAt(index),
-      std::move(key), std::move(asker), held, ++traversal_asks_)));
+      std::move(key), std::move(asker), held, ++traversal_asks_));
+  answer.has_come = false;
+  browser_answers_.push_back(std::move(answer));
   // One task for the ask's way to Chrome's browser, and one for the answer's
   // way back, which that one posts: the answer comes behind the tasks that
   // wait now, hashchange among them, and behind those that they queue, such
   // as the one that ends a parse, as in Chrome (tests/test_page_history.py).
-  if (browser_answers_.size() == 1) {
-    EventLoop::Get()
-        ->TaskRunner(TaskType::kDOMManipulation)
-        ->PostTask(FROM_HERE, base::BindOnce(&PageFrame::PostNextBrowserAnswer,
-                                             weak_factory_.GetWeakPtr()));
-  }
+  EventLoop::Get()
+      ->TaskRunner(TaskType::kDOMManipulation)
+      ->PostTask(FROM_HERE, base::BindOnce(&PageFrame::TakeNextTraversal,
+                                           weak_factory_.GetWeakPtr()));
 }
 
 void PageFrame::PostHistoryTask(base::OnceClosure task) {
@@ -3478,7 +3488,23 @@ void PageFrame::PostBrowserAnswer(BrowserAnswer answer) {
       ->PostTask(FROM_HERE, std::move(answer.task));
 }
 
+void PageFrame::TakeNextTraversal() {
+  // The asks come in their order, so this one is the first that has not.
+  for (BrowserAnswer& answer : browser_answers_) {
+    if (!answer.has_come) {
+      answer.has_come = true;
+      break;
+    }
+  }
+  PostNextBrowserAnswer();
+}
+
 void PageFrame::PostNextBrowserAnswer() {
+  if (browser_answers_.empty() || !browser_answers_.front().has_come ||
+      browser_answers_.front().is_posted) {
+    return;
+  }
+  browser_answers_.front().is_posted = true;
   EventLoop::Get()
       ->TaskRunner(browser_answers_.front().type)
       ->PostTask(FROM_HERE, base::BindOnce(&PageFrame::RunBrowserAnswer,
@@ -3488,13 +3514,11 @@ void PageFrame::PostNextBrowserAnswer() {
 void PageFrame::RunBrowserAnswer() {
   base::OnceClosure task = std::move(browser_answers_.front().task);
   browser_answers_.pop_front();
-  // What the task itself asks for finds the line empty, or waits in it.
-  const bool more = !browser_answers_.empty();
   const base::WeakPtr<PageFrame> self = weak_factory_.GetWeakPtr();
   std::move(task).Run();
   // The next one comes behind what this one queued, such as the hashchange of
   // a traversal.
-  if (self && more) {
+  if (self) {
     PostNextBrowserAnswer();
   }
 }

@@ -282,7 +282,7 @@ class PageFrame final : public NavigationClient, public Frame {
 
   // NavigationClient:
   void BeginNavigation(const NavigationRequest& request) override;
-  void DidTakeNavigationFromAnotherProcess() override;
+  void TakeFragmentFromAnotherProcess(base::OnceClosure post) override;
   void DidCommitSameDocumentNavigation(const HistoryItem& item,
                                        FrameLoadType type) override;
   void DidUpdateCurrentHistoryItem(const HistoryItem& item) override;
@@ -423,12 +423,18 @@ class PageFrame final : public NavigationClient, public Frame {
   struct BrowserAnswer {
     TaskType type;
     base::OnceClosure task;
+    // Whether the ask has come to the browser, and whether the task is posted.
+    bool has_come = true;
+    bool is_posted = false;
   };
   BrowserAnswer HistoryAnswer(base::OnceClosure task);
   // Posts `answer`, or has it wait behind the traversals that the page asked
   // for before, while one is on its way.
   void PostBrowserAnswer(BrowserAnswer answer);
-  // Of the top-level frame: post and run the answer that is first in the line.
+  // Of the top-level frame: the next traversal of the line has come to the
+  // browser, and the answer that is first in the line is posted, once its ask
+  // has come, and runs.
+  void TakeNextTraversal();
   void PostNextBrowserAnswer();
   void RunBrowserAnswer();
   void RunInCurrentWindow(base::OnceClosure task);
@@ -578,6 +584,9 @@ class PageFrame final : public NavigationClient, public Frame {
   // its beforeunload and navigate events, which Chrome's browser lets nothing
   // that the page starts take the place of.
   bool TraversalWaits() const;
+  // Chrome's browser takes a navigation of the frame that a document of another
+  // process asked it for.
+  void DidTakeNavigationFromAnotherProcess();
 
   // What the browser makes of what the old document asks as its last events
   // run and another takes its place: nothing, as it unloads; its history
