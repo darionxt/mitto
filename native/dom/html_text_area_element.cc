@@ -39,6 +39,7 @@
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/form_data.h"
+#include "mitto/dom/frame_selection.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/platform_locale.h"
 #include "mitto/dom/shadow_root.h"
@@ -402,8 +403,9 @@ void HTMLTextAreaElement::UpdateSelectionOnFocus(
     return;
   }
   RestoreCachedSelection();
-  // Then Blink scrolls the selection into view unless `options` prevent it,
-  // which waits for the caret's place.
+  if (!options.prevent_scroll) {
+    GetDocument().EnsureFrameSelection().RevealSelection();
+  }
 }
 
 bool HTMLTextAreaElement::IsInteractiveContent() const {

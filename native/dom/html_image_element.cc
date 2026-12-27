@@ -424,10 +424,7 @@ Node::InsertionNotificationRequest HTMLImageElement::InsertedInto(
     // potentially available, fallback rendering needs to be triggered.
     image_loader_->NoImageResourceToLoad();
   }
-  const InsertionNotificationRequest request =
-      HTMLElement::InsertedInto(insertion_point);
-  image_loader_->ElementInserted();
-  return request;
+  return HTMLElement::InsertedInto(insertion_point);
 }
 
 void HTMLImageElement::RemovedFrom(Node& insertion_point) {
@@ -559,6 +556,10 @@ void HTMLImageElement::StartLoadingImageDocument(Resource& content) {
   image_loader_->SetImageForImageDocument(content);
   SetAttributeWithoutValidation(u"src",
                                 base::UTF8ToUTF16(content.Url().spec()));
+}
+
+void HTMLImageElement::LoadDeferredImageFromMicrotask() {
+  image_loader_->LoadDeferredImage(/*update_from_microtask=*/true);
 }
 
 void HTMLImageElement::SelectSourceURL(

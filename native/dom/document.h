@@ -178,6 +178,7 @@ class HTMLScriptElement;
 class HttpRefreshScheduler;
 class IdTargetObserverRegistry;
 class LayoutView;
+class LazyLoadMediaObserver;
 class Location;
 class MediaQueryMatcher;
 class NavigationScroll;
@@ -928,6 +929,12 @@ class Document : public Node {
     return frame_scrolling_.Get();
   }
   FrameScrolling& EnsureFrameScrolling();
+  // Null while no element of the page has waited to come near its viewport.
+  // Only a top-level document has it.
+  LazyLoadMediaObserver* GetLazyLoadMediaObserver() const {
+    return lazy_load_media_observer_.Get();
+  }
+  LazyLoadMediaObserver& EnsureLazyLoadMediaObserver();
   // Null while no script has made a MediaQueryList of the document.
   MediaQueryMatcher* GetMediaQueryMatcher() const {
     return media_query_matcher_.Get();
@@ -2222,6 +2229,7 @@ class Document : public Node {
   // Null until the boxes are updated with such an image named.
   cppgc::Member<StyleImages> style_images_;
   cppgc::Member<FrameScrolling> frame_scrolling_;
+  cppgc::Member<LazyLoadMediaObserver> lazy_load_media_observer_;
   cppgc::Member<MediaQueryMatcher> media_query_matcher_;
   cppgc::Member<NavigationScroll> navigation_scroll_;
   // Weak, as Blink's EventHandlerRegistry holds its targets.

@@ -4,8 +4,9 @@ tests/fieldset_cases.js runs on tests/data/fieldset_page.html, which a local ser
 Session opened, and each case's value is compared with what Chrome for Testing 157.0.8103.79 on macOS gave twice for the
 same script on the same page, in tests/data/fieldset_cases.json. The cases are the sizes and places of a fieldset, of its
 legend along the border, and of its content, also as a flexible box, a grid and in columns, of positioned boxes in it,
-what changes do to them, how the content scrolls, and what a point hits. No value depends on a font or a scrollbar.
-native/test/dom/fieldset_layout_test.cc has Blink's own tests. docs/runtime.md, "Layout", says what a Page does.
+what changes do to them, how the content scrolls and who hears of it, and what a point hits. No value depends on a font
+or a scrollbar. native/test/dom/fieldset_layout_test.cc has Blink's own tests. docs/runtime.md, "Layout", says what a
+Page does.
 """
 
 import http.server

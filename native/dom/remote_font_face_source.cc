@@ -127,7 +127,7 @@ void RemoteFontFaceSource::BeginLoadIfNeeded() {
   if (IsLoaded() || !window) {
     return;
   }
-  resource_->StartLoadIfNeeded();
+  resource_->StartLoadIfNeeded(/*load_blocking=*/true);
   // A link preload may have begun the load without them.
   resource_->StartLoadLimitTimersIfNecessary(*window);
   font_face_->DidBeginLoad();

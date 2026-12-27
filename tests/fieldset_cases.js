@@ -293,6 +293,83 @@
     return seen.join("|");
   });
 
+  // Each of these has scrolled to its end when layout clamps its offset, all in one frame. A `div` hears of that.
+  const clamped = [];
+  work.textContent = "";
+  for (const [box, tag, style, legend] of [
+    ["a div", "div", "", ""],
+    ["a fieldset", "fieldset", "", ""],
+    ["a fieldset with a legend", "fieldset", "", "<legend></legend>"],
+    ["a flexible fieldset", "fieldset", "display: flex", ""],
+  ]) {
+    for (const [change, act] of [
+      ["a lower child", (element) => { element.lastChild.style.height = "150px"; }],
+      ["a child that goes", (element) => element.lastChild.remove()],
+      ["a higher box", (element) => { element.style.height = "250px"; }],
+    ]) {
+      const element = document.createElement(tag);
+      element.className = "f";
+      element.style.cssText = `height: 100px; overflow: auto; scrollbar-width: none; ${style}`;
+      element.innerHTML = `${legend}<div style="flex: none; width: 50px; height: 300px"></div>`;
+      const events = [];
+      for (const type of ["scroll", "scrollend"]) {
+        element.addEventListener(type, () => events.push(type));
+      }
+      work.append(element);
+      element.scrollTop = 9999;
+      clamped.push({ name: `${box}, ${change}`, element, events, act });
+    }
+  }
+  const ended = async (some, from) => {
+    for (let i = 0; i < 100 && !some.every(({ events }) => events.includes("scrollend", from)); i++) {
+      await new Promise(requestAnimationFrame);
+    }
+  };
+  await ended(clamped, 0);
+  for (const { events, element, act } of clamped) {
+    events.push(`at ${element.scrollTop}, then`);
+    act(element);
+  }
+  await ended(clamped.slice(0, 3), 3);
+  for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+  for (const { name, element, events } of clamped) {
+    cases[`scroll: what layout clamps in ${name}`] = `${events.join(" ")} at ${element.scrollTop}`;
+  }
+
+  // Only the box with `position: absolute` moves, for which the fieldset is not laid out as a whole. It loses the room
+  // for a legend higher than its height until it is.
+  for (const [name, style, legend] of [
+    ["a height below the legend's", "height: 10px", "height: 60px"],
+    ["a height", "height: 100px", ""],
+    ["a height below the legend's, which scrolls", "height: 10px; overflow: auto; scrollbar-width: none", "height: 60px"],
+  ]) {
+    await run(`change: the place of an absolute box in a fieldset with ${name}`, () => {
+      work.innerHTML = f(`position: relative; ${style}`, l(legend) + b("a", "position: absolute; top: 5px; left: 6px"));
+      const seen = [places()];
+      $("a").style.top = "25px";
+      seen.push(places());
+      $("a").style.left = "26px";
+      seen.push(places());
+      $("f").style.width = "120px";
+      seen.push(places());
+      return seen.join("|");
+    });
+  }
+
+  // The box of the content scrolls, not the fieldset's own, so only a tabindex lets the fieldset have the focus.
+  await run("focus: a fieldset that scrolls", () => {
+    const seen = [];
+    for (const html of [f("height: 50px; overflow: auto", l() + tall), f("height: 50px; overflow: scroll", l() + tall),
+      f("height: 50px; overflow: auto", l() + tall, "tabindex=0"),
+      `<div id=f style="height: 50px; overflow: auto">${tall}</div>`]) {
+      work.innerHTML = html;
+      $("f").focus();
+      seen.push(document.activeElement.id || document.activeElement.localName);
+      document.activeElement.blur();
+    }
+    return seen.join(" ");
+  });
+
   // Hits.
   await run("hit: the parts of a fieldset", () => {
     work.innerHTML = f("border-width: 21px; height: 60px; width: 200px", both);

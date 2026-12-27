@@ -42,8 +42,6 @@
 #ifndef MITTO_DOM_HTML_VIDEO_ELEMENT_H_
 #define MITTO_DOM_HTML_VIDEO_ELEMENT_H_
 
-#include <stdint.h>
-
 #include <optional>
 #include <string>
 
@@ -73,9 +71,12 @@ class HTMLVideoElement final : public HTMLMediaElement {
   // HTMLMediaElement::SourceWasAdded(): a `source` has come into it, or with
   // it into the document.
   void SourceWasAdded();
+  // One that waits has come near the viewport, or is lazy no longer.
+  void LoadDeferredMediaIfNeeded();
 
   // Node:
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
+  void RemovedFrom(Node& insertion_point) override;
   void DidMoveToNewDocument(Document& old_document) override;
   // Element:
   void AttributeChanged(const QualifiedName& name,
@@ -107,14 +108,13 @@ class HTMLVideoElement final : public HTMLMediaElement {
 
   // Whether it loads lazily, which a Page can do without.
   bool HasLazyLoadingAttribute() const;
+  // LazyMediaHelper::ShouldDeferMediaLoad(): whether a film waits, which none
+  // does where no script runs. A poster alone waits there too.
+  bool ShouldDeferMediaLoad() const;
   // Whether it has a src or a source to choose a film from.
   bool HasMediaSources() const;
   // What HTMLMediaElement::SelectMediaResource() does for a lazy element.
   void DeferMediaIfLazy();
-  // LazyMediaHelper::StartMonitoring(): it comes near the viewport at the next
-  // rendering opportunity, as a lazy image does.
-  void StartMonitoring();
-  void LoadDeferredMediaIfNeeded();
   void OnLazyLoadResumed();
   // Has the next frame give a lazy element without a poster its box, as each of
   // Blink's frames does.
@@ -127,8 +127,6 @@ class HTMLVideoElement final : public HTMLMediaElement {
   cppgc::Member<ImageLoader> image_loader_;
   LazyMediaLoadState lazy_media_load_state_ = LazyMediaLoadState::kNone;
   bool poster_deferred_for_lazy_load_ = false;
-  // Tells the monitoring that waits from an earlier one.
-  uint64_t monitoring_ = 0;
 };
 
 }  // namespace mitto

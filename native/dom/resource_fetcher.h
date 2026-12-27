@@ -138,6 +138,9 @@ struct FetchParameters {
   // load-blocking type does in Blink, but for an image that was lazy, which
   // FetchParameters::SetLazyImageNonBlocking() lets go.
   bool load_blocking = true;
+  // FetchParameters::SetLazyImageDeferred(): an image that loads once a request
+  // without this asks for it.
+  bool defer_image_load = false;
   // The integrity metadata that its element gives, which only a resource
   // fetched with the same serves.
   IntegrityMetadataSet integrity;

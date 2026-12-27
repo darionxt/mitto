@@ -418,8 +418,7 @@ def test_crossorigin_and_referrerpolicy_change_an_images_request(
 def test_a_lazy_image_loads_at_the_next_rendering_opportunity_once_in_the_document(
     session: mitto.Session, server: _Server
 ) -> None:
-    # Without layout, each lazy image in the document comes near the viewport at the next rendering opportunity, as the
-    # owner chose in #284, and one out of the document never does, as in Chrome.
+    # The frame finds that the image is near the viewport. One out of the document never is.
     server.image("/lazy.png", _png(2, 2))
     server.image("/away.png", _png(2, 2))
     url = server.page("/", "<p>lazy</p>")
@@ -440,6 +439,33 @@ def test_a_lazy_image_loads_at_the_next_rendering_opportunity_once_in_the_docume
 
     assert result == [[False, ""], True, 2, False]
     assert "/away.png" not in server.paths()
+
+
+def test_a_lazy_images_request_keeps_the_referrer_policy_it_waited_with(
+    session: mitto.Session, server: _Server
+) -> None:
+    # Blink makes the resource of a lazy image as it starts to wait, and uses it again after the change, so that Chrome
+    # fails image-loading-lazy-referrerpolicy-change.sub.html of the web platform tests.
+    server.image("/lazy.png", _png(1, 1))
+    url = server.page("/", "<div style='height: 1000vh'></div>")
+
+    with _open_page(session, url) as page:
+        page.evaluate(
+            """(async () => {
+              const image = new Image();
+              Object.assign(image, {loading: 'lazy', referrerPolicy: 'no-referrer', src: 'lazy.png'});
+              document.body.append(image);
+              const loads = new Promise(resolve => { image.onload = resolve; });
+              for (let i = 0; i < 3; ++i) await new Promise(resolve => requestAnimationFrame(resolve));
+              image.referrerPolicy = 'unsafe-url';
+              image.scrollIntoView();
+              await loads;
+            })()""",
+            timeout=_TIMEOUT_SECONDS,
+        )
+
+    (lines,) = server.headers_of("/lazy.png")
+    assert _value(lines, "Referer") is None
 
 
 def test_decode_of_an_image_that_its_document_has_settles_after_it_goes_into_a_picture(

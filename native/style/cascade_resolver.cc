@@ -11,6 +11,7 @@
 
 #include "base/check.h"
 #include "base/containers/adapters.h"
+#include "mitto/css/css_variable_data.h"
 
 namespace mitto {
 
@@ -79,6 +80,14 @@ const CssPropertyRef* CascadeResolver::CurrentProperty() const {
     }
   }
   return nullptr;
+}
+
+bool CascadeResolver::AllowSubstitution(const CssVariableData& data) const {
+  if (!data.IsAnimationTainted()) {
+    return true;
+  }
+  const CssPropertyRef* const property = CurrentProperty();
+  return !property || !property->Get().IsAnimationAffecting();
 }
 
 size_t CascadeResolver::Find(const Node& node) const {

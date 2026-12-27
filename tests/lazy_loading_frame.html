@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>t</title>
+<style>
+  html {
+    scrollbar-width: none;
+  }
+  body {
+    height: 40000px;
+    margin: 0;
+  }
+  img {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+  }
+</style>
+<body>
+  <script>
+    // The lazy images of a frame 150 pixels high, which tests/lazy_loading_cases.js opens with the margin in the URL.
+    const margin = Number(location.hash.slice(1));
+    const tops = { "in view": 0, "past the edge": 150, "within the margin": 149 + margin, "at the margin": 150 + margin, far: 20000 };
+    for (const [name, top] of Object.entries(tops)) {
+      const image = Object.assign(new Image(), { loading: "lazy", onload: () => parent.postMessage(name, "*") });
+      image.style.top = `${top}px`;
+      image.src = `data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1" id="${name}"/>`;
+      document.body.append(image);
+    }
+    onmessage = () => {
+      scrollTo(0, 20000);
+      parent.postMessage("scrolled", "*");
+    };
+    parent.postMessage("ready", "*");
+  </script>
+</body>

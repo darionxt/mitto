@@ -196,6 +196,35 @@ def _which_cases() -> Iterator[Case]:
         ),
     )
     yield Case(
+        "which-drawn-parts",
+        _styled(
+            "::file-selector-button { background: url(button.png) }"
+            "::-webkit-search-cancel-button { background: url(cancel.png) }"
+            "::-webkit-inner-spin-button { background: url(spin.png) }"
+            "::-webkit-color-swatch-wrapper { background: url(wrapper.png) }"
+            "::-webkit-color-swatch { background: url(swatch.png) }"
+            "::-webkit-slider-runnable-track { background: url(track.png) }"
+            "::-webkit-slider-thumb { background: url(thumb.png) }"
+            "::-webkit-meter-bar { background: url(meter-bar.png) }"
+            "::-webkit-meter-optimum-value { background: url(meter-optimum.png) }"
+            "::-webkit-meter-suboptimum-value { background: url(meter-suboptimum.png) }"
+            "::-webkit-progress-bar { background: url(progress-bar.png) }"
+            "::-webkit-progress-value { background: url(progress-value.png) }",
+            "<input type=file><input type=search value=x><input type=number><input type=color><input type=range>"
+            "<meter value=.5></meter><progress value=.5></progress>",
+        ),
+    )
+    yield Case(
+        "which-drawn-parts-in-no-box",
+        _styled(
+            "::file-selector-button { background: url(button.png) }"
+            "::-webkit-slider-thumb { background: url(thumb.png) }"
+            "::-webkit-meter-bar { background: url(meter-bar.png) }"
+            "input, meter { display: none }",
+            "<input type=file><input type=range><meter></meter>",
+        ),
+    )
+    yield Case(
         "which-options",
         _styled(
             "#a option { background: url(option.png) } #a optgroup { background: url(group.png) }"
