@@ -145,16 +145,19 @@ bool LoadWaitingDataImages(const Document& document, const GURL& url) {
     }
     const Window& other = *each.document->DefaultView();
     Frame* const other_frame = other.GetFrame();
-    const ResourceFetcher* const fetcher = each.document->ExistingFetcher();
+    ResourceFetcher* const fetcher = each.document->ExistingFetcher();
     // One whose place a font of the URL took waits on, as it left Blink's
     // memory cache.
     if (other_frame && fetcher && fetcher->IsInMemoryCache(*each.image) &&
         std::ranges::contains(pages, &other_frame->Top()) &&
         IsInSameProcess(other.Process(), process)) {
       found = true;
-      // One that no element uses any more waits on.
       if (each.image->HasClients()) {
         images.emplace_back(each.image.Get());
+      } else {
+        // No element uses it any more, and the next one finds what `document`
+        // has.
+        fetcher->RemoveFromMemoryCache(*each.image);
       }
     }
   }

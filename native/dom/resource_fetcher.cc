@@ -87,6 +87,7 @@
 #include "mitto/dom/xsl_style_sheet_resource.h"
 #include "mitto/encoding/content_type.h"
 #include "mitto/header_rules.h"
+#include "mitto/mime_types.h"
 #include "mitto/url_user_info.h"
 #include "url/url_constants.h"
 #include "v8/include/cppgc/persistent.h"
@@ -950,6 +951,7 @@ Resource* ResourceFetcher::RequestUpgradedResource(
     // CreateResourceForStaticData(): parsed and loaded now, with no
     // request. One that does not parse fails, as its loader would.
     std::optional<DataUrlResponse> data = ParseDataUrl(params.url);
+    const bool is_static = data && IsSupportedMimeType(data->mime_type);
     if (data) {
       FetchResponseHead head;
       head.status = 200;
@@ -962,10 +964,11 @@ Resource* ResourceFetcher::RequestUpgradedResource(
     resource->Finish(data ? 0 : kInvalidUrl);
     if (params.type == ResourceType::kImage) {
       // One that is no image enters the memory cache after it has failed, and
-      // stays there. One whose URL has no data leaves it, as a loader fails it,
-      // and so does the one that waited for its place, which Blink takes here.
+      // stays there. But one that a loader fails leaves it: one without data
+      // or of a type that Blink doesn't know, and the one that waited for its
+      // place, which Blink takes here.
       const bool had_waited = LoadWaitingDataImages(*document, params.url);
-      if (!data || (had_waited && resource->ErrorOccurred())) {
+      if (resource->ErrorOccurred() && (had_waited || !is_static)) {
         RemoveFromMemoryCache(*resource);
       }
     }

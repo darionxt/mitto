@@ -26,9 +26,14 @@
   "two that wait": "false 0; false 0; false 25; true 25",
   "one that waits, and another whose source goes at once": "false 0; false 0; true 0; false 0; true 0",
   "one that waits, and is no image": "false 0 then true 0; false 0 26, false 0 0, false 0 0; false 0 then true 0; false 0 26, false 0 26, false 0 26",
-  "one that waits after another that is no image": "false 0 then true 0; error 0; error 1; true 0 26, true 0 26; false 0 then true 0; true 0 26, true 0 26",
+  "one that waits after another that is no image": "false 0 then true 0; error 0; error 1; true 0 30, true 0 30; false 0 then true 0; true 0 30, true 0 30",
   "one that waits, and has no data": "false 0 then true 0; false 0 23, false 0 0, false 0 0; false 0 then true 0; false 0 23, false 0 23, false 0 23",
-  "one that waits after another that has no data": "false 0 then true 0; false 0 0, false 0 0; false 0 then true 0; false 0 23, false 0 23",
+  "one that waits after another that has no data": "false 0 then true 0; false 0 0, false 0 0; false 0 then true 0; false 0 27, false 0 27",
+  "one that waits, and has a type that is none": "false 0 then true 0; false 0 27, false 0 0, false 0 0; false 0 then true 0; false 0 27, false 0 27, false 0 27",
+  "one that waits after another that has a type that is none": "false 0 then true 0; false 0 0, false 0 0; false 0 then true 0; false 0 31, false 0 31",
+  "one that waits, and is text": "false 0 then true 0; false 0 27, false 0 0, false 0 0; false 0 then true 0; false 0 27, false 0 27, false 0 27",
+  "one that waits after another that is text": "false 0 then true 0; error 0; error 1; true 0 31, true 0 31; false 0 then true 0; true 0 31, true 0 31",
+  "one that waited, and lost its source": "false 0 then true 28; true 0; true 28; true 28",
   "a font that waits": "false 0 then true 27; unloaded"
  }
 }

@@ -246,7 +246,12 @@
     await new Promise((resolve) => setTimeout(resolve, 500));
     return [...log, look(image), look(other)].join("; ");
   });
-  const broken = { "is no image": "data:image/gif;base64,AAAB", "has no data": "data:image/gif;base64,A" };
+  const broken = {
+    "is no image": "data:image/gif;base64,AAAB",
+    "has no data": "data:image/gif;base64,A",
+    "has a type that is none": "data:image/none;base64,AAAB",
+    "is text": "data:text/plain;base64,AAAB",
+  };
   for (const [what, src] of Object.entries(broken)) {
     await record(`one that waits, and ${what}`, async () => {
       const [a, b] = [await frame(), await frame()];
@@ -267,7 +272,7 @@
       return [...log, sources()].join("; ");
     });
     await record(`one that waits after another that ${what}`, async () => {
-      const src = broken[what].replace("gif", "png");
+      const src = broken[what].replace(";", ";n=2;");
       const { contentDocument } = await frame();
       const log = [await once(document, src)];
       const images = [document, contentDocument].map((doc, i) => {
@@ -282,6 +287,16 @@
       return [...log, sources()].join("; ");
     });
   }
+  await record("one that waited, and lost its source", async () => {
+    const src = gif(28, "lost");
+    const { contentDocument } = await frame();
+    const first = add(document, src, waiting);
+    await until(() => true);
+    first.removeAttribute("src");
+    const log = [await once(contentDocument, src), look(first)];
+    log.push(look(add(document, src)), look(add(document, src, waiting)));
+    return log.join("; ");
+  });
   await record("a font that waits", async () => {
     const src = gif(27, "font");
     const { contentDocument } = await frame();
