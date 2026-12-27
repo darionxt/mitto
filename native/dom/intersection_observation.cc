@@ -138,7 +138,9 @@ void IntersectionObservation::ProcessIntersectionGeometry(
   const bool had_entries = !entries_.empty();
   entries_.push_back(bindings::MakeGarbageCollected<IntersectionObserverEntry>(
       geometry, context.GetTimeStamp(observer), reports_root_bounds, *target_));
-  ReportKnownGapsOfRects(observer, *target_);
+  if (observer.IsForScript()) {
+    ReportKnownGapsOfRects(observer, *target_);
+  }
   if (!had_entries) {
     observer.ReportUpdates(*this);
   }

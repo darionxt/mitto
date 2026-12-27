@@ -4,9 +4,9 @@
 //
 // Intersection Observer's IntersectionObserver: tells a page's callback of the
 // elements it observes of which more or less shows in another box, or in the
-// viewport, than when it last heard of them. Everything in it is Blink's, but
-// for the observers that Blink has for itself and, so far, for whether anything
-// covers an element, which trackVisibility asks.
+// viewport, than when it last heard of them. The DOM has observers of its own
+// too, as lazy loading does. Everything in it is Blink's, but so far for
+// whether anything covers an element, which trackVisibility asks.
 //
 // Upstream: third_party/blink/renderer/core/intersection_observer/intersection_observer.h
 // Upstream: third_party/blink/renderer/core/intersection_observer/intersection_observer.cc
@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 
+#include "base/functional/callback.h"
 #include "base/time/time.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/execution_context.h"
@@ -40,6 +41,7 @@ struct IntersectionObserverInit;
 }  // namespace bindings
 
 class ComputeIntersectionsContext;
+class Document;
 class Element;
 class IntersectionObserverController;
 class IntersectionObserverEntry;
@@ -63,11 +65,22 @@ class IntersectionObserver final : public bindings::ScriptWrappable {
     bool track_visibility = false;
   };
 
+  // What an observer of the DOM's own calls, within the frame that made the
+  // entries, which last until it returns. It runs no script.
+  using EventCallback = base::RepeatingCallback<void(
+      const HeapVector<IntersectionObserverEntry>& entries)>;
+
   // An observer of the current context's window, whose callback a page gave.
   static IntersectionObserver* Create(
       v8::Local<v8::Function> callback,
       const bindings::IntersectionObserverInit& init,
       bindings::ExceptionState& exception_state);
+
+  // An observer of the DOM's own with the implicit root, which `document` must
+  // have a window for.
+  static IntersectionObserver* Create(const Document& document,
+                                      EventCallback callback,
+                                      Params params);
 
   // `root` is an element, a document, or null for the viewport of the
   // outermost document, which is the implicit root.
@@ -75,6 +88,7 @@ class IntersectionObserver final : public bindings::ScriptWrappable {
                        Window& window,
                        Node* root,
                        Params params);
+  IntersectionObserver(EventCallback callback, Window& window, Params params);
   ~IntersectionObserver() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
@@ -94,8 +108,15 @@ class IntersectionObserver final : public bindings::ScriptWrappable {
   std::vector<IntersectionObserverEntry*> TakeRecords(
       bindings::ExceptionState& exception_state);
 
+  // observe(), unobserve() and disconnect() for the DOM.
+  void Observe(Element& target);
+  void Unobserve(Element& target);
+  void Disconnect();
+
   // What its observations and controllers use.
   //
+  // Whether a page made it, which a task tells of its entries.
+  bool IsForScript() const { return event_callback_.is_null(); }
   // The window whose script made it, or null once that has no context.
   Window* GetWindow() const;
   bool RootIsImplicit() const { return root_is_implicit_; }
@@ -124,13 +145,14 @@ class IntersectionObserver final : public bindings::ScriptWrappable {
   }
 
  private:
-  void EndObservations();
   // Moves the entries of all observations to `taken_entries_`, those of each in
   // the order of observe().
   void TakeEntries();
 
+  // A page's callback, or that of the DOM.
   v8::TracedReference<v8::Function> callback_;
-  // It runs only while the callback's realm and the one that gave it have
+  const EventCallback event_callback_;
+  // A page's runs only while the callback's realm and the one that gave it have
   // their contexts.
   const CallbackRealms realms_;
   const cppgc::WeakMember<Window> window_;
