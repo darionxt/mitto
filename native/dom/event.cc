@@ -26,13 +26,16 @@
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/v8_event.h"
+#include "mitto/dom/css_pseudo_element.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
 #include "mitto/dom/event_dispatcher.h"
 #include "mitto/dom/event_path.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/performance.h"
+#include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/window.h"
 #include "v8/include/v8-isolate.h"
 
@@ -93,6 +96,7 @@ void Event::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
   visitor->Trace(target_);
   visitor->Trace(current_target_);
+  visitor->Trace(pseudo_element_target_);
   visitor->Trace(underlying_event_);
   visitor->Trace(event_path_);
   visitor->Trace(reference_related_target_);
@@ -256,6 +260,33 @@ void Event::SetTarget(EventTarget* target) {
 
 void Event::SetCurrentTarget(EventTarget* target) {
   current_target_ = target;
+}
+
+CSSPseudoElement* Event::PseudoTarget() const {
+  if (!pseudo_element_target_ || !current_target_) {
+    return nullptr;
+  }
+
+  // Boundary events like mouseover/mouseout/pointerover/pointerout and
+  // related enter/leave events do not currently define a pseudoTarget.
+  // Return null for those event types.
+  if (IsMouseEvent() || IsPointerEvent()) {
+    if (type_ == u"mouseover" || type_ == u"mouseout" ||
+        type_ == u"mouseenter" || type_ == u"mouseleave" ||
+        type_ == u"pointerover" || type_ == u"pointerout" ||
+        type_ == u"pointerenter" || type_ == u"pointerleave") {
+      return nullptr;
+    }
+  }
+
+  Element* const originating_element = pseudo_element_target_->Element();
+  return Retarget(originating_element) == originating_element
+             ? pseudo_element_target_.Get()
+             : nullptr;
+}
+
+void Event::SetPseudoElementTarget(PseudoElement& pseudo_element_target) {
+  pseudo_element_target_ = CSSPseudoElement::From(pseudo_element_target);
 }
 
 void Event::SetUnderlyingEvent(const Event* event) {

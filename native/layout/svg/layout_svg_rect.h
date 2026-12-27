@@ -29,6 +29,7 @@
 #ifndef MITTO_LAYOUT_SVG_LAYOUT_SVG_RECT_H_
 #define MITTO_LAYOUT_SVG_LAYOUT_SVG_RECT_H_
 
+#include "mitto/css/wind_rule.h"
 #include "mitto/layout/svg/layout_svg_shape.h"
 #include "ui/gfx/geometry/rect_f.h"
 
@@ -47,6 +48,11 @@ class LayoutSVGRect final : public LayoutSVGShape {
   void StyleDidChange(const ComputedStyle* old_style,
                       const ComputedStyle& new_style) override;
   gfx::RectF UpdateShapeFromElement() override;
+  bool ShapeDependentStrokeContains(const HitTestLocation& location) override;
+  bool ShapeDependentFillContains(const HitTestLocation& location,
+                                  WindRule fill_rule) const override;
+
+  bool CanUseStrokeHitTestFastPath() const;
 };
 
 }  // namespace mitto

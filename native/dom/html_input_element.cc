@@ -1094,6 +1094,10 @@ void HTMLInputElement::RequestAttach() {
 }
 
 void HTMLInputElement::DidAttachBoxes() {
+  if (image_loader_) {
+    // Until the update below, for a layout before it.
+    image_loader_->OnAttachLayoutTree();
+  }
   if (IsImageButton()) {
     RequestAttach();
   }

@@ -56,6 +56,10 @@ class LayoutSVGText final : public LayoutSVGBlock {
   gfx::RectF DecoratedBoundingBox() const override;
   SVGLayoutResult UpdateSVGLayout(const SVGLayoutInfo& layout_info) override;
   bool RespectsCSSOverflow() const override;
+  bool NodeAtPoint(HitTestResult& result,
+                   const HitTestLocation& hit_test_location,
+                   const PhysicalOffset& accumulated_offset,
+                   HitTestPhase phase) override;
 
   // LayoutBox:
   bool CreatesNewFormattingContext() const override;

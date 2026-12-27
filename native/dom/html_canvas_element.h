@@ -38,6 +38,7 @@
 #include <string_view>
 
 #include "mitto/dom/html_element.h"
+#include "ui/gfx/geometry/size.h"
 
 namespace mitto {
 
@@ -56,11 +57,13 @@ class HTMLCanvasElement final : public HTMLElement {
   void SetWidth(uint32_t value, bindings::ExceptionState& exception_state);
   uint32_t Height() const;
   void SetHeight(uint32_t value, bindings::ExceptionState& exception_state);
+  gfx::Size Size() const;
 
  protected:
-  // Element: a change of content, where CanvasDrawElement is on, that makes
-  // the canvas drawable or not reattaches what it holds, whose object and
-  // embed elements may then load, or not.
+  // Element: a change of width or height changes the natural size of its box.
+  // A change of content, where CanvasDrawElement is on, that makes the canvas
+  // drawable or not reattaches what it holds, whose object and embed elements
+  // may then load, or not.
   void AttributeChanged(const QualifiedName& name,
                         const std::u16string* old_value,
                         const std::u16string* new_value) override;

@@ -20,12 +20,16 @@
 
 #include "mitto/layout/layout_view.h"
 
+#include "base/check.h"
+#include "base/dcheck_is_on.h"
+#include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_box_model_object.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/paint_layer.h"
 
 namespace mitto {
 
@@ -37,6 +41,8 @@ LayoutView::LayoutView(Document& document) : LayoutBlockFlow(&document) {
 
 void LayoutView::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(box_tree_);
+  visitor->Trace(hit_test_layers_);
+  visitor->Trace(svg_resource_targets_);
   LayoutBlockFlow::Trace(visitor);
 }
 
@@ -82,6 +88,18 @@ void LayoutView::SetContainsAnnotations() {
   }
   contains_annotations_ = true;
   SetNeedsLayout();
+}
+
+const PaintLayerTree& LayoutView::HitTestLayers() const {
+  if (!hit_test_layers_) {
+    hit_test_layers_ = bindings::MakeGarbageCollected<PaintLayerTree>(*this);
+    return *hit_test_layers_;
+  }
+#if DCHECK_IS_ON()
+  // Or else something changed and did not drop them.
+  DCHECK(hit_test_layers_->IsUpToDate(*this));
+#endif
+  return *hit_test_layers_;
 }
 
 bool LayoutView::AffectedByResizedInitialContainingBlock(

@@ -21,7 +21,7 @@
 //
 // The box of a replaced element, whose content is not laid out with the page:
 // an image, a canvas, a frame, a video, a plugin, or the root of an SVG image.
-// It stands for all of Blink's classes of such boxes.
+// What has a natural size has a class of its own.
 //
 // Upstream: third_party/blink/renderer/core/layout/layout_replaced.h
 // Upstream: third_party/blink/renderer/core/layout/layout_replaced.cc
@@ -29,6 +29,9 @@
 #ifndef MITTO_LAYOUT_LAYOUT_REPLACED_H_
 #define MITTO_LAYOUT_LAYOUT_REPLACED_H_
 
+#include <optional>
+
+#include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/natural_sizing_info.h"
 
@@ -43,18 +46,22 @@ class LayoutReplaced : public LayoutBox {
   bool RespectsCSSOverflow() const override;
 
   // The size that the content has, in layout's units, where the style has no
-  // say. A size of zero for what has a natural size in Chrome that mitto does
-  // not know yet: an image, a canvas, a video, a frame and a plugin.
+  // say. This class gives a size of zero, which is that of the frames of a
+  // <frameset>.
   virtual PhysicalNaturalSizingInfo GetNaturalDimensions() const;
-  // The same with an `object-view-box` applied, which is not taken into account
-  // yet either.
+  // The same with an `object-view-box` applied.
   PhysicalNaturalSizingInfo ComputeNaturalSizingInfo() const;
-};
 
-// LayoutObject::IsImage(). Blink makes a LayoutImage for an image, an image
-// button, a <video> and an <audio>, and for an <object> or <embed> whose
-// resource is an image, which mitto does not load.
-bool IsImage(const LayoutObject& object);
+ protected:
+  virtual bool ShouldApplyObjectViewBox() const;
+
+ private:
+  // The part of the content that `object-view-box` names, or nullopt where it
+  // changes nothing: a shape without an area and one around the whole content
+  // don't, and neither does any for a content that lacks a size.
+  std::optional<PhysicalRect> ComputeObjectViewBoxRect(
+      const PhysicalNaturalSizingInfo& sizing_info) const;
+};
 
 template <>
 struct DowncastTraits<LayoutReplaced> {

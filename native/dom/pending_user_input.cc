@@ -5,9 +5,13 @@
 
 #include "mitto/dom/pending_user_input.h"
 
+#include <stddef.h>
+
 #include <map>
+#include <vector>
 
 #include "base/check.h"
+#include "base/containers/circular_deque.h"
 #include "base/no_destructor.h"
 #include "base/synchronization/lock.h"
 #include "base/thread_annotations.h"
@@ -15,42 +19,92 @@
 namespace mitto {
 namespace {
 
-// How many events of each window wait, none of them 0.
-struct Counts {
-  base::Lock lock;
-  std::map<uint64_t, int> by_window GUARDED_BY(lock);
+// What waits for one window. The counts answer for a page that asks often what
+// many moves wait before.
+struct Queue {
+  base::circular_deque<PendingUserInput::Event> events;
+  size_t key_count = 0;
+  // Of the events of the mouse, those that are not continuous.
+  size_t discrete_count = 0;
 };
 
-Counts& GetCounts() {
-  static base::NoDestructor<Counts> counts;
-  return *counts;
+// The one of the counts that `event` is in, or null.
+size_t* CountOf(Queue& queue, const PendingUserInput::Event& event) {
+  switch (event.attribution) {
+    case PendingUserInput::Attribution::kUnknown:
+      return nullptr;
+    case PendingUserInput::Attribution::kTargetedFrame:
+      return event.is_continuous ? nullptr : &queue.discrete_count;
+    case PendingUserInput::Attribution::kFocusedFrame:
+      return &queue.key_count;
+  }
+}
+
+struct Queues {
+  base::Lock lock;
+  // Of each window that has any.
+  std::map<uint64_t, Queue> by_window GUARDED_BY(lock);
+};
+
+Queues& GetQueues() {
+  static base::NoDestructor<Queues> queues;
+  return *queues;
 }
 
 }  // namespace
 
 // static
-void PendingUserInput::OnEnqueue(uint64_t window) {
-  Counts& counts = GetCounts();
-  const base::AutoLock lock(counts.lock);
-  ++counts.by_window[window];
-}
-
-// static
-void PendingUserInput::OnDequeue(uint64_t window) {
-  Counts& counts = GetCounts();
-  const base::AutoLock lock(counts.lock);
-  const auto found = counts.by_window.find(window);
-  CHECK(found != counts.by_window.end());
-  if (--found->second == 0) {
-    counts.by_window.erase(found);
+void PendingUserInput::OnEnqueue(uint64_t window, const Event& event) {
+  Queues& queues = GetQueues();
+  const base::AutoLock lock(queues.lock);
+  Queue& queue = queues.by_window[window];
+  queue.events.push_back(event);
+  if (size_t* const count = CountOf(queue, event)) {
+    ++*count;
   }
 }
 
 // static
-bool PendingUserInput::HasPending(uint64_t window) {
-  Counts& counts = GetCounts();
-  const base::AutoLock lock(counts.lock);
-  return counts.by_window.contains(window);
+void PendingUserInput::OnDequeue(uint64_t window) {
+  Queues& queues = GetQueues();
+  const base::AutoLock lock(queues.lock);
+  const auto found = queues.by_window.find(window);
+  CHECK(found != queues.by_window.end());
+  Queue& queue = found->second;
+  if (size_t* const count = CountOf(queue, queue.events.front())) {
+    --*count;
+  }
+  queue.events.pop_front();
+  if (queue.events.empty()) {
+    queues.by_window.erase(found);
+  }
+}
+
+// static
+bool PendingUserInput::HasKey(uint64_t window) {
+  Queues& queues = GetQueues();
+  const base::AutoLock lock(queues.lock);
+  const auto found = queues.by_window.find(window);
+  return found != queues.by_window.end() && found->second.key_count > 0;
+}
+
+std::vector<gfx::PointF> PendingUserInput::Positions(uint64_t window,
+                                                     bool include_continuous) {
+  std::vector<gfx::PointF> positions;
+  Queues& queues = GetQueues();
+  const base::AutoLock lock(queues.lock);
+  const auto found = queues.by_window.find(window);
+  if (found == queues.by_window.end() ||
+      (!include_continuous && found->second.discrete_count == 0)) {
+    return positions;
+  }
+  for (const Event& event : found->second.events) {
+    if (event.attribution == Attribution::kTargetedFrame &&
+        (include_continuous || !event.is_continuous)) {
+      positions.push_back(event.position);
+    }
+  }
+  return positions;
 }
 
 }  // namespace mitto

@@ -108,6 +108,7 @@
 #include "mitto/dom/range.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/style_engine.h"
+#include "mitto/dom/svg_element.h"
 #include "mitto/dom/text_control_element.h"
 #include "mitto/dom/tree_scope.h"
 #include "mitto/dom/window.h"
@@ -198,8 +199,6 @@ Element* ElementForHitTest(const Node& scope_root, Node* node) {
   return static_cast<Element*>(&EventPath::Retarget(scope_root, *element));
 }
 
-// ShouldAcceptNonElementNode(). The text of SVG has no boxes here, which
-// Blink takes the texts in it for, as text has no background to hit.
 bool ShouldAcceptNonElementNode(const Node& node) {
   const Node* const parent = node.ParentNode();
   if (!parent) {
@@ -207,8 +206,15 @@ bool ShouldAcceptNonElementNode(const Node& node) {
   }
   // In some cases the hit test doesn't return slot elements, so we can only
   // get it through its child and can't skip it.
-  return parent->IsElementNode() &&
-         static_cast<const Element*>(parent)->HasHTMLTagName(u"slot");
+  if (parent->IsElementNode() &&
+      static_cast<const Element*>(parent)->HasHTMLTagName(u"slot")) {
+    return true;
+  }
+  // SVG text content elements has no background, and are thus not
+  // hit during the background phase of hit-testing. Because of that
+  // we need to allow any child (Text) node of these elements.
+  return IsSVGElement(parent) &&
+         static_cast<const SVGElement*>(parent)->IsSVGTextContentElement();
 }
 
 // TreeScope::ElementFromPoint().
@@ -222,43 +228,17 @@ Element* ElementFromPointIn(const Node& scope_root,
   return result ? ElementForHitTest(scope_root, result->InnerNode()) : nullptr;
 }
 
-// TreeScope::ElementsFromPoint() and ElementsFromHitTestResult().
+// TreeScope::ElementsFromPoint().
 std::vector<Element*> ElementsFromPointIn(const Node& scope_root,
                                           double x,
                                           double y,
                                           std::string_view member) {
-  std::vector<Element*> elements;
-  Document& document = scope_root.GetDocument();
   const std::optional<HitTestResult> result = HitTestInDocument(
-      document, x, y, member,
+      scope_root.GetDocument(), x, y, member,
       HitTestRequest::kReadOnly | HitTestRequest::kActive |
           HitTestRequest::kListBased | HitTestRequest::kPenetratingList);
-  if (!result) {
-    return elements;
-  }
-
-  Node* last_node = nullptr;
-  for (Node* node : result->ListBasedTestResult()) {
-    if (!node->IsElementNode() && !ShouldAcceptNonElementNode(*node)) {
-      continue;
-    }
-    node = ElementForHitTest(scope_root, node);
-    // Prune duplicate entries. A pseudo ::before content above its parent
-    // node should only result in a single entry.
-    if (node == last_node) {
-      continue;
-    }
-    if (node) {
-      elements.push_back(static_cast<Element*>(node));
-      last_node = node;
-    }
-  }
-  if (Element* document_element = document.DocumentElement()) {
-    if (elements.empty() || elements.back() != document_element) {
-      elements.push_back(document_element);
-    }
-  }
-  return elements;
+  return result ? ElementsFromHitTestResult(scope_root, *result)
+                : std::vector<Element*>();
 }
 
 // Document::PositionAdjustedToTreeScope(): `position`, or before the host in
@@ -301,6 +281,33 @@ CaretPosition* CreateCaretPosition(const Position& position) {
 }
 
 }  // namespace
+
+std::vector<Element*> ElementsFromHitTestResult(const Node& scope_root,
+                                                const HitTestResult& result) {
+  std::vector<Element*> elements;
+  Node* last_node = nullptr;
+  for (Node* node : result.ListBasedTestResult()) {
+    if (!node->IsElementNode() && !ShouldAcceptNonElementNode(*node)) {
+      continue;
+    }
+    node = ElementForHitTest(scope_root, node);
+    // Prune duplicate entries. A pseudo ::before content above its parent
+    // node should only result in a single entry.
+    if (node == last_node) {
+      continue;
+    }
+    if (node) {
+      elements.push_back(static_cast<Element*>(node));
+      last_node = node;
+    }
+  }
+  if (Element* document_element = scope_root.GetDocument().DocumentElement()) {
+    if (elements.empty() || elements.back() != document_element) {
+      elements.push_back(document_element);
+    }
+  }
+  return elements;
+}
 
 // HitTestInDocumentImpl(), with LayoutView::HitTest(): what is at the point,
 // in CSS pixels of the viewport, or nothing for a point outside of it.

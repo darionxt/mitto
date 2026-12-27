@@ -168,7 +168,6 @@
 #include "mitto/dom/visible_units.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_object.h"
-#include "mitto/layout/layout_replaced.h"
 #include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_text_fragment.h"
 #include "mitto/layout/layout_view.h"
@@ -528,7 +527,7 @@ bool IsRenderedAsNonInlineTableImageOrHR(const Node& node) {
     return false;
   }
   const LayoutObject& layout_object = *node.GetLayoutObject();
-  return layout_object.IsTable() || IsImage(layout_object) ||
+  return layout_object.IsTable() || layout_object.IsImage() ||
          IsHTMLElementNamed(node, u"hr");
 }
 

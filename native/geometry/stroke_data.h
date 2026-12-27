@@ -27,20 +27,36 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Upstream: third_party/blink/renderer/platform/geometry/stroke_data.h
+// Upstream: third_party/blink/renderer/platform/geometry/stroke_data.cc
 
 #ifndef MITTO_GEOMETRY_STROKE_DATA_H_
 #define MITTO_GEOMETRY_STROKE_DATA_H_
+
+#include <vector>
 
 #include "third_party/skia/include/core/SkPaint.h"
 
 namespace mitto {
 
-// How a path is stroked, without dashes, which no bounds take in.
+// How a path is stroked.
 struct StrokeData {
+  StrokeData();
+  StrokeData(const StrokeData& other);
+  StrokeData(StrokeData&& other);
+  StrokeData& operator=(const StrokeData& other);
+  StrokeData& operator=(StrokeData&& other);
+  ~StrokeData();
+
+  // The lengths of a dash, of the gap after it and so on, or none for a stroke
+  // without gaps. An odd number of them is taken twice in a row.
+  void SetLineDash(const std::vector<float>& lengths, float offset);
+
   float thickness = 0;
   SkPaint::Cap line_cap = SkPaint::kDefault_Cap;
   SkPaint::Join line_join = SkPaint::kDefault_Join;
   float miter_limit = 4;
+  std::vector<float> dashes;
+  float dash_offset = 0;
 };
 
 }  // namespace mitto
