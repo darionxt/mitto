@@ -470,8 +470,7 @@ void BoxTree::Layout(const PhysicalSize& size) {
       box && box->IsFrameSet()) {
     box->SetChildNeedsLayout();
   }
-  if (is_first_layout_with_body_ && body) {
-    is_first_layout_with_body_ = false;
+  if (document_->IsFirstLayoutWithBody()) {
     if (Scrollbars* const scrollbars = view_->GetScrollbars()) {
       scrollbars->ForceVerticalForFirstLayout(*view_);
     }
@@ -494,8 +493,10 @@ void BoxTree::Layout(const PhysicalSize& size) {
   // DelayScrollOffsetClampScope's end.
   if (FrameScrolling* const frame_scrolling =
           document_->ExistingFrameScrolling()) {
-    frame_scrolling->RestoreHiddenViewport(*view_);
     frame_scrolling->ClampScrollOffsets();
+  }
+  if (document_->MayScrollSnap()) {
+    document_->EnsureFrameScrolling().SetNeedsSnapUpdate();
   }
   view_->UpdateStickyPositions(*view_);
 }
@@ -1353,6 +1354,9 @@ void BoxTree::UpdateStyleOfBox(Element& element,
   if (box.IsStickyPositioned()) {
     view_->SetHasStickyBoxes(true);
   }
+  if (style.ScrollInitialTarget() != EScrollInitialTarget::kNone) {
+    document_->SetMayHaveScrollInitialTarget();
+  }
 }
 
 bool BoxTree::ShouldStopBodyPropagation(const Element& element) const {
@@ -1464,6 +1468,7 @@ void BoxTree::PropagateStyleToViewport() {
   builder.SetOverscrollBehaviorY(from_root.OverscrollBehaviorY());
   builder.SetScrollBehavior(from_root.GetScrollBehavior());
   // PropagateScrollSnapStyleToViewport().
+  builder.SetScrollSnapType(from_root.GetScrollSnapType());
   builder.SetScrollPaddingTop(from_root.ScrollPaddingTop());
   builder.SetScrollPaddingRight(from_root.ScrollPaddingRight());
   builder.SetScrollPaddingBottom(from_root.ScrollPaddingBottom());
@@ -1571,14 +1576,11 @@ bool IsInHiddenContent(const Element& element) {
   return false;
 }
 
-namespace {
-
-// Element::SkipStyleRecalcForContainer(), for the new box of `element`: whether
-// what is in it waits for the size that layout gives it.
 bool HasContentThatWaits(const Element& element, const LayoutObject& box) {
   const ComputedStyle& style = box.Style();
   return CanMatchSizeContainerQueries(element, style) &&
-         box.ShouldApplyInlineSizeContainment() &&
+         // A display lock keeps styles from it before its container does.
+         !HidesContent(style) && box.ShouldApplyInlineSizeContainment() &&
          !traversal::IsRenderedInTopLayer(element, style) &&
          // Their boxes are beside the container's, so layout may not make them.
          !style.GetScrollMarkerGroup() &&
@@ -1586,6 +1588,8 @@ bool HasContentThatWaits(const Element& element, const LayoutObject& box) {
          (!element.IsHTMLElement() ||
           !static_cast<const HTMLElement&>(element).IsFormControlElement());
 }
+
+namespace {
 
 // Whether something in `element` has to do with counters, so that all are
 // counted again once it gets its style and its box.

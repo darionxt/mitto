@@ -369,6 +369,9 @@ bool ContainerQueryEvaluator::Matches(const ContainerQuery& query,
     return false;
   }
   const ContainerSelector selector(query);
+  if (selector.SelectsSizeContainers()) {
+    engine_.SetHadLayoutUpgradeInBlink();
+  }
   Candidate container = selector.SelectsSizeContainers() ? size_start_ : start_;
   while (container.element && !selector.Matches(StyleOf(container))) {
     container = Next(container);
