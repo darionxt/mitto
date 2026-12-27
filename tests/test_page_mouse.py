@@ -659,16 +659,7 @@ def test_a_move_back_into_the_viewport_counts_from_there(page: Any) -> None:
 
 def _hold_frames(page: Any) -> None:
     """Keep the page busy until the moves of the next call are there, so that they all wait for one frame."""
-    page.evaluate(
-        """setTimeout(() => {
-          const end = performance.now() + 20_000;
-          const pending = () => navigator.scheduling.isInputPending({includeContinuous: true});
-          while (performance.now() < end && !pending()) {}
-          const last = performance.now() + 300;
-          while (performance.now() < last) {}
-        }, 0); 0""",
-        timeout=_TIMEOUT,
-    )
+    _hold_until_input(page, 20_000, then=300)
 
 
 def test_a_frame_has_the_moves_since_the_one_before(page: Any) -> None:
