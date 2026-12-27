@@ -22,6 +22,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/html_frame_owner_element.h"
+#include "mitto/dom/media_query_matcher.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/window.h"
 #include "mitto/layout/adjust_for_absolute_zoom.h"
@@ -78,22 +79,22 @@ double SizeOfInitialFont(const cppgc::WeakPersistent<Document>& document,
              : 0;
 }
 
-}  // namespace
+// The element that holds the window's frame, or null.
+HTMLFrameOwnerElement* OwnerOf(const Window& window) {
+  const Frame* const frame = window.GetFrame();
+  return frame ? frame->Owner() : nullptr;
+}
 
 // What Chrome on Windows gives each media feature for the Session's Machine,
-// in a tab of a normal window.
+// in a tab of a normal window. A frame's go by the style that its element had
+// at the last update.
 // Upstream: third_party/blink/renderer/core/css/media_values_dynamic.cc
 // Upstream: third_party/blink/renderer/core/css/media_values.cc
 // Upstream: ui/base/pointer/pointer_device_win.cc
 // Upstream: ui/native_theme/os_settings_provider.cc
-MediaValues MediaValuesFor(Window& window) {
+MediaValues CurrentMediaValues(Window& window) {
   const PageStart& start = window.Start();
-  const Frame* const frame = window.GetFrame();
-  HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr;
-  if (owner && owner->MayHaveBox()) {
-    // As MediaQueryList::matches() does for an element with a box.
-    owner->GetDocument().UpdateStyleAndLayoutTreeForElement(*owner);
-  }
+  HTMLFrameOwnerElement* const owner = OwnerOf(window);
   MediaValues values;
   values.media_type = "screen";
   const gfx::SizeF viewport =
@@ -152,6 +153,17 @@ MediaValues MediaValuesFor(Window& window) {
   return values;
 }
 
+}  // namespace
+
+MediaValues MediaValuesFor(Window& window) {
+  HTMLFrameOwnerElement* const owner = OwnerOf(window);
+  if (owner && owner->MayHaveBox()) {
+    // As MediaQueryList::matches() does for an element with a box.
+    owner->GetDocument().UpdateStyleAndLayoutTreeForElement(*owner);
+  }
+  return CurrentMediaValues(window);
+}
+
 // Upstream: third_party/blink/renderer/core/css/media_values_cached.cc
 MediaValues CachedMediaValuesFor(Window& window) {
   MediaValues values = MediaValuesFor(window);
@@ -203,15 +215,29 @@ MediaQueryList* MediaQueryList::Create(Window* window,
     // element up to date, by which the queries go.
     document.UpdateStyleAndLayout();
   }
+  if (HTMLFrameOwnerElement* const owner = OwnerOf(*window);
+      owner && owner->MayHaveBox()) {
+    const Window* const around = owner->GetDocument().DefaultView();
+    if (around && around->HadFrameSinceStyleChange()) {
+      // The first answer goes by the size that Chrome's last frame gave this
+      // one.
+      owner->GetDocument().UpdateStyleAndLayout();
+    }
+  }
   const MediaQueryFeatures features = MediaQueryFeatures::From(
       bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features());
-  return bindings::MakeGarbageCollected<MediaQueryList>(
-      window, ParseMediaQuerySet(query, features));
+  MediaQueryMatcher& matcher = document.EnsureMediaQueryMatcher();
+  auto* const list = bindings::MakeGarbageCollected<MediaQueryList>(
+      window, matcher, ParseMediaQuerySet(query, features));
+  matcher.AddMediaQueryList(*list);
+  list->UpdateMatches();
+  return list;
 }
 
 MediaQueryList::MediaQueryList(Window* window,
+                               MediaQueryMatcher& matcher,
                                std::unique_ptr<MediaQuerySet> media)
-    : window_(window), media_(std::move(media)) {}
+    : window_(window), matcher_(&matcher), media_(std::move(media)) {}
 
 MediaQueryList::~MediaQueryList() = default;
 
@@ -222,25 +248,43 @@ const bindings::WrapperTypeInfo* MediaQueryList::GetWrapperTypeInfo() const {
 void MediaQueryList::Trace(cppgc::Visitor* visitor) const {
   EventTarget::Trace(visitor);
   visitor->Trace(window_);
+  visitor->Trace(matcher_);
 }
 
 std::u16string MediaQueryList::Media() const {
   return media_->MediaText();
 }
 
-// Evaluated on each read, as Blink's UpdateMatches() does, with what the
-// window has now: its machine never changes, but its document's mode can, and
-// so can the color scheme that a frame's document prefers.
-bool MediaQueryList::Matches() const {
-  const Frame* const frame = window_->GetFrame();
-  if (HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr;
+bool MediaQueryList::Matches() {
+  if (HTMLFrameOwnerElement* const owner = OwnerOf(*window_);
       owner && owner->MayHaveBox()) {
-    // The element's box decides the size of the frame's viewport.
+    // The element's box decides the size of the frame's viewport, and its style
+    // the color scheme, which that layout leaves alone if nothing shows it.
     owner->GetDocument().UpdateStyleAndLayout();
+    owner->GetDocument().UpdateStyleAndLayoutTreeForElement(*owner);
   }
-  MediaValues values = MediaValuesFor(*window_);
+  UpdateMatches();
+  return matches_;
+}
+
+bool MediaQueryList::MediaFeaturesChanged() {
+  return UpdateMatches() && HasEventListeners(kChange);
+}
+
+// With what the window has now: its machine never changes, but its document's
+// mode can, and so can the color scheme that a frame's document prefers.
+bool MediaQueryList::UpdateMatches() {
+  MediaValues values = CurrentMediaValues(*window_);
   values.strict_mode = !window_->GetDocument().InQuirksMode();
-  return MediaQueryEvaluator(values).Eval(*media_);
+  const bool matches =
+      MediaQueryEvaluator(values, &result_flags_).Eval(*media_);
+  return std::exchange(matches_, matches) != matches;
+}
+
+void MediaQueryList::ListenersChanged(std::u16string_view type) {
+  if (type == kChange) {
+    matcher_->ListenersChanged(*this);
+  }
 }
 
 void MediaQueryList::AddDeprecatedListener(v8::Local<v8::Object> listener) {

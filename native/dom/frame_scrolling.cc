@@ -56,6 +56,7 @@
 #include "mitto/dom/frame.h"
 #include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/html_frame_owner_element.h"
+#include "mitto/dom/media_query_matcher.h"
 #include "mitto/dom/navigation_scroll.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/style_engine.h"
@@ -407,9 +408,16 @@ Document* FrameScrolling::DocumentAround() const {
 }
 
 bool FrameScrolling::AwaitsResize() const {
+  if (VisualViewportAwaitsResize()) {
+    return true;
+  }
   const Window* const window = document_->DefaultView();
-  return VisualViewportAwaitsResize() || (window && window->IsInFrame() &&
-                                          window->HasEventListeners(u"resize"));
+  if (!window || !window->IsInFrame()) {
+    return false;
+  }
+  const MediaQueryMatcher* const matcher = document_->GetMediaQueryMatcher();
+  return window->HasEventListeners(u"resize") ||
+         (matcher && matcher->AwaitsResize());
 }
 
 }  // namespace mitto

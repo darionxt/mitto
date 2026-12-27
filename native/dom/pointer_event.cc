@@ -86,6 +86,10 @@ std::vector<PointerEvent*> PointerEvent::GetPredictedEvents() const {
   return predicted_events_.ToStdVector();
 }
 
+void PointerEvent::AddCoalescedEvent(PointerEvent& event) {
+  coalesced_events_.push_back(&event);
+}
+
 double PointerEvent::ScreenX() const {
   return ShouldHaveIntegerCoordinates() ? MouseEvent::ScreenX() : screen_x_;
 }

@@ -49,6 +49,30 @@
 // Copyright 2014 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+//                     1999 Lars Knoll <knoll@kde.org>
+//                     1999 Antti Koivisto <koivisto@kde.org>
+//                     2000 Dirk Mueller <mueller@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+//           (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2009 Google Inc. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
 
 #include "mitto/dom/animation_frame_controller.h"
 
@@ -57,9 +81,11 @@
 #include <utility>
 
 #include "base/check.h"
+#include "base/containers/span.h"
 #include "base/functional/bind.h"
 #include "base/no_destructor.h"
 #include "mitto/bindings/v8_conversions.h"
+#include "mitto/bindings/v8_media_query_list_event.h"
 #include "mitto/dom/animation/animation_clock.h"
 #include "mitto/dom/animation/document_animations.h"
 #include "mitto/dom/animation/document_timeline.h"
@@ -73,6 +99,7 @@
 #include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/page_animator.h"
 #include "mitto/dom/performance.h"
+#include "mitto/dom/resize_observer_controller.h"
 #include "mitto/dom/scheduler_task_context.h"
 #include "mitto/dom/style_version.h"
 #include "mitto/dom/time_clamper.h"
@@ -113,6 +140,10 @@ AnimationFrameController::EventStep StepOf(const Event& event) {
   if (type == u"scroll" || type == u"scrollsnapchange" ||
       type == u"scrollsnapchanging" || type == u"scrollend") {
     return EventStep::kScroll;
+  }
+  if (event.GetWrapperTypeInfo() ==
+      &bindings::V8MediaQueryListEvent::kWrapperTypeInfo) {
+    return EventStep::kMediaQuery;
   }
   return EventStep::kOther;
 }
@@ -219,6 +250,11 @@ void AnimationFrameController::DropEvents() {
 
 void AnimationFrameController::EnqueueTask(base::OnceClosure task) {
   tasks_.push_back(std::move(task));
+  ScheduleAnimationIfNeeded();
+}
+
+void AnimationFrameController::RequestLayout(base::OnceClosure update) {
+  layout_updates_.push_back(std::move(update));
   ScheduleAnimationIfNeeded();
 }
 
@@ -355,6 +391,10 @@ void AnimationFrameController::ServiceScriptedAnimations(
   if (!self) {
     return;
   }
+  DispatchEvents(EventStep::kMediaQuery);
+  if (!self) {
+    return;
+  }
   ServiceScrollAnimations();
   UpdateAnimations();
   if (!self) {
@@ -373,6 +413,10 @@ void AnimationFrameController::ServiceScriptedAnimations(
     return;
   }
   const bool next_frame_has_callback = HasFrameCallback();
+  UpdateLifecyclePhases(base::span_from_ref(self));
+  if (!self) {
+    return;
+  }
   UpdateAnimationsAtEnd();
   RunPostLifecycleSteps();
   if (self && !next_frame_has_callback) {
@@ -501,17 +545,22 @@ void AnimationFrameController::RunFrameCallbacks() {
 // Those that wait now, in the order they came; one that a task enqueues waits
 // for the next frame.
 void AnimationFrameController::RunTasks() {
-  if (tasks_.empty()) {
+  RunInContext(tasks_);
+}
+
+void AnimationFrameController::RunInContext(
+    std::vector<base::OnceClosure>& waiting) {
+  if (waiting.empty()) {
     return;
   }
   const v8::HandleScope handle_scope(isolate_);
   const v8::Context::Scope context_scope(context_->Get(isolate_));
   const base::WeakPtr<AnimationFrameController> self =
       weak_factory_.GetWeakPtr();
-  std::vector<base::OnceClosure> tasks;
-  tasks.swap(tasks_);
-  for (base::OnceClosure& task : tasks) {
-    std::move(task).Run();
+  std::vector<base::OnceClosure> closures;
+  closures.swap(waiting);
+  for (base::OnceClosure& closure : closures) {
+    std::move(closure).Run();
     if (!self) {
       return;
     }
@@ -540,30 +589,85 @@ void AnimationFrameController::SetHasAutofocusCandidates(bool has) {
   }
 }
 
-// The frame's post-lifecycle steps, after the lifecycle that the Page, laying
-// nothing out, does not run.
 bool AnimationFrameController::HadFrameSinceStyleChange() const {
   return style_change_count_of_frame_ == StyleChangeCount();
 }
 
-void AnimationFrameController::RunPostLifecycleSteps() {
-  lifecycle_end_ = base::TimeTicks::Now();
-  style_change_count_of_frame_ = StyleChangeCount();
-  if (post_lifecycle_steps_.empty()) {
-    return;
-  }
-  const v8::HandleScope handle_scope(isolate_);
-  const v8::Context::Scope context_scope(context_->Get(isolate_));
-  const base::WeakPtr<AnimationFrameController> self =
-      weak_factory_.GetWeakPtr();
-  std::vector<base::OnceClosure> steps;
-  steps.swap(post_lifecycle_steps_);
-  for (base::OnceClosure& step : steps) {
-    std::move(step).Run();
-    if (!self) {
-      return;
+// static
+void AnimationFrameController::UpdateLifecyclePhases(
+    base::span<const base::WeakPtr<AnimationFrameController>> controllers) {
+  bool needs_to_repeat = true;
+  while (needs_to_repeat) {
+    needs_to_repeat = false;
+    for (const base::WeakPtr<AnimationFrameController>& controller :
+         controllers) {
+      if (controller) {
+        controller->RunStyleAndLayout();
+      }
+    }
+    for (const base::WeakPtr<AnimationFrameController>& controller :
+         controllers) {
+      if (controller) {
+        controller->UpdateLayoutForResizeObservers();
+      }
+    }
+    for (const base::WeakPtr<AnimationFrameController>& controller :
+         controllers) {
+      if (controller && controller->RunResizeObserverSteps()) {
+        needs_to_repeat = true;
+      }
     }
   }
+  for (const base::WeakPtr<AnimationFrameController>& controller :
+       controllers) {
+    if (controller) {
+      controller->ClearResizeObserverLimit();
+    }
+  }
+}
+
+void AnimationFrameController::RunStyleAndLayout() {
+  style_change_count_of_frame_ = StyleChangeCount();
+  RunInContext(layout_updates_);
+}
+
+void AnimationFrameController::UpdateLayoutForResizeObservers() {
+  const v8::HandleScope handle_scope(isolate_);
+  const v8::Context::Scope context_scope(context_->Get(isolate_));
+  if (ResizeObserverController* const resize_observers =
+          Window::Current().GetResizeObserverController()) {
+    resize_observers->UpdateLayoutOfTargets();
+  }
+}
+
+bool AnimationFrameController::RunResizeObserverSteps() {
+  const v8::HandleScope handle_scope(isolate_);
+  const v8::Context::Scope context_scope(context_->Get(isolate_));
+  const cppgc::Persistent<Window> window(&Window::Current());
+  if (!window->HasDocument()) {
+    return false;
+  }
+  // UpdateLastSuccessfulPositionFallbacksAndAnchorScrollShift().
+  const bool is_invalidated =
+      window->GetDocument().UpdatePositionFallbacksInFrame();
+  ResizeObserverController* const resize_observers =
+      window->GetResizeObserverController();
+  return (resize_observers && resize_observers->Notify(*window)) ||
+         is_invalidated;
+}
+
+void AnimationFrameController::ClearResizeObserverLimit() {
+  const v8::HandleScope handle_scope(isolate_);
+  const v8::Context::Scope context_scope(context_->Get(isolate_));
+  if (ResizeObserverController* const resize_observers =
+          Window::Current().GetResizeObserverController()) {
+    resize_observers->ClearLimit();
+  }
+}
+
+void AnimationFrameController::RunPostLifecycleSteps() {
+  lifecycle_end_ = base::TimeTicks::Now();
+  RunInContext(post_lifecycle_steps_);
 }
 
 // static

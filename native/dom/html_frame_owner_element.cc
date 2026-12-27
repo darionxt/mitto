@@ -237,12 +237,16 @@ void HTMLFrameOwnerElement::DidRecalcStyle(const ComputedStyle& style) {
     return;
   }
   prefers_dark_ = prefers_dark;
+  // Document::ColorSchemeChanged().
   const Window* const window = ContentWindow();
-  if (StyleEngine* const engine = window && window->HasDocument()
-                                      ? window->GetDocument().GetStyleEngine()
-                                      : nullptr) {
+  if (!window || !window->HasDocument()) {
+    return;
+  }
+  Document& document = window->GetDocument();
+  if (StyleEngine* const engine = document.GetStyleEngine()) {
     engine->SetPrefersDark(prefers_dark);
   }
+  document.MediaQueryAffectingValueChanged();
 }
 
 void HTMLFrameOwnerElement::UpdateFrameZoom() {

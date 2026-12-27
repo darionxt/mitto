@@ -59,10 +59,13 @@ class MachineKeyboard {
   // when its press did not reach the page.
   std::vector<WebKeyboardEvent> Play(const KeyStroke& stroke);
 
+  // The bits of WebInputEvent::Modifiers of the keys that are down and of the
+  // locks, which the events of the mouse have too.
+  uint32_t Modifiers() const;
+
  private:
   bool IsDown(uint32_t usage) const { return down_.contains(usage); }
   KeyState State() const;
-  uint32_t Modifiers() const;
 
   // The usages of the keys that are down, and the locks.
   base::flat_set<uint32_t> down_;

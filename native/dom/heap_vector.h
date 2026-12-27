@@ -49,6 +49,20 @@ class HeapVector {
 
   void push_back(T* item) { insert(size_, item); }
 
+  // The same in a weak list that may hold more items over time than live at
+  // once: where the buffer is full, it first drops the places of those that the
+  // collector took. It grows once more than half are in use, so that adding an
+  // item costs little.
+  void PushBackInPlaceOfGone(T* item) {
+    if (buffer_ && size_ == buffer_->capacity()) {
+      EraseIf([](const T* each) { return !each; });
+      if (size_ > buffer_->capacity() / 2) {
+        Reserve(buffer_->capacity() + 1);
+      }
+    }
+    push_back(item);
+  }
+
   void set(size_t index, T* item) {
     CHECK_LT(index, size_);
     buffer_->set(index, item);

@@ -2860,6 +2860,18 @@ mitto_bindings_interfaces = [
     ]
   },
   {
+    name = "ResizeObserver"
+    file = "resize_observer"
+  },
+  {
+    name = "ResizeObserverEntry"
+    file = "resize_observer_entry"
+  },
+  {
+    name = "ResizeObserverSize"
+    file = "resize_observer_size"
+  },
+  {
     name = "Response"
     file = "response"
     implemented = [

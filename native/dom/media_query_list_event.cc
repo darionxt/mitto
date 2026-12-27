@@ -6,6 +6,7 @@
 
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_media_query_list_event.h"
+#include "mitto/dom/media_query_list.h"
 
 namespace mitto {
 
@@ -21,9 +22,29 @@ MediaQueryListEvent::MediaQueryListEvent(
     const bindings::MediaQueryListEventInit& init)
     : Event(type, init), media_(init.media), matches_(init.matches) {}
 
+MediaQueryListEvent::MediaQueryListEvent(MediaQueryList& list)
+    : Event(u"change", bindings::EventInit()), list_(&list) {
+  SetTrusted(true);
+}
+
+MediaQueryListEvent::~MediaQueryListEvent() = default;
+
 const bindings::WrapperTypeInfo* MediaQueryListEvent::GetWrapperTypeInfo()
     const {
   return &bindings::V8MediaQueryListEvent::kWrapperTypeInfo;
+}
+
+void MediaQueryListEvent::Trace(cppgc::Visitor* visitor) const {
+  Event::Trace(visitor);
+  visitor->Trace(list_);
+}
+
+std::u16string MediaQueryListEvent::Media() const {
+  return list_ ? list_->Media() : media_;
+}
+
+bool MediaQueryListEvent::Matches() const {
+  return list_ ? list_->Matches() : matches_;
 }
 
 }  // namespace mitto

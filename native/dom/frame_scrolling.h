@@ -159,7 +159,8 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   void DidLayout();
 
   // The visual viewport, or the window of a frame, has got its first listener
-  // for `resize`, or lost its last one.
+  // for `resize`, or lost its last one, or a media query of a frame one for
+  // `change`.
   void ResizeListenersChanged();
 
   // For the next frames: a layout for each change that one of the two above
@@ -167,7 +168,8 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   void RequestLayouts();
 
   // Whether the visual viewport, or the window of a frame, has a listener for
-  // `resize`.
+  // `resize`, or a media query of a frame that goes by the viewport one for
+  // `change`.
   bool AwaitsResize() const;
 
  private:
