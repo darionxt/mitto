@@ -1261,7 +1261,7 @@ A target whose execution context has gone fires nothing, as Blink's `EventTarget
 
 A dispatch goes through each class's `DispatchEvent()`, as Blink's does: the related target of a `MouseEvent`, a `PointerEvent`, a `DragEvent` and a `FocusEvent` shapes the path; a person's click, `mousedown`, `mouseup` or `dblclick` stops at a disabled form control; and a person's second click in a row fires a `dblclick` after it.
 
-**Known Gaps**: `TouchEvent` has a `UIEvent` behind it and keeps its own members' defaults, since no Machine has a touch screen; and the events of a mouse's wheel and of editing come with the rest of a Page's input (roadmap, M9).
+**Known Gaps**: `TouchEvent` has a `UIEvent` behind it and keeps its own members' defaults, since no Machine has a touch screen; and the events of a mouse's wheel come with the rest of a Page's input (roadmap, M9).
 
 #### Errors at the window
 
