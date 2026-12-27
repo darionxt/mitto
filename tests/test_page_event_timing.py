@@ -14,6 +14,7 @@ import pytest
 
 import mitto
 from mitto import _native
+from mitto._input import button_samples
 from tests.local_server import QuietServer
 
 _TIMEOUT = 30
@@ -82,7 +83,8 @@ class Case:
     Attributes:
         body: What the page's body holds.
         steps: What happens, in turn: a place that the mouse moves to, a button that goes down ("+left") or comes up
-            ("-left"), "pause" and milliseconds, a key ("press Space"), "settle" for some frames, or a script.
+            ("-left"), several of them in one input, 20 milliseconds apart ("+left -left"), since a page counts clicks by
+            the time between them, "pause" and milliseconds, a key ("press Space"), "settle" for some frames, or a script.
         log: What the observers get: the type of the entry, the event, its target and the number of its interaction, 0
             for none.
         result: What `script` gives in the end.
@@ -148,7 +150,7 @@ CASES: Mapping[str, Case] = {
     # A dblclick has the time at which it was made, not the time of the button, so it has an entry for its own work.
     "two clicks": Case(
         '<script>work.set("dblclick", 20)</script>' + _ONE,
-        [*_CLICK, "pause 20", *_CLICK[1:]],
+        [(50, 50), "+left -left +left -left"],
         [*_first_click(), *_click(number=2), "event dblclick a 0"],
         "performance.interactionCount",
         2,
@@ -336,6 +338,9 @@ def session(native_library: Any, both_apis: str) -> Iterator[mitto.Session]:
 def _do(page: Any, step: tuple[int, int] | str) -> None:
     if not isinstance(step, str):
         page.mouse.move([(*step, 0)], timeout=_TIMEOUT)
+    elif step[0] in "+-" and " " in step:
+        buttons = [button_samples(button[1:], down=button[0] == "+", after=0.02) for button in step.split()]
+        page._play(b"".join(buttons), _TIMEOUT)
     elif step.startswith("+"):
         page.mouse.down(step[1:], timeout=_TIMEOUT)
     elif step.startswith("-"):
