@@ -2040,19 +2040,26 @@ void Document::ScheduleShadowTreeUpdate(Element& element, bool& is_scheduled) {
     return;
   }
   is_scheduled = true;
-  elements_with_outdated_shadow_trees_.push_back(&element);
+  elements_with_outdated_shadow_trees_.PushBackInPlaceOfGone(&element);
 }
 
 void Document::UpdateScheduledShadowTrees() {
+  // Blink changed the trees when what they go by changed, so an XPathResult
+  // that a script has got since is still good.
+  const base::AutoReset<uint64_t> version(&dom_tree_version_,
+                                          dom_tree_version_);
   // The tree of a select that is a list box now asks for those of its options.
-  HeapVector<Element>& elements = elements_with_outdated_shadow_trees_;
-  for (size_t i = 0; i < elements.size(); ++i) {
-    // One that has moved waits in the other document too.
-    if (&elements[i]->GetDocument() == this) {
-      elements[i]->UpdateUserAgentShadowTree();
+  while (!elements_with_outdated_shadow_trees_.empty()) {
+    const HeapValueVector<cppgc::Member<Element>> elements =
+        elements_with_outdated_shadow_trees_.ToVector();
+    elements_with_outdated_shadow_trees_.clear();
+    for (Element* const element : elements) {
+      // One that has moved waits in the other document too.
+      if (element && &element->GetDocument() == this) {
+        element->UpdateUserAgentShadowTree();
+      }
     }
   }
-  elements.clear();
 }
 
 void Document::UpdateLayoutTreeAndImages(LayoutTreeUpdate update) {

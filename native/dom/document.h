@@ -2303,8 +2303,9 @@ class Document : public Node {
   // See MarkStyleSheetsDirty().
   WeakHeapVector<ShadowRoot> dirty_shadow_roots_;
   HeapVector<HTMLInputElement> inputs_waiting_for_shadow_trees_;
-  // Some may have left the document since.
-  HeapVector<Element> elements_with_outdated_shadow_trees_;
+  // Some may have left the document since, and those that nothing else holds
+  // go.
+  WeakHeapVector<Element> elements_with_outdated_shadow_trees_;
   bool should_update_selection_after_layout_ = false;
   FocusType last_focus_type_ = FocusType::kNone;
   bool had_keyboard_event_ = false;

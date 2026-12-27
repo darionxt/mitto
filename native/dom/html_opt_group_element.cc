@@ -30,13 +30,13 @@
 #include "mitto/bindings/v8_html_opt_group_element.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/html_div_element.h"
-#include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_select_element.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/shadow_element_utils.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/style_invalidation.h"
+#include "mitto/dom/xpath_util.h"
 
 namespace mitto {
 
@@ -115,7 +115,7 @@ void HTMLOptGroupElement::UpdateUserAgentShadowTree() {
   // UpdateGroupLabel().
   const std::u16string* const attribute = FindAttribute(u"label");
   const std::u16string text =
-      attribute ? CollapseHTMLSpaces(*attribute) : std::u16string();
+      attribute ? xpath::SimplifyWhiteSpace(*attribute) : std::u16string();
   if (label_->DescendantTextContent() != text) {
     label_->SetTextContent(text);
   }

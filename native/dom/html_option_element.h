@@ -159,7 +159,8 @@ class HTMLOptionElement final : public HTMLElement {
                        bool by_parser) override;
   // Blink's UpdateMutationObserver(): the option gets its own mutation
   // observer of its descendants' text while it needs one, and loses it after.
-  void UpdateMutationObserver();
+  // One that comes with new styles reads the text it missed in a later task.
+  void UpdateMutationObserver(bool in_style_recalc);
   // What its text's change tells, as Blink's DidChangeTextContent() does: the
   // <datalist> that it is in, what a select shows and the option's label in its
   // shadow tree. A Page finds a select's validity again each time
@@ -196,6 +197,9 @@ class HTMLOptionElement final : public HTMLElement {
   // menu list renders, its selected one. A list box's options need one once
   // the select has a style.
   bool NeedsMutationObserver() const;
+  void PostLabelUpdate();
+  // Its label shows what it knows of its text and its label attribute now.
+  void UpdateLabel();
 
   cppgc::Member<HTMLSelectElement> nearest_ancestor_select_;
   cppgc::Member<HTMLOptGroupElement> nearest_ancestor_optgroup_;
@@ -209,6 +213,9 @@ class HTMLOptionElement final : public HTMLElement {
   // Whether an element child has come, as Blink's was_element_inserted_:
   // until then, its children's changes tell it of each change of its text.
   bool was_element_inserted_ = false;
+  // From then on, its text as it last heard of it, which its label shows.
+  std::u16string label_text_;
+  bool is_label_update_posted_ = false;
   bool is_shadow_tree_update_scheduled_ = false;
 };
 

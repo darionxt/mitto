@@ -1340,7 +1340,8 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
              !static_cast<const HTMLSelectElement&>(element).UsesMenuList();
     case Pseudo::kSelectHasSlottedButton:
       return element.HasHTMLTagName(u"select") &&
-             static_cast<const HTMLSelectElement&>(element).HasSlottedButton();
+             static_cast<const HTMLSelectElement&>(element)
+                 .MatchesHasSlottedButton();
     case Pseudo::kDialogInTopLayer:
       return state::IsDialogInTopLayer(element);
     case Pseudo::kPopoverInTopLayer:

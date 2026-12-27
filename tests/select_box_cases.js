@@ -15,6 +15,16 @@
       cases[name] = "threw " + e.name + ": " + e.message;
     }
   };
+  // The same for a case that waits for what the select hears of its options later.
+  const runLater = async (name, f) => {
+    let value;
+    try {
+      value = await f();
+    } catch (e) {
+      value = "threw " + e.name + ": " + e.message;
+    }
+    run(name, () => value);
+  };
   const build = (html) => {
     work.innerHTML = html;
     return work.querySelector("select");
@@ -324,6 +334,79 @@
       range.selectNodeContents(select.options[1]);
       return `${range.getClientRects().length} ${size(range)} "${range}"`;
     }).join(" | "));
+  run("white space in a group's label", () =>
+    ["ab cd", "  ab\n \tcd ", "\u2003ab\u2003\u2003cd\u2003", "\vab\vcd"].map((label) => {
+      const select = build("<select size=4><optgroup><option>a</optgroup></select>");
+      select.firstChild.label = label;
+      return size(select);
+    }).join(" "));
+  // The text of an element in an option, before and after what decides who listens to it.
+  const changes = async (markup, ...steps) => {
+    const select = build(markup);
+    const sizes = [size(select)];
+    for (const step of steps) {
+      step(select);
+      // Chrome renews the label a task after the styles that call for it.
+      size(select);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      sizes.push(size(select));
+    }
+    return sizes.join(" ");
+  };
+  const write = (text) => (select) => (select.querySelector("b").firstChild.data = text);
+  const bold = "<option><b>ab</b></option>";
+  await runLater("text in an option", () => changes(`<select>${bold}</select>`, write("abcd"), write("a")));
+  await runLater("text in an option of a list", () =>
+    changes(`<select size=4>${bold}</select>`, write("abcd"), write("a")));
+  for (const [name, base] of [["", ""], [" of a base select", "appearance: base-select"]]) {
+    await runLater(`text in an option${name}, behind a button and without it`, () =>
+      changes(`<select style="${base}"><button>abc</button>${bold}</select>`, write("abcd"),
+        (select) => select.prepend(document.createElement("div")), write("abcdef"),
+        (select) => select.firstChild.remove(), write("a")));
+  }
+  for (const hidden of ["the list", "what it is in"]) {
+    await runLater(`text in an option of a list whose style was asked for while ${hidden} was hidden`, () =>
+      changes(`<div style="display: none"><select size=4>${bold}</select></div>`,
+        (select) => {
+          if (hidden === "the list") {
+            select.style.display = "none";
+            select.parentNode.style.display = "";
+          }
+          getComputedStyle(select).color;
+        },
+        (select) => { select.style.display = select.parentNode.style.display = ""; }, write("abcd")));
+  }
+  // Whether an iterator of XPath goes on after a change, which ends it as each change of the document does.
+  const goesOn = (markup, change) => {
+    const select = build(markup);
+    const nodes = document.evaluate("//option", document, null, XPathResult.ORDERED_NODE_ITERATOR_TYPE);
+    nodes.iterateNext();
+    change(select);
+    try {
+      nodes.iterateNext();
+      return "on";
+    } catch (e) {
+      return e.name;
+    }
+  };
+  for (const [name, change] of Object.entries({
+    "nothing": () => {},
+    "its style": (select) => getComputedStyle(select).color,
+    "its style and size": (select) => `${getComputedStyle(select).color} ${size(select)}`,
+    "its picker's style": (select) => getComputedStyle(select, "::picker(select)").color,
+    "another value": (select) => (select.value = "cd"),
+    "another value, then the size": (select) => { select.value = "cd"; size(select); },
+    "the same value": (select) => (select.value = "ab"),
+    "no value": (select) => (select.selectedIndex = -1),
+    "an option selected": (select) => (select.options[1].selected = true),
+    "a reset": (select) => select.form.reset(),
+    "a label": (select) => (select.options[0].label = "abc"),
+    "disabled": (select) => (select.disabled = true),
+  })) {
+    run(`an iterator after ${name}`, () =>
+      ["", "size=4", "multiple"].map((attributes) =>
+        goesOn(`<form><select ${attributes}>${options("ab", "cd")}</select></form>`, change)).join(" "));
+  }
   // Which texts have a page's font fetched: the face is for the letter z alone.
   let faces = 0;
   const fetched = (markup) => {
