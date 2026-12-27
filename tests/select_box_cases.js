@@ -168,6 +168,11 @@
     steps(two, (s) => (s.selectedIndex = 1), (s) => (s.selectedIndex = -1)));
   run("change: an option comes and goes", () =>
     steps(two, (s) => s.add(new Option("abcdefg")), (s) => s.remove(2), (s) => s.remove(1), (s) => (s.length = 0)));
+  // It goes on saying "2 selected" when a chosen one goes, until another choice.
+  run("change: the options of a drop-down that takes several", () =>
+    steps("<select multiple size=1 style='field-sizing: content'><option selected>abcdefghijklmnop<option selected>b" +
+      "<option>c</select>", (s) => s.options[1].remove(), (s) => (s.options[1].selected = true),
+    (s) => (s.options[1].selected = false), (s) => (s.length = 0)));
   run("change: the text of the chosen option", () => steps(two, (s) => (s.options[0].text = "abcdefgh")));
   run("change: the text of another option", () =>
     steps(two, (s) => (s.options[1].text = "abcdefgh"), (s) => (s.style.color = "red"),
