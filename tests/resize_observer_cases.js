@@ -59,20 +59,26 @@
     return observer;
   };
   // Runs `run` with a log, to which each frame adds "frame" until `count` have run, and each error its message. What it
-  // returns undoes what it did, but for the observers that it made with observing().
+  // returns undoes what it did, but for the observers that it made with observing(). A case can end with something that
+  // goes on, and a slow machine runs another frame before the last task, of which nothing counts.
   const logged = async (run, count = 6) => {
     const log = [];
+    let isOver = false;
+    const tell = (line) => {
+      if (!isOver) log.push(line);
+    };
     const onerror = (event) => {
-      log.push(`error: ${event.message}`);
+      tell(`error: ${event.message}`);
       event.preventDefault();
     };
     addEventListener("error", onerror);
     await settle(1);
-    const undo = await run((line) => log.push(line));
+    const undo = await run(tell);
     for (let i = 0; i < count; ++i) {
       await frame();
-      log.push("frame");
+      tell("frame");
     }
+    requestAnimationFrame(() => (isOver = true));
     await task();
     const logged = [...log];
     for (const observer of observers.splice(0)) observer.disconnect();
@@ -187,6 +193,10 @@
         will_change_transform: at("", `<div style="will-change: transform">${box}</div>`),
         will_change_translate: at("", `<div style="will-change: translate">${box}</div>`),
         will_change_opacity: at("", `<div style="will-change: opacity">${box}</div>`),
+        paint_contained: at("", `<div style="contain: paint">${box}</div>`),
+        itself_paint_contained: at("", `<div id=t style="contain: paint; width: 10.5px; height: 10.5px"></div>`),
+        layout_and_style_contained: at("", `<div style="contain: layout style">${box}</div>`),
+        layout_contained: at("", `<div style="contain: layout">${box}</div>`),
       });
       return Object.fromEntries(Object.entries(all).map(([name, { pixels }]) => [name, pixels[0]]));
     },
@@ -395,7 +405,8 @@
         observing(change).observe(target);
       }
       await frame();
-      await task();
+      // The callbacks of the next frame run before its observers.
+      await frame();
       left = 0;
       await settle(2);
       removeEventListener("error", listener);
@@ -459,6 +470,8 @@
         log("change");
         inner.style.width = "20px";
         await settle(2);
+        // The frame's element has no size any more, but none is told of it. So it stays out of step for ours, and each
+        // frame reports the loop's error and asks for the next one.
         log("removed");
         iframe.remove();
         outer.style.width = "120px";
@@ -630,11 +643,12 @@
           inner.className = "wide";
         });
         await step("its end", () => inner.getAnimations()[0].finish());
-        await step("one that goes on", () => (outer.className = "grow"));
+        log("one that goes on");
+        outer.className = "grow";
         return () => {
           for (const each of [style, outer]) each.remove();
         };
-      }, 0),
+      }, 3),
     media: async () => {
       const iframe = add(`<iframe style="color-scheme: light" srcdoc="<!doctype html>"></iframe>`);
       await new Promise((resolve) => (iframe.onload = resolve));

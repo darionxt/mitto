@@ -382,6 +382,29 @@ def test_a_press_activates_the_window(page: Any) -> None:
     ]
 
 
+# By the source of Blink's HitTestResult, HTMLAreaElement and Document, which has :active for an area without a box.
+def test_a_click_on_an_area_of_an_image_map_follows_its_link(page: Any) -> None:
+    page.evaluate(
+        """document.body.innerHTML = `<img usemap="#map" style="position: absolute; width: 100px; height: 100px">
+          <map name=map><area id=area href="#to" coords="20,20,60,60"></map>`; 0""",
+        timeout=_TIMEOUT,
+    )
+    _do(page, (40, 40))
+    _do(page, "+left")
+    assert page.evaluate(_ACTIVE, timeout=_TIMEOUT) == ["html", "body", "map", "area"]
+    _do(page, "-left")
+    page.evaluate(
+        """new Promise((resolve) => {
+          if (location.hash === "#to") resolve(0);
+          addEventListener("hashchange", () => resolve(0));
+        })""",
+        timeout=_TIMEOUT,
+    )
+    assert page.evaluate("location.hash", timeout=_TIMEOUT) == "#to"
+    assert page.evaluate(_ACTIVE, timeout=_TIMEOUT) == []
+    assert _taken(page) == [*_down("area"), "focus area", *_click("area")[2:]]
+
+
 def test_a_capture_needs_a_pointer_that_is_there(page: Any) -> None:
     script = """((id, element) => {
       try { element.setPointerCapture(id); return "taken"; } catch (error) { return `${error.name}: ${error.message}`; }

@@ -31,6 +31,8 @@
 #ifndef MITTO_DOM_TEXT_CONTROL_INNER_ELEMENTS_H_
 #define MITTO_DOM_TEXT_CONTROL_INNER_ELEMENTS_H_
 
+#include <string>
+
 #include "base/memory/scoped_refptr.h"
 #include "mitto/dom/html_div_element.h"
 
@@ -70,6 +72,10 @@ class TextControlInnerEditorElement final : public HTMLDivElement {
       StyleEngine& engine) override;
   // The control has the focus for it.
   FocusableState SupportsFocus() const override;
+  // Both are the control's. An editor that has none any more, as undoing an
+  // edit can reach one, takes all and tells no one.
+  std::u16string FilterBeforeTextInserted(const std::u16string& text) override;
+  void NotifyEditableContentChanged() override;
 };
 
 }  // namespace mitto

@@ -108,6 +108,8 @@ enum class TaskType {
   kInternalLoading,
   kInternalTest,
   kInternalWebCrypto,
+  // What an IntersectionObserver tells a script.
+  kInternalIntersectionObserver,
   // What DevTools asks of a page, as the scripts that the Session evaluates.
   kInternalInspector,
   // A parser that goes on once the script it waited for is ready, and the

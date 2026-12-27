@@ -105,6 +105,7 @@
 #include "mitto/content_security_policy.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_mode.h"
+#include "mitto/dom/animation/animation_clock.h"
 #include "mitto/dom/document_parser.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/focus_params.h"
@@ -229,16 +230,27 @@ enum class LayoutReason {
   // A positioned box with position-try-fallbacks, of which what fits at a frame
   // counts from then on.
   kPositionFallbacks,
+  // A document whose CSS has scroll containers snap to what is in them, or
+  // start at something, which each layout may do.
+  kScrollSnapping,
   // Something is scrolled, which goes back once its content reaches less far.
   kScrollOffsets,
   // A lazy video without a poster, whose box keeps its size when a script sets
   // one later, as that poster only waits.
   kLazyVideos,
-  // Someone listens for the visual viewport's `resize`, which scrollbars that
-  // come or go cause.
-  kVisualViewport,
+  // Someone listens for `resize`, or for the change of a media query that goes
+  // by the viewport: that of a frame's window, which goes by the box of the
+  // frame's element, or that of a visual viewport, which scrollbars that come
+  // or go cause too.
+  kResize,
+  // The same in a frame of the document, whose layout gives that frame its
+  // size, also while the frame's own document does not render yet.
+  kSizesOfFrames,
   // A ResizeObserver observes an element of the document.
   kResizeObservers,
+  // An IntersectionObserver observes an element of the document or of a frame
+  // in it, which a layout or a scroll can move into its root or out.
+  kIntersectionObservers,
   // A frame in the document, or one in that, listens for the change of a media
   // query, whose answer can go by the style of the element that holds it, or
   // the document's own queries are to be answered again.
@@ -569,6 +581,8 @@ class Document : public Node {
   // fire an event.
   void UpdateHoverActiveState(const HitTestRequest& request,
                               Element* inner_element);
+  // Shutdown(): none has either state any more, as their boxes are gone.
+  void ClearHoverAndActive();
   // The boxes of a hovered element have gone with it from the flat tree: the
   // nearest one around it that is left is what the mouse is over, until a task
   // has looked again.
@@ -749,12 +763,31 @@ class Document : public Node {
   // Document::UpdateStyleAndLayout(): the same, and lays out the boxes that
   // need it, so that their geometry can be read.
   void UpdateStyleAndLayout();
+  // Document::LayoutViewportWasResized(): the viewport of a frame's document
+  // has another size than before, by a layout around it.
+  enum class ViewportChange {
+    kSize,
+    // The first one that it gets since the document came.
+    kFirstSize,
+    // The same, but a layout of Blink's had given it before, so that the page
+    // hears nothing of it.
+    kLateFirstSize,
+  };
+  void LayoutViewportWasResized(ViewportChange change);
+  // LocalFrame::SetZoomFactors(), of a frame's document: its window has another
+  // LayoutZoomFactor().
+  void LayoutZoomFactorChanged();
   // LocalFrameView::DidFirstLayout(): whether the last has run while the window
   // showed the document, which a frame that loses its box does not change.
   bool DidFirstLayout() const { return did_first_layout_; }
+  // When the boxes were last laid out, or found to need no layout.
+  const AnimationClock::Moment& LastLayout() const { return last_layout_; }
   // Whether the document has had a layout view, and so its frame a size, which
   // a frame that loses its box keeps.
   bool HasHadLayoutView() const { return has_had_layout_view_; }
+  // LocalFrameView::PerformLayout(): whether the layout that asks is the first
+  // one with a body. A frame that loses its box has no other first one.
+  bool IsFirstLayoutWithBody();
   // Has the next frame update the boxes for `reason`, after its animation frame
   // callbacks, as Blink's frame runs style and layout after them. The frame
   // that runs now does it if its ResizeObservers have it lay out once more.
@@ -766,6 +799,10 @@ class Document : public Node {
   // The same once something changes that can change a style or the flat tree,
   // for what waits for a change that gives an element a box.
   void RequestLayoutAtNextChange(LayoutReason reason);
+  // An animation has put a style of the document out of date, which is no such
+  // change, as most documents need no style for it. But it may be the size of a
+  // frame that it changes, whose `resize` has to come.
+  void DidAnimateStyle();
   // In a frame, after RequestLayoutInFrame()'s update: what fits of the
   // positioned boxes with position-try-fallbacks counts from now on. Gives
   // whether that asks for another layout, which it has requested.
@@ -774,6 +811,20 @@ class Document : public Node {
   // Blink's frame has every document's then, but for one whose rendering waits.
   // The next change brings a frame.
   void UpdateLayoutForResizeObservers();
+  // Something in the document is at another scroll offset, which moves what is
+  // in it for an IntersectionObserver.
+  void DidScroll();
+  // LocalFrameView::SetIntersectionObservationState() with kRequired: the next
+  // frame updates the boxes for the IntersectionObservers, also while the
+  // rendering of this document waits, as ShouldThrottleRendering() has it.
+  void RequireIntersectionUpdate();
+  // Updates them if one is required and the rendering waits. A document that
+  // renders has had them updated by its frame.
+  void UpdateLayoutForRequiredIntersections();
+  // Whether a frame has updated the boxes for
+  // LayoutReason::kIntersectionObservers since the last call, as Blink's
+  // LocalFrameView notes in its intersection_observation_state_.
+  bool TakeNeedsIntersectionUpdate();
   // What hears of each image that CSS of the document names, or that an
   // attribute stands for.
   scoped_refptr<CssImageNames> StyleImageNames();
@@ -787,6 +838,23 @@ class Document : public Node {
   base::RepeatingClosure FontSourceCallback();
   // Whether there was one yet.
   bool NamesFontSources() const { return names_font_sources_; }
+  // Some CSS has a `scroll-snap-type` or a `scroll-initial-target`. That may be
+  // while text is parsed.
+  void DidNameScrollSnapping();
+  // The same for a parser.
+  base::RepeatingClosure ScrollSnappingCallback();
+  // Whether there was some yet. Until then no layout snaps.
+  bool MayScrollSnap() const { return may_scroll_snap_; }
+  // Whether some box has, or had, a `scroll-initial-target`, so that a scroll
+  // container has to look for one in it.
+  bool MayHaveScrollInitialTarget() const {
+    return may_have_scroll_initial_target_;
+  }
+  void SetMayHaveScrollInitialTarget() {
+    may_have_scroll_initial_target_ = true;
+  }
+  // Whether a box has one of the two as well, by the styles that are there.
+  bool HasScrollSnapping() const;
   // Whether a layout may begin the load of a font now, or give text one that
   // stands in for a font and stays.
   bool NeedsLayoutForFonts() const;
@@ -823,7 +891,8 @@ class Document : public Node {
   // A node with the listeners of `old_document` may be here now.
   void AddAnimationListenersOf(const Document& old_document);
   // Document::FinishedParsing()'s layout tree update and that after the load
-  // event, for the images of the document's styles and its faces alone.
+  // event, for the images of the document's styles and its faces alone. The
+  // zoom of frames only counts as updated.
   void UpdateStylesForLoads();
   // Whether both of these updates come at all, as they do with no style sheet
   // that blocks rendering left, in the top-level frame or one that had loaded
@@ -854,8 +923,9 @@ class Document : public Node {
   }
   MediaQueryMatcher& EnsureMediaQueryMatcher();
   // The color scheme that the document prefers changed, and with it every style
-  // of the document. Its media query lists hear of that with the next update of
-  // the styles, before which a script may read the new answer of one.
+  // of the document, or its viewport did while styles waited. Its media query
+  // lists hear of that with the next update of the styles, before which a
+  // script may read the new answer of one, which then fires no `change`.
   void MediaQueryAffectingValueChanged();
   // Null while no navigation has scrolled the document, nor anything else.
   NavigationScroll* ExistingNavigationScroll() const {
@@ -1053,6 +1123,8 @@ class Document : public Node {
 
   // What the DOM and the parser use.
   bool IsHTMLDocument() const { return is_html_; }
+  // Whether it is one that an image/svg+xml response made.
+  bool IsSVGDocument() const;
   // A number that changes with each change to a child list, an attribute or
   // a character data node of the document's nodes, as Blink's per document,
   // which an XPathResult's iterator compares.
@@ -1759,6 +1831,10 @@ class Document : public Node {
   // came to the tree of `tree_root`, or left it, which is a change of its
   // sheets too.
   void DidChangeStyleSheetCandidates(Node& tree_root);
+  // StyleEngine::dirty_tree_scopes_: the tree of `shadow_root`, which is
+  // connected, has sheets that no style may have asked for yet. Only the
+  // document of a frame whose element is in this process counts them.
+  void MarkStyleSheetsDirty(ShadowRoot& shadow_root);
   // An import came into a copy of a sheet of the tree of `tree_root`, which
   // tells its owner nothing, as in Chrome: the rules apply, and the list of the
   // sheets stays as it was.
@@ -1908,6 +1984,9 @@ class Document : public Node {
   void WillAnimateStyles();
   // LocalFrameView::UpdateStyleAndLayoutInternal() from its layout on.
   void LayOutBoxTree();
+  // Brings the boxes of the SVG documents in its objects and embeds up to
+  // date, whose size those take. Chrome's last frame has done so.
+  void UpdateSVGDocumentsInFrames();
   // What RequestLayoutInFrame() asked for.
   void UpdateLayoutInFrame();
   // Whether `reason` takes the geometry of the boxes, which are up to date, and
@@ -1926,6 +2005,12 @@ class Document : public Node {
   // Brings the style of the element that holds the document's frame up to date,
   // if there is one, as the document's own styles go by it.
   void UpdateStyleOfFrameOwner();
+  // Blink's update of the styles at the end of FinishedParsing() lays out the
+  // document around a frame's if the styles in the frame go by the viewport,
+  // which has its first size before the load event then. Here that is so where
+  // a page can tell, and otherwise noted.
+  void UpdateViewportAfterParsing();
+  bool HasViewportDependentMediaQueries();
   void EvaluateMediaQueryListIfNeeded();
   // Brings the animations to the time of the clock, as the styles go by them.
   void UpdateAnimationTimingIfNeeded();
@@ -1939,7 +2024,10 @@ class Document : public Node {
   // until something has asked for it.
   static StyleSheetList* ExistingStyleSheetsOf(Node& tree_root);
   // Makes the rules of that tree anew for the next style.
-  static void DidChangeRulesOf(Node& tree_root);
+  void DidChangeRulesOf(Node& tree_root);
+  // Finds the rules of the shadow trees that MarkStyleSheetsDirty() was called
+  // for since the last call.
+  void UpdateRulesOfShadowTrees(StyleEngine& engine);
   // The document's policy changed, which the entry it is at in the session
   // history takes.
   void DidChangeReferrerPolicy();
@@ -2081,7 +2169,9 @@ class Document : public Node {
   // Null until an animation or a frame asks for them.
   cppgc::Member<DocumentAnimations> document_animations_;
   bool did_first_layout_ = false;
+  AnimationClock::Moment last_layout_;
   bool has_had_layout_view_ = false;
+  bool did_first_layout_with_body_ = false;
   bool rendering_had_begun_for_last_style_update_ = false;
   TextLinkColors text_link_colors_;
   bool may_have_color_scheme_meta_ = false;
@@ -2114,7 +2204,12 @@ class Document : public Node {
   // since the boxes were last updated.
   bool names_font_sources_ = false;
   bool has_new_font_sources_ = false;
+  bool may_scroll_snap_ = false;
+  bool may_have_scroll_initial_target_ = false;
   bool rendering_has_begun_ = false;
+  // Whether one of its trees has had a style sheet or an element for one.
+  bool may_have_style_sheets_ = false;
+  bool updates_svg_documents_in_frames_ = false;
   // Null until some CSS is parsed or a script starts an animation.
   scoped_refptr<CssAnimationUse> style_animation_use_;
   base::EnumSet<AnimationListener,
@@ -2128,6 +2223,11 @@ class Document : public Node {
   // Between a layout for LayoutReason::kPositionFallbacks and
   // UpdatePositionFallbacksInFrame().
   bool updates_position_fallbacks_ = false;
+  // Since RequireIntersectionUpdate().
+  bool requires_intersection_update_ = false;
+  // Between a layout for LayoutReason::kIntersectionObservers and
+  // TakeNeedsIntersectionUpdate().
+  bool needs_intersection_update_ = false;
   // Since MediaQueryAffectingValueChanged().
   bool evaluate_media_queries_on_style_recalc_ = false;
   cppgc::Member<RenderBlockingResourceManager>
@@ -2222,6 +2322,8 @@ class Document : public Node {
   std::optional<bindings::FocusOptions> focus_options_;
   cppgc::Member<Range> sequential_focus_navigation_starting_point_;
   WeakHeapVector<HTMLInputElement> last_focused_radio_buttons_;
+  // See MarkStyleSheetsDirty().
+  WeakHeapVector<ShadowRoot> dirty_shadow_roots_;
   HeapVector<HTMLInputElement> inputs_waiting_for_shadow_trees_;
   bool should_update_selection_after_layout_ = false;
   FocusType last_focus_type_ = FocusType::kNone;

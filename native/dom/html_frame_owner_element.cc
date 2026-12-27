@@ -58,8 +58,10 @@
 #include "mitto/dom/permissions_policy_parser.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/style_version.h"
+#include "mitto/dom/svg_elements.h"
 #include "mitto/dom/window.h"
-#include "mitto/mime_types.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/layout_embedded_content.h"
 #include "mitto/style/computed_style.h"
 #include "url/gurl.h"
 #include "url/url_constants.h"
@@ -193,11 +195,7 @@ mitto::Document* HTMLFrameOwnerElement::ContentDocument() const {
 
 mitto::Document* HTMLFrameOwnerElement::GetSVGDocument() const {
   mitto::Document* const document = ContentDocument();
-  return document &&
-                 DocumentKindOf(base::UTF16ToUTF8(document->ContentType())) ==
-                     DocumentKind::kSvg
-             ? document
-             : nullptr;
+  return document && document->IsSVGDocument() ? document : nullptr;
 }
 
 void HTMLFrameOwnerElement::DispatchLoad() {
@@ -216,6 +214,10 @@ Node::InsertionNotificationRequest HTMLFrameOwnerElement::InsertedInto(
 
 void HTMLFrameOwnerElement::DidRecalcStyle(const ComputedStyle& style) {
   may_have_box_ = !style.IsEnsuredInDisplayNone();
+  if (may_have_box_) {
+    // LayoutEmbeddedContent::PropagateZoomFactor().
+    SetFrameZoom(style.EffectiveZoom());
+  }
   const bool had_box = std::exchange(last_style_had_box_, may_have_box_);
   if (!may_have_box_ && content_frame_) {
     AwaitChangeForBox();
@@ -245,6 +247,59 @@ void HTMLFrameOwnerElement::DidRecalcStyle(const ComputedStyle& style) {
     engine->SetPrefersDark(prefers_dark);
   }
   document.MediaQueryAffectingValueChanged();
+}
+
+void HTMLFrameOwnerElement::UpdateFrameZoom() {
+  const Window* const window = GetDocument().DefaultView();
+  if (!window ||
+      (!is_frame_zoom_outdated_ && !window->HadFrameSinceStyleChange())) {
+    return;
+  }
+  GetDocument().UpdateStyleAndLayoutTreeForElement(*this);
+  is_frame_zoom_outdated_ = false;
+  const ComputedStyle* const style = LastComputedStyle().get();
+  if (style && !style->IsEnsuredInDisplayNone()) {
+    // The style may be older than the frame.
+    SetFrameZoom(style->EffectiveZoom());
+  }
+}
+
+void HTMLFrameOwnerElement::SetFrameZoom(float zoom) {
+  if (frame_zoom_ == zoom) {
+    return;
+  }
+  Window* const window = ContentWindow();
+  Document* const document =
+      window && window->HasDocument() ? &window->GetDocument() : nullptr;
+  // LocalFrame::SetZoomFactors()
+  if (document && document->IsSVGDocument()) {
+    const SVGSVGElement* const root = document->RootElement();
+    if (root && !root->ZoomAndPanEnabled()) {
+      return;
+    }
+  }
+  frame_zoom_ = zoom;
+  if (document) {
+    document->LayoutZoomFactorChanged();
+  }
+}
+
+void HTMLFrameOwnerElement::UpdateFrameGeometry() {
+  Window* const window = ContentWindow();
+  if (!window) {
+    return;
+  }
+  if (const std::optional<gfx::Size> size = LaidOutFrameSize()) {
+    window->SetLayoutSize(*size);
+  } else if (!window->HasLayoutSize()) {
+    window->SetLayoutSize(gfx::Size());
+  }
+}
+
+std::optional<gfx::Size> HTMLFrameOwnerElement::LaidOutFrameSize() const {
+  const auto* const box = DynamicTo<LayoutEmbeddedContent>(GetLayoutObject());
+  return box && !box->NeedsLayout() ? std::optional(box->FrameSize())
+                                    : std::nullopt;
 }
 
 void HTMLFrameOwnerElement::DidNotifySubtreeInsertionsToDocument() {
@@ -691,6 +746,10 @@ bool HTMLFrameOwnerElement::LazyLoadIfPossible(const GURL& url,
 }
 
 void HTMLFrameOwnerElement::DidCreateFrame(Window& window) {
+  // A new LocalFrame has its parent's until LayoutEmbeddedContent::
+  // UpdateOnEmbeddedContentViewChange() gives it the box's.
+  const LayoutObject* const box = GetLayoutObject();
+  SetFrameZoom(box ? box->Style().EffectiveZoom() : window.LayoutZoomFactor());
   may_have_box_ = false;
   MayHaveBoxAfterFrame(window);
 }
@@ -725,6 +784,8 @@ void HTMLFrameOwnerElement::MayHaveBoxAfterFrame(Window& window) {
             element->AwaitChangeForBox();
             return;
           }
+        } else {
+          element->WillTakeFrameZoom();
         }
         element->may_have_box_ = true;
       },

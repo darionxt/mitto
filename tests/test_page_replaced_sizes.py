@@ -3,11 +3,11 @@
 tests/replaced_size_cases.js runs on tests/data/replaced_size_page.html, which a local server serves at 127.0.0.1 to a
 Page that a Session opened, and each case's value is compared with what Chrome for Testing 157.0.8103.79 on macOS gave
 twice for the same script on the same page, in tests/data/replaced_size_cases.json. Chrome 157.0.8103.39 on Windows gave
-the same for all but those of a video's `content`, of a gradient as the whole `content` of an element, of
-`object-view-box` and of the groups "cross-fade" and "animation", which it did not run. The cases are the sizes of the
-boxes with and without a size of their style's, of their attributes' and of what they show, also after a change of that
-and in an animation, the images that styles give, and what a point on an image with a map or on a video with controls
-hits. No value depends on a font.
+the same for all but those of a video's `content`, of a gradient as the whole `content` of an element or with another
+color, of a button that is hidden, of `object-view-box` and of the groups "cross-fade" and "animation", which it did not
+run. The cases are the sizes of the boxes with and without a size of their style's, of their attributes' and of what
+they show, also after a change of that and in an animation, the images that styles give, and what a point on an image
+with a map or on a video with controls hits. No value depends on a font.
 native/test/dom/replaced_sizes_test.cc and native/test/dom/image_map_test.cc look at the boxes and the areas
 themselves. docs/runtime.md, "Layout", says what a Page does.
 """

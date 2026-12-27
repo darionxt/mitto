@@ -114,9 +114,7 @@ double VisualViewport::Scale() const {
 
 void VisualViewport::ListenersChanged(std::u16string_view type) {
   if (type == u"resize" && HasFrame()) {
-    window_->Document()
-        ->EnsureFrameScrolling()
-        .VisualViewportListenersChanged();
+    window_->Document()->EnsureFrameScrolling().ResizeListenersChanged();
   }
 }
 

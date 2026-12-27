@@ -183,6 +183,7 @@
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_output_element.h"
 #include "mitto/dom/html_plugin_element.h"
+#include "mitto/dom/html_select_element.h"
 #include "mitto/dom/node_traversal.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/position_iterator.h"
@@ -893,6 +894,25 @@ Position NextVisuallyDistinctCandidate(const Position& position,
 PositionInFlatTree NextVisuallyDistinctCandidate(
     const PositionInFlatTree& position,
     EditingBoundaryCrossingRule rule) {
+  // From right before a select, Blink's walk goes into its shadow tree and ends
+  // there. The tree has no boxes here but those of a list's options.
+  const Node* const node = position.AnchorNode();
+  if (node && IsHTMLElementNamed(*node, u"select") &&
+      !position.ComputeEditingOffset()) {
+    const bool is_drop_down =
+        static_cast<const HTMLSelectElement*>(node)->UsesMenuList();
+    if (is_drop_down || !node->HasChildren()) {
+      // A drop-down shows a text there. A caret in an editing host goes past
+      // it, as it is not editable, but only if the user can select it.
+      const LayoutObject* const box = node->GetLayoutObject();
+      const bool goes_past =
+          is_drop_down && rule == EditingBoundaryCrossingRule::kCanSkipOver &&
+          IsEditablePosition(position) && box && !box->Style().IsInert() &&
+          box->Style().UserSelect() != EUserSelect::kNone;
+      return goes_past ? PositionInFlatTree::AfterNode(*node)
+                       : PositionInFlatTree();
+    }
+  }
   return VisuallyDistinctCandidate(position, rule, WalkDirection::kForward);
 }
 
