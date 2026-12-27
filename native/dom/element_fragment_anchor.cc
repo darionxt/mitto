@@ -98,8 +98,8 @@ bool ElementFragmentAnchor::Invoke() {
 }
 
 void ElementFragmentAnchor::DidScroll(ScrollType type) {
-  // IsExplicitScrollType(). The page's own scrolls stay as they are.
-  if (type != ScrollType::kClamping) {
+  // The page's own scrolls stay as they are.
+  if (IsExplicitScrollType(type)) {
     needs_invoke_ = false;
   }
 }

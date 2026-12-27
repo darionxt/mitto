@@ -1,0 +1,1240 @@
+{
+ "chrome": "Chrome/157.0.8103.79, headless on macOS, over HTTP from 127.0.0.1, its scale by --force-device-scale-factor",
+ "cases": {
+  "scrollTo() with each type": {
+   "none": "0,0 20,0 40,0 74,0 76,0 110,0 140,0 160,0 290,0 640,0 900,0",
+   "x proximity": "0,0 0,0 40,0 74,0 76,0 110,0 150,0 150,0 300,0 640,0 900,0",
+   "x mandatory": "0,0 0,0 0,0 0,0 150,0 150,0 150,0 150,0 300,0 600,0 600,0",
+   "y mandatory": "0,0 20,0 40,0 74,0 76,0 110,0 140,0 160,0 290,0 640,0 900,0",
+   "both mandatory": "0,0 0,0 0,0 0,0 150,0 150,0 150,0 150,0 300,0 600,0 600,0",
+   "inline mandatory": "0,0 0,0 0,0 0,0 150,0 150,0 150,0 150,0 300,0 600,0 600,0",
+   "x": "0,0 0,0 40,0 74,0 76,0 110,0 150,0 150,0 300,0 640,0 900,0"
+  },
+  "scrollTo() with each alignment": {
+   "start": "0,0 0,0 0,0 0,0 150,0 150,0 150,0 150,0 300,0 600,0 600,0",
+   "center": "0,0 0,0 0,0 130,0 130,0 130,0 130,0 130,0 280,0 580,0 580,0",
+   "end": "0,0 0,0 0,0 110,0 110,0 110,0 110,0 110,0 260,0 560,0 560,0",
+   "none": "0,0 20,0 40,0 74,0 76,0 110,0 140,0 160,0 290,0 640,0 900,0",
+   "none center": "0,0 0,0 0,0 130,0 130,0 130,0 130,0 130,0 280,0 580,0 580,0",
+   "center none": "0,0 20,0 40,0 74,0 76,0 110,0 140,0 160,0 290,0 640,0 900,0"
+  },
+  "scrolls to about the middle of two places": {
+   "scrollLeft": {
+    "0": "0,0 0,0 0,0 0,0 150,0 150,0 150,0 150,0",
+    "150": "0,0 0,0 0,0 0,0 150,0 150,0 150,0 150,0"
+   },
+   "scrollTo()": {
+    "0": "0,0 0,0 0,0 0,0 0,0 0,0 0,0 150,0",
+    "150": "0,0 0,0 0,0 0,0 0,0 0,0 0,0 150,0"
+   },
+   "scrollBy()": {
+    "0": "150,0 150,0 150,0 150,0 150,0 150,0 150,0 150,0",
+    "150": "0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0"
+   }
+  },
+  "a call names one axis": {
+   "nothing yet": "0,200",
+   "left alone": "200,200",
+   "top alone": "200,200",
+   "both": "420,430",
+   "neither": "420,430",
+   "scrollLeft": "420,430",
+   "scrollTop": "420,430",
+   "scrollLeft to where it is": "420,430"
+  },
+  "scrollBy()": {
+   "x proximity": "301,0 340,0 374,0 376,0 450,0 600,0 900,0 299,0 260,0 224,0 150,0",
+   "x mandatory": "450,0 450,0 450,0 450,0 450,0 600,0 600,0 150,0 150,0 150,0 150,0"
+  },
+  "scroll-snap-stop": {
+   "normal": [
+    "300,0 450,0",
+    "600,0 450,0",
+    "300,0 450,0"
+   ],
+   "always": [
+    "150,0 450,0",
+    "150,0 450,0",
+    "450,0 450,0"
+   ]
+  },
+  "scroll-padding and scroll-margin": {
+   "scroll-padding: 10px 20px": {
+    "start": "130,150 430,460",
+    "center": "130,130 430,440",
+    "end": "130,110 430,420"
+   },
+   "scroll-padding: 10%": {
+    "start": "140,150 440,460",
+    "center": "130,130 430,440",
+    "end": "120,110 420,420"
+   },
+   "scroll-padding-left: auto": {
+    "start": "150,160 450,470",
+    "center": "130,130 430,440",
+    "end": "110,100 410,410"
+   },
+   "scroll-padding: 60px": {
+    "start": "100,100 390,410",
+    "center": "100,100 420,430",
+    "end": "100,100 450,450"
+   },
+   "border: 5px solid; padding: 7px": {
+    "start": "150,160 450,470",
+    "center": "123,123 423,433",
+    "end": "96,86 396,396"
+   },
+   "--m: 10px 20px": {
+    "start": "130,150 430,460",
+    "center": "130,130 430,440",
+    "end": "130,110 430,420"
+   },
+   "--m: 0 0 0 -30px": {
+    "start": "180,160 480,470",
+    "center": "145,130 445,440",
+    "end": "110,100 410,410"
+   },
+   "scroll-padding-left: 5px; --m: 8px": {
+    "start": "137,152 437,462",
+    "center": "128,130 428,440",
+    "end": "118,108 418,418"
+   }
+  },
+  "directions": {
+   "direction: rtl": {
+    "x mandatory": {
+     "start none": "-280,210 -600,520 -900,900",
+     "none start": "-340,210 -670,520 -900,900"
+    },
+    "block mandatory": {
+     "start none": "-280,200 -600,520 -900,900",
+     "none start": "-280,210 -600,520 -900,900"
+    },
+    "inline mandatory": {
+     "start none": "-280,210 -600,520 -900,900",
+     "none start": "-340,210 -670,520 -900,900"
+    }
+   },
+   "writing-mode: vertical-rl": {
+    "x mandatory": {
+     "start none": "-340,210 -670,520 -900,900",
+     "none start": "-280,210 -600,520 -900,900"
+    },
+    "block mandatory": {
+     "start none": "-340,210 -670,520 -900,900",
+     "none start": "-280,210 -600,520 -900,900"
+    },
+    "inline mandatory": {
+     "start none": "-280,210 -600,520 -900,900",
+     "none start": "-280,200 -600,520 -900,900"
+    }
+   },
+   "writing-mode: vertical-lr; direction: rtl": {
+    "x mandatory": {
+     "start none": "0,0 0,0 0,0",
+     "none start": "0,0 0,0 0,0"
+    },
+    "block mandatory": {
+     "start none": "0,0 0,0 0,0",
+     "none start": "0,0 0,0 0,0"
+    },
+    "inline mandatory": {
+     "start none": "0,0 0,0 0,0",
+     "none start": "0,0 0,0 0,0"
+    }
+   }
+  },
+  "an area larger than the scroller": {
+   "mandatory": "0,100 0,100 0,130 0,300 0,390 0,400 0,400 0,600 0,600",
+   "proximity": "0,0 0,100 0,130 0,300 0,390 0,400 0,480 0,560 0,700"
+  },
+  "areas in an area": "0,50 0,50 0,150 0,200 0,230 0,250 0,350 0,420 0,500 0,550",
+  "areas that do not show at once": "300,0 500,500 300,20 20,300 500,500 500,500 500,500",
+  "a pair of axes": "600,20 400,410 400,410 400,410 600,20",
+  "what is an area": {
+   "block": "0,200 0,200",
+   "inline": "0,0 0,450",
+   "inline-block": "0,200 0,200",
+   "display: contents": "0,0 0,450",
+   "display: none": "0,0 0,450",
+   "visibility: hidden": "0,200 0,200",
+   "empty": "0,200 0,200",
+   "fixed": "0,0 0,450",
+   "in a scroller": "0,0 0,450",
+   "in a clip": "0,200 0,200",
+   "a scroller": "0,200 0,200",
+   "transformed": "0,203 0,203",
+   "relative": "0,211 0,211",
+   "a table cell": "0,200 0,200",
+   "not rendered": "0,0 0,450"
+  },
+  "scrolls into view": {
+   "scrollIntoView()": "0,480",
+   "to the end": "0,210",
+   "nearest": "0,630",
+   "scrollIntoViewIfNeeded()": "0,15",
+   "focus()": "0,435"
+  },
+  "the viewport": {
+   "documentElement": "900 2100 900 900",
+   "body": "0 2000 0 0"
+  },
+  "the first layout": {
+   "none": "0,0",
+   "x proximity": "30,0",
+   "x mandatory": "30,0",
+   "y mandatory": "0,40",
+   "both mandatory": "30,40",
+   "inline mandatory": "30,0",
+   "x": "30,0"
+  },
+  "a frame without a script that asks": [
+   "frame",
+   "scroll at 130,140",
+   "scroll at 130,240"
+  ],
+  "changes that a snapped scroller follows": {
+   "nothing": "240 to 240",
+   "content before it": "240 to 270",
+   "the area moves": "240 to 240",
+   "the area grows": "240 to 240",
+   "scroll-snap-align": "240 to 200",
+   "no scroll-snap-align": "240 to 140",
+   "scroll-margin": "240 to 228",
+   "scroll-padding": "240 to 231",
+   "transform": "240 to 219",
+   "the area goes": "240 to 240",
+   "display: none": "240 to 240",
+   "another before it": "240 to 295",
+   "the scroller shrinks": "240 to 240",
+   "no scroll-snap-type": "240 to 240",
+   "a type again": "240 to 240",
+   "another box": "240 to 240"
+  },
+  "the area that is followed": {
+   "neither": 300,
+   "focus": 400,
+   "focus in it": 400,
+   "target": 400,
+   "target and focus": 300,
+   "a focus that has gone": 300
+  },
+  "events of the first layout": {
+   "0": [
+    "scrollsnapchange b0 b0"
+   ],
+   "30": [
+    "scroll",
+    "scrollsnapchange b0 b0",
+    "scrollend"
+   ],
+   "0, then to where it is": [],
+   "30, then to where it is": []
+  },
+  "events of a scroll": {
+   "instant": {
+    "x mandatory": {
+     "to an area": [
+      "scrollsnapchanging null b1",
+      "scroll",
+      "scrollsnapchange null b1",
+      "scrollend"
+     ],
+     "to another": [
+      "scrollsnapchanging null b3",
+      "scroll",
+      "scrollsnapchange null b3",
+      "scrollend"
+     ],
+     "to none": [
+      "scrollsnapchanging null b4",
+      "scroll",
+      "scrollsnapchange null b4",
+      "scrollend"
+     ],
+     "to where it is": [],
+     "at": "600,0"
+    },
+    "both mandatory": {
+     "to an area": [
+      "scrollsnapchanging b0 b1",
+      "scroll",
+      "scrollsnapchange b0 b1",
+      "scrollend"
+     ],
+     "to another": [
+      "scrollsnapchanging b0 b3",
+      "scroll",
+      "scrollsnapchange b0 b3",
+      "scrollend"
+     ],
+     "to none": [
+      "scrollsnapchanging b0 b4",
+      "scroll",
+      "scrollsnapchange b0 b4",
+      "scrollend"
+     ],
+     "to where it is": [],
+     "at": "600,0"
+    },
+    "x proximity": {
+     "to an area": [
+      "scrollsnapchanging null b1",
+      "scroll",
+      "scrollsnapchange null b1",
+      "scrollend"
+     ],
+     "to another": [
+      "scrollsnapchanging null b3",
+      "scroll",
+      "scrollsnapchange null b3",
+      "scrollend"
+     ],
+     "to none": [
+      "scrollsnapchanging null null",
+      "scroll",
+      "scrollsnapchange null null",
+      "scrollend"
+     ],
+     "to where it is": [],
+     "at": "900,0"
+    }
+   },
+   "smooth": {
+    "x mandatory": {
+     "to an area": [
+      "scrollsnapchanging null b1",
+      "scroll",
+      "scrollsnapchange null b1",
+      "scrollend"
+     ],
+     "to another": [
+      "scrollsnapchanging null b3",
+      "scroll",
+      "scrollsnapchange null b3",
+      "scrollend"
+     ],
+     "to none": [
+      "scrollsnapchanging null b4",
+      "scroll",
+      "scrollsnapchange null b4",
+      "scrollend"
+     ],
+     "to where it is": [],
+     "at": "600,0"
+    },
+    "both mandatory": {
+     "to an area": [
+      "scrollsnapchanging b0 b1",
+      "scroll",
+      "scrollsnapchange b0 b1",
+      "scrollend"
+     ],
+     "to another": [
+      "scrollsnapchanging b0 b3",
+      "scroll",
+      "scrollsnapchange b0 b3",
+      "scrollend"
+     ],
+     "to none": [
+      "scrollsnapchanging b0 b4",
+      "scroll",
+      "scrollsnapchange b0 b4",
+      "scrollend"
+     ],
+     "to where it is": [],
+     "at": "600,0"
+    },
+    "x proximity": {
+     "to an area": [
+      "scrollsnapchanging null b1",
+      "scroll",
+      "scrollsnapchange null b1",
+      "scrollend"
+     ],
+     "to another": [
+      "scrollsnapchanging null b3",
+      "scroll",
+      "scrollsnapchange null b3",
+      "scrollend"
+     ],
+     "to none": [
+      "scrollsnapchanging null null",
+      "scroll",
+      "scrollsnapchange null null",
+      "scrollend"
+     ],
+     "to where it is": [],
+     "at": "900,0"
+    }
+   }
+  },
+  "events of two scrolls in one frame": {
+   "to two areas": [
+    "scrollsnapchanging null b1",
+    "scroll",
+    "scrollsnapchange null b1",
+    "scrollend"
+   ],
+   "there and back": [
+    "scrollsnapchanging null b3",
+    "scroll",
+    "scrollsnapchange null b3",
+    "scrollend"
+   ]
+  },
+  "events of a change": {
+   "the area moves": [
+    "scroll",
+    "scrollend",
+    "20,0"
+   ],
+   "the area goes": [
+    "scrollsnapchanging null b1",
+    "scroll",
+    "scrollsnapchange null b1",
+    "scrollend",
+    "150,0"
+   ],
+   "the areas go": [
+    "scrollsnapchange null null",
+    "0,0"
+   ],
+   "no type": [
+    "scrollsnapchange null null",
+    "0,0"
+   ],
+   "along the other axis": [
+    "scrollsnapchange b0 b0",
+    "0,0"
+   ],
+   "another writing mode": [
+    "0,0"
+   ],
+   "nothing that counts": [
+    "0,0"
+   ]
+  },
+  "the event": {
+   "list": [
+    [
+     "handler",
+     "scrollsnapchanging",
+     true
+    ],
+    [
+     "capture",
+     1
+    ],
+    [
+     "SnapEvent",
+     "[object SnapEvent]",
+     true,
+     "snapTargetBlock,snapTargetInline",
+     false,
+     false,
+     false,
+     true,
+     "s",
+     2,
+     true,
+     null
+    ]
+   ],
+   "error": "TypeError: Failed to construct 'SnapEvent': Illegal constructor",
+   "handler": "object",
+   "document": true
+  },
+  "events of the viewport": [
+   "scrollsnapchange at #document of #document for v0, true",
+   "scrollsnapchange at window of #document for v0, true",
+   "scrollsnapchanging at #document of #document for v1, true",
+   "scrollsnapchanging at window of #document for v1, true",
+   "scrollsnapchange at #document of #document for v1, true",
+   "scrollsnapchange at window of #document for v1, true",
+   "scrollsnapchange at #document of #document for null, true",
+   "scrollsnapchange at window of #document for null, true"
+  ],
+  "events for a pseudo-element and a shadow tree": {
+   "after": [
+    "scrollsnapchanging q null",
+    "scroll",
+    "scrollsnapchange q null",
+    "scrollend"
+   ],
+   "shadow": [
+    "scrollsnapchanging h null",
+    "scroll",
+    "scrollsnapchange h null",
+    "scrollend"
+   ],
+   "before": [
+    "scrollsnapchanging p null",
+    "scroll",
+    "scrollsnapchange p null",
+    "scrollend"
+   ]
+  },
+  "scroll-initial-target": {
+   "": {
+    "": "200,300",
+    "scroll-padding: 15px": "185,285",
+    "direction: rtl": "-360,300",
+    "scroll-behavior: smooth": "200,300"
+   },
+   "scroll-snap-align: start": {
+    "": "200,300",
+    "scroll-padding: 15px": "185,285",
+    "direction: rtl": "-300,300",
+    "scroll-behavior: smooth": "200,300"
+   },
+   "scroll-snap-align: center": {
+    "": "170,265",
+    "scroll-padding: 15px": "170,265",
+    "direction: rtl": "-330,265",
+    "scroll-behavior: smooth": "170,265"
+   },
+   "scroll-snap-align: end none": {
+    "": "200,230",
+    "scroll-padding: 15px": "185,245",
+    "direction: rtl": "-360,230",
+    "scroll-behavior: smooth": "200,230"
+   },
+   "scroll-margin: 10px": {
+    "": "200,300",
+    "scroll-padding: 15px": "185,285",
+    "direction: rtl": "-360,300",
+    "scroll-behavior: smooth": "200,300"
+   },
+   "display: none": {
+    "": "0,0",
+    "scroll-padding: 15px": "0,0",
+    "direction: rtl": "0,0",
+    "scroll-behavior: smooth": "0,0"
+   },
+   "visibility: hidden": {
+    "": "200,300",
+    "scroll-padding: 15px": "185,285",
+    "direction: rtl": "-360,300",
+    "scroll-behavior: smooth": "200,300"
+   }
+  },
+  "the scroll-initial-target of several": {
+   "overflow: visible": [
+    "300 0",
+    "320 0",
+    "620 0"
+   ],
+   "overflow: hidden; width: 80px; height: 80px": [
+    "280 100",
+    "280 120",
+    "280 120"
+   ]
+  },
+  "how long a scroll-initial-target counts": {
+   "scrollTo()": [
+    "scroll",
+    "scrollend",
+    "100 to 100"
+   ],
+   "to where it is": [
+    "scroll",
+    "300 to 300"
+   ],
+   "a layout": [
+    "scroll",
+    "300 to 500"
+   ],
+   "a move of the target": [
+    "scroll",
+    "300 to 500"
+   ],
+   "another box": [
+    "scroll",
+    "300 to 500"
+   ],
+   "scrollIntoView()": [
+    "scroll",
+    "scrollend",
+    "0 to 0"
+   ]
+  },
+  "scroll-initial-target and scroll-snap-type": [
+   "scroll",
+   "scrollsnapchange b2 null",
+   "scrollend",
+   "0,300"
+  ],
+  "the order of several scroll-initial-targets": {
+   "beside each other": "s0 s1 s2 s3 s4 s5 s6 s7",
+   "in each other, before the target": "s2 s1 s0 s3",
+   "in each other, after the target": "s2 s1 s0 s3",
+   "an absolute one": "s0 s2 s1",
+   "a float": "s0 s1 s2",
+   "in a flexbox with an order": "s1 s2 s0",
+   "in a flexbox that shrinks one": "s0 s1",
+   "in a flexbox that shrinks a wide one": "s0 s1",
+   "in a flexbox that shrinks one with a target beside": "s1 s0"
+  },
+  "the scroll-initial-target of a viewport": {
+   "before the CSS": {
+    "nothing": "0 300 300",
+    "scrollTo(0, 0)": "0 0 0",
+    "scrollTo({ top: 0 })": "0 0 0",
+    "scrollTo({})": "0 0 0",
+    "scrollBy(0, 0)": "0 0 0",
+    "scrollTop": "0 0 0"
+   },
+   "beside other CSS": {
+    "nothing": "0 300 300",
+    "scrollTo(0, 0)": "0 0 0",
+    "scrollTo({ top: 0 })": "0 0 0",
+    "scrollTo({})": "0 0 0",
+    "scrollBy(0, 0)": "0 0 0",
+    "scrollTop": "0 0 0"
+   },
+   "in the head": {
+    "nothing": "300 300 300",
+    "scrollTo(0, 0)": "0 0 0",
+    "scrollTo({ top: 0 })": "0 0 0",
+    "scrollTo({})": "0 0 0",
+    "scrollBy(0, 0)": "0 0 0",
+    "scrollTop": "0 0 0"
+   }
+  },
+  "a viewport at its scroll-initial-target that is hidden": {
+   "with scrollbars": {
+    "nothing": {
+     "and shown at once": [
+      "300 120",
+      "300 120",
+      "300 120"
+     ],
+     "and read, and shown at once": [
+      "300 120",
+      "0 0",
+      "300 120",
+      "300 120"
+     ],
+     "and shown some frames later": [
+      "300 120",
+      "scroll document",
+      "scrollend document",
+      "0 0",
+      "300 120",
+      "scroll document",
+      "300 120"
+     ],
+     "and read, and grows, and shown at once": [
+      "300 120",
+      "0 0",
+      "300 120",
+      "300 120"
+     ],
+     "and grows, and shown some frames later": [
+      "300 120",
+      "scroll document",
+      "scrollend document",
+      "0 0",
+      "300 120",
+      "scroll document",
+      "300 120"
+     ]
+    },
+    "scrollTo(0, 100)": {
+     "and shown at once": [
+      "100 120",
+      "100 120",
+      "100 120"
+     ],
+     "and read, and shown at once": [
+      "100 120",
+      "0 0",
+      "0 120",
+      "scroll document",
+      "scrollend document",
+      "0 120"
+     ],
+     "and shown some frames later": [
+      "100 120",
+      "scroll document",
+      "scrollend document",
+      "0 0",
+      "0 120",
+      "0 120"
+     ],
+     "and read, and grows, and shown at once": [
+      "100 120",
+      "0 0",
+      "0 120",
+      "scroll document",
+      "scrollend document",
+      "0 120"
+     ],
+     "and grows, and shown some frames later": [
+      "100 120",
+      "scroll document",
+      "scrollend document",
+      "0 0",
+      "0 120",
+      "0 120"
+     ]
+    }
+   },
+   "without scrollbars": {
+    "nothing": {
+     "and shown at once": [
+      "300 120",
+      "300 120",
+      "300 120"
+     ],
+     "and read, and shown at once": [
+      "300 120",
+      "0 0",
+      "300 120",
+      "300 120"
+     ],
+     "and shown some frames later": [
+      "300 120",
+      "scroll document",
+      "scrollend document",
+      "0 0",
+      "300 120",
+      "scroll document",
+      "300 120"
+     ],
+     "and read, and grows, and shown at once": [
+      "300 120",
+      "0 0",
+      "300 120",
+      "300 120"
+     ],
+     "and grows, and shown some frames later": [
+      "300 120",
+      "scroll document",
+      "scrollend document",
+      "0 0",
+      "300 120",
+      "scroll document",
+      "300 120"
+     ]
+    },
+    "scrollTo(0, 100)": {
+     "and shown at once": [
+      "100 120",
+      "100 120",
+      "100 120"
+     ],
+     "and read, and shown at once": [
+      "100 120",
+      "0 0",
+      "100 120",
+      "scrollend document",
+      "100 120"
+     ],
+     "and shown some frames later": [
+      "100 120",
+      "scroll document",
+      "scrollend document",
+      "0 0",
+      "100 120",
+      "scroll document",
+      "scrollend document",
+      "100 120"
+     ],
+     "and read, and grows, and shown at once": [
+      "100 120",
+      "0 0",
+      "0 120",
+      "scroll document",
+      "scrollend document",
+      "0 120"
+     ],
+     "and grows, and shown some frames later": [
+      "100 120",
+      "scroll document",
+      "scrollend document",
+      "0 0",
+      "0 120",
+      "0 120"
+     ]
+    }
+   }
+  },
+  "a viewport that a layout has just moved, and that is hidden": {
+   "with scrollbars": {
+    "to where its content ends": {
+     "and shown at once": [
+      "400 120",
+      "270 120",
+      "0 0",
+      "0 120",
+      "scroll document",
+      "scrollend document",
+      "0 120"
+     ],
+     "and stays so": [
+      "400 120",
+      "270 120",
+      "0 0",
+      "0 0",
+      "scroll document",
+      "scrollend document",
+      "0 0"
+     ]
+    },
+    "to its start": {
+     "and shown at once": [
+      "400 120",
+      "0 0",
+      "0 0",
+      "0 0",
+      "scroll document",
+      "scrollend document",
+      "0 0"
+     ],
+     "and stays so": [
+      "400 120",
+      "0 0",
+      "0 0",
+      "0 0",
+      "scroll document",
+      "scrollend document",
+      "0 0"
+     ]
+    }
+   },
+   "without scrollbars": {
+    "to where its content ends": {
+     "and shown at once": [
+      "400 120",
+      "270 120",
+      "0 0",
+      "270 120",
+      "scroll document",
+      "scrollend document",
+      "270 120"
+     ],
+     "and stays so": [
+      "400 120",
+      "270 120",
+      "0 0",
+      "0 0",
+      "scroll document",
+      "scrollend document",
+      "0 0"
+     ]
+    },
+    "to its start": {
+     "and shown at once": [
+      "400 120",
+      "0 0",
+      "0 0",
+      "0 0",
+      "scroll document",
+      "scrollend document",
+      "0 0"
+     ],
+     "and stays so": [
+      "400 120",
+      "0 0",
+      "0 0",
+      "0 0",
+      "scroll document",
+      "scrollend document",
+      "0 0"
+     ]
+    }
+   }
+  },
+  "where the style comes from": {
+   "style.scrollSnapType": "0,130 0,130",
+   "style.cssText": "0,130 0,130",
+   "attributeStyleMap": "0,130 0,130",
+   "a variable": "0,130 0,130",
+   "a style sheet": "0,130 0,130",
+   "insertRule()": "0,130 0,130",
+   "another document": "0,130 0,130"
+  }
+ },
+ "scales": {
+  "1.25": {
+   "scrollTo() with each type": {
+    "none": "0,0 20,0 40,0 74.4000015258789,0 76,0 110.4000015258789,0 140,0 160,0 290.3999938964844,0 640,0 900,0",
+    "x proximity": "0,0 0,0 40,0 74.4000015258789,0 76,0 110.4000015258789,0 150.39999389648438,0 150.39999389648438,0 300,0 640,0 900,0",
+    "x mandatory": "0,0 0,0 0,0 0,0 150.39999389648438,0 150.39999389648438,0 150.39999389648438,0 150.39999389648438,0 300,0 600,0 600,0",
+    "y mandatory": "0,0 20,0 40,0 74.4000015258789,0 76,0 110.4000015258789,0 140,0 160,0 290.3999938964844,0 640,0 900,0",
+    "both mandatory": "0,0 0,0 0,0 0,0 150.39999389648438,0 150.39999389648438,0 150.39999389648438,0 150.39999389648438,0 300,0 600,0 600,0",
+    "inline mandatory": "0,0 0,0 0,0 0,0 150.39999389648438,0 150.39999389648438,0 150.39999389648438,0 150.39999389648438,0 300,0 600,0 600,0",
+    "x": "0,0 0,0 40,0 74.4000015258789,0 76,0 110.4000015258789,0 150.39999389648438,0 150.39999389648438,0 300,0 640,0 900,0"
+   },
+   "scrollTo() with each alignment": {
+    "start": "0,0 0,0 0,0 0,0 150.39999389648438,0 150.39999389648438,0 150.39999389648438,0 150.39999389648438,0 300,0 600,0 600,0",
+    "center": "0,0 0,0 0,0 130.39999389648438,0 130.39999389648438,0 130.39999389648438,0 130.39999389648438,0 130.39999389648438,0 280,0 580,0 580,0",
+    "end": "0,0 0,0 0,0 110.4000015258789,0 110.4000015258789,0 110.4000015258789,0 110.4000015258789,0 110.4000015258789,0 260,0 560,0 560,0",
+    "none": "0,0 20,0 40,0 74.4000015258789,0 76,0 110.4000015258789,0 140,0 160,0 290.3999938964844,0 640,0 900,0",
+    "none center": "0,0 0,0 0,0 130.39999389648438,0 130.39999389648438,0 130.39999389648438,0 130.39999389648438,0 130.39999389648438,0 280,0 580,0 580,0",
+    "center none": "0,0 20,0 40,0 74.4000015258789,0 76,0 110.4000015258789,0 140,0 160,0 290.3999938964844,0 640,0 900,0"
+   },
+   "scrolls to about the middle of two places": {
+    "scrollLeft": {
+     "0": "0,0 0,0 0,0 0,0 150.39999389648438,0 150.39999389648438,0 150.39999389648438,0 150.39999389648438,0",
+     "150": "0,0 0,0 0,0 0,0 150.39999389648438,0 150.39999389648438,0 150.39999389648438,0 150.39999389648438,0"
+    },
+    "scrollTo()": {
+     "0": "0,0 0,0 150.39999389648438,0 150.39999389648438,0 150.39999389648438,0 150.39999389648438,0 150.39999389648438,0 150.39999389648438,0",
+     "150": "0,0 0,0 150.39999389648438,0 150.39999389648438,0 150.39999389648438,0 150.39999389648438,0 150.39999389648438,0 150.39999389648438,0"
+    },
+    "scrollBy()": {
+     "0": "150.39999389648438,0 150.39999389648438,0 150.39999389648438,0 150.39999389648438,0 150.39999389648438,0 150.39999389648438,0 150.39999389648438,0 150.39999389648438,0",
+     "150": "0,0 0,0 0,0 0,0 0,0 0,0 0,0 0,0"
+    }
+   },
+   "a call names one axis": {
+    "nothing yet": "0,200",
+    "left alone": "200,200",
+    "top alone": "200,200",
+    "both": "420,430.3999938964844",
+    "neither": "420,430.3999938964844",
+    "scrollLeft": "420,430.3999938964844",
+    "scrollTop": "420,430.3999938964844",
+    "scrollLeft to where it is": "420,430.3999938964844"
+   },
+   "scrollBy()": {
+    "x proximity": "300.79998779296875,0 340,0 374.3999938964844,0 376,0 450.3999938964844,0 600,0 900,0 299.20001220703125,0 260,0 224,0 150.39999389648438,0",
+    "x mandatory": "450.3999938964844,0 450.3999938964844,0 450.3999938964844,0 450.3999938964844,0 450.3999938964844,0 600,0 600,0 150.39999389648438,0 150.39999389648438,0 150.39999389648438,0 150.39999389648438,0"
+   },
+   "scroll-snap-stop": {
+    "normal": [
+     "300,0 450.3999938964844,0",
+     "600,0 450.3999938964844,0",
+     "300,0 450.3999938964844,0"
+    ],
+    "always": [
+     "150.39999389648438,0 450.3999938964844,0",
+     "150.39999389648438,0 450.3999938964844,0",
+     "450.3999938964844,0 450.3999938964844,0"
+    ]
+   },
+   "scroll-padding and scroll-margin": {
+    "scroll-padding: 10px 20px": {
+     "start": "130.39999389648438,150.39999389648438 430.3999938964844,460",
+     "center": "130.39999389648438,130.39999389648438 430.3999938964844,440",
+     "end": "130.39999389648438,110.4000015258789 430.3999938964844,420"
+    },
+    "scroll-padding: 10%": {
+     "start": "140,150.39999389648438 440,460",
+     "center": "130.39999389648438,130.39999389648438 430.3999938964844,440",
+     "end": "120,110.4000015258789 420,420"
+    },
+    "scroll-padding-left: auto": {
+     "start": "150.39999389648438,160 450.3999938964844,470.3999938964844",
+     "center": "130.39999389648438,130.39999389648438 430.3999938964844,440",
+     "end": "110.4000015258789,100 410.3999938964844,410.3999938964844"
+    },
+    "scroll-padding: 60px": {
+     "start": "100,100 390.3999938964844,410.3999938964844",
+     "center": "100,100 420,430.3999938964844",
+     "end": "100,100 450.3999938964844,450.3999938964844"
+    },
+    "border: 5px solid; padding: 7px": {
+     "start": "150.39999389648438,160 450.3999938964844,470.3999938964844",
+     "center": "123.19999694824219,123.19999694824219 423.20001220703125,432.79998779296875",
+     "end": "96,86.4000015258789 396,396"
+    },
+    "--m: 10px 20px": {
+     "start": "130.39999389648438,150.39999389648438 430.3999938964844,460",
+     "center": "130.39999389648438,130.39999389648438 430.3999938964844,440",
+     "end": "130.39999389648438,110.4000015258789 430.3999938964844,420"
+    },
+    "--m: 0 0 0 -30px": {
+     "start": "180,160 480,470.3999938964844",
+     "center": "144.8000030517578,130.39999389648438 444.79998779296875,440",
+     "end": "110.4000015258789,100 410.3999938964844,410.3999938964844"
+    },
+    "scroll-padding-left: 5px; --m: 8px": {
+     "start": "136.8000030517578,152 436.79998779296875,462.3999938964844",
+     "center": "127.19999694824219,130.39999389648438 427.20001220703125,440",
+     "end": "118.4000015258789,108 418.3999938964844,418.3999938964844"
+    }
+   },
+   "directions": {
+    "direction: rtl": {
+     "x mandatory": {
+      "start none": "-280,210.39999389648438 -600,520 -900,900",
+      "none start": "-340,210.39999389648438 -669.5999755859375,520 -900,900"
+     },
+     "block mandatory": {
+      "start none": "-280,200 -600,520 -900,900",
+      "none start": "-280,210.39999389648438 -600,520 -900,900"
+     },
+     "inline mandatory": {
+      "start none": "-280,210.39999389648438 -600,520 -900,900",
+      "none start": "-340,210.39999389648438 -669.5999755859375,520 -900,900"
+     }
+    },
+    "writing-mode: vertical-rl": {
+     "x mandatory": {
+      "start none": "-340,210.39999389648438 -669.5999755859375,520 -900,900",
+      "none start": "-280,210.39999389648438 -600,520 -900,900"
+     },
+     "block mandatory": {
+      "start none": "-340,210.39999389648438 -669.5999755859375,520 -900,900",
+      "none start": "-280,210.39999389648438 -600,520 -900,900"
+     },
+     "inline mandatory": {
+      "start none": "-280,210.39999389648438 -600,520 -900,900",
+      "none start": "-280,200 -600,520 -900,900"
+     }
+    },
+    "writing-mode: vertical-lr; direction: rtl": {
+     "x mandatory": {
+      "start none": "0,0 0,0 0,0",
+      "none start": "0,0 0,0 0,0"
+     },
+     "block mandatory": {
+      "start none": "0,0 0,0 0,0",
+      "none start": "0,0 0,0 0,0"
+     },
+     "inline mandatory": {
+      "start none": "0,0 0,0 0,0",
+      "none start": "0,0 0,0 0,0"
+     }
+    }
+   },
+   "an area larger than the scroller": {
+    "mandatory": "0,100 0,100 0,130.39999389648438 0,300 0,390.3999938964844 0,400 0,400 0,600 0,600",
+    "proximity": "0,0 0,100 0,130.39999389648438 0,300 0,390.3999938964844 0,400 0,480 0,560 0,700"
+   },
+   "areas in an area": "0,50.400001525878906 0,50.400001525878906 0,150.39999389648438 0,200 0,230.39999389648438 0,250.39999389648438 0,350.3999938964844 0,420 0,500 0,550.4000244140625",
+   "a pair of axes": "600,20 400,410.3999938964844 400,410.3999938964844 400,410.3999938964844 600,20",
+   "what is an area": {
+    "block": "0,200 0,200",
+    "inline": "0,0 0,450.3999938964844",
+    "inline-block": "0,200 0,200",
+    "display: contents": "0,0 0,450.3999938964844",
+    "display: none": "0,0 0,450.3999938964844",
+    "visibility: hidden": "0,200 0,200",
+    "empty": "0,200 0,200",
+    "fixed": "0,0 0,450.3999938964844",
+    "in a scroller": "0,0 0,450.3999938964844",
+    "in a clip": "0,200 0,200",
+    "a scroller": "0,200 0,200",
+    "transformed": "0,203.1999969482422 0,203.1999969482422",
+    "relative": "0,211.1999969482422 0,211.1999969482422",
+    "a table cell": "0,200 0,200",
+    "not rendered": "0,0 0,450.3999938964844"
+   },
+   "scrolls into view": {
+    "scrollIntoView()": "0,480",
+    "to the end": "0,210.39999389648438",
+    "nearest": "0,630.4000244140625",
+    "scrollIntoViewIfNeeded()": "0,15.199999809265137",
+    "focus()": "0,435.20001220703125"
+   },
+   "the first layout": {
+    "none": "0,0",
+    "x proximity": "30.399999618530273,0",
+    "x mandatory": "30.399999618530273,0",
+    "y mandatory": "0,40",
+    "both mandatory": "30.399999618530273,40",
+    "inline mandatory": "30.399999618530273,0",
+    "x": "30.399999618530273,0"
+   },
+   "a frame without a script that asks": [
+    "frame",
+    "scroll at 130.39999389648438,140",
+    "scroll at 130.39999389648438,240"
+   ],
+   "changes that a snapped scroller follows": {
+    "nothing": "240 to 240",
+    "content before it": "240 to 270.3999938964844",
+    "the area moves": "240 to 240",
+    "the area grows": "240 to 240",
+    "scroll-snap-align": "240 to 200",
+    "no scroll-snap-align": "240 to 140",
+    "scroll-margin": "240 to 228",
+    "scroll-padding": "240 to 231.1999969482422",
+    "transform": "240 to 219.1999969482422",
+    "the area goes": "240 to 240",
+    "display: none": "240 to 240",
+    "another before it": "240 to 295.20001220703125",
+    "the scroller shrinks": "240 to 240",
+    "no scroll-snap-type": "240 to 240",
+    "a type again": "240 to 240",
+    "another box": "240 to 240"
+   },
+   "events of a change": {
+    "the area moves": [
+     "scroll",
+     "scrollend",
+     "20,0"
+    ],
+    "the area goes": [
+     "scrollsnapchanging null b1",
+     "scroll",
+     "scrollsnapchange null b1",
+     "scrollend",
+     "150.39999389648438,0"
+    ],
+    "the areas go": [
+     "scrollsnapchange null null",
+     "0,0"
+    ],
+    "no type": [
+     "scrollsnapchange null null",
+     "0,0"
+    ],
+    "along the other axis": [
+     "scrollsnapchange b0 b0",
+     "0,0"
+    ],
+    "another writing mode": [
+     "0,0"
+    ],
+    "nothing that counts": [
+     "0,0"
+    ]
+   },
+   "scroll-initial-target": {
+    "": {
+     "": "200,300",
+     "scroll-padding: 15px": "184.8000030517578,284.79998779296875",
+     "direction: rtl": "-360,300",
+     "scroll-behavior: smooth": "200,300"
+    },
+    "scroll-snap-align: start": {
+     "": "200,300",
+     "scroll-padding: 15px": "184.8000030517578,284.79998779296875",
+     "direction: rtl": "-300,300",
+     "scroll-behavior: smooth": "200,300"
+    },
+    "scroll-snap-align: center": {
+     "": "170.39999389648438,264.79998779296875",
+     "scroll-padding: 15px": "170.39999389648438,264.79998779296875",
+     "direction: rtl": "-329.6000061035156,264.79998779296875",
+     "scroll-behavior: smooth": "170.39999389648438,264.79998779296875"
+    },
+    "scroll-snap-align: end none": {
+     "": "200,230.39999389648438",
+     "scroll-padding: 15px": "184.8000030517578,244.8000030517578",
+     "direction: rtl": "-360,230.39999389648438",
+     "scroll-behavior: smooth": "200,230.39999389648438"
+    },
+    "scroll-margin: 10px": {
+     "": "200,300",
+     "scroll-padding: 15px": "184.8000030517578,284.79998779296875",
+     "direction: rtl": "-360,300",
+     "scroll-behavior: smooth": "200,300"
+    },
+    "display: none": {
+     "": "0,0",
+     "scroll-padding: 15px": "0,0",
+     "direction: rtl": "0,0",
+     "scroll-behavior: smooth": "0,0"
+    },
+    "visibility: hidden": {
+     "": "200,300",
+     "scroll-padding: 15px": "184.8000030517578,284.79998779296875",
+     "direction: rtl": "-360,300",
+     "scroll-behavior: smooth": "200,300"
+    }
+   },
+   "a viewport that a layout has just moved, and that is hidden": {
+    "with scrollbars": {
+     "to where its content ends": {
+      "and shown at once": [
+       "400 120",
+       "269.6000061035156 120",
+       "0 0",
+       "0 120",
+       "scroll document",
+       "scrollend document",
+       "0 120"
+      ],
+      "and stays so": [
+       "400 120",
+       "269.6000061035156 120",
+       "0 0",
+       "0 0",
+       "scroll document",
+       "scrollend document",
+       "0 0"
+      ]
+     },
+     "to its start": {
+      "and shown at once": [
+       "400 120",
+       "0 0",
+       "0 0",
+       "0 0",
+       "scroll document",
+       "scrollend document",
+       "0 0"
+      ],
+      "and stays so": [
+       "400 120",
+       "0 0",
+       "0 0",
+       "0 0",
+       "scroll document",
+       "scrollend document",
+       "0 0"
+      ]
+     }
+    },
+    "without scrollbars": {
+     "to where its content ends": {
+      "and shown at once": [
+       "400 120",
+       "269.6000061035156 120",
+       "0 0",
+       "269.6000061035156 120",
+       "scroll document",
+       "scrollend document",
+       "269.6000061035156 120"
+      ],
+      "and stays so": [
+       "400 120",
+       "269.6000061035156 120",
+       "0 0",
+       "0 0",
+       "scroll document",
+       "scrollend document",
+       "0 0"
+      ]
+     },
+     "to its start": {
+      "and shown at once": [
+       "400 120",
+       "0 0",
+       "0 0",
+       "0 0",
+       "scroll document",
+       "scrollend document",
+       "0 0"
+      ],
+      "and stays so": [
+       "400 120",
+       "0 0",
+       "0 0",
+       "0 0",
+       "scroll document",
+       "scrollend document",
+       "0 0"
+      ]
+     }
+    }
+   },
+   "where the style comes from": {
+    "style.scrollSnapType": "0,130.39999389648438 0,130.39999389648438",
+    "style.cssText": "0,130.39999389648438 0,130.39999389648438",
+    "attributeStyleMap": "0,130.39999389648438 0,130.39999389648438",
+    "a variable": "0,130.39999389648438 0,130.39999389648438",
+    "a style sheet": "0,130.39999389648438 0,130.39999389648438",
+    "insertRule()": "0,130.39999389648438 0,130.39999389648438",
+    "another document": "0,130.39999389648438 0,130.39999389648438"
+   }
+  }
+ }
+}

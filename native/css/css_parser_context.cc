@@ -113,6 +113,12 @@ void CssParserContext::DidNameFontSource() const {
   }
 }
 
+void CssParserContext::DidNameScrollSnapping() const {
+  if (options_.on_scroll_snapping) {
+    options_.on_scroll_snapping.Run();
+  }
+}
+
 void CssParserContext::DidNameImage() const {
   if (options_.image_names) {
     options_.image_names->DidNameImage();

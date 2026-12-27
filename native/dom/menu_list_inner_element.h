@@ -27,10 +27,8 @@
 // Blink's MenuListInnerElement has it, and the room that Chrome's theme leaves
 // around that label.
 //
-// Upstream:
-// third_party/blink/renderer/core/html/forms/menu_list_inner_element.h
-// Upstream:
-// third_party/blink/renderer/core/html/forms/menu_list_inner_element.cc
+// Upstream: third_party/blink/renderer/core/html/forms/menu_list_inner_element.h
+// Upstream: third_party/blink/renderer/core/html/forms/menu_list_inner_element.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_theme_default.cc
 
 #ifndef MITTO_DOM_MENU_LIST_INNER_ELEMENT_H_

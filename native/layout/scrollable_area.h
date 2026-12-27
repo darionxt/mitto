@@ -177,8 +177,11 @@
 #ifndef MITTO_LAYOUT_SCROLLABLE_AREA_H_
 #define MITTO_LAYOUT_SCROLLABLE_AREA_H_
 
+#include <optional>
+
 #include "base/functional/callback.h"
 #include "base/time/time.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/geometry/physical_offset.h"
 #include "mitto/layout/geometry/axis.h"
 #include "mitto/layout/geometry/box_strut.h"
@@ -195,11 +198,16 @@
 
 namespace mitto {
 
+class Element;
 class FrameScrolling;
 class LayoutBox;
+class LayoutObject;
 class LayoutView;
 class Node;
 class ProgrammaticScrollAnimator;
+class SnapContainer;
+class SnapContainerData;
+class SnapSelectionStrategy;
 struct ScrollIntoViewParams;
 
 using ScrollOffset = gfx::Vector2dF;
@@ -212,7 +220,13 @@ enum class ScrollType {
   kClamping,
   // A frame of a smooth scroll that Chrome's compositor runs.
   kCompositor,
+  // A layout that has the box start at a `scroll-initial-target`.
+  kScrollStart,
 };
+
+constexpr bool IsExplicitScrollType(ScrollType type) {
+  return type == ScrollType::kProgrammatic || type == ScrollType::kCompositor;
+}
 
 // The axes along which `box` scrolls, whether or not something overflows it.
 PhysicalAxes ScrollableAxes(const LayoutBox& box);
@@ -298,6 +312,32 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
                               const ScrollIntoViewParams& params,
                               ScrollCallback on_finish);
 
+  // GetSnapPositionAndSetTarget(): the offset that a scroll by `strategy` snaps
+  // to, whose areas the box is then snapped to, or nothing where it does not
+  // snap.
+  std::optional<ScrollOffset> SnapAndSetTarget(
+      const SnapSelectionStrategy& strategy);
+
+  // Null for a box that does not snap, or that no layout has found so.
+  const SnapContainer* GetSnapContainer() const {
+    return snap_container_.Get();
+  }
+  // `elements` are those of the areas in `data`, in their order.
+  void SetSnapContainerData(
+      SnapContainerData data,
+      const HeapValueVector<cppgc::Member<Element>>& elements);
+  // The box has no `scroll-snap-type` any more.
+  void ClearSnapContainer();
+  // UpdateFocusDataForSnapAreas(): the focus came into the box or left it.
+  void UpdateFocusDataForSnapAreas();
+  // Goes to where the areas that the box is snapped to are after a layout, or
+  // to others.
+  void SnapAfterLayout();
+
+  // ApplyScrollStart(), with the target that the box starts at. Does nothing
+  // once something has scrolled the box.
+  void ApplyScrollInitialTarget(const LayoutObject& target);
+
   // How far the scroll origin is from what the box's coordinates count from.
   PhysicalOffset LocalToScrollOriginOffset() const;
   // What shows of the content within the scroll padding, from the scroll
@@ -309,6 +349,10 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   // reaches.
   void ClampScrollOffsetAfterOverflowChange();
 
+  // What the page has heard of, or is about to.
+  const ScrollOffset& LastCommittedScrollOffset() const {
+    return last_committed_scroll_offset_;
+  }
   // The page has heard of `offset`, though from an area that went.
   void SetLastCommittedScrollOffset(const ScrollOffset& offset) {
     last_committed_scroll_offset_ = offset;
@@ -328,14 +372,16 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   void UpdateCompositorScrollAnimations(base::TimeTicks frame_time,
                                         base::TimeDelta frame_interval);
   bool NeedsFrames() const;
+  bool HasRunningAnimation() const;
   // Stops a smooth scroll where it is, and tells who waits for its end.
   void CancelProgrammaticScrollAnimation();
+
+  gfx::Vector2d MaximumScrollOffset() const;
 
  private:
   friend class ProgrammaticScrollAnimator;
 
   gfx::Vector2d MinimumScrollOffset() const;
-  gfx::Vector2d MaximumScrollOffset() const;
   // How much further than what shows of it the content goes.
   gfx::Vector2d ComputeScrollableSize() const;
   gfx::Vector2d ClampNonScrollableAxesOffsets(gfx::Vector2d offset) const;
@@ -349,7 +395,6 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   void ScrollOffsetChanged(const ScrollOffset& offset, ScrollType type);
   void UpdateScrollOffset(const ScrollOffset& new_offset, ScrollType type);
   void OnScrollFinished();
-  bool HasRunningAnimation() const;
   // Asks for the steps above in the next frames. Returns false if none come.
   bool RegisterForAnimation();
   void DidCompositorScroll(const ScrollOffset& offset);
@@ -361,6 +406,15 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   // Returns whether there was something to tell of.
   bool EnqueueScrollEventIfNeeded();
 
+  // Where a scroll into view that is to end at `offset` ends.
+  ScrollOffset SnapEndOffset(const ScrollOffset& offset);
+  // Queue the event if the box is snapped to other areas than at the last one.
+  void UpdateSnappedTargetsAndEnqueueScrollSnapChange();
+  void UpdateSnapTargetsAndEnqueueScrollSnapChanging();
+
+  // GetElementForScrollStart(): what keeps whether the box has been scrolled.
+  Element* ElementForScrollStart() const;
+
   // What the events go to: the document for the viewport. Null for a box that
   // no script scrolls.
   Node* EventTargetNode() const;
@@ -370,6 +424,8 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   const cppgc::Member<FrameScrolling> frame_scrolling_;
   // Null until the first smooth scroll.
   cppgc::Member<ProgrammaticScrollAnimator> programmatic_scroll_animator_;
+  // Null while the box has no `scroll-snap-type`.
+  cppgc::Member<SnapContainer> snap_container_;
   ScrollOffset scroll_offset_;
   // The offset that the last `scroll` event was for.
   ScrollOffset last_committed_scroll_offset_;

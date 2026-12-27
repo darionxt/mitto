@@ -19186,6 +19186,8 @@ Files:
   native/layout/scrollable_area.h
   native/layout/scrollbars.cc
   native/layout/scrollbars.h
+  native/layout/snap_container.cc
+  native/layout/snap_container.h
   native/layout/sticky_position.cc
   native/layout/sticky_position.h
   native/style/style_resolver_state.cc
@@ -19801,6 +19803,8 @@ Files:
   native/layout/position_for_point.h
   native/layout/scrollable_area.cc
   native/layout/scrollable_area.h
+  native/layout/snap_coordinator.cc
+  native/layout/snap_coordinator.h
   native/layout/sticky_position.cc
   native/layout/sticky_position.h
   native/layout/svg/layout_svg_block.cc
@@ -23812,6 +23816,10 @@ Files of mitto:
   native/layout/scrollable_area.h
   native/layout/scrollbars.cc
   native/layout/scrollbars.h
+  native/layout/snap_container.cc
+  native/layout/snap_container.h
+  native/layout/snap_coordinator.cc
+  native/layout/snap_coordinator.h
   native/layout/sticky_position.cc
   native/layout/sticky_position.h
   native/layout/svg/layout_svg_block.cc
