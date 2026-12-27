@@ -293,6 +293,49 @@
     return seen.join("|");
   });
 
+  // Each of these has scrolled to its end when layout clamps its offset, all in one frame. A `div` hears of that.
+  const clamped = [];
+  work.textContent = "";
+  for (const [box, tag, style, legend] of [
+    ["a div", "div", "", ""],
+    ["a fieldset", "fieldset", "", ""],
+    ["a fieldset with a legend", "fieldset", "", "<legend></legend>"],
+    ["a flexible fieldset", "fieldset", "display: flex", ""],
+  ]) {
+    for (const [change, act] of [
+      ["a lower child", (element) => { element.lastChild.style.height = "150px"; }],
+      ["a child that goes", (element) => element.lastChild.remove()],
+      ["a higher box", (element) => { element.style.height = "250px"; }],
+    ]) {
+      const element = document.createElement(tag);
+      element.className = "f";
+      element.style.cssText = `height: 100px; overflow: auto; scrollbar-width: none; ${style}`;
+      element.innerHTML = `${legend}<div style="flex: none; width: 50px; height: 300px"></div>`;
+      const events = [];
+      for (const type of ["scroll", "scrollend"]) {
+        element.addEventListener(type, () => events.push(type));
+      }
+      work.append(element);
+      element.scrollTop = 9999;
+      clamped.push({ name: `${box}, ${change}`, element, events, act });
+    }
+  }
+  const ended = async (some, from) => {
+    for (let i = 0; i < 100 && !some.every(({ events }) => events.includes("scrollend", from)); i++) {
+      await new Promise(requestAnimationFrame);
+    }
+  };
+  await ended(clamped, 0);
+  for (const { events, element, act } of clamped) {
+    events.push(`at ${element.scrollTop}, then`);
+    act(element);
+  }
+  await ended(clamped.slice(0, 3), 3);
+  for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+  for (const { name, element, events } of clamped) {
+    cases[`scroll: what layout clamps in ${name}`] = `${events.join(" ")} at ${element.scrollTop}`;
+  }
+
   // Only the box with `position: absolute` moves, for which the fieldset is not laid out as a whole. It loses the room
   // for a legend higher than its height until it is.
   for (const [name, style, legend] of [
