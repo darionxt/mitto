@@ -185,8 +185,8 @@ def test_srcset_density_divides_the_natural_size(session: mitto.Session, server:
         20,
         10,
     )
-    # width and height without layout are the natural size at a density of 1.
-    assert (settled["width"], settled["height"]) == (40, 20)
+    # width and height are those of its box, which the density divides too.
+    assert (settled["width"], settled["height"]) == (20, 10)
 
 
 def test_a_picture_takes_the_first_source_that_matches_and_that_a_decoder_takes(
@@ -463,6 +463,65 @@ def test_decode_of_an_image_that_its_document_has_settles_after_it_goes_into_a_p
         )
 
     assert outcome == "resolved"
+
+
+def test_a_video_loads_its_poster_as_an_image_and_takes_its_size(session: mitto.Session, server: _Server) -> None:
+    for name, size in (("/markup.png", 40), ("/set.png", 30), ("/lazy.png", 20)):
+        server.image(name, _png(size, size // 2))
+    url = server.page("/", "<body><video id=markup poster=markup.png></video>")
+
+    with _open_page(session, url) as page:
+        # A poster fires no event of its own, so the script waits for the boxes.
+        result = page.evaluate(
+            """(async () => {
+              const events = [];
+              const sizes = {};
+              const size = (video) => `${video.offsetWidth}x${video.offsetHeight}`;
+              const settled = async (name, video) => {
+                for (let i = 0; i < 200 && ['0x0', '300x150'].includes(size(video)); ++i) {
+                  await new Promise((resolve) => setTimeout(resolve, 20));
+                }
+                sizes[name] = size(video);
+              };
+              const make = (attributes) => {
+                const video = document.createElement('video');
+                for (const type of ['load', 'error']) video.addEventListener(type, () => events.push(type));
+                document.body.append(Object.assign(video, attributes));
+                return video;
+              };
+              sizes.none = size(make({}));
+              await settled('markup', document.getElementById('markup'));
+              await settled('set', make({poster: 'set.png'}));
+              await settled('lazy', make({poster: 'lazy.png', loading: 'lazy'}));
+              const failed = make({poster: 'missing.png'});
+              await new Promise((resolve) => setTimeout(resolve, 0));
+              for (let i = 0; i < 200 && size(failed) === '0x0'; ++i) {
+                await new Promise((resolve) => setTimeout(resolve, 20));
+              }
+              sizes.failed = size(failed);
+              const entries = performance.getEntriesByType('resource');
+              const types = Object.fromEntries(entries.map((e) => [new URL(e.name).pathname, e.initiatorType]));
+              // The document's own, which comes once it has loaded.
+              delete types['/favicon.ico'];
+              return {events, sizes, types};
+            })()""",
+            timeout=_TIMEOUT_SECONDS,
+        )
+
+    assert result == {
+        "events": [],
+        "sizes": {
+            "none": "300x150",
+            "markup": "40x20",
+            "set": "30x15",
+            "lazy": "20x10",
+            "failed": "300x150",
+        },
+        "types": {"/markup.png": "video", "/set.png": "video", "/lazy.png": "video", "/missing.png": "video"},
+    }
+    lines = server.headers_of("/set.png")[0]
+    assert _value(lines, "Sec-Fetch-Dest") == "image"
+    assert _value(lines, "Sec-Fetch-Mode") == "no-cors"
 
 
 def test_a_lazy_image_does_not_hold_the_window_load_event_back(session: mitto.Session, server: _Server) -> None:

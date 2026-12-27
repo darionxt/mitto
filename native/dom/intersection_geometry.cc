@@ -27,6 +27,7 @@
 #include "mitto/layout/map_coordinates_flags.h"
 #include "mitto/layout/paint_properties.h"
 #include "mitto/layout/svg/layout_svg_root.h"
+#include "mitto/layout/svg/svg_markers.h"
 #include "mitto/style/computed_style.h"
 #include "ui/gfx/geometry/outsets_f.h"
 #include "ui/gfx/geometry/quad_f.h"
@@ -84,7 +85,7 @@ gfx::RectF InitializeRootRect(const LayoutBox& root) {
 // Return the bounding box of target in target's own coordinate system.
 gfx::RectF InitializeTargetRect(const LayoutObject& target) {
   if (target.IsSVGChild()) {
-    return target.DecoratedBoundingBox();
+    return DecoratedBoundingBoxWithMarkers(target);
   }
   if (const auto* const layout_box = DynamicTo<LayoutBox>(target)) {
     return gfx::RectF(PhysicalBorderBoxRect(*layout_box));

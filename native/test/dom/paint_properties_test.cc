@@ -195,6 +195,38 @@ TEST(PaintPropertiesTest, ClipPath) {
   EXPECT_EQ(ToText(document.Map(u"inner", u"", rect)), "10,10 20x20");
 }
 
+TEST(PaintPropertiesTest, ClipPathElement) {
+  const MappedDocument document(
+      uR"HTML(<!doctype html>
+    <style>
+      body { margin: 0; }
+      .clipped {
+        position: absolute; left: 10px; top: 20px; width: 100px; height: 80px;
+      }
+    </style>
+    <svg width='0' height='0' style='position: absolute'>
+      <clipPath id='user'><rect x='5' y='10' width='50' height='40'/>
+      </clipPath>
+      <clipPath id='box' clipPathUnits='objectBoundingBox'>
+        <rect x='0.1' y='0.2' width='0.5' height='0.25'/></clipPath>
+    </svg>
+    <div class='clipped' style='clip-path: url(#user)'>
+      <div id='in-user' style='height: 80px'></div></div>
+    <div class='clipped' style='clip-path: url(#box)'>
+      <div id='in-box' style='height: 80px'></div></div>
+    <div class='clipped' style='clip-path: url(#gone)'>
+      <div id='in-none' style='height: 80px'></div></div>
+    <svg style='position: absolute; left: 10px; top: 20px'>
+      <g style='clip-path: url(#user)'>
+        <rect id='shape' width='100' height='80'/></g></svg>
+  )HTML");
+  const gfx::RectF rect(0, 0, 100, 80);
+  EXPECT_EQ(ToText(document.Map(u"in-user", u"", rect)), "15,30 50x40");
+  EXPECT_EQ(ToText(document.Map(u"in-box", u"", rect)), "20,36 50x20");
+  EXPECT_EQ(ToText(document.Map(u"in-none", u"", rect)), "10,20 100x80");
+  EXPECT_EQ(ToText(document.Map(u"shape", u"", rect)), "15,30 50x40");
+}
+
 TEST(PaintPropertiesTest, Mask) {
   const MappedDocument document(
       uR"HTML(<!doctype html>

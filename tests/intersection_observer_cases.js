@@ -82,6 +82,11 @@
   const mask = "mask-image: linear-gradient(black, black)";
   const svg = (style) => `<svg style="position: absolute; left: 10px; top: 20px; width: 100px; height: 80px;
     ${style}"><rect id=t x=90 y=60 width=50 height=50 /></svg>`;
+  const clipper = (shapes, content, attributes = "") => `<div><svg width=0 height=0 style="position: absolute"><clipPath
+    id=c ${attributes}>${shapes}</clipPath></svg>${content}</div>`;
+  const clipRect = "<rect x=5 y=10 width=50 height=40 />";
+  const clippedShape = (style) =>
+    `<svg width=100 height=100><g style="${style}"><rect id=t width=50 height=50 /></g></svg>`;
   const wide = `<div style="width: 500px; height: 500px"></div>`;
   const caught = (f) => {
     try {
@@ -208,6 +213,9 @@
         inner_svg: `<svg width=100 height=100><svg x=20 y=20 width=30 height=30><rect id=t x=-10 y=5 width=100
           height=10 /></svg></svg>`,
         no_overflow_svg: `<svg width=50 height=50><rect id=t x=40 y=40 width=20 height=20 /></svg>`,
+        marker: `<svg width=100 height=100><marker id=m markerWidth=10 markerHeight=10 refX=5 refY=5
+          markerUnits=userSpaceOnUse><rect width=10 height=10 /></marker><path id=t d="M 30 30 H 60" stroke=black
+          stroke-width=2 marker-end="url(#m)" /></svg>`,
         overflow_svg: `<svg width=50 height=50 style="overflow: visible"><rect id=t x=40 y=40 width=20 height=20 /></svg>`,
       }),
 
@@ -301,6 +309,20 @@
         own_path: at(10, 20, 100, 80, "clip-path: circle(20px)"),
         own_path_turned: at(10, 20, 100, 80, "clip-path: inset(10px); transform: rotate(45deg)"),
         own_path_none: at(10, 20, 100, 80, "clip-path: inset(50%)"),
+        // A <clipPath> cuts by the bounds of what is in it.
+        path_url: clipper(clipRect, around("clip-path: url(#c)", at(0, 0, 100, 80))),
+        path_url_units: clipper(
+          "<rect x=0.1 y=0.2 width=0.5 height=0.25 />",
+          around("clip-path: url(#c)", at(0, 0, 100, 80)),
+          "clipPathUnits=objectBoundingBox",
+        ),
+        path_url_zoomed: `<div style="zoom: 2">${clipper(clipRect, around("clip-path: url(#c)", at(0, 0, 100, 80)))}</div>`,
+        path_url_fixed: clipper(clipRect, around("clip-path: url(#c)", fixed(0, 0, 40, 40))),
+        path_url_gone: around("clip-path: url(#gone)", at(0, 0, 100, 80)),
+        path_url_empty: clipper("", around("clip-path: url(#c)", at(0, 0, 100, 80))),
+        path_url_svg: clipper(clipRect, clippedShape("clip-path: url(#c)")),
+        path_shape_svg: clippedShape("clip-path: inset(5px)"),
+        own_path_url: clipper(clipRect, `<svg width=100 height=100><rect id=t width=50 height=50 clip-path="url(#c)" /></svg>`),
         // A clip path and a mask cut all that is in their box, wherever it is positioned, and that also by the clips
         // around the box.
         path_absolute: `<div style="width: 100px; height: 80px; clip-path: inset(10px)">${at(0, 0, 200, 200)}</div>`,

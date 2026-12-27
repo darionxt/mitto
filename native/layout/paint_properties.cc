@@ -452,13 +452,13 @@ PaintProperties::Box PaintProperties::MakeBox(const LayoutObject& object,
   };
 
   // UpdateClipPathClip().
-  if (const auto* const box_model = DynamicTo<LayoutBoxModelObject>(object);
-      box_model && box_model->Style().ClipPath() && HasLayer(object)) {
-    if (std::optional<gfx::RectF> clip_path =
-            LocalClipPathBoundingBox(*box_model)) {
+  if (std::optional<gfx::RectF> clip_path = LocalClipPathBoundingBox(object)) {
+    // What is in an svg has no paint offset, but that of a foreignObject can
+    // still be there, as it contains the `x` and `y` of the geometry.
+    if (!object.IsSVGChild()) {
       clip_path->Offset(gfx::Vector2dF(current.paint_offset));
-      result.clip_path_clip = clip_everything(*clip_path);
     }
+    result.clip_path_clip = clip_everything(*clip_path);
   }
 
   // UpdateEffect().

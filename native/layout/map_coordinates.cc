@@ -190,6 +190,7 @@
 #include "mitto/layout/svg/layout_svg_inline.h"
 #include "mitto/layout/svg/layout_svg_root.h"
 #include "mitto/layout/svg/svg_layout_support.h"
+#include "mitto/layout/svg/svg_markers.h"
 #include "mitto/layout/table/layout_table.h"
 #include "mitto/layout/table/layout_table_column.h"
 #include "mitto/style/basic_shape_path.h"
@@ -1231,7 +1232,8 @@ void QuadsInAncestor(const LayoutObject& object,
   // other.
   if (object.IsSVGChild() && !object.IsSVGInlineText()) {
     quads.push_back(LocalToAncestorQuad(
-        object, gfx::QuadF(object.DecoratedBoundingBox()), ancestor, mode));
+        object, gfx::QuadF(DecoratedBoundingBoxWithMarkers(object)), ancestor,
+        mode));
     return;
   }
   // LayoutTableColumn::QuadsInAncestorInternal(): one quad for each fragment of

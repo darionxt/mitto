@@ -321,6 +321,11 @@ void SVGRect::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(owner_);
 }
 
+gfx::RectF SVGRect::Rect() const {
+  const SVGRectValue value = Target();
+  return gfx::RectF(value.x, value.y, value.width, value.height);
+}
+
 SVGRectValue SVGRect::Target() const {
   return owner_ ? owner_->BaseValue() : own_value_;
 }
