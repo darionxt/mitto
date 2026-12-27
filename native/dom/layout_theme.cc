@@ -2,6 +2,12 @@
 //
 // Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2012 Apple Computer, Inc.
 //
+// Copyright (C) 2007 Apple Inc.
+// Copyright (C) 2007 Alp Toker <alp@atoker.com>
+// Copyright (C) 2008 Collabora Ltd.
+// Copyright (C) 2008, 2009 Google Inc.
+// Copyright (C) 2009 Kenneth Rohde Christiansen
+//
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
 // License as published by the Free Software Foundation; either
@@ -47,11 +53,14 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Upstream: third_party/blink/renderer/core/layout/layout_theme.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_theme_default.cc
 // Upstream: third_party/blink/renderer/core/html/forms/base_button_input_type.cc
 // Upstream: third_party/blink/renderer/core/html/forms/multiple_fields_temporal_input_type_view.cc
 
 #include "mitto/dom/layout_theme.h"
 
+#include <algorithm>
+#include <cmath>
 #include <string>
 #include <string_view>
 
@@ -61,6 +70,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_select_element.h"
+#include "mitto/dom/shadow_element_utils.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/length.h"
@@ -117,6 +127,15 @@ AppearanceValue AutoAppearanceFor(const Element& element) {
   if (name == u"input") {
     return AutoAppearanceForInput(
         static_cast<const HTMLInputElement&>(element).Type());
+  }
+  if (element.IsInUserAgentShadowRoot()) {
+    const std::u16string* const id = element.FindAttribute(u"id");
+    if (id && *id == kIdSpinButton) {
+      return AppearanceValue::kInnerSpinButton;
+    }
+    if (id && *id == kIdSearchClearButton) {
+      return AppearanceValue::kSearchFieldCancelButton;
+    }
   }
   return AppearanceValue::kNone;
 }
@@ -267,6 +286,37 @@ void AdjustCheckable(AppearanceValue appearance,
   builder.SetInlineBlockBaselineEdge(EInlineBlockBaselineEdge::kBorderBox);
 }
 
+// AdjustInnerSpinButtonStyle(): as wide as the theme's scrollbar, which has
+// kScrollbarThickness of the Fluent theme.
+void AdjustInnerSpinButton(ComputedStyleBuilder& builder) {
+  constexpr float kWidth = 15;
+  const Length size = Length::Fixed(kWidth * builder.EffectiveZoom());
+  if (IsHorizontalWritingMode(builder.GetWritingMode())) {
+    builder.SetWidth(size);
+    builder.SetMinWidth(size);
+  } else {
+    builder.SetHeight(size);
+    builder.SetMinHeight(size);
+  }
+}
+
+// LayoutThemeDefault's AdjustSearchFieldCancelButtonStyle(): its size goes by
+// the font's.
+void AdjustSearchFieldCancelButton(ComputedStyleBuilder& builder) {
+  // These values all match Safari/Win.
+  constexpr float kDefaultControlFontPixelSize = 13;
+  constexpr float kDefaultCancelButtonSize = 9;
+  constexpr float kMinCancelButtonSize = 5;
+  constexpr float kMaxCancelButtonSize = 21;
+
+  const float font_scale = builder.FontSize() / kDefaultControlFontPixelSize;
+  const Length size = Length::Fixed(static_cast<int>(
+      std::lround(std::clamp(kDefaultCancelButtonSize * font_scale,
+                             kMinCancelButtonSize, kMaxCancelButtonSize))));
+  builder.SetWidth(size);
+  builder.SetHeight(size);
+}
+
 }  // namespace
 
 void AdjustForTheme(const Element& element,
@@ -293,6 +343,12 @@ void AdjustForTheme(const Element& element,
     case AppearanceValue::kCheckbox:
     case AppearanceValue::kRadio:
       AdjustCheckable(appearance, features, builder);
+      break;
+    case AppearanceValue::kInnerSpinButton:
+      AdjustInnerSpinButton(builder);
+      break;
+    case AppearanceValue::kSearchFieldCancelButton:
+      AdjustSearchFieldCancelButton(builder);
       break;
     case AppearanceValue::kMenulist:
     case AppearanceValue::kMenulistButton:

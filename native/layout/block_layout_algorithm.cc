@@ -350,6 +350,11 @@ MinMaxSizesResult BlockLayoutAlgorithm::ComputeMinMaxSizes(
       continue;
     }
 
+    if (child.IsTextControlPlaceholder() &&
+        Style().FieldSizing() == EFieldSizing::kFixed) {
+      continue;
+    }
+
     const ComputedStyle& child_style = child.Style();
     const EClear child_clear = child_style.Clear(direction);
     bool child_is_new_fc = child.CreatesNewFormattingContext();
@@ -741,6 +746,7 @@ inline const LayoutResult* BlockLayoutAlgorithm::Layout(
   if (Node().ChildLayoutBlockedByDisplayLock())
     child_iterator = BlockChildIterator(BlockNode(nullptr), nullptr);
 
+  BlockNode placeholder_child(nullptr);
   BlockChildIterator::Entry entry;
   for (entry = child_iterator.NextChild(); !entry.AtEnd();
        entry = child_iterator.NextChild(previous_inline_break_token)) {
@@ -824,6 +830,8 @@ inline const LayoutResult* BlockLayoutAlgorithm::Layout(
       // Ignore outside list markers because they are already set to
       // |container_builder_.UnpositionedListMarker| in the constructor, unless
       // |ListMarkerOccupiesWholeLine|, which is handled like a regular child.
+    } else if (child.IsTextControlPlaceholder()) {
+      placeholder_child = To<BlockNode>(child);
     } else {
       // If this is the child we had previously determined to break before, do
       // so now and finish layout.
@@ -891,6 +899,17 @@ inline const LayoutResult* BlockLayoutAlgorithm::Layout(
     }
   }
 #endif
+
+  if (placeholder_child) {
+    const PlaceholderLayoutResult offset_and_status =
+        HandleTextControlPlaceholder(placeholder_child,
+                                     previous_inflow_position);
+    if (offset_and_status.status != LayoutResult::kSuccess) {
+      return container_builder_.Abort(offset_and_status.status);
+    }
+    previous_inflow_position.logical_block_offset =
+        offset_and_status.logical_block_offset;
+  }
 
   if (child_iterator.NextChild(previous_inline_break_token).AtEnd()) {
     // We've gone through all the children. This doesn't necessarily mean that
@@ -3405,6 +3424,106 @@ BlockLayoutAlgorithm::CalculateQuirkyBodyMarginBlockSum(
   body_strut.Append(block_end_margin, Style().HasMarginBlockEndQuirk());
   return *container_builder_.BfcBlockOffset() -
          GetConstraintSpace().GetBfcOffset().block_offset + body_strut.Sum();
+}
+
+BlockLayoutAlgorithm::PlaceholderLayoutResult
+BlockLayoutAlgorithm::HandleTextControlPlaceholder(
+    BlockNode placeholder,
+    const PreviousInflowPosition& previous_inflow_position) {
+  DCHECK(Node().IsTextControl());
+
+  constexpr size_t kTextBlockIndex = 0;
+  LogicalSize available_size = ChildAvailableSize();
+  const bool apply_fixed_size = Style().FieldSizing() == EFieldSizing::kFixed;
+  if (!container_builder_.Children().empty() && apply_fixed_size) {
+    // The placeholder should have the width same as "editing-view-port"
+    // element, which is the first grandchild of the text control.
+    const PhysicalFragment& child =
+        *container_builder_.Children()[kTextBlockIndex].fragment;
+    if (child.IsTextControlContainer()) {
+      const auto grand_children = To<PhysicalBoxFragment>(child).Children();
+      if (!grand_children.empty()) {
+        available_size.inline_size =
+            LogicalFragment(GetConstraintSpace().GetWritingDirection(),
+                            *grand_children.front().fragment)
+                .InlineSize();
+      }
+    }
+  }
+
+  const bool is_new_fc = placeholder.CreatesNewFormattingContext();
+  const InflowChildData child_data =
+      ComputeChildData(previous_inflow_position, placeholder,
+                       /* child_break_token */ nullptr, is_new_fc);
+  const ConstraintSpace space = CreateConstraintSpaceForChild(
+      placeholder, /* child_break_token */ nullptr, child_data, available_size,
+      is_new_fc);
+
+  const LayoutResult* const result = placeholder.Layout(space);
+  // The placeholder layout may fail.
+  if (result->Status() != LayoutResult::kSuccess) {
+    return {previous_inflow_position.logical_block_offset, result->Status()};
+  }
+  LogicalOffset offset = BorderScrollbarPadding().StartOffset();
+  if (Node().IsTextArea()) {
+    return {FinishTextControlPlaceholder(result, offset, apply_fixed_size,
+                                         previous_inflow_position),
+            result->Status()};
+  }
+  // Usually another child provides the baseline. However it doesn't if
+  // another child is out-of-flow.
+  if (!container_builder_.FirstBaseline()) {
+    return {FinishTextControlPlaceholder(result, offset, apply_fixed_size,
+                                         previous_inflow_position),
+            result->Status()};
+  }
+  const LogicalBoxFragment fragment(
+      GetConstraintSpace().GetWritingDirection(),
+      To<PhysicalBoxFragment>(result->GetPhysicalFragment()));
+  // We should apply FirstBaseline() of the placeholder fragment because the
+  // placeholder might have the 'overflow' property, and its LastBaseline()
+  // might be the block-end margin.
+  // |fragment| has no FirstBaseline() if it consists of only white-spaces.
+  if (const std::optional<LayoutUnit> placeholder_baseline =
+          fragment.FirstBaseline()) {
+    const LayoutUnit first_baseline = *container_builder_.FirstBaseline();
+    const LayoutUnit border_padding_block_start =
+        BorderScrollbarPadding().block_start;
+    offset.block_offset = first_baseline - *placeholder_baseline;
+    if (!apply_fixed_size && offset.block_offset < border_padding_block_start) {
+      // The placeholder is taller. We should shift down the existing child.
+      const LayoutUnit new_baseline =
+          *placeholder_baseline + border_padding_block_start;
+      container_builder_.SetFirstBaseline(new_baseline);
+      container_builder_.SetLastBaseline(new_baseline);
+      const LogicalFragmentLink& first_child =
+          container_builder_.Children()[kTextBlockIndex];
+      LogicalOffset first_child_offset = first_child.offset;
+      first_child_offset.block_offset += new_baseline - first_baseline;
+      container_builder_.ReplaceChild(kTextBlockIndex, *first_child.fragment,
+                                      first_child_offset);
+      offset.block_offset = border_padding_block_start;
+    }
+  }
+  return {FinishTextControlPlaceholder(result, offset, apply_fixed_size,
+                                       previous_inflow_position),
+          result->Status()};
+}
+
+LayoutUnit BlockLayoutAlgorithm::FinishTextControlPlaceholder(
+    const LayoutResult* result,
+    const LogicalOffset& offset,
+    bool apply_fixed_size,
+    const PreviousInflowPosition& previous_inflow_position) {
+  container_builder_.AddResult(*result, offset);
+  const LayoutUnit block_offset = previous_inflow_position.logical_block_offset;
+  if (apply_fixed_size) {
+    return block_offset;
+  }
+  const LogicalBoxFragment fragment(
+      GetConstraintSpace().GetWritingDirection(),
+      To<PhysicalBoxFragment>(result->GetPhysicalFragment()));
+  return std::max(block_offset, offset.block_offset + fragment.BlockSize());
 }
 
 bool BlockLayoutAlgorithm::ShouldRelayoutWithNoForcedTruncate() const {

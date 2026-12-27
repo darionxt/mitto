@@ -208,6 +208,22 @@
     }
     return results.join("|");
   });
+  // The value loses its space, and the editor keeps it until the value is set.
+  await run("hit: in an email field that gets multiple addresses", () => {
+    build("<input id=a type=email>");
+    const results = [];
+    const read = () => {
+      const position = document.caretPositionFromPoint(215, 130);
+      results.push(`${$("a").value} ${point(position.offsetNode, position.offset)}`);
+    };
+    $("a").value = "a@b, c@d";
+    read();
+    $("a").multiple = true;
+    read();
+    $("a").value = "x@y";
+    read();
+    return results.join("|");
+  });
   await run("hit: caretRangeFromPoint()", () => {
     build(both);
     return [[20, 130], [215, 130], [215, 230]].map(([x, y]) => range(document.caretRangeFromPoint(x, y))).join(" ");
@@ -315,6 +331,39 @@
     for (const value of ["abc def", "xy", ""]) {
       $("a").value = value;
       results.push(`${$("a").selectionStart},${$("a").selectionEnd} ${selection()}`);
+    }
+    return results.join("|");
+  });
+  await run("selection: when the default value changes", () => {
+    build(both);
+    const results = [];
+    const read = (id) => results.push(`${JSON.stringify($(id).value)} ${$(id).selectionStart},${$(id).selectionEnd} ${getSelection().type}`);
+    $("a").focus();
+    $("a").setSelectionRange(1, 3);
+    read("a");
+    $("a").defaultValue = "uvwxyz";
+    read("a");
+    $("a").setSelectionRange(2, 4);
+    $("a").setAttribute("value", "uvwxyz");
+    read("a");
+    $("a").setAttribute("value", "xy");
+    read("a");
+    $("b").focus();
+    $("b").setSelectionRange(1, 3);
+    read("b");
+    $("b").defaultValue = "other";
+    read("b");
+    return results.join("|");
+  });
+  await run("selection: when the default value changes without the focus", () => {
+    build(both);
+    const results = [];
+    for (const id of ["a", "b"]) {
+      $(id).setSelectionRange(1, 3);
+      for (const value of ["uvwxyz", "x"]) {
+        $(id).defaultValue = value;
+        results.push(`${$(id).value} ${$(id).selectionStart},${$(id).selectionEnd}`);
+      }
     }
     return results.join("|");
   });
