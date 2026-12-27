@@ -28,9 +28,8 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // The edit that deletes a range, and joins what it leaves of the first and the
-// last paragraph. It does not yet move the rest of a paragraph into another
-// one, which takes Blink's command that replaces a selection, and does not keep
-// the style of what it deletes for what is typed next.
+// last paragraph. It does not keep the style of what it deletes for what is
+// typed next.
 //
 // Upstream: third_party/blink/renderer/core/editing/commands/delete_selection_command.h
 // Upstream: third_party/blink/renderer/core/editing/commands/delete_selection_command.cc

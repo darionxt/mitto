@@ -29,14 +29,18 @@
 #include "mitto/dom/editor_text_input.h"
 
 #include "base/check_op.h"
+#include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/edit_command.h"
+#include "mitto/dom/editing_fragments.h"
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_selection.h"
+#include "mitto/dom/input_event.h"
 #include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/position.h"
+#include "mitto/dom/replace_selection_command.h"
 #include "mitto/dom/selection_template.h"
 #include "mitto/dom/text_control_element.h"
 #include "mitto/dom/text_event.h"
@@ -98,6 +102,26 @@ bool InsertText(Document& document, const TextEvent& event) {
   return !editing_state.IsAborted();
 }
 
+// Editor::ReplaceSelectionWithFragment() and
+// Editor::ReplaceSelectionWithText().
+void Paste(Document& document, const TextEvent& event) {
+  const VisibleSelection selection = VisibleSelectionOf(document);
+  if (selection.IsNone() || !IsEditablePosition(selection.Start())) {
+    return;
+  }
+  DocumentFragment* const fragment =
+      event.PastingFragment()
+          ? event.PastingFragment()
+          : CreateFragmentFromText(selection.ToNormalizedEphemeralRange(),
+                                   event.Data());
+  bindings::MakeGarbageCollected<ReplaceSelectionCommand>(
+      document, *fragment,
+      ReplaceSelectionCommand::Options{.match_style = true,
+                                       .prevent_nesting = true},
+      InputEvent::Kind::kInsertFromPaste, event.GetDataTransfer())
+      ->Apply();
+}
+
 }  // namespace
 
 bool HandleTextInputEvent(Document& document,
@@ -121,6 +145,11 @@ bool HandleTextInputEvent(Document& document,
 }
 
 void DefaultTextInputEventHandler(Document& document, TextEvent& event) {
+  if (event.IsPaste()) {
+    Paste(document, event);
+    event.SetDefaultHandled();
+    return;
+  }
   if (event.Data() == u"\n" ? InsertNewline(document, event.IsLineBreak())
                             : InsertText(document, event)) {
     event.SetDefaultHandled();

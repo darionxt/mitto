@@ -449,8 +449,8 @@ class HTMLInputElement final : public TextControlElement {
   void DispatchErrorEvent();
   void EnsureFallbackContent();
   void EnsurePrimaryContent();
-  // The alt attribute, else title, else value, else the label of a submit
-  // button.
+  // What an image button is without its image: the alt attribute, else title,
+  // else value, else the locale's text, which is never empty.
   std::optional<std::u16string> AltText() const override;
   // Whether its type is image.
   bool IsImageButton() const;

@@ -2,6 +2,7 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012 Apple Inc. All
 // rights reserved.
 // Copyright (C) 2005 Alexey Proskuryakov.
+// Copyright (C) 2004, 2008, 2009, 2010 Apple Inc. All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
@@ -33,11 +34,11 @@
 // with a line break where a block starts or ends, two after a paragraph, and a
 // tab between the cells of a table.
 //
-// Blink's TextIterator serves the clipboard and find-in-page too, by twenty
-// settings that say what it goes into and gives. This is what Selection's
-// toString() and the caret's moves have of it: it goes into no text control,
-// and walks over the DOM's tree for the one, into no shadow tree, and over the
-// flat tree for the other.
+// Blink's TextIterator serves find-in-page too, by twenty settings that say
+// what it goes into and gives. This is what Selection's toString(), the caret's
+// moves, edits and the clipboard have of it: only the last goes into a text
+// control. It walks over the DOM's tree, into no shadow tree, for the first and
+// for edits, and over the flat tree for the others.
 //
 // Upstream: third_party/blink/renderer/core/editing/iterators/text_iterator.h
 // Upstream: third_party/blink/renderer/core/editing/iterators/text_iterator.cc
@@ -45,6 +46,7 @@
 // Upstream: third_party/blink/renderer/core/editing/iterators/text_iterator_text_state.cc
 // Upstream: third_party/blink/renderer/core/editing/iterators/fully_clipped_state_stack.cc
 // Upstream: third_party/blink/renderer/core/editing/iterators/character_iterator.cc
+// Upstream: third_party/blink/renderer/core/editing/frame_selection.cc
 
 #ifndef MITTO_DOM_TEXT_ITERATOR_H_
 #define MITTO_DOM_TEXT_ITERATOR_H_
@@ -67,6 +69,14 @@ std::u16string PlainText(const EphemeralRange& range);
 // scope, shows: without the white space that collapses, and as it is before
 // text-transform.
 std::u16string OriginalText(const EphemeralRange& range);
+// The same with the text that `visibility` hides.
+std::u16string OriginalTextIgnoringVisibility(const EphemeralRange& range);
+
+// The text that a copy of `selection` puts into the clipboard: of what shows,
+// with that of text controls and the alternative text of images, and as it is
+// before text-transform. "" for one that has no two ends where a caret may be.
+// Its document's layout is up to date.
+std::u16string ClipboardText(const SelectionInDomTree& selection);
 
 // The text that the caret's moves look for words and sentences in, which has a
 // character for each place that a caret may be at: besides those of

@@ -6,6 +6,10 @@
 
 #include "mitto/dom/delete_selection_command.h"
 
+#include <optional>
+#include <string>
+#include <string_view>
+
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/editing_utilities.h"
@@ -78,6 +82,40 @@ TEST(DeleteSelectionCommandTest, DeleteWithEditabilityChange) {
   // and then "x" is not removed.
   EXPECT_FALSE(IsEditable(*document->Body()));
   EXPECT_EQ(document.Markup(), "^x|");
+}
+
+TEST(DeleteSelectionCommandTest, WhatIsLeftOfTwoParagraphsIsOne) {
+  const auto markup_after_deleting = [](std::u16string_view body) {
+    const SelectedDocument document(body);
+    EXPECT_TRUE(Delete(document));
+    return document.Markup();
+  };
+  EXPECT_EQ(markup_after_deleting(
+                u"<div contenteditable><p>ab^c</p><p>d|ef</p></div>"),
+            "<div><p>ab|ef</p></div>");
+  EXPECT_EQ(markup_after_deleting(
+                u"<div contenteditable><p>a^</p><p>|b<b>c</b>d</p></div>"),
+            "<div><p>a|b<b>c</b>d</p></div>");
+  // Only the line goes.
+  EXPECT_EQ(markup_after_deleting(
+                u"<div contenteditable><p>a^</p><p>|b<br>c</p></div>"),
+            "<div><p>a|b</p><p>c</p></div>");
+  EXPECT_EQ(markup_after_deleting(u"<div contenteditable><ul><li>a^</li></ul>"
+                                  u"<p>|b</p></div>"),
+            "<div><ul><li>a|b</li></ul></div>");
+}
+
+// The part of a link or a bold text that is left stays one.
+TEST(DeleteSelectionCommandTest, AMovedParagraphKeepsItsElements) {
+  const SelectedDocument document(
+      u"<div contenteditable><p>a^</p><p><a id=l href=/x onclick=f()>b|c</a>"
+      u"</p></div>");
+  EXPECT_TRUE(Delete(document));
+  EXPECT_EQ(document.Markup(), "<div><p>a|<a>c</a></p></div>");
+  const Element& link = document.ById(u"l");
+  EXPECT_EQ(link.GetAttribute(u"href"), std::optional<std::u16string>(u"/x"));
+  // The parser that Blink copies it with takes no scripts.
+  EXPECT_FALSE(link.HasAttribute(u"onclick"));
 }
 
 }  // namespace mitto

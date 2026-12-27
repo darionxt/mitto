@@ -36,6 +36,7 @@
 
 #include <algorithm>
 
+#include "mitto/dom/clipboard_commands.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/editing_commands_utilities.h"
 #include "mitto/dom/editing_utilities.h"
@@ -258,6 +259,22 @@ bool HandleEditingKeyboardEvent(Document& document,
 
   if (key_code == VKEY_A && modifiers == kControlKey) {
     return SelectAllByKey(document);
+  }
+  constexpr uint32_t kShiftKey = WebInputEvent::kShiftKey;
+  if ((key_code == VKEY_C || key_code == VKEY_INSERT) &&
+      modifiers == kControlKey) {
+    return CopyByKey(document);
+  }
+  if ((key_code == VKEY_X && modifiers == kControlKey) ||
+      (key_code == VKEY_DELETE && modifiers == kShiftKey)) {
+    return CutByKey(document);
+  }
+  if ((key_code == VKEY_V && !(modifiers & ~kShiftKey & ~kControlKey) &&
+       modifiers & kControlKey) ||
+      (key_code == VKEY_INSERT && modifiers == kShiftKey)) {
+    // Control+Shift+V is Chrome's "Paste and Match Style".
+    PasteByKey(document, /*is_plain_text=*/key_code == VKEY_V && has_shift);
+    return true;
   }
   if ((key_code == VKEY_Z && modifiers == kControlKey) ||
       (key_code == VKEY_BACK && modifiers == WebInputEvent::kAltKey)) {

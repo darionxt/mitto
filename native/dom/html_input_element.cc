@@ -106,6 +106,7 @@
 #include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/listed_element.h"
 #include "mitto/dom/mouse_event.h"
+#include "mitto/dom/platform_locale.h"
 #include "mitto/dom/shadow_element_utils.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/text_control_inner_elements.h"
@@ -1214,7 +1215,7 @@ std::optional<std::u16string> HTMLInputElement::AltText() const {
       return *text;
     }
   }
-  return u"Submit";
+  return Locale::DefaultLocale().QueryString(Locale::StringId::kInputAlt);
 }
 
 void HTMLInputElement::RequestAttach() {
