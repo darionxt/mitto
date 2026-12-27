@@ -1,3 +1,7 @@
+// Copyright 2015 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Of Blink's tests, those of a pinch zoom, a scrollbar, printing, find-in-page
 // and foreignObject are not here, as nothing that they test is.
 //
@@ -24,6 +28,7 @@
 #include "mitto/layout/scrollable_area.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/test/dom/boxed_document.h"
+#include "mitto/test/dom/shown_document.h"
 #include "mitto/test/unit_test.h"
 
 namespace mitto {
@@ -253,34 +258,43 @@ TEST(ScrollAnchorTest, FlexboxDelayedAdjustmentRespectsStyleChanges) {
   EXPECT_EQ(ToText(scroller.GetScrollOffset()), "0,100");
 }
 
-// Blink lays nothing out for a `transform` or an `opacity` alone, so what such
-// a change says of the box holds until something else does lay it out.
+// Blink lays nothing out for an inset, an `opacity` or a transform alone, so
+// what such a change says of the box holds until something else lays it out.
 TEST(ScrollAnchorTest, StyleOfTheAnchor) {
-  constexpr std::u16string_view kMarkup =
-      u"<style>body { height: 3000px; margin: 0 }"
-      u"#before, #anchor { height: 100px }</style>"
-      u"<div id=before></div><div id=anchor><p id=p></p></div>";
-  const auto offset_after = [&](std::u16string_view style) {
-    const AnchoredDocument document(kMarkup);
+  // Where the viewport is once 40px more came before the anchor, from 0,130,
+  // after a layout for a style of it that was `from` and is `to`, and one for
+  // that of what is in it, if any.
+  const auto offset_after = [](std::u16string_view from, std::u16string_view to,
+                               std::u16string_view style_of_child = u"") {
+    const AnchoredDocument document(
+        u"<style>body { height: 3000px; margin: 0 }"
+        u"#before, #anchor { height: 100px }</style>"
+        u"<div id=before></div><div id=anchor><p id=p></p></div>");
+    document.SetStyle(u"anchor", from);
+    document.Layout();
     document.ScrollBy(0, 120);
     document.OffsetWith(u"before", u"height: 110px");
-    document.OffsetWith(u"anchor", style);
+    document.OffsetWith(u"anchor", to);
+    if (!style_of_child.empty()) {
+      document.OffsetWith(u"p", style_of_child);
+    }
     return document.OffsetWith(u"before", u"height: 150px");
   };
-  EXPECT_EQ(offset_after(u""), "0,170");
-  EXPECT_EQ(offset_after(u"color: red"), "0,170");
-  EXPECT_EQ(offset_after(u"opacity: 0.5"), "0,170");
-  EXPECT_EQ(offset_after(u"padding-top: 1px"), "0,170");
-  EXPECT_EQ(offset_after(u"transform: translateX(1px)"), "0,130");
-  EXPECT_EQ(offset_after(u"transform: translateX(1px); opacity: 0.5"), "0,130");
-  EXPECT_EQ(offset_after(u"transform: translateX(1px); padding-top: 1px"),
-            "0,170");
+  EXPECT_EQ(offset_after(u"", u"color: red"), "0,170");
+  EXPECT_EQ(offset_after(u"", u"padding-left: 1px"), "0,170");
+  EXPECT_EQ(offset_after(u"", u"left: 1px"), "0,130");
+  EXPECT_EQ(offset_after(u"", u"transform-origin: 0 0"), "0,130");
+  EXPECT_EQ(offset_after(u"", u"left: 1px; padding-left: 1px"), "0,170");
+  EXPECT_EQ(offset_after(u"", u"left: 1px", u"height: 5px"), "0,170");
 
-  const AnchoredDocument document(kMarkup);
-  document.ScrollBy(0, 120);
-  document.OffsetWith(u"anchor", u"transform: translateX(1px)");
-  document.OffsetWith(u"p", u"height: 5px");
-  EXPECT_EQ(document.OffsetWith(u"before", u"height: 150px"), "0,170");
+  constexpr std::u16string_view kTransform = u"transform: translateX(1px)";
+  EXPECT_EQ(offset_after(kTransform, u"transform: translateX(2px)"), "0,130");
+  // A stacking context starts or ends.
+  EXPECT_EQ(offset_after(u"", kTransform), "0,170");
+  EXPECT_EQ(offset_after(kTransform, u""), "0,170");
+  EXPECT_EQ(offset_after(u"opacity: 0.5",
+                         u"opacity: 0.5; transform: translateX(1px)"),
+            "0,130");
 }
 
 TEST(ScrollAnchorTest, SerializeAnchorSimple) {
@@ -495,6 +509,18 @@ TEST(ScrollAnchorTest, RestoreAnchorNotOfAViewportWithoutAnchoring) {
   const AnchoredDocument document(base::StrCat(
       {u"<style>html { overflow-anchor: none }</style>", kTwoBlocks}));
   EXPECT_EQ(document.Restore(u"#block2", ScrollOffset()), "none");
+}
+
+// Nothing waits for a frame that would not without scroll anchoring.
+TEST(ScrollAnchorTest, NoFrameWhereNothingHasScrolled) {
+  ShownDocument document(kTwoBlocks);
+  EXPECT_EQ(document.TopOf(u"block2"), 100);
+  document.RunFrame();
+  EXPECT_FALSE(document.WaitsForFrame());
+  document.SetStyle(u"block1", u"height: 120px");
+  EXPECT_FALSE(document.WaitsForFrame());
+  EXPECT_EQ(document.TopOf(u"block2"), 120);
+  EXPECT_FALSE(document.WaitsForFrame());
 }
 
 TEST(ScrollAnchorTest, DeleteAnonymousBlock) {

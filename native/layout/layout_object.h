@@ -853,8 +853,9 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool is_subgrid_min_max_sizes_cache_dirty_ : 1 = true;
   bool is_table_column_constraints_dirty_ : 1 = false;
   bool scroll_anchor_disabling_style_changed_ : 1 = false;
-  // Whether it is laid out only for how it is drawn, which Blink does not do.
-  bool needs_layout_for_paint_alone_ : 1 = false;
+  // Whether it is laid out for a change of its style alone for which Blink does
+  // not, so that what the change says of scroll anchoring stays.
+  bool needs_layout_for_style_alone_ : 1 = false;
 
   bool may_contain_anchor_ : 1 = false;
   bool whitespace_children_may_change_ : 1 = false;

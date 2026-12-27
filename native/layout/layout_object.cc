@@ -22,6 +22,10 @@
 // Copyright (c) 2011, Code Aurora Forum. All rights reserved.
 // Copyright (C) Research In Motion Limited 2011. All rights reserved.
 // Copyright (C) 2012 Google Inc. All rights reserved.
+// Copyright (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -40,6 +44,7 @@
 //
 // Copyright 2022 The Chromium Authors
 // Copyright 2014 The Chromium Authors
+// Copyright 2017 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -120,16 +125,35 @@ bool NeedsLayoutAfter(const ComputedStyle& old_style,
   return !(*builder.BuildStyle() == new_style);
 }
 
-// Whether that is so for more than how Chrome's compositor draws the box, for
-// which Blink does no layout.
+// Whether that is so for more than the properties by which Blink lays no box
+// out: an inset at most has the containing block laid out, and `opacity` and
+// the properties of a transform matter to painting alone, unless a stacking
+// context starts or ends with them.
 bool NeedsLayoutInBlinkAfter(const ComputedStyle& old_style,
                              const ComputedStyle& new_style) {
+  if (old_style.IsStackingContextWithoutContainment() !=
+      new_style.IsStackingContextWithoutContainment()) {
+    return true;
+  }
   ComputedStyleBuilder builder(old_style);
+  builder.SetTop(new_style.Top());
+  builder.SetRight(new_style.Right());
+  builder.SetBottom(new_style.Bottom());
+  builder.SetLeft(new_style.Left());
   builder.SetOpacity(new_style.Opacity());
   builder.SetTransform(new_style.Transform());
   builder.SetTranslate(base::WrapRefCounted(new_style.Translate()));
   builder.SetRotate(base::WrapRefCounted(new_style.Rotate()));
   builder.SetScale(base::WrapRefCounted(new_style.Scale()));
+  builder.SetOffsetAnchor(new_style.OffsetAnchor());
+  builder.SetOffsetDistance(new_style.OffsetDistance());
+  builder.SetOffsetPath(base::WrapRefCounted(new_style.OffsetPath()));
+  builder.SetOffsetPosition(new_style.OffsetPosition());
+  builder.SetOffsetRotate(new_style.OffsetRotate());
+  builder.SetPerspective(new_style.Perspective());
+  builder.SetPerspectiveOrigin(new_style.PerspectiveOrigin());
+  builder.SetTransformBox(new_style.TransformBox());
+  builder.SetTransformOrigin(new_style.GetTransformOrigin());
   builder.SetHasCurrentOpacityAnimation(new_style.HasCurrentOpacityAnimation());
   builder.SetHasCurrentTransformAnimation(
       new_style.HasCurrentTransformAnimation());
@@ -791,7 +815,7 @@ void LayoutObject::SetScrollAnchorDisablingStyleChangedOnAncestor() {
 void LayoutObject::SetNeedsLayout(MarkingBehavior mark_parents) {
   const bool already_needed_layout = self_needs_full_layout_;
   self_needs_full_layout_ = true;
-  needs_layout_for_paint_alone_ = false;
+  needs_layout_for_style_alone_ = false;
   is_subgrid_min_max_sizes_cache_dirty_ = true;
   is_table_column_constraints_dirty_ = true;
   if (!already_needed_layout && mark_parents == kMarkContainerChain) {
@@ -824,12 +848,11 @@ void LayoutObject::SetNeedsSimplifiedLayout() {
 
 void LayoutObject::ClearNeedsLayout() {
   ever_had_layout_ = true;
-  if (child_needs_full_layout_ || needs_simplified_layout_) {
-    needs_layout_for_paint_alone_ = false;
-  }
-  if (!needs_layout_for_paint_alone_) {
+  if (!needs_layout_for_style_alone_ || child_needs_full_layout_ ||
+      needs_simplified_layout_) {
     scroll_anchor_disabling_style_changed_ = false;
   }
+  needs_layout_for_style_alone_ = false;
   self_needs_full_layout_ = false;
   child_needs_full_layout_ = false;
   needs_simplified_layout_ = false;
@@ -1011,12 +1034,12 @@ void LayoutObject::StyleDidChange(const ComputedStyle* old_style,
   if (new_style.HasAnchorFunctionsWithoutEvaluator() ||
       NeedsLayoutAfter(*old_style, new_style)) {
     // LayoutBox::TransformsChangeMayRequireLayout() asks for an anchor in it.
-    const bool is_for_paint_alone =
-        (!self_needs_full_layout_ || needs_layout_for_paint_alone_) &&
+    const bool is_for_style_alone =
+        (!self_needs_full_layout_ || needs_layout_for_style_alone_) &&
         !new_style.HasAnchorFunctionsWithoutEvaluator() &&
         !MayContainAnchor() && !NeedsLayoutInBlinkAfter(*old_style, new_style);
     SetNeedsLayoutAndIntrinsicWidthsRecalc();
-    needs_layout_for_paint_alone_ = is_for_paint_alone;
+    needs_layout_for_style_alone_ = is_for_style_alone;
   }
 }
 
