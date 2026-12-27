@@ -102,6 +102,9 @@ void InputReceiver::Take(InputStep step) {
       JoinWaitingInput(step.window, widget, /*joins_moves=*/false);
     }
     widget.HandleMouseEvent(mouse->event);
+    if (mouse->comes_twice) {
+      widget.HandleMouseEvent(mouse->event);
+    }
     if (mouse->event.IsButton()) {
       EventLoop::Get()->DidHandleDiscreteInput();
     }

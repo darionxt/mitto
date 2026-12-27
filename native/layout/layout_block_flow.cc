@@ -45,6 +45,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/node.h"
+#include "mitto/layout/forms/layout_text_control_inner_editor.h"
 #include "mitto/layout/inline/inline_node_data.h"
 
 namespace mitto {
@@ -55,11 +56,19 @@ namespace {
 // returned, and there are inline children, an anonymous block wrapper needs to
 // be created.
 bool AllowsInlineChildren(const LayoutBlockFlow& block) {
-  return !block.IsMulticolContainer();
+  const auto* const inner_editor =
+      DynamicTo<LayoutTextControlInnerEditor>(block);
+  return !block.IsMulticolContainer() &&
+         !(inner_editor && inner_editor->IsMultiline());
+}
+
+bool IsInnerEditorChild(const LayoutBlockFlow& block) {
+  return block.Parent() && block.Parent()->IsTextControlInnerEditor();
 }
 
 bool IsMergeableAnonymousBlock(const LayoutBlockFlow& block) {
-  return block.IsAnonymousBlockFlow() && !block.BeingDestroyed();
+  return block.IsAnonymousBlockFlow() && !block.BeingDestroyed() &&
+         !IsInnerEditorChild(block);
 }
 
 const LayoutObject* PreviousSiblingIgnoringOutsideListMarker(

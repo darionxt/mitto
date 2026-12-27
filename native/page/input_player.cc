@@ -321,7 +321,8 @@ void InputPlayer::PostReports(const std::vector<MachineMouse::Report>& reports,
     step.call = call;
     step.window = report.window;
     step.what = InputStep::Mouse{.event = report.event,
-                                 .may_have_closed = report.window != window};
+                                 .may_have_closed = report.window != window,
+                                 .comes_twice = report.comes_twice};
     post_.Run(std::move(step));
   }
 }

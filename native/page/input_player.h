@@ -65,6 +65,8 @@ struct InputStep {
   struct Mouse {
     WebMouseEvent event;
     bool may_have_closed = false;
+    // MachineMouse::Report's.
+    bool comes_twice = false;
   };
   // The wheel turns over `window`.
   struct Wheel {
