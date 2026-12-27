@@ -187,6 +187,7 @@
 #include "mitto/dom/transform_source.h"
 #include "mitto/dom/tree_walker.h"
 #include "mitto/dom/trusted_types_util.h"
+#include "mitto/dom/visual_viewport.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/encoding/text_codec.h"
@@ -3438,7 +3439,18 @@ void Document::SetLoadTiming(DocumentLoadTiming* timing) {
 
 DocumentParser& Document::OpenForNavigation(DocumentParser::Client& client,
                                             DocumentParser::Kind kind) {
-  return ImplicitOpen(&client, kind);
+  DocumentParser& parser = ImplicitOpen(&client, kind);
+  // A window that the document took over has its listeners still, which only
+  // the last document has laid out for. Before the parser is there, the
+  // document would look like one that has loaded.
+  const VisualViewport* const visual_viewport =
+      window_ ? window_->ExistingVisualViewport() : nullptr;
+  if (window_ &&
+      (window_->HasEventListeners(u"resize") ||
+       (visual_viewport && visual_viewport->HasEventListeners(u"resize")))) {
+    EnsureFrameScrolling().ResizeListenersChanged();
+  }
+  return parser;
 }
 
 DocumentParser& Document::ImplicitOpen(DocumentParser::Client* client,

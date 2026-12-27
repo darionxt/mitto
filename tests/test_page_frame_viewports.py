@@ -92,6 +92,12 @@ class _PageHandler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(page or b"")
 
+    @classmethod
+    def hold_all(cls) -> None:
+        """Hold again what earlier runs have released."""
+        with cls._lock:
+            cls._released.clear()
+
     def _event(self, number: str) -> threading.Event:
         with self._lock:
             return self._released[number]
@@ -107,6 +113,8 @@ def _run(script: str) -> str:
         pytest.skip(f"no native library; set {_native.LIBRARY_ENV_VAR} to run this test")
     if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
         pytest.skip("no Page program beside the library")
+    # A worker that comes back to these tests runs the cases again.
+    _PageHandler.hold_all()
     server = QuietServer(("127.0.0.1", 0), _PageHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()

@@ -423,7 +423,8 @@
     run(`zoom: an SVG document with zoomAndPan, ${name}`, async () => {
       await build(`<iframe id=a src="/fixed-zoom-svg" width=200 height=100></iframe>`);
       const w = $("a").contentWindow;
-      const read = () => `${w.devicePixelRatio / devicePixelRatio} ${view(w)}`;
+      // The first size by a new zoom hangs on the platform, unless something has laid out before.
+      const read = () => [w.devicePixelRatio / devicePixelRatio, $("a").offsetWidth && view(w)].join(" ");
       const results = [read()];
       for (const step of steps) {
         step($("a"), w.document.documentElement);

@@ -59,12 +59,10 @@
 #include "mitto/dom/close_watcher.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/focus_controller.h"
-#include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/frame_widget.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/page_animator.h"
 #include "mitto/dom/remote_window.h"
-#include "mitto/dom/visual_viewport.h"
 #include "mitto/dom/window.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
 #include "ui/gfx/geometry/size.h"
@@ -129,14 +127,6 @@ void Frame::DidShowDocument(Window& window) {
     if (window.GetDocument().IsSVGDocument()) {
       owner->UpdateFrameZoom();
     }
-  }
-  // A window that the document took over has its listeners still, which only
-  // the last document has laid out for.
-  const VisualViewport* const visual_viewport = window.ExistingVisualViewport();
-  if (!window.GetDocument().ExistingFrameScrolling() &&
-      (window.HasEventListeners(u"resize") ||
-       (visual_viewport && visual_viewport->HasEventListeners(u"resize")))) {
-    window.GetDocument().EnsureFrameScrolling().ResizeListenersChanged();
   }
   const RendererProcess process = window.Process();
   std::erase_if(remote_windows_,
