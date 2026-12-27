@@ -1403,7 +1403,8 @@ def test_a_traversal_goes_nowhere_while_one_waits_whose_response_is_quick(
         navigation = _next_document(page)
         assert (navigation.url, navigation.restored) == (c, restored)
         # The response of the first back(), or its restore, is there before the task of the second ask runs. Chrome's
-        # browser took both asks before it, and ignores the second, five times of five in Chrome for Testing 157.
+        # browser took both asks before it, and ignores the second, five times of five in Chrome for Testing 157 for
+        # those that load.
         page.evaluate(f"{_BUSY}; history.back(); {second}; 0")
         navigation = _next_document(page)
         assert (navigation.url, navigation.restored) == (b, restored)
