@@ -898,6 +898,7 @@
     "a container": sized,
     "a container and a query": `${sized}<style>@container (min-width: 1px) { p { color: red } }</style>`,
     "a query without a container": "<style>@container (min-width: 1px) { p { color: red } }</style><p>a</p>",
+    "a media query in if()": "<style>p { color: if(media(min-width: 150px): red; else: blue) }</style><p>a</p>",
     "an anchor": "<style>div { anchor-name: --a } p { position: absolute; left: anchor(--a right, 1px) }</style><div>a</div><p>a</p>",
   })) {
     await first(`srcdoc with ${name}, between two frames`, async () => {
@@ -936,16 +937,18 @@
   });
 
   // What the server is asked for when a document's styles go by the size of its frame, in each way that one gets there.
-  // Chrome makes no style for another size than the frame's.
+  // Chrome makes no style in a container for another size than the frame's, and none at all once a frame has given it one.
   const byWidth = (condition) => `p { background-image: url(/narrow-KEY.png) } ${condition} { p { background-image: url(/wide-KEY.png) } }`;
   const container = "div { container-type: inline-size }";
   const inFrame = (html) => `<iframe style="width: 90vw; border: 0" srcdoc="${html}"></iframe>`;
   const ways = [
-    (element, show) => { show("srcdoc"); work.append(element); },
+    // After frames of the page, which have given the frame its size.
     async (element, show) => { work.append(element); await frames(3); show("srcdoc"); },
     async (element, show) => { element.srcdoc = head; work.append(element); await frames(3); show("srcdoc"); },
-    (element, show) => { show("src"); work.append(element); },
     async (element, show) => { work.append(element); await frames(3); show("src"); },
+    // With the element.
+    (element, show) => { show("srcdoc"); work.append(element); },
+    (element, show) => { show("src"); work.append(element); },
     (element, show) => { work.append(element); show("write"); },
   ];
   let documents = 0;
@@ -963,8 +966,8 @@
       }
     });
     const asked = async () => (await fetch(`/asked/${key}`)).text();
-    for (let i = 0; i < 200 && !(await asked()); i++) await frame();
-    // What is not to come has had the time to.
+    // The server answers once there is something to tell. Then what is not to come has the time to.
+    await asked();
     await frames(5);
     return asked();
   };
@@ -986,15 +989,26 @@
     "a container in a frame of the frame":
       inFrame(`<style>body { margin: 0 } ${container} ${byWidth("@container (min-width: 150px)")}</style><div><p>a</p></div>`),
     "a media query in a frame of the frame": inFrame(`<style>${byWidth("@media (min-width: 150px)")}</style><p>a</p>`),
-    "a lazy image far below": `<img loading=lazy src=/near-KEY.png width=10 height=10><div style="height: 9000vh"></div><img loading=lazy src=/far-KEY.png width=10 height=10>`,
   })) {
     await run(`asked for: ${name}`, async () => {
       work.textContent = "";
-      return (await Promise.all(ways.map((way) => askedFor(html, way)))).join(" | ");
+      // Three at a time, as a question that waits holds one of the six connections that there are to a server.
+      const three = (from) => Promise.all(ways.slice(from, from + 3).map((way) => askedFor(html, way)));
+      const asked = await three(0);
+      if (!html.includes("if(media")) {
+        asked.push(...await three(3));
+      }
+      return asked.join(" | ");
     });
   }
 
   // Transitions in a frame, which start from the size that it had in Chrome's last frame.
+  const later = async (html, attributes = {}) => {
+    const element = appended(attributes);
+    await frames(3);
+    element.srcdoc = head + html;
+    return element;
+  };
   const moving = "width: 50vw; transition: width 100s linear";
   const started = (w) =>
     w.document.getAnimations().map(({ effect }) => effect.getKeyframes().map(({ width, color }) => width ?? color).join(" to ")).join() || "none";

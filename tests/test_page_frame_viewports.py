@@ -73,10 +73,11 @@ _CHROME_CASES: dict[str, str] = _RECORD["cases"] | _RECORD["windows_cases"]
 class _PageHandler(http.server.BaseHTTPRequestHandler):
     """Serves `_PAGES`, `_HELD` once it may, the page that "/echo/" has in its path, and an empty 404 at any other path.
 
-    "/asked/<key>" lists the files with that key in their name that were asked for, in the order of their names.
+    "/asked/<key>" lists the files with that key in their name that were asked for, in the order of their names, once
+    there is one.
     """
 
-    _lock = threading.Lock()
+    _lock = threading.Condition()
     _asked: ClassVar[list[str]] = []
     _released: ClassVar[defaultdict[str, threading.Event]] = defaultdict(threading.Event)
 
@@ -98,6 +99,7 @@ class _PageHandler(http.server.BaseHTTPRequestHandler):
         else:
             with self._lock:
                 self._asked.append(kind)
+                self._lock.notify_all()
         self.send_response(404 if page is None else 200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(page or b"")))
@@ -113,6 +115,7 @@ class _PageHandler(http.server.BaseHTTPRequestHandler):
 
     def _files_asked_for(self, key: str) -> bytes:
         with self._lock:
+            self._lock.wait_for(lambda: any(key in name for name in self._asked), _TIMEOUT_SECONDS)
             return ", ".join(sorted(name.replace(key, "") for name in self._asked if key in name)).encode()
 
     def _event(self, number: str) -> threading.Event:
