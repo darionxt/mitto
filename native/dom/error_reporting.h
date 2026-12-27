@@ -123,6 +123,10 @@ using ReportToConsole = base::FunctionRef<void(v8::Local<v8::Value> exception,
 // listener canceled it. An error thrown while the error listeners run goes to
 // the console alone, after the one they run for. Without a context, it goes
 // to the console alone.
+//
+// Without an `exception`, it is an error that no script threw, whose event has
+// the document's URL, the line that its parser is at, if it is at one, and no
+// error (bindings::ReportErrorWithoutException()).
 void ReportUncaughtError(v8::Isolate* isolate,
                          v8::Local<v8::Message> message,
                          v8::Local<v8::Value> exception,
@@ -138,7 +142,7 @@ std::u16string ExtractMessageForConsole(v8::Isolate* isolate,
 // What the console says of `exception`, an error that no listener canceled,
 // whose ErrorEvent said `text`, as Blink's ErrorEvent::MessageForConsole()
 // gives it: "Uncaught " and ExtractMessageForConsole() if it gives anything,
-// and else `text`.
+// and else `text`. `exception` is empty for an error that no script threw.
 std::u16string MessageForConsole(v8::Isolate* isolate,
                                  v8::Local<v8::Value> exception,
                                  const std::u16string& text);

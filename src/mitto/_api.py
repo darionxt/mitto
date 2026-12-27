@@ -272,7 +272,7 @@ class Session:
         require_type("url", url, str, "text")
         encode_url(url)
         seconds = to_seconds(timeout)
-        page = Page(self._state.open_page(url), url, Typist(self._state.typing_style))
+        page = Page(self._state.open_page(url), url, Typist(self._state.typing_style), self._state.machine.scale)
         if url == ABOUT_BLANK:
             return page
         try:

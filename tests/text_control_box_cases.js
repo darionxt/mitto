@@ -207,6 +207,14 @@
       ].map((attributes) => `<style>input { field-sizing: content }</style><input ${attributes}>`),
     ),
   );
+  run("field: calc() widths in a box as narrow as its content", () =>
+    ["50%", "calc(50% + 500px)", "calc(50% + 5px)"]
+      .map((width) => {
+        build(`<div id=a style="width: min-content"><input size=1 style="width: ${width}"></div>`);
+        return `${size($("a"))} ${size(work.querySelector("input"))}`;
+      })
+      .join("|"),
+  );
   run("field: getComputedStyle()", () => {
     build('<input id=a style="padding: 5px"><input id=b style="box-sizing: border-box; padding: 5px"><input id=c hidden>');
     return ["a", "b", "c"].map((id) => `${getComputedStyle($(id)).width} ${getComputedStyle($(id)).height}`).join("|");
@@ -421,6 +429,19 @@
       })
       .join(" ");
   });
+  run("hard lines: white space without a box", () =>
+    ["", "readonly"]
+      .map((attributes) =>
+        ["abc\n   ", "   \nabc", "abc\n   \nde", "   ", "abc   ", "ab  cd  efgh"]
+          .map((value) => {
+            build(`<form id=f><textarea id=a name=a cols=5 rows=9 wrap=hard ${attributes} style="white-space: normal"></textarea></form>`);
+            $("a").value = value;
+            return sent($("f"));
+          })
+          .join(" "),
+      )
+      .join(" | "),
+  );
   run("hard lines: directions", () =>
     ["dir=rtl", 'style="direction: rtl; text-align: left"', 'style="writing-mode: vertical-rl"', "dirname=d dir=auto"]
       .map((attributes) => {
@@ -480,6 +501,25 @@
       found("b", 18, 10), found("b", 5, 30), found("b", 18, 30), found("b", 50, 10)];
     CSS.highlights.clear();
     return results.join(" ");
+  });
+  run("hit: highlights of two trees", () => {
+    build("<p id=p style='margin: 0; position: absolute; left: 0; top: 0'>abcd</p><div id=host style='position: absolute; left: 0; top: 0'></div>");
+    const shadow = $("host").attachShadow({ mode: "open" });
+    shadow.innerHTML = "<input value=abcd style='margin: 0; border: 0; padding: 0; font: inherit'>";
+    const node = $("p").firstChild;
+    const both = new Highlight(new StaticRange({ startContainer: node, startOffset: 0, endContainer: node, endOffset: 4 }));
+    both.add(shadow.querySelector("input").createValueRange(0, 4));
+    CSS.highlights.set("both", both);
+    const results = [];
+    for (const zIndex of [1, -1]) {
+      $("p").style.zIndex = zIndex;
+      for (const options of [{}, { shadowRoots: [shadow] }]) {
+        const hits = CSS.highlights.highlightsFromPoint(18, 10, options);
+        results.push(hits.map((hit) => hit.ranges.map((range) => range.constructor.name).join("+")).join(" ") || "none");
+      }
+    }
+    CSS.highlights.clear();
+    return results.join("|");
   });
   run("hit: a line cut by text-overflow", () => {
     build(`<input id=a size=10 value="${letters}" style="text-overflow: '-'">`);

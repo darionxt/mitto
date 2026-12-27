@@ -114,6 +114,20 @@
   "image map: names": "first first a a second a",
   "video: a positioned box before one with controls": "over a a",
   "video: a z-index in a grid with controls": "over",
-  "video: a z-index in a grid without controls": "a"
+  "video: a z-index in a grid without controls": "a",
+  "animation: of a marker whose image fails": "0 0 []",
+  "animation: of a marker whose image loads": "1 1 [start::marker]",
+  "animation: of a marker whose next image fails": "1 1 [start::marker] 0 0 [start::marker,cancel::marker]",
+  "animation: of content whose image fails": "1 1 [start::before]",
+  "animation: that hides content of an image": "1 1 [start::before] 400x40 400x0 400x0 400x40 400x40 true [start::before]",
+  "animation: that names an image in content": "1 1 [start::before] 400x40",
+  "animation: of the width of an image": "1 1 [start] 50x37.5",
+  "animation: of the width of an image whose content fails": "1 1 [start] 50x37.5",
+  "animation: of the width of an element of content": "1 1 [start] 50x37.5",
+  "animation: of the width of a video": "1 1 [start] 50x150",
+  "animation: to revert of the attributes of an image": "40x30",
+  "animation: to revert of the attributes of a frame": "300x150",
+  "animation: to revert-layer of the attributes of an image": "44x33",
+  "animation: to revert-layer of the attributes of a frame": "44x33"
  }
 }

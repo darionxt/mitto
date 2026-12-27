@@ -35,6 +35,7 @@
 #include "mitto/style/cascade_expansion.h"
 #include "mitto/style/css_flip_revert_value.h"
 #include "mitto/style/css_length_conversion.h"
+#include "mitto/style/css_to_length_conversion_data.h"
 #include "mitto/style/interpolation/active_interpolations.h"
 #include "mitto/style/interpolation/interpolation.h"
 #include "mitto/style/interpolation/interpolation_environment.h"
@@ -66,6 +67,27 @@ bool TakesTree(const CssValue& value) {
   }
   return CssMathFunctionValue::Is(value) || CssCustomIdentValue::Is(value) ||
          CssScopedKeywordValue::Is(value) || CssCounterContentValue::Is(value);
+}
+
+// `value`, which takes a tree, with what its functions find in that of `data`
+// in their place.
+scoped_refptr<const CssValue> WithoutTreeFunctions(
+    scoped_refptr<const CssValue> value,
+    const CssToLengthConversionData& data) {
+  const auto* const math = DynamicTo<CssMathFunctionValue>(value.get());
+  if (math && HasTreeFunctions(*math)) {
+    return ResolveTreeFunctions(*math, data);
+  }
+  if (value->type() != CssValue::Type::kValueList) {
+    return value;
+  }
+  const auto& list = To<CssValueList>(*value);
+  CssValueList::Values items;
+  items.reserve(list.size());
+  for (const scoped_refptr<const CssValue>& item : list) {
+    items.push_back(WithoutTreeFunctions(item, data));
+  }
+  return base::MakeRefCounted<CssValueList>(list.separator(), std::move(items));
 }
 
 // The origin that `revert` in a declaration of `origin` goes back to.
@@ -113,20 +135,20 @@ void StyleCascade::ApplyInterpolations(
 StyleCascade::Value StyleCascade::ResolveKeyframeValue(
     const CssPropertyRef& property,
     const CssValue& value,
+    StyleTreeId tree,
     CascadeResolver& resolver) {
   const base::AutoReset<std::optional<const Node*>> reset_tree(
       &anchor_functions_tree_, std::nullopt);
+  const Node* const tree_root = state_.element().FindTreeRoot(tree);
   CascadeOrigin origin = CascadeOrigin::kAnimation;
-  Value resolved =
-      Resolve(property, value, CascadePriority(origin), origin, resolver);
-  // The values of all keyframes are applied together, so one that
-  // `revert-layer` goes back to asks its own tree for anchors here.
-  if (anchor_functions_tree_) {
-    if (const auto* const math =
-            DynamicTo<CssMathFunctionValue>(resolved.get())) {
-      state_.SetValueTree(*anchor_functions_tree_);
-      resolved = ResolveAnchorFunctions(*math, state_.LengthConversionData());
-    }
+  Value resolved = Resolve(property, value, tree_root, CascadePriority(origin),
+                           origin, resolver);
+  // The values of all keyframes are applied together, so each asks its own tree
+  // here, which is another one for what `revert-layer` goes back to.
+  if (TakesTree(*resolved) && (tree_root || anchor_functions_tree_)) {
+    state_.SetValueTree(anchor_functions_tree_.value_or(tree_root));
+    resolved = WithoutTreeFunctions(std::move(resolved),
+                                    state_.LengthConversionData());
   }
   // Working out a reference may have left that of another value.
   state_.SetValueTree(nullptr);
@@ -135,6 +157,14 @@ StyleCascade::Value StyleCascade::ResolveKeyframeValue(
     return invalid->IsCyclic() ? nullptr : Unset();
   }
   return resolved;
+}
+
+void StyleCascade::ApplyKeyframeValue(const CssPropertyRef& property,
+                                      const CssValue& value,
+                                      StyleTreeId tree) {
+  state_.SetValueTree(TakesTree(value) ? state_.element().FindTreeRoot(tree)
+                                       : nullptr);
+  ApplyProperty(property, value, state_);
 }
 
 void StyleCascade::ApplyCollected() {
@@ -334,13 +364,14 @@ void StyleCascade::LookupAndApply(const CssPropertyRef& property,
   // Resolving it can apply another property first.
   const base::AutoReset<std::optional<const Node*>> reset_tree(
       &anchor_functions_tree_, std::nullopt);
+  const Node* const tree = TreeOf(*priority);
   const Value value = Resolve(
       property, origin == CascadeOrigin::kNone ? *Unset() : ValueAt(*priority),
-      *priority, origin, resolver);
+      tree, *priority, origin, resolver);
   // EnsureScopedValue(): this declaration's tree also for the value of another
   // rule that it reverts to, but for anchor functions, which have one already.
-  state_.SetValueTree(anchor_functions_tree_.value_or(
-      TakesTree(*value) ? TreeOf(*priority) : nullptr));
+  state_.SetValueTree(
+      anchor_functions_tree_.value_or(TakesTree(*value) ? tree : nullptr));
   ApplyProperty(property, *value, state_);
 }
 
@@ -356,11 +387,11 @@ void StyleCascade::ApplyInterpolationsOf(const CssPropertyRef& property,
 
 StyleCascade::Value StyleCascade::Resolve(const CssPropertyRef& property,
                                           const CssValue& value,
+                                          const Node* tree,
                                           CascadePriority priority,
                                           CascadeOrigin& origin,
                                           CascadeResolver& resolver) {
-  Value result =
-      ResolveSubstitutions(property, value, TreeOf(priority), resolver);
+  Value result = ResolveSubstitutions(property, value, tree, resolver);
   if (IsKeyword(*result, CssValueId::kRevert)) {
     const CascadeOrigin target = TargetOriginForRevert(origin);
     return ResolveRevertTo(target == CascadeOrigin::kNone
@@ -383,7 +414,7 @@ StyleCascade::Value StyleCascade::Resolve(const CssPropertyRef& property,
                            priority, origin, resolver);
   }
   if (const auto* const flip = DynamicTo<CssFlipRevertValue>(result.get())) {
-    return ResolveFlipRevert(property, *flip, priority, origin, resolver);
+    return ResolveFlipRevert(property, *flip, tree, priority, origin, resolver);
   }
   if (origin == CascadeOrigin::kAuthor) {
     resolver.AddAuthorFlags(property.Flags());
@@ -393,7 +424,7 @@ StyleCascade::Value StyleCascade::Resolve(const CssPropertyRef& property,
     // ResolveMathFunction(). A flipped value has been here already, with the
     // tree of the declaration that it was in.
     if (!anchor_functions_tree_) {
-      anchor_functions_tree_ = TreeOf(priority);
+      anchor_functions_tree_ = tree;
     }
     state_.SetValueTree(*anchor_functions_tree_);
     // The value of another property, which a flip takes it from, has its own
@@ -547,6 +578,7 @@ StyleCascade::Value StyleCascade::ResolvePendingSubstitution(
 StyleCascade::Value StyleCascade::ResolveFlipRevert(
     const CssPropertyRef& property,
     const CssFlipRevertValue& value,
+    const Node* tree,
     CascadePriority priority,
     CascadeOrigin& origin,
     CascadeResolver& resolver) {
@@ -558,7 +590,7 @@ StyleCascade::Value StyleCascade::ResolveFlipRevert(
   const Value flipped = TryValueFlips::FlipValue(
       from.id(), *unflipped, value.transform(),
       state_.anchor_evaluator()->ContainerWritingDirection());
-  return Resolve(property, *flipped, priority, origin, resolver);
+  return Resolve(property, *flipped, tree, priority, origin, resolver);
 }
 
 StyleCascade::Value StyleCascade::ResolveRevertTo(
@@ -572,7 +604,7 @@ StyleCascade::Value StyleCascade::ResolveRevertTo(
     return Unset();
   }
   origin = to->Origin();
-  return Resolve(property, ValueAt(*to), *to, origin, resolver);
+  return Resolve(property, ValueAt(*to), TreeOf(*to), *to, origin, resolver);
 }
 
 const CssValue& StyleCascade::ValueAt(CascadePriority priority) const {

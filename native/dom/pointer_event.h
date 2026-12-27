@@ -55,6 +55,9 @@ class PointerEvent final : public MouseEvent {
   int32_t PersistentDeviceId() const { return persistent_device_id_; }
   std::vector<PointerEvent*> GetCoalescedEvents() const;
   std::vector<PointerEvent*> GetPredictedEvents() const;
+  // Adds one of the events that the person's input made and this event stands
+  // for, in their order, before the event is dispatched.
+  void AddCoalescedEvent(PointerEvent& event);
 
   // MouseEvent:
   double ScreenX() const override;

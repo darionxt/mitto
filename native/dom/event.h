@@ -35,6 +35,7 @@
 #include <stdint.h>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "base/time/time.h"
@@ -45,10 +46,12 @@
 
 namespace mitto {
 
+class CSSPseudoElement;
 class EventDispatcher;
 class EventPath;
 class EventTarget;
 class Node;
+class PseudoElement;
 
 enum class DispatchEventResult;
 
@@ -146,6 +149,8 @@ class Event : public bindings::ScriptWrappable {
     stop_immediate_propagation_ = stop;
   }
   void SetTrusted(bool trusted) { trusted_ = trusted; }
+  // For the listeners of a prefixed type, which have the event of the other.
+  void SetType(std::u16string type) { type_ = std::move(type); }
   void SetComposed(bool composed) { composed_ = composed; }
   void SetHandlingPassive(PassiveMode mode) { handling_passive_ = mode; }
   void SetTarget(EventTarget* target);
@@ -205,6 +210,12 @@ class Event : public bindings::ScriptWrappable {
     copy_event_path_from_underlying_event_ = true;
   }
 
+  // Blink's Event::pseudoTarget(), which the interfaces have that a
+  // pseudo-element gets events of: the one that a dispatch went to, for a
+  // listener that sees its element, but for events of the mouse's way over it.
+  CSSPseudoElement* PseudoTarget() const;
+  void SetPseudoElementTarget(PseudoElement& pseudo_element_target);
+
   // Works out the event's path from `node`, for a dispatch there.
   void InitEventPath(Node& node);
   EventPath* GetEventPath() const { return event_path_.Get(); }
@@ -234,6 +245,7 @@ class Event : public bindings::ScriptWrappable {
   base::TimeTicks created_;
   cppgc::Member<EventTarget> target_;
   cppgc::Member<EventTarget> current_target_;
+  cppgc::Member<CSSPseudoElement> pseudo_element_target_;
   cppgc::Member<const Event> underlying_event_;
   cppgc::Member<EventPath> event_path_;
   // The related target that started as ReferenceSource(), once a dispatch has

@@ -84,6 +84,7 @@
 #include "mitto/dom/dom_token_list.h"
 #include "mitto/dom/dom_tree_version.h"
 #include "mitto/dom/editor.h"
+#include "mitto/dom/event_handler.h"
 #include "mitto/dom/event_handler_attributes.h"
 #include "mitto/dom/fragment_parser.h"
 #include "mitto/dom/html_element_factory.h"
@@ -106,6 +107,7 @@
 #include "mitto/dom/property_set_css_style_declaration.h"
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/render_blocking_resource_manager.h"
+#include "mitto/dom/resize_observation.h"
 #include "mitto/dom/script_values.h"
 #include "mitto/dom/selector_query.h"
 #include "mitto/dom/shadow_root.h"
@@ -296,6 +298,7 @@ void Element::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(class_list_);
   visitor->Trace(pseudo_elements_);
   visitor->Trace(element_animations_);
+  visitor->Trace(resize_observer_data_);
   visitor->Trace(part_);
   visitor->Trace(dataset_);
   visitor->Trace(focusgroup_last_focused_);
@@ -2698,6 +2701,9 @@ Node* Element::CloneWithoutChildren(Document& document) const {
   if (&document != &GetDocument() && GetDocument().NamesStyleImages()) {
     document.StyleImageNames()->DidNameImage();
   }
+  if (&document != &GetDocument() && GetDocument().MayAnimateStyles()) {
+    document.StyleAnimationUse()->DidUseAnimation();
+  }
   if (!attributes_.empty()) {
     document.IncDOMTreeVersion();
   }
@@ -2855,7 +2861,28 @@ void Element::SetPseudoElement(PseudoId pseudo_id,
     }
     pseudo_elements_ = bindings::MakeGarbageCollected<PseudoElementData>();
   }
+  // PseudoElement::Dispose() of the one that goes. Its boxes went before it,
+  // and its parent in their tree with them.
+  EventHandler* const event_handler = GetDocument().ExistingEventHandler();
+  PseudoElement* const last_element =
+      event_handler ? pseudo_elements_->Get(pseudo_id) : nullptr;
+  if (last_element && last_element != pseudo_element) {
+    event_handler->HandlePseudoElementRemoval(*last_element, *this);
+  }
   pseudo_elements_->Set(pseudo_id, pseudo_element);
+}
+
+void Element::ClearPseudoElements() {
+  if (!pseudo_elements_) {
+    return;
+  }
+  for (const PseudoId pseudo_id : kElementChildPseudoOrder) {
+    if (pseudo_id != kPseudoIdNone) {
+      SetPseudoElement(pseudo_id, nullptr);
+    }
+  }
+  SetPseudoElement(kPseudoIdFirstLetter, nullptr);
+  pseudo_elements_ = nullptr;
 }
 
 void Element::SetComputedStyle(scoped_refptr<const ComputedStyle> style,
@@ -2963,6 +2990,14 @@ ElementAnimations& Element::EnsureElementAnimations() {
     element_animations_ = bindings::MakeGarbageCollected<ElementAnimations>();
   }
   return *element_animations_;
+}
+
+ResizeObserverData& Element::EnsureResizeObserverData() {
+  if (!resize_observer_data_) {
+    resize_observer_data_ =
+        bindings::MakeGarbageCollected<ResizeObserverData>();
+  }
+  return *resize_observer_data_;
 }
 
 std::map<std::u16string, double>& Element::EnsureRandomBaseValues() {
@@ -3216,6 +3251,9 @@ void Element::DidMoveToNewDocument(Document& old_document) {
   if (old_document.NamesStyleImages()) {
     // This may be an element with one of those images.
     document.StyleImageNames()->DidNameImage();
+  }
+  if (old_document.MayAnimateStyles()) {
+    document.StyleAnimationUse()->DidUseAnimation();
   }
   if (inline_style_ && old_document.BaseUrl() != document.BaseUrl()) {
     for (const CssPropertyValue& property : inline_style_->Properties()) {

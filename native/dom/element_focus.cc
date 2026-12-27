@@ -90,6 +90,7 @@
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/popover_data.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/pseudo_class_state.h"
@@ -99,6 +100,7 @@
 #include "mitto/dom/window.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/scroll_into_view_util.h"
 #include "mitto/style/computed_style.h"
 
 namespace mitto {
@@ -112,6 +114,17 @@ const HTMLFrameOwnerElement* FrameOwnerOf(const Element& element) {
     return static_cast<const HTMLFrameOwnerElement*>(&element);
   }
   return nullptr;
+}
+
+// LayoutObject::IsLayoutEmbeddedContent(), for the element's box: that of a
+// frame or a plugin, which an object or an embed can have without a frame.
+bool HasLayoutEmbeddedContent(const Element& element) {
+  if (element.HasHTMLTagName(u"object") || element.HasHTMLTagName(u"embed")) {
+    return static_cast<const HTMLPlugInElement&>(element)
+        .HasLayoutEmbeddedObject();
+  }
+  const HTMLFrameOwnerElement* const owner = FrameOwnerOf(element);
+  return owner && owner->ContentFrame();
 }
 
 // LayoutBox::HasScrollableOverflowX() and HasScrollableOverflowY(): the box
@@ -688,11 +701,21 @@ void Element::UpdateSelectionOnFocus(SelectionBehaviorOnFocus behavior,
     selection.SetSelection(SelectionInDomTree::Collapsed(
                                Position::FirstPositionInOrBeforeNode(*this)),
                            SelectionFocus::kDoNotSet);
-    // RevealSelection() unless `options` prevent it: no scrolling yet.
+    // Then Blink scrolls the caret into view, unless `options` prevent it,
+    // which waits for the caret's place.
     return;
   }
-  // ScrollRectToVisible() of the element's box, which leaves the scroll
-  // offsets as they are: scrolling into view is not done yet (roadmap, M9).
+  // Blink leaves the box of a frame or a plugin where it is.
+  if (options.prevent_scroll || HasLayoutEmbeddedContent(*this)) {
+    return;
+  }
+  // It's common to have menus and list controls that have items slightly
+  // overflowing horizontally but the control isn't horizontally scrollable.
+  // Navigating through such a list should make sure items are vertically fully
+  // visible but avoid horizontal changes.
+  ScrollIntoViewParams params;
+  params.align_x.rect_partial = ScrollAlignment::Behavior::kNoScroll;
+  ScrollRectToVisible(params);
 }
 
 HTMLElement* Element::GetOpenPopoverTarget() const {

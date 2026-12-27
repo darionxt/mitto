@@ -6,6 +6,7 @@
 // The parts of the user agent's shadow trees of controls, by their ids and the
 // names of their pseudo-elements.
 //
+// Upstream: third_party/blink/renderer/core/html/shadow/shadow_element_names.json5
 // Upstream: third_party/blink/renderer/core/html/shadow/shadow_element_utils.h
 // Upstream: third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc
 

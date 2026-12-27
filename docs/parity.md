@@ -263,7 +263,7 @@ The events of the two forms line up by their type, target, listener, phase and w
 | `samples: before the drag` | The samples that the form of a drag hides, where they are not the Baseline's input | `as sent`, and the first that was not due |
 | `checks: NAME` | One of the form's five checks | `true` or `false` |
 | `end: KEY` | The page's state at the end | The values |
-| `input` | The Page took no input: `taken` in the Baseline, `not taken:` and why: the method that the Page lacks, such as `no page.mouse.move`, or `NotImplementedError`. Anything else that a method raises fails the check | |
+| `input` | The Page took no input: `taken` in the Baseline, `not taken:` and why: the method that the Page lacks, such as `no page.mouse.down`, or `NotImplementedError`. Anything else that a method raises fails the check | |
 
 A failure names the Chrome Release, the Recording Case and the field, with both values:
 
@@ -281,7 +281,7 @@ Chrome 157, click, events 14 pointerdown at #button on window: buttons
 uv run python -m tools.parity --input
 ```
 
-It needs a native library with the Page program beside it, prints how many gaps each Chrome Release and Recording Case has, and takes `--baselines DIR`. Until a Page takes input ([#739](https://github.com/darionxt/mitto/issues/739), [#740](https://github.com/darionxt/mitto/issues/740)), each case has one gap, `input`, `not taken: no page.mouse.move`.
+It needs a native library with the Page program beside it, prints how many gaps each Chrome Release and Recording Case has, and takes `--baselines DIR`. A Page's mouse moves, but has no buttons and no wheel yet ([#739](https://github.com/darionxt/mitto/issues/739)), so each case but `move_path` has one gap, `input`, `not taken: no page.mouse.down` or `no page.mouse.wheel`.
 
 ## What the native core states
 

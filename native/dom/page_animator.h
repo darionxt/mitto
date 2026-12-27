@@ -36,8 +36,8 @@ class PageAnimator {
   ~PageAnimator();
 
   // ChromeClient::ScheduleAnimation(): asks the event loop for a frame, if a
-  // document that takes part waits for one and the top-level document's
-  // rendering has begun.
+  // document that takes part waits for one, or moves of the mouse do, and the
+  // top-level document's rendering has begun.
   void ScheduleAnimationIfNeeded();
 
  private:
