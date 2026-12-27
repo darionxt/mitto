@@ -210,6 +210,9 @@
 "network_session_configurator.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "network_session_configurator.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
 },
+"components/page_load_metrics/browser/observers":{
+"use_counter_page_load_metrics_observer.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
+},
 "components/password_manager/core/browser":{
 "credential_manager_impl.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
 },
