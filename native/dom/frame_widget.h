@@ -261,8 +261,9 @@ class FrameWidget {
   // keyPress events to be suppressed if the associated keyDown event was
   // handled.
   bool suppress_next_keypress_event_ = false;
-  // Whether JoinQueuedMoves() took one for the key that comes next.
-  bool has_move_behind_key_ = false;
+  // Whether JoinQueuedMoves() or JoinQueuedWheels() took one for the key that
+  // comes next.
+  bool has_mouse_behind_key_ = false;
   std::vector<WebMouseEvent> queued_moves_;
   // How many of queued_moves_, its last ones, also give a raw update.
   size_t queued_raw_update_count_ = 0;

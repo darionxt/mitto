@@ -208,8 +208,8 @@ void FrameWidget::Close() {
 WebInputEventResult FrameWidget::HandleKeyboardEvent(
     const WebKeyboardEvent& event) {
   // The browser process hides the cursor before the page gets the key. A move
-  // that came behind the key has shown it again.
-  if (!std::exchange(has_move_behind_key_, false)) {
+  // or the wheel that came behind the key has shown it again.
+  if (!std::exchange(has_mouse_behind_key_, false)) {
     RunInContextOf(top_->GetFocusController().FocusedOrMainFrame(),
                    [&event](Document& document) {
                      if (machine_cursor::IsHiddenBy(event, document)) {
@@ -348,6 +348,7 @@ void FrameWidget::HandleMouseEvent(const WebMouseEvent& event) {
 }
 
 void FrameWidget::HandleWheelEvent(const WebMouseWheelEvent& event) {
+  machine_cursor::Show();
   wheel_scroller_.HandleWheelEvent(event);
 }
 
@@ -568,7 +569,7 @@ bool FrameWidget::JoinQueuedMoves(const WebMouseEvent& event) {
     }
   }
   std::ranges::move(events, std::back_inserter(routed_events_));
-  has_move_behind_key_ = true;
+  has_mouse_behind_key_ = true;
   machine_cursor::Show();
   return true;
 }
@@ -583,6 +584,7 @@ bool FrameWidget::JoinQueuedWheels(const WebMouseWheelEvent& event) {
                      wheel_scroller_.WouldJoin(
                          std::get<WebMouseWheelEvent>(last->event), event);
   if (joins) {
+    has_mouse_behind_key_ = true;
     HandleWheelEvent(event);
   }
   return joins;

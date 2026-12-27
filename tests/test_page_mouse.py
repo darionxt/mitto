@@ -921,6 +921,19 @@ def test_nothing_comes_under_a_mouse_that_typing_hides(page: Any, field: str, ke
     assert "cover" not in _hovered(page)
 
 
+def test_the_wheel_shows_the_mouse_that_typing_hid(page: Any) -> None:
+    body = "<div id=field contenteditable>ab</div><div id=cover hidden></div>"
+    page.evaluate(f"document.body.innerHTML = {json.dumps(body)}; field.focus(); 0", timeout=_TIMEOUT)
+    _move(page, 50, 50)
+    page.press("a", timeout=_TIMEOUT)
+    _do(page, "cover.hidden = false")
+    page.mouse.wheel(0, 100, timeout=_TIMEOUT)
+    # Nothing looks at what is under it until the next layout.
+    assert _hovered(page) == ["html", "body", "field"]
+    _do(page, "cover.style.width = '101px'")
+    assert _hovered(page) == ["html", "body", "cover"]
+
+
 def test_typing_hides_no_mouse_with_a_button_down(page: Any) -> None:
     body = "<div id=field contenteditable>ab</div><div id=cover hidden></div>"
     page.evaluate(f"document.body.innerHTML = {json.dumps(body)}; field.focus(); 0", timeout=_TIMEOUT)
