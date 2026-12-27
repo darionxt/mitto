@@ -2035,18 +2035,29 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
     style_image_names_->ForgetNewNames();
   }
   has_new_font_sources_ = false;
-  PostStyleUpdateScope animation_update(*style_engine_);
-  box_tree_->Update();
-  const bool goes_by_layout = style_engine_->StyleAffectedByLayout() &&
-                              (!is_for_one_element || MayAnimateStyles() ||
-                               box_tree_->HasImagesThatWait());
-  if (goes_by_layout) {
-    // As UpdateStyleAndLayout() goes on, which Blink calls here.
-    LayOutBoxTree();
-    did_first_layout_ = true;
+  bool goes_by_layout;
+  {
+    // This ends before the images load, as one that fails updates all again,
+    // which may end an animation that has just begun.
+    PostStyleUpdateScope animation_update(*style_engine_);
+    box_tree_->Update();
+    goes_by_layout = style_engine_->StyleAffectedByLayout() &&
+                     (!is_for_one_element || MayAnimateStyles() ||
+                      box_tree_->HasImagesThatWait());
+    if (goes_by_layout) {
+      // As UpdateStyleAndLayout() goes on, which Blink calls here.
+      LayOutBoxTree();
+      did_first_layout_ = true;
+    }
+    animation_update.Apply();
   }
-  animation_update.Apply();
   box_tree_->LoadImages();
+  if (box_tree_->HasFailedImage()) {
+    // One failed at once, as that of a data: URL can, which Blink knows before
+    // it makes the box. This ends, as no image that failed gets another box.
+    UpdateLayoutTreeAndImages(is_for_one_element);
+    return;
+  }
   if (goes_by_layout) {
     ClearFocusedElementIfNeeded();
     DidLayout();
@@ -2257,6 +2268,7 @@ bool Document::NeedsLayoutFor(LayoutReason reason) const {
   switch (reason) {
     case LayoutReason::kPluginElements:
     case LayoutReason::kStyleImages:
+    case LayoutReason::kLazyVideos:
     case LayoutReason::kMediaQueriesOfFrames:
     // A scroller's focusability lays the boxes out itself.
     case LayoutReason::kFocusedElement:

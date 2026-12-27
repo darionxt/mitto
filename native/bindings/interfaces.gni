@@ -2120,7 +2120,6 @@ mitto_bindings_interfaces = [
   {
     name = "HTMLVideoElement"
     file = "html_video_element"
-    header = "html_elements"
     implemented = []
   },
   {

@@ -109,20 +109,11 @@
 #include <string_view>
 
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/layout/natural_sizing_info.h"
+#include "mitto/style/computed_style_constants.h"
+#include "ui/gfx/geometry/size.h"
 
 namespace mitto {
-
-// Blink's NaturalSizingInfo: natural dimensions that an SVG image may lack,
-// and a natural aspect ratio.
-struct NaturalSizingInfo {
-  float width = 0;
-  float height = 0;
-  bool has_width = false;
-  bool has_height = false;
-  // Width over height, as a width and a height; both 0 for none.
-  float aspect_width = 0;
-  float aspect_height = 0;
-};
 
 struct ImageHeader {
   enum class Kind {
@@ -136,8 +127,17 @@ struct ImageHeader {
   // orientation.
   int width = 0;
   int height = 0;
+  // Whether its orientation turned that size by a quarter.
+  bool is_transposed = false;
   // An SVG image's natural dimensions.
-  NaturalSizingInfo sizing;
+  NaturalSizingInfo sizing = NaturalSizingInfo::None();
+
+  // A bitmap's size, with its orientation or without.
+  gfx::Size Size(RespectImageOrientationEnum orientation) const {
+    return is_transposed && orientation == kDoNotRespectImageOrientation
+               ? gfx::Size(height, width)
+               : gfx::Size(width, height);
+  }
 };
 
 // The header of `body`, whole as the response gave it, with the response's
@@ -164,14 +164,6 @@ enum class LoadingImageSniff {
   kNoDecoder,
 };
 LoadingImageSniff SniffLoadingImage(std::string_view body);
-
-// Blink's ConcreteObjectSize(): the CSS default sizing algorithm, for an
-// object with `sizing` in a box of `default_width` by `default_height`.
-void ConcreteObjectSize(const NaturalSizingInfo& sizing,
-                        float default_width,
-                        float default_height,
-                        float& width,
-                        float& height);
 
 }  // namespace mitto
 

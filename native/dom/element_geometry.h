@@ -5,6 +5,8 @@
 
 #include <string_view>
 
+#include "ui/gfx/geometry/size.h"
+
 namespace mitto {
 
 class Element;
@@ -15,6 +17,12 @@ class Node;
 // to date for a read of `node`, which a node outside the document skips, as it
 // has no box to read.
 void UpdateStyleAndLayoutForNode(const Node& node);
+
+// The size of the content box of `element` after a layout, in CSS pixels
+// rounded as Blink's ImageInputType rounds it, or an empty one without a box,
+// for `member`.
+gfx::Size ContentBoxSizeOfImageInput(const Element& element,
+                                     std::string_view member);
 
 // Reports `member` as a Known Gap, as getComputedStyle() reports a length
 // that it reads off a box that is not Chrome's. A test's isolate, which has no
