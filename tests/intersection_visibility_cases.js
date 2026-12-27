@@ -10,9 +10,11 @@
   const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
   const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
   // Until an observer has heard of what was done just before, however long the frames take: the first one may hold its
-  // look back by `delay`, and one after that has it.
+  // look back by `delay`, and one after that has it. The time starts once that first frame has ended, as its look comes
+  // after what it calls.
   const settled = async (time) => {
     await frame();
+    await wait(0);
     await wait(time);
     await frame();
     await frame();
@@ -342,18 +344,18 @@
   }
 
   // What an observer hears as the page changes, with no frame asked for by the page. Each step gives the entries that
-  // came within 220 milliseconds of it.
+  // came before the next one.
   const steps = async (html, list) => {
     const e = add(html);
     const byId = (id) => e.querySelector(`#${id}`);
     const heard = [];
     const observer = new IntersectionObserver((entries) => heard.push(...entries), track);
     observer.observe(byId("t"));
-    await settled(200);
+    await settled(110);
     const told = [heard.splice(0).map((entry) => entry.isVisible)];
     for (const step of list) {
       step(byId("o"), byId("t"), e);
-      await settled(200);
+      await settled(110);
       told.push(heard.splice(0).map((entry) => entry.isVisible));
     }
     observer.disconnect();
