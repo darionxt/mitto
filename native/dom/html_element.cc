@@ -209,10 +209,21 @@ void HTMLElement::AttributeChanged(const QualifiedName& name,
   if (IsFormAssociatedCustomElement()) {
     FormAssociatedAttributeChanged(name, old_value, new_value);
   }
-  // An element that becomes hidden loses the focus.
-  if (!name.namespace_uri && name.local_name == u"hidden" && new_value &&
-      AdjustedFocusedElementInTreeScope() == this) {
-    Blur();
+  if (name.namespace_uri) {
+    return;
+  }
+  // An element that becomes hidden loses the focus, and so does one that can't
+  // have it without the attribute that made it an editing host.
+  if (name.local_name == u"hidden") {
+    if (new_value && AdjustedFocusedElementInTreeScope() == this) {
+      Blur();
+    }
+  } else if (name.local_name == u"contenteditable" &&
+             AdjustedFocusedElementInTreeScope() == this) {
+    GetDocument().UpdateStyleAndLayoutTreeForElement(*this);
+    if (!IsFocusable()) {
+      Blur();
+    }
   }
 }
 

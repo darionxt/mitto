@@ -119,6 +119,7 @@
 #include "mitto/dom/performance.h"
 #include "mitto/dom/remote_window.h"
 #include "mitto/dom/request.h"
+#include "mitto/dom/resize_observer_controller.h"
 #include "mitto/dom/sandbox_flags.h"
 #include "mitto/dom/scheduler.h"
 #include "mitto/dom/screen.h"
@@ -471,6 +472,7 @@ void Window::Trace(cppgc::Visitor* visitor) const {
   }
   visitor->Trace(visual_viewport_);
   visitor->Trace(viewport_);
+  visitor->Trace(resize_observer_controller_);
   visitor->Trace(style_media_);
   visitor->Trace(navigation_);
   visitor->Trace(modulator_);
@@ -529,6 +531,12 @@ int32_t Window::WebkitRequestAnimationFrame(v8::Local<v8::Function> callback) {
 void Window::CancelAnimationFrame(int32_t handle) {
   if (animation_frames_) {
     animation_frames_->CancelAnimationFrame(handle);
+  }
+}
+
+void Window::RequestLayoutInFrame(base::OnceClosure update) {
+  if (animation_frames_) {
+    animation_frames_->RequestLayout(std::move(update));
   }
 }
 
@@ -820,6 +828,14 @@ mitto::VisualViewport* Window::VisualViewport() {
     visual_viewport_ = VisualViewport::Create(this);
   }
   return visual_viewport_.Get();
+}
+
+ResizeObserverController& Window::EnsureResizeObserverController() {
+  if (!resize_observer_controller_) {
+    resize_observer_controller_ =
+        bindings::MakeGarbageCollected<ResizeObserverController>();
+  }
+  return *resize_observer_controller_;
 }
 
 mitto::Viewport* Window::Viewport() {
