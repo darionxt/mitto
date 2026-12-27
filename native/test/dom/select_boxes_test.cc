@@ -121,7 +121,7 @@ TEST(SelectBoxesTest, Boxes) {
   const SelectDocument document(
       u"<select id=menu><option>ab<option id=o selected>cd<optgroup label=x>"
       u"<option>ef</optgroup></select>"
-      u"<select id=list size=4><option id=p>ab<b>c</b><optgroup id=g label=x>"
+      u"<select id=list size=4><option id=p>a<b>b</b>c<optgroup id=g label=x>"
       u"<option id=q label=y>ef</optgroup><p>gh</p></select>"
       u"<select id=base style='appearance: base-select'><option>ab</select>");
   EXPECT_EQ(document.Boxes(),
@@ -301,13 +301,13 @@ TEST(SelectBoxesTest, BaseAppearance) {
             base::StrCat({ToString(width, LayoutUnit(24)), "@1,25"}));
 }
 
-// A frame brings what a select shows up to date.
+// The boxes bring what a select shows up to date.
 TEST(SelectTreesTest, Label) {
   ShownDocument document(
       u"<select id=select><option id=a> a  b <option id=b>cd</select>");
   HTMLSelectElement& select = SelectOf(document.ById(u"select"));
   const auto label = [&] {
-    document.RunFrame();
+    (*document).UpdateStyleAndLayoutTree();
     return select.InnerElement()->DescendantTextContent();
   };
   EXPECT_EQ(label(), u"a b");
@@ -340,32 +340,32 @@ TEST(SelectTreesTest, OptionsOfListBoxes) {
       u"<select id=select><option id=a>a<optgroup id=group label=x>"
       u"<option id=b>b</optgroup></select>");
   Element& select = document.ById(u"select");
-  document.RunFrame();
+  (*document).UpdateStyleAndLayoutTree();
   EXPECT_FALSE(document.ById(u"a").UserAgentShadowRoot());
 
   select.SetAttributeWithoutValidation(u"size", u"3");
-  document.RunFrame();
+  (*document).UpdateStyleAndLayoutTree();
   EXPECT_FALSE(SelectOf(select).InnerElement());
   EXPECT_EQ(LabelIn(document.ById(u"a")), u"a");
   EXPECT_EQ(LabelIn(document.ById(u"b")), u"b");
 
   OptionOf(document.ById(u"b")).SetText(u"  new  text ");
-  document.RunFrame();
+  (*document).UpdateStyleAndLayoutTree();
   EXPECT_EQ(LabelIn(document.ById(u"b")), u"new text");
   document.ById(u"b").SetAttributeWithoutValidation(u"label", u"label");
-  document.RunFrame();
+  (*document).UpdateStyleAndLayoutTree();
   EXPECT_EQ(LabelIn(document.ById(u"b")), u"label");
 
   auto& group = static_cast<HTMLOptGroupElement&>(document.ById(u"group"));
   EXPECT_EQ(group.LabelElement()->DescendantTextContent(), u"x");
   group.SetAttributeWithoutValidation(u"label", u"y");
-  document.RunFrame();
+  (*document).UpdateStyleAndLayoutTree();
   EXPECT_EQ(group.LabelElement()->DescendantTextContent(), u"y");
 
   // They keep it as the select becomes a drop-down again.
   select.SetAttributeWithoutValidation(u"size", u"1");
   OptionOf(document.ById(u"a")).SetText(u"c");
-  document.RunFrame();
+  (*document).UpdateStyleAndLayoutTree();
   EXPECT_EQ(SelectOf(select).InnerElement()->DescendantTextContent(), u"c");
   EXPECT_EQ(LabelIn(document.ById(u"a")), u"c");
 }

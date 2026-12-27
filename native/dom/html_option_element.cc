@@ -399,7 +399,7 @@ void HTMLOptionElement::DidChangeTextContent() {
 }
 
 void HTMLOptionElement::PostLabelUpdate() {
-  Window* const window = GetDocument().ContextWindow();
+  Window* const window = GetDocument().DefaultView();
   if (is_label_update_posted_ || !window) {
     return;
   }
