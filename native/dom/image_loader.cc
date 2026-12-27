@@ -24,7 +24,6 @@
 
 #include "mitto/dom/image_loader.h"
 
-#include <cmath>
 #include <memory>
 #include <tuple>
 #include <utility>
@@ -45,10 +44,18 @@
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_plugin_element.h"
+#include "mitto/dom/html_video_element.h"
 #include "mitto/dom/resource_fetcher.h"
+#include "mitto/dom/style_version.h"
 #include "mitto/dom/svg_image_element.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
+#include "mitto/geometry/physical_size.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/layout_image.h"
+#include "mitto/layout/layout_image_resource.h"
+#include "mitto/layout/natural_sizing_info.h"
+#include "ui/gfx/geometry/size_f.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
@@ -232,6 +239,9 @@ ImageLoader::ImageLoader(HTMLPlugInElement& element)
       kind_(element.HasHTMLTagName(u"object") ? ElementKind::kObject
                                               : ElementKind::kEmbed) {}
 
+ImageLoader::ImageLoader(HTMLVideoElement& element)
+    : element_(&element), kind_(ElementKind::kVideo) {}
+
 ImageLoader::~ImageLoader() = default;
 
 void ImageLoader::Trace(cppgc::Visitor* visitor) const {
@@ -271,6 +281,8 @@ std::optional<std::u16string> ImageLoader::ImageSourceURL() const {
       const std::u16string* const data = element_->FindAttribute(u"data");
       return data ? std::optional<std::u16string>(*data) : std::nullopt;
     }
+    case ElementKind::kVideo:
+      return static_cast<const HTMLVideoElement&>(*element_).ImageSourceURL();
   }
   NOTREACHED();
 }
@@ -283,6 +295,10 @@ bool ImageLoader::HasLazyLoadingAttribute() const {
 }
 
 void ImageLoader::DispatchLoadEvent() {
+  // HTMLImageLoader's ShouldSkipEventDispatch(): a poster fires no events.
+  if (kind_ == ElementKind::kVideo) {
+    return;
+  }
   if (IsPluginElement()) {
     // HTMLImageLoader::DispatchLoadEvent(): an object takes a status of 400
     // or more for an error.
@@ -312,6 +328,9 @@ void ImageLoader::DispatchLoadEvent() {
 }
 
 void ImageLoader::DispatchErrorEvent() {
+  if (kind_ == ElementKind::kVideo) {
+    return;
+  }
   if (IsPluginElement()) {
     static_cast<HTMLPlugInElement&>(*element_).DispatchErrorEvent();
     return;
@@ -341,9 +360,10 @@ GURL ImageLoader::ImageSourceToUrl(
 }
 
 bool ImageLoader::ShouldLoadImmediately(const GURL& url) const {
-  // An object's and an embed's image loads at once, with no microtask, as
-  // Blink loads them and a video's poster.
-  return IsInListOfAvailableImages(url) || IsPluginElement();
+  // An object's and an embed's image and a video's poster load at once, with no
+  // microtask.
+  return IsInListOfAvailableImages(url) || IsPluginElement() ||
+         kind_ == ElementKind::kVideo;
 }
 
 bool ImageLoader::IsInListOfAvailableImages(const GURL& url) const {
@@ -611,6 +631,15 @@ void ImageLoader::DoUpdateFromElement(UpdateFromElementBehavior behavior,
   if (old_image_content != new_image_content) {
     RejectPendingDecodes(update_type);
   }
+  if (auto* const layout_image =
+          DynamicTo<LayoutImage>(element_->GetLayoutObject());
+      layout_image && behavior == kUpdateSizeChanged &&
+      new_image_content == old_image_content) {
+    // Only its density may be another one, and it does not load again.
+    layout_image->NaturalSizeChanged();
+    RunStyleChangeCallbacks();
+    return;
+  }
   CancelPendingLoadEvent();
   // The error of a load that this one cancels goes, but not the error just
   // queued for no image.
@@ -618,6 +647,7 @@ void ImageLoader::DoUpdateFromElement(UpdateFromElementBehavior behavior,
     CancelPendingErrorEvent();
   }
   UpdateImageState(new_image_content);
+  UpdateLayoutObject();
   if (new_image_content) {
     // A resource that has ended tells the loader at once.
     new_image_content->AddClient(this);
@@ -641,6 +671,37 @@ void ImageLoader::UpdateImageState(Resource* new_image_content) {
     lazy_image_load_state_ = LazyImageLoadState::kNone;
   }
   delay_until_image_notify_finished_.reset();
+}
+
+LayoutImageResource* ImageLoader::GetLayoutImageResource() const {
+  const auto* const layout_image =
+      DynamicTo<LayoutImage>(element_->GetLayoutObject());
+  // An image of the style doesn't belong to the loader.
+  return layout_image && !layout_image->IsGeneratedContent()
+             ? layout_image->ImageResource()
+             : nullptr;
+}
+
+void ImageLoader::OnAttachLayoutTree() {
+  LayoutImageResource* const image_resource = GetLayoutImageResource();
+  if (image_resource && !image_resource->HasImage()) {
+    image_resource->SetImageResource(image_content_.Get());
+  }
+}
+
+void ImageLoader::UpdateLayoutObject() {
+  LayoutImageResource* const image_resource = GetLayoutImageResource();
+  if (!image_resource) {
+    return;
+  }
+  // Only update the layoutObject if it doesn't have an image or if what we have
+  // is a complete image. This prevents flickering in the case where a dynamic
+  // change is happening between two images.
+  const Resource* const cached_image = image_resource->CachedImage();
+  if (image_content_ != cached_image && (image_complete_ || !cached_image)) {
+    image_resource->SetImageResource(image_content_.Get());
+    RunStyleChangeCallbacks();
+  }
 }
 
 void ImageLoader::DataReceived(Resource& resource) {
@@ -695,6 +756,7 @@ void ImageLoader::NotifyFinished(Resource& resource) {
     return;
   }
   image_complete_ = true;
+  UpdateLayoutObject();
   DispatchDecodeRequestsIfComplete();
   if (resource.ErrorOccurred()) {
     CancelPendingLoadEvent();
@@ -864,36 +926,24 @@ void ImageLoader::ElementDidMoveToNewDocument() {
   ClearImage();
 }
 
-void ImageLoader::DensityCorrectedNaturalSize(float inverse_density,
-                                              uint32_t& width,
-                                              uint32_t& height) const {
-  width = 0;
-  height = 0;
+gfx::Size ImageLoader::DensityCorrectedNaturalSize(
+    float inverse_density) const {
   if (!image_content_ || !image_content_->HasImage() ||
       image_content_->ErrorOccurred()) {
-    return;
+    return gfx::Size();
   }
   const ImageHeader& image = *image_content_->Image();
   if (image.kind == ImageHeader::Kind::kSvg) {
     // Only natural dimensions scale; the default object size does not.
-    NaturalSizingInfo sizing = image.sizing;
-    sizing.width *= inverse_density;
-    sizing.height *= inverse_density;
-    float concrete_width;
-    float concrete_height;
-    ConcreteObjectSize(sizing, 300, 150, concrete_width, concrete_height);
-    // PhysicalSize::FromSizeFFloor(), then rounded to integers.
-    width = static_cast<uint32_t>(
-        std::max(0.0f, std::floor(concrete_width * 64) / 64 + 0.5f));
-    height = static_cast<uint32_t>(
-        std::max(0.0f, std::floor(concrete_height * 64) / 64 + 0.5f));
-    return;
+    NaturalSizingInfo sizing_info = image.sizing;
+    sizing_info.size.Scale(inverse_density);
+    static constexpr gfx::SizeF kDefaultObjectSize(300, 150);
+    return ToRoundedSize(PhysicalSize::FromSizeFFloor(
+        ConcreteObjectSize(sizing_info, kDefaultObjectSize)));
   }
-  // PhysicalSize of the scaled size, as LayoutUnit truncates it to 1/64.
-  width = static_cast<uint32_t>(
-      std::floor(std::floor(image.width * inverse_density * 64) / 64));
-  height = static_cast<uint32_t>(
-      std::floor(std::floor(image.height * inverse_density * 64) / 64));
+  PhysicalSize natural_size(image.Size(kRespectImageOrientation));
+  natural_size.Scale(inverse_density);
+  return gfx::Size(natural_size.width.ToInt(), natural_size.height.ToInt());
 }
 
 v8::Local<v8::Promise> ImageLoader::Decode(

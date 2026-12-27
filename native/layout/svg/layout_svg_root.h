@@ -81,6 +81,7 @@ class LayoutSVGRoot final : public LayoutReplaced {
   OverflowClipAxes GetOverflowClipAxes() const override;
 
  protected:
+  bool ShouldApplyObjectViewBox() const override;
   void StyleDidChange(const ComputedStyle* old_style,
                       const ComputedStyle& new_style) override;
 

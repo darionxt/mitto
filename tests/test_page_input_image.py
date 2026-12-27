@@ -30,6 +30,9 @@ from tests.page_server import TIMEOUT_SECONDS as _PAGE_TIMEOUT_SECONDS
 from tests.page_server import RecordingServer as _Server
 from tests.page_server import png
 
+# The recording's display has a scale of 1. At another, a script reads the size of an image button from whole pixels of
+# the display, as ImageInputType::Width() has it, so 3 pixels at a scale of 1.25 read as 2.
+_MACHINE = mitto.Machine.draw(seed=1, display_width=1920, display_height=1080, scale=1.0)
 _TIMEOUT_SECONDS = 300
 _TESTS = Path(__file__).resolve().parent
 _CASES = (_TESTS / "input_image_cases.js").read_text(encoding="utf-8")
@@ -139,7 +142,7 @@ def cases() -> dict[str, Any]:
     _library_with_page()
     with (
         serve() as (url, _),
-        mitto.Session() as session,
+        mitto.Session(machine=_MACHINE) as session,
         session._open_page(url, timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
     ):
         result = page.evaluate(_CASES, timeout=_TIMEOUT_SECONDS)
@@ -169,7 +172,7 @@ def test_the_page_runs_every_case_that_chrome_ran(cases: dict[str, Any]) -> None
 
 def test_an_input_image_is_fetched_as_a_callers_image_request() -> None:
     _library_with_page()
-    with _Server() as server, mitto.Session() as session:
+    with _Server() as server, mitto.Session(machine=_MACHINE) as session:
         image_url = server.image("/go.png", png(2, 2))
         url = server.page("/", '<input type="image" id="go" src="go.png">')
         with session._open_page(url, timeout=_PAGE_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
