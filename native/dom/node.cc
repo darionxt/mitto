@@ -1483,6 +1483,9 @@ std::u16string Node::ChildTextContent() const {
 }
 
 void Node::ListenersChanged(std::u16string_view type) {
+  if (type == u"pointerrawupdate") {
+    GetDocument().UpdatePointerRawUpdateNode(*this);
+  }
   if (HasEventListeners(type)) {
     GetDocument().AddListenerTypeIfNeeded(type);
   }
@@ -1510,6 +1513,8 @@ void Node::SetTreeDocument(Document& document) {
     }
     if (node->HasEventListeners()) {
       document.AddAnimationListenersOf(*old_document);
+      old_document->UpdatePointerRawUpdateNode(*node);
+      document.UpdatePointerRawUpdateNode(*node);
     }
     node->DidMoveToNewDocument(*old_document);
   }

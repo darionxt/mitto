@@ -47,6 +47,7 @@
 #include "mitto/style/style_initial_data.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
+#include "ui/gfx/geometry/size_f.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 
@@ -469,6 +470,60 @@ TEST(StyleEngineTest, ColorSchemeOfFrames) {
     EXPECT_EQ(prefers_dark_in(u"normal"), !prefers_dark);
     EXPECT_FALSE(prefers_dark_in(u"light"));
   }
+}
+
+// LocalFrame::SetZoomFactors() and Document::LayoutViewportWasResized(), which
+// the document of a frame goes through.
+TEST(StyleEngineTest, ChangedZoomAndViewport) {
+  const StyledDocument document(
+      u"<style>@media (resolution: 2dppx) { #target { min-height: 3px } }"
+      u"@media (width: 100px) { #target { min-height: 4px } }</style>"
+      u"<div id=target style='width: 50vw; height: 10px'></div>");
+  const auto expect_sizes = [&document](float width, float height,
+                                        std::optional<float> min_height) {
+    const ComputedStyle& style = document.StyleOf(u"target");
+    EXPECT_EQ(style.Width().Pixels(), width);
+    EXPECT_EQ(style.Height().Pixels(), height);
+    EXPECT_EQ(style.MinHeight().IsFixed(), min_height.has_value());
+    if (min_height && style.MinHeight().IsFixed()) {
+      EXPECT_EQ(style.MinHeight().Pixels(), *min_height);
+    }
+  };
+  expect_sizes(400, 10, std::nullopt);
+  document.Engine().SetInitialZoom(2);
+  expect_sizes(800, 20, 6);
+  EXPECT_EQ(document.RootStyle().EffectiveZoom(), 2);
+  document.Engine().SetViewportSize(gfx::SizeF(100, 50));
+  expect_sizes(100, 20, 8);
+  document.Engine().SetInitialZoom(1);
+  expect_sizes(50, 10, 4);
+  document.Engine().SetViewportSize(gfx::SizeF());
+  expect_sizes(0, 10, std::nullopt);
+}
+
+// LayoutEmbeddedContent::PropagateZoomFactor().
+TEST(StyleEngineTest, ZoomOfFrames) {
+  const StyledDocument document(
+      u"<iframe id=plain></iframe>"
+      u"<iframe id=zoomed style='zoom: 2'></iframe>"
+      u"<div style='zoom: 1.5'><iframe id=inside></iframe></div>"
+      u"<iframe id=none style='zoom: 3; display: none'></iframe>",
+      {.scale = 1.25});
+  const auto zoom_in = [&document](std::u16string_view id) {
+    document.StyleOf(id);
+    return static_cast<const HTMLFrameOwnerElement&>(document.ById(id))
+        .FrameZoom();
+  };
+  EXPECT_EQ(zoom_in(u"plain"), 1.25f);
+  EXPECT_EQ(zoom_in(u"zoomed"), 2.5f);
+  EXPECT_EQ(zoom_in(u"inside"), 1.875f);
+  EXPECT_EQ(zoom_in(u"none"), 1);
+  // It stays while there is no box.
+  Element& zoomed = document.ById(u"zoomed");
+  zoomed.SetAttributeWithoutValidation(u"style", u"zoom: 3; display: none");
+  EXPECT_EQ(zoom_in(u"zoomed"), 2.5f);
+  zoomed.SetAttributeWithoutValidation(u"style", u"zoom: 3");
+  EXPECT_EQ(zoom_in(u"zoomed"), 3.75f);
 }
 
 // Values that ask for the root, the parent or the element's place.

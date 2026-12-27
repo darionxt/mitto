@@ -98,7 +98,7 @@ TEST(LayoutObjectFactoryTest, Elements) {
       // Without a frame in it.
       {u"iframe", EDisplay::kInline, "none"},
       {u"frame", EDisplay::kBlock, "none"},
-      {u"frameset", EDisplay::kNone, "Replaced"},
+      {u"frameset", EDisplay::kNone, "FrameSet"},
       {u"embed", EDisplay::kInline, "none"},
       {u"noembed", EDisplay::kInline, "none"},
       {u"noscript", EDisplay::kInline, "none"},

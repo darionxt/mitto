@@ -525,7 +525,9 @@ def test_srcdoc_and_about_blank_frames_are_chrome_s(page_url: str) -> None:
 @pytest.mark.usefixtures("page_program")
 def test_a_frame_s_viewport_and_place_are_chrome_s(page_url: str) -> None:
     # tests/frames_place_cases.js against tests/data/frames_place_cases.json, as Chrome for Testing 157 gave it.
-    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+    # The recording's display has a scale of 1. At another, a height of 150px may be no whole pixels of the display.
+    machine = mitto.Machine.draw(seed=1, display_width=1920, display_height=1080, scale=1.0)
+    with mitto.Session(machine=machine) as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
         record = page.evaluate(_PLACE_CASES)
     origin = page_url.rstrip("/")
     as_chrome = json.loads(json.dumps(_PLACE_AS_CHROME["record"]).replace("ORIGIN", origin))

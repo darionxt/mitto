@@ -6,6 +6,7 @@
 
 #include <stdint.h>
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -67,7 +68,7 @@ void SetEventSpecificFields(bindings::PointerEventInit& init,
   const bool is_pointer_enter_or_leave =
       type == u"pointerenter" || type == u"pointerleave";
   init.bubbles = !is_pointer_enter_or_leave;
-  init.cancelable = !is_pointer_enter_or_leave;
+  init.cancelable = !is_pointer_enter_or_leave && type != u"pointerrawupdate";
   init.composed = !is_pointer_enter_or_leave;
   init.detail = 0;
 }
@@ -79,6 +80,31 @@ PointerEvent* CreateEvent(std::u16string_view type,
       std::u16string(type), init, MouseEvent::kRealOrIndistinguishable);
   event->SetPlatformTimeStamp(time_stamp);
   return event;
+}
+
+// CreateEventSequence(): gives `pointer_event` those of `event_list` by `add`,
+// one by one, as nothing else holds them.
+void AddEventSequence(PointerEvent& pointer_event,
+                      void (PointerEvent::*add)(PointerEvent& event),
+                      const std::vector<WebMouseEvent>& event_list,
+                      std::optional<gfx::PointF> last_position,
+                      Window* window) {
+  for (const WebMouseEvent& event : event_list) {
+    bindings::PointerEventInit init = CreateMoveInit(
+        event, last_position.value_or(event.position_in_screen), window);
+    init.buttons = pointer_event.Buttons();
+    init.pressure = pointer_event.Pressure();
+    last_position = event.position_in_screen;
+    PointerEvent* const sequence_event =
+        CreateEvent(pointer_event.Type(), init, event.time_stamp);
+    // Set the trusted flag for these events at the creation time as oppose to
+    // the normal events which is done at the dispatch time. This is because
+    // we don't want to go over all these events at every dispatch and add the
+    // implementation complexity while it has no sensible usecase at this
+    // time.
+    sequence_event->SetTrusted(true);
+    (pointer_event.*add)(*sequence_event);
+  }
 }
 
 }  // namespace
@@ -95,6 +121,7 @@ gfx::PointF PointerEventFactory::GetLastPointerPosition(
 PointerEvent* PointerEventFactory::Create(
     const WebMouseEvent& mouse_event,
     const std::vector<WebMouseEvent>& coalesced_events,
+    const std::vector<WebMouseEvent>& predicted_events,
     Window* window) {
   bindings::PointerEventInit init =
       CreateMoveInit(mouse_event, GetLastPointerPosition(mouse_event), window);
@@ -102,30 +129,29 @@ PointerEvent* PointerEventFactory::Create(
   init.persistent_device_id = kFirstPersistentDeviceId;
   PointerEvent* const pointer_event =
       CreateEvent(u"pointermove", init, mouse_event.time_stamp);
-
-  // CreateEventSequence().
-  if (!coalesced_events.empty()) {
-    gfx::PointF last_position =
-        GetLastPointerPosition(coalesced_events.front());
-    for (const WebMouseEvent& event : coalesced_events) {
-      bindings::PointerEventInit coalesced_init =
-          CreateMoveInit(event, last_position, window);
-      coalesced_init.buttons = init.buttons;
-      coalesced_init.pressure = init.pressure;
-      last_position = event.position_in_screen;
-      PointerEvent* const coalesced_event =
-          CreateEvent(u"pointermove", coalesced_init, event.time_stamp);
-      // Set the trusted flag for these events at the creation time as oppose to
-      // the normal events which is done at the dispatch time. This is because
-      // we don't want to go over all these events at every dispatch and add the
-      // implementation complexity while it has no sensible usecase at this
-      // time.
-      coalesced_event->SetTrusted(true);
-      pointer_event->AddCoalescedEvent(*coalesced_event);
-    }
-  }
-
+  AddEventSequence(*pointer_event, &PointerEvent::AddCoalescedEvent,
+                   coalesced_events, last_position_, window);
+  AddEventSequence(*pointer_event, &PointerEvent::AddPredictedEvent,
+                   predicted_events, last_position_, window);
   last_position_ = mouse_event.position_in_screen;
+  return pointer_event;
+}
+
+PointerEvent* PointerEventFactory::CreateRawUpdate(
+    const WebMouseEvent& mouse_event,
+    const std::vector<WebMouseEvent>& coalesced_events,
+    Window* window) {
+  bindings::PointerEventInit init = CreateMoveInit(
+      mouse_event,
+      last_rawupdate_position_.value_or(mouse_event.position_in_screen),
+      window);
+  SetEventSpecificFields(init, u"pointerrawupdate");
+  init.persistent_device_id = kFirstPersistentDeviceId;
+  PointerEvent* const pointer_event =
+      CreateEvent(u"pointerrawupdate", init, mouse_event.time_stamp);
+  AddEventSequence(*pointer_event, &PointerEvent::AddCoalescedEvent,
+                   coalesced_events, last_rawupdate_position_, window);
+  last_rawupdate_position_ = mouse_event.position_in_screen;
   return pointer_event;
 }
 

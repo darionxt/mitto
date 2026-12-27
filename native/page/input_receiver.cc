@@ -1,12 +1,16 @@
 #include "mitto/page/input_receiver.h"
 
+#include <optional>
 #include <utility>
 #include <variant>
 
 #include "base/functional/bind.h"
+#include "base/location.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/task/single_thread_task_runner.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
@@ -14,7 +18,9 @@
 #include "mitto/dom/frame_widget.h"
 #include "mitto/dom/pending_user_input.h"
 #include "mitto/dom/web_keyboard_event.h"
+#include "mitto/dom/web_mouse_event.h"
 #include "mitto/dom/window.h"
+#include "mitto/page/input_queue.h"
 #include "mitto/page/page_frame.h"
 #include "mitto/page/page_window.h"
 #include "mitto/page/script_runner.h"
@@ -25,12 +31,27 @@
 
 namespace mitto {
 
-InputReceiver::InputReceiver(ScriptRunner& runner, Answer answer)
-    : runner_(runner), answer_(std::move(answer)) {}
+InputReceiver::InputReceiver(ScriptRunner& runner,
+                             InputQueue& queue,
+                             scoped_refptr<base::SingleThreadTaskRunner> input,
+                             Answer answer)
+    : runner_(runner),
+      queue_(queue),
+      input_(std::move(input)),
+      answer_(std::move(answer)) {}
 
 InputReceiver::~InputReceiver() = default;
 
 void InputReceiver::Take(InputStep step) {
+  if (const auto* const joined = std::get_if<InputStep::Joined>(&step.what)) {
+    PageWindow* const window =
+        joined->has_raw_update ? runner_->FindWindow(step.window) : nullptr;
+    if (window) {
+      window->frame().GetFrameWidget().QueueRawUpdatesBehindKey();
+      PostRawUpdates(step.window);
+    }
+    return;
+  }
   const auto* const mouse = std::get_if<InputStep::Mouse>(&step.what);
   if (mouse || std::holds_alternative<WebKeyboardEvent>(step.what)) {
     PendingUserInput::OnDequeue(step.window);
@@ -63,10 +84,31 @@ void InputReceiver::Take(InputStep step) {
   if (const auto* const key = std::get_if<WebKeyboardEvent>(&step.what)) {
     // The widget is the top-level frame's, whatever the event does to the
     // window, which lives until the task ends.
-    window->frame().GetFrameWidget().HandleKeyboardEvent(*key);
+    FrameWidget& widget = window->frame().GetFrameWidget();
+    // The key sends out the moves that wait.
+    if (widget.HasQueuedMoves()) {
+      queue_->JoinMoves(
+          step.window,
+          [&widget](
+              const WebMouseEvent& event) -> std::optional<InputStep::Joined> {
+            const bool had_raw_update = widget.HasRawUpdatesBehindKey();
+            if (!widget.JoinQueuedMoves(event)) {
+              return std::nullopt;
+            }
+            return InputStep::Joined{.has_raw_update =
+                                         !had_raw_update &&
+                                         widget.HasRawUpdatesBehindKey()};
+          });
+    }
+    widget.HandleKeyboardEvent(*key);
     EventLoop::Get()->DidHandleDiscreteInput();
   } else if (mouse) {
-    window->frame().GetFrameWidget().HandleMouseEvent(mouse->event);
+    FrameWidget& widget = window->frame().GetFrameWidget();
+    widget.HandleMouseEvent(mouse->event);
+    if (mouse->comes_twice) {
+      widget.HandleMouseEvent(mouse->event);
+    }
+    PostRawUpdates(step.window);
   } else if (auto* const set_clipboard =
                  std::get_if<InputStep::SetClipboard>(&step.what)) {
     clipboard_ = std::move(set_clipboard->text);
@@ -75,6 +117,32 @@ void InputReceiver::Take(InputStep step) {
     NeedFocus(step.call, *window, need_focus->selector);
   } else if (std::holds_alternative<InputStep::End>(step.what)) {
     EndCall(step.call, *window);
+  }
+}
+
+void InputReceiver::PostRawUpdates(uint64_t window) {
+  PageWindow* const page_window = runner_->FindWindow(window);
+  if (!page_window ||
+      !page_window->frame().GetFrameWidget().HasQueuedRawUpdates() ||
+      !raw_updates_posted_.insert(window).second) {
+    return;
+  }
+  input_->PostTask(
+      FROM_HERE,
+      base::BindOnce(
+          [](base::WeakPtr<InputReceiver> receiver, uint64_t window) {
+            if (receiver) {
+              receiver->runner_->RunTask(base::BindOnce(
+                  &InputReceiver::DispatchRawUpdates, receiver, window));
+            }
+          },
+          weak_factory_.GetWeakPtr(), window));
+}
+
+void InputReceiver::DispatchRawUpdates(uint64_t window) {
+  raw_updates_posted_.erase(window);
+  if (PageWindow* const page_window = runner_->FindWindow(window)) {
+    page_window->frame().GetFrameWidget().DispatchRawUpdates();
   }
 }
 

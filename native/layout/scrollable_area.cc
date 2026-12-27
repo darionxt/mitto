@@ -620,7 +620,7 @@ ScrollableArea::ScrollThread ScrollableArea::GetScrollThread() const {
   // are too small for them to matter. A hidden box draws nothing.
   const Window* const window = box_->GetDocument().DefaultView();
   const bool prefers_lcd_text =
-      !window || window->DevicePixelRatio() < kHighDPIDeviceScaleFactor;
+      !window || window->Start().scale < kHighDPIDeviceScaleFactor;
   if (prefers_lcd_text && style.Visibility() == EVisibility::kVisible &&
       !style.ResolvedColor(style.BackgroundColor()).IsOpaque()) {
     return ScrollThread::kCompositorWithRaster;

@@ -305,10 +305,10 @@ StyleEngine::StyleEngine(Document& document,
       web_font_fetches_(bindings::MakeGarbageCollected<WebFontFetches>()),
       font_selector_(base::MakeRefCounted<CssFontSelector>(*font_face_cache_)),
       viewport_size_(media.viewport_width, media.viewport_height),
-      zoom_(static_cast<float>(start.scale)),
+      zoom_(media.device_pixel_ratio),
       system_theme_(SystemThemeOf(start, features_)),
       media_values_(media),
-      evaluator_(media_values_) {
+      evaluator_(media_values_, &media_query_result_flags_) {
   if (const FontFaceSet* const fonts = document.FontsIfAny()) {
     fonts->AddFontFacesTo(*font_face_cache_);
   }
@@ -918,6 +918,38 @@ void StyleEngine::SetPrefersDark(bool prefers_dark) {
   RunStyleChangeCallbacks();
 }
 
+void StyleEngine::SetInitialZoom(float zoom) {
+  zoom_ = zoom;
+  media_values_.device_pixel_ratio = zoom;
+  initial_style_ = nullptr;
+  initial_style_inputs_.reset();
+  CollectRulesAgain();
+  DidChangeEverything();
+  RunStyleChangeCallbacks();
+}
+
+void StyleEngine::SetViewportSize(const gfx::SizeF& size) {
+  media_values_.viewport_width = size.width();
+  media_values_.viewport_height = size.height();
+  viewport_size_ =
+      CssToLengthConversionData::ViewportSize(size.width(), size.height());
+  CollectRulesAgain();
+  is_viewport_outdated_ = true;
+  DidPutStylesOutOfDate();
+  RunStyleChangeCallbacks();
+}
+
+bool StyleEngine::MayHaveViewportDependentMediaQueries() {
+  UpdateVersion();
+  return media_query_result_flags_.is_viewport_dependent;
+}
+
+bool StyleEngine::HasViewportDependentPropertyRegistrations() {
+  UpdateVersion();
+  UpdateInitialData();
+  return initial_data_goes_by_viewport_;
+}
+
 double StyleEngine::RandomBaseValue(const CssRandomKey& key,
                                     Element& element,
                                     PseudoId part) {
@@ -944,6 +976,7 @@ void StyleEngine::CollectRulesAgain() {
 }
 
 uint64_t StyleEngine::UpdateVersion() {
+  is_everything_outdated_ |= std::exchange(is_viewport_outdated_, false);
   if (const uint64_t style_version = StyleVersion();
       style_version_ != style_version) {
     style_version_ = style_version;
@@ -1062,10 +1095,13 @@ void StyleEngine::UpdateDeclaredProperties() {
 
 void StyleEngine::UpdateInitialData() {
   const PropertyRegistry* const registry = document_->GetPropertyRegistry();
-  if (!registry || initial_data_version_ == registry->Version()) {
+  if (!registry || (initial_data_version_ == registry->Version() &&
+                    !(initial_data_goes_by_viewport_ &&
+                      initial_data_viewport_size_ != viewport_size_))) {
     return;
   }
   initial_data_version_ = registry->Version();
+  initial_data_goes_by_viewport_ = false;
   if (registry->IsEmpty()) {
     initial_data_ = nullptr;
     return;
@@ -1085,6 +1121,11 @@ void StyleEngine::UpdateInitialData() {
                    .text_link_colors = document_->GetTextLinkColors(),
                    .system_theme = system_theme_},
       *document_->ElementSheetParserContext());
+  initial_data_goes_by_viewport_ =
+      (flags & (CssToLengthConversionData::kViewport |
+                CssToLengthConversionData::kSmallLargeViewport |
+                CssToLengthConversionData::kDynamicViewport)) != 0;
+  initial_data_viewport_size_ = viewport_size_;
 }
 
 void StyleEngine::UpdateInitialStyles() {

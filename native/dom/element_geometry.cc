@@ -112,6 +112,7 @@
 #include "mitto/dom/dom_rect.h"
 #include "mitto/dom/dom_rect_list.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_image_element.h"
 #include "mitto/dom/html_input_element.h"
@@ -252,6 +253,25 @@ bool IsViewportScrollElement(const Element& element) {
   return (!quirks_mode && document.DocumentElement() == &element) ||
          (quirks_mode && element.IsHTMLElement() &&
           document.Body() == &element);
+}
+
+// The size of the viewport of `document` without its scrollbars, in CSS pixels,
+// or nullopt if it has no viewport.
+std::optional<gfx::Size> ClientSizeOfViewport(const Document& document) {
+  gfx::Size size;
+  float zoom = 1;
+  if (const LayoutView* const view = document.GetLayoutView()) {
+    size = ViewportClientSize(*view);
+    zoom = view->Style().EffectiveZoom();
+  } else if (document.HasHadLayoutView() && document.IsInFrameWithoutBox()) {
+    // In Blink, the layout view of a frame that loses its box stays.
+    size = FrameScrolling::VisibleViewportSize(document);
+    zoom = document.GetStyleEngine()->InitialZoom();
+  } else {
+    return std::nullopt;
+  }
+  return gfx::Size(AdjustForAbsoluteZoom::AdjustInt(size.width(), zoom),
+                   AdjustForAbsoluteZoom::AdjustInt(size.height(), zoom));
 }
 
 // Element::ClientQuads().
@@ -535,9 +555,9 @@ int32_t Element::ClientWidth() {
   // When in quirks mode, clientWidth for the body element should return the
   // width of the containing frame.
   if (IsViewportScrollElement(*this)) {
-    if (const LayoutView* view = GetDocument().GetLayoutView()) {
-      return AdjustForAbsoluteZoom::AdjustInt(ViewportClientSize(*view).width(),
-                                              view->Style());
+    if (const std::optional<gfx::Size> size =
+            ClientSizeOfViewport(GetDocument())) {
+      return size->width();
     }
   }
 
@@ -562,9 +582,9 @@ int32_t Element::ClientHeight() {
   // When in quirks mode, clientHeight for the body element should return the
   // height of the containing frame.
   if (IsViewportScrollElement(*this)) {
-    if (const LayoutView* view = GetDocument().GetLayoutView()) {
-      return AdjustForAbsoluteZoom::AdjustInt(
-          ViewportClientSize(*view).height(), view->Style());
+    if (const std::optional<gfx::Size> size =
+            ClientSizeOfViewport(GetDocument())) {
+      return size->height();
     }
   }
 

@@ -56,8 +56,9 @@ namespace {
 // LocalFrameView::BarCaretWidth().
 float BarCaretWidth(const Document& document) {
   const Window* const window = document.DefaultView();
-  return std::max(
-      1.0f, window ? static_cast<float>(window->DevicePixelRatio()) : 1.0f);
+  // The display's scale alone, without the zoom of a frame's element.
+  return std::max(1.0f,
+                  window ? static_cast<float>(window->Start().scale) : 1.0f);
 }
 
 // StyleResolver::CreateComputedStyleBuilderInheritingFrom() of the host's

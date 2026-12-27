@@ -46,6 +46,8 @@ executable("mitto_page") {
     "idle_helper.h",
     "input_player.cc",
     "input_player.h",
+    "input_queue.cc",
+    "input_queue.h",
     "input_receiver.cc",
     "input_receiver.h",
     "mitto_page.cc",

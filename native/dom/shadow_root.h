@@ -252,6 +252,9 @@ class ShadowRoot final : public DocumentFragment {
   ScopedStyleResolver* ExistingScopedStyleResolver() const {
     return scoped_style_resolver_.Get();
   }
+  // Whether its document's MarkStyleSheetsDirty() has it, until it leaves.
+  bool HasDirtyStyleSheets() const { return has_dirty_style_sheets_; }
+  void SetHasDirtyStyleSheets(bool dirty) { has_dirty_style_sheets_ = dirty; }
   // The same, or null until something has asked for it.
   StyleSheetList* ExistingStyleSheets() const { return style_sheets_.Get(); }
   // DocumentOrShadowRoot's adoptedStyleSheets.
@@ -334,6 +337,7 @@ class ShadowRoot final : public DocumentFragment {
 
   // Node's.
   bool IsShadowRoot() const override;
+  InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
   void RemovedFrom(Node& insertion_point) override;
 
  protected:
@@ -361,6 +365,7 @@ class ShadowRoot final : public DocumentFragment {
   bool available_to_element_internals_ = false;
   bool is_declarative_ = false;
   bool keep_custom_element_registry_null_ = false;
+  bool has_dirty_style_sheets_ = false;
   std::optional<std::u16string> reference_target_;
   cppgc::Member<IdTargetObserver> reference_target_id_observer_;
   cppgc::Member<IdTargetObserverRegistry> id_target_observer_registry_;

@@ -74,7 +74,6 @@
 #include "mitto/bindings/v8_html_fenced_frame_element.h"
 #include "mitto/bindings/v8_html_font_element.h"
 #include "mitto/bindings/v8_html_frame_element.h"
-#include "mitto/bindings/v8_html_frame_set_element.h"
 #include "mitto/bindings/v8_html_geolocation_element.h"
 #include "mitto/bindings/v8_html_hr_element.h"
 #include "mitto/bindings/v8_html_iframe_element.h"
@@ -104,7 +103,6 @@
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element_internals.h"
-#include "mitto/dom/event_handler_attributes.h"
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/html_area_element.h"
@@ -272,33 +270,6 @@ const bindings::WrapperTypeInfo* HTMLFrameElement::GetWrapperTypeInfo() const {
 
 int32_t HTMLFrameElement::DefaultTabIndex() const {
   return 0;
-}
-
-// static
-HTMLFrameSetElement* HTMLFrameSetElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<HTMLFrameSetElement>(document);
-}
-
-HTMLFrameSetElement::HTMLFrameSetElement(Document& document)
-    : HTMLElement(document, u"frameset") {}
-
-const bindings::WrapperTypeInfo* HTMLFrameSetElement::GetWrapperTypeInfo()
-    const {
-  return &bindings::V8HTMLFrameSetElement::kWrapperTypeInfo;
-}
-
-std::u16string_view HTMLFrameSetElement::WindowEventNameForAttributeName(
-    const QualifiedName& name) const {
-  return FrameSetWindowEventNameForAttributeName(name);
-}
-
-// Upstream: third_party/blink/renderer/core/html/html_frame_set_element.cc
-Node::InsertionNotificationRequest HTMLFrameSetElement::InsertedInto(
-    Node& insertion_point) {
-  if (insertion_point.IsConnected() && GetDocument().DefaultView()) {
-    GetDocument().WillInsertBody();
-  }
-  return HTMLElement::InsertedInto(insertion_point);
 }
 
 // static

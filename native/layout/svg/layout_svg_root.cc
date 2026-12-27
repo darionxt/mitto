@@ -26,8 +26,14 @@
 #include "base/auto_reset.h"
 #include "base/check.h"
 #include "base/memory/values_equivalent.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/frame.h"
+#include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/svg_elements.h"
+#include "mitto/dom/window.h"
+#include "mitto/layout/casting.h"
 #include "mitto/layout/hit_test_location.h"
+#include "mitto/layout/layout_embedded_content.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/svg/svg_layout_info.h"
 #include "mitto/layout/svg/transform_helper.h"
@@ -85,6 +91,25 @@ PhysicalNaturalSizingInfo LayoutSVGRoot::GetNaturalDimensions() const {
   return PhysicalNaturalSizingInfo::FromSizingInfo(sizing_info);
 }
 
+LayoutEmbeddedObject* LayoutSVGRoot::BoxAroundSVGDocument() const {
+  const Document& document = GetSVGElement().GetDocument();
+  if (!IsDocumentElement() || !document.IsSVGDocument()) {
+    return nullptr;
+  }
+  const Window* const window = document.DefaultView();
+  const Frame* const frame = window ? window->GetFrame() : nullptr;
+  const HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr;
+  // If our frame has an owner layoutObject, we're embedded through eg.
+  // object/embed/iframe, but we only negotiate if we're in an SVG document
+  // inside a embedded object (object/embed).
+  return owner ? DynamicTo<LayoutEmbeddedObject>(owner->GetLayoutObject())
+               : nullptr;
+}
+
+bool LayoutSVGRoot::IsEmbeddedThroughFrameContainingSVGDocument() const {
+  return BoxAroundSVGDocument();
+}
+
 void LayoutSVGRoot::LayoutRoot(const PhysicalRect& content_rect) {
   DCHECK(NeedsLayout());
 
@@ -124,6 +149,10 @@ bool LayoutSVGRoot::ShouldApplyObjectViewBox() const {
 
 void LayoutSVGRoot::IntrinsicSizingInfoChanged() {
   SetIntrinsicLogicalWidthsDirty();
+  if (LayoutEmbeddedObject* const box = BoxAroundSVGDocument()) {
+    // HTMLPlugInElement::NaturalSizingInfoChanged().
+    box->NaturalSizeChanged();
+  }
 }
 
 LayoutObjectChildList* LayoutSVGRoot::VirtualChildren() {
@@ -222,7 +251,8 @@ void LayoutSVGRoot::StyleDidChange(const ComputedStyle* old_style,
                                    const ComputedStyle& new_style) {
   LayoutReplaced::StyleDidChange(old_style, new_style);
 
-  if (old_style && StyleChangeAffectsIntrinsicSize(*old_style)) {
+  // Without an old style, it is new, as in SVGSVGElement::AttachLayoutTree().
+  if (!old_style || StyleChangeAffectsIntrinsicSize(*old_style)) {
     IntrinsicSizingInfoChanged();
   }
 }

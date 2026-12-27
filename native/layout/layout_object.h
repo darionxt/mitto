@@ -200,6 +200,11 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // Whether it is a LayoutImage of neither of those two.
   virtual bool IsImage() const;
   virtual bool IsCanvas() const;
+  virtual bool IsLayoutEmbeddedContent() const;
+  // Whether it is the box of a <frame> in a <frameset>, or that of a
+  // <frameset>.
+  virtual bool IsFrame() const;
+  virtual bool IsFrameSet() const;
   virtual bool IsVideo() const;
   // Whether it is a replaced box of the normal flow that starts a stacking
   // context and yet is not stacked, but keeps its place among the boxes beside

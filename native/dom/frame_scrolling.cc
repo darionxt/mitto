@@ -55,6 +55,8 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/heap_value_vector.h"
+#include "mitto/dom/html_frame_owner_element.h"
+#include "mitto/dom/media_query_matcher.h"
 #include "mitto/dom/navigation_scroll.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/style_engine.h"
@@ -311,9 +313,22 @@ gfx::Size FrameScrolling::VisibleViewportSize(const Document& document) {
              : gfx::Size();
 }
 
+// static
+gfx::Size FrameScrolling::SizeOfScrollbars(const Document& document) {
+  const LayoutView* const view = document.GetLayoutView();
+  if (!view) {
+    return gfx::Size();
+  }
+  const gfx::Size size = ToRoundedSize(view->InitialContainingBlockSize());
+  const gfx::Size visible_size = VisibleViewportSize(document);
+  return gfx::Size(size.width() - visible_size.width(),
+                   size.height() - visible_size.height());
+}
+
 void FrameScrolling::DidLayout() {
-  const gfx::Size size = VisibleViewportSize(*document_);
-  const std::optional<gfx::Size> old_size = std::exchange(viewport_size_, size);
+  const gfx::Size size = SizeOfScrollbars(*document_);
+  const std::optional<gfx::Size> old_size =
+      std::exchange(size_of_scrollbars_, size);
   if (old_size && *old_size != size && VisualViewportAwaitsResize()) {
     Window& window = *document_->DefaultView();
     Event* const event = Event::Create(u"resize", bindings::EventInit());
@@ -322,27 +337,29 @@ void FrameScrolling::DidLayout() {
   }
 }
 
-void FrameScrolling::VisualViewportListenersChanged() {
-  if (!VisualViewportAwaitsResize()) {
+void FrameScrolling::ResizeListenersChanged() {
+  if (!AwaitsResize()) {
     return;
   }
-  if (document_->LoadEventFinished()) {
+  Window& window = *document_->DefaultView();
+  window.AwaitFirstLayoutSize();
+  if (window.AwaitsFirstLayoutSize()) {
+    document_->RequestLayoutInFrame(LayoutReason::kResize);
+    if (Document* const around = DocumentAround()) {
+      around->RequestLayoutInFrame(LayoutReason::kSizesOfFrames);
+    }
+  } else if (document_->LoadEventFinished()) {
     // Blink has laid the document out by now, and this listener hears of what
     // changes from here on, so not of a first layout that only it asks for.
-    if (!viewport_size_ && document_->DidFirstLayout()) {
-      viewport_size_ = VisibleViewportSize(*document_);
+    if (!size_of_scrollbars_ && document_->DidFirstLayout()) {
+      size_of_scrollbars_ = SizeOfScrollbars(*document_);
     }
     document_->UpdateStyleAndLayout();
   } else {
-    if (!viewport_size_) {
-      // Before the first layout, the size that it starts with.
-      viewport_size_ =
-          document_->HasHadLayoutView() || document_->IsInFrameWithoutBox()
-              ? VisibleViewportSize(*document_)
-              : ToRoundedSize(document_->EnsureStyleEngineOfWindow()
-                                  .InitialContainingBlockSize());
+    if (!size_of_scrollbars_) {
+      size_of_scrollbars_ = SizeOfScrollbars(*document_);
     }
-    document_->RequestLayoutInFrame(LayoutReason::kVisualViewport);
+    document_->RequestLayoutInFrame(LayoutReason::kResize);
   }
   RequestLayouts();
 }
@@ -351,8 +368,11 @@ void FrameScrolling::RequestLayouts() {
   if (IsAnywhereScrolled()) {
     document_->RequestLayoutAtNextChange(LayoutReason::kScrollOffsets);
   }
-  if (VisualViewportAwaitsResize()) {
-    document_->RequestLayoutAtNextChange(LayoutReason::kVisualViewport);
+  if (AwaitsResize()) {
+    document_->RequestLayoutAtNextChange(LayoutReason::kResize);
+    if (Document* const around = DocumentAround()) {
+      around->RequestLayoutAtNextChange(LayoutReason::kSizesOfFrames);
+    }
   }
 }
 
@@ -378,6 +398,26 @@ bool FrameScrolling::VisualViewportAwaitsResize() const {
   const VisualViewport* const visual_viewport =
       window ? window->ExistingVisualViewport() : nullptr;
   return visual_viewport && visual_viewport->HasEventListeners(u"resize");
+}
+
+Document* FrameScrolling::DocumentAround() const {
+  const Window* const window = document_->DefaultView();
+  const Frame* const frame = window ? window->GetFrame() : nullptr;
+  HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr;
+  return owner ? &owner->GetDocument() : nullptr;
+}
+
+bool FrameScrolling::AwaitsResize() const {
+  if (VisualViewportAwaitsResize()) {
+    return true;
+  }
+  const Window* const window = document_->DefaultView();
+  if (!window || !window->IsInFrame()) {
+    return false;
+  }
+  const MediaQueryMatcher* const matcher = document_->GetMediaQueryMatcher();
+  return window->HasEventListeners(u"resize") ||
+         (matcher && matcher->AwaitsResize());
 }
 
 }  // namespace mitto
