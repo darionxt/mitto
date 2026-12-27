@@ -16652,6 +16652,10 @@ Files:
   native/dom/animation/animation_clock.h
   native/dom/animation/animation_effect.cc
   native/dom/animation/animation_effect.h
+  native/dom/animation/css_animations.cc
+  native/dom/animation/css_animations.h
+  native/dom/animation/css_keyframes.cc
+  native/dom/animation/css_keyframes.h
   native/dom/animation/document_animations.cc
   native/dom/animation/document_animations.h
   native/dom/animation/document_timeline.cc
@@ -16934,6 +16938,8 @@ Files:
   native/layout/layout_object_factory.h
   native/layout/map_coordinates.cc
   native/layout/map_coordinates.h
+  native/layout/outline_rects.cc
+  native/layout/outline_rects.h
   native/layout/paint_layer.cc
   native/layout/paint_layer.h
   native/layout/position_for_point.cc
@@ -17259,6 +17265,8 @@ Files:
   native/dom/multipart_parser.cc
   native/dom/multipart_parser.h
   native/dom/navigation_client.h
+  native/dom/navigation_scroll.cc
+  native/dom/navigation_scroll.h
   native/dom/node_list.cc
   native/dom/node_list.h
   native/dom/origin.cc
@@ -17727,6 +17735,8 @@ Files:
   native/css/css_value.cc
   native/css/css_value.h
   native/css/css_value_clamping.h
+  native/dom/animation_event.cc
+  native/dom/animation_event.h
   native/dom/animation_frame_controller.cc
   native/dom/animation_frame_controller.h
   native/dom/compare_positions.cc
@@ -19100,12 +19110,16 @@ version of this file under any of the LGPL, the MPL or the GPL.
 
 ================================================================================
 Files:
+  native/dom/navigation_scroll.cc
+  native/dom/navigation_scroll.h
   native/layout/box_fragment_painter.cc
   native/layout/box_fragment_painter.h
   native/layout/map_coordinates.cc
   native/layout/map_coordinates.h
   native/layout/paint_layer.cc
   native/layout/paint_layer.h
+  native/layout/scroll_into_view_util.cc
+  native/layout/scroll_into_view_util.h
   native/layout/scrollable_area.cc
   native/layout/scrollable_area.h
   native/layout/scrollbars.cc
@@ -19129,6 +19143,7 @@ Other contributors:
     Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>
     Josh Soref <timeless@mac.com>
     Boris Zbarsky <bzbarsky@mit.edu>
+Copyright (C) 2003, 2009, 2012 Apple Inc. All rights reserved.
 Other contributors:
     Robert O'Callahan <roc+@cs.cmu.edu>
     David Baron <dbaron@dbaron.org>
@@ -19137,8 +19152,8 @@ Other contributors:
     Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>
     Josh Soref <timeless@mac.com>
     Boris Zbarsky <bzbarsky@mit.edu>
-Copyright (C) 2003, 2009, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2013 Intel Corporation. All rights reserved.
+Copyright (C) 2006, 2007, 2008 Apple Inc. All rights reserved.
 
 This library is free software; you can redistribute it and/or
 modify it under the terms of the GNU Lesser General Public
@@ -19256,6 +19271,8 @@ Files:
   native/css/style_sheet_rules.h
   native/css/svg_path.cc
   native/css/svg_path.h
+  native/dom/animation/css_animation_data.cc
+  native/dom/animation/css_animation_data.h
   native/dom/animation/string_keyframe.cc
   native/dom/animation/string_keyframe.h
   native/dom/attached_traversals.cc
@@ -19483,6 +19500,8 @@ Files:
   native/dom/mutation_observer.h
   native/dom/named_node_map.cc
   native/dom/named_node_map.h
+  native/dom/navigation_scroll.cc
+  native/dom/navigation_scroll.h
   native/dom/node.cc
   native/dom/node.h
   native/dom/node_iterator.cc
@@ -19679,6 +19698,8 @@ Files:
   native/layout/layout_view.h
   native/layout/map_coordinates.cc
   native/layout/map_coordinates.h
+  native/layout/outline_rects.cc
+  native/layout/outline_rects.h
   native/layout/paint_layer.cc
   native/layout/paint_layer.h
   native/layout/position_for_point.cc
@@ -19899,6 +19920,15 @@ Copyright (C) Research In Motion Limited 2010. All rights reserved.
 Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
 Copyright (C) 2013 Apple Inc. All rights reserved.
 Copyright (C) Research In Motion Limited 2010, 2012. All rights reserved.
+(C) 2004-2005 Allan Sandfeld Jensen (kde@carewolf.com)
+Copyright (C) 2006, 2007 Nicholas Shanks (webkit@nickshanks.com)
+Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All
+    rights reserved.
+Copyright (C) 2007, 2008 Eric Seidel <eric@webkit.org>
+Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+    (http://www.torchmobile.com/)
+Copyright (c) 2011, Code Aurora Forum. All rights reserved.
+Copyright (C) Research In Motion Limited 2011. All rights reserved.
 Copyright (C) 2005, 2006, 2007, 2008, 2011, 2012 Apple Inc. All rights
     reserved.
 Copyright (C) 2008 David Levin <levin@chromium.org>
@@ -19906,8 +19936,6 @@ Copyright (C) 2008 David Levin <levin@chromium.org>
 (C) 2006 Alexey Proskuryakov (ap@webkit.org)
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2011, 2012 Apple Inc. All
     rights reserved.
-Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
-    (http://www.torchmobile.com/)
 Copyright (C) 2008, 2009, 2011, 2012 Google Inc. All rights reserved.
 Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
 (C) 2001 Peter Kelly (pmk@post.com)
@@ -19922,13 +19950,8 @@ Copyright (C) 2001 Tobias Anton (anton@stud.fbi.fh-darmstadt.de)
 Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)
 Copyright (C) 2003, 2004, 2005, 2006 Apple Computer, Inc.
 Copyright (C) 2013 Samsung Electronics.
-(C) 2004-2005 Allan Sandfeld Jensen (kde@carewolf.com)
-Copyright (C) 2006, 2007 Nicholas Shanks (webkit@nickshanks.com)
 Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc.
     All rights reserved.
-Copyright (C) 2007, 2008 Eric Seidel <eric@webkit.org>
-Copyright (c) 2011, Code Aurora Forum. All rights reserved.
-Copyright (C) Research In Motion Limited 2011. All rights reserved.
 Copyright (C) 2012 Google Inc. All rights reserved.
 (C) 2007 David Smith (catfish.man@gmail.com)
 (C) 2007 Eric Seidel (eric@webkit.org)
@@ -20226,8 +20249,6 @@ Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
     reserved.
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2013 Apple Inc. All rights
     reserved.
-Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All
-    rights reserved.
 Copyright (C) 2012 Google Inc. All rights reserved.
     This file is part of the theme implementation for form controls in WebCore.
 Copyright (C) 2015 Collabora Ltd. All rights reserved.
@@ -23187,6 +23208,8 @@ Files of mitto:
   native/css/style_sheet_rules.h
   native/css/svg_path.cc
   native/css/svg_path.h
+  native/dom/animation/css_animation_data.cc
+  native/dom/animation/css_animation_data.h
   native/dom/animation/string_keyframe.cc
   native/dom/animation/string_keyframe.h
   native/dom/attached_traversals.cc
@@ -23424,6 +23447,8 @@ Files of mitto:
   native/dom/mutation_observer.h
   native/dom/named_node_map.cc
   native/dom/named_node_map.h
+  native/dom/navigation_scroll.cc
+  native/dom/navigation_scroll.h
   native/dom/navigator.h
   native/dom/node.cc
   native/dom/node.h
@@ -23631,12 +23656,16 @@ Files of mitto:
   native/layout/layout_view.h
   native/layout/map_coordinates.cc
   native/layout/map_coordinates.h
+  native/layout/outline_rects.cc
+  native/layout/outline_rects.h
   native/layout/paint_layer.cc
   native/layout/paint_layer.h
   native/layout/pointer_events_hit_rules.cc
   native/layout/pointer_events_hit_rules.h
   native/layout/position_for_point.cc
   native/layout/position_for_point.h
+  native/layout/scroll_into_view_util.cc
+  native/layout/scroll_into_view_util.h
   native/layout/scrollable_area.cc
   native/layout/scrollable_area.h
   native/layout/scrollbars.cc

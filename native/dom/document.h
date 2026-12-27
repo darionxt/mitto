@@ -108,6 +108,7 @@
 #include "mitto/dom/document_parser.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/focus_params.h"
+#include "mitto/dom/frame_loader.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_collection.h"
 #include "mitto/dom/inline_style_sheet_cache.h"
@@ -156,6 +157,7 @@ class DocumentTimeline;
 class DocumentType;
 class Editor;
 class Element;
+class ElementFragmentAnchor;
 class Event;
 class FontFaceSet;
 class FrameScrolling;
@@ -170,6 +172,7 @@ class HttpRefreshScheduler;
 class IdTargetObserverRegistry;
 class LayoutView;
 class Location;
+class NavigationScroll;
 class NodeIterator;
 class PermissionsPolicy;
 class ProcessingInstruction;
@@ -211,6 +214,10 @@ enum class LayoutReason {
   // An element that has the focus, which loses it once it can't have it any
   // more, as each of Blink's layouts checks.
   kFocusedElement,
+  // A navigation is to scroll the viewport, to the part that the URL's fragment
+  // indicates or to where the entry was, and may do so again until the document
+  // has loaded.
+  kNavigationScroll,
   // A positioned box with position-try-fallbacks, of which what fits at a frame
   // counts from then on.
   kPositionFallbacks,
@@ -219,8 +226,21 @@ enum class LayoutReason {
   // Someone listens for the visual viewport's `resize`, which scrollbars that
   // come or go cause.
   kVisualViewport,
+  // Styles that can start an animation, whose events and times scripts see.
+  kAnimations,
   kMinValue = kPluginElements,
-  kMaxValue = kVisualViewport,
+  kMaxValue = kAnimations,
+};
+
+// The types of the events of CSS animations that some node listens to, or did
+// once. No others are made.
+enum class AnimationListener {
+  kAnimationStart,
+  kAnimationEnd,
+  kAnimationIteration,
+  kAnimationCancel,
+  kMinValue = kAnimationStart,
+  kMaxValue = kAnimationCancel,
 };
 
 class Document : public Node {
@@ -498,8 +518,9 @@ class Document : public Node {
   // After a layout: a focused element that can't have the focus any more
   // loses it, with a blur event, in a task.
   void ClearFocusedElementIfNeeded();
-  // ElementFragmentAnchor::ApplyFocusIfNeeded() of ProcessUrlFragment(): false
-  // if what blocks rendering keeps it waiting.
+  // ElementFragmentAnchor::ApplyFocusIfNeeded(): the element gets the focus if
+  // it can have it, and otherwise sequential navigation starts from it and no
+  // element has the focus. False if what blocks rendering keeps it waiting.
   bool ApplyFragmentAnchorFocus(Node& anchor_node);
   // Blink's TopDocument(): the document of the top-level frame of the frame
   // that shows this one, or this one if no frame shows it.
@@ -669,6 +690,10 @@ class Document : public Node {
   // Has the next frame update the boxes for `reason`, after its animation frame
   // callbacks, as Blink's frame runs style and layout after them.
   void RequestLayoutInFrame(LayoutReason reason);
+  // Whether a frame is still to do so.
+  bool WaitsForLayoutInFrame(LayoutReason reason) const {
+    return layout_reasons_.Has(reason);
+  }
   // The same once something changes that can change a style or the flat tree,
   // for what waits for a change that gives an element a box.
   void RequestLayoutAtNextChange(LayoutReason reason);
@@ -692,6 +717,21 @@ class Document : public Node {
   bool RenderingHasBegun() const { return rendering_has_begun_; }
   // Those images.
   StyleImages& EnsureStyleImages();
+  // What hears of each animation that CSS of the document may start, or that a
+  // script has started.
+  scoped_refptr<CssAnimationUse> StyleAnimationUse();
+  // Whether there was one yet. Only then do the frames keep the styles up to
+  // date, and does reading one style bring all of them up to date, as Blink
+  // does in every document.
+  bool MayAnimateStyles() const;
+  // Document::AddListenerTypeIfNeeded(): a listener for events of `type` was
+  // added in the document.
+  void AddListenerTypeIfNeeded(std::u16string_view type);
+  bool HasAnimationListener(AnimationListener listener) const {
+    return animation_listeners_.Has(listener);
+  }
+  // A node with the listeners of `old_document` may be here now.
+  void AddAnimationListenersOf(const Document& old_document);
   // Document::FinishedParsing()'s layout tree update and that after the load
   // event, for the images of the document's styles and its faces alone.
   void UpdateStylesForLoads();
@@ -714,6 +754,11 @@ class Document : public Node {
     return frame_scrolling_.Get();
   }
   FrameScrolling& EnsureFrameScrolling();
+  // Null while no navigation has scrolled the document, nor anything else.
+  NavigationScroll* ExistingNavigationScroll() const {
+    return navigation_scroll_.Get();
+  }
+  NavigationScroll& EnsureNavigationScroll();
   // The element whose `overflow` is the viewport's, by the styles that the
   // boxes have: <html>, or <body> where that has none of its own.
   Element* ViewportDefiningElement() const;
@@ -915,6 +960,9 @@ class Document : public Node {
   // to what a slot takes, which the plugin elements that a layout pass
   // attaches compare, as a script that one's attach runs may move another.
   uint64_t FlatTreeVersion() const { return flat_tree_version_; }
+  // Whether that was in the task that runs, so that an element may be new which
+  // Chrome's frames have given no style yet.
+  bool FlatTreeChangedInTask() const;
   // Runs what waits for the next change, as a slot that takes another node
   // changes no tree.
   void IncFlatTreeVersion();
@@ -1386,12 +1434,12 @@ class Document : public Node {
   bool LoadEventStillNeeded() const {
     return load_event_progress_ == LoadEventProgress::kLoadEventNotRun;
   }
-  // Whether a traversal of the session history loaded the document, as
-  // Blink's DocumentLoader::LoadType() is kBackForward until
+  // How the navigation that loads the document goes in the session history, as
+  // Blink's DocumentLoader::LoadType() says until
   // FrameLoader::DidFinishNavigation() makes it kStandard. Its frame's load
   // timing cannot keep it: the next navigation restarts that as it starts.
-  bool IsLoadedByTraversal() const { return loaded_by_traversal_; }
-  void SetLoadedByTraversal(bool loaded) { loaded_by_traversal_ = loaded; }
+  FrameLoadType LoadType() const { return load_type_; }
+  void SetLoadType(FrameLoadType type) { load_type_ = type; }
   // Document::CheckCompletedInternal() once the load event has run: the
   // frame has finished loading, as Blink's DocumentLoader::SentDidFinishLoad()
   // says, once the frames that the load event's listeners started have loaded
@@ -1400,10 +1448,14 @@ class Document : public Node {
   // does for a frame that LocalFrame::Detach() takes away, before
   // document.open(), which removes the frame, starts its parser again.
   void CheckDidFinishLoad();
-  // FrameLoader::DidFinishNavigation() for the load type: the document is no
-  // longer one that a traversal loaded once its frame has finished loading
-  // and no intercepted navigation is ongoing. One that is keeps it so until it
-  // finishes, though document.open() has had the document load again since.
+  bool SentDidFinishLoad() const { return sent_did_finish_load_; }
+  // FrameLoader::RestoreScrollPositionAndViewState(), once the document has its
+  // load type and its window the entry.
+  void RestoreScrollPosition();
+  // FrameLoader::DidFinishNavigation() for the load type: it is kStandard once
+  // the frame has finished loading and no intercepted navigation is ongoing. A
+  // document that a traversal loads keeps it until it finishes, though
+  // document.open() has had the document load again since.
   void DidFinishNavigation();
   // Whether the Session has heard that the document stopped loading, as
   // Chrome's browser hears DidStopLoading(): from its load event, which has
@@ -1571,17 +1623,15 @@ class Document : public Node {
   // The element that :target matches, which the fragment of the document's
   // URL indicates, as Blink's CSS target.
   Element* CssTarget() const { return css_target_.Get(); }
-  // LocalFrameView::ProcessUrlFragment(), as ElementFragmentAnchor::TryCreate()
-  // runs it: the CSS target becomes the element that the fragment of `url`
-  // indicates, or none, once the document has finished parsing and after each
-  // navigation within it. The indicated part is revealed: each closed details
-  // element around it opens, and each ancestor hidden "until-found" gets
-  // beforematch and shows. Then the element gets the focus if it can have it,
-  // and otherwise sequential navigation starts from it and no element has the
-  // focus, as ElementFragmentAnchor::ApplyFocusIfNeeded() does: at once if
-  // nothing that blocks rendering is left, else in the next animation frame,
-  // if nothing is left then.
-  void ProcessUrlFragment(const GURL& url);
+  // ElementFragmentAnchor::TryCreate(): the CSS target becomes the element that
+  // the fragment of `url` indicates, or none, once the document has finished
+  // parsing and after each navigation within it. If `should_scroll`, the
+  // indicated part is revealed: each closed details element around it opens,
+  // and each ancestor hidden "until-found" gets beforematch and shows. Then the
+  // anchor scrolls to it and gives it the focus. Returns null if there is
+  // nothing to scroll to.
+  ElementFragmentAnchor* TryCreateFragmentAnchor(const GURL& url,
+                                                 bool should_scroll);
 
   // The language that the response's Content-Language and a content-language
   // meta give the document, as Blink's Document::SetContentLanguage() keeps
@@ -1737,6 +1787,8 @@ class Document : public Node {
   // Whether `reason` takes the geometry of the boxes, which are up to date, and
   // not the boxes alone.
   bool NeedsLayoutFor(LayoutReason reason) const;
+  // DidFinishNavigation() where there is nothing more that the frame waits for.
+  void DidFinishLoadType();
   // What a layout does at its end, after which the viewport may show less or
   // more of its content.
   void DidLayout();
@@ -1804,6 +1856,7 @@ class Document : public Node {
   const bool is_html_;
   uint64_t dom_tree_version_ = 0;
   uint64_t flat_tree_version_ = 0;
+  std::optional<uint32_t> task_of_flat_tree_change_;
   // The origin it took from the document that made it, if any.
   std::optional<url::Origin> origin_;
   SandboxFlags sandbox_flags_ = SandboxFlags::kNone;
@@ -1917,11 +1970,18 @@ class Document : public Node {
   // Null until the boxes are updated with such an image named.
   cppgc::Member<StyleImages> style_images_;
   cppgc::Member<FrameScrolling> frame_scrolling_;
+  cppgc::Member<NavigationScroll> navigation_scroll_;
   // Whether the document has named a source of a face, and whether it did so
   // since the boxes were last updated.
   bool names_font_sources_ = false;
   bool has_new_font_sources_ = false;
   bool rendering_has_begun_ = false;
+  // Null until some CSS is parsed or a script starts an animation.
+  scoped_refptr<CssAnimationUse> style_animation_use_;
+  base::EnumSet<AnimationListener,
+                AnimationListener::kMinValue,
+                AnimationListener::kMaxValue>
+      animation_listeners_;
   // Those that the next frame updates the boxes for.
   LayoutReasons layout_reasons_;
   // Those of RequestLayoutAtNextChange().
@@ -1969,7 +2029,7 @@ class Document : public Node {
   ParsingState parsing_state_ = ParsingState::kFinishedParsing;
   LoadEventProgress load_event_progress_ =
       LoadEventProgress::kLoadEventCompleted;
-  bool loaded_by_traversal_ = false;
+  FrameLoadType load_type_ = FrameLoadType::kStandard;
   // Whether the frame has finished loading the document, its frames too,
   // which document.open() leaves so, as Blink's DocumentLoader keeps it.
   bool sent_did_finish_load_ = false;

@@ -156,6 +156,7 @@
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/style_rule.h"
+#include "mitto/dom/animation/css_animations.h"
 #include "mitto/dom/animation/element_animations.h"
 #include "mitto/dom/container_query_evaluator.h"
 #include "mitto/dom/counter_directives.h"
@@ -815,14 +816,18 @@ void BoxTree::UpdatePseudoElement(Element& element,
       (pseudo_id == kPseudoIdMarker &&
        !HasMarkerContent(style, *pseudo_style))) {
     if (pseudo_element) {
-      DidLoseStyle(*pseudo_element);
-      // One that its own animation hides stays: the animation would not be of
-      // the one that comes in its place.
-      const ElementAnimations* const animations =
-          pseudo_element->GetElementAnimations();
-      if (!pseudo_style || !pseudo_element->StaysWithoutBox() || !animations ||
-          animations->IsEmpty()) {
+      if (pseudo_element->BoxStyle()) {
+        DetachWithSizes(*pseudo_element, DetachKind::kReattach);
+      }
+      // One that its own animation hides stays, as does one of hidden content:
+      // the animation would not be of the one that comes in its place.
+      const bool stays = pseudo_style
+                             ? pseudo_element->StaysWithoutBox()
+                             : CanGeneratePseudoElement(style, pseudo_id) &&
+                                   style.HasPseudoElementStyle(pseudo_id);
+      if (!stays || !HasPseudoElementAnimations(element, pseudo_id)) {
         element.SetPseudoElement(pseudo_id, nullptr);
+        style_engine_->CancelCssAnimations(element, pseudo_id);
       }
     }
     return;
@@ -850,9 +855,20 @@ void BoxTree::DidUpdateStyleOfPseudoElement(PseudoElement& element,
 }
 
 void BoxTree::DidLoseStyle(Element& element) {
+  const ElementAnimations* const animations = element.GetElementAnimations();
+  const CssAnimations* const css_animations =
+      animations ? animations->GetCssAnimations(kPseudoIdNone) : nullptr;
+  // Whether it is an animation of its own that takes the box away.
+  const bool keeps_animations = css_animations && !css_animations->IsEmpty() &&
+                                !css_animations->IsCancelledInUpdate() &&
+                                css_animations->IsShownWithoutAnimations();
   if (element.BoxStyle()) {
     // This marks the siblings that are white space.
-    DetachWithSizes(element, DetachKind::kReattach);
+    DetachWithSizes(element, keeps_animations ? DetachKind::kKeepAnimations
+                                              : DetachKind::kReattach);
+  } else if (animations) {
+    style_engine_->CancelCssAnimationsOf(
+        element, /*pseudo_elements_only=*/keeps_animations);
   }
 }
 
@@ -1233,6 +1249,11 @@ void BoxTree::PropagateStyleToViewport() {
   builder.SetOverscrollBehaviorX(from_root.OverscrollBehaviorX());
   builder.SetOverscrollBehaviorY(from_root.OverscrollBehaviorY());
   builder.SetScrollBehavior(from_root.GetScrollBehavior());
+  // PropagateScrollSnapStyleToViewport().
+  builder.SetScrollPaddingTop(from_root.ScrollPaddingTop());
+  builder.SetScrollPaddingRight(from_root.ScrollPaddingRight());
+  builder.SetScrollPaddingBottom(from_root.ScrollPaddingBottom());
+  builder.SetScrollPaddingLeft(from_root.ScrollPaddingLeft());
   view_->SetStyle(builder.BuildStyle());
 }
 

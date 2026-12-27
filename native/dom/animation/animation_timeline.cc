@@ -52,6 +52,14 @@ bindings::ScriptWrappable* AnimationTimeline::CreateForKnownGap(
   return timeline;
 }
 
+// static
+AnimationTimeline* AnimationTimeline::CreateInactive(Document& document) {
+  auto* const timeline =
+      bindings::MakeGarbageCollected<InactiveTimeline>(document);
+  document.GetDocumentAnimations().AddTimeline(*timeline);
+  return timeline;
+}
+
 AnimationTimeline::AnimationTimeline(Document& document)
     : document_(&document) {}
 
@@ -153,7 +161,7 @@ void AnimationTimeline::ServiceAnimations(TimingUpdateReason reason) {
   last_current_time_ = CurrentTimeDelta();
   // `animations_needing_update_` keeps them alive until all are up to date.
   std::vector<Animation*> animations = animations_needing_update_.ToStdVector();
-  std::ranges::sort(animations, &Animation::HasLowerCompositeOrdering);
+  std::ranges::sort(animations, &Animation::HasLowerCompositeOrderingByAddress);
   bool is_any_done = false;
   for (Animation* const animation : animations) {
     if (!animation->Update(reason)) {

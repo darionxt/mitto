@@ -13,7 +13,7 @@
 #include "mitto/css/css_wide_keyword_value.h"
 #include "mitto/style/interpolation/interpolation.h"
 #include "mitto/style/interpolation/interpolation_environment.h"
-#include "mitto/style/style_builder.h"
+#include "mitto/style/style_tree_id.h"
 
 namespace mitto {
 
@@ -22,17 +22,19 @@ namespace {
 // CSSDefaultNonInterpolableValue
 class HeldValue final : public NonInterpolableValue {
  public:
-  explicit HeldValue(scoped_refptr<const CssValue> value)
-      : value_(std::move(value)) {
+  HeldValue(scoped_refptr<const CssValue> value, StyleTreeId tree)
+      : value_(std::move(value)), tree_(tree) {
     DCHECK(value_);
   }
 
   const CssValue& value() const { return *value_; }
+  StyleTreeId tree() const { return tree_; }
 
  private:
   ~HeldValue() override = default;
 
   const scoped_refptr<const CssValue> value_;
+  const StyleTreeId tree_;
 };
 
 }  // namespace
@@ -44,12 +46,13 @@ InterpolationValue CssDefaultInterpolationType::MaybeConvertSingle(
   if (keyframe.IsNeutral()) {
     return {};
   }
-  scoped_refptr<const CssValue> value = environment.Resolve(*keyframe.value);
+  scoped_refptr<const CssValue> value = environment.Resolve(keyframe);
   if (!value) {
     value = base::MakeRefCounted<CssWideKeywordValue>(CssValueId::kUnset);
   }
-  return InterpolationValue(/*interpolable_value=*/nullptr,
-                            base::MakeRefCounted<HeldValue>(std::move(value)));
+  return InterpolationValue(
+      /*interpolable_value=*/nullptr,
+      base::MakeRefCounted<HeldValue>(std::move(value), keyframe.tree));
 }
 
 PairwiseInterpolationValue CssDefaultInterpolationType::MaybeConvertPairwise(
@@ -76,10 +79,9 @@ void CssDefaultInterpolationType::Composite(
 void CssDefaultInterpolationType::Apply(
     const InterpolationValue& value,
     InterpolationEnvironment& environment) const {
-  ApplyProperty(
-      environment.property(),
-      static_cast<const HeldValue&>(*value.non_interpolable_value).value(),
-      environment.state());
+  const auto& held =
+      static_cast<const HeldValue&>(*value.non_interpolable_value);
+  environment.Apply(held.value(), held.tree());
 }
 
 }  // namespace mitto
