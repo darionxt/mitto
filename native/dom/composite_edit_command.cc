@@ -40,6 +40,7 @@
 #include "mitto/dom/compare_positions.h"
 #include "mitto/dom/delete_selection_command.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/document_fragment.h"
 #include "mitto/dom/edit_command.h"
 #include "mitto/dom/editing_commands_utilities.h"
 #include "mitto/dom/editing_strategy.h"
@@ -53,9 +54,11 @@
 #include "mitto/dom/input_event.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/node_traversal.h"
+#include "mitto/dom/paragraph_copy.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/position_units.h"
 #include "mitto/dom/relocatable_position.h"
+#include "mitto/dom/replace_selection_command.h"
 #include "mitto/dom/selection_for_undo_step.h"
 #include "mitto/dom/selection_template.h"
 #include "mitto/dom/simple_edit_commands.h"
@@ -155,6 +158,10 @@ InputEvent::Kind CompositeEditCommand::GetInputType() const {
   return InputEvent::Kind::kNone;
 }
 
+DataTransfer* CompositeEditCommand::DataTransferForInputEvent() const {
+  return nullptr;
+}
+
 bool CompositeEditCommand::IsTypingCommand() const {
   return false;
 }
@@ -193,7 +200,7 @@ void CompositeEditCommand::AppliedEditing() {
   DispatchInputEventEditableContentChanged(
       undo_step.StartingSelection().RootEditableElement(),
       undo_step.EndingSelection().RootEditableElement(), GetInputType(),
-      TextDataForInputEvent());
+      TextDataForInputEvent(), DataTransferForInputEvent());
   ChangeSelectionAfterCommand(GetDocument(), ending_selection_);
 
   Editor& editor = GetDocument().EnsureEditor();
@@ -304,6 +311,22 @@ void CompositeEditCommand::InsertNodeAfter(Node& insert_child,
   } else {
     AppendNode(insert_child, *parent, editing_state);
   }
+}
+
+void CompositeEditCommand::InsertNodeListAfter(
+    const NodeVector& insert_children,
+    Node& ref_child,
+    EditingState& editing_state) {
+  Node* const parent = ref_child.ParentNode();
+  if (!parent || GetDocument().Body() == &ref_child || !IsEditable(*parent)) {
+    editing_state.Abort();
+    return;
+  }
+  DCHECK(!parent->IsShadowRoot());
+  ApplyCommandToComposite(
+      *bindings::MakeGarbageCollected<InsertNodeListBeforeCommand>(
+          insert_children, *parent, ref_child.NextSibling()),
+      editing_state);
 }
 
 void CompositeEditCommand::InsertNodeAt(Node& insert_child,
@@ -503,6 +526,12 @@ void CompositeEditCommand::SplitElement(Element& element, Node& at_child) {
 void CompositeEditCommand::WrapContentsInDummySpan(Element& element) {
   ApplySimpleCommand(
       *bindings::MakeGarbageCollected<WrapContentsInDummySpanCommand>(element));
+}
+
+void CompositeEditCommand::RemoveElementAttribute(Element& element,
+                                                  const std::u16string& name) {
+  ApplySimpleCommand(*bindings::MakeGarbageCollected<SetNodeAttributeCommand>(
+      element, name, std::nullopt));
 }
 
 Node& CompositeEditCommand::SplitTreeToNode(Node& start, Node& end) {
@@ -1004,30 +1033,61 @@ void CompositeEditCommand::CleanupAfterDeletion(EditingState& editing_state,
   }
 }
 
-// What is left of Blink's MoveParagraphs() and of its command that replaces a
-// selection, without anything to move.
-void CompositeEditCommand::MoveEmptyParagraph(const Position& paragraph,
-                                              const Position& destination,
-                                              EditingState& editing_state) {
-  DCHECK(paragraph.IsNotNull());
+// Blink's MoveParagraphs(), which here keeps neither the style of what moves
+// nor a selection in it, as only commands that format or make lists ask.
+void CompositeEditCommand::MoveParagraph(const Position& start_of_paragraph,
+                                         const Position& end_of_paragraph,
+                                         const Position& destination,
+                                         EditingState& editing_state) {
+  DCHECK(start_of_paragraph.IsNotNull());
+  DCHECK(end_of_paragraph.IsNotNull());
   DCHECK(destination.IsNotNull());
-  DCHECK(paragraph != destination);
+  if (start_of_paragraph == destination) {
+    return;
+  }
+
+  // Can't move the range to a destination inside itself.
+  if (ComparePositions(destination, start_of_paragraph) >= 0 &&
+      ComparePositions(destination, end_of_paragraph) <= 0) {
+    editing_state.Abort();
+    return;
+  }
+
   const RelocatablePosition before_paragraph(
-      PreviousPositionOf(paragraph, EditingBoundaryCrossingRule::kCannotCross)
+      PreviousPositionOf(start_of_paragraph,
+                         EditingBoundaryCrossingRule::kCannotCross)
           .GetPosition());
   const RelocatablePosition after_paragraph(
-      NextPositionOf(PositionWithAffinity(paragraph),
+      NextPositionOf(PositionWithAffinity(end_of_paragraph),
                      EditingBoundaryCrossingRule::kCannotCross)
           .GetPosition());
 
-  SetEndingSelection(
-      SelectionForUndoStep(SelectionInDomTree::Collapsed(paragraph)));
+  // We upstream() the end and downstream() the start so that we don't include
+  // collapsed whitespace in the move. When we paste a fragment, spaces after
+  // the end and before the start are treated as though they were rendered.
+  Position start = start_of_paragraph;
+  Position end = end_of_paragraph;
+  DocumentFragment* fragment = nullptr;
+  if (start != end) {
+    start = MostForwardCaretPosition(start_of_paragraph);
+    end = MostBackwardCaretPosition(end_of_paragraph);
+    if (ComparePositions(end, start) < 0) {
+      end = start;
+    }
+    fragment = CopyParagraph(start.ParentAnchoredEquivalent(),
+                             end.ParentAnchoredEquivalent());
+  }
+
+  SetEndingSelection(SelectionForUndoStep(SelectionInDomTree{start, end}));
   const auto is_destination_editable = [&] {
     return VisibleSelection(SelectionInDomTree::Collapsed(destination))
         .RootEditableElement();
   };
   if (!is_destination_editable() ||
       !EndingVisibleSelection().RootEditableElement()) {
+    return;
+  }
+  if (!DeleteSelection(editing_state, {.sanitize_markup = true})) {
     return;
   }
   CleanupAfterDeletion(editing_state, destination);
@@ -1072,9 +1132,22 @@ void CompositeEditCommand::MoveEmptyParagraph(const Position& paragraph,
     return;
   }
   SetEndingSelection(SelectionForUndoStep(destination_selection.AsSelection()));
-  if (destination_selection.RootEditableElement()) {
-    PositionOutsideTabSpan(
-        PrepareWhitespaceAtPositionForSplit(destination_selection.Start()));
+  if (!fragment) {
+    // What the command below does with nothing to insert.
+    if (destination_selection.RootEditableElement()) {
+      PositionOutsideTabSpan(
+          PrepareWhitespaceAtPositionForSplit(destination_selection.Start()));
+    }
+    return;
+  }
+  ApplyCommandToComposite(
+      *bindings::MakeGarbageCollected<ReplaceSelectionCommand>(
+          GetDocument(), *fragment,
+          ReplaceSelectionCommand::Options{.moving_paragraph = true}),
+      editing_state);
+  if (!editing_state.IsAborted() &&
+      !EndingSelection().IsValidFor(GetDocument())) {
+    editing_state.Abort();
   }
 }
 
