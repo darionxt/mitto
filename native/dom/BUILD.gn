@@ -1224,6 +1224,8 @@ source_set("dom") {
     "script_values.h",
     "scripting_attributes.cc",
     "scripting_attributes.h",
+    "scroll_manager.cc",
+    "scroll_manager.h",
     "scroll_promise_resolver.cc",
     "scroll_promise_resolver.h",
     "search_input_type.cc",

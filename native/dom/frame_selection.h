@@ -2,6 +2,9 @@
 // Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
 // reserved.
+// Copyright (C) 2006, 2007, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2009 Igalia S.L.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
@@ -25,6 +28,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Copyright 2016 The Chromium Authors
+// Copyright 2018 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -89,9 +93,9 @@
 //
 // What Blink does beside the selection as it changes is not all done: it
 // selects a frame's element in its parent's document, if that is editable,
-// once the frame's whole content is selected, and it scrolls the selection
-// into view.
+// once the frame's whole content is selected.
 //
+// Upstream: third_party/blink/renderer/core/editing/commands/move_commands.cc
 // Upstream: third_party/blink/renderer/core/editing/frame_selection.cc
 // Upstream: third_party/blink/renderer/core/editing/selection_editor.cc
 
@@ -120,6 +124,7 @@ class Element;
 class Node;
 class Range;
 class Text;
+struct ScrollAlignment;
 
 // Whether an editable element that the selection is in then gets the focus.
 enum class SelectionFocus : uint8_t {
@@ -132,6 +137,19 @@ enum class SelectionFocus : uint8_t {
 enum class SetSelectionBy : uint8_t {
   kSystem,
   kUser,
+};
+
+// Where a user's change of the selection scrolls the caret: just into view, or
+// to the top whether it shows or not, as Page Up and Page Down do.
+enum class CursorAlignOnScroll : uint8_t {
+  kIfNeeded,
+  kAlways,
+};
+
+// What of a range RevealSelection() shows: its focus, or else all of it.
+enum class RevealExtentOption : uint8_t {
+  kRevealExtent,
+  kDoNotRevealExtent,
 };
 
 class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
@@ -168,13 +186,15 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   void DidSetSelectionDeprecated(
       const SelectionInDomTree& selection,
       SelectionFocus focus,
-      SetSelectionBy set_selection_by = SetSelectionBy::kSystem);
+      SetSelectionBy set_selection_by = SetSelectionBy::kSystem,
+      CursorAlignOnScroll align = CursorAlignOnScroll::kIfNeeded);
   // Tells the text control that the selection is in, if it is in one.
   void NotifyTextControlOfSelectionChange(SetSelectionBy set_selection_by);
   // Both, as Blink's SetSelection() runs them.
   void SetSelection(const SelectionInDomTree& selection,
                     SelectionFocus focus,
-                    SetSelectionBy set_selection_by = SetSelectionBy::kSystem);
+                    SetSelectionBy set_selection_by = SetSelectionBy::kSystem,
+                    CursorAlignOnScroll align = CursorAlignOnScroll::kIfNeeded);
   // The same for an edit, which gives the focus and lets the user go on typing
   // in it. Each other change of the selection ends that.
   void SetSelectionByEdit(const SelectionInDomTree& selection);
@@ -197,6 +217,12 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   // in, or the document, or the options of a list box that has the focus. The
   // document's layout is up to date.
   void SelectAll(SetSelectionBy set_selection_by);
+  // Scrolls all that the selection is in so that it shows, to the center if
+  // nothing of it does, or as `alignment` has it.
+  void RevealSelection();
+  void RevealSelection(
+      const ScrollAlignment& alignment,
+      RevealExtentOption option = RevealExtentOption::kDoNotRevealExtent);
   // From `offset` characters after the start of `element` to `length` more, as
   // a caret goes over them. The document's layout is up to date.
   void SelectSubString(const Element& element,

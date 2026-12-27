@@ -22,6 +22,8 @@ class ComputedStyle;
 class CssValue;
 class StyleResolverState;
 
+// The base of the types of standard properties. Those of a registered custom
+// property are RegisteredInterpolationTypes.
 class CssInterpolationType : public InterpolationType {
  public:
   // InterpolationType:
