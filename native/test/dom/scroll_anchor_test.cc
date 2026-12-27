@@ -387,6 +387,91 @@ TEST(ScrollAnchorTest, StyleOfTheAnchorWithAnotherChange) {
   }
 }
 
+// A layer that comes or goes has the anchor laid out.
+TEST(ScrollAnchorTest, StyleOfTheAnchorWithAnotherLayer) {
+  constexpr std::u16string_view kHidden = u"backface-visibility: hidden";
+  // Where the viewport is once 40px more came before the anchor, from 0,130.
+  const auto offset_after = [](std::u16string_view from,
+                               std::u16string_view to) {
+    const AnchoredDocument document(
+        base::StrCat({u"<style>body { height: 3000px; margin: 0 }"
+                      u"div { height: 100px }</style><div id=before></div>"
+                      u"<div id=anchor style='",
+                      from, u"'></div>"}));
+    document.ScrollBy(0, 120);
+    document.OffsetWith(u"before", u"height: 110px");
+    document.OffsetWith(
+        u"anchor", base::StrCat({from, u"; transform-origin: 0 0; ", to}));
+    return document.OffsetWith(u"before", u"height: 150px");
+  };
+  EXPECT_EQ(offset_after(u"", u""), "0,130");
+  EXPECT_EQ(offset_after(u"", kHidden), "0,170");
+  EXPECT_EQ(offset_after(kHidden, u"backface-visibility: visible"), "0,170");
+  // One that paints itself from now on.
+  EXPECT_EQ(offset_after(u"overflow: hidden", kHidden), "0,170");
+  EXPECT_EQ(offset_after(u"position: relative", kHidden), "0,130");
+}
+
+// Blink starts at a box in the anchor where nothing else needs a layout.
+TEST(ScrollAnchorTest, StyleOfTheAnchorAroundARelayoutBoundary) {
+  // Where the viewport is once 40px more came before the anchor, from 0,130.
+  // `box` is the style of the box around #p and `inner`, and what is in it gets
+  // another height, as does `other`, before it or after it.
+  enum class Order { kBoxFirst, kBoxLast };
+  const auto offset_after = [](std::u16string_view box,
+                               std::u16string_view inner,
+                               std::u16string_view other, Order order) {
+    const AnchoredDocument document(base::StrCat(
+        {u"<style>body { height: 3000px; margin: 0 }"
+         u"#before { height: 100px }"
+         u"#anchor { position: relative; height: 100px }"
+         u"#p, #q, #after { height: 10px }</style>"
+         u"<div id=before></div><div id=anchor><div style='",
+         box, u"'><div id=p></div>", inner,
+         u"</div><div id=q></div></div><div id=after></div>"}));
+    document.ScrollBy(0, 120);
+    document.OffsetWith(u"before", u"height: 110px");
+    if (order == Order::kBoxFirst) {
+      document.SetStyle(u"p", u"height: 5px");
+    }
+    if (!other.empty()) {
+      document.SetStyle(other, u"height: 5px");
+    }
+    if (order == Order::kBoxLast) {
+      document.SetStyle(u"p", u"height: 5px");
+    }
+    document.OffsetWith(u"anchor", u"left: 1px");
+    return document.OffsetWith(u"before", u"height: 150px");
+  };
+  constexpr std::u16string_view kStrict = u"contain: strict; height: 40px";
+  constexpr std::u16string_view kClipping =
+      u"position: relative; overflow: hidden; width: 50px; height: 40px";
+  for (const Order order : {Order::kBoxFirst, Order::kBoxLast}) {
+    SCOPED_TRACE(order == Order::kBoxFirst ? "the box first" : "the box last");
+    EXPECT_EQ(offset_after(u"height: 40px", u"", u"", order), "0,170");
+    for (const std::u16string_view box : {kStrict, kClipping}) {
+      SCOPED_TRACE(base::UTF16ToUTF8(box));
+      EXPECT_EQ(offset_after(box, u"", u"", order), "0,130");
+      EXPECT_EQ(offset_after(box, u"", u"q", order), "0,170");
+      EXPECT_EQ(offset_after(box, u"", u"after", order), "0,170");
+    }
+  }
+
+  // What is in the box may concern those around it.
+  constexpr std::u16string_view kSticky =
+      u"<div style='position: sticky; top: 0'></div>";
+  constexpr std::u16string_view kSnapping =
+      u"<div style='scroll-snap-align: start'></div>";
+  EXPECT_EQ(offset_after(kStrict, kSticky, u"", Order::kBoxFirst), "0,170");
+  EXPECT_EQ(offset_after(kStrict, kSnapping, u"", Order::kBoxFirst), "0,170");
+  EXPECT_EQ(offset_after(kClipping, kSticky, u"", Order::kBoxFirst), "0,130");
+  EXPECT_EQ(offset_after(u"overflow: hidden; backface-visibility: hidden; "
+                         u"width: 50px; height: 40px",
+                         u"<i style='position: absolute'></i>", u"",
+                         Order::kBoxFirst),
+            "0,170");
+}
+
 TEST(ScrollAnchorTest, SerializeAnchorSimple) {
   const AnchoredDocument document(
       u"<style>body { height: 1000px; margin: 0 } div { height: 100px }</style>"
@@ -487,7 +572,7 @@ TEST(ScrollAnchorTest, SerializeAnchorInQuirksMode) {
                       u"<div class=Item>abc</div><div class=",
                       class_name, u">def</div>"}),
         /*doctype=*/u"");
-    EXPECT_TRUE(document->InQuirksMode());
+    EXPECT_TRUE((*document).InQuirksMode());
     document.ScrollBy(0, 150);
     return document.Serialized();
   };

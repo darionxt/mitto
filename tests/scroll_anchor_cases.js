@@ -589,6 +589,90 @@
         return values.join(" ");
       }));
   });
+  await run("a layer that comes or goes with such a style", () => {
+    const HIDDEN = "backface-visibility: hidden";
+    const styles = {
+      "none": ["", ""],
+      "one that comes": ["", HIDDEN],
+      "one that goes": [HIDDEN, "backface-visibility: visible"],
+      "one that comes beside a color": ["", `${HIDDEN}; color: red`],
+      "a box that clips": ["overflow: hidden", HIDDEN],
+      "a relative box": ["position: relative", HIDDEN],
+      "a box with a transform": ["transform: translateX(1px)", HIDDEN],
+    };
+    return entriesOf(Object.keys(styles), (name) =>
+      list((s, $) => {
+        const [from, to] = styles[name];
+        $("b1").style.cssText += `; ${from}`;
+        s.scrollTop;
+        $("room").style.height = "61px";
+        const top = s.scrollTop;
+        $("b1").style.cssText += `; transform-origin: 0 0; ${to}`;
+        s.scrollTop;
+        $("room").style.height = "81px";
+        return s.scrollTop - top;
+      }));
+  });
+  await run("such a style around a box that Chrome lays out alone", () => {
+    const SIZE = "width: 50px; height: 40px";
+    const boxes = {
+      "in the flow": "height: 40px",
+      "contain: strict": "contain: strict; height: 40px",
+      "contain: size layout": "contain: size layout; height: 40px",
+      "contain: size": "contain: size; height: 40px",
+      "a size of its own": `position: relative; overflow: hidden; ${SIZE}`,
+      "no layer of its own": `overflow: hidden; ${SIZE}`,
+      "nothing that clips": `position: relative; ${SIZE}`,
+      "one that clips along one axis": `position: relative; overflow-x: clip; ${SIZE}`,
+      "a width in percent": `position: relative; overflow: hidden; width: 50%; height: 40px`,
+      "a height of its content": `position: relative; overflow: hidden; width: 50px`,
+      "an absolute box": `position: absolute; left: 0; top: 0; overflow: hidden; ${SIZE}`,
+      "an absolute box where it would be": `position: absolute; overflow: hidden; ${SIZE}`,
+      "an item of a row": `position: relative; overflow: hidden; ${SIZE}`,
+      "an item of a grid": `position: relative; overflow: hidden; ${SIZE}`,
+      "a box in columns": `position: relative; overflow: hidden; ${SIZE}`,
+      "one that a sticky box is in": "contain: strict; height: 40px",
+      "a scroller that a sticky box is in": `position: relative; overflow: hidden; ${SIZE}`,
+      "one that a box that snaps is in": "contain: strict; height: 40px",
+      "a box with an absolute one in it": `overflow: hidden; backface-visibility: hidden; ${SIZE}`,
+    };
+    const held = {
+      "an item of a row": "display: flex",
+      "an item of a grid": "display: grid",
+      "a box in columns": "columns: 1",
+    };
+    const changes = {
+      "alone": () => {},
+      "a height beside it": ($) => { $("d").style.height = "12px"; },
+      "a height around the scroller": ($, root) => { root.style.height = "300px"; },
+    };
+    return entriesOf(Object.keys(boxes), async (name) => {
+      const values = [];
+      const inner = name.includes("absolute one in") ? "<i style='position: absolute'></i>"
+        : name.includes("sticky") ? "<div style='position: sticky; top: 0'></div>"
+        : name.includes("snaps") ? "<div style='scroll-snap-align: start'></div>" : "";
+      const markup = `<div id=room style="height: 120px"></div>
+        <div id=h style="height: 80px; position: relative; ${held[name] ?? ""}">
+        <div style="${boxes[name]}"><div id=c style="height: 10px"></div>${inner}</div></div>
+        <div id=d style="height: 10px"></div><div style="height: 600px"></div>`;
+      for (const change of Object.values(changes)) {
+        values.push(await list((s, $, root) => {
+          $("h").style.transform = "translateX(1px)";
+          s.scrollTop;
+          $("room").style.height = "121px";
+          s.scrollTop;
+          const top = s.scrollTop;
+          $("h").style.transform = "translateX(2px)";
+          $("c").style.height = "12px";
+          change($, root);
+          s.scrollTop;
+          $("room").style.height = "141px";
+          return s.scrollTop - top;
+        }, "", markup));
+      }
+      return values.join(" ");
+    });
+  });
   await run("such a style of an inline box around the text that is held", () => {
     const styles = {
       "left": ["position: relative; left: 1px", "left: 2px"],

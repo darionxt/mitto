@@ -47,11 +47,26 @@ LayoutView::LayoutView(Document& document) : LayoutBlockFlow(&document) {
 void LayoutView::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(box_tree_);
   visitor->Trace(hit_test_layers_);
+  visitor->Trace(layout_subtree_roots_);
   visitor->Trace(kept_scroll_anchor_disabling_);
   visitor->Trace(laid_out_but_not_in_blink_);
   visitor->Trace(last_results_);
   visitor->Trace(svg_resource_targets_);
   LayoutBlockFlow::Trace(visitor);
+}
+
+void LayoutView::ClearLayoutSubtreeRoots() {
+  // The view needs a layout each time here, but maybe not in Blink.
+  if (!NeedsLayoutButNotInBlink()) {
+    for (size_t i = 0; i < layout_subtree_roots_.size(); ++i) {
+      LayoutBox* const root = layout_subtree_roots_[i];
+      if (root->View() == this && root->NeedsLayout() &&
+          !root->NeedsLayoutButNotInBlink()) {
+        root->SetContainersNeedLayoutInBlink();
+      }
+    }
+  }
+  layout_subtree_roots_.clear();
 }
 
 void LayoutView::WillLayOutButNotInBlink(LayoutBox& box) {

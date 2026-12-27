@@ -77,9 +77,12 @@
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_box_model_object.h"
 #include "mitto/layout/layout_object_child_list.h"
+#include "mitto/layout/layout_result.h"
 #include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_text_fragment.h"
 #include "mitto/layout/layout_view.h"
+#include "mitto/layout/paint_layer.h"
+#include "mitto/layout/physical_fragment.h"
 #include "mitto/layout/scroll_anchor.h"
 #include "mitto/layout/scrollable_area.h"
 #include "mitto/layout/svg/svg_layout_info.h"
@@ -88,6 +91,7 @@
 #include "mitto/style/css_property_equality.h"
 #include "mitto/style/gap_data_list.h"
 #include "mitto/style/style_paint_types.h"
+#include "mitto/style/style_scroll_types.h"
 
 namespace mitto {
 
@@ -189,6 +193,80 @@ bool NeedsLayoutInBlinkAfter(const ComputedStyle& old_style,
          !old_style.StrokeDashArray() != !new_style.StrokeDashArray() ||
          (old_style.Visibility() == EVisibility::kCollapse) !=
              (new_style.Visibility() == EVisibility::kCollapse);
+}
+
+// PhysicalFragment::HasPropagatedLayoutObjects(), but for anchors: whether
+// something in the box sticks to a scroll container further out, or is one of
+// the places where that one snaps or starts.
+bool HasPropagatedLayoutObjects(const LayoutBox& box) {
+  const LayoutObject* object =
+      box.IsScrollContainer() ? nullptr : box.NextInPreOrder(&box);
+  while (object) {
+    const ComputedStyle& style = object->Style();
+    if (!object->IsText() &&
+        (object->IsStickyPositioned() ||
+         style.GetScrollSnapAlign() != ScrollSnapAlign() ||
+         style.ScrollInitialTarget() != EScrollInitialTarget::kNone)) {
+      return true;
+    }
+    object = object->IsScrollContainer()
+                 ? object->NextInPreOrderAfterChildren(&box)
+                 : object->NextInPreOrder(&box);
+  }
+  return false;
+}
+
+// Whether Blink can lay `object` out without its containers. Nothing here is
+// MathML, an item of grid lanes or a part of a custom scrollbar.
+bool ObjectIsRelayoutBoundary(const LayoutObject& object) {
+  const auto* const box = DynamicTo<LayoutBox>(&object);
+  const LayoutResult* const layout_result =
+      box ? box->GetCachedLayoutResult(nullptr) : nullptr;
+  if (!layout_result) {
+    return false;
+  }
+  const PhysicalFragment& fragment = layout_result->GetPhysicalFragment();
+  // A box that starts no formatting context of its own can pass floats and
+  // margins to a sibling.
+  if (fragment.IsLayoutObjectDestroyedOrMoved() || fragment.GetBreakToken() ||
+      fragment.HasOutOfFlowPositionedDescendants() || fragment.GetAnchorMap() ||
+      !fragment.IsFormattingContextRoot()) {
+    return false;
+  }
+
+  const bool is_svg_root = box->IsSVGRoot();
+  if ((!HasSelfPaintingLayer(*box) && !is_svg_root) || box->IsTablePart()) {
+    return false;
+  }
+
+  // A positioned box that relies on its static position.
+  const ComputedStyle& style = box->Style();
+  if (box->IsOutOfFlowPositioned() &&
+      ((style.Left().IsAuto() && style.Right().IsAuto()) ||
+       (style.Top().IsAuto() && style.Bottom().IsAuto()))) {
+    return false;
+  }
+
+  // An item needs what its flexbox or its grid knows of it.
+  const LayoutBox* const containing_block = box->ContainingBlock();
+  if (!containing_block || containing_block->IsLayoutGrid() ||
+      box->IsFlexItem()) {
+    return false;
+  }
+
+  const bool has_contained_size =
+      box->ShouldApplyLayoutContainment() && box->ShouldApplySizeContainment();
+  if (!has_contained_size && !is_svg_root) {
+    if (!style.Width().IsFixed() || !style.Height().IsFixed()) {
+      return false;
+    }
+    if (!box->IsTextControl() &&
+        (box->GetOverflowClipAxes() != kOverflowClipBothAxis ||
+         box->IsInsideMulticol())) {
+      return false;
+    }
+  }
+  return !HasPropagatedLayoutObjects(*box);
 }
 
 // StyleDifference::disable_scroll_anchoring: whether the change is one of those
@@ -634,10 +712,18 @@ void LayoutObject::SetStyle(scoped_refptr<const ComputedStyle> new_style,
     style_ = std::move(new_style);
     return;
   }
+  const PaintLayerType old_layer_type =
+      style_ ? LayerTypeRequired(*this) : kNoPaintLayer;
   StyleWillChange(style_.get(), *new_style);
   const scoped_refptr<const ComputedStyle> old_style =
       std::exchange(style_, std::move(new_style));
   StyleDidChange(old_style.get(), *style_);
+  // LayoutBoxModelObject::StyleDidChange(): a layer that comes, goes or paints
+  // itself from now on, or no longer, has the box laid out.
+  if (old_style && ever_had_layout_ &&
+      LayerTypeRequired(*this) != old_layer_type) {
+    SetChildNeedsLayout();
+  }
 }
 
 LayoutObject* LayoutObject::Container(AncestorSkipInfo* skip_info) const {
@@ -924,6 +1010,13 @@ void LayoutObject::SetContainersNeedLayoutInBlink() {
       return;
     }
     object->needs_layout_in_blink_ = true;
+    if (ObjectIsRelayoutBoundary(*object)) {
+      LayoutView* const view = View();
+      if (view && !view->needs_layout_in_blink_) {
+        view->ScheduleRelayoutOfSubtree(*To<LayoutBox>(object));
+        return;
+      }
+    }
     last = object;
   }
 }

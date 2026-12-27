@@ -562,6 +562,10 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   void ClearNeedsLayout();
   // Marks its containers up to the view for what it needs itself.
   void MarkContainerChainForLayout();
+  // The part of it that says that Blink lays the containers out. It goes up to
+  // the view too, or only to a box that Blink lays out by itself as long as the
+  // view needs no layout.
+  void SetContainersNeedLayoutInBlink();
   // Whether all that it needs a layout for is what Blink does not lay it out
   // for, such as another transform.
   bool NeedsLayoutButNotInBlink() const {
@@ -827,9 +831,8 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // SetNeedsLayoutAndIntrinsicWidthsRecalc() for a change of its style for
   // which Blink lays out at most its containing block.
   void SetNeedsLayoutButNotInBlink();
-  // The two parts of MarkContainerChainForLayout(): that Blink lays its
-  // containers out, and that mitto does.
-  void SetContainersNeedLayoutInBlink();
+  // The part of MarkContainerChainForLayout() that says that mitto lays the
+  // containers out.
   void MarkContainerChain();
 
   // The document for an anonymous one.
@@ -873,7 +876,7 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool scroll_anchor_disabling_style_changed_ : 1 = false;
   // Whether Blink lays it out too where it needs a layout, which ends what a
   // change of its style says of scroll anchoring. If so, it does the same for
-  // each of its containers.
+  // each of its containers up to the one that it starts at.
   bool needs_layout_in_blink_ : 1 = false;
 
   bool may_contain_anchor_ : 1 = false;

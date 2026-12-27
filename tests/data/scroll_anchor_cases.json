@@ -1252,6 +1252,36 @@
     "left and a color": "0 20 0 20"
    }
   },
+  "a layer that comes or goes with such a style": {
+   "none": 0,
+   "one that comes": 20,
+   "one that goes": 20,
+   "one that comes beside a color": 20,
+   "a box that clips": 20,
+   "a relative box": 0,
+   "a box with a transform": 0
+  },
+  "such a style around a box that Chrome lays out alone": {
+   "in the flow": "20 20 20",
+   "contain: strict": "0 0 20",
+   "contain: size layout": "0 0 20",
+   "contain: size": "20 20 20",
+   "a size of its own": "0 0 20",
+   "no layer of its own": "20 20 20",
+   "nothing that clips": "20 20 20",
+   "one that clips along one axis": "20 20 20",
+   "a width in percent": "20 20 20",
+   "a height of its content": "20 20 20",
+   "an absolute box": "0 0 20",
+   "an absolute box where it would be": "20 20 20",
+   "an item of a row": "20 20 20",
+   "an item of a grid": "20 20 20",
+   "a box in columns": "20 20 20",
+   "one that a sticky box is in": "20 20 20",
+   "a scroller that a sticky box is in": "0 0 20",
+   "one that a box that snaps is in": "20 20 20",
+   "a box with an absolute one in it": "20 20 20"
+  },
   "such a style of an inline box around the text that is held": {
    "left": {
     "nothing": 149,

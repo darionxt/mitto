@@ -481,6 +481,7 @@ void BoxTree::Layout(const PhysicalSize& size) {
       scrollbars->ForceVerticalForFirstLayout(*view_);
     }
   }
+  view_->ClearLayoutSubtreeRoots();
   // LayoutView::LayoutRoot().
   const ComputedStyle& style = view_->Style();
   ConstraintSpaceBuilder builder(style.GetWritingMode(),

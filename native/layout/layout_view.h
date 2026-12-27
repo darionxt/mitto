@@ -91,6 +91,15 @@ class LayoutView final : public LayoutBlockFlow {
   // view or a scroll of another box.
   void UpdateStickyPositions(LayoutBox& container);
 
+  // LocalFrameView::ScheduleRelayoutOfSubtree(): Blink lays `root` out without
+  // its containers, unless something else has it start at the view.
+  void ScheduleRelayoutOfSubtree(LayoutBox& root) {
+    layout_subtree_roots_.push_back(&root);
+  }
+  // LocalFrameView::ClearLayoutSubtreeRootsAndMarkContainingBlocks(), which is
+  // for the start of each layout.
+  void ClearLayoutSubtreeRoots();
+
   // A layout ends what a change of an object's style says of scroll anchoring,
   // but only where Blink lays the object out too. That shows at the end, as a
   // box may be laid out in several passes and get another size in the last. So
@@ -127,6 +136,7 @@ class LayoutView final : public LayoutBlockFlow {
  private:
   cppgc::Member<BoxTree> box_tree_;
   mutable cppgc::Member<PaintLayerTree> hit_test_layers_;
+  HeapVector<LayoutBox> layout_subtree_roots_;
   HeapVector<LayoutObject> kept_scroll_anchor_disabling_;
   // Each box and the result that it had before, or null.
   HeapVector<LayoutBox> laid_out_but_not_in_blink_;
