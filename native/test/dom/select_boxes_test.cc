@@ -13,6 +13,7 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_div_element.h"
 #include "mitto/dom/html_opt_group_element.h"
 #include "mitto/dom/html_option_element.h"
 #include "mitto/dom/html_select_element.h"
