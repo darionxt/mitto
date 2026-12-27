@@ -123,8 +123,8 @@ class PseudoElement : public Element {
 // pseudo-elements are, with kPseudoIdNone for the element's children. The box
 // of a backdrop is in the top layer.
 inline constexpr std::array kElementChildPseudoOrder = {
-    kPseudoIdMarker, kPseudoIdBefore,   kPseudoIdNone,
-    kPseudoIdAfter,  kPseudoIdBackdrop,
+    kPseudoIdMarker, kPseudoIdCheckMark,  kPseudoIdBefore,   kPseudoIdNone,
+    kPseudoIdAfter,  kPseudoIdPickerIcon, kPseudoIdBackdrop,
 };
 
 // The pseudo-elements of one element.

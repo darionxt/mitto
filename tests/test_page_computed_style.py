@@ -170,14 +170,10 @@ def test_an_offset_by_a_grid_items_former_area_is_a_known_gap() -> None:
 @pytest.mark.parametrize(
     ("markup", "is_gap"),
     [
-        ("<select><option>a</option></select>", True),
         ("<input type=date style='display: flex'>", True),
         ("<details style='display: flex'><summary>a</summary></details>", True),
-        ("<option style='display: flex'>a</option>", True),
-        ("<optgroup label=a style='display: flex'></optgroup>", True),
         ("<input type=date style='display: grid'>", True),
         ("<details style='display: grid'><summary>a</summary></details>", True),
-        ("<option style='display: grid'>a</option>", True),
         # tests/control_part_cases.js has the sizes of these.
         ("<input type=range>", False),
         ("<meter style='display: flex; width: auto'></meter>", False),
@@ -186,6 +182,11 @@ def test_an_offset_by_a_grid_items_former_area_is_a_known_gap() -> None:
         ("<input type=radio style='display: inline-flex'>", False),
         ("<meter style='display: grid; width: auto'></meter>", False),
         ("<input type=checkbox style='display: inline-grid'>", False),
+        # And tests/select_box_cases.js those of these.
+        ("<select><option>a</option></select>", False),
+        ("<option style='display: flex'>a</option>", False),
+        ("<optgroup label=a style='display: flex'></optgroup>", False),
+        ("<option style='display: grid'>a</option>", False),
     ],
 )
 def test_a_flexible_box_or_grid_is_a_known_gap_if_its_parts_have_no_boxes(markup: str, is_gap: bool) -> None:

@@ -1298,8 +1298,9 @@ void HTMLSelectElement::ChangeRendering() {
     }
     was_appearance_base_.reset();
     ScheduleShadowTreeUpdate();
-    SetNeedsNewBoxes();
   }
+  // How many rows it shows, or how many options it takes, is another too.
+  SetNeedsNewBoxes();
 }
 
 // static
