@@ -401,61 +401,127 @@ _FAR_PAGE = """<!doctype html><title>Far</title><body><script>
     event.source.postMessage([log, location.hash, entries], '*');
   });
 </script>"""
+# Makes a frame of URL, `far`, which read() asks for its log, its fragment and those of its entries, and reached() asks
+# until the log has so many events.
+_FAR_FRAME = """(async () => {
+  window.frame = document.createElement('iframe');
+  const loaded = new Promise(resolve => { frame.onload = resolve; });
+  frame.src = URL;
+  document.body.append(frame);
+  await loaded;
+  window.far = frame.contentWindow;
+  window.read = () => new Promise(resolve => {
+    addEventListener('message', event => resolve(event.data), {once: true});
+    far.postMessage(0, '*');
+  });
+  window.reached = async count => {
+    let last;
+    while ((last = await read())[0].length < count) await new Promise(resolve => setTimeout(resolve, 10));
+    return last;
+  };
+})()"""
+
+
+def _open_far_frame(page: Page, server: RecordingServer, path: str) -> str:
+    """Open a frame of `path` that is in another process in Chrome, and return its URL: localhost is another site than
+    127.0.0.1."""
+    far = server.page(path, _FAR_PAGE, _NO_STORE).replace("127.0.0.1", "localhost")
+    page.evaluate(_FAR_FRAME.replace("URL", json.dumps(far)), timeout=TIMEOUT_SECONDS)
+    return far
 
 
 @pytest.mark.parametrize(
-    ("ask", "events", "end"),
+    ("ask", "entries", "events", "end"),
     [
         (
             "history.back(); far.location = url + '#x';",
+            ["#1", "#2"],
             ["popstate #1", "hashchange #2 #1", "popstate #x", "hashchange #1 #x"],
             ("#x", ["", "#1", "#x"]),
         ),
         (
             "far.location = url + '#x'; history.back();",
+            ["#1", "#2"],
             ["popstate #x", "hashchange #2 #x", "popstate #1", "hashchange #x #1"],
             ("#1", ["", "#1", "#2", "#x"]),
         ),
+        # The second traversal counts from the entry that the history was at, as Chrome's browser drops the pending one.
+        (
+            "history.back(); far.location = url + '#x'; history.back();",
+            ["#1", "#2", "#3"],
+            [
+                "popstate #2",
+                "hashchange #3 #2",
+                "popstate #x",
+                "hashchange #2 #x",
+                "popstate #2",
+                "hashchange #x #2",
+            ],
+            ("#2", ["", "#1", "#2", "#x"]),
+        ),
     ],
-    ids=["after", "before"],
+    ids=["after", "before", "between"],
 )
 def test_a_fragment_of_a_frame_of_another_process_keeps_its_order_beside_a_traversal(
-    session: mitto.Session, server: RecordingServer, ask: str, events: list[str], end: tuple[str, list[str]]
+    session: mitto.Session,
+    server: RecordingServer,
+    ask: str,
+    entries: list[str],
+    events: list[str],
+    end: tuple[str, list[str]],
 ) -> None:
     url = server.page("/", "<title>Order</title>")
-    # localhost is another site than 127.0.0.1, so the frame is in another process in Chrome.
-    far = server.page("/far", _FAR_PAGE).replace("127.0.0.1", "localhost")
-    script = """(async () => {
-      const url = URL;
-      const frame = document.createElement('iframe');
-      const loaded = new Promise(resolve => { frame.onload = resolve; });
-      frame.src = url;
-      document.body.append(frame);
-      await loaded;
-      const far = frame.contentWindow;
-      const read = () => new Promise(resolve => {
-        addEventListener('message', event => resolve(event.data), {once: true});
-        far.postMessage(0, '*');
-      });
-      const reached = async count => {
-        let last;
-        while ((last = await read())[0].length < count) await new Promise(resolve => setTimeout(resolve, 10));
-        return last;
-      };
-      far.location = url + '#1';
-      await reached(2);
-      far.location = url + '#2';
-      await reached(4);
-      setTimeout(Function('far', 'url', ASK), 0, far, url);
-      const [log, ...end] = await reached(4 + EVENTS);
-      return [log.slice(4), ...end];
-    })()"""
 
     with _open_page(session, url) as page:
+        far = _open_far_frame(page, server, "/far")
+        for number, fragment in enumerate(entries):
+            script = f"far.location = {json.dumps(far + fragment)}; reached({2 * number + 2}).then(() => 0)"
+            page.evaluate(script, timeout=TIMEOUT_SECONDS)
+        before = 2 * len(entries)
         # As in Chrome for Testing 157, 20 times out of 20 each.
-        for name, value in (("URL", json.dumps(far)), ("ASK", json.dumps(ask)), ("EVENTS", str(len(events)))):
-            script = script.replace(name, value, 1)
-        assert page.evaluate(script, timeout=TIMEOUT_SECONDS) == [events, *end]
+        assert page.evaluate(
+            f"setTimeout(Function('url', {json.dumps(ask)}), 0, {json.dumps(far)});"
+            f" reached({before + len(events)}).then(([log, ...end]) => [log.slice({before}), ...end])",
+            timeout=TIMEOUT_SECONDS,
+        ) == [events, *end]
+
+
+@pytest.mark.parametrize("delay", [None, 30], ids=["in the same task", "later"])
+def test_a_fragment_of_a_frame_of_another_process_goes_nowhere_while_a_traversal_of_the_frame_waits(
+    session: mitto.Session, server: RecordingServer, delay: int | None
+) -> None:
+    url = server.page("/", "<title>Wait</title>")
+    second = server.page("/second", _FAR_PAGE, _NO_STORE).replace("127.0.0.1", "localhost")
+    goes = f"far.location = {json.dumps(second + '#x')};"
+    held = threading.Event()
+
+    with _open_page(session, url) as page:
+        _open_far_frame(page, server, "/first")
+        page.evaluate(
+            "new Promise(resolve => { frame.onload = () => resolve(0);"
+            f" far.location = {json.dumps(second)}; window.loads = 0; }})",
+            timeout=TIMEOUT_SECONDS,
+        )
+        server.routes["/first"].hold = held
+        asks = (
+            f"history.back(); {goes}" if delay is None else f"history.back(); setTimeout(() => {{ {goes} }}, {delay});"
+        )
+        try:
+            # As in Chrome for Testing 157, 10 times out of 10 each: the frame stays where it is while it waits, and the
+            # traversal goes on.
+            assert page.evaluate(
+                "new Promise(resolve => { frame.onload = () => { ++loads; }; setTimeout(() => {"
+                f" {asks} setTimeout(() => read().then(resolve), 100); }}, 0); }})",
+                timeout=TIMEOUT_SECONDS,
+            ) == [[], "", ["", ""]]
+        finally:
+            held.set()
+        assert page.evaluate(
+            "new Promise(resolve => { const look = () => loads"
+            " ? read().then(last => resolve([loads, last])) : setTimeout(look, 10); look(); })",
+            timeout=TIMEOUT_SECONDS,
+        ) == [1, [[], "", ["", ""]]]
+        assert server.paths().count("/first") == 2
 
 
 # Asks for a traversal from a timer that runs before the parse ends: the script runs for longer than the parser's budget

@@ -2299,13 +2299,28 @@ void PageFrame::ExpectOpeningNavigation() {
   runner_->requests().SetNavigationClient(*opening_);
 }
 
-void PageFrame::TakeFragmentFromAnotherProcess(base::OnceClosure post) {
+void PageFrame::TakeFragmentFromAnotherProcess(base::OnceClosure commit) {
+  // ShouldIgnoreIncomingRendererRequest(): the browser ignores it while a
+  // history navigation of the frame waits, as BeginNavigation() has it.
+  if (TraversalWaits()) {
+    return;
+  }
   DidTakeNavigationFromAnotherProcess();
   if (PageFrame& top = Top(); !top.browser_answers_.empty()) {
-    top.browser_answers_.push_back(
-        {TaskType::kInternalLoading, std::move(post)});
-  } else {
-    std::move(post).Run();
+    top.browser_answers_.push_back(AnswerInWindow(
+        TaskType::kInternalLoading,
+        base::BindOnce(&PageFrame::CommitFragmentUnlessTraversalWaits,
+                       base::Unretained(this), std::move(commit))));
+  } else if (window_->GetTasks()) {
+    window_->GetTasks()->PostTask(TaskType::kInternalLoading,
+                                  std::move(commit));
+  }
+}
+
+void PageFrame::CommitFragmentUnlessTraversalWaits(base::OnceClosure commit) {
+  // One that was in the line before it may have begun by now.
+  if (!TraversalWaits()) {
+    std::move(commit).Run();
   }
 }
 
@@ -3448,9 +3463,11 @@ void PageFrame::QueueTraversal(size_t index,
                                bool held) {
   pending_traversal_index_ = index;
   ++waiting_traversals_;
-  BrowserAnswer answer = HistoryAnswer(base::BindOnce(
-      &PageFrame::GoToEntry, base::Unretained(this), EntryIdAt(index),
-      std::move(key), std::move(asker), held, ++traversal_asks_));
+  BrowserAnswer answer = AnswerInWindow(
+      TaskType::kDOMManipulation,
+      base::BindOnce(&PageFrame::GoToEntry, base::Unretained(this),
+                     EntryIdAt(index), std::move(key), std::move(asker), held,
+                     ++traversal_asks_));
   answer.has_come = false;
   browser_answers_.push_back(std::move(answer));
   // One task for the ask's way to Chrome's browser, and one for the answer's
@@ -3464,11 +3481,13 @@ void PageFrame::QueueTraversal(size_t index,
 }
 
 void PageFrame::PostHistoryTask(base::OnceClosure task) {
-  PostBrowserAnswer(HistoryAnswer(std::move(task)));
+  PostBrowserAnswer(
+      AnswerInWindow(TaskType::kDOMManipulation, std::move(task)));
 }
 
-PageFrame::BrowserAnswer PageFrame::HistoryAnswer(base::OnceClosure task) {
-  return {TaskType::kDOMManipulation,
+PageFrame::BrowserAnswer PageFrame::AnswerInWindow(TaskType type,
+                                                   base::OnceClosure task) {
+  return {type,
           base::BindOnce(
               &ScriptRunner::RunTask, base::Unretained(&*runner_),
               base::BindOnce(&PageFrame::RunInCurrentWindow,

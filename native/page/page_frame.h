@@ -282,7 +282,7 @@ class PageFrame final : public NavigationClient, public Frame {
 
   // NavigationClient:
   void BeginNavigation(const NavigationRequest& request) override;
-  void TakeFragmentFromAnotherProcess(base::OnceClosure post) override;
+  void TakeFragmentFromAnotherProcess(base::OnceClosure commit) override;
   void DidCommitSameDocumentNavigation(const HistoryItem& item,
                                        FrameLoadType type) override;
   void DidUpdateCurrentHistoryItem(const HistoryItem& item) override;
@@ -427,7 +427,8 @@ class PageFrame final : public NavigationClient, public Frame {
     bool has_come = true;
     bool is_posted = false;
   };
-  BrowserAnswer HistoryAnswer(base::OnceClosure task);
+  // One that runs `task` as PostHistoryTask() does.
+  BrowserAnswer AnswerInWindow(TaskType type, base::OnceClosure task);
   // Posts `answer`, or has it wait behind the traversals that the page asked
   // for before, while one is on its way.
   void PostBrowserAnswer(BrowserAnswer answer);
@@ -438,6 +439,7 @@ class PageFrame final : public NavigationClient, public Frame {
   void PostNextBrowserAnswer();
   void RunBrowserAnswer();
   void RunInCurrentWindow(base::OnceClosure task);
+  void CommitFragmentUnlessTraversalWaits(base::OnceClosure commit);
   // The task of a traversal to the entry of ID `entry_id`, which goes nowhere
   // if a new entry has pruned it since, and cancels the traverseTo() of `key`
   // then.
