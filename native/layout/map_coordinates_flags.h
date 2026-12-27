@@ -24,7 +24,10 @@ enum class MapCoordinatesMode {
   kMinValue,
   // Only needed in some special cases to intentionally ignore transforms.
   kIgnoreTransforms = kMinValue,
-  kMaxValue = kIgnoreTransforms,
+  // Maps as if no box had scrolled, but from the corner of what can be scrolled
+  // to rather than from where the content starts out.
+  kIgnoreScrollOffset,
+  kMaxValue = kIgnoreScrollOffset,
 };
 
 using MapCoordinatesFlags = base::EnumSet<MapCoordinatesMode>;

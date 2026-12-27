@@ -59,12 +59,14 @@
 #include "mitto/dom/media_query_matcher.h"
 #include "mitto/dom/navigation_scroll.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/snap_event.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/visual_viewport.h"
 #include "mitto/dom/window.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
+#include "mitto/layout/snap_coordinator.h"
 #include "mitto/page_messages.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
@@ -95,6 +97,10 @@ void FrameScrolling::ReportKnownGap(std::string_view what) {
 
 void FrameScrolling::AddScrollableArea(ScrollableArea& area) {
   scrollable_areas_.push_back(&area);
+  if (hidden_viewport_ && hidden_viewport_owes_events_ && area.IsViewport()) {
+    // No `scroll` has told of the move away, which only one to elsewhere does.
+    area.SetLastCommittedScrollOffset(hidden_viewport_->last_committed_offset);
+  }
   if (!area.GetScrollOffset().IsZero()) {
     // One that comes back with the offset that its element kept.
     RequestLayouts();
@@ -138,13 +144,15 @@ void FrameScrolling::ClampScrollOffsets() {
 
 void FrameScrolling::WillHideViewport(const LayoutView& view) {
   const ScrollableArea* const area = view.GetScrollableArea();
-  if (!area || area->GetScrollOffset().IsZero()) {
+  if (!area || (area->GetScrollOffset().IsZero() &&
+                area->LastCommittedScrollOffset().IsZero())) {
     return;
   }
-  hidden_viewport_ =
-      HiddenViewport{.contents_size = ScrollContainerOverflowRect(view).size,
-                     .origin = ScrollOrigin(view),
-                     .offset = area->GetScrollOffset()};
+  hidden_viewport_ = HiddenViewport{
+      .contents_size = ScrollContainerOverflowRect(view).size,
+      .origin = ScrollOrigin(view),
+      .offset = area->GetScrollOffset(),
+      .last_committed_offset = area->LastCommittedScrollOffset()};
   // As a layout of the empty view would, which moves it by
   // ScrollType::kClamping.
   RequestDeferredScrollEvents();
@@ -155,15 +163,11 @@ void FrameScrolling::RestoreHiddenViewport(LayoutView& view) {
   if (!hidden_viewport_) {
     return;
   }
+  ScrollableArea& area = view.EnsureScrollableArea();
   const HiddenViewport hidden = *std::exchange(hidden_viewport_, std::nullopt);
   // Only restore scroll offset if the scroll dimensions match.
   if (ScrollContainerOverflowRect(view).size == hidden.contents_size &&
       ScrollOrigin(view) == hidden.origin) {
-    ScrollableArea& area = view.EnsureScrollableArea();
-    if (std::exchange(hidden_viewport_owes_events_, false)) {
-      // No `scroll` has told of the move away, so none tells of the way back.
-      area.SetLastCommittedScrollOffset(hidden.offset);
-    }
     area.SetProgrammaticScrollOffset(hidden.offset, ScrollBehavior::kInstant);
   }
 }
@@ -200,8 +204,21 @@ void FrameScrolling::ProcessDeferredScrollEvents() {
     area->ProcessDeferredScrollEvents();
   }
   if (std::exchange(hidden_viewport_owes_events_, false)) {
-    EnqueueScrollEvent(*document_);
-    EnqueueScrollEndEvent(*document_);
+    const LayoutView* const view = document_->GetLayoutView();
+    if (ScrollableArea* const area =
+            view ? view->GetScrollableArea() : nullptr) {
+      area->ProcessDeferredScrollEvents();
+    } else {
+      EnqueueScrollEvent(*document_);
+      EnqueueScrollEndEvent(*document_);
+    }
+  }
+}
+
+void FrameScrolling::UpdateSnapContainers() {
+  LayoutView* const view = document_->GetLayoutView();
+  if (view && std::exchange(needs_snap_update_, false)) {
+    snap_coordinator::UpdateSnapContainers(*view);
   }
 }
 
@@ -225,6 +242,17 @@ void FrameScrolling::EnqueueEvent(Node& target, const char16_t* type) {
   Event* const event = Event::Create(type, init);
   event->SetTrusted(true);
   window->EnqueuePerFrameEvent(target, *event);
+}
+
+void FrameScrolling::EnqueueSnapEvent(Node& target,
+                                      const char16_t* type,
+                                      Element* block_target,
+                                      Element* inline_target) {
+  if (Window* const window = document_->DefaultView()) {
+    window->EnqueuePerFrameEvent(
+        target, *SnapEvent::CreateTrusted(type, target.IsDocumentNode(),
+                                          block_target, inline_target));
+  }
 }
 
 bool FrameScrolling::AddAnimatingScrollableArea(ScrollableArea& area) {
