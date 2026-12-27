@@ -23,6 +23,7 @@
 
 #include "base/memory/raw_ptr.h"
 #include "mitto/geometry/physical_offset.h"
+#include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/map_coordinates_flags.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/transform.h"

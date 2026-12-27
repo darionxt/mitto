@@ -12,6 +12,7 @@
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/block_node.h"
+#include "mitto/layout/box_fragment_painter.h"
 #include "mitto/layout/constraint_space.h"
 #include "mitto/layout/constraint_space_builder.h"
 #include "mitto/layout/geometry/logical_size.h"

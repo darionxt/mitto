@@ -151,7 +151,7 @@ bool IsTargetVisible(const LayoutObject& target,
   const Node* const hit_node = result.InnerNode();
   return !hit_node || hit_node == target.GetNode() ||
          (target.IsLayoutInline() &&
-          hit_node->IsDescendantOf(target.GetNode()));
+          target.GetNode()->IsInclusiveAncestorOf(*hit_node));
 }
 
 }  // namespace mitto

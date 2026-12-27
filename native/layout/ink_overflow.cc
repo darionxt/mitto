@@ -111,6 +111,7 @@
 #include "base/check_op.h"
 #include "base/numerics/clamped_math.h"
 #include "mitto/css/css_value_id.h"
+#include "mitto/fonts/font.h"
 #include "mitto/geometry/affine_transform.h"
 #include "mitto/geometry/infinite_int_rect.h"
 #include "mitto/geometry/layout_unit.h"
@@ -226,7 +227,9 @@ LayoutUnit OutlineOutsetExtent(const ComputedStyle& style) {
   }
   if (!style.OutlineStyleIsAuto()) {
     return LayoutUnit(
-        base::ClampAdd(style.OutlineWidth(), style.OutlineOffset()).Max(0));
+        base::ClampAdd(style.OutlineWidth(), style.OutlineOffset())
+            .Max(0)
+            .RawValue());
   }
   // Unlike normal outlines (whole width is outside of the offset), focus rings
   // are drawn with only part of it outside of the offset.
