@@ -169,9 +169,7 @@ void LayoutObjectChildList::InsertChildNode(LayoutObject* owner,
   }
   // The owner may supply the static position of a positioned child whose
   // containing block is further up.
-  if (!owner->ChildNeedsFullLayout()) {
-    owner->SetChildNeedsLayout();
-  }
+  owner->SetChildNeedsLayout();
 }
 
 }  // namespace mitto

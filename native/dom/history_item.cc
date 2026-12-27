@@ -31,6 +31,14 @@
 
 namespace mitto {
 
+HistoryItem::ViewState::ViewState() = default;
+HistoryItem::ViewState::ViewState(const gfx::Vector2dF& scroll_offset)
+    : scroll_offset(scroll_offset) {}
+HistoryItem::ViewState::ViewState(const ViewState&) = default;
+HistoryItem::ViewState& HistoryItem::ViewState::operator=(const ViewState&) =
+    default;
+HistoryItem::ViewState::~ViewState() = default;
+
 HistoryItem::HistoryItem() = default;
 HistoryItem::HistoryItem(const HistoryItem&) = default;
 HistoryItem& HistoryItem::operator=(const HistoryItem&) = default;
@@ -101,7 +109,7 @@ HistoryItem HistoryItem::ForCommit(const HistoryItem* old_item,
   }
   item.document_sequence_number = old_item->document_sequence_number;
   // CopyViewStateFrom().
-  item.scroll_offset = old_item->scroll_offset;
+  item.view_state = old_item->view_state;
   item.scroll_restoration = old_item->scroll_restoration;
   // The same entry, for a replace of the same URL or by replaceState().
   if (inert && (navigation_type == HistoryNavigationType::kHistoryApi ||

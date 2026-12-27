@@ -806,7 +806,15 @@ static int Cookies(const char* url) {
 // The scenarios of Pages. A Page's process runs the Page program that lies
 // beside the library.
 
-// What a Page starts with, as a Session's Machine and Persona say it.
+// What a Page's request of a Request Kind says of itself, with no lines.
+#define PAGE_REQUEST(mode, destination, credentials)                      \
+  "{\"headers\": [], \"options\": {\"version\": "                         \
+  STRINGIFY(MITTO_REQUEST_OPTIONS_VERSION) ", \"fetch\": {\"mode\": \"" mode \
+  "\", \"destination\": \"" destination "\", "                            \
+  "\"credentials_mode\": \"" credentials "\"}}}"
+
+// What a Page starts with, as a Session's Machine and Persona say it, with the
+// kinds of requests that a fake Page's test needs to run.
 static const char kPageOptions[] =
     "{\"version\": 4, \"start\": {\"time_zone\": \"America/New_York\", "
     "\"locale\": \"en-US\", \"processors\": 8, \"touch_points\": 0, "
@@ -830,7 +838,13 @@ static const char kPageOptions[] =
     "\"disable_blink_features\": [], \"v8_flags\": [], "
     "\"deprecated_unload\": {\"enabled\": false, \"allow_list\": null, "
     "\"by_bucket\": null}}, \"media_devices\": {\"audio_input\": true, "
-    "\"video_input\": false, \"audio_output\": true}}}";
+    "\"video_input\": false, \"audio_output\": true}}, "
+    "\"requests\": {"
+    "\"navigation\": " PAGE_REQUEST("navigate", "document", "include") ", "
+    "\"fetch\": " PAGE_REQUEST("cors", "empty", "same-origin") ", "
+    "\"image\": " PAGE_REQUEST("no-cors", "image", "include") ", "
+    "\"object_image\": " PAGE_REQUEST("no-cors", "object", "include") ", "
+    "\"embed_image\": " PAGE_REQUEST("no-cors", "embed", "include") "}}";
 
 static MittoPage* g_page;
 static int64_t g_page_process;

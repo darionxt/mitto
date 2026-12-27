@@ -6,10 +6,11 @@ far a script scrolls a box and the viewport, the scroll and scrollend events and
 promises, what keeps an offset, sticky boxes, the scrollbars' sizes and visualViewport. The recording is Windows'
 because the Persona's scrollbars are, and holds each scale of a display that Chrome was started with. In the same way
 tests/scroll_into_view_cases.js scrolls elements into view, and is compared with tests/data/scroll_into_view_cases.json,
-tests/scroll_snap_cases.js has scrollers snap to what is in them, and is compared with tests/data/scroll_snap_cases.json,
-which Chrome 157.0.8103.79 on macOS gave, as nothing in it is Windows' own, and tests/smooth_scroll_cases.js scrolls
-smoothly, and each frame is compared with Chrome's in tests/data/smooth_scroll_cases.json. docs/runtime.md, "Scrolling",
-says what a Page does.
+tests/scroll_snap_cases.js has scrollers snap to what is in them, and tests/scroll_anchor_cases.js moves what shows in
+them. Those are compared with tests/data/scroll_snap_cases.json and tests/data/scroll_anchor_cases.json, which Chrome
+157.0.8103.79 on macOS gave, as nothing in them is Windows' own. tests/smooth_scroll_cases.js scrolls smoothly, and each
+frame is compared with Chrome's in tests/data/smooth_scroll_cases.json. docs/runtime.md, "Scrolling", says what a Page
+does.
 """
 
 import json
@@ -44,8 +45,13 @@ def _chrome_cases(script: str) -> dict[float, dict[str, Any]]:
     return {1: at_one} | {float(scale): at_one | changed for scale, changed in recorded["scales"].items()}
 
 
-_SCRIPTS = ("scroll_cases", "scroll_into_view_cases", "scroll_snap_cases")
+_SCRIPTS = ("scroll_cases", "scroll_into_view_cases", "scroll_snap_cases", "scroll_anchor_cases")
 _CHROME_CASES = {script: _chrome_cases(script) for script in _SCRIPTS}
+# The case of scroll_anchor_cases.js in which Chrome keeps the lines before the first that changed.
+_KEPT_LINES = "a transform of a box in a line of a block with a formatting context of its own"
+_LAYS_KEPT_LINES_OUT = pytest.mark.xfail(
+    reason="a Page lays out the lines that Chrome keeps", raises=AssertionError, strict=True
+)
 # At the scale of 1 a scroller's background says how Chrome's compositor scrolls it, and at 1.5 it does not.
 _CHROME_SMOOTH_CASES: dict[float, dict[str, Any]] = {
     float(scale): cases
@@ -134,6 +140,41 @@ def test_a_scroller_snaps_as_in_chrome(compared_snaps: tuple[dict[str, Any], dic
 
 def test_the_page_runs_every_snap_that_chrome_ran(compared_snaps: tuple[dict[str, Any], dict[str, Any]]) -> None:
     page, chrome = compared_snaps
+    assert list(page) == list(chrome)
+
+
+@pytest.fixture(scope="module", params=list(_CHROME_CASES["scroll_anchor_cases"]), ids=lambda scale: f"scale {scale:g}")
+def compared_anchors(request: pytest.FixtureRequest) -> tuple[dict[str, Any], dict[str, Any]]:
+    return _compare("scroll_anchor_cases", request.param)
+
+
+@pytest.mark.parametrize("name", [name for name in _CHROME_CASES["scroll_anchor_cases"][1] if name != _KEPT_LINES])
+def test_a_layout_keeps_what_shows_as_in_chrome(
+    compared_anchors: tuple[dict[str, Any], dict[str, Any]], name: str
+) -> None:
+    page, chrome = compared_anchors
+    assert page.get(name) == chrome[name]
+
+
+@pytest.mark.parametrize(
+    ("block", "change"),
+    [
+        pytest.param(block, change, marks=() if change == "nothing" else _LAYS_KEPT_LINES_OUT)
+        for block, changes in _CHROME_CASES["scroll_anchor_cases"][1][_KEPT_LINES].items()
+        for change in changes
+    ],
+)
+def test_a_change_after_the_line_of_the_box_that_is_held(
+    compared_anchors: tuple[dict[str, Any], dict[str, Any]], block: str, change: str
+) -> None:
+    page, chrome = compared_anchors
+    assert page[_KEPT_LINES][block][change] == chrome[_KEPT_LINES][block][change]
+
+
+def test_the_page_runs_every_anchor_case_that_chrome_ran(
+    compared_anchors: tuple[dict[str, Any], dict[str, Any]],
+) -> None:
+    page, chrome = compared_anchors
     assert list(page) == list(chrome)
 
 

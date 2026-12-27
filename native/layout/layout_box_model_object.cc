@@ -65,14 +65,9 @@ LayoutBoxModelObject::LayoutBoxModelObject(Node* node) : LayoutObject(node) {
 LayoutBoxModelObject::~LayoutBoxModelObject() = default;
 
 void LayoutBoxModelObject::UpdateStickyPosition() {
-  const ComputedStyle& style = Style();
-  // ComputedStyle::HasStickyConstrainedPosition().
-  const bool is_constrained =
-      IsStickyPositioned() &&
-      (!style.Top().IsAuto() || !style.Left().IsAuto() ||
-       !style.Right().IsAuto() || !style.Bottom().IsAuto());
-  sticky_position_ =
-      is_constrained ? std::make_unique<StickyPosition>(*this) : nullptr;
+  sticky_position_ = Style().HasStickyConstrainedPosition()
+                         ? std::make_unique<StickyPosition>(*this)
+                         : nullptr;
 }
 
 void LayoutBoxModelObject::StyleDidChange(const ComputedStyle* old_style,

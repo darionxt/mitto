@@ -457,7 +457,7 @@ void NavigateEvent::ProcessScrollBehavior() {
   // `auto` whatever the entry says, since the scroll is what was asked for.
   navigation_scroll.ProcessScrollForSameDocumentNavigation(
       url_, load_type_,
-      destination_item_ ? destination_item_->scroll_offset : std::nullopt,
+      destination_item_ ? destination_item_->view_state : std::nullopt,
       ScrollRestorationType::kAuto);
 }
 

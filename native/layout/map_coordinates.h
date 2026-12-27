@@ -441,6 +441,9 @@ PhysicalOffset StickyPositionOffset(const LayoutObject& object);
 // The rects of a box, in its own coordinates.
 PhysicalRect PhysicalBorderBoxRect(const LayoutBox& box);
 PhysicalRect PhysicalContentBoxRect(const LayoutBox& box);
+// LayoutBox::ComputeResourcePriority(): whether the content box is in the view
+// of its own frame, whatever clips it or transforms it.
+bool IsContentBoxInView(const LayoutBox& box);
 
 // Visual rects: what of a rect in `object`'s coordinates shows in
 // `ancestor`'s, or in the viewport's for null, as Blink's
