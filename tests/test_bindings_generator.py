@@ -3836,6 +3836,25 @@ def test_a_member_with_ce_reactions_runs_its_reactions_once_its_call_returns() -
     assert scope not in source.split("void StayOperationCallback(", 1)[1].split("\n}\n", 1)[0]
 
 
+def test_a_constructor_behind_a_feature_is_illegal_where_the_feature_is_off() -> None:
+    # SnapEvent's, behind CSSScrollSnapEventConstructorExposed: Chrome's SnapEvent.length is 0, and `new` throws.
+    behind = _operation("constructor", condition=Condition(features=("F",)), length=1)
+    implemented = ImplementedInterface("Thing", "mitto/dom/thing.h")
+
+    source = _bindings_of(_interface(constructor_group=behind), implemented)
+
+    assert (
+        "  if (features.IsEnabled(RuntimeFeature::kF)) {\n"
+        "    InstallConstructor(interface_template, ConstructorCallback, 1);\n"
+        "  } else {\n"
+        "    InstallIllegalConstructor(interface_template, IllegalConstructorCallback);\n"
+        "  }\n"
+    ) in source
+    always = _bindings_of(_interface(constructor_group=_operation("constructor", length=1)), implemented)
+    assert "\n  InstallConstructor(interface_template, ConstructorCallback, 1);\n" in always
+    assert "IllegalConstructor" not in always
+
+
 def test_an_html_constructor_asks_the_dom() -> None:
     # V8HTMLConstructor::HtmlConstructor(): the DOM's custom elements answer [HTMLConstructor] (interface_table.h).
     interface = _interface(constructor_group=_operation("constructor", "HTMLConstructor"))
