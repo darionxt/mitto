@@ -776,10 +776,26 @@
     return results.join("|");
   });
 
+  // Nothing holds the page's frames back until a new document has loaded, in Chrome neither, and one that comes before the
+  // load gives the document its size. So `play` says with its value whether the load came first, and has another try if not.
+  const untilLoadedInTime = async (play) => {
+    let value;
+    for (let i = 0, isInTime = false; i < 10 && !isInTime; i++) {
+      work.textContent = "";
+      [value, isInTime] = await play();
+    }
+    return value;
+  };
+  const loadsBeforeNextFrame = (element) =>
+    new Promise((resolve) => requestAnimationFrame(() => {
+      const page = element.contentDocument;
+      resolve(page.readyState === "complete" && (!element.srcdoc || page.URL === "about:srcdoc"));
+    }));
+
   // The first size that a frame gets, with a number after each of the page's frames. No listener reads a size, which
   // would lay the page out.
   const first = (name, build, later) =>
-    run(`first size: ${name}`, async () => {
+    run(`first size: ${name}`, () => untilLoadedInTime(async () => {
       const log = [];
       const tell = (w) => {
         w.addEventListener("resize", () => log.push("window"));
@@ -788,13 +804,14 @@
       };
       window.report = tell;
       const element = await build(tell);
+      const isInTime = loadsBeforeNextFrame(work.lastChild);
       for (let i = 1; i < 5; i++) {
         await frame();
         log.push(i);
         if (i === 2) later?.(element);
       }
-      return log.join(" ");
-    });
+      return [log.join(" "), await isInTime];
+    }));
   const appended = (attributes, listen) => {
     const element = document.createElement(attributes.data ? "object" : "iframe");
     for (const [name, value] of Object.entries({ width: 200, height: 100, ...attributes })) {
@@ -939,14 +956,15 @@
       element.style.display = "";
     }],
   ]) {
-    await run(`transition: ${name}`, async () => {
+    await run(`transition: ${name}`, () => untilLoadedInTime(async () => {
       await message();
       await message();
       const element = appended({ srcdoc: `${head}${html}<p style="${moving}">`, ...attributes });
+      const isInTime = loadsBeforeNextFrame(element);
       await after(element);
       await frames(5);
-      return started(element.contentWindow);
-    });
+      return [started(element.contentWindow), await isInTime];
+    }));
   }
 
   // The end of the parse decides, after `DOMContentLoaded`.
@@ -1003,14 +1021,16 @@
   const hold = (name, build, change) =>
     run(`first size while a load waits: ${name}`, async () => {
       const log = [];
-      window.report = (w) => {
+      const reported = new Promise((resolve) => (window.report = (w) => {
         w.addEventListener("resize", () => log.push("window"));
         w.visualViewport.addEventListener("resize", () => log.push("visual"));
         w.addEventListener("load", () => log.push("load"));
-      };
+        resolve();
+      }));
       const id = ++held;
       const element = appended(build(id));
       const loaded = new Promise((resolve) => element.addEventListener("load", resolve, { once: true }));
+      if (element.srcdoc) await reported;
       for (let i = 1; i < 9; i++) {
         await frame();
         log.push(i);
@@ -1025,6 +1045,8 @@
   for (const [change, words] of [[false, ""], [true, ", and another size"]]) {
     await hold(`the document${words}`, (id) => ({ src: `/held/document/${id}` }), change);
     await hold(`an async script${words}`, (id) => ({ srcdoc: `${reporting}<script async src="/held/script/${id}"></script>` }), change);
+    await hold(`an async script and a media query${words}`, (id) =>
+      ({ srcdoc: `${asking}<script>parent.report(window)</script><script async src="/held/script/${id}"></script>` }), change);
     await hold(`a script${words}`, (id) => ({ srcdoc: `${reporting}<script src="/held/script/${id}"></script>` }), change);
     await hold(`a style sheet${words}`, (id) => ({ srcdoc: `${reporting}<link rel=stylesheet href="/held/style/${id}">` }), change);
   }
