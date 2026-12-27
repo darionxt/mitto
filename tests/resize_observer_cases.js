@@ -59,20 +59,26 @@
     return observer;
   };
   // Runs `run` with a log, to which each frame adds "frame" until `count` have run, and each error its message. What it
-  // returns undoes what it did, but for the observers that it made with observing().
+  // returns undoes what it did, but for the observers that it made with observing(). A case can end with something that
+  // goes on, and a slow machine runs another frame before the last task, of which nothing counts.
   const logged = async (run, count = 6) => {
     const log = [];
+    let isOver = false;
+    const tell = (line) => {
+      if (!isOver) log.push(line);
+    };
     const onerror = (event) => {
-      log.push(`error: ${event.message}`);
+      tell(`error: ${event.message}`);
       event.preventDefault();
     };
     addEventListener("error", onerror);
     await settle(1);
-    const undo = await run((line) => log.push(line));
+    const undo = await run(tell);
     for (let i = 0; i < count; ++i) {
       await frame();
-      log.push("frame");
+      tell("frame");
     }
+    requestAnimationFrame(() => (isOver = true));
     await task();
     const logged = [...log];
     for (const observer of observers.splice(0)) observer.disconnect();
@@ -399,7 +405,8 @@
         observing(change).observe(target);
       }
       await frame();
-      await task();
+      // The callbacks of the next frame run before its observers.
+      await frame();
       left = 0;
       await settle(2);
       removeEventListener("error", listener);
@@ -636,11 +643,12 @@
           inner.className = "wide";
         });
         await step("its end", () => inner.getAnimations()[0].finish());
-        await step("one that goes on", () => (outer.className = "grow"));
+        log("one that goes on");
+        outer.className = "grow";
         return () => {
           for (const each of [style, outer]) each.remove();
         };
-      }, 0),
+      }, 3),
     media: async () => {
       const iframe = add(`<iframe style="color-scheme: light" srcdoc="<!doctype html>"></iframe>`);
       await new Promise((resolve) => (iframe.onload = resolve));
