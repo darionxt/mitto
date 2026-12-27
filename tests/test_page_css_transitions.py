@@ -220,6 +220,23 @@ def test_a_change_starts_a_transition(program: Path) -> None:
         ),
         pytest.param("all 1s", "color: red", "color: blue", ["color"], id="currentcolor stays"),
         pytest.param("all 1s", "zoom: 1; width: 9px", "zoom: 2", ["zoom"], id="a zoomed length stays"),
+        pytest.param(
+            "all 1s",
+            "grid-template-rows: 0fr",
+            "grid-template-rows: 1fr",
+            ["grid-template-rows"],
+            id="the tracks of a grid",
+        ),
+        pytest.param(
+            "all 1s", "grid-template-rows: 1fr", "grid-template-rows: 1fr 1fr", [], id="another number of tracks"
+        ),
+        pytest.param(
+            "column-rule 1s",
+            "column-rule: 1px solid red",
+            "column-rule: 2px dotted blue",
+            ["column-rule-color", "column-rule-width"],
+            id="the rule of a gap",
+        ),
         pytest.param("--x 1s", "--x: a", "--x: b", [], id="a custom property"),
         pytest.param("--x 1s allow-discrete", "--x: a", "--x: b", ["--x"], id="a jump of a custom property"),
         pytest.param("--x 1s allow-discrete", "", "--x: b", ["--x"], id="a custom property that had none"),
@@ -354,6 +371,37 @@ def test_a_transition_that_turns_back(program: Path) -> None:
         [0, 87500, "12.5px", "100px"],
         [0, 100000, "12.5px", "200px"],
         [-4000, 20000, "16px"],
+    ]
+
+
+def test_a_transition_that_turns_back_beyond_its_ends(program: Path) -> None:
+    """One that its easing has taken to the other side of its start has nothing to go back, and gets there at once. One
+    that is past its end takes the whole duration."""
+    got = _evaluate(
+        program,
+        """
+        const turnBack = (easing, time) => {
+          const element = add(`left: 0px; transition: left 100s ${easing}`);
+          element.style.left = '100px';
+          pauseAt(element, time);
+          const from = read(element, 'left');
+          element.style.left = '0px';
+          const durations = element.getAnimations().map(({ effect }) => Math.round(effect.getTiming().duration));
+          return [from, durations, durations.length ? null : read(element, 'left')];
+        };
+        return [
+          turnBack('linear', 40000),
+          turnBack('cubic-bezier(0.25, -1, 0.75, 1)', 20000),
+          turnBack('cubic-bezier(0.25, -1, 0.75, 1)', 90000),
+          turnBack('cubic-bezier(0.25, 0, 0.75, 2)', 90000),
+        ];
+        """,
+    )
+    assert got == [
+        ["40px", [40000], None],
+        ["-27.6617px", [], "0px"],
+        ["92.2154px", [92215], None],
+        ["123.911px", [100000], None],
     ]
 
 
@@ -762,8 +810,14 @@ def test_a_transition_from_the_initial_width_of_a_line(scale: float, expected: s
     script = f"""
       (async () => {{
         {_PRELUDE}
-        return Object.entries({{ borderLeftWidth: 'border-left-width', outlineWidth: 'outline-width' }}).map(([key, name]) => {{
-          const element = add(`border-style: solid; outline-style: solid; ${{name}}: 23px`);
+        const names = {{
+          borderLeftWidth: 'border-left-width',
+          outlineWidth: 'outline-width',
+          columnRuleWidth: 'column-rule-width',
+        }};
+        return Object.entries(names).map(([key, name]) => {{
+          const element = add(
+              `border-style: solid; outline-style: solid; column-rule-style: solid; ${{name}}: 23px`);
           const seen = [];
           for (const keyframes of [['initial', '23px'], ['medium', '23px']]) {{
             const animation = element.animate({{ [key]: keyframes }}, 100);
@@ -782,7 +836,7 @@ def test_a_transition_from_the_initial_width_of_a_line(scale: float, expected: s
     """
     machine = mitto.Machine.draw(seed=1, scale=scale)
     with mitto.Session(machine=machine) as session, session._open_page("about:blank") as page:  # pyright: ignore[reportPrivateUsage]
-        assert page.evaluate(script, timeout=_TIMEOUT_SECONDS) == [[expected] * 3] * 2
+        assert page.evaluate(script, timeout=_TIMEOUT_SECONDS) == [[expected] * 3] * 3
 
 
 def test_a_transition_from_a_color_that_is_none(program: Path) -> None:
@@ -1669,7 +1723,7 @@ def test_a_transition_from_an_image_to_an_attribute(program: Path) -> None:
         program,
         """
         sheet(`@property --image { syntax: "<image> | <string>"; inherits: false; initial-value: "initial" }`);
-        const element = add(`--image: image-set('data:,a' 1dppx); transition: --image 100s linear allow-discrete`);
+        const element = add(`--image: image-set('data:,a' 1x); transition: --image 100s linear allow-discrete`);
         element.dataset.url = 'data:,c';
         const start = read(element, '--image');
         element.style.setProperty('--image', 'attr(data-url)');
@@ -1679,7 +1733,27 @@ def test_a_transition_from_an_image_to_an_attribute(program: Path) -> None:
         })];
         """,
     )
-    assert got == ['url("data:,a") 1dppx', 'url("data:,a") 1dppx', '"data:,c"']
+    assert got == ['url("data:,a") 1x', 'url("data:,a") 1x', '"data:,c"']
+
+
+def test_a_transition_from_an_image_set(program: Path) -> None:
+    """Its options stay as they are written."""
+    got = _evaluate(
+        program,
+        """
+        sheet(`@property --image { syntax: "<image>"; inherits: false; initial-value: linear-gradient(red, blue) }`);
+        const options = `'data:,a' 1x, 'data:,b' 96dpi, 'data:,c' 40dpcm type('image/png')`;
+        const element = add(`--image: image-set(${options}); transition: --image 100s linear allow-discrete`);
+        const start = read(element, '--image');
+        element.style.setProperty('--image', `image-set('data:,d' 192dpi)`);
+        return [start, ...[10000, 90000].map((time) => {
+          pauseAt(element, time);
+          return read(element, '--image');
+        })];
+        """,
+    )
+    start = 'url("data:,a") 1x, url("data:,b") 96dpi, url("data:,c") 40dpcm type("image/png")'
+    assert got == [start, start, 'url("data:,d") 192dpi']
 
 
 def test_a_transition_back_of_a_value_from_an_attribute(program: Path) -> None:

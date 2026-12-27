@@ -322,6 +322,12 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
     return GetAnchorMap() || IsExplicitAnchor() || IsImplicitAnchor();
   }
 
+  // Whether a positioned box in it goes by an anchor whose transform, or that
+  // of something around the anchor, an animation has.
+  bool HasRunningAnchorTransformAnimation() const {
+    return has_running_anchor_transform_animation_;
+  }
+
   bool HasOutOfFlowPositionedDescendants() const {
     return !oof_positioned_descendants_.empty();
   }
@@ -391,6 +397,7 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
   bool is_fieldset_container_ : 1 = false;
   bool has_out_of_flow_fragment_child_ : 1;
   const bool has_out_of_flow_in_fragmentainer_subtree_ : 1;
+  const bool has_running_anchor_transform_animation_ : 1;
 
   cppgc::Member<const BreakToken> break_token_;
   cppgc::Member<const AnchorMap> anchor_map_;
