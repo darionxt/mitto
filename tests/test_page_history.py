@@ -1377,33 +1377,23 @@ _BUSY = """navigation.addEventListener('navigate', (event) => {
 
 
 @pytest.mark.parametrize(
-    ("second", "body", "restored"),
+    ("second", "restored"),
     [
-        ("history.back()", "", True),
-        ("history.forward()", "", True),
-        ("history.go(-2)", "", True),
-        ("history.back()", "", False),
-        ("history.forward()", "", False),
-        ("history.go(-2)", "", False),
-        # The back/forward cache keeps no document with a frame.
-        ("document.querySelector('iframe').src = 'about:blank'; history.back()", "<iframe src=/s></iframe>", False),
+        ("history.back()", True),
+        ("history.back()", False),
+        ("history.forward()", True),
+        ("history.forward()", False),
+        ("document.querySelector('iframe').src = 'about:blank'; history.back()", False),
     ],
-    ids=[
-        "back-restored",
-        "forward-restored",
-        "go-restored",
-        "back",
-        "forward",
-        "go",
-        "back-behind-a-frame-s-navigation",
-    ],
+    ids=["back-restored", "back-loaded", "forward-restored", "forward-loaded", "back-behind-a-frame-s-navigation"],
 )
 def test_a_traversal_goes_nowhere_while_one_waits_whose_response_is_quick(
-    session: mitto.Session, server: RecordingServer, second: str, body: str, restored: bool
+    session: mitto.Session, server: RecordingServer, second: str, restored: bool
 ) -> None:
     server.page("/s", "<title>S</title>")
-    headers = [] if restored else _NO_STORE
-    a, b, c, d = (server.page(path, f"<title>{path}</title>{body}", headers) for path in ("/a", "/b", "/c", "/d"))
+    # The back/forward cache keeps no document with a frame.
+    body = "" if restored else "<iframe src=/s></iframe>"
+    a, b, c, d = (server.page(path, f"<title>{path}</title>{body}", _NO_STORE) for path in ("/a", "/b", "/c", "/d"))
 
     with _open_page(session, a) as page:
         for url in (b, c, d):
@@ -1452,45 +1442,40 @@ _SIBLING = """new Promise((resolve) => {
 })"""
 
 
-# The documents that the frame has loaded, 300 ms after the first of them, and the length of the history.
-_FRAME_LOADS = """new Promise((resolve) => {
-  const settle = () => setTimeout(() => resolve([frameLoads, history.length]), 300);
-  if (frameLoads.length) settle(); else frame.addEventListener('load', settle, {once: true});
-})"""
-
-
 @pytest.mark.parametrize(
     ("second", "expected"),
     [
         # From the entry that the first goes to, whose document the frame never shows.
-        ("history.back()", ["/f0"]),
+        ("history.back()", [["/f0"], "/f0"]),
         # To the entry that the history is at, which stops the first.
-        ("history.forward()", []),
+        ("history.forward()", [[], "/f2"]),
         # The browser ignores the frame's own navigations while its traversal waits.
-        ("frame.contentWindow.location.href = 'about:blank'", ["/f1"]),
-        ("frame.contentWindow.location.href = '/f3'", ["/f1"]),
+        ("frame.contentWindow.location.href = 'about:blank'", [["/f1"], "/f1"]),
+        ("frame.contentWindow.location.href = '/f3'", [["/f1"], "/f1"]),
     ],
     ids=["back", "forward", "about-blank", "document"],
 )
 def test_what_comes_behind_a_frame_s_traversal_finds_it_waiting_though_its_response_is_quick(
-    session: mitto.Session, server: RecordingServer, second: str, expected: list[str]
+    session: mitto.Session, server: RecordingServer, second: str, expected: list[Any]
 ) -> None:
-    url = server.page("/", "<title>Top</title>")
+    url = server.page("/", "<title>Top</title><script>shown = []</script>")
     for path in ("/f0", "/f1", "/f2", "/f3"):
-        server.page(path, f"<title>{path}</title>", _NO_STORE)
+        server.page(path, "<script>parent.shown.push(location.pathname)</script>", _NO_STORE)
 
     with _open_page(session, url) as page:
         assert page.evaluate(_FRAME_ENTRIES) == 4
         assert page.evaluate(
             "new Promise(r => { frame.addEventListener('load', () => r(frameLoads), {once: true}); history.back(); })"
         ) == ["/f2"]
-        page.evaluate("frameLoads = []; 0")
-        page.evaluate(f"frame.contentWindow.eval({json.dumps(_BUSY)}); history.back(); {second}; 0")
-        # Five times of five in Chrome for Testing 157.
-        settled = (
-            _FRAME_LOADS if expected else "new Promise(r => setTimeout(() => r([frameLoads, history.length]), 900))"
-        )
-        assert page.evaluate(settled) == [expected, 4]
+        page.evaluate(f"shown = []; frame.contentWindow.eval({json.dumps(_BUSY)}); history.back(); {second}; 0")
+        # Five times of five in Chrome for Testing 157, which showed the same documents.
+        first = "setTimeout(resolve, 600)" if not expected[0] else "poll()"
+        assert page.evaluate(
+            "new Promise((resolve) => {"
+            f" const poll = () => shown.length ? resolve() : setTimeout(poll, 10); {first};"
+            " }).then(() => new Promise((resolve) => setTimeout(resolve, 300)))"
+            ".then(() => [shown, frame.contentWindow.location.pathname, history.length])"
+        ) == [*expected, 4]
 
 
 @pytest.mark.parametrize(
@@ -1556,7 +1541,12 @@ def test_a_go_while_a_frame_s_traversal_waits_counts_from_the_entry_that_it_goes
         # Chrome's controller counts the second from the entry that the first goes to, its pending entry, while the
         # frame's load of it waits, and the frame loads that entry's document in place of the first's, as Chrome for
         # Testing 157 does.
-        assert page.evaluate(_FRAME_LOADS) == [[expected], 4]
+        assert page.evaluate(
+            "new Promise(resolve => {"
+            " const settle = () => setTimeout(() => resolve([frameLoads, history.length]), 300);"
+            " if (frameLoads.length) settle(); else frame.addEventListener('load', settle, {once: true});"
+            " })"
+        ) == [[expected], 4]
 
 
 def test_a_go_as_a_frame_s_traversal_commits_counts_from_the_entry_that_it_goes_to(

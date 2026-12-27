@@ -2748,18 +2748,23 @@ def test_a_frame_s_response_that_waits_behind_a_traversal_fixes_its_agent_cluste
     )
     session.send(_EVALUATE, struct.pack("<QQ", 3, 0) + b"history.pushState(null, '', '#pushed')")
     assert _SAME_DOCUMENT_NAVIGATION in _types_until_evaluated(session, 3)
-    # What comes while the page is busy finds the traversal on its way through Chrome's browser. The first response
-    # commits behind it, and the second, which the Session refused after Chrome's browser had picked its frame host,
-    # has no document that could wait.
+    # What comes during the synchronous request finds the traversal on its way through Chrome's browser. The first
+    # response commits behind it, and the second, which the Session refused after Chrome's browser had picked its frame
+    # host, has no document that could wait.
     session.send(
         _EVALUATE,
         struct.pack("<QQ", 4, 0)
-        + b"history.back(); const end = performance.now() + 500; while (performance.now() < end); 'back'",
+        + b"history.back(); request = new XMLHttpRequest(); request.open('GET', '/', false); request.send(); 'back'",
     )
+    while (message := session.receive())[0] != _REQUEST:
+        pass
+    (synchronous,) = struct.unpack("<Q", message[1][8:16])
     _respond(session, first, f"{_FRAME_ORIGIN}/1", "text/html", navigation=True, agent_cluster=2)
     _body(session, first, b"<title>First</title>")
     _ask_for_agent_cluster(session, second, f"{_FRAME_ORIGIN}/2", 5)
     _end(session, second, _ERR_BLOCKED_BY_RESPONSE)
+    _respond(session, synchronous, "https://www.example.test/", "text/html")
+    _end(session, synchronous)
 
     # The body that waits takes the Session's credit until the document has it.
     seen: list[int] = []
