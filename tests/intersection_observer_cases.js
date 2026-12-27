@@ -287,6 +287,10 @@
         clip_margin: around("overflow: clip; overflow-clip-margin: 7px", at(-10, 60, 50, 50)),
         clip_x: around("overflow-x: clip", at(-10, 60, 50, 50)),
         two: around("overflow: hidden", at(50, 40, 80, 80, "overflow: hidden", at(-10, -10, 200, 200), "")),
+        // Two that do not meet leave an empty rect at the page's origin, which a target there still touches.
+        apart: at(0, 0, 100, 80, "overflow: hidden", at(200, 0, 100, 80, "overflow: hidden", at(-200, 0, 50, 50), ""), ""),
+        apart_off_the_origin: at(0, 0, 100, 80, "overflow: hidden", at(200, 0, 100, 80, "overflow: hidden", at(-190, 10, 50, 50),
+          ""), ""),
         rounded: around("overflow: hidden; border-radius: 50%", at(0, 0, 10, 10)),
         paint: around("contain: paint", at(-10, 60, 50, 50)),
         css: around("clip: rect(10px, 50px, 40px, 5px)", at(0, 0, 100, 80)),
@@ -815,6 +819,34 @@
       observer.disconnect();
       target.remove();
       return heard.map((entry, i) => [entry.isIntersecting, i === 0 || entry.time - heard[i - 1].time >= 299]);
+    },
+
+    // A target or a root that goes before the delay is over gives no entry for that, not even once it is over.
+    removals_with_a_delay: async () => {
+      const removal = async (delay, wait, what) => {
+        const e = add(around("overflow: hidden", at(5, 5, 20, 10), "id=r"));
+        const target = e.querySelector("#t");
+        const heard = [];
+        const observer = new IntersectionObserver((entries) => heard.push(...entries.map((entry) => entry.isIntersecting)), {
+          delay,
+          root: what === "root" ? e : null,
+        });
+        observer.observe(target);
+        while (!heard.length) await task();
+        if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+        (what === "root" ? e : target).remove();
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        observer.disconnect();
+        e.remove();
+        return heard;
+      };
+      const [target, root, later_target, later_root] = await Promise.all([
+        removal(1000, 0, "target"),
+        removal(1000, 0, "root"),
+        removal(50, 200, "target"),
+        removal(50, 200, "root"),
+      ]);
+      return { target, root, later_target, later_root };
     },
   };
 

@@ -135,7 +135,8 @@ enum class ResourceType {
 
 // Blink's ResourceStatus.
 enum class ResourceStatus {
-  // A font's that a rule or a script names, until text uses it.
+  // A font's that a rule or a script names, until text uses it, and an
+  // image's that only lazy elements name, until one comes near the viewport.
   kNotStarted,
   kPending,
   kCached,
@@ -349,13 +350,20 @@ class Resource : public cppgc::GarbageCollected<Resource> {
     cancel_load_ = std::move(cancel);
   }
   base::OnceClosure TakeCancelLoad() { return std::move(cancel_load_); }
+
+  // The priority that the request of a load that waits is to have.
+  FetchPriority Priority() const { return priority_; }
+  void SetPriority(FetchPriority priority) { priority_ = priority; }
   // Has the load wait for StartLoadIfNeeded(), which runs `start_load`.
-  using LoadStarter = base::OnceCallback<void(ResourceFetcher&, Resource&)>;
+  using LoadStarter =
+      base::OnceCallback<void(ResourceFetcher&, Resource&, bool load_blocking)>;
   void DeferLoad(LoadStarter start_load);
   // ResourceFetcher::StartLoad() of a deferred load, or nothing once it has
-  // started or its document has no window. Layout may ask for it, so the
-  // clients of one that ends at once hear of it from a task.
-  void StartLoadIfNeeded();
+  // started or its document has no window. It holds the load event back as
+  // FetchParameters::load_blocking of the request that starts it says. Layout
+  // may ask for it, so the clients of one that ends at once hear of it from a
+  // task.
+  void StartLoadIfNeeded(bool load_blocking);
 
   // Ends it before its request goes, with kBlockedByClient, and whether it
   // ended so, where one that a redirect ended with that has had a request.
@@ -431,6 +439,7 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   WeakHeapVector<ResourceClient> clients_;
   cppgc::WeakMember<ResourceFetcher> fetcher_;
   base::OnceClosure cancel_load_;
+  FetchPriority priority_ = FetchPriority::kLow;
   LoadStarter start_load_;
   bool is_starting_load_ = false;
   // Whether it ended meanwhile, which the clients hear of from a task.

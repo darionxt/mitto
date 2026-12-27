@@ -1,0 +1,1 @@
+- A Page, whose API stays private, loads a lazy image, frame or video's poster only once it comes near the viewport, by Chrome 157's margins for the Machine's effective connection type, where each loaded at the next frame however far away it was, without a box too. [runtime.md](docs/runtime.md#images) says how.

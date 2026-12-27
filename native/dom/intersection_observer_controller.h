@@ -41,6 +41,7 @@
 #include <optional>
 
 #include "base/time/time.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/intersection_geometry.h"
 #include "mitto/dom/intersection_observation.h"
@@ -99,7 +100,8 @@ class IntersectionObserverController final
 
   // LocalFrameView::RunIntersectionObserverSteps(), at the end of a frame of
   // the page whose top-level window `top` is, once the boxes of its documents
-  // are up to date. It runs no script.
+  // are up to date. The DOM's own observers hear of their entries at its end,
+  // where the documents of frames that they navigate may run their scripts.
   static void RunIntersectionObserverSteps(Window& top);
   // Whether something is observed in `document` or in a document of a frame in
   // it, so that a change needs a frame that lays it out.
@@ -116,7 +118,7 @@ class IntersectionObserverController final
   void AddTrackedObservation(IntersectionObservation& observation);
 
   // Has a task tell `observer`, which a script of the window made, of its
-  // entries.
+  // entries, or the end of the frame if it is one of the DOM's own.
   void ScheduleForDelivery(IntersectionObserver& observer);
 
  private:
@@ -128,6 +130,12 @@ class IntersectionObserverController final
       Window& window,
       ComputeFlags parent_flags,
       ComputeIntersectionsContext& context);
+  // LocalFrameView::DeliverSynchronousIntersectionObservations(): takes the
+  // DOM's own observers that have something to hear of, for the frame of
+  // `window` and those in it.
+  static void TakeSynchronousObservers(
+      Window& window,
+      HeapValueVector<cppgc::Member<IntersectionObserver>>& observers);
 
   void ComputeIntersections(ComputeFlags flags,
                             ComputeIntersectionsContext& context);
@@ -143,8 +151,9 @@ class IntersectionObserverController final
   // window's document.
   WeakHeapVector<IntersectionObservation> tracked_implicit_root_observations_;
   // IntersectionObservers that the window's scripts made, with unsent
-  // notifications.
+  // notifications, and the DOM's own with such.
   HeapVector<IntersectionObserver> pending_intersection_observers_;
+  HeapVector<IntersectionObserver> pending_synchronous_observers_;
   // When the task of ScheduleDelayedIntersection() runs, or null without one.
   base::TimeTicks delayed_intersection_time_;
 };
