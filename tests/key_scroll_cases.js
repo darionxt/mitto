@@ -1,7 +1,7 @@
 // What keys scroll: key_case_harness.js says what a case is. A case waits until nothing has moved for 20 frames.
 keyCases.add((() => {
   "use strict";
-  const { find, note } = keyCases;
+  const { find, note, nameOf } = keyCases;
   const still = async () => {
     const read = () => [scrollX, scrollY, find("s")?.scrollLeft, find("s")?.scrollTop].join();
     for (let same = 0, last = read(); same < 20; last = read()) {
@@ -45,6 +45,22 @@ keyCases.add((() => {
       field.setSelectionRange(1000, 1000);
       field.addEventListener(type, () => act(field), { once: true });
     },
+  });
+  // A key that is held, and what gets a `scrollend`. The key x then has a script scroll, whose own comes at once.
+  const held = (html, keys, more = {}) => one(html, [...keys, "down:x"], {
+    skip: ["keypress", "focus", "blur"],
+    setup: () => {
+      window.keyScroll?.abort();
+      window.keyScroll = new AbortController();
+      document.addEventListener("scrollend", (event) => note(`scrollend:${nameOf(event.target)}`),
+        { capture: true, signal: window.keyScroll.signal });
+    },
+    on: {
+      keydown: (event) => {
+        if (event.key === "x") (find("s") ?? window).scrollTo({ top: 100, behavior: "instant" });
+      },
+    },
+    ...more,
   });
   return {
     // A page is 87.5% of what is seen, a line 40 pixels.
@@ -112,5 +128,14 @@ keyCases.add((() => {
       },
       last: () => {},
     }),
+    // Chrome for Testing 157 on a Mac played these. A key that comes again takes the `scrollend` of the scroll before it
+    // away, even if it finds nothing to scroll.
+    "a held key has a scrollend as it comes up": held(long, ["down:End", "up:End"]),
+    "a held key comes again and scrolls nothing": held(long, ["down:End", "down:End", "up:End"]),
+    "a held key comes again and scrolls nothing in an element": held(
+      `<div id="s" tabindex="0" style="width: 200px; height: 200px; overflow: auto">` +
+      `<div style="height: 2000px"></div></div>`, ["down:End", "down:End", "up:End"], { focus: "s" }),
+    "a held key comes again and scrolls the document": held(box(), ["down:End", "down:End", "up:End"],
+      { focus: "s" }),
   };
 })());

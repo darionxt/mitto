@@ -3,7 +3,7 @@
 // Testing 157 played them on a Mac. A page of a scroller as small as these is the same there as on Windows.
 keyCases.add((() => {
   "use strict";
-  const { find, note, nameOf } = keyCases;
+  const { find, note, nameOf, tooLate } = keyCases;
   const read = () => [scrollX, scrollY, ...(find("s") ? [find("s").scrollLeft, find("s").scrollTop] : [])].join();
   const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
   const still = async () => {
@@ -42,6 +42,45 @@ keyCases.add((() => {
     }, { capture: true });
   }
   const seesKeys = { skip: ["keypress", "focus", "blur"] };
+  // Some cases need a key or a frame while a scroll is on its way, and on a busy machine it may come behind that. Only
+  // the clock tells that it did: a scroll that is over before its time is a result, and the case is not played again.
+  //
+  // A scroll by 40px takes 150 milliseconds from its key on, and a snap takes longer the further it goes. Its last 20
+  // milliseconds are within half a pixel of its end.
+  const LINE_TIME = 150;
+  const snapTime = (distance) => (Math.sqrt(distance) / 60) * 1000 - 20;
+  // The keys of the case, with when each came and where everything was.
+  let downs = [];
+  document.addEventListener("keydown", () => downs.push({ time: performance.now(), place: read() }), { capture: true });
+  const needsFrameWithin = (time) => {
+    if (performance.now() - downs.at(-1).time >= time) tooLate();
+  };
+  // `act` comes as soon as the first key has moved `target()`, which goes on.
+  const asItScrolls = (target, act) => ({
+    setup: () => {
+      const listen = () => target().addEventListener("scroll", () => {
+        needsFrameWithin(LINE_TIME);
+        act();
+      }, { once: true });
+      document.addEventListener("keydown", listen, { once: true });
+    },
+  });
+  // The second key comes while the first one snaps to `end`, which is `distance` away.
+  const duringSnap = (end, distance, last) => ({
+    setup: () => { downs = []; },
+    still: async () => {
+      const [first, second] = downs;
+      if (!second) {
+        while (read() === first.place) await frame();
+        note("under way");
+        return;
+      }
+      if (second.time - first.time >= snapTime(distance)) tooLate();
+      else if (second.place === end) note("over before its time");
+      await still();
+      note(last());
+    },
+  });
   const viewport = (type, tops) =>
     `<style>html { scroll-snap-type: ${type} } body { position: relative }</style>` +
     `<div style="width: 3000px; height: 9000px"></div>` + tops.map((top) =>
@@ -122,40 +161,23 @@ keyCases.add((() => {
         setup: () => {
           let frames = 0;
           find("s").addEventListener("scroll", () => {
-            if (++frames === 2) note("in steps");
+            if (++frames === 1) needsFrameWithin(snapTime(150));
+            if (frames === 2) note("in steps");
           });
         },
       }),
     // The first key is under way as the second one comes.
-    "a key while a snap runs": one(scroller("x mandatory", row([0, 600])), ["ArrowRight", "ArrowRight"], {
-      still: async () => {
-        if (find("s").scrollLeft === 0) {
-          while (find("s").scrollLeft === 0) await frame();
-          note(find("s").scrollLeft < 600 ? "under way" : "there");
-          return;
-        }
-        await still();
-        note(read());
-      },
-    }),
+    "a key while a snap runs": one(scroller("x mandatory", row([0, 600])), ["ArrowRight", "ArrowRight"],
+      duringSnap("0,0,600,0", 600, read)),
     // The layout changes as soon as the key has moved the scroller, which goes on and does not snap back.
-    "a layout while an arrow scrolls": one(scroller("y proximity", column([0, 700])), ["ArrowDown", "ArrowDown"], {
-      setup: () => {
-        find("s").addEventListener("scroll", () => { find("a1").style.top = "710px"; }, { once: true });
-      },
-    }),
+    "a layout while an arrow scrolls": one(scroller("y proximity", column([0, 700])), ["ArrowDown", "ArrowDown"],
+      asItScrolls(() => find("s"), () => { find("a1").style.top = "710px"; })),
     "the area moves while an arrow scrolls": one(
-      scroller("y proximity", column([0, 700])), ["ArrowDown", "ArrowDown"], {
-        setup: () => {
-          find("s").addEventListener("scroll", () => { find("a0").style.top = "10px"; }, { once: true });
-        },
-      }),
+      scroller("y proximity", column([0, 700])), ["ArrowDown", "ArrowDown"],
+      asItScrolls(() => find("s"), () => { find("a0").style.top = "10px"; })),
     "a layout while an arrow scrolls the viewport": onViewport(viewport("y proximity", [0, 8000]),
-      ["ArrowDown", "ArrowDown"], {
-        setup: () => {
-          addEventListener("scroll", () => { document.body.lastElementChild.style.top = "8010px"; }, { once: true });
-        },
-      }),
+      ["ArrowDown", "ArrowDown"],
+      asItScrolls(() => window, () => { document.body.lastElementChild.style.top = "8010px"; })),
     "an arrow in the viewport": onViewport(viewport("y mandatory", [0, 250, 900]),
       ["ArrowDown", "ArrowDown", "ArrowUp", "Home"]),
     "an arrow in the viewport of proximity": onViewport(viewport("y proximity", [0, 100, 8000]),
@@ -165,17 +187,8 @@ keyCases.add((() => {
     "the events of the viewport": onViewport(viewport("y mandatory", [0, 250, 900]), ["down:ArrowDown", "up:ArrowDown"],
       seesKeys),
     // The second key comes before the snap of the first one has reached the same area, and ends it on its way.
-    "a key while the viewport snaps": onViewport(viewport("y mandatory", [0, 5000]), ["ArrowDown", "ArrowDown"], {
-      still: async () => {
-        if (scrollY === 8) {
-          while (scrollY === 8) await frame();
-          note(scrollY < 5008 ? "under way" : "there");
-          return;
-        }
-        await still();
-        note(scrollY < 5008 ? "stopped" : "there");
-      },
-    }),
+    "a key while the viewport snaps": onViewport(viewport("y mandatory", [0, 5000]), ["ArrowDown", "ArrowDown"],
+      duringSnap("0,5008", 5000, () => (scrollY < 5008 ? "stopped" : "there"))),
     // A scroller starts at its initial target until something scrolls it.
     "a key scrolls a scroller from its initial target": one(
       scroller("none", [[0, 300, 50, 50, "scroll-initial-target: nearest"]]), ["ArrowDown", "Shift"], {

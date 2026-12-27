@@ -31,6 +31,10 @@
   "a field from right to left goes back": "blur:s(end,-) focus:b(start,-) | at b, start,-",
   "a textarea stays": "blur:s(-,end) focus:b(-,end) | at b, -,end",
   "an arrow scrolls a textarea": " | at s, -,between",
-  "the events of a scroll": "scroll scrollend | at body, 0,a page"
+  "the events of a scroll": "scroll scrollend | at body, 0,a page",
+  "a held key has a scrollend as it comes up": "down:body up:body scrollend:#document down:body scrollend:#document | at body, 0,100",
+  "a held key comes again and scrolls nothing": "down:body down:body up:body down:body scrollend:#document | at body, 0,100",
+  "a held key comes again and scrolls nothing in an element": "down:s down:s up:s down:s scrollend:s | at s, 0,the end,0,100",
+  "a held key comes again and scrolls the document": "down:s down:s up:s scrollend:#document down:s scrollend:s | at s, 0,the end,0,100"
  }
 }

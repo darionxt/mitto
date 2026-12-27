@@ -2,7 +2,8 @@
 
 How far a key goes is what Blink 157 computes: 40 CSS pixels for a line, 87.5% of what is seen for a page, and all of the
 content for its ends. The cases of tests/key_scroll_cases.js have what Chrome 157 gave, on Windows but for those of text
-fields and textareas, and those of tests/key_snap_cases.js what it gave on a Mac, as tests/key_cases.py says. docs/runtime.md, "Scrolling", says what a Page does.
+fields, textareas and held keys, and those of tests/key_snap_cases.js what it gave on a Mac, as tests/key_cases.py says.
+docs/runtime.md, "Scrolling", says what a Page does.
 """
 
 import json
