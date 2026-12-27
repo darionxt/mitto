@@ -467,7 +467,8 @@ ImageCandidate HTMLImageElement::FindBestFitImageFromPictureParent() {
 
 SrcsetImageAvailable HTMLImageElement::AvailableImages() {
   // AvoidDownloadIfHigherDensityResourceIsInCache(): a denser candidate that
-  // the document has loaded already, or a data: URL.
+  // the document has loaded already, or a data: URL. One that failed or is
+  // broken has left Blink's memory cache.
   return base::BindRepeating(
       [](Document* document, const std::u16string& url) {
         const GURL resolved = document->CompleteUrl(StripHTMLSpaces(url));
@@ -478,7 +479,7 @@ SrcsetImageAvailable HTMLImageElement::AvailableImages() {
             document->HasFetcher()
                 ? document->Fetcher().CachedResource(resolved)
                 : nullptr;
-        return resource && resource->IsLoaded();
+        return resource && resource->IsLoaded() && !resource->ErrorOccurred();
       },
       base::Unretained(&GetDocument()));
 }
