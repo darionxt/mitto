@@ -299,9 +299,14 @@ bool FromV8ByteSpan(v8::Local<v8::Value> value,
                     ExceptionState& exception_state,
                     ByteSpanArgument* result);
 
+// Blink's ToFloat(): a number beyond a float's range is infinite, even one that
+// rounds to the largest float.
+float DoubleToFloat(double number);
+
 // Converts `value` to a double or float, by ToNumber(). For one that is not
 // unrestricted, `restricted`, throws a TypeError naming `type_name` for a value
-// that is not finite. Returns false if anything threw.
+// that is not finite, as a float if that is its name. Returns false if anything
+// threw.
 bool FromV8Double(v8::Isolate* isolate,
                   v8::Local<v8::Value> value,
                   bool restricted,

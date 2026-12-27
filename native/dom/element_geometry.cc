@@ -286,7 +286,8 @@ std::vector<gfx::QuadF> ClientQuads(const Element& element) {
   if (!layout_object) {
     return quads;
   }
-  if (layout_object->IsSVGChild()) {
+  // A foreignObject goes as any other box.
+  if (layout_object->IsSVGChild() && !layout_object->IsSVGForeignObject()) {
     // Get the bounding rectangle from the SVG model.
     const auto& svg_element = static_cast<const SVGElement&>(element);
     if (svg_element.IsSVGGraphicsElement() &&

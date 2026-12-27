@@ -30,12 +30,17 @@ namespace {
 // character asks for it.
 class LayoutAttributesIterator final {
  public:
-  explicit LayoutAttributesIterator(SVGTextPositioningElement& element)
+  LayoutAttributesIterator(SVGTextPositioningElement& element,
+                           bool in_text_path)
       : x_(element.X()->UserUnits()),
         y_(element.Y()->UserUnits()),
         dx_(element.Dx()->UserUnits()),
         dy_(element.Dy()->UserUnits()),
-        rotate_(element.Rotate()->Numbers()) {}
+        rotate_(element.Rotate()->Numbers()),
+        in_text_path_(in_text_path) {}
+
+  bool HasX() const { return consumed_ < x_.size(); }
+  bool HasY() const { return consumed_ < y_.size(); }
 
   // The value of the current character in each list, or EmptyValue().
   float X() const { return ValueIn(x_); }
@@ -49,6 +54,8 @@ class LayoutAttributesIterator final {
     }
     return consumed_ < rotate_.size() ? rotate_[consumed_] : rotate_.back();
   }
+
+  bool InTextPath() const { return in_text_path_; }
 
   // This function should be called whenever we handled an addressable
   // character in a descendant LayoutText.
@@ -65,6 +72,7 @@ class LayoutAttributesIterator final {
   std::vector<float> dx_;
   std::vector<float> dy_;
   std::vector<float> rotate_;
+  bool in_text_path_;
   // How many addressable characters in this element are consumed.
   size_t consumed_ = 0;
 };
@@ -77,9 +85,10 @@ class LayoutAttributesStack final {
   LayoutAttributesStack& operator=(const LayoutAttributesStack&) = delete;
   ~LayoutAttributesStack() { DCHECK(stack_.empty()); }
 
-  void Push(const LayoutObject& layout_object) {
+  void Push(const LayoutObject& layout_object, bool in_text_path) {
     stack_.emplace_back(
-        static_cast<SVGTextPositioningElement&>(*layout_object.GetNode()));
+        static_cast<SVGTextPositioningElement&>(*layout_object.GetNode()),
+        in_text_path);
   }
   void Pop() { stack_.pop_back(); }
 
@@ -101,15 +110,30 @@ class LayoutAttributesStack final {
     return Innermost(&LayoutAttributesIterator::MatchedOrLastRotate);
   }
 
-  // According to the algorithm, the x/y attributes on the nearest
-  // SVGTextPositioningElement should overwrite |anchored chunk| flag set by
-  // ancestors.  It's incorrect.
-  // https://github.com/w3c/svgwg/issues/839
-  //
-  // We should just check existence of available x/y attributes in ancestors.
-  bool ShouldStartAnchoredChunk() const {
-    return !SvgCharacterData::IsEmptyValue(X()) ||
-           !SvgCharacterData::IsEmptyValue(Y());
+  bool ShouldStartAnchoredChunk(bool horizontal) const {
+    // According to the algorithm, the x/y attributes on the nearest
+    // SVGTextPositioningElement should overwrite |anchored chunk| flag set by
+    // ancestors.  It's incorrect.
+    // https://github.com/w3c/svgwg/issues/839
+    //
+    // If the current position is not in a <textPath>, we should just check
+    // existence of available x/y attributes in ancestors.
+    // Otherwise, we should check available x/y attributes declared in the
+    // <textPath> descendants.
+    if (!stack_.back().InTextPath()) {
+      return !SvgCharacterData::IsEmptyValue(X()) ||
+             !SvgCharacterData::IsEmptyValue(Y());
+    }
+
+    for (const LayoutAttributesIterator& iterator : base::Reversed(stack_)) {
+      if (!iterator.InTextPath()) {
+        return false;
+      }
+      if (horizontal ? iterator.HasX() : iterator.HasY()) {
+        return true;
+      }
+    }
+    return false;
   }
 
  private:
@@ -171,6 +195,9 @@ void SvgTextLayoutAttributesBuilder::Build(std::u16string_view ifc_text_content,
   HeapValueVector<SvgTextContentRange> text_length_stack;
   uint32_t addressable_index = 0;
   bool is_first_char = true;
+  bool in_text_path = false;
+  uint32_t text_path_start = 0;
+  bool first_char_in_text_path = false;
   const bool horizontal = block_flow_.IsHorizontalWritingMode();
 
   const auto push_text_length = [&](const LayoutObject& object) {
@@ -190,7 +217,7 @@ void SvgTextLayoutAttributesBuilder::Build(std::u16string_view ifc_text_content,
     }
   };
 
-  attr_stack.Push(block_flow_);
+  attr_stack.Push(block_flow_, in_text_path);
   push_text_length(block_flow_);
   for (size_t item_index = 0; item_index < items.size(); ++item_index) {
     const InlineItem& item = *items[item_index];
@@ -198,12 +225,30 @@ void SvgTextLayoutAttributesBuilder::Build(std::u16string_view ifc_text_content,
 
     if (item.Type() == InlineItem::kOpenTag) {
       if (object->IsSVGTSpan()) {
-        attr_stack.Push(*object);
+        attr_stack.Push(*object, in_text_path);
+      } else if (object->IsSVGTextPath()) {
+        // 2.2. Set the "anchored chunk" flag of result[index] to true.
+        first_char_in_text_path = true;
+        // 2.3. Set in_text_path flag true.
+        in_text_path = true;
+        text_path_start = addressable_index;
       }
       push_text_length(*object);
     } else if (item.Type() == InlineItem::kCloseTag) {
       if (object->IsSVGTSpan()) {
         attr_stack.Pop();
+      } else if (object->IsSVGTextPath()) {
+        // 4.1. Set "in_text_path" flag false.
+        // According to the specification, <textPath> can't be nested.
+        in_text_path = false;
+        first_char_in_text_path = false;
+        if (addressable_index != text_path_start) {
+          SvgTextContentRange range;
+          range.layout_object = object;
+          range.start_index = text_path_start;
+          range.end_index = addressable_index - 1;
+          text_path_range_list_.push_back(range);
+        }
       }
       if (!text_length_stack.empty() &&
           text_length_stack.back().layout_object == object) {
@@ -218,15 +263,47 @@ void SvgTextLayoutAttributesBuilder::Build(std::u16string_view ifc_text_content,
     for (size_t i = 0; i < item_string.size();) {
       SvgCharacterData data;
 
+      // 2.2. Set the "anchored chunk" flag of result[index] to true.
       // 1.6.1.1. If i < new_check_count, then set the "anchored chunk" flag
       // of result[index + j] to true. Else set the flag to false.
-      data.anchored_chunk = attr_stack.ShouldStartAnchoredChunk();
+      data.anchored_chunk = first_char_in_text_path ||
+                            attr_stack.ShouldStartAnchoredChunk(horizontal);
 
       // 1.6.1.2. If i < length of x, then set resolve_x[index + j] to x[i].
       data.x = attr_stack.X();
 
+      // 1.6.1.3. If "in_text_path" flag is true and the "horizontal" flag is
+      // false, unset resolve_x[index].
+      if (in_text_path && !horizontal) {
+        data.x = SvgCharacterData::EmptyValue();
+      }
+      // Not in the specification; Set X of the first character in a
+      // <textPath> to 0 in order to:
+      //   - Reset dx in AdjustPositionsDxDy().
+      //   - Anchor at 0 in ApplyAnchoring().
+      // https://github.com/w3c/svgwg/issues/274
+      if (first_char_in_text_path && horizontal && !data.HasX()) {
+        data.x = 0.0f;
+      }
+
       // 1.6.1.4. If i < length of y, then set resolve_y[index + j] to y[i].
       data.y = attr_stack.Y();
+
+      // 1.6.1.5. If "in_text_path" flag is true and the "horizontal" flag is
+      // true, unset resolve_y[index].
+      if (in_text_path && horizontal) {
+        data.y = SvgCharacterData::EmptyValue();
+      }
+      // Not in the specification; Set Y of the first character in a
+      // <textPath> to 0 in order to:
+      //   - Reset dy in AdjustPositionsDxDy().
+      //   - Anchor at 0 in ApplyAnchoring().
+      // https://github.com/w3c/svgwg/issues/274
+      if (first_char_in_text_path && !horizontal && !data.HasY()) {
+        data.y = 0.0f;
+      }
+
+      first_char_in_text_path = false;
 
       // Not in the specification; The following code sets the initial inline
       // offset of 'current text position' to 0.
@@ -281,6 +358,7 @@ SvgInlineNodeData* SvgTextLayoutAttributesBuilder::CreateSvgInlineNodeData() {
       bindings::MakeGarbageCollected<SvgInlineNodeData>();
   svg_node_data->character_data_list = std::move(resolved_);
   svg_node_data->text_length_range_list = std::move(text_length_range_list_);
+  svg_node_data->text_path_range_list = std::move(text_path_range_list_);
   return svg_node_data;
 }
 

@@ -120,6 +120,9 @@
   "scroll: after another legend": "0,0 520x320 394x120 f 400x126@0,0 l 50x20@13,35 a 500x300@13,35 m 50x25@13,0|0,0 520x320 394x120 f 400x126@0,0 a 500x300@13,35 m 50x25@13,0",
   "scroll: the target of the event": "f false",
   "scroll: a sticky box": "f 400x126@0,0 l 50x20@13,0 b 30x40@13,33 a 500x300@13,-10",
+  "scroll: an initial target": "10,257 520x360 394x120|10,277 520x380 394x120|10,5 520x380 394x120|10,5 520x360 394x120",
+  "scroll: an initial target in a scroller inside": "0,0 520x370 394x120 0,70 374x200 374x50",
+  "scroll: places to snap to": "0,0 520x360 394x120|0,0 520x360 394x120|0,10 520x360 394x120",
   "hit: the parts of a fieldset": "f l f f a f f f work",
   "hit: beside a high legend": "l f f f a",
   "hit: content that the fieldset clips": "l a a a html"

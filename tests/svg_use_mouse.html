@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<style>
+  body { margin: 0 }
+</style>
+<svg id="svg" width="400" height="200" style="display: block">
+  <defs>
+    <g id="group"><rect id="rect" width="50" height="50" onmousemove="tell('markup', this, evt)" /></g>
+  </defs>
+  <use id="first" href="#group" /><use id="second" href="#group" x="100" /><use id="outer" href="#second" x="100" />
+</svg>
+<script>
+  const log = [];
+  const name = (e) => (e === null ? "null" : e === window ? "window" : e.id || e.localName || e.nodeName);
+  function tell(who, self, event) {
+    const { target, currentTarget, type, relatedTarget } = event;
+    const is = [self === rect ? "this is the rect" : `this is ${name(self)}`];
+    if (target === rect) is.push("target is the rect");
+    if (target.id === "rect") is.push(`root ${name(target.getRootNode())}`);
+    log.push(`${who}: ${type} at ${name(currentTarget)} of ${name(target)} from ${relatedTarget && name(relatedTarget)}, ` +
+      `${is.join(", ")}, path ${event.composedPath().map(name).join(" ")}`);
+  }
+  const listener = (who) => function (event) { tell(who, this, event); };
+  const [rect, group, first] = ["rect", "group", "first"].map((id) => document.getElementById(id));
+  const removed = listener("listener of the rect");
+  rect.addEventListener("mousemove", removed);
+  group.addEventListener("mouseover", listener("listener of the group"));
+  first.addEventListener("mousemove", listener("listener of the use"));
+  document.addEventListener("mousemove", listener("listener of the document"));
+  const taken = () => ({
+    log: log.splice(0),
+    focused: name(document.activeElement),
+  });
+</script>

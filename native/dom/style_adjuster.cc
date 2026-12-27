@@ -68,6 +68,7 @@
 #include "mitto/dom/layout_theme.h"
 #include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/shadow_element_utils.h"
+#include "mitto/dom/svg_element.h"
 #include "mitto/dom/text_control_element.h"
 #include "mitto/dom/window.h"
 #include "mitto/fonts/font.h"
@@ -101,17 +102,9 @@ bool IsSvg(const Node* node, std::u16string_view local_name) {
          element.LocalName() == local_name;
 }
 
-// SVGElement::IsOutermostSVGSVGElement(), without the shadow trees of `use`,
-// which a Page does not make.
 bool IsOutermostSvg(const Element& element) {
-  if (!IsSvg(&element, u"svg")) {
-    return false;
-  }
-  const Node* const parent = element.ParentNode();
-  return !parent || IsSvg(parent, u"foreignObject") ||
-         !parent->IsElementNode() ||
-         static_cast<const Element*>(parent)->NamespaceURI() !=
-             html_names::kSvgNamespace;
+  return IsSVGElement(&element) &&
+         IsOutermostSVGSVGElement(static_cast<const SVGElement&>(element));
 }
 
 // https://drafts.csswg.org/css-display/#transformations

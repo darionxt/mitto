@@ -35,6 +35,7 @@
 #ifndef MITTO_LAYOUT_NATURAL_SIZING_INFO_H_
 #define MITTO_LAYOUT_NATURAL_SIZING_INFO_H_
 
+#include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
 #include "ui/gfx/geometry/size_f.h"
 
@@ -76,6 +77,12 @@ struct PhysicalNaturalSizingInfo {
   bool has_width = true;
   bool has_height = true;
 };
+
+// One side of an object of `ratio` by its other side.
+float ResolveWidthForRatio(float height, const gfx::SizeF& ratio);
+float ResolveHeightForRatio(float width, const gfx::SizeF& ratio);
+LayoutUnit ResolveWidthForRatio(LayoutUnit height, const PhysicalSize& ratio);
+LayoutUnit ResolveHeightForRatio(LayoutUnit width, const PhysicalSize& ratio);
 
 // The size that an object of these takes in a box of the default size, by the
 // default sizing algorithm with no size specified and a contain constraint:

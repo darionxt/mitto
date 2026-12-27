@@ -280,7 +280,8 @@ bool DocumentAnimations::StartAtFrameTime(
            effect->CanStartOnCompositor() &&
            !HasIncompatibleAnimations(*animation);
   };
-  // An inner `svg` may still have the transform of an `x` that is gone.
+  // An inner `svg` or a `use` may still have the transform of an `x` that is
+  // gone.
   const auto waits_for_layout = [](const Animation* animation) {
     const KeyframeEffect* const effect = animation->GetKeyframeEffect();
     const Element* const target = effect ? effect->EffectTarget() : nullptr;

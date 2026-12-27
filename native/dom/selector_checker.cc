@@ -61,6 +61,7 @@
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/style_engine.h"
+#include "mitto/dom/svg_element.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/css_pseudo_id.h"
 
@@ -1312,19 +1313,15 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
       return CheckPseudoHostContext(selector, element);
     case Pseudo::kTarget:
       // The element that the fragment of its document's URL indicates.
-      return &element == element.GetDocument().CssTarget();
+      return &element == element.GetDocument().CssTarget() ||
+             (IsSVGElement(&element) &&
+              static_cast<const SVGElement&>(element).IsResourceTarget());
     // What only the user agent's style sheets ask.
     case Pseudo::kIsHtml:
       return element.GetDocument().IsHTMLDocument();
     case Pseudo::kHasDatalist:
-      if (!element.HasHTMLTagName(u"input") ||
-          !element.FindAttribute(u"list")) {
-        return false;
-      }
-      if (StyleEngine* const engine = element.GetDocument().GetStyleEngine()) {
-        engine->DidAskForElementsById();
-      }
-      return static_cast<const HTMLInputElement&>(element).DataList();
+      return element.HasHTMLTagName(u"input") &&
+             static_cast<const HTMLInputElement&>(element).DataList();
     case Pseudo::kHostHasNonAutoAppearance: {
       // Every part has its style again as its control's changes
       // (StyleEngine::UpdateStyle()).
