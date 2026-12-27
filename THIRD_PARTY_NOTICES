@@ -18306,12 +18306,14 @@ Files:
   native/dom/performance_measure.h
   native/dom/position_iterator.cc
   native/dom/position_iterator.h
+  native/dom/presentational_hints.cc
   native/dom/shadow_root.cc
   native/dom/shadow_root.h
   native/dom/storage.cc
   native/dom/storage.h
   native/dom/storage_event.cc
   native/dom/storage_event.h
+  native/dom/svg_resource_document.cc
   native/dom/transform_source.cc
   native/dom/transform_source.h
   native/dom/tree_scope.cc
@@ -19704,6 +19706,8 @@ Files:
   native/dom/svg_element.cc
   native/dom/svg_element.h
   native/dom/svg_element_geometry.cc
+  native/dom/svg_element_rare_data.cc
+  native/dom/svg_element_rare_data.h
   native/dom/svg_elements.cc
   native/dom/svg_elements.h
   native/dom/svg_fe_image_element.cc
@@ -19717,9 +19721,13 @@ Files:
   native/dom/svg_length.h
   native/dom/svg_lists.cc
   native/dom/svg_lists.h
+  native/dom/svg_resource_document.cc
+  native/dom/svg_resource_document.h
   native/dom/svg_style_element.cc
   native/dom/svg_style_element.h
   native/dom/svg_text_content_element.cc
+  native/dom/svg_text_path_element.cc
+  native/dom/svg_text_path_element.h
   native/dom/svg_transforms.cc
   native/dom/svg_transforms.h
   native/dom/svg_uri_reference.cc
@@ -19732,6 +19740,8 @@ Files:
   native/dom/text_control_element.h
   native/dom/transform_source.cc
   native/dom/transform_source.h
+  native/dom/tree_scope.cc
+  native/dom/tree_scope.h
   native/dom/tree_walker.cc
   native/dom/tree_walker.h
   native/dom/type_ahead.cc
@@ -19844,16 +19854,22 @@ Files:
   native/layout/svg/layout_svg_container.h
   native/layout/svg/layout_svg_hidden_container.cc
   native/layout/svg/layout_svg_hidden_container.h
+  native/layout/svg/layout_svg_image.cc
+  native/layout/svg/layout_svg_image.h
   native/layout/svg/layout_svg_inline.cc
   native/layout/svg/layout_svg_inline.h
   native/layout/svg/layout_svg_inline_text.cc
   native/layout/svg/layout_svg_inline_text.h
+  native/layout/svg/layout_svg_model_object.cc
+  native/layout/svg/layout_svg_model_object.h
   native/layout/svg/layout_svg_path.cc
   native/layout/svg/layout_svg_path.h
   native/layout/svg/layout_svg_root.cc
   native/layout/svg/layout_svg_root.h
   native/layout/svg/layout_svg_shape.cc
   native/layout/svg/layout_svg_shape.h
+  native/layout/svg/layout_svg_text_path.cc
+  native/layout/svg/layout_svg_text_path.h
   native/layout/svg/layout_svg_transformable_container.cc
   native/layout/svg/layout_svg_transformable_container.h
   native/layout/svg/layout_svg_tspan.cc
@@ -20315,9 +20331,9 @@ Copyright (C) 2004, 2005, 2006, 2010 Rob Buis <buis@kde.org>
 Copyright (C) 2004, 2005 Rob Buis <buis@kde.org>
 Copyright (C) 2007, 2008 Rob Buis <buis@kde.org>
 Copyright (C) 2009 Google, Inc.  All rights reserved.
+Copyright (C) 2011 Cosmin Truta <ctruta@gmail.com>
 Copyright (C) 2004, 2005 Nikolas Zimmermann <zimmermann@kde.org>
 Copyright (C) 2004, 2005, 2008, 2009 Nikolas Zimmermann <zimmermann@kde.org>
-Copyright (C) 2011 Cosmin Truta <ctruta@gmail.com>
 Copyright (C) 2009, 2010, 2011 Google Inc. All rights reserved.
 Copyright (C) 2009 Jakub Wieczorek <faw217@gmail.com>
 Copyright (C) 2003, 2005, 2006, 2008, 2010 Apple Inc. All rights reserved.
@@ -20381,6 +20397,8 @@ Copyright (C) 2004-2009, 2013 Apple Inc. All rights reserved.
 Copyright (C) 2006 Oliver Hunt <ojh16@student.canterbury.ac.nz>
 Copyright (C) 2006 Apple Computer Inc.
 Copyright (C) 2004, 2005, 2007, 2008 Rob Buis <buis@kde.org>
+Copyright (C) 2007, 2008, 2009 Rob Buis <buis@kde.org>
+Copyright (C) 2007 Rob Buis <buis@kde.org>
 Copyright (C) 2004, 2005, 2008 Rob Buis <buis@kde.org>
 Copyright (C) 2005, 2007 Eric Seidel <eric@webkit.org>
 Copyright (C) 2009 Jeff Schiller <codedread@gmail.com>
@@ -20390,7 +20408,6 @@ Copyright (C) 2005 Eric Seidel <eric@webkit.org>
 Copyright (C) 2006 Apple Computer, Inc
 Copyright (C) 2009 Google Inc.
     This file is part of the WebKit project.
-Copyright (C) 2007 Rob Buis <buis@kde.org>
 Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc. All
     Rights Reserved.
 Copyright (C) 2006, 2007, 2008, 2012, 2013 Apple Inc. All rights reserved
@@ -23712,6 +23729,8 @@ Files of mitto:
   native/dom/svg_element.cc
   native/dom/svg_element.h
   native/dom/svg_element_geometry.cc
+  native/dom/svg_element_rare_data.cc
+  native/dom/svg_element_rare_data.h
   native/dom/svg_elements.cc
   native/dom/svg_elements.h
   native/dom/svg_fe_image_element.cc
@@ -23725,9 +23744,13 @@ Files of mitto:
   native/dom/svg_length.h
   native/dom/svg_lists.cc
   native/dom/svg_lists.h
+  native/dom/svg_resource_document.cc
+  native/dom/svg_resource_document.h
   native/dom/svg_style_element.cc
   native/dom/svg_style_element.h
   native/dom/svg_text_content_element.cc
+  native/dom/svg_text_path_element.cc
+  native/dom/svg_text_path_element.h
   native/dom/svg_transforms.cc
   native/dom/svg_transforms.h
   native/dom/svg_uri_reference.cc
@@ -23740,6 +23763,8 @@ Files of mitto:
   native/dom/text_control_element.h
   native/dom/transform_source.cc
   native/dom/transform_source.h
+  native/dom/tree_scope.cc
+  native/dom/tree_scope.h
   native/dom/tree_walker.cc
   native/dom/tree_walker.h
   native/dom/type_ahead.cc
@@ -23864,16 +23889,22 @@ Files of mitto:
   native/layout/svg/layout_svg_container.h
   native/layout/svg/layout_svg_hidden_container.cc
   native/layout/svg/layout_svg_hidden_container.h
+  native/layout/svg/layout_svg_image.cc
+  native/layout/svg/layout_svg_image.h
   native/layout/svg/layout_svg_inline.cc
   native/layout/svg/layout_svg_inline.h
   native/layout/svg/layout_svg_inline_text.cc
   native/layout/svg/layout_svg_inline_text.h
+  native/layout/svg/layout_svg_model_object.cc
+  native/layout/svg/layout_svg_model_object.h
   native/layout/svg/layout_svg_path.cc
   native/layout/svg/layout_svg_path.h
   native/layout/svg/layout_svg_root.cc
   native/layout/svg/layout_svg_root.h
   native/layout/svg/layout_svg_shape.cc
   native/layout/svg/layout_svg_shape.h
+  native/layout/svg/layout_svg_text_path.cc
+  native/layout/svg/layout_svg_text_path.h
   native/layout/svg/layout_svg_transformable_container.cc
   native/layout/svg/layout_svg_transformable_container.h
   native/layout/svg/layout_svg_tspan.cc

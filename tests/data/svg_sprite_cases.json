@@ -1,0 +1,599 @@
+{
+  "chrome": "157.0.8103.79",
+  "files": {
+    "/assets/sprite.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"300\" height=\"300\">\n<style>@import url(import.css); @font-face { font-family: f; src: url(font.woff2) }\n.m { mask-image: url(img/mask.png) } .w { width: 44px } .bg { background-image: url(img/bg.png) } text { font-family: f }</style>\n<script>new Image().src = 'script.png'</script>\n<image href=\"img/outside.png\" width=\"5\" height=\"5\"/>\n<symbol id=\"icon\" viewBox=\"0 0 40 40\"><image href=\"img/in-icon.png\"/><image href=\"{B}/cross.png\" width=\"4\" height=\"4\"/>\n<rect class=\"m w bg\" x=\"10\" y=\"20\" width=\"7\" height=\"8\"/><text>a</text></symbol>\n<g id=\"other\"><image href=\"img/in-icon.png\" x=\"3\"/></g></svg>",
+    "/assets/whole.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"60\" height=\"50\"><image href=\"img/whole.png\" width=\"30\" height=\"20\"/></svg>",
+    "/assets/nest.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><g id=\"a\"><use href=\"deep/second.svg#b\" x=\"5\"/><rect width=\"3\" height=\"3\"/></g></svg>",
+    "/assets/deep/second.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><g id=\"b\"><image href=\"deep.png\" width=\"9\" height=\"9\"/></g></svg>",
+    "/assets/target.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><style>rect { width: 5px } :target > rect { width: 25px } @media (min-width: 1px) { .wide { height: 30px } }</style><g id=\"a\"><rect style=\"height: 9px\" onclick=\"bad()\"/></g><g id=\"b\"><rect id=\"bb\" class=\"wide\"/></g></svg>"
+  },
+  "cases": {
+    "icon": {
+      "markup": "<!DOCTYPE html><body><script>\nwindow.happened = [];\nconst note = (what) => happened.push(what);\naddEventListener('load', () => note('window load'));\nfor (const type of ['load', 'error']) addEventListener(type, (event) => {\n  if (event.target instanceof Element) note(type + ' at ' + event.target.localName + '#' + event.target.id);\n}, true);\n</script><svg id=\"s\" width=\"400\" height=\"400\" style=\"position: absolute; left: 0; top: 0\"><use id=\"u\" href=\"/assets/sprite.svg#icon\" width=\"80\" height=\"80\"/></svg>",
+      "answer": {
+        "requests": [
+          [
+            "A",
+            "/assets/img/bg.png",
+            "image",
+            "no-cors",
+            "same-origin",
+            "{A}/case/icon",
+            null
+          ],
+          [
+            "A",
+            "/assets/img/in-icon.png",
+            "image",
+            "no-cors",
+            "same-origin",
+            "{A}/case/icon",
+            null
+          ],
+          [
+            "A",
+            "/assets/img/mask.png",
+            "image",
+            "cors",
+            "same-origin",
+            "{A}/case/icon",
+            "{A}"
+          ],
+          [
+            "A",
+            "/assets/sprite.svg",
+            "image",
+            "same-origin",
+            "same-origin",
+            "{A}/case/icon",
+            null
+          ],
+          [
+            "B",
+            "/cross.png",
+            "image",
+            "no-cors",
+            "same-site",
+            "{A}/",
+            null
+          ]
+        ],
+        "happened": [
+          "window load"
+        ],
+        "timings": [
+          [
+            "{A}/assets/img/bg.png",
+            "css"
+          ],
+          [
+            "{A}/assets/img/in-icon.png",
+            "image"
+          ],
+          [
+            "{A}/assets/img/mask.png",
+            "css"
+          ],
+          [
+            "{A}/assets/sprite.svg#icon",
+            "other"
+          ],
+          [
+            "{B}/cross.png",
+            "image"
+          ]
+        ],
+        "u": [
+          0,
+          108,
+          56,
+          0,
+          108,
+          56
+        ],
+        "v": null,
+        "at": [
+          "use#u",
+          "use#u",
+          "svg#s"
+        ]
+      }
+    },
+    "two": {
+      "markup": "<!DOCTYPE html><body><script>\nwindow.happened = [];\nconst note = (what) => happened.push(what);\naddEventListener('load', () => note('window load'));\nfor (const type of ['load', 'error']) addEventListener(type, (event) => {\n  if (event.target instanceof Element) note(type + ' at ' + event.target.localName + '#' + event.target.id);\n}, true);\n</script><svg id=\"s\" width=\"400\" height=\"400\" style=\"position: absolute; left: 0; top: 0\"><use id=\"u\" href=\"/assets/sprite.svg#other\"/><use id=\"v\" href=\"/assets/sprite.svg#other\" x=\"50\"/></svg><svg><use id=\"w\" href=\"/assets/sprite.svg#none\"/></svg>",
+      "answer": {
+        "requests": [
+          [
+            "A",
+            "/assets/img/in-icon.png",
+            "image",
+            "no-cors",
+            "same-origin",
+            "{A}/case/two",
+            null
+          ],
+          [
+            "A",
+            "/assets/sprite.svg",
+            "image",
+            "same-origin",
+            "same-origin",
+            "{A}/case/two",
+            null
+          ]
+        ],
+        "happened": [
+          "window load"
+        ],
+        "timings": [
+          [
+            "{A}/assets/img/in-icon.png",
+            "image"
+          ],
+          [
+            "{A}/assets/sprite.svg#other",
+            "other"
+          ]
+        ],
+        "u": [
+          3,
+          23,
+          10,
+          3,
+          23,
+          10
+        ],
+        "v": [
+          53,
+          73,
+          10,
+          53,
+          73,
+          10
+        ],
+        "at": [
+          "use#u",
+          "svg#s",
+          "svg#s"
+        ]
+      }
+    },
+    "whole": {
+      "markup": "<!DOCTYPE html><body><script>\nwindow.happened = [];\nconst note = (what) => happened.push(what);\naddEventListener('load', () => note('window load'));\nfor (const type of ['load', 'error']) addEventListener(type, (event) => {\n  if (event.target instanceof Element) note(type + ' at ' + event.target.localName + '#' + event.target.id);\n}, true);\n</script><svg id=\"s\" width=\"400\" height=\"400\" style=\"position: absolute; left: 0; top: 0\"><use id=\"u\" href=\"/assets/whole.svg\"/></svg>",
+      "answer": {
+        "requests": [
+          [
+            "A",
+            "/assets/img/whole.png",
+            "image",
+            "no-cors",
+            "same-origin",
+            "{A}/case/whole",
+            null
+          ],
+          [
+            "A",
+            "/assets/whole.svg",
+            "image",
+            "same-origin",
+            "same-origin",
+            "{A}/case/whole",
+            null
+          ]
+        ],
+        "happened": [
+          "window load"
+        ],
+        "timings": [
+          [
+            "{A}/assets/img/whole.png",
+            "image"
+          ],
+          [
+            "{A}/assets/whole.svg",
+            "other"
+          ]
+        ],
+        "u": [
+          0,
+          30,
+          20,
+          0,
+          30,
+          20
+        ],
+        "v": null,
+        "at": [
+          "use#u",
+          "svg#s",
+          "svg#s"
+        ]
+      }
+    },
+    "nested": {
+      "markup": "<!DOCTYPE html><body><script>\nwindow.happened = [];\nconst note = (what) => happened.push(what);\naddEventListener('load', () => note('window load'));\nfor (const type of ['load', 'error']) addEventListener(type, (event) => {\n  if (event.target instanceof Element) note(type + ' at ' + event.target.localName + '#' + event.target.id);\n}, true);\n</script><svg id=\"s\" width=\"400\" height=\"400\" style=\"position: absolute; left: 0; top: 0\"><use id=\"u\" href=\"/assets/nest.svg#a\"/></svg>",
+      "answer": {
+        "requests": [
+          [
+            "A",
+            "/assets/deep/deep.png",
+            "image",
+            "no-cors",
+            "same-origin",
+            "{A}/case/nested",
+            null
+          ],
+          [
+            "A",
+            "/assets/deep/second.svg",
+            "image",
+            "same-origin",
+            "same-origin",
+            "{A}/case/nested",
+            null
+          ],
+          [
+            "A",
+            "/assets/nest.svg",
+            "image",
+            "same-origin",
+            "same-origin",
+            "{A}/case/nested",
+            null
+          ]
+        ],
+        "happened": [
+          "window load"
+        ],
+        "timings": [
+          [
+            "{A}/assets/deep/deep.png",
+            "image"
+          ],
+          [
+            "{A}/assets/deep/second.svg#b",
+            "other"
+          ],
+          [
+            "{A}/assets/nest.svg#a",
+            "other"
+          ]
+        ],
+        "u": [
+          0,
+          14,
+          9,
+          0,
+          14,
+          9
+        ],
+        "v": null,
+        "at": [
+          "use#u",
+          "svg#s",
+          "svg#s"
+        ]
+      }
+    },
+    "other-origin": {
+      "markup": "<!DOCTYPE html><body><script>\nwindow.happened = [];\nconst note = (what) => happened.push(what);\naddEventListener('load', () => note('window load'));\nfor (const type of ['load', 'error']) addEventListener(type, (event) => {\n  if (event.target instanceof Element) note(type + ' at ' + event.target.localName + '#' + event.target.id);\n}, true);\n</script><svg id=\"s\" width=\"400\" height=\"400\" style=\"position: absolute; left: 0; top: 0\"><use id=\"u\" href=\"{B}/assets/sprite.svg#icon\"/></svg>",
+      "answer": {
+        "requests": [],
+        "happened": [
+          "error at use#u",
+          "window load"
+        ],
+        "timings": [
+          [
+            "{B}/assets/sprite.svg#icon",
+            "other"
+          ]
+        ],
+        "u": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "v": null,
+        "at": [
+          "svg#s",
+          "svg#s",
+          "svg#s"
+        ]
+      }
+    },
+    "data": {
+      "markup": "<!DOCTYPE html><body><script>\nwindow.happened = [];\nconst note = (what) => happened.push(what);\naddEventListener('load', () => note('window load'));\nfor (const type of ['load', 'error']) addEventListener(type, (event) => {\n  if (event.target instanceof Element) note(type + ' at ' + event.target.localName + '#' + event.target.id);\n}, true);\n</script><svg id=\"s\" width=\"400\" height=\"400\" style=\"position: absolute; left: 0; top: 0\"><use id=\"u\" href=\"data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cimage id=%22i%22 href=%22{A}/in-data.png%22/%3E%3C/svg%3E#i\"/></svg>",
+      "answer": {
+        "requests": [],
+        "happened": [
+          "error at use#u",
+          "window load"
+        ],
+        "timings": [
+          [
+            "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cimage id=%22i%22 href=%22{A}/in-data.png%22/%3E%3C/svg%3E#i",
+            "other"
+          ]
+        ],
+        "u": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "v": null,
+        "at": [
+          "svg#s",
+          "svg#s",
+          "svg#s"
+        ]
+      }
+    },
+    "late": {
+      "markup": "<!DOCTYPE html><body><script>\nwindow.happened = [];\nconst note = (what) => happened.push(what);\naddEventListener('load', () => note('window load'));\nfor (const type of ['load', 'error']) addEventListener(type, (event) => {\n  if (event.target instanceof Element) note(type + ' at ' + event.target.localName + '#' + event.target.id);\n}, true);\n</script><svg id=\"s\" width=\"400\" height=\"400\" style=\"position: absolute; left: 0; top: 0\"></svg><script>addEventListener('load', () => setTimeout(() => {\nconst use = document.createElementNS('http://www.w3.org/2000/svg', 'use'); use.id = 'u';\nuse.setAttribute('href', '/assets/sprite.svg#icon'); s.append(use); }, 200));</script>",
+      "answer": {
+        "requests": [
+          [
+            "A",
+            "/assets/img/bg.png",
+            "image",
+            "no-cors",
+            "same-origin",
+            "{A}/case/late",
+            null
+          ],
+          [
+            "A",
+            "/assets/img/in-icon.png",
+            "image",
+            "no-cors",
+            "same-origin",
+            "{A}/case/late",
+            null
+          ],
+          [
+            "A",
+            "/assets/img/mask.png",
+            "image",
+            "cors",
+            "same-origin",
+            "{A}/case/late",
+            "{A}"
+          ],
+          [
+            "A",
+            "/assets/sprite.svg",
+            "image",
+            "same-origin",
+            "same-origin",
+            "{A}/case/late",
+            null
+          ],
+          [
+            "B",
+            "/cross.png",
+            "image",
+            "no-cors",
+            "same-site",
+            "{A}/",
+            null
+          ]
+        ],
+        "happened": [
+          "window load"
+        ],
+        "timings": [
+          [
+            "{A}/assets/img/bg.png",
+            "css"
+          ],
+          [
+            "{A}/assets/img/in-icon.png",
+            "image"
+          ],
+          [
+            "{A}/assets/img/mask.png",
+            "css"
+          ],
+          [
+            "{A}/assets/sprite.svg#icon",
+            "other"
+          ],
+          [
+            "{B}/cross.png",
+            "image"
+          ]
+        ],
+        "u": [
+          0,
+          540,
+          280,
+          0,
+          540,
+          280
+        ],
+        "v": null,
+        "at": [
+          "use#u",
+          "use#u",
+          "svg#s"
+        ]
+      }
+    },
+    "detached": {
+      "markup": "<!DOCTYPE html><body><script>\nwindow.happened = [];\nconst note = (what) => happened.push(what);\naddEventListener('load', () => note('window load'));\nfor (const type of ['load', 'error']) addEventListener(type, (event) => {\n  if (event.target instanceof Element) note(type + ' at ' + event.target.localName + '#' + event.target.id);\n}, true);\n</script><svg id=\"s\" width=\"400\" height=\"400\" style=\"position: absolute; left: 0; top: 0\"></svg><script>window.use = document.createElementNS('http://www.w3.org/2000/svg', 'use');\nuse.setAttribute('href', '/assets/sprite.svg#icon');</script>",
+      "answer": {
+        "requests": [
+          [
+            "A",
+            "/assets/sprite.svg",
+            "image",
+            "same-origin",
+            "same-origin",
+            "{A}/case/detached",
+            null
+          ]
+        ],
+        "happened": [
+          "window load"
+        ],
+        "timings": [
+          [
+            "{A}/assets/sprite.svg#icon",
+            "other"
+          ]
+        ],
+        "u": null,
+        "v": null,
+        "at": [
+          "svg#s",
+          "svg#s",
+          "svg#s"
+        ]
+      }
+    },
+    "undisplayed": {
+      "markup": "<!DOCTYPE html><body><script>\nwindow.happened = [];\nconst note = (what) => happened.push(what);\naddEventListener('load', () => note('window load'));\nfor (const type of ['load', 'error']) addEventListener(type, (event) => {\n  if (event.target instanceof Element) note(type + ' at ' + event.target.localName + '#' + event.target.id);\n}, true);\n</script><svg id=\"s\" width=\"400\" height=\"400\" style=\"position: absolute; left: 0; top: 0\"><g style=\"display: none\"><use id=\"u\" href=\"/assets/sprite.svg#icon\"/></g></svg>",
+      "answer": {
+        "requests": [
+          [
+            "A",
+            "/assets/img/bg.png",
+            "image",
+            "no-cors",
+            "same-origin",
+            "{A}/case/undisplayed",
+            null
+          ],
+          [
+            "A",
+            "/assets/img/in-icon.png",
+            "image",
+            "no-cors",
+            "same-origin",
+            "{A}/case/undisplayed",
+            null
+          ],
+          [
+            "A",
+            "/assets/img/mask.png",
+            "image",
+            "cors",
+            "same-origin",
+            "{A}/case/undisplayed",
+            "{A}"
+          ],
+          [
+            "A",
+            "/assets/sprite.svg",
+            "image",
+            "same-origin",
+            "same-origin",
+            "{A}/case/undisplayed",
+            null
+          ],
+          [
+            "B",
+            "/cross.png",
+            "image",
+            "no-cors",
+            "same-site",
+            "{A}/",
+            null
+          ]
+        ],
+        "happened": [
+          "window load"
+        ],
+        "timings": [
+          [
+            "{A}/assets/img/bg.png",
+            "css"
+          ],
+          [
+            "{A}/assets/img/in-icon.png",
+            "image"
+          ],
+          [
+            "{A}/assets/img/mask.png",
+            "css"
+          ],
+          [
+            "{A}/assets/sprite.svg#icon",
+            "other"
+          ],
+          [
+            "{B}/cross.png",
+            "image"
+          ]
+        ],
+        "u": [
+          0,
+          540,
+          280,
+          0,
+          0,
+          0
+        ],
+        "v": null,
+        "at": [
+          "svg#s",
+          "svg#s",
+          "svg#s"
+        ]
+      }
+    },
+    "target": {
+      "markup": "<!DOCTYPE html><body><script>\nwindow.happened = [];\nconst note = (what) => happened.push(what);\naddEventListener('load', () => note('window load'));\nfor (const type of ['load', 'error']) addEventListener(type, (event) => {\n  if (event.target instanceof Element) note(type + ' at ' + event.target.localName + '#' + event.target.id);\n}, true);\n</script><svg id=\"s\" width=\"400\" height=\"400\" style=\"position: absolute; left: 0; top: 0\"><use id=\"u\" href=\"/assets/target.svg#a\"/><use id=\"v\" href=\"/assets/target.svg#bb\" x=\"50\"/></svg>",
+      "answer": {
+        "requests": [
+          [
+            "A",
+            "/assets/target.svg",
+            "image",
+            "same-origin",
+            "same-origin",
+            "{A}/case/target",
+            null
+          ]
+        ],
+        "happened": [
+          "window load"
+        ],
+        "timings": [
+          [
+            "{A}/assets/target.svg#a",
+            "other"
+          ]
+        ],
+        "u": [
+          0,
+          25,
+          9,
+          0,
+          25,
+          9
+        ],
+        "v": [
+          0,
+          0,
+          0,
+          50,
+          50,
+          0
+        ],
+        "at": [
+          "use#u",
+          "svg#s",
+          "svg#s"
+        ]
+      }
+    }
+  }
+}

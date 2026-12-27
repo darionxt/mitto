@@ -239,8 +239,8 @@ void LayoutImageResourceStyleImage::Trace(cppgc::Visitor* visitor) const {
   LayoutImageResource::Trace(visitor);
 }
 
-void LayoutImageResourceStyleImage::Initialize(LayoutImage* layout_image) {
-  LayoutImageResource::Initialize(layout_image);
+void LayoutImageResourceStyleImage::Initialize(LayoutObject* layout_object) {
+  LayoutImageResource::Initialize(layout_object);
 
   crossfade_ = DynamicTo<CssCrossfadeValue>(&style_image_->Value());
   if (!crossfade_) {
@@ -250,7 +250,7 @@ void LayoutImageResourceStyleImage::Initialize(LayoutImage* layout_image) {
   }
   if (!AddResourcesOf(style_image_->Value())) {
     GetStyleImages().AddWaiting(*this);
-  } else if (layout_image->HasStyle() && HearsOfImage()) {
+  } else if (layout_object->HasStyle() && HearsOfImage()) {
     // A box without a style looks at the size once it gets one.
     TellBox();
   }
@@ -345,6 +345,10 @@ void LayoutImageResourceStyleImage::NotifyFinished(Resource& resource) {
   }
   TellBox();
   RunStyleChangeCallbacks();
+}
+
+LayoutImage& LayoutImageResourceStyleImage::GetLayoutImage() const {
+  return To<LayoutImage>(GetLayoutObject());
 }
 
 StyleImages& LayoutImageResourceStyleImage::GetStyleImages() const {

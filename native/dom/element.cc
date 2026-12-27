@@ -2848,12 +2848,15 @@ void Element::InlineStyleChanged(bool is_attribute_behind) {
 
 bool Element::IsStyleAttributeChangeAllowed(const std::u16string& value,
                                             bool reports_violation) {
-  // CSP is bypassed for an element in a user agent shadow tree, of which a
-  // Page has none. Without policies, which allow everything, nothing more is
-  // asked, so the parser's style attributes cost no more than their parsing.
+  // CSP is bypassed for an element in a user agent shadow tree.
+  if (IsInUserAgentShadowRoot()) {
+    return true;
+  }
+  // Without policies, which allow everything, nothing more is asked, so the
+  // parser's style attributes cost no more than their parsing.
   Window* const context = GetDocument().ExecutionContextWindow();
   if (!context) {
-    return false;
+    return GetDocument().IsSvgResource();
   }
   ContentSecurityPolicy* const csp = context->GetContentSecurityPolicy();
   if (csp->GetParsedPolicies().empty()) {

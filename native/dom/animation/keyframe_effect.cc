@@ -67,7 +67,9 @@
 #include "mitto/dom/svg_elements.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_image_resource.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/svg/layout_svg_image.h"
 #include "mitto/layout/svg/layout_svg_shape.h"
 #include "mitto/layout/svg/layout_svg_transformable_container.h"
 #include "mitto/style/computed_style.h"
@@ -166,7 +168,7 @@ bool HidesContent(const LayoutObject& object) {
     return true;
   }
   if ((object.IsSVGRoot() || object.IsSVGViewportContainer()) &&
-      static_cast<const SVGSVGElement*>(object.GetElement())
+      static_cast<const SVGViewportContainerElement*>(object.GetElement())
           ->HasEmptyViewBox()) {
     return true;
   }
@@ -185,6 +187,11 @@ bool PaintsItself(const LayoutObject& object) {
   }
   if (object.Style().HasOutline()) {
     return true;
+  }
+  // SVGImagePainter::Paint()
+  if (const auto* const image = DynamicTo<LayoutSVGImage>(&object)) {
+    return image->ImageResource()->HasImage() &&
+           !image->DecoratedBoundingBox().IsEmpty();
   }
   if (const auto* const box = DynamicTo<LayoutBox>(&object)) {
     return !box->StitchedSize().IsEmpty() && !box->IsTableRow() &&
@@ -465,10 +472,10 @@ bool KeyframeEffect::IsForCompositor() const {
 // stroke. A box too far outside of the viewport to be painted counts here.
 bool KeyframeEffect::IsTargetPainted() const {
   const LayoutObject* const target = effect_target_->GetLayoutObject();
-  for (const LayoutObject* object = target;
-       object && object->IsSVGChild() && object->Parent();
+  // HTML in a <foreignObject> is in what is around that too.
+  for (const LayoutObject* object = target; object && object->Parent();
        object = object->Parent()) {
-    if (HidesContent(*object->Parent())) {
+    if (object->IsSVGChild() && HidesContent(*object->Parent())) {
       return false;
     }
   }
