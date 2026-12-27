@@ -43,7 +43,7 @@
 
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
-#include "mitto/dom/heap_vector.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/casting.h"
@@ -335,9 +335,11 @@ bool HasScrollSnapping(const LayoutView& view) {
   return false;
 }
 
-void ApplyScrollInitialTargets(LayoutView& view) {
-  // By their container, of which only the first counts.
-  absl::flat_hash_map<LayoutBox*, const LayoutObject*> targets;
+void ApplyScrollInitialTargets(
+    LayoutView& view,
+    const HeapValueVector<cppgc::Member<LayoutBox>>& containers) {
+  // The first one in each container.
+  absl::flat_hash_map<const LayoutBox*, const LayoutObject*> targets;
   for (const LayoutObject* object = &view; object;
        object = NextLaidOut(*object)) {
     // A text has the style of its parent, and an inline box that no fragment
@@ -350,12 +352,18 @@ void ApplyScrollInitialTargets(LayoutView& view) {
     if (inline_box && !inline_box->ShouldCreateBoxFragment()) {
       continue;
     }
-    if (LayoutBox* const container = ContainingScrollContainer(*object)) {
+    if (const LayoutBox* const container = ContainingScrollContainer(*object)) {
       targets.try_emplace(container, object);
     }
   }
-  for (const auto& [container, target] : targets) {
-    container->EnsureScrollableArea().ApplyScrollInitialTarget(*target);
+  // One that a layout inside a container query took away is not in there.
+  for (LayoutBox* const container : containers) {
+    const auto target = targets.find(container);
+    if (target != targets.end()) {
+      container->EnsureScrollableArea().ApplyScrollInitialTarget(
+          *target->second);
+      targets.erase(target);
+    }
   }
 }
 

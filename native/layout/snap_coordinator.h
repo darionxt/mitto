@@ -50,8 +50,12 @@
 #ifndef MITTO_LAYOUT_SNAP_COORDINATOR_H_
 #define MITTO_LAYOUT_SNAP_COORDINATOR_H_
 
+#include "mitto/dom/heap_value_vector.h"
+#include "v8/include/cppgc/member.h"
+
 namespace mitto {
 
+class LayoutBox;
 class LayoutView;
 
 namespace snap_coordinator {
@@ -61,10 +65,14 @@ namespace snap_coordinator {
 // `scroll-snap-type` at the last layout, which the next one tells the page of.
 bool HasScrollSnapping(const LayoutView& view);
 
-// PaintLayerScrollableArea::ApplyScrollStart(), at the end of a layout: each
-// scroll container that nothing has scrolled yet starts at the first
-// `scroll-initial-target` in it.
-void ApplyScrollInitialTargets(LayoutView& view);
+// PaintLayerScrollableArea::ApplyScrollStart(), at the end of a layout: each of
+// `containers` that nothing has scrolled yet starts at the first
+// `scroll-initial-target` in it. They are those that the layout laid out, in
+// the order in which it was done with them, as their `scroll` events come in
+// that order too.
+void ApplyScrollInitialTargets(
+    LayoutView& view,
+    const HeapValueVector<cppgc::Member<LayoutBox>>& containers);
 
 // LocalFrameView::ExecutePendingSnapUpdates(): each scroll container with
 // `scroll-snap-type` learns where its areas are, and snaps if any of them or

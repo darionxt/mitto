@@ -205,7 +205,6 @@
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/list/list_marker.h"
 #include "mitto/layout/scrollbars.h"
-#include "mitto/layout/snap_coordinator.h"
 #include "mitto/style/anchor_evaluator.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
@@ -491,8 +490,9 @@ void BoxTree::Layout(const PhysicalSize& size) {
     frame_scrolling->ClampScrollOffsets();
   }
   if (document_->MayScrollSnap()) {
-    snap_coordinator::ApplyScrollInitialTargets(*view_);
-    document_->EnsureFrameScrolling().SetNeedsSnapUpdate();
+    FrameScrolling& frame_scrolling = document_->EnsureFrameScrolling();
+    frame_scrolling.ApplyScrollInitialTargets();
+    frame_scrolling.SetNeedsSnapUpdate();
   }
   view_->UpdateStickyPositions(*view_);
 }

@@ -598,6 +598,29 @@
         return [...list, at($("s"))];
       }));
 
+  // Each container scrolls when its own layout ends, and the scroll events come in that order.
+  await run("the order of several scroll-initial-targets", () => {
+    const TARGET = `<div style="height: 300px"></div><div style="height: 20px; ${INITIAL}"></div>`;
+    const one = (id, { style = "", before = "", after = "" } = {}) =>
+      `<div id=${id} style="${SCROLLER}; ${style}">${before}${TARGET}${after}</div>`;
+    const documents = {
+      "beside each other": [0, 1, 2, 3, 4, 5, 6, 7].map((i) => one(`s${i}`)).join(""),
+      "in each other, before the target": one("s0", { before: one("s1", { before: one("s2") }) }) + one("s3"),
+      "in each other, after the target": one("s0", { after: one("s1", { after: one("s2") }) }) + one("s3"),
+      "an absolute one": one("s0") + one("s1", { style: "position: absolute" }) + one("s2"),
+      "a float": one("s0") + one("s1", { style: "float: left" }) + one("s2"),
+      "in a flexbox with an order": `<div style="display: flex">${one("s0", { style: "order: 2" })}${one("s1")}`
+        + `${one("s2", { style: "order: 1" })}</div>`,
+    };
+    return entriesOf(Object.keys(documents), (name) =>
+      holding(documents[name], async ($, root) => {
+        const order = [];
+        root.addEventListener("scroll", (event) => order.push(event.target.id), true);
+        await settled();
+        return order.join(" ");
+      }));
+  });
+
   // Each in a frame of its own, whose viewport no script has scrolled yet.
   await run("the scroll-initial-target of a viewport", () => {
     const TARGET = "<div style='height: 300px'></div><div id=t style='height: 20px'></div><div style='height: 900px'>";

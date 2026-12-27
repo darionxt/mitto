@@ -565,6 +565,14 @@
    "scrollend",
    "0,300"
   ],
+  "the order of several scroll-initial-targets": {
+   "beside each other": "s0 s1 s2 s3 s4 s5 s6 s7",
+   "in each other, before the target": "s2 s1 s0 s3",
+   "in each other, after the target": "s2 s1 s0 s3",
+   "an absolute one": "s0 s2 s1",
+   "a float": "s0 s1 s2",
+   "in a flexbox with an order": "s1 s2 s0"
+  },
   "the scroll-initial-target of a viewport": {
    "before the CSS": {
     "nothing": "0 300 300",

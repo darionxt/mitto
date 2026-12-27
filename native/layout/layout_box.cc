@@ -977,6 +977,9 @@ void LayoutBox::UpdateAfterLayout() {
     SetIntrinsicLogicalWidthsDirty();
   }
   ClearNeedsLayout();
+  if (IsScrollContainer() && GetDocument().MayScrollSnap()) {
+    GetDocument().EnsureFrameScrolling().DidLayOutScrollContainer(*this);
+  }
 }
 
 void LayoutBox::SetScrollableOverflowFromLayoutResults() {
