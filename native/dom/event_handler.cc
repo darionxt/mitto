@@ -34,6 +34,7 @@
 #include "base/time/time.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_handling_util.h"
 #include "mitto/dom/event_loop.h"
@@ -48,7 +49,6 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/pointer_event_manager.h"
 #include "mitto/dom/position.h"
-#include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/remote_window.h"
 #include "mitto/dom/selection_controller.h"
@@ -186,19 +186,6 @@ gfx::Point ContextMenuPointAtSelection(const FrameSelection& selection,
     return end_point;
   }
   return selection_rect.CenterPoint();
-}
-
-// EnclosingAnchorElement().
-Element* EnclosingAnchorElement(const Position& position) {
-  for (Node* node = position.AnchorNode(); node; node = node->ParentNode()) {
-    if (node->IsElementNode()) {
-      Element* const element = static_cast<Element*>(node);
-      if (pseudo_class_state::IsLink(*element)) {
-        return element;
-      }
-    }
-  }
-  return nullptr;
 }
 
 }  // namespace
