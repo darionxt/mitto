@@ -33,6 +33,10 @@
 
 namespace mitto {
 
+bool PageRequests::Client::ShouldWaitForBrowser() {
+  return false;
+}
+
 bool PageRequests::Client::AllowsRedirect(const GURL& new_url,
                                           bool insecure_scheme_was_upgraded) {
   return true;

@@ -80,7 +80,7 @@ class PageRequests {
     // For a navigation, as its response, its restore or its end without either
     // comes: whether that waits, as Chrome's browser took something before it
     // that it has yet to answer. The client then has DeliverHeld() called.
-    virtual bool ShouldWaitForBrowser() { return false; }
+    virtual bool ShouldWaitForBrowser();
     // A redirect to `new_url` that the Session would follow, and whether the
     // Session upgraded it from http:, which the client checks as Blink's
     // ResourceLoader::WillFollowRedirect() does: true follows it, and false
