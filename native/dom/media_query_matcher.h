@@ -98,6 +98,8 @@ class MediaQueryMatcher final
   // In the order they were made.
   WeakHeapVector<MediaQueryList> media_lists_;
   HeapVector<MediaQueryList> listened_to_;
+  // Held as Blink holds them, so that an img that listens stays, in or out of
+  // the document.
   HeapVector<MediaQueryListListener> viewport_listeners_;
   // Those that wait for the next frame.
   HeapVector<MediaQueryListListener> changed_listeners_;

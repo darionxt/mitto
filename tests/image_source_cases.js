@@ -145,6 +145,23 @@
     width(300),
     width(500),
   ]);
+  await play("a picture, its source taken out and put back", byViewport["a picture"], [
+    (element, inner) => {
+      const picture = inner.document.querySelector("picture");
+      picture.prepend(picture.removeChild(picture.firstChild));
+    },
+    width(300),
+    (element, inner) => {
+      const picture = inner.document.querySelector("picture");
+      picture.append(picture.lastChild);
+    },
+    width(100),
+  ]);
+  // Its media goes by the new width, though no frame has come since.
+  await play("a picture, made right after a resize", byViewport["a picture"], [(element, inner) => {
+    element.style.width = "300px";
+    inner.document.body.innerHTML = inner.document.body.innerHTML;
+  }]);
   await play("a picture, no document", `<script>
     const picture = document.createElement("picture");
     picture.innerHTML = '<source media="(min-width: 250px)" srcset="/o-wide-KEY.png"><img src="/o-narrow-KEY.png">';
@@ -238,6 +255,9 @@
   await play("auto in a picture",
     `<picture><source srcset="${three("a")}"><img id=a loading=lazy sizes=auto style="width: 100px"></picture>`,
     [imageWidth(300)], 900);
+  await play("auto, moved out of its picture", `<picture>${auto(small)}</picture>`, [(element, inner) => {
+    inner.document.body.append(inner.document.images[0]);
+  }], 900);
   await play("auto in a source alone",
     `<picture><source sizes=auto srcset="${three("a")}"><img id=a loading=lazy style="width: 100px"></picture>`,
     [imageWidth(300)], 900);

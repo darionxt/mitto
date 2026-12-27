@@ -396,7 +396,8 @@ void HTMLImageElement::RemovedFrom(Node& insertion_point) {
   if (auto* const picture = AsHtmlElement<HTMLPictureElement>(
           parent ? parent : &insertion_point, u"picture")) {
     picture->RemoveListenerFromSourceChildren();
-    // One that leaves its picture picks its source anew.
+    // One that leaves its picture picks its source anew, still by its last
+    // auto-sizes width, as in Blink.
     if (!parent) {
       SelectSourceURL(ImageLoader::kUpdateIgnorePreviousError);
     }

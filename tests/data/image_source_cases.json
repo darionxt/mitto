@@ -28,6 +28,8 @@
   "a width, another source without srcset": "start w=100/1; moved w=100/1; load w; frame w=src/1; settled w=src/1; moved w=src/1; frame w=src/1; resize w=src/1; change w=src/1; settled w=src/1. Files: w-100",
   "a width, copied and moved out": "start w=100/1; moved copy=100/1; load copy; frame copy=100/1; settled copy=100/1; moved copy=100/1; frame copy=100/1; resize copy=100/1; change copy=100/1; load copy; settled copy=300/1. Files: w-100, w-300",
   "a picture, its source moved and another added": "start p=narrow/1; moved p=narrow/1; load p; frame p=narrow/1; settled p=narrow/1; moved p=narrow/1; frame p=narrow/1; resize p=narrow/1; change p=narrow/1; load p; settled p=wide/1; moved p=wide/1; frame p=wide/1; resize p=wide/1; load p; settled p=widest/1. Files: p-narrow, p-wide, p-widest",
+  "a picture, its source taken out and put back": "start p=narrow/1; moved p=narrow/1; load p; frame p=narrow/1; settled p=narrow/1; moved p=narrow/1; frame p=narrow/1; resize p=narrow/1; change p=narrow/1; settled p=narrow/1; moved p=narrow/1; load p; frame p=wide/1; settled p=wide/1; moved p=wide/1; frame p=wide/1; resize p=wide/1; change p=narrow/1; load p; settled p=narrow/1. Files: p-narrow, p-wide",
+  "a picture, made right after a resize": "start p=narrow/1; moved p=narrow/1; load p; resize p=wide/1; change p=wide/1; frame p=wide/1; settled p=wide/1. Files: p-narrow, p-wide",
   "a picture, no document": "start o=narrow/1; moved o=narrow/1; frame o=narrow/1; resize o=narrow/1; change o=narrow/1; load o; settled o=wide/1. Files: o-narrow, o-wide",
   "all, grows": "w=300/1 s=300/1 x=1/1 p=wide/1 q=300/1 n=n/1 l=300/1 h=300/1 c=300/1 r=300/1 d=300/1 o=300/1. Files: h-300, l-300, p-wide, q-300, s-300, w-300, then c-300, d-300, o-300, r-300",
   "all, with styles that go by the viewport, grows": "w=300/1 s=300/1 x=1/1 p=wide/1 q=300/1 n=n/1 l=300/1 h=300/1 c=300/1 r=300/1 d=300/1 o=300/1. Files: c-300, h-300, l-300, q-300, s-300, w-300, then d-300, o-300, p-wide, r-300",
@@ -53,6 +55,7 @@
   "auto, a zoom": "start a=100/1; moved a=100/1; frame a=100/1; load a; settled a=300/1. Files: a-100, a-300",
   "auto, a density of the image": "start a=100/0; moved a=100/0; frame a=100/0; load a; settled a=300/0. Files: a-100, a-300",
   "auto in a picture": "start a=100/1; moved a=100/1; frame a=100/1; load a; settled a=300/1. Files: a-100, a-300",
+  "auto, moved out of its picture": "start a=100/1; moved a=100/1; load a; frame a=100/1; settled a=100/1. Files: a-100",
   "auto in a source alone": "start a=900/1; moved a=900/1; frame a=900/1; settled a=900/1. Files: a-900"
  }
 }

@@ -1291,6 +1291,8 @@ Node::InsertionNotificationRequest HTMLSourceElement::InsertedInto(
   }
   if (parent == &insertion_point) {
     if (HTMLPictureElement* const picture = PictureParent(parent)) {
+      // One that comes back hears of its media again only once its picture's
+      // img is inserted or `media` is set, as in Blink.
       picture->SourceChanged(ImageSourceChangeType::kAdded);
     }
   }
