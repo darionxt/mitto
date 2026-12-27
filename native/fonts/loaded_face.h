@@ -103,6 +103,7 @@ class LoadedFace final : public FontFace {
     int32_t line_gap = 0;
     int32_t x_height = 0;
     int32_t cap_height = 0;
+    int32_t underline_thickness = 0;
   };
 
   // How far a glyph's outline goes from its origin to the right and up from the

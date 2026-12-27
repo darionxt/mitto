@@ -41,6 +41,9 @@ class InterpolableColor final : public InterpolableValue {
   // Gives both one form and color space, as two that meet in a call of an
   // InterpolableValue have.
   static void MakeCompatible(InterpolableColor& a, InterpolableColor& b);
+  // Takes this color's components for ones of the color space of `other`, as
+  // they are. Neither depends on currentcolor.
+  void AssumeSpaceOf(const InterpolableColor& other);
 
   // The same before a Composite(). As in Blink, one without alpha counts as a
   // legacy color there, so that a legacy color underneath stays one at the end

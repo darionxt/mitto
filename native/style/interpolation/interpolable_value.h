@@ -15,6 +15,9 @@
 
 namespace mitto {
 
+class CssLengthResolver;
+class CssPrimitiveValue;
+
 // Two values that meet in a call are of the same class and shape, which the
 // interpolation type that made them sees to.
 class InterpolableValue {
@@ -43,6 +46,12 @@ class InterpolableNumber final : public InterpolableValue {
   explicit InterpolableNumber(double value);
   ~InterpolableNumber() override;
 
+  // The number of `value` in its canonical unit. That of a calculation may be
+  // out of the property's range, to which it is held once the animation gives
+  // the value.
+  static std::unique_ptr<InterpolableNumber> Convert(
+      const CssPrimitiveValue& value,
+      const CssLengthResolver& resolver);
   // Exactly one of the two at a `progress` of 0 or 1.
   static double Interpolate(double from, double to, double progress);
 
