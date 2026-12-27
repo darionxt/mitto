@@ -107,6 +107,12 @@ class LayoutInputNode {
   bool IsTextArea() const { return box_->IsTextArea(); }
   bool IsTextControl() const { return box_->IsTextControl(); }
   bool IsTextControlPlaceholder() const;
+  bool IsFieldsetContainer() const { return IsBlock() && box_->IsFieldset(); }
+  // Return true if this is the legend child of a fieldset that gets special
+  // treatment (i.e. placed over the block-start border).
+  bool IsRenderedLegend() const {
+    return IsBlock() && box_->IsRenderedLegend();
+  }
 
   bool IsListItem() const { return IsBlock() && box_->IsLayoutListItem(); }
   // Returns the list marker if |this.IsListItem()| with an outside list marker

@@ -47,6 +47,7 @@
 //           (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
 // Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2010 Apple Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -134,6 +135,7 @@
 // Upstream: third_party/blink/renderer/core/dom/pseudo_element.cc
 // Upstream: third_party/blink/renderer/core/dom/text.cc
 // Upstream: third_party/blink/renderer/core/frame/local_frame_view.cc
+// Upstream: third_party/blink/renderer/core/html/forms/html_field_set_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_html_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_slot_element.cc
 // Upstream: third_party/blink/renderer/core/layout/adjust_for_absolute_zoom.h
@@ -227,6 +229,23 @@ namespace {
 PhysicalSize AdjustForAbsoluteZoom(const PhysicalSize& size, float zoom) {
   return PhysicalSize(LayoutUnit(size.width / zoom),
                       LayoutUnit(size.height / zoom));
+}
+
+// HTMLFieldSetElement's: whether a layout child of `parent` gets another box.
+bool WillReattachChildLayoutObject(const Element& parent) {
+  for (const Node* const child : traversal::Children(parent)) {
+    if (child->BoxState().needs_reattach) {
+      return true;
+    }
+    if (!child->IsElementNode() || !child->BoxState().child_needs_reattach) {
+      continue;
+    }
+    if (traversal::HasDisplayContentsStyle(*child) &&
+        WillReattachChildLayoutObject(static_cast<const Element&>(*child))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // StyleResolver::StyleForViewport(), before the document's elements have a say
@@ -381,6 +400,7 @@ void BoxTree::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(view_);
   visitor->Trace(style_images_);
   visitor->Trace(sized_container_);
+  visitor->Trace(fieldsets_);
   visitor->Trace(body_of_root_);
   visitor->Trace(innermost_hiding_element_);
   visitor->Trace(positioned_element_);
@@ -593,7 +613,7 @@ bool BoxTree::UpdateForOutOfFlow(Element& element,
 }
 
 void BoxTree::DidUpdateStylesInLayout(const Element& element) {
-  Rebuild();
+  Rebuild(&element);
   Element& root = *document_->DocumentElement();
   if (has_list_items_) {
     list_item_ordinal::Numbering numbering;
@@ -738,6 +758,9 @@ void BoxTree::DidUpdateStyle(Element& element,
                              const ComputedStyle& style,
                              std::vector<Node*>& children) {
   const bool hides_content = HidesContent(style);
+  if (element.HasHTMLTagName(u"fieldset")) {
+    fieldsets_.push_back(&element);
+  }
   if (style_images_) {
     if (element.BoxStyle() != &style) {
       AddImages(element, kPseudoIdNone, style);
@@ -1514,7 +1537,27 @@ bool BoxTree::ForbidsScrollbars() const {
           base::EqualsCaseInsensitiveASCII(*scrolling, u"no"));
 }
 
-void BoxTree::Rebuild() {
+void BoxTree::ReattachFieldsets(const Element* element_in_layout) {
+  // Backwards, since a fieldset comes after what is in it in Blink.
+  while (!fieldsets_.empty()) {
+    Element& fieldset = *fieldsets_.back();
+    fieldsets_.pop_back();
+    if (!fieldset.BoxState().needs_reattach &&
+        (!fieldset.BoxState().child_needs_reattach ||
+         !WillReattachChildLayoutObject(fieldset))) {
+      continue;
+    }
+    if (&fieldset != element_in_layout) {
+      SetNeedsReattachLayoutTree(fieldset);
+    } else if (fieldset.GetLayoutObject()) {
+      // StyleEngine::ReattachContainerSubtree().
+      ReattachLayoutTreeChildren(fieldset);
+    }
+  }
+}
+
+void BoxTree::Rebuild(const Element* element_in_layout) {
+  ReattachFieldsets(element_in_layout);
   WhitespaceAttacher whitespace_attacher;
   Element& root = *document_->DocumentElement();
   if (NeedsRebuildLayoutTree(root, whitespace_attacher)) {

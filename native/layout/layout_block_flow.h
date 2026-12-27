@@ -78,6 +78,10 @@ class LayoutBlockFlow : public LayoutBlock {
   // `text-indent` and `::first-line` apply to.
   bool CanContainFirstFormattedLine() const;
 
+  // Whether the column properties can count for it, or for the content of a
+  // fieldset.
+  bool AllowsColumns() const;
+
   bool CanMergeWith(const LayoutBoxModelObject& other) const override;
   // Takes the children of an anonymous block in it over, and the block away.
   void CollapseAnonymousBlockChild(LayoutBlockFlow* child);

@@ -1,0 +1,1 @@
+- A Page, whose API stays private, lays out a `fieldset` as Chrome 157 does: its legend stands on the border, and the rest is in a box of its own, which has the padding, scrolls, and is a flex container, a grid or has columns if the fieldset's style says so ([runtime.md](docs/runtime.md#layout)).

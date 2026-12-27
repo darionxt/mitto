@@ -179,6 +179,7 @@
 #include "mitto/dom/text_control_element.h"
 #include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/layout/flex/layout_flexible_box.h"
+#include "mitto/layout/forms/layout_fieldset.h"
 #include "mitto/layout/forms/layout_text_control_inner_editor.h"
 #include "mitto/layout/forms/layout_text_control_multi_line.h"
 #include "mitto/layout/forms/layout_text_control_single_line.h"
@@ -778,7 +779,7 @@ LayoutObject* CreateLayoutObject(Element& element, const ComputedStyle& style) {
     case Tag::kButton:
       return CreateForButton(element, style);
     case Tag::kFieldset:
-      return MakeGarbageCollected<LayoutBlockFlow>(&element);
+      return MakeGarbageCollected<LayoutFieldset>(&element);
     case Tag::kInput:
       return CreateForInput(static_cast<HTMLInputElement&>(element), style);
     case Tag::kProgress:
