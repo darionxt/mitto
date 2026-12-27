@@ -89,6 +89,7 @@
 
 #include "base/check.h"
 #include "base/notreached.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/node.h"
 #include "mitto/geometry/physical_offset.h"
@@ -107,6 +108,7 @@
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/physical_fragment.h"
 #include "mitto/layout/physical_fragment_link.h"
+#include "mitto/style/computed_style.h"
 
 namespace mitto {
 
@@ -114,12 +116,21 @@ namespace {
 
 using Rects = std::vector<PhysicalRect>;
 
-// Those of Blink's that take in what overflows a block.
 enum class OutlineType {
+  // Of an outline with a style of its own.
+  kDontIncludeBlockInkOverflow,
+  // Of a focus ring.
   kIncludeBlockInkOverflow,
   // With what is positioned in it, too.
   kIncludeBlockInkOverflowForAnchor,
 };
+
+// ComputedStyle::OutlineRectsShouldIncludeBlockInkOverflow().
+OutlineType OutlineTypeOf(const ComputedStyle& style) {
+  return style.OutlineStyleIsAuto()
+             ? OutlineType::kIncludeBlockInkOverflow
+             : OutlineType::kDontIncludeBlockInkOverflow;
+}
 
 // VectorOutlineRectCollector::Combine(): those of `descendant`, which has a
 // layer and so may have a transform, as `ancestor` has them.
@@ -156,7 +167,8 @@ void AddSelfRectsOfFragment(const PhysicalBoxFragment& fragment,
                             OutlineType type,
                             Rects& rects) {
   const Node* const node = fragment.GetNode();
-  if (node && node->IsElementNode() &&
+  if (type != OutlineType::kDontIncludeBlockInkOverflow && node &&
+      node->IsElementNode() &&
       static_cast<const Element*>(node)->HasHTMLTagName(u"a")) {
     type = OutlineType::kIncludeBlockInkOverflowForAnchor;
   }
@@ -305,6 +317,9 @@ void AddRectsOfItems(InlineCursor cursor,
         break;
       case FragmentItem::kGeneratedText:
       case FragmentItem::kText: {
+        if (type == OutlineType::kDontIncludeBlockInkOverflow) {
+          break;
+        }
         PhysicalRect rect = item.RectInContainerFragment();
         if (text_combine) [[unlikely]] {
           rect = text_combine->AdjustRectForBoundingBox(rect);
@@ -367,7 +382,8 @@ void AddRectsOfFragment(const PhysicalBoxFragment& fragment,
   if (!fragment.IsAnonymousBlockFlow()) {
     rects.emplace_back(additional_offset, fragment.Size());
   }
-  if (fragment.HasNonVisibleOverflow()) {
+  if (type == OutlineType::kDontIncludeBlockInkOverflow ||
+      fragment.HasNonVisibleOverflow()) {
     return;
   }
   const auto* const containing_block =
@@ -404,7 +420,8 @@ void AddRectsOfBox(const LayoutBox& box,
   if (!box.IsLayoutBlock() || !box.IsAnonymous()) {
     rects.emplace_back(additional_offset, box.StitchedSize());
   }
-  if (box.IsLayoutBlock() && !box.HasNonVisibleOverflow()) {
+  if (type != OutlineType::kDontIncludeBlockInkOverflow &&
+      box.IsLayoutBlock() && !box.HasNonVisibleOverflow()) {
     AddRectsOfChildren(box, additional_offset, type, rects);
   }
 }
@@ -524,6 +541,42 @@ std::vector<PhysicalRect> OutlineRects(const LayoutInline& inline_box) {
   AddRectsOfChildren(inline_box, PhysicalOffset(),
                      OutlineType::kIncludeBlockInkOverflow, rects);
   return rects;
+}
+
+PhysicalRect OutlineBounds(const PhysicalBoxFragment& fragment) {
+  const LayoutObject& object = *fragment.GetLayoutObject();
+  if (object.IsSVGText() && fragment.IsCSSBox()) {
+    return fragment.HasItems()
+               ? PhysicalRect::EnclosingRect(object.ObjectBoundingBox())
+               : PhysicalRect();
+  }
+  PhysicalOffset offset;
+  if (fragment.IsInlineBox()) {
+    const PhysicalBoxFragment* const container =
+        ContainerIfOutlineOwner(fragment);
+    if (!container) {
+      return PhysicalRect();
+    }
+    InlineCursor cursor(*container);
+    cursor.MoveTo(object);
+    offset -= cursor.Current().OffsetInContainerFragment();
+  }
+  Rects rects;
+  AddSelfRectsOfFragment(fragment, offset, OutlineTypeOf(fragment.Style()),
+                         rects);
+  return UnionRect(rects);
+}
+
+PhysicalRect OutlineBounds(const LayoutInline& inline_box) {
+  const OutlineType type = OutlineTypeOf(inline_box.Style());
+  Rects rects;
+  // The outlines of its lines are in their ink overflow already, unless in
+  // quirks mode, where a line can be lower than what is in it.
+  if (!inline_box.GetDocument().InNoQuirksMode()) {
+    AddRectsOfLines(inline_box, rects);
+  }
+  AddRectsOfChildren(inline_box, PhysicalOffset(), type, rects);
+  return UnionRect(rects);
 }
 
 PhysicalRect AbsoluteBoundingBoxRectHandlingEmptyInline(
