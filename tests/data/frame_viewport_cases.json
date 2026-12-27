@@ -39,6 +39,7 @@
   "size: the svg document's `resize`": "130x60",
   "size: what a script of the svg document sees first": "100x60, 100x60",
   "size: a font of the svg document that changes": "100x20 150x20",
+  "size: a font of the svg document that goes by its height": "100x50, [resize] 150x100, [100x50] 100x50",
   "size: another root in the svg document": "80x60",
   "size: an svg document hidden and shown": "100x60",
   "size: an svg document's place taken by a page's": "100x60 300x150 300x150",

@@ -148,6 +148,27 @@
     await frames();
     return `${before} ${box("a")}`;
   });
+  await run("size: a font of the svg document that goes by its height", async () => {
+    const root = await buildSvg({ width: "10em" });
+    const style = root.ownerDocument.createElementNS(root.namespaceURI, "style");
+    style.textContent = "svg { font-size: 10px } @media (min-height: 80px) { svg { font-size: 15px } }";
+    root.append(style);
+    $("a").style.height = "50px";
+    await frames();
+    const results = [inner()];
+    const w = root.ownerDocument.defaultView;
+    for (const [height, read] of [["100px", () => "resize"], ["50px", () => view(w)]]) {
+      const log = [];
+      const listener = () => log.push(read());
+      w.addEventListener("resize", listener);
+      $("a").style.height = height;
+      // A second size would have an event in the frame after the first one's.
+      for (let i = 0; i < 3; i++) await frames();
+      w.removeEventListener("resize", listener);
+      results.push(`[${log.join(" ")}] ${inner()}`);
+    }
+    return results.join(", ");
+  });
   await run("size: another root in the svg document", async () => {
     const root = await buildSvg({ width: "100", height: "60" });
     const other = root.cloneNode(true);

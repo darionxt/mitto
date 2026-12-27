@@ -2296,15 +2296,7 @@ void Document::DidAnimateStyle() {
 
 void Document::UpdateLayoutInFrame() {
   const LayoutReasons reasons = std::exchange(layout_reasons_, {});
-  if (std::ranges::any_of(reasons, [this](LayoutReason reason) {
-        // What these two need shows with the styles.
-        return reason != LayoutReason::kFontFaces &&
-               reason != LayoutReason::kNavigationScroll &&
-               NeedsLayoutFor(reason);
-      })) {
-    // This has the documents around laid out and the styles too.
-    UpdateStyleAndLayout();
-  } else if (reasons == LayoutReasons{LayoutReason::kMediaQueriesOfFrames}) {
+  if (reasons == LayoutReasons{LayoutReason::kMediaQueriesOfFrames}) {
     // They go by the styles of a few elements, and every style of a large page
     // is much to ask for that.
     EvaluateMediaQueryListIfNeeded();
@@ -2318,11 +2310,14 @@ void Document::UpdateLayoutInFrame() {
       frame->Owner()->GetDocument().UpdateStyleAndLayout();
     }
     UpdateStyleAndLayoutTree();
-    if (std::ranges::any_of(reasons, [this](LayoutReason reason) {
-          return NeedsLayoutFor(reason);
-        })) {
-      UpdateStyleAndLayout();
-    }
+  }
+  if (std::ranges::any_of(reasons, [this](LayoutReason reason) {
+        return NeedsLayoutFor(reason);
+      })) {
+    // It begins with the documents around again, as the styles may have given
+    // this one another size: an `object` goes by the width of its SVG document,
+    // which can be in `em`.
+    UpdateStyleAndLayout();
   }
   if (reasons.Has(LayoutReason::kFontFaces)) {
     if (style_engine_) {
