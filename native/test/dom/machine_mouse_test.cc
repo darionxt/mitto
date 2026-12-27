@@ -64,15 +64,15 @@ std::string_view Name(WebMouseEvent::Type type) {
   }
 }
 
-// The events of `reports`, such as "1 move 40,60": each one's window, its type
-// and its place in the pixels of the display.
+// The events of `reports`, such as "1 move 40,60": each one's window, its type,
+// its place in the pixels of the display, and whether it comes twice.
 std::string Text(const std::vector<MachineMouse::Report>& reports) {
   std::string text;
   for (const MachineMouse::Report& report : reports) {
     base::StrAppend(
-        &text,
-        {text.empty() ? "" : ", ", base::NumberToString(report.window),
-         Name(report.event.type), Text(report.event.position_in_widget)});
+        &text, {text.empty() ? "" : ", ", base::NumberToString(report.window),
+                Name(report.event.type), Text(report.event.position_in_widget),
+                report.comes_twice ? " twice" : ""});
   }
   return text;
 }
@@ -97,7 +97,7 @@ TEST(MachineMouseTest, OnlyMovesToAnotherCssPixel) {
   MachineMouse mouse;
   mouse.SetDisplay(MachineMouse::Display::Of(StartOf(2)));
   // The mouse comes in and moves there with one message.
-  EXPECT_EQ(Move(mouse, kWindow, 40, 60), "1 move 40,60, 1 move 40,60");
+  EXPECT_EQ(Move(mouse, kWindow, 40, 60), "1 move 40,60 twice");
   EXPECT_EQ(Move(mouse, kWindow, 41, 61), "");
   EXPECT_EQ(Move(mouse, kWindow, 42, 61), "1 move 42,61");
   EXPECT_EQ(Move(mouse, kWindow, 41, 61), "1 move 41,61");
@@ -119,7 +119,7 @@ TEST(MachineMouseTest, GoesToAnotherWindow) {
   MachineMouse mouse;
   mouse.SetDisplay(MachineMouse::Display::Of(StartOf(1)));
   Move(mouse, kWindow, 5, 5);
-  EXPECT_EQ(Move(mouse, kPopup, 7, 8), "1 leave 7,8, 2 move 7,8, 2 move 7,8");
+  EXPECT_EQ(Move(mouse, kPopup, 7, 8), "1 leave 7,8, 2 move 7,8 twice");
   // The popup closes with the mouse in it, so nothing leaves it.
   mouse.OnWindowClosed(kPopup);
   EXPECT_EQ(Move(mouse, kWindow, 5, 5), "1 move 5,5");
@@ -152,7 +152,7 @@ TEST(MachineMouseTest, HasTheKeysAndNoButton) {
   mouse.SetDisplay(MachineMouse::Display::Of(StartOf(1)));
   const std::vector<MachineMouse::Report> reports =
       mouse.Move(kWindow, gfx::Point(3, 4), WebInputEvent::kShiftKey);
-  EXPECT_EQ(reports.size(), 2u);
+  EXPECT_EQ(reports.size(), 1u);
   EXPECT_EQ(reports[0].event.modifiers, uint32_t{WebInputEvent::kShiftKey});
   EXPECT_TRUE(reports[0].event.button ==
               WebPointerProperties::Button::kNoButton);

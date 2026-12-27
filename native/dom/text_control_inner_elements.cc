@@ -34,15 +34,20 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/shadow_element_utils.h"
 #include "mitto/dom/style_adjuster.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/style_resolver.h"
 #include "mitto/dom/text_control_element.h"
 #include "mitto/dom/window.h"
+#include "mitto/fonts/font.h"
+#include "mitto/fonts/simple_font_data.h"
+#include "mitto/geometry/layout_unit.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/font_size_style.h"
 #include "mitto/style/length.h"
+#include "mitto/style/style_font.h"
 
 namespace mitto {
 
@@ -55,7 +60,56 @@ float BarCaretWidth(const Document& document) {
       1.0f, window ? static_cast<float>(window->DevicePixelRatio()) : 1.0f);
 }
 
+// StyleResolver::CreateComputedStyleBuilderInheritingFrom() of the host's
+// style: what a style in the tree has beside what it inherits.
+void SetUpBuilder(const ComputedStyle& host_style,
+                  const StyleEngine& engine,
+                  ComputedStyleBuilder& builder) {
+  if (host_style.EffectiveZoom() != engine.InitialZoom()) {
+    SetZoomedInitialLineWidths(host_style.EffectiveZoom(), builder);
+  }
+  builder.SetInsideLink(host_style.InsideLink());
+  if (host_style.IsEnsuredInDisplayNone()) {
+    builder.SetIsEnsuredInDisplayNone();
+  }
+}
+
 }  // namespace
+
+// static
+EditingViewPortElement* EditingViewPortElement::Create(Document& document) {
+  auto* const element =
+      bindings::MakeGarbageCollected<EditingViewPortElement>(document);
+  element->SetAttributeWithoutValidation(u"id", kIdEditingViewPort);
+  return element;
+}
+
+EditingViewPortElement::EditingViewPortElement(Document& document)
+    : HTMLDivElement(document) {}
+
+scoped_refptr<const ComputedStyle>
+EditingViewPortElement::CustomStyleForLayoutObject(StyleEngine& engine) {
+  Element* const host = OwnerShadowHost();
+  DCHECK(host);
+  const ComputedStyle& host_style = *host->ComputedStyleOf(engine.Version());
+  ComputedStyleBuilder builder(engine.InitialStyle(), host_style,
+                               ComputedStyleBuilder::ShadowBoundary::kCrossed);
+  SetUpBuilder(host_style, engine, builder);
+  builder.SetFlexGrow(1);
+  builder.SetMinWidth(Length::Fixed(0));
+  builder.SetMinHeight(Length::Fixed(0));
+  builder.SetDisplay(EDisplay::kBlock);
+  builder.SetDirection(TextDirection::kLtr);
+  builder.SetBaseTextDecorationData(host_style.AppliedTextDecorationData());
+  // We don't want the shadow dom to be editable, so we set this block to
+  // read-only in case the input itself is editable.
+  builder.SetUserModify(EUserModify::kReadOnly);
+  return builder.BuildStyle();
+}
+
+Element::FocusableState EditingViewPortElement::SupportsFocus() const {
+  return FocusableState::kNotFocusable;
+}
 
 // static
 TextControlInnerEditorElement* TextControlInnerEditorElement::Create(
@@ -92,10 +146,7 @@ TextControlInnerEditorElement::CustomStyleForLayoutObject(StyleEngine& engine) {
   const ComputedStyle& start_style = *host->ComputedStyleOf(engine.Version());
   ComputedStyleBuilder builder(engine.InitialStyle(), start_style,
                                ComputedStyleBuilder::ShadowBoundary::kCrossed);
-  if (start_style.EffectiveZoom() != engine.InitialZoom()) {
-    SetZoomedInitialLineWidths(start_style.EffectiveZoom(), builder);
-  }
-  builder.SetInsideLink(start_style.InsideLink());
+  SetUpBuilder(start_style, engine, builder);
   // The direction is that of the host, though the tree around may be another.
   builder.SetDirection(start_style.Direction());
   builder.SetUnicodeBidi(start_style.GetUnicodeBidi());
@@ -107,9 +158,15 @@ TextControlInnerEditorElement::CustomStyleForLayoutObject(StyleEngine& engine) {
   builder.SetBaseTextDecorationData(start_style.AppliedTextDecorationData());
   // ComputedStyle::ApplyControlFixedSize(): a Page fills in no form.
   if (start_style.FieldSizing() != EFieldSizing::kFixed) {
-    // The caret of another shape is as wide as a character, which comes with
-    // the sizes of the controls.
-    const Length caret_width = Length::Fixed(BarCaretWidth(GetDocument()));
+    // GetCaretShapeFromComputedStyle().
+    const ECaretShape caret_shape = start_style.CaretShape();
+    const bool is_bar =
+        caret_shape == ECaretShape::kAuto || caret_shape == ECaretShape::kBar;
+    const LayoutUnit width(
+        is_bar
+            ? BarCaretWidth(GetDocument())
+            : start_style.GetFont()->GetFont().PrimaryFont().avg_char_width());
+    const Length caret_width = Length::Fixed(width.ToFloat());
     if (IsHorizontalWritingMode(builder.GetWritingMode())) {
       builder.SetMinWidth(caret_width);
     } else {
@@ -153,9 +210,6 @@ TextControlInnerEditorElement::CustomStyleForLayoutObject(StyleEngine& engine) {
   }
 
   AdjustStyleForEditing(builder);
-  if (start_style.IsEnsuredInDisplayNone()) {
-    builder.SetIsEnsuredInDisplayNone();
-  }
   return builder.BuildStyle();
 }
 

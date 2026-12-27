@@ -2617,13 +2617,6 @@ mitto_bindings_interfaces = [
   {
     name = "OpaqueRange"
     file = "opaque_range"
-
-    # They read the boxes of a text control's value, which a Page does not
-    # make.
-    missing = [
-      "getClientRects",
-      "getBoundingClientRect",
-    ]
   },
   {
     name = "PageTransitionEvent"
