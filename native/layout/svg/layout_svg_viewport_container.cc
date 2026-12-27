@@ -24,7 +24,10 @@
 #include "base/check.h"
 #include "mitto/dom/svg_elements.h"
 #include "mitto/dom/svg_length.h"
+#include "mitto/layout/hit_test_location.h"
+#include "mitto/layout/svg/svg_layout_support.h"
 #include "mitto/layout/svg/transform_helper.h"
+#include "mitto/layout/svg/transformed_hit_test_location.h"
 
 namespace mitto {
 
@@ -75,6 +78,30 @@ SVGTransformChange LayoutSVGViewportContainer::UpdateLocalTransform(
   local_to_parent_transform_ = local_transform_ * ComputeViewboxTransform();
 
   return change_detector.ComputeChange(local_to_parent_transform_);
+}
+
+bool LayoutSVGViewportContainer::NodeAtPoint(
+    HitTestResult& result,
+    const HitTestLocation& hit_test_location,
+    const PhysicalOffset& accumulated_offset,
+    HitTestPhase phase) {
+  // Respect the viewport clip which is in parent coordinates.
+  if (svg_layout_support::IsOverflowHidden(Style())) {
+    const TransformedHitTestLocation local_transformed_hit_location(
+        hit_test_location, LocalSVGTransform());
+    if (!local_transformed_hit_location ||
+        !local_transformed_hit_location->Intersects(viewport_)) {
+      return false;
+    }
+  }
+  return LayoutSVGTransformableContainer::NodeAtPoint(
+      result, hit_test_location, accumulated_offset, phase);
+}
+
+void LayoutSVGViewportContainer::IntersectChildren(
+    HitTestResult& result,
+    const HitTestLocation& location) const {
+  Content().HitTest(result, location, HitTestPhase::kForeground);
 }
 
 gfx::RectF LayoutSVGViewportContainer::ViewBoxRect() const {

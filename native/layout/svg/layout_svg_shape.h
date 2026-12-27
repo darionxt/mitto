@@ -37,15 +37,22 @@
 #include <memory>
 
 #include "base/check.h"
+#include "mitto/css/wind_rule.h"
 #include "mitto/geometry/affine_transform.h"
 #include "mitto/geometry/path.h"
+#include "mitto/geometry/physical_offset.h"
+#include "mitto/layout/hit_test_phase.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/svg/layout_svg_model_object.h"
 #include "ui/gfx/geometry/rect_f.h"
 
 namespace mitto {
 
+class HitTestLocation;
+class HitTestRequest;
+class HitTestResult;
 class SVGGeometryElement;
+struct PointerEventsHitRules;
 
 class LayoutSVGShape : public LayoutSVGModelObject {
  public:
@@ -73,6 +80,11 @@ class LayoutSVGShape : public LayoutSVGModelObject {
   }
 
   bool HasNonScalingStroke() const;
+  // The transform of its coordinates to the border box of the outermost svg,
+  // and to those that its stroke is as wide in as the style says, where
+  // `vector-effect: non-scaling-stroke`.
+  AffineTransform ComputeRootTransform() const;
+  AffineTransform ComputeNonScalingStrokeTransform() const;
 
   gfx::RectF ObjectBoundingBox() const final;
   // The tight stroke bounding box of the shape excluding any dash pattern.
@@ -81,6 +93,10 @@ class LayoutSVGShape : public LayoutSVGModelObject {
   AffineTransform LocalToSVGParentTransform() const final;
   AffineTransform LocalSVGTransform() const final;
   SVGLayoutResult UpdateSVGLayout(const SVGLayoutInfo& layout_info) final;
+  bool NodeAtPoint(HitTestResult& result,
+                   const HitTestLocation& hit_test_location,
+                   const PhysicalOffset& accumulated_offset,
+                   HitTestPhase phase) final;
 
  protected:
   explicit LayoutSVGShape(SVGGeometryElement* element);
@@ -93,9 +109,14 @@ class LayoutSVGShape : public LayoutSVGModelObject {
   // Update (cached) shape data and the (object) bounding box.
   virtual gfx::RectF UpdateShapeFromElement() = 0;
 
-  void ClearPath() { path_.reset(); }
-  // Gives the shape the outline of its element.
+  void ClearPath();
+  // Gives the shape the outline of its element, and the same unless it has it.
   const Path& CreatePath();
+  void EnsurePath();
+
+  virtual bool ShapeDependentStrokeContains(const HitTestLocation& location);
+  virtual bool ShapeDependentFillContains(const HitTestLocation& location,
+                                          WindRule fill_rule) const;
 
   void SetGeometryType(GeometryType geometry_type) {
     geometry_type_ = geometry_type;
@@ -117,6 +138,15 @@ class LayoutSVGShape : public LayoutSVGModelObject {
   bool UpdateAfterSVGLayout(const SVGLayoutInfo& layout_info,
                             bool bbox_changed);
 
+  bool HitTestShape(const HitTestRequest& request,
+                    const HitTestLocation& local_location,
+                    const PointerEventsHitRules& hit_rules);
+  bool FillContains(const HitTestLocation& location,
+                    bool requires_fill,
+                    WindRule fill_rule) const;
+  bool StrokeContains(const HitTestLocation& location, bool requires_stroke);
+
+  gfx::RectF HitTestStrokeBoundingBox() const;
   // Compute an approximation of the bounding box that this stroke geometry
   // would generate when applied to the shape.
   gfx::RectF ApproximateStrokeBoundingBox(const gfx::RectF& shape_bounds) const;
@@ -130,6 +160,8 @@ class LayoutSVGShape : public LayoutSVGModelObject {
 
   std::unique_ptr<Path> path_;
   std::unique_ptr<NonScalingStroke> non_scaling_stroke_;
+  // The outline of the stroke, once a hit test has asked for it.
+  std::unique_ptr<Path> stroke_path_cache_;
 
   // A description (classification) of what geometric shape is represented -
   // used for computing stroke bounds more efficiently and determining if a
