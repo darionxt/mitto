@@ -43,8 +43,7 @@ def compared(request: pytest.FixtureRequest) -> tuple[dict[str, Any], dict[str, 
         try:
             with session._open_page(url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
                 result = json.loads(page.evaluate(_CASES, timeout=_TIMEOUT_SECONDS))
-                # The case "arguments" asks for trackVisibility.
-                assert page.known_gaps == ["IntersectionObserverEntry.prototype.isVisible"]
+                assert page.known_gaps == []
                 return result, _CHROME[request.param]
         finally:
             never.set()

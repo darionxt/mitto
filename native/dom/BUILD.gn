@@ -1687,6 +1687,7 @@ executable("dom_test") {
     "//mitto/test/dom/inline_caret_position_test.cc",
     "//mitto/test/dom/input_event_prediction_test.cc",
     "//mitto/test/dom/insert_paragraph_separator_command_test.cc",
+    "//mitto/test/dom/ink_overflow_test.cc",
     "//mitto/test/dom/insert_text_command_test.cc",
     "//mitto/test/dom/intersection_observer_test.cc",
     "//mitto/test/dom/keyframe_effect_model_test.cc",
