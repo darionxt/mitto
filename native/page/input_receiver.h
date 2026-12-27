@@ -21,6 +21,8 @@
 namespace mitto {
 
 class Element;
+class FrameWidget;
+class InputQueue;
 class PageWindow;
 class ScriptRunner;
 
@@ -28,8 +30,10 @@ class InputReceiver {
  public:
   using Answer = base::RepeatingCallback<void(InputAnswer answer)>;
 
-  // `runner` outlives this. The steps come in tasks of `input`.
+  // `runner` and `queue` outlive this. The steps come in tasks of `input`, each
+  // out of the queue, which holds those behind it.
   InputReceiver(ScriptRunner& runner,
+                InputQueue& queue,
                 scoped_refptr<base::SingleThreadTaskRunner> input,
                 Answer answer);
   InputReceiver(const InputReceiver&) = delete;
@@ -56,6 +60,10 @@ class InputReceiver {
   void NeedPlace(uint64_t call,
                  PageWindow& window,
                  const InputStep::NeedPlace& place);
+  // What waits for the next frame of `window` is about to go out, before other
+  // input. Lets the turns of the wheel behind that join it, and the moves too
+  // unless `joins_moves` is false, as before an event of the mouse itself.
+  void JoinWaitingInput(uint64_t window, FrameWidget& widget, bool joins_moves);
   // The pointerrawupdate events of `window`, in a task behind the steps that
   // have already come, so that one of them stands for all their moves.
   void PostRawUpdates(uint64_t window);
@@ -68,6 +76,7 @@ class InputReceiver {
   void Settle(uint64_t call, PageInputOutcome outcome, std::string why);
 
   const raw_ref<ScriptRunner> runner_;
+  const raw_ref<InputQueue> queue_;
   const scoped_refptr<base::SingleThreadTaskRunner> input_;
   const Answer answer_;
   // The calls that have failed and whose End hasn't come.

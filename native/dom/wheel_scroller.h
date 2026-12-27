@@ -53,6 +53,10 @@ class WheelScroller {
 
   // The wheel has turned. The event has no phase yet.
   void HandleWheelEvent(WebMouseWheelEvent event);
+  // Whether the page would get `event`, if it came now, as one with `last`, the
+  // last event that Send took and that waits for its frame.
+  bool WouldJoin(const WebMouseWheelEvent& last,
+                 WebMouseWheelEvent event) const;
   // The page has had the last event that Send took and that can be canceled.
   void DidHandleBlockingEvent(bool consumed);
   // Whether events wait for that answer.
@@ -79,6 +83,8 @@ class WheelScroller {
     // FirstScrollUpdateAckState.
     enum class FirstUpdate { kNotArrived, kConsumed, kNotConsumed };
 
+    // Whether `event` is of it too.
+    bool GoesOnWith(const WebMouseWheelEvent& event) const;
     bool BreaksAt(const WebMouseWheelEvent& event) const;
 
     WebMouseWheelEvent first;

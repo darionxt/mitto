@@ -111,6 +111,11 @@ class FrameWidget {
   bool NeedsFrame() const {
     return HasQueuedForFrame() || wheel_scroller_.NeedsFrame();
   }
+  // QueuedWebInputEvent's FilterNewEvent(): `event`, which came behind other
+  // input, waits with the moves or the turns of the wheel before that if it
+  // joins the last one. Returns whether it does.
+  bool JoinQueuedMoves(const WebMouseEvent& event);
+  bool JoinQueuedWheels(const WebMouseWheelEvent& event);
 
   // SetMouseCapture(): the topmost frame of a process, `local_root`, gets the
   // mouse while a button is down, wherever it is, if the last button went down
@@ -223,6 +228,10 @@ class FrameWidget {
   // What wheel_scroller_ sends.
   void QueueWheelEvent(const WebMouseWheelEvent& event,
                        base::WeakPtr<Frame> target);
+  // The last of routed_events_ that is an `Event`, or null.
+  template <typename Event>
+  const Event* LastRoutedEvent() const;
+
   bool HasQueuedForFrame() const {
     return !queued_moves_.empty() || !routed_events_.empty();
   }
