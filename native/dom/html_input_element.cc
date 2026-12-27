@@ -93,6 +93,7 @@
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/frame_selection.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_collection.h"
 #include "mitto/dom/html_data_list_element.h"
@@ -508,9 +509,10 @@ void HTMLInputElement::UpdateSelectionOnFocus(
       return;
   }
   if (!options.prevent_scroll) {
+    // RevealSelection() alone does not show the field well where a range is
+    // selected: crbug.com/443061.
     ScrollRectToVisible(ScrollIntoViewParams());
-    // Then Blink scrolls the selection in the field into view, too, which waits
-    // for the caret's place.
+    GetDocument().EnsureFrameSelection().RevealSelection();
   }
 }
 
@@ -1765,6 +1767,8 @@ void HTMLInputElement::DefaultEventHandler(Event& event) {
     event.SetDefaultHandled();
     return;
   }
+
+  input_type_->ForwardEvent(event);
 
   if (!call_base_class_early && !event.DefaultHandled()) {
     TextControlElement::DefaultEventHandler(event);

@@ -293,6 +293,40 @@
     return seen.join("|");
   });
 
+  // Only the box with `position: absolute` moves, for which the fieldset is not laid out as a whole. It loses the room
+  // for a legend higher than its height until it is.
+  for (const [name, style, legend] of [
+    ["a height below the legend's", "height: 10px", "height: 60px"],
+    ["a height", "height: 100px", ""],
+    ["a height below the legend's, which scrolls", "height: 10px; overflow: auto; scrollbar-width: none", "height: 60px"],
+  ]) {
+    await run(`change: the place of an absolute box in a fieldset with ${name}`, () => {
+      work.innerHTML = f(`position: relative; ${style}`, l(legend) + b("a", "position: absolute; top: 5px; left: 6px"));
+      const seen = [places()];
+      $("a").style.top = "25px";
+      seen.push(places());
+      $("a").style.left = "26px";
+      seen.push(places());
+      $("f").style.width = "120px";
+      seen.push(places());
+      return seen.join("|");
+    });
+  }
+
+  // The box of the content scrolls, not the fieldset's own, so only a tabindex lets the fieldset have the focus.
+  await run("focus: a fieldset that scrolls", () => {
+    const seen = [];
+    for (const html of [f("height: 50px; overflow: auto", l() + tall), f("height: 50px; overflow: scroll", l() + tall),
+      f("height: 50px; overflow: auto", l() + tall, "tabindex=0"),
+      `<div id=f style="height: 50px; overflow: auto">${tall}</div>`]) {
+      work.innerHTML = html;
+      $("f").focus();
+      seen.push(document.activeElement.id || document.activeElement.localName);
+      document.activeElement.blur();
+    }
+    return seen.join(" ");
+  });
+
   // Hits.
   await run("hit: the parts of a fieldset", () => {
     work.innerHTML = f("border-width: 21px; height: 60px; width: 200px", both);

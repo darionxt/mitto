@@ -1355,6 +1355,25 @@ TEST(FieldsetBoxesTest, InFrontOfTheLegend) {
   EXPECT_TRUE(is_last());
 }
 
+// So does one before a text in an anonymous inline box, which stands for it.
+TEST(FieldsetBoxesTest, InFrontOfTheLegendBeforeWrappedText) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><body><fieldset id=f><div id=x style='position: "
+      u"absolute'></div><legend id=l></legend><span id=s style='display: "
+      u"contents; color: red'>t</span></fieldset>");
+  const auto is_first = [&document] {
+    document.Update();
+    const LayoutObject& box = *document.ById(u"x").GetLayoutObject();
+    return !box.PreviousSibling() && box.NextSibling();
+  };
+  EXPECT_TRUE(is_first());
+  document.SetStyle(u"x", u"");
+  EXPECT_TRUE(is_first());
+  EXPECT_EQ(document.Boxes(), "fieldset#f(legend#l *(div#x *(*('t'))))");
+  document.SetStyle(u"x", u"float: left");
+  EXPECT_TRUE(is_first());
+}
+
 // The content's box stays with nothing in it.
 TEST(FieldsetBoxesTest, WithoutContent) {
   const BoxedDocument document(

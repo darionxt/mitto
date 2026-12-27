@@ -52,6 +52,7 @@ class ProgrammaticScrollAnimator final
   void CancelAnimation();
 
   bool HasRunningAnimation() const;
+  const ScrollOffset& TargetOffset() const { return target_offset_; }
   // Whether a frame has something to do here.
   bool NeedsFrames() const { return run_state_ != RunState::kIdle; }
 

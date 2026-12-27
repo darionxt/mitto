@@ -123,6 +123,10 @@
   "scroll: an initial target": "10,257 520x360 394x120|10,277 520x380 394x120|10,5 520x380 394x120|10,5 520x360 394x120",
   "scroll: an initial target in a scroller inside": "0,0 520x370 394x120 0,70 374x200 374x50",
   "scroll: places to snap to": "0,0 520x360 394x120|0,0 520x360 394x120|0,10 520x360 394x120",
+  "change: the place of an absolute box in a fieldset with a height below the legend's": "f 400x83@0,0 l 50x60@13,0 a 30x40@9,65|f 400x36@0,0 l 50x60@13,0 a 30x40@9,85|f 400x36@0,0 l 50x60@13,0 a 30x40@29,85|f 146x83@0,0 l 50x60@13,0 a 30x40@29,85",
+  "change: the place of an absolute box in a fieldset with a height": "f 400x126@0,0 l 50x20@13,0 a 30x40@9,25|f 400x126@0,0 l 50x20@13,0 a 30x40@9,45|f 400x126@0,0 l 50x20@13,0 a 30x40@29,45|f 146x126@0,0 l 50x20@13,0 a 30x40@29,45",
+  "change: the place of an absolute box in a fieldset with a height below the legend's, which scrolls": "f 400x83@0,0 l 50x60@13,0 a 30x40@9,65|f 400x36@0,0 l 50x60@13,0 a 30x40@9,85|f 400x36@0,0 l 50x60@13,0 a 30x40@29,85|f 146x83@0,0 l 50x60@13,0 a 30x40@29,85",
+  "focus: a fieldset that scrolls": "body body f f",
   "hit: the parts of a fieldset": "f l f f a f f f work",
   "hit: beside a high legend": "l f f f a",
   "hit: content that the fieldset clips": "l a a a html"

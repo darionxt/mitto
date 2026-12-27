@@ -134,6 +134,66 @@ TEST(ScrollableAreaTest, SmoothScrollWithoutFrames) {
   EXPECT_FALSE(result.has_value());
 }
 
+// How far a key scrolls `box`, and what its scroll says as it ends, such as
+// "0,40 finished". Without frames it is there at once.
+std::string UserScroll(LayoutBox* box,
+                       ScrollGranularity granularity,
+                       ScrollDirectionPhysical direction) {
+  using ScrollCompletionMode = ScrollableArea::ScrollCompletionMode;
+  ScrollableArea& area = box->EnsureScrollableArea();
+  std::string end;
+  const bool scrolled = area.UserScroll(
+      granularity, direction,
+      base::BindOnce(
+          [](std::string* end, ScrollCompletionMode mode) {
+            *end = mode == ScrollCompletionMode::kFinished    ? "finished"
+                   : mode == ScrollCompletionMode::kZeroDelta ? "at the end"
+                                                              : "interrupted";
+          },
+          &end));
+  EXPECT_EQ(scrolled, end == "finished");
+  EXPECT_FALSE(area.NeedsFrames());
+  return base::StrCat({ToText(area.GetScrollOffset()), " ", end});
+}
+
+TEST(ScrollableAreaTest, StepsOfAKey) {
+  using enum ScrollGranularity;
+  using enum ScrollDirectionPhysical;
+  BoxTreeForTest tree;
+  LayoutBox* const box =
+      tree.AddBox(&tree.View(),
+                  "width: 100px; height: 100px; overflow: auto;"
+                  "scrollbar-width: none");
+  tree.AddBox(box, "width: 300px; height: 250px");
+  tree.LayOutView();
+  EXPECT_EQ(UserScroll(box, kScrollByLine, kScrollUp), "0,0 at the end");
+  EXPECT_EQ(UserScroll(box, kScrollByLine, kScrollDown), "0,40 finished");
+  EXPECT_EQ(UserScroll(box, kScrollByLine, kScrollRight), "40,40 finished");
+  // 87.5% of what is seen, as far as the content reaches.
+  EXPECT_EQ(UserScroll(box, kScrollByPage, kScrollDown), "40,127 finished");
+  EXPECT_EQ(UserScroll(box, kScrollByPage, kScrollDown), "40,150 finished");
+  EXPECT_EQ(UserScroll(box, kScrollByPage, kScrollDown), "40,150 at the end");
+  EXPECT_EQ(UserScroll(box, kScrollByDocument, kScrollUp), "40,0 finished");
+  EXPECT_EQ(UserScroll(box, kScrollByDocument, kScrollDown), "40,150 finished");
+  EXPECT_EQ(UserScroll(box, kScrollByLine, kScrollLeft), "0,150 finished");
+}
+
+TEST(ScrollableAreaTest, KeysOnlyScrollWhatTheUserCan) {
+  BoxTreeForTest tree;
+  LayoutBox* const box =
+      tree.AddBox(&tree.View(),
+                  "width: 100px; height: 100px; overflow-x: hidden;"
+                  "overflow-y: auto; scrollbar-width: none");
+  tree.AddBox(box, "width: 300px; height: 250px");
+  tree.LayOutView();
+  EXPECT_EQ(UserScroll(box, ScrollGranularity::kScrollByLine,
+                       ScrollDirectionPhysical::kScrollRight),
+            "0,0 at the end");
+  EXPECT_EQ(UserScroll(box, ScrollGranularity::kScrollByLine,
+                       ScrollDirectionPhysical::kScrollDown),
+            "0,40 finished");
+}
+
 TEST(ScrollableAreaTest, BoxThatScrollsAgain) {
   BoxTreeForTest tree;
   LayoutBox* const box = tree.AddBox(
