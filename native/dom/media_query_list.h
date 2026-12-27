@@ -20,10 +20,11 @@
 // machine, and its change listeners.
 //
 // A Page's Machine does not change while it runs, nor does its window, so a
-// change event fires only in a frame whose element gets another color scheme
-// (media_query_matcher.h). A list with change listeners stays while its
+// change event fires only in a frame, whose element gets another size or color
+// scheme (media_query_matcher.h). A list with change listeners stays while its
 // document does. The bindings run onchange, as they run every event handler
-// attribute.
+// attribute. The media attribute of a <source> has a list as well, with a
+// listener that is no script.
 //
 // Upstream: third_party/blink/renderer/core/css/media_query_list.h
 // Upstream: third_party/blink/renderer/core/css/media_query_list.cc
