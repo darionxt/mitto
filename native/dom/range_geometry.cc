@@ -263,8 +263,7 @@ DOMRectList* OpaqueRange::GetClientRects() const {
   if (const LayoutView* const view = owner_document_->GetLayoutView()) {
     ReportIfStandInLayout(*view, "OpaqueRange.prototype.getClientRects");
   }
-  // A null range is also collapsed, so this covers unresolvable ranges too.
-  if (range.IsCollapsed()) {
+  if (range.IsNull() || IsCollapsedInText(range)) {
     return bindings::MakeGarbageCollected<DOMRectList>();
   }
   return bindings::MakeGarbageCollected<DOMRectList>(
