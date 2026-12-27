@@ -29,7 +29,9 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element_internals.h"
 #include "mitto/dom/html_collection.h"
+#include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_legend_element.h"
+#include "mitto/dom/input_type.h"
 
 namespace mitto {
 
@@ -78,20 +80,24 @@ bool HTMLFieldSetElement::IsDisabledFormControl() const {
 
 // static
 void HTMLFieldSetElement::InvalidateDescendantDisabledState(Node& base) {
-  // A form control finds its disabled state again each time, so no element
-  // but a form-associated custom element has anything to hear.
-  if (!MayHaveFormAssociatedCustomElements()) {
-    return;
-  }
+  // A form control finds its disabled state again each time. What has anything
+  // to hear are the type of an input, as a file input's button has the state
+  // of its own, and a form-associated custom element.
+  const bool has_custom_elements = MayHaveFormAssociatedCustomElements();
   for (Node* node = base.FirstChild(); node; node = node->NextInTree(&base)) {
     if (!node->IsElementNode() ||
         !static_cast<Element*>(node)->IsHTMLElement()) {
       continue;
     }
     auto* const element = static_cast<HTMLElement*>(node);
-    // A form control, customized or not, finds its own state again, and
-    // Blink tells its internals nothing.
-    if (!element->IsFormControlElement() &&
+    if (element->HasHTMLTagName(u"input")) {
+      static_cast<HTMLInputElement*>(element)
+          ->GetInputType()
+          .DisabledAttributeChanged();
+      continue;
+    }
+    // Blink tells the internals of a customized form control nothing.
+    if (has_custom_elements && !element->IsFormControlElement() &&
         element->IsFormAssociatedCustomElement()) {
       element->EnsureElementInternals().AncestorDisabledStateWasChanged();
     }
@@ -125,7 +131,7 @@ void HTMLFieldSetElement::ChildrenChanged(ChildrenChangeType type,
     return;
   }
   const bool tells_elements =
-      MayHaveFormAssociatedCustomElements() && child.IsElementNode() &&
+      child.IsElementNode() &&
       static_cast<Element&>(child).HasHTMLTagName(u"legend");
   // Any change of its children takes the focus from a disabled control in a
   // legend in Blink, whose replaceChild() and others look at the tree again
