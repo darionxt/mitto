@@ -43,6 +43,8 @@ mitto_layout_svg_sources = [
   "//mitto/layout/svg/svg_length_functions.h",
   "//mitto/layout/svg/svg_markers.cc",
   "//mitto/layout/svg/svg_markers.h",
+  "//mitto/layout/svg/svg_resource_targets.cc",
+  "//mitto/layout/svg/svg_resource_targets.h",
   "//mitto/layout/svg/svg_resources.cc",
   "//mitto/layout/svg/svg_resources.h",
   "//mitto/layout/svg/svg_text_layout_algorithm.cc",

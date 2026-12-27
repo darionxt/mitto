@@ -59,6 +59,7 @@
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_value_list.h"
+#include "mitto/dom/node.h"
 #include "mitto/dom/svg_animated_values.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_elements.h"
@@ -313,11 +314,17 @@ AffineTransform UserSpaceToClipPathTransform(
   return clip_path_transform;
 }
 
-// DetermineClipStrategy() != ClipStrategy::kNone: only shapes, paths and texts
-// are allowed for clipping. Blink also clips by the target of a <use>.
-bool ContributesToClip(const LayoutObject& object) {
-  return object.Style().Visibility() == EVisibility::kVisible &&
-         (object.IsSVGShape() || object.IsSVGText());
+// The box of a child of a <clipPath>, or null for one that doesn't contribute
+// to the clip, whose DetermineClipStrategy() is ClipStrategy::kNone: only
+// shapes, paths and texts are allowed for clipping. Blink also clips by the
+// target of a <use>. The boxes in the clipper's own are not all of its
+// children: those in a <g> with `display: contents` are there too.
+LayoutObject* BoxForClip(const Node& child) {
+  LayoutObject* const object = child.GetLayoutObject();
+  return object && object->Style().Visibility() == EVisibility::kVisible &&
+                 (object->IsSVGShape() || object->IsSVGText())
+             ? object
+             : nullptr;
 }
 
 // The transform of the coordinates in the <clipPath> to those of `object` that
@@ -358,11 +365,11 @@ bool HitTestClipContent(const LayoutSVGHiddenContainer& clipper,
 
   HitTestResult result(HitTestRequest(HitTestRequest::kSVGClipContent),
                        *local_location);
-  for (LayoutObject* child = clipper.FirstChild(); child;
+  for (const Node* child = clipper.GetElement()->FirstChild(); child;
        child = child->NextSibling()) {
-    if (ContributesToClip(*child) &&
-        child->NodeAtPoint(result, *local_location, PhysicalOffset(),
-                           HitTestPhase::kForeground)) {
+    LayoutObject* const box = BoxForClip(*child);
+    if (box && box->NodeAtPoint(result, *local_location, PhysicalOffset(),
+                                HitTestPhase::kForeground)) {
       return true;
     }
   }
@@ -412,11 +419,11 @@ gfx::RectF ResourceBoundingBox(const LayoutSVGHiddenContainer& clipper,
   // This is a rough heuristic to appraise the clip size and doesn't consider
   // clip on clip.
   gfx::RectF local_clip_bounds;
-  for (const LayoutObject* child = clipper.FirstChild(); child;
+  for (const Node* child = clipper.GetElement()->FirstChild(); child;
        child = child->NextSibling()) {
-    if (ContributesToClip(*child)) {
-      local_clip_bounds.Union(child->LocalToSVGParentTransform().MapRect(
-          svg_layout_support::VisualRectInLocalSVGCoordinates(*child)));
+    if (const LayoutObject* const box = BoxForClip(*child)) {
+      local_clip_bounds.Union(box->LocalToSVGParentTransform().MapRect(
+          svg_layout_support::VisualRectInLocalSVGCoordinates(*box)));
     }
   }
   return CalculateClipTransform(clipper, reference_box)

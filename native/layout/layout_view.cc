@@ -37,6 +37,7 @@ LayoutView::LayoutView(Document& document) : LayoutBlockFlow(&document) {
 
 void LayoutView::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(box_tree_);
+  visitor->Trace(svg_resource_targets_);
   LayoutBlockFlow::Trace(visitor);
 }
 

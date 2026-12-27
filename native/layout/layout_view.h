@@ -31,6 +31,7 @@
 
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/layout_block_flow.h"
+#include "mitto/layout/svg/svg_resource_targets.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -96,6 +97,9 @@ class LayoutView final : public LayoutBlockFlow {
   // ruby annotations or text-emphasis marks.
   void SetContainsAnnotations();
 
+  // What the url()s of boxes in SVG name.
+  SvgResourceTargets& GetSvgResourceTargets() { return svg_resource_targets_; }
+
  private:
   cppgc::Member<BoxTree> box_tree_;
   PhysicalSize initial_containing_block_size_;
@@ -104,6 +108,7 @@ class LayoutView final : public LayoutBlockFlow {
   bool has_stand_in_layout_ = false;
   bool has_sticky_boxes_ = false;
   bool contains_annotations_ = false;
+  SvgResourceTargets svg_resource_targets_;
 };
 
 template <>

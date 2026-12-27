@@ -38,6 +38,7 @@
 #include <stdint.h>
 
 #include <cmath>
+#include <map>
 #include <vector>
 
 #include "base/auto_reset.h"
@@ -347,17 +348,41 @@ float StrokeWidthForMarkerUnits(const LayoutSVGShape& shape) {
              (transform.XScaleSquared() + transform.YScaleSquared()) / 2));
 }
 
+// The bounds of what each <marker> holds, in its own coordinates, which one
+// query finds once. Two placements in each marker of a chain would else double
+// the work with each. A circle of markers is broken for the whole query where
+// its first reference has it broken, as Blink keeps that too.
+using MarkerContentBounds =
+    std::map<const LayoutSVGHiddenContainer*, gfx::RectF>;
+
+gfx::RectF DecoratedBoundingBoxWith(const LayoutObject& object,
+                                    MarkerContentBounds& marker_bounds);
+
 // The union of the decorated bounding boxes in `container`, in its coordinates.
-gfx::RectF DecoratedBoundingBoxOfChildren(const LayoutObject& container) {
+gfx::RectF DecoratedBoundingBoxOfChildren(const LayoutObject& container,
+                                          MarkerContentBounds& marker_bounds) {
   gfx::RectF bounds;
   for (const LayoutObject* child = container.SlowFirstChild(); child;
        child = child->NextSibling()) {
     // Don't include elements that are not rendered.
     if (SVGContentContainer::HasValidBoundingBoxForContainer(*child)) {
       bounds.Union(child->LocalToSVGParentTransform().ToTransform().MapRect(
-          DecoratedBoundingBoxWithMarkers(*child)));
+          DecoratedBoundingBoxWith(*child, marker_bounds)));
     }
   }
+  return bounds;
+}
+
+gfx::RectF ContentBoundsOf(const LayoutSVGHiddenContainer& marker,
+                           MarkerContentBounds& marker_bounds) {
+  if (const auto found = marker_bounds.find(&marker);
+      found != marker_bounds.end()) {
+    return found->second;
+  }
+  const base::AutoReset<bool> use = marker.Use();
+  const gfx::RectF bounds =
+      DecoratedBoundingBoxOfChildren(marker, marker_bounds);
+  marker_bounds.emplace(&marker, bounds);
   return bounds;
 }
 
@@ -365,7 +390,8 @@ gfx::RectF DecoratedBoundingBoxOfChildren(const LayoutObject& container) {
 // MarkerTransformation().
 gfx::RectF MarkerBoundaries(const LayoutSVGHiddenContainer& marker,
                             const MarkerPosition& position,
-                            float stroke_width) {
+                            float stroke_width,
+                            MarkerContentBounds& marker_bounds) {
   auto& element = static_cast<SVGMarkerElement&>(*marker.GetElement());
   // UpdateLocalTransform().
   const AffineTransform local_to_parent_transform =
@@ -398,14 +424,14 @@ gfx::RectF MarkerBoundaries(const LayoutSVGHiddenContainer& marker,
       gfx::PointF(element.RefX()->UserUnits(), element.RefY()->UserUnits()));
   transform.Translate(-mapped_reference_point.x(), -mapped_reference_point.y());
 
-  const base::AutoReset<bool> use = marker.Use();
   return transform.MapRect(local_to_parent_transform.MapRect(
-      DecoratedBoundingBoxOfChildren(marker)));
+      ContentBoundsOf(marker, marker_bounds)));
 }
 
 // The bounds that LayoutSVGPath::UpdateMarkerBounds() adds to those of the
 // stroke, with UpdateMarkerPositions().
-gfx::RectF MarkerBounds(const LayoutSVGShape& shape) {
+gfx::RectF MarkerBounds(const LayoutSVGShape& shape,
+                        MarkerContentBounds& marker_bounds) {
   SVGElement* const element = shape.GetElement();
   const bool is_path = IsSVGElementNamed(element, u"path");
   if (!is_path && !IsSVGElementNamed(element, u"line") &&
@@ -449,24 +475,32 @@ gfx::RectF MarkerBounds(const LayoutSVGShape& shape) {
         break;
     }
     if (marker) {
-      boundaries.Union(MarkerBoundaries(*marker, position, stroke_width));
+      boundaries.Union(
+          MarkerBoundaries(*marker, position, stroke_width, marker_bounds));
     }
   }
   return boundaries;
 }
 
-}  // namespace
-
-gfx::RectF DecoratedBoundingBoxWithMarkers(const LayoutObject& object) {
+gfx::RectF DecoratedBoundingBoxWith(const LayoutObject& object,
+                                    MarkerContentBounds& marker_bounds) {
   if (const auto* const shape = DynamicTo<LayoutSVGShape>(object)) {
     gfx::RectF bounds = shape->DecoratedBoundingBox();
     if (!shape->IsShapeEmpty()) {
-      bounds.Union(MarkerBounds(*shape));
+      bounds.Union(MarkerBounds(*shape, marker_bounds));
     }
     return bounds;
   }
-  return object.IsSVGContainer() ? DecoratedBoundingBoxOfChildren(object)
-                                 : object.DecoratedBoundingBox();
+  return object.IsSVGContainer()
+             ? DecoratedBoundingBoxOfChildren(object, marker_bounds)
+             : object.DecoratedBoundingBox();
+}
+
+}  // namespace
+
+gfx::RectF DecoratedBoundingBoxWithMarkers(const LayoutObject& object) {
+  MarkerContentBounds marker_bounds;
+  return DecoratedBoundingBoxWith(object, marker_bounds);
 }
 
 }  // namespace mitto

@@ -67,7 +67,11 @@ class HitDocument : public BoxedDocument {
       : BoxedDocument(base::StrCat({u"<!doctype html><style>body { margin: 0 } "
                                     u"svg { display: block }</style>",
                                     markup})) {
-    GetBoxTree().Update();
+    LayOut();
+  }
+
+  void LayOut() const {
+    Update();
     GetBoxTree().Layout(PhysicalSize(LayoutUnit(800), LayoutUnit(600)));
   }
 
@@ -305,6 +309,9 @@ TEST(SvgHitTestTest, OfClippedElements) {
         <rect x="25" width="75" height="100"/>
       </clipPath>
       <clipPath id="empty"></clipPath>
+      <clipPath id="through"><g style="display: contents">
+        <rect width="50" height="100"/>
+      </g></clipPath>
       <rect id="by_left" width="100" height="100" clip-path="url(#left)"/>
       <rect id="by_middle" x="100" width="100" height="100"
             clip-path="url(#middle)"/>
@@ -314,6 +321,8 @@ TEST(SvgHitTestTest, OfClippedElements) {
             clip-path="url(#empty)"/>
       <rect id="by_rect" x="350" width="50" height="100"
             clip-path="url(#by_left)"/>
+      <rect id="by_through" y="50" width="20" height="10"
+            clip-path="url(#through)" transform="translate(0 -50)"/>
     </svg>
     <div id="div" style="width: 100px; height: 100px;
                          clip-path: url(#left)"></div>
@@ -329,6 +338,8 @@ TEST(SvgHitTestTest, OfClippedElements) {
   EXPECT_EQ(document.HitTest(325, 50), "svg");
   // A reference to anything but a <clipPath> clips nothing.
   EXPECT_EQ(document.HitTest(375, 50), "by_rect");
+  // A shape in a group without a box is no child of the <clipPath>.
+  EXPECT_EQ(document.HitTest(10, 5), "by_left");
   EXPECT_EQ(document.HitTest(25, 150), "div");
   EXPECT_EQ(document.HitTest(75, 150), "body");
 }
@@ -430,6 +441,49 @@ TEST(SvgHitTestTest, BoundsOfMarkers) {
   EXPECT_EQ(document.BoundsOf(u"arc"), "-1 -1 101 60");
   // Only paths, lines, polylines and polygons have markers.
   EXPECT_EQ(document.BoundsOf(u"rect"), "0 0 50 50");
+}
+
+// Each marker of a chain has the next one at both its ends.
+TEST(SvgHitTestTest, BoundsOfMarkersInMarkers) {
+  constexpr int kMarkers = 40;
+  std::u16string markup =
+      u"<svg id='svg' width='100' height='100'>"
+      u"<path id='path' d='M0 0v1h1' marker-start='url(#marker0)' "
+      u"marker-end='url(#marker0)'/>";
+  for (int i = 0; i < kMarkers; ++i) {
+    const std::u16string next =
+        base::StrCat({u"url(#marker", base::NumberToString16(i + 1), u")"});
+    base::StrAppend(&markup,
+                    {u"<marker id='marker", base::NumberToString16(i),
+                     u"' markerUnits='userSpaceOnUse'><path d='M0 0v1h1' "
+                     u"marker-start='",
+                     next, u"' marker-end='", next, u"'/></marker>"});
+  }
+  const HitDocument document(base::StrCat({markup, u"</svg>"}));
+
+  // Each is one further to the right and down than what holds it.
+  EXPECT_EQ(document.BoundsOf(u"path"), "0 0 41 41");
+}
+
+TEST(SvgHitTestTest, ResourcesOfTreesThatChange) {
+  const HitDocument document(
+      uR"HTML(
+    <svg id="svg" width="100" height="100">
+      <rect id="rect" width="100" height="100" clip-path="url(#clip)"/>
+      <clipPath id="other"><rect width="50" height="100"/></clipPath>
+    </svg>
+  )HTML");
+
+  // A reference to nothing clips nothing.
+  EXPECT_EQ(document.HitTest(75, 50), "rect");
+  Element& other = document.ById(u"other");
+  other.SetAttributeWithoutValidation(u"id", u"clip");
+  document.LayOut();
+  EXPECT_EQ(document.HitTest(75, 50), "svg");
+  EXPECT_EQ(document.HitTest(25, 50), "rect");
+  other.SetAttributeWithoutValidation(u"id", u"other");
+  document.LayOut();
+  EXPECT_EQ(document.HitTest(75, 50), "rect");
 }
 
 }  // namespace mitto

@@ -43,13 +43,15 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/node.h"
-#include "mitto/dom/shadow_root.h"
 #include "mitto/dom/svg_element.h"
+#include "mitto/dom/tree_scope.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_view.h"
 #include "mitto/layout/svg/layout_svg_hidden_container.h"
 #include "mitto/layout/svg/layout_svg_text.h"
 #include "mitto/layout/svg/svg_length_functions.h"
+#include "mitto/layout/svg/svg_resource_targets.h"
 #include "mitto/style/style_paint_types.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "url/gurl.h"
@@ -84,10 +86,8 @@ const LayoutSVGHiddenContainer* ResourceFor(const LayoutObject& object,
     return nullptr;
   }
 
-  const ShadowRoot* const shadow_root = node->ContainingShadowRoot();
-  const Element* const element = shadow_root
-                                     ? shadow_root->GetElementById(id)
-                                     : node->GetDocument().GetElementById(id);
+  const Element* const element =
+      object.View()->GetSvgResourceTargets().Find(TreeScopeOf(*node), id);
   return element
              ? DynamicTo<LayoutSVGHiddenContainer>(element->GetLayoutObject())
              : nullptr;
