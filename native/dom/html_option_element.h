@@ -174,8 +174,8 @@ class HTMLOptionElement final : public HTMLElement {
 
   // Its shadow tree of the user agent's, which comes or is brought up to date
   // with the document's next boxes: its label, and a slot for its children in
-  // case that is hidden. An option of a menu list has none, as no picker opens
-  // in a Page and nothing else shows it.
+  // case that is hidden. An option of a menu list has one only if elements have
+  // come into it, as no picker opens in a Page and nothing else shows it.
   void ScheduleShadowTreeUpdate();
   // Element.
   HTMLSlotElement* UserAgentSlotFor(const Node& child) const override;

@@ -302,6 +302,22 @@
     select.hidePopover();
     return values.join(" | ");
   });
+  run("a closed drop-down: animations and styles", () => {
+    const animated = ["option", "optgroup", "option::before", "optgroup[hidden] option", "i", "div"]
+      .map((selector) => `#work ${selector} { animation: one 9s }`);
+    return ["", "multiple size=1", `style="${base}"`, "size=4", "style='display: none'"].map((attributes) => {
+      const select = build(`<style>@keyframes one { to { opacity: 0 } } ${animated.join(" ")}
+        #work option::before { content: "a" } #work select::picker(select) { ${base} }</style><select ${attributes}>
+        <option>ab<i>e</i><optgroup label=ab><option>c</optgroup><optgroup hidden label=ab><option>d</optgroup>
+        <div>f</div></select>`);
+      const names = select.getAnimations({ subtree: true })
+        .map(({ effect }) => `${effect.target.localName}${effect.pseudoElement ?? ""}`).sort().join(", ");
+      const option = select.options[1];
+      const style = getComputedStyle(option);
+      const inside = getComputedStyle(select.querySelector("i")).display;
+      return `${names} [${style.width} ${style.height} ${style.display} ${inside}] ${option.checkVisibility()}`;
+    }).join(" | ");
+  });
   run("a legend that goes and comes back", () => {
     const select = build("<select size=5><optgroup label=abcd><legend>abcdef</legend><option>ab</optgroup></select>");
     const legend = select.querySelector("legend");
