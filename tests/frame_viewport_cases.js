@@ -148,13 +148,19 @@
     await frames();
     return `${before} ${box("a")}`;
   });
-  await run("size: a font of the svg document that goes by its height", async () => {
+  // The width of its svg goes by the font, and the font by the height of the object: a layout of the document around comes
+  // before the font and another one after it.
+  const buildSvgWithFontByHeight = async () => {
     const root = await buildSvg({ width: "10em" });
     const style = root.ownerDocument.createElementNS(root.namespaceURI, "style");
     style.textContent = "svg { font-size: 10px } @media (min-height: 80px) { svg { font-size: 15px } }";
     root.append(style);
     $("a").style.height = "50px";
     await frames();
+    return root;
+  };
+  await run("size: a font of the svg document that goes by its height", async () => {
+    const root = await buildSvgWithFontByHeight();
     const results = [inner()];
     const w = root.ownerDocument.defaultView;
     for (const [height, read] of [["100px", () => "resize"], ["50px", () => view(w)]]) {
@@ -168,6 +174,41 @@
       results.push(`[${log.join(" ")}] ${inner()}`);
     }
     return results.join(", ");
+  });
+  await run("size: a font of the svg document that goes by its height, and a scroller in it", async () => {
+    const root = await buildSvgWithFontByHeight();
+    const outer = root.ownerDocument.createElementNS(root.namespaceURI, "foreignObject");
+    outer.setAttribute("width", "500");
+    outer.setAttribute("height", "50");
+    outer.innerHTML = '<div xmlns="http://www.w3.org/1999/xhtml" style="width: 100vw; height: 20px; overflow: scroll; scrollbar-width: none">' +
+      '<div style="width: 400px; height: 9px"></div></div>';
+    root.append(outer);
+    const scroller = outer.firstChild;
+    // Chrome's frames have settled the font and the width by now, and a Page does so as it is asked for the size.
+    inner();
+    const log = [inner()];
+    scroller.scrollLeft = 1000;
+    await frames();
+    log.push(scroller.scrollLeft);
+    scroller.addEventListener("scroll", () => log.push("scroll"));
+    $("a").style.height = "100px";
+    // Nothing reads a size before the event.
+    await frames();
+    return [...log, scroller.scrollLeft, inner()].join(" ");
+  });
+  await run("size: a font of the svg document that goes by its height, once it is scrolled", async () => {
+    const root = await buildSvgWithFontByHeight();
+    root.style.marginRight = "400px";
+    const w = root.ownerDocument.defaultView;
+    w.scrollTo(1000, 0);
+    await frames();
+    const start = w.scrollX;
+    const log = [start > 0];
+    w.document.addEventListener("scroll", () => log.push("scroll"));
+    $("a").style.height = "100px";
+    // Nothing reads a size before the event.
+    await frames();
+    return [...log, w.scrollX - start, inner()].join(" ");
   });
   await run("size: another root in the svg document", async () => {
     const root = await buildSvg({ width: "100", height: "60" });
