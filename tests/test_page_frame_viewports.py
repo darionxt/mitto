@@ -35,16 +35,27 @@ _PAGES = {
     "/page": (_TESTS / "data" / "frame_viewport_page.html").read_bytes(),
     "/empty": b"<!DOCTYPE html><style>html, body { margin: 0; scrollbar-width: none }</style>",
     "/frameset": b'<frameset cols="25%,*" border=0><frame src="/empty"><frame src="/empty"></frameset>',
+    # Of which every file is an empty 404.
+    "/images": b'<!DOCTYPE html><link rel=preload as=image imagesizes="100vw" '
+    b'imagesrcset="/preload-100.png 100w, /preload-300.png 300w, /preload-2000.png 2000w">'
+    b'<link rel=preload as=image media="(min-width: 150px)" href="/preload-wide.png">'
+    b'<link rel=stylesheet media="(min-width: 150px)" href="/wide.css">'
+    b'<img srcset="/img-100.png 100w, /img-300.png 300w, /img-2000.png 2000w">'
+    b'<picture><source media="(min-width: 150px)" srcset="/wide.png"><img src="/narrow.png"></picture>',
 }
 _SVG_DOCUMENTS = {
     "/svg": b'<svg xmlns="http://www.w3.org/2000/svg"/>',
     "/talking-svg": b'<svg xmlns="http://www.w3.org/2000/svg" width="100" height="60"><script>'
     b"addEventListener('resize', () => parent.report(window)); parent.report(window)</script></svg>",
     "/fixed-zoom-svg": b'<svg xmlns="http://www.w3.org/2000/svg" zoomAndPan="disable"/>',
+    "/no-size-svg": b'<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0"><style>'
+    b"rect { fill: rgb(1, 1, 1); stroke-width: 10vw } @media (min-width: 1px) { rect { fill: rgb(2, 2, 2) } }"
+    b"</style><rect/></svg>",
 }
 # What "/held/<kind>/<number>" answers once "/release/<number>" is asked for.
 _HELD = {
     "document": ("text/html; charset=utf-8", _PAGES["/empty"] + b"<script>parent.report(window)</script>"),
+    "images": ("text/html; charset=utf-8", _PAGES["/images"]),
     "script": ("text/javascript", b" "),
     "style": ("text/css", b" "),
     "svg": ("image/svg+xml", _SVG_DOCUMENTS["/fixed-zoom-svg"]),

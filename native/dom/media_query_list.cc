@@ -160,18 +160,32 @@ MediaValues CachedMediaValuesFor(Window& window) {
   return values;
 }
 
+bool MediaMatches(Window& window,
+                  const std::u16string& media,
+                  MediaValues (*values_of)(Window&)) {
+  const std::unique_ptr<MediaQuerySet> queries = ParseMediaQuerySet(
+      media, MediaQueryFeatures::From(
+                 bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+                     ->features()));
+  const auto evaluate = [&](MediaQueryResultFlags& flags) {
+    MediaValues values = values_of(window);
+    values.strict_mode = !window.GetDocument().InQuirksMode();
+    return MediaQueryEvaluator(values, &flags).Eval(*queries);
+  };
+  MediaQueryResultFlags flags;
+  const bool matches = evaluate(flags);
+  if (!flags.is_viewport_dependent || !window.IsViewportSizeOutdated()) {
+    return matches;
+  }
+  window.UpdateViewportSize();
+  return evaluate(flags);
+}
+
 bool MediaAttributeMatches(const Document& document,
                            const std::u16string& media) {
   Window* const window = document.DefaultView();
-  if (media.empty() || !window) {
-    return true;
-  }
-  MediaValues values = MediaValuesFor(*window);
-  values.strict_mode = !document.InQuirksMode();
-  return MediaQueryEvaluator(values).Eval(*ParseMediaQuerySet(
-      media, MediaQueryFeatures::From(
-                 bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
-                     ->features())));
+  return media.empty() || !window ||
+         MediaMatches(*window, media, &MediaValuesFor);
 }
 
 // As Blink's MediaQueryMatcher::MatchMedia().

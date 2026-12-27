@@ -796,7 +796,76 @@
     await hold(`a style sheet${words}`, (id) => ({ srcdoc: `${reporting}<link rel=stylesheet href="/held/style/${id}">` }), change);
   }
 
+  // What goes by the viewport without a layout: the images, the preloads and the style sheet of "/images" that a frame of
+  // that document asks for. `fill` starts it, in an element that may be there already.
+  const asksFor = (name, attributes, fill) =>
+    run(`requests: ${name}`, async () => {
+      const element = await fill(() => appended(attributes));
+      do await frame();
+      while (element.contentDocument.URL === "about:blank" || element.contentDocument.readyState !== "complete");
+      // A preload holds no `load` back.
+      await frames();
+      const entries = element.contentWindow.performance.getEntriesByType("resource");
+      const files = entries.map((entry) => entry.name.split("/").at(-1) +
+        (entry.initiatorType === "link" && entry.name.endsWith(".css") ? ` ${entry.renderBlockingStatus}` : ""));
+      const shown = Array.from(element.contentDocument.images, (image) => image.currentSrc.split("/").at(-1));
+      return `${files.sort().join(", ")} | ${shown.join(", ")}`;
+    });
+  const images = await (await fetch("/images")).text();
+  const write = (element) => {
+    element.contentDocument.open();
+    element.contentDocument.write(images);
+    element.contentDocument.close();
+    return element;
+  };
+  for (const [name, attributes] of Object.entries({ "": {}, ", zoomed": { style: "zoom: 4" }, ", narrow": { width: 100 } })) {
+    await asksFor(`a document that comes after frames${name}`, { src: `/held/images/${++held}`, ...attributes }, async (append) => {
+      const element = append();
+      await frames();
+      fetch(`/release/${held}`);
+      return element;
+    });
+    await asksFor(`a document written after frames${name}`, attributes, async (append) => {
+      const element = append();
+      await frames();
+      return write(element);
+    });
+  }
+  await asksFor("a document written after another size and frames", {}, async (append) => {
+    const element = append();
+    await frames();
+    element.width = 100;
+    await frames();
+    return write(element);
+  });
+  // The layout comes after the callbacks of the same frame, and the document later.
+  await asksFor("a srcdoc document of an animation frame", { srcdoc: images }, async (append) => {
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    return append();
+  });
+
   // Styles that go by the viewport.
+  // Before an SVG document says which size it wants, its element's box has the usual one, which the styles forget again.
+  for (const [tag, attribute] of [["object", "data"], ["embed", "src"]]) {
+    await run(`units: ${tag} with an svg document that wants no size`, async () => {
+      const element = document.createElement(tag);
+      element.setAttribute(attribute, "/no-size-svg");
+      const loaded = new Promise((resolve) => element.addEventListener("load", resolve, { once: true }));
+      work.append(element);
+      await loaded;
+      const w = element.getSVGDocument().defaultView;
+      const log = [];
+      w.addEventListener("resize", () => log.push("resize"));
+      const read = () => {
+        const { fill, strokeWidth } = w.getComputedStyle(w.document.querySelector("rect"));
+        log.push(`${fill} ${strokeWidth} ${view(w)}`);
+      };
+      read();
+      await frames();
+      read();
+      return log.join(", ");
+    });
+  }
   await run("units: after a change", async () => {
     const units = ["vw", "vh", "vi", "vb", "vmin", "vmax", "svw", "lvh", "dvw", "cqw"];
     await build(`<iframe id=a ${srcdoc(units.map((unit) => `<p style='width: 10${unit}'>`).join(""))} width=200 height=100></iframe>`);

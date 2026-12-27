@@ -74,7 +74,6 @@
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_link_element.h"
-#include "mitto/css/media_query_evaluator.h"
 #include "mitto/css/media_query_parser.h"
 #include "mitto/css/media_values.h"
 #include "mitto/css/sizes_attribute_parser.h"
@@ -920,15 +919,8 @@ bool HTMLLinkElement::KeepsPendingPreload() const {
 
 bool HTMLLinkElement::PreloadMediaMatches(Window& window) const {
   const std::u16string* media = FindAttribute(u"media");
-  if (!media || media->empty()) {
-    return true;
-  }
-  MediaValues values = CachedMediaValuesFor(window);
-  values.strict_mode = !GetDocument().InQuirksMode();
-  return MediaQueryEvaluator(values).Eval(*ParseMediaQuerySet(
-      *media, MediaQueryFeatures::From(
-                  bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
-                      ->features())));
+  return !media || media->empty() ||
+         MediaMatches(window, *media, &CachedMediaValuesFor);
 }
 
 Resource* HTMLLinkElement::PreloadIfNeeded() {
@@ -943,13 +935,14 @@ Resource* HTMLLinkElement::PreloadIfNeeded() {
   const std::u16string_view href =
       StripHTMLSpaces(AttributeOrEmpty(*this, u"href"));
   GURL url = href.empty() ? GURL() : document.CompleteUrl(href);
-  MediaValues values = CachedMediaValuesFor(*window);
-  values.strict_mode = !document.InQuirksMode();
-  const MediaQueryFeatures features = MediaQueryFeatures::From(
-      bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features());
   // An image's imagesrcset and imagesizes choose its URL, as an img's do.
   const std::u16string* image_srcset = FindAttribute(u"imagesrcset");
   if (type == ResourceType::kImage && image_srcset && !image_srcset->empty()) {
+    window->UpdateViewportSize();
+    MediaValues values = CachedMediaValuesFor(*window);
+    values.strict_mode = !document.InQuirksMode();
+    const MediaQueryFeatures features = MediaQueryFeatures::From(
+        bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features());
     const std::u16string* image_sizes = FindAttribute(u"imagesizes");
     const float source_size =
         SizesAttributeParser(
@@ -1106,15 +1099,9 @@ void HTMLLinkElement::ModulePreloadIfNeeded() {
   }
   // Only if media matches.
   const std::u16string* media = FindAttribute(u"media");
-  if (media && !media->empty()) {
-    MediaValues values = CachedMediaValuesFor(*window);
-    values.strict_mode = !document.InQuirksMode();
-    const MediaQueryFeatures features = MediaQueryFeatures::From(
-        bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features());
-    if (!MediaQueryEvaluator(values).Eval(
-            *ParseMediaQuerySet(*media, features))) {
-      return;
-    }
+  if (media && !media->empty() &&
+      !MediaMatches(*window, *media, &CachedMediaValuesFor)) {
+    return;
   }
   // Step 6: the module script credentials mode for crossorigin.
   ScriptFetchOptions options;

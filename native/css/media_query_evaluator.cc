@@ -22,6 +22,10 @@
 // Copyright (C) 2013 Apple Inc. All rights reserved.
 // Copyright (C) 2013 Intel Corporation. All rights reserved.
 //
+// CSS Media Query
+//
+// Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies).
+//
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
 // are met:
@@ -903,6 +907,7 @@ KleeneValue ApplyRestrictor(MediaQuery::RestrictorType restrictor,
 
 // MediaQueryExp::IsViewportDependent(), with the features that Blink names
 // there and no others, so without min-resolution and max-resolution.
+// Upstream: third_party/blink/renderer/core/css/media_query_exp.cc
 bool IsViewportDependent(std::u16string_view feature) {
   static constexpr auto kFeatures =
       base::MakeFixedFlatSet<std::u16string_view>({

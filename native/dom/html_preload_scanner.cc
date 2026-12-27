@@ -84,6 +84,7 @@
 #include "mitto/encoding/text_encoding_registry.h"
 #include "mitto/encoding/url_with_encoding.h"
 #include "mitto/mime_types.h"
+#include "ui/gfx/geometry/size_f.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -1077,6 +1078,9 @@ TokenPreloadScanner::TokenPreloadScanner(Document& document,
   if (Window* const window = document.DefaultView()) {
     media_values_ = CachedMediaValuesFor(*window);
     device_pixel_ratio_ = window->LayoutZoomFactor();
+    if (window->IsViewportSizeOutdated()) {
+      window_with_outdated_viewport_ = window;
+    }
   }
   media_values_.strict_mode = !document.InQuirksMode();
   css_scanner_.SetReferrerPolicy(referrer_policy_);
@@ -1219,6 +1223,9 @@ void TokenPreloadScanner::Scan(const HtmlToken& token,
       if (!foreign_content_stack_.empty()) {
         foreign_content = foreign_content_stack_.back();
       }
+      if (window_with_outdated_viewport_ && GoesByViewport(token)) {
+        UpdateViewport();
+      }
       StartTagScanner scanner(tag, media_values_, features_,
                               device_pixel_ratio_, scanner_type_,
                               foreign_content);
@@ -1240,6 +1247,33 @@ void TokenPreloadScanner::Scan(const HtmlToken& token,
     default:
       return;
   }
+}
+
+bool TokenPreloadScanner::GoesByViewport(const HtmlToken& token) const {
+  if (TokenAttribute(token, u"srcset") ||
+      TokenAttribute(token, u"imagesrcset")) {
+    return true;
+  }
+  const std::u16string* const media = TokenAttribute(token, u"media");
+  if (!media) {
+    return false;
+  }
+  MediaQueryResultFlags flags;
+  MediaQueryEvaluator(media_values_, &flags)
+      .Eval(*ParseMediaQuerySet(*media, features_));
+  return flags.is_viewport_dependent;
+}
+
+void TokenPreloadScanner::UpdateViewport() {
+  Window* const window = window_with_outdated_viewport_.Get();
+  window_with_outdated_viewport_.Clear();
+  if (!window->IsInFrame()) {
+    return;
+  }
+  window->UpdateViewportSize();
+  const gfx::SizeF viewport = window->ViewportSize();
+  media_values_.viewport_width = viewport.width();
+  media_values_.viewport_height = viewport.height();
 }
 
 void TokenPreloadScanner::UpdatePredictedBaseUrl(const HtmlToken& token) {

@@ -614,6 +614,12 @@ class Window final : public WindowProperties, public ExecutionContext {
     return is_taking_initial_layout_size_;
   }
   bool HasLayoutSize() const { return layout_size_.has_value(); }
+  // Nothing here lays out on its own, so Blink's last frame may have given the
+  // frame's viewport another size than ViewportSize(). What goes by the
+  // viewport without a layout in Blink, as the choice of an image's source
+  // does, has it updated first.
+  bool IsViewportSizeOutdated() const;
+  void UpdateViewportSize();
   // The window or its visual viewport has got a listener for `resize`: if one
   // of Blink's layouts gives the viewport its first size from here on, one of
   // mitto's does so then, and not once something else asks for it.

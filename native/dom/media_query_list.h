@@ -64,6 +64,13 @@ MediaValues MediaValuesFor(Window& window);
 // it.
 MediaValues CachedMediaValuesFor(Window& window);
 
+// Whether `media` matches `window` by what `values_of`, one of the two above,
+// says of it. If it goes by the viewport of a frame, that has the size of
+// Blink's last frame.
+bool MediaMatches(Window& window,
+                  const std::u16string& media,
+                  MediaValues (*values_of)(Window&));
+
 // Whether `media`, the media attribute of an element of `document`, matches
 // its window, as a MediaQueryEvaluator of the document's frame evaluates it:
 // an empty one does, as does any in a document with no window.

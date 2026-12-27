@@ -149,8 +149,9 @@ class AnimationFrameController {
   // Whether Chrome would have had a frame of the window's document by now: its
   // rendering began in an earlier task, and a frame's time ago.
   bool HasHadTimeForFrame() const;
-  // Whether a frame has begun since `moment`, or Chrome, which has one after
-  // the other, would have begun one by now.
+  // Whether the lifecycle of a frame, whose layout Blink runs after the
+  // callbacks, has come since `moment`, or by now would have in Chrome, which
+  // has one frame after the other.
   bool HasHadFrameSince(const AnimationClock::Moment& moment) const;
 
   bool AnimationsNeedFrame() const { return animations_need_frame_; }
@@ -273,8 +274,8 @@ class AnimationFrameController {
   bool frozen_ = false;
   // When the window's document could first have a frame.
   AnimationClock::Moment rendering_begin_;
-  // When its last frame began, or null before the first.
-  base::TimeTicks frame_begin_;
+  // When the lifecycle of its last frame was done, or null before the first.
+  base::TimeTicks lifecycle_end_;
   // FrameTime().
   base::TimeTicks frame_time_;
   base::WeakPtrFactory<AnimationFrameController> weak_factory_{this};

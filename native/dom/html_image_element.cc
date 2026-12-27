@@ -499,6 +499,10 @@ void HTMLImageElement::SelectSourceURL(
   if (!window) {
     return;
   }
+  if (FindAttribute(u"srcset") ||
+      AsHtmlElement<HTMLPictureElement>(ParentNode(), u"picture")) {
+    window->UpdateViewportSize();
+  }
   ImageCandidate candidate = FindBestFitImageFromPictureParent();
   if (candidate.IsEmpty()) {
     const float source_size = SourceSize(*this);

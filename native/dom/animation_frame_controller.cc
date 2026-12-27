@@ -246,7 +246,7 @@ bool AnimationFrameController::HasHadTimeForFrame() const {
 
 bool AnimationFrameController::HasHadFrameSince(
     const AnimationClock::Moment& moment) const {
-  if (frame_begin_ > moment.time) {
+  if (lifecycle_end_ > moment.time) {
     return true;
   }
   const AnimationClock::Moment now = AnimationClock::CurrentMoment();
@@ -389,7 +389,6 @@ DocumentAnimations& AnimationFrameController::CurrentDocumentAnimations() {
 // takes the frame's time since its zero, the start of the navigation that
 // loaded it, coarsened. Each document has a clock of its own.
 void AnimationFrameController::UpdateAnimationTime(base::TimeTicks frame_time) {
-  frame_begin_ = base::TimeTicks::Now();
   frame_time_ = frame_time;
   const v8::HandleScope handle_scope(isolate_);
   const v8::Context::Scope context_scope(context_->Get(isolate_));
@@ -548,6 +547,7 @@ bool AnimationFrameController::HadFrameSinceStyleChange() const {
 }
 
 void AnimationFrameController::RunPostLifecycleSteps() {
+  lifecycle_end_ = base::TimeTicks::Now();
   style_change_count_of_frame_ = StyleChangeCount();
   if (post_lifecycle_steps_.empty()) {
     return;

@@ -1155,6 +1155,28 @@ gfx::SizeF Window::ViewportSize() const {
                         1 / LayoutZoomFactor());
 }
 
+bool Window::IsViewportSizeOutdated() const {
+  const mitto::Frame* const parent = frame_ ? frame_->Parent() : nullptr;
+  const Window* const parent_window = parent ? parent->DomWindow() : nullptr;
+  const HTMLFrameOwnerElement* const owner = frame_ ? frame_->Owner() : nullptr;
+  // A layout around an SVG document may bring that document's own style up to
+  // date, which what asks here may be in the middle of changing.
+  if (!parent_window || !owner || !HasDocument() ||
+      is_taking_initial_layout_size_ || GetDocument().IsSVGDocument()) {
+    return false;
+  }
+  return HasLayoutSize() ? parent_window->HasHadFrameSince(
+                               owner->GetDocument().LastLayout())
+                         : HasHadFirstLayoutSizeInBlink();
+}
+
+void Window::UpdateViewportSize() {
+  if (IsViewportSizeOutdated()) {
+    // What has changed since that frame counts already.
+    frame_->Owner()->GetDocument().UpdateStyleAndLayout();
+  }
+}
+
 void Window::EnqueueResizeEvents() {
   const auto enqueue = [this](EventTarget& target) {
     mitto::Event* const event =
@@ -1172,20 +1194,26 @@ void Window::SetLayoutSize(const gfx::Size& size) {
   if (is_taking_initial_layout_size_) {
     return;
   }
+  const gfx::Size size_of_styles = layout_size_.value_or(gfx::Size());
   std::optional<gfx::Size> old_size = std::exchange(layout_size_, size);
   if (std::exchange(is_layout_size_provisional_, false)) {
     old_size.reset();
   }
-  if (old_size.value_or(gfx::Size()) != size && HasDocument()) {
-    using ViewportChange = mitto::Document::ViewportChange;
-    ViewportChange change = ViewportChange::kSize;
-    if (!old_size) {
-      change = !awaits_first_layout_size_ && HasHadFirstLayoutSizeInBlink()
-                   ? ViewportChange::kLateFirstSize
-                   : ViewportChange::kFirstSize;
-    }
-    GetDocument().LayoutViewportWasResized(change);
+  const bool is_resized = old_size.value_or(gfx::Size()) != size;
+  if ((!is_resized && size_of_styles == size) || !HasDocument()) {
+    return;
   }
+  using ViewportChange = mitto::Document::ViewportChange;
+  ViewportChange change = ViewportChange::kSize;
+  if (!is_resized) {
+    // Only the styles have seen the provisional size.
+    change = ViewportChange::kLateFirstSize;
+  } else if (!old_size) {
+    change = !awaits_first_layout_size_ && HasHadFirstLayoutSizeInBlink()
+                 ? ViewportChange::kLateFirstSize
+                 : ViewportChange::kFirstSize;
+  }
+  GetDocument().LayoutViewportWasResized(change);
 }
 
 void Window::SetProvisionalLayoutSize(const gfx::Size& size) {
