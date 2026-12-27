@@ -259,6 +259,8 @@ class SVGAnimatedLength final : public SVGAnimatedPropertyBase {
   // of the viewport that the element's box is in, and any other relative unit
   // goes by the style of the nearest box, so layout comes first, or asks.
   float UserUnits();
+  // The same with percentages of `dimension`.
+  float UserUnitsIn(float dimension);
   // Sets the base value and writes it to the attribute.
   void SetBaseValue(const SVGLengthValue& value);
   SVGElement& Element() const { return ContextElement(); }

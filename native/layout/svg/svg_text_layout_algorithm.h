@@ -2,9 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// Puts each character of a <text> where its attributes say, after the lines
-// have put them as they do those of any block. Blink's also puts the texts of a
-// <textPath> on their path, which comes with its box.
+// Puts each character of a <text> where its attributes say, or on the path of
+// its <textPath>, after the lines have put them as they do those of any block.
 //
 // Upstream: third_party/blink/renderer/core/layout/svg/svg_text_layout_algorithm.h
 // Upstream: third_party/blink/renderer/core/layout/svg/svg_text_layout_algorithm.cc
@@ -27,6 +26,7 @@
 
 namespace mitto {
 
+class PathPositionMapper;
 struct SvgTextContentRange;
 
 class SvgTextLayoutAlgorithm {
@@ -54,12 +54,17 @@ class SvgTextLayoutAlgorithm {
     // Whether it is not the first one that its glyphs stand for.
     bool middle = false;
     bool anchored_chunk = false;
+    // Whether it is outside its path, or its <textPath> has none.
+    bool hidden = false;
+    bool in_text_path = false;
 
     bool text_length_resolved = false;
     float inline_size = 0;
     float length_adjust_scale = 1;
     float text_length_shift_x = 0;
     float text_length_shift_y = 0;
+    // How far it is from its path, which SvgFragmentData takes.
+    float baseline_shift = 0;
     uint32_t item_index = 0;
   };
 
@@ -73,6 +78,10 @@ class SvgTextLayoutAlgorithm {
       std::vector<uint32_t>& resolved_descendant_node_starts);
   void AdjustPositionsXY(const ItemWithOffsetList& items);
   void ApplyAnchoring(const ItemWithOffsetList& items);
+  void PositionOnPath(const ItemWithOffsetList& items);
+  void PositionCharacterOnPath(float scaling_factor,
+                               PathPositionMapper* path_mapper,
+                               SvgPerCharacterInfo& info) const;
   PhysicalSize WriteBackToFragmentItems(ItemWithOffsetList& items) const;
 
   bool IsHorizontal() const {
@@ -87,6 +96,7 @@ class SvgTextLayoutAlgorithm {
 
   float ScalingFactorAt(const ItemWithOffsetList& items,
                         uint32_t addressable_index) const;
+  bool IsFirstCharacterInTextPath(uint32_t index) const;
 
   InlineNode inline_node_;
   const PhysicalDirection inline_direction_;

@@ -69,6 +69,7 @@
 #include <string_view>
 
 #include "mitto/dom/element.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/svg_animated_values.h"
 #include "mitto/dom/svg_geometry.h"
@@ -76,10 +77,13 @@
 #include "mitto/dom/svg_lists.h"
 #include "mitto/dom/svg_transforms.h"
 #include "mitto/geometry/affine_transform.h"
+#include "v8/include/cppgc/member.h"
 
 namespace mitto {
 
+class SVGElementRareData;
 class SVGSVGElement;
+class SVGUseElement;
 
 class SVGElement : public Element {
  public:
@@ -158,6 +162,35 @@ class SVGElement : public Element {
                         const std::u16string* new_value) override;
   // Node's: the nonce hides as the element goes into a tree.
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
+  void RemovedFrom(Node& insertion_point) override;
+  void ChildrenChanged(ChildrenChangeType type,
+                       Node& child,
+                       bool by_parser) override;
+
+  // The copies of elements in the shadow trees of <use> elements, their
+  // instances. The element that this one is such a copy of, or null; and the
+  // <use> whose shadow tree it is in, or null.
+  SVGElement* CorrespondingElement() const;
+  void SetCorrespondingElement(SVGElement* corresponding_element);
+  SVGUseElement* GeneratingUseElement() const;
+  bool InUseShadowTree() const;
+  // Whether a <use> of another document names this element, or the one that it
+  // is a copy of, which :target then matches.
+  void SetIsResourceTarget();
+  bool IsResourceTarget() const;
+  // Its own instances.
+  HeapValueVector<cppgc::Member<SVGElement>> InstancesForElement() const;
+  void AddInstance(SVGElement& instance);
+  // Has each <use> with an instance of it build its shadow tree again, and
+  // forgets them.
+  void InvalidateInstances();
+
+  // What ObserveSVGReferenceTarget() tells: another element may have the ID
+  // that the element's URL names.
+  virtual void ReferenceTargetChanged() {}
+  // Marks what goes by this element for layout, such as a <textPath> by its
+  // path.
+  void MarkIncomingReferencesForLayout();
 
  protected:
   // Blink's SvgAttributeChanged(): `name` changed, by the DOM, or by a page
@@ -172,6 +205,10 @@ class SVGElement : public Element {
   // Element's: the copy's event handler content attributes set handlers, as
   // Blink's CloneAttributesFrom() runs them through AttributeChanged().
   void DidCloneAttributes() override;
+  // Element's and EventTarget's: its instances get the same.
+  void InlineStyleChanged(bool is_attribute_behind) override;
+  void DidAddListener(const EventListenerEntry& entry) override;
+  void DidRemoveListener(const EventListenerEntry& entry) override;
 
   // The same object for the attribute on every read, made the first time, as
   // Blink makes its own with the element.
@@ -206,11 +243,20 @@ class SVGElement : public Element {
   SVGAnimatedTransformList* AnimatedTransformList(
       std::u16string_view attribute);
 
+  void AddReferenceTo(SVGElement& target_element);
+  void RemoveAllOutgoingReferences();
+
  private:
+  SVGElementRareData& EnsureSVGRareData();
+  void RemoveAllIncomingReferences();
+  // Gives the attribute, or its lack for a null value, to the instances too.
+  void SynchronizeAttributeInShadowInstances(const QualifiedName& name,
+                                             const std::u16string* value);
   SVGAnimatedPropertyBase* FindAnimated(std::u16string_view attribute,
                                         SVGPairHalf half) const;
 
   HeapVector<SVGAnimatedPropertyBase> animated_values_;
+  cppgc::Member<SVGElementRareData> svg_rare_data_;
   // An animated value writes its attribute back, which it need not read.
   bool synchronizing_ = false;
 };
@@ -219,21 +265,14 @@ class SVGElement : public Element {
 bool IsSVGElement(const Node* node);
 bool IsSVGElementNamed(const Node* node, std::u16string_view local_name);
 
-// Blink's IsOutermostSVGSVGElement(), with no use shadow trees: an svg with no
-// parent, or a parent that is a foreignObject or no SVG element.
+// Blink's IsOutermostSVGSVGElement(): an svg with no parent, or a parent that
+// is a foreignObject or no SVG element, but none that a <use> shows.
 bool IsOutermostSVGSVGElement(const SVGElement& element);
 
-// Whether `element` is an element of SVG that has a box in Chrome and none here
-// yet, such as a <use>, or holds one, so that its extent is not Chrome's.
-bool HoldsSVGElementWithoutBox(const Element& element);
 // Whether the bounds of `element`, an element of SVG that is laid out, may not
-// be Chrome's: it holds such an element, or a text whose font does not tell
-// where the ink of its glyphs is, which bounds are united with.
+// be Chrome's: it is a text, or holds one, whose font does not tell where the
+// ink of its glyphs is, which bounds are united with.
 bool HasKnownGapOfSVGBounds(const Element& element);
-// The box that such an element would be in, or what is in a <textPath>, or null
-// for any other element and for one that has no box in Chrome either. It does
-// not tell the children that a <switch> passes over.
-const LayoutObject* BoxAroundElementWithoutBox(SVGElement& element);
 
 }  // namespace mitto
 

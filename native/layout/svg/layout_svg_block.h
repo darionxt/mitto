@@ -41,7 +41,7 @@ class LayoutSVGBlock : public LayoutBlockFlow {
  public:
   LayoutSVGBlock(SVGElement* element, SvgType type);
 
-  AffineTransform LocalToSVGParentTransform() const final;
+  AffineTransform LocalToSVGParentTransform() const override;
   AffineTransform LocalSVGTransform() const final;
   void SetNeedsTransformUpdate() final;
 

@@ -23,13 +23,43 @@
 #include <optional>
 #include <string>
 
+#include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_names.h"
+#include "mitto/dom/id_target_observer.h"
+#include "mitto/dom/node.h"
 #include "mitto/dom/qualified_name.h"
+#include "mitto/dom/svg_element.h"
 #include "url/gurl.h"
+#include "url/url_util.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
+
+namespace {
+
+class SVGElementReferenceObserver final : public IdTargetObserver {
+ public:
+  SVGElementReferenceObserver(SVGElement& element,
+                              Node& scope,
+                              const std::u16string& id)
+      : IdTargetObserver(scope, id), element_(&element) {}
+
+  void Trace(cppgc::Visitor* visitor) const override {
+    IdTargetObserver::Trace(visitor);
+    visitor->Trace(element_);
+  }
+
+  void IdTargetChanged() override { element_->ReferenceTargetChanged(); }
+
+ private:
+  // Blink's holds it weakly, from outside the registry.
+  cppgc::Member<SVGElement> element_;
+};
+
+}  // namespace
 
 bool IsSVGURIReferenceAttribute(const QualifiedName& name) {
   return name.local_name == u"href" &&
@@ -52,6 +82,27 @@ bool IsLocalSVGReference(const std::u16string& href, const Document& document) {
   }
   return document.CompleteUrl(href).GetWithoutRef() ==
          GURL(document.url()).GetWithoutRef();
+}
+
+std::u16string SVGFragmentIdentifier(const std::optional<std::u16string>& href,
+                                     const Document& document) {
+  if (!href || !IsLocalSVGReference(*href, document)) {
+    return std::u16string();
+  }
+  const GURL url = document.CompleteUrl(*href);
+  return url.has_ref()
+             ? std::u16string(
+                   url::UrlEscapeDecoder(url.ref(),
+                                         url::DecodeUrlMode::kUtf8OrIsomorphic)
+                       .view())
+             : std::u16string();
+}
+
+IdTargetObserver* ObserveSVGReferenceTarget(SVGElement& context_element,
+                                            Node& scope,
+                                            const std::u16string& id) {
+  return bindings::MakeGarbageCollected<SVGElementReferenceObserver>(
+      context_element, scope, id);
 }
 
 }  // namespace mitto

@@ -28,34 +28,14 @@
 #include "mitto/bindings/v8_svg_fe_image_element.h"
 #include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/document.h"
-#include "mitto/dom/event_path.h"
 #include "mitto/dom/id_target_observer.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/svg_uri_reference.h"
+#include "mitto/dom/tree_scope.h"
 #include "mitto/dom/window.h"
 #include "url/gurl.h"
-#include "url/url_util.h"
 
 namespace mitto {
-
-// SVGElementReferenceObserver: an element of the ID that the href names came
-// or went, so the element builds its resource again.
-class SVGFEImageTargetObserver final : public IdTargetObserver {
- public:
-  SVGFEImageTargetObserver(SVGFEImageElement& element, const std::u16string& id)
-      : IdTargetObserver(EventPath::TreeScopeRootOf(element), id),
-        element_(&element) {}
-
-  void Trace(cppgc::Visitor* visitor) const override {
-    IdTargetObserver::Trace(visitor);
-    visitor->Trace(element_);
-  }
-
-  void IdTargetChanged() override { element_->BuildPendingResource(); }
-
- private:
-  cppgc::Member<SVGFEImageElement> element_;
-};
 
 // static
 SVGFEImageElement* SVGFEImageElement::Create(Document& document) {
@@ -95,6 +75,10 @@ void SVGFEImageElement::SvgAttributeChanged(const QualifiedName& name) {
   }
 }
 
+void SVGFEImageElement::ReferenceTargetChanged() {
+  BuildPendingResource();
+}
+
 void SVGFEImageElement::BuildPendingResource() {
   ClearResourceReferences();
   if (!IsConnected()) {
@@ -105,29 +89,15 @@ void SVGFEImageElement::BuildPendingResource() {
   // string, which names nothing of the document and completes to no URL.
   const std::optional<std::u16string> href = SVGHrefString(*this);
   if (href && IsLocalSVGReference(*href, GetDocument())) {
-    ObserveTarget(*href);
+    // Blink finds the element to draw it, which a Page does not.
+    Node& scope = OriginatingTreeScopeOf(*this);
+    if (const std::u16string id = SVGFragmentIdentifier(href, GetDocument());
+        !id.empty()) {
+      target_id_observer_ = ObserveSVGReferenceTarget(*this, scope, id);
+    }
     return;
   }
   FetchImageResource(href);
-}
-
-void SVGFEImageElement::ObserveTarget(const std::u16string& href) {
-  // SVGURIReference::ObserveTarget(): the ID is the fragment of the URL, its
-  // escapes decoded, and a change of its element builds the resource again,
-  // which loads if the URL names another document by then. Blink finds the
-  // element to draw it, which a Page does not.
-  const GURL url = GetDocument().CompleteUrl(href);
-  if (!url.has_ref()) {
-    return;
-  }
-  const std::u16string id(
-      url::UrlEscapeDecoder(url.ref(), url::DecodeUrlMode::kUtf8OrIsomorphic)
-          .view());
-  if (id.empty()) {
-    return;
-  }
-  target_id_observer_ =
-      bindings::MakeGarbageCollected<SVGFEImageTargetObserver>(*this, id);
 }
 
 void SVGFEImageElement::FetchImageResource(

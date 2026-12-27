@@ -95,6 +95,9 @@ struct SvgFragmentData final : public cppgc::GarbageCollected<SvgFragmentData> {
   float length_adjust_scale = 1;
   // In degrees.
   float angle = 0;
+  // In a <textPath>, how far `angle` moves it across the line from its path.
+  float baseline_shift = 0;
+  bool in_text_path = false;
 };
 
 class FragmentItem final {
@@ -389,6 +392,8 @@ class FragmentItem final {
                bool is_hidden_due_to_layout);
 
   AffineTransform BuildSvgTransformForLengthAdjust() const;
+  AffineTransform BuildSvgTransformForTextPath(
+      const AffineTransform& length_adjust) const;
   // How long the text is that has no glyphs.
   LayoutUnit FlowControlInlineSize() const;
   // Of the glyphs, along the line, or nullopt where LacksInkBounds().
