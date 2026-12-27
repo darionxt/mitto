@@ -1936,7 +1936,12 @@ _FROM_NETWORK = _timing(received_bytes=100)
 
 
 def _image_priorities(
-    session: _Session, page: str, *, protocol: str = "h2", timing: bytes = _FROM_NETWORK
+    session: _Session,
+    page: str,
+    *,
+    protocol: str = "h2",
+    timing: bytes = _FROM_NETWORK,
+    start: dict[str, object] = _DEFAULT_START,
 ) -> tuple[dict[str, list[str]], dict[str, int]]:
     """Load `page`, which came over `protocol`, until its promise `done` settles, and return the priorities that each
     image's request had, by the name of the image, and the request's number."""
@@ -1944,7 +1949,7 @@ def _image_priorities(
     images: dict[int, str] = {}
     priorities: dict[str, list[str]] = {}
     script = None
-    session.start()
+    session.start(start)
     _respond(session, 0, _DOCUMENT_URL, "text/html", protocol=protocol, timing=timing)
     _body(session, 0, page.encode())
     _end(session, 0)
@@ -2060,6 +2065,33 @@ def test_an_image_is_raised_before_it_follows_a_redirect_to_a_server_that_may_se
         number, priority = struct.unpack("<QB", payload)
         assert (message_type, number, _PRIORITIES[priority]) == (_REQUEST_PRIORITY, numbers["seen"], in_view)
     assert session.receive() == (_FOLLOW_REDIRECT, struct.pack("<Q", numbers["seen"]))
+    assert session.close() == 0
+
+
+def test_an_image_is_raised_after_the_collection_of_another_with_its_load(session: _Session) -> None:
+    # A lazy image out of the document waits for ever, and nothing keeps it. The load that it asked for first starts for
+    # the other one, and then holds a client that is gone.
+    case = image_priorities.Case(
+        "",
+        script="""
+          const gone = (() => {
+            const image = new Image(9, 9);
+            image.loading = "lazy";
+            image.src = "seen";
+            return new WeakRef(image);
+          })();
+          await frames(1);
+          document.body.insertAdjacentHTML("beforeend", `<img src=seen width=9 height=9 class=below>`);
+          await frames(2);
+          await gc({type: "major", execution: "async"});
+          if (gone.deref()) finish("not collected");
+          document.querySelector("img").className = "in";
+        """,
+    )
+
+    priorities, _ = _image_priorities(session, case.page(), start=_with_features(v8_flags=["--expose-gc"]))
+
+    assert priorities == image_priorities.CHROME["img"]
     assert session.close() == 0
 
 

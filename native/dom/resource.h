@@ -145,7 +145,6 @@ enum class ResourceStatus {
   kDecodeError,
 };
 
-// Hears of a resource's end. The resource holds its clients weakly.
 // Whether an image is in the view of its frame, by what shows it.
 enum class ImageVisibility {
   kNotVisible,
@@ -154,6 +153,7 @@ enum class ImageVisibility {
   kVisible,
 };
 
+// Hears of a resource's end. The resource holds its clients weakly.
 class ResourceClient : public cppgc::GarbageCollectedMixin {
  public:
   // Once the resource has all of its body, or failed, and at once for one

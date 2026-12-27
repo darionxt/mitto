@@ -1104,7 +1104,7 @@ void ResourceFetcher::StartLoad(Resource& resource,
   resource.SetPriorityCallback(base::BindRepeating(
       &ResourceLoader::DidChangePriority, loader->GetWeakPtr()));
   if (params.type == ResourceType::kImage && params.url.SchemeIsHTTPOrHTTPS()) {
-    not_loaded_images_.push_back(&resource);
+    not_loaded_images_.PushBackInPlaceOfGone(&resource);
     if (CanRaiseImage(resource)) {
       document_->RequestLayoutInFrame(LayoutReason::kLoadingImages);
     }
@@ -1348,14 +1348,18 @@ void ResourceFetcher::ScheduleStaleRevalidate(Resource& resource) {
           cppgc::WeakPersistent<Resource>(&resource)));
 }
 
-void ResourceFetcher::UpdateImagePriorities() {
+void ResourceFetcher::ForgetEndedImages() {
   not_loaded_images_.EraseIf(
-      [](const Resource* image) { return image->IsLoaded(); });
+      [](const Resource* image) { return !image || image->IsLoaded(); });
+}
+
+void ResourceFetcher::UpdateImagePriorities() {
+  ForgetEndedImages();
   // Filled once an image needs it.
   std::optional<absl::flat_hash_set<const Resource*>> visible_by_styles;
   for (Resource* const image : not_loaded_images_.ToVector()) {
     // One may have ended as another was raised.
-    if (!image->IsLoading()) {
+    if (!image || !image->IsLoading()) {
       continue;
     }
     image_fetched_ = true;
@@ -1396,15 +1400,16 @@ bool ResourceFetcher::MayShowNewPriority(const Resource& resource) const {
 bool ResourceFetcher::NeedsLayoutForImages() const {
   return std::ranges::any_of(
       not_loaded_images_.ToVector(), [this](const Resource* image) {
-        return image->IsLoading() && CanRaiseImage(*image) &&
+        return image && image->IsLoading() && CanRaiseImage(*image) &&
                image->MayShowImage() && MayShowNewPriority(*image);
       });
 }
 
 bool ResourceFetcher::DidUpdateImagesInFrame() {
+  ForgetEndedImages();
   bool needs_another = false;
   for (Resource* const image : not_loaded_images_.ToVector()) {
-    if (!image->IsLoading() || !CanRaiseImage(*image)) {
+    if (!image || !image->IsLoading() || !CanRaiseImage(*image)) {
       continue;
     }
     if (MayShowNewPriority(*image)) {

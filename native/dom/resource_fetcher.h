@@ -305,6 +305,9 @@ class ResourceFetcher final : public cppgc::GarbageCollected<ResourceFetcher> {
   // Before the request of `resource` follows a redirect to `url`: a layout that
   // an image has missed comes now, if its next server may see the priority.
   void DidRedirect(Resource& resource, const GURL& url);
+  // Takes the images that have ended, or that the collector took, from those
+  // that load.
+  void ForgetEndedImages();
   // Whether a new priority of `resource`, which loads, would show: to its
   // server, or as it goes sooner.
   bool MayShowNewPriority(const Resource& resource) const;
@@ -334,8 +337,9 @@ class ResourceFetcher final : public cppgc::GarbageCollected<ResourceFetcher> {
   // The resources whose fetch holds the document's load event back.
   HeapVector<Resource> blocking_;
   // The images that the Session loads, or will once they stop waiting, until
-  // the first look at them after they have ended.
-  HeapVector<Resource> not_loaded_images_;
+  // the first look at them after they have ended. It holds none, as one whose
+  // load is cancelled may go before that look.
+  WeakHeapVector<Resource> not_loaded_images_;
   // Whether the preload scanner has asked for an image, after which it
   // lowers late scripts and style sheets.
   bool image_fetched_ = false;
