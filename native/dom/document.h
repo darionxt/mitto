@@ -244,6 +244,9 @@ enum class LayoutReason {
   kSizesOfFrames,
   // A ResizeObserver observes an element of the document.
   kResizeObservers,
+  // An IntersectionObserver observes an element of the document or of a frame
+  // in it, which a layout or a scroll can move into its root or out.
+  kIntersectionObservers,
   // A frame in the document, or one in that, listens for the change of a media
   // query, whose answer can go by the style of the element that holds it, or
   // the document's own queries are to be answered again.
@@ -772,6 +775,20 @@ class Document : public Node {
   // Blink's frame has every document's then, but for one whose rendering waits.
   // The next change brings a frame.
   void UpdateLayoutForResizeObservers();
+  // Something in the document is at another scroll offset, which moves what is
+  // in it for an IntersectionObserver.
+  void DidScroll();
+  // LocalFrameView::SetIntersectionObservationState() with kRequired: the next
+  // frame updates the boxes for the IntersectionObservers, also while the
+  // rendering of this document waits, as ShouldThrottleRendering() has it.
+  void RequireIntersectionUpdate();
+  // Updates them if one is required and the rendering waits. A document that
+  // renders has had them updated by its frame.
+  void UpdateLayoutForRequiredIntersections();
+  // Whether a frame has updated the boxes for
+  // LayoutReason::kIntersectionObservers since the last call, as Blink's
+  // LocalFrameView notes in its intersection_observation_state_.
+  bool TakeNeedsIntersectionUpdate();
   // What hears of each image that CSS of the document names, or that an
   // attribute stands for.
   scoped_refptr<CssImageNames> StyleImageNames();
@@ -1901,10 +1918,23 @@ class Document : public Node {
   // Its window's frames wait for its autofocus candidates, if any, while it
   // is the window's document.
   void AutofocusCandidatesChanged();
-  // UpdateStyleAndLayoutTree(). If `is_for_one_element`, whose style a script
-  // reads, it lays out only for images that wait for the size of a container,
-  // as the script can tell from an anchored box whether it was laid out.
-  void UpdateLayoutTreeAndImages(bool is_for_one_element);
+  enum class LayoutTreeUpdate {
+    kForAllElements,
+    // For one whose style a script reads. This lays out only for images that
+    // wait for the size of a container, as the script can tell from an anchored
+    // box whether it was laid out.
+    kForOneElement,
+    // For all, with the documents around laid out, or in a layout of the next.
+    kAfterDocumentsAround,
+  };
+  // UpdateStyleAndLayoutTree() for the document alone, whose element around it
+  // has its style.
+  void UpdateLayoutTreeAndImages(LayoutTreeUpdate update);
+  // UpdateStyleAndLayout() for the documents around a frame's, whose layout
+  // gives its viewport its size. False if there is none that is to be laid out.
+  bool LayOutDocumentsAround();
+  // Whether the element that holds the frame takes its size from the document.
+  bool SizesElementOfFrame() const;
   // Takes what has closed out of the top layer if its last style leaves it no
   // place there. Returns whether there was any.
   bool RemoveFinishedTopLayerElements();
@@ -1934,9 +1964,11 @@ class Document : public Node {
   // if there is one, as the document's own styles go by it.
   void UpdateStyleOfFrameOwner();
   // Blink's update of the styles at the end of FinishedParsing() lays out the
-  // document around a frame's if the styles in the frame go by the viewport,
-  // which has its first size before the load event then. Here that is so where
-  // a page can tell, and otherwise noted.
+  // document around a frame's if the styles in the frame go by the viewport or
+  // by a layout, so that the viewport has its first size before the load event.
+  // Here that is so where a page can tell, and otherwise noted. The styles are
+  // made for it only if somebody listens for `resize` by now or a rule asks for
+  // a container.
   void UpdateViewportAfterParsing();
   bool HasViewportDependentMediaQueries();
   void EvaluateMediaQueryListIfNeeded();
@@ -2142,6 +2174,11 @@ class Document : public Node {
   // Between a layout for LayoutReason::kPositionFallbacks and
   // UpdatePositionFallbacksInFrame().
   bool updates_position_fallbacks_ = false;
+  // Since RequireIntersectionUpdate().
+  bool requires_intersection_update_ = false;
+  // Between a layout for LayoutReason::kIntersectionObservers and
+  // TakeNeedsIntersectionUpdate().
+  bool needs_intersection_update_ = false;
   // Since MediaQueryAffectingValueChanged().
   bool evaluate_media_queries_on_style_recalc_ = false;
   cppgc::Member<RenderBlockingResourceManager>

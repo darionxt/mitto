@@ -139,6 +139,18 @@ Element::FocusableState TextControlInnerEditorElement::SupportsFocus() const {
   return FocusableState::kNotFocusable;
 }
 
+std::u16string TextControlInnerEditorElement::FilterBeforeTextInserted(
+    const std::u16string& text) {
+  Element* const host = OwnerShadowHost();
+  return host ? host->FilterBeforeTextInserted(text) : text;
+}
+
+void TextControlInnerEditorElement::NotifyEditableContentChanged() {
+  if (Element* const host = OwnerShadowHost()) {
+    host->NotifyEditableContentChanged();
+  }
+}
+
 scoped_refptr<const ComputedStyle>
 TextControlInnerEditorElement::CustomStyleForLayoutObject(StyleEngine& engine) {
   Element* const host = OwnerShadowHost();

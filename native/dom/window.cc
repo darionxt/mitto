@@ -110,6 +110,7 @@
 #include "mitto/dom/idb_factory.h"
 #include "mitto/dom/idle_task_controller.h"
 #include "mitto/dom/input_device_capabilities.h"
+#include "mitto/dom/intersection_observer_controller.h"
 #include "mitto/dom/location.h"
 #include "mitto/dom/media_query_list.h"
 #include "mitto/dom/modulator.h"
@@ -476,6 +477,7 @@ void Window::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(visual_viewport_);
   visitor->Trace(viewport_);
   visitor->Trace(resize_observer_controller_);
+  visitor->Trace(intersection_observer_controller_);
   visitor->Trace(style_media_);
   visitor->Trace(navigation_);
   visitor->Trace(modulator_);
@@ -864,6 +866,14 @@ ResizeObserverController& Window::EnsureResizeObserverController() {
         bindings::MakeGarbageCollected<ResizeObserverController>();
   }
   return *resize_observer_controller_;
+}
+
+IntersectionObserverController& Window::EnsureIntersectionObserverController() {
+  if (!intersection_observer_controller_) {
+    intersection_observer_controller_ =
+        bindings::MakeGarbageCollected<IntersectionObserverController>(*this);
+  }
+  return *intersection_observer_controller_;
 }
 
 mitto::Viewport* Window::Viewport() {

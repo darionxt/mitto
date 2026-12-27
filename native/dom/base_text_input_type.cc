@@ -79,6 +79,32 @@ bool BaseTextInputType::PatternMismatch(std::u16string_view value) const {
   return PatternMismatchPerValue(value);
 }
 
+int32_t BaseTextInputType::MaxLength() const {
+  return GetElement().MaxLength();
+}
+
+bool BaseTextInputType::TooLong() const {
+  const int32_t max = GetElement().MaxLength();
+  // Return false for the default value or a value set by a script even if
+  // it is longer than maxLength.
+  return max >= 0 && GetElement().HasDirtyValue() &&
+         GetElement().LastChangeWasUserEdit() &&
+         GetElement().Value().length() > static_cast<size_t>(max);
+}
+
+bool BaseTextInputType::TooShort() const {
+  const int32_t min = GetElement().MinLength();
+  // Return false for the default value or a value set by a script even if
+  // it is shorter than minLength.
+  if (min <= 0 || !GetElement().HasDirtyValue() ||
+      !GetElement().LastChangeWasUserEdit()) {
+    return false;
+  }
+  // An empty string is excluded from minlength check.
+  const size_t length = GetElement().Value().length();
+  return length > 0 && length < static_cast<size_t>(min);
+}
+
 bool BaseTextInputType::PatternMismatchPerValue(
     std::u16string_view value) const {
   const std::u16string* const raw_pattern =
