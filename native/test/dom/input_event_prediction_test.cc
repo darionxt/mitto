@@ -99,6 +99,10 @@ TEST(InputEventPrediction, NeedsFourMoves) {
   leave.type = WebMouseEvent::Type::kMouseLeave;
   EXPECT_EQ(prediction.HandleEvents(leave, {}).size(), 0u);
   EXPECT_EQ(count(MoveTo(1, 1, 85)), 0u);
+  EXPECT_EQ(count(MoveTo(1, 1, 93)), 0u);
+  EXPECT_EQ(count(MoveTo(1, 1, 101)), 0u);
+  prediction.Reset();
+  EXPECT_EQ(count(MoveTo(1, 1, 109)), 0u);
 }
 
 // One event for each interval between the moves, up to 25 ms on, on the line
