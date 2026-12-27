@@ -81,6 +81,7 @@ class DateTimeEditElement final : public HTMLDivElement {
   static DateTimeEditElement* Create(Document& document);
 
   explicit DateTimeEditElement(Document& document);
+  ~DateTimeEditElement() override;
 
   // SetValueAsDate(), or SetEmptyValue() for no value, when `date` only says
   // of which type the value is.

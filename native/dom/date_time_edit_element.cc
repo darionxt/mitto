@@ -289,6 +289,8 @@ DateTimeEditElement* DateTimeEditElement::Create(Document& document) {
 DateTimeEditElement::DateTimeEditElement(Document& document)
     : HTMLDivElement(document) {}
 
+DateTimeEditElement::~DateTimeEditElement() = default;
+
 void DateTimeEditElement::SetValue(const LayoutParameters& parameters,
                                    const DateComponents& date,
                                    bool has_value) {
