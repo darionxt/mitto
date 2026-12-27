@@ -146,7 +146,8 @@ std::u16string StringifyMargin(const std::vector<Length>& margin) {
       text += SixDigitNumberText(length.Percent());
       text += u'%';
     } else {
-      text += base::NumberToString16(static_cast<int>(length.Pixels()));
+      text +=
+          base::NumberToString16(base::saturated_cast<int>(length.Pixels()));
       text += u"px";
     }
   }

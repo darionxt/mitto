@@ -8,6 +8,7 @@
 
 #include "base/check.h"
 #include "base/check_op.h"
+#include "base/numerics/safe_conversions.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/node.h"
@@ -42,7 +43,7 @@ LayoutUnit ComputeMargin(const Length& length,
                          float zoom) {
   if (length.IsPercent()) {
     return LayoutUnit(
-        static_cast<int>(reference_length * length.Percent() / 100.0));
+        base::saturated_cast<int>(reference_length * length.Percent() / 100.0));
   }
   DCHECK(length.IsFixed());
   return LayoutUnit(length.Pixels() * zoom);
