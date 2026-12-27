@@ -469,6 +469,15 @@ void SessionHistory::SetCurrentProtectUrl(uint64_t frame_id, bool protect) {
   node->entry->set_item(item);
 }
 
+void SessionHistory::SetCurrentScrollOffset(uint64_t frame_id,
+                                            const HistoryItem& item) {
+  Node& root = entries_[current_].root;
+  if (Node* const node = frame_id == 0 ? &root : FindNode(root, frame_id);
+      node && node->entry && IsOfItem(*node->entry, item)) {
+    node->entry->set_scroll_offset(item.scroll_offset);
+  }
+}
+
 void SessionHistory::UpdateCurrentItem(const HistoryItem& item) {
   FrameNavigationEntry& entry = *entries_[current_].root.entry;
   if (IsOfItem(entry, item)) {

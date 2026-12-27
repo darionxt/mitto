@@ -176,6 +176,15 @@ bool AreInSameProcess(const Document& a, const Document& b) {
          IsInSameProcess(window_a->Process(), window_b->Process());
 }
 
+// Whether a scroll into view in the frame of `document` can continue in the
+// frame of `parent`, whose element shows it.
+bool AllowedToPropagateToParent(const Document& document,
+                                const Document& parent,
+                                const ScrollIntoViewParams& params) {
+  return params.cross_origin_boundaries ||
+         Window::CanAccessFrame(*parent.DefaultView(), *document.DefaultView());
+}
+
 }  // namespace
 
 namespace scroll_into_view_util {
@@ -280,8 +289,7 @@ bool ScrollRectToVisible(const LayoutObject& target,
       }
     }
 
-    // Otherwise, we're bubbling across a frame boundary, which the origins of
-    // the frames do not prevent.
+    // Otherwise, we're bubbling across a frame boundary.
     Document* document = &box->GetDocument();
     HTMLFrameOwnerElement* owner = FrameOwnerOf(*document);
     if (is_fixed_to_frame) {
@@ -299,7 +307,8 @@ bool ScrollRectToVisible(const LayoutObject& target,
         document->UpdateStyleAndLayout();
       }
     }
-    if (!owner) {
+    if (!owner ||
+        !AllowedToPropagateToParent(*document, owner->GetDocument(), params)) {
       return has_stand_in_layout;
     }
     const bool is_in_same_process =
