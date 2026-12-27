@@ -44,6 +44,12 @@
   const shape = (attributes = "id=t x=20 y=20") => `<rect width=50 height=50 ${attributes} />`;
   const filters = (content, attributes = "") => `<svg width=0 height=0 style="position: absolute"><filter id=f
     ${attributes}>${content}</filter></svg>`;
+  const above = "position: relative; z-index: 1";
+  const tall = `<div style="${above}; height: 100px; overflow: clip"></div>`;
+  const cut = (overflow) => `<div style="height: 100px; overflow: ${overflow}"><div style="height: 50px"></div>
+    <div style="${above}; height: 50px"></div></div>`;
+  const columns = (content) =>
+    `<div style="width: 120px; height: 50px; columns: 2; column-gap: 0; column-fill: auto">${content}</div>`;
   const foreign = "<foreignObject id=t width=50 height=50></foreignObject>";
   const gif = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
   const wide = "x=-1 y=-1 width=3 height=3";
@@ -255,6 +261,10 @@
     filter_without_effect: all(filters("") + target("filter: url(#f)")),
     filter_without_effect_and_one: all(filters("") + target("filter: url(#f) grayscale(1)")),
     filter_of_no_width: all(filters("<feOffset />", "width=0") + target("filter: url(#f)")),
+    filter_of_a_calculated_width: all(
+      filters("<feOffset />", 'filterUnits=userSpaceOnUse width="calc(100% - 10px)" height=50') +
+        target("filter: url(#f)"),
+    ),
     filter_named_as_its_source: all(filters("<feOffset result=SourceGraphic />") + target("filter: url(#f)")),
     svg_filter_without_effect: filters("") + svg(shape('id=t x=20 y=20 filter="url(#f)"')),
     svg_filter_missing: svg(shape('id=t x=20 y=20 filter="url(#nothing)"')),
@@ -305,6 +315,27 @@
     svg_inner_cuts_off: svg(shape() + `<svg x=90 y=20 width=50 height=50>${shape("x=-60")}</svg>`),
     svg_inner_shadow: svg(
       shape() + `<svg x=90 y=20 width=50 height=50 style="filter: drop-shadow(-25px 0 red)">${shape("")}</svg>`,
+    ),
+
+    // What covers the bounds of a turned box only, in its space or in the page's.
+    turned_beside: all(target() + beside("transform: rotate(45deg)")),
+    turned_over: all(target() + box(75, 20, 50, 50, "transform: rotate(45deg)")),
+    svg_shape_turned_beside: svg(shape() + shape('x=90 y=20 transform="rotate(45 115 45)"')),
+
+    // Two columns of 60 by 50 pixels below the target, and above it a box in both, one in a box that is in both, and
+    // one in the second alone.
+    column_covers: all(columns(tall) + box(65, 5, 20, 20, "", "", "t")),
+    column_covers_below: all(columns(tall) + box(5, 55, 20, 20, "", "", "t")),
+    column_beside: all(columns(tall) + box(125, 5, 20, 20, "", "", "t")),
+    column_covers_in_box: all(columns(cut("clip")) + box(65, 5, 20, 20, "", "", "t")),
+    column_in_unbroken_box: all(columns(cut("hidden")) + box(65, 5, 20, 20, "", "", "t")),
+    column_covers_clipped: all(
+      columns(`<div style="height: 50px"></div><div style="${above}; height: 50px; clip-path: inset(20px)"></div>`) +
+        box(75, 15, 10, 10, "", "", "t"),
+    ),
+    column_clipped: all(
+      columns(`<div style="height: 50px"></div><div style="${above}; height: 50px; clip-path: inset(20px)"></div>`) +
+        box(62, 2, 10, 10, "", "", "t"),
     ),
 
     // An inline target, whose descendants count as its own.
@@ -552,6 +583,7 @@
     covered_elsewhere: [target(), "", "", box(120, 80, 50, 50)],
     beside: [target(), "", "", box(160, 10, 50, 50)],
     beside_between_pixels: [target(), "left: 10.4px", "", box(160, 10, 50, 50)],
+    covered_where_rounded: [target(), "width: 100.6px", "", box(110.8, 10, 20, 20)],
     border: [target(), "border: 20px solid", "", box(180, 10, 50, 50)],
     border_covered: [target(), "border: 20px solid", "", box(190, 10, 50, 50)],
     padding_covered: [target(), "padding: 20px", "", box(190, 10, 50, 50)],
