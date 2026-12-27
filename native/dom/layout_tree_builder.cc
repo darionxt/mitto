@@ -643,9 +643,15 @@ void DetachPseudoElements(Element& element, bool keeps_animated) {
     return;
   }
   for (const PseudoId pseudo_id : kElementChildPseudoOrder) {
-    if (pseudo_id != kPseudoIdNone &&
-        !HasPseudoElementAnimations(element, pseudo_id)) {
+    if (pseudo_id == kPseudoIdNone) {
+      continue;
+    }
+    if (!HasPseudoElementAnimations(element, pseudo_id)) {
       element.SetPseudoElement(pseudo_id, nullptr);
+    } else if (PseudoElement* const pseudo_element =
+                   element.GetPseudoElement(pseudo_id)) {
+      // It lost this along with its box.
+      pseudo_element->BoxState().parent = &element;
     }
   }
 }

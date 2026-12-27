@@ -27,6 +27,7 @@
 namespace mitto {
 
 class Element;
+class PseudoElement;
 
 // https://drafts.csswg.org/css-pseudo-4/#CSSPseudoElement-interface
 class CSSPseudoElement final : public bindings::ScriptWrappable {
@@ -56,6 +57,10 @@ class CSSPseudoElement final : public bindings::ScriptWrappable {
   // The same by the pseudo-element and the name in its parentheses. Null for
   // one that has no object or, in a view transition, that is no child of this.
   CSSPseudoElement* Pseudo(PseudoId pseudo_id, std::u16string_view argument);
+
+  // The object of `pseudo_element`, or null for one that has none or whose
+  // element is in no document.
+  static CSSPseudoElement* From(PseudoElement& pseudo_element);
 
   // ConvertTypeToSupportedPseudoId(): the pseudo-element that `type` names and
   // the name in its parentheses, or kPseudoIdNone.
