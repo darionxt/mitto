@@ -489,6 +489,7 @@ PlatformMetrics LoadedFace::GetMetrics(float size, bool is_slanted) const {
                                     : MeasureLetter('x', size, is_slanted),
       .cap_height = heights_.cap_height ? scale(heights_.cap_height)
                                         : MeasureLetter('H', size, is_slanted),
+      .underline_thickness = scale(heights_.underline_thickness),
   };
   if (engine_ == FontEngine::kDirectWrite) {
     const Table head(face, FontTag("head"));
@@ -516,6 +517,11 @@ LoadedFace::Heights LoadedFace::ReadHeights() const {
     heights.x_height = read(86, HB_OT_METRICS_TAG_X_HEIGHT);
     heights.cap_height = read(88, HB_OT_METRICS_TAG_CAP_HEIGHT);
   }
+  // No font without this table gets past the sanitizer. Whether DirectWrite
+  // varies the number too was not measured.
+  heights.underline_thickness =
+      Table(*hb_font_get_face(font_.get()), FontTag("post")).Signed(10) +
+      GetVariation(font_.get(), HB_OT_METRICS_TAG_UNDERLINE_SIZE);
   if (engine_ == FontEngine::kDirectWrite) {
     SetLineForDirectWrite(heights);
   } else {

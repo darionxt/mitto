@@ -56,6 +56,10 @@ const char* LayoutSVGTransformableContainer::GetName() const {
   return "LayoutSVGTransformableContainer";
 }
 
+bool LayoutSVGTransformableContainer::HasAdditionalTransform() const {
+  return false;
+}
+
 bool LayoutSVGTransformableContainer::IsChildAllowed(
     LayoutObject* child,
     const ComputedStyle& style) const {
