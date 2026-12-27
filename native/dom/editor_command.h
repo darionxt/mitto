@@ -46,6 +46,7 @@
 namespace mitto {
 
 class Document;
+class KeyboardEvent;
 
 enum class EditingTriState : uint8_t {
   kFalse,
@@ -86,6 +87,26 @@ class EditorCommand {
 bool DeleteByKey(Document& document,
                  DeleteDirection direction,
                  TextGranularity granularity);
+
+// The user's key of `keypress` puts a line into the selection: a paragraph, or
+// a line break if `is_line_break` or where only plain text goes. A beforeinput
+// event and a textInput event come first, which listeners may cancel. Returns
+// whether the key has had its effect. A frame shows `document`.
+bool InsertNewlineByKey(Document& document,
+                        const KeyboardEvent& keypress,
+                        bool is_line_break);
+
+// The same with a tab, whose beforeinput event is only for a key with Shift.
+bool InsertTabByKey(Document& document, const KeyboardEvent& keypress);
+
+// The same with the text of the key.
+bool InsertTextByKey(Document& document, const KeyboardEvent& keypress);
+
+// The user's key takes the last edit back, or makes the last one that was taken
+// back again, unless a listener of the editing host that it was in cancels its
+// beforeinput event. Returns whether there was one. A frame shows `document`.
+bool UndoByKey(Document& document);
+bool RedoByKey(Document& document);
 
 // The user's key selects all (FrameSelection::SelectAll()). Returns whether it
 // may: not in an editing host that looks empty. A frame shows `document`.

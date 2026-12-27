@@ -199,6 +199,12 @@ bool KeyboardEventManager::HandleAccessKey(Frame& frame,
 // static
 void KeyboardEventManager::DefaultKeyboardEventHandler(Frame& frame,
                                                        KeyboardEvent& event) {
+  if (event.Type() == u"keypress") {
+    if (HandleEditingKeyboardEvent(frame.DomWindow()->GetDocument(), event)) {
+      event.SetDefaultHandled();
+    }
+    return;
+  }
   // Nothing here is for the keydown of an input method, of the key code 229.
   if (event.Type() != u"keydown" || event.KeyCode() == 0xE5) {
     return;

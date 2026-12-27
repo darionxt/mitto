@@ -44,6 +44,7 @@
 
 namespace mitto {
 
+class Document;
 class Element;
 class Node;
 
@@ -106,6 +107,10 @@ bool IsHTMLElementNamed(const Node& node, std::u16string_view name);
 bool IsTabSpanElement(const Node& node);
 // The one that `node`, a text, is in, or null.
 Element* TabSpanElementOf(const Node& node);
+// A new one, with a tab in it.
+Element* CreateTabSpanElement(Document& document);
+// The nearest link around `position`, itself null for none, or null.
+Element* EnclosingAnchorElement(const Position& position);
 // Whether `node` is a table with a box.
 bool IsDisplayInsideTable(const Node* node);
 // Whether `node` has a box that is not in a line, and whether that is a
@@ -143,16 +148,19 @@ uint32_t CaretMinOffset(const Node& node);
 uint32_t PreviousGraphemeBoundaryOf(const Node& node, uint32_t current);
 uint32_t NextGraphemeBoundaryOf(const Node& node, uint32_t current);
 
-// How far PreviousPositionOf() goes back in a text.
+// How far these go in a text.
 enum class PositionMoveType : uint8_t {
   kCodeUnit,
-  // What Backspace deletes (backspace_boundary.h).
+  // What Backspace deletes (backspace_boundary.h). Only backwards.
   kBackwardDeletion,
+  kGraphemeCluster,
 };
 // The place of the DOM before `position`, whether a caret may stand there or
 // not, or `position` at the start of the tree.
 Position PreviousPositionOf(const Position& position,
                             PositionMoveType move_type);
+// The one after it, or `position` at the end of the tree.
+Position NextPositionOf(const Position& position, PositionMoveType move_type);
 
 // What Backspace deletes of `selection`, which goes back from a caret by a
 // character: the parts that the character was put together of go one by one.

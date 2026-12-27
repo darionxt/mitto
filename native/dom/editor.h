@@ -113,6 +113,13 @@ class Editor final : public cppgc::GarbageCollected<Editor> {
 
   bool CanUndo() const { return !undo_steps_.empty(); }
   bool CanRedo() const { return !redo_steps_.empty(); }
+  // The steps that Undo() and Redo() take, or null.
+  const UndoStep* NextUndoStep() const {
+    return CanUndo() ? undo_steps_.back() : nullptr;
+  }
+  const UndoStep* NextRedoStep() const {
+    return CanRedo() ? redo_steps_.back() : nullptr;
+  }
   // Nothing if there is none. A window's frame shows the document.
   void Undo();
   void Redo();

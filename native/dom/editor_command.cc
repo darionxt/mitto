@@ -7,6 +7,7 @@
 // Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
 // Copyright (C) 2009 Igalia S.L.
 // Copyright (C) 2006, 2007, 2008, 2011 Apple Inc. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
@@ -33,6 +34,8 @@
 // Upstream: third_party/blink/renderer/core/editing/commands/editor_command.cc
 // Upstream: third_party/blink/renderer/core/editing/commands/style_commands.cc
 // Upstream: third_party/blink/renderer/core/editing/editor.cc
+// Upstream: third_party/blink/renderer/core/editing/commands/insert_commands.cc
+// Upstream: third_party/blink/renderer/core/editing/editing_utilities.cc
 
 #include "mitto/dom/editor_command.h"
 
@@ -51,10 +54,12 @@
 #include "mitto/dom/editing_commands_utilities.h"
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/editor.h"
+#include "mitto/dom/editor_text_input.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_selection.h"
 #include "mitto/dom/input_event.h"
+#include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/range.h"
@@ -62,6 +67,7 @@
 #include "mitto/dom/selection_template.h"
 #include "mitto/dom/text_control_element.h"
 #include "mitto/dom/typing_command.h"
+#include "mitto/dom/undo_step.h"
 #include "mitto/dom/visible_position.h"
 #include "mitto/dom/visible_selection.h"
 #include "mitto/layout/layout_text.h"
@@ -247,6 +253,30 @@ bool ExecuteForwardDelete(Document& document, const std::u16string& value) {
   return !editing_state.IsAborted();
 }
 
+// InsertLineBreak is not implemented in IE or Firefox, so this behavior
+// is only needed for backward compatibility with ourselves, and for
+// consistency with other commands.
+bool ExecuteInsertLineBreak(Document& document, const std::u16string& value) {
+  return TypingCommand::InsertLineBreak(document);
+}
+
+bool ExecuteInsertNewlineInQuotedContent(Document& document,
+                                         const std::u16string& value) {
+  return TypingCommand::InsertParagraphSeparatorInQuotedContent(document);
+}
+
+bool ExecuteInsertParagraph(Document& document, const std::u16string& value) {
+  return TypingCommand::InsertParagraphSeparator(document);
+}
+
+bool ExecuteInsertText(Document& document, const std::u16string& value) {
+  EditingState editing_state;
+  TypingCommand::InsertText(
+      document, value, document.EnsureFrameSelection().GetSelectionInDomTree(),
+      editing_state);
+  return true;
+}
+
 bool ExecuteRedo(Document& document, const std::u16string& value) {
   document.EnsureEditor().Redo();
   return true;
@@ -327,11 +357,12 @@ constexpr EditorCommand::Entry kEntries[] = {
     {kInsertHTML, EnabledInEditableText},
     {u"InsertHorizontalRule", EnabledInRichlyEditableText},
     {u"InsertImage", EnabledInRichlyEditableText},
-    {u"InsertLineBreak", EnabledInEditableText},
-    {u"InsertNewlineInQuotedContent", EnabledInRichlyEditableText},
+    {u"InsertLineBreak", EnabledInEditableText, ExecuteInsertLineBreak},
+    {u"InsertNewlineInQuotedContent", EnabledInRichlyEditableText,
+     ExecuteInsertNewlineInQuotedContent},
     {u"InsertOrderedList", EnabledInRichlyEditableText, nullptr, StateOfFormat},
-    {u"InsertParagraph", EnabledInEditableText},
-    {u"InsertText", EnabledInEditableText},
+    {u"InsertParagraph", EnabledInEditableText, ExecuteInsertParagraph},
+    {u"InsertText", EnabledInEditableText, ExecuteInsertText},
     {u"InsertUnorderedList", EnabledInRichlyEditableText, nullptr,
      StateOfFormat},
     {u"Italic", EnabledInRichlyEditableText, nullptr, StateOfFormat},
@@ -377,6 +408,79 @@ const EditorCommand::Entry* FindEntry(Document& document,
   return entry == std::ranges::end(kEntries) ? nullptr : entry;
 }
 
+Range* CreateRange(Document& document,
+                   const Position& start,
+                   const Position& end) {
+  Range* const range = Range::Create(document);
+  bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+  range->SetStart(start.ComputeContainerNode(),
+                  start.ComputeOffsetInContainerNode(), exception_state);
+  range->SetEnd(end.ComputeContainerNode(), end.ComputeOffsetInContainerNode(),
+                exception_state);
+  DCHECK(!exception_state.HadException());
+  return range;
+}
+
+// TargetRangesForInputEvent(): the selection, for the target ranges of a
+// beforeinput event at `target`, or null.
+Range* RangeFromCurrentSelection(const Node& target) {
+  if (!IsRichlyEditable(target)) {
+    return nullptr;
+  }
+  Document& document = target.GetDocument();
+  const VisibleSelection selection = VisibleSelectionOf(document);
+  return selection.IsNone()
+             ? nullptr
+             : CreateRange(document,
+                           selection.Start().ParentAnchoredEquivalent(),
+                           selection.End().ParentAnchoredEquivalent());
+}
+
+// Whether a key's command may run on the selection.
+bool IsEnabledForKeyInEditableText(Document& document) {
+  document.UpdateStyleAndLayout();
+  return document.EnsureFrameSelection().SelectionHasFocus() &&
+         EnabledInEditableText(document);
+}
+
+// Fires the beforeinput event of a key's command of `kind` at `target`, unless
+// that is null, and gives what the command returns if it ends with that: true
+// if a listener canceled the event, false if one took the document away.
+std::optional<bool> DispatchBeforeInputByKey(Document& document,
+                                             Node* target,
+                                             InputEvent::Kind kind,
+                                             Range* target_range) {
+  if (!target) {
+    return std::nullopt;
+  }
+  if (!DispatchBeforeInput(*target, kind, std::nullopt, target_range)) {
+    return true;
+  }
+  return document.GetFrame() ? std::nullopt : std::optional<bool>(false);
+}
+
+// UndoByKey() and RedoByKey() of `step`, the next one, or null.
+bool ApplyHistoryByKey(Document& document,
+                       const UndoStep* step,
+                       InputEvent::Kind kind,
+                       void (Editor::*apply)()) {
+  if (!step) {
+    return false;
+  }
+  // The node associated with the Undo/Redo command may not necessarily be the
+  // currently focused node.
+  Element* const target = step->StartingSelection().RootEditableElement();
+  const Node* const focused = EventTargetNodeForDocument(document);
+  if (const std::optional<bool> result = DispatchBeforeInputByKey(
+          document, target, kind,
+          focused ? RangeFromCurrentSelection(*focused) : nullptr)) {
+    return *result;
+  }
+  document.UpdateStyleAndLayout();
+  (document.EnsureEditor().*apply)();
+  return true;
+}
+
 // What a user's deletion from the selection removes, as the target ranges of
 // its beforeinput event tell it, or null.
 Range* RangeFromCurrentSelectionOrExtendCaret(Document& document,
@@ -409,16 +513,8 @@ Range* RangeFromCurrentSelectionOrExtendCaret(Document& document,
       granularity == TextGranularity::kCharacter) {
     selection = NarrowSelectionToBackwardDeletionUnit(selection);
   }
-  const Position start = selection.ComputeStartPosition();
-  const Position end = selection.ComputeEndPosition();
-  Range* const range = Range::Create(document);
-  bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
-  range->SetStart(start.ComputeContainerNode(),
-                  start.ComputeOffsetInContainerNode(), exception_state);
-  range->SetEnd(end.ComputeContainerNode(), end.ComputeOffsetInContainerNode(),
-                exception_state);
-  DCHECK(!exception_state.HadException());
-  return range;
+  return CreateRange(document, selection.ComputeStartPosition(),
+                     selection.ComputeEndPosition());
 }
 
 }  // namespace
@@ -474,30 +570,23 @@ bool EditorCommand::Execute(const std::u16string& value) const {
 bool DeleteByKey(Document& document,
                  DeleteDirection direction,
                  TextGranularity granularity) {
-  FrameSelection& frame_selection = document.EnsureFrameSelection();
-  document.UpdateStyleAndLayout();
-  if (!frame_selection.SelectionHasFocus() ||
-      !EnabledInEditableText(document)) {
+  if (!IsEnabledForKeyInEditableText(document)) {
     return false;
   }
 
   // A range is deleted whatever a caret would have done.
   const InputEvent::Kind kind = DeletionInputTypeFromTextGranularity(
-      direction, frame_selection.ComputeVisibleSelectionInDomTree().IsRange()
+      direction, VisibleSelectionOf(document).IsRange()
                      ? TextGranularity::kCharacter
                      : granularity);
-  if (Node* const target = EventTargetNodeForDocument(document)) {
-    Range* const target_range = IsRichlyEditable(*target)
-                                    ? RangeFromCurrentSelectionOrExtendCaret(
-                                          document, direction, granularity)
-                                    : nullptr;
-    if (!DispatchBeforeInput(*target, kind, std::nullopt, target_range)) {
-      return true;
-    }
-    // 'beforeinput' event handler may destroy target frame.
-    if (!document.GetFrame()) {
-      return false;
-    }
+  Node* const target = EventTargetNodeForDocument(document);
+  if (const std::optional<bool> result =
+          DispatchBeforeInputByKey(document, target, kind,
+                                   target && IsRichlyEditable(*target)
+                                       ? RangeFromCurrentSelectionOrExtendCaret(
+                                             document, direction, granularity)
+                                       : nullptr)) {
+    return *result;
   }
 
   // DeleteWithDirection(), whose outcome the key does not wait for.
@@ -532,6 +621,73 @@ bool DeleteByKey(Document& document,
       return true;
   }
   NOTREACHED();
+}
+
+bool InsertNewlineByKey(Document& document,
+                        const KeyboardEvent& keypress,
+                        bool is_line_break) {
+  if (!IsEnabledForKeyInEditableText(document)) {
+    return false;
+  }
+  const auto can_edit_richly = [&] {
+    return IsRichlyEditablePosition(VisibleSelectionOf(document).Anchor());
+  };
+  Node* const target = EventTargetNodeForDocument(document);
+  if (const std::optional<bool> result = DispatchBeforeInputByKey(
+          document, target,
+          is_line_break || !can_edit_richly()
+              ? InputEvent::Kind::kInsertLineBreak
+              : InputEvent::Kind::kInsertParagraph,
+          target ? RangeFromCurrentSelection(*target) : nullptr)) {
+    return *result;
+  }
+  return HandleTextInputEvent(document, u"\n", keypress,
+                              is_line_break || !can_edit_richly());
+}
+
+bool InsertTabByKey(Document& document, const KeyboardEvent& keypress) {
+  if (!IsEnabledForKeyInEditableText(document)) {
+    return false;
+  }
+  if (keypress.ShiftKey()) {
+    Node* const target = EventTargetNodeForDocument(document);
+    if (const std::optional<bool> result = DispatchBeforeInputByKey(
+            document, target, InputEvent::Kind::kInsertText,
+            target ? RangeFromCurrentSelection(*target) : nullptr)) {
+      return *result;
+    }
+  }
+  return HandleTextInputEvent(document, u"\t", keypress,
+                              /*is_line_break=*/false);
+}
+
+bool InsertTextByKey(Document& document, const KeyboardEvent& keypress) {
+  // We should not insert text at selection start if selection doesn't have
+  // focus.
+  if (!document.FocusedElement() ||
+      !document.EnsureFrameSelection().SelectionHasFocus() ||
+      !VisibleSelectionOf(document).RootEditableElement()) {
+    return false;
+  }
+  // Return true to prevent default action. e.g. Space key scroll.
+  if (Node* const target = keypress.Target()->ToNode();
+      target && !DispatchBeforeInput(*target, InputEvent::Kind::kInsertText,
+                                     keypress.Text(),
+                                     RangeFromCurrentSelection(*target))) {
+    return true;
+  }
+  return HandleTextInputEvent(document, keypress.Text(), keypress,
+                              /*is_line_break=*/false);
+}
+
+bool UndoByKey(Document& document) {
+  return ApplyHistoryByKey(document, document.EnsureEditor().NextUndoStep(),
+                           InputEvent::Kind::kHistoryUndo, &Editor::Undo);
+}
+
+bool RedoByKey(Document& document) {
+  return ApplyHistoryByKey(document, document.EnsureEditor().NextRedoStep(),
+                           InputEvent::Kind::kHistoryRedo, &Editor::Redo);
 }
 
 bool SelectAllByKey(Document& document) {

@@ -38,6 +38,7 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "mitto/dom/input_event.h"
 #include "mitto/dom/position.h"
@@ -100,6 +101,11 @@ Position PositionBeforeContainingSpecialElement(const Position& position,
 Position PositionAfterContainingSpecialElement(const Position& position,
                                                Element*& special_element);
 
+// The nearest HTML element from the anchor of `position` up of that name, up to
+// the end of the editing host, or null.
+Element* EnclosingHTMLElementWithTag(const Position& position,
+                                     std::u16string_view local_name);
+
 // Whether `node` is one of HTML's lists, and one of their items.
 bool IsHtmlListElement(const Node& node);
 bool IsListItemTag(const Node& node);
@@ -124,6 +130,10 @@ bool IsCollapsibleWhitespace(char16_t character);
 Position LeadingCollapsibleWhitespacePosition(const Position& position,
                                               TextAffinity affinity);
 Position TrailingWhitespacePosition(const Position& position);
+
+// The line break that content before it at `position` leaves without a line of
+// its own, as the one that holds an empty block open, or null.
+Position ComputePlaceholderToCollapseAt(const Position& position);
 
 // Where `position` goes as `node`, its anchor, is about to be removed and its
 // children to take its place.

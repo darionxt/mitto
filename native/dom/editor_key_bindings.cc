@@ -211,6 +211,29 @@ int32_t VerticalScrollDistance(const Document& document) {
                   1);
 }
 
+// EditingBehavior::ShouldInsertCharacter().
+bool ShouldInsertCharacter(const KeyboardEvent& keypress) {
+  const std::u16string& text = keypress.Text();
+  // Don't insert null or control characters as they can result in
+  // unexpected behaviour
+  return text.size() > 1 || (!text.empty() && text[0] >= u' ');
+}
+
+bool HandleKeypress(Document& document,
+                    const KeyboardEvent& event,
+                    uint32_t modifiers) {
+  if (!(modifiers & ~WebInputEvent::kShiftKey)) {
+    if (event.CharCode() == u'\t') {
+      return InsertTabByKey(document, event);
+    }
+    if (event.CharCode() == u'\r') {
+      return InsertNewlineByKey(document, event,
+                                /*is_line_break=*/event.ShiftKey());
+    }
+  }
+  return ShouldInsertCharacter(event) && InsertTextByKey(document, event);
+}
+
 }  // namespace
 
 bool HandleEditingKeyboardEvent(Document& document,
@@ -226,6 +249,9 @@ bool HandleEditingKeyboardEvent(Document& document,
       event.GetModifiers() &
       (WebInputEvent::kShiftKey | WebInputEvent::kAltKey |
        WebInputEvent::kControlKey | WebInputEvent::kMetaKey);
+  if (event.Type() == u"keypress") {
+    return HandleKeypress(document, event, modifiers);
+  }
   const bool has_shift = modifiers & WebInputEvent::kShiftKey;
   const uint32_t other_modifiers = modifiers & ~WebInputEvent::kShiftKey;
   FrameSelection& selection = document.EnsureFrameSelection();
@@ -234,6 +260,17 @@ bool HandleEditingKeyboardEvent(Document& document,
 
   if (key_code == VKEY_A && modifiers == kControlKey) {
     return SelectAllByKey(document);
+  }
+  if ((key_code == VKEY_Z && modifiers == kControlKey) ||
+      (key_code == VKEY_BACK && modifiers == WebInputEvent::kAltKey)) {
+    return UndoByKey(document);
+  }
+  if ((key_code == VKEY_Z &&
+       modifiers == (kControlKey | WebInputEvent::kShiftKey)) ||
+      (key_code == VKEY_Y && modifiers == kControlKey) ||
+      (key_code == VKEY_BACK &&
+       modifiers == (WebInputEvent::kAltKey | WebInputEvent::kShiftKey))) {
+    return RedoByKey(document);
   }
   for (const DeleteKey& key : kDeleteKeys) {
     if (key.key_code == key_code && key.modifiers == modifiers) {

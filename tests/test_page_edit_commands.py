@@ -39,6 +39,11 @@ _WITHOUT_KEPT_STYLES: dict[str, set[int]] = {
     "deleting/merge_span_with_style_after_backspace_having_contenteditable.html": {0},
     "deleting/merge_span_with_style_after_forwarddelete_having_contenteditable.html": {0},
     "deleting/pruning_after_merge.html": {0, 1},
+    "execCommand/insert-text-not-change-sibling.html": {0, 1, 2, 3},
+    "execCommand/insert_text_hyperlink_replace.html": {6},
+    "inserting/insert-div-022.html": {0},
+    "style/typing-style-preserves-html-equivalent-tags.html": set(range(16)),
+    "style/typing_style.html": {1},
 }
 # The cases in which Chrome moves a paragraph into the one before it. A Page leaves both where they are.
 _WITHOUT_MOVED_PARAGRAPHS: dict[str, set[int]] = {
@@ -75,6 +80,9 @@ _WITHOUT_MOVED_PARAGRAPHS: dict[str, set[int]] = {
     "deleting/merge_paragraph_into_h1.html": {0, 1, 2, 3},
     "deleting/merge_paragraph_with_presentation_elements.html": {0, 1, 2, 3},
     "deleting/type-delete-after-quote.html": {0, 1},
+    "inserting/insert_line_break_with_tab_span.html": {0},
+    "inserting/multiple-lines-selected.html": {0},
+    "inserting/return_key_with_selection.html": {0, 1, 2},
     "selection/move_between_blocks.html": {0},
 }
 _PAGE = b"<!DOCTYPE html><html><head><title>t</title></head><body></body></html>"
