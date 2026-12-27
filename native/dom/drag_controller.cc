@@ -55,6 +55,7 @@
 #include "mitto/dom/web_input_event.h"
 #include "mitto/dom/web_mouse_event.h"
 #include "mitto/dom/window.h"
+#include "mitto/dom/window_task.h"
 #include "mitto/layout/hit_test_location.h"
 #include "mitto/layout/hit_test_request.h"
 #include "mitto/layout/hit_test_result.h"
@@ -222,6 +223,7 @@ void DragController::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(drag_initiator_);
   visitor->Trace(context_);
   visitor->Trace(drag_state_);
+  visitor->Trace(edit_drag_);
 }
 
 // static
@@ -370,13 +372,14 @@ bool DragController::StartDrag(Document& source) {
 
 void DragController::DragEnded() {
   drag_initiator_ = nullptr;
+  edit_drag_.ClearCaret();
 }
 
 DragOperation DragController::DragEnteredOrUpdated(
     const DragData& drag_data,
     Document& local_root,
     Document* document_under_mouse) {
-  document_under_mouse_ = document_under_mouse;
+  MouseMovedIntoDocument(document_under_mouse);
   DragOperation operation = DragOperation::kNone;
   document_is_handling_drag_ =
       TryDocumentDrag(drag_data, operation, local_root);
@@ -391,7 +394,7 @@ void DragController::DragExited(const DragData& drag_data,
                                                     *data_transfer);
   // invalidate clipboard here for security
   data_transfer->SetAccessPolicy(AccessPolicy::kNumb);
-  document_under_mouse_ = nullptr;
+  MouseMovedIntoDocument(nullptr);
 }
 
 void DragController::PerformDrop(const DragData& drag_data,
@@ -403,18 +406,26 @@ void DragController::PerformDrop(const DragData& drag_data,
       frame->NotifyUserActivation();
     }
   }
+  bool prevented_default = false;
   if (document_is_handling_drag_) {
     DataTransfer* const data_transfer =
         CreateDraggingDataTransfer(AccessPolicy::kReadable, drag_data);
     data_transfer->SetDestinationOperation(operation);
-    local_root.EnsureEventHandler().PerformDragAndDrop(
-        CreateMouseEvent(drag_data), *data_transfer);
+    prevented_default = local_root.EnsureEventHandler().PerformDragAndDrop(
+                            CreateMouseEvent(drag_data), *data_transfer) !=
+                        WebInputEventResult::kNotHandled;
     // Invalidate clipboard here for security.
     data_transfer->SetAccessPolicy(AccessPolicy::kNumb);
   }
-  // What the page has not prevented would now go into the text under the mouse.
-  // A URL opens no page, as the drag began in this one.
-  document_under_mouse_ = nullptr;
+  // A URL that no text takes opens no page, as the drag began in this one.
+  if (!prevented_default && document_under_mouse &&
+      document_under_mouse->GetFrame()) {
+    RunInWindowContext(document_under_mouse->DefaultView(), [&] {
+      edit_drag_.Drop(drag_data, *document_under_mouse, drag_initiator_.Get(),
+                      GetDragState());
+    });
+  }
+  MouseMovedIntoDocument(nullptr);
 }
 
 bool DragController::TryDocumentDrag(const DragData& drag_data,
@@ -435,10 +446,28 @@ bool DragController::TryDocumentDrag(const DragData& drag_data,
 
   const bool is_handling_drag = TryDHTMLDrag(drag_data, operation, local_root);
   // Do not continue if document_under_mouse_ has been reset by a listener of
-  // the drag, or shows nowhere any more. Behind this, Blink looks for a field
-  // or an editing host that takes the drop by itself.
-  return is_handling_drag && document_under_mouse_ &&
-         document_under_mouse_->GetFrame();
+  // the drag, or shows nowhere any more.
+  if (!document_under_mouse_ || !document_under_mouse_->GetFrame()) {
+    return false;
+  }
+  if (is_handling_drag) {
+    edit_drag_.ClearCaret();
+    return true;
+  }
+  bool takes_drop = false;
+  RunInWindowContext(document_under_mouse_->DefaultView(), [&] {
+    takes_drop = edit_drag_.Update(drag_data, *document_under_mouse_,
+                                   drag_initiator_.Get(), operation);
+  });
+  return takes_drop;
+}
+
+void DragController::MouseMovedIntoDocument(Document* document) {
+  if (document_under_mouse_.Get() == document) {
+    return;
+  }
+  document_under_mouse_ = document;
+  edit_drag_.ClearCaret();
 }
 
 // static

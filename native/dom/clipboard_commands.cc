@@ -190,28 +190,16 @@ bool DispatchCopyOrCutEvent(Document& document,
       source);
 }
 
-// DispatchBeforeInputDataTransfer(): whether the command goes on.
-bool DispatchBeforeInputDataTransfer(Document& document,
-                                     InputEvent::Kind kind,
-                                     DataTransfer* data_transfer) {
+// Whether a listener of the beforeinput event lets the command go on.
+bool DispatchBeforeInput(Document& document,
+                         InputEvent::Kind kind,
+                         DataTransfer* data_transfer) {
   Element* const target =
       FindEventTarget(document, EditorCommandSource::kKeyBinding);
-  if (!target) {
-    return true;
-  }
-  document.UpdateStyleAndLayoutTree();
-  const bool has_data = data_transfer && !IsRichlyEditable(*target);
-  InputEvent* const event =
-      has_data ? InputEvent::CreateBeforeInput(
-                     kind,
-                     std::optional<std::u16string>(
-                         data_transfer->GetData(kPlainTextType)),
-                     RangeFromCurrentSelection(*target))
-               : InputEvent::CreateBeforeInput(
-                     kind, data_transfer, RangeFromCurrentSelection(*target));
-  event->SetTrusted(true);
   // A listener may take the document's frame away.
-  return target->DispatchEvent(event) && document.GetFrame();
+  return !target ||
+         (DispatchBeforeInputDataTransfer(*target, kind, data_transfer) &&
+          document.GetFrame());
 }
 
 // WriteSelectionToClipboard(), and what a copy from a text control writes.
@@ -289,8 +277,8 @@ void Cut(Document& document, EditorCommandSource source) {
   }
   WriteSelection(document);
   if (is_by_key &&
-      !DispatchBeforeInputDataTransfer(document, InputEvent::Kind::kDeleteByCut,
-                                       /*data_transfer=*/nullptr)) {
+      !DispatchBeforeInput(document, InputEvent::Kind::kDeleteByCut,
+                           /*data_transfer=*/nullptr)) {
     return;
   }
 
@@ -336,8 +324,8 @@ void PasteByKey(Document& document, bool is_plain_text) {
                 DataTransfer::DataTransferType::kCopyAndPaste,
                 DataTransfer::DataTransferAccessPolicy::kReadable,
                 DataObject::Create());
-  if (!DispatchBeforeInputDataTransfer(
-          document, InputEvent::Kind::kInsertFromPaste, data_transfer) ||
+  if (!DispatchBeforeInput(document, InputEvent::Kind::kInsertFromPaste,
+                           data_transfer) ||
       clipboard.SequenceNumber() != sequence_number) {
     return;
   }

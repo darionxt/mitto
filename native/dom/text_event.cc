@@ -70,6 +70,14 @@ TextEvent* TextEvent::CreateForFragmentPaste(Window& window,
   return event;
 }
 
+// static
+TextEvent* TextEvent::CreateForDrop(Window& window,
+                                    const std::u16string& data) {
+  TextEvent* const event = Create(window, data, /*is_line_break=*/false);
+  event->is_drop_ = true;
+  return event;
+}
+
 TextEvent::TextEvent() : UIEvent(u"", bindings::UIEventInit()) {}
 
 TextEvent::TextEvent(const bindings::UIEventInit& init,

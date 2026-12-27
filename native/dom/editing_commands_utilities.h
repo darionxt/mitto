@@ -169,6 +169,13 @@ Range* CreateRange(Document& document,
 // null where only plain text goes or for none.
 Range* RangeFromCurrentSelection(const Node& target);
 
+// Fires the beforeinput event of a paste, a cut or a drop at `target`, and
+// gives whether the edit goes on. Where only plain text goes, it has the text
+// of `data_transfer`, and else that itself. Null has neither.
+bool DispatchBeforeInputDataTransfer(Element& target,
+                                     InputEvent::Kind kind,
+                                     DataTransfer* data_transfer);
+
 bool IsInPasswordField(const Position& position);
 
 // Fires the beforeinput event of an edit at `target`, which tells of

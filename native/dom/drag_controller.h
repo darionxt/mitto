@@ -28,8 +28,8 @@
 // Drag and drop of a window: what a drag of the mouse takes along, how it
 // starts, and what the document under the mouse makes of it. Windows moves it,
 // and the browser process tells the page of that: FrameWidget and SystemDrag do
-// both here. What a text field or an editing host does with a drop by itself
-// does not happen yet.
+// both here. What a text field or an editing host does with a drop by itself is
+// EditDrag's.
 //
 // Upstream: third_party/blink/renderer/core/page/drag_controller.h
 // Upstream: third_party/blink/renderer/core/page/drag_controller.cc
@@ -43,6 +43,7 @@
 
 #include "base/memory/stack_allocated.h"
 #include "mitto/dom/drag_operation.h"
+#include "mitto/dom/edit_drag.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "v8/include/cppgc/garbage-collected.h"
@@ -145,6 +146,7 @@ class DragController final : public cppgc::GarbageCollected<DragController> {
   static bool TryDHTMLDrag(const DragData& drag_data,
                            DragOperation& operation,
                            Document& local_root);
+  void MouseMovedIntoDocument(Document* document);
   // Forgets the state with the context of `window`.
   void SetExecutionContext(Window& window);
 
@@ -153,6 +155,8 @@ class DragController final : public cppgc::GarbageCollected<DragController> {
   cppgc::Member<Window> drag_initiator_;
   cppgc::Member<Window> context_;
   cppgc::Member<DragState> drag_state_;
+  EditDrag edit_drag_;
+  // The page takes the drag, or the text under the mouse does by itself.
   bool document_is_handling_drag_ = false;
 };
 

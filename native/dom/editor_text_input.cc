@@ -145,6 +145,10 @@ bool HandleTextInputEvent(Document& document,
 }
 
 void DefaultTextInputEventHandler(Document& document, TextEvent& event) {
+  // The default of a drop is EditDrag's, which leaves the event for it.
+  if (event.IsDrop()) {
+    return;
+  }
   if (event.IsPaste()) {
     Paste(document, event);
     event.SetDefaultHandled();

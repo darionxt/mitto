@@ -260,10 +260,10 @@ void TextFieldInputType::SubtreeHasChanged() {
 void TextFieldInputType::DidSetValueByUserEdit() {}
 
 bool TextFieldInputType::ShouldSubmitImplicitly(const Event& event) const {
-  // Blink leaves out the text of a drop too, which a Page has none of yet.
   if (event.IsTextEvent()) {
     const auto& text_event = static_cast<const TextEvent&>(event);
-    if (!text_event.IsPaste() && text_event.Data() == u"\n") {
+    if (!text_event.IsPaste() && !text_event.IsDrop() &&
+        text_event.Data() == u"\n") {
       return true;
     }
   }

@@ -17297,6 +17297,8 @@ Files:
   native/dom/screen.h
   native/dom/selection.cc
   native/dom/selection.h
+  native/dom/smart_replace.cc
+  native/dom/smart_replace.h
   native/dom/xslt_unicode_sort.cc
   native/dom/xslt_unicode_sort.h
   native/fetch_rules.h
@@ -17357,6 +17359,7 @@ Copyright (C) 2012 Google Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All rights
     reserved.
 Copyright (C) 2007, 2009 Apple Inc. All rights reserved.
+Copyright (C) 2008 Tony Chang <idealisms@gmail.com>
 Copyright (C) 2007, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2007 Nicholas Shanks <webkit@nickshanks.com>
@@ -17794,6 +17797,8 @@ Files:
   native/dom/drag_controller.h
   native/dom/edit_command.cc
   native/dom/edit_command.h
+  native/dom/edit_drag.cc
+  native/dom/edit_drag.h
   native/dom/editing_commands_utilities.cc
   native/dom/editing_commands_utilities.h
   native/dom/editing_fragments.cc
@@ -18059,15 +18064,18 @@ Copyright (C) 2007, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2011 Google Inc.
 Copyright (C) 2007 Apple Inc.  All rights reserved.
 Copyright (C) 2005, 2006, 2007 Apple, Inc.  All rights reserved.
+Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+    reserved.
+Copyright (C) 2004, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
     reserved.
-Copyright (C) 2004, 2006, 2007 Apple Inc. All rights reserved.
-Copyright (C) 2007 Alp Toker <alp@atoker.com>
-Copyright (C) 2010 Torch Mobile (Beijing) Co. Ltd. All rights reserved.
 Copyright (C) 2004 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2008, 2009, 2010, 2011 Google Inc. All rights reserved.
 Copyright (C) 2011 Igalia S.L.
 Copyright (C) 2011 Motorola Mobility. All rights reserved.
+Copyright (C) 2004, 2006, 2007 Apple Inc. All rights reserved.
+Copyright (C) 2007 Alp Toker <alp@atoker.com>
+Copyright (C) 2010 Torch Mobile (Beijing) Co. Ltd. All rights reserved.
 Copyright (C) 2006, 2007 Apple, Inc.  All rights reserved.
 Copyright (C) 2012 Google, Inc.  All rights reserved.
 Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All rights
@@ -18087,9 +18095,6 @@ Copyright (C) 2014 Google Inc. All Rights Reserved.
 Copyright (C) 2010 Google Inc. All Rights Reserved.
 Copyright (C) 2008 Nuanti Ltd.
 Copyright (C) 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc. All rights
-    reserved.
-Copyright (C) 2004, 2008, 2009, 2010 Apple Inc. All rights reserved.
-Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
     reserved.
 Copyright (C) 2006, 2008, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2012 Research In Motion Limited. All rights reserved.
@@ -20297,8 +20302,8 @@ Copyright (C) 2005, 2006, 2009 Apple Inc. All rights reserved.
 (C) 2000 Gunnstein Lye (gunnstein@netcom.no)
 (C) 2000 Frederik Holljen (frederik.holljen@hig.no)
 Copyright (C) 2013 Google, Inc.
-Copyright (C) 2006, 2008, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2006, 2010 Apple Inc. All rights reserved.
+Copyright (C) 2006, 2008, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2008 Apple Inc. All rights reserved.
