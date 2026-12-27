@@ -179,9 +179,16 @@ class FrameWidget {
                                  Frame& target,
                                  Frame& local_root,
                                  std::vector<RoutedEvent>& events);
+  // Whether it matters which frame an event is in. Where all are of one
+  // process, only the listeners of a raw update, which may ask for the moves
+  // behind it and move the frames, make it matter. Goes through the frames, so
+  // once for moves that are routed together.
+  bool MustFindFrames() const;
   // RenderWidgetHostInputEventRouter::DispatchMouseEvent(): appends to `events`
-  // what each frame gets, the target the last.
+  // what each frame gets, the target the last: the mouse is over the frame at
+  // its place, or, unless `finds_frame`, over the one at the top.
   void RouteMouseEvent(const WebMouseEvent& event,
+                       bool finds_frame,
                        std::vector<RoutedEvent>& events);
   // SendMouseEnterOrLeaveEvents(): of those, what the frames get that the mouse
   // goes out of or into, and between, on its way to `target`, the topmost frame
