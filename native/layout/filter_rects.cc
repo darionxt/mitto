@@ -132,7 +132,6 @@
 #include <variant>
 #include <vector>
 
-#include "base/check.h"
 #include "base/numerics/safe_conversions.h"
 #include "mitto/css/css_url_data.h"
 #include "mitto/css/css_value_id.h"
@@ -615,18 +614,16 @@ gfx::RectF ReferenceFilter::MapRect(const gfx::RectF& rect) {
 
 bool HasFilterEffect(const LayoutObject& object,
                      const FilterOperations& filters) {
-  if (std::ranges::any_of(filters, [&object](const FilterOperation& filter) {
-        return HasEffect(object, filter);
-      })) {
-    return true;
-  }
-  // SVGElementResourceClient::UpdateFilterData(): "If the referenced filter
-  // exists but does not contain any primitives, then the rendering of the
-  // element should be disabled." Blink does so for a box in an svg whose only
-  // filter that is, by an opacity of 0.
-  return object.IsSVGChild() && !HasLayer(object) && filters.size() == 1 &&
-         svg_resources::FilterFor(object,
-                                  std::get<CssUrlData>(filters[0].value));
+  const auto has_effect = [&object](const FilterOperation& filter) {
+    return HasEffect(object, filter);
+  };
+  // SVGElementResourceClient::UpdateFilterData(): a <filter> without effects
+  // disables the rendering of a box in an svg whose only filter it is. Blink
+  // does so by an opacity of 0.
+  return std::ranges::any_of(filters, has_effect) ||
+         (object.IsSVGChild() && !HasLayer(object) && filters.size() == 1 &&
+          svg_resources::FilterFor(object,
+                                   std::get<CssUrlData>(filters[0].value)));
 }
 
 bool HasReferenceFilterEffect(const LayoutObject& object,

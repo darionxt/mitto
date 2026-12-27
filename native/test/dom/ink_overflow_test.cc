@@ -442,6 +442,30 @@ TEST(InkOverflowTest, ABoxInAForeignObjectHasFilters) {
       ToText(-30, -30, 110, 110));
 }
 
+// The percentages of a filter's region are of the svg around the element there,
+// and not of its own box.
+TEST(InkOverflowTest, AForeignObjectGivesItsFilterNoViewport) {
+  const ShownDocument document(
+      uR"HTML(
+    <svg width="200" height="150">
+      <filter id="fill" filterUnits="userSpaceOnUse" x="0" y="0" width="100%"
+              height="100%">
+        <feFlood />
+      </filter>
+      <foreignObject id="target" width="50" height="50"
+                     style="filter: url(#fill)"></foreignObject>
+    </svg>
+    <div id="box" style="filter: url(#fill); width: 50px; height: 50px"></div>
+  )HTML");
+  InkOverflow ink_overflow;
+  EXPECT_EQ(ToText(ink_overflow.VisualOverflowRectIncludingFilters(
+                BoxOf(document, u"target"))),
+            ToText(0, 0, 200, 150));
+  EXPECT_EQ(ToText(ink_overflow.VisualOverflowRectIncludingFilters(
+                BoxOf(document, u"box"))),
+            ToText(0, 0, 50, 50));
+}
+
 // A page pays for it only where an observer tracks visibility.
 TEST(InkOverflowTest, AnIntersectionAsksForItOnlyToFindOutTheVisibility) {
   const ShownDocument document(

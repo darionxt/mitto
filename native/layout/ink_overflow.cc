@@ -131,7 +131,6 @@
 // Upstream: third_party/blink/renderer/core/paint/paint_layer.cc
 // Upstream: third_party/blink/renderer/core/style/computed_style.cc
 // Upstream: third_party/blink/renderer/core/paint/paint_property_tree_builder.cc
-// Upstream: third_party/blink/renderer/core/style/border_image_length_box.h
 // Upstream: third_party/blink/renderer/platform/graphics/box_reflection.cc
 // Upstream: third_party/blink/renderer/platform/graphics/paint/effect_paint_property_node.cc
 // Upstream: ui/native_theme/native_theme.cc
@@ -213,16 +212,6 @@ PhysicalRect Kept(const PhysicalRect& rect, const PhysicalSize& size) {
              : PhysicalRect();
 }
 
-bool HasOutset(const NinePieceImage& image) {
-  // BorderImageLengthBox::NonZero().
-  const auto is_zero = [](const NinePieceImage::Side& side) {
-    return NinePieceImage::ComputeOutset(side, /*border_width=*/1) == 0;
-  };
-  const NinePieceImage::Sides& outset = image.Outset();
-  return image.GetImage() && !(is_zero(outset.top) && is_zero(outset.right) &&
-                               is_zero(outset.bottom) && is_zero(outset.left));
-}
-
 // ComputedStyle::ImageOutsets().
 PhysicalBoxStrut ImageOutsets(const ComputedStyle& style,
                               const NinePieceImage& image) {
@@ -241,10 +230,10 @@ PhysicalBoxStrut BoxDecorationOutsets(const ComputedStyle& style) {
     outsets =
         PhysicalBoxStrut::Enclosing(box_shadow->RectOutsetsIncludingOriginal());
   }
-  if (HasOutset(style.BorderImage())) {
+  if (style.BorderImage().GetImage()) {
     outsets.Unite(ImageOutsets(style, style.BorderImage()));
   }
-  if (HasOutset(style.MaskBoxImage())) {
+  if (style.MaskBoxImage().GetImage()) {
     outsets.Unite(ImageOutsets(style, style.MaskBoxImage()));
   }
   return outsets;
@@ -938,14 +927,18 @@ gfx::RectF InkOverflow::FilterReferenceBox(const PaintLayer& layer) {
 FilterGeometry InkOverflow::FilterGeometryOf(const PaintLayer& layer) {
   const LayoutBoxModelObject& object = layer.GetLayoutObject();
   const float zoom = object.Style().EffectiveZoom();
+  FilterGeometry geometry = {
+      .reference_box = gfx::ScaleRect(FilterReferenceBox(layer), 1 / zoom),
+      .zoom = zoom};
   // ComputeFilterViewport().
-  const auto* const inline_box = DynamicTo<LayoutInline>(object);
-  const gfx::SizeF viewport(inline_box
-                                ? inline_box->PhysicalLinesBoundingBox().size
-                                : layer.GetLayoutBox()->StitchedSize());
-  return {.reference_box = gfx::ScaleRect(FilterReferenceBox(layer), 1 / zoom),
-          .viewport = gfx::ScaleSize(viewport, 1 / zoom),
-          .zoom = zoom};
+  if (const auto* const inline_box = DynamicTo<LayoutInline>(object)) {
+    geometry.viewport = gfx::ScaleSize(
+        gfx::SizeF(inline_box->PhysicalLinesBoundingBox().size), 1 / zoom);
+  } else if (!object.IsSVGForeignObject()) {
+    geometry.viewport = gfx::ScaleSize(
+        gfx::SizeF(layer.GetLayoutBox()->StitchedSize()), 1 / zoom);
+  }
+  return geometry;
 }
 
 gfx::RectF InkOverflow::MapRectInEffect(const LayoutObject& object,

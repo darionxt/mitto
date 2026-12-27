@@ -2,6 +2,8 @@
 // Copyright (C) 2004, 2005, 2007 Rob Buis <buis@kde.org>
 // Copyright (C) 2007 Eric Seidel <eric@webkit.org>
 // Copyright (C) 2010 Apple Inc. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006 Rob Buis <buis@kde.org>
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -30,6 +32,7 @@
 //
 // Upstream: third_party/blink/renderer/core/svg/svg_tag_names.json5
 // Upstream: third_party/blink/renderer/core/svg/svg_a_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_filter_primitive_standard_attributes.h
 
 #ifndef MITTO_DOM_SVG_ELEMENTS_H_
 #define MITTO_DOM_SVG_ELEMENTS_H_
