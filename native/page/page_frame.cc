@@ -158,6 +158,7 @@ namespace {
 NavigationRequest RequestToKeep(const NavigationRequest& request) {
   NavigationRequest kept = request;
   kept.user_activation = false;
+  kept.user_gesture = false;
   kept.reload = false;
   kept.replace = false;
   kept.post_body.reset();
@@ -2293,8 +2294,9 @@ void PageFrame::ExpectOpeningNavigation() {
   runner_->requests().SetNavigationClient(*opening_);
 }
 
-void PageFrame::TakeFragmentFromAnotherProcess(base::OnceClosure commit) {
-  DidTakeNavigationFromAnotherProcess();
+void PageFrame::TakeFragmentFromAnotherProcess(bool user_gesture,
+                                               base::OnceClosure commit) {
+  DidTakeNavigationFromAnotherProcess(user_gesture);
   if (PageFrame& top = Top(); !top.browser_answers_.empty()) {
     top.browser_answers_.push_back(
         AnswerInWindow(TaskType::kInternalLoading, std::move(commit)));
@@ -2304,12 +2306,12 @@ void PageFrame::TakeFragmentFromAnotherProcess(base::OnceClosure commit) {
   }
 }
 
-void PageFrame::DidTakeNavigationFromAnotherProcess() {
+void PageFrame::DidTakeNavigationFromAnotherProcess(bool user_gesture) {
   // Chrome's browser drops its pending entry as it takes the navigation, but
   // for one that it ignores while the frame's history navigation waits, so
   // the next go() counts from the current entry again, also where the entry is
   // that of a traversal whose task has yet to run, which goes there still.
-  if (!TraversalWaits()) {
+  if (user_gesture || !TraversalWaits()) {
     Top().pending_traversal_index_.reset();
     history().SetPendingIndex(std::nullopt);
   }
@@ -2321,12 +2323,16 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   if (IgnoresLeavingDocument() || leaving_ == Leaving::kStays) {
     return;
   }
+  // Navigator::ShouldIgnoreIncomingRendererRequest(): the browser ignores a
+  // navigation that a renderer starts without the user's activation while a
+  // history navigation waits.
+  const bool ignored = TraversalWaits() && !request.user_gesture;
   if (request.from_another_process) {
-    DidTakeNavigationFromAnotherProcess();
+    DidTakeNavigationFromAnotherProcess(request.user_gesture);
   }
   // BlockedSchemeNavigationThrottle: the browser cancels it, and the top-level
   // document's console says so.
-  if (request.url.SchemeIsFileSystem() && !TraversalWaits()) {
+  if (request.url.SchemeIsFileSystem() && !ignored) {
     Top().DomWindow()->AddConsoleMessage(
         ConsoleLevel::kError,
         base::StrCat({"Not allowed to navigate to filesystem URL: ",
@@ -2369,10 +2375,7 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
       return;
     }
   }
-  // Navigator::OnBeginNavigation(): the browser ignores a navigation that a
-  // renderer starts without the user's activation while a history
-  // navigation waits.
-  if (TraversalWaits()) {
+  if (ignored) {
     return;
   }
   // NavigationRequest::CheckContentSecurityPolicy(): a frame's navigation to
@@ -3371,7 +3374,7 @@ void PageFrame::GoBackForward(int offset, PageFrame& asker) {
   }
   // RenderFrameHostImpl::GoToEntryAtOffset(): ignored while a history
   // navigation waits, without the user's activation.
-  if (TraversalWaits()) {
+  if (TraversalWaits() && !asker.HasTransientUserActivation()) {
     return;
   }
   // GoToOffsetFromRenderer(): from the entry that a waiting traversal goes
@@ -3404,7 +3407,8 @@ void PageFrame::NavigateToNavigationApiKey(const std::u16string& key) {
   // RenderFrameHostImpl::NavigateToNavigationApiKey(): ignored while a
   // history navigation waits, without the user's activation.
   if (!Top().IsNavigationAllowed() || Top().IgnoresLeavingDocument() ||
-      Top().leaving_ == Leaving::kStays || Top().TraversalWaits()) {
+      Top().leaving_ == Leaving::kStays ||
+      (Top().TraversalWaits() && !HasTransientUserActivation())) {
     return;
   }
   // A child frame's key is among its own entries, and none of those that a
@@ -3445,11 +3449,12 @@ void PageFrame::QueueTraversal(size_t index,
                                bool held) {
   pending_traversal_index_ = index;
   ++waiting_traversals_;
+  const bool user_gesture = asker && asker->HasTransientUserActivation();
   BrowserAnswer answer = AnswerInWindow(
       TaskType::kDOMManipulation,
       base::BindOnce(&PageFrame::GoToEntry, base::Unretained(this),
                      EntryIdAt(index), std::move(key), std::move(asker), held,
-                     ++traversal_asks_));
+                     user_gesture, ++traversal_asks_));
   answer.is_traversal = true;
   browser_answers_.push_back(std::move(answer));
   // One task for the ask's way to Chrome's browser, and one for the answer's
@@ -3554,6 +3559,7 @@ void PageFrame::GoToEntry(uint64_t entry_id,
                           std::optional<std::u16string> key,
                           base::WeakPtr<PageFrame> asker,
                           bool held,
+                          bool user_gesture,
                           uint64_t ask) {
   if (--waiting_traversals_ == 0) {
     pending_traversal_index_.reset();
@@ -3561,8 +3567,9 @@ void PageFrame::GoToEntry(uint64_t entry_id,
   const base::AutoReset<uint64_t> running(&running_traversal_ask_, ask);
   // ShouldIgnoreIncomingRendererRequest(): the browser takes a traversal
   // that the page asked for as it comes, and ignores it while one to another
-  // document that an earlier ask started waits for its response.
-  if (TraversalWaits()) {
+  // document that an earlier ask started waits for its response, unless the
+  // user's activation came with it.
+  if (TraversalWaits() && !user_gesture) {
     return;
   }
   const std::optional<size_t> index = history().IndexOfId(entry_id);
@@ -4301,8 +4308,10 @@ bool PageFrame::BeginTraversal(const FrameNavigationEntry& entry,
     return false;
   }
   // Navigator::Navigate(): the browser runs the document's beforeunload
-  // first, which a page without the user's activation cannot cancel.
-  if (!document.DispatchBeforeUnloadEvent() || !window.HasContext()) {
+  // first.
+  bool did_allow_navigation = false;
+  if (!document.DispatchBeforeUnloadEvent(did_allow_navigation) ||
+      !window.HasContext()) {
     return false;
   }
   // MaybeDispatchNavigateEventForCrossDocumentTraversal(): for an entry of
@@ -6483,10 +6492,10 @@ void PageFrame::EndOldDocumentInWindow() {
   animation_frames_->DropEvents();
   window_->ResetBackForwardCacheBlockers();
   // Document::Shutdown(): its slots fire no slotchange that waits, and the
-  // mouse is over none of its elements.
+  // mouse is over none of its elements and holds none down.
   if (window_->HasDocument()) {
     MutationObserver::CleanSlotChangeList(window_->GetDocument());
-    window_->GetDocument().UpdateHoverState(nullptr);
+    window_->GetDocument().ClearHoverAndActive();
   }
 }
 
@@ -6510,10 +6519,10 @@ void PageFrame::DetachWindow() {
     Window::Current().SetWorkerStarter(nullptr);
     Window::Current().SetWorkletScopeFactory(nullptr);
     // Document::Shutdown(): its slots fire no slotchange that waits, and the
-    // mouse is over none of its elements.
+    // mouse is over none of its elements and holds none down.
     if (Window::Current().HasDocument()) {
       MutationObserver::CleanSlotChangeList(Window::Current().GetDocument());
-      Window::Current().GetDocument().UpdateHoverState(nullptr);
+      Window::Current().GetDocument().ClearHoverAndActive();
     }
   }
   // A timer, an idle or animation frame callback, a task or a fetch's client

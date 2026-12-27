@@ -631,9 +631,9 @@ bool Navigator::SendBeacon(const std::u16string& url_string,
 // NavigatorContentUtils::registerProtocolHandler(), on the navigator's own
 // window, as Blink's DomWindow(), so that a call borrowed from another window
 // checks against this one's base URL and origin. Once the checks pass, Blink
-// asks the browser, which for a page without user activation, as a Page always
-// is, keeps the handler as pending behind an icon of the address bar and
-// prompts nobody: nothing that the page sees.
+// asks the browser, which for a page without user activation keeps the handler
+// as pending behind an icon of the address bar and prompts nobody, and else
+// prompts the user: nothing that the page sees.
 void Navigator::RegisterProtocolHandler(
     const std::u16string& scheme,
     const std::u16string& url,

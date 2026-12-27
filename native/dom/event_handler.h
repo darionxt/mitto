@@ -38,9 +38,12 @@
 
 #include <vector>
 
+#include "base/memory/stack_allocated.h"
 #include "base/memory/weak_ptr.h"
 #include "mitto/dom/input_event_prediction.h"
 #include "mitto/dom/web_input_event.h"
+#include "mitto/layout/hit_test_request.h"
+#include "mitto/layout/hit_test_result.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -54,6 +57,7 @@ class MouseEventManager;
 class Node;
 class PointerEventManager;
 class PseudoElement;
+class SelectionController;
 struct WebMouseEvent;
 
 // Blink's EventHandler belongs to a frame, and forgets everything as another
@@ -75,6 +79,26 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
       const std::vector<WebMouseEvent>& coalesced_events,
       const std::vector<WebMouseEvent>& predicted_events);
 
+  // HandleMousePressEvent() and HandleMouseReleaseEvent(): a button goes down
+  // or comes up, in this document or in a frame of it.
+  WebInputEventResult HandleMousePressEvent(const WebMouseEvent& mouse_event);
+  WebInputEventResult HandleMouseReleaseEvent(const WebMouseEvent& mouse_event);
+
+  // "contextmenu", where the mouse is, or at `override_target_element` if that
+  // is not null.
+  WebInputEventResult SendContextMenuEvent(
+      const WebMouseEvent& mouse_event,
+      Element* override_target_element = nullptr);
+  // The same for the key that asks for the menu: at the selection, or else at
+  // the element that has the focus.
+  WebInputEventResult ShowNonLocatedContextMenu();
+
+  // What Element's methods of these names ask, of the frame's pointers.
+  bool IsPointerEventActive(int32_t pointer_id) const;
+  void SetPointerCapture(int32_t pointer_id, Element& target);
+  void ReleasePointerCapture(int32_t pointer_id, const Element& target);
+  bool HasPointerCapture(int32_t pointer_id, const Element& target) const;
+
   // An event as it comes to the topmost document of a process, whose queue of
   // events predicts the moves in Blink (MainThreadEventQueue).
   WebInputEventResult HandleQueuedMouseEvent(
@@ -95,6 +119,10 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
   void MarkHoverStateDirty();
   void RecomputeMouseHoverStateIfNeeded();
 
+  SelectionController& GetSelectionController() const {
+    return *selection_controller_;
+  }
+
   // `node` goes out of the document with all that is in it.
   void NodeWillBeRemoved(Node& node);
   // `pseudo_element` goes from `parent`, the element that it is of, which its
@@ -103,12 +131,52 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
                                   Element& parent);
 
  private:
+  // What an event of the mouse is for, and the frame there that gets the event
+  // instead, if it is in the process, or null.
+  struct MouseEventTarget {
+    STACK_ALLOCATED();
+
+   public:
+    // The element, a pseudo-element among them, or null for nothing.
+    Element* ElementOrNull() const {
+      return result.InnerPossiblyPseudoElement();
+    }
+
+    HitTestResult result;
+    Frame* subframe = nullptr;
+  };
+
   void HoverTimerFired();
+
+  // GetMouseEventTarget(): what is at the place of the event, or has captured
+  // the mouse, which has then the hover, and :active as `request_type` says.
+  MouseEventTarget GetMouseEventTarget(
+      HitTestRequest::HitTestRequestType request_type,
+      const WebMouseEvent& mouse_event);
+  // The same without an element that has captured the mouse.
+  MouseEventTarget HitTestForMouseEvent(
+      HitTestRequest::HitTestRequestType request_type,
+      const WebMouseEvent& mouse_event);
+  Element* EffectiveMouseEventTargetElement(Element* target_element) const;
+  // `frame`, if it is in the process of this document, or null.
+  Frame* LocalSubframeOf(Frame* frame) const;
+
+  // Whether the topmost frame of the process gets the events of the mouse while
+  // a button is down, wherever that goes.
+  void CaptureMouseEventsToWidget(bool capture);
+  void ReleaseMouseCaptureFromLocalRoot();
+  void ReleaseMouseCaptureFromCurrentFrame();
 
   const cppgc::Member<Document> document_;
   const cppgc::Member<MouseEventManager> mouse_event_manager_;
   const cppgc::Member<PointerEventManager> pointer_event_manager_;
+  const cppgc::Member<SelectionController> selection_controller_;
   base::WeakPtr<Frame> last_mouse_move_event_subframe_;
+  // The element of the frame that a button went down in, which gets the mouse
+  // until that is up.
+  cppgc::Member<Element> capturing_subframe_element_;
+  // Of the topmost document of a process.
+  bool is_widget_capturing_mouse_events_ = false;
   InputEventPrediction event_prediction_;
   // Blink's hover_timer_: the task that waits, or 0, and the last one posted.
   uint64_t hover_task_ = 0;

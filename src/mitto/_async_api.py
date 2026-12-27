@@ -36,7 +36,7 @@ from mitto._arguments import require_type
 from mitto._body import ReadableFile, StreamBody, async_stream_chunks
 from mitto._cookies import AsyncCookies
 from mitto._errors import PageEndedError, PageError, PageTimeoutError, ScriptError, request_error
-from mitto._input import Typist, key_samples, move_samples
+from mitto._input import Typist, button_samples, key_samples, move_samples
 from mitto._machine import Machine
 from mitto._native import (
     OWN_WINDOW,
@@ -364,6 +364,33 @@ class AsyncMouse:
         """
         await self._play(move_samples(path, self._scale), timeout, False)
 
+    async def down(self, button: str = "left", *, after: float | None = None, timeout: float | None = None) -> None:
+        """Press a button of the mouse, as Mouse.down() does.
+
+        Raises:
+            TypeError: As Mouse.down() does.
+            ValueError: As Mouse.down() does.
+            PageInputError: As Mouse.down() does.
+            PageError: As Mouse.down() does.
+            PageEndedError: As Mouse.down() does.
+            PageTimeoutError: As Mouse.down() does.
+            RuntimeError: If this runs on another event loop than its AsyncSession's.
+        """
+        await self._play(button_samples(button, down=True, after=after), timeout, after is not None)
+
+    async def up(self, button: str = "left", *, after: float | None = None, timeout: float | None = None) -> None:
+        """Release a button of the mouse, as Mouse.up() does.
+
+        Raises:
+            TypeError: As Mouse.up() does.
+            ValueError: As Mouse.up() does.
+            PageError: As Mouse.up() does.
+            PageEndedError: As Mouse.up() does.
+            PageTimeoutError: As Mouse.up() does.
+            RuntimeError: If this runs on another event loop than its AsyncSession's.
+        """
+        await self._play(button_samples(button, down=False, after=after), timeout, after is not None)
+
 
 @dataclass(frozen=True, slots=True)
 class _AsyncPopupCalls:
@@ -538,6 +565,7 @@ class AsyncPage:
         self._keyboard = AsyncKeyboard(
             typist, lambda samples, timeout, after: self._play(samples, timeout, OWN_WINDOW, after)
         )
+        self._scale = scale
         self._mouse = AsyncMouse(scale, lambda samples, timeout, after: self._play(samples, timeout, OWN_WINDOW, after))
         self._events = events
         self._loop = loop
@@ -706,6 +734,7 @@ class AsyncPage:
         Raises:
             ValueError: As Page._perform_actions() does.
             NotImplementedError: As Page._perform_actions() does.
+            PageInputError: As Page._perform_actions() does.
             PageError: As Page._perform_actions() does.
             PageEndedError: As Page._perform_actions() does.
             PageTimeoutError: As Page._perform_actions() does.
@@ -713,7 +742,7 @@ class AsyncPage:
         """
         # Refuses a wrong timeout before the typist takes the keys for pressed.
         to_seconds(timeout)
-        await self._play(self._typist.perform(sources), timeout)
+        await self._play(self._typist.perform(sources, self._scale), timeout)
 
     async def _evaluate(self, expression: str, timeout: float | None, window: int) -> Any:
         """Run a script in `window`, as evaluate() does in the Page's own."""

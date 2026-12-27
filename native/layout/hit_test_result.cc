@@ -64,7 +64,12 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/pseudo_element.h"
+#include "mitto/dom/text_control_element.h"
+#include "mitto/dom/text_control_inner_elements.h"
+#include "mitto/dom/visible_units.h"
+#include "mitto/layout/casting.h"
 #include "mitto/layout/geometry/physical_rect.h"
+#include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_text_fragment.h"
 #include "mitto/layout/physical_box_fragment.h"
@@ -216,23 +221,20 @@ PositionWithAffinity HitTestResult::GetPosition() const {
   // of a locked layout object here.
 
   if (PseudoElement* const pseudo = AsPseudoElement(node)) {
-    // Pseudo-elements can't serve as caret anchors. Blink moves the position
-    // in the originating element to the first or last place where a caret
-    // may be, with MostForwardCaretPosition() or MostBackwardCaretPosition(),
-    // which this does not call yet: a Known Gap.
+    // Pseudo-elements can't serve as caret anchors.
     switch (pseudo->GetPseudoId()) {
       case kPseudoIdBefore:
       case kPseudoIdMarker:
         // Map to the beginning of the originating element.
-        return PositionWithAffinity(
-            Position::FirstPositionInNode(*InnerNodeForHitTesting(*pseudo)));
+        return PositionWithAffinity(MostForwardCaretPosition(
+            Position::FirstPositionInNode(*InnerNodeForHitTesting(*pseudo))));
       case kPseudoIdAfter:
         // Map to the end of the originating element.
-        return PositionWithAffinity(
-            Position::LastPositionInNode(*InnerNodeForHitTesting(*pseudo)));
+        return PositionWithAffinity(MostBackwardCaretPosition(
+            Position::LastPositionInNode(*InnerNodeForHitTesting(*pseudo))));
       case kPseudoIdCheckMark:
-        return PositionWithAffinity(
-            Position::FirstPositionInNode(*inner_node_));
+        return PositionWithAffinity(MostForwardCaretPosition(
+            Position::FirstPositionInNode(*inner_node_)));
       default:
         break;
     }
