@@ -3548,6 +3548,7 @@
 "svg_style_element.cc":[["874c456c","Copyright (C) 2004, 2005 Nikolas Zimmermann <zimmermann@kde.org>","Copyright (C) 2004, 2005, 2006, 2007 Rob Buis <buis@kde.org>","Copyright (C) 2006 Apple Inc. All rights reserved.","Copyright (C) 2009 Cameron McCormack <cam@mcc.id.au>"]],
 "svg_style_element.h":[["874c456c","Copyright (C) 2004, 2005 Nikolas Zimmermann <zimmermann@kde.org>","Copyright (C) 2004, 2005, 2006, 2007 Rob Buis <buis@kde.org>"]],
 "svg_svg_element.cc":[["874c456c","Copyright (C) 2004, 2005, 2006 Nikolas Zimmermann <zimmermann@kde.org>","Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Rob Buis <buis@kde.org>","Copyright (C) 2007 Apple Inc. All rights reserved.","Copyright (C) 2014 Google, Inc."]],
+"svg_symbol_element.cc":[["874c456c","Copyright (C) 2004, 2005 Nikolas Zimmermann <zimmermann@kde.org>","Copyright (C) 2004, 2005, 2006 Rob Buis <buis@kde.org>"]],
 "svg_tag_names.json5":[],
 "svg_tests.cc":[["874c456c","Copyright (C) 2004, 2005, 2008 Nikolas Zimmermann <zimmermann@kde.org>","Copyright (C) 2004, 2005, 2006, 2007 Rob Buis <buis@kde.org>"]],
 "svg_text_content_element.cc":[["874c456c","Copyright (C) 2004, 2005, 2007, 2008 Nikolas Zimmermann <zimmermann@kde.org>","Copyright (C) 2004, 2005, 2006, 2007, 2008 Rob Buis <buis@kde.org>"]],

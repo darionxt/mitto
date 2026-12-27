@@ -119,6 +119,7 @@
 //               All rights reserved.
 // Copyright (C) 2003, 2006, 2007, 2009 Apple Inc. All rights reserved.
 // Copyright (C) 2010 Google Inc. All rights reserved.
+// Copyright (C) 2006 Apple Computer, Inc.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -165,6 +166,7 @@
 // Upstream: third_party/blink/renderer/core/layout/layout_inline.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_object.h
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
+// Upstream: third_party/blink/renderer/core/layout/svg/layout_svg_block.h
 
 #ifndef MITTO_LAYOUT_PAINT_LAYER_H_
 #define MITTO_LAYOUT_PAINT_LAYER_H_

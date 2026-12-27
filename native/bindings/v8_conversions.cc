@@ -6,6 +6,7 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // Copyright (C) 2017 Google Inc. All rights reserved.
+// Copyright (C) 2012 Ericsson AB. All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions are
@@ -422,6 +423,7 @@ bool FromV8EnforceRange(v8::Isolate* isolate,
   return true;
 }
 
+// Upstream: third_party/blink/renderer/bindings/core/v8/v8_binding_for_core.h
 float DoubleToFloat(double number) {
   using Limits = std::numeric_limits<float>;
   if (number > Limits::max()) {
@@ -433,6 +435,7 @@ float DoubleToFloat(double number) {
   return static_cast<float>(number);
 }
 
+// Upstream: third_party/blink/renderer/bindings/core/v8/v8_binding_for_core.cc
 bool FromV8Double(v8::Isolate* isolate,
                   v8::Local<v8::Value> value,
                   bool restricted,

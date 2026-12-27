@@ -64,6 +64,11 @@
 // Copyright (C) 2004, 2005, 2007, 2008 Nikolas Zimmermann <zimmermann@kde.org>
 // Copyright (C) 2004, 2005, 2006, 2007 Rob Buis <buis@kde.org>
 // Copyright (C) Research In Motion Limited 2009-2010. All rights reserved.
+// Copyright (C) 2006 Apple Inc. All rights reserved.
+// Copyright (C) 2008 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2007 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2010 Rob Buis <rwlbuis@gmail.com>
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public

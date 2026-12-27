@@ -19696,6 +19696,8 @@ Files:
   native/dom/text_control_element.h
   native/dom/transform_source.cc
   native/dom/transform_source.h
+  native/dom/tree_scope.cc
+  native/dom/tree_scope.h
   native/dom/tree_walker.cc
   native/dom/tree_walker.h
   native/dom/type_ahead.cc
@@ -23706,6 +23708,8 @@ Files of mitto:
   native/dom/text_control_element.h
   native/dom/transform_source.cc
   native/dom/transform_source.h
+  native/dom/tree_scope.cc
+  native/dom/tree_scope.h
   native/dom/tree_walker.cc
   native/dom/tree_walker.h
   native/dom/type_ahead.cc
