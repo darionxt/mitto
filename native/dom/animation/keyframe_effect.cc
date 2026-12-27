@@ -109,8 +109,8 @@ bool IsPartOfSvgResource(const LayoutObject& layout_object) {
 }
 
 // LayoutObject::TransformAffectsVectorEffect(), which Blink's layout keeps:
-// whether the strokes of a shape in it stay as wide as they are when it is
-// transformed.
+// whether the strokes of a shape or a text in it stay as wide as they are when
+// it is transformed.
 bool TransformAffectsVectorEffect(const LayoutObject& target) {
   const LayoutObject* object = target.IsSVGChild() ? &target : nullptr;
   while (object) {
@@ -118,7 +118,13 @@ bool TransformAffectsVectorEffect(const LayoutObject& target) {
     if (shape && shape->HasNonScalingStroke()) {
       return true;
     }
-    object = object->IsSVGHiddenContainer()
+    // LayoutSVGText::UpdateTransformAffectsVectorEffect()
+    if ((object->IsSVGText() || object->IsSVGInline()) &&
+        object->Style().VectorEffect() == EVectorEffect::kNonScalingStroke) {
+      return true;
+    }
+    // Nor does what HTML in it has count.
+    object = object->IsSVGHiddenContainer() || !object->IsSVGChild()
                  ? object->NextInPreOrderAfterChildren(&target)
                  : object->NextInPreOrder(&target);
   }

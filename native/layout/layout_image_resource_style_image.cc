@@ -177,6 +177,9 @@ NaturalSizingInfo SizingInfoOfCrossfade(const StyleImages& images,
   if (percentage.IsPercentage()) {
     to_weight /= 100;
   }
+  if (pair.syntax() == CssCrossfadeValue::Syntax::kStandard) {
+    to_weight = 1 - to_weight;
+  }
   const float weight = static_cast<float>(to_weight);
   NaturalSizingInfo sizing_info = NaturalSizingInfo::None();
   sizing_info.size =

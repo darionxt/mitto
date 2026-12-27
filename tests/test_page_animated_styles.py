@@ -7,6 +7,7 @@ Animations and CSS that Chrome passes. An animation is paused at the time that a
 about time passing.
 """
 
+import base64
 import json
 import os
 import subprocess
@@ -14,6 +15,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
+from tests.page_fonts import font
 
 _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
 _TIMEOUT_SECONDS = 60
@@ -637,6 +640,63 @@ def test_an_animated_row_opens_and_closes(program: Path) -> None:
         """,
     )
     assert got == [[0, "0px"], [25, "6.25px"], [50, "25px"], [100, "100px"], [0, "0px"]]
+
+
+def test_an_animated_image_sizes_its_marker(program: Path) -> None:
+    """An image on its way to a wider one has a width in between, which moves the text after the marker."""
+    got = _evaluate(
+        program,
+        """
+        const image = (width) =>
+            `url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='${width}' height='10'/>")`;
+        const textAfter = (style = '') => {
+          const item = add(`display: list-item; list-style-position: inside; ${style}`);
+          item.textContent = 'x';
+          return item;
+        };
+        const left = (item) => {
+          const range = document.createRange();
+          range.selectNodeContents(item);
+          return range.getBoundingClientRect().left;
+        };
+        const [narrow, wide] = [10, 30].map((width) => textAfter(`list-style-image: ${image(width)}`));
+        const animated = [0, 0.25, 0.75].map((progress) => {
+          const item = textAfter();
+          still(item, { listStyleImage: [image(10), image(30)] }, progress);
+          return item;
+        });
+        for (let i = 0; i < 100 && left(wide) - left(narrow) !== 20; ++i) {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        return [wide, ...animated].map((item) => left(item) - left(narrow));
+        """,
+        *_WITH_VIEWPORT,
+    )
+    assert got == [20, 0, 5, 15]
+
+
+def test_an_inset_goes_by_the_line_of_a_loaded_font(program: Path) -> None:
+    """An inset of `auto` is half as long as the line under the text is thick, but at least 1px and at most 2px. The
+    font's own line is 3px thick here."""
+    data = base64.b64encode(font({"x": 600})).decode()
+    got = _evaluate(
+        program,
+        f"""
+        const font = new FontFace('ruled', 'url(data:font/ttf;base64,{data})');
+        document.fonts.add(font);
+        await font.load();
+        """
+        """
+        const element = add('font: 60px ruled; text-decoration-thickness: from-font');
+        return [0, 0.5].map((progress) => {
+          const animation = still(element, { textDecorationInset: ['auto', '11.5px'] }, progress);
+          const inset = read(element, 'text-decoration-inset');
+          animation.cancel();
+          return inset;
+        });
+        """,
+    )
+    assert got == ["1.5px", "6.5px"]
 
 
 def test_an_animated_row_beyond_its_keyframes(program: Path) -> None:

@@ -705,7 +705,8 @@ def test_which_animations_of_svg_the_compositor_runs() -> None:
     """Those start at the time of a frame from before the navigation, as the test before this one has it. A shape is painted
     if it has an area or a stroke, whatever it is filled with, and is in nothing that is never drawn. Of the transform
     properties, Chrome's compositor takes `transform` alone for an element of SVG, and only without a zoom, a transform
-    that its content has besides, or a stroke that keeps its width."""
+    that its content has besides, as the frame draws it, or a stroke that keeps its width, that of a text included.
+    """
     machine = mitto.Machine.draw(seed=4, scale=1, refresh_rate=24)
     script = (
         f"""
@@ -713,9 +714,17 @@ def test_which_animations_of_svg_the_compositor_runs() -> None:
         {_START_IN_A_FRAME_FROM_BEFORE}
 """
         + """
-        const start = (keyframes, content, attributes = '') => startInFrameFromBefore(
+        const start = (keyframes, content, attributes = '', change = () => {}) => startInFrameFromBefore(
           `<svg width="100" height="100" ${attributes}>${content}</svg>`,
-          (document) => [(document.getElementById('t') ?? document.querySelector('svg')).animate(keyframes, 100000)]);
+          (document) => {
+            const target = document.getElementById('t') ?? document.querySelector('svg');
+            change(target);
+            return [target.animate(keyframes, 100000)];
+          });
+        const laidOut = (change) => (target) => {
+          target.getBoundingClientRect();
+          change(target);
+        };
         const fade = {opacity: [0, 1]};
         const move = {transform: ['none', 'rotate(1deg)']};
         const rect = '<rect width="10" height="10"/>';
@@ -739,8 +748,17 @@ def test_which_animations_of_svg_the_compositor_runs() -> None:
           'transform of a g': await start(move, `<g id="t">${rect}</g>`),
           'transform with a stroke of one width': await start(move, `<g id="t">${strokeOfOneWidth}</g>`),
           'opacity with a stroke of one width': await start(fade, `<g id="t">${strokeOfOneWidth}</g>`),
+          'transform with a text': await start(move, '<g id="t"><text y="20">x</text></g>'),
+          'transform with a stroke of one width of a text': await start(
+            move, '<g id="t"><text y="20" vector-effect="non-scaling-stroke">x</text></g>'),
+          'transform with a stroke of one width in a text': await start(
+            move, '<g id="t"><text y="20">x<tspan vector-effect="non-scaling-stroke">x</tspan></text></g>'),
           'transform of an inner svg': await start(move, `<svg id="t">${rect}</svg>`),
           'transform of an inner svg with an x': await start(move, `<svg id="t" x="1">${rect}</svg>`),
+          'transform of an inner svg whose x goes': await start(
+            move, `<svg id="t" x="1">${rect}</svg>`, '', laidOut((svg) => svg.removeAttribute('x'))),
+          'transform of an inner svg that gets an x': await start(
+            move, `<svg id="t">${rect}</svg>`, '', laidOut((svg) => svg.setAttribute('x', '1'))),
           'opacity of an inner svg with an x': await start(fade, `<svg id="t" x="1">${rect}</svg>`),
           'transform with a zoom': await start(move, target, 'style="zoom: 2"'),
           'opacity with a zoom': await start(fade, target, 'style="zoom: 2"'),
@@ -770,8 +788,13 @@ def test_which_animations_of_svg_the_compositor_runs() -> None:
         "transform of a g": -1,
         "transform with a stroke of one width": 0,
         "opacity with a stroke of one width": -1,
+        "transform with a text": -1,
+        "transform with a stroke of one width of a text": 0,
+        "transform with a stroke of one width in a text": 0,
         "transform of an inner svg": -1,
         "transform of an inner svg with an x": 0,
+        "transform of an inner svg whose x goes": -1,
+        "transform of an inner svg that gets an x": 0,
         "opacity of an inner svg with an x": -1,
         "transform with a zoom": 0,
         "opacity with a zoom": -1,
