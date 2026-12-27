@@ -66,7 +66,7 @@ bool IsSelectionEditable(const FrameSelection& frame_selection) {
   if (selection.IsNone()) {
     return false;
   }
-  if (RootEditableElementOf(selection.Anchor())) {
+  if (RootEditableElementOf(selection.anchor)) {
     return true;
   }
   // The anchor may be just before what is edited.
