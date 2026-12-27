@@ -267,6 +267,8 @@ void InlineItemsBuilder::AppendText(LayoutText& layout_text) {
 void InlineItemsBuilder::AppendSymbolsOfCounter(LayoutCounter& counter) {
   // The text must be in the following form:
   // Symbol, separator, symbol, separator, symbol, ...
+  // `text-transform` may have made the separators longer. Chrome still goes by
+  // their length before that, and shows symbols for characters of their rest.
   const std::u16string_view text = counter.TransformedText();
   const std::u16string separator =
       counter.Counter().Separator().value_or(std::u16string());
