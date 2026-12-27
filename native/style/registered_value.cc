@@ -34,7 +34,6 @@
 #include "mitto/css/css_image_values.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_primitive_value.h"
-#include "mitto/css/css_string_value.h"
 #include "mitto/css/css_uri_value.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
@@ -85,19 +84,11 @@ scoped_refptr<const CssValue> ComputePrimitiveValue(
 }
 
 // Blink's CSSImageSetValue is a list, of which the computed value keeps only
-// the options.
+// the options, whose resolutions stay as they are written.
 scoped_refptr<const CssValue> OptionsOf(const CssImageSetValue& image_set) {
   CssValueList::Values options;
   for (const CssImageSetValue::Option& option : image_set.Options()) {
-    CssValueList::Values values = {option.image, option.resolution};
-    if (option.type) {
-      values.push_back(base::MakeRefCounted<CssFunctionValue>(
-          CssValueId::kType, CssValueList::Separator::kComma,
-          CssValueList::Values{
-              base::MakeRefCounted<CssStringValue>(*option.type)}));
-    }
-    options.push_back(base::MakeRefCounted<CssValueList>(
-        CssValueList::Separator::kSpace, std::move(values)));
+    options.push_back(base::MakeRefCounted<CssImageSetOptionValue>(option));
   }
   return base::MakeRefCounted<CssValueList>(CssValueList::Separator::kComma,
                                             std::move(options));
