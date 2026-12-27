@@ -603,6 +603,35 @@
     }).observe(w.document.documentElement);
     return frames().then(() => (a.width = 150));
   });
+  // An animation sizes the element, which no script asks for. It ends in one step, so that no size hangs on the time.
+  const step = [{ width: ["200px", "150px"] }, { duration: 100, easing: "steps(1)", fill: "forwards" }];
+  await resized("an animation of the element", (a) => a.animate(...step).finished, "(width: 150px)");
+  await resized("an animation of the element, moved on by a script", async (a) => {
+    const animation = a.animate({ width: ["200px", "100px"] }, { duration: 100, fill: "forwards" });
+    animation.pause();
+    for (const time of [0, 50, 100]) {
+      animation.currentTime = time;
+      await frames();
+    }
+  }, "(width: 150px)");
+  await resized("an animation of the element and a ResizeObserver", async (a, w, log) => {
+    let first = true;
+    new w.ResizeObserver(([entry]) => {
+      if (!first) log.push(`observer ${entry.contentRect.width}`);
+      first = false;
+    }).observe(w.document.documentElement);
+    await frames();
+    await a.animate(...step).finished;
+  });
+  await run("resize: an animation of the element around another frame", async () => {
+    await build(`<iframe id=a ${srcdoc("<style>iframe { width: 50vw; height: 20px; border: 0 }</style><iframe srcdoc=''></iframe>")} width=200 height=100></iframe>`);
+    const inner = $("a").contentDocument.querySelector("iframe").contentWindow;
+    const log = [];
+    listen(inner, log, "(width: 75px)");
+    await $("a").animate(...step).finished;
+    await frames();
+    return log.join(", ");
+  });
   await run("resize: before the load", async () => {
     const log = [];
     window.report = (w) => {
