@@ -122,17 +122,11 @@ void HTMLFieldSetElement::ChildrenChanged(ChildrenChangeType type,
                                           Node& child,
                                           bool by_parser) {
   HTMLFormControlElement::ChildrenChanged(type, child, by_parser);
-  // Its first legend changes only as a legend comes or goes. Blink looks at
-  // its legends on any change, which tells no element anything more, since
-  // an element that comes or goes hears of its own insertion or removal.
   // While RemoveChildren() takes them all out, which Blink tells it of once
   // they are gone, each element under them hears of its own removal.
   if (IsRemovingAllChildren()) {
     return;
   }
-  const bool tells_elements =
-      child.IsElementNode() &&
-      static_cast<Element&>(child).HasHTMLTagName(u"legend");
   // Any change of its children takes the focus from a disabled control in a
   // legend in Blink, whose replaceChild() and others look at the tree again
   // once a `blur` listener ran. Here only an insertion does, which tells it
@@ -141,20 +135,17 @@ void HTMLFieldSetElement::ChildrenChanged(ChildrenChangeType type,
                          type == ChildrenChangeType::kNonElementInserted) &&
                         AdjustedFocusedElementInTreeScope() &&
                         !GetDocument().StatePreservingAtomicMoveInProgress();
-  if (!tells_elements && !may_blur) {
-    return;
-  }
   // Traversal<HTMLLegendElement>::ChildrenOf(): its first legend may have
-  // changed.
+  // changed. As in Blink, the elements in its legends hear of any change, by
+  // which the button of a file input that came from elsewhere in the fieldset
+  // learns that it is not disabled any more.
   Element* focused_element = nullptr;
   for (Node* node = FirstChild(); node; node = node->NextSibling()) {
     if (!node->IsElementNode() ||
         !static_cast<Element*>(node)->HasHTMLTagName(u"legend")) {
       continue;
     }
-    if (tells_elements) {
-      InvalidateDescendantDisabledState(*node);
-    }
+    InvalidateDescendantDisabledState(*node);
     if (may_blur && !focused_element) {
       focused_element = FindDisabledFocusedElement(*node);
     }

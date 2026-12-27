@@ -22,13 +22,10 @@
 #include "base/strings/string_split.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
-#include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_selector.h"
 #include "mitto/css/css_value.h"
-#include "mitto/css/style_rule.h"
-#include "mitto/css/style_sheet_rules.h"
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
@@ -38,7 +35,6 @@
 #include "mitto/dom/html_text_area_element.h"
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/node.h"
-#include "mitto/dom/selector_checker.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/style_version.h"
@@ -46,7 +42,6 @@
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/computed_value.h"
-#include "mitto/test/css/css_test_helpers.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
 #include "v8/include/cppgc/persistent.h"
@@ -1025,29 +1020,18 @@ TEST(StyleInvalidationTest, TextInOption) {
   EXPECT_FALSE(*before == document.StyleOf(u"s"));
 }
 
-TEST(StyleInvalidationTest, IdsThatStylesAskFor) {
+// Chrome's sheet asks whether a range has a datalist, the first element with
+// the ID that its `list` attribute names, for the size of a part of it. Only
+// the input is told of another one.
+TEST(StyleInvalidationTest, DatalistsOfInputs) {
   const StyledDocument document(
       u"<!DOCTYPE html><style>.a { color: red }</style><p id=p></p>"
-      u"<input id=i type=range list=x><datalist id=x></datalist>");
-  EXPECT_EQ(Kept(document, u"i", [&] { Set(document, u"p", u"id", u"q"); }),
-            "i");
-  // Chrome's sheet asks whether such an input has a datalist, the first element
-  // with the ID, for its ::-webkit-slider-container, a part that a Page does
-  // not make. A style that asks it goes by the IDs from then on.
-  const std::unique_ptr<StyleSheetRules> sheet =
-      ParseStyleSheet(u"input:-internal-has-datalist {}",
-                      MakeTestParserContext(CssParserMode::kUaSheetMode));
-  SelectorChecker::StyleMatch match;
-  EXPECT_TRUE(
-      SelectorChecker::ForStyle(/*tree_root=*/nullptr, /*part_names=*/nullptr)
-          .MatchesForStyle(static_cast<const StyleRule&>(*sheet->child_rules[0])
-                               .Selectors()
-                               ->complexes[0],
-                           {.element = &document.ById(u"i")}, match));
-  EXPECT_TRUE(document.Engine().AsksForElementsById());
-  EXPECT_EQ(Kept(document, u"i", [&] { Set(document, u"q", u"id", u"x"); }),
-            "");
-  EXPECT_EQ(Kept(document, u"i", [&] { Remove(document.ById(u"x")); }), "");
+      u"<input id=i type=range list=x><datalist id=x></datalist><p id=r></p>");
+  EXPECT_EQ(Kept(document, u"ir", [&] { Set(document, u"p", u"id", u"q"); }),
+            "ir");
+  EXPECT_EQ(Kept(document, u"ir", [&] { Set(document, u"q", u"id", u"x"); }),
+            "r");
+  EXPECT_EQ(Kept(document, u"ir", [&] { Remove(document.ById(u"x")); }), "r");
 }
 
 // As in Blink, which hears of a query's attributes only with the next change of

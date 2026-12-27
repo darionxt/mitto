@@ -1317,14 +1317,8 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
     case Pseudo::kIsHtml:
       return element.GetDocument().IsHTMLDocument();
     case Pseudo::kHasDatalist:
-      if (!element.HasHTMLTagName(u"input") ||
-          !element.FindAttribute(u"list")) {
-        return false;
-      }
-      if (StyleEngine* const engine = element.GetDocument().GetStyleEngine()) {
-        engine->DidAskForElementsById();
-      }
-      return static_cast<const HTMLInputElement&>(element).DataList();
+      return element.HasHTMLTagName(u"input") &&
+             static_cast<const HTMLInputElement&>(element).DataList();
     case Pseudo::kHostHasNonAutoAppearance: {
       // Every part has its style again as its control's changes
       // (StyleEngine::UpdateStyle()).
