@@ -96,13 +96,14 @@ class Case:
     script: str = "0"
 
 
-def _start(name: str, place: str, types: str = "") -> list[str]:
-    """Return the events from the press to the drag's start, which has the place of the press."""
+def _start(name: str, place: str, types: str = "", under: str | None = None) -> list[str]:
+    """Return the events from the press to the drag's start, which has the place of the press, while the mouse is on the
+    element or already on `under`."""
     return [
         f"pointerdown {name}",
         f"mousedown {name}",
         f"dragstart {name} {place} 1 uninitialized none [{types}] < null",
-        f"pointercancel {name}",
+        f"pointercancel {under or name}",
     ]
 
 
@@ -207,7 +208,7 @@ CASES: Mapping[str, Case] = {
         + _TAKER,
         [(50, 50), "+left", (250, 50), "over yes", "-left"],
         [
-            *_start("a", "50,50"),
+            *_start("a", "50,50", under="yes"),
             "drag a 1 linkMove none [x/y] < null",
             "dragenter yes 250,50 1 linkMove move [x/y] < null",
             "dragover yes 1 linkMove move [x/y] < null",
@@ -225,7 +226,7 @@ CASES: Mapping[str, Case] = {
         };</script>""",
         [(50, 50), "+left", (250, 50), "over yes", "-left"],
         [
-            *_start("a", "50,50"),
+            *_start("a", "50,50", under="yes"),
             "drag a 1 copy none [] < null",
             "dragenter yes 250,50 1 copy copy [] < null",
             "dragover yes 1 copy copy [] < null",
@@ -416,7 +417,7 @@ def test_a_drag_goes_on_at_rest(session: mitto.Session, url: str) -> None:
 def test_a_drag_takes_the_text_of_the_selection(session: mitto.Session, url: str) -> None:
     with _open_page(session, url, _SELECTION) as page:
         page.evaluate("getSelection().setBaseAndExtent(p.firstChild, 0, p.firstChild, 5), 0", timeout=_TIMEOUT)
-        for step in ((20, 15), "+left", (150, 15), "over body", (250, 50), "over yes", "-left"):
+        for step in ((20, 15), "+left", (150, 50), "over body", (250, 50), "over yes", "-left"):
             _do(page, step)
         assert page.evaluate("got", timeout=_TIMEOUT) == ["alpha"]
         # A press on the selection that drags it leaves it as it is.
