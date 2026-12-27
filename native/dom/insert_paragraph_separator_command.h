@@ -42,7 +42,11 @@ class EditingState;
 
 class InsertParagraphSeparatorCommand final : public CompositeEditCommand {
  public:
-  explicit InsertParagraphSeparatorCommand(Document& document);
+  // The new block is a default paragraph (editing_commands_utilities.h) if
+  // `use_default_paragraph_element`.
+  explicit InsertParagraphSeparatorCommand(
+      Document& document,
+      bool use_default_paragraph_element = false);
   ~InsertParagraphSeparatorCommand() override;
 
  private:
@@ -55,6 +59,8 @@ class InsertParagraphSeparatorCommand final : public CompositeEditCommand {
                                        const Element& outer_block,
                                        Element& new_block,
                                        EditingState& editing_state);
+
+  const bool use_default_paragraph_element_;
 };
 
 }  // namespace mitto

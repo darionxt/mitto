@@ -744,7 +744,7 @@ void ImageLoader::NoImageResourceToLoad() {
   // its primary content.
   if (kind_ == ElementKind::kInput) {
     auto& input = static_cast<HTMLInputElement&>(*element_);
-    if (!input.AltTextIsEmpty()) {
+    if (!input.AltText().empty()) {
       input.EnsureFallbackContent();
     }
   }

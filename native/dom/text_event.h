@@ -35,9 +35,13 @@
 #include <string>
 
 #include "mitto/dom/ui_event.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
 
+class DataTransfer;
+class DocumentFragment;
 class Window;
 
 class TextEvent final : public UIEvent {
@@ -50,6 +54,14 @@ class TextEvent final : public UIEvent {
                            const std::u16string& data,
                            bool is_line_break);
 
+  // The one before a paste of the plain text `data`, and that before one of
+  // `fragment` into an editing host, whose input event has `data_transfer`.
+  static TextEvent* CreateForPlainTextPaste(Window& window,
+                                            const std::u16string& data);
+  static TextEvent* CreateForFragmentPaste(Window& window,
+                                           DocumentFragment& fragment,
+                                           DataTransfer* data_transfer);
+
   TextEvent();
   TextEvent(const bindings::UIEventInit& init,
             const std::u16string& data,
@@ -57,6 +69,7 @@ class TextEvent final : public UIEvent {
   ~TextEvent() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  void Trace(cppgc::Visitor* visitor) const override;
 
   // The members of the interface.
   const std::u16string& Data() const { return data_; }
@@ -67,6 +80,10 @@ class TextEvent final : public UIEvent {
                      const std::u16string& data);
 
   bool IsLineBreak() const { return is_line_break_; }
+  bool IsPaste() const { return is_paste_; }
+  // Both are null but for a fragment's paste.
+  DocumentFragment* PastingFragment() const { return pasting_fragment_.Get(); }
+  mitto::DataTransfer* GetDataTransfer() const { return data_transfer_.Get(); }
 
   // Event:
   bool IsTextEvent() const override;
@@ -74,6 +91,9 @@ class TextEvent final : public UIEvent {
  private:
   std::u16string data_;
   bool is_line_break_ = false;
+  bool is_paste_ = false;
+  cppgc::Member<DocumentFragment> pasting_fragment_;
+  cppgc::Member<mitto::DataTransfer> data_transfer_;
 };
 
 }  // namespace mitto
