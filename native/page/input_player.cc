@@ -231,8 +231,10 @@ void InputPlayer::PlayMouseMove(const gfx::Point& place) {
   const PageInput& input = playing_->input;
   const std::vector<MachineMouse::Report> reports =
       mouse_.Move(input.window, place, keyboard_.Modifiers());
-  if (reports.empty()) {
+  if (reports.empty() && mouse_.window()) {
     Post(InputStep::KeptMove());
+  } else if (reports.empty()) {
+    Post(InputStep::Pause());
   }
   PostReports(reports, input.call, input.window);
 }

@@ -36,11 +36,11 @@ namespace mitto {
 
 // What the main thread does for one sample of a call, or at its end.
 struct InputStep {
-  // The time of a pause has come, which only finds out whether the window is
-  // still there.
+  // The time of a pause has come, or of a move outside the viewport, which only
+  // finds out whether the window is still there.
   struct Pause {};
-  // A move that Chrome's browser process keeps to itself. It finds that out
-  // too, and shows the cursor.
+  // A move in the viewport that Chrome's browser process keeps to itself. It
+  // finds that out too, and shows the cursor.
   struct KeptMove {};
   struct SetClipboard {
     std::string text;
