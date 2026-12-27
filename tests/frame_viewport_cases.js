@@ -25,7 +25,7 @@
   const build = async (html) => {
     const root = document.createElement("div");
     root.innerHTML = html;
-    const loads = Array.from(root.querySelectorAll("iframe, object"), (element) =>
+    const loads = Array.from(root.querySelectorAll("iframe, object, embed"), (element) =>
       new Promise((resolve) => element.addEventListener("load", resolve, { once: true })));
     work.append(root);
     await Promise.all(loads);
@@ -777,10 +777,11 @@
   });
 
   // Nothing holds the page's frames back until a new document has loaded, in Chrome neither, and one that comes before the
-  // load gives the document its size. So `play` says with its value whether the load came first, and has another try if not.
+  // load gives the document its size. So `play` says with its value whether the load came first, and has another try if not:
+  // many, as a busy machine is late in most of them.
   const untilLoadedInTime = async (play) => {
     let value;
-    for (let i = 0, isInTime = false; i < 10 && !isInTime; i++) {
+    for (let i = 0, isInTime = false; i < 30 && !isInTime; i++) {
       work.textContent = "";
       [value, isInTime] = await play();
     }
@@ -981,13 +982,13 @@
   }
 
   // The window of the initial empty document is that of the first document of its origin too, with its listeners.
+  let attempts = 0;
   for (const [name, attributes] of Object.entries({
     "a document": { src: "/empty" }, "a srcdoc document": { srcdoc: head }, "a document that waits": {},
   })) {
     const waits = name.endsWith("waits");
-    const listened = async (attempt) => {
-      work.textContent = "";
-      const id = `listeners-${attempt}`;
+    await run(`resize: listeners from before ${name}`, () => untilLoadedInTime(async () => {
+      const id = `listeners-${++attempts}`;
       const element = appended(waits ? { src: `/held/document/${id}` } : attributes);
       const w = element.contentWindow;
       const log = [];
@@ -1006,14 +1007,9 @@
       log.push(`loaded ${w.mark}`);
       element.width = 150;
       await frames();
-      return log.join(", ");
-    };
-    await run(`resize: listeners from before ${name}`, async () => {
-      // A document whose load takes longer than a frame has its size from that frame, without the event.
-      let log = "";
-      for (let i = 0; i < 5 && !log.startsWith("window"); i++) log = await listened(i);
-      return log;
-    });
+      // A document that is late has its size without the event.
+      return [log.join(", "), log[0].startsWith("window")];
+    }));
   }
 
   // The same with a load that waits, which the server ends once it is asked to.
