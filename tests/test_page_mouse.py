@@ -18,6 +18,7 @@ import pytest
 import mitto
 from mitto import _native
 from mitto._errors import PageError, PageInputError
+from mitto._input import key_samples, move_samples
 from tests.local_server import QuietServer
 from tools.capture.input_form import input_normal_form
 from tools.capture.probe import RecordValue
@@ -889,6 +890,68 @@ def test_a_key_comes_behind_the_moves_before_it(page: Any) -> None:
         page.keyboard.down("a", timeout=_TIMEOUT)
         moving.result(_TIMEOUT)
     assert page.evaluate("seen", timeout=_TIMEOUT) == ["mousemove", "keydown"]
+
+
+def _moved(place: str, count: int) -> list[str]:
+    return [f"pointermove {place} of {count}", f"mousemove {place}"]
+
+
+# Places that the mouse goes to and keys that go down and up, but for Shift, which goes the way that is said, and what the
+# window hears of them, with whether it listens for pointerrawupdate. All of them come while a script runs. As Chrome for
+# Testing 157.0.8103.79 gave them on macOS, headless, from DevTools' Input domain, twice.
+_WAITING_CASES: dict[str, tuple[bool, list[tuple[int, int] | str], list[str]]] = {
+    "a key between moves": (False, [(50, 50), "a", (60, 60)], [*_moved("60,60", 2), "keydown a", "keyup a"]),
+    "keys between moves": (
+        False,
+        ["a", (50, 50), "b", (60, 60), "a", (70, 70)],
+        ["keydown a", "keyup a", *_moved("70,70", 3), "keydown b", "keyup b", "keydown a", "keyup a"],
+    ),
+    "a key that the moves have": (
+        False,
+        [(50, 50), "+Shift", (60, 60), "-Shift"],
+        [*_moved("50,50", 1), "keydown Shift", *_moved("60,60", 1), "keyup Shift"],
+    ),
+    "a key between raw updates": (
+        True,
+        [(50, 50), "a", (60, 60)],
+        ["pointerrawupdate 60,60 of 2", *_moved("60,60", 2), "keydown a", "keyup a"],
+    ),
+}
+
+
+@pytest.mark.parametrize("name", _WAITING_CASES)
+def test_a_move_joins_the_one_before_a_key_while_both_wait(page: Any, name: str) -> None:
+    has_raw_updates, steps, seen = _WAITING_CASES[name]
+    samples = b""
+    for step in steps:
+        if not isinstance(step, str):
+            samples += move_samples([(*step, 0)], 1.0)
+        elif step[0] in "+-":
+            samples += key_samples(step[1:], down=step[0] == "+", after=None)
+        else:
+            samples += key_samples(step, down=True, after=None) + key_samples(step, down=False, after=None)
+    _move(page, 20, 20)
+    types = ["pointermove", "mousemove", "keydown", "keyup", *(["pointerrawupdate"] if has_raw_updates else [])]
+    page.evaluate(
+        f"""{{
+          window.seen = [];
+          for (const type of {types}) addEventListener(type, (event) => {{
+            const place = event.key ?? `${{event.clientX}},${{event.clientY}}`;
+            const count = event.getCoalescedEvents ? ` of ${{event.getCoalescedEvents().length}}` : "";
+            seen.push(`${{type}} ${{place}}${{count}}`);
+          }});
+          setTimeout(() => {{
+            const pending = () => navigator.scheduling.isInputPending({{includeContinuous: true}});
+            let end = performance.now() + 20_000;
+            while (performance.now() < end && !pending()) {{}}
+            end = performance.now() + 500;
+            while (performance.now() < end) {{}}
+          }}, 0);
+        }} 0""",
+        timeout=_TIMEOUT,
+    )
+    page._play(samples, _TIMEOUT)
+    assert page.evaluate("seen", timeout=_TIMEOUT) == seen
 
 
 def test_a_selector_is_for_the_page_behind_the_moves_before_it(page: Any) -> None:

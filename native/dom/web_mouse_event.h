@@ -5,6 +5,7 @@
 //
 // What the mouse gives the widget of a window: Blink's WebMouseEvent.
 //
+// Upstream: third_party/blink/common/input/web_mouse_event.cc
 // Upstream: third_party/blink/public/common/input/web_mouse_event.h
 
 #ifndef MITTO_DOM_WEB_MOUSE_EVENT_H_
@@ -26,6 +27,12 @@ struct WebMouseEvent {
   // the mouse leaves and enters, and fires no move.
   bool IsFake() const {
     return (modifiers & WebInputEvent::kRelativeMotionEvent) != 0;
+  }
+
+  // Whether `event`, a later one of the same frame, may join this one.
+  bool CanCoalesce(const WebMouseEvent& event) const {
+    return type == Type::kMouseMove && type == event.type &&
+           modifiers == event.modifiers;
   }
 
   Type type = Type::kMouseMove;
