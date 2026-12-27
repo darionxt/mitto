@@ -282,7 +282,7 @@ void NavigationScroll::SaveScrollAnchor() {
 void NavigationScroll::DidScroll(bool is_viewport, ScrollType type) {
   if (is_viewport) {
     SaveScrollState();
-    if (type == ScrollType::kCompositor) {
+    if (type == ScrollType::kCompositor || type == ScrollType::kUser) {
       was_scrolled_by_user_ = true;
     }
   }

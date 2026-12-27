@@ -41,6 +41,10 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What a frame's document has to do with scrolling as a whole: its parts of
 // Blink's LocalFrameView and Document. It knows the areas that have scrolled,
 // which each layout may move back, queues the events of a scroll for the steps
@@ -53,6 +57,8 @@
 // Upstream: third_party/blink/renderer/core/dom/document.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/frame/local_frame_view.cc
+// Upstream: third_party/blink/renderer/core/input/keyboard_event_manager.cc
+// Upstream: third_party/blink/renderer/core/input/keyboard_event_manager.h
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_view.h
 
@@ -148,6 +154,20 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
                         Element* block_target,
                         Element* inline_target);
 
+  // What Blink's KeyboardEventManager keeps of the scroll of a key, whose
+  // `scrollend` waits for the key to come up.
+  //
+  // A key is about to scroll. If a newer scroll begins before the keyup event
+  // of the one before it, that one has no `scrollend` any more.
+  void WillScrollByKey() { key_scroll_end_target_ = nullptr; }
+  // The key of `key_code` has scrolled something, in this document or in one
+  // around it.
+  void DidScrollByKey(int key_code);
+  // The scroll of a key in `area` has ended. Returns whether its `scrollend`
+  // waits, which it does while the key is down.
+  bool DeferScrollEndToKeyUp(ScrollableArea& area);
+  void DidReleaseKey(int key_code);
+
   // LocalFrameView::AddAnimatingScrollableArea(): a smooth scroll of `area`
   // needs the steps of the next frames, until ScrollableArea::NeedsFrames()
   // says no. Returns false if the document has no frames to come.
@@ -234,6 +254,11 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   // SizeOfScrollbars() after the last layout that told of itself, or before the
   // first, once a listener waits for that one.
   std::optional<gfx::Size> size_of_scrollbars_;
+  // scrollend_event_target_, last_scrolling_keycode_ and
+  // has_pending_scrollend_on_key_up_.
+  cppgc::WeakMember<ScrollableArea> key_scroll_end_target_;
+  int last_scrolling_key_code_ = 0;
+  bool has_pending_scroll_end_on_key_up_ = false;
   bool has_scrolled_ = false;
   bool needs_snap_update_ = false;
   bool has_requested_animation_steps_ = false;

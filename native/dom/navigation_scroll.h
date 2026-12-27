@@ -200,6 +200,9 @@ class NavigationScroll final
   // A navigation within the document counts none of the user's scrolls before
   // it.
   void ForgetScrollsByUser() { was_scrolled_by_user_ = false; }
+  // The user acts on the selection, which shows from now on. That counts as
+  // the user's scroll even where nothing has to scroll for it.
+  void DidRevealSelection() { was_scrolled_by_user_ = true; }
 
   // The viewport, if `is_viewport`, or another box has scrolled.
   void DidScroll(bool is_viewport, ScrollType type);

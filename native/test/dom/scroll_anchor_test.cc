@@ -16,6 +16,7 @@
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/time/time.h"
 #include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
@@ -155,6 +156,53 @@ TEST(ScrollAnchorTest, AnotherZoomScalesTheOffset) {
     document.SetStyle(u"s", style);
     document.Layout();
     EXPECT_EQ(ToText(scroller.GetScrollOffset()), offset);
+  }
+}
+
+// Whether a key's scroll still waits for its first frame.
+enum class KeyScroll { kWaits, kRuns };
+
+// Where a key's scroll of #s from 0,60 to 0,100 ends if the element `id` gets
+// `style` meanwhile.
+std::string EndOfKeyScroll(std::u16string_view id,
+                           std::u16string_view style,
+                           KeyScroll key_scroll) {
+  ShownDocument document(
+      u"<style>#s { height: 100px; overflow-y: auto; scrollbar-width: none }"
+      u"#s div { height: 300px }</style>"
+      u"<div id=s><div id=before style='height: 50px'></div><div id=a></div>"
+      u"<div></div></div>");
+  EXPECT_EQ(document.TopOf(u"a"), 50);
+  ScrollableArea& area =
+      To<LayoutBox>(document.ById(u"s").GetLayoutObject())
+          ->EnsureScrollableArea();
+  area.SetProgrammaticScrollOffset(ScrollOffset(0, 60),
+                                   ScrollBehavior::kInstant);
+  document.RunFrame();
+  EXPECT_TRUE(area.UserScroll(ScrollGranularity::kScrollByLine,
+                              ScrollDirectionPhysical::kScrollDown, {}));
+  if (key_scroll == KeyScroll::kRuns) {
+    document.RunFrame();
+  }
+  EXPECT_EQ(ToText(area.GetScrollOffset()), "0,60");
+  document.SetStyle(id, style);
+  document.RunFrame();
+  const base::TimeTicks end = base::TimeTicks::Now() + base::Seconds(10);
+  area.ApplyCompositorUpdate(end);
+  area.ServiceScrollAnimations(end);
+  return ToText(area.GetScrollOffset());
+}
+
+// A key's scroll goes on by as much as an anchor moves it, and ends where a
+// zoom scales the offset.
+TEST(ScrollAnchorTest, ScrollOfAKeyThatRuns) {
+  for (const KeyScroll key_scroll : {KeyScroll::kWaits, KeyScroll::kRuns}) {
+    SCOPED_TRACE(key_scroll == KeyScroll::kWaits ? "it waits" : "it runs");
+    EXPECT_EQ(EndOfKeyScroll(u"a", u"color: red", key_scroll), "0,100");
+    EXPECT_EQ(EndOfKeyScroll(u"before", u"height: 70px", key_scroll), "0,120");
+    EXPECT_EQ(EndOfKeyScroll(u"s", u"zoom: 2; overflow-anchor: none",
+                             key_scroll),
+              "0,120");
   }
 }
 
