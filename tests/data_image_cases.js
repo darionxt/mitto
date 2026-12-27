@@ -260,7 +260,10 @@
     await until(() => true);
     images.push(wait(a.contentDocument, "second"), wait(b.contentDocument, "third"));
     await until(() => true);
-    return [...log, ...images.map(look)].join("; ");
+    const sources = () => images.map((image) => `${look(image)} ${image.currentSrc.length}`).join(", ");
+    log.push(sources(), await once(b.contentDocument, src));
+    await until(() => true);
+    return [...log, sources()].join("; ");
   });
   await record("a font that waits", async () => {
     const src = gif(27, "font");

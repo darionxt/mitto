@@ -2,9 +2,7 @@
 
 #include <stddef.h>
 
-#include <functional>
-#include <set>
-#include <string>
+#include <vector>
 
 #include "base/functional/function_ref.h"
 #include "base/no_destructor.h"
@@ -15,20 +13,31 @@
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/window.h"
 #include "url/gurl.h"
+#include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
 
 namespace {
 
-// The hashes of the URLs whose images have waited, few of which a page has, so
-// that every other image loads without a look through the documents.
-std::set<size_t>& UrlsOfWaitingImages() {
-  static base::NoDestructor<std::set<size_t>> urls;
-  return *urls;
+// An image of a data: URL that waited for its place when it was put here.
+struct WaitingImage {
+  cppgc::WeakPersistent<Resource> image;
+  cppgc::WeakPersistent<const Document> document;
+};
+
+// The images that wait, few of which a page has, so that every other image
+// loads without a look through the documents. Those that have gone or loaded
+// leave it from time to time.
+std::vector<WaitingImage>& WaitingImages() {
+  static base::NoDestructor<std::vector<WaitingImage>> images;
+  return *images;
 }
 
-size_t HashOf(const GURL& url) {
-  return std::hash<std::string>()(url.possibly_invalid_spec());
+void ForgetImagesThatWaitNoMore() {
+  std::erase_if(WaitingImages(), [](const WaitingImage& each) {
+    return !each.image || !each.image->StillNeedsLoad() || !each.document ||
+           !each.document->IsCurrentDocumentOfItsWindow();
+  });
 }
 
 using ImageCallback =
@@ -89,18 +98,31 @@ DataImage FindDataImage(const Document& document, const GURL& url) {
   return {.first = first, .requestor = requestor, .is_loaded = is_loaded};
 }
 
-void WillWaitForDataImage(const GURL& url) {
-  UrlsOfWaitingImages().insert(HashOf(url));
+void DataImageWillWait(const Document& document, Resource& image) {
+  std::vector<WaitingImage>& images = WaitingImages();
+  if (images.size() == images.capacity()) {
+    ForgetImagesThatWaitNoMore();
+  }
+  images.push_back({.image = &image, .document = &document});
 }
 
 void LoadWaitingDataImages(const Document& document, const GURL& url) {
-  if (UrlsOfWaitingImages().empty() ||
-      !UrlsOfWaitingImages().contains(HashOf(url))) {
+  const Window* const window = document.DefaultView();
+  if (!window || WaitingImages().empty()) {
     return;
   }
-  ForEachImage(document, url, [](const Document&, Resource& image) {
-    image.StartLoadIfNeeded(/*load_blocking=*/false);
-  });
+  ForgetImagesThatWaitNoMore();
+  const RendererProcess process = window->Process();
+  std::vector<cppgc::Persistent<Resource>> images;
+  for (const WaitingImage& each : WaitingImages()) {
+    if (each.image->Url() == url && each.image->HasClients() &&
+        IsInSameProcess(each.document->DefaultView()->Process(), process)) {
+      images.emplace_back(each.image.Get());
+    }
+  }
+  for (const cppgc::Persistent<Resource>& image : images) {
+    image->StartLoadIfNeeded(/*load_blocking=*/false);
+  }
 }
 
 }  // namespace mitto

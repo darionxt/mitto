@@ -35,11 +35,12 @@ struct DataImage {
 // window and of those that it opened or was opened by.
 DataImage FindDataImage(const Document& document, const GURL& url);
 
-// An image of `url` is about to wait for its place in a document.
-void WillWaitForDataImage(const GURL& url);
+// `image` of a data: URL is about to wait for its place in `document`.
+void DataImageWillWait(const Document& document, Resource& image);
 
-// Loads the images of `url` that wait for their place in any of those
-// documents, as `document` has loaded one. None holds back a load event.
+// Loads the images of `url` that wait for their place in the documents of the
+// process of `document`, which has started to load one, whether it turns out to
+// be an image or not. None holds back a load event.
 void LoadWaitingDataImages(const Document& document, const GURL& url);
 
 }  // namespace mitto

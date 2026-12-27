@@ -877,8 +877,7 @@ Resource* ResourceFetcher::RequestUpgradedResource(
     // ResourceNeedsLoad().
     if (!is_deferred && existing->StillNeedsLoad()) {
       existing->StartLoadIfNeeded(params.load_blocking);
-      if (data_url && params.type == ResourceType::kImage &&
-          !existing->ErrorOccurred()) {
+      if (data_url && params.type == ResourceType::kImage) {
         LoadWaitingDataImages(*document, params.url);
       }
     }
@@ -927,7 +926,7 @@ Resource* ResourceFetcher::RequestUpgradedResource(
   resources_.push_back(resource);
   if (is_deferred) {
     if (data_url && params.type == ResourceType::kImage) {
-      WillWaitForDataImage(params.url);
+      DataImageWillWait(*document, *resource);
     }
     FetchRequestData request = MakeRequest(*resource, params);
     // PrepareResourceRequest() names the referrer now, which a script may
@@ -965,7 +964,7 @@ Resource* ResourceFetcher::RequestUpgradedResource(
     resource->ResponseReceived(std::move(head), std::move(data->mime_type));
     resource->AppendData(data->body);
     resource->Finish(0);
-    if (params.type == ResourceType::kImage && !resource->ErrorOccurred()) {
+    if (params.type == ResourceType::kImage) {
       LoadWaitingDataImages(*document, params.url);
     }
   } else {
