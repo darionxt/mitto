@@ -773,6 +773,24 @@ def test_a_box_follows_an_anchor_that_the_compositor_moves() -> None:
             setTimeout(() => { box.style.display = 'block'; }, 200);
             return anchor.animate({transform: ['translateX(0)', 'translateX(200px)']}, timing);
           },
+          'after a pause': ({anchor}) => {
+            const animation = anchor.animate({transform: ['translateX(0)', 'translateX(200px)']}, timing);
+            animation.pause();
+            setTimeout(() => animation.play(), 200);
+            return animation;
+          },
+          'back from its end': ({anchor}) => {
+            const animation = anchor.animate(
+                {transform: ['translateX(0)', 'translateX(200px)']}, {...timing, fill: 'forwards'});
+            animation.finish();
+            const finished = new Promise((resolve) => {
+              setTimeout(() => {
+                animation.reverse();
+                animation.finished.then(resolve);
+              }, 200);
+            });
+            return {finished};
+          },
         };
         const seen = {};
         for (const [name, start] of Object.entries(starts)) {
@@ -783,7 +801,7 @@ def test_a_box_follows_an_anchor_that_the_compositor_moves() -> None:
             <p style="position: absolute; margin: 0; height: 50px; position-anchor: --a; left: anchor(right); right: 0"></p>`;
           const [around, box] = block.children;
           const animation = start({around, anchor: around.firstChild, box});
-          // The width goes from 200 to 0. The box that comes later has a layout of its own at about 180.
+          // The width goes from 200 to 0, or back. The box that comes later has a layout of its own at about 180.
           seen[name] = await new Promise((resolve) => {
             new ResizeObserver(([{contentRect: {width}}]) => {
               if (width > 20 && width < 120) {
@@ -806,6 +824,8 @@ def test_a_box_follows_an_anchor_that_the_compositor_moves() -> None:
         "translate of what is around it": True,
         "a CSS animation": True,
         "a box that comes later": True,
+        "after a pause": True,
+        "back from its end": True,
     }
 
 

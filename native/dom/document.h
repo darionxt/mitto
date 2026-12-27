@@ -799,7 +799,7 @@ class Document : public Node {
   LayoutView* GetLayoutView() const;
   // LocalFrameView::HasRunningAnchorTransformAnimation(), as of the last
   // layout: whether a box goes by an anchor that an animation of a transform
-  // moves.
+  // moves, or would if it played.
   bool HasRunningAnchorTransformAnimation() const;
   // Null while nothing of the document has scrolled, nor waits for a resize of
   // the visual viewport.

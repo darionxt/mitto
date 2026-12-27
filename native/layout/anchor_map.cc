@@ -44,8 +44,10 @@ const Element& ElementOf(const LayoutObject& layout_object) {
   return *static_cast<const Element*>(node);
 }
 
-// Whether an animation of `layout_object` has a transform. Blink asks for one
-// that the compositor runs by now, for which it lays out again once it does so.
+// Whether an animation of `layout_object` has a transform, also one that is
+// paused, or fills after its end. Blink asks for one that the compositor runs
+// by now, for which it lays out again once it does so. Nothing here goes by the
+// answer but an animation that plays.
 bool HasRunningTransformAnimation(const LayoutObject& layout_object) {
   return layout_object.Style().HasCurrentTransformRelatedAnimation();
 }
