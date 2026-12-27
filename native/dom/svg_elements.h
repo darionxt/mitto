@@ -1012,6 +1012,9 @@ class SVGSVGElement final : public SVGGraphicsElement {
   gfx::Vector2dF CurrentTranslateOffset() const;
   // currentScale or currentTranslate has changed.
   void UpdateUserTransform();
+  // Whether its zoomAndPan, if it is the root of an SVG document, lets the
+  // document's frame have another zoom.
+  bool ZoomAndPanEnabled() const;
 
   // SVGElement:
   bool SelfHasRelativeLengths() override;
@@ -1022,6 +1025,7 @@ class SVGSVGElement final : public SVGGraphicsElement {
 
  private:
   float current_scale_ = 1;
+  bool had_zoom_and_pan_ = false;
   // Null until a page reads it.
   cppgc::Member<SVGPoint> current_translate_;
 };

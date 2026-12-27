@@ -17,6 +17,7 @@
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_widget.h"
+#include "mitto/dom/intersection_observer_controller.h"
 #include "mitto/dom/window.h"
 
 namespace mitto {
@@ -82,6 +83,7 @@ void PageAnimator::ScheduleAnimationIfNeeded() {
   const FrameWidget& widget = top_->GetFrameWidget();
   const bool awaits_presentation = widget.AwaitsPresentation();
   if (!widget.HasQueuedMoves() && !widget.NeedsVisualUpdate() &&
+      !needs_hover_update_ &&
       std::ranges::none_of(frames, [awaits_presentation](const Frame* frame) {
         const AnimationFrameController* const controller = ControllerOf(*frame);
         return controller && controller->CanBeginFrames() &&
@@ -109,6 +111,14 @@ void PageAnimator::AssumeChangesShown() {
   }
 }
 
+void PageAnimator::ScheduleHoverUpdate() {
+  if (servicing_animations_) {
+    return;
+  }
+  needs_hover_update_ = true;
+  ScheduleAnimationIfNeeded();
+}
+
 void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
   frame_requested_ = false;
   // A frame asked for before the top-level document's rendering came to wait
@@ -128,10 +138,12 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
     return;
   }
   // WebFrameWidgetImpl::BeginMainFrame().
+  needs_hover_update_ = false;
   top_->GetFrameWidget().RecomputeMouseHoverState();
   if (!self || !can_begin_frames()) {
     return;
   }
+  servicing_animations_ = true;
   // GetAllDocuments(): each document's clock takes the frame's time, and those
   // whose views cannot throttle take part. EventTimingMatchingHTML is on, so
   // each takes part whether or not it waits for anything: a callback that an
@@ -258,7 +270,12 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
       needs_commit |= controller->TakeUnshownChange();
     }
   }
-  // LocalFrameView::RunPostLifecycleSteps().
+  // LocalFrameView::RunPostLifecycleSteps(), with the intersection observers of
+  // every document, also of those whose rendering waits, which may only hear of
+  // a target that does not intersect.
+  if (Window* const window = top_->DomWindow()) {
+    IntersectionObserverController::RunIntersectionObserverSteps(*window);
+  }
   for (const base::WeakPtr<AnimationFrameController>& controller :
        controllers) {
     if (controller) {
@@ -275,7 +292,8 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
       }
     }
   }
-  if (self) {
+  if (weak_this) {
+    servicing_animations_ = false;
     top_->GetFrameWidget().DidFinishFrame(frame_time, needs_commit);
   }
 }

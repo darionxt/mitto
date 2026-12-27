@@ -1592,7 +1592,6 @@ mitto_bindings_interfaces = [
   {
     name = "HTMLFrameSetElement"
     file = "html_frame_set_element"
-    header = "html_elements"
     implemented = []
   },
   {
@@ -2270,6 +2269,14 @@ mitto_bindings_interfaces = [
   {
     name = "InterestEvent"
     file = "interest_event"
+  },
+  {
+    name = "IntersectionObserver"
+    file = "intersection_observer"
+  },
+  {
+    name = "IntersectionObserverEntry"
+    file = "intersection_observer_entry"
   },
   {
     name = "Keyboard"
@@ -3941,6 +3948,10 @@ mitto_bindings_interfaces = [
       "streamPrependHTML",
       "streamPrependHTMLUnsafe",
     ]
+  },
+  {
+    name = "SnapEvent"
+    file = "snap_event"
   },
   {
     name = "Storage"

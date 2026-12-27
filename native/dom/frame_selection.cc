@@ -392,13 +392,17 @@ void FrameSelection::DidSetSelectionDeprecated(
       return;
     }
   }
-  // NotifyTextControlOfSelectionChange().
+  NotifyTextControlOfSelectionChange(set_selection_by);
+  UpdateAppearance();
+  ScheduleSelectionchangeEvent();
+}
+
+void FrameSelection::NotifyTextControlOfSelectionChange(
+    SetSelectionBy set_selection_by) {
   if (TextControlElement* const text_control =
           EnclosingTextControl(GetSelectionInDomTree().anchor)) {
     text_control->SelectionChanged(set_selection_by == SetSelectionBy::kUser);
   }
-  UpdateAppearance();
-  ScheduleSelectionchangeEvent();
 }
 
 void FrameSelection::UpdateAppearance() {
@@ -533,6 +537,11 @@ void FrameSelection::SelectAll(SetSelectionBy set_selection_by) {
   SetSelection(SelectionInDomTree{Position::FirstPositionInNode(*root),
                                   Position::LastPositionInNode(*root)},
                SelectionFocus::kSet);
+  // A text control fires select even if all of it was selected already, and a
+  // script's command counts as a user's here.
+  if (IsAvailable()) {
+    NotifyTextControlOfSelectionChange(SetSelectionBy::kUser);
+  }
 }
 
 void FrameSelection::SelectSubString(const Element& element,

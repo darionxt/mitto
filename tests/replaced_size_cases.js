@@ -188,6 +188,18 @@
     "image button with a width": `<input id=a type=image width=20 src="${large}">`,
     "image button with padding": `<input id=a type=image style="padding: 3px" src="${large}">`,
   });
+  // The first read goes by the box that the button still has, and the next by the attribute.
+  await run("image button: hidden just before", async () => {
+    await build(`<input id=a type=image width=20 height=10 src="${large}">`);
+    const seen = [attributes()];
+    for (const name of ["width", "height"]) {
+      $("a").style.display = "none";
+      seen.push(`${name} ${$("a")[name]} ${$("a")[name]}`);
+      $("a").style.display = "";
+      seen.push(size());
+    }
+    return seen.join(" ");
+  });
 
   await sizes("image of content", {
     "on an image": `<img id=a src="${large}" style="content: url(${small})">`,
@@ -271,6 +283,21 @@
       await settle();
       seen.push(size());
     }
+    return seen.join(" ");
+  });
+  // The image of a gradient fills its pseudo-element until that gets another style, and again in a new box.
+  await run("content of another kind: a gradient of a pseudo-element, and another color", async () => {
+    await build(
+      `<style>#a { font: 0/0 Arial } #b { display: inline-block; width: 5px; height: 5px }` +
+      `#a::before { content: ${grey}; display: inline-block; width: 50px; height: 20px }</style><div id=a><i id=b></i></div>`);
+    const read = () => `${size()},${$("b").offsetTop - $("a").offsetTop}`;
+    const seen = [read()];
+    $("a").style.color = "red";
+    seen.push(read());
+    $("a").style.display = "none";
+    seen.push(size());
+    $("a").style.display = "";
+    seen.push(read());
     return seen.join(" ");
   });
   // An embed has the type of its first data: URL for good, so the second page shows the image as a document.

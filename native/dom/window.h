@@ -89,9 +89,12 @@
 #include "build/build_config.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/dom/animation/animation_clock.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/remote_window.h"
 #include "mitto/dom/window_properties.h"
+#include "ui/gfx/geometry/size.h"
+#include "ui/gfx/geometry/size_f.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-forward.h"
@@ -117,6 +120,7 @@ struct StyleChangeTask;
 class CacheStorage;
 class CacheStorageHost;
 class IndexedDbHost;
+class IntersectionObserverController;
 class StorageBucketHost;
 class CookieStore;
 class Storage;
@@ -130,6 +134,7 @@ class Element;
 class Event;
 class FetchLaterResult;
 class Frame;
+class HTMLFrameOwnerElement;
 class HighlightRegistry;
 class History;
 class IDBFactory;
@@ -256,15 +261,16 @@ class Window final : public WindowProperties, public ExecutionContext {
   mitto::LockManager* GetLockManagerIfExists() const;
   mitto::Navigator* ClientInformation() { return Navigator(); }
   mitto::Screen* Screen();
-  int32_t InnerWidth() const { return Start().viewport_width; }
-  int32_t InnerHeight() const { return Start().viewport_height; }
+  // The size of the viewport, once the box of a frame's element is laid out.
+  int32_t InnerWidth();
+  int32_t InnerHeight();
   int32_t ScreenX() const { return Start().window_x; }
   int32_t ScreenLeft() const { return ScreenX(); }
   int32_t ScreenY() const { return Start().window_y; }
   int32_t ScreenTop() const { return ScreenY(); }
   int32_t OuterWidth() const { return Start().window_width; }
   int32_t OuterHeight() const { return Start().window_height; }
-  double DevicePixelRatio() const { return Start().scale; }
+  double DevicePixelRatio();
   MediaQueryList* MatchMedia(const std::u16string& query);
   CSSStyleDeclaration* GetComputedStyle(
       Element* element,
@@ -390,6 +396,12 @@ class Window final : public WindowProperties, public ExecutionContext {
     return resize_observer_controller_.Get();
   }
   ResizeObserverController& EnsureResizeObserverController();
+  // Document::GetIntersectionObserverController(): those that observe an
+  // element of the window's document, or null while there were none.
+  IntersectionObserverController* GetIntersectionObserverController() const {
+    return intersection_observer_controller_.Get();
+  }
+  IntersectionObserverController& EnsureIntersectionObserverController();
   mitto::StyleMedia* StyleMedia();
   mitto::Navigation* Navigation();
   CustomElementRegistry* CustomElements();
@@ -595,6 +607,56 @@ class Window final : public WindowProperties, public ExecutionContext {
                         bool discard_duplicate);
   // Whether its frame is under another.
   bool IsInFrame() const;
+  // LocalFrame::LayoutZoomFactor(): the display's scale, or for a frame the
+  // zoom that its element had when it last had a box, which has that scale in
+  // it.
+  float LayoutZoomFactor() const;
+  // The size of a frame's viewport in CSS pixels, by the last layout around the
+  // frame.
+  gfx::SizeF ViewportSize() const;
+  // LocalFrameView::SetLayoutSizeInternal(): the element of the window's frame
+  // gives it a viewport of `size`, in layout's pixels.
+  void SetLayoutSize(const gfx::Size& size);
+  // The size that the element's box has before the frame's SVG document says
+  // which one it wants. Only the size after it counts as the viewport's first.
+  void SetProvisionalLayoutSize(const gfx::Size& size);
+  // The frame has a new document, whose viewport is that of the box of `owner`,
+  // the frame's element, and which hears nothing of it. `lays_out` brings the
+  // document around up to date first. If that box is not laid out, a layout has
+  // yet to say, though `is_known_in_blink` may tell that Blink's has by now.
+  void TakeInitialLayoutSize(HTMLFrameOwnerElement& owner,
+                             bool lays_out,
+                             bool is_known_in_blink);
+  bool IsTakingInitialLayoutSize() const {
+    return is_taking_initial_layout_size_;
+  }
+  bool HasLayoutSize() const { return layout_size_.has_value(); }
+  // Nothing here lays out on its own, so Blink's last frame may have given the
+  // frame's viewport another size than ViewportSize(). What goes by the
+  // viewport without a layout in Blink, as the choice of an image's source
+  // does, has it updated first.
+  bool IsViewportSizeOutdated() const;
+  void UpdateViewportSize();
+  // The window or its visual viewport has got a listener for `resize`: if one
+  // of Blink's layouts gives the viewport its first size from here on, one of
+  // mitto's does so then, and not once something else asks for it.
+  void AwaitFirstLayoutSize();
+  // Whether that is still to come at the end of the document's load.
+  bool AwaitsFirstLayoutSize() const {
+    return awaits_first_layout_size_ && !HasLayoutSize();
+  }
+  // Whether the viewport has its first size, or has it in Blink by now.
+  bool HasHadFirstLayoutSize() const {
+    return HasLayoutSize() ||
+           (!awaits_first_layout_size_ && HasHadFirstLayoutSizeInBlink());
+  }
+  // One of Blink's layouts gives it now, which nothing here waits for.
+  void SetHasHadFirstLayoutSizeInBlink() {
+    is_first_layout_size_known_in_blink_ = true;
+  }
+  // Document::EnqueueResizeEvent() and EnqueueVisualViewportResizeEvent(): the
+  // next frame dispatches `resize` at the window and at its visual viewport.
+  void EnqueueResizeEvents();
   // How many times the origin changes from its document's up to the top-level
   // frame's, through each frame between.
   size_t OriginChangesToTop() const;
@@ -656,6 +718,10 @@ class Window final : public WindowProperties, public ExecutionContext {
   void RequestPostLifecycleSteps(base::OnceClosure steps);
   // Whether a frame came after the last change that can change a style.
   bool HadFrameSinceStyleChange() const;
+  // AnimationFrameController's.
+  bool HasHadTimeForFrame() const;
+  bool HasHadFrameSince(const AnimationClock::Moment& moment) const;
+  bool HasBegunFrameSince(const AnimationClock::Moment& moment) const;
   // Whether Chrome would have had one.
   bool HasHadTimeForFrameSinceStyleChange() const;
   // Whether one, here or in Chrome, may have come after `change`.
@@ -703,6 +769,22 @@ class Window final : public WindowProperties, public ExecutionContext {
 
   BarProp* Bar(BarKind kind);
 
+  // LocalDOMWindow::GetViewportSize(), in CSS pixels.
+  gfx::Size GetViewportSize();
+
+  // Whether a layout of Blink's has given the viewport its first size by now,
+  // and a frame has told the page of it.
+  bool HasHadFirstLayoutSizeInBlink() const;
+
+  // The size that SetLayoutSize() gave. Without one, the viewport has none.
+  std::optional<gfx::Size> layout_size_;
+  bool is_layout_size_provisional_ = false;
+  bool is_taking_initial_layout_size_ = false;
+  bool awaits_first_layout_size_ = false;
+  bool is_first_layout_size_known_in_blink_ = false;
+  // When the frame's document came, its initial one with the window.
+  AnimationClock::Moment document_came_ = AnimationClock::CurrentMoment();
+
   cppgc::Member<mitto::Document> document_;
   cppgc::Member<mitto::Performance> performance_;
   cppgc::Member<mitto::Navigator> navigator_;
@@ -715,6 +797,8 @@ class Window final : public WindowProperties, public ExecutionContext {
   cppgc::Member<mitto::VisualViewport> visual_viewport_;
   cppgc::Member<mitto::Viewport> viewport_;
   cppgc::Member<ResizeObserverController> resize_observer_controller_;
+  cppgc::Member<IntersectionObserverController>
+      intersection_observer_controller_;
   cppgc::Member<mitto::StyleMedia> style_media_;
   cppgc::Member<mitto::Navigation> navigation_;
   cppgc::Member<Modulator> modulator_;

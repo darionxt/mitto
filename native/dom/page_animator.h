@@ -39,6 +39,10 @@ class PageAnimator {
   // document that takes part waits for one, or moves of the mouse do, and the
   // top-level document's rendering has begun.
   void ScheduleAnimationIfNeeded();
+  // ScheduleVisualUpdate(): asks for a frame, as a layout or a scroll may have
+  // brought something else under the mouse, which rests. Blink has one for each
+  // change of what the display shows. One that is being made asks for no other.
+  void ScheduleHoverUpdate();
 
   // Blink has a frame for each change of what the display shows, and a Page
   // only for what waits for one. So as input comes, what changed before it is
@@ -50,6 +54,8 @@ class PageAnimator {
 
   const raw_ref<Frame> top_;
   bool frame_requested_ = false;
+  bool needs_hover_update_ = false;
+  bool servicing_animations_ = false;
   base::WeakPtrFactory<PageAnimator> weak_factory_{this};
 };
 

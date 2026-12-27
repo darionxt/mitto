@@ -255,10 +255,11 @@ DispatchEventResult EventDispatcher::Dispatch() {
   const EventTiming event_timing(node_->GetDocument().GetFrame(), *event_);
   path.EnsureWindowEventContext();
   const bool is_click = event_->IsMouseEvent() && event_->Type() == u"click";
-  // A click is the activation event, and Blink's textInput, which a Page
-  // never fires.
+  // A click is the activation event, and Blink's textInput, for the line break
+  // that a user types into an input.
+  const bool is_activation_event = is_click || event_->Type() == u"textInput";
   Node* const activation_target =
-      is_click ? FindActivationTarget(*node_, *event_) : nullptr;
+      is_activation_event ? FindActivationTarget(*node_, *event_) : nullptr;
   event_->SetTarget(node_.Get());
   EventDispatchHandlingState* pre_dispatch_state = nullptr;
   if (DispatchEventLegacyPreActivationBehavior(

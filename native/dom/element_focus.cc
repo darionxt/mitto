@@ -704,6 +704,12 @@ void Element::DispatchFocusOutEvent(
                            new_focused_element, source_capabilities);
 }
 
+std::u16string Element::FilterBeforeTextInserted(const std::u16string& text) {
+  return text;
+}
+
+void Element::NotifyEditableContentChanged() {}
+
 void Element::UpdateSelectionOnFocus(SelectionBehaviorOnFocus behavior,
                                      const bindings::FocusOptions& options) {
   if (behavior == SelectionBehaviorOnFocus::kNone) {

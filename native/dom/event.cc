@@ -228,6 +228,10 @@ bool Event::IsTextEvent() const {
   return false;
 }
 
+bool Event::IsInputEvent() const {
+  return false;
+}
+
 bool Event::IsPointerEvent() const {
   return false;
 }
@@ -237,10 +241,6 @@ bool Event::IsMouseEvent() const {
 }
 
 bool Event::IsDragEvent() const {
-  return false;
-}
-
-bool Event::IsInputEvent() const {
   return false;
 }
 

@@ -192,6 +192,12 @@ void Document::UpdateHoverActiveState(const HitTestRequest& request,
   UpdateHoverState(element);
 }
 
+void Document::ClearHoverAndActive() {
+  UpdateActiveState(/*is_active=*/false, /*update_active_chain=*/false,
+                    nullptr);
+  UpdateHoverState(nullptr);
+}
+
 void Document::UpdateActiveState(bool is_active,
                                  bool update_active_chain,
                                  Element* new_active_element) {

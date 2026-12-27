@@ -44,13 +44,16 @@
 //
 // Upstream: third_party/blink/renderer/core/layout/layout_embedded_content.h
 // Upstream: third_party/blink/renderer/core/layout/layout_embedded_object.h
+// Upstream: third_party/blink/renderer/core/layout/layout_frame.h
 // Upstream: third_party/blink/renderer/core/layout/layout_iframe.h
 
 #ifndef MITTO_LAYOUT_LAYOUT_EMBEDDED_CONTENT_H_
 #define MITTO_LAYOUT_LAYOUT_EMBEDDED_CONTENT_H_
 
+#include "mitto/layout/casting.h"
 #include "mitto/layout/layout_replaced.h"
 #include "mitto/layout/natural_sizing_info.h"
+#include "ui/gfx/geometry/size.h"
 
 namespace mitto {
 
@@ -63,7 +66,32 @@ class LayoutEmbeddedContent : public LayoutReplaced {
 
   const char* GetName() const override;
 
+  bool IsLayoutEmbeddedContent() const final;
   PhysicalNaturalSizingInfo GetNaturalDimensions() const override;
+
+  // The size of the viewport of the frame in it, in layout's pixels, by the
+  // last layout: its content box, rounded, so that no fraction of a pixel lays
+  // out the frame again.
+  gfx::Size FrameSize() const;
+  // Whether it is that of an <object> or an <embed>.
+  virtual bool IsEmbeddedObject() const;
+};
+
+template <>
+struct DowncastTraits<LayoutEmbeddedContent> {
+  static bool AllowFrom(const LayoutObject& object) {
+    return object.IsLayoutEmbeddedContent();
+  }
+};
+
+// That of a <frame> in a <frameset>, which gives it its size.
+class LayoutFrame final : public LayoutEmbeddedContent {
+ public:
+  explicit LayoutFrame(Element* element);
+
+  const char* GetName() const override;
+
+  bool IsFrame() const override;
 };
 
 // That of an <iframe> or a <fencedframe>.
@@ -74,16 +102,29 @@ class LayoutIFrame final : public LayoutEmbeddedContent {
   const char* GetName() const override;
 };
 
-// That of an <object> or an <embed> that shows no image. In Blink it takes the
-// natural size of the SVG document that its frame shows.
+// That of an <object> or an <embed> that shows no image. It takes the natural
+// size of the SVG document that its frame shows.
 class LayoutEmbeddedObject final : public LayoutEmbeddedContent {
  public:
   explicit LayoutEmbeddedObject(Element* element);
 
   const char* GetName() const override;
 
+  // The natural size of the SVG document in its frame has changed.
+  void NaturalSizeChanged();
+  PhysicalNaturalSizingInfo GetNaturalDimensions() const override;
+  bool IsEmbeddedObject() const override;
+
  protected:
   bool ShouldApplyObjectViewBox() const override;
+};
+
+template <>
+struct DowncastTraits<LayoutEmbeddedObject> {
+  static bool AllowFrom(const LayoutObject& object) {
+    const auto* const box = DynamicTo<LayoutEmbeddedContent>(object);
+    return box && box->IsEmbeddedObject();
+  }
 };
 
 }  // namespace mitto

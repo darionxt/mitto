@@ -116,15 +116,15 @@ class Event : public bindings::ScriptWrappable {
   virtual bool IsUIEvent() const;
   virtual bool IsKeyboardEvent() const;
   virtual bool IsTextEvent() const;
+  virtual bool IsInputEvent() const;
   virtual bool IsPointerEvent() const;
   // Whether it is one that a mouse fires: a MouseEvent, or a PointerEvent that
   // Chrome makes of a click, an auxclick or a contextmenu, but no other
   // PointerEvent and no DragEvent or WheelEvent, though their classes inherit
   // from MouseEvent.
   virtual bool IsMouseEvent() const;
-  // Whether its class is DragEvent, InputEvent or CompositionEvent.
+  // Whether its class is DragEvent or CompositionEvent.
   virtual bool IsDragEvent() const;
-  virtual bool IsInputEvent() const;
   virtual bool IsCompositionEvent() const;
   // Whether it is an ErrorEvent, whose error at a window an `onerror`
   // handler takes as five arguments.

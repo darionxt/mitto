@@ -63,9 +63,7 @@ const LayoutObject* FindTargetLayoutObject(Node& target) {
 float LayoutZoomFactor(const Window* window) {
   // The display's scale, which StyleEngine::InitialZoom() is too once a
   // document has its style engine.
-  return window && window->GetFrame()
-             ? static_cast<float>(window->DevicePixelRatio())
-             : 1;
+  return window && window->GetFrame() ? window->LayoutZoomFactor() : 1;
 }
 
 gfx::Vector2dF LayoutViewportScrollOffset(const Document& document) {

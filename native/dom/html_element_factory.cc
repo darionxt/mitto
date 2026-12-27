@@ -28,6 +28,7 @@
 #include "mitto/dom/html_elements.h"
 #include "mitto/dom/html_field_set_element.h"
 #include "mitto/dom/html_form_element.h"
+#include "mitto/dom/html_frame_set_element.h"
 #include "mitto/dom/html_head_element.h"
 #include "mitto/dom/html_heading_element.h"
 #include "mitto/dom/html_html_element.h"

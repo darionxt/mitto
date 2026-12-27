@@ -87,6 +87,10 @@ class HTMLFormControlElement : public HTMLElement, public ListedElement {
   void SetUserHasEditedTheField();
   void ClearUserHasEditedTheField();
   void SetUserHasEditedTheFieldAndBlurred();
+  // For a copy of `source`.
+  void CopyInteractedStateFrom(const HTMLFormControlElement& source) {
+    interacted_state_ = source.interacted_state_;
+  }
   bool MatchesUserInvalidPseudo() const;
   bool MatchesUserValidPseudo() const;
 
