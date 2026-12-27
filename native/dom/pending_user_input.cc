@@ -8,6 +8,7 @@
 #include <stddef.h>
 
 #include <map>
+#include <utility>
 #include <vector>
 
 #include "base/check.h"
@@ -75,6 +76,38 @@ void PendingUserInput::OnDequeue(uint64_t window) {
     --*count;
   }
   queue.events.pop_front();
+  if (queue.events.empty()) {
+    queues.by_window.erase(found);
+  }
+}
+
+// static
+void PendingUserInput::OnJoin(uint64_t window,
+                              const std::vector<size_t>& indexes) {
+  if (indexes.empty()) {
+    return;
+  }
+  Queues& queues = GetQueues();
+  const base::AutoLock lock(queues.lock);
+  const auto found = queues.by_window.find(window);
+  CHECK(found != queues.by_window.end());
+  Queue& queue = found->second;
+  // In one pass, as thousands of moves may have joined before a key.
+  base::circular_deque<Event> rest;
+  auto joined = indexes.begin();
+  for (size_t i = 0; i < queue.events.size(); ++i) {
+    const Event& event = queue.events[i];
+    if (joined == indexes.end() || *joined != i) {
+      rest.push_back(event);
+      continue;
+    }
+    ++joined;
+    if (size_t* const count = CountOf(queue, event)) {
+      --*count;
+    }
+  }
+  CHECK(joined == indexes.end());
+  queue.events = std::move(rest);
   if (queue.events.empty()) {
     queues.by_window.erase(found);
   }

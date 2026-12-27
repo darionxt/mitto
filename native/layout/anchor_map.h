@@ -63,7 +63,8 @@ class AnchorReference final : public cppgc::GarbageCollected<AnchorReference> {
  public:
   AnchorReference(const Element& element,
                   const TransformState& transform_state,
-                  bool is_out_of_flow);
+                  bool is_out_of_flow,
+                  bool has_running_transform_animation);
   AnchorReference(const AnchorReference&) = delete;
   AnchorReference& operator=(const AnchorReference&) = delete;
   ~AnchorReference();
@@ -77,6 +78,11 @@ class AnchorReference final : public cppgc::GarbageCollected<AnchorReference> {
   // transforms of the anchor and of what is around it there.
   PhysicalRect TransformedBoundingRect() const;
   bool IsOutOfFlow() const { return is_out_of_flow_; }
+  // Whether an animation has the transform of the anchor, or of a box between
+  // it and that of the map's.
+  bool HasRunningTransformAnimation() const {
+    return has_running_transform_animation_;
+  }
   // The anchor of the same key before this one in the tree.
   const AnchorReference* Next() const { return next_.Get(); }
 
@@ -88,6 +94,7 @@ class AnchorReference final : public cppgc::GarbageCollected<AnchorReference> {
   const cppgc::Member<const Element> element_;
   cppgc::Member<AnchorReference> next_;
   const bool is_out_of_flow_;
+  const bool has_running_transform_animation_;
 };
 
 // The anchors in a box, which the positioned boxes that it contains can use. A

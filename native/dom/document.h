@@ -117,10 +117,15 @@
 #include "mitto/dom/permissions_policy_state.h"
 #include "mitto/dom/sandbox_flags.h"
 #include "mitto/style/system_colors.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/v8-promise.h"
+
+namespace cppgc {
+class LivenessBroker;
+}  // namespace cppgc
 
 namespace mitto {
 
@@ -779,6 +784,14 @@ class Document : public Node {
   bool HasAnimationListener(AnimationListener listener) const {
     return animation_listeners_.Has(listener);
   }
+  // EventHandlerRegistry::UpdateEventHandlerTargets() of
+  // kPointerRawUpdateEvent: `node` has got or lost a listener for
+  // pointerrawupdate, or has come to the document or left it.
+  void UpdatePointerRawUpdateNode(Node& node);
+  // Whether a node of the document listens for that event.
+  bool HasPointerRawUpdateNodes() const {
+    return !pointer_raw_update_nodes_.empty();
+  }
   // A node with the listeners of `old_document` may be here now.
   void AddAnimationListenersOf(const Document& old_document);
   // Document::FinishedParsing()'s layout tree update and that after the load
@@ -797,6 +810,10 @@ class Document : public Node {
   // The box of the viewport, or null before the first of these updates and
   // while IsInFrameWithoutBox().
   LayoutView* GetLayoutView() const;
+  // LocalFrameView::HasRunningAnchorTransformAnimation(), as of the last
+  // layout: whether a box goes by an anchor that an animation of a transform
+  // moves, or would if it played.
+  bool HasRunningAnchorTransformAnimation() const;
   // Null while nothing of the document has scrolled, nor waits for a resize of
   // the visual viewport.
   FrameScrolling* ExistingFrameScrolling() const {
@@ -1845,6 +1862,8 @@ class Document : public Node {
   using LayoutReasons = base::
       EnumSet<LayoutReason, LayoutReason::kMinValue, LayoutReason::kMaxValue>;
 
+  // The collector's weak callback for pointer_raw_update_nodes_.
+  void ProcessPointerRawUpdateNodes(const cppgc::LivenessBroker& broker);
   // Its window's frames wait for its autofocus candidates, if any, while it
   // is the window's document.
   void AutofocusCandidatesChanged();
@@ -2053,6 +2072,8 @@ class Document : public Node {
   cppgc::Member<FrameScrolling> frame_scrolling_;
   cppgc::Member<MediaQueryMatcher> media_query_matcher_;
   cppgc::Member<NavigationScroll> navigation_scroll_;
+  // Weak, as Blink's EventHandlerRegistry holds its targets.
+  absl::flat_hash_set<Node*> pointer_raw_update_nodes_;
   // Whether the document has named a source of a face, and whether it did so
   // since the boxes were last updated.
   bool names_font_sources_ = false;

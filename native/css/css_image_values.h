@@ -395,6 +395,8 @@ class CssImageSetValue final : public CssValue {
   struct Option {
     bool operator==(const Option& other) const;
 
+    std::u16string CssText() const;
+
     scoped_refptr<const CssValue> image;
     scoped_refptr<const CssPrimitiveValue> resolution;
     // The MIME type in type(), if it is there.
@@ -417,6 +419,25 @@ class CssImageSetValue final : public CssValue {
   bool EqualsSameType(const CssValue& other) const override;
 
   const std::vector<Option> options_;
+};
+
+// An option of image-set() as a value of its own.
+class CssImageSetOptionValue final : public CssValue {
+ public:
+  static bool Is(const CssValue& value) {
+    return value.type() == Type::kImageSetOption;
+  }
+
+  explicit CssImageSetOptionValue(CssImageSetValue::Option option);
+
+  std::u16string CssText() const override;
+
+ private:
+  ~CssImageSetOptionValue() override;
+
+  bool EqualsSameType(const CssValue& other) const override;
+
+  const CssImageSetValue::Option option_;
 };
 
 // An image of `cursor`, with the point of it that points.

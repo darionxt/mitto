@@ -215,7 +215,8 @@ void InputPlayer::PlayMouseMove(const InputSample& sample) {
     step.call = playing_->input.call;
     step.window = report.window;
     step.what = InputStep::Mouse{.event = report.event,
-                                 .is_other_window = report.window != window};
+                                 .is_other_window = report.window != window,
+                                 .comes_twice = report.comes_twice};
     post_.Run(std::move(step));
   }
 }

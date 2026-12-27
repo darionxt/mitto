@@ -9,6 +9,14 @@
 // Copyright (C) 2008, 2009, 2011, 2012 Google Inc. All rights reserved.
 // Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
 // Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
+// Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+//                     1999 Lars Knoll <knoll@kde.org>
+//                     1999 Antti Koivisto <koivisto@kde.org>
+//                     2000 Dirk Mueller <mueller@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+//           (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2009 Google Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -199,6 +207,8 @@
 #include "mitto/encoding/text_encoding_registry.h"
 #include "mitto/encoding/url_with_encoding.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_view.h"
+#include "mitto/layout/physical_box_fragment.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
@@ -209,6 +219,7 @@
 #include "url/url_canon.h"
 #include "url/url_constants.h"
 #include "url/url_util.h"
+#include "v8/include/cppgc/liveness-broker.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
@@ -393,6 +404,9 @@ const bindings::WrapperTypeInfo* Document::GetWrapperTypeInfo() const {
 
 void Document::Trace(cppgc::Visitor* visitor) const {
   Node::Trace(visitor);
+  visitor->RegisterWeakCallbackMethod<Document,
+                                      &Document::ProcessPointerRawUpdateNodes>(
+      this);
   visitor->Trace(id_target_observer_registry_);
   visitor->Trace(window_);
   visitor->Trace(custom_element_registry_);
@@ -2383,6 +2397,22 @@ void Document::AddListenerTypeIfNeeded(std::u16string_view type) {
   }
 }
 
+void Document::UpdatePointerRawUpdateNode(Node& node) {
+  if (&node.GetDocument() == this &&
+      node.HasEventListeners(u"pointerrawupdate")) {
+    pointer_raw_update_nodes_.insert(&node);
+  } else {
+    pointer_raw_update_nodes_.erase(&node);
+  }
+}
+
+void Document::ProcessPointerRawUpdateNodes(
+    const cppgc::LivenessBroker& broker) {
+  absl::erase_if(pointer_raw_update_nodes_, [&broker](const Node* node) {
+    return !broker.IsHeapObjectAlive(node);
+  });
+}
+
 void Document::AddAnimationListenersOf(const Document& old_document) {
   animation_listeners_.PutAll(old_document.animation_listeners_);
 }
@@ -2534,6 +2564,13 @@ bool Document::RemoveFinishedTopLayerElements() {
 
 LayoutView* Document::GetLayoutView() const {
   return box_tree_ ? &box_tree_->View() : nullptr;
+}
+
+// Upstream: third_party/blink/renderer/core/frame/local_frame_view.cc
+bool Document::HasRunningAnchorTransformAnimation() const {
+  const LayoutView* const view = GetLayoutView();
+  return view && view->PhysicalFragmentCount() &&
+         view->GetPhysicalFragment(0)->HasRunningAnchorTransformAnimation();
 }
 
 Element* Document::ViewportDefiningElement() const {
