@@ -4,6 +4,8 @@
 
 source_set("text") {
   sources = [
+    "backspace_boundary.cc",
+    "backspace_boundary.h",
     "bidi_paragraph.cc",
     "bidi_paragraph.h",
     "break_iterators.cc",

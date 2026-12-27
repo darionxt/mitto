@@ -44,8 +44,16 @@ class TextEvent final : public UIEvent {
  public:
   // One of createEvent(), with an empty type and no data.
   static TextEvent* Create();
+  // The textInput event, which is trusted, of `data` that the user types in
+  // `window`. A line feed is a line break if `is_line_break`, else a paragraph.
+  static TextEvent* Create(Window& window,
+                           const std::u16string& data,
+                           bool is_line_break);
 
   TextEvent();
+  TextEvent(const bindings::UIEventInit& init,
+            const std::u16string& data,
+            bool is_line_break);
   ~TextEvent() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
@@ -58,8 +66,14 @@ class TextEvent final : public UIEvent {
                      Window* view,
                      const std::u16string& data);
 
+  bool IsLineBreak() const { return is_line_break_; }
+
+  // Event:
+  bool IsTextEvent() const override;
+
  private:
   std::u16string data_;
+  bool is_line_break_ = false;
 };
 
 }  // namespace mitto
