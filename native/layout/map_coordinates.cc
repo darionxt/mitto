@@ -1373,6 +1373,17 @@ PhysicalRect PhysicalContentBoxRect(const LayoutBox& box) {
   return rect;
 }
 
+bool IsContentBoxInView(const LayoutBox& box) {
+  // LayoutView::ViewRect(): the frame's size, which the view's is.
+  const PhysicalRect view_bounds = PhysicalBorderBoxRect(*box.View());
+  PhysicalRect object_bounds = PhysicalContentBoxRect(box);
+  object_bounds.Move(LocalToAbsolutePoint(
+      box, PhysicalOffset(), {MapCoordinatesMode::kIgnoreTransforms}));
+  // An image that has yet to load can be empty, and meets nothing.
+  return object_bounds.IsEmpty() ? view_bounds.Contains(object_bounds)
+                                 : view_bounds.Intersects(object_bounds);
+}
+
 PhysicalOffset ScrolledContentOffset(const LayoutBox& box) {
   DCHECK(box.IsScrollContainer());
   const ScrollableArea* const area = box.GetScrollableArea();

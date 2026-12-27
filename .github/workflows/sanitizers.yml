@@ -71,6 +71,7 @@ on:
       - tests/data/form_submission_page.html
       - tests/data/geometry_cases.json
       - tests/data/geometry_interface_cases.json
+      - tests/data/image_priorities.json
       - tests/data/inline_cases.json
       - tests/data/inner_text_cases.json
       - tests/data/input_color_cases.json
@@ -127,6 +128,7 @@ on:
       - tests/geometry_cases.js
       - tests/geometry_interface_cases.js
       - tests/geometry_interface_session_cases.js
+      - tests/image_priorities.py
       - tests/inline_cases.js
       - tests/inner_text_cases.js
       - tests/input_color_cases.js

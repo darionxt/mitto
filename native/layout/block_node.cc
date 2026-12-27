@@ -46,6 +46,7 @@
 #include "mitto/layout/parts_without_boxes.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/replaced_layout_algorithm.h"
+#include "mitto/layout/scrollable_area.h"
 #include "mitto/layout/scrollbars.h"
 #include "mitto/layout/simplified_layout_algorithm.h"
 #include "mitto/layout/space_utils.h"
@@ -305,6 +306,19 @@ const LayoutResult* BlockNode::Layout(
     layout_result = box_->CachedLayoutResult(constraint_space, break_token,
                                              early_break, column_spanner_path,
                                              &fragment_geometry, &cache_status);
+  }
+
+  // A change of style may have turned scroll anchoring off for it or in its
+  // lines.
+  if (box_->NeedsLayoutButNotInBlink() &&
+      (box_->ScrollAnchorDisablingStyleChanged() || box_->ChildrenInline()) &&
+      !DisableLayoutSideEffectsScope::IsDisabled()) {
+    box_->View()->WillLayOutButNotInBlink(*box_);
+  }
+
+  // PrepareForLayout().
+  if (ScrollableArea* const area = box_->GetScrollableArea()) {
+    area->NotifyBeforeLayout();
   }
 
   LayoutAlgorithmParams params(*this, *fragment_geometry, constraint_space);

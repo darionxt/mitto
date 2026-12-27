@@ -83,6 +83,11 @@ class ResourceLoadScheduler {
                base::OnceClosure run,
                ThrottleOption option,
                FetchPriority priority);
+  // SetPriority(): a fetch that waits takes the place of `priority`, which may
+  // let it start.
+  void SetPriority(ClientId id, FetchPriority priority);
+  // IsRunning(): whether the fetch has started, and has yet to end.
+  bool IsRunning(ClientId id) const { return running_.contains(id); }
   // Release(): the fetch has ended, or will never start, which lets another
   // start, at once if `schedule`.
   void Release(ClientId id, bool schedule);

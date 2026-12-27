@@ -101,6 +101,17 @@ HTMLElement* HTMLLabelElement::Control() const {
   return control;
 }
 
+void HTMLLabelElement::SetActive(bool active) {
+  // Update our status first.
+  HTMLElement::SetActive(active);
+
+  // Also update our corresponding control.
+  HTMLElement* const control_element = Control();
+  if (control_element && control_element->IsActive() != IsActive()) {
+    control_element->SetActive(IsActive());
+  }
+}
+
 void HTMLLabelElement::SetHovered(bool hovered) {
   // Update our status first.
   HTMLElement::SetHovered(hovered);

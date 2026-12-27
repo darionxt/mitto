@@ -62,6 +62,7 @@ class SVGImageElement final : public SVGGraphicsElement {
 
   // What ImageLoader reads: href, or else xlink:href, null for neither.
   std::optional<std::u16string> ImageSourceURL() const;
+  const ImageLoader* GetImageLoader() const { return image_loader_.Get(); }
   void DispatchErrorEvent();
 
   // SVGElement's: whether its image has loaded, and no update or event of

@@ -116,6 +116,10 @@
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
+namespace gfx {
+class Point;
+}
+
 namespace mitto {
 
 class CharacterData;
@@ -168,6 +172,12 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   // The visible selection, for which the caller has brought the document's
   // layout up to date (Document::UpdateStyleAndLayout()).
   VisibleSelection ComputeVisibleSelectionInDomTree() const;
+  VisibleSelectionInFlatTree ComputeVisibleSelectionInFlatTree() const;
+  // Whether the selection is a range that shows at `point` of the viewport. The
+  // document's layout is up to date.
+  bool Contains(const gfx::Point& point) const;
+  // By which unit the mouse made the selection, and Shift extends it.
+  TextGranularity Granularity() const { return granularity_; }
   // Whether the element with the focus, or without one the document, holds the
   // selection, so that keys act on it.
   bool SelectionHasFocus() const;
@@ -182,7 +192,9 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   // follows a change to `selection`: the focus, which fires events, what the
   // text control that it is in keeps of it, and a selectionchange event in a
   // task, at that control or at the document.
-  bool SetSelectionDeprecated(const SelectionInDomTree& selection);
+  bool SetSelectionDeprecated(
+      const SelectionInDomTree& selection,
+      TextGranularity granularity = TextGranularity::kCharacter);
   void DidSetSelectionDeprecated(
       const SelectionInDomTree& selection,
       SelectionFocus focus,
@@ -194,10 +206,14 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   void SetSelection(const SelectionInDomTree& selection,
                     SelectionFocus focus,
                     SetSelectionBy set_selection_by = SetSelectionBy::kSystem,
+                    TextGranularity granularity = TextGranularity::kCharacter,
                     CursorAlignOnScroll align = CursorAlignOnScroll::kIfNeeded);
   // The same for an edit, which gives the focus and lets the user go on typing
   // in it. Each other change of the selection ends that.
   void SetSelectionByEdit(const SelectionInDomTree& selection);
+  // A script has given a text control the selection that it has already. The
+  // mouse then leaves it, too, unless the script did it as a button came up.
+  void MaybeNotifyEventHandlerForSelectionChange();
   // Moves or extends the selection as Selection.modify() and the user do, if
   // it has a place to go to. The document's layout is up to date. Returns, for
   // a script, whether it had one, and for the user, whether no listener kept a
@@ -258,8 +274,11 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   void DidSplitTextNode(Text& old_node);
 
  private:
-  // SelectionEditor::SetSelectionAndEndTyping(), which does not do the latter.
-  bool ChangeSelection(const SelectionInDomTree& selection);
+  // SelectionEditor::SetSelectionAndEndTyping(), which does not do the latter,
+  // and the unit that comes with the selection.
+  bool ChangeSelection(const SelectionInDomTree& selection,
+                       TextGranularity granularity);
+  void NotifyEventHandlerForSelectionChange();
   // The element that a user edits by the selection has the focus, or if it
   // can't have it, the nearest one around it that can.
   void SetFocusedNodeIfNeeded();
@@ -276,6 +295,7 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   StoredPosition anchor_;
   StoredPosition focus_;
   TextAffinity affinity_ = TextAffinity::kDefault;
+  TextGranularity granularity_ = TextGranularity::kCharacter;
   // The column that changes by line or paragraph have kept to since the
   // selection was set otherwise.
   std::optional<LayoutUnit> line_direction_point_;

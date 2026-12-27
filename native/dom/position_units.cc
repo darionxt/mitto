@@ -27,6 +27,7 @@
 
 #include "mitto/dom/position_units.h"
 
+#include "base/notreached.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/editing_strategy.h"
 #include "mitto/dom/editing_utilities.h"
@@ -242,9 +243,9 @@ PositionWithAffinityTemplate<Strategy> PreviousPositionOfAlgorithm(
 }  // namespace
 
 PositionInFlatTreeWithAffinity NextPositionOf(
-    const PositionInFlatTreeWithAffinity& position) {
-  return NextPositionOfAlgorithm(position,
-                                 EditingBoundaryCrossingRule::kCanSkipOver);
+    const PositionInFlatTreeWithAffinity& position,
+    EditingBoundaryCrossingRule rule) {
+  return NextPositionOfAlgorithm(position, rule);
 }
 
 PositionWithAffinity NextPositionOf(const PositionWithAffinity& position,
@@ -253,9 +254,9 @@ PositionWithAffinity NextPositionOf(const PositionWithAffinity& position,
 }
 
 PositionInFlatTreeWithAffinity PreviousPositionOf(
-    const PositionInFlatTree& position) {
-  return PreviousPositionOfAlgorithm(position,
-                                     EditingBoundaryCrossingRule::kCanSkipOver);
+    const PositionInFlatTree& position,
+    EditingBoundaryCrossingRule rule) {
+  return PreviousPositionOfAlgorithm(position, rule);
 }
 
 PositionWithAffinity PreviousPositionOf(const Position& position,

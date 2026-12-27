@@ -60,8 +60,12 @@ class Window;
 // which the Session works out.
 struct NavigationRequest {
   GURL url;
-  // The frame had transient user activation, so Sec-Fetch-User goes with it.
+  // The initiator's frame had transient user activation, so Sec-Fetch-User goes
+  // with it, unless the initiator is in another process.
   bool user_activation = false;
+  // The same in any process: a history navigation that waits holds back no
+  // navigation that the user started.
+  bool user_gesture = false;
   // location.reload() and a refresh to the document's URL, which validate
   // what the cache holds.
   bool reload = false;
@@ -170,7 +174,9 @@ class NavigationClient {
   // window's document that a document of another process asked it for, as
   // BeginNavigation() tells of the others. `commit` makes it, from a task of
   // the window behind the traversals that the page asked for before.
-  virtual void TakeFragmentFromAnotherProcess(base::OnceClosure commit) = 0;
+  // `user_gesture` is NavigationRequest's.
+  virtual void TakeFragmentFromAnotherProcess(bool user_gesture,
+                                              base::OnceClosure commit) = 0;
 
   // A navigation within the window's document gave it the entry `item`: a
   // new one for kStandard, one in place of the current one for

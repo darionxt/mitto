@@ -71,11 +71,11 @@ _MADE_BY_A_PAGE_OF_M9: dict[str, int | None] = {
     "paint_worklet_cross_site": None,
     "css_module": None,
     "css_module_cross_site": None,
-    "priority_image_in_viewport": 735,
-    "priority_image_below": 735,
-    "user_link": 739,
-    "user_form": 739,
-    "user_window_open": 739,
+    "priority_image_in_viewport": None,
+    "priority_image_below": None,
+    "user_link": None,
+    "user_form": None,
+    "user_window_open": None,
 }
 
 

@@ -72,11 +72,13 @@
 #include "mitto/dom/web_input_event.h"
 #include "mitto/layout/hit_test_request.h"
 #include "mitto/layout/hit_test_result.h"
+#include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/point_f.h"
 
 namespace mitto {
 
 class Document;
+class Element;
 class Frame;
 class Node;
 
@@ -91,6 +93,11 @@ WebInputEventResult ToWebInputEventResult(DispatchEventResult result);
 // parent in the DOM here. One that has gone, as a listener may make it, comes
 // from none, and is given itself.
 Node& OriginatingNodeOf(Node& node);
+
+// Node::EnclosingLinkEventParentOrSelf(): the nearest link around `node`, or
+// `node` itself, or null. For imagemaps, that is the associated area element
+// and not the image, though IsLink() is true for one.
+Element* EnclosingLinkOf(Node& node);
 
 // The document that `frame` shows, or null.
 Document* DocumentOf(const Frame& frame);
@@ -118,6 +125,18 @@ gfx::PointF ConvertFromRootFrame(const Frame& frame,
 gfx::PointF ConvertFromWindow(const Frame& frame,
                               const gfx::PointF& point_in_window);
 
+// The same of a whole pixel of the frame, which MouseEventManager takes the
+// place of an event for.
+gfx::Point ConvertFromRootFrame(const Frame& frame,
+                                const gfx::Point& point_in_root_frame);
+
+// LocalFrameView::ConvertToRootFrame(): the other way, and that to the window's
+// viewport.
+gfx::PointF ConvertToRootFrame(const Frame& frame,
+                               const gfx::PointF& point_in_frame);
+gfx::PointF ConvertToWindow(const Frame& frame,
+                            const gfx::PointF& point_in_frame);
+
 // Document::PerformMouseEventHitTest(): what of the frame's document is at
 // `point_in_root_frame`, or nothing before the first layout, which the mouse
 // does not bring about.
@@ -126,9 +145,14 @@ HitTestResult PerformMouseEventHitTest(
     const gfx::PointF& point_in_root_frame,
     HitTestRequest::HitTestRequestType request_type);
 
+// The frame that `node`, which may be null, shows in its box, or null. It may
+// be one that Chrome has in another process, whose LocalFrame Blink has no
+// pointer to.
+Frame* SubframeForTargetNode(const Node* node);
+
 // GetTargetSubframe(): the frame whose document is at the place of `result`,
-// inside the borders of the element that holds it, or null. It may be one that
-// Chrome has in another process, whose LocalFrame Blink has no pointer to.
+// inside the borders of the element that holds it, or null, in another process
+// too.
 Frame* GetTargetSubframe(const HitTestResult& result);
 
 }  // namespace event_handling_util

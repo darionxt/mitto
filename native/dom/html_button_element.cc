@@ -167,9 +167,12 @@ void HTMLButtonElement::DispatchBlurEvent(
     Element* new_focused_element,
     FocusType type,
     InputDeviceCapabilities* source_capabilities) {
-  // Blink keeps the button of an active label active. No key makes a label
-  // active, and a Page has no mouse yet.
-  SetActive(false);
+  // The button might be the control element of a label
+  // that is in :active state. In that case the control should
+  // remain :active to avoid crbug.com/40934455.
+  if (!HasActiveLabel()) {
+    SetActive(false);
+  }
   HTMLFormControlElement::DispatchBlurEvent(new_focused_element, type,
                                             source_capabilities);
 }

@@ -2,6 +2,14 @@
 // Copyright (C) 2006 Apple Computer, Inc.
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
 //               All rights reserved.
+// Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+//                     1999 Lars Knoll <knoll@kde.org>
+//                     1999 Antti Koivisto <koivisto@kde.org>
+//                     2000 Dirk Mueller <mueller@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+//           (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2009 Google Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -18,9 +26,15 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
+// Copyright 2015 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The root of the box tree, whose node is the document: the initial containing
 // block, as large as the viewport. The box of the root element is in it.
 //
+// Upstream: third_party/blink/renderer/core/frame/layout_subtree_root_list.cc
+// Upstream: third_party/blink/renderer/core/frame/local_frame_view.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_view.h
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 
@@ -29,6 +43,7 @@
 
 #include <optional>
 
+#include "mitto/dom/heap_vector.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/svg/svg_resource_targets.h"
@@ -90,6 +105,27 @@ class LayoutView final : public LayoutBlockFlow {
   // view or a scroll of another box.
   void UpdateStickyPositions(LayoutBox& container);
 
+  // LocalFrameView::ScheduleRelayoutOfSubtree(): Blink lays `root` out without
+  // its containers, unless something else has it start at the view.
+  void ScheduleRelayoutOfSubtree(LayoutBox& root) {
+    layout_subtree_roots_.push_back(&root);
+  }
+  // LocalFrameView::ClearLayoutSubtreeRootsAndMarkContainingBlocks(), which is
+  // for the start of each layout.
+  void ClearLayoutSubtreeRoots();
+
+  // A layout ends what a change of an object's style says of scroll anchoring,
+  // but only where Blink lays the object out too. That shows at the end, as a
+  // box may be laid out in several passes and get another size in the last. So
+  // each box that Blink has no other reason to lay out is told of before the
+  // first pass, and each object whose word such a layout ends.
+  void WillLayOutButNotInBlink(LayoutBox& box);
+  void KeepScrollAnchorDisablingStyleChange(LayoutObject& object) {
+    kept_scroll_anchor_disabling_.push_back(&object);
+  }
+  // Gives those of the objects their word back that Blink does not lay out.
+  void RestoreScrollAnchorDisablingStyleChanges();
+
   // True if the document contains any ruby annotations or emphasis marks, or
   // did. It enables annotation space computation for all inline formatting
   // contexts.
@@ -114,6 +150,11 @@ class LayoutView final : public LayoutBlockFlow {
  private:
   cppgc::Member<BoxTree> box_tree_;
   mutable cppgc::Member<PaintLayerTree> hit_test_layers_;
+  HeapVector<LayoutBox> layout_subtree_roots_;
+  HeapVector<LayoutObject> kept_scroll_anchor_disabling_;
+  // Each box and the result that it had before, or null.
+  HeapVector<LayoutBox> laid_out_but_not_in_blink_;
+  HeapVector<const LayoutResult> last_results_;
   PhysicalSize initial_containing_block_size_;
   unsigned initial_containing_block_resizes_ = 0;
   std::optional<int> columns_made_;
