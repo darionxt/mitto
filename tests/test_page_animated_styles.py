@@ -516,6 +516,39 @@ def test_an_animated_transform_moves_a_box(program: Path) -> None:
     assert got == [[10, 20, 100], [60, 20, 100], [110, 20, 100], [60, 20, 50], [10, 20, 50]]
 
 
+def test_rules_of_more_gaps_than_a_list_repeats_for(program: Path) -> None:
+    """A list of widths repeats up to 1000 of them. One with an automatic repeat() has all of its own, and goes over only
+    into one that has as many before and after it."""
+    got = _evaluate(
+        program,
+        """
+        const element = add('column-rule-style: solid');
+        const between = (start, end, progress) => {
+          const animation = still(element, { columnRuleWidth: [start, end] }, progress);
+          const widths = read(element, 'column-rule-width').split(/, (?![^(]*[)])/);
+          animation.cancel();
+          return [widths.length, widths[0], widths.at(-1)];
+        };
+        const long = 'repeat(1200, 10px), repeat(auto, 20px)';
+        return {
+          repeats: between('repeat(1500, 10px)', '30px', 0.5),
+          equal: between(long, 'repeat(1200, 20px), repeat(auto, 40px)', 0.5),
+          shorter: [0.4, 0.6].map((progress) => between(long, 'repeat(1100, 20px), repeat(auto, 40px)', progress)),
+          without: [0.4, 0.6].map(
+              (progress) => between('repeat(1000, 10px), repeat(auto, 20px)', 'repeat(1000, 30px)', progress)),
+          alone: between('repeat(1500, 10px)', 'repeat(auto, 20px)', 0.4),
+        };
+        """,
+    )
+    assert got == {
+        "repeats": [1000, "20px", "20px"],
+        "equal": [1201, "15px", "repeat(auto, 30px)"],
+        "shorter": [[1201, "10px", "repeat(auto, 20px)"], [1101, "20px", "repeat(auto, 40px)"]],
+        "without": [[1001, "10px", "repeat(auto, 20px)"], [1000, "30px", "30px"]],
+        "alone": [1500, "10px", "10px"],
+    }
+
+
 def test_an_animated_row_opens_and_closes(program: Path) -> None:
     """A grid whose row's factor of `fr` is on its way from 0 to 1 has that part of its content's height. As in Blink,
     the row then has the same part of the grid's height."""

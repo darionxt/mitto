@@ -34,6 +34,14 @@ class InterpolableList final : public InterpolableValue {
   // The most items that a list repeats up to. The rest of a longer one is lost.
   static constexpr size_t kMaxRepeatedLength = 1000;
 
+  // How two lists come to one length.
+  enum class LengthMatching {
+    // Both repeat up to the lowest common multiple of their lengths.
+    kLowestCommonMultiple,
+    // They have one already, which may be a longer one than lists repeat up to.
+    kEqual,
+  };
+
   // How two items go over into each other, or no value if they do not.
   using MergeItems = base::FunctionRef<PairwiseInterpolationValue(
       std::unique_ptr<InterpolableValue> start,
@@ -60,11 +68,13 @@ class InterpolableList final : public InterpolableValue {
   static InterpolableList& From(InterpolableValue& value);
   static const InterpolableList& From(const InterpolableValue& value);
 
-  // Two values that are lists with items, repeated up to the lowest common
-  // multiple of their lengths, or no value if some items do not go over.
-  static PairwiseInterpolationValue MaybeMerge(InterpolationValue start,
-                                               InterpolationValue end,
-                                               MergeItems merge_items);
+  // Two values that are lists with items, brought to one length, or no value if
+  // some items do not go over.
+  static PairwiseInterpolationValue MaybeMerge(
+      InterpolationValue start,
+      InterpolationValue end,
+      MergeItems merge_items,
+      LengthMatching length_matching = LengthMatching::kLowestCommonMultiple);
   // Puts `value` on top of `underlying`, of which `underlying_fraction` stays,
   // with both repeated in the same way, or in its place if some items do not go
   // together.
@@ -73,11 +83,13 @@ class InterpolableList final : public InterpolableValue {
                         InterpolationValue value,
                         AreCompatible are_compatible);
   // As above, for items that do not simply add up.
-  static void Composite(InterpolationValue& underlying,
-                        double underlying_fraction,
-                        InterpolationValue value,
-                        AreCompatible are_compatible,
-                        CompositeItems composite_items);
+  static void Composite(
+      InterpolationValue& underlying,
+      double underlying_fraction,
+      InterpolationValue value,
+      AreCompatible are_compatible,
+      CompositeItems composite_items,
+      LengthMatching length_matching = LengthMatching::kLowestCommonMultiple);
 
   // The two functions for lists that do not repeat, such as one of shadows. Any
   // list may be empty.

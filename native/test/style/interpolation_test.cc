@@ -140,6 +140,14 @@ std::string OnTopOf(std::string_view underlying,
   return animations.Apply(base::StrCat({property, ":", underlying}), property);
 }
 
+std::string Times(int count, std::string_view text) {
+  std::string result;
+  for (int i = 0; i < count; ++i) {
+    result += text;
+  }
+  return result;
+}
+
 }  // namespace
 
 TEST(InterpolationTest, NumbersAreExactAtBothEnds) {
@@ -1549,6 +1557,25 @@ TEST(InterpolationTest, WidthsOfGapRules) {
       Between(kColumns, "repeat(100000, 10px, 20px)", "30px", 0.5);
   EXPECT_EQ(std::ranges::count(many, ','), 999);
   EXPECT_TRUE(many.ends_with("20px, 25px"));
+
+  // One with an automatic repeat() does not repeat, and goes over only into one
+  // that has as many values before and after it.
+  constexpr std::string_view kLong = "repeat(1200, 10px), repeat(auto, 20px)";
+  EXPECT_EQ(
+      Between(kColumns, kLong, "repeat(1200, 20px), repeat(auto, 40px)", 0.5),
+      Times(1200, "15px, ") + "repeat(auto, 30px)");
+  EXPECT_EQ(
+      Between(kColumns, kLong, "repeat(1100, 20px), repeat(auto, 40px)", 0.4),
+      Times(1200, "10px, ") + "repeat(auto, 20px)");
+  EXPECT_EQ(Between(kColumns, "repeat(1000, 10px), repeat(auto, 20px)",
+                    "repeat(1000, 30px)", 0.4),
+            Times(1000, "10px, ") + "repeat(auto, 20px)");
+  // Blink makes as many values of this one too.
+  constexpr std::string_view kTooMany =
+      "repeat(100000000, 10px), repeat(auto, 20px)";
+  EXPECT_EQ(Between(kColumns, kTooMany,
+                    "repeat(100000000, 20px), repeat(auto, 40px)", 0.4),
+            kTooMany);
 }
 
 TEST(InterpolationTest, WidthsOfGapRulesAddToWhatIsUnderneath) {
@@ -1566,6 +1593,13 @@ TEST(InterpolationTest, WidthsOfGapRulesAddToWhatIsUnderneath) {
   EXPECT_EQ(
       OnTopOf("repeat(auto, 10px)", kRows, {"5px", kAdd}, {"15px", kAdd}, 0.5),
       "10px");
+  EXPECT_EQ(OnTopOf("repeat(1000, 10px), repeat(auto, 10px)", kRows,
+                    {"5px", kAdd}, {"15px", kAdd}, 0.5),
+            "10px");
+  // Too many to add anything to.
+  EXPECT_EQ(OnTopOf("repeat(100000000, 10px), repeat(auto, 10px)", kRows,
+                    {"5px", kAdd}, {"15px", kAdd}, 0.5),
+            "10px");
 }
 
 TEST(InterpolationTest, WidthsOfGapRulesOfAZoomedElement) {

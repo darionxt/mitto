@@ -25,6 +25,15 @@
 
 namespace mitto {
 
+namespace {
+
+// The most items that a list has here, so that a large number in its repeat()
+// can't use up all memory, as it would in Blink. The rest is lost, but for a
+// list with a repeat(auto, ...), which has no part that could be left out.
+constexpr size_t kMaxLength = 10000;
+
+}  // namespace
+
 InterpolableGapData::ListBuilder::ListBuilder() = default;
 InterpolableGapData::ListBuilder::~ListBuilder() = default;
 
@@ -46,16 +55,17 @@ void InterpolableGapData::ListBuilder::AddRepeater(
     return;
   }
   if (!count) {
+    has_auto_repeater_ = true;
     items_.push_back(base::WrapUnique(new InterpolableGapData(
         /*is_auto_repeater=*/true,
         std::make_unique<InterpolableList>(std::move(values)))));
     return;
   }
-  // No list goes over with more, so that a large number need not come to as
-  // many.
-  for (int i = 0;
-       i < *count && items_.size() < InterpolableList::kMaxRepeatedLength;
-       ++i) {
+  for (int i = 0; i < *count; ++i) {
+    if (items_.size() >= kMaxLength) {
+      has_all_items_ = false;
+      return;
+    }
     for (const std::unique_ptr<InterpolableValue>& value : values) {
       InterpolableList::Items item;
       item.push_back(value->Clone());
@@ -67,7 +77,7 @@ void InterpolableGapData::ListBuilder::AddRepeater(
 }
 
 InterpolationValue InterpolableGapData::ListBuilder::Build() && {
-  if (has_null_) {
+  if (has_null_ || (has_auto_repeater_ && !has_all_items_)) {
     return {};
   }
   DCHECK(!items_.empty());
@@ -144,13 +154,16 @@ PairwiseInterpolationValue InterpolableGapData::MaybeMerge(
     InterpolationValue start,
     InterpolationValue end,
     InterpolableList::MergeItems merge_values) {
+  const std::optional<InterpolableList::LengthMatching> length_matching =
+      MatchLengths(start, end);
+  if (!length_matching) {
+    return {};
+  }
   return InterpolableList::MaybeMerge(
       std::move(start), std::move(end),
       [merge_values](std::unique_ptr<InterpolableValue> start_item,
                      std::unique_ptr<InterpolableValue> end_item) {
-        if (!AreCompatible(*start_item, *end_item)) {
-          return PairwiseInterpolationValue();
-        }
+        DCHECK(AreCompatible(*start_item, *end_item));
         InterpolableGapData& start_data = From(*start_item);
         InterpolableGapData& end_data = From(*end_item);
         PairwiseInterpolationValue values = InterpolableList::MaybeMerge(
@@ -163,7 +176,8 @@ PairwiseInterpolationValue InterpolableGapData::MaybeMerge(
         end_data.values_ = std::move(values.end);
         return PairwiseInterpolationValue(std::move(start_item),
                                           std::move(end_item));
-      });
+      },
+      *length_matching);
 }
 
 // static
@@ -172,6 +186,12 @@ void InterpolableGapData::Composite(
     double underlying_fraction,
     InterpolationValue value,
     InterpolableList::CompositeItems composite_values) {
+  const std::optional<InterpolableList::LengthMatching> length_matching =
+      MatchLengths(underlying, value);
+  if (!length_matching) {
+    underlying = std::move(value);
+    return;
+  }
   InterpolableList::Composite(
       underlying, underlying_fraction, std::move(value), &AreCompatible,
       [composite_values](InterpolableValue& item, double scale,
@@ -185,7 +205,8 @@ void InterpolableGapData::Composite(
             },
             composite_values);
         data.values_ = std::move(values.interpolable_value);
-      });
+      },
+      *length_matching);
 }
 
 std::unique_ptr<InterpolableValue> InterpolableGapData::Clone() const {
@@ -222,6 +243,31 @@ const InterpolableGapData& InterpolableGapData::From(
 bool InterpolableGapData::AreCompatible(const InterpolableValue& a,
                                         const InterpolableValue& b) {
   return From(a).is_auto_repeater_ == From(b).is_auto_repeater_;
+}
+
+// static
+std::optional<InterpolableList::LengthMatching>
+InterpolableGapData::MatchLengths(const InterpolationValue& a,
+                                  const InterpolationValue& b) {
+  const InterpolableList::Items& a_items =
+      InterpolableList::From(*a.interpolable_value).items();
+  const InterpolableList::Items& b_items =
+      InterpolableList::From(*b.interpolable_value).items();
+  const auto is_auto_repeater =
+      [](const std::unique_ptr<InterpolableValue>& item) {
+        return From(*item).is_auto_repeater_;
+      };
+  const auto a_repeater = std::ranges::find_if(a_items, is_auto_repeater);
+  const auto b_repeater = std::ranges::find_if(b_items, is_auto_repeater);
+  if (a_repeater == a_items.end() && b_repeater == b_items.end()) {
+    return InterpolableList::LengthMatching::kLowestCommonMultiple;
+  }
+  if (a_repeater == a_items.end() || b_repeater == b_items.end() ||
+      a_repeater - a_items.begin() != b_repeater - b_items.begin() ||
+      a_items.size() != b_items.size()) {
+    return std::nullopt;
+  }
+  return InterpolableList::LengthMatching::kEqual;
 }
 
 const InterpolableList::Items& InterpolableGapData::Values() const {

@@ -65,9 +65,9 @@ class InterpolableGapData final : public InterpolableValue {
   static InterpolationValue CreateNeutral(
       const InterpolationValue& underlying,
       InterpolableList::CreateNeutral create_neutral);
-  // As InterpolableList's. Two items go together if both or neither of them
-  // repeat, so that a list with a repeat(auto, ...) does so with one alone that
-  // has as many items before and after its own.
+  // As InterpolableList's, but a list with a repeat(auto, ...), which has no
+  // more than one, goes together only with one that has as many items before
+  // and after its own.
   static PairwiseInterpolationValue MaybeMerge(
       InterpolationValue start,
       InterpolationValue end,
@@ -97,11 +97,14 @@ class InterpolableGapData final : public InterpolableValue {
     // `count` is null for a repeat(auto, ...).
     void AddRepeater(InterpolableList::Items values, std::optional<int> count);
 
-    // No value if one of those that went in is null.
+    // No value if one of those that went in is null, or if the list has a
+    // repeat(auto, ...) and more items than this makes of any.
     InterpolationValue Build() &&;
 
    private:
     InterpolableList::Items items_;
+    bool has_auto_repeater_ = false;
+    bool has_all_items_ = true;
     bool has_null_ = false;
   };
 
@@ -112,6 +115,11 @@ class InterpolableGapData final : public InterpolableValue {
   static const InterpolableGapData& From(const InterpolableValue& value);
   static bool AreCompatible(const InterpolableValue& a,
                             const InterpolableValue& b);
+  // GapDataListInterpolationFunctions: how two lists come to one length, or
+  // null if they do not go together.
+  static std::optional<InterpolableList::LengthMatching> MatchLengths(
+      const InterpolationValue& a,
+      const InterpolationValue& b);
 
   const InterpolableList::Items& Values() const;
 
