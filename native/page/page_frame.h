@@ -129,6 +129,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/containers/circular_deque.h"
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
@@ -138,6 +139,7 @@
 #include "mitto/content_security_policy.h"
 #include "mitto/dom/blob_data.h"
 #include "mitto/dom/document_parser.h"
+#include "mitto/dom/event_loop.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/history_item.h"
@@ -280,7 +282,8 @@ class PageFrame final : public NavigationClient, public Frame {
 
   // NavigationClient:
   void BeginNavigation(const NavigationRequest& request) override;
-  void DidTakeNavigationFromAnotherProcess(bool user_gesture) override;
+  void TakeFragmentFromAnotherProcess(bool user_gesture,
+                                      base::OnceClosure commit) override;
   void DidCommitSameDocumentNavigation(const HistoryItem& item,
                                        FrameLoadType type) override;
   void DidUpdateCurrentHistoryItem(const HistoryItem& item) override;
@@ -368,6 +371,11 @@ class PageFrame final : public NavigationClient, public Frame {
   // its place, thaws, and shows again, as Chrome's browser restores a page
   // from its BackForwardCacheImpl. `loader` goes.
   void RestoreDocument(DocumentLoader& loader);
+  // The response of the frame's navigation `number` has come, or its end or its
+  // restore. While the page's asks before it wait for their answers, it goes
+  // behind them, and PageRequests::DeliverHeld() hands it over. Returns whether
+  // it waits.
+  bool QueueResponse(uint64_t number);
   // A top-level frame takes the focus if no frame has it, as a navigation has
   // given it a new document: the frame that had the focus went with the last
   // one. RenderFrameHostManager::CommitPending() focuses the view of the new
@@ -416,6 +424,26 @@ class PageFrame final : public NavigationClient, public Frame {
   // frame's window of that time, as Chrome's browser answers the frame,
   // unless the frame has gone.
   void PostHistoryTask(base::OnceClosure task);
+  // What Chrome's browser does for a page that asked for it: a task, and the
+  // type to run it as.
+  struct BrowserAnswer {
+    TaskType type;
+    base::OnceClosure task;
+    // A traversal, whose ask takes a task to come to the browser.
+    bool is_traversal = false;
+    bool is_posted = false;
+  };
+  // One that runs `task` as PostHistoryTask() does.
+  BrowserAnswer AnswerInWindow(TaskType type, base::OnceClosure task);
+  // Posts `answer`, or has it wait behind the traversals that the page asked
+  // for before, while one is on its way.
+  void PostBrowserAnswer(BrowserAnswer answer);
+  // Of the top-level frame: the next traversal of the line has come to the
+  // browser, and the answer that is first in the line is posted, once its ask
+  // has come, and runs.
+  void TakeNextTraversal();
+  void PostNextBrowserAnswer();
+  void RunBrowserAnswer();
   void RunInCurrentWindow(base::OnceClosure task);
   // The task of a traversal to the entry of ID `entry_id`, which goes nowhere
   // if a new entry has pruned it since, and cancels the traverseTo() of `key`
@@ -564,6 +592,9 @@ class PageFrame final : public NavigationClient, public Frame {
   // its beforeunload and navigate events, which Chrome's browser lets nothing
   // that the page starts take the place of.
   bool TraversalWaits() const;
+  // Chrome's browser takes a navigation of the frame that a document of another
+  // process asked it for.
+  void DidTakeNavigationFromAnotherProcess(bool user_gesture);
 
   // What the browser makes of what the old document asks as its last events
   // run and another takes its place: nothing, as it unloads; its history
@@ -1272,6 +1303,12 @@ class PageFrame final : public NavigationClient, public Frame {
   // as Chrome's pending entry, which the next go() counts from.
   std::optional<size_t> pending_traversal_index_;
   int waiting_traversals_ = 0;
+  // The traversals that are on their way through Chrome's browser, and what
+  // the page has asked for behind the first of them. Top-level only.
+  base::circular_deque<BrowserAnswer> browser_answers_;
+  // How many of the line's traversals, the first ones, have come to the
+  // browser.
+  int taken_traversals_ = 0;
   // How many traversals the page has asked for, and which of them runs, as
   // Chrome's browser makes the frames' history navigations when the ask
   // comes, each in place of its frame's navigation that began before then,

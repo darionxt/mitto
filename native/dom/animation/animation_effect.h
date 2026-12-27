@@ -59,14 +59,20 @@ enum class TimingUpdateReason;
 // https://drafts.csswg.org/web-animations-1/#the-animationeffect-interface
 class AnimationEffect : public bindings::ScriptWrappable {
  public:
-  // What fires the events of a CSS animation as its effect goes on.
+  // What fires the events of a CSS animation or transition as its effect goes
+  // on.
   class EventDelegate : public cppgc::GarbageCollected<EventDelegate> {
    public:
+    enum class Kind { kCssAnimation, kCssTransition };
+
     EventDelegate(const EventDelegate&) = delete;
     EventDelegate& operator=(const EventDelegate&) = delete;
     virtual ~EventDelegate();
 
     virtual void Trace(cppgc::Visitor* visitor) const;
+
+    // A script can move an effect to an animation of the other kind.
+    Kind GetKind() const { return kind_; }
 
     // Whether it wants to know of each iteration of the effect.
     virtual bool RequiresIterationEvents() const = 0;
@@ -76,7 +82,10 @@ class AnimationEffect : public bindings::ScriptWrappable {
                                   Timing::Phase phase) = 0;
 
    protected:
-    EventDelegate();
+    explicit EventDelegate(Kind kind);
+
+   private:
+    const Kind kind_;
   };
 
   ~AnimationEffect() override;

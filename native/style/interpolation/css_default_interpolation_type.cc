@@ -22,19 +22,25 @@ namespace {
 // CSSDefaultNonInterpolableValue
 class HeldValue final : public NonInterpolableValue {
  public:
-  HeldValue(scoped_refptr<const CssValue> value, StyleTreeId tree)
-      : value_(std::move(value)), tree_(tree) {
+  HeldValue(scoped_refptr<const CssValue> value,
+            StyleTreeId tree,
+            bool is_attr_tainted)
+      : value_(std::move(value)),
+        tree_(tree),
+        is_attr_tainted_(is_attr_tainted) {
     DCHECK(value_);
   }
 
   const CssValue& value() const { return *value_; }
   StyleTreeId tree() const { return tree_; }
+  bool is_attr_tainted() const { return is_attr_tainted_; }
 
  private:
   ~HeldValue() override = default;
 
   const scoped_refptr<const CssValue> value_;
   const StyleTreeId tree_;
+  const bool is_attr_tainted_;
 };
 
 }  // namespace
@@ -52,7 +58,8 @@ InterpolationValue CssDefaultInterpolationType::MaybeConvertSingle(
   }
   return InterpolationValue(
       /*interpolable_value=*/nullptr,
-      base::MakeRefCounted<HeldValue>(std::move(value), keyframe.tree));
+      base::MakeRefCounted<HeldValue>(std::move(value), keyframe.tree,
+                                      keyframe.is_attr_tainted));
 }
 
 PairwiseInterpolationValue CssDefaultInterpolationType::MaybeConvertPairwise(
@@ -81,7 +88,7 @@ void CssDefaultInterpolationType::Apply(
     InterpolationEnvironment& environment) const {
   const auto& held =
       static_cast<const HeldValue&>(*value.non_interpolable_value);
-  environment.Apply(held.value(), held.tree());
+  environment.Apply(held.value(), held.tree(), held.is_attr_tainted());
 }
 
 }  // namespace mitto

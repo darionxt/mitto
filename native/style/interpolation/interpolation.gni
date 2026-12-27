@@ -16,6 +16,8 @@ mitto_interpolation_sources = [
   "//mitto/style/interpolation/css_filter_list_interpolation_type.h",
   "//mitto/style/interpolation/css_interpolation_type.cc",
   "//mitto/style/interpolation/css_interpolation_type.h",
+  "//mitto/style/interpolation/css_keyword_interpolation_type.cc",
+  "//mitto/style/interpolation/css_keyword_interpolation_type.h",
   "//mitto/style/interpolation/css_length_interpolation_type.cc",
   "//mitto/style/interpolation/css_length_interpolation_type.h",
   "//mitto/style/interpolation/css_length_list_interpolation_type.cc",

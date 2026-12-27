@@ -832,10 +832,7 @@ void StartNavigation(Window& window,
     if (!IsOfAnotherProcess(request.origin_window, window)) {
       CommitSameDocumentNavigation(window, request, type,
                                    /*from_browser=*/false);
-    } else if (window.GetTasks()) {
-      if (NavigationClient* const client = window.GetNavigationClient()) {
-        client->DidTakeNavigationFromAnotherProcess(user_gesture);
-      }
+    } else if (NavigationClient* const client = window.GetNavigationClient()) {
       // It comes from the browser, in a task of its own, with no element.
       FrameLoadRequest kept = request;
       kept.source_element = nullptr;
@@ -843,8 +840,8 @@ void StartNavigation(Window& window,
       kept.origin_window = nullptr;
       kept.referrer = referrer;
       kept.referrer_policy = referrer_policy;
-      window.GetTasks()->PostTask(
-          TaskType::kInternalLoading,
+      client->TakeFragmentFromAnotherProcess(
+          user_gesture,
           base::BindOnce(&CommitFragmentFromBrowser,
                          cppgc::WeakPersistent<Document>(&document),
                          cppgc::Persistent<Window>(request.origin_window),

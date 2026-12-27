@@ -30,6 +30,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <compare>
 #include <string_view>
 #include <utility>
 #include <variant>
@@ -55,17 +56,20 @@
 #include "mitto/dom/animation/animation_timeline.h"
 #include "mitto/dom/animation/animation_utils.h"
 #include "mitto/dom/animation/css_animation.h"
+#include "mitto/dom/animation/css_transition.h"
 #include "mitto/dom/animation/document_animations.h"
 #include "mitto/dom/animation/document_timeline.h"
 #include "mitto/dom/animation/keyframe_effect.h"
 #include "mitto/dom/animation/timing.h"
 #include "mitto/dom/animation/timing_calculations.h"
+#include "mitto/dom/box_tree.h"
 #include "mitto/dom/cssom/css_numeric_value.h"
 #include "mitto/dom/cssom/css_unit_value.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/miscellaneous_operations.h"
+#include "mitto/dom/node.h"
 #include "mitto/dom/script_forbidden_scope.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
@@ -79,6 +83,25 @@
 namespace mitto {
 
 namespace {
+
+// The place of an element's own animations and of those of its pseudo-elements.
+int PseudoPriority(PseudoId pseudo_id) {
+  switch (pseudo_id) {
+    case kPseudoIdNone:
+      return 0;
+    case kPseudoIdMarker:
+      return 1;
+    case kPseudoIdBefore:
+      return 2;
+    case kPseudoIdBackdrop:
+      return 3;
+    case kPseudoIdAfter:
+      return 4;
+    default:
+      // CssAnimations::Supports() has no others.
+      NOTREACHED();
+  }
+}
 
 constexpr double kTimeToleranceMs = 0.001;
 
@@ -208,8 +231,10 @@ Animation* Animation::Create(AnimationEffect* effect,
   Document& document = Window::Current().GetDocument();
   AnimationTimeline* const given =
       timeline ? *timeline : &document.GetDocumentAnimations().Timeline();
-  return bindings::MakeGarbageCollected<Animation>(
-      given ? given->GetDocument() : document, given, effect);
+  Document& document_of_animation = given ? given->GetDocument() : document;
+  document_of_animation.StyleAnimationUse()->DidUseAnimation();
+  return bindings::MakeGarbageCollected<Animation>(document_of_animation, given,
+                                                   effect);
 }
 
 Animation::Animation(Document& document,
@@ -271,15 +296,53 @@ bool Animation::HasLowerCompositeOrderingByAddress(const Animation* left,
 bool Animation::HasLowerOrdering(const Animation& left,
                                  const Animation& right,
                                  ElementOrder element_order) {
-  const bool left_is_owned = left.OwningElement();
-  if (left_is_owned != !!right.OwningElement()) {
-    return left_is_owned;
+  // AnimationClassPriority
+  enum class Class { kTransition, kCssAnimation, kDefault };
+  const auto class_of = [](const Animation& animation) {
+    return !animation.OwningElement()    ? Class::kDefault
+           : animation.AsCssTransition() ? Class::kTransition
+                                         : Class::kCssAnimation;
+  };
+  const Class left_class = class_of(left);
+  if (const Class right_class = class_of(right); left_class != right_class) {
+    return left_class < right_class;
   }
-  if (left_is_owned) {
-    return CSSAnimation::HasLowerCompositeOrdering(
-        *left.AsCssAnimation(), *right.AsCssAnimation(), element_order);
+  switch (left_class) {
+    case Class::kTransition:
+      return CSSTransition::HasLowerCompositeOrdering(
+          *left.AsCssTransition(), *right.AsCssTransition(), element_order);
+    case Class::kCssAnimation:
+      return CSSAnimation::HasLowerCompositeOrdering(
+          *left.AsCssAnimation(), *right.AsCssAnimation(), element_order);
+    case Class::kDefault:
+      return left.sequence_number_ < right.sequence_number_;
   }
-  return left.sequence_number_ < right.sequence_number_;
+  NOTREACHED();
+}
+
+// static
+std::weak_ordering Animation::CompareOwners(Element& left,
+                                            PseudoId left_pseudo_id,
+                                            Element& right,
+                                            PseudoId right_pseudo_id,
+                                            ElementOrder element_order) {
+  if (&left == &right) {
+    return PseudoPriority(left_pseudo_id) <=> PseudoPriority(right_pseudo_id);
+  }
+  if (element_order == ElementOrder::kAddress) {
+    return std::compare_three_way()(&left, &right);
+  }
+  // A script can give the effects of elements of different trees targets in one
+  // tree. In Blink such elements go by their addresses, which can make a circle
+  // with the order in each tree. Those of the trees can't.
+  const Node& left_root = left.TreeRoot();
+  const Node& right_root = right.TreeRoot();
+  if (&left_root != &right_root) {
+    return std::compare_three_way()(&left_root, &right_root);
+  }
+  return left.CompareDocumentPosition(&right) & Node::kDocumentPositionFollowing
+             ? std::weak_ordering::less
+             : std::weak_ordering::greater;
 }
 
 AnimationTimeDelta Animation::EffectEnd() const {
@@ -545,13 +608,15 @@ void Animation::SetEffect(AnimationEffect* effect) {
     static_cast<KeyframeEffect*>(effect)->SetIgnoreCssKeyframes();
   }
 
-  // The new effect goes on firing the events, so that each start has its end.
-  AnimationEffect::EventDelegate* const old_delegate =
-      old_effect ? old_effect->GetEventDelegate() : nullptr;
-  if (!old_delegate) {
+  if (!old_effect) {
     return;
   }
+  AnimationEffect::EventDelegate* const old_delegate =
+      old_effect->GetEventDelegate();
   if (!effect) {
+    if (!old_delegate) {
+      return;
+    }
     // Nothing else updates the phase, which goes by the time alone.
     const std::optional<AnimationTimeDelta> current_time =
         CurrentTimeInternal();
@@ -562,9 +627,10 @@ void Animation::SetEffect(AnimationEffect* effect) {
                                        : Timing::Phase::kAfter);
     return;
   }
+  // The new effect goes on firing the events, so that each start has its end.
   if (Element* const target =
           static_cast<KeyframeEffect*>(old_effect)->Target()) {
-    effect->SetEventDelegate(CreateEventDelegate(*target, *old_delegate));
+    effect->SetEventDelegate(CreateEventDelegate(*target, old_delegate));
     // Keeps the events in order.
     Update(TimingUpdateReason::kOnDemand);
   }
@@ -574,8 +640,16 @@ const CSSAnimation* Animation::AsCssAnimation() const {
   return nullptr;
 }
 
+const CSSTransition* Animation::AsCssTransition() const {
+  return nullptr;
+}
+
 Element* Animation::OwningElement() const {
   return nullptr;
+}
+
+PseudoId Animation::OwningPseudoId() const {
+  return kPseudoIdNone;
 }
 
 bool Animation::IsEventDispatchAllowed() const {
@@ -584,7 +658,7 @@ bool Animation::IsEventDispatchAllowed() const {
 
 AnimationEffect::EventDelegate* Animation::CreateEventDelegate(
     Element& target,
-    const AnimationEffect::EventDelegate& old_delegate) {
+    const AnimationEffect::EventDelegate* old_delegate) {
   return nullptr;
 }
 
@@ -1145,8 +1219,12 @@ void Animation::SetOutdated() {
 }
 
 bool Animation::Update(TimingUpdateReason reason) {
-  ClearOutdated();
   const bool is_for_frame = reason == TimingUpdateReason::kForAnimationFrame;
+  if (is_for_frame && !outdated_ && IsHidden()) {
+    // No event fires, and nothing finishes as time goes by.
+    return true;
+  }
+  ClearOutdated();
   const bool is_idle = CalculatePlayState() == AnimationPlayState::kIdle;
   if (!is_idle && is_for_frame) {
     UpdateFinishedState(UpdateType::kContinuous, NotificationType::kAsync);
@@ -1162,6 +1240,12 @@ bool Animation::Update(TimingUpdateReason reason) {
   }
   DCHECK(!outdated_);
   return !inactive_ || TimeToEffectChange();
+}
+
+bool Animation::IsHidden() const {
+  Element* const owning_element = OwningElement();
+  return owning_element &&
+         WasHiddenByAncestor(*owning_element, OwningPseudoId());
 }
 
 void Animation::UpdateIfNecessary() {
@@ -1189,7 +1273,7 @@ std::optional<AnimationTimeDelta> Animation::TimeToEffectChange() {
   }
   const Timing::CalculatedTiming& timing = content_->Calculated();
   if (timing.phase == Timing::Phase::kActive &&
-      GetKeyframeEffect()->NeedsFrames()) {
+      GetKeyframeEffect()->NeedsFrames(IsHidden())) {
     return AnimationTimeDelta();
   }
   return playback_rate_ > 0

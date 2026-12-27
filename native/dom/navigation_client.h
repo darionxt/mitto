@@ -43,6 +43,7 @@
 #include <string_view>
 #include <vector>
 
+#include "base/functional/callback.h"
 #include "mitto/content_security_policy.h"
 #include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/fetcher.h"
@@ -169,11 +170,13 @@ class NavigationClient {
   // the navigation go on: the Session starts it, and its response, unless it
   // has no document, takes the place of the window's document.
   virtual void BeginNavigation(const NavigationRequest& request) = 0;
-  // NavigateFromFrameProxy(): Chrome's browser takes a navigation of the
-  // window's frame that a document of another process asked it for, one
-  // within the window's document among them, which BeginNavigation() tells
-  // of for the others. `user_gesture` is NavigationRequest's.
-  virtual void DidTakeNavigationFromAnotherProcess(bool user_gesture) = 0;
+  // NavigateFromFrameProxy(): Chrome's browser takes a navigation within the
+  // window's document that a document of another process asked it for, as
+  // BeginNavigation() tells of the others. `commit` makes it, from a task of
+  // the window behind the traversals that the page asked for before.
+  // `user_gesture` is NavigationRequest's.
+  virtual void TakeFragmentFromAnotherProcess(bool user_gesture,
+                                              base::OnceClosure commit) = 0;
 
   // A navigation within the window's document gave it the entry `item`: a
   // new one for kStandard, one in place of the current one for
