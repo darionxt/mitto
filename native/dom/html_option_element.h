@@ -202,6 +202,9 @@ class HTMLOptionElement final : public HTMLElement {
   // menu list renders, its selected one. A list box's options need one once
   // the select has a style.
   bool NeedsMutationObserver() const;
+  // Whether it is in the picker of a drop-down that does not show. As its own
+  // style is made, that of the picker is up to date.
+  bool IsInClosedPicker() const;
   void PostLabelUpdate();
   // Its label shows what it knows of its text and its label attribute now.
   void UpdateLabel();
