@@ -203,8 +203,9 @@ TEST(TextSegmentsTest, TextControls) {
   EXPECT_EQ(TextsBackward(last), Texts{"bla"});
   EXPECT_EQ(TextsBackward(first), Texts());
   const Element& textarea = document.ById(u"textarea");
+  // Each line of its value is in a block of its own.
   EXPECT_EQ(TextsForward(PositionInFlatTree::FirstPositionInNode(textarea)),
-            Texts{"one\ntwo"});
+            (Texts{"one\n", "two"}));
 
   EXPECT_EQ(TextsForward(PositionInFlatTree(document.ChildOf(u"p"), 1)),
             (Texts{"foo", "bar"}));

@@ -5,8 +5,7 @@
 // The DOM's OpaqueRange, as Blink's: two offsets in the value of a textarea or
 // a text field, which createValueRange() makes, and which follow the edits of
 // the value until disconnect() or the control's removal from a document.
-// getClientRects() and getBoundingClientRect() need layout, and are Known Gaps
-// (roadmap, M9).
+// range_geometry.cc has its rects.
 //
 // Upstream: third_party/blink/renderer/core/dom/opaque_range.h
 // Upstream: third_party/blink/renderer/core/dom/opaque_range.cc
@@ -17,11 +16,14 @@
 #include <stdint.h>
 
 #include "mitto/dom/abstract_range.h"
+#include "mitto/dom/editing_forward.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
 
+class DOMRect;
+class DOMRectList;
 class Document;
 class TextControlElement;
 
@@ -60,10 +62,29 @@ class OpaqueRange final : public AbstractRange {
   // After calling disconnect(), startOffset/endOffset return 0.
   void Disconnect();
 
+  // The rects of what the range holds of the control's text, after the
+  // document's style and layout are up to date: none for a collapsed one.
+  DOMRectList* GetClientRects() const;
+  DOMRect* GetBoundingClientRect() const;
+
+  // The range in the text of the control's inner editor, whose style and layout
+  // it brings up to date, or a null one while the control has no box.
+  EphemeralRange GetRangeForValue() const;
+  // The same in a document whose layout is up to date. A start before a newline
+  // that the value starts with is at the end of the first text, as in Chrome,
+  // or at the end of the range if that comes first.
+  EphemeralRange GetRangeForValueInLayout() const;
+
   // Returns the associated text control element, or nullptr if disconnected.
   TextControlElement* GetElement() const { return element_.Get(); }
+  Document& OwnerDocument() const { return *owner_document_; }
 
  private:
+  // Whether both ends are the same in the text, for `range`, the one in it,
+  // which is not null. A start before the first text is never the same as an
+  // end in it, whatever place it has.
+  bool IsCollapsedInText(const EphemeralRange& range) const;
+
   cppgc::Member<Document> owner_document_;
 
   // The observed text-control element.
