@@ -129,6 +129,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/containers/circular_deque.h"
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
@@ -138,6 +139,7 @@
 #include "mitto/content_security_policy.h"
 #include "mitto/dom/blob_data.h"
 #include "mitto/dom/document_parser.h"
+#include "mitto/dom/event_loop.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/history_item.h"
@@ -416,6 +418,19 @@ class PageFrame final : public NavigationClient, public Frame {
   // frame's window of that time, as Chrome's browser answers the frame,
   // unless the frame has gone.
   void PostHistoryTask(base::OnceClosure task);
+  // What Chrome's browser does for a page that asked for it: a task, and the
+  // type to run it as.
+  struct BrowserAnswer {
+    TaskType type;
+    base::OnceClosure task;
+  };
+  BrowserAnswer HistoryAnswer(base::OnceClosure task);
+  // Posts `answer`, or has it wait behind the traversals that the page asked
+  // for before, while one is on its way.
+  void PostBrowserAnswer(BrowserAnswer answer);
+  // Of the top-level frame: post and run the answer that is first in the line.
+  void PostNextBrowserAnswer();
+  void RunBrowserAnswer();
   void RunInCurrentWindow(base::OnceClosure task);
   // The task of a traversal to the entry of ID `entry_id`, which goes nowhere
   // if a new entry has pruned it since, and cancels the traverseTo() of `key`
@@ -1271,6 +1286,9 @@ class PageFrame final : public NavigationClient, public Frame {
   // as Chrome's pending entry, which the next go() counts from.
   std::optional<size_t> pending_traversal_index_;
   int waiting_traversals_ = 0;
+  // The traversals that are on their way through Chrome's browser, and what
+  // the page has asked for behind the first of them. Top-level only.
+  base::circular_deque<BrowserAnswer> browser_answers_;
   // How many traversals the page has asked for, and which of them runs, as
   // Chrome's browser makes the frames' history navigations when the ask
   // comes, each in place of its frame's navigation that began before then,
