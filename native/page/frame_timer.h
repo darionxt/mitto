@@ -1,6 +1,7 @@
-// What wakes a thread for its next BeginFrame, on time. Chrome's renderer needs
-// no timer for that: each reaches it over IPC from the process that waits for
-// the display. macOS may hold back the timers that //base sets, by some 5
+// What wakes a thread for its next BeginFrame, or for the input that the Page
+// plays next, on time. Chrome's renderer needs no timer for either: each
+// reaches it over IPC from the process that waits for the display or has the
+// mouse. macOS may hold back the timers that //base sets, by some 5
 // milliseconds on an idle Mac and by tens on a virtual one, so there a strict
 // timer of the dispatch library wakes the thread as well.
 

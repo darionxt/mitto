@@ -39,7 +39,14 @@ enum class InputSampleKind : uint8_t {
   kClipboard = 4,
   // Goes on once an element has the focus or holds it.
   kFocus = 5,
+  // The mouse moves to a place.
+  kMouseMove = 16,
 };
+
+// How far from the top left of the viewport a kMouseMove may go, which is what
+// a message of Windows holds.
+inline constexpr int32_t kMinMousePlace = -32768;
+inline constexpr int32_t kMaxMousePlace = 32767;
 
 // The flags of a key's sample.
 // The event says Shift although no Shift key is down.
@@ -57,6 +64,10 @@ struct InputSample {
   uint32_t key = 0;
   uint8_t flags = 0;
   uint32_t character = 0;
+  // kMouseMove: the place, from the top left of the window's viewport, in
+  // pixels of the display. Outside the viewport the mouse leaves the page.
+  int32_t x = 0;
+  int32_t y = 0;
   // kClipboard's text or kFocus's selector, in the bytes that the reader reads.
   std::string_view text;
 };

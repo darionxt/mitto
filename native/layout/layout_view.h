@@ -37,6 +37,7 @@
 namespace mitto {
 
 class BoxTree;
+class PaintLayerTree;
 
 class LayoutView final : public LayoutBlockFlow {
  public:
@@ -96,8 +97,19 @@ class LayoutView final : public LayoutBlockFlow {
   // ruby annotations or text-emphasis marks.
   void SetContainsAnnotations();
 
+  // The layers of the boxes, which the first hit test makes and the next ones
+  // take, as a mouse that moves asks for one after the other of the same boxes.
+  // The styles and the layout are to be up to date.
+  const PaintLayerTree& HitTestLayers() const;
+  // The layers go, since they say which boxes have one, how those are stacked
+  // and what transforms them, and since they count on the boxes' fragments. All
+  // of that comes from the styles, the tree of the boxes and their layout, so
+  // whatever changes one of these calls this. A scroll does not need to.
+  void DropHitTestLayers() { hit_test_layers_ = nullptr; }
+
  private:
   cppgc::Member<BoxTree> box_tree_;
+  mutable cppgc::Member<PaintLayerTree> hit_test_layers_;
   PhysicalSize initial_containing_block_size_;
   unsigned initial_containing_block_resizes_ = 0;
   std::optional<int> columns_made_;

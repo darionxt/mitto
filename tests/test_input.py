@@ -1,4 +1,4 @@
-"""Tests of the samples that a caller's typing makes, which need no native library: src/mitto/_input.py."""
+"""Tests of the samples that a caller's typing and mouse make, which need no native library: src/mitto/_input.py."""
 
 import itertools
 import math
@@ -19,6 +19,7 @@ from mitto._input import (
     Typist,
     find_key,
     key_samples,
+    move_samples,
     us_keys,
 )
 
@@ -61,6 +62,9 @@ def _read(samples: bytes) -> Iterator[_Event]:
                 text = samples[offset : offset + size].decode()
                 offset += size
                 yield _Event(at / 1e6, f"{'copy' if kind == 4 else 'focus'} {text}")
+            case 16:
+                x, y = take("<ii")
+                yield _Event(at / 1e6, f"move {x},{y}")
             case _:
                 raise AssertionError(f"no kind {kind}")
 
@@ -234,6 +238,16 @@ def test_a_key_waits_as_long_as_the_caller_says(down: bool) -> None:
     assert _times(key_samples("a", down=down, after=None)) == [0]
 
 
+def test_a_path_is_in_the_pixels_of_the_display() -> None:
+    path = [(10, 20, 0), (10.5, 20.25, 0.008), (-1, -2.5, 0.016)]
+    assert list(_read(move_samples(path, 2))) == [
+        _Event(0, "move 20,40"),
+        _Event(0.008, "move 21,40"),
+        _Event(0.016, "move -2,-5"),
+    ]
+    assert _whats(move_samples([(3, 100, 0), (26_213.6, -26_214.4, 1)], 1.25)) == "move 4,125 move 32767,-32768"
+
+
 _WRONG_ARGUMENTS: dict[str, tuple[Callable[[Any], bytes], type[Exception], str]] = {
     "no-text": (lambda typist: typist.type(""), ValueError, "has to hold a character"),
     "no-key": (lambda typist: typist.type("né"), ValueError, r"'é': paste the text"),
@@ -254,6 +268,16 @@ _WRONG_ARGUMENTS: dict[str, tuple[Callable[[Any], bytes], type[Exception], str]]
     "keys-type": (lambda typist: typist.press(None), TypeError, "keys has to be"),
     "after": (lambda _: key_samples("a", down=True, after=-1), ValueError, "after has to be"),
     "key-type": (lambda _: key_samples(cast(str, 1), down=True, after=None), TypeError, "key has to be"),
+    "no-place": (lambda _: move_samples([], 1), ValueError, "1 to 65536 places, not 0"),
+    "many-places": (lambda _: move_samples([(0, 0, 0)] * 65_537, 1), ValueError, "not 65537"),
+    "place-of-two": (lambda _: move_samples(cast(Any, [(0, 0)]), 1), TypeError, "its x, its y and its time"),
+    "no-tuple": (lambda _: move_samples(cast(Any, [1]), 1), TypeError, "its x, its y and its time"),
+    "place-type": (lambda _: move_samples(cast(Any, [("1", 0, 0)]), 1), TypeError, "x has to be"),
+    "nan-place": (lambda _: move_samples([(0, math.nan, 0)], 1), ValueError, "y has to be"),
+    "far-place": (lambda _: move_samples([(16_384, 0, 0)], 2), ValueError, "x has to be from -16383 to 16383"),
+    "negative-time": (lambda _: move_samples([(0, 0, -1)], 1), ValueError, "the time of a place has to be"),
+    "long-path": (lambda _: move_samples([(0, 0, 3601)], 1), ValueError, "3600 seconds"),
+    "time-goes-back": (lambda _: move_samples([(0, 0, 1), (0, 0, 0.5)], 1), ValueError, "have to go up"),
 }
 
 

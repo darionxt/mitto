@@ -40,7 +40,6 @@
 
 namespace mitto {
 
-class CSSPseudoElement;
 class InputDeviceCapabilities;
 class Window;
 
@@ -60,8 +59,6 @@ class UIEvent : public Event {
   int32_t Detail() const { return detail_; }
   InputDeviceCapabilities* SourceCapabilities() const;
   virtual uint32_t Which() const;
-  // The pseudo-element that a person's input hit, which no event has yet.
-  CSSPseudoElement* PseudoTarget() const { return nullptr; }
   void InitUIEvent(const std::u16string& type,
                    bool bubbles,
                    bool cancelable,
