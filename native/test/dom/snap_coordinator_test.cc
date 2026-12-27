@@ -207,6 +207,22 @@ TEST(SnapCoordinatorTest, ContainerOfAnArea) {
   EXPECT_EQ(document.Areas(u"s"), "a");
 }
 
+TEST(SnapCoordinatorTest, LastTypeThatGoes) {
+  const SnappingDocument document(kOneArea);
+  EXPECT_TRUE(snap_coordinator::HasScrollSnapping(document.View()));
+  document.SetStyle(u"a", u"scroll-snap-align: start");
+  document.Layout();
+  EXPECT_EQ(document.Areas(u"s"), "a");
+
+  // It takes one more layout for the container to be none.
+  document.SetStyle(u"s", u"scroll-snap-type: none");
+  document.Update();
+  EXPECT_TRUE(snap_coordinator::HasScrollSnapping(document.View()));
+  document.Layout();
+  EXPECT_EQ(document.Areas(u"s"), "none");
+  EXPECT_FALSE(snap_coordinator::HasScrollSnapping(document.View()));
+}
+
 TEST(SnapCoordinatorTest, AreaThatItIsSnappedTo) {
   const SnappingDocument document(
       u"<!doctype html><style>"

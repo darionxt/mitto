@@ -48,7 +48,8 @@ class LayoutView;
 namespace snap_coordinator {
 
 // Whether a box in the tree of `view` has a `scroll-snap-type` or a
-// `scroll-initial-target`, by which a layout may scroll something.
+// `scroll-initial-target`, by which a layout may scroll something, or had a
+// `scroll-snap-type` at the last layout, which the next one tells the page of.
 bool HasScrollSnapping(const LayoutView& view);
 
 // PaintLayerScrollableArea::ApplyScrollStart(), at the end of a layout: each

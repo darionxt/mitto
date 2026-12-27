@@ -305,6 +305,13 @@ bool UpdateSnapContainerData(LayoutBox& container,
   return true;
 }
 
+// Whether the last layout left `object` with where it snaps to.
+bool HasSnapContainer(const LayoutObject& object) {
+  const auto* const box = DynamicTo<LayoutBox>(&object);
+  const ScrollableArea* const area = box ? box->GetScrollableArea() : nullptr;
+  return area && area->GetSnapContainer();
+}
+
 }  // namespace
 
 bool HasScrollSnapping(const LayoutView& view) {
@@ -312,7 +319,8 @@ bool HasScrollSnapping(const LayoutView& view) {
        object = object->NextInPreOrder()) {
     const ComputedStyle& style = object->Style();
     if (!style.GetScrollSnapType().is_none ||
-        style.ScrollInitialTarget() != EScrollInitialTarget::kNone) {
+        style.ScrollInitialTarget() != EScrollInitialTarget::kNone ||
+        HasSnapContainer(*object)) {
       return true;
     }
   }
