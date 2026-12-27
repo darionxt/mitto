@@ -43,6 +43,10 @@ AffineTransform LayoutSVGViewportContainer::LocalToSVGParentTransform() const {
   return local_to_parent_transform_;
 }
 
+bool LayoutSVGViewportContainer::HasAdditionalTransform() const {
+  return local_to_parent_transform_ != local_transform_;
+}
+
 SVGLayoutResult LayoutSVGViewportContainer::UpdateSVGLayout(
     const SVGLayoutInfo& layout_info) {
   DCHECK(NeedsLayout());

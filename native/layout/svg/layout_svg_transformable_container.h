@@ -49,6 +49,9 @@ class LayoutSVGTransformableContainer : public LayoutSVGContainer {
   gfx::Vector2dF AdditionalTranslation() const {
     return additional_translation_;
   }
+  // Whether its content has another transform than the element's own, such as
+  // that translation.
+  virtual bool HasAdditionalTransform() const;
 
  protected:
   LayoutSVGTransformableContainer(SVGGraphicsElement* element, SvgType type);

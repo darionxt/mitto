@@ -177,6 +177,7 @@ SimpleFontData::SimpleFontData(
     metrics_.descent = RoundToScalar(metrics.descent);
   }
   metrics_.cap_height = metrics.cap_height;
+  metrics_.underline_thickness = metrics.underline_thickness;
   metrics_.has_x_height = metrics.x_height != 0;
   metrics_.x_height = metrics_.has_x_height
                           ? metrics.x_height

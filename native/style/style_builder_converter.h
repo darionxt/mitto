@@ -230,6 +230,7 @@ FontSelectionValue ConvertFontStretch(StyleResolverState& state,
                                       const CssValue& value);
 FontSelectionValue ConvertFontStyle(StyleResolverState& state,
                                     const CssValue& value);
+StyleFontDescription::StyleSyntax ConvertFontStyleSyntax(const CssValue& value);
 // Of font-synthesis-weight and its like.
 bool ConvertFontSynthesis(const CssValue& value);
 StyleFontDescription::VariantCaps ConvertFontVariantCaps(
