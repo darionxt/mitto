@@ -33,9 +33,8 @@ InputStep InputQueue::Pop() {
   return step;
 }
 
-void InputQueue::JoinMoves(
-    uint64_t window,
-    base::FunctionRef<bool(const WebMouseEvent&)> join) {
+void InputQueue::JoinMoves(uint64_t window,
+                           base::FunctionRef<bool(const WebMouseEvent&)> join) {
   TakePushed();
   // Of the events for `window` that PendingUserInput has.
   size_t index = 0;
