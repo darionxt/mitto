@@ -124,6 +124,9 @@ Storage* Window::SessionStorage(bindings::ExceptionState& exception_state) {
 // DOMWindowStorageController::DidAddEventListener(): a window hears of storage
 // events once it has its Storage objects, which a listener of them makes.
 void Window::ListenersChanged(std::u16string_view type) {
+  if (HasDocument() && HasEventListeners(type)) {
+    GetDocument().AddListenerTypeIfNeeded(type);
+  }
   if (type == u"storage" && HasEventListeners(type)) {
     WindowStorage(*this, PageStorageKind::kLocal, local_storage_,
                   /*exception_state=*/nullptr);
