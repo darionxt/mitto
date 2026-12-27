@@ -565,6 +565,12 @@ class Element : public Node {
   // a box scrolls into view unless `options` prevent it.
   virtual void UpdateSelectionOnFocus(SelectionBehaviorOnFocus behavior,
                                       const bindings::FocusOptions& options);
+  // What a command may insert of `text` into this editing host, and what the
+  // host does once a command has changed what it holds. The inner editor of a
+  // text control asks and tells its control, and any other host takes all and
+  // does nothing.
+  virtual std::u16string FilterBeforeTextInserted(const std::u16string& text);
+  virtual void NotifyEditableContentChanged();
 
   // What the bindings call for a reflected attribute: the content attribute
   // `name`, which is lower case.

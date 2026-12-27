@@ -50,6 +50,7 @@ class BaseButtonInputType : public InputType {
   ValueMode GetValueMode() const override;
   void SetValue(const std::u16string& sanitized_value,
                 bool value_changed,
+                TextFieldEventBehavior event_behavior,
                 TextControlSetValueSelection selection) override;
   bool IsAutoDirectionalityFormAssociated() const override;
   // None: a submit or an image button gives its entries as the submitter.

@@ -61,6 +61,9 @@ class RangeInputType final : public InputType {
                         const Decimal& default_value) const override;
   std::u16string Serialize(const Decimal& value) const override;
   double ValueAsDouble() const override;
+  // The arrows step the value, Page Up and Page Down by a tenth of the range,
+  // and Home and End take it to the ends.
+  void HandleKeydownEvent(KeyboardEvent& event) override;
   void SetValueAsDouble(double value, bindings::ExceptionState& exception_state)
       const override;
 

@@ -124,6 +124,7 @@ class InputEvent final : public UIEvent {
   std::vector<StaticRange*> GetTargetRanges();
 
   // Event:
+  bool IsInputEvent() const override;
   DispatchEventResult DispatchEvent(EventDispatcher& dispatcher) override;
 
  private:
