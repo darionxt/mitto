@@ -93,6 +93,7 @@ class LayoutSVGRoot final : public LayoutReplaced {
                          const HitTestLocation& location) const;
 
  protected:
+  bool ShouldApplyObjectViewBox() const override;
   void StyleDidChange(const ComputedStyle* old_style,
                       const ComputedStyle& new_style) override;
 

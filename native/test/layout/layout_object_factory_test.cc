@@ -89,11 +89,11 @@ TEST(LayoutObjectFactoryTest, Elements) {
       {u"br", EDisplay::kBlock, "BR"},
       {u"br", EDisplay::kNone, "none"},
       {u"wbr", EDisplay::kInline, "WordBreak"},
-      {u"img", EDisplay::kInline, "Replaced"},
-      {u"img", EDisplay::kBlock, "Replaced"},
+      {u"img", EDisplay::kInline, "Image"},
+      {u"img", EDisplay::kBlock, "Image"},
       {u"img", EDisplay::kContents, "none"},
-      {u"canvas", EDisplay::kInline, "Replaced"},
-      {u"video", EDisplay::kInline, "Replaced"},
+      {u"canvas", EDisplay::kInline, "HTMLCanvas"},
+      {u"video", EDisplay::kInline, "Video"},
       {u"audio", EDisplay::kInline, "none"},
       // Without a frame in it.
       {u"iframe", EDisplay::kInline, "none"},
@@ -122,8 +122,13 @@ TEST(LayoutObjectFactoryTest, Elements) {
 
   Element& audio = tree.CreateElement(u"audio");
   audio.SetAttributeWithoutValidation(u"controls", u"");
-  EXPECT_EQ(BoxOf(audio, *BoxTreeForTest::Style(EDisplay::kInline)),
-            "Replaced");
+  EXPECT_EQ(BoxOf(audio, *BoxTreeForTest::Style(EDisplay::kInline)), "Media");
+  Element& embed = tree.CreateElement(u"embed");
+  embed.SetAttributeWithoutValidation(u"type", u"text/plain");
+  EXPECT_EQ(BoxOf(embed, *BoxTreeForTest::Style(EDisplay::kInline)),
+            "EmbeddedObject");
+  embed.SetAttributeWithoutValidation(u"type", u"image/png");
+  EXPECT_EQ(BoxOf(embed, *BoxTreeForTest::Style(EDisplay::kInline)), "Image");
   Element& list_box = tree.CreateElement(u"select");
   list_box.SetAttributeWithoutValidation(u"size", u"4");
   EXPECT_EQ(BoxOf(list_box, *BoxTreeForTest::Style(EDisplay::kInlineBlock)),
@@ -133,7 +138,7 @@ TEST(LayoutObjectFactoryTest, Elements) {
 TEST(LayoutObjectFactoryTest, Inputs) {
   BoxTreeForTest tree;
   EXPECT_EQ(BoxOfInput(tree, u"hidden", EDisplay::kInline), "none");
-  EXPECT_EQ(BoxOfInput(tree, u"image", EDisplay::kInline), "Replaced");
+  EXPECT_EQ(BoxOfInput(tree, u"image", EDisplay::kInline), "Image");
   EXPECT_EQ(BoxOfInput(tree, u"range", EDisplay::kInlineBlock), "FlexibleBox");
   EXPECT_EQ(BoxOfInput(tree, u"text", EDisplay::kInlineBlock), "BlockFlow");
   EXPECT_EQ(BoxOfInput(tree, u"text", EDisplay::kInline), "BlockFlow");

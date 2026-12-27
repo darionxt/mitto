@@ -621,6 +621,26 @@ LayoutBox* LayoutObject::EnclosingBox() const {
   return nullptr;
 }
 
+bool LayoutObject::IsLayoutImage() const {
+  return false;
+}
+
+bool LayoutObject::IsImage() const {
+  return false;
+}
+
+bool LayoutObject::IsCanvas() const {
+  return false;
+}
+
+bool LayoutObject::IsVideo() const {
+  return false;
+}
+
+bool LayoutObject::IsReplacedNormalFlowStackingContext() const {
+  return false;
+}
+
 void LayoutObject::SetNeedsLayout(MarkingBehavior mark_parents) {
   const bool already_needed_layout = self_needs_full_layout_;
   self_needs_full_layout_ = true;
@@ -861,8 +881,8 @@ void LayoutObject::PropagateStyleToAnonymousChildren() {
     child->SetStyle(CreateAnonymousStyle(Style(), child->Style().Display()));
   }
 
-  // The texts of a pseudo-element have its own style, and quotes one that
-  // inherits from it.
+  // The texts of a pseudo-element have its own style, and quotes and images one
+  // that inherits from it.
   if (Style().StyleType() == kPseudoIdNone) {
     return;
   }
@@ -874,7 +894,7 @@ void LayoutObject::PropagateStyleToAnonymousChildren() {
     }
     if (child->IsText()) {
       child->SetStyle(style_);
-    } else if (child->IsQuote()) {
+    } else if (child->IsQuote() || child->IsLayoutImage()) {
       child->SetStyle(CreateAnonymousStyle(Style(), EDisplay::kInline));
     }
     child = child->NextInPreOrder(this);

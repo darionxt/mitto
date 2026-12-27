@@ -19,6 +19,7 @@ import mitto
 from mitto import _native
 from mitto._errors import PageError, PageInputError
 from tests.local_server import QuietServer
+from tests.page_tasks import start_task
 from tools.capture.input_form import input_normal_form
 from tools.capture.probe import RecordValue
 from tools.parity import BASELINES_DIRECTORY
@@ -315,13 +316,20 @@ CASES = {
 
 class CaseHandler(http.server.BaseHTTPRequestHandler):
     """Gives the page of each case at its number, such as /0, one with nothing in it at /, what the frames show at /frame,
-    at /asking a frame that says at each move whether another waits, at /removing one that also removes its own frame, and
-    at /blocked a page that waits for a style sheet, /never, which doesn't come."""
+    at /asking a frame that says at each move whether another waits, at /removing one that also removes its own frame, at
+    /blocked one that waits for a style sheet, /never, which doesn't come, and at /unfinished one whose body doesn't."""
 
     def do_GET(self) -> None:
         name = self.path.strip("/")
         if name == "never":
             # The client hangs up once the window has closed.
+            self.rfile.read(1)
+            return
+        if name == "unfinished":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(b"<!DOCTYPE html><title>t</title>")
             self.rfile.read(1)
             return
         body = list(CASES.values())[int(name)].body if name.isdecimal() else _FRAMES.get(name, "")
@@ -376,6 +384,22 @@ def page(session: mitto.Session, url: str) -> Iterator[Any]:
 
 def _move(window: Any, x: float, y: float) -> None:
     window.mouse.move([(x, y, 0)], timeout=_TIMEOUT)
+
+
+def _hold_until_input(page: Any, longest: int, *, then: int = 0) -> None:
+    """Have a script hold the page's main thread until it knows of an input, which `known` then says, but `longest`
+    milliseconds at most, and `then` milliseconds more."""
+    start_task(
+        page,
+        f"""
+          const pending = () => navigator.scheduling.isInputPending({{includeContinuous: true}});
+          let end = performance.now() + {longest};
+          while (performance.now() < end && !pending()) {{}}
+          window.known = performance.now() < end;
+          end = performance.now() + {then};
+          while (performance.now() < end) {{}}
+        """,
+    )
 
 
 def _taken(window: Any) -> dict[str, list[str]]:
@@ -572,16 +596,7 @@ def test_a_move_back_into_the_viewport_counts_from_there(page: Any) -> None:
 
 def _hold_frames(page: Any) -> None:
     """Keep the page busy until the moves of the next call are there, so that they all wait for one frame."""
-    page.evaluate(
-        """setTimeout(() => {
-          const end = performance.now() + 20_000;
-          const pending = () => navigator.scheduling.isInputPending({includeContinuous: true});
-          while (performance.now() < end && !pending()) {}
-          const last = performance.now() + 300;
-          while (performance.now() < last) {}
-        }, 0); 0""",
-        timeout=_TIMEOUT,
-    )
+    _hold_until_input(page, 20_000, then=300)
 
 
 def test_a_frame_has_the_moves_since_the_one_before(page: Any) -> None:
@@ -665,15 +680,7 @@ def test_a_frame_knows_of_a_move_behind_the_one_that_it_gets(
 @pytest.mark.parametrize(("x", "is_known"), [(50, True), (150, False)], ids=["the-page", "a-frame-of-another-site"])
 def test_a_page_knows_of_the_moves_that_wait_for_it(session: mitto.Session, url: str, x: int, is_known: bool) -> None:
     with _open_page(session, f"{url}{list(CASES).index('a frame of another site')}") as page:
-        page.evaluate(
-            f"""setTimeout(() => {{
-              const end = performance.now() + {20_000 if is_known else 1_000};
-              const pending = () => navigator.scheduling.isInputPending({{includeContinuous: true}});
-              while (performance.now() < end && !pending()) {{}}
-              window.known = performance.now() < end;
-            }}, 0); 0""",
-            timeout=_TIMEOUT,
-        )
+        _hold_until_input(page, 20_000 if is_known else 1_000)
         # The first move of the mouse in the window.
         _move(page, x, 60)
         assert page.evaluate("known", timeout=_TIMEOUT) is is_known
@@ -787,9 +794,20 @@ def test_a_popup_that_closes_ends_its_moves(page: Any) -> None:
 
 
 def test_a_popup_that_closes_ends_a_move_that_waits_for_a_frame(page: Any) -> None:
-    page.evaluate("window.popup = open('/blocked'); 0", timeout=_TIMEOUT)
+    # Without a body, the document has no frames, and gets none as close() gives up what is still to come. With a style
+    # sheet that waits instead, as at /blocked, it would, for as long as the window is still there.
+    page.evaluate(
+        """(async () => {
+          window.popup = open("/unfinished");
+          while (popup.location.pathname !== "/unfinished") await new Promise((resolve) => setTimeout(resolve, 5));
+        })()""",
+        timeout=_TIMEOUT,
+    )
     popup = page.wait_for_popup(timeout=_TIMEOUT)
-    # Nothing runs in the Page once it has closed, which could tell the caller later.
-    popup.evaluate("setTimeout(() => close(), 300); 0", timeout=_TIMEOUT)
+    # Nothing runs in the Page once the popup has closed, which could tell the caller later.
+    popup.evaluate(
+        "setInterval(() => { if (navigator.scheduling.isInputPending({includeContinuous: true})) close(); }, 5); 0",
+        timeout=_TIMEOUT,
+    )
     with pytest.raises(PageError, match="Execution context was destroyed"):
         _move(popup, 20, 30)

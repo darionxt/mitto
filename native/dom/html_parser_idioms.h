@@ -36,6 +36,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "mitto/dom/decimal.h"
 
@@ -70,6 +71,13 @@ std::optional<uint32_t> ParseHTMLClampedNonNegativeInteger(
 // begins the rest, a "+" and what follows it allowed, and nothing for none or
 // an infinite one. -0 is 0.
 std::optional<double> ParseHTMLFloatingPointNumber(std::u16string_view value);
+
+// The rules for parsing a list of floating-point numbers, as an area's coords
+// has it: separated by HTML spaces, commas and semicolons, each the longest
+// number that begins what is left of an item once what can't start a number has
+// gone, and 0 for an item of none or for an infinite one.
+std::vector<double> ParseHTMLListOfFloatingPointNumbers(
+    std::u16string_view input);
 
 // Blink's SerializeForNumberType(const Decimal&), the number and range types'
 // conversion of a number to a string: Decimal::ToString(), but "0" or "-0"

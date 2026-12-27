@@ -194,6 +194,17 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool IsLayoutGrid() const { return HasType(kGrid); }
   bool IsLayoutInline() const { return HasType(kInline); }
   bool IsLayoutReplaced() const { return HasType(kReplaced); }
+  // Few ask about these, so they take no bit. A <video> and an <audio> have a
+  // LayoutImage too.
+  virtual bool IsLayoutImage() const;
+  // Whether it is a LayoutImage of neither of those two.
+  virtual bool IsImage() const;
+  virtual bool IsCanvas() const;
+  virtual bool IsVideo() const;
+  // Whether it is a replaced box of the normal flow that starts a stacking
+  // context and yet is not stacked, but keeps its place among the boxes beside
+  // it.
+  virtual bool IsReplacedNormalFlowStackingContext() const;
   bool IsQuote() const { return HasType(kQuote); }
   bool IsCounter() const { return HasType(kCounter); }
   bool IsLayoutListItem() const { return HasType(kListItem); }
