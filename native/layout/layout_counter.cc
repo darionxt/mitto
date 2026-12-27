@@ -73,6 +73,10 @@ void LayoutCounter::UpdateCounter(base::span<const int> values,
              : representation;
   }
   SetText(std::move(text));
+  // IsDirectionalSymbolMarker(). A disc, say, is the character here.
+  SetSymbol(style && style->Symbol() == SymbolMarker::kDisclosure
+                ? SymbolMarker::kDisclosure
+                : SymbolMarker::kNone);
 }
 
 }  // namespace mitto

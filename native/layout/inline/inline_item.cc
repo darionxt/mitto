@@ -195,7 +195,7 @@ void InlineItem::CheckTextType(std::u16string_view text_content) const {
       break;
     default:
       DCHECK_NE(Type(), kControl);
-      DCHECK(TextType() == TextItemType::kNormal);
+      DCHECK(TextType() == TextItemType::kNormal || IsSymbolMarker());
       break;
   }
 }

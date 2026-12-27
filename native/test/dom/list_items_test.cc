@@ -11,10 +11,18 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/dom/node.h"
+#include "mitto/fonts/font.h"
+#include "mitto/fonts/font_height.h"
+#include "mitto/fonts/simple_font_data.h"
+#include "mitto/geometry/layout_unit.h"
+#include "mitto/geometry/physical_size.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_text.h"
+#include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/style_font.h"
 #include "mitto/test/dom/boxed_document.h"
 #include "mitto/test/unit_test.h"
 
@@ -324,6 +332,69 @@ TEST(ListItemsTest, SymbolMarkers) {
               u"<li id=b style='list-style-type:twice'>"
               u"<li id=c style='list-style-type:dot'></ol>"),
       "a(\u25b8 ) b(\u25b8 ) c(3 )");
+}
+
+// A symbol is as wide as its font's size or ascent says, whatever the font has
+// for its characters. Each item has a box of 10px after the symbol.
+TEST(ListItemsTest, WidthsOfSymbols) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>@counter-style own{system:extends "
+      u"disclosure-closed;suffix:\"xx\"}"
+      u"body{font-size:20px}li,b{width:max-content}"
+      u"li{list-style-position:inside}"
+      u"i{display:inline-block;width:10px}"
+      u"b{display:block}div{counter-reset:c 1}"
+      u"#one::before{content:counter(c,disclosure-open)}"
+      u"#two::before{content:counters(c,'',own)}</style>"
+      u"<body><ul><li id=disc style='list-style-type:disc'><i></i></li>"
+      u"<li id=square style='list-style-type:square'><i></i></li>"
+      u"<li id=open style='list-style-type:disclosure-open'><i></i></li>"
+      u"<li id=own style='list-style-type:own'><i></i></li>"
+      u"<li id=text style='list-style-type:\"\u2022 \"'><i></i></li></ul>"
+      u"<div><div><b id=one></b><b id=two></b></div></div>");
+  const auto width = [&document](std::u16string_view id) {
+    document.Place(id);
+    return To<LayoutBox>(document.ById(id).GetLayoutObject())
+        ->StitchedSize()
+        .width.ToDouble();
+  };
+  document.Update();
+  const int ascent = document.StyleOf(u"disc")
+                         .GetFont()
+                         ->GetFont()
+                         .PrimaryFont()
+                         .metrics()
+                         .GetFontHeight()
+                         .ascent.ToInt();
+  // 0.66 of the font's size, in the units of layout.
+  const double triangle = LayoutUnit(13.2).ToDouble();
+  // With margins of -1px and the font's size.
+  const double disc = (ascent * 2 / 3 + 1) / 2 + 2 - 1 + 20 + 10;
+  EXPECT_DOUBLE_EQ(width(u"disc"), disc);
+  EXPECT_DOUBLE_EQ(width(u"square"), disc);
+  // With a margin of 0.4 of the font's size.
+  EXPECT_DOUBLE_EQ(width(u"open"), triangle + 8 + 10);
+  EXPECT_DOUBLE_EQ(width(u"own"), triangle + 8 + 10);
+  EXPECT_DOUBLE_EQ(width(u"one"), triangle);
+  EXPECT_DOUBLE_EQ(width(u"two"), 2 * triangle);
+
+  // A symbol comes with the same text.
+  document.SetStyle(u"text", u"list-style-type:disc");
+  EXPECT_DOUBLE_EQ(width(u"text"), disc);
+
+  // Outside, its place goes by the font too.
+  const auto place = [&document](std::u16string_view id) {
+    document.Place(id);
+    return To<LayoutBox>(document.ById(id)
+                             .GetPseudoElement(kPseudoIdMarker)
+                             ->GetLayoutObject())
+        ->PhysicalLocation()
+        .left.ToDouble();
+  };
+  document.SetStyle(u"disc", u"list-style:disc outside");
+  EXPECT_DOUBLE_EQ(place(u"disc"), -(ascent * 2 / 3) - 8);
+  document.SetStyle(u"disc", u"list-style:own outside");
+  EXPECT_DOUBLE_EQ(place(u"disc"), -triangle - 8);
 }
 
 TEST(ListItemsTest, Content) {
