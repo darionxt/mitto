@@ -263,6 +263,302 @@ def test_each_go_goes_from_where_the_one_before_it_went(session: mitto.Session, 
         )
 
 
+# Logs a traversal's events, and those of the page's tasks beside it, as run() has the page's own entry and those of #1
+# and #2, and a child frame.
+_LOGGED_PAGE = """<!doctype html><title>Logged</title><body><script>
+  const log = [];
+  const post = name => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => log.push(name);
+    channel.port2.postMessage(0);
+  };
+  const run = async (ask, events) => {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    addEventListener('popstate', () => log.push('popstate ' + location.hash));
+    addEventListener('hashchange', event =>
+      log.push(`hashchange ${new URL(event.oldURL).hash} ${new URL(event.newURL).hash}`));
+    history.pushState(1, '', '#1');
+    history.pushState(2, '', '#2');
+    const child = document.body.appendChild(document.createElement('iframe'));
+    child.onload = () => log.push('load of the child');
+    await wait(0);
+    setTimeout(Function('child', ask), 0, child);
+    while (log.length < events) await wait(10);
+    await wait(50);
+    return [log, location.hash, navigation.entries().map(entry => new URL(entry.url).hash)];
+  };
+</script>"""
+_LOGGED_ASKS = {
+    # A change of the document's own URL is no ask, and its hashchange comes before the traversal.
+    "a fragment": (
+        "history.back(); location.hash = '#x';",
+        ["popstate #x", "hashchange #2 #x", "popstate #1", "hashchange #x #1"],
+        ("#1", ["", "#1", "#2", "#x"]),
+    ),
+    "pushState()": (
+        "history.back(); history.pushState(9, '', '#p');",
+        ["popstate #1", "hashchange #p #1"],
+        ("#1", ["", "#1", "#2", "#p"]),
+    ),
+    "a message": (
+        "history.back(); post('message');",
+        ["message", "popstate #1", "hashchange #2 #1"],
+        ("#1", ["", "#1", "#2"]),
+    ),
+    "traverseTo()": (
+        "navigation.traverseTo(navigation.entries()[1].key); location.hash = '#x';",
+        ["popstate #x", "hashchange #2 #x", "popstate #1", "hashchange #x #1"],
+        ("#1", ["", "#1", "#2", "#x"]),
+    ),
+    # The next ask comes behind what the one before queued.
+    "two traversals": (
+        "history.back(); post('message'); history.back();",
+        ["message", "popstate #1", "hashchange #2 #1", "popstate ", "hashchange #1 "],
+        ("", ["", "#1", "#2"]),
+    ),
+    # A traversal that a later task asks for comes behind what a task that waited before it queues, as the first one does.
+    # The task takes 20 ms, for which the first one's answer waits in Chrome.
+    "a traversal of a later task": (
+        """history.back();
+        const turn = then => {
+          const channel = new MessageChannel();
+          channel.port1.onmessage = then;
+          channel.port2.postMessage(0);
+        };
+        turn(() => {
+          for (const end = performance.now() + 20; performance.now() < end;);
+          turn(() => { log.push('message'); post('message of the message'); });
+          history.back();
+        });""",
+        [
+            "popstate #1",
+            "message",
+            "hashchange #2 #1",
+            "message of the message",
+            "popstate ",
+            "hashchange #1 ",
+        ],
+        ("", ["", "#1", "#2"]),
+    ),
+    "a fragment between two traversals": (
+        "history.back(); location.hash = '#x'; history.back();",
+        [
+            "popstate #x",
+            "hashchange #2 #x",
+            "popstate #1",
+            "hashchange #x #1",
+            "popstate #2",
+            "hashchange #1 #2",
+        ],
+        ("#2", ["", "#1", "#2", "#x"]),
+    ),
+    "a frame's about:blank": (
+        "history.back(); child.contentWindow.location.replace('about:blank?x');",
+        ["popstate #1", "hashchange #2 #1", "load of the child"],
+        ("#1", ["", "#1", "#2"]),
+    ),
+    "a frame's data: URL": (
+        "history.back(); child.src = 'data:text/html,x';",
+        ["popstate #1", "hashchange #2 #1", "load of the child"],
+        ("#1", ["", "#1", "#2"]),
+    ),
+    "a frame's about:blank before": (
+        "child.contentWindow.location.replace('about:blank?x'); history.back();",
+        ["load of the child", "popstate #1", "hashchange #2 #1"],
+        ("#1", ["", "#1", "#2"]),
+    ),
+}
+
+
+@pytest.mark.parametrize(("ask", "events", "end"), _LOGGED_ASKS.values(), ids=_LOGGED_ASKS)
+def test_what_a_page_asks_for_beside_a_traversal_keeps_its_order(
+    session: mitto.Session, server: RecordingServer, ask: str, events: list[str], end: tuple[str, list[str]]
+) -> None:
+    url = server.page("/", "<title>Order</title>")
+    server.page("/logged", _LOGGED_PAGE)
+    script = """(async () => {
+      const frame = document.createElement('iframe');
+      const loaded = new Promise(resolve => { frame.onload = resolve; });
+      frame.src = '/logged';
+      document.body.append(frame);
+      await loaded;
+      return await frame.contentWindow.eval('run')(ASK, EVENTS);
+    })()"""
+
+    with _open_page(session, url) as page:
+        # As in Chrome for Testing 157, each in a frame, 10 times out of 10, and that of a later task 19 out of 20.
+        ran = script.replace("ASK", json.dumps(ask)).replace("EVENTS", str(len(events)))
+        assert page.evaluate(ran, timeout=TIMEOUT_SECONDS) == [events, *end]
+
+
+_FAR_PAGE = """<!doctype html><title>Far</title><body><script>
+  const log = [];
+  addEventListener('popstate', () => log.push('popstate ' + location.hash));
+  addEventListener('hashchange', event =>
+    log.push(`hashchange ${new URL(event.oldURL).hash} ${new URL(event.newURL).hash}`));
+  addEventListener('message', event => {
+    const entries = navigation.entries().map(entry => new URL(entry.url).hash);
+    event.source.postMessage([log, location.hash, entries], '*');
+  });
+</script>"""
+# Makes a frame of URL, `far`, which read() asks for its log, its fragment and those of its entries, and reached() asks
+# until the log has so many events.
+_FAR_FRAME = """(async () => {
+  window.frame = document.createElement('iframe');
+  const loaded = new Promise(resolve => { frame.onload = resolve; });
+  frame.src = URL;
+  document.body.append(frame);
+  await loaded;
+  window.far = frame.contentWindow;
+  window.read = () => new Promise(resolve => {
+    addEventListener('message', event => resolve(event.data), {once: true});
+    far.postMessage(0, '*');
+  });
+  window.reached = async count => {
+    let last;
+    while ((last = await read())[0].length < count) await new Promise(resolve => setTimeout(resolve, 10));
+    return last;
+  };
+})()"""
+
+
+def _open_far_frame(page: Page, server: RecordingServer, path: str) -> str:
+    """Open a frame of `path` that is in another process in Chrome, and return its URL: localhost is another site than
+    127.0.0.1."""
+    far = server.page(path, _FAR_PAGE, _NO_STORE).replace("127.0.0.1", "localhost")
+    page.evaluate(_FAR_FRAME.replace("URL", json.dumps(far)), timeout=TIMEOUT_SECONDS)
+    return far
+
+
+@pytest.mark.parametrize(
+    ("ask", "entries", "events", "end"),
+    [
+        (
+            "history.back(); far.location = url + '#x';",
+            ["#1", "#2"],
+            ["popstate #1", "hashchange #2 #1", "popstate #x", "hashchange #1 #x"],
+            ("#x", ["", "#1", "#x"]),
+        ),
+        (
+            "far.location = url + '#x'; history.back();",
+            ["#1", "#2"],
+            ["popstate #x", "hashchange #2 #x", "popstate #1", "hashchange #x #1"],
+            ("#1", ["", "#1", "#2", "#x"]),
+        ),
+        # The second traversal counts from the entry that the history was at, as Chrome's browser drops the pending one.
+        (
+            "history.back(); far.location = url + '#x'; history.back();",
+            ["#1", "#2", "#3"],
+            [
+                "popstate #2",
+                "hashchange #3 #2",
+                "popstate #x",
+                "hashchange #2 #x",
+                "popstate #2",
+                "hashchange #x #2",
+            ],
+            ("#2", ["", "#1", "#2", "#x"]),
+        ),
+    ],
+    ids=["after", "before", "between"],
+)
+def test_a_fragment_of_a_frame_of_another_process_keeps_its_order_beside_a_traversal(
+    session: mitto.Session,
+    server: RecordingServer,
+    ask: str,
+    entries: list[str],
+    events: list[str],
+    end: tuple[str, list[str]],
+) -> None:
+    url = server.page("/", "<title>Order</title>")
+
+    with _open_page(session, url) as page:
+        far = _open_far_frame(page, server, "/far")
+        for number, fragment in enumerate(entries):
+            script = f"far.location = {json.dumps(far + fragment)}; reached({2 * number + 2}).then(() => 0)"
+            page.evaluate(script, timeout=TIMEOUT_SECONDS)
+        before = 2 * len(entries)
+        # As in Chrome for Testing 157, 20 times out of 20 each.
+        assert page.evaluate(
+            f"setTimeout(Function('url', {json.dumps(ask)}), 0, {json.dumps(far)});"
+            f" reached({before + len(events)}).then(([log, ...end]) => [log.slice({before}), ...end])",
+            timeout=TIMEOUT_SECONDS,
+        ) == [events, *end]
+
+
+# Asks for a traversal from a timer that runs before the parse ends: the script runs for longer than the parser's budget
+# of 10 ms, so the parser yields after it, and, as the document's body had ended while the parser waited for the script
+# before, it ends the parse from a second task, which the first one queues.
+_PARSED_PAGE = """<!doctype html><title>Parsed</title><body><a id=fragment></a><script src="/held.js"></script><script>
+  const log = [];
+  const post = name => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => log.push(name);
+    channel.port2.postMessage(0);
+  };
+  for (const type of ['popstate', 'hashchange', 'DOMContentLoaded', 'load']) {
+    addEventListener(type, () => log.push(type));
+  }
+  ENTRY
+  history.pushState(null, '', '#done');
+  setTimeout(() => {
+    log.push('timeout ' + document.readyState);
+    post('message before');
+    ASK
+    post('message after');
+  }, 0);
+  const start = performance.now();
+  while (performance.now() - start < 15);
+</script><p>end"""
+
+
+@pytest.mark.parametrize(
+    "ask",
+    ["history.back();", "navigation.traverseTo(navigation.entries().at(-2).key);"],
+    ids=["back()", "traverseTo()"],
+)
+@pytest.mark.parametrize("entry", ["", "location.hash = '#fragment';"], ids=["the document", "a fragment"])
+def test_a_traversal_comes_after_the_end_of_a_parse_that_is_queued(
+    session: mitto.Session, server: RecordingServer, entry: str, ask: str
+) -> None:
+    url = server.page("/", "<title>Parse</title>")
+    held = threading.Event()
+    server.routes["/held.js"] = Route(b"", headers=[("Content-Type", "text/javascript")], hold=held)
+    server.page("/parsed", _PARSED_PAGE.replace("ENTRY", entry).replace("ASK", ask))
+    # The entry's own events, as the document goes to the fragment.
+    before = ["popstate", "hashchange"] if entry else []
+
+    with _open_page(session, url) as page:
+        page.evaluate(
+            "window.frame = document.createElement('iframe'); frame.src = '/parsed'; document.body.append(frame); 0"
+        )
+        assert server.wait_for_path("/held.js")
+        # The document's body has ended before the script comes.
+        assert page.evaluate(
+            "new Promise(resolve => { const look = () => frame.contentWindow.performance.timing.responseEnd"
+            " ? resolve(frame.contentDocument.readyState) : setTimeout(look, 5); look(); })",
+            timeout=TIMEOUT_SECONDS,
+        ) == ("loading")
+        held.set()
+        # As in Chrome for Testing 157, in a frame, 50 times out of 50. The log is there once the script has run.
+        assert page.evaluate(
+            "new Promise(resolve => { const look = () => {"
+            " const log = frame.contentWindow.eval('typeof log == `undefined` ? [] : log');"
+            " const last = log.lastIndexOf('hashchange'); log.includes('load') && last > log.indexOf('timeout loading')"
+            " && last > log.lastIndexOf('popstate') ? resolve(log) : setTimeout(look, 10); }; look(); })",
+            timeout=TIMEOUT_SECONDS,
+        ) == [
+            *before,
+            "timeout loading",
+            "message before",
+            "message after",
+            "DOMContentLoaded",
+            "load",
+            "popstate",
+            "hashchange",
+        ]
+
+
 def test_a_traversal_goes_to_the_entry_it_asked_for_when_it_asked(
     session: mitto.Session, server: RecordingServer
 ) -> None:
@@ -1071,6 +1367,53 @@ def test_a_traversal_that_the_page_asks_for_while_one_waits_goes_nowhere(
         ) == ["/b", 3, 1]
 
 
+# Keeps the window busy as it hears of a traversal to another document, whose request has gone by then, until the
+# response has come.
+_BUSY = """navigation.addEventListener('navigate', (event) => {
+  if (event.navigationType !== 'traverse') return;
+  const end = performance.now() + 300;
+  while (performance.now() < end) {}
+})"""
+
+
+@pytest.mark.parametrize(
+    ("second", "restored"),
+    [
+        ("history.back()", True),
+        ("history.back()", False),
+        ("history.forward()", True),
+        ("history.forward()", False),
+        ("document.querySelector('iframe').src = 'about:blank'; history.back()", False),
+    ],
+    ids=["back-restored", "back-loaded", "forward-restored", "forward-loaded", "back-behind-a-frame-s-navigation"],
+)
+def test_a_traversal_goes_nowhere_while_one_waits_whose_response_is_quick(
+    session: mitto.Session, server: RecordingServer, second: str, restored: bool
+) -> None:
+    server.page("/s", "<title>S</title>")
+    # The back/forward cache keeps no document with a frame.
+    body = "" if restored else "<iframe src=/s></iframe>"
+    a, b, c, d = (server.page(path, f"<title>{path}</title>{body}", _NO_STORE) for path in ("/a", "/b", "/c", "/d"))
+
+    with _open_page(session, a) as page:
+        for url in (b, c, d):
+            page.evaluate(f"location.href = '{url}'; 0")
+            assert _next_document(page).url == url
+        page.evaluate("history.back(); 0")
+        navigation = _next_document(page)
+        assert (navigation.url, navigation.restored) == (c, restored)
+        # The response of the first back(), or its restore, is there before the task of the second ask runs. Chrome's
+        # browser took both asks before it, and ignores the second, five times of five in Chrome for Testing 157 for
+        # those that load.
+        page.evaluate(f"{_BUSY}; history.back(); {second}; 0")
+        navigation = _next_document(page)
+        assert (navigation.url, navigation.restored) == (b, restored)
+        assert page.evaluate(
+            "new Promise(r => setTimeout(() => r([location.pathname, history.length, navigation.currentEntry.index]),"
+            " 300))"
+        ) == ["/b", 4, 1]
+
+
 # Gives a frame the entries of /f0 to /f3, the last one current, and then has the frame keep the path of each document
 # that it loads in frameLoads.
 _FRAME_ENTRIES = """(async () => {
@@ -1098,6 +1441,42 @@ _SIBLING = """new Promise((resolve) => {
   sibling.addEventListener('load', resolve, {once: true});
   document.body.append(sibling);
 })"""
+
+
+@pytest.mark.parametrize(
+    ("second", "documents", "path"),
+    [
+        # From the entry that the first goes to, whose document the frame never shows.
+        ("history.back()", "/f0", "/f0"),
+        # To the entry that the history is at, which stops the first.
+        ("history.forward()", "", "/f2"),
+        # The browser ignores the frame's own navigations while its traversal waits.
+        ("frame.contentWindow.location.href = 'about:blank'", "/f1", "/f1"),
+        ("frame.contentWindow.location.href = '/f3'", "/f1", "/f1"),
+    ],
+    ids=["back", "forward", "about-blank", "document"],
+)
+def test_what_comes_behind_a_frame_s_traversal_finds_it_waiting_though_its_response_is_quick(
+    session: mitto.Session, server: RecordingServer, second: str, documents: str, path: str
+) -> None:
+    url = server.page("/", "<title>Top</title><script>shown = []</script>")
+    for entry in ("/f0", "/f1", "/f2", "/f3"):
+        server.page(entry, "<script>parent.shown.push(location.pathname)</script>", _NO_STORE)
+
+    with _open_page(session, url) as page:
+        assert page.evaluate(_FRAME_ENTRIES) == 4
+        assert page.evaluate(
+            "new Promise(r => { frame.addEventListener('load', () => r(frameLoads), {once: true}); history.back(); })"
+        ) == ["/f2"]
+        page.evaluate(f"shown = []; frame.contentWindow.eval({json.dumps(_BUSY)}); history.back(); {second}; 0")
+        # Five times of five in Chrome for Testing 157, which showed the same documents.
+        first = "poll()" if documents else "setTimeout(resolve, 600)"
+        assert page.evaluate(
+            "new Promise((resolve) => {"
+            f" const poll = () => shown.length ? resolve() : setTimeout(poll, 10); {first};"
+            " }).then(() => new Promise((resolve) => setTimeout(resolve, 300)))"
+            ".then(() => [shown.join(' '), frame.contentWindow.location.pathname, history.length])"
+        ) == [documents, path, 4]
 
 
 @pytest.mark.parametrize(

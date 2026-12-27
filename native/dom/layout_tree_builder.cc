@@ -94,6 +94,7 @@
 #include "base/containers/adapters.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/animation/css_animations.h"
 #include "mitto/dom/animation/element_animations.h"
 #include "mitto/dom/box_tree.h"
 #include "mitto/dom/counter_directives.h"
@@ -104,11 +105,13 @@
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/user_agent_part.h"
 #include "mitto/dom/whitespace_attacher.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_inline.h"
@@ -659,6 +662,24 @@ void DetachPseudoElements(Element& element, bool keeps_animated) {
   }
 }
 
+// In Blink the element still has `style`, which a transition starts from once
+// it has a box again.
+void KeepStyleForTransitions(Element& element, const ComputedStyle& style) {
+  const PseudoId pseudo_id = element.GetPseudoId();
+  if (!element.GetDocument().MayAnimateStyles() ||
+      !CssAnimations::Supports(pseudo_id)) {
+    return;
+  }
+  Element* const styled =
+      pseudo_id == kPseudoIdNone ? &element : traversal::ParentElement(element);
+  if (!styled) {
+    return;
+  }
+  styled->EnsureElementAnimations()
+      .EnsureCssAnimations(*styled, pseudo_id)
+      .SetStyleWithoutBox(base::WrapRefCounted(&style));
+}
+
 // Node::DetachLayoutTree() otherwise. `parent` becomes the nearest box around
 // the last one that went that is not anonymous.
 void Detach(Node& node, DetachKind kind, LayoutObject*& parent) {
@@ -668,7 +689,10 @@ void Detach(Node& node, DetachKind kind, LayoutObject*& parent) {
     auto& element = static_cast<Element&>(node);
     DetachFirstLetterOf(element);
     const bool keeps_own_animations = kind == DetachKind::kKeepAnimations;
-    if (keeps_own_animations) {
+    // DisplayLockContext::DetachDescendantTopLayerElements()
+    const bool leaves_top_layer = kind == DetachKind::kHidden &&
+                                  pseudo_class_state::IsInTopLayer(element);
+    if (keeps_own_animations || leaves_top_layer) {
       kind = DetachKind::kReattach;
     }
     for (Node* const child : traversal::Children(element)) {
@@ -707,6 +731,18 @@ void Detach(Node& node, DetachKind kind, LayoutObject*& parent) {
     const ComputedStyle* const style = element.BoxStyle();
     if (style && (HasCounterDirectives(*style) || style->ContainsStyle())) {
       MarkCountersChanged(element.GetDocument());
+    }
+    if (style && keeps_all_animations) {
+      KeepStyleForTransitions(element, *style);
+    }
+    if (style && kind == DetachKind::kReattach &&
+        element.GetDocument().MayAnimateStyles() &&
+        (HidesContent(*style) ||
+         HasUserAgentPart(element, kPseudoIdDetailsContent))) {
+      // What it hid has no place among traversal::Children().
+      element.GetDocument()
+          .GetStyleEngine()
+          ->CancelCssAnimationsInHiddenContent(element);
     }
     element.SetBoxStyle(nullptr);
     element.DidDetachBoxes();

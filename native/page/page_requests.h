@@ -77,6 +77,10 @@ class PageRequests {
     // permissions policy, which the Session says just before the response
     // starts.
     virtual void OnPermissionsPolicy(PermissionsPolicyHeaders headers) {}
+    // For a navigation, as its response, its restore or its end without either
+    // comes: whether that waits, as Chrome's browser took something before it
+    // that it has yet to answer. The client then has DeliverHeld() called.
+    virtual bool ShouldWaitForBrowser();
     // A redirect to `new_url` that the Session would follow, and whether the
     // Session upgraded it from http:, which the client checks as Blink's
     // ResourceLoader::WillFollowRedirect() does: true follows it, and false
@@ -279,7 +283,8 @@ class PageRequests {
   // the order it came, as Blink's loaders buffer what comes for a frozen page
   // (LoaderFreezeMode::kBufferIncoming), and the bodies' connections go on
   // meanwhile. The window's page goes once the bodies that wait are more than
-  // BackForwardCacheBufferLimitTracker lets a process buffer.
+  // BackForwardCacheBufferLimitTracker lets a process buffer. What comes of a
+  // navigation whose client says ShouldWaitForBrowser() waits the same way.
   //
   // The requests of `context` that something waits for, the oldest first.
   std::vector<uint64_t> HeldRequestsOf(const ExecutionContext& context) const;
@@ -422,25 +427,36 @@ class PageRequests {
     bool drains = false;
   };
 
-  // What the Session sent of a request of a frozen window.
+  // The restore of a traversal.
+  struct Restore {
+    uint64_t number;
+  };
+  // What the Session sent of a request that has to wait.
   using Held = std::variant<PageResponseStarted,
                             PageResponseBody,
                             PageResponseEnded,
                             PageCredit,
                             PageUploadProgress,
-                            PageRedirect>;
+                            PageRedirect,
+                            Restore>;
   // Whether what the Session sends of request `number` waits: its window is
-  // frozen, or something of it waits already.
+  // frozen, its client says so, or something of it waits already.
   bool ShouldHold(uint64_t number) const;
   void HoldMessage(uint64_t number, Held message);
   // Holds a part of a body, whose bytes give the Session credit now, while the
-  // bodies that wait are within the limit.
+  // bodies that wait are within the limit, but for a navigation's, which give
+  // it once the client takes them.
   void HoldBody(PageResponseBody body);
   void SendCredit(uint64_t number, size_t bytes);
   // Whether `open` is a request of a window that the back/forward cache keeps
   // frozen.
   static bool IsFrozen(const Open& open);
+  // Fixes what the final response of the frame's navigation `open` asks of its
+  // origin's agent cluster, if none did before, as SetAgentClusterRecorders()
+  // says. Nothing for a request that the Session said nothing of the kind of.
+  void RegisterAgentCluster(const Open& open);
   // What the On...() methods do with what they do not hold.
+  void ProcessRestore(uint64_t number);
   void ProcessResponseStarted(const PageResponseStarted& response);
   // Whose bytes were counted as it was held, if `held`. Returns false if it
   // refused them, or found no request.

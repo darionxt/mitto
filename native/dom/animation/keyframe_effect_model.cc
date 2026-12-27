@@ -46,6 +46,7 @@
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_property_value.h"
 #include "mitto/css/css_value.h"
+#include "mitto/style/computed_style.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
 
 namespace mitto {
@@ -311,11 +312,14 @@ KeyframeEffectModel::EnsureIntervals() const {
       if (is_new) {
         groups.push_back({.property = name});
       }
+      KeyframeValue value(property.ValueRef(), composite, keyframe->Tree(),
+                          keyframe->StyleOfValues(), keyframe->ControlsStyle());
+      value.jumps_halfway = keyframe->JumpsHalfway();
+      value.is_attr_tainted = keyframe->IsAttrTainted();
       groups[place->second].keyframes.push_back(
           {.offset = keyframe->ComputedOffset(),
            .easing = easing,
-           .value = KeyframeValue(property.ValueRef(), composite,
-                                  keyframe->Tree())});
+           .value = std::move(value)});
     }
   }
 
@@ -346,9 +350,10 @@ void KeyframeEffectModel::AddIntervals(const CssPropertyName& property,
   }
 
   // PropertySpecificKeyframeGroup::CheckIfStatic(): one value holds all along,
-  // but a list-style-image is a cross-fade even of two that are the same.
+  // but a list-style-image is a cross-fade even of two that are the same, and a
+  // transition always goes from one to another, whatever their text is.
   const KeyframeValue& first = keyframes.front().value;
-  if (property.id() != CssPropertyId::kListStyleImage &&
+  if (property.id() != CssPropertyId::kListStyleImage && !first.style &&
       std::ranges::all_of(keyframes, [&](const PropertyKeyframe& keyframe) {
         return !keyframe.value.IsNeutral() &&
                keyframe.value.composite == first.composite &&

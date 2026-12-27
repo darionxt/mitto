@@ -909,17 +909,15 @@ uint64_t PageFrame::QueueLocalNavigation(LocalNavigation navigation) {
 }
 
 void PageFrame::PostCommitWithoutNetwork(uint64_t number) {
-  EventLoop::Get()
-      ->TaskRunner(TaskType::kInternalLoading)
-      ->PostTask(FROM_HERE, base::BindOnce(&PageFrame::CommitWithoutNetwork,
-                                           weak_factory_.GetWeakPtr(), number));
+  PostBrowserAnswer({TaskType::kInternalLoading,
+                     base::BindOnce(&PageFrame::CommitWithoutNetwork,
+                                    weak_factory_.GetWeakPtr(), number)});
 }
 
 void PageFrame::PostAnswerLocalUrl(uint64_t number) {
-  EventLoop::Get()
-      ->TaskRunner(TaskType::kInternalLoading)
-      ->PostTask(FROM_HERE, base::BindOnce(&PageFrame::AnswerLocalUrl,
-                                           weak_factory_.GetWeakPtr(), number));
+  PostBrowserAnswer({TaskType::kInternalLoading,
+                     base::BindOnce(&PageFrame::AnswerLocalUrl,
+                                    weak_factory_.GetWeakPtr(), number)});
 }
 
 void PageFrame::CommitErrorPageSoon(
@@ -2301,11 +2299,24 @@ void PageFrame::ExpectOpeningNavigation() {
   runner_->requests().SetNavigationClient(*opening_);
 }
 
+void PageFrame::TakeFragmentFromAnotherProcess(base::OnceClosure commit) {
+  DidTakeNavigationFromAnotherProcess();
+  if (PageFrame& top = Top(); !top.browser_answers_.empty()) {
+    top.browser_answers_.push_back(
+        AnswerInWindow(TaskType::kInternalLoading, std::move(commit)));
+  } else if (window_->GetTasks()) {
+    window_->GetTasks()->PostTask(TaskType::kInternalLoading,
+                                  std::move(commit));
+  }
+}
+
 void PageFrame::DidTakeNavigationFromAnotherProcess() {
   // Chrome's browser drops its pending entry as it takes the navigation, but
   // for one that it ignores while the frame's history navigation waits, so
-  // the next go() counts from the current entry again.
+  // the next go() counts from the current entry again, also where the entry is
+  // that of a traversal whose task has yet to run, which goes there still.
   if (!TraversalWaits()) {
+    Top().pending_traversal_index_.reset();
     history().SetPendingIndex(std::nullopt);
   }
 }
@@ -3440,22 +3451,100 @@ void PageFrame::QueueTraversal(size_t index,
                                bool held) {
   pending_traversal_index_ = index;
   ++waiting_traversals_;
-  // Behind the tasks that the document has queued, hashchange among them, as
-  // the browser's answer comes in Chrome.
-  PostHistoryTask(base::BindOnce(&PageFrame::GoToEntry, base::Unretained(this),
-                                 EntryIdAt(index), std::move(key),
-                                 std::move(asker), held, ++traversal_asks_));
+  BrowserAnswer answer = AnswerInWindow(
+      TaskType::kDOMManipulation,
+      base::BindOnce(&PageFrame::GoToEntry, base::Unretained(this),
+                     EntryIdAt(index), std::move(key), std::move(asker), held,
+                     ++traversal_asks_));
+  answer.is_traversal = true;
+  browser_answers_.push_back(std::move(answer));
+  // One task for the ask's way to Chrome's browser, and one for the answer's
+  // way back, which that one posts: the answer comes behind the tasks that
+  // wait now, hashchange among them, and behind those that they queue, such
+  // as the one that ends a parse, as in Chrome (tests/test_page_history.py).
+  EventLoop::Get()
+      ->TaskRunner(TaskType::kDOMManipulation)
+      ->PostTask(FROM_HERE, base::BindOnce(&PageFrame::TakeNextTraversal,
+                                           weak_factory_.GetWeakPtr()));
 }
 
 void PageFrame::PostHistoryTask(base::OnceClosure task) {
-  EventLoop::Get()
-      ->TaskRunner(TaskType::kDOMManipulation)
-      ->PostTask(
-          FROM_HERE,
+  PostBrowserAnswer(
+      AnswerInWindow(TaskType::kDOMManipulation, std::move(task)));
+}
+
+PageFrame::BrowserAnswer PageFrame::AnswerInWindow(TaskType type,
+                                                   base::OnceClosure task) {
+  return {type,
           base::BindOnce(
               &ScriptRunner::RunTask, base::Unretained(&*runner_),
               base::BindOnce(&PageFrame::RunInCurrentWindow,
-                             weak_factory_.GetWeakPtr(), std::move(task))));
+                             weak_factory_.GetWeakPtr(), std::move(task)))};
+}
+
+void PageFrame::PostBrowserAnswer(BrowserAnswer answer) {
+  // Chrome's browser takes what the page asks for in its order, as all of it
+  // comes through one pipe. A change of the document's own URL, as
+  // location.hash makes it, asks nothing and waits for nothing.
+  if (PageFrame& top = Top(); !top.browser_answers_.empty()) {
+    top.browser_answers_.push_back(std::move(answer));
+    return;
+  }
+  EventLoop::Get()
+      ->TaskRunner(answer.type)
+      ->PostTask(FROM_HERE, std::move(answer.task));
+}
+
+bool PageFrame::QueueResponse(uint64_t number) {
+  // The answers in the line run one after the other, each in a task of its own,
+  // where Chrome's browser takes what the page asked for at once, before a
+  // response that comes after it: a second back() finds the first one's load
+  // waiting, however quick its response is.
+  PageFrame& top = Top();
+  if (top.browser_answers_.empty()) {
+    return false;
+  }
+  top.browser_answers_.push_back(
+      {TaskType::kInternalLoading,
+       base::BindOnce(
+           &ScriptRunner::RunTask, base::Unretained(&*runner_),
+           base::BindOnce(&PageRequests::DeliverHeld,
+                          base::Unretained(&runner_->requests()), number))});
+  return true;
+}
+
+void PageFrame::TakeNextTraversal() {
+  ++taken_traversals_;
+  PostNextBrowserAnswer();
+}
+
+void PageFrame::PostNextBrowserAnswer() {
+  if (browser_answers_.empty()) {
+    return;
+  }
+  BrowserAnswer& next = browser_answers_.front();
+  if (next.is_posted || (next.is_traversal && taken_traversals_ == 0)) {
+    return;
+  }
+  next.is_posted = true;
+  EventLoop::Get()->TaskRunner(next.type)->PostTask(
+      FROM_HERE,
+      base::BindOnce(&PageFrame::RunBrowserAnswer, weak_factory_.GetWeakPtr()));
+}
+
+void PageFrame::RunBrowserAnswer() {
+  base::OnceClosure task = std::move(browser_answers_.front().task);
+  if (browser_answers_.front().is_traversal) {
+    --taken_traversals_;
+  }
+  browser_answers_.pop_front();
+  const base::WeakPtr<PageFrame> self = weak_factory_.GetWeakPtr();
+  std::move(task).Run();
+  // The next one comes behind what this one queued, such as the hashchange of
+  // a traversal.
+  if (self) {
+    PostNextBrowserAnswer();
+  }
 }
 
 void PageFrame::RunInCurrentWindow(base::OnceClosure task) {

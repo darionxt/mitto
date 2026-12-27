@@ -119,6 +119,8 @@ class StyleNameScope {
 
   Type GetType() const { return type_; }
   const std::vector<std::u16string>& Names() const { return names_; }
+  // Of all of them. Null for kNone.
+  StyleTreeId Tree() const { return tree_; }
   bool Contains(const ScopedCssName& name) const;
 
  private:

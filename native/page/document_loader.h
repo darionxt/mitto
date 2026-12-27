@@ -200,6 +200,7 @@ class DocumentLoader final : public PageRequests::Client,
   // A traversal's restore of a document that the back/forward cache keeps,
   // which the frame takes in place of a response, and which lets this go.
   void OnRestore() override;
+  bool ShouldWaitForBrowser() override;
 
   // DocumentParser::Client:
   bool FeedParser() override;

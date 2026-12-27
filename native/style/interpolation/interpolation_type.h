@@ -54,6 +54,10 @@ class InterpolationType {
   virtual void Apply(const InterpolationValue& value,
                      InterpolationEnvironment& environment) const = 0;
 
+  // Whether a transition between two values that the type has takes
+  // `allow-discrete`, though it takes both in at once.
+  virtual bool IsDiscrete() const;
+
  protected:
   constexpr InterpolationType() = default;
   ~InterpolationType() = default;
