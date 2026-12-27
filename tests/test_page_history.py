@@ -420,9 +420,10 @@ def test_a_traversal_comes_after_the_end_of_a_parse_that_is_queued(
             " ? resolve(frame.contentDocument.readyState) : setTimeout(look, 5); look(); })"
         ) == ("loading")
         held.set()
-        # As in Chrome for Testing 157, in a frame, 50 times out of 50 for each but traverseTo() to the document itself.
+        # As in Chrome for Testing 157, in a frame, 50 times out of 50. The log is there once the script has run.
         assert page.evaluate(
-            "new Promise(resolve => { const look = () => { const log = frame.contentWindow.eval('window.log = log');"
+            "new Promise(resolve => { const look = () => {"
+            " const log = frame.contentWindow.eval('typeof log == `undefined` ? [] : log');"
             " const last = log.lastIndexOf('hashchange'); log.includes('load') && last > log.indexOf('timeout loading')"
             " && last > log.lastIndexOf('popstate') ? resolve(log) : setTimeout(look, 10); }; look(); })"
         ) == [
