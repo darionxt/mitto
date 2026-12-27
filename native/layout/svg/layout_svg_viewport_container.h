@@ -46,6 +46,7 @@ class LayoutSVGViewportContainer final
 
   const char* GetName() const override;
   AffineTransform LocalToSVGParentTransform() const override;
+  bool HasAdditionalTransform() const override;
   SVGLayoutResult UpdateSVGLayout(const SVGLayoutInfo& layout_info) override;
   bool NodeAtPoint(HitTestResult& result,
                    const HitTestLocation& hit_test_location,
