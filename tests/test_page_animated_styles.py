@@ -212,6 +212,9 @@ _VALUE_CASES: list[tuple[str, str, str, dict[float, str]]] = [
     ("font-size", "['10px', '20px']", "", {0.3: "13px"}),
     ("font-size", "['initial', '23px']", "font-family: monospace", {0: "13px", 0.5: "18px"}),
     ("font-weight", "['bold', '900']", "", {0.5: "800"}),
+    # Unlike a stretch, a weight that a calculation takes out of the range is brought back into it first.
+    ("font-weight", "['calc(2000)', '500']", "", {0.5: "750"}),
+    ("font-weight", "['calc(-500)', '500']", "", {0.5: "250.5"}),
     ("font-stretch", "['ultra-condensed', 'condensed']", "", {0.5: "62.5%"}),
     ("font-stretch", "['calc(50% - 100%)', '100%']", "", {0: "0%", 0.5: "25%"}),
     ("font-style", "['normal', 'oblique 10deg']", "", {0: "normal", 0.25: "oblique 2.5deg", 1: "oblique 10deg"}),
@@ -265,6 +268,249 @@ def test_values_between_keyframes(
         """,
     )
     assert dict(zip(expected, got, strict=True)) == expected
+
+
+# The syntax and the initial value of a registered custom property, its keyframes, the element's own style, and the value
+# at some points of the way.
+_REGISTERED_VALUE_CASES: list[tuple[str, str, str, str, dict[float, str]]] = [
+    ("<angle>", "0deg", "['100deg', '0.5turn']", "", {0.25: "120deg"}),
+    ("<color>", "black", "['rgb(100, 100, 100)', 'rgb(200, 200, 200)']", "", {0.5: "rgb(150, 150, 150)"}),
+    # An angle beyond the largest is taken back to it only once it is between two.
+    ("<angle>", "0deg", "['4e15deg', '0deg']", "", {0: "2.86708e+15deg", 0.5: "2e+15deg"}),
+    ("<angle>", "0deg", "['calc(infinity * 1deg)', '0deg']", "", {0.5: "2.86708e+15deg", 1: "0deg"}),
+    ("<color>", "black", "['currentcolor', 'rgb(100, 0, 0)']", "color: rgb(0, 0, 100)", {0.5: "rgb(50, 0, 50)"}),
+    # Halves go away from zero, unlike those of an integer property.
+    ("<integer>", "0", "['1', '4']", "", {0.4: "2", 0.5: "3"}),
+    ("<integer>", "0", "['-3', '-2']", "", {0.4: "-3", 0.5: "-3", 0.6: "-2"}),
+    ("<number>", "0", "['1', 'calc(1 + 2)']", "", {0.25: "1.5"}),
+    ("<percentage>", "0%", "['10%', '20%']", "", {0.5: "15%"}),
+    ("<resolution>", "1dppx", "['96dpi', '3dppx']", "", {0.5: "2dppx"}),
+    ("<time>", "0s", "['500ms', '1.5s']", "", {0.5: "1s"}),
+    ("<length>", "0px", "['1em', '36px']", "font-size: 20px", {0.25: "24px"}),
+    ("<length>", "0px", "['1em', '30px']", "font-size: 10px; zoom: 2", {0.5: "20px"}),
+    (
+        "<length-percentage>",
+        "0px",
+        "['100px', '50%']",
+        "",
+        {0: "calc(0% + 100px)", 0.5: "calc(25% + 50px)", 1: "50%"},
+    ),
+    ("<transform-function>", "scale(1)", "['rotate(10deg)', 'rotate(30deg)']", "", {0.5: "rotate(20deg)"}),
+    (
+        "<transform-list>",
+        "scale(1)",
+        "['translateX(100px) scale(2)', 'translateX(200px) scale(4)']",
+        "",
+        {0.5: "translateX(150px) scale(3)"},
+    ),
+    (
+        "<transform-list>",
+        "scale(1)",
+        "['translateX(1em)', 'translateX(30px)']",
+        "font-size: 10px; zoom: 2",
+        {0.5: "translateX(20px)"},
+    ),
+    # A matrix that waits for the box is no value of a custom property.
+    (
+        "<transform-function>",
+        "scale(1)",
+        "['translateX(50%)', 'scale(4)']",
+        "",
+        {0.4: "translateX(50%)", 0.5: "scale(4)"},
+    ),
+    # Lists go over value by value if they are of one length.
+    ("<length>+", "1px", "['10px 20px', '30px 60px']", "", {0.25: "15px 30px"}),
+    ("<length>+", "1px", "['10px 20px', '30px']", "", {0.4: "10px 20px", 0.5: "30px"}),
+    ("<color>#", "black", "['red, lime', 'blue, blue']", "", {0.5: "rgb(128, 0, 128), rgb(0, 128, 128)"}),
+    # So do two values that the same part of a syntax takes.
+    ("<number> | <length>", "0", "['10px', '20px']", "", {0.5: "15px"}),
+    ("<number> | <length>", "0", "['10', '20px']", "", {0.4: "10", 0.5: "20px"}),
+    ("<custom-ident>", "z", "['a', 'b']", "", {0.4: "a", 0.5: "b"}),
+    ("*", "z", "['1px', '2px']", "", {0.4: "1px", 0.5: "2px"}),
+    # What a keyframe says about the property itself, whose initial value is not the element's.
+    ("<length>", "40px", "['20px']", "--x: 10px", {0.5: "15px"}),
+    ("<length>", "40px", "['initial', '20px']", "--x: 10px", {0.5: "30px"}),
+    ("<length>", "40px", "['revert-layer', '20px']", "--x: 10px", {0.5: "15px"}),
+    ("<length>", "40px", "['var(--none)', '20px']", "--x: 10px", {0.5: "30px"}),
+    ("<length>", "40px", "['var(--y)', '20px']", "--y: 60px", {0.5: "40px"}),
+    ("<length>", "40px", "['red', '20px']", "--x: 10px", {0.4: "40px", 0.5: "20px"}),
+    # A keyframe that refers to its own property unsets it all the way to the next one.
+    ("<length>", "40px", "['var(--x)', '20px']", "--x: 10px", {0: "40px", 0.9: "40px", 1: "40px"}),
+]
+
+
+@pytest.mark.parametrize(("syntax", "initial_value", "keyframes", "style", "expected"), _REGISTERED_VALUE_CASES)
+def test_registered_values_between_keyframes(
+    program: Path, syntax: str, initial_value: str, keyframes: str, style: str, expected: dict[float, str]
+) -> None:
+    """The syntax of a registered custom property says how its values go over."""
+    got = _evaluate(
+        program,
+        f"""
+        CSS.registerProperty({{
+          name: '--x', syntax: {json.dumps(syntax)}, inherits: false, initialValue: {json.dumps(initial_value)},
+        }});
+        const element = add({json.dumps(style)});
+        const animation = still(element, {{ '--x': {keyframes} }}, 0);
+        return {json.dumps(list(expected))}.map((progress) => {{
+          animation.currentTime = progress * 1000;
+          return read(element, '--x');
+        }});
+        """,
+    )
+    assert dict(zip(expected, got, strict=True)) == expected
+
+
+def test_registered_values_that_add_to_what_is_underneath(program: Path) -> None:
+    """Halfway between two keyframes that add to the initial value, as the web-platform-tests of each type have it."""
+    got = _evaluate(
+        program,
+        """
+        let count = 0;
+        const halfway = (syntax, initialValue, keyframes, composite = 'add') => {
+          const name = `--x${++count}`;
+          CSS.registerProperty({ name, syntax, inherits: false, initialValue });
+          const element = add();
+          still(element, { [name]: keyframes }, 0.5, { composite });
+          return read(element, name);
+        };
+        const list = ['translateX(100px) scale(2)', ['translateX(200px) scale(3)', 'translateX(300px) scale(4)']];
+        return {
+          color: halfway('<color>', 'rgb(50, 50, 50)', ['rgb(100, 100, 100)', 'rgb(200, 200, 200)']),
+          integer: halfway('<integer>', '10', ['1', '2']),
+          length: halfway('<length>', '100px', ['200px', '300px']),
+          percentage: halfway('<length-percentage>', '100px', ['200%', '300%']),
+          function: halfway('<transform-function>', 'translateX(100px)', ['translateX(200px)', 'translateX(300px)']),
+          added: halfway('<transform-list>', ...list),
+          accumulated: halfway('<transform-list>', ...list, 'accumulate'),
+          values: halfway('<length>+', '1px 2px', ['10px 20px', '30px 40px']),
+          percentages: halfway('<length-percentage>#', '1px, 2%', ['10%, 20px', '30%, 40px']),
+          fewer: halfway('<length>+', '1px', ['10px 20px', '30px 40px']),
+          none: halfway('<transform-list> | none', 'none', ['scale(2)', 'scale(4)']),
+          other: halfway('<number> | <length>', '5', ['10px', '20px']),
+        };
+        """,
+    )
+    assert got == {
+        "color": "rgb(200, 200, 200)",
+        "integer": "12",
+        "length": "350px",
+        "percentage": "calc(250% + 100px)",
+        "function": "translateX(350px)",
+        "added": "translateX(100px) scale(2) translateX(250px) scale(3.5)",
+        "accumulated": "translateX(350px) scale(4.5)",
+        "values": "21px 32px",
+        "percentages": "calc(20% + 1px), calc(2% + 30px)",
+        # Nothing that they could add to.
+        "fewer": "20px 30px",
+        "none": "scale(3)",
+        "other": "15px",
+    }
+
+
+def test_what_leads_back_to_an_animated_registered_property(program: Path) -> None:
+    """Each keyframe counts, so that all in the circle have no value, whichever comes first."""
+    got = _evaluate(
+        program,
+        """
+        CSS.registerProperty({ name: '--x', syntax: '<length>', inherits: false, initialValue: '10px' });
+        return [['var(--x)', 'var(--y)'], ['var(--y)', 'var(--x)'], ['var(--x)', '30px']].map((keyframes) => {
+          const element = add('--x: 20px; --y: var(--x); width: var(--x); height: var(--y, 5px)');
+          still(element, { '--x': keyframes }, 0.5);
+          return ['--x', '--y', 'width', 'height'].map((property) => read(element, property));
+        });
+        """,
+    )
+    assert got == [["10px", "", "10px", "5px"], ["10px", "", "10px", "5px"], ["10px", "10px", "10px", "10px"]]
+
+
+@pytest.mark.parametrize("is_registered", [True, False])
+def test_others_go_by_an_animated_custom_property(program: Path, is_registered: bool) -> None:
+    """All but the properties of animations and transitions, for which an animated value is none."""
+    got = _evaluate(
+        program,
+        f"""
+        if ({json.dumps(is_registered)}) {{
+          CSS.registerProperty({{ name: '--x', syntax: '<time>', inherits: true, initialValue: '0s' }});
+        }}
+        """
+        """
+        const style = `interest-delay-start: var(--x, 5s); transition-property: none; transition-delay: var(--x);
+                       transition-duration: var(--x, 5s)`;
+        const look = (element) => ['--x', 'interest-delay-start', 'transition-delay', 'transition-duration'].map(
+          (property) => read(element, property));
+        const element = add(`--x: 1s; ${style}`);
+        const child = add(style, element);
+        const before = look(child);
+        const animation = still(element, { '--x': ['3s', '3s'] }, 0.5);
+        const during = [look(element), look(child)];
+        animation.cancel();
+        return [before, ...during, look(child)];
+        """,
+    )
+    without = ["1s", "1s", "1s", "1s"]
+    # The element's own go by the value without the animation.
+    assert got == [without, ["3s", "3s", "1s", "1s"], ["3s", "3s", "0s", "5s"], without]
+
+
+# How `--x` comes to a value that attr() has a part in, of which an element tries to make a URL.
+_FROM_ATTRIBUTES = """
+  let count = 0;
+  const url = (syntax, initialValue, underlying, keyframes, composite = 'replace') => {
+    const name = `--x${++count}`;
+    CSS.registerProperty({ name, syntax, inherits: false, initialValue });
+    const element = document.createElement('div');
+    element.dataset.x = '42';
+    element.style.cssText = `${name}: ${underlying}; background-image: if(style(${name}): url(data:,a); else: none)`;
+    document.body.append(element);
+    still(element, { [name]: keyframes }, 0.5, { composite });
+    return read(element, 'background-image') === 'none' ? 'none' : 'url';
+  };
+  const look = (syntax, initialValue, plain, attribute) => [
+    url(syntax, initialValue, plain, [plain, plain]),
+    url(syntax, initialValue, attribute, [plain, plain]),
+    url(syntax, initialValue, plain, [attribute, plain]),
+    url(syntax, initialValue, plain, [plain, attribute]),
+    url(syntax, initialValue, attribute, [plain]),
+    url(syntax, initialValue, plain, [attribute]),
+    url(syntax, initialValue, attribute, [plain, plain], 'add'),
+    url(syntax, initialValue, plain, [attribute, plain], 'add'),
+  ].join(' ');
+"""
+
+
+def test_registered_values_from_attributes(program: Path) -> None:
+    """No URL is made of a value that attr() has a part in."""
+    got = _evaluate(
+        program,
+        _FROM_ATTRIBUTES
+        + """
+        return [
+          look('<integer>', '0', '7', 'attr(data-x type(<number>))'),
+          look('<number>', '0', '7', 'attr(data-x type(<number>))'),
+          look('<length>', '0px', '7px', 'attr(data-x px)'),
+        ];
+        """,
+    )
+    assert got == ["url url none none none none none none"] * 3
+
+
+def test_registered_values_from_attributes_that_add_up_first(program: Path) -> None:
+    """Of two values that a type adds up before it interpolates, Chrome 157 goes by the keyframe's, and in a list by the
+    one underneath."""
+    got = _evaluate(
+        program,
+        _FROM_ATTRIBUTES
+        + """
+        return [
+          look('<length-percentage>', '0px', '7%', 'attr(data-x px)'),
+          look('<transform-function>', 'scale(1)', 'translateX(7px)', 'translateX(attr(data-x px))'),
+          look('<transform-list>', 'scale(1)', 'translateX(7px)', 'translateX(attr(data-x px))'),
+          look('<number>+', '0', '7 8', '8 attr(data-x type(<number>))'),
+        ];
+        """,
+    )
+    assert got == [*["url url none none url none url none"] * 3, "url url none none none none none url"]
 
 
 def test_values_that_add_to_what_is_underneath(program: Path) -> None:

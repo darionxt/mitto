@@ -284,7 +284,7 @@ void DocumentLoader::CommitResponse(const PageResponseStarted& response) {
           ? base::TimeTicks() + base::Microseconds(response.navigation_start)
           : navigation_start_,
       response.connection, isolation_, policy_headers, origin_agent_cluster_,
-      xml ? std::optional<std::u16string>(base::ASCIIToUTF16(mime_type))
+      xml ? std::optional<std::u16string>(base::UTF8ToUTF16(mime_type))
           : std::nullopt);
   // The frame went as its old document unloaded, and this goes from a later
   // task.
@@ -389,7 +389,7 @@ void DocumentLoader::CommitResponse(const PageResponseStarted& response) {
       // Its XMLDocument has the XML parser (Document::ImplicitOpen()).
       break;
     case DocumentKind::kHtml:
-      document_->SetContentType(base::ASCIIToUTF16(mime_type));
+      document_->SetContentType(base::UTF8ToUTF16(mime_type));
       break;
     case DocumentKind::kText:
       parser_kind = DocumentParser::Kind::kText;
@@ -405,7 +405,7 @@ void DocumentLoader::CommitResponse(const PageResponseStarted& response) {
       break;
   }
   if (parser_kind != DocumentParser::Kind::kHtml) {
-    document_->SetContentType(base::ASCIIToUTF16(mime_type));
+    document_->SetContentType(base::UTF8ToUTF16(mime_type));
     document_->SetCompatibilityMode(Document::CompatibilityMode::kNoQuirks);
     document_->LockCompatibilityMode();
   }

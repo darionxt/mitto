@@ -20,8 +20,8 @@ namespace mitto {
 class InterpolationEnvironment;
 struct KeyframeValue;
 
-// There is one object of each class, for all of its properties, and it is
-// compared by its address.
+// The objects are constants, each for all the properties whose values it takes
+// in, and are compared by their addresses.
 class InterpolationType {
  public:
   InterpolationType(const InterpolationType&) = delete;
@@ -39,6 +39,10 @@ class InterpolationType {
       const KeyframeValue& end,
       const InterpolationValue& underlying,
       InterpolationEnvironment& environment) const;
+  // Both as they go over into each other, or none if they do not.
+  virtual PairwiseInterpolationValue MaybeMergeSingles(
+      InterpolationValue start,
+      InterpolationValue end) const;
   // The element's value without any animation.
   virtual InterpolationValue MaybeConvertUnderlyingValue(
       InterpolationEnvironment& environment) const = 0;
@@ -54,18 +58,13 @@ class InterpolationType {
   virtual void Apply(const InterpolationValue& value,
                      InterpolationEnvironment& environment) const = 0;
 
-  // Whether a transition between two values that the type has takes
-  // `allow-discrete`, though it takes both in at once.
-  virtual bool IsDiscrete() const;
+  // Whether a transition between the two values of `pair` takes
+  // `allow-discrete`, though the type takes both in at once.
+  virtual bool IsDiscrete(const PairwiseInterpolationValue& pair) const;
 
  protected:
   constexpr InterpolationType() = default;
   ~InterpolationType() = default;
-
-  // Both as they go over into each other, or none if they do not.
-  virtual PairwiseInterpolationValue MaybeMergeSingles(
-      InterpolationValue start,
-      InterpolationValue end) const;
 };
 
 }  // namespace mitto
