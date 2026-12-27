@@ -169,6 +169,8 @@
   "first size: no source, and a listener from the first frame on": "1 2 3 4",
   "first size: srcdoc with a media query, between two frames, and a listener from its script": "load 1 2 3 4",
   "first size: srcdoc with a media query, between two frames, and a listener from its load on": "1 2 3 4",
+  "first size: srcdoc between two frames, and a media query and a listener from DOMContentLoaded": "load 1 2 3 4",
+  "first size: srcdoc between two frames, and a media query and a listener from load": "window visual 1 2 3 4",
   "resize: listeners from before a document": "window 200x100, visual 200, loaded 1, window 150x100, visual 150",
   "resize: listeners from before a srcdoc document": "window 200x100, visual 200, loaded 1, window 150x100, visual 150",
   "resize: listeners from before a document that waits": "window 200x100, visual 200, released, script, loaded 1, window 150x100, visual 150",

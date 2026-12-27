@@ -753,6 +753,19 @@
     });
   }
 
+  // The end of the parse decides, after `DOMContentLoaded`.
+  const adding = "const style = document.createElement('style'); style.textContent = '@media (min-width: 1px) { p { color: red } }'; document.head.append(style)";
+  for (const [name, script] of Object.entries({
+    DOMContentLoaded: `document.addEventListener("DOMContentLoaded", () => { ${adding}; parent.report(window); })`,
+    load: `addEventListener("load", () => { ${adding}; parent.report(window); })`,
+  })) {
+    await first(`srcdoc between two frames, and a media query and a listener from ${name}`, async () => {
+      await message();
+      await message();
+      return appended({ srcdoc: `${head}<script>${script}</script>` });
+    });
+  }
+
   // The window of the initial empty document is that of the first document of its origin too, with its listeners.
   for (const [name, attributes] of Object.entries({
     "a document": { src: "/empty" }, "a srcdoc document": { srcdoc: head }, "a document that waits": { src: "/held/document/listeners" },
