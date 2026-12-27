@@ -164,23 +164,29 @@ bool UpdateTiming(Timing& timing,
   // 5. Each member that is there.
   bool changed = false;
   if (options.delay) {
+    timing.overrides.Put(Timing::Member::kStartDelay);
     Assign(timing.start_delay, ToDelay(*options.delay, exception_state),
            changed);
   }
   if (options.end_delay) {
+    timing.overrides.Put(Timing::Member::kEndDelay);
     Assign(timing.end_delay, ToDelay(*options.end_delay, exception_state),
            changed);
   }
   if (options.fill) {
+    timing.overrides.Put(Timing::Member::kFillMode);
     Assign(timing.fill_mode, ToFillMode(*options.fill), changed);
   }
   if (options.iteration_start) {
+    timing.overrides.Put(Timing::Member::kIterationStart);
     Assign(timing.iteration_start, *options.iteration_start, changed);
   }
   if (options.iterations) {
+    timing.overrides.Put(Timing::Member::kIterationCount);
     Assign(timing.iteration_count, *options.iterations, changed);
   }
   if (options.duration) {
+    timing.overrides.Put(Timing::Member::kDuration);
     std::optional<AnimationTimeDelta> duration;
     if (const double* const milliseconds =
             std::get_if<double>(&*options.duration)) {
@@ -189,9 +195,11 @@ bool UpdateTiming(Timing& timing,
     Assign(timing.iteration_duration, duration, changed);
   }
   if (options.direction) {
+    timing.overrides.Put(Timing::Member::kDirection);
     Assign(timing.direction, ToPlaybackDirection(*options.direction), changed);
   }
   if (timing_function) {
+    timing.overrides.Put(Timing::Member::kTimingFunction);
     changed = changed || !(*timing.timing_function == *timing_function);
     timing.timing_function = std::move(timing_function);
   }

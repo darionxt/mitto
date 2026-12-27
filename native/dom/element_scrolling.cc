@@ -106,8 +106,9 @@
 // scrolled: Element's and Window's. A read or a scroll brings the document's
 // style and layout up to date first, as Blink's members do.
 //
-// While nothing in a document has scrolled, every offset is 0, whatever the
-// layout, so a read then costs no layout. Many pages read scrollY as they load.
+// While nothing in a document has scrolled and no navigation is to scroll it,
+// every offset is 0, whatever the layout, so a read then costs no layout. Many
+// pages read scrollY as they load.
 //
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/frame/local_dom_window.cc
@@ -128,6 +129,7 @@
 #include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/input_type.h"
+#include "mitto/dom/navigation_scroll.h"
 #include "mitto/dom/scroll_promise_resolver.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/window.h"
@@ -191,13 +193,17 @@ ScrollPromiseResolver& MakeScrollPromiseResolver() {
   return *bindings::MakeGarbageCollected<ScrollPromiseResolver>();
 }
 
-// Whether something in `document` may be scrolled. If so, its layout is up to
-// date. If not, the boxes that it may have are, since a style that a script
-// changes starts its transitions at such a read.
+// Whether something in `document` may be scrolled, or be so after its next
+// layout. If so, its layout is up to date. If not, the boxes that it may have
+// are, since a style that a script changes starts its transitions at such a
+// read.
 bool UpdateIfScrolled(Document& document) {
   const FrameScrolling* const frame_scrolling =
       document.ExistingFrameScrolling();
-  if (frame_scrolling && frame_scrolling->HasScrolled()) {
+  const NavigationScroll* const navigation_scroll =
+      document.ExistingNavigationScroll();
+  if ((frame_scrolling && frame_scrolling->HasScrolled()) ||
+      (navigation_scroll && navigation_scroll->AwaitsLayout())) {
     document.UpdateStyleAndLayout();
     return true;
   }
