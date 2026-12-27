@@ -134,7 +134,7 @@ enum class DetachKind {
   // gives no box. The animation goes on, while those inside the element end.
   kKeepAnimations,
   // For hidden content, which keeps its boxes in Blink: they keep both, and
-  // the animations go on.
+  // the animations go on. What is in the top layer is as for kReattach.
   kHidden,
 };
 

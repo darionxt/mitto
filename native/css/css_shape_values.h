@@ -218,6 +218,8 @@ struct CssShapeCommand {
     // start, end or origin: what the point is relative to.
     CssValueId origin = CssValueId::kInvalid;
     scoped_refptr<const CssValuePair> point;
+
+    bool operator==(const ControlPoint& other) const;
   };
 
   struct Arc {
@@ -228,12 +230,16 @@ struct CssShapeCommand {
     scoped_refptr<const CssPrimitiveValue> added_radius;
     bool is_large = false;
     bool is_clockwise = false;
+
+    bool operator==(const Arc& other) const;
   };
 
   CssShapeCommand();
   CssShapeCommand(const CssShapeCommand&);
   CssShapeCommand& operator=(const CssShapeCommand&);
   ~CssShapeCommand();
+
+  bool operator==(const CssShapeCommand& other) const;
 
   std::u16string CssText() const;
 
@@ -251,9 +257,14 @@ class CssShapeValue final : public CssValue {
  public:
   static bool Is(const CssValue& value) { return value.type() == Type::kShape; }
 
+  // Whether the value stands for the shape that a style has, a StyleShape in
+  // Blink.
+  enum class Phase { kDeclared, kComputed };
+
   CssShapeValue(WindRule wind_rule,
                 scoped_refptr<const CssValuePair> origin,
-                std::vector<CssShapeCommand> commands);
+                std::vector<CssShapeCommand> commands,
+                Phase phase = Phase::kDeclared);
 
   WindRule wind_rule() const { return wind_rule_; }
   const CssValuePair& Origin() const { return *origin_; }
@@ -264,13 +275,14 @@ class CssShapeValue final : public CssValue {
  private:
   ~CssShapeValue() override;
 
-  // As Blink compares the commands by their addresses, a value is equal to
-  // itself alone.
+  // Two computed values are equal by their parts. Any other is equal to itself
+  // alone, as Blink compares the commands of a CSS value by their addresses.
   bool EqualsSameType(const CssValue& other) const override;
 
   const WindRule wind_rule_;
   const scoped_refptr<const CssValuePair> origin_;
   const std::vector<CssShapeCommand> commands_;
+  const Phase phase_;
 };
 
 // ray()

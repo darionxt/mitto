@@ -1346,12 +1346,10 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
       const Element* const child = element.FirstElementChild();
       return child && child->HasHTMLTagName(u"button");
     }
-    // An element leaves the top layer as soon as it closes: it stays there only
-    // while a transition of overlay runs.
     case Pseudo::kDialogInTopLayer:
-      return state::IsModal(element);
+      return state::IsDialogInTopLayer(element);
     case Pseudo::kPopoverInTopLayer:
-      return state::IsPopoverOpen(element);
+      return state::IsPopoverInTopLayer(element);
     // A pseudo-element, which a scroll marker is in Blink, has no focus here.
     case Pseudo::kFocus:
       return context.pseudo_id == kPseudoIdNone &&

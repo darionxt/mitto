@@ -99,11 +99,13 @@ scoped_refptr<const CssValue> ParseCssCounterStyleDescriptor(
 void ParseCssDeclarationList(MutableCssPropertyValueSet& declarations,
                              std::u16string_view text,
                              const CssParserContext& context) {
-  declarations.Clear();
   CssParserImpl parser(context.WithMode(declarations.mode()));
   CssTokenStream stream(text);
   parser.ConsumeDeclarationList(
       stream, CssDeclarationHolderForMode(declarations.mode()));
+  // Only now, as the first animation of a document has its styles made while
+  // the text is parsed (CssAnimationUse).
+  declarations.Clear();
   declarations.AddParsedProperties(parser.TakeFilteredProperties());
 }
 

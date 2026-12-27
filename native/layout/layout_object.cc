@@ -1058,6 +1058,13 @@ SVGLayoutResult LayoutObject::UpdateSVGLayout(
   NOTREACHED();
 }
 
+bool LayoutObject::NodeAtPoint(HitTestResult& result,
+                               const HitTestLocation& hit_test_location,
+                               const PhysicalOffset& accumulated_offset,
+                               HitTestPhase phase) {
+  return false;
+}
+
 uint32_t LayoutObject::FirstInlineFragmentItemIndex() const {
   return 0u;
 }

@@ -87,6 +87,10 @@ class KeyboardEvent final : public UIEventWithKeyState {
                          bool shift_key,
                          bool meta_key);
 
+  // What a key that the user pressed types, for its keypress. Empty for each
+  // other event.
+  const std::u16string& Text() const { return text_; }
+
   // UIEvent:
   uint32_t Which() const override;
 
@@ -102,6 +106,7 @@ class KeyboardEvent final : public UIEventWithKeyState {
   bool is_composing_;
   uint32_t char_code_;
   uint32_t key_code_;
+  std::u16string text_;
 };
 
 }  // namespace mitto
