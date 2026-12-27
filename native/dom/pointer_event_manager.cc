@@ -291,7 +291,9 @@ WebInputEventResult PointerEventManager::SendMousePointerEvent(
       event_handling_util::HasPointerRawUpdateListeners(
           event_handling_util::LocalRootOf(*document_->GetFrame()),
           /*in_any_process=*/false) &&
-      document_->DefaultView() && document_->DefaultView()->IsSecureContext()) {
+      document_->DefaultView() &&
+      (document_->DefaultView()->IsSecureContext() ||
+       !IsRawUpdateOnlyInSecureContext())) {
     // This is a chorded button move event. We need to also send a
     // pointerrawupdate for it.
     DispatchPointerEvent(
@@ -401,12 +403,13 @@ WebInputEventResult PointerEventManager::HandleRawUpdate(
     return WebInputEventResult::kHandledSystem;
   }
 
-  // ComputePointerEventTarget().
+  // ComputePointerEventTarget(): the element that will be capturing this event,
+  // which `capture_target_` may not be yet, or what the hit test finds.
   constexpr HitTestRequest::HitTestRequestType kHitType =
       HitTestRequest::kTouchEvent | HitTestRequest::kReadOnly |
       HitTestRequest::kActive;
-  Element* target = nullptr;
-  Document* document = document_.Get();
+  Element* target = pending_capture_target_.Get();
+  Document* document = target ? nullptr : document_.Get();
   while (document) {
     const HitTestResult result = event_handling_util::PerformMouseEventHitTest(
         *document, mouse_event.position_in_widget, kHitType);

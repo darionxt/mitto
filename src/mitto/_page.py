@@ -629,7 +629,8 @@ class Mouse:
             TypeError: If `button` is not text, `after` or `timeout` is neither a number nor None.
             ValueError: If the mouse has no such button or it is down, `after` is negative or over an hour, and as
                 Page.type() does.
-            PageInputError: If the mouse is not in the window's viewport, where move() takes it.
+            PageInputError: If the mouse is not in the window's viewport, where move() takes it, and no button is down,
+                with which the window has the mouse there too.
             PageError: As Page.type() does.
             PageEndedError: As Page.type() does.
             PageTimeoutError: As Page.type() does.
