@@ -406,8 +406,6 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   bool do_texts_wait_ = false;
   // Whether every box is marked for its font since the last layout.
   bool are_fonts_marked_ = false;
-  // Whether no layout yet had a body.
-  bool is_first_layout_with_body_ = true;
   bool has_position_try_fallbacks_ = false;
   // The tactics of position-try-fallbacks as declarations.
   TryValueFlips try_value_flips_;

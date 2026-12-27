@@ -38,6 +38,8 @@
 #include "base/check_op.h"
 #include "base/notreached.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_text_area_element.h"
@@ -61,6 +63,7 @@
 #include "mitto/layout/measure_cache.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/scrollable_area.h"
+#include "mitto/layout/snap_coordinator.h"
 #include "mitto/layout/table/layout_table_cell.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
@@ -1040,6 +1043,16 @@ void LayoutBox::UpdateAfterLayout() {
   if (scrollbars_ && scrollbars_->UpdateAfterLayout(*this)) {
     SetIntrinsicLogicalWidthsDirty();
   }
+  // Layer()->UpdateScrollingAfterLayout().
+  if (IsScrollContainer() && GetDocument().MayHaveScrollInitialTarget()) {
+    snap_coordinator::ApplyScrollInitialTarget(*this);
+  }
+  if (IsLayoutView()) {
+    if (FrameScrolling* const frame_scrolling =
+            GetDocument().ExistingFrameScrolling()) {
+      frame_scrolling->RestoreHiddenViewport(To<LayoutView>(*this));
+    }
+  }
   ClearNeedsLayout();
 }
 
@@ -1189,6 +1202,7 @@ void LayoutBox::StyleDidChange(const ComputedStyle* old_style,
   if (!old_style) {
     return;
   }
+  UpdateScrollSnapMappingAfterStyleChange(*old_style);
   const bool should_prevent_now =
       IsInsideMulticol() && ShouldPreventColumnSpannerDescendants();
   if (did_prevent_spanner_descendants_ != should_prevent_now) {
@@ -1203,6 +1217,32 @@ void LayoutBox::StyleDidChange(const ComputedStyle* old_style,
   if (IsValidColumnSpannerInTree(*old_style) !=
       IsValidColumnSpannerInTree(new_style)) {
     MarkParentForSpannerOrOutOfFlowPositionedChange();
+  }
+}
+
+void LayoutBox::UpdateScrollSnapMappingAfterStyleChange(
+    const ComputedStyle& old_style) {
+  // A box whose styles have not said so yet has no part in a snap.
+  if (!GetDocument().MayScrollSnap()) {
+    return;
+  }
+  const ComputedStyle& style = Style();
+  // Each of these is part of what a snap container or a snap area is. Blink has
+  // a layout find the areas again for another scroll-snap-align, where the walk
+  // here needs none.
+  if (old_style.GetScrollSnapType() != style.GetScrollSnapType() ||
+      old_style.ScrollPaddingBottom() != style.ScrollPaddingBottom() ||
+      old_style.ScrollPaddingLeft() != style.ScrollPaddingLeft() ||
+      old_style.ScrollPaddingTop() != style.ScrollPaddingTop() ||
+      old_style.ScrollPaddingRight() != style.ScrollPaddingRight() ||
+      old_style.GetScrollSnapAlign() != style.GetScrollSnapAlign() ||
+      old_style.ScrollSnapStop() != style.ScrollSnapStop() ||
+      old_style.ScrollMarginBottom() != style.ScrollMarginBottom() ||
+      old_style.ScrollMarginLeft() != style.ScrollMarginLeft() ||
+      old_style.ScrollMarginTop() != style.ScrollMarginTop() ||
+      old_style.ScrollMarginRight() != style.ScrollMarginRight() ||
+      old_style.Transform() != style.Transform()) {
+    GetDocument().EnsureFrameScrolling().SetNeedsSnapUpdate();
   }
 }
 

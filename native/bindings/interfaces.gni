@@ -3941,6 +3941,10 @@ mitto_bindings_interfaces = [
     ]
   },
   {
+    name = "SnapEvent"
+    file = "snap_event"
+  },
+  {
     name = "Storage"
     file = "storage"
   },
