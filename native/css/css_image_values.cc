@@ -462,6 +462,16 @@ bool CssImageSetValue::Option::operator==(const Option& other) const {
          type == other.type;
 }
 
+std::u16string CssImageSetValue::Option::CssText() const {
+  std::u16string result = image->CssText() + u' ' + resolution->CssText();
+  if (type) {
+    result += u" type(";
+    SerializeString(*type, result);
+    result += u')';
+  }
+  return result;
+}
+
 CssImageSetValue::CssImageSetValue(std::vector<Option> options)
     : CssValue(Type::kImageSet), options_(std::move(options)) {}
 
@@ -472,12 +482,7 @@ std::u16string CssImageSetValue::CssText() const {
   std::u16string_view separator;
   for (const Option& option : options_) {
     result += separator;
-    result += option.image->CssText() + u' ' + option.resolution->CssText();
-    if (option.type) {
-      result += u" type(";
-      SerializeString(*option.type, result);
-      result += u')';
-    }
+    result += option.CssText();
     separator = u", ";
   }
   return result + u')';
@@ -485,6 +490,19 @@ std::u16string CssImageSetValue::CssText() const {
 
 bool CssImageSetValue::EqualsSameType(const CssValue& other) const {
   return options_ == To<CssImageSetValue>(other).options_;
+}
+
+CssImageSetOptionValue::CssImageSetOptionValue(CssImageSetValue::Option option)
+    : CssValue(Type::kImageSetOption), option_(std::move(option)) {}
+
+CssImageSetOptionValue::~CssImageSetOptionValue() = default;
+
+std::u16string CssImageSetOptionValue::CssText() const {
+  return option_.CssText();
+}
+
+bool CssImageSetOptionValue::EqualsSameType(const CssValue& other) const {
+  return option_ == To<CssImageSetOptionValue>(other).option_;
 }
 
 CssCursorImageValue::CssCursorImageValue(scoped_refptr<const CssValue> image,
