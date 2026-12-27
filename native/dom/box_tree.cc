@@ -1568,7 +1568,8 @@ bool IsInHiddenContent(const Element& element) {
 bool HasContentThatWaits(const Element& element, const LayoutObject& box) {
   const ComputedStyle& style = box.Style();
   return CanMatchSizeContainerQueries(element, style) &&
-         box.ShouldApplyInlineSizeContainment() &&
+         // A display lock keeps styles from it before its container does.
+         !HidesContent(style) && box.ShouldApplyInlineSizeContainment() &&
          !traversal::IsRenderedInTopLayer(element, style) &&
          // Their boxes are beside the container's, so layout may not make them.
          !style.GetScrollMarkerGroup() &&

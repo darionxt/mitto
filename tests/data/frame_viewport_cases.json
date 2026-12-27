@@ -200,6 +200,7 @@
   "first size: srcdoc with a container and a query, between two frames": "load 1 2 3 4",
   "first size: srcdoc with a container and a query, between two frames, and a listener from its load on": "1 2 3 4",
   "first size: srcdoc with a container after its first boxes, between two frames": "load 1 2 3 4",
+  "first size: srcdoc with a container that hides what is in it, between two frames": "load window visual 1 2 3 4",
   "first size: srcdoc with a query without a container, between two frames": "load 1 2 3 4",
   "first size: srcdoc with a query without a container, between two frames, and a listener from its load on": "1 2 3 4",
   "first size: srcdoc with a media query in if(), between two frames": "load window visual 1 2 3 4",
