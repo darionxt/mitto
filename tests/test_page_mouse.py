@@ -1356,6 +1356,8 @@ def test_a_raw_update_with_none_to_join_stays_behind_the_key(
 # By the source of Blink's PointerEventManager, which makes no event then, so that the movement of the next one is from the
 # last that it made.
 def test_a_raw_update_behind_the_key_that_ends_its_listeners_does_not_count(page: Any) -> None:
+    # The first move into the window makes two reports.
+    _move(page, 20, 20)
     page.evaluate(
         """{
           window.seen = [];
