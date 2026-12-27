@@ -47,8 +47,10 @@ namespace mitto {
 
 namespace {
 
-// KeyTraits::kMinimumTableSize
+// KeyTraits::kMinimumTableSize, and the bounds of HashTable.
 constexpr size_t kMinimumBuckets = 8;
+constexpr size_t kMaxLoad = 2;
+constexpr size_t kMinLoad = 6;
 
 // PropertyHandle::GetHash()
 uint32_t HashOf(const CssPropertyName& name) {
@@ -91,55 +93,96 @@ StringKeyframe::InputMap::InputMap(const InputMap&) = default;
 
 StringKeyframe::InputMap::~InputMap() = default;
 
+StringKeyframe::InputMap::Bucket::Bucket() = default;
+
+StringKeyframe::InputMap::Bucket::Bucket(const Bucket&) = default;
+
+StringKeyframe::InputMap::Bucket::Bucket(Bucket&&) = default;
+
+StringKeyframe::InputMap::Bucket& StringKeyframe::InputMap::Bucket::operator=(
+    Bucket&&) = default;
+
+StringKeyframe::InputMap::Bucket::~Bucket() = default;
+
 void StringKeyframe::InputMap::Set(Input input) {
   if (buckets_.empty()) {
     buckets_.resize(kMinimumBuckets);
   }
-  std::optional<Input>& bucket = BucketFor(buckets_, input.name);
-  const bool is_new = !bucket;
-  bucket = std::move(input);
+  Bucket& bucket = BucketFor(input.name);
+  const bool is_new = !bucket.input;
+  bucket.input = std::move(input);
   if (!is_new) {
     return;
   }
-
-  // HashTable::ShouldExpand() and Rehash()
   ++size_;
-  if (size_ * 2 < buckets_.size()) {
+  if (std::exchange(bucket.was_erased, false)) {
+    --erased_count_;
+  }
+  // HashTable::ShouldExpand() and MustRehashInPlace()
+  if ((size_ + erased_count_) * kMaxLoad >= buckets_.size()) {
+    Rehash(size_ * kMinLoad < buckets_.size() * 2 ? buckets_.size()
+                                                  : buckets_.size() * 2);
+  }
+}
+
+void StringKeyframe::InputMap::Erase(const CssPropertyName& name) {
+  if (buckets_.empty()) {
     return;
   }
-  Buckets larger(buckets_.size() * 2);
-  for (std::optional<Input>& moved : buckets_) {
-    if (moved) {
-      std::optional<Input>& target = BucketFor(larger, moved->name);
-      target = std::move(moved);
-    }
+  Bucket& bucket = BucketFor(name);
+  if (!bucket.input) {
+    return;
   }
-  buckets_ = std::move(larger);
+  bucket.input.reset();
+  bucket.was_erased = true;
+  --size_;
+  ++erased_count_;
+  // HashTable::ShouldShrink()
+  if (size_ * kMinLoad < buckets_.size() && buckets_.size() > kMinimumBuckets) {
+    Rehash(buckets_.size() / 2);
+  }
 }
 
 std::vector<const StringKeyframe::Input*> StringKeyframe::InputMap::InOrder()
     const {
   std::vector<const Input*> inputs;
   inputs.reserve(size_);
-  for (const std::optional<Input>& bucket : buckets_) {
-    if (bucket) {
-      inputs.push_back(&*bucket);
+  for (const Bucket& bucket : buckets_) {
+    if (bucket.input) {
+      inputs.push_back(&*bucket.input);
     }
   }
   return inputs;
 }
 
-// static
-std::optional<StringKeyframe::Input>& StringKeyframe::InputMap::BucketFor(
-    Buckets& buckets,
+StringKeyframe::InputMap::Bucket& StringKeyframe::InputMap::BucketFor(
     const CssPropertyName& name) {
-  const size_t mask = buckets.size() - 1;
+  const size_t mask = buckets_.size() - 1;
+  Bucket* erased = nullptr;
   size_t index = HashOf(name) & mask;
-  for (size_t probe_count = 1; buckets[index] && buckets[index]->name != name;
-       ++probe_count) {
+  for (size_t probe_count = 1;; ++probe_count) {
+    Bucket& bucket = buckets_[index];
+    if (bucket.was_erased) {
+      erased = &bucket;
+    } else if (!bucket.input) {
+      return erased ? *erased : bucket;
+    } else if (bucket.input->name == name) {
+      return bucket;
+    }
     index = (index + probe_count) & mask;
   }
-  return buckets[index];
+}
+
+void StringKeyframe::InputMap::Rehash(size_t bucket_count) {
+  std::vector<Bucket> old(bucket_count);
+  old.swap(buckets_);
+  erased_count_ = 0;
+  for (Bucket& bucket : old) {
+    if (bucket.input) {
+      Bucket& target = BucketFor(bucket.input->name);
+      target.input = std::move(bucket.input);
+    }
+  }
 }
 
 StringKeyframe::StringKeyframe() = default;
@@ -191,13 +234,36 @@ bool StringKeyframe::SetPropertyValue(const CssPropertyName& property,
   return true;
 }
 
+void StringKeyframe::SetPropertyValue(const CssPropertyName& property,
+                                      scoped_refptr<const CssValue> value) {
+  DCHECK(value);
+  DCHECK(property.IsCustomProperty() ||
+         !(CssProperty::Get(property.id()).IsAnimationAffecting() ||
+           CssProperty::Get(property.id()).IsShorthand() ||
+           CssProperty::Get(property.id()).IsLogical()));
+  Input input(property);
+  input.value = std::move(value);
+  inputs_.Set(std::move(input));
+  property_values_ = nullptr;
+}
+
+void StringKeyframe::RemoveCustomProperty(const CssPropertyName& property) {
+  DCHECK(property.IsCustomProperty());
+  inputs_.Erase(property);
+  property_values_ = nullptr;
+}
+
+bool StringKeyframe::HasLogicalProperty() const {
+  return std::ranges::any_of(inputs_.InOrder(), &Input::is_logical);
+}
+
 bool StringKeyframe::SetLogicalPropertyResolutionContext(
     WritingDirectionMode writing_direction) {
   if (writing_direction_ == writing_direction) {
     return false;
   }
   writing_direction_ = writing_direction;
-  if (!std::ranges::any_of(inputs_.InOrder(), &Input::is_logical)) {
+  if (!HasLogicalProperty()) {
     return false;
   }
   property_values_ = nullptr;
@@ -209,6 +275,10 @@ base::span<const CssPropertyValue> StringKeyframe::PropertyValues() const {
 }
 
 std::unique_ptr<Keyframe> StringKeyframe::Clone() const {
+  return CloneAsString();
+}
+
+std::unique_ptr<StringKeyframe> StringKeyframe::CloneAsString() const {
   return base::WrapUnique(new StringKeyframe(*this));
 }
 

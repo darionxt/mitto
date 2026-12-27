@@ -101,8 +101,10 @@
 #include "mitto/css/property_registry.h"
 #include "mitto/dom/adopted_style_sheet_list.h"
 #include "mitto/dom/animation/animation.h"
+#include "mitto/dom/animation/animation_clock.h"
 #include "mitto/dom/animation/document_animations.h"
 #include "mitto/dom/animation/document_timeline.h"
+#include "mitto/dom/animation/post_style_update_scope.h"
 #include "mitto/dom/attached_traversals.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/before_unload_event.h"
@@ -124,6 +126,7 @@
 #include "mitto/dom/dom_implementation.h"
 #include "mitto/dom/editor.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/element_fragment_anchor.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_factory.h"
 #include "mitto/dom/fetcher.h"
@@ -154,6 +157,7 @@
 #include "mitto/dom/miscellaneous_operations.h"
 #include "mitto/dom/navigation.h"
 #include "mitto/dom/navigation_client.h"
+#include "mitto/dom/navigation_scroll.h"
 #include "mitto/dom/node_iterator.h"
 #include "mitto/dom/node_lists_node_data.h"
 #include "mitto/dom/page_dismissal_scope.h"
@@ -418,6 +422,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(plugin_updates_);
   visitor->Trace(style_images_);
   visitor->Trace(frame_scrolling_);
+  visitor->Trace(navigation_scroll_);
   visitor->Trace(render_blocking_resource_manager_);
   visitor->Trace(parser_);
   visitor->Trace(load_timing_);
@@ -1090,6 +1095,10 @@ void Document::DispatchUnloadEvents() {
       *this);
   // The parser stops for good, and what more of the body comes goes unread.
   DetachParser();
+  // FrameLoader::DispatchUnloadEventAndFillOldDocumentInfoIfNeeded().
+  if (window_) {
+    EnsureNavigationScroll().SaveScrollState();
+  }
   if (load_event_progress_ == LoadEventProgress::kLoadEventNotRun ||
       load_event_progress_ >= LoadEventProgress::kPageHideInProgress ||
       !window_) {
@@ -2009,15 +2018,17 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
     style_image_names_->ForgetNewNames();
   }
   has_new_font_sources_ = false;
+  PostStyleUpdateScope animation_update(*style_engine_);
   box_tree_->Update();
-  const bool goes_by_layout =
-      style_engine_->StyleAffectedByLayout() &&
-      (!is_for_one_element || box_tree_->HasImagesThatWait());
+  const bool goes_by_layout = style_engine_->StyleAffectedByLayout() &&
+                              (!is_for_one_element || MayAnimateStyles() ||
+                               box_tree_->HasImagesThatWait());
   if (goes_by_layout) {
     // As UpdateStyleAndLayout() goes on, which Blink calls here.
     LayOutBoxTree();
     did_first_layout_ = true;
   }
+  animation_update.Apply();
   box_tree_->LoadImages();
   if (goes_by_layout) {
     ClearFocusedElementIfNeeded();
@@ -2044,7 +2055,9 @@ void Document::LayOutBoxTree() {
 void Document::UpdateStyleAndLayout() {
   UpdateStyleAndLayoutTree();
   if (box_tree_) {
+    PostStyleUpdateScope animation_update(*style_engine_);
     LayOutBoxTree();
+    animation_update.Apply();
   }
   // In a frame without a box, Blink lays out the view alone.
   did_first_layout_ |= IsCurrentDocumentOfItsWindow();
@@ -2067,6 +2080,9 @@ void Document::DidLayout() {
   if (frame_scrolling_) {
     frame_scrolling_->DidLayout();
   }
+  if (navigation_scroll_) {
+    navigation_scroll_->ApplyScrollRestorationLogic();
+  }
 }
 
 namespace {
@@ -2080,8 +2096,13 @@ scoped_refptr<const CssReferrer> InlineStyleReferrer() {
 
 }  // namespace
 
+bool Document::FlatTreeChangedInTask() const {
+  return task_of_flat_tree_change_ == AnimationClock::CurrentTask();
+}
+
 void Document::IncFlatTreeVersion() {
   ++flat_tree_version_;
+  task_of_flat_tree_change_ = AnimationClock::CurrentTask();
   RunStyleChangeCallbacks();
 }
 
@@ -2143,6 +2164,9 @@ void Document::UpdateLayoutInFrame() {
   if (reasons.Has(LayoutReason::kStyleImages)) {
     RequestLayoutAtNextChange(LayoutReason::kStyleImages);
   }
+  if (reasons.Has(LayoutReason::kAnimations)) {
+    RequestLayoutAtNextChange(LayoutReason::kAnimations);
+  }
   if (reasons.Has(LayoutReason::kFocusedElement)) {
     // Each of Blink's frames lays out, after which the focused element is
     // checked, here after each change while an element has the focus.
@@ -2166,6 +2190,11 @@ void Document::UpdateLayoutInFrame() {
       reasons.Has(LayoutReason::kVisualViewport)) {
     EnsureFrameScrolling().RequestLayouts();
   }
+  if (reasons.Has(LayoutReason::kNavigationScroll) &&
+      NeedsLayoutFor(LayoutReason::kNavigationScroll)) {
+    // Each of Blink's layouts looks again.
+    RequestLayoutAtNextChange(LayoutReason::kNavigationScroll);
+  }
   if (frame_scrolling_) {
     // What it asked of the end of a frame would come one frame late, as this is
     // that end.
@@ -2179,6 +2208,7 @@ bool Document::NeedsLayoutFor(LayoutReason reason) const {
     case LayoutReason::kStyleImages:
     // A scroller's focusability lays the boxes out itself.
     case LayoutReason::kFocusedElement:
+    case LayoutReason::kAnimations:
       return false;
     case LayoutReason::kPositionFallbacks:
     case LayoutReason::kScrollOffsets:
@@ -2186,6 +2216,8 @@ bool Document::NeedsLayoutFor(LayoutReason reason) const {
       return true;
     case LayoutReason::kFontFaces:
       return NeedsLayoutForFonts();
+    case LayoutReason::kNavigationScroll:
+      return navigation_scroll_ && navigation_scroll_->AwaitsLayout();
   }
   NOTREACHED();
 }
@@ -2223,6 +2255,45 @@ scoped_refptr<CssImageNames> Document::StyleImageNames() {
             cppgc::WeakPersistent<Document>(this)));
   }
   return style_image_names_;
+}
+
+scoped_refptr<CssAnimationUse> Document::StyleAnimationUse() {
+  if (!style_animation_use_) {
+    style_animation_use_ = base::MakeRefCounted<CssAnimationUse>(base::BindOnce(
+        [](const cppgc::WeakPersistent<Document>& document) {
+          if (document) {
+            document->RequestLayoutInFrame(LayoutReason::kAnimations);
+          }
+        },
+        cppgc::WeakPersistent<Document>(this)));
+  }
+  return style_animation_use_;
+}
+
+bool Document::MayAnimateStyles() const {
+  return style_animation_use_ && style_animation_use_->HasUse();
+}
+
+void Document::AddListenerTypeIfNeeded(std::u16string_view type) {
+  if (type == u"webkitAnimationStart" || type == u"animationstart") {
+    animation_listeners_.Put(AnimationListener::kAnimationStart);
+  } else if (type == u"webkitAnimationEnd" || type == u"animationend") {
+    animation_listeners_.Put(AnimationListener::kAnimationEnd);
+  } else if (type == u"webkitAnimationIteration" ||
+             type == u"animationiteration") {
+    animation_listeners_.Put(AnimationListener::kAnimationIteration);
+    // An animation that runs already is to wake the Page at its next
+    // iteration from now on.
+    if (document_animations_) {
+      document_animations_->ScheduleFrame();
+    }
+  } else if (type == u"animationcancel") {
+    animation_listeners_.Put(AnimationListener::kAnimationCancel);
+  }
+}
+
+void Document::AddAnimationListenersOf(const Document& old_document) {
+  animation_listeners_.PutAll(old_document.animation_listeners_);
 }
 
 bool Document::NamesStyleImages() const {
@@ -2331,14 +2402,8 @@ void Document::UpdateStyleAndLayoutTreeForElement(
   }
   UpdateStyleOfFrameOwner();
   UpdateAnimationTimingIfNeeded();
-  // An animation ends with its pseudo-element, which goes along with the boxes
-  // once no rule is for it.
-  if (std::ranges::any_of(
-          kElementChildPseudoOrder, [&element](PseudoId pseudo_id) {
-            const PseudoElement* const pseudo_element =
-                element.GetPseudoElement(pseudo_id);
-            return pseudo_element && pseudo_element->GetElementAnimations();
-          })) {
+  // A style starts and ends animations only along with the boxes.
+  if (MayAnimateStyles()) {
     UpdateStyleAndLayoutTree();
   }
   StyleEngine& engine = EnsureStyleEngineOfWindow();
@@ -2538,11 +2603,12 @@ void Document::SetPreferredStyleSheetSetNameIfNotSet(std::u16string_view name) {
 }
 
 // Upstream: third_party/blink/renderer/core/page/scrolling/element_fragment_anchor.cc
-void Document::ProcessUrlFragment(const GURL& url) {
+ElementFragmentAnchor* Document::TryCreateFragmentAnchor(const GURL& url,
+                                                         bool should_scroll) {
   // With no fragment there is nothing to indicate, but a target that a
   // fragment indicated before goes.
   if (!url.has_ref() && !css_target_) {
-    return;
+    return nullptr;
   }
   // RemoveFragmentDirectives(): what follows ":~:" directs the browser.
   std::string_view fragment = url.ref();
@@ -2555,41 +2621,20 @@ void Document::ProcessUrlFragment(const GURL& url) {
                     ? static_cast<Element*>(anchor)
                     : nullptr;
   IncrementStyleVersion();
-  // ElementFragmentAnchor::TryCreate() reveals the indicated part where the
-  // fragment may scroll to it: on every navigation but one whose scroll
-  // offset comes back from history, which a Page, without layout, never
-  // restores.
   // The fragment of an SVG document in a frame, or one that indicates no
   // element of it, moves neither the scroll nor the focus.
   if (content_type_ == u"image/svg+xml" &&
       (!css_target_ || !window_ || !window_->GetFrame() ||
        window_->GetFrame()->Parent())) {
-    return;
+    return nullptr;
   }
-  if (!anchor) {
-    return;
+  // An anchor is only there to scroll, so none is where an offset comes back
+  // from history, and then nothing is revealed or gets the focus.
+  if (!anchor || !should_scroll) {
+    return nullptr;
   }
   RevealAutoExpandableAncestors(*anchor);
-  // ElementFragmentAnchor::Installed(), of an element: its focus, now or in
-  // a task of the next animation frame, which may run script, once.
-  if (anchor->IsDocumentNode()) {
-    return;
-  }
-  if (HaveRenderBlockingResourcesLoaded() &&
-      ApplyFragmentAnchorFocus(*anchor)) {
-    return;
-  }
-  if (window_) {
-    window_->EnqueueAnimationFrameTask(base::BindOnce(
-        [](const cppgc::WeakPersistent<Document>& document,
-           const cppgc::WeakPersistent<Node>& anchor_node) {
-          if (document && anchor_node) {
-            document->ApplyFragmentAnchorFocus(*anchor_node);
-          }
-        },
-        cppgc::WeakPersistent<Document>(this),
-        cppgc::WeakPersistent<Node>(anchor)));
-  }
+  return bindings::MakeGarbageCollected<ElementFragmentAnchor>(*anchor);
 }
 
 Element* Document::GetElementById(const std::u16string& id) const {
@@ -2754,6 +2799,14 @@ FrameScrolling& Document::EnsureFrameScrolling() {
     frame_scrolling_ = bindings::MakeGarbageCollected<FrameScrolling>(*this);
   }
   return *frame_scrolling_;
+}
+
+NavigationScroll& Document::EnsureNavigationScroll() {
+  if (!navigation_scroll_) {
+    navigation_scroll_ =
+        bindings::MakeGarbageCollected<NavigationScroll>(*this);
+  }
+  return *navigation_scroll_;
 }
 
 Element* Document::CreateElement(
@@ -3015,6 +3068,7 @@ scoped_refptr<const CssParserContext> Document::ElementSheetParserContext() {
     options.referrer = InlineStyleReferrer();
     options.image_names = StyleImageNames();
     options.on_font_source = FontSourceCallback();
+    options.animation_use = StyleAnimationUse();
     options.is_html_document = IsHTMLDocument();
     options.is_secure_context = window && window->IsSecureContext();
     element_sheet_parser_context_ =
@@ -3169,12 +3223,27 @@ void Document::DecrementLoadEventDelayCountAndCheckLoadEvent() {
   }
 }
 
+void Document::RestoreScrollPosition() {
+  // The entry of any other navigation has nothing to come back to.
+  if (load_type_ == FrameLoadType::kBackForward ||
+      load_type_ == FrameLoadType::kReload) {
+    EnsureNavigationScroll().RestoreScrollPosition();
+  }
+}
+
 // Upstream: third_party/blink/renderer/core/loader/frame_loader.cc
 void Document::DidFinishNavigation() {
   if (sent_did_finish_load_ &&
       !(window_ && window_->Navigation()->HasNonDroppedOngoingNavigation())) {
-    loaded_by_traversal_ = false;
+    DidFinishLoadType();
   }
+}
+
+void Document::DidFinishLoadType() {
+  if (navigation_scroll_) {
+    navigation_scroll_->DidFinishLoading();
+  }
+  load_type_ = FrameLoadType::kStandard;
 }
 
 void Document::CheckDidFinishLoad() {
@@ -3271,7 +3340,7 @@ void Document::CancelParsing() {
   if (load_event_progress_ < LoadEventProgress::kLoadEventCompleted) {
     load_event_progress_ = LoadEventProgress::kLoadEventCompleted;
   }
-  loaded_by_traversal_ = false;
+  DidFinishLoadType();
   // A navigation that starts, which aborts the document, takes the place of
   // the javascript: URLs that wait, as does window.stop().
   CancelPendingJavaScriptUrls();
@@ -3313,7 +3382,10 @@ void Document::FinishedParsing() {
       plugin_updates->DidFinishParsing();
     }
     BeginLifecycleUpdatesIfRenderingReady();
-    ProcessUrlFragment(GURL(UrlForBinding()));
+    // Without a fragment, a target that one indicated during the parse goes.
+    if (const GURL url(UrlForBinding()); url.has_ref() || css_target_) {
+      EnsureNavigationScroll().ProcessFragmentOfNewDocument(url);
+    }
     CheckCompleted();
   }
   // The parser has taken every preload that it would by now.
@@ -3533,6 +3605,11 @@ void Document::DispatchLoadEventAndFinalize() {
     // which attaches what its listeners inserted.
     if (window->GetFrame()) {
       UpdateStylesForLoads();
+      if (navigation_scroll_ && navigation_scroll_->AwaitsLayout() &&
+          HaveRenderBlockingResourcesLoaded()) {
+        // What waits to scroll does so before the first frame then.
+        UpdateStyleAndLayout();
+      }
     }
     if (PluginUpdates* const plugin_updates = plugin_updates_.Get();
         plugin_updates && window->GetFrame()) {

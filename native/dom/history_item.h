@@ -45,6 +45,7 @@
 #include "base/memory/scoped_refptr.h"
 #include "mitto/dom/frame_loader.h"
 #include "mitto/dom/serialized_script_value.h"
+#include "ui/gfx/geometry/vector2d_f.h"
 #include "url/gurl.h"
 
 namespace mitto {
@@ -83,9 +84,9 @@ struct HistoryItem {
   // if any, what Blink carries over: the key for a replace or a reload within
   // the origin, the ID for a reload, the Navigation API's state for a
   // fragment or a reload, and, within the document or for a replace or a
-  // reload of its URL but the fragment, the document's sequence number and
-  // scrollRestoration, and for a replace that keeps the URL, or
-  // replaceState(), the entry's own sequence number and state too.
+  // reload of its URL but the fragment, the document's sequence number,
+  // scrollRestoration and scroll offset, and for a replace that keeps the URL,
+  // or replaceState(), the entry's own sequence number and state too.
   static HistoryItem ForCommit(const HistoryItem* old_item,
                                const GURL& url,
                                FrameLoadType type,
@@ -102,6 +103,10 @@ struct HistoryItem {
   std::u16string navigation_api_id;
   scoped_refptr<const SharedSerializedScriptValue> navigation_api_state;
   ScrollRestorationType scroll_restoration = ScrollRestorationType::kAuto;
+  // Where the document's viewport is, or was as the document left the entry, in
+  // layout's pixels, as Blink's ViewState has it. None until something saves
+  // it.
+  std::optional<gfx::Vector2dF> scroll_offset;
   // Whether another document's Navigation API entries leave out its URL, as
   // Chrome's FrameNavigationEntry::protect_url_in_navigation_api() does for an
   // entry made under a referrer policy of no-referrer or origin.

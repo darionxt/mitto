@@ -21,6 +21,7 @@
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_property.h"
 #include "mitto/style/interpolation/composite_operation.h"
+#include "mitto/style/style_tree_id.h"
 
 namespace mitto {
 
@@ -31,7 +32,8 @@ class InterpolationEnvironment;
 struct KeyframeValue {
   KeyframeValue();
   KeyframeValue(scoped_refptr<const CssValue> value,
-                CompositeOperation composite);
+                CompositeOperation composite,
+                StyleTreeId tree = StyleTreeId());
   KeyframeValue(const KeyframeValue&);
   KeyframeValue(KeyframeValue&&);
   KeyframeValue& operator=(const KeyframeValue&);
@@ -50,6 +52,9 @@ struct KeyframeValue {
   // Null for a neutral keyframe.
   scoped_refptr<const CssValue> value;
   CompositeOperation composite = CompositeOperation::kAdd;
+  // The tree of the sheet with the @keyframes, which names in the value are of,
+  // or null for a value that a script gave.
+  StyleTreeId tree;
 };
 
 struct Interpolation {

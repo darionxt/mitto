@@ -90,8 +90,7 @@ InterpolationValue CssInterpolationType::MaybeConvertKeyframe(
   if (keyframe.IsNeutral()) {
     return MaybeConvertNeutral(underlying);
   }
-  const scoped_refptr<const CssValue> value =
-      environment.Resolve(*keyframe.value);
+  const scoped_refptr<const CssValue> value = environment.Resolve(keyframe);
   DCHECK(value);
   const auto* const keyword = DynamicTo<CssWideKeywordValue>(value);
   if (!keyword) {
