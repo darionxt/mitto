@@ -2031,10 +2031,10 @@ void Document::UpdateStyleAndLayoutTree() {
   if (IsCurrentDocumentOfItsWindow()) {
     UpdateStyleOfFrameOwner();
   }
-  UpdateLayoutTreeAndImages(/*is_for_one_element=*/false);
+  UpdateLayoutTreeAndImages(LayoutTreeUpdate::kForAllElements);
 }
 
-void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
+void Document::UpdateLayoutTreeAndImages(LayoutTreeUpdate update) {
   if (!IsCurrentDocumentOfItsWindow() || IsInFrameWithoutBox()) {
     // Shutdown() drops them once the window has another document, which shows
     // only here, as does the loss of the box around them.
@@ -2068,12 +2068,17 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
     // This ends before the images load, as one that fails updates all again,
     // which may end an animation that has just begun.
     PostStyleUpdateScope animation_update(*style_engine_);
-    const bool did_update = box_tree_->Update();
+    bool did_update = box_tree_->Update();
     goes_by_layout = style_engine_->StyleAffectedByLayout() &&
-                     (!is_for_one_element || MayAnimateStyles() ||
-                      box_tree_->HasImagesThatWait());
+                     (update != LayoutTreeUpdate::kForOneElement ||
+                      MayAnimateStyles() || box_tree_->HasImagesThatWait());
     if (goes_by_layout) {
-      // As UpdateStyleAndLayout() goes on, which Blink calls here.
+      // UpdateStyleAndLayout(), which Blink calls here. The viewport may have
+      // another size after its first step.
+      if (update != LayoutTreeUpdate::kAfterDocumentsAround &&
+          LayOutDocumentsAround()) {
+        did_update |= box_tree_->Update();
+      }
       LayOutBoxTree();
       did_first_layout_ = true;
     }
@@ -2088,7 +2093,7 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
   if (box_tree_->HasFailedImage()) {
     // One failed at once, as that of a data: URL can, which Blink knows before
     // it makes the box. This ends, as no image that failed gets another box.
-    UpdateLayoutTreeAndImages(is_for_one_element);
+    UpdateLayoutTreeAndImages(update);
     return;
   }
   if (goes_by_layout) {
@@ -2098,6 +2103,17 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
   if (fonts_ && LoadEventFinished()) {
     fonts_->DidLayout();
   }
+}
+
+bool Document::LayOutDocumentsAround() {
+  const Frame* const frame = window_->GetFrame();
+  HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr;
+  // The layout of an element that its document sizes comes back here itself.
+  if (!owner || SizesElementOfFrame()) {
+    return false;
+  }
+  owner->GetDocument().UpdateStyleAndLayout();
+  return true;
 }
 
 void Document::UpdateSVGDocumentsInFrames() {
@@ -2125,7 +2141,7 @@ void Document::UpdateSVGDocumentsInFrames() {
       }
       // UpdateStyleAndLayoutTree(), as the style of `owner` is up to date.
       window->GetDocument().UpdateLayoutTreeAndImages(
-          /*is_for_one_element=*/false);
+          LayoutTreeUpdate::kAfterDocumentsAround);
     }
   }
 }
@@ -2152,7 +2168,7 @@ void Document::UpdateStyleAndLayout() {
     frame->Owner()->GetDocument().UpdateStyleAndLayout();
   }
   // UpdateStyleAndLayoutTree(), whose style for that element is there.
-  UpdateLayoutTreeAndImages(/*is_for_one_element=*/false);
+  UpdateLayoutTreeAndImages(LayoutTreeUpdate::kAfterDocumentsAround);
   if (box_tree_) {
     PostStyleUpdateScope animation_update(*style_engine_);
     LayOutBoxTree();
@@ -2885,7 +2901,7 @@ void Document::UpdateStyleAndLayoutTreeForElement(
   const bool has_first_letter =
       pseudo_id == kPseudoIdFirstLetter && element.HasStyleOfFirstLetter();
   if (has_first_letter || has_new_images || has_new_fonts()) {
-    UpdateLayoutTreeAndImages(/*is_for_one_element=*/true);
+    UpdateLayoutTreeAndImages(LayoutTreeUpdate::kForOneElement);
     engine.EnsureComputedStyle(element);
   }
   // Only now, as that update can drop the style that this points to.
@@ -2939,6 +2955,9 @@ void Document::UpdateStyleOfFrameOwner() {
   StyleEngine& engine = EnsureStyleEngineOfWindow();
   UpdateRulesOfShadowTrees(engine);
   if ((parent && parent->HadFrameSinceStyleChange()) ||
+      // Or a frame before the document came, or a layout for it, has given the
+      // viewport its size, which nothing has asked for here.
+      (!window_->HasLayoutSize() && window_->IsViewportSizeOutdated()) ||
       engine.MayHaveViewportDependentMediaQueries() ||
       engine.HasViewportDependentPropertyRegistrations()) {
     owner->GetDocument().UpdateStyleAndLayout();
@@ -4131,17 +4150,40 @@ void Document::UpdateViewportAfterParsing() {
   if (!owner || !MayUpdateLayoutTreeAtLoad()) {
     return;
   }
-  const bool sizes_element = IsSVGDocument() && DynamicTo<LayoutEmbeddedObject>(
-                                                    owner->GetLayoutObject());
-  if ((!sizes_element && window_->HasHadFirstLayoutSize()) ||
-      !HasViewportDependentMediaQueries()) {
+  const bool sizes_element = SizesElementOfFrame();
+  if (!sizes_element && window_->HasHadFirstLayoutSize()) {
     return;
   }
-  if (sizes_element || window_->AwaitsFirstLayoutSize()) {
-    owner->GetDocument().UpdateStyleAndLayout();
+  if (HasViewportDependentMediaQueries()) {
+    if (sizes_element || window_->AwaitsFirstLayoutSize()) {
+      owner->GetDocument().UpdateStyleAndLayout();
+    } else {
+      window_->SetHasHadFirstLayoutSizeInBlink();
+    }
+    return;
+  }
+  const bool awaits_size = window_->AwaitsFirstLayoutSize();
+  const bool may_ask_for_container =
+      may_have_style_sheets_ && style_engine_->MayHaveContainerRules();
+  if (sizes_element || (!awaits_size && !may_ask_for_container)) {
+    return;
+  }
+  UpdateStyleAndLayoutTree();
+  if (!style_engine_ || !style_engine_->HadLayoutUpgradeInBlink()) {
+    return;
+  }
+  if (awaits_size) {
+    UpdateStyleAndLayout();
   } else {
     window_->SetHasHadFirstLayoutSizeInBlink();
   }
+}
+
+bool Document::SizesElementOfFrame() const {
+  const Frame* const frame = window_->GetFrame();
+  const HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr;
+  return IsSVGDocument() && owner &&
+         DynamicTo<LayoutEmbeddedObject>(owner->GetLayoutObject());
 }
 
 void Document::DispatchLoadEventAndFinalize() {

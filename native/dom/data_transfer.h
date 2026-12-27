@@ -138,6 +138,7 @@ class DataTransfer final : public bindings::ScriptWrappable,
   bool CanReadData() const;
   bool CanWriteData() const;
 
+  void SetAccessPolicy(DataTransferAccessPolicy policy) { policy_ = policy; }
   DataObject* GetDataObject() const { return data_object_.Get(); }
 
   // DataObject::Observer:

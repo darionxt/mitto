@@ -49,7 +49,8 @@ bool HandleTextInputEvent(Document& document,
                           bool is_line_break);
 
 // That default action: types the text of `event` into the selection of
-// `document`, which a frame shows, if it can be edited.
+// `document`, which a frame shows, if it can be edited, or puts what a paste's
+// event has in its place.
 //
 // Upstream: third_party/blink/renderer/core/editing/editor.cc
 void DefaultTextInputEventHandler(Document& document, TextEvent& event);

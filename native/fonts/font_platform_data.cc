@@ -47,12 +47,14 @@ struct DesignMetrics {
   int32_t line_gap;
   int32_t x_height;
   int32_t cap_height;
+  int32_t underline_thickness;
 };
 
 DesignMetrics GetDesignMetrics(const FaceNumbers& face) {
   DesignMetrics metrics{
       .x_height = face.x_height,
       .cap_height = face.cap_height,
+      .underline_thickness = face.underline_thickness,
   };
   if (face.selection & kUseTypoMetrics) {
     metrics.ascent = face.typo_ascent;
@@ -194,7 +196,8 @@ PlatformMetrics FontPlatformData::GetMetrics() const {
   DesignMetrics metrics = GetDesignMetrics(face);
   if (measures_with_gdi_) {
     for (int32_t* value : {&metrics.ascent, &metrics.descent, &metrics.line_gap,
-                           &metrics.x_height, &metrics.cap_height}) {
+                           &metrics.x_height, &metrics.cap_height,
+                           &metrics.underline_thickness}) {
       *value = RoundToPixels(*value, key_.size, face.units_per_em);
     }
   }
@@ -209,6 +212,7 @@ PlatformMetrics FontPlatformData::GetMetrics() const {
       .x_height = scale(metrics.x_height),
       .cap_height = scale(metrics.cap_height),
       .max_char_width = scale(face.box_right) - scale(face.box_left),
+      .underline_thickness = scale(metrics.underline_thickness),
   };
 }
 
