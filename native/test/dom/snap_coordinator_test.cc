@@ -209,6 +209,7 @@ TEST(SnapCoordinatorTest, ContainerOfAnArea) {
 
 TEST(SnapCoordinatorTest, LastTypeThatGoes) {
   const SnappingDocument document(kOneArea);
+  document.Update();
   EXPECT_TRUE(snap_coordinator::HasScrollSnapping(document.View()));
   document.SetStyle(u"a", u"scroll-snap-align: start");
   document.Layout();
