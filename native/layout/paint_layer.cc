@@ -951,7 +951,8 @@ std::vector<PaintLayerFragment> PaintLayer::CollectFragments(
     DCHECK(request.IgnoreClipping());
     const std::optional<PhysicalRect> clip_rect =
         request.GetPaintProperties().ClipRectInContainer(
-            *layout_object_, root_layer.GetLayoutObject());
+            *layout_object_, root_layer.GetLayoutObject(),
+            request.GetInkOverflow());
     painted_clip_rect = clip_rect ? ClipRect(*clip_rect) : ClipRect();
   }
   std::vector<PaintLayerFragment> fragments =
@@ -997,7 +998,8 @@ ClipRect PaintLayer::BackgroundClipRect(
   // those of the boxes that contain it, up to the root's, whose own count when
   // the root's clips are respected, and the `clip` of any other ancestor.
   // Blink also clips at the visual overflow of a layer that clips its
-  // overflow, which leaves out only what nothing would hit.
+  // overflow, which leaves out only what nothing would hit. A hit test that
+  // ignores the clip of `root_layer` takes ClipRectInContainer() instead.
   ClipRect output;
   const bool is_clipping_root = this == &root_layer;
   if (is_clipping_root && respect_overflow_clip != kRespectOverflowClip) {

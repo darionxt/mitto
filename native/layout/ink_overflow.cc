@@ -377,11 +377,13 @@ bool HasLayerThatPaintsItself(const PhysicalBoxFragment* fragment) {
 }
 
 // PhysicalBoxFragment::InkOverflowRect() and LayoutBox::VisualOverflowRect(),
-// where `box` is null for what no box clips, such as an inline one.
+// where `box` is null for what no box clips, such as an inline one. A fragment
+// of a box clips at its own edges, on the sides that it has.
 PhysicalRect ClipContents(const PhysicalRect& self,
                           const PhysicalRect& contents,
                           const ComputedStyle& style,
-                          const LayoutBox* box) {
+                          const LayoutBox* box,
+                          const PhysicalBoxFragment* fragment) {
   if (style.HasMask()) {
     return self;
   }
@@ -389,7 +391,13 @@ PhysicalRect ClipContents(const PhysicalRect& self,
       box ? box->GetOverflowClipAxes() : kNoOverflowClip;
   if (clip_axes == kOverflowClipBothAxis) {
     if (box->ShouldApplyOverflowClipMargin() && !contents.IsEmpty()) {
-      PhysicalRect result = OverflowClipRect(*box);
+      PhysicalRect result;
+      if (fragment) {
+        result = fragment->LocalRect();
+        result.Expand(fragment->OverflowClipMarginOutsets());
+      } else {
+        result = OverflowClipRect(*box);
+      }
       result.Intersect(contents);
       result.Unite(self);
       return result;
@@ -523,7 +531,7 @@ PhysicalRect InkOverflow::InkOverflowRect(const PhysicalBoxFragment& fragment) {
   const Rects rects = RectsOf(fragment);
   return ClipContents(
       rects.self, rects.contents, fragment.Style(),
-      fragment.IsCSSBox() ? DynamicTo<LayoutBox>(object) : nullptr);
+      fragment.IsCSSBox() ? DynamicTo<LayoutBox>(object) : nullptr, &fragment);
 }
 
 PhysicalRect InkOverflow::InkOverflowRect(const InlineCursor& cursor) {
@@ -568,7 +576,8 @@ PhysicalRect InkOverflow::SelfInkOverflowRect(const InlineCursor& cursor) {
 PhysicalRect InkOverflow::VisualOverflowRect(const LayoutBox& box) {
   if (const auto* const replaced = DynamicTo<LayoutReplaced>(box)) {
     const Rects rects = ComputeReplaced(*replaced);
-    return ClipContents(rects.self, rects.contents, box.Style(), &box);
+    return ClipContents(rects.self, rects.contents, box.Style(), &box,
+                        /*fragment=*/nullptr);
   }
   const PhysicalSize size = box.StitchedSize();
   const PhysicalRect border_box(PhysicalOffset(), size);
@@ -608,7 +617,7 @@ PhysicalRect InkOverflow::VisualOverflowRect(const LayoutBox& box) {
     }
     block_offset = break_token->ConsumedBlockSize();
   }
-  return ClipContents(self, contents, box.Style(), &box);
+  return ClipContents(self, contents, box.Style(), &box, /*fragment=*/nullptr);
 }
 
 PhysicalRect InkOverflow::VisualOverflowRect(const LayoutInline& inline_box) {

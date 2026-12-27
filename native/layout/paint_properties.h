@@ -126,11 +126,12 @@ class PaintProperties {
   // PaintLayerClipper::CalculateBackgroundClipRectInternal() with
   // kIgnoreOverflowClip: the clips of the boxes around `object`, and its own
   // but for that of its overflow, in the coordinates of the box `container`
-  // around it, whose clips don't count. nullopt for none. It goes by the first
-  // fragment of each box.
-  std::optional<PhysicalRect> ClipRectInContainer(
-      const LayoutObject& object,
-      const LayoutObject& container);
+  // around it, whose clips don't count. nullopt for none. For a box that clips
+  // its overflow it is what of its visual overflow they leave, outside of which
+  // nothing in it paints. It goes by the first fragment of each box.
+  std::optional<PhysicalRect> ClipRectInContainer(const LayoutObject& object,
+                                                  const LayoutObject& container,
+                                                  InkOverflow& ink_overflow);
 
   // The transform from the coordinates of `object` to those of the view of its
   // document, as LayoutObject::MapLocalToAncestor() with kUseGeometryMapper
@@ -198,7 +199,14 @@ class PaintProperties {
       VisualRectFlags visual_rect_flags) const;
   // ClipPaintPropertyNode::NearestPixelMovingFilterClip().
   static const ClipNode* NearestFilterClip(const ClipNode* clip);
-  // GeometryMapper::LocalToAncestorVisualRect().
+  // GeometryMapper::LocalToAncestorVisualRect(), with the filters on the way
+  // for `ink_overflow`.
+  bool MapVisualRect(State local,
+                     const State& ancestor,
+                     gfx::RectF& rect,
+                     VisualRectFlags visual_rect_flags,
+                     InkOverflow* ink_overflow) const;
+  // The same without any filter.
   bool LocalToAncestorVisualRect(const State& local,
                                  const State& ancestor,
                                  gfx::RectF& rect,

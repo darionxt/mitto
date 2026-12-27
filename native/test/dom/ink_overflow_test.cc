@@ -237,10 +237,12 @@ TEST(InkOverflowTest, VisualOverflowRectIncludingFilters) {
             ToText(-12, -12, 224, 424));
 }
 
+// The default font size of Blink's tests is 0, so that the line is as high as
+// its image.
 TEST(InkOverflowTest, NestedInlineVisualOverflow) {
   const ShownDocument document(
       uR"HTML(
-    <div id="target" style="width: 0; height: 0">
+    <div id="target" style="width: 0; height: 0; font-size: 0">
       <span style="font-size: 10px/10px">
         <img style="margin-left: -15px; width: 40px; height: 40px">
       </span>
@@ -253,7 +255,7 @@ TEST(InkOverflowTest, NestedInlineVisualOverflowVerticalRL) {
   const ShownDocument document(
       uR"HTML(
     <div style="width: 100px; writing-mode: vertical-rl">
-      <div id="target" style="width: 0; height: 0">
+      <div id="target" style="width: 0; height: 0; font-size: 0">
         <span style="font-size: 10px/10px">
           <img style="margin-right: -15px; width: 40px; height: 40px">
         </span>

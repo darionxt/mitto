@@ -291,10 +291,21 @@ bool PaintProperties::MapToVisualRectInAncestorSpace(
   }
   const State& contents = Contents(ancestor);
   rect.Offset(gfx::Vector2dF(local.paint_offset));
+  const bool intersects =
+      MapVisualRect(local, contents, rect, visual_rect_flags, ink_overflow);
+  // A rect that no clip leaves anything of stays empty, wherever it is.
+  rect.Offset(-gfx::Vector2dF(contents.paint_offset));
+  return intersects;
+}
 
+bool PaintProperties::MapVisualRect(State local,
+                                    const State& ancestor,
+                                    gfx::RectF& rect,
+                                    VisualRectFlags visual_rect_flags,
+                                    InkOverflow* ink_overflow) const {
   // GeometryMapper::SlowLocalToAncestorVisualRectWithPixelMovingFilters().
   const ClipNode* const ancestor_filter_clip =
-      ink_overflow ? NearestFilterClip(contents.clip) : nullptr;
+      ink_overflow ? NearestFilterClip(ancestor.clip) : nullptr;
   const ClipNode* filter_clip =
       ink_overflow ? NearestFilterClip(local.clip) : nullptr;
   while (filter_clip != ancestor_filter_clip) {
@@ -320,24 +331,28 @@ bool PaintProperties::MapToVisualRectInAncestorSpace(
     local.clip = filter_clip->parent;
     filter_clip = NearestFilterClip(local.clip);
   }
-
-  const bool intersects =
-      LocalToAncestorVisualRect(local, contents, rect, visual_rect_flags);
-  rect.Offset(-gfx::Vector2dF(contents.paint_offset));
-  return intersects;
+  return LocalToAncestorVisualRect(local, ancestor, rect, visual_rect_flags);
 }
 
 std::optional<PhysicalRect> PaintProperties::ClipRectInContainer(
     const LayoutObject& object,
-    const LayoutObject& container) {
+    const LayoutObject& container,
+    InkOverflow& ink_overflow) {
   if (&object == &container) {
     return std::nullopt;
   }
   const State& local = LocalBorderBox(object);
   State ancestor = LocalBorderBox(container);
   ancestor.clip = Contents(container).clip;
-  const std::optional<gfx::RectF> clip_rect =
-      LocalToAncestorClipRect(local.clip, ancestor, {});
+  std::optional<gfx::RectF> clip_rect;
+  if (const auto* const box = DynamicTo<LayoutBox>(object);
+      box && box->GetOverflowClipAxes() != kNoOverflowClip) {
+    clip_rect = gfx::RectF(ink_overflow.VisualOverflowRect(*box));
+    clip_rect->Offset(gfx::Vector2dF(local.paint_offset));
+    MapVisualRect(local, ancestor, *clip_rect, {}, &ink_overflow);
+  } else {
+    clip_rect = LocalToAncestorClipRect(local.clip, ancestor, {});
+  }
   if (!clip_rect) {
     return std::nullopt;
   }
