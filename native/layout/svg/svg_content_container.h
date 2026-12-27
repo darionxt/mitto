@@ -8,6 +8,7 @@
 #ifndef MITTO_LAYOUT_SVG_SVG_CONTENT_CONTAINER_H_
 #define MITTO_LAYOUT_SVG_SVG_CONTENT_CONTAINER_H_
 
+#include "mitto/layout/hit_test_phase.h"
 #include "mitto/layout/layout_object_child_list.h"
 #include "mitto/layout/svg/svg_layout_info.h"
 #include "ui/gfx/geometry/rect_f.h"
@@ -16,6 +17,8 @@
 
 namespace mitto {
 
+class HitTestLocation;
+class HitTestResult;
 class LayoutObject;
 
 // Content representation for an SVG container. Wraps a LayoutObjectChildList
@@ -26,8 +29,14 @@ class SVGContentContainer {
 
  public:
   static bool IsChildAllowed(const LayoutObject& child);
+  // Whether the boxes of `child` count for those of the container around it.
+  static bool HasValidBoundingBoxForContainer(const LayoutObject& child);
 
   SVGLayoutResult Layout(const SVGLayoutInfo& layout_info);
+  // Hit tests the boxes in it, at a location in the coordinates in it.
+  bool HitTest(HitTestResult& result,
+               const HitTestLocation& location,
+               HitTestPhase phase) const;
 
   const gfx::RectF& ObjectBoundingBox() const { return object_bounding_box_; }
   bool ObjectBoundingBoxValid() const { return object_bounding_box_valid_; }

@@ -235,6 +235,10 @@ class FragmentItem final {
   gfx::QuadF SvgUnscaledQuad() const;
   // Maps a point of the container to one before the text is turned.
   PhysicalOffset MapPointInContainer(const PhysicalOffset& point) const;
+  // Whether a glyph of SVG is turned in its box.
+  bool HasSvgTransformForBoundingBox() const {
+    return svg_data_ && svg_data_->angle != 0;
+  }
   // An offset along the line in what the ShapeResult counts in.
   float ScaleInlineOffset(LayoutUnit inline_offset) const;
   // Whether `position`, in the units of the <text>, is in the text.
@@ -384,9 +388,6 @@ class FragmentItem final {
                const PhysicalSize& size,
                bool is_hidden_due_to_layout);
 
-  bool HasSvgTransformForBoundingBox() const {
-    return svg_data_ && svg_data_->angle != 0;
-  }
   AffineTransform BuildSvgTransformForLengthAdjust() const;
   // How long the text is that has no glyphs.
   LayoutUnit FlowControlInlineSize() const;
