@@ -164,7 +164,8 @@ class KeyframeEffect final : public AnimationEffect {
   // Whether each frame has something to do for the effect while it is in its
   // active phase, in contrast to what the compositor runs and to what changes
   // nothing that shows, for which Blink wakes the page only at its end. The
-  // compositor runs nothing that `is_hidden` with the content that it is in.
+  // compositor runs nothing that `is_hidden` with the content that it is in,
+  // and has the page lay out again what goes by an anchor that it moves.
   bool NeedsFrames(bool is_hidden);
 
  private:

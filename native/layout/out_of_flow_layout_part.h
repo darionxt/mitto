@@ -318,6 +318,8 @@ class OutOfFlowLayoutPart {
   // The size and the place of a box, with the fallback that it takes.
   OffsetInfo CalculateOffset(const NodeInfo& node_info,
                              bool is_inside_fragmentation_context);
+  OffsetInfo CalculateOffset(const NodeInfo& node_info,
+                             AnchorEvaluatorImpl& anchor_evaluator);
   // The same with `candidate_style`, which the box has. With
   // `try_fit_available_space` it gives none where the box does not fit.
   std::optional<OffsetInfo> TryCalculateOffset(

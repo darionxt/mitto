@@ -61,6 +61,7 @@ class NumberInputType final : public TextFieldInputType {
       const override;
   void SetValueAsDecimal(const Decimal& value) const override;
   std::u16string VisibleValue() const override;
+  SizeWithDecoration GetSizeWithDecoration() const override;
 
  protected:
   // InputType: the messages of numbers.

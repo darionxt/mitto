@@ -125,12 +125,11 @@ std::vector<MachineMouse::Report> MachineMouse::Move(uint64_t window,
   // move there, which becomes a move too.
   const bool is_entry = !window_;
   window_ = window;
-  if (is_entry) {
+  // Not with a button that went down in a window that has closed.
+  const bool is_in_new_pixel = !buttons_ && IsNewPixel(window);
+  if (is_entry || is_in_new_pixel) {
     add_move();
-  }
-  // A button went down in a window that has closed.
-  if (buttons_ ? !is_entry : IsNewPixel(window)) {
-    add_move();
+    reports.back().comes_twice = is_entry && is_in_new_pixel;
   }
   return reports;
 }
