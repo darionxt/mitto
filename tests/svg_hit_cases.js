@@ -183,6 +183,7 @@
      <clipPath id=two><rect width=10 height=40 /><rect x=30 width=10 height=40 /></clipPath>
      <clipPath id=hidden><rect width=20 height=40 visibility=hidden /><rect x=20 width=20 height=40 display=none /></clipPath>
      <clipPath id=group><g><rect width=20 height=40 /></g></clipPath>
+     <clipPath id=contents><g style="display: contents"><rect width=20 height=40 /></g></clipPath>
      <clipPath id=even><path clip-rule=evenodd fill-rule=nonzero d="M0 0h40v40h-40zM10 10h20v20h-20z" /></clipPath>
      <clipPath id=not_even><path clip-rule=nonzero fill-rule=evenodd d="M0 0h40v40h-40zM10 10h20v20h-20z" /></clipPath>
      <clipPath id=stroked><rect x=10 y=10 width=20 height=20 fill=none stroke=red stroke-width=10 /></clipPath>
@@ -194,7 +195,7 @@
      <clipPath id=ping clip-path="url(#pong)"><rect width=20 height=40 /></clipPath>
      <clipPath id=pong clip-path="url(#ping)"><rect x=10 width=30 height=40 /></clipPath>
      ${["moved", "box_units", "two", "hidden", "group", "even", "not_even", "stroked", "text", "clipped"].map(cell(0)).join("")}
-     ${["clipped_child", "self", "self_child", "ping", "missing", "by_two"].map(cell(50)).join("")}
+     ${["clipped_child", "self", "self_child", "ping", "missing", "by_two", "contents"].map(cell(50)).join("")}
      <g transform="translate(0 100)"><g clip-path="url(#moved)"><rect id=in_moved width=40 height=20 /></g></g>
      <g clip-path="url(#nothing)"><rect id=in_nothing y=130 width=40 height=20 /></g>
      <clipPath id=nothing></clipPath>`,
@@ -215,6 +216,7 @@
       ping: "125,70 135,70 150,70",
       missing: "170,70",
       by_two: "210,70",
+      contents: "250,70 270,70",
       groups: "10,110 30,110 10,140",
     },
   );
