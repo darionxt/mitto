@@ -1687,6 +1687,7 @@ executable("dom_test") {
     "//mitto/test/dom/pseudo_element_style_test.cc",
     "//mitto/test/dom/replaced_sizes_test.cc",
     "//mitto/test/dom/resize_observer_test.cc",
+    "//mitto/test/dom/select_boxes_test.cc",
     "//mitto/test/dom/selected_document.cc",
     "//mitto/test/dom/selected_document.h",
     "//mitto/test/dom/selection_modifier_test.cc",

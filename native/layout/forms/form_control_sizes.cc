@@ -163,13 +163,14 @@ LayoutUnit ListBoxItemBlockSize(const HTMLSelectElement& select,
   constexpr int kDefaultPaddingBottom = 1;
   const LayoutUnit default_height =
       FontHeightOf(box.Style()) + kDefaultPaddingBottom;
-  const std::vector<HTMLElement*> items = select.GetListItems().ToVector();
+  const HeapVector<HTMLElement>& items = select.GetListItems();
   if (items.empty() || box.ShouldApplySizeContainment()) {
     return default_height;
   }
 
   LayoutUnit max_block_size;
-  for (const HTMLElement* item : items) {
+  for (size_t i = 0; i < items.size(); ++i) {
+    const HTMLElement* item = items[i];
     if (item->HasHTMLTagName(u"optgroup")) {
       item = static_cast<const HTMLOptGroupElement*>(item)->LabelElement();
     }
