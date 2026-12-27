@@ -19,6 +19,7 @@ from mitto import _native
 from mitto._errors import PageInputError
 from mitto._input import button_samples, key_samples, wheel_samples
 from tests.local_server import QuietServer
+from tests.page_tasks import start_task
 from tools.capture.input_form import input_normal_form
 from tools.parity import BASELINES_DIRECTORY
 from tools.parity import input as input_check
@@ -283,14 +284,17 @@ def test_a_turn_joins_the_one_before_other_input_while_both_wait(
         f"""{{
           tall.addEventListener("wheel", () => {{}}, {{passive: {str(is_passive).lower()}}});
           for (const type of ["keydown", "keyup", "mousedown", "mouseup"]) addEventListener(type, () => put(type), true);
-          settled().then(() => setTimeout(() => {{
-            const pending = () => navigator.scheduling.isInputPending({{includeContinuous: true}});
-            let end = performance.now() + 20_000;
-            while (performance.now() < end && !pending()) {{}}
-            end = performance.now() + 500;
-            while (performance.now() < end) {{}}
-          }}, 0));
         }} settled()""",
+    )
+    start_task(
+        page,
+        """
+          const pending = () => navigator.scheduling.isInputPending({includeContinuous: true});
+          let end = performance.now() + 20_000;
+          while (performance.now() < end && !pending()) {}
+          end = performance.now() + 500;
+          while (performance.now() < end) {}
+        """,
     )
     page._play(wheel_samples(0, 100, after=None) + between + wheel_samples(0, 200, after=None), _TIMEOUT)
     _evaluate(page, "settled()")
