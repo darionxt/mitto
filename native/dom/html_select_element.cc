@@ -204,6 +204,13 @@ bool HTMLSelectElement::HasSlottedButton() const {
   return child && child->HasHTMLTagName(u"button");
 }
 
+bool HTMLSelectElement::MatchesHasSlottedButton() const {
+  if (!GetLayoutObject()) {
+    had_slotted_button_ = HasSlottedButton();
+  }
+  return had_slotted_button_;
+}
+
 Element* HTMLSelectElement::InnerElement() const {
   return select_type_->InnerElement();
 }
@@ -259,6 +266,13 @@ void HTMLSelectElement::ScheduleShadowTreeUpdate() {
                                          is_shadow_tree_update_scheduled_);
 }
 
+void HTMLSelectElement::DidChangeLabel() {
+  // UpdateTextStyleAndContent() sets the text at once, which ends an
+  // XPathResult, even for the same text.
+  GetDocument().IncDOMTreeVersion();
+  ScheduleShadowTreeUpdate();
+}
+
 void HTMLSelectElement::UpdateUserAgentShadowTree() {
   is_shadow_tree_update_scheduled_ = false;
   if (!IsConnected()) {
@@ -279,6 +293,9 @@ void HTMLSelectElement::UpdateUserAgentShadowTree() {
 
 void HTMLSelectElement::DidRecalcStyle(const ComputedStyle& style) {
   HTMLFormControlElement::DidRecalcStyle(style);
+  if (style.IsEnsuredInDisplayNone()) {
+    return;
+  }
   // UpdateOptionMutationObservers(), and what MenuListSelectType does for the
   // option that it shows.
   const bool is_base = SupportsBaseAppearance(style.EffectiveAppearance());
@@ -288,12 +305,12 @@ void HTMLSelectElement::DidRecalcStyle(const ComputedStyle& style) {
   was_appearance_base_ = is_base;
   if (!UsesMenuList()) {
     for (HTMLOptionElement& option : GetOptionList()) {
-      option.UpdateMutationObserver();
+      option.UpdateMutationObserver(/*in_style_recalc=*/true);
     }
     return;
   }
   if (last_on_change_option_) {
-    last_on_change_option_->UpdateMutationObserver();
+    last_on_change_option_->UpdateMutationObserver(/*in_style_recalc=*/true);
   }
 }
 
@@ -449,7 +466,9 @@ void HTMLSelectElement::ResetImpl() {
     option.SetDirty(false);
   }
   ResetToDefaultSelection();
-  ScheduleShadowTreeUpdate();
+  if (UsesMenuList()) {
+    DidChangeLabel();
+  }
   ClearUserHasEditedTheField();
 }
 
@@ -1025,7 +1044,7 @@ void HTMLSelectElement::SelectOption(HTMLOptionElement* element,
   select_type_->DidSelectOption(element, flags);
 
   if (element) {
-    element->UpdateMutationObserver();
+    element->UpdateMutationObserver(/*in_style_recalc=*/false);
   }
 }
 
@@ -1091,11 +1110,14 @@ void HTMLSelectElement::ChildrenChanged(ChildrenChangeType type,
                                         Node& child,
                                         bool by_parser) {
   HTMLFormControlElement::ChildrenChanged(type, child, by_parser);
-  // As ManuallyAssignSlots() does once a button comes or goes, which a menu
-  // list may show in place of its option.
-  if (last_on_change_option_ && child.IsElementNode() &&
+  // As ManuallyAssignSlots() does once a button that a menu list may show in
+  // place of its option becomes its first element or no longer is that.
+  if (last_on_change_option_ && child.IsElementNode()) {
+    last_on_change_option_->UpdateMutationObserver(/*in_style_recalc=*/true);
+  }
+  if (child.IsElementNode() &&
       static_cast<Element&>(child).HasHTMLTagName(u"button")) {
-    last_on_change_option_->UpdateMutationObserver();
+    had_slotted_button_ = HasSlottedButton();
   }
   if (type == ChildrenChangeType::kElementRemoved &&
       static_cast<Element&>(child).HasHTMLTagName(u"option")) {

@@ -154,6 +154,7 @@ class Locale {
   // blink_strings.grd, in its order.
   enum class StringId {
     kSubmitLabel,
+    kInputAlt,
     kResetLabel,
     kFileButtonLabel,
     kMultipleFilesButtonLabel,

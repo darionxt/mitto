@@ -121,6 +121,8 @@ namespace {
 constexpr std::array<std::u16string_view, 45> kStrings = {
     // IDS_FORM_SUBMIT_LABEL
     u"Submit",
+    // IDS_FORM_INPUT_ALT
+    u"Submit",
     // IDS_FORM_RESET_LABEL
     u"Reset",
     // IDS_FORM_FILE_BUTTON_LABEL

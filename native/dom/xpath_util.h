@@ -34,6 +34,7 @@
 #define MITTO_DOM_XPATH_UTIL_H_
 
 #include <string>
+#include <string_view>
 
 namespace mitto {
 
@@ -61,6 +62,10 @@ bool IsXMLSpace(char16_t c);
 // processing instruction test's target trim: ASCII whitespace, and beyond
 // ASCII a character whose bidirectional class is whitespace, such as U+2003.
 bool IsSpaceOrNewline(char16_t c);
+
+// WTF's String::SimplifyWhiteSpace(): each run of whitespace becomes one
+// space, and none is left at either end.
+std::u16string SimplifyWhiteSpace(std::u16string_view text);
 
 }  // namespace xpath
 }  // namespace mitto

@@ -201,7 +201,7 @@ void MenuListSelectType::DidSelectOption(
       (flags & HTMLSelectElement::kDispatchInputAndChangeEventFlag) &&
       select_->last_on_change_option_ != element;
   select_->last_on_change_option_ = element;
-  select_->ScheduleShadowTreeUpdate();
+  select_->DidChangeLabel();
   if (should_dispatch_events) {
     DispatchInputAndChangeEvents();
   }

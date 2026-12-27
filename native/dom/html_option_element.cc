@@ -32,6 +32,7 @@
 #include "mitto/css/css_selector.h"
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/event_loop.h"
 #include "mitto/dom/html_data_list_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_opt_group_element.h"
@@ -47,6 +48,7 @@
 #include "mitto/dom/style_invalidation.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/window.h"
+#include "mitto/dom/window_task.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "v8/include/cppgc/member.h"
@@ -231,7 +233,7 @@ void HTMLOptionElement::AttributeChanged(const QualifiedName& name,
     if (HTMLSelectElement* const select = OwnerSelectElement()) {
       select->OptionElementChildrenChanged(*this);
     }
-    ScheduleShadowTreeUpdate();
+    UpdateLabel();
   }
 }
 
@@ -327,7 +329,7 @@ void HTMLOptionElement::SetSelectedState(bool selected,
   }
 
   if (!skip_mutation_observer_update) {
-    UpdateMutationObserver();
+    UpdateMutationObserver(/*in_style_recalc=*/false);
   }
 }
 
@@ -335,20 +337,26 @@ void HTMLOptionElement::ChildrenChanged(ChildrenChangeType type,
                                         Node& child,
                                         bool by_parser) {
   HTMLElement::ChildrenChanged(type, child, by_parser);
+  const bool is_first_element =
+      type == ChildrenChangeType::kElementInserted && !was_element_inserted_;
+  was_element_inserted_ |= is_first_element;
   DidChangeTextContent();
 
   // If an element is inserted, We need to use MutationObserver to detect
   // textContent changes.
-  if (type == ChildrenChangeType::kElementInserted && !was_element_inserted_) {
-    was_element_inserted_ = true;
-    UpdateMutationObserver();
+  if (is_first_element) {
+    UpdateMutationObserver(/*in_style_recalc=*/false);
   }
 }
 
-void HTMLOptionElement::UpdateMutationObserver() {
+void HTMLOptionElement::UpdateMutationObserver(bool in_style_recalc) {
   if (NeedsMutationObserver()) {
     if (!text_observer_) {
-      DidChangeTextContent();
+      if (in_style_recalc) {
+        PostLabelUpdate();
+      } else {
+        DidChangeTextContent();
+      }
       text_observer_ =
           bindings::MakeGarbageCollected<OptionTextObserver>(*this);
     }
@@ -386,6 +394,31 @@ void HTMLOptionElement::DidChangeTextContent() {
   }
   if (HTMLSelectElement* const select = OwnerSelectElement()) {
     select->OptionElementChildrenChanged(*this);
+  }
+  UpdateLabel();
+}
+
+void HTMLOptionElement::PostLabelUpdate() {
+  Window* const window = GetDocument().ContextWindow();
+  if (is_label_update_posted_ || !window) {
+    return;
+  }
+  is_label_update_posted_ = true;
+  PostWindowTask(
+      window, TaskType::kDOMManipulation,
+      base::BindOnce(
+          [](const cppgc::WeakPersistent<HTMLOptionElement>& option) {
+            if (option) {
+              option->is_label_update_posted_ = false;
+              option->DidChangeTextContent();
+            }
+          },
+          cppgc::WeakPersistent<HTMLOptionElement>(this)));
+}
+
+void HTMLOptionElement::UpdateLabel() {
+  if (was_element_inserted_) {
+    label_text_ = CollapsedText();
   }
   ScheduleShadowTreeUpdate();
 }
@@ -425,7 +458,11 @@ void HTMLOptionElement::UpdateUserAgentShadowTree() {
     // Its children are in the slot from now on.
     style_invalidation::DidChangeDocument(GetDocument());
   }
-  const std::u16string label = DisplayLabel();
+  const std::u16string* const attribute = FindAttribute(u"label");
+  const std::u16string label =
+      was_element_inserted_ && (!attribute || attribute->empty())
+          ? label_text_
+          : DisplayLabel();
   if (label_container_->DescendantTextContent() != label) {
     label_container_->SetTextContent(label);
   }

@@ -47,6 +47,7 @@
 
 namespace mitto {
 
+class DataTransfer;
 class Document;
 class Element;
 class Node;
@@ -159,6 +160,17 @@ InputEvent::Kind DeletionInputTypeFromTextGranularity(
     DeleteDirection direction,
     TextGranularity granularity);
 
+// Of `document`, between the points of two positions that are not null.
+Range* CreateRange(Document& document,
+                   const Position& start,
+                   const Position& end);
+
+// The selection, for the target ranges of a beforeinput event at `target`, or
+// null where only plain text goes or for none.
+Range* RangeFromCurrentSelection(const Node& target);
+
+bool IsInPasswordField(const Position& position);
+
 // Fires the beforeinput event of an edit at `target`, which tells of
 // `target_range` unless it is null. Returns whether nothing canceled it.
 bool DispatchBeforeInput(Node& target,
@@ -169,12 +181,14 @@ bool DispatchBeforeInput(Node& target,
 // Tells the editing hosts that the selection was in before and after an edit
 // that their content has changed, which the value of a text control follows,
 // and fires its input event at them, or once if they are the same. Null for
-// none.
+// none. The event of a host that is not a text control has `data_transfer`, if
+// that is not null, and no data.
 void DispatchInputEventEditableContentChanged(
     Element* start_root,
     Element* end_root,
     InputEvent::Kind kind,
-    const std::optional<std::u16string>& data);
+    const std::optional<std::u16string>& data,
+    DataTransfer* data_transfer = nullptr);
 
 // Makes `selection` the document's, whose element gets the focus, if the
 // document still has both of its ends and a frame shows it.

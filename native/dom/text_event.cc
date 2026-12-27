@@ -27,6 +27,8 @@
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_text_event.h"
+#include "mitto/dom/data_transfer.h"
+#include "mitto/dom/document_fragment.h"
 
 namespace mitto {
 
@@ -50,6 +52,24 @@ TextEvent* TextEvent::Create(Window& window,
   return event;
 }
 
+// static
+TextEvent* TextEvent::CreateForPlainTextPaste(Window& window,
+                                              const std::u16string& data) {
+  TextEvent* const event = Create(window, data, /*is_line_break=*/false);
+  event->is_paste_ = true;
+  return event;
+}
+
+// static
+TextEvent* TextEvent::CreateForFragmentPaste(Window& window,
+                                             DocumentFragment& fragment,
+                                             DataTransfer* data_transfer) {
+  TextEvent* const event = CreateForPlainTextPaste(window, std::u16string());
+  event->pasting_fragment_ = &fragment;
+  event->data_transfer_ = data_transfer;
+  return event;
+}
+
 TextEvent::TextEvent() : UIEvent(u"", bindings::UIEventInit()) {}
 
 TextEvent::TextEvent(const bindings::UIEventInit& init,
@@ -61,6 +81,12 @@ TextEvent::~TextEvent() = default;
 
 const bindings::WrapperTypeInfo* TextEvent::GetWrapperTypeInfo() const {
   return &bindings::V8TextEvent::kWrapperTypeInfo;
+}
+
+void TextEvent::Trace(cppgc::Visitor* visitor) const {
+  UIEvent::Trace(visitor);
+  visitor->Trace(pasting_fragment_);
+  visitor->Trace(data_transfer_);
 }
 
 void TextEvent::InitTextEvent(const std::u16string& type,

@@ -162,6 +162,11 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   // Whether the first element child of a menu list is a button, which a menu
   // list of that look shows.
   bool HasSlottedButton() const;
+  // Whether :-internal-select-has-slotted-button matches it. Blink matches that
+  // anew when a button comes or goes, but not when another element takes the
+  // place of the first or gives it back: then the select shows neither the
+  // button nor the option.
+  bool MatchesHasSlottedButton() const;
   // The part of a menu list that shows the label of its option, and the
   // popover that its options are in. Null for a list box, and until the shadow
   // tree is there.
@@ -305,6 +310,8 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   void ChangeRendering();
   // The shadow tree, or the label that it shows, is out of date.
   void ScheduleShadowTreeUpdate();
+  // A menu list shows its label anew.
+  void DidChangeLabel();
   void SetRecalcListItems();
   void RecalcListItems() const;
   HTMLOptionElement* OptionAtListIndex(int32_t list_index) const;
@@ -326,6 +333,8 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   bool uses_menu_list_ = true;
   mutable bool should_recalc_list_items_ = false;
   bool is_shadow_tree_update_scheduled_ = false;
+  // See MatchesHasSlottedButton().
+  mutable bool had_slotted_button_ = false;
   // The look of the options that UpdateMutationObserver() last went by, or null
   // before the first style.
   std::optional<bool> was_appearance_base_;
