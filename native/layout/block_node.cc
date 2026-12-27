@@ -5,6 +5,7 @@
 #include "mitto/layout/block_node.h"
 
 #include <algorithm>
+#include <optional>
 #include <utility>
 
 #include "base/check.h"
@@ -73,6 +74,28 @@ bool LacksColumns(const LayoutBox& box) {
   return box.IsLayoutBlockFlow() && box.Style().SpecifiesColumns() && node &&
          node->IsElementNode() &&
          static_cast<const Element&>(*node).HasHTMLTagName(u"fieldset");
+}
+
+// What the min-content size of a control is that a percentage of its container
+// makes as narrow as that is. Blink's other controls of the kind, a `select`, a
+// file input and a range, and a horizontal `marquee`, have no sizes here yet.
+std::optional<LayoutUnit> ContentMinimumInlineSize(
+    const BlockNode& block_node,
+    const BoxStrut& border_padding) {
+  const ComputedStyle& style = block_node.Style();
+  const Length& main_inline_size = style.LogicalWidth();
+  if (!main_inline_size.HasPercent() || !block_node.IsTextControl() ||
+      style.FieldSizing() != EFieldSizing::kFixed) {
+    return std::nullopt;
+  }
+
+  // Manually resolve the main-length against zero. calc() expressions may
+  // resolve to something greater than "zero".
+  const LayoutUnit inline_size =
+      MinimumValueForLength(main_inline_size, LayoutUnit());
+  return style.BoxSizing() == EBoxSizing::kBorderBox
+             ? std::max(border_padding.InlineSum(), inline_size)
+             : inline_size + border_padding.InlineSum();
 }
 
 template <typename Callback>
@@ -727,6 +750,13 @@ MinMaxSizesResult BlockNode::ComputeMinMaxSizes(
     result = ComputeMinMaxSizesWithAlgorithm(
         LayoutAlgorithmParams(*this, fragment_geometry, constraint_space),
         updated_input);
+
+    const BoxStrut border_padding =
+        fragment_geometry.border + fragment_geometry.padding;
+    if (const std::optional<LayoutUnit> min_size =
+            ContentMinimumInlineSize(*this, border_padding)) {
+      result->sizes.min_size = *min_size;
+    }
 
     // Update the cache with this intermediate value.
     box_->SetIntrinsicLogicalWidths(

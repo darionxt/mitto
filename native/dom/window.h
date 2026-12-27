@@ -116,6 +116,7 @@ class BarProp;
 class CloseWatcherStack;
 class CrashReportContext;
 struct HistoryItem;
+struct StyleChangeTask;
 class CacheStorage;
 class CacheStorageHost;
 class IndexedDbHost;
@@ -712,11 +713,16 @@ class Window final : public WindowProperties, public ExecutionContext {
   bool HasHadTimeForFrame() const;
   bool HasHadFrameSince(const AnimationClock::Moment& moment) const;
   bool HasBegunFrameSince(const AnimationClock::Moment& moment) const;
+  // Whether Chrome would have had one.
+  bool HasHadTimeForFrameSinceStyleChange() const;
+  // Whether one, here or in Chrome, may have come after `change`.
+  bool MayHaveHadFrameSince(const StyleChangeTask& change) const;
   // The window's frames wait until its document is ready to render, as
   // LocalFrameView's lifecycle updates do, from a navigation's commit until
   // Document::BeginLifecycleUpdatesIfRenderingReady().
   void DeferLifecycleUpdates();
   void BeginLifecycleUpdates();
+  bool LifecycleUpdatesDeferred() const;
   // How many scheduler.postTask() callbacks and scheduler.yield()
   // continuations wait.
   size_t ScheduledTaskCount() const;

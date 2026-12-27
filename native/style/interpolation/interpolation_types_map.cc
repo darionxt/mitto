@@ -8,6 +8,10 @@
 #include "mitto/style/interpolation/css_color_interpolation_type.h"
 #include "mitto/style/interpolation/css_default_interpolation_type.h"
 #include "mitto/style/interpolation/css_filter_list_interpolation_type.h"
+#include "mitto/style/interpolation/css_gap_color_list_interpolation_type.h"
+#include "mitto/style/interpolation/css_gap_length_list_interpolation_type.h"
+#include "mitto/style/interpolation/css_grid_template_property_interpolation_type.h"
+#include "mitto/style/interpolation/css_keyword_interpolation_type.h"
 #include "mitto/style/interpolation/css_length_interpolation_type.h"
 #include "mitto/style/interpolation/css_length_list_interpolation_type.h"
 #include "mitto/style/interpolation/css_length_or_keyword_list_interpolation_type.h"
@@ -31,14 +35,21 @@ constexpr CssShapeInterpolationType kBasicShape(
     CssShapeInterpolationType::Shapes::kBasic);
 constexpr CssBorderShapeInterpolationType kBorderShape;
 constexpr CssColorInterpolationType kColor;
+constexpr CssKeywordInterpolationType kContentVisibility(
+    CssPropertyId::kContentVisibility);
 constexpr CssLengthListInterpolationType kDashes(/*is_additive=*/false);
 constexpr CssDefaultInterpolationType kDefault;
+constexpr CssKeywordInterpolationType kDisplay(CssPropertyId::kDisplay);
 constexpr CssFilterListInterpolationType kFilterList;
+constexpr CssGapColorListInterpolationType kGapColorList;
+constexpr CssGapLengthListInterpolationType kGapLengthList;
+constexpr CssGridTemplatePropertyInterpolationType kGridTemplate;
 constexpr CssLengthInterpolationType kLength;
 constexpr CssLengthListInterpolationType kLengthList(/*is_additive=*/true);
 constexpr CssLengthOrKeywordListInterpolationType kLengthOrKeywordList;
 constexpr CssNumberInterpolationType kNumber;
 constexpr CssOffsetRotateInterpolationType kOffsetRotate;
+constexpr CssKeywordInterpolationType kOverlay(CssPropertyId::kOverlay);
 constexpr CssPathInterpolationType kPath;
 constexpr CssRayInterpolationType kRay;
 constexpr CssRotateInterpolationType kRotate;
@@ -49,16 +60,26 @@ constexpr CssShapeInterpolationType kShapeCommands(
 constexpr CssSuperellipseInterpolationType kSuperellipse;
 constexpr CssTransformInterpolationType kTransform;
 constexpr CssTranslateInterpolationType kTranslate;
+constexpr CssKeywordInterpolationType kVisibility(CssPropertyId::kVisibility);
 
 constexpr const InterpolationType* kBasicShapeTypes[] = {&kBasicShape,
                                                          &kDefault};
 constexpr const InterpolationType* kBorderShapeTypes[] = {&kBorderShape,
                                                           &kDefault};
 constexpr const InterpolationType* kColorTypes[] = {&kColor, &kDefault};
+constexpr const InterpolationType* kContentVisibilityTypes[] = {
+    &kContentVisibility, &kDefault};
 constexpr const InterpolationType* kDashesTypes[] = {&kDashes, &kDefault};
 constexpr const InterpolationType* kDefaultTypes[] = {&kDefault};
+constexpr const InterpolationType* kDisplayTypes[] = {&kDisplay, &kDefault};
 constexpr const InterpolationType* kFilterListTypes[] = {&kFilterList,
                                                          &kDefault};
+constexpr const InterpolationType* kGapColorListTypes[] = {&kGapColorList,
+                                                           &kDefault};
+constexpr const InterpolationType* kGapLengthListTypes[] = {&kGapLengthList,
+                                                            &kDefault};
+constexpr const InterpolationType* kGridTemplateTypes[] = {&kGridTemplate,
+                                                           &kDefault};
 constexpr const InterpolationType* kLengthListTypes[] = {&kLengthList,
                                                          &kDefault};
 constexpr const InterpolationType* kLengthOrKeywordListTypes[] = {
@@ -71,6 +92,7 @@ constexpr const InterpolationType* kOffsetPathTypes[] = {
     &kBasicShape, &kRay, &kPath, &kShapeCommands, &kDefault};
 constexpr const InterpolationType* kOffsetRotateTypes[] = {&kOffsetRotate,
                                                            &kDefault};
+constexpr const InterpolationType* kOverlayTypes[] = {&kOverlay, &kDefault};
 constexpr const InterpolationType* kPathTypes[] = {&kPath, &kDefault};
 constexpr const InterpolationType* kRotateTypes[] = {&kRotate, &kDefault};
 constexpr const InterpolationType* kScaleTypes[] = {&kScale, &kDefault};
@@ -82,6 +104,8 @@ constexpr const InterpolationType* kSuperellipseTypes[] = {&kSuperellipse,
                                                            &kDefault};
 constexpr const InterpolationType* kTransformTypes[] = {&kTransform, &kDefault};
 constexpr const InterpolationType* kTranslateTypes[] = {&kTranslate, &kDefault};
+constexpr const InterpolationType* kVisibilityTypes[] = {&kVisibility,
+                                                         &kDefault};
 
 }  // namespace
 
@@ -215,6 +239,15 @@ base::span<const InterpolationType* const> InterpolationTypesOf(
     case CssPropertyId::kBackdropFilter:
     case CssPropertyId::kFilter:
       return kFilterListTypes;
+    case CssPropertyId::kColumnRuleColor:
+    case CssPropertyId::kRowRuleColor:
+      return kGapColorListTypes;
+    case CssPropertyId::kColumnRuleWidth:
+    case CssPropertyId::kRowRuleWidth:
+      return kGapLengthListTypes;
+    case CssPropertyId::kGridTemplateColumns:
+    case CssPropertyId::kGridTemplateRows:
+      return kGridTemplateTypes;
     case CssPropertyId::kBackgroundSize:
     case CssPropertyId::kClip:
     case CssPropertyId::kMaskSize:
@@ -244,6 +277,14 @@ base::span<const InterpolationType* const> InterpolationTypesOf(
       return kTransformTypes;
     case CssPropertyId::kTranslate:
       return kTranslateTypes;
+    case CssPropertyId::kContentVisibility:
+      return kContentVisibilityTypes;
+    case CssPropertyId::kDisplay:
+      return kDisplayTypes;
+    case CssPropertyId::kOverlay:
+      return kOverlayTypes;
+    case CssPropertyId::kVisibility:
+      return kVisibilityTypes;
     default:
       return kDefaultTypes;
   }

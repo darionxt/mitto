@@ -2732,6 +2732,51 @@ def test_a_frame_s_response_fixes_its_agent_cluster_once_it_starts_whether_or_no
     assert session.close() == 0
 
 
+def test_a_frame_s_response_that_waits_behind_a_traversal_fixes_its_agent_cluster_as_it_comes(
+    session: _Session,
+) -> None:
+    session.start()
+    _loaded(session, _SECURE_URL)
+    first, second = (
+        _run_for_request(
+            session,
+            call,
+            f"frame = document.createElement('iframe'); frame.src = '{_FRAME_ORIGIN}/{call}';"
+            "document.body.append(frame); 'added'",
+        )
+        for call in (1, 2)
+    )
+    session.send(_EVALUATE, struct.pack("<QQ", 3, 0) + b"history.pushState(null, '', '#pushed')")
+    assert _SAME_DOCUMENT_NAVIGATION in _types_until_evaluated(session, 3)
+    # What comes during the synchronous request finds the traversal on its way through Chrome's browser. The first
+    # response commits behind it, and the second, which the Session refused after Chrome's browser had picked its frame
+    # host, has no document that could wait.
+    session.send(
+        _EVALUATE,
+        struct.pack("<QQ", 4, 0)
+        + b"history.back(); request = new XMLHttpRequest(); request.open('GET', '/', false); request.send(); 'back'",
+    )
+    while (message := session.receive())[0] != _REQUEST:
+        pass
+    (synchronous,) = struct.unpack("<Q", message[1][8:16])
+    _respond(session, first, f"{_FRAME_ORIGIN}/1", "text/html", navigation=True, agent_cluster=2)
+    _body(session, first, b"<title>First</title>")
+    _ask_for_agent_cluster(session, second, f"{_FRAME_ORIGIN}/2", 5)
+    _end(session, second, _ERR_BLOCKED_BY_RESPONSE)
+    _respond(session, synchronous, "https://www.example.test/", "text/html")
+    _end(session, synchronous)
+
+    # The body that waits takes the Session's credit until the document has it.
+    seen: list[int] = []
+    while _CREDIT not in seen:
+        seen.append(session.receive()[0])
+    assert seen.index(_SAME_DOCUMENT_NAVIGATION) < seen.index(_CREDIT)
+    _end(session, first)
+    # The first asked for ?0 and the second for ?1, and the browsing instance keeps what came first.
+    assert _later_frame_s_agent_cluster(session, 5) == "false"
+    assert session.close() == 0
+
+
 def test_a_frame_s_late_refusal_fixes_its_agent_cluster_in_its_old_page_s_browsing_instance(
     session: _Session,
 ) -> None:

@@ -434,7 +434,9 @@ void StylePropertyMap::SetLonghand(const CssPropertyName& name,
   if (MayNameImage(*value)) {
     ParserContext()->DidNameImage();
   }
-  if (name.id() == CssPropertyId::kAnimationName) {
+  if (name.id() == CssPropertyId::kAnimationName ||
+      name.id() == CssPropertyId::kTransitionDelay ||
+      name.id() == CssPropertyId::kTransitionDuration) {
     ParserContext()->DidUseAnimation();
   }
   Change([&](MutableCssPropertyValueSet& declarations) {

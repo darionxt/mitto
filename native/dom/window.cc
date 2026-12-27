@@ -561,6 +561,15 @@ bool Window::HasBegunFrameSince(const AnimationClock::Moment& moment) const {
   return animation_frames_ && animation_frames_->HasBegunFrameSince(moment);
 }
 
+bool Window::HasHadTimeForFrameSinceStyleChange() const {
+  return animation_frames_ &&
+         animation_frames_->HasHadTimeForFrameSinceStyleChange();
+}
+
+bool Window::MayHaveHadFrameSince(const StyleChangeTask& change) const {
+  return animation_frames_ && animation_frames_->MayHaveHadFrameSince(change);
+}
+
 bool Window::HadFrameSinceStyleChange() const {
   return animation_frames_ && animation_frames_->HadFrameSinceStyleChange();
 }
@@ -615,6 +624,10 @@ void Window::BeginLifecycleUpdates() {
   if (animation_frames_) {
     animation_frames_->BeginLifecycleUpdates();
   }
+}
+
+bool Window::LifecycleUpdatesDeferred() const {
+  return animation_frames_ && animation_frames_->LifecycleUpdatesDeferred();
 }
 
 size_t Window::ScheduledTaskCount() const {

@@ -148,6 +148,28 @@ class BlockLayoutAlgorithm
                                    const BreakToken* child_break_token,
                                    bool is_new_fc);
 
+  // Represent the result of HandleTextControlPlaceholder().
+  struct PlaceholderLayoutResult {
+    LayoutUnit logical_block_offset;
+    LayoutResult::EStatus status;
+  };
+
+  // Layout |placeholder| content, and decide the location of |placeholder|.
+  // This is called only if |this| is a text control.
+  // This function returns a new value for `PreviousInflowPosition::
+  // logical_block_offset` and the status of placeholder layout.
+  NOINLINE PlaceholderLayoutResult HandleTextControlPlaceholder(
+      BlockNode placeholder,
+      const PreviousInflowPosition& previous_inflow_position);
+  // A helper for HandleTextControlPlaceholder().
+  // This function returns a new value for `PreviousInflowPosition::
+  // logical_block_offset`.
+  LayoutUnit FinishTextControlPlaceholder(
+      const LayoutResult* result,
+      const LogicalOffset& offset,
+      bool apply_fixed_size,
+      const PreviousInflowPosition& previous_inflow_position);
+
   PreviousInflowPosition ComputeInflowPosition(
       const PreviousInflowPosition&,
       const LayoutInputNode child,

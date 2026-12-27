@@ -180,9 +180,11 @@ KeyframeEffect* KeyframeEffect::CreateForStyle(
     Element& target,
     PseudoId pseudo_id,
     std::unique_ptr<KeyframeEffectModel> model,
-    const Timing& timing) {
+    const Timing& timing,
+    Priority priority) {
   auto* const effect = bindings::MakeGarbageCollected<KeyframeEffect>(
       &target, std::move(model), timing);
+  effect->priority_ = priority;
   if (pseudo_id != kPseudoIdNone) {
     effect->pseudo_element_ = std::u16string(PseudoElementTagName(pseudo_id));
     effect->pseudo_id_ = pseudo_id;
@@ -266,7 +268,7 @@ std::vector<v8::Local<v8::Value>> KeyframeEffect::GetKeyframes() {
   for (const std::unique_ptr<Keyframe>& keyframe :
        is_css ? css_keyframes : model_->Frames()) {
     Keyframe::ScriptMembers members;
-    keyframe->AddScriptMembers(isolate, members);
+    keyframe->AddScriptMembers(isolate, target_.Get(), members);
     members.emplace_back("computedOffset",
                          v8::Number::New(isolate, keyframe->ComputedOffset()));
     keyframes.push_back(PlainObject(isolate, {members.begin(), members.end()}));
@@ -297,13 +299,25 @@ void KeyframeEffect::Detach() {
   AnimationEffect::Detach();
 }
 
-bool KeyframeEffect::NeedsFrames() {
+bool KeyframeEffect::NeedsFrames(bool is_hidden) {
   if (!effect_target_) {
     return true;
   }
   const std::vector<CssPropertyName> properties = model_->ChangingProperties();
-  if (effect_target_->GetLayoutObject()) {
-    return !properties.empty() && !CanStartOnCompositor();
+  if (is_hidden) {
+    return !properties.empty();
+  }
+  if (const LayoutObject* const box = effect_target_->GetLayoutObject()) {
+    // LocalFrameView::ForceCommitCriteria(): each step of a transform on the
+    // compositor has a frame of the page while a box goes by an anchor that one
+    // moves. That one asks for them while it plays, and none that runs beside
+    // it does.
+    return !properties.empty() &&
+           (!CanStartOnCompositor() ||
+            (box->MayContainAnchor() &&
+             std::ranges::any_of(properties, &IsTransformProperty) &&
+             effect_target_->GetDocument()
+                 .HasRunningAnchorTransformAnimation()));
   }
   // What the compositor can't do is reason enough for them without a box too.
   return !std::ranges::all_of(properties, [](const CssPropertyName& property) {
@@ -485,7 +499,7 @@ void KeyframeEffect::InvalidateTargetStyle() {
   // they do in the styles that it has just made, these stay so.
   StyleEngine* const engine = target_->GetDocument().GetStyleEngine();
   if (engine && !engine->IsApplyingAnimations()) {
-    engine->DidChange(*target_, StyleReach::kElement);
+    engine->DidAnimate(*target_);
     target_->GetDocument().DidAnimateStyle();
   }
 }

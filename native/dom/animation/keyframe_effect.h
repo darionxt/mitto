@@ -68,6 +68,10 @@ class Element;
 // https://drafts.csswg.org/web-animations-1/#the-keyframeeffect-interface
 class KeyframeEffect final : public AnimationEffect {
  public:
+  // Those of transitions are above all others of the element, and above its
+  // important declarations.
+  enum class Priority { kDefault, kTransition };
+
   // The constructors of the interface. An empty `keyframes` stands for null.
   static KeyframeEffect* Create(
       Element* target,
@@ -84,7 +88,8 @@ class KeyframeEffect final : public AnimationEffect {
       Element& target,
       PseudoId pseudo_id,
       std::unique_ptr<KeyframeEffectModel> model,
-      const Timing& timing);
+      const Timing& timing,
+      Priority priority = Priority::kDefault);
 
   KeyframeEffect(Element* target,
                  std::unique_ptr<KeyframeEffectModel> model,
@@ -120,6 +125,11 @@ class KeyframeEffect final : public AnimationEffect {
   bool IgnoresCssKeyframes() const { return ignores_css_keyframes_; }
   void SetIgnoreCssKeyframes() { ignores_css_keyframes_ = true; }
 
+  Priority GetPriority() const { return priority_; }
+  // The style has no part any more in a transition's effect, which does
+  // nothing right now.
+  void DowngradeToNormal() { priority_ = Priority::kDefault; }
+
   // AnimationEffect:
   void Attach(Animation& animation) override;
   void Detach() override;
@@ -153,8 +163,10 @@ class KeyframeEffect final : public AnimationEffect {
   bool IsTargetPainted() const;
   // Whether each frame has something to do for the effect while it is in its
   // active phase, in contrast to what the compositor runs and to what changes
-  // nothing that shows, for which Blink wakes the page only at its end.
-  bool NeedsFrames();
+  // nothing that shows, for which Blink wakes the page only at its end. The
+  // compositor runs nothing that `is_hidden` with the content that it is in,
+  // and has the page lay out again what goes by an anchor that it moves.
+  bool NeedsFrames(bool is_hidden);
 
  private:
   // Takes the target and the pseudo-element that a script named, and works out
@@ -183,6 +195,7 @@ class KeyframeEffect final : public AnimationEffect {
   PseudoId pseudo_id_ = kPseudoIdNone;
   std::unique_ptr<KeyframeEffectModel> model_;
   bool ignores_css_keyframes_ = false;
+  Priority priority_ = Priority::kDefault;
 
   // Blink's SampledEffect. It has none while the effect does nothing.
   std::vector<Interpolation> interpolations_;

@@ -130,7 +130,7 @@ LayoutBlock* LayoutBlock::CreateAnonymousWithParentAndDisplay(
       break;
   }
   block->SetDocumentForAnonymous(parent->GetDocument());
-  block->SetStyle(CreateAnonymousStyle(parent->Style(), display));
+  block->SetStyle(parent->CreateAnonymousChildStyle(display));
   return block;
 }
 

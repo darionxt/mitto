@@ -874,6 +874,81 @@
     });
   }
 
+  // Transitions in a frame, which start from the size that it had in Chrome's last frame.
+  const moving = "width: 50vw; transition: width 100s linear";
+  const started = (w) =>
+    w.document.getAnimations().map(({ effect }) => effect.getKeyframes().map(({ width, color }) => width ?? color).join(" to ")).join() || "none";
+  const transitions = (name, style, act, html = "") =>
+    run(`transition: ${name}`, async () => {
+      await build(`<iframe id=a ${srcdoc(`${html}<p id=p style="${style}">`)} width=200 height=100></iframe>`);
+      const w = $("a").contentWindow;
+      // The first size of the document has started one.
+      for (const animation of w.document.getAnimations()) animation.finish();
+      await frames();
+      const log = [];
+      w.document.addEventListener("transitionrun", (e) => log.push(`run ${e.propertyName}`));
+      await act($("a"), w, w.document.getElementById("p"), log);
+      await frames();
+      return [...log, started(w)].join(", ");
+    });
+  await transitions("a new size", moving, (a) => (a.width = 150));
+  await transitions("a new size, with listeners", moving, (a, w, p, log) => (listen(w, log, "(width: 200px)"), (a.width = 150)));
+  await transitions("a new size, whose style is read", moving, (a, w, p, log) =>
+    ((a.width = 150), log.push(w.getComputedStyle(p).width, started(w))));
+  await transitions("a new size, whose animations are read", moving, (a, w, p, log) => ((a.width = 150), log.push(started(w))));
+  await transitions("a new size there and back", moving, (a) => ((a.width = 150), a.offsetWidth, (a.width = 200)));
+  await transitions("a media query", "transition: color 100s linear", (a) => (a.width = 150),
+    "<style>@media (width: 150px) { p { color: rgb(1, 2, 3) } }</style>");
+  await transitions("a zoom", moving, (a) => (a.style.zoom = 2));
+  await transitions("a zoom of a width", "width: 50px; transition: width 100s linear", (a) => (a.style.zoom = 2));
+  await transitions("a zoom with a new size", moving, (a) => (a.style.cssText = "zoom: 2; width: 75px; height: 50px"));
+  await transitions("an animation of the element", moving, (a) => a.animate(...step).finished);
+  await transitions("a transition of the element", moving, async (a, w, p, log) => {
+    listen(w, log, "(width: 150px)");
+    a.style.cssText = "width: 200px; transition: width 100ms steps(1)";
+    a.offsetWidth;
+    a.style.width = "150px";
+    a.offsetWidth;
+    await a.getAnimations()[0].finished;
+  });
+  // The first transition that a document names. Nothing asks for a frame after the change before it.
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 100));
+  const name = (p) => (p.style.transition = "width 100s linear");
+  for (const [when, before, act] of [
+    ["with no other change", () => {}, (a, w, p) => name(p)],
+    ["a while after a new size", (a) => (a.width = 150), (a, w, p) => name(p)],
+    ["a while after a new size, with another width", (a) => (a.width = 150),
+      (a, w, p) => (p.style.cssText = "width: 10vw; transition: width 100s linear")],
+    ["right after a new size", () => {}, (a, w, p) => ((a.width = 150), name(p))],
+    ["right after a new size, whose style is read", () => {}, (a, w, p) => ((a.width = 150), w.getComputedStyle(p).width, name(p))],
+    ["right before a new size", () => {}, (a, w, p) => (name(p), (a.width = 150))],
+  ]) {
+    await transitions(`the first one, ${when}`, "width: 50vw", async (a, w, p) => {
+      await wait();
+      before(a);
+      await wait();
+      act(a, w, p);
+    });
+  }
+  for (const [name, attributes, html, after] of [
+    ["a new document", {}, "", () => {}],
+    ["a new document in a box that is laid out", {}, "", (element) => element.offsetWidth],
+    ["a new document with a media query", {}, "<style>@media (min-width: 1px) { p { color: red } }</style>", () => {}],
+    ["a new document whose element gets a box later", { style: "display: none" }, "", async (element) => {
+      await frames();
+      element.style.display = "";
+    }],
+  ]) {
+    await run(`transition: ${name}`, async () => {
+      await message();
+      await message();
+      const element = appended({ srcdoc: `${head}${html}<p style="${moving}">`, ...attributes });
+      await after(element);
+      await frames(5);
+      return started(element.contentWindow);
+    });
+  }
+
   // The end of the parse decides, after `DOMContentLoaded`.
   const adding = "const style = document.createElement('style'); style.textContent = '@media (min-width: 1px) { p { color: red } }'; document.head.append(style)";
   for (const [name, script] of Object.entries({

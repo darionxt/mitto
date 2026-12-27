@@ -40,7 +40,7 @@
 
 namespace mitto {
 
-AnimationEffect::EventDelegate::EventDelegate() = default;
+AnimationEffect::EventDelegate::EventDelegate(Kind kind) : kind_(kind) {}
 
 AnimationEffect::EventDelegate::~EventDelegate() = default;
 

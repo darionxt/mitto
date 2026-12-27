@@ -46,6 +46,7 @@
 
 namespace mitto {
 
+class HTMLDataListElement;
 class HTMLOptGroupElement;
 class HTMLSelectElement;
 class OptionTextObserver;
@@ -157,14 +158,16 @@ class HTMLOptionElement final : public HTMLElement {
   // Blink's update from a style recalc never comes in a Page, which has no
   // style.
   void UpdateMutationObserver();
-  // What its text's change tells, as Blink's DidChangeTextContent() does:
-  // a select's cached validity and rendered text and the option's label in
-  // its shadow tree. A Page finds a select's validity again each time
-  // (listed_element.h) and has neither of the others, so it does nothing.
+  // What its text's change tells, as Blink's DidChangeTextContent() does: the
+  // <datalist> that it is in, a select's cached validity and rendered text and
+  // the option's label in its shadow tree. A Page finds a select's validity
+  // again each time (listed_element.h) and has neither of the last two.
   void DidChangeTextContent();
+  // The closest <datalist> that it is in, or null.
+  HTMLDataListElement* OwnerDataListElement() const;
 
   // Element: the selected attribute sets a clean option's selectedness, a
-  // copy's too.
+  // copy's too, and its <datalist> hears of another value.
   void AttributeChanged(const QualifiedName& name,
                         const std::u16string* old_value,
                         const std::u16string* new_value) override;
