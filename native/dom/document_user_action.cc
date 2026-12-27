@@ -107,6 +107,7 @@
 #include "mitto/dom/event_handling_util.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
+#include "mitto/dom/machine_cursor.h"
 #include "mitto/style/computed_style_constants.h"
 #include "v8/include/v8-isolate.h"
 
@@ -165,7 +166,11 @@ void Document::HoveredElementDetached(Element& element) {
     return;
   }
   hover_element_ = SkipDisplayNoneAncestors(&element);
-  if (event_handler_) {
+  // If the mouse cursor is not visible, do not clear existing hover effects on
+  // the ancestors of `element` and do not invoke new hover effects on any other
+  // element.
+  const Frame* const frame = GetFrame();
+  if (event_handler_ && frame && machine_cursor::IsVisibleTo(*frame)) {
     event_handler_->ScheduleHoverStateUpdate();
   }
 }

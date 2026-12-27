@@ -37,7 +37,9 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_handler.h"
 #include "mitto/dom/event_handling_util.h"
+#include "mitto/dom/frame.h"
 #include "mitto/dom/input_device_capabilities.h"
+#include "mitto/dom/machine_cursor.h"
 #include "mitto/dom/mouse_event.h"
 #include "mitto/dom/mouse_event_geometry.h"
 #include "mitto/dom/node.h"
@@ -222,6 +224,12 @@ void MouseEventManager::RecomputeMouseHoverStateIfNeeded() {
   // JS listeners for this fake mouse event could force a re-layout, which calls
   // `MarkHoverStateDirty()` and sets `hover_state_dirty_` back to `true`.
   if (!std::exchange(hover_state_dirty_, false) || is_mouse_position_unknown_) {
+    return;
+  }
+  // Don't dispatch a synthetic mouse move event if the mouse cursor is not
+  // visible to the user.
+  const Frame* const frame = document_->GetFrame();
+  if (!frame || !machine_cursor::IsVisibleTo(*frame)) {
     return;
   }
   // Blink takes no modifiers from the keyboard but on a Mac. No pointer lock
