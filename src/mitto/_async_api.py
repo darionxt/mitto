@@ -36,7 +36,7 @@ from mitto._arguments import require_type
 from mitto._body import ReadableFile, StreamBody, async_stream_chunks
 from mitto._cookies import AsyncCookies
 from mitto._errors import PageEndedError, PageError, PageTimeoutError, ScriptError, request_error
-from mitto._input import Typist, key_samples
+from mitto._input import Typist, key_samples, move_samples
 from mitto._machine import Machine
 from mitto._native import (
     OWN_WINDOW,
@@ -344,6 +344,27 @@ class AsyncKeyboard:
         await self._play(self._typist.type(text, gaps=gaps, hold=hold), timeout, False)
 
 
+class AsyncMouse:
+    """The mouse of an AsyncPage's window: what Mouse has, with each call awaited."""
+
+    def __init__(self, scale: float, play: Callable[[bytes, float | None, bool], Awaitable[None]]) -> None:
+        self._scale = scale
+        self._play = play
+
+    async def move(self, path: Sequence[tuple[float, float, float]], *, timeout: float | None = None) -> None:
+        """Move the mouse through the places of `path`, as Mouse.move() does.
+
+        Raises:
+            TypeError: As Mouse.move() does.
+            ValueError: As Mouse.move() does.
+            PageError: As Mouse.move() does.
+            PageEndedError: As Mouse.move() does.
+            PageTimeoutError: As Mouse.move() does.
+            RuntimeError: If this runs on another event loop than its AsyncSession's.
+        """
+        await self._play(move_samples(path, self._scale), timeout, False)
+
+
 @dataclass(frozen=True, slots=True)
 class _AsyncPopupCalls:
     """What an AsyncPagePopup asks of its AsyncPage, which takes the events of every window of the Page.
@@ -355,6 +376,7 @@ class _AsyncPopupCalls:
         wait_for_load: Waits, with a timeout, until a Popup's document has loaded.
         wait_for_navigation: Waits, with a timeout, for the next navigation of a window, and returns how it ended.
         typist: Works out the samples of what a caller types.
+        scale: The display's pixels to a CSS pixel.
         play: Plays the samples of an input in a window, as _PopupCalls.play says.
     """
 
@@ -364,6 +386,7 @@ class _AsyncPopupCalls:
     wait_for_load: Callable[[float | None, WindowRecord], Awaitable[None]]
     wait_for_navigation: Callable[[float | None, WindowRecord], Awaitable[PageNavigation]]
     typist: Typist
+    scale: float
     play: Callable[[bytes, float | None, int, bool], Awaitable[None]]
 
 
@@ -377,6 +400,9 @@ class AsyncPagePopup:
         self._calls = calls
         self._keyboard = AsyncKeyboard(
             calls.typist, lambda samples, timeout, after: calls.play(samples, timeout, record.number, after)
+        )
+        self._mouse = AsyncMouse(
+            calls.scale, lambda samples, timeout, after: calls.play(samples, timeout, record.number, after)
         )
 
     @property
@@ -433,6 +459,11 @@ class AsyncPagePopup:
     def keyboard(self) -> AsyncKeyboard:
         """The keyboard, as PagePopup.keyboard says."""
         return self._keyboard
+
+    @property
+    def mouse(self) -> AsyncMouse:
+        """The mouse, as PagePopup.mouse says."""
+        return self._mouse
 
     async def type(
         self,
@@ -493,7 +524,13 @@ class AsyncPage:
     """
 
     def __init__(
-        self, native: NativePage, url: str, typist: Typist, events: _Events, loop: asyncio.AbstractEventLoop
+        self,
+        native: NativePage,
+        url: str,
+        typist: Typist,
+        scale: float,
+        events: _Events,
+        loop: asyncio.AbstractEventLoop,
     ) -> None:
         self._native = native
         self._url = url
@@ -501,6 +538,7 @@ class AsyncPage:
         self._keyboard = AsyncKeyboard(
             typist, lambda samples, timeout, after: self._play(samples, timeout, OWN_WINDOW, after)
         )
+        self._mouse = AsyncMouse(scale, lambda samples, timeout, after: self._play(samples, timeout, OWN_WINDOW, after))
         self._events = events
         self._loop = loop
         self._record = PageRecord()
@@ -514,6 +552,7 @@ class AsyncPage:
             wait_for_load=self._wait_for_popup_load,
             wait_for_navigation=self._wait_for_navigation,
             typist=typist,
+            scale=scale,
             play=self._play,
         )
 
@@ -604,6 +643,11 @@ class AsyncPage:
     def keyboard(self) -> AsyncKeyboard:
         """The keyboard, as Page.keyboard says."""
         return self._keyboard
+
+    @property
+    def mouse(self) -> AsyncMouse:
+        """The mouse, as Page.mouse says."""
+        return self._mouse
 
     async def type(
         self,
@@ -1155,6 +1199,7 @@ class AsyncSession:
             opened.state.open_page(url),
             url,
             Typist(opened.state.typing_style),
+            opened.state.machine.scale,
             opened.events,
             asyncio.get_running_loop(),
         )

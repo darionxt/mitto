@@ -47,6 +47,13 @@ class LayoutSVGViewportContainer final
   const char* GetName() const override;
   AffineTransform LocalToSVGParentTransform() const override;
   SVGLayoutResult UpdateSVGLayout(const SVGLayoutInfo& layout_info) override;
+  bool NodeAtPoint(HitTestResult& result,
+                   const HitTestLocation& hit_test_location,
+                   const PhysicalOffset& accumulated_offset,
+                   HitTestPhase phase) override;
+  // Hit tests the boxes in it, at a location in the coordinates in it.
+  void IntersectChildren(HitTestResult& result,
+                         const HitTestLocation& location) const;
 
   gfx::RectF Viewport() const { return viewport_; }
   gfx::RectF ViewBoxRect() const;

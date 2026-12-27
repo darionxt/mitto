@@ -40,7 +40,7 @@ namespace mitto {
 class SVGGeometryElement;
 
 // The box of any other shape: a <path>, a <line>, a <polyline> or a <polygon>.
-// Blink adds markers here.
+// Blink has the markers here (svg_markers.h).
 class LayoutSVGPath final : public LayoutSVGShape {
  public:
   explicit LayoutSVGPath(SVGGeometryElement* element);

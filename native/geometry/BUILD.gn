@@ -28,12 +28,15 @@ source_set("path") {
     "affine_transform.h",
     "contoured_rect.cc",
     "contoured_rect.h",
+    "dash_path.cc",
+    "dash_path.h",
     "float_rounded_rect.cc",
     "float_rounded_rect.h",
     "path.cc",
     "path.h",
     "path_builder.cc",
     "path_builder.h",
+    "stroke_data.cc",
     "stroke_data.h",
   ]
   public_deps = [

@@ -21,9 +21,15 @@
 
 #include "mitto/layout/layout_replaced.h"
 
+#include <optional>
+
 #include "base/check.h"
 #include "mitto/dom/element.h"
+#include "mitto/geometry/path.h"
 #include "mitto/geometry/physical_size.h"
+#include "mitto/style/basic_shape_path.h"
+#include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/size_f.h"
 
 namespace mitto {
 
@@ -46,17 +52,52 @@ PhysicalNaturalSizingInfo LayoutReplaced::GetNaturalDimensions() const {
 
 PhysicalNaturalSizingInfo LayoutReplaced::ComputeNaturalSizingInfo() const {
   DCHECK(!ShouldApplySizeContainment());
-  return GetNaturalDimensions();
+  PhysicalNaturalSizingInfo sizing_info = GetNaturalDimensions();
+
+  if (const std::optional<PhysicalRect> view_box =
+          ComputeObjectViewBoxRect(sizing_info)) {
+    sizing_info.size = view_box->size;
+    if (!sizing_info.aspect_ratio.IsEmpty()) {
+      sizing_info.aspect_ratio = sizing_info.size;
+    }
+  }
+  return sizing_info;
 }
 
-bool IsImage(const LayoutObject& object) {
-  const Node* const node = object.GetNode();
-  if (!object.IsLayoutReplaced() || !node || !node->IsElementNode()) {
-    return false;
+bool LayoutReplaced::ShouldApplyObjectViewBox() const {
+  return true;
+}
+
+std::optional<PhysicalRect> LayoutReplaced::ComputeObjectViewBoxRect(
+    const PhysicalNaturalSizingInfo& sizing_info) const {
+  const CssValue* const object_view_box = Style().ObjectViewBox();
+  if (!object_view_box) [[likely]] {
+    return std::nullopt;
   }
-  const auto& element = static_cast<const Element&>(*node);
-  return element.HasHTMLTagName(u"img") || element.HasHTMLTagName(u"input") ||
-         element.HasHTMLTagName(u"video") || element.HasHTMLTagName(u"audio");
+  if (!sizing_info.has_width || !sizing_info.has_height) {
+    return std::nullopt;
+  }
+  if (!ShouldApplyObjectViewBox()) {
+    return std::nullopt;
+  }
+  if (sizing_info.size.IsEmpty()) {
+    return std::nullopt;
+  }
+
+  // Blink's shape has its lengths with the zoom in them.
+  const std::optional<Path> path = GetBasicShapePath(
+      *object_view_box, gfx::RectF(gfx::SizeF(sizing_info.size)),
+      Style().EffectiveZoom());
+  // It is inset(), or what computes to that.
+  CHECK(path);
+
+  const PhysicalRect view_box_rect =
+      PhysicalRect::EnclosingRect(path->BoundingRect());
+  if (view_box_rect.IsEmpty() ||
+      view_box_rect == PhysicalRect(PhysicalOffset(), sizing_info.size)) {
+    return std::nullopt;
+  }
+  return view_box_rect;
 }
 
 }  // namespace mitto

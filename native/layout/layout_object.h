@@ -70,7 +70,9 @@
 #include "base/check.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/geometry/affine_transform.h"
+#include "mitto/geometry/physical_offset.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/hit_test_phase.h"
 #include "mitto/style/computed_style.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "v8/include/cppgc/garbage-collected.h"
@@ -82,6 +84,8 @@ namespace mitto {
 
 class Document;
 class Element;
+class HitTestLocation;
+class HitTestResult;
 class LayoutBlockFlow;
 class LayoutBox;
 class LayoutView;
@@ -190,6 +194,17 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool IsLayoutGrid() const { return HasType(kGrid); }
   bool IsLayoutInline() const { return HasType(kInline); }
   bool IsLayoutReplaced() const { return HasType(kReplaced); }
+  // Few ask about these, so they take no bit. A <video> and an <audio> have a
+  // LayoutImage too.
+  virtual bool IsLayoutImage() const;
+  // Whether it is a LayoutImage of neither of those two.
+  virtual bool IsImage() const;
+  virtual bool IsCanvas() const;
+  virtual bool IsVideo() const;
+  // Whether it is a replaced box of the normal flow that starts a stacking
+  // context and yet is not stacked, but keeps its place among the boxes beside
+  // it.
+  virtual bool IsReplacedNormalFlowStackingContext() const;
   bool IsQuote() const { return HasType(kQuote); }
   bool IsCounter() const { return HasType(kCounter); }
   bool IsLayoutListItem() const { return HasType(kListItem); }
@@ -623,6 +638,14 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   virtual SVGLayoutResult UpdateSVGLayout(const SVGLayoutInfo& layout_info);
   // The next layout is to compute the transform again.
   virtual void SetNeedsTransformUpdate() {}
+
+  // The hit test of a box in an svg, where `hit_test_location` is in the
+  // coordinates of its parent. Returns whether the hit test is to stop. The
+  // functions of box_fragment_painter.h test any other box.
+  virtual bool NodeAtPoint(HitTestResult& result,
+                           const HitTestLocation& hit_test_location,
+                           const PhysicalOffset& accumulated_offset,
+                           HitTestPhase phase);
 
   // Whether it or a box in it depends on the size of the viewport around it, as
   // the last layout found.

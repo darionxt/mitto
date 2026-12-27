@@ -60,9 +60,14 @@ class LayoutSVGContainer : public LayoutSVGModelObject {
   gfx::RectF StrokeBoundingBox() const final;
   gfx::RectF DecoratedBoundingBox() const final;
   SVGLayoutResult UpdateSVGLayout(const SVGLayoutInfo& layout_info) override;
+  bool NodeAtPoint(HitTestResult& result,
+                   const HitTestLocation& hit_test_location,
+                   const PhysicalOffset& accumulated_offset,
+                   HitTestPhase phase) override;
 
  protected:
   SVGContentContainer& Content() { return content_; }
+  const SVGContentContainer& Content() const { return content_; }
 
   void SetTransformUsesReferenceBox(bool transform_uses_reference_box) {
     transform_uses_reference_box_ = transform_uses_reference_box;

@@ -33,17 +33,31 @@
 #include <numbers>
 
 #include "base/check.h"
+#include "base/check_op.h"
+#include "base/memory/values_equivalent.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_value_clamping.h"
 #include "mitto/css/css_value_list.h"
 #include "mitto/dom/svg_elements.h"
 #include "mitto/geometry/path_builder.h"
+#include "mitto/geometry/physical_offset.h"
 #include "mitto/geometry/stroke_data.h"
+#include "mitto/layout/box_fragment_painter.h"
+#include "mitto/layout/clip_path_clipper.h"
+#include "mitto/layout/geometry/physical_rect.h"
+#include "mitto/layout/hit_test_location.h"
+#include "mitto/layout/hit_test_phase.h"
+#include "mitto/layout/hit_test_request.h"
+#include "mitto/layout/hit_test_result.h"
+#include "mitto/layout/pointer_events_hit_rules.h"
 #include "mitto/layout/svg/svg_layout_support.h"
 #include "mitto/layout/svg/svg_length_functions.h"
+#include "mitto/layout/svg/svg_resources.h"
 #include "mitto/layout/svg/transform_helper.h"
+#include "mitto/layout/svg/transformed_hit_test_location.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/length.h"
 #include "ui/gfx/geometry/rect_conversions.h"
 
 namespace mitto {
@@ -93,13 +107,6 @@ bool CanHaveMitersOrCaps(GeometryType geometry_type) {
          geometry_type == GeometryType::kLine;
 }
 
-// ComputeRootTransform().
-AffineTransform ComputeRootTransform(const LayoutObject& object) {
-  AffineTransform transform;
-  svg_layout_support::ComputeTransformToSVGRoot(object, transform);
-  return transform;
-}
-
 }  // namespace
 
 LayoutSVGShape::LayoutSVGShape(SVGGeometryElement* element)
@@ -117,6 +124,23 @@ void LayoutSVGShape::SetNeedsTransformUpdate() {
 
 bool LayoutSVGShape::HasNonScalingStroke() const {
   return Style().VectorEffect() == EVectorEffect::kNonScalingStroke;
+}
+
+AffineTransform LayoutSVGShape::ComputeRootTransform() const {
+  AffineTransform transform;
+  svg_layout_support::ComputeTransformToSVGRoot(*this, transform);
+  return transform;
+}
+
+AffineTransform LayoutSVGShape::ComputeNonScalingStrokeTransform() const {
+  // Compute the CTM to the SVG root. This should probably be the CTM all the
+  // way to the "canvas" of the page ("host" coordinate system), but with our
+  // current approach of applying/painting non-scaling-stroke, that can break in
+  // unpleasant ways (see crbug.com/747708 for an example.)
+  AffineTransform transform;
+  transform.Scale(1 / Style().EffectiveZoom())
+      .PreConcat(ComputeRootTransform());
+  return transform;
 }
 
 gfx::RectF LayoutSVGShape::ObjectBoundingBox() const {
@@ -146,16 +170,40 @@ void LayoutSVGShape::StyleDidChange(const ComputedStyle* old_style,
 
   transform_uses_reference_box_ =
       transform_helper::DependsOnReferenceBox(new_style);
-  if (old_style && transform_uses_reference_box_ &&
-      transform_helper::CheckReferenceBoxDependencies(*old_style, new_style)) {
-    SetNeedsTransformUpdate();
+  if (old_style) {
+    // Most of the stroke attributes (caps, joins, miters, width, etc.) will
+    // cause a re-layout which will clear the stroke-path cache; however, there
+    // are a couple of additional properties that *won't* cause a layout, but
+    // are significant enough to require invalidating the cache.
+    if (old_style->StrokeDashOffset() != new_style.StrokeDashOffset() ||
+        !base::ValuesEquivalent(old_style->StrokeDashArray(),
+                                new_style.StrokeDashArray())) {
+      stroke_path_cache_.reset();
+    }
+
+    if (transform_uses_reference_box_ &&
+        transform_helper::CheckReferenceBoxDependencies(*old_style,
+                                                        new_style)) {
+      SetNeedsTransformUpdate();
+    }
   }
   stroke_depends_on_viewport_ = ComputeStrokeHasRelativeLengths(new_style);
+}
+
+void LayoutSVGShape::ClearPath() {
+  path_.reset();
+  stroke_path_cache_.reset();
 }
 
 const Path& LayoutSVGShape::CreatePath() {
   path_ = std::make_unique<Path>(GetGeometryElement().AsPath());
   return *path_;
+}
+
+void LayoutSVGShape::EnsurePath() {
+  if (!path_) {
+    CreatePath();
+  }
 }
 
 gfx::RectF LayoutSVGShape::ApproximateStrokeBoundingBox(
@@ -190,6 +238,13 @@ gfx::RectF LayoutSVGShape::ApproximateStrokeBoundingBox(
   return stroke_box;
 }
 
+gfx::RectF LayoutSVGShape::HitTestStrokeBoundingBox() const {
+  if (svg_layout_support::HasStroke(Style())) {
+    return decorated_bounding_box_;
+  }
+  return ApproximateStrokeBoundingBox(fill_bounding_box_);
+}
+
 gfx::RectF LayoutSVGShape::StrokeBoundingBox() const {
   if (!svg_layout_support::HasStroke(Style()) || IsShapeEmpty()) {
     return fill_bounding_box_;
@@ -207,7 +262,84 @@ gfx::RectF LayoutSVGShape::StrokeBoundingBox() const {
   // (https://www.w3.org/TR/SVG2/coords.html#TermStrokeBoundingBox)
   return gfx::UnionRects(
       fill_bounding_box_,
-      path_->StrokeBoundingRect(svg_layout_support::StrokeDataFor(*this)));
+      path_->StrokeBoundingRect(
+          svg_layout_support::StrokeDataWithoutDashesFor(*this)));
+}
+
+bool LayoutSVGShape::ShapeDependentStrokeContains(
+    const HitTestLocation& location) {
+  if (!stroke_path_cache_) {
+    const Path* path = path_.get();
+    AffineTransform root_transform;
+    if (HasNonScalingStroke()) {
+      // Un-scale to get back to the root-transform (cheaper than re-computing
+      // the root transform from scratch).
+      root_transform.Scale(Style().EffectiveZoom())
+          .PreConcat(non_scaling_stroke_->transform);
+      path = &non_scaling_stroke_->path;
+    } else {
+      root_transform = ComputeRootTransform();
+    }
+
+    // DashScaleFactor().
+    const float dash_scale_factor =
+        Style().StrokeDashArray() ? GetGeometryElement().PathLengthScaleFactor()
+                                  : 1;
+    stroke_path_cache_ = std::make_unique<Path>(path->StrokePath(
+        svg_layout_support::StrokeDataFor(*this, dash_scale_factor),
+        root_transform));
+  }
+
+  AffineTransform host_space_transform;
+  if (HasNonScalingStroke()) {
+    host_space_transform = non_scaling_stroke_->transform;
+  }
+  const TransformedHitTestLocation host_space_location(
+      location, host_space_transform,
+      TransformedHitTestLocation::kDontComputeInverse);
+  return host_space_location->Intersects(*stroke_path_cache_,
+                                         WindRule::kNonZero);
+}
+
+bool LayoutSVGShape::ShapeDependentFillContains(const HitTestLocation& location,
+                                                WindRule fill_rule) const {
+  return location.Intersects(*path_, fill_rule);
+}
+
+bool LayoutSVGShape::FillContains(const HitTestLocation& location,
+                                  bool requires_fill,
+                                  WindRule fill_rule) const {
+  if (!location.Intersects(fill_bounding_box_)) {
+    return false;
+  }
+
+  if (requires_fill &&
+      !svg_resources::HasPaintServer(*this, Style().FillPaint())) {
+    return false;
+  }
+
+  return ShapeDependentFillContains(location, fill_rule);
+}
+
+bool LayoutSVGShape::StrokeContains(const HitTestLocation& location,
+                                    bool requires_stroke) {
+  // "A zero value causes no stroke to be painted."
+  if (Style().StrokeWidth().IsZero()) {
+    return false;
+  }
+
+  if (requires_stroke) {
+    if (!location.Intersects(DecoratedBoundingBox())) {
+      return false;
+    }
+
+    if (!svg_resources::HasPaintServer(*this, Style().StrokePaint())) {
+      return false;
+    }
+  } else if (!location.Intersects(HitTestStrokeBoundingBox())) {
+    return false;
+  }
+  return ShapeDependentStrokeContains(location);
 }
 
 SVGLayoutResult LayoutSVGShape::UpdateSVGLayout(
@@ -219,6 +351,10 @@ SVGLayoutResult LayoutSVGShape::UpdateSVGLayout(
       needs_boundaries_update_ = true;
     }
   }
+
+  // The cached stroke may be affected by the ancestor transform, and so needs
+  // to be cleared regardless of whether the shape or bounds have changed.
+  stroke_path_cache_.reset();
 
   // Update the object bounds of the shape.
   bool bbox_changed = false;
@@ -234,7 +370,7 @@ SVGLayoutResult LayoutSVGShape::UpdateSVGLayout(
   bool bounds_changed = UpdateAfterSVGLayout(layout_info, bbox_changed);
 
   if (needs_boundaries_update_) {
-    // Blink adds the boxes of markers here.
+    // Blink adds the bounds of markers here (svg_markers.h).
     decorated_bounding_box_ =
         IsShapeEmpty() ? fill_bounding_box_ : CalculateStrokeBoundingBox();
     needs_boundaries_update_ = false;
@@ -281,13 +417,7 @@ bool LayoutSVGShape::UpdateAfterSVGLayout(const SVGLayoutInfo& layout_info,
 }
 
 void LayoutSVGShape::UpdateNonScalingStroke() {
-  // Compute the CTM to the SVG root. This should probably be the CTM all the
-  // way to the "canvas" of the page ("host" coordinate system), but with our
-  // current approach of applying/painting non-scaling-stroke, that can break in
-  // unpleasant ways (see crbug.com/747708 for an example.)
-  AffineTransform transform;
-  transform.Scale(1 / Style().EffectiveZoom())
-      .PreConcat(ComputeRootTransform(*this));
+  const AffineTransform transform = ComputeNonScalingStrokeTransform();
 
   // For non-scaling-stroke we need to have a Path representation, so
   // create one here if needed.
@@ -319,6 +449,73 @@ gfx::RectF LayoutSVGShape::CalculateNonScalingStrokeBoundingBox() const {
             non_scaling_stroke_->path.BoundingRect())));
   }
   return stroke_bounding_box;
+}
+
+bool LayoutSVGShape::NodeAtPoint(HitTestResult& result,
+                                 const HitTestLocation& hit_test_location,
+                                 const PhysicalOffset& accumulated_offset,
+                                 HitTestPhase phase) {
+  DCHECK(accumulated_offset == PhysicalOffset());
+  // We only draw in the foreground phase, so we only hit-test then.
+  if (phase != HitTestPhase::kForeground) {
+    return false;
+  }
+  if (IsShapeEmpty()) {
+    return false;
+  }
+  const ComputedStyle& style = Style();
+  const HitTestRequest& request = result.GetHitTestRequest();
+  const PointerEventsHitRules hit_rules = PointerEventsHitRulesFor(
+      SvgHitTesting::kGeometry, request, style.UsedPointerEvents());
+  if (hit_rules.require_visible &&
+      style.Visibility() != EVisibility::kVisible) {
+    return false;
+  }
+
+  const TransformedHitTestLocation local_location(hit_test_location,
+                                                  LocalToSVGParentTransform());
+  if (!local_location) {
+    return false;
+  }
+  if (style.ClipPath() && !HitTestClipPath(*this, *local_location)) {
+    return false;
+  }
+
+  if (HitTestShape(request, *local_location, hit_rules)) {
+    UpdateHitTestResult(
+        *this, result,
+        PhysicalOffset::FromPointFRound(local_location->TransformedPoint()));
+    const gfx::RectF bounds =
+        hit_rules.can_hit_bounding_box ? ObjectBoundingBox() : gfx::RectF();
+    if (result.AddNodeToListBasedTestResult(
+            GetElement(), *local_location,
+            PhysicalRect::EnclosingRect(bounds)) == kStopHitTesting) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+bool LayoutSVGShape::HitTestShape(const HitTestRequest& request,
+                                  const HitTestLocation& local_location,
+                                  const PointerEventsHitRules& hit_rules) {
+  if (hit_rules.can_hit_bounding_box &&
+      local_location.Intersects(ObjectBoundingBox())) {
+    return true;
+  }
+
+  const ComputedStyle& style = Style();
+  if (hit_rules.can_hit_stroke &&
+      (svg_layout_support::HasStroke(style) || !hit_rules.require_stroke) &&
+      StrokeContains(local_location, hit_rules.require_stroke)) {
+    return true;
+  }
+  const WindRule fill_rule =
+      request.SvgClipContent() ? style.ClipRule() : style.FillRule();
+  return hit_rules.can_hit_fill &&
+         (svg_layout_support::HasFill(style) || !hit_rules.require_fill) &&
+         FillContains(local_location, hit_rules.require_fill, fill_rule);
 }
 
 }  // namespace mitto

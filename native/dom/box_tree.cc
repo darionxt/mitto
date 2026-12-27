@@ -94,6 +94,8 @@
 // Copyright 2025 The Chromium Authors
 // Copyright 2023 The Chromium Authors
 // Copyright 2020 The Chromium Authors
+// Copyright 2018 The Chromium Authors
+// Copyright 2019 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -126,6 +128,8 @@
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
 // Upstream: third_party/blink/renderer/core/css/style_containment_scope.cc
 // Upstream: third_party/blink/renderer/core/css/style_engine.cc
+// Upstream: third_party/blink/renderer/core/display_lock/display_lock_context.cc
+// Upstream: third_party/blink/renderer/core/display_lock/display_lock_utilities.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/dom/pseudo_element.cc
 // Upstream: third_party/blink/renderer/core/dom/text.cc
@@ -163,8 +167,10 @@
 #include "mitto/dom/counters_attachment_context.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/frame.h"
 #include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/html_element.h"
+#include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/layout_tree_builder.h"
@@ -178,6 +184,7 @@
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/style_images.h"
 #include "mitto/dom/style_resolver.h"
+#include "mitto/dom/style_version.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/user_agent_part.h"
@@ -384,10 +391,12 @@ void BoxTree::Update() {
     return;
   }
   version_ = version;
+  view_->DropHitTestLayers();
   if (!view_->HasStyle()) {
     view_->SetStyle(StyleForViewport(*style_engine_));
   }
 
+  has_failed_image_ = false;
   has_list_items_ = false;
   has_quotes_ = false;
   if (Element* const root = document_->DocumentElement()) {
@@ -447,6 +456,7 @@ void BoxTree::Layout(const PhysicalSize& size) {
     return;
   }
   are_fonts_marked_ = false;
+  view_->DropHitTestLayers();
   // LocalFrameView::PerformLayout().
   if (is_first_layout_with_body_ && document_->Body()) {
     is_first_layout_with_body_ = false;
@@ -671,6 +681,12 @@ bool BoxTree::HasImagesThatWait() const {
   return style_images_ && style_images_->HasWaiting();
 }
 
+void BoxTree::StyleImageFailed() {
+  has_failed_image_ = true;
+  style_engine_->DidChangeTree();
+  RunStyleChangeCallbacks();
+}
+
 void BoxTree::LoadImages() {
   // Blink loads each image amid the update. Here the boxes come first, since a
   // load may tell the page of things.
@@ -694,6 +710,7 @@ void BoxTree::FontsDidChange(fonts::FontInvalidationReason reason) {
 }
 
 void BoxTree::Detach() {
+  view_->DropHitTestLayers();
   view_->DisposeScrollableArea();
   if (Element* const root = document_->DocumentElement()) {
     DetachLayoutTree(*root);
@@ -828,6 +845,9 @@ void BoxTree::UpdatePseudoElement(Element& element,
       if (!stays || !HasPseudoElementAnimations(element, pseudo_id)) {
         element.SetPseudoElement(pseudo_id, nullptr);
         style_engine_->CancelCssAnimations(element, pseudo_id);
+      } else {
+        // One that stays without its box lost this along with it.
+        pseudo_element->BoxState().parent = &element;
       }
     }
     return;
@@ -837,8 +857,6 @@ void BoxTree::UpdatePseudoElement(Element& element,
         bindings::MakeGarbageCollected<PseudoElement>(element, pseudo_id);
     element.SetPseudoElement(pseudo_id, pseudo_element);
   }
-  // One that stayed without its box lost this along with it.
-  pseudo_element->BoxState().parent = &element;
   if (reattach) {
     pseudo_element->BoxState().needs_reattach = true;
   }
@@ -954,31 +972,49 @@ namespace {
 
 // Whether `element` is a <details> whose content is hidden, which is in a box
 // of the user agent's.
-bool HidesDetailsContent(Element& element, StyleEngine& style_engine) {
+bool HidesDetailsContent(Element& element) {
   if (!HasUserAgentPart(element, kPseudoIdDetailsContent)) {
     return false;
   }
   const ComputedStyle* const content_style =
-      style_engine.EnsurePseudoElementStyle(element, kPseudoIdDetailsContent,
-                                            /*argument=*/{});
+      element.GetDocument().GetStyleEngine()->EnsurePseudoElementStyle(
+          element, kPseudoIdDetailsContent, /*argument=*/{});
   return content_style && HidesContent(*content_style);
 }
 
-}  // namespace
+// The same as the last update of the boxes had it.
+bool HidDetailsContent(Element& element) {
+  return element.BoxState().hides_details_content;
+}
 
-bool IsContentHidden(Element& element) {
+// The same by the style that was last asked for, if `element` still has it.
+bool HidDetailsContentByLastStyle(Element& element) {
+  if (const Element::PseudoElementStyles* const styles =
+          element.GetPseudoElementStyles()) {
+    const auto it = styles->find({kPseudoIdDetailsContent, std::u16string()});
+    if (it != styles->end() && it->second) {
+      return HidesContent(*it->second);
+    }
+  }
+  return HidesDetailsContent(element);
+}
+
+// Whether the content of something that `element` is in is hidden, by the
+// styles that `style_of` gives and by what `hides_details_content` says of a
+// <details>, or that of `element` if it `counts` too. An element in
+// `display: none` hides nothing, and has no style there.
+bool IsHiddenByStyles(Element& element,
+                      bool counts,
+                      const ComputedStyle* (*style_of)(const Element&),
+                      bool (*hides_details_content)(Element&)) {
   const Element* child = nullptr;
   for (Element* ancestor = &element; ancestor;
        ancestor = ancestor->FlatTreeParentElement()) {
-    // An element in `display: none` hides nothing, nor does one that another
-    // hides, which has no style either.
-    if (const ComputedStyle* const style = ancestor->BoxStyle()) {
-      if (HidesContent(*style)) {
+    if (const ComputedStyle* const style = style_of(*ancestor)) {
+      if ((child || counts) && HidesContent(*style)) {
         return true;
       }
-      if (child &&
-          HidesDetailsContent(*ancestor,
-                              *ancestor->GetDocument().GetStyleEngine()) &&
+      if (child && hides_details_content(*ancestor) &&
           UserAgentPartAround(*ancestor, *child) == kPseudoIdDetailsContent) {
         return true;
       }
@@ -988,16 +1024,73 @@ bool IsContentHidden(Element& element) {
   return false;
 }
 
+// Null too for one that another hides.
+const ComputedStyle* BoxStyleOf(const Element& element) {
+  return element.BoxStyle();
+}
+
+// The last that was asked for, which an element has in a document without boxes
+// too.
+const ComputedStyle* LastStyleOf(const Element& element) {
+  const ComputedStyle* const style = element.LastComputedStyle().get();
+  return style && style->Display() != EDisplay::kNone &&
+                 !style->IsEnsuredInDisplayNone()
+             ? style
+             : nullptr;
+}
+
+// The element that holds the frame of `element`'s document, or null.
+Element* FrameOwnerOf(const Element& element) {
+  const Window* const window = element.GetDocument().DefaultView();
+  const Frame* const frame = window ? window->GetFrame() : nullptr;
+  return frame ? frame->Owner() : nullptr;
+}
+
+}  // namespace
+
+bool IsContentHidden(Element& element) {
+  return IsHiddenByStyles(element, /*counts=*/true, &BoxStyleOf,
+                          &HidesDetailsContent);
+}
+
+bool IsInHiddenContentCrossingFrames(Element& element) {
+  // A script may have opened a <details> since the layout, and then what it
+  // shows has no size yet.
+  if (IsHiddenByStyles(element, /*counts=*/false, &BoxStyleOf,
+                       &HidDetailsContent)) {
+    return true;
+  }
+  // Document::IsInFrameWithoutBox() had these elements get their styles, though
+  // their documents need not have boxes.
+  for (Element* owner = FrameOwnerOf(element); owner;
+       owner = FrameOwnerOf(*owner)) {
+    // DisplayLockContext::ShouldForceUnlock() lets a frame's element hide it
+    // with any `display`, unlike HidesContent().
+    if (const ComputedStyle* const style = LastStyleOf(*owner);
+        style && style->ContentVisibility() == EContentVisibility::kHidden) {
+      return true;
+    }
+    if (IsHiddenByStyles(*owner, /*counts=*/false, &LastStyleOf,
+                         &HidDetailsContentByLastStyle)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 bool BoxTree::EraseHiddenContent(Element& element,
                                  const ComputedStyle& style,
                                  std::vector<Node*>& children) {
+  bool& hides_details_content = element.BoxState().hides_details_content;
+  hides_details_content = false;
   if (HidesContent(style)) {
     children.clear();
     return true;
   }
-  if (!HidesDetailsContent(element, *style_engine_)) {
+  if (!HidesDetailsContent(element)) {
     return false;
   }
+  hides_details_content = true;
   std::erase_if(children, [&element](Node* child) {
     return !child->IsElementNode() ||
            UserAgentPartAround(element, static_cast<Element&>(*child)) ==
@@ -1291,7 +1384,7 @@ void BoxTree::UpdateListMarkers(Element& element,
     if (LayoutObject* const marker =
             list_marker::MarkerOf(*element.GetLayoutObject())) {
       const ListStyleTypeData* const type = element.BoxStyle()->ListStyleType();
-      list_marker::UpdateText(
+      list_marker::UpdateContent(
           *marker, number,
           *style_engine_->CounterStylesFor(type ? type->Tree() : StyleTreeId(),
                                            element));
