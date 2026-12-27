@@ -69,6 +69,8 @@ class HTMLFormControlElement : public HTMLElement, public ListedElement {
   ListedElement* ToListedElementOrNull() override;
   bool IsFormControlElement() const override;
   Element* FormOwner() const override;
+  // Its form owner's, unless its own attribute has a value.
+  std::u16string Autocapitalize() const final;
 
   // Whether :valid and :invalid match it, by IsValidElement(): a
   // candidate's, and a fieldset's.

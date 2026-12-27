@@ -1,0 +1,1 @@
+- A Page, whose API stays private, gives the `autocapitalize` of a form control that has none of its own from its form owner, as Chrome 157 does.
