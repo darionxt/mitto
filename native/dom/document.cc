@@ -2043,7 +2043,10 @@ void Document::ScheduleShadowTreeUpdate(Element& element, bool& is_scheduled) {
   elements_with_outdated_shadow_trees_.PushBackInPlaceOfGone(&element);
 }
 
-void Document::UpdateScheduledShadowTrees() {
+bool Document::UpdateScheduledShadowTrees() {
+  if (elements_with_outdated_shadow_trees_.empty()) {
+    return false;
+  }
   // Blink changed the trees when what they go by changed, so an XPathResult
   // that a script has got since is still good.
   const base::AutoReset<uint64_t> version(&dom_tree_version_,
@@ -2060,6 +2063,7 @@ void Document::UpdateScheduledShadowTrees() {
       }
     }
   }
+  return true;
 }
 
 void Document::UpdateLayoutTreeAndImages(LayoutTreeUpdate update) {
@@ -2116,8 +2120,9 @@ void Document::UpdateLayoutTreeAndImages(LayoutTreeUpdate update) {
       rendering_had_begun_for_last_style_update_ =
           !window_->LifecycleUpdatesDeferred();
     }
-    // What has left the top layer has another style.
-  } while (RemoveFinishedTopLayerElements());
+    // What has left the top layer has another style, and an option that has got
+    // a box needs its tree.
+  } while (RemoveFinishedTopLayerElements() || UpdateScheduledShadowTrees());
   box_tree_->LoadImages();
   if (box_tree_->HasFailedImage()) {
     // One failed at once, as that of a data: URL can, which Blink knows before

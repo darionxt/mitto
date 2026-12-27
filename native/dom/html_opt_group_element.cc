@@ -124,7 +124,8 @@ void HTMLOptGroupElement::UpdateUserAgentShadowTree() {
   // empty line. Otherwise, always render the label element, even if it results
   // in an empty line.
   const bool has_legend = HasLegendChild(*this);
-  if (has_legend != (label_->InlineStyle() != nullptr)) {
+  if (has_legend != is_label_hidden_) {
+    is_label_hidden_ = has_legend;
     if (has_legend) {
       label_->SetInlineStyleProperties(u"display: none;");
     } else {

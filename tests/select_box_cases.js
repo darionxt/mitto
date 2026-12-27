@@ -276,6 +276,45 @@
     return seen.join(" | ");
   });
 
+  run("base: a button as a list becomes a drop-down", () => {
+    const select = build(`<select size=3 style="${base}"><button>abcdefgh</button>${five}</select>`);
+    return [3, 1, 4, 1].map((rows) => {
+      select.size = rows;
+      return all(select);
+    }).join(" | ");
+  });
+  run("base: a picker that a rule shows", () => {
+    const rules = `#work select { ${base} } #work select::picker(select) { display: block; position: static }`;
+    const options = "<option>ab<option label=abcdefgh>c<optgroup label=abcd><option>c<option label=ab>cdefg</optgroup>";
+    return ["", "multiple size=1", "size=5"].map((attributes) =>
+      all(build(`<style>${rules}</style><select ${attributes}>${options}</select>`))).join(" | ");
+  });
+  run("base: the order of animations", () => {
+    const parts = ["::picker-icon", "::after", "::backdrop", "::before"].map((part) =>
+      `#work select${part} { content: "a"; animation: ${part === "::backdrop" ? "one 9s, two 9s" : "one 9s"} }`);
+    const select = build(`<style>@keyframes one { to { opacity: 0 } } @keyframes two { to { opacity: .5 } }
+      #work select { ${base} } ${parts.join(" ")}</style><select popover=manual>${five}</select>`);
+    const seen = () => select.getAnimations({ subtree: true })
+      .map((animation) => `${animation.effect.pseudoElement} ${animation.animationName}`).join(", ");
+    const values = [seen()];
+    select.showPopover();
+    values.push(seen());
+    select.hidePopover();
+    return values.join(" | ");
+  });
+  run("a legend that goes and comes back", () => {
+    const select = build("<select size=5><optgroup label=abcd><legend>abcdef</legend><option>ab</optgroup></select>");
+    const legend = select.querySelector("legend");
+    const seen = [all(select)];
+    for (let i = 0; i < 2; ++i) {
+      legend.remove();
+      seen.push(all(select));
+      select.firstChild.prepend(legend);
+      seen.push(all(select));
+    }
+    return seen.join(" | ");
+  });
+
   // What a script asks of the boxes.
   run("scrolling", () => {
     const select = build(`<select size=3>${options(..."abcdefgh")}</select>`);

@@ -118,7 +118,7 @@ namespace {
 
 // The English text of each string, as grit writes it from blink_strings.grd,
 // whose placeholders are $1 and $2.
-constexpr std::array<std::u16string_view, 45> kStrings = {
+constexpr std::array<std::u16string_view, 46> kStrings = {
     // IDS_FORM_SUBMIT_LABEL
     u"Submit",
     // IDS_FORM_INPUT_ALT

@@ -431,6 +431,15 @@ void HTMLOptionElement::ScheduleShadowTreeUpdate() {
   }
 }
 
+void HTMLOptionElement::DidRecalcStyle(const ComputedStyle& style) {
+  HTMLElement::DidRecalcStyle(style);
+  if (!label_container_ && style.Display() != EDisplay::kNone &&
+      !style.IsEnsuredInDisplayNone()) {
+    GetDocument().ScheduleShadowTreeUpdate(*this,
+                                           is_shadow_tree_update_scheduled_);
+  }
+}
+
 HTMLSlotElement* HTMLOptionElement::UserAgentSlotFor(const Node& child) const {
   // Slots go by name here, and this one has none.
   const std::u16string* const name =
