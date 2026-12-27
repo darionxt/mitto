@@ -294,13 +294,20 @@ CASES = {
 
 class CaseHandler(http.server.BaseHTTPRequestHandler):
     """Gives the page of each case at its number, such as /0, one with nothing in it at /, what the frames show at /frame,
-    at /asking a frame that says at each move whether another waits, at /removing one that also removes its own frame, and
-    at /blocked a page that waits for a style sheet, /never, which doesn't come."""
+    at /asking a frame that says at each move whether another waits, at /removing one that also removes its own frame, at
+    /blocked one that waits for a style sheet, /never, which doesn't come, and at /unfinished one whose body doesn't."""
 
     def do_GET(self) -> None:
         name = self.path.strip("/")
         if name == "never":
             # The client hangs up once the window has closed.
+            self.rfile.read(1)
+            return
+        if name == "unfinished":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(b"<!DOCTYPE html><title>t</title>")
             self.rfile.read(1)
             return
         body = list(CASES.values())[int(name)].body if name.isdecimal() else _FRAMES.get(name, "")
@@ -765,9 +772,20 @@ def test_a_popup_that_closes_ends_its_moves(page: Any) -> None:
 
 
 def test_a_popup_that_closes_ends_a_move_that_waits_for_a_frame(page: Any) -> None:
-    page.evaluate("window.popup = open('/blocked'); 0", timeout=_TIMEOUT)
+    # Without a body, the document has no frames, and gets none as close() gives up what is still to come. With a style
+    # sheet that waits instead, as at /blocked, it would, for as long as the window is still there.
+    page.evaluate(
+        """(async () => {
+          window.popup = open("/unfinished");
+          while (popup.location.pathname !== "/unfinished") await new Promise((resolve) => setTimeout(resolve, 5));
+        })()""",
+        timeout=_TIMEOUT,
+    )
     popup = page.wait_for_popup(timeout=_TIMEOUT)
-    # Nothing runs in the Page once it has closed, which could tell the caller later.
-    popup.evaluate("setTimeout(() => close(), 300); 0", timeout=_TIMEOUT)
+    # Nothing runs in the Page once the popup has closed, which could tell the caller later.
+    popup.evaluate(
+        "setInterval(() => { if (navigator.scheduling.isInputPending({includeContinuous: true})) close(); }, 5); 0",
+        timeout=_TIMEOUT,
+    )
     with pytest.raises(PageError, match="Execution context was destroyed"):
         _move(popup, 20, 30)
