@@ -1669,7 +1669,7 @@ def test_a_transition_from_an_image_to_an_attribute(program: Path) -> None:
         program,
         """
         sheet(`@property --image { syntax: "<image> | <string>"; inherits: false; initial-value: "initial" }`);
-        const element = add(`--image: image-set('data:,a' 1dppx); transition: --image 100s linear allow-discrete`);
+        const element = add(`--image: image-set('data:,a' 1x); transition: --image 100s linear allow-discrete`);
         element.dataset.url = 'data:,c';
         const start = read(element, '--image');
         element.style.setProperty('--image', 'attr(data-url)');
@@ -1679,7 +1679,27 @@ def test_a_transition_from_an_image_to_an_attribute(program: Path) -> None:
         })];
         """,
     )
-    assert got == ['url("data:,a") 1dppx', 'url("data:,a") 1dppx', '"data:,c"']
+    assert got == ['url("data:,a") 1x', 'url("data:,a") 1x', '"data:,c"']
+
+
+def test_a_transition_from_an_image_set(program: Path) -> None:
+    """Its options stay as they are written."""
+    got = _evaluate(
+        program,
+        """
+        sheet(`@property --image { syntax: "<image>"; inherits: false; initial-value: linear-gradient(red, blue) }`);
+        const options = `'data:,a' 1x, 'data:,b' 96dpi, 'data:,c' 40dpcm type('image/png')`;
+        const element = add(`--image: image-set(${options}); transition: --image 100s linear allow-discrete`);
+        const start = read(element, '--image');
+        element.style.setProperty('--image', `image-set('data:,d' 192dpi)`);
+        return [start, ...[10000, 90000].map((time) => {
+          pauseAt(element, time);
+          return read(element, '--image');
+        })];
+        """,
+    )
+    start = 'url("data:,a") 1x, url("data:,b") 96dpi, url("data:,c") 40dpcm type("image/png")'
+    assert got == [start, start, 'url("data:,d") 192dpi']
 
 
 def test_a_transition_back_of_a_value_from_an_attribute(program: Path) -> None:
