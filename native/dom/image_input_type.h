@@ -66,6 +66,7 @@
 #include <string>
 
 #include "mitto/dom/base_button_input_type.h"
+#include "ui/gfx/geometry/point.h"
 
 namespace mitto {
 
@@ -82,15 +83,11 @@ class ImageInputType final : public BaseButtonInputType {
   bool SupportsValidation() const override;
   std::optional<std::u16string> ResultForDialogSubmit() const override;
   // As the submitter, the x and y of where its click was, as name.x and
-  // name.y, or x and y without a name. Blink keeps where an activation's
-  // click was, which a Page's input does not give it, so they are 0, as
-  // they are in Blink for a button that no click activated.
+  // name.y, or x and y without a name.
   bool IsFormDataAppendable() const override;
   void AppendToFormData(FormData& form_data) const override;
   bool CanBeSuccessfulSubmitButton() const override;
-  // Takes an activation of an input of a form that is not disabled as
-  // handled, as Blink's does once it has prepared the submission, which
-  // comes with submission (runtime.md).
+  // Keeps where the click was, and submits the form.
   void HandleDOMActivateEvent(Event& event) override;
   // A new src loads, for one of a document with a context, which Blink asks
   // before it makes the loader.
@@ -108,6 +105,9 @@ class ImageInputType final : public BaseButtonInputType {
   uint32_t Height() const override;
 
  private:
+  // Where the click was that activated it, from its padding edge, which is
+  // valid only while the form is submitted.
+  gfx::Point click_location_;
   bool use_fallback_content_ = false;
 };
 
