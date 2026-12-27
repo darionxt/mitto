@@ -173,13 +173,21 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   //
   // Every style is out of date.
   void DidChangeEverything() { is_everything_outdated_ = true; }
-  bool IsEverythingOutdated() const { return is_everything_outdated_; }
+  bool IsEverythingOutdated() const {
+    return is_everything_outdated_ || is_viewport_outdated_;
+  }
   // Those that `reach` takes in, from the element on.
   void DidChange(Element& element, StyleReach reach);
   // Those of all that is in the element.
   void DidChangeContentOf(Element& element);
   // None, but another element or text may be there, which boxes go by.
   void DidChangeTree() { has_changed_ = true; }
+  // Document::NeedsLayoutTreeUpdate() in Blink once the viewport has another
+  // size: whether something else has changed too, or a rule goes by that size.
+  bool AwaitsUpdateAfterResize() const {
+    return has_changed_ || is_everything_outdated_ ||
+           media_query_result_flags_.is_viewport_dependent;
+  }
   // What all rules that the styles go by ask about.
   const RuleFeatures& Features() const { return rule_features_; }
   bool AsksForSiblingsBefore() const {
@@ -473,6 +481,8 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // Whether the next update has another version, and whether it keeps no style.
   bool has_changed_ = true;
   bool is_everything_outdated_ = true;
+  // Whether it keeps none, but only because the viewport has another size.
+  bool is_viewport_outdated_ = false;
   // Whether the fonts are others since the last update, and the version from
   // which styles are up to date that go by the metrics of a font.
   bool fonts_need_update_ = false;

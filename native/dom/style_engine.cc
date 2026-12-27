@@ -880,7 +880,7 @@ void StyleEngine::SetViewportSize(const gfx::SizeF& size) {
   viewport_size_ =
       CssToLengthConversionData::ViewportSize(size.width(), size.height());
   CollectRulesAgain();
-  DidChangeEverything();
+  is_viewport_outdated_ = true;
   RunStyleChangeCallbacks();
 }
 
@@ -921,6 +921,7 @@ void StyleEngine::CollectRulesAgain() {
 }
 
 uint64_t StyleEngine::UpdateVersion() {
+  is_everything_outdated_ |= std::exchange(is_viewport_outdated_, false);
   if (const uint64_t style_version = StyleVersion();
       style_version_ != style_version) {
     style_version_ = style_version;

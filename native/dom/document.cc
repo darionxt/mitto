@@ -2157,6 +2157,10 @@ void Document::LayoutZoomFactorChanged() {
 }
 
 void Document::LayoutViewportWasResized(ViewportChange change) {
+  // Before the new size makes every style here wait, which in Blink only those
+  // that go by it do.
+  const bool do_styles_wait =
+      style_engine_ && style_engine_->AwaitsUpdateAfterResize();
   if (style_engine_) {
     style_engine_->SetViewportSize(window_->ViewportSize());
   }
@@ -2167,7 +2171,11 @@ void Document::LayoutViewportWasResized(ViewportChange change) {
     }
     return;
   }
-  MediaQueryAffectingValueChanged();
+  if (do_styles_wait) {
+    MediaQueryAffectingValueChanged();
+  } else if (media_query_matcher_) {
+    media_query_matcher_->MediaFeaturesChanged();
+  }
   // `load_event_progress_` starts as completed, so it does not say whether the
   // document has loaded. Chrome's first frame lays the document out, after it
   // has given the viewport its first size.
@@ -2775,6 +2783,10 @@ void Document::DidChangeRulesOf(Node& tree_root) {
   }
   if (tree_root.IsShadowRoot() && tree_root.IsConnected()) {
     MarkStyleSheetsDirty(static_cast<ShadowRoot&>(tree_root));
+  }
+  if (style_engine_ && tree_root.IsConnected()) {
+    // IncrementStyleVersion() says so to every document alike.
+    style_engine_->DidChangeEverything();
   }
 }
 

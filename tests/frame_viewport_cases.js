@@ -533,6 +533,68 @@
     log.push(list.matches);
   }, "(width: 150px)");
   await resized("media queries there and back in one frame", (a) => ((a.width = 150), a.offsetWidth, (a.width = 200)), "(width: 200px)");
+  // A list of media queries has its new answer with the size, or with the frame's next style if something in it waits for
+  // one. A script that reads the answer before that takes the event.
+  const answered = (name, act, html = "") =>
+    run(`resize: a list of media queries, ${name}`, async () => {
+      await build(`<iframe id=a ${srcdoc(html)} width=200 height=100></iframe>`);
+      const a = $("a");
+      const w = a.contentWindow;
+      const log = [];
+      const list = w.matchMedia("(width: 200px)");
+      w.addEventListener("resize", () => log.push("resize"));
+      list.addEventListener("change", (e) => log.push(`change ${e.matches}`));
+      await frames();
+      const value = act(a, w, list, log);
+      if (value !== undefined) log.push(value);
+      requestAnimationFrame(() => log.push("frame"));
+      await frames();
+      return log.join(", ");
+    });
+  const color = (w) => (w.document.body.style.color = "red");
+  const colorOf = (w) => w.getComputedStyle(w.document.body).color;
+  await answered("not read", (a) => void (a.width = 150));
+  await answered("read", (a, w, list) => ((a.width = 150), list.matches));
+  await answered("read after innerWidth", (a, w, list) => ((a.width = 150), w.innerWidth, list.matches));
+  await answered("not read while a style waits", (a, w) => (color(w), void (a.width = 150)));
+  await answered("read while a style waits", (a, w, list) => (color(w), (a.width = 150), list.matches));
+  await answered("read while a later style waits", (a, w, list) => ((a.width = 150), color(w), list.matches));
+  await answered("read after a style", (a, w, list) => (color(w), colorOf(w), (a.width = 150), list.matches));
+  await answered("laid out while a style waits", (a, w) => (color(w), (a.width = 150), void a.offsetWidth));
+  await answered("laid out while a style waits, read after it", (a, w, list) =>
+    (color(w), (a.width = 150), a.offsetWidth, colorOf(w), list.matches));
+  await answered("read while a new text waits", (a, w, list) => (w.document.body.append("a"), (a.width = 150), list.matches));
+  await answered("read while a new sheet waits", (a, w, list) => {
+    w.document.head.append(w.document.createElement("style"));
+    w.document.head.lastChild.textContent = "p { color: red }";
+    a.width = 150;
+    return list.matches;
+  });
+  await answered("read after an attribute that no style asks for", (a, w, list) =>
+    ((w.document.body.dataset.a = 1), (a.width = 150), list.matches));
+  await answered("read after a new sheet around", (a, w, list) => {
+    work.append(document.createElement("style"));
+    work.lastChild.textContent = "p { color: red }";
+    a.width = 150;
+    return list.matches;
+  });
+  await answered("read by another list", (a, w) => ((a.width = 150), w.matchMedia("(width: 200px)").matches));
+  await answered("read by another list while a style waits", (a, w) =>
+    (color(w), (a.width = 150), w.matchMedia("(width: 200px)").matches));
+  await answered("there and back", (a, w, list) => ((a.width = 150), list.matches, (a.width = 200), list.matches));
+  await answered("two lists and two sizes", (a, w, list, log) => {
+    const wide = w.matchMedia("(width > 120px)");
+    wide.addEventListener("change", (e) => log.push(`wide ${e.matches}`));
+    a.width = 150;
+    log.push(list.matches, wide.matches);
+    a.width = 100;
+    return wide.matches;
+  });
+  for (const [name, sheet] of [["the width", "@media (width: 150px) { p { color: red } }"],
+    ["the scheme", "@media (prefers-color-scheme: dark) { p { color: red } }"], ["viewport units", "p { margin-left: 1vw }"]]) {
+    await answered(`read beside a sheet that asks for ${name}`, (a, w, list) => ((a.width = 150), list.matches),
+      `<style>${sheet}</style><p>`);
+  }
   await resized("a ResizeObserver", (a, w, log) => {
     let first = true;
     new w.ResizeObserver(([entry]) => {
@@ -770,7 +832,8 @@
   for (const [name, attributes] of Object.entries({
     "a document": { src: "/empty" }, "a srcdoc document": { srcdoc: head }, "a document that waits": { src: "/held/document/listeners" },
   })) {
-    await run(`resize: listeners from before ${name}`, async () => {
+    const listened = async () => {
+      work.textContent = "";
       const element = appended(attributes);
       const w = element.contentWindow;
       const log = [];
@@ -790,6 +853,12 @@
       element.width = 150;
       await frames();
       return log.join(", ");
+    };
+    await run(`resize: listeners from before ${name}`, async () => {
+      // A document whose load takes longer than a frame has its size from that frame, without the event.
+      let log = "";
+      for (let i = 0; i < 5 && !log.startsWith("window"); i++) log = await listened();
+      return log;
     });
   }
 

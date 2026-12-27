@@ -803,8 +803,9 @@ class Document : public Node {
   }
   MediaQueryMatcher& EnsureMediaQueryMatcher();
   // The color scheme that the document prefers changed, and with it every style
-  // of the document. Its media query lists hear of that with the next update of
-  // the styles, before which a script may read the new answer of one.
+  // of the document, or its viewport did while styles waited. Its media query
+  // lists hear of that with the next update of the styles, before which a
+  // script may read the new answer of one, which then fires no `change`.
   void MediaQueryAffectingValueChanged();
   // Null while no navigation has scrolled the document, nor anything else.
   NavigationScroll* ExistingNavigationScroll() const {
