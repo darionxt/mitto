@@ -19565,6 +19565,8 @@ Files:
   native/dom/media_query_list.h
   native/dom/media_query_matcher.cc
   native/dom/media_query_matcher.h
+  native/dom/menu_list_inner_element.cc
+  native/dom/menu_list_inner_element.h
   native/dom/mouse_event.cc
   native/dom/mouse_event.h
   native/dom/mouse_event_geometry.cc
@@ -23553,6 +23555,8 @@ Files of mitto:
   native/dom/media_query_list.h
   native/dom/media_query_matcher.cc
   native/dom/media_query_matcher.h
+  native/dom/menu_list_inner_element.cc
+  native/dom/menu_list_inner_element.h
   native/dom/mime_type.cc
   native/dom/mime_type.h
   native/dom/mime_type_array.cc
