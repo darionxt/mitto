@@ -21,6 +21,7 @@
 namespace mitto {
 
 class Element;
+class InputQueue;
 class PageWindow;
 class ScriptRunner;
 
@@ -28,8 +29,10 @@ class InputReceiver {
  public:
   using Answer = base::RepeatingCallback<void(InputAnswer answer)>;
 
-  // `runner` outlives this. The steps come in tasks of `input`.
+  // `runner` and `queue` outlive this. The steps come in tasks of `input`, each
+  // out of the queue, which holds those behind it.
   InputReceiver(ScriptRunner& runner,
+                InputQueue& queue,
                 scoped_refptr<base::SingleThreadTaskRunner> input,
                 Answer answer);
   InputReceiver(const InputReceiver&) = delete;
@@ -68,6 +71,7 @@ class InputReceiver {
   void Settle(uint64_t call, PageInputOutcome outcome, std::string why);
 
   const raw_ref<ScriptRunner> runner_;
+  const raw_ref<InputQueue> queue_;
   const scoped_refptr<base::SingleThreadTaskRunner> input_;
   const Answer answer_;
   // The calls that have failed and whose End hasn't come.
