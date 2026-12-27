@@ -338,6 +338,7 @@ class LayoutBox : public LayoutBoxModelObject {
 
   // Marks the grid that contains it where a change of its style can move it.
   void UpdateGridPositionAfterStyleChange(const ComputedStyle* old_style);
+  void UpdateScrollSnapMappingAfterStyleChange(const ComputedStyle& old_style);
 
   // Whether `scrollbar-gutter` keeps room for the scrollbar along the block
   // axis.
