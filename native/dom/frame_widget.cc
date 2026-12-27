@@ -513,11 +513,15 @@ void FrameWidget::CallWhenMovesDispatched(
   when_dispatched_.push_back(std::move(done));
 }
 
-const WebMouseEvent* FrameWidget::LastQueuedMove() const {
-  if (!queued_moves_.empty()) {
-    return &queued_moves_.back();
+bool FrameWidget::JoinQueuedMoves(const WebMouseEvent& event) {
+  const bool joins = queued_moves_.empty()
+                         ? !routed_events_.empty() &&
+                               routed_events_.back().event.CanCoalesce(event)
+                         : queued_moves_.back().CanCoalesce(event);
+  if (joins) {
+    HandleMouseEvent(event);
   }
-  return routed_events_.empty() ? nullptr : &routed_events_.back().event;
+  return joins;
 }
 
 bool FrameWidget::HasQueuedMoveFor(
