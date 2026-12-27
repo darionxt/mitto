@@ -23,7 +23,7 @@ _PAGE = """<!DOCTYPE html><title>t</title>
 <style>
   body { margin: 0; height: 600px; }
   #a, #b { position: absolute; top: 200px; left: 300px; width: 120px; height: 40px; }
-  #b { left: 900px; }
+  #b { left: 600px; }
   .box { overflow: auto; width: 300px; height: 200px; }
 </style>
 <script>
@@ -250,7 +250,7 @@ def test_the_mouse_comes_from_outside_and_stays_where_it_was(page: Any) -> None:
 
 
 def test_an_element_that_moves_away_once_is_followed(page: Any) -> None:
-    page.evaluate("a.addEventListener('mouseover', () => { a.style.left = '900px'; b.remove(); }, {once: true}); 0")
+    page.evaluate("a.addEventListener('mouseover', () => { a.style.left = '600px'; b.remove(); }, {once: true}); 0")
     page.click("#a", timeout=_TIMEOUT)
     assert _taken(page) == _clicked("a")
 
