@@ -18,6 +18,12 @@ keyCases.add((() => {
   const long = `<div style="width: 3000px; height: 5000px"></div>`;
   const box = (inside = `<div style="width: 500px; height: 2000px">b</div>`, more = `tabindex="0"`) =>
     `<div id="s" ${more} style="width: 200px; height: 200px; overflow: auto">${inside}</div>${long}`;
+  // Its content, below the legend, is 200px high, and has no scrollbar on any system. It is never narrower than its
+  // content, so an arrow to the right goes to the document.
+  const fieldset = (height, legend = "") =>
+    `<fieldset id="s" tabindex="0" style="width: 200px; height: 220px; margin: 0; border: 0; padding: 0;` +
+    ` overflow: auto; scrollbar-width: none"><legend style="width: 60px; height: 20px; padding: 0">${legend}</legend>` +
+    `<div style="width: 500px; height: ${height}px"></div></fieldset>${long}`;
   const one = (html, keys, more = {}) => ({
     html, skip: ["keydown", "keypress", "keyup", "focus", "blur"], still, report: place, keys, ...more,
   });
@@ -75,6 +81,14 @@ keyCases.add((() => {
       { focus: "s" }),
     "the keys of an element at its end scroll the document": one(box(`<div style="height: 300px"></div>`),
       ["End", "ArrowDown"], { focus: "s" }),
+    // Chrome for Testing 157 on a Mac played the cases of fieldsets, text fields and textareas.
+    "the keys scroll the content of a fieldset": one(fieldset(2000), ["ArrowDown", "PageDown", "ArrowRight"],
+      { focus: "s" }),
+    "an arrow in the legend scrolls the content of its fieldset": one(
+      fieldset(2000, `<a id="a" href="#x" style="display: block; width: 50px; height: 10px"></a>`), ["ArrowDown"],
+      { focus: "a" }),
+    "the keys of a fieldset at its end scroll the document": one(fieldset(300), ["End", "ArrowDown"],
+      { focus: "s" }),
     "Space on a button scrolls nothing": one(`<button id="a">a</button>${long}`, ["Space"],
       { focus: "a", skip: ["keydown", "keypress", "keyup", "focus", "blur", "click"] }),
     "Space on a link scrolls": one(`<a id="a" href="#x">a</a>${long}`, ["Space"], { focus: "a" }),
@@ -89,7 +103,6 @@ keyCases.add((() => {
       `<select id="s" size="4" style="font: 16px Arial">${"abcdefgh".split("").map((o) => `<option>${o}`).join("")}</select>`,
       ["ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown"],
       { focus: "s", skip: ["keydown", "keypress", "keyup", "focus", "blur", "input", "change"] }),
-    // Chrome for Testing 157 on a Mac played the cases of text fields and textareas.
     "typing past the width of a field scrolls it": field("", [..."wwwwwwwwww"]),
     "a field goes back to its start as it loses the focus": field(`value="${text}"`, ["x", "Tab", "Shift+Tab"]),
     "a field goes back behind the listeners of its blur": field(`value="${text}"`, ["x", "Tab"],

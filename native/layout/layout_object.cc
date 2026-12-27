@@ -64,6 +64,8 @@
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/node.h"
 #include "mitto/fonts/font.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/forms/layout_fieldset.h"
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_box_model_object.h"
@@ -380,6 +382,10 @@ void LayoutObject::DestroyAndCleanupAnonymousWrappers() {
   LayoutObject* destroy_root = this;
   for (LayoutObject* parent = destroy_root->Parent();
        parent && parent->IsAnonymous(); parent = parent->Parent()) {
+    // The anonymous fieldset contents wrapper should be kept.
+    if (parent->Parent() && parent->Parent()->IsFieldset()) {
+      break;
+    }
     if (destroy_root->PreviousSibling() || destroy_root->NextSibling()) {
       break;
     }
@@ -426,6 +432,27 @@ bool LayoutObject::IsTextArea() const {
 
 bool LayoutObject::IsTextControlInnerEditor() const {
   return false;
+}
+
+bool LayoutObject::IsFieldset() const {
+  return false;
+}
+
+bool LayoutObject::IsRenderedLegendCandidate() const {
+  // Note, we can't directly use LayoutObject::IsFloating() because in the
+  // case where the legend is a flex/grid item, LayoutObject::IsFloating()
+  // could get set to false, even if the legend's computed style indicates
+  // that it is floating.
+  const Element* const element = GetElement();
+  return element && !IsOutOfFlowPositioned() && !Style().IsFloating() &&
+         element->HasHTMLTagName(u"legend");
+}
+
+bool LayoutObject::IsRenderedLegend() const {
+  // We may not be inserted into the tree yet.
+  const auto* const fieldset = DynamicTo<LayoutFieldset>(Parent());
+  return fieldset && IsRenderedLegendCandidate() &&
+         fieldset->FindInFlowLegend() == this;
 }
 
 const LayoutObject* LayoutObject::ScrollerForTextOverflow() const {
@@ -968,12 +995,18 @@ bool LayoutObject::RequiresAnonymousTableWrappers(
 }
 
 bool LayoutObject::ComputeIsFixedContainer(const ComputedStyle& style) const {
-  // Blink's others have no box here: the root of a view transition, a
-  // fieldset's anonymous box and what a canvas of drawable content holds.
+  // Blink's others have no box here: the root of a view transition and what a
+  // canvas of drawable content holds.
   //
   // The view holds what nothing else does. SVG foreignObjects become such
   // containers, so that descendants of a foreignObject cannot escape it.
   if (IsLayoutView() || IsSVGForeignObject() || IsTextControl()) {
+    return true;
+  }
+  // crbug.com/1153042: If <fieldset> is a fixed container, its anonymous
+  // content box should be a fixed container.
+  if (IsAnonymous() && Parent() && Parent()->IsFieldset() &&
+      Parent()->CanContainFixedPositionObjects()) {
     return true;
   }
   // https://www.w3.org/TR/filter-effects-1/#FilterProperty
@@ -1003,7 +1036,11 @@ bool LayoutObject::ComputeIsFixedContainer(const ComputedStyle& style) const {
 bool LayoutObject::ComputeIsAbsoluteContainer(const ComputedStyle& style,
                                               bool is_fixed_container) const {
   return is_fixed_container || style.GetPosition() != EPosition::kStatic ||
-         style.HasWillChangeProperty(CssPropertyId::kPosition);
+         style.HasWillChangeProperty(CssPropertyId::kPosition) ||
+         // crbug.com/1153042: If <fieldset> is an absolute container, its
+         // anonymous content box should be an absolute container.
+         (IsAnonymous() && Parent() && Parent()->IsFieldset() &&
+          Parent()->CanContainAbsolutePositionObjects());
 }
 
 bool LayoutObject::HasInlineFragments() const {

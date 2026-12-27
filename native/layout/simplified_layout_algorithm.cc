@@ -51,7 +51,7 @@ SimplifiedLayoutAlgorithm::SimplifiedLayoutAlgorithm(
     container_builder_.SetIsHiddenDueToLayout(true);
   }
 
-  if (is_block_flow) {
+  if (is_block_flow && !physical_fragment.IsFieldsetContainer()) {
     container_builder_.SetIsInlineFormattingContext(
         Node().IsInlineFormattingContextRoot());
     container_builder_.SetStyleVariant(physical_fragment.GetStyleVariant());
@@ -99,6 +99,10 @@ SimplifiedLayoutAlgorithm::SimplifiedLayoutAlgorithm(
     DCHECK(!result.IsSelfCollapsing());
     DCHECK(!result.IsPushedByFloats());
     DCHECK_EQ(result.GetAdjoiningObjectTypes(), kAdjoiningNone);
+
+    if (physical_fragment.IsFieldsetContainer()) {
+      container_builder_.SetIsFieldsetContainer();
+    }
   }
 
   if (auto first_baseline = physical_fragment.FirstBaseline())

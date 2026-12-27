@@ -166,8 +166,8 @@ LayoutUnit ScrollOffsetOf(const LayoutBoxModelObject& object,
   return horizontal ? offset.left : offset.top;
 }
 
-// LayoutBoxModelObject::StickyContainer(), without the anonymous ones. That of
-// a cell or a row is the table.
+// LayoutBoxModelObject::StickyContainer(), without the anonymous ones but for
+// the box of a fieldset's content. That of a cell or a row is the table.
 const LayoutBox& StickyContainerOf(const LayoutBoxModelObject& object) {
   const LayoutBox* container;
   if (const auto* const cell = DynamicTo<LayoutTableCell>(object)) {
@@ -177,7 +177,8 @@ const LayoutBox& StickyContainerOf(const LayoutBoxModelObject& object) {
   } else {
     container = object.ContainingBlock();
   }
-  while (container->IsAnonymous()) {
+  while (container->IsAnonymous() &&
+         !(container->Parent() && container->Parent()->IsFieldset())) {
     container = container->ContainingBlock();
   }
   return *container;

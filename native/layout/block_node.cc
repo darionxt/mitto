@@ -21,6 +21,8 @@
 #include "mitto/layout/constraint_space_builder.h"
 #include "mitto/layout/disable_layout_side_effects_scope.h"
 #include "mitto/layout/flex/flex_layout_algorithm.h"
+#include "mitto/layout/forms/fieldset_layout_algorithm.h"
+#include "mitto/layout/forms/layout_fieldset.h"
 #include "mitto/layout/fragment_repeater.h"
 #include "mitto/layout/fragmentation_utils.h"
 #include "mitto/layout/frame_set_layout_algorithm.h"
@@ -67,15 +69,6 @@ NOINLINE void CreateAlgorithmAndRun(const LayoutAlgorithmParams& params,
   callback(&algorithm);
 }
 
-// Whether Chrome lays the content of the box out in columns and this does not
-// yet: that of a fieldset, for which Blink makes a box of its own.
-bool LacksColumns(const LayoutBox& box) {
-  const Node* const node = box.GetNode();
-  return box.IsLayoutBlockFlow() && box.Style().SpecifiesColumns() && node &&
-         node->IsElementNode() &&
-         static_cast<const Element&>(*node).HasHTMLTagName(u"fieldset");
-}
-
 // What the min-content size of a control is that a percentage of its container
 // makes as narrow as that is. Blink's other controls of the kind, a `select`, a
 // file input and a range, and a horizontal `marquee`, have no sizes here yet.
@@ -102,11 +95,9 @@ template <typename Callback>
 NOINLINE void DetermineAlgorithmAndRun(const LayoutAlgorithmParams& params,
                                        const Callback& callback) {
   const LayoutBox& box = *params.node.GetLayoutBox();
-  if (((box.IsFlexibleBox() || box.IsLayoutGrid()) &&
-       HasPartsWithoutBoxes(box)) ||
-      LacksColumns(box)) {
-    // The box lacks the parts that Chrome lays out in it, or its content is not
-    // laid out in columns yet.
+  if ((box.IsFlexibleBox() || box.IsLayoutGrid()) &&
+      HasPartsWithoutBoxes(box)) {
+    // The box lacks the parts that Chrome lays out in it.
     box.View()->SetHasStandInLayout();
   }
   if (box.IsFlexibleBox()) {
@@ -121,6 +112,8 @@ NOINLINE void DetermineAlgorithmAndRun(const LayoutAlgorithmParams& params,
     CreateAlgorithmAndRun<GridLayoutAlgorithm>(params, callback);
   } else if (box.IsLayoutReplaced()) {
     CreateAlgorithmAndRun<ReplacedLayoutAlgorithm>(params, callback);
+  } else if (box.IsFieldset()) {
+    CreateAlgorithmAndRun<FieldsetLayoutAlgorithm>(params, callback);
   } else if (box.IsFrameSet()) {
     CreateAlgorithmAndRun<FrameSetLayoutAlgorithm>(params, callback);
   } else if (box.IsMulticolContainer()) {
@@ -794,6 +787,17 @@ MinMaxSizesResult BlockNode::ComputeMinMaxSizes(
   return *result;
 }
 
+BlockNode BlockNode::GetRenderedLegend() const {
+  const auto* const fieldset = DynamicTo<LayoutFieldset>(box_.Get());
+  return BlockNode(fieldset ? fieldset->FindInFlowLegend() : nullptr);
+}
+
+BlockNode BlockNode::GetFieldsetContent() const {
+  const auto* const fieldset = DynamicTo<LayoutFieldset>(box_.Get());
+  return BlockNode(fieldset ? fieldset->FindAnonymousFieldsetContentBox()
+                            : nullptr);
+}
+
 BlockNode BlockNode::NextBlockSibling() const {
   LayoutObject* next_sibling = box_->NextSibling();
 
@@ -868,6 +872,7 @@ bool BlockNode::UseParentPercentageResolutionBlockSizeForChildren() const {
   }
 
   const ComputedStyle& style = Style();
+  const bool in_quirks_mode = GetDocument().InQuirksMode();
   // Anonymous blocks should not impede percentage resolution on a child.
   // Examples of such anonymous blocks are blocks wrapped around inlines that
   // have block siblings (from the CSS spec). An implementation detail, ruby
@@ -875,6 +880,9 @@ bool BlockNode::UseParentPercentageResolutionBlockSizeForChildren() const {
   // of anonymous objects, such as table-cells, will be treated just as if they
   // were non-anonymous.
   if (box_->IsAnonymous()) {
+    if (!in_quirks_mode && box_->Parent() && box_->Parent()->IsFieldset()) {
+      return false;
+    }
     const EDisplay display = style.Display();
     return display == EDisplay::kBlock || display == EDisplay::kInlineBlock ||
            display == EDisplay::kFlowRoot;
@@ -882,7 +890,7 @@ bool BlockNode::UseParentPercentageResolutionBlockSizeForChildren() const {
 
   // For quirks mode, we skip most auto-height containing blocks when computing
   // percentages.
-  if (!GetDocument().InQuirksMode() || !style.LogicalHeight().IsAuto()) {
+  if (!in_quirks_mode || !style.LogicalHeight().IsAuto()) {
     return false;
   }
 
