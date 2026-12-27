@@ -47,6 +47,7 @@
 #include "base/check.h"
 #include "base/notreached.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/editing_commands_utilities.h"
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/flat_tree.h"
@@ -142,13 +143,6 @@ bool IsEmptyTableCell(const Node* node) {
       layout_object->SlowFirstChild();
   return !child_layout_object ||
          (child_layout_object->IsBR() && !child_layout_object->NextSibling());
-}
-
-bool IsTableCell(const Node& node) {
-  const LayoutObject* const layout_object = node.GetLayoutObject();
-  return layout_object ? layout_object->IsTableCell()
-                       : IsHTMLElementNamed(node, u"td") ||
-                             IsHTMLElementNamed(node, u"th");
 }
 
 // EnclosingTableCell(): whether there is a table cell around `position`, in the
