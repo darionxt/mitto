@@ -1942,7 +1942,7 @@ Known Gaps of scrolling:
 - A script that scrolls in a document with a box that layout only stands in for reports the member ([Geometry](#geometry)).
 - An element that scrolls and gets `content-visibility: hidden` itself loses its offset, which Chrome gives back once it lays the content out again.
 - Where a side of the viewport of a window that is not maximised comes to half a pixel of the display, such as 610 at 125%, which is 762.5 of them, a Page takes the whole number above. Chrome gives an `innerHeight` of 610 for both, by how high its window is.
-- No user scrolls, and there are no pinch gestures, so nothing moves the visual viewport in the layout viewport.
+- A user scrolls with the keys and the wheel alone ([Input](#input)), and there are no pinch gestures, so nothing moves the visual viewport in the layout viewport.
 - Chrome has laid a loaded page out before a script adds the first `resize` listener of its `visualViewport`, and a Page may not have, as it lays out when something asks for it. Then the listener does not hear of a change that a script made since the last frame, before it added the listener.
 
 ### Paint worklets
