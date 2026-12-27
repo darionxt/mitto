@@ -34,6 +34,8 @@ class SvgResourceTargets {
   // shadow root, or null.
   Element* Find(const Node& scope_root, const std::u16string& id);
 
+  size_t GetSizeForTesting() const { return elements_.size(); }
+
  private:
   // The number of the trees that the rest is of.
   uint64_t dom_tree_version_ = 0;
@@ -41,6 +43,8 @@ class SvgResourceTargets {
   // before a tree changes.
   std::map<std::pair<const Node*, std::u16string>, size_t> index_;
   WeakHeapVector<Element> elements_;
+  // How many of `elements_` are null.
+  size_t missing_count_ = 0;
 };
 
 }  // namespace mitto

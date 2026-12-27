@@ -25,6 +25,7 @@
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/dom/box_tree.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/node_list.h"
@@ -41,6 +42,7 @@
 #include "mitto/layout/svg/layout_svg_text.h"
 #include "mitto/layout/svg/svg_layout_support.h"
 #include "mitto/layout/svg/svg_markers.h"
+#include "mitto/layout/svg/svg_resource_targets.h"
 #include "mitto/test/dom/boxed_document.h"
 #include "mitto/test/unit_test.h"
 #include "ui/gfx/geometry/point_f.h"
@@ -465,6 +467,29 @@ TEST(SvgHitTestTest, BoundsOfMarkersInMarkers) {
   EXPECT_EQ(document.BoundsOf(u"path"), "0 0 41 41");
 }
 
+// As Chrome 157 has it: the first reference that gets to the circle breaks it,
+// so the second path's marker has no marker of its own in it.
+TEST(SvgHitTestTest, BoundsOfMarkersInACircle) {
+  const HitDocument document(
+      uR"HTML(
+    <svg id="svg" width="300" height="100">
+      <g id="group">
+        <path id="first" d="M0 0h10" marker-start="url(#a)"/>
+        <path d="M100 0h10" marker-end="url(#b)"/>
+      </g>
+      <marker id="a" markerUnits="userSpaceOnUse">
+        <path d="M0 0h20v20" marker-end="url(#b)"/>
+      </marker>
+      <marker id="b" markerUnits="userSpaceOnUse">
+        <path d="M0 0h40v40" marker-end="url(#a)"/>
+      </marker>
+    </svg>
+  )HTML");
+
+  EXPECT_EQ(document.BoundsOf(u"first"), "0 0 60 60");
+  EXPECT_EQ(document.BoundsOf(u"group"), "0 0 150 60");
+}
+
 TEST(SvgHitTestTest, ResourcesOfTreesThatChange) {
   const HitDocument document(
       uR"HTML(
@@ -484,6 +509,25 @@ TEST(SvgHitTestTest, ResourcesOfTreesThatChange) {
   other.SetAttributeWithoutValidation(u"id", u"other");
   document.LayOut();
   EXPECT_EQ(document.HitTest(75, 50), "rect");
+}
+
+TEST(SvgHitTestTest, ResourcesThatAreMissing) {
+  const HitDocument document(u"<svg><clipPath id='clip'/></svg>");
+  SvgResourceTargets& targets = document.View().GetSvgResourceTargets();
+  Element* const clip = &document.ById(u"clip");
+  EXPECT_TRUE(targets.Find(*document, u"clip") == clip);
+
+  // More than are kept.
+  constexpr int kMissing = 2500;
+  int found = 0;
+  for (int i = 0; i < kMissing; ++i) {
+    const std::u16string id =
+        base::StrCat({u"missing", base::NumberToString16(i)});
+    found += targets.Find(*document, id) != nullptr;
+  }
+  EXPECT_EQ(found, 0);
+  EXPECT_TRUE(targets.Find(*document, u"clip") == clip);
+  EXPECT_EQ(targets.GetSizeForTesting(), 1001u);
 }
 
 }  // namespace mitto
