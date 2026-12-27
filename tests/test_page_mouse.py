@@ -934,7 +934,7 @@ def test_a_layout_under_a_mouse_that_rests_asks_for_a_frame(page: Any) -> None:
     )
 
 
-def test_an_element_of_a_frame_that_goes_is_not_hovered(page: Any) -> None:
+def test_an_element_of_a_frame_that_goes_is_neither_hovered_nor_active(page: Any) -> None:
     page.evaluate(
         """new Promise((resolve) => {
           document.body.innerHTML = '<iframe style="border: 0; position: absolute; left: 0; top: 0"></iframe>';
@@ -945,17 +945,26 @@ def test_an_element_of_a_frame_that_goes_is_not_hovered(page: Any) -> None:
         timeout=_TIMEOUT,
     )
     _move(page, 50, 50)
+    page.mouse.down(timeout=_TIMEOUT)
     result = page.evaluate(
         """{
           const frame = document.querySelector("iframe");
           const inner = frame.contentDocument.querySelector("#inner");
-          const before = inner.matches(":hover");
+          const states = [];
+          const look = () => {
+            for (const element of [inner, inner.parentNode]) {
+              states.push(element.matches(":hover"), element.matches(":active"));
+            }
+          };
+          look();
           frame.remove();
-          [before, inner.matches(":hover"), inner.parentNode.matches(":hover")];
+          look();
+          states;
         }""",
         timeout=_TIMEOUT,
     )
-    assert result == [True, False, False]
+    page.mouse.up(timeout=_TIMEOUT)
+    assert result == [True] * 4 + [False] * 4
 
 
 # By the source of CursorManager in Chrome's browser process, which hides the cursor on Windows while a user types, and of

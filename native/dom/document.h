@@ -569,6 +569,8 @@ class Document : public Node {
   // fire an event.
   void UpdateHoverActiveState(const HitTestRequest& request,
                               Element* inner_element);
+  // Shutdown(): none has either state any more, as their boxes are gone.
+  void ClearHoverAndActive();
   // The boxes of a hovered element have gone with it from the flat tree: the
   // nearest one around it that is left is what the mouse is over, until a task
   // has looked again.
