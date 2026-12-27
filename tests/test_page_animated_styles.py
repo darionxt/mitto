@@ -91,6 +91,8 @@ _VALUE_CASES: list[tuple[str, str, str, dict[float, str]]] = [
     ("color", "['black', 'orange']", "", {0.3: "rgb(77, 50, 0)", 0.6: "rgb(153, 99, 0)"}),
     ("color", "['green']", "color: rgb(255, 255, 0)", {0.3: "rgb(179, 217, 0)", 1: "rgb(0, 128, 0)"}),
     ("background-color", "['transparent', 'blue']", "", {0.5: "rgba(0, 0, 255, 0.5)"}),
+    # In Chrome 157, a legacy color underneath is one of oklab() only on its way.
+    ("background-color", "['oklch(45% 0.2 264)']", "background-color: red", {0: "rgb(255, 0, 0)"}),
     ("border-top-color", "['currentcolor', 'rgb(100, 0, 0)']", "color: rgb(0, 0, 100)", {0.5: "rgb(50, 0, 50)"}),
     ("fill", "['none', 'red']", "", {0.4: "none", 0.5: "rgb(255, 0, 0)"}),
     ("stroke", "['black', 'orange']", "", {0.3: "rgb(77, 50, 0)"}),
@@ -810,6 +812,36 @@ def test_commit_styles(program: Path) -> None:
         "records": ["style"],
         "order": "17",
     }
+
+
+def test_commit_styles_with_a_new_writing_direction(program: Path) -> None:
+    """commitStyles() takes in the end of an animation. But the first style of an element, and one with another direction,
+    updates the animations with logical properties once more in Blink, and their end is outside then. Chrome 157 fails two
+    subtests of commitStyles.html by it."""
+    got = _evaluate(
+        program,
+        """
+        const commit = (element, keyframes) => {
+          const animation = element.animate(keyframes, { duration: 1 });
+          animation.finish();
+          animation.commitStyles();
+          return [element.style.marginLeft, element.style.marginRight];
+        };
+        const logical = { marginInlineStart: '20px' };
+        const shown = add('margin-left: 10px');
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const values = [commit(shown, logical)];
+        values.push(commit(add('margin-left: 10px'), logical));
+        values.push(commit(add('margin-left: 10px'), { marginLeft: '20px' }));
+        const read_before = add('margin-left: 10px');
+        read(read_before, 'margin-left');
+        values.push(commit(read_before, logical));
+        read_before.style.direction = 'rtl';
+        values.push(commit(read_before, logical), commit(read_before, logical));
+        return values;
+        """,
+    )
+    assert got == [["20px", ""], ["10px", ""], ["20px", ""], ["20px", ""], ["20px", "0px"], ["20px", "20px"]]
 
 
 def test_commit_styles_of_transforms(program: Path) -> None:

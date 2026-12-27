@@ -47,6 +47,7 @@
 #include <optional>
 #include <string>
 
+#include "base/containers/enum_set.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/dom/animation/animation_time_delta.h"
 #include "mitto/style/timing_function.h"
@@ -71,6 +72,20 @@ struct Timing {
     kAlternate,
     kAlternateReverse,
   };
+
+  // What updateTiming() can change.
+  enum class Member : uint8_t {
+    kDirection,
+    kDuration,
+    kEndDelay,
+    kFillMode,
+    kIterationCount,
+    kIterationStart,
+    kStartDelay,
+    kTimingFunction,
+  };
+  using Members =
+      base::EnumSet<Member, Member::kDirection, Member::kTimingFunction>;
 
   // The effect's times once they are resolved.
   struct NormalizedTiming {
@@ -105,6 +120,7 @@ struct Timing {
   Timing& operator=(const Timing&);
   ~Timing();
 
+  // Whether the timing is the same, whoever set it.
   bool operator==(const Timing& other) const;
 
   void AssertValid() const;
@@ -143,6 +159,8 @@ struct Timing {
   PlaybackDirection direction = PlaybackDirection::kNormal;
   // Never null.
   scoped_refptr<const TimingFunction> timing_function;
+  // What a script has set, which the style of a CSS animation no longer does.
+  Members overrides;
 };
 
 }  // namespace mitto
