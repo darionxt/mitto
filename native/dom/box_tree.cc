@@ -1488,10 +1488,16 @@ bool BoxTree::ForbidsScrollbars() const {
       svg_root && svg_root->IsEmbeddedThroughFrameContainingSVGDocument()) {
     return true;
   }
+  // The attribute is HTMLFrameElementBase's, so that of an object doesn't
+  // count.
   const Window* const window = document_->DefaultView();
-  const Element* const owner = window ? window->FrameElement() : nullptr;
+  const Frame* const frame = window ? window->GetFrame() : nullptr;
+  const Element* const owner = frame ? frame->Owner() : nullptr;
   const std::u16string* const scrolling =
-      owner ? owner->FindAttribute(u"scrolling") : nullptr;
+      owner && (owner->HasHTMLTagName(u"iframe") ||
+                owner->HasHTMLTagName(u"frame"))
+          ? owner->FindAttribute(u"scrolling")
+          : nullptr;
   return scrolling &&
          (base::EqualsCaseInsensitiveASCII(*scrolling, u"off") ||
           base::EqualsCaseInsensitiveASCII(*scrolling, u"noscroll") ||

@@ -120,6 +120,7 @@ struct StyleChangeTask;
 class CacheStorage;
 class CacheStorageHost;
 class IndexedDbHost;
+class IntersectionObserverController;
 class StorageBucketHost;
 class CookieStore;
 class Storage;
@@ -393,6 +394,12 @@ class Window final : public WindowProperties, public ExecutionContext {
     return resize_observer_controller_.Get();
   }
   ResizeObserverController& EnsureResizeObserverController();
+  // Document::GetIntersectionObserverController(): those that observe an
+  // element of the window's document, or null while there were none.
+  IntersectionObserverController* GetIntersectionObserverController() const {
+    return intersection_observer_controller_.Get();
+  }
+  IntersectionObserverController& EnsureIntersectionObserverController();
   mitto::StyleMedia* StyleMedia();
   mitto::Navigation* Navigation();
   CustomElementRegistry* CustomElements();
@@ -788,6 +795,8 @@ class Window final : public WindowProperties, public ExecutionContext {
   cppgc::Member<mitto::VisualViewport> visual_viewport_;
   cppgc::Member<mitto::Viewport> viewport_;
   cppgc::Member<ResizeObserverController> resize_observer_controller_;
+  cppgc::Member<IntersectionObserverController>
+      intersection_observer_controller_;
   cppgc::Member<mitto::StyleMedia> style_media_;
   cppgc::Member<mitto::Navigation> navigation_;
   cppgc::Member<Modulator> modulator_;

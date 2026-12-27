@@ -15,14 +15,11 @@
 
 #include <stddef.h>
 
-#include <vector>
-
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/resize_observer_utilities.h"
 #include "v8/include/cppgc/member.h"
-#include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-function.h"
 #include "v8/include/v8-local-handle.h"
@@ -36,7 +33,6 @@ struct ResizeObserverOptions;
 
 class Element;
 class ResizeObservation;
-class ResizeObserverEntry;
 
 class ResizeObserver final : public bindings::ScriptWrappable {
  public:
@@ -74,9 +70,6 @@ class ResizeObserver final : public bindings::ScriptWrappable {
 
  private:
   void ObserveInternal(Element& target, ResizeObserverBoxOptions box_option);
-  // InvokeAndReportException(), with the observer as `this`.
-  void InvokeCallback(
-      const std::vector<cppgc::Persistent<ResizeObserverEntry>>& entries);
 
   v8::TracedReference<v8::Function> callback_;
   // It runs only while the callback's realm and the one that gave it have

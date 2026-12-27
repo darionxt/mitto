@@ -89,6 +89,7 @@ class DOMStringMap;
 class ElementAnimations;
 class Element;
 class CustomElementRegistry;
+class ElementIntersectionObserverData;
 class InlineCSSStyleDeclaration;
 class ComputedStyleMaps;
 class InlineStylePropertyMap;
@@ -820,6 +821,12 @@ class Element : public Node {
     return resize_observer_data_.Get();
   }
   ResizeObserverData& EnsureResizeObserverData();
+  // The IntersectionObservers that observe it or have it as their root, or null
+  // if none ever did.
+  ElementIntersectionObserverData* GetIntersectionObserverData() const {
+    return intersection_observer_data_.Get();
+  }
+  ElementIntersectionObserverData& EnsureIntersectionObserverData();
   // Its size as @container sees it, which its layout tells, or null.
   ContainerSize* GetContainerSize() const { return container_size_.get(); }
   ContainerSize& EnsureContainerSize();
@@ -1375,6 +1382,7 @@ class Element : public Node {
   cppgc::Member<PseudoElementData> pseudo_elements_;
   cppgc::Member<ElementAnimations> element_animations_;
   cppgc::Member<ResizeObserverData> resize_observer_data_;
+  cppgc::Member<ElementIntersectionObserverData> intersection_observer_data_;
   std::unique_ptr<ContainerSize> container_size_;
   std::unique_ptr<OutOfFlowData> out_of_flow_data_;
   gfx::Vector2dF saved_layer_scroll_offset_;
