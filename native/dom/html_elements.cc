@@ -112,6 +112,7 @@
 #include "mitto/dom/html_video_element.h"
 #include "mitto/dom/image_loader.h"
 #include "mitto/dom/media_query_list.h"
+#include "mitto/dom/media_query_list_listener.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
@@ -684,12 +685,33 @@ const bindings::WrapperTypeInfo* HTMLPictureElement::GetWrapperTypeInfo()
 }
 
 // Upstream: third_party/blink/renderer/core/html/html_picture_element.cc
-void HTMLPictureElement::SourceChanged() {
+void HTMLPictureElement::SourceChanged(ImageSourceChangeType change_type) {
+  const ImageLoader::UpdateFromElementBehavior behavior =
+      change_type == ImageSourceChangeType::kMedia
+          ? ImageLoader::kUpdateSizeChanged
+          : ImageLoader::kUpdateNormal;
   for (Node* child = FirstChild(); child; child = child->NextSibling()) {
     if (child->IsElementNode() &&
         static_cast<Element*>(child)->HasHTMLTagName(u"img")) {
-      static_cast<HTMLImageElement*>(child)->SelectSourceURL(
-          ImageLoader::kUpdateNormal);
+      static_cast<HTMLImageElement*>(child)->SelectSourceURL(behavior);
+    }
+  }
+}
+
+void HTMLPictureElement::AddListenerToSourceChildren() {
+  for (Node* child = FirstChild(); child; child = child->NextSibling()) {
+    if (child->IsElementNode() &&
+        static_cast<Element*>(child)->HasHTMLTagName(u"source")) {
+      static_cast<HTMLSourceElement*>(child)->AddMediaQueryListListener();
+    }
+  }
+}
+
+void HTMLPictureElement::RemoveListenerFromSourceChildren() {
+  for (Node* child = FirstChild(); child; child = child->NextSibling()) {
+    if (child->IsElementNode() &&
+        static_cast<Element*>(child)->HasHTMLTagName(u"source")) {
+      static_cast<HTMLSourceElement*>(child)->RemoveMediaQueryListListener();
     }
   }
 }
@@ -726,8 +748,33 @@ HTMLSourceElement* HTMLSourceElement::Create(Document& document) {
   return bindings::MakeGarbageCollected<HTMLSourceElement>(document);
 }
 
+class HTMLSourceElement::Listener final : public MediaQueryListListener {
+ public:
+  explicit Listener(HTMLSourceElement& element) : element_(&element) {}
+
+  void NotifyMediaQueryChanged() override {
+    element_->NotifyMediaQueryChanged();
+  }
+  void Trace(cppgc::Visitor* visitor) const override {
+    visitor->Trace(element_);
+    MediaQueryListListener::Trace(visitor);
+  }
+
+ private:
+  const cppgc::Member<HTMLSourceElement> element_;
+};
+
 HTMLSourceElement::HTMLSourceElement(Document& document)
-    : HTMLElement(document, u"source") {}
+    : HTMLElement(document, u"source"),
+      listener_(bindings::MakeGarbageCollected<Listener>(*this)) {}
+
+HTMLSourceElement::~HTMLSourceElement() = default;
+
+void HTMLSourceElement::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(media_query_list_);
+  visitor->Trace(listener_);
+  HTMLElement::Trace(visitor);
+}
 
 const bindings::WrapperTypeInfo* HTMLSourceElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLSourceElement::kWrapperTypeInfo;
@@ -1193,9 +1240,45 @@ HTMLPictureElement* PictureParent(Node* parent) {
 }  // namespace
 
 // Upstream: third_party/blink/renderer/core/html/html_source_element.cc
+void HTMLSourceElement::CreateMediaQueryList(const std::u16string* media) {
+  RemoveMediaQueryListListener();
+  media_query_list_ =
+      media && !media->empty()
+          ? MediaQueryList::CreateForAttribute(GetDocument(), *media)
+          : nullptr;
+  AddMediaQueryListListener();
+}
+
+void HTMLSourceElement::AddMediaQueryListListener() {
+  if (media_query_list_) {
+    media_query_list_->AddListener(*listener_);
+  }
+}
+
+void HTMLSourceElement::RemoveMediaQueryListListener() {
+  if (media_query_list_) {
+    media_query_list_->RemoveListener(*listener_);
+  }
+}
+
 bool HTMLSourceElement::MediaQueryMatches() const {
-  const std::u16string* const media = FindAttribute(u"media");
-  return !media || MediaAttributeMatches(GetDocument(), *media);
+  return !media_query_list_ || media_query_list_->Matches();
+}
+
+void HTMLSourceElement::NotifyMediaQueryChanged() {
+  if (HTMLPictureElement* const picture = PictureParent(ParentNode())) {
+    picture->SourceChanged(ImageSourceChangeType::kMedia);
+  }
+}
+
+void HTMLSourceElement::DidCloneAttributes() {
+  HTMLElement::DidCloneAttributes();
+  CreateMediaQueryList(FindAttribute(u"media"));
+}
+
+void HTMLSourceElement::DidMoveToNewDocument(Document& old_document) {
+  CreateMediaQueryList(FindAttribute(u"media"));
+  HTMLElement::DidMoveToNewDocument(old_document);
 }
 
 Node::InsertionNotificationRequest HTMLSourceElement::InsertedInto(
@@ -1208,17 +1291,21 @@ Node::InsertionNotificationRequest HTMLSourceElement::InsertedInto(
   }
   if (parent == &insertion_point) {
     if (HTMLPictureElement* const picture = PictureParent(parent)) {
-      picture->SourceChanged();
+      picture->SourceChanged(ImageSourceChangeType::kAdded);
     }
   }
   return InsertionNotificationRequest::kInsertionDone;
 }
 
 void HTMLSourceElement::RemovedFrom(Node& insertion_point) {
-  if (!ParentNode()) {
-    if (HTMLPictureElement* const picture = PictureParent(&insertion_point)) {
-      picture->SourceChanged();
+  if (ParentNode()) {
+    if (PictureParent(ParentNode())) {
+      RemoveMediaQueryListListener();
     }
+  } else if (HTMLPictureElement* const picture =
+                 PictureParent(&insertion_point)) {
+    RemoveMediaQueryListListener();
+    picture->SourceChanged(ImageSourceChangeType::kRemoved);
   }
   HTMLElement::RemovedFrom(insertion_point);
 }
@@ -1227,11 +1314,14 @@ void HTMLSourceElement::AttributeChanged(const QualifiedName& name,
                                          const std::u16string* old_value,
                                          const std::u16string* new_value) {
   HTMLElement::AttributeChanged(name, old_value, new_value);
+  if (!name.namespace_uri && name.local_name == u"media") {
+    CreateMediaQueryList(new_value);
+  }
   if (!name.namespace_uri &&
       (name.local_name == u"srcset" || name.local_name == u"sizes" ||
        name.local_name == u"media" || name.local_name == u"type")) {
     if (HTMLPictureElement* const picture = PictureParent(ParentNode())) {
-      picture->SourceChanged();
+      picture->SourceChanged(ImageSourceChangeType::kAttribute);
     }
   }
 }

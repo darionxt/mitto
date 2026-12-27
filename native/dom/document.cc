@@ -2216,6 +2216,9 @@ void Document::LayoutViewportWasResized(ViewportChange change) {
   } else if (media_query_matcher_) {
     media_query_matcher_->MediaFeaturesChanged();
   }
+  if (media_query_matcher_) {
+    media_query_matcher_->ViewportChanged();
+  }
   // `load_event_progress_` starts as completed, so it does not say whether the
   // document has loaded. Chrome's first frame lays the document out, after it
   // has given the viewport its first size.
@@ -2306,20 +2309,24 @@ namespace {
 
 enum class FramesIn { kDocument, kDocumentAndFrames };
 
-// Whether someone in a frame of the document in `window` listens for `resize`.
+// Whether something in a frame of the document in `window` listens for `resize`
+// or goes by the viewport as an image does that picks its source by it.
 // Of the frames in that one too, and there a document counts as well whose
 // transitions a new size may start.
 bool HasFrameThatAwaitsResize(const Window& window, FramesIn which) {
   const Frame* const frame = window.GetFrame();
   for (size_t i = 0; frame && i < frame->ChildCount(); ++i) {
     const Window* const child = frame->ChildAt(i)->DomWindow();
+    const Document* const document =
+        child && child->HasDocument() ? &child->GetDocument() : nullptr;
     const FrameScrolling* const scrolling =
-        child && child->HasDocument()
-            ? child->GetDocument().ExistingFrameScrolling()
-            : nullptr;
+        document ? document->ExistingFrameScrolling() : nullptr;
+    const MediaQueryMatcher* const matcher =
+        document ? document->GetMediaQueryMatcher() : nullptr;
     if ((scrolling && scrolling->AwaitsResize()) ||
+        (matcher && matcher->HasListenerOfViewport()) ||
         (child && which == FramesIn::kDocumentAndFrames &&
-         ((child->HasDocument() && child->GetDocument().MayAnimateStyles()) ||
+         ((document && document->MayAnimateStyles()) ||
           HasFrameThatAwaitsResize(*child, which)))) {
       return true;
     }

@@ -41,6 +41,7 @@
 #include "mitto/css/media_query_parser.h"
 #include "mitto/css/media_values.h"
 #include "mitto/dom/event_target.h"
+#include "mitto/dom/heap_vector.h"
 #include "mitto/page_messages.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -50,6 +51,7 @@
 namespace mitto {
 
 class Document;
+class MediaQueryListListener;
 class MediaQueryMatcher;
 class Window;
 
@@ -82,6 +84,10 @@ class MediaQueryList final : public EventTarget {
  public:
   // The list of `query`, which `window` evaluates.
   static MediaQueryList* Create(Window* window, const std::u16string& query);
+  // The list of `media`, the media attribute of an element of `document`, or
+  // null in a document with no window.
+  static MediaQueryList* CreateForAttribute(Document& document,
+                                            const std::u16string& media);
 
   MediaQueryList(Window* window,
                  MediaQueryMatcher& matcher,
@@ -97,9 +103,17 @@ class MediaQueryList final : public EventTarget {
   void AddDeprecatedListener(v8::Local<v8::Object> listener);
   void RemoveDeprecatedListener(v8::Local<v8::Object> listener);
 
+  // Of something other than a script.
+  void AddListener(MediaQueryListListener& listener);
+  void RemoveListener(const MediaQueryListListener& listener);
+  bool HasListener() const { return !listeners_.empty(); }
+
   // What its matcher calls once a media feature may have changed: whether its
-  // `change` is to fire.
+  // `change` is to fire. It has the matcher call its listeners.
   bool MediaFeaturesChanged();
+  // Whether the answer is another than at the last call, which a script's read
+  // is too, so that one which a script saw first fires no event.
+  bool UpdateMatches();
   // Whether the answers so far went by the viewport.
   bool IsViewportDependent() const {
     return result_flags_.is_viewport_dependent;
@@ -109,14 +123,11 @@ class MediaQueryList final : public EventTarget {
   void ListenersChanged(std::u16string_view type) override;
 
  private:
-  // Whether the answer is another than at the last call, which a script's read
-  // is too, so that one which a script saw first fires no event.
-  bool UpdateMatches();
-
   const cppgc::Member<Window> window_;
   const cppgc::Member<MediaQueryMatcher> matcher_;
   const std::unique_ptr<MediaQuerySet> media_;
   MediaQueryResultFlags result_flags_;
+  HeapVector<MediaQueryListListener> listeners_;
   bool matches_ = false;
 };
 

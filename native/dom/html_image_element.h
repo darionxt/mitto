@@ -111,6 +111,8 @@ class HTMLImageElement final : public HTMLElement {
   // Picks the source anew, and loads it unless the viewport's change gave
   // the same URL.
   void SelectSourceURL(ImageLoader::UpdateFromElementBehavior behavior);
+  // The viewport of its document has another size.
+  void NotifyViewportChanged();
   // Blink's StartLoadingImageDocument(): an image document's img, whose
   // image is `content`, the document's own response, which its loader feeds,
   // and whose src is then the document's URL, which fetches nothing.
@@ -140,6 +142,8 @@ class HTMLImageElement final : public HTMLElement {
   float ImageDevicePixelRatio() const { return image_device_pixel_ratio_; }
 
  private:
+  class ViewportChangeListener;
+
   void ResetFormOwner();
 
   // The image's part of AttributeChanged(), which a clone's attributes go
@@ -157,6 +161,8 @@ class HTMLImageElement final : public HTMLElement {
   bool AllowAutoSizes() const;
 
   cppgc::Member<ImageLoader> image_loader_;
+  // While srcset gave the source.
+  cppgc::Member<ViewportChangeListener> listener_;
   // The source element whose srcset gave the source, if any.
   cppgc::Member<HTMLSourceElement> source_;
   std::optional<std::u16string> best_fit_image_url_;

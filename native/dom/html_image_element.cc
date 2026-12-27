@@ -43,6 +43,8 @@
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_srcset_parser.h"
 #include "mitto/dom/media_query_list.h"
+#include "mitto/dom/media_query_list_listener.h"
+#include "mitto/dom/media_query_matcher.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/style_version.h"
@@ -123,6 +125,22 @@ HTMLImageElement* HTMLImageElement::CreateForJSConstructor(
   return image;
 }
 
+class HTMLImageElement::ViewportChangeListener final
+    : public MediaQueryListListener {
+ public:
+  explicit ViewportChangeListener(HTMLImageElement& element)
+      : element_(&element) {}
+
+  void NotifyMediaQueryChanged() override { element_->NotifyViewportChanged(); }
+  void Trace(cppgc::Visitor* visitor) const override {
+    visitor->Trace(element_);
+    MediaQueryListListener::Trace(visitor);
+  }
+
+ private:
+  const cppgc::Member<HTMLImageElement> element_;
+};
+
 HTMLImageElement::HTMLImageElement(Document& document)
     : HTMLElement(document, u"img"),
       image_loader_(bindings::MakeGarbageCollected<ImageLoader>(*this)) {}
@@ -139,6 +157,7 @@ const bindings::WrapperTypeInfo* HTMLImageElement::GetWrapperTypeInfo() const {
 
 void HTMLImageElement::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(image_loader_);
+  visitor->Trace(listener_);
   visitor->Trace(source_);
   visitor->Trace(form_);
   HTMLElement::Trace(visitor);
@@ -350,11 +369,16 @@ Node::InsertionNotificationRequest HTMLImageElement::InsertedInto(
                                       &HighestAncestorOrSelf(*form_)) {
     ResetFormOwner();
   }
-  // An img that goes into a picture picks its source anew.
-  Node* const parent = ParentNode();
-  if (parent && parent == &insertion_point &&
-      AsHtmlElement<HTMLPictureElement>(parent, u"picture")) {
-    SelectSourceURL(ImageLoader::kUpdateIgnorePreviousError);
+  if (listener_) {
+    GetDocument().EnsureMediaQueryMatcher().AddViewportListener(*listener_);
+  }
+  if (auto* const picture =
+          AsHtmlElement<HTMLPictureElement>(ParentNode(), u"picture")) {
+    picture->AddListenerToSourceChildren();
+    // An img that goes into a picture picks its source anew.
+    if (picture == &insertion_point) {
+      SelectSourceURL(ImageLoader::kUpdateIgnorePreviousError);
+    }
   }
   const InsertionNotificationRequest request =
       HTMLElement::InsertedInto(insertion_point);
@@ -367,10 +391,17 @@ void HTMLImageElement::RemovedFrom(Node& insertion_point) {
       &HighestAncestorOrSelf(*form_) != &HighestAncestorOrSelf(*this)) {
     ResetFormOwner();
   }
-  // One that leaves its picture picks its source anew.
-  if (!ParentNode() &&
-      AsHtmlElement<HTMLPictureElement>(&insertion_point, u"picture")) {
-    SelectSourceURL(ImageLoader::kUpdateIgnorePreviousError);
+  if (listener_) {
+    GetDocument().EnsureMediaQueryMatcher().RemoveViewportListener(*listener_);
+  }
+  Node* const parent = ParentNode();
+  if (auto* const picture = AsHtmlElement<HTMLPictureElement>(
+          parent ? parent : &insertion_point, u"picture")) {
+    picture->RemoveListenerFromSourceChildren();
+    // One that leaves its picture picks its source anew.
+    if (!parent) {
+      SelectSourceURL(ImageLoader::kUpdateIgnorePreviousError);
+    }
   }
   HTMLElement::RemovedFrom(insertion_point);
 }
@@ -485,6 +516,27 @@ void HTMLImageElement::SetBestFitURLAndDPRFromImageCandidate(
       RunStyleChangeCallbacks();
     }
   }
+  const bool goes_by_viewport =
+      candidate.GetResourceWidth() > 0 ||
+      (!candidate.SrcOrigin() &&
+       bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+           ->features()
+           .IsEnabled(bindings::RuntimeFeature::kImageSrcsetReselection));
+  MediaQueryMatcher& matcher = GetDocument().EnsureMediaQueryMatcher();
+  if (goes_by_viewport) {
+    if (!listener_) {
+      listener_ = bindings::MakeGarbageCollected<ViewportChangeListener>(*this);
+    }
+    matcher.AddViewportListener(*listener_);
+  } else if (listener_) {
+    matcher.RemoveViewportListener(*listener_);
+  }
+}
+
+void HTMLImageElement::NotifyViewportChanged() {
+  // Another source may fit better, and another density gives the image another
+  // natural size.
+  SelectSourceURL(ImageLoader::kUpdateSizeChanged);
 }
 
 void HTMLImageElement::StartLoadingImageDocument(Resource& content) {

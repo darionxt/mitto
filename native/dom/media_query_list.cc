@@ -22,6 +22,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/html_frame_owner_element.h"
+#include "mitto/dom/media_query_list_listener.h"
 #include "mitto/dom/media_query_matcher.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/window.h"
@@ -224,13 +225,25 @@ MediaQueryList* MediaQueryList::Create(Window* window,
       owner->GetDocument().UpdateStyleAndLayout();
     }
   }
+  MediaQueryList* const list = CreateForAttribute(document, query);
+  list->UpdateMatches();
+  return list;
+}
+
+// static
+MediaQueryList* MediaQueryList::CreateForAttribute(
+    Document& document,
+    const std::u16string& media) {
+  Window* const window = document.DefaultView();
+  if (!window) {
+    return nullptr;
+  }
   const MediaQueryFeatures features = MediaQueryFeatures::From(
       bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features());
   MediaQueryMatcher& matcher = document.EnsureMediaQueryMatcher();
   auto* const list = bindings::MakeGarbageCollected<MediaQueryList>(
-      window, matcher, ParseMediaQuerySet(query, features));
+      window, matcher, ParseMediaQuerySet(media, features));
   matcher.AddMediaQueryList(*list);
-  list->UpdateMatches();
   return list;
 }
 
@@ -249,6 +262,7 @@ void MediaQueryList::Trace(cppgc::Visitor* visitor) const {
   EventTarget::Trace(visitor);
   visitor->Trace(window_);
   visitor->Trace(matcher_);
+  listeners_.Trace(visitor);
 }
 
 std::u16string MediaQueryList::Media() const {
@@ -267,8 +281,27 @@ bool MediaQueryList::Matches() {
   return matches_;
 }
 
+void MediaQueryList::AddListener(MediaQueryListListener& listener) {
+  RemoveListener(listener);
+  listeners_.push_back(&listener);
+  matcher_->ListenersChanged(*this);
+}
+
+void MediaQueryList::RemoveListener(const MediaQueryListListener& listener) {
+  listeners_.EraseIf([&listener](const MediaQueryListListener* each) {
+    return each == &listener;
+  });
+  matcher_->ListenersChanged(*this);
+}
+
 bool MediaQueryList::MediaFeaturesChanged() {
-  return UpdateMatches() && HasEventListeners(kChange);
+  if (!UpdateMatches()) {
+    return false;
+  }
+  for (size_t i = 0; i < listeners_.size(); ++i) {
+    matcher_->EnqueueListener(*listeners_[i]);
+  }
+  return HasEventListeners(kChange);
 }
 
 // With what the window has now: its machine never changes, but its document's

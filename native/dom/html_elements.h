@@ -35,6 +35,7 @@ namespace mitto {
 class HTMLAreaElement;
 class HTMLSelectElement;
 class LayoutBox;
+class MediaQueryList;
 
 class HTMLDListElement final : public HTMLElement {
  public:
@@ -330,6 +331,15 @@ class HTMLParamElement final : public HTMLElement {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
 };
 
+// What changed about a <source> of a <picture>.
+enum class ImageSourceChangeType {
+  kAdded,
+  kRemoved,
+  kAttribute,
+  // Whether its `media` matches.
+  kMedia,
+};
+
 class HTMLPictureElement final : public HTMLElement {
  public:
   static HTMLPictureElement* Create(Document& document);
@@ -340,7 +350,10 @@ class HTMLPictureElement final : public HTMLElement {
 
   // A source child came, went or changed: each img child picks its source
   // anew, as Blink's SourceChanged() has them.
-  void SourceChanged();
+  void SourceChanged(ImageSourceChangeType change_type);
+  // The sources hear of their media queries while the picture has an image.
+  void AddListenerToSourceChildren();
+  void RemoveListenerFromSourceChildren();
 };
 
 class HTMLProgressElement final : public HTMLElement {
@@ -379,23 +392,37 @@ class HTMLSourceElement final : public HTMLElement {
   static HTMLSourceElement* Create(Document& document);
 
   explicit HTMLSourceElement(Document& document);
+  ~HTMLSourceElement() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  void Trace(cppgc::Visitor* visitor) const override;
 
   std::u16string Type() const;
   void SetType(const std::u16string& type);
 
-  // Whether its media attribute, if it has one, matches the window's
-  // Machine, which never changes while a Page runs.
+  // Whether its media attribute, if it has one, matches.
   bool MediaQueryMatches() const;
+  void AddMediaQueryListListener();
+  void RemoveMediaQueryListListener();
 
   // Node:
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
   void RemovedFrom(Node& insertion_point) override;
+  void DidMoveToNewDocument(Document& old_document) override;
   // Element:
   void AttributeChanged(const QualifiedName& name,
                         const std::u16string* old_value,
                         const std::u16string* new_value) override;
+  void DidCloneAttributes() override;
+
+ private:
+  class Listener;
+
+  void CreateMediaQueryList(const std::u16string* media);
+  void NotifyMediaQueryChanged();
+
+  cppgc::Member<MediaQueryList> media_query_list_;
+  const cppgc::Member<Listener> listener_;
 };
 
 class HTMLTableCaptionElement final : public HTMLElement {
