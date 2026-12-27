@@ -136,14 +136,11 @@ void HTMLDetailsElement::UpdateUserAgentShadowTree() {
     return;
   }
   // DidAddUserAgentShadowRoot(). A <style> in Blink's tree gives the summary
-  // its look, which no other element there goes by.
+  // its look (UpdateStylesOfParts()), which no other element there goes by.
   Document& document = GetDocument();
   default_summary_ = HTMLElement::Create(document, u"summary");
   default_summary_->SetTextContent(Locale::DefaultLocale().QueryString(
       Locale::StringId::kDetailsWithoutSummaryLabel));
-  default_summary_->SetInlineStyleProperties(
-      u"display: list-item; counter-increment: list-item 0; "
-      u"list-style: disclosure-closed inside;");
   summary_slot_ = HTMLSlotElement::Create(document);
   summary_slot_->ParserAppendChild(default_summary_.Get());
   content_slot_ = HTMLSlotElement::Create(document);
@@ -157,13 +154,14 @@ void HTMLDetailsElement::UpdateUserAgentShadowTree() {
 }
 
 void HTMLDetailsElement::UpdateStylesOfParts() {
-  content_slot_->RemoveAttribute(u"style");
   content_slot_->SetInlineStyleProperties(
       IsOpen() ? u"display: block;"
                : u"content-visibility: hidden; display: block;");
   default_summary_->SetInlineStyleProperties(
-      IsOpen() ? u"list-style-type: disclosure-open;"
-               : u"list-style-type: disclosure-closed;");
+      IsOpen() ? u"display: list-item; counter-increment: list-item 0; "
+                 u"list-style: disclosure-open inside;"
+               : u"display: list-item; counter-increment: list-item 0; "
+                 u"list-style: disclosure-closed inside;");
 }
 
 void HTMLDetailsElement::AttributeChanged(const QualifiedName& name,

@@ -992,6 +992,9 @@ TEST(BoxTreeTest, DetailsWithoutSummary) {
   details.ParserRemoveChild(second);
   details.ParserRemoveChild(summary);
   EXPECT_EQ(document.Boxes(), kWithout);
+  details.RemoveAttribute(u"open");
+  EXPECT_EQ(document.Boxes(),
+            "details#d(summary(::marker('\u25b8 ') 'Details') slot)");
 }
 
 TEST(BoxTreeTest, InHiddenContent) {

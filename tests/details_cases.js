@@ -62,6 +62,23 @@
     await record(`${name}, open`, () => all(build(`<details open>${html}</details>`)));
   }
 
+  // The browser's own summary, "Details" after a triangle, which no rule of the page reaches.
+  await record("without a summary: as wide as the browser's", () => {
+    const details = build("<style>summary { list-style: none; width: 300px }</style>" +
+      "<details style='display: inline-block'></details>");
+    const seen = [place(details, details)];
+    details.open = true;
+    seen.push(place(details, details));
+    details.style.listStyle = "none";
+    seen.push(place(details, details));
+    details.innerHTML = "<summary></summary>";
+    seen.push(place(details, details));
+    details.textContent = "";
+    details.open = false;
+    seen.push(place(details, details));
+    return seen.join(" ");
+  });
+
   // Rules for the content.
   const both = `${summary}<p id=p style='margin: 0'>cd</p>`;
   const rules = {

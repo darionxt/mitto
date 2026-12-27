@@ -29,6 +29,7 @@
   "a details without a summary, open": "400x60@0,0 [400x20@0,0 400x40@0,20] block 400px 40px",
   "a summary that is no child, closed": "400x20@0,0 [400x20@0,20 400x20@0,20] block 400px 0px",
   "a summary that is no child, open": "400x60@0,0 [400x20@0,20 400x20@0,20] block 400px 40px",
+  "without a summary: as wide as the browser's": "105.19x20@0,0 105.19x20@0,0 105.19x20@0,0 300x0@0,0 105.19x20@0,0",
   "content: padding, closed": "400x30@0,0 [400x20@0,0 386x20@7,25] block 386px 0px",
   "content: padding, open": "400x50@0,0 [400x20@0,0 386x20@7,25] block 386px 20px",
   "content: a border and a margin, closed": "400x27@0,0 [400x20@0,0 388x20@6,25] block 388px 0px",
