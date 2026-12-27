@@ -294,6 +294,10 @@ void ScrollableArea::Dispose() {
   box_ = nullptr;
 }
 
+bool ScrollableArea::IsViewport() const {
+  return box_ && box_->IsLayoutView();
+}
+
 ScrollOffset ScrollableArea::ClampScrollOffset(
     const ScrollOffset& offset) const {
   ScrollOffset result = offset;
@@ -533,7 +537,7 @@ void ScrollableArea::UpdateScrollOffset(const ScrollOffset& new_offset,
     return;
   }
   scroll_offset_ = new_offset;
-  frame_scrolling_->DidScroll();
+  frame_scrolling_->DidScroll(*this, type);
   if (type == ScrollType::kClamping) {
     // Don't enqueue a scroll event yet for scroll reasons that are not about
     // explicit changes to scroll. Instead, only do so at the time of the next

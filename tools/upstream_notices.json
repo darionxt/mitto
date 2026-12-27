@@ -2954,6 +2954,7 @@
 "cookie_jar.h":[["0a940c1a","Copyright 2012 The Chromium Authors"]],
 "document_load_timing.cc":[["e5fe46f7","Copyright (C) 2011 Google, Inc. All Rights Reserved."]],
 "document_loader.cc":[["7732241c","Copyright (C) 2006, 2007, 2008 Apple Inc. All rights reserved.","Copyright (C) 2011 Google Inc. All rights reserved."]],
+"document_loader.h":[["7732241c","Copyright (C) 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.","Copyright (C) 2011 Google Inc. All rights reserved."]],
 "fetch_priority_attribute.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
 "form_submission.cc":[["62026297","Copyright (C) 2010 Google Inc. All rights reserved."]],
 "form_submission.h":[["62026297","Copyright (C) 2010 Google Inc. All rights reserved."]],
@@ -3045,6 +3046,8 @@
 },
 "third_party/blink/renderer/core/page/scrolling":{
 "element_fragment_anchor.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
+"element_fragment_anchor.h":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
+"fragment_anchor.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
 "sticky_position_scrolling_constraints.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "sticky_position_scrolling_constraints.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
 },

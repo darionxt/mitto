@@ -803,6 +803,24 @@ def test_a_srcdoc_that_reloads_counts_as_a_reload(origin: str) -> None:
 
 
 @pytest.mark.usefixtures("page_program")
+def test_a_srcdoc_that_reloads_keeps_its_state(origin: str) -> None:
+    script = f"""
+      (async () => {{
+        {_LOADED}
+        const element = document.createElement('iframe');
+        element.srcdoc = '<p>r';
+        document.body.appendChild(element);
+        await loaded(element);
+        element.contentWindow.history.replaceState({{a: 1}}, '');
+        element.contentWindow.location.reload();
+        await loaded(element);
+        return element.contentWindow.history.state;
+      }})()
+    """
+    assert _evaluate(origin, script) == {"a": 1}
+
+
+@pytest.mark.usefixtures("page_program")
 def test_a_top_level_document_that_a_frame_at_a_query_opens_takes_its_url(origin: str) -> None:
     # The frame committed at about:blank?v=1 at once; its own task opens the top-level document, which takes that URL,
     # and so does the Page.
