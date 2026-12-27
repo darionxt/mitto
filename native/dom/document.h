@@ -230,6 +230,9 @@ enum class LayoutReason {
   // A positioned box with position-try-fallbacks, of which what fits at a frame
   // counts from then on.
   kPositionFallbacks,
+  // A document whose CSS has scroll containers snap to what is in them, or
+  // start at something, which each layout may do.
+  kScrollSnapping,
   // Something is scrolled, which goes back once its content reaches less far.
   kScrollOffsets,
   // A lazy video without a poster, whose box keeps its size when a script sets
@@ -761,6 +764,9 @@ class Document : public Node {
   // Whether the document has had a layout view, and so its frame a size, which
   // a frame that loses its box keeps.
   bool HasHadLayoutView() const { return has_had_layout_view_; }
+  // LocalFrameView::PerformLayout(): whether the layout that asks is the first
+  // one with a body. A frame that loses its box has no other first one.
+  bool IsFirstLayoutWithBody();
   // Has the next frame update the boxes for `reason`, after its animation frame
   // callbacks, as Blink's frame runs style and layout after them. The frame
   // that runs now does it if its ResizeObservers have it lay out once more.
@@ -816,6 +822,23 @@ class Document : public Node {
   base::RepeatingClosure FontSourceCallback();
   // Whether there was one yet.
   bool NamesFontSources() const { return names_font_sources_; }
+  // Some CSS has a `scroll-snap-type` or a `scroll-initial-target`. That may be
+  // while text is parsed.
+  void DidNameScrollSnapping();
+  // The same for a parser.
+  base::RepeatingClosure ScrollSnappingCallback();
+  // Whether there was some yet. Until then no layout snaps.
+  bool MayScrollSnap() const { return may_scroll_snap_; }
+  // Whether some box has, or had, a `scroll-initial-target`, so that a scroll
+  // container has to look for one in it.
+  bool MayHaveScrollInitialTarget() const {
+    return may_have_scroll_initial_target_;
+  }
+  void SetMayHaveScrollInitialTarget() {
+    may_have_scroll_initial_target_ = true;
+  }
+  // Whether a box has one of the two as well, by the styles that are there.
+  bool HasScrollSnapping() const;
   // Whether a layout may begin the load of a font now, or give text one that
   // stands in for a font and stays.
   bool NeedsLayoutForFonts() const;
@@ -1938,10 +1961,23 @@ class Document : public Node {
   // Its window's frames wait for its autofocus candidates, if any, while it
   // is the window's document.
   void AutofocusCandidatesChanged();
-  // UpdateStyleAndLayoutTree(). If `is_for_one_element`, whose style a script
-  // reads, it lays out only for images that wait for the size of a container,
-  // as the script can tell from an anchored box whether it was laid out.
-  void UpdateLayoutTreeAndImages(bool is_for_one_element);
+  enum class LayoutTreeUpdate {
+    kForAllElements,
+    // For one whose style a script reads. This lays out only for images that
+    // wait for the size of a container, as the script can tell from an anchored
+    // box whether it was laid out.
+    kForOneElement,
+    // For all, with the documents around laid out, or in a layout of the next.
+    kAfterDocumentsAround,
+  };
+  // UpdateStyleAndLayoutTree() for the document alone, whose element around it
+  // has its style.
+  void UpdateLayoutTreeAndImages(LayoutTreeUpdate update);
+  // UpdateStyleAndLayout() for the documents around a frame's, whose layout
+  // gives its viewport its size. False if there is none that is to be laid out.
+  bool LayOutDocumentsAround();
+  // Whether the element that holds the frame takes its size from the document.
+  bool SizesElementOfFrame() const;
   // Takes what has closed out of the top layer if its last style leaves it no
   // place there. Returns whether there was any.
   bool RemoveFinishedTopLayerElements();
@@ -1971,9 +2007,11 @@ class Document : public Node {
   // if there is one, as the document's own styles go by it.
   void UpdateStyleOfFrameOwner();
   // Blink's update of the styles at the end of FinishedParsing() lays out the
-  // document around a frame's if the styles in the frame go by the viewport,
-  // which has its first size before the load event then. Here that is so where
-  // a page can tell, and otherwise noted.
+  // document around a frame's if the styles in the frame go by the viewport or
+  // by a layout, so that the viewport has its first size before the load event.
+  // Here that is so where a page can tell, and otherwise noted. The styles are
+  // made for it only if somebody listens for `resize` by now or a rule asks for
+  // a container.
   void UpdateViewportAfterParsing();
   bool HasViewportDependentMediaQueries();
   void EvaluateMediaQueryListIfNeeded();
@@ -2130,6 +2168,7 @@ class Document : public Node {
   bool did_first_layout_ = false;
   AnimationClock::Moment last_layout_;
   bool has_had_layout_view_ = false;
+  bool did_first_layout_with_body_ = false;
   bool rendering_had_begun_for_last_style_update_ = false;
   TextLinkColors text_link_colors_;
   bool may_have_color_scheme_meta_ = false;
@@ -2164,6 +2203,8 @@ class Document : public Node {
   // since the boxes were last updated.
   bool names_font_sources_ = false;
   bool has_new_font_sources_ = false;
+  bool may_scroll_snap_ = false;
+  bool may_have_scroll_initial_target_ = false;
   bool rendering_has_begun_ = false;
   // Whether one of its trees has had a style sheet or an element for one.
   bool may_have_style_sheets_ = false;

@@ -2732,6 +2732,9 @@ Node* Element::CloneWithoutChildren(Document& document) const {
   if (&document != &GetDocument() && GetDocument().MayAnimateStyles()) {
     document.StyleAnimationUse()->DidUseAnimation();
   }
+  if (&document != &GetDocument() && GetDocument().MayScrollSnap()) {
+    document.DidNameScrollSnapping();
+  }
   if (!attributes_.empty()) {
     document.IncDOMTreeVersion();
   }
@@ -3318,6 +3321,9 @@ void Element::DidMoveToNewDocument(Document& old_document) {
   }
   if (old_document.MayAnimateStyles()) {
     document.StyleAnimationUse()->DidUseAnimation();
+  }
+  if (old_document.MayScrollSnap()) {
+    document.DidNameScrollSnapping();
   }
   if (inline_style_ && old_document.BaseUrl() != document.BaseUrl()) {
     for (const CssPropertyValue& property : inline_style_->Properties()) {

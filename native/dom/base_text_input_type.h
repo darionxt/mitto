@@ -56,6 +56,8 @@
 #ifndef MITTO_DOM_BASE_TEXT_INPUT_TYPE_H_
 #define MITTO_DOM_BASE_TEXT_INPUT_TYPE_H_
 
+#include <stdint.h>
+
 #include <string>
 #include <string_view>
 
@@ -79,6 +81,11 @@ class BaseTextInputType : public TextFieldInputType {
   bool SupportsPlaceholder() const override;
   bool SupportsSelectionAPI() const override;
   bool IsAutoDirectionalityFormAssociated() const override;
+  // Whether the value that the user has edited last has more or fewer code
+  // units than the maxlength and minlength attributes let it have. An empty
+  // value is never too short.
+  bool TooLong() const override;
+  bool TooShort() const override;
   // Whether the value, or with the multiple attribute an email address of
   // it, does not match all of the pattern attribute, compiled with the v
   // flag. A pattern that does not compile on its own matches anything, and
@@ -88,6 +95,9 @@ class BaseTextInputType : public TextFieldInputType {
 
  protected:
   BaseTextInputType(Type type, HTMLInputElement& element);
+
+  // TextFieldInputType:
+  int32_t MaxLength() const override;
 
  private:
   bool PatternMismatchPerValue(std::u16string_view value) const;

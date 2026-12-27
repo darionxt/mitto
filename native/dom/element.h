@@ -264,6 +264,19 @@ class Element : public Node {
   void SetSavedLayerScrollOffset(const gfx::Vector2dF& offset) {
     saved_layer_scroll_offset_ = offset;
   }
+  // Whether a script or a smooth scroll, or a snap after a layout, has scrolled
+  // it, or the viewport for a document element. Then it does not start at a
+  // `scroll-initial-target` any more.
+  bool HasBeenExplicitlyScrolled() const {
+    return has_been_explicitly_scrolled_;
+  }
+  void SetHasBeenExplicitlyScrolled() { has_been_explicitly_scrolled_ = true; }
+  // GetDomNodeId(), as far as scroll snapping tells its areas apart by it. It
+  // is not 0.
+  uint32_t SnapAreaId();
+  // SetHasFocusWithinUpToAncestor()'s search for snap containers: tells those
+  // that the element is in that the focus came to it or left it.
+  void UpdateFocusDataOfSnapContainers();
   int32_t ClientTop();
   int32_t ClientLeft();
   int32_t ClientWidth();
@@ -565,6 +578,12 @@ class Element : public Node {
   // a box scrolls into view unless `options` prevent it.
   virtual void UpdateSelectionOnFocus(SelectionBehaviorOnFocus behavior,
                                       const bindings::FocusOptions& options);
+  // What a command may insert of `text` into this editing host, and what the
+  // host does once a command has changed what it holds. The inner editor of a
+  // text control asks and tells its control, and any other host takes all and
+  // does nothing.
+  virtual std::u16string FilterBeforeTextInserted(const std::u16string& text);
+  virtual void NotifyEditableContentChanged();
 
   // What the bindings call for a reflected attribute: the content attribute
   // `name`, which is lower case.
@@ -1346,6 +1365,9 @@ class Element : public Node {
   bool has_focus_within_ = false;
   bool is_active_ = false;
   bool has_undo_stack_ = false;
+  bool has_been_explicitly_scrolled_ = false;
+  // 0 until something asks for it.
+  uint32_t snap_area_id_ = 0;
   FocusgroupData focusgroup_data_;
   cppgc::WeakMember<Element> focusgroup_last_focused_;
   // The nodes of the attributes that a page has asked for, as Blink's
