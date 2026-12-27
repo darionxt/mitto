@@ -33,7 +33,9 @@
 
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_data_list_element.h"
+#include "mitto/dom/event_path.h"
 #include "mitto/dom/html_collection.h"
+#include "mitto/dom/id_target_observer.h"
 
 namespace mitto {
 
@@ -63,6 +65,32 @@ HTMLCollection* HTMLDataListElement::Options() {
         HTMLCollection::Create(this, HTMLCollection::Type::kDataListOptions);
   }
   return options_.Get();
+}
+
+void HTMLDataListElement::OptionElementChildrenChanged() {
+  const std::u16string* const id = FindAttribute(u"id");
+  // Only connected elements observe an ID.
+  if (!id || !IsConnected()) {
+    return;
+  }
+  if (IdTargetObserverRegistry* const registry = IdTargetObserverRegistry::Of(
+          EventPath::TreeScopeRootOf(*this), /*create=*/false)) {
+    registry->NotifyObservers(*id);
+  }
+}
+
+void HTMLDataListElement::ChildrenChanged(ChildrenChangeType type,
+                                          Node& child,
+                                          bool by_parser) {
+  HTMLElement::ChildrenChanged(type, child, by_parser);
+  if (!by_parser) {
+    OptionElementChildrenChanged();
+  }
+}
+
+void HTMLDataListElement::AfterFinishParsingChildren() {
+  HTMLElement::AfterFinishParsingChildren();
+  OptionElementChildrenChanged();
 }
 
 }  // namespace mitto

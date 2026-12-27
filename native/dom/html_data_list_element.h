@@ -31,9 +31,9 @@
 // The datalist element, as Blink's HTMLDataListElement: its options are its
 // option descendants, the collection of kDataListOptions that Blink's
 // HTMLDataListOptionsCollection is, which an input's list attribute offers.
-// What Blink tells such an input as its options change updates the input's
-// suggestions, its rendering and its accessibility, which a Page does not have,
-// and so do the popover and the active option of the experimental
+// Such an input hears of it as its options change, for the arrow of its field.
+// A Page has neither the suggestions nor the accessibility that Blink updates
+// too, nor the popover and the active option of the experimental
 // CustomizableCombobox.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/html_data_list_element.cc
@@ -62,7 +62,18 @@ class HTMLDataListElement final : public HTMLElement {
   // The members of the interface.
   HTMLCollection* Options();
 
+  // An option has another value or another text.
+  void OptionElementChildrenChanged();
+
+  // Node:
+  void ChildrenChanged(ChildrenChangeType type,
+                       Node& child,
+                       bool by_parser) override;
+
  private:
+  // Element:
+  void AfterFinishParsingChildren() override;
+
   cppgc::Member<HTMLCollection> options_;
 };
 
