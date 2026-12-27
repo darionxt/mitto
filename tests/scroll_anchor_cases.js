@@ -780,8 +780,9 @@
         const [d, view] = [iframe.contentDocument, iframe.contentWindow];
         view.scrollTo(0, 750);
         scrollTo(0, 850);
+        await settled();
         const heard = await heardOf(d, () => steps[name](d, $, iframe));
-        return `${view.scrollY} ${scrollY} ${heard.length}`;
+        return `${view.scrollY} ${scrollY}: ${heard.join(", ")}`;
       }));
   });
 

@@ -1058,11 +1058,11 @@
    "scrollend at 810"
   ],
   "a frame": {
-   "more in it": "810 850 4",
-   "more before it": "750 910 2",
-   "both": "810 910 4",
-   "it gets another size": "750 850 2",
-   "it gets another zoom": "750 850 2"
+   "more in it": "810 850: scroll at 810, scrollend at 810",
+   "more before it": "750 910: ",
+   "both": "810 910: scroll at 810, scrollend at 810",
+   "it gets another size": "750 850: ",
+   "it gets another zoom": "750 850: scroll at 750"
   }
  },
  "scales": {
@@ -2116,11 +2116,11 @@
     "scrollend at 810.4000244140625"
    ],
    "a frame": {
-    "more in it": "810.4000244140625 850.4000244140625 4",
-    "more before it": "750.4000244140625 910.4000244140625 2",
-    "both": "810.4000244140625 910.4000244140625 4",
-    "it gets another size": "750.4000244140625 850.4000244140625 2",
-    "it gets another zoom": "750.4000244140625 850.4000244140625 2"
+    "more in it": "810.4000244140625 850.4000244140625: scroll at 810.4000244140625, scrollend at 810.4000244140625",
+    "more before it": "750.4000244140625 910.4000244140625: ",
+    "both": "810.4000244140625 910.4000244140625: scroll at 810.4000244140625, scrollend at 810.4000244140625",
+    "it gets another size": "750.4000244140625 850.4000244140625: ",
+    "it gets another zoom": "750.4000244140625 850.4000244140625: scroll at 750.4000244140625"
    }
   }
  }
