@@ -41,9 +41,13 @@ gfx::Vector2dF OffsetOf(const SvgPathPoint& point) {
 
 }  // namespace
 
+SkPathFillType FillTypeOf(WindRule rule) {
+  return rule == WindRule::kEvenOdd ? SkPathFillType::kEvenOdd
+                                    : SkPathFillType::kWinding;
+}
+
 void SetWindRule(PathBuilder& builder, WindRule rule) {
-  builder.SetFillType(rule == WindRule::kEvenOdd ? SkPathFillType::kEvenOdd
-                                                 : SkPathFillType::kWinding);
+  builder.SetFillType(FillTypeOf(rule));
 }
 
 SvgPathBuilder::SvgPathBuilder(WindRule rule) {

@@ -146,8 +146,11 @@ EphemeralRange OpaqueRange::GetRangeForValue() const {
   }
 
   element_->GetDocument().UpdateStyleAndLayout();
+  return GetRangeForValueInLayout();
+}
 
-  if (!element_->GetLayoutObject()) {
+EphemeralRange OpaqueRange::GetRangeForValueInLayout() const {
+  if (!element_ || !element_->IsConnected() || !element_->GetLayoutObject()) {
     return EphemeralRange();
   }
 

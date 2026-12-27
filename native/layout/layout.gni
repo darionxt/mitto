@@ -148,6 +148,8 @@ mitto_layout_sources = [
   "//mitto/layout/physical_fragment.cc",
   "//mitto/layout/physical_fragment.h",
   "//mitto/layout/physical_fragment_link.h",
+  "//mitto/layout/pointer_events_hit_rules.cc",
+  "//mitto/layout/pointer_events_hit_rules.h",
   "//mitto/layout/position_for_point.cc",
   "//mitto/layout/position_for_point.h",
   "//mitto/layout/positioned_float.cc",

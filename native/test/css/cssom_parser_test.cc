@@ -6,11 +6,14 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
+#include "base/functional/bind.h"
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_namespaces.h"
+#include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_property_value_set.h"
@@ -175,6 +178,26 @@ TEST(CssomParserTest, CounterStyleDescriptor) {
   EXPECT_EQ(u"none", parse(CssPropertyId::kPad, u"'0' 2 3"));
   EXPECT_EQ(u"none", parse(CssPropertyId::kSuffix, u""));
   EXPECT_EQ(u"none", parse(CssPropertyId::kSuffix, u"initial"));
+}
+
+// The styles from before the change are made then.
+TEST(CssomParserTest, DeclarationsStayUntilTheFirstAnimationIsHeardOf) {
+  const auto declarations = base::MakeRefCounted<MutableCssPropertyValueSet>(
+      CssParserMode::kHtmlStandardMode);
+  ParseCssDeclarationList(*declarations, u"clear: both",
+                          *MakeTestParserContext());
+  std::u16string text_at_use;
+  CssParserContext::Options options;
+  options.animation_use = base::MakeRefCounted<CssAnimationUse>(base::BindOnce(
+      [](const MutableCssPropertyValueSet* declarations, std::u16string* text) {
+        *text = DeclarationsText(*declarations);
+      },
+      base::RetainedRef(declarations), base::Unretained(&text_at_use)));
+  ParseCssDeclarationList(
+      *declarations, u"animation-name: a",
+      *base::MakeRefCounted<CssParserContext>(std::move(options)));
+  EXPECT_EQ(u"clear: both;", text_at_use);
+  EXPECT_EQ(u"animation-name: a;", DeclarationsText(*declarations));
 }
 
 TEST(CssomParserTest, DeclarationList) {

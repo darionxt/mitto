@@ -409,6 +409,31 @@
     return `${scrolls($("a"))}|${scrolls($("b"))}`;
   });
 
+  // Which ranges of a highlight a point hits. A control that moves into a frame takes its range along, whose highlight
+  // stays the one of the first document, and there its place counts from the frame's corner.
+  run("highlight: ranges of two textareas, one of which moves into a frame", () => {
+    const style = "position: fixed; left: 0; top: 0; width: 120px; height: 40px; margin: 0; border: 0; padding: 0; font-size: 20px";
+    build(`<textarea id=a style="${style}">abcdef</textarea><iframe id=f></iframe>`);
+    const inner = $("f").contentWindow;
+    const b = document.createElement("textarea");
+    b.style = style;
+    b.value = "abcdef";
+    const names = new Map([[$("a").createValueRange(0, 3), "own"], [b.createValueRange(0, 3), "other"]]);
+    const highlight = new Highlight(...names.keys());
+    CSS.highlights.set("a", highlight);
+    const hits = (w) =>
+      w.CSS.highlights.highlightsFromPoint(3, 10).map(({ ranges }) => ranges.map((range) => names.get(range)).join("+")).join() || "none";
+    const results = [hits(window)];
+    for (const act of [() => inner.document.body.append(b), () => (b.style.display = "none"), () => (b.style.display = ""),
+      () => (b.style.left = "50px"), () => (b.style.left = "0"), () => ($("f").style.display = "none"), () => ($("f").style.display = ""),
+      () => (inner.CSS.highlights.set("a", highlight)), () => $("a").remove()]) {
+      act();
+      results.push(`${hits(window)} ${hits(inner)}`);
+    }
+    CSS.highlights.clear();
+    return results.join("|");
+  });
+
   // What a form sends of the lines.
   const sent = (form) => JSON.stringify(Array.from(new FormData(form), ([name, value]) => (name === "a" ? value : [name, value])));
   run("hard lines: values of wrap", () =>
@@ -428,6 +453,11 @@
         return sent($("f"));
       })
       .join(" ");
+  });
+  run("hard lines: a style set just before, which a rule waits for", () => {
+    build("<style>[style] { font-weight: normal }</style><form id=f><textarea id=a name=a cols=5 rows=9 wrap=hard data-a data-b data-c>abcdefgh</textarea></form>");
+    $("a").style.width = "36px";
+    return sent($("f"));
   });
   run("hard lines: white space without a box", () =>
     ["", "readonly"]

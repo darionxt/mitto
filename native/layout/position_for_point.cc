@@ -30,6 +30,15 @@
 //           (C) 2000 Antti Koivisto (koivisto@kde.org)
 // Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc.
 //               All rights reserved.
+// Copyright (C) 2006 Oliver Hunt <ojh16@student.canterbury.ac.nz>
+// Copyright (C) 2006 Apple Computer Inc.
+// Copyright (C) 2007 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2008 Rob Buis <buis@kde.org>
+// Copyright (C) 2004, 2005, 2007 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2007, 2008, 2009 Rob Buis <buis@kde.org>
+// Copyright (C) 2007 Eric Seidel <eric@webkit.org>
+// Copyright (C) 2009 Google, Inc.
+// Copyright (C) Research In Motion Limited 2011. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -78,6 +87,7 @@
 // Copyright 2020 The Chromium Authors
 // Copyright 2019 The Chromium Authors
 // Copyright 2018 The Chromium Authors
+// Copyright 2021 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -107,6 +117,7 @@
 
 #include "mitto/layout/position_for_point.h"
 
+#include <limits>
 #include <optional>
 
 #include "base/check.h"
@@ -114,6 +125,7 @@
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/node.h"
+#include "mitto/geometry/affine_transform.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/geometry/logical_offset.h"
 #include "mitto/layout/geometry/logical_rect.h"
@@ -136,11 +148,17 @@
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/paint_layer.h"
 #include "mitto/layout/physical_box_fragment.h"
+#include "mitto/layout/svg/layout_svg_inline_text.h"
+#include "mitto/layout/svg/layout_svg_root.h"
+#include "mitto/layout/svg/layout_svg_text.h"
+#include "mitto/layout/svg/svg_layout_support.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/text/text_direction.h"
 #include "ui/gfx/geometry/point.h"
+#include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/rect.h"
+#include "ui/gfx/geometry/rect_f.h"
 
 namespace mitto {
 
@@ -548,6 +566,94 @@ PositionWithAffinity PositionForPointInText(const LayoutText& text,
   return PositionForPoint(*containing_block_flow, point);
 }
 
+// LayoutSVGInlineText::PositionForPoint().
+PositionWithAffinity PositionForPointInSVGInlineText(
+    const LayoutSVGInlineText& text,
+    const PhysicalOffset& point) {
+  DCHECK(text.IsInInlineFormattingContext());
+  InlineCursor cursor;
+  cursor.MoveTo(text);
+  InlineCursor last_hit_cursor;
+  PhysicalOffset last_hit_transformed_point;
+  LayoutUnit closest_distance = LayoutUnit::Max();
+  for (; cursor; cursor.MoveToNextForSameLayoutObject()) {
+    const PhysicalOffset transformed_point =
+        cursor.CurrentItem()->MapPointInContainer(point);
+    const PhysicalRect item_rect = cursor.Current().RectInContainerFragment();
+    LayoutUnit distance;
+    if (!item_rect.Contains(transformed_point) ||
+        !PositionForPointInChild(cursor, transformed_point)) {
+      distance = item_rect.SquaredDistanceTo(transformed_point);
+    }
+    // Intentionally apply '<=', not '<', because we'd like to choose a later
+    // item.
+    if (distance <= closest_distance) {
+      closest_distance = distance;
+      last_hit_cursor = cursor;
+      last_hit_transformed_point = transformed_point;
+    }
+  }
+  if (last_hit_cursor) {
+    // Note: Due by Bidi adjustment, the position isn't relative to `text`.
+    return AdjustForEditingBoundary(
+        PositionForPointInChild(last_hit_cursor, last_hit_transformed_point));
+  }
+  return CreatePositionWithAffinity(text, 0);
+}
+
+// LayoutSVGText::PositionForPoint().
+PositionWithAffinity PositionForPointInSVGText(
+    const LayoutSVGText& svg_text,
+    const PhysicalOffset& point_in_contents) {
+  const gfx::PointF point(point_in_contents);
+  float min_distance = std::numeric_limits<float>::max();
+  const LayoutSVGInlineText* closest_inline_text = nullptr;
+  for (const LayoutObject* descendant = svg_text.FirstChild(); descendant;
+       descendant = descendant->NextInPreOrder(&svg_text)) {
+    const auto* const text = DynamicTo<LayoutSVGInlineText>(descendant);
+    if (!text) {
+      continue;
+    }
+    const float distance =
+        (descendant->ObjectBoundingBox().ClosestPoint(point) - point)
+            .LengthSquared();
+    if (distance >= min_distance) {
+      continue;
+    }
+    min_distance = distance;
+    closest_inline_text = text;
+  }
+  if (!closest_inline_text) {
+    return CreatePositionWithAffinity(svg_text, 0);
+  }
+  return PositionForPointInSVGInlineText(*closest_inline_text,
+                                         point_in_contents);
+}
+
+// LayoutSVGRoot::PositionForPoint(), of a hit on nothing in the svg.
+PositionWithAffinity PositionForPointInSVGRoot(const LayoutSVGRoot& svg_root,
+                                               const PhysicalOffset& point) {
+  const gfx::PointF point_in_svg =
+      svg_root.LocalToBorderBoxTransform().Inverse().MapPoint(
+          gfx::PointF(point));
+  const LayoutSVGText* const closest_text =
+      svg_layout_support::FindClosestLayoutSVGText(svg_root, point_in_svg);
+  if (!closest_text) {
+    return PositionForPointInReplaced(svg_root, point);
+  }
+
+  AffineTransform transform = closest_text->LocalToSVGParentTransform();
+  const PhysicalOffset location = closest_text->PhysicalLocation();
+  transform.Translate(location.left.ToDouble(), location.top.ToDouble());
+  for (const LayoutObject* parent = closest_text->Parent();
+       !parent->IsSVGRoot(); parent = parent->Parent()) {
+    transform = parent->LocalToSVGParentTransform() * transform;
+  }
+  return PositionForPointInSVGText(
+      *closest_text, PhysicalOffset::FromPointFRound(
+                         transform.Inverse().MapPoint(point_in_svg)));
+}
+
 // PhysicalBoxFragment's IsHitTestCandidate().
 bool IsHitTestCandidate(const PhysicalBoxFragment& fragment) {
   return fragment.Size().height &&
@@ -916,6 +1022,9 @@ PositionWithAffinity PositionForPoint(const LayoutObject& object,
     // LayoutBR::PositionForPoint().
     return PositionBeforeThis(object);
   }
+  if (const auto* svg_inline_text = DynamicTo<LayoutSVGInlineText>(object)) {
+    return PositionForPointInSVGInlineText(*svg_inline_text, point);
+  }
   if (const auto* text = DynamicTo<LayoutText>(object)) {
     return PositionForPointInText(*text, point);
   }
@@ -928,6 +1037,9 @@ PositionWithAffinity PositionForPoint(const LayoutObject& object,
     }
     return CreatePositionWithAffinity(*inline_box, 0);
   }
+  if (const auto* svg_root = DynamicTo<LayoutSVGRoot>(object)) {
+    return PositionForPointInSVGRoot(*svg_root, point);
+  }
   if (const auto* replaced = DynamicTo<LayoutReplaced>(object)) {
     return PositionForPointInReplaced(*replaced, point);
   }
@@ -935,6 +1047,9 @@ PositionWithAffinity PositionForPoint(const LayoutObject& object,
     // LayoutTableRow::PositionForPoint(): LayoutBlock::PositionForPoint is
     // wrong for rows, so LayoutBox's, which is LayoutObject's.
     return CreatePositionWithAffinity(object, 0);
+  }
+  if (const auto* svg_text = DynamicTo<LayoutSVGText>(object)) {
+    return PositionForPointInSVGText(*svg_text, point);
   }
   if (const auto* block_flow = DynamicTo<LayoutBlockFlow>(object)) {
     return PositionForPointInBlockFlow(*block_flow, point);
