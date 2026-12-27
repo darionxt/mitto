@@ -91,6 +91,12 @@ class InputEvent final : public UIEvent {
   static InputEvent* Create(const std::u16string& type,
                             const bindings::InputEventInit& init,
                             bindings::ExceptionState& exception_state);
+  // The beforeinput event of an edit, which a listener may cancel, and which
+  // tells of `target_range` unless it is null.
+  static InputEvent* CreateBeforeInput(
+      Kind kind,
+      const std::optional<std::u16string>& data,
+      Range* target_range);
   // The input event that tells of an edit.
   static InputEvent* CreateInput(Kind kind,
                                  const std::optional<std::u16string>& data);
@@ -101,7 +107,8 @@ class InputEvent final : public UIEvent {
   InputEvent(const std::u16string& type,
              const bindings::UIEventInit& init,
              Kind kind,
-             const std::optional<std::u16string>& data);
+             const std::optional<std::u16string>& data,
+             Range* target_range);
   ~InputEvent() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
