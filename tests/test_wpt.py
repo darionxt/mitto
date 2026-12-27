@@ -129,6 +129,12 @@ def test_m9s_parts_take_what_m8_left_by_the_plan_of_720() -> None:
     assert ticket_of("css/cssom-view/scrollIntoView-smooth.html") == "#734"
     assert ticket_of("css/cssom-view/elementFromPoint.html") == "#733"
     assert ticket_of("html/editing/the-hidden-attribute/beforematch-scroll.html") == "#740"
+    # Scroll-driven animations stay a Known Gap, whose tests run all the same.
+    assert ticket_of("web-animations/interfaces/Animation/play.html") == "#736"
+    assert ticket_of("web-animations/interfaces/Animation/scroll-timeline-overallProgress.tentative.html") == "out"
+    assert ticket_of("web-animations/interfaces/TimelineTrigger/constructor.html") == "out"
+    assert ticket_of("scroll-animations/css/a.html") == "out"
+    assert milestone_of("scroll-animations/css/a.html") == "M9"
     # CSS modules are M8's directory's, but #723's to fix.
     assert ticket_of("html/semantics/scripting-1/the-script-element/css-module/a.html") == "#723"
     for left_out in (

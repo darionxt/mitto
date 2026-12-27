@@ -459,6 +459,9 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   LayoutObject* Container(AncestorSkipInfo* skip_info = nullptr) const;
   // Whether `object` is the object itself or on the way up by Container().
   bool IsContainedBy(const LayoutObject* object) const;
+  // What it would be if the box were absolutely positioned.
+  LayoutObject* ContainerForAbsolutePosition(
+      AncestorSkipInfo* skip_info = nullptr) const;
   // The box that Container() is or is in.
   LayoutBox* ContainingBlock() const;
   // The block whose fragment items hold this object's: the block of the
@@ -765,8 +768,6 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   void SetPreviousSibling(LayoutObject* previous) { previous_ = previous; }
   void SetNextSibling(LayoutObject* next) { next_ = next; }
 
-  LayoutObject* ContainerForAbsolutePosition(
-      AncestorSkipInfo* skip_info = nullptr) const;
   LayoutObject* ContainerForFixedPosition(
       AncestorSkipInfo* skip_info = nullptr) const;
   LayoutObject* ContainerForColumnSpanner(

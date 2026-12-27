@@ -1,0 +1,1 @@
+- A Page, whose API stays private, scrolls into view as Chrome 157 does: `scrollIntoView()` with its options, `scrollIntoViewIfNeeded()`, and an element that takes the focus without `preventScroll` scroll the boxes and the frames around it, by `scroll-margin` and `scroll-padding` too ([runtime.md](docs/runtime.md#scrolling)). Before, none of them scrolled.

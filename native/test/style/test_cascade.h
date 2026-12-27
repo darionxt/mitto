@@ -110,6 +110,7 @@ class TestElement final : public StyleResolverState::ElementContext {
   bool SupportsBaseAppearance(AppearanceValue appearance) const override;
   bool IsFileSelectorButton() const override;
   const Node* Document() const override;
+  const Node* FindTreeRoot(StyleTreeId tree) const override;
   const std::u16string* FindAttribute(std::u16string_view name) const override;
   FunctionMatch FindFunction(std::u16string_view name,
                              const Node* tree) const override;

@@ -114,8 +114,9 @@ InterpolatedValue Interpolate(const Interpolation& interpolation,
 KeyframeValue::KeyframeValue() = default;
 
 KeyframeValue::KeyframeValue(scoped_refptr<const CssValue> value,
-                             CompositeOperation composite)
-    : value(std::move(value)), composite(composite) {
+                             CompositeOperation composite,
+                             StyleTreeId tree)
+    : value(std::move(value)), composite(composite), tree(tree) {
   DCHECK(this->value);
 }
 
