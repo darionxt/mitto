@@ -1,0 +1,924 @@
+{
+ "chrome": "157.0.8103.79",
+ "types": {
+  "4g": {
+   "img below": [
+    0,
+    624,
+    625,
+    1249
+   ],
+   "img above": [
+    0,
+    624,
+    625,
+    1249
+   ],
+   "img right": [
+    0,
+    624
+   ],
+   "img left": [
+    0,
+    624
+   ],
+   "iframe below": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499
+   ],
+   "iframe above": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499
+   ],
+   "iframe right": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499
+   ],
+   "iframe left": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499
+   ],
+   "video below": [
+    0,
+    624,
+    625,
+    1249
+   ],
+   "video above": [
+    0,
+    624,
+    625,
+    1249
+   ],
+   "video right": [
+    0,
+    624
+   ],
+   "video left": [
+    0,
+    624
+   ],
+   "sizes": [
+    "iframe empty at the edge",
+    "iframe flat at the edge",
+    "iframe narrow at the edge",
+    "img empty at the edge",
+    "img flat at the edge",
+    "img narrow at the edge",
+    "video empty at the edge",
+    "video flat at the edge",
+    "video narrow at the edge"
+   ],
+   "corners": [
+    "iframe in",
+    "img in"
+   ],
+   "styles": [
+    "iframe collapsed",
+    "iframe hidden",
+    "iframe moved back",
+    "iframe scaled",
+    "iframe transparent",
+    "img collapsed",
+    "img hidden",
+    "img moved back",
+    "img scaled",
+    "img transparent",
+    "video collapsed",
+    "video hidden",
+    "video moved back",
+    "video scaled",
+    "video transparent"
+   ],
+   "in overflow scroll": [
+    "iframe at the box",
+    "iframe within the margin",
+    "img at the box",
+    "img within the margin",
+    "video at the box",
+    "video within the margin"
+   ],
+   "in overflow auto": [
+    "iframe at the box",
+    "iframe within the margin",
+    "img at the box",
+    "img within the margin",
+    "video at the box",
+    "video within the margin"
+   ],
+   "in overflow hidden": [
+    "iframe at the box",
+    "iframe within the margin",
+    "img at the box",
+    "img within the margin",
+    "video at the box",
+    "video within the margin"
+   ],
+   "in overflow clip": [],
+   "in overflow contain paint": [],
+   "in overflow clip-path": [],
+   "in scrollers in scrollers": [
+    "both near",
+    "inner near"
+   ],
+   "moved near": {
+    "before": [],
+    "after": [
+     "iframe",
+     "img",
+     "video"
+    ]
+   },
+   "shown": {
+    "before": [],
+    "after": [
+     "iframe",
+     "img",
+     "video"
+    ]
+   },
+   "scrolled to": {
+    "before": [],
+    "after": [
+     "iframe",
+     "img",
+     "video"
+    ]
+   },
+   "inserted": {
+    "before": [],
+    "after": [
+     "iframe",
+     "img",
+     "video"
+    ]
+   },
+   "eager": {
+    "before": [],
+    "after": [
+     "iframe",
+     "img",
+     "video"
+    ]
+   },
+   "no loading": {
+    "before": [],
+    "after": [
+     "iframe",
+     "img",
+     "video"
+    ]
+   },
+   "removed and back near": {
+    "before": [],
+    "after": [
+     "iframe",
+     "img",
+     "video"
+    ]
+   },
+   "another src": {
+    "before": [],
+    "after": []
+   },
+   "no src and near": {
+    "before": [],
+    "after": []
+   },
+   "a video with a film": [
+    [],
+    [],
+    [
+     "video"
+    ]
+   ],
+   "a film while it waits": [
+    [],
+    [],
+    [
+     "video"
+    ]
+   ],
+   "without scripts": {
+    "before": [
+     "iframe far",
+     "img far",
+     "video near"
+    ],
+    "after": [
+     "iframe far",
+     "img far",
+     "img moved there",
+     "video near"
+    ]
+   },
+   "another element of its URL": [
+    {
+     "complete": false,
+     "naturalWidth": 0,
+     "offsetWidth": 0,
+     "currentSrc": false,
+     "loaded": []
+    },
+    {
+     "complete": false,
+     "naturalWidth": 20,
+     "offsetWidth": 20,
+     "currentSrc": true,
+     "loaded": [
+      "eager"
+     ]
+    },
+    {
+     "complete": true,
+     "naturalWidth": 20,
+     "offsetWidth": 20,
+     "currentSrc": true,
+     "loaded": [
+      "eager",
+      "lazy"
+     ]
+    }
+   ],
+   "a URL that has ended": {
+    "before": [
+     "eager",
+     "eager failed"
+    ],
+    "after": [
+     "eager",
+     "eager failed",
+     "lazy",
+     "lazy failed"
+    ]
+   },
+   "moved to another document": [
+    {
+     "near": 1,
+     "far": 0
+    },
+    {
+     "near": 2,
+     "far": 0
+    },
+    {
+     "near": 2,
+     "far": 1
+    }
+   ],
+   "blocked while far": [
+    "blocked data",
+    "blocked data",
+    "error"
+   ],
+   "taken out as it comes near": [
+    {
+     "taken": 0,
+     "loaded": [
+      "frame"
+     ]
+    },
+    {
+     "taken": 1,
+     "loaded": [
+      "frame",
+      "img"
+     ]
+    }
+   ],
+   "loads once": {
+    "img": 1,
+    "iframe": 1
+   },
+   "in a frame": {
+    "shown": [
+     "in view",
+     "past the edge",
+     "within the margin"
+    ],
+    "once scrolled": [
+     "far"
+    ]
+   },
+   "in a frame of another site": {
+    "shown": [
+     "in view"
+    ],
+    "once scrolled": [
+     "far"
+    ]
+   }
+  },
+  "3g": {
+   "img below": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499
+   ],
+   "img above": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499
+   ],
+   "img right": [
+    0,
+    624,
+    625,
+    1249
+   ],
+   "img left": [
+    0,
+    624,
+    625,
+    1249
+   ],
+   "iframe below": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999,
+    3000,
+    3499
+   ],
+   "iframe above": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999,
+    3000,
+    3499
+   ],
+   "iframe right": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999,
+    3000,
+    3499
+   ],
+   "iframe left": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999,
+    3000,
+    3499
+   ],
+   "video below": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499
+   ],
+   "video above": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499
+   ],
+   "video right": [
+    0,
+    624,
+    625,
+    1249
+   ],
+   "video left": [
+    0,
+    624,
+    625,
+    1249
+   ],
+   "sizes": [
+    "iframe empty at the edge",
+    "iframe flat at the edge",
+    "iframe narrow at the edge",
+    "img empty at the edge",
+    "img flat at the edge",
+    "img narrow at the edge",
+    "video empty at the edge",
+    "video flat at the edge",
+    "video narrow at the edge"
+   ],
+   "corners": [
+    "iframe in",
+    "img in"
+   ]
+  },
+  "2g": {
+   "img below": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999,
+    3000,
+    3499,
+    3500,
+    3999,
+    4000,
+    5999
+   ],
+   "img above": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999,
+    3000,
+    3499,
+    3500,
+    3999,
+    4000,
+    5999
+   ],
+   "img right": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999
+   ],
+   "img left": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999
+   ],
+   "iframe below": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999,
+    3000,
+    3499,
+    3500,
+    3999,
+    4000,
+    5999
+   ],
+   "iframe above": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999,
+    3000,
+    3499,
+    3500,
+    3999,
+    4000,
+    5999
+   ],
+   "iframe right": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999,
+    3000,
+    3499,
+    3500,
+    3999,
+    4000,
+    5999
+   ],
+   "iframe left": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999,
+    3000,
+    3499,
+    3500,
+    3999,
+    4000,
+    5999
+   ],
+   "video below": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999,
+    3000,
+    3499,
+    3500,
+    3999,
+    4000,
+    5999
+   ],
+   "video above": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999,
+    3000,
+    3499,
+    3500,
+    3999,
+    4000,
+    5999
+   ],
+   "video right": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999
+   ],
+   "video left": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999
+   ],
+   "sizes": [
+    "iframe empty at the edge",
+    "iframe flat at the edge",
+    "iframe narrow at the edge",
+    "img empty at the edge",
+    "img flat at the edge",
+    "img narrow at the edge",
+    "video empty at the edge",
+    "video flat at the edge",
+    "video narrow at the edge"
+   ],
+   "corners": [
+    "iframe in",
+    "img in"
+   ]
+  },
+  "slow-2g": {
+   "img below": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999,
+    3000,
+    3499,
+    3500,
+    3999,
+    4000,
+    5999,
+    6000,
+    7999
+   ],
+   "img above": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999,
+    3000,
+    3499,
+    3500,
+    3999,
+    4000,
+    5999,
+    6000,
+    7999
+   ],
+   "img right": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999,
+    3000,
+    3499,
+    3500,
+    3999
+   ],
+   "img left": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999,
+    3000,
+    3499,
+    3500,
+    3999
+   ],
+   "iframe below": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999,
+    3000,
+    3499,
+    3500,
+    3999,
+    4000,
+    5999,
+    6000,
+    7999
+   ],
+   "iframe above": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999,
+    3000,
+    3499,
+    3500,
+    3999,
+    4000,
+    5999,
+    6000,
+    7999
+   ],
+   "iframe right": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999,
+    3000,
+    3499,
+    3500,
+    3999,
+    4000,
+    5999,
+    6000,
+    7999
+   ],
+   "iframe left": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999,
+    3000,
+    3499,
+    3500,
+    3999,
+    4000,
+    5999,
+    6000,
+    7999
+   ],
+   "video below": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999,
+    3000,
+    3499,
+    3500,
+    3999,
+    4000,
+    5999,
+    6000,
+    7999
+   ],
+   "video above": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999,
+    3000,
+    3499,
+    3500,
+    3999,
+    4000,
+    5999,
+    6000,
+    7999
+   ],
+   "video right": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999,
+    3000,
+    3499,
+    3500,
+    3999
+   ],
+   "video left": [
+    0,
+    624,
+    625,
+    1249,
+    1250,
+    1499,
+    1500,
+    2499,
+    2500,
+    2999,
+    3000,
+    3499,
+    3500,
+    3999
+   ],
+   "sizes": [
+    "iframe empty at the edge",
+    "iframe flat at the edge",
+    "iframe narrow at the edge",
+    "img empty at the edge",
+    "img flat at the edge",
+    "img narrow at the edge",
+    "video empty at the edge",
+    "video flat at the edge",
+    "video narrow at the edge"
+   ],
+   "corners": [
+    "iframe in",
+    "img in"
+   ]
+  }
+ }
+}

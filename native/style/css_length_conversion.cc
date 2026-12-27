@@ -611,11 +611,16 @@ double ComputePercentage(const CssPrimitiveValue& value,
 
 double ComputeDegrees(const CssPrimitiveValue& value,
                       const CssLengthResolver& resolver) {
+  return ClampCssAngle(ComputeUnclampedDegrees(value, resolver));
+}
+
+double ComputeUnclampedDegrees(const CssPrimitiveValue& value,
+                               const CssLengthResolver& resolver) {
   DCHECK(value.IsAngle());
   const auto* literal = DynamicTo<CssNumericLiteralValue>(&value);
-  return ClampCssAngle(literal && literal->unit() == CssUnit::kRadians
-                           ? base::RadToDeg(literal->DoubleValue())
-                           : value.ComputeValueInCanonicalUnit(resolver));
+  return literal && literal->unit() == CssUnit::kRadians
+             ? base::RadToDeg(literal->DoubleValue())
+             : value.ComputeValueInCanonicalUnit(resolver);
 }
 
 double ComputeSeconds(const CssPrimitiveValue& value,

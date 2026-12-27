@@ -28,6 +28,8 @@
 
 namespace mitto {
 
+class CssVariableData;
+
 class CascadeResolver {
   STACK_ALLOCATED();
 
@@ -97,6 +99,10 @@ class CascadeResolver {
 
   // The property whose value is being worked out, or null.
   const CssPropertyRef* CurrentProperty() const;
+  // Whether var() puts `data` into that value. An animated one is no value for
+  // the properties of animations and transitions.
+  // https://drafts.csswg.org/css-variables/#animation-tainted
+  bool AllowSubstitution(const CssVariableData& data) const;
 
   int RandomValueCount() const {
     return stack_.empty() ? 0 : stack_.back().random_value_count;

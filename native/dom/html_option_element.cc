@@ -255,8 +255,8 @@ void HTMLOptionElement::SetMultiSelectFocusedState(bool focused) {
 }
 
 bool HTMLOptionElement::IsDisplayNone() {
-  // Chrome keeps the styles of a drop-down's options for its closed picker,
-  // which is in `display: none`. A Page has them once they are asked for.
+  // The picker is in `display: none` while it is closed, and with the base
+  // look its options only have a style once one asks for it.
   const HTMLSelectElement* const select = OwnerSelectElement();
   for (Element* element = this;
        element && element != select &&
@@ -432,7 +432,9 @@ void HTMLOptionElement::UpdateLabel() {
 }
 
 void HTMLOptionElement::ScheduleShadowTreeUpdate() {
-  if (label_container_ || !nearest_ancestor_select_ ||
+  // An option of a drop-down has a style in the closed picker too, and so
+  // would the elements in it without its slot, which hides them.
+  if (label_container_ || was_element_inserted_ || !nearest_ancestor_select_ ||
       !nearest_ancestor_select_->UsesMenuList()) {
     GetDocument().ScheduleShadowTreeUpdate(*this,
                                            is_shadow_tree_update_scheduled_);
@@ -442,10 +444,20 @@ void HTMLOptionElement::ScheduleShadowTreeUpdate() {
 void HTMLOptionElement::DidRecalcStyle(const ComputedStyle& style) {
   HTMLElement::DidRecalcStyle(style);
   if (!label_container_ && style.Display() != EDisplay::kNone &&
-      !style.IsEnsuredInDisplayNone()) {
+      !style.IsEnsuredInDisplayNone() && !IsInClosedPicker()) {
     GetDocument().ScheduleShadowTreeUpdate(*this,
                                            is_shadow_tree_update_scheduled_);
   }
+}
+
+bool HTMLOptionElement::IsInClosedPicker() const {
+  const Element* const picker =
+      nearest_ancestor_select_
+          ? nearest_ancestor_select_->PopoverPickerElement()
+          : nullptr;
+  const ComputedStyle* const style =
+      picker ? picker->LastComputedStyle().get() : nullptr;
+  return style && style->Display() == EDisplay::kNone;
 }
 
 HTMLSlotElement* HTMLOptionElement::UserAgentSlotFor(const Node& child) const {

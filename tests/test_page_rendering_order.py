@@ -239,9 +239,41 @@ _CASES["stop_in_body_script"] = _page(_PRELUDE + _BLOCKING_SCRIPT + _STOP_IN_BOD
 _CASES["stop_in_body_font"] = _page(_PRELUDE + _FONT + _STOP_IN_BODY.replace("END", "5000"), _NEVER)
 _CASES["stop_in_body_expect"] = _page(_PRELUDE + _EXPECT + _STOP_IN_BODY.replace("END", "1500"))
 
+# A document whose parser waits, for more of the page, a script or a style sheet in the body, or for a deferred script,
+# has frames meanwhile, before its DOMContentLoaded. What it waits for comes once the second frame has asked for it.
+_LOG_FRAMES = (
+    "<script>"
+    "requestAnimationFrame(() => log('frame')); frames(2, () => { log('second frame'); mark('go'); });"
+    "document.addEventListener('DOMContentLoaded', () => log('DOMContentLoaded'));"
+    "addEventListener('load', () => { log('load'); finish(); });"
+    "</script>"
+)
+_LATE_SCRIPT = {"/late.js": Route(body="log('script');", hold="go")}
+_CASES["frames_before_the_rest"] = Case(
+    {
+        "/": Route(
+            content_type=_HTML, pieces=[(None, _PRELUDE + _LOG_FRAMES + "<body><p>text</p>"), ("go", "<p>rest</p>")]
+        )
+    }
+)
+_CASES["frames_before_a_script"] = _page(
+    _PRELUDE + _LOG_FRAMES + "<body><p>text</p><script src=/late.js></script><p>rest</p>", _LATE_SCRIPT
+)
+_CASES["frames_before_a_deferred_script"] = _page(
+    _PRELUDE + _LOG_FRAMES + "<script defer src=/late.js></script><body><p>text</p>", _LATE_SCRIPT
+)
+_CASES["frames_before_a_sheet_in_the_body"] = _page(
+    _PRELUDE + _LOG_FRAMES + "<body><p>text</p><link rel=stylesheet href=/late.css><script>log('script');</script>",
+    {"/late.css": Route(content_type="text/css", hold="go")},
+)
+
 _CHROME: dict[str, list[str]] = {
     "child_waits": ["child body", "parent 3 frames", "target", "child frame"],
     "events_first": ["parent close", "child close", "parent frame", "child frame"],
+    "frames_before_a_deferred_script": ["frame", "second frame", "script", "DOMContentLoaded", "load"],
+    "frames_before_a_script": ["frame", "second frame", "script", "DOMContentLoaded", "load"],
+    "frames_before_a_sheet_in_the_body": ["frame", "second frame", "script", "DOMContentLoaded", "load"],
+    "frames_before_the_rest": ["frame", "second frame", "DOMContentLoaded", "load"],
     "made_order": ["parent", "second", "first"],
     "page_reveal_first": ["child pagereveal", "parent frame", "child frame"],
     "reused_window_clock": ["within true"],

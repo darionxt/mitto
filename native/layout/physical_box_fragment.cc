@@ -281,7 +281,9 @@ void PhysicalBoxFragment::UpdateScrollableOverflow() const {
 void PhysicalBoxFragment::CheckSameForSimplifiedLayout(
     const PhysicalBoxFragment& other) const {
   DCHECK_EQ(layout_object_, other.layout_object_);
-  DCHECK(size_ == other.size_);
+  // A fieldset loses the room that it has made for a legend higher than its
+  // `height` until it is laid out as a whole, as Blink's does.
+  DCHECK(size_ == other.size_ || is_fieldset_container_);
 
   // "simplified" layout doesn't work within a fragmentation context.
   DCHECK(!break_token_ && !other.break_token_);

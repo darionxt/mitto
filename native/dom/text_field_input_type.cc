@@ -77,7 +77,11 @@
 #include "mitto/dom/text_control_element.h"
 #include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/dom/text_event.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/layout_box.h"
+#include "mitto/layout/scrollable_area.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 #include "mitto/style/style_text_types.h"
 #include "mitto/style/writing_mode_utils.h"
 #include "third_party/icu/source/common/unicode/utf16.h"
@@ -268,6 +272,20 @@ bool TextFieldInputType::ShouldSubmitImplicitly(const Event& event) const {
     }
   }
   return InputType::ShouldSubmitImplicitly(event);
+}
+
+void TextFieldInputType::ForwardEvent(Event& event) {
+  // Style and layout may be dirty at this point.
+  if (event.Type() != u"blur" || !GetElement().GetLayoutObject()) {
+    return;
+  }
+  const Element* const inner_editor = GetElement().InnerEditorElement();
+  LayoutBox* const box =
+      inner_editor ? DynamicTo<LayoutBox>(inner_editor->GetLayoutObject())
+                   : nullptr;
+  if (ScrollableArea* const area = box ? box->GetScrollableArea() : nullptr) {
+    area->SetProgrammaticScrollOffset(ScrollOffset(), ScrollBehavior::kInstant);
+  }
 }
 
 void TextFieldInputType::HandleKeydownEventForSpinButton(KeyboardEvent& event) {

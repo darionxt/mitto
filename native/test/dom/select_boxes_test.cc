@@ -337,11 +337,18 @@ TEST(SelectTreesTest, Label) {
 
 TEST(SelectTreesTest, OptionsOfListBoxes) {
   ShownDocument document(
-      u"<select id=select><option id=a>a<optgroup id=group label=x>"
+      u"<select id=select><option id=a>a<i id=i></i><optgroup id=group label=x>"
       u"<option id=b>b</optgroup></select>");
   Element& select = document.ById(u"select");
   (*document).UpdateStyleAndLayoutTree();
-  EXPECT_FALSE(document.ById(u"a").UserAgentShadowRoot());
+  // Those of a closed drop-down have a style, but no box. One with an element
+  // has its tree, whose slot, which does not show, leaves that without a style.
+  EXPECT_TRUE(document.ById(u"a").GetComputedStyle());
+  EXPECT_TRUE(document.ById(u"b").GetComputedStyle());
+  EXPECT_FALSE(document.ById(u"b").GetLayoutObject());
+  EXPECT_FALSE(document.ById(u"b").UserAgentShadowRoot());
+  EXPECT_EQ(LabelIn(document.ById(u"a")), u"a");
+  EXPECT_FALSE(document.ById(u"i").GetComputedStyle());
 
   select.SetAttributeWithoutValidation(u"size", u"3");
   (*document).UpdateStyleAndLayoutTree();

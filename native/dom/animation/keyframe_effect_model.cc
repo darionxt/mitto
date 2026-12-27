@@ -315,6 +315,7 @@ KeyframeEffectModel::EnsureIntervals() const {
       KeyframeValue value(property.ValueRef(), composite, keyframe->Tree(),
                           keyframe->StyleOfValues(), keyframe->ControlsStyle());
       value.jumps_halfway = keyframe->JumpsHalfway();
+      value.type = keyframe->TypeOfValues();
       value.is_attr_tainted = keyframe->IsAttrTainted();
       groups[place->second].keyframes.push_back(
           {.offset = keyframe->ComputedOffset(),

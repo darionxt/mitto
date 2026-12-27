@@ -164,6 +164,23 @@ async (font) => {
         "a wider svg": () => id("use").ownerSVGElement.setAttribute("width", 600),
       }),
   );
+  // The copy takes a size that its symbol or svg gets, over that of the use, until the use's own attributes change.
+  await changed(
+    "sizes that a symbol and an svg get under a use",
+    `<symbol id=symbol viewBox="0 0 10 10"><rect width=10 height=10 /></symbol>
+     <defs><svg id=inner viewBox="0 0 10 10"><rect width=10 height=10 /></svg></defs>
+     <use id=of_symbol href="#symbol" width=100 height=100 /><use id=of_svg href="#inner" width=100 height=100 />`,
+    (id) => {
+      const sizes = (use, target) =>
+        steps(use, {
+          "a size": () => ["width", "height"].forEach((side) => target.setAttribute(side, 20)),
+          "an x of the use": () => use.setAttribute("x", 1),
+          "no size": () => ["width", "height"].forEach((side) => target.removeAttribute(side)),
+          "a y of the use": () => use.setAttribute("y", 2),
+        });
+      return { symbol: sizes(id("of_symbol"), id("symbol")), svg: sizes(id("of_svg"), id("inner")) };
+    },
+  );
   // A width by a rule says whether the rule matches what the use shows.
   await markup(
     "rules in a use",

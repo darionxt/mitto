@@ -24,11 +24,13 @@
 #include <utility>
 #include <vector>
 
+#include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "base/location.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/notreached.h"
 #include "base/strings/strcat.h"
+#include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
 #include "base/time/time_override.h"
@@ -41,6 +43,7 @@
 #include "mitto/dom/dom_rect_read_only.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_loop.h"
+#include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/intersection_observer_entry.h"
 #include "mitto/dom/node.h"
@@ -793,6 +796,71 @@ TEST(IntersectionObserverTest, Frames) {
   viewport.SetScrollTop(500);
   document.RunFrameAndTasks();
   EXPECT_TRUE(observer.Calls() == std::vector<int>({2, 1}));
+}
+
+// An observer of the DOM's own hears within the frame, before the task that
+// tells a page's, and may end what it observes meanwhile.
+TEST(IntersectionObserverTest, ObserverOfTheDom) {
+  struct Heard {
+    // Each target's id, with + if it intersects.
+    std::vector<std::string> entries;
+    cppgc::Persistent<IntersectionObserver> observer;
+  };
+
+  ObservedDocument document(
+      u"<!doctype html><div id=a style='height: 2000px'></div>"
+      u"<div id=b style='height: 100px'></div>");
+  Element& a = document.ById(u"a");
+  Element& b = document.ById(u"b");
+  Heard heard;
+  IntersectionObserver::Params params;
+  params.thresholds = {std::numeric_limits<float>::min()};
+  heard.observer = IntersectionObserver::Create(
+      **document,
+      base::BindRepeating(
+          [](Heard* heard,
+             const HeapVector<IntersectionObserverEntry>& entries) {
+            for (size_t i = 0; i < entries.size(); ++i) {
+              Element& target = *entries[i]->Target();
+              const bool is_intersecting = entries[i]->IsIntersecting();
+              heard->entries.push_back(
+                  base::StrCat({base::UTF16ToUTF8(*target.FindAttribute(u"id")),
+                                is_intersecting ? "+" : "-"}));
+              if (is_intersecting) {
+                heard->observer->Unobserve(target);
+              }
+            }
+          },
+          base::Unretained(&heard)),
+      std::move(params));
+  EXPECT_FALSE(heard.observer->IsForScript());
+  const TestObserver page_observer(document);
+  EXPECT_TRUE(page_observer->IsForScript());
+  page_observer.Observe(b);
+  heard.observer->Observe(a);
+  heard.observer->Observe(b);
+  EXPECT_TRUE(document.WaitsForFrame());
+
+  document.RunFrame();
+  EXPECT_TRUE(heard.entries == std::vector<std::string>({"a+", "b-"}));
+  EXPECT_TRUE(page_observer.Calls().empty());
+  document.RunTasks();
+  EXPECT_TRUE(page_observer.Calls() == std::vector<int>({1}));
+
+  Element& viewport = *(**document).DocumentElement();
+  viewport.SetScrollTop(3000);
+  document.RunFrame();
+  EXPECT_TRUE(heard.entries == std::vector<std::string>({"a+", "b-", "b+"}));
+  EXPECT_FALSE(heard.observer->HasObservations());
+
+  viewport.SetScrollTop(0);
+  document.RunFrameAndTasks();
+  EXPECT_EQ(heard.entries.size(), 3u);
+
+  heard.observer->Observe(b);
+  heard.observer->Disconnect();
+  document.RunFrameAndTasks();
+  EXPECT_EQ(heard.entries.size(), 3u);
 }
 
 }  // namespace mitto
