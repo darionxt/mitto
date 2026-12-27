@@ -91,8 +91,10 @@ class FrameWidget {
   bool HasQueuedMoves() const {
     return !queued_moves_.empty() || !routed_events_.empty();
   }
-  // The last of them, or null.
-  const WebMouseEvent* LastQueuedMove() const;
+  // QueuedWebInputEvent's FilterNewEvent(): `event`, which came behind other
+  // input, waits with them if it is a move that joins the last one. Returns
+  // whether it does.
+  bool JoinQueuedMoves(const WebMouseEvent& event);
   // Whether `matches` is true of the frame of one of the moves that no frame
   // has got yet, as FrameAt() has it.
   bool HasQueuedMoveFor(base::FunctionRef<bool(const Frame&)> matches) const;
