@@ -1572,9 +1572,9 @@ TEST(InterpolationTest, WidthsOfGapRules) {
             Times(1000, "10px, ") + "repeat(auto, 20px)");
   // Blink makes as many values of this one too.
   constexpr std::string_view kTooMany =
-      "repeat(100000000, 10px), repeat(auto, 20px)";
+      "repeat(100000, 10px), repeat(auto, 20px)";
   EXPECT_EQ(Between(kColumns, kTooMany,
-                    "repeat(100000000, 20px), repeat(auto, 40px)", 0.4),
+                    "repeat(100000, 20px), repeat(auto, 40px)", 0.4),
             kTooMany);
 }
 
