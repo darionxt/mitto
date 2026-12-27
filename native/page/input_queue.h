@@ -14,9 +14,8 @@
 
 #include <stdint.h>
 
-#include <vector>
-
 #include "base/containers/circular_deque.h"
+#include "base/functional/function_ref.h"
 #include "base/synchronization/lock.h"
 #include "base/thread_annotations.h"
 #include "mitto/dom/web_mouse_event.h"
@@ -38,16 +37,21 @@ class InputQueue {
   InputStep Pop();
 
   // MainThreadEventQueueTaskList::Enqueue(): a move joins the last event of the
-  // mouse that waits, whatever else has come between them, such as a key.
-  // Returns those that join `last`, which waits for the next frame of `window`,
-  // up to an event of the mouse there that doesn't. An InputStep::Joined takes
-  // the place of each.
-  std::vector<WebMouseEvent> TakeMovesThatJoin(uint64_t window,
-                                               const WebMouseEvent& last);
+  // mouse that waits, whatever else has come between them, such as a key. So
+  // while such an event of `window` waits for its frame, and other input is to
+  // go out behind it, the events of the mouse behind that go to `join` first,
+  // up to one that joins nothing, for which it returns false. In the place of
+  // each that does, an InputStep::Joined stays.
+  void JoinMoves(uint64_t window,
+                 base::FunctionRef<bool(const WebMouseEvent&)> join);
 
  private:
+  void TakePushed();
+
   base::Lock lock_;
-  base::circular_deque<InputStep> steps_ GUARDED_BY(lock_);
+  base::circular_deque<InputStep> pushed_ GUARDED_BY(lock_);
+  // The main thread's: those before `pushed_`.
+  base::circular_deque<InputStep> steps_;
 };
 
 }  // namespace mitto

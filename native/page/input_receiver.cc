@@ -78,12 +78,11 @@ void InputReceiver::Take(InputStep step) {
     // The widget is the top-level frame's, whatever the event does to the
     // window, which lives until the task ends.
     FrameWidget& widget = window->frame().GetFrameWidget();
-    // The key sends the moves before it out, and with them those behind it.
-    if (const WebMouseEvent* const last = widget.LastQueuedMove()) {
-      for (const WebMouseEvent& move :
-           queue_->TakeMovesThatJoin(step.window, *last)) {
-        widget.HandleMouseEvent(move);
-      }
+    // The key sends out the moves that wait.
+    if (widget.HasQueuedMoves()) {
+      queue_->JoinMoves(step.window, [&widget](const WebMouseEvent& event) {
+        return widget.JoinQueuedMoves(event);
+      });
     }
     widget.HandleKeyboardEvent(*key);
     EventLoop::Get()->DidHandleDiscreteInput();
