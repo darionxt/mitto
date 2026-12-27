@@ -357,6 +357,37 @@ def test_a_transition_that_turns_back(program: Path) -> None:
     ]
 
 
+def test_a_transition_that_turns_back_beyond_its_ends(program: Path) -> None:
+    """One that its easing has taken to the other side of its start has nothing to go back, and gets there at once. One
+    that is past its end takes the whole duration."""
+    got = _evaluate(
+        program,
+        """
+        const turnBack = (easing, time) => {
+          const element = add(`left: 0px; transition: left 100s ${easing}`);
+          element.style.left = '100px';
+          pauseAt(element, time);
+          const from = read(element, 'left');
+          element.style.left = '0px';
+          const durations = element.getAnimations().map(({ effect }) => Math.round(effect.getTiming().duration));
+          return [from, durations, durations.length ? null : read(element, 'left')];
+        };
+        return [
+          turnBack('linear', 40000),
+          turnBack('cubic-bezier(0.25, -1, 0.75, 1)', 20000),
+          turnBack('cubic-bezier(0.25, -1, 0.75, 1)', 90000),
+          turnBack('cubic-bezier(0.25, 0, 0.75, 2)', 90000),
+        ];
+        """,
+    )
+    assert got == [
+        ["40px", [40000], None],
+        ["-27.6617px", [], "0px"],
+        ["92.2154px", [92215], None],
+        ["123.911px", [100000], None],
+    ]
+
+
 def test_what_changes_and_ends_a_transition(program: Path) -> None:
     """One that runs to a value that stays goes on as it was. Without its property, its box or its element's place it
     ends."""
