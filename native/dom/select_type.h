@@ -33,9 +33,10 @@
 // MenuListSelectType and ListBoxSelectType have it: a menu list keeps the
 // option as the one of its last change, which the select's selection algorithm
 // reads, and a list box its active selection, from the option where it began
-// to the one where it ends. The rest of Blink's SelectType is the select's
-// popup, its rendering, the mouse and the base appearance, which a Page does
-// not have. A list box does not scroll to its selection either.
+// to the one where it ends. Each makes the select's shadow tree and says which
+// slot in it takes which child. The rest of Blink's SelectType is the select's
+// popup, which a Page never opens, so that nothing is ever in it, and the
+// mouse. A list box does not scroll to its selection either.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/select_type.cc
 // Upstream: third_party/blink/renderer/core/html/forms/select_type.h
@@ -52,8 +53,12 @@
 
 namespace mitto {
 
+class Element;
 class Event;
 class HTMLOptionElement;
+class HTMLSlotElement;
+class Node;
+class ShadowRoot;
 
 class SelectType : public cppgc::GarbageCollected<SelectType> {
  public:
@@ -88,6 +93,20 @@ class SelectType : public cppgc::GarbageCollected<SelectType> {
   // The user selects every option, if the select is multiple.
   virtual void SelectAll() {}
 
+  // Puts what the select has in its shadow tree of the user agent's into
+  // `root`, which is empty. It leaves out the popup in which Blink previews
+  // what autofill would fill in.
+  virtual void CreateShadowSubtree(ShadowRoot& root) = 0;
+  bool HasCreatedShadowSubtree() const { return option_slot_; }
+  // ManuallyAssignSlots(): the slot in there that takes `child`, or null.
+  virtual HTMLSlotElement* SlotFor(const Node& child) const = 0;
+  // UpdateTextStyleAndContent(): the label that a menu list shows may be
+  // another one.
+  virtual void UpdateText() {}
+  // What shows that label, and what the options are in. Null for a list box.
+  virtual Element* InnerElement() const;
+  virtual Element* PopoverPickerElement() const;
+
  protected:
   enum SkipDirection { kSkipBackwards = -1, kSkipForwards = 1 };
 
@@ -109,7 +128,14 @@ class SelectType : public cppgc::GarbageCollected<SelectType> {
   HTMLOptionElement* FirstSelectableOption() const;
   HTMLOptionElement* LastSelectableOption() const;
 
+  // Makes the slot for the options.
+  HTMLSlotElement& CreateOptionSlot();
+  HTMLSlotElement* option_slot() const { return option_slot_.Get(); }
+
   cppgc::Member<HTMLSelectElement> select_;
+
+ private:
+  cppgc::Member<HTMLSlotElement> option_slot_;
 };
 
 }  // namespace mitto

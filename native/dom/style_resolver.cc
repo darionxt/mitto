@@ -236,15 +236,15 @@ constexpr StyleResolverState::ScrollbarThickness kScrollbarThickness{
 };
 
 // Element::SupportsBaseAppearance(): Chrome gives the base look to a select
-// alone, and to its picker, and not to one that takes several options in it.
+// alone, and to its picker.
 bool SupportsBaseAppearance(const Element& element,
                             AppearanceValue appearance) {
-  if (appearance != AppearanceValue::kBaseSelect ||
-      !element.HasHTMLTagName(u"select")) {
-    return false;
-  }
-  const auto& select = static_cast<const HTMLSelectElement&>(element);
-  return !select.UsesMenuList() || !select.IsMultiple();
+  const Element& control = HTMLSelectElement::IsPopoverPickerElement(element)
+                               ? *element.OwnerShadowHost()
+                               : element;
+  return control.HasHTMLTagName(u"select") &&
+         static_cast<const HTMLSelectElement&>(control).SupportsBaseAppearance(
+             appearance);
 }
 
 // What a value asks of the element whose style it is for.
@@ -305,10 +305,7 @@ class ElementContext final : public StyleResolverState::ElementContext {
 
   bool SupportsBaseAppearance(AppearanceValue appearance) const override {
     return !is_generated_ &&
-           mitto::SupportsBaseAppearance(
-               part_ && part_->id == kPseudoIdPickerSelect ? part_->host
-                                                           : element_,
-               appearance);
+           mitto::SupportsBaseAppearance(element_, appearance);
   }
   bool IsFileSelectorButton() const override {
     return element_.ShadowPseudoId() == kPseudoFileUploadButton;
@@ -792,10 +789,7 @@ bool IsOptionOfBaseSelect(const Element& element, const ComputedStyle& style) {
   }
   const HTMLSelectElement* const select =
       static_cast<const HTMLOptionElement&>(element).OwnerSelectElement();
-  const ComputedStyle* const select_style =
-      select ? select->GetComputedStyle() : nullptr;
-  return select_style &&
-         SupportsBaseAppearance(*select, select_style->EffectiveAppearance());
+  return select && select->IsAppearanceBase();
 }
 
 // Element::CanGeneratePseudoElement() and PseudoElementLayoutObjectIsNeeded():
@@ -1451,6 +1445,18 @@ void SetZoomedInitialLineWidths(float zoom, ComputedStyleBuilder& builder) {
   builder.SetInitialGapRuleWidth(line_width);
 }
 
+void SetUpStyleInShadowTree(const ComputedStyle& host_style,
+                            const StyleEngine& engine,
+                            ComputedStyleBuilder& builder) {
+  if (host_style.EffectiveZoom() != engine.InitialZoom()) {
+    SetZoomedInitialLineWidths(host_style.EffectiveZoom(), builder);
+  }
+  builder.SetInsideLink(host_style.InsideLink());
+  if (host_style.IsEnsuredInDisplayNone()) {
+    builder.SetIsEnsuredInDisplayNone();
+  }
+}
+
 scoped_refptr<const ComputedStyle> ResolveStyle(
     Element& element,
     const UserAgentPart* part,
@@ -1643,7 +1649,8 @@ bool TakesBoxOfPseudoElement(const Element& element,
   if (pseudo_id == kPseudoIdBackdrop || pseudo_id == kPseudoIdScrollMarker ||
       HasUserAgentPart(element, pseudo_id) ||
       ((pseudo_id == kPseudoIdPlaceholder ||
-        pseudo_id == kPseudoIdFileSelectorButton) &&
+        pseudo_id == kPseudoIdFileSelectorButton ||
+        pseudo_id == kPseudoIdPickerSelect) &&
        element.GetStyledPseudoElement(pseudo_id))) {
     return true;
   }

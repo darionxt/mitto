@@ -131,6 +131,8 @@ constexpr std::array<std::u16string_view, 41> kStrings = {
     u"No file chosen",
     // IDS_FORM_FILE_MULTIPLE_UPLOAD
     u"$1 files",
+    // IDS_FORM_SELECT_MENU_LIST_TEXT
+    u"$1 selected",
     // IDS_FORM_INPUT_WEEK_TEMPLATE
     u"Week $2, $1",
     // IDS_FORM_VALIDATION_VALUE_MISSING_MULTIPLE_FILE

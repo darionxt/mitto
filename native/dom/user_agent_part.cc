@@ -86,9 +86,9 @@
 #include <utility>
 #include <vector>
 
+#include "base/check_op.h"
 #include "base/containers/fixed_flat_set.h"
 #include "base/memory/scoped_refptr.h"
-#include "base/notreached.h"
 #include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_property.h"
@@ -112,50 +112,29 @@ CssPropertyValue Declaration(CssPropertyId property, CssValueId value) {
                           base::MakeRefCounted<CssIdentifierValue>(value));
 }
 
-// Whether no element of that name comes before `child`, or none at all.
-bool IsFirst(const Element& child, std::u16string_view name = {}) {
+// Whether `child` is the summary that its <details> shows.
+bool IsSummaryOfDetails(const Element& child) {
+  if (!child.HasHTMLTagName(u"summary")) {
+    return false;
+  }
   for (const Element* before = child.PreviousElementSibling(); before;
        before = before->PreviousElementSibling()) {
-    if (name.empty() || before->HasHTMLTagName(name)) {
+    if (before->HasHTMLTagName(u"summary")) {
       return false;
     }
   }
   return true;
 }
 
-// Whether `child` is the summary that its <details> shows.
-bool IsSummaryOfDetails(const Element& child) {
-  return child.HasHTMLTagName(u"summary") && IsFirst(child, u"summary");
-}
-
-// Whether `child` can stand for what its <select> with a picker shows.
-bool IsButtonOfSelect(const Element& child) {
-  return child.HasHTMLTagName(u"button") && IsFirst(child);
-}
-
 }  // namespace
 
 bool HasUserAgentPart(const Element& host, PseudoId id) {
-  switch (id) {
-    case kPseudoIdDetailsContent:
-      return host.HasHTMLTagName(u"details");
-    case kPseudoIdPickerSelect:
-      return host.HasHTMLTagName(u"select") &&
-             static_cast<const HTMLSelectElement&>(host).UsesMenuList();
-    default:
-      return false;
-  }
+  return id == kPseudoIdDetailsContent && host.HasHTMLTagName(u"details");
 }
 
 std::u16string_view ShadowPseudoIdOf(PseudoId id) {
-  switch (id) {
-    case kPseudoIdDetailsContent:
-      return u"details-content";
-    case kPseudoIdPickerSelect:
-      return u"picker(select)";
-    default:
-      NOTREACHED();
-  }
+  CHECK_EQ(id, kPseudoIdDetailsContent);
+  return u"details-content";
 }
 
 scoped_refptr<const CssPropertyValueSet> InlineStyleOf(
@@ -177,24 +156,9 @@ scoped_refptr<const CssPropertyValueSet> InlineStyleOf(
 }
 
 Element* CreateUserAgentPart(Document& document, PseudoId id) {
-  const auto create = [&document](const char16_t* name) {
-    return document.CreateElement(html_names::kXhtmlNamespace, std::nullopt,
-                                  name);
-  };
-  // No script sees the element, so an attribute of it is no change of the
-  // document, which would end an XPathResult of it, say.
-  switch (id) {
-    case kPseudoIdDetailsContent:
-      return create(u"slot");
-    case kPseudoIdPickerSelect: {
-      Element* const picker = create(u"div");
-      picker->SetSynchronizedLazyAttribute(
-          QualifiedName{.local_name = u"popover"}, u"auto");
-      return picker;
-    }
-    default:
-      NOTREACHED();
-  }
+  CHECK_EQ(id, kPseudoIdDetailsContent);
+  return document.CreateElement(html_names::kXhtmlNamespace, std::nullopt,
+                                u"slot");
 }
 
 bool IsHiddenByUserAgent(const Element& host, const Node& child) {
@@ -231,27 +195,19 @@ PseudoId UserAgentPartAround(const Element& host, const Element& child) {
   if (HasUserAgentPart(host, kPseudoIdDetailsContent)) {
     return IsSummaryOfDetails(child) ? kPseudoIdNone : kPseudoIdDetailsContent;
   }
-  if (HasUserAgentPart(host, kPseudoIdPickerSelect)) {
-    return IsButtonOfSelect(child) ? kPseudoIdNone : kPseudoIdPickerSelect;
-  }
   return kPseudoIdNone;
 }
 
 bool HasUserAgentPartAroundChildren(const Element& host) {
-  return HasUserAgentPart(host, kPseudoIdDetailsContent) ||
-         HasUserAgentPart(host, kPseudoIdPickerSelect);
+  return HasUserAgentPart(host, kPseudoIdDetailsContent);
 }
 
 bool IsInPlainUserAgentSlot(const Element& host, const Element& child) {
   if (HasUserAgentPart(host, kPseudoIdDetailsContent)) {
     return IsSummaryOfDetails(child);
   }
-  if (host.HasHTMLTagName(u"select")) {
-    return !HasUserAgentPart(host, kPseudoIdPickerSelect) ||
-           !IsButtonOfSelect(child);
-  }
   return host.HasHTMLTagName(u"embed") || host.HasHTMLTagName(u"marquee") ||
-         host.HasHTMLTagName(u"object") || host.HasHTMLTagName(u"optgroup");
+         host.HasHTMLTagName(u"object");
 }
 
 }  // namespace mitto

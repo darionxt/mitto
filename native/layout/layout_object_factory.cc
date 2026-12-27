@@ -470,8 +470,7 @@ LayoutObject* CreateForPlugIn(HTMLPlugInElement& element) {
 
 LayoutObject* CreateForSelect(HTMLSelectElement& select,
                               const ComputedStyle& style) {
-  if (style.EffectiveAppearance() == AppearanceValue::kBaseSelect &&
-      !(select.UsesMenuList() && select.IsMultiple())) {
+  if (select.SupportsBaseAppearance(style.EffectiveAppearance())) {
     return CreateForDisplay(select, style);
   }
   if (select.UsesMenuList()) {

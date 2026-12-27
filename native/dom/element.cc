@@ -1926,11 +1926,16 @@ ShadowRoot& Element::EnsureUserAgentShadowRoot() {
   }
   // CreateAndAttachShadowRoot(). Its children leave the flat tree, which they
   // were in no more than they are now (IsHiddenByUserAgent()), so no style of
-  // another element changes.
+  // another element changes. Where they come into a slot, the caller has all
+  // styles made again.
   shadow_root_ = bindings::MakeGarbageCollected<ShadowRoot>(
       *this, ShadowRootMode::kUserAgent, SlotAssignmentMode::kNamed);
   GetDocument().IncFlatTreeVersion();
   return *shadow_root_;
+}
+
+HTMLSlotElement* Element::UserAgentSlotFor(const Node& child) const {
+  return nullptr;
 }
 
 scoped_refptr<const ComputedStyle> Element::CustomStyleForLayoutObject(
@@ -2908,6 +2913,12 @@ Element* Element::GetStyledPseudoElement(PseudoId pseudo_id) const {
                                           ->GetInputType()
                                           .UploadButton()
                                     : nullptr;
+  }
+  if (pseudo_id == kPseudoIdPickerSelect) {
+    return HasHTMLTagName(u"select")
+               ? static_cast<const HTMLSelectElement*>(this)
+                     ->PopoverPickerElement()
+               : nullptr;
   }
   return GetPseudoElement(pseudo_id);
 }

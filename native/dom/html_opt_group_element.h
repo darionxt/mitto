@@ -39,7 +39,9 @@
 
 namespace mitto {
 
+class HTMLDivElement;
 class HTMLSelectElement;
+class HTMLSlotElement;
 
 class HTMLOptGroupElement final : public HTMLElement {
  public:
@@ -66,12 +68,33 @@ class HTMLOptGroupElement final : public HTMLElement {
   // The select that it belongs to, kept as it is inserted and removed.
   HTMLSelectElement* OwnerSelectElement() const { return owner_select_.Get(); }
 
+  // OptGroupLabelElement(): what shows its label in its shadow tree of the user
+  // agent's, which comes or is brought up to date with the document's next
+  // boxes. Null before that.
+  HTMLDivElement* LabelElement() const { return label_.Get(); }
+
   // Node: it finds its select again, and tells it.
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
   void RemovedFrom(Node& insertion_point) override;
+  void DidMoveToNewDocument(Document& old_document) override;
+  // Node: a <legend> child is shown in place of the label.
+  void ChildrenChanged(ChildrenChangeType type,
+                       Node& child,
+                       bool by_parser) override;
+  // Element.
+  void AttributeChanged(const QualifiedName& name,
+                        const std::u16string* old_value,
+                        const std::u16string* new_value) override;
+  HTMLSlotElement* UserAgentSlotFor(const Node& child) const override;
+  void UpdateUserAgentShadowTree() override;
 
  private:
+  void ScheduleShadowTreeUpdate();
+
   cppgc::Member<HTMLSelectElement> owner_select_;
+  cppgc::Member<HTMLDivElement> label_;
+  cppgc::Member<HTMLSlotElement> slot_;
+  bool is_shadow_tree_update_scheduled_ = false;
 };
 
 }  // namespace mitto

@@ -40,6 +40,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/html_select_element.h"
 #include "mitto/dom/html_text_area_element.h"
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/shadow_element_utils.h"
@@ -454,6 +455,13 @@ LayoutUnit LayoutBox::DefaultIntrinsicContentInlineSize() const {
   }
   // ComputedStyle::ApplyControlFixedSize(): a Page fills in no form.
   const bool apply_fixed_size = Style().FieldSizing() == EFieldSizing::kFixed;
+  if (element->HasHTMLTagName(u"select")) {
+    const auto& select = static_cast<const HTMLSelectElement&>(*element);
+    return select.UsesMenuList() && apply_fixed_size &&
+                   !select.SupportsBaseAppearance(Style().EffectiveAppearance())
+               ? MenuListIntrinsicInlineSize(select, *this)
+               : kIndefiniteSize;
+  }
   if (element->HasHTMLTagName(u"input")) {
     const auto& input = static_cast<const HTMLInputElement&>(*element);
     if (IsTextField() && apply_fixed_size) {
@@ -478,12 +486,27 @@ LayoutUnit LayoutBox::DefaultIntrinsicContentInlineSize() const {
                                      : kIndefiniteSize;
 }
 
-LayoutUnit LayoutBox::DefaultIntrinsicContentBlockSize() const {
+LayoutUnit LayoutBox::DefaultIntrinsicContentBlockSize(
+    bool children_have_geometry) const {
   if (IsThemedCheckboxOrRadio(Style())) {
     return CheckboxIntrinsicSize(*this).block_size;
   }
   if (Style().FieldSizing() != EFieldSizing::kFixed) {
     return kIndefiniteSize;
+  }
+  if (const Element* const element = GetElement();
+      element && element->HasHTMLTagName(u"select")) {
+    const auto& select = static_cast<const HTMLSelectElement&>(*element);
+    if (select.SupportsBaseAppearance(Style().EffectiveAppearance())) {
+      return kIndefiniteSize;
+    }
+    if (select.UsesMenuList()) {
+      return MenuListIntrinsicBlockSize(*this);
+    }
+    return children_have_geometry
+               ? ListBoxItemBlockSize(select, *this) * select.ListBoxSize() -
+                     ComputeLogicalScrollbars().BlockSum()
+               : kIndefiniteSize;
   }
   if (IsTextField()) {
     return TextFieldIntrinsicBlockSize(

@@ -642,11 +642,9 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // Those that all elements share.
   RandomBaseValues random_base_values_;
 
-  // What stands for each part of a control from kPseudoIdDetailsContent to
-  // kPseudoIdPickerSelect, once it was asked for.
-  std::array<cppgc::Member<Element>,
-             kPseudoIdPickerSelect - kPseudoIdDetailsContent + 1>
-      user_agent_parts_;
+  // What stands for the ::details-content of each <details>, once it was asked
+  // for.
+  cppgc::Member<Element> user_agent_part_;
 };
 
 }  // namespace mitto

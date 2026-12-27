@@ -34,6 +34,7 @@
 namespace mitto {
 
 class HTMLInputElement;
+class HTMLSelectElement;
 class LayoutBox;
 
 // The content of a file input: its button and the text beside it.
@@ -45,6 +46,16 @@ LayoutUnit SliderIntrinsicInlineSize(const LayoutBox& box);
 
 // The content of a box that the theme draws as a checkbox or a radio button.
 LogicalSize CheckboxIntrinsicSize(const LayoutBox& box);
+
+// The content of a drop-down: its widest option and the arrow. Its height is
+// that of a line, or kIndefiniteSize without the theme's look.
+LayoutUnit MenuListIntrinsicInlineSize(const HTMLSelectElement& select,
+                                       const LayoutBox& box);
+LayoutUnit MenuListIntrinsicBlockSize(const LayoutBox& box);
+
+// A row of a list box, whose items are laid out: the highest of them.
+LayoutUnit ListBoxItemBlockSize(const HTMLSelectElement& select,
+                                const LayoutBox& box);
 
 }  // namespace mitto
 

@@ -23,6 +23,7 @@ inline constexpr char16_t kIdEditingViewPort[] = u"editing-view-port";
 inline constexpr char16_t kIdFileUploadButton[] = u"file-upload-button";
 inline constexpr char16_t kIdPickerIndicator[] = u"picker";
 inline constexpr char16_t kIdPlaceholder[] = u"placeholder";
+inline constexpr char16_t kIdSelectOptions[] = u"select-options";
 inline constexpr char16_t kIdSearchClearButton[] = u"search-clear";
 inline constexpr char16_t kIdSliderThumb[] = u"thumb";
 inline constexpr char16_t kIdSliderTrack[] = u"track";
@@ -34,6 +35,15 @@ inline constexpr char16_t kPseudoFileUploadButton[] =
     u"-webkit-file-upload-button";
 inline constexpr char16_t kPseudoMeterInnerElement[] =
     u"-webkit-meter-inner-element";
+inline constexpr char16_t kPseudoOptGroupLabel[] = u"-internal-optgroup-label";
+inline constexpr char16_t kPseudoOptionLabelContainer[] =
+    u"-internal-option-label-container";
+inline constexpr char16_t kPseudoOptionSlot[] = u"-internal-option-slot";
+inline constexpr char16_t kPseudoPickerSelect[] = u"picker(select)";
+inline constexpr char16_t kPseudoSelectButtonSlot[] =
+    u"-internal-select-button-slot";
+inline constexpr char16_t kPseudoSelectInnerElement[] =
+    u"-internal-select-inner-element";
 inline constexpr char16_t kPseudoSliderContainer[] =
     u"-webkit-slider-container";
 inline constexpr char16_t kPseudoSliderThumb[] = u"-webkit-slider-thumb";

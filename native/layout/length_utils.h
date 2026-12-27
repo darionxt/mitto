@@ -666,7 +666,8 @@ std::optional<MinMaxSizesResult> CalculateMinMaxSizesIgnoringChildren(
 // decide.
 LayoutUnit CalculateIntrinsicBlockSizeIgnoringChildren(
     const BlockNode&,
-    const BoxStrut& border_scrollbar_padding);
+    const BoxStrut& border_scrollbar_padding,
+    bool children_have_geometry = false);
 
 }  // namespace mitto
 

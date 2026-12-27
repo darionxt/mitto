@@ -71,19 +71,21 @@
 // The elements of the user agent's shadow trees that a pseudo-element names,
 // such as the one in a <details> that ::details-content names.
 //
-// Blink's elements make these trees themselves, as inputs, textareas, meters
-// and progress bars do here (input_type.h, html_elements.h). A Page makes none
-// for <details> and <select> yet, so that an element in no tree stands for a
-// part of one where its style is asked for.
+// Blink's elements make these trees themselves, as controls do here
+// (input_type.h, select_type.h, html_elements.h). A Page makes none for
+// <details>, <embed>, <marquee> and <object>, so that an element in no tree
+// stands for a part of one where its style is asked for.
 //
 // Upstream: third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc
 // Upstream: third_party/blink/renderer/core/html/html_details_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_marquee_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_plugin_element.cc
 // Upstream: third_party/blink/renderer/core/html/forms/file_input_type.cc
-// Upstream: third_party/blink/renderer/core/html/forms/html_opt_group_element.cc
+// Upstream:
+// third_party/blink/renderer/core/html/forms/html_opt_group_element.cc
 // Upstream: third_party/blink/renderer/core/html/forms/html_option_element.cc
-// Upstream: third_party/blink/renderer/core/html/forms/html_text_area_element.cc
+// Upstream:
+// third_party/blink/renderer/core/html/forms/html_text_area_element.cc
 // Upstream: third_party/blink/renderer/core/html/forms/select_type.cc
 // Upstream: third_party/blink/renderer/core/html/forms/text_field_input_type.cc
 
@@ -136,10 +138,8 @@ PseudoId UserAgentPartAround(const Element& host, const Element& child);
 // Whether there may be one around a child of `host`.
 bool HasUserAgentPartAroundChildren(const Element& host);
 // Whether the slot for `child` is an element of its own in that part or in the
-// tree, whose style no rule but that of every slot gives. Those that are none
-// are ::details-content, which is a slot itself, and the slots that Chrome
-// hides or shows by the look of the control: that for the button of a <select>
-// and that for what is in an <option>.
+// tree, whose style no rule but that of every slot gives. ::details-content,
+// which is a slot itself, is none.
 bool IsInPlainUserAgentSlot(const Element& host, const Element& child);
 
 }  // namespace mitto

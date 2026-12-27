@@ -25,10 +25,22 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
+#include <vector>
 
+#include "mitto/dom/element.h"
+#include "mitto/dom/html_div_element.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/html_opt_group_element.h"
+#include "mitto/dom/html_option_element.h"
+#include "mitto/dom/html_select_element.h"
 #include "mitto/dom/input_type.h"
+#include "mitto/dom/menu_list_inner_element.h"
+#include "mitto/dom/option_list.h"
 #include "mitto/dom/platform_locale.h"
+#include "mitto/fonts/font.h"
+#include "mitto/fonts/font_height.h"
+#include "mitto/fonts/simple_font_data.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/constraint_space.h"
@@ -38,8 +50,23 @@
 #include "mitto/layout/min_max_sizes.h"
 #include "mitto/layout/text_utils.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
+#include "mitto/style/style_font.h"
 
 namespace mitto {
+
+namespace {
+
+LayoutUnit FontHeightOf(const ComputedStyle& style) {
+  return style.GetFont()
+      ->GetFont()
+      .PrimaryFont()
+      .metrics()
+      .GetFontHeight()
+      .LineHeight();
+}
+
+}  // namespace
 
 LayoutUnit FileUploadControlIntrinsicInlineSize(const HTMLInputElement& input,
                                                 const LayoutBox& box) {
@@ -84,6 +111,78 @@ LogicalSize CheckboxIntrinsicSize(const LayoutBox& box) {
   constexpr int kSide = 13;
   const LayoutUnit side(kSide * box.Style().EffectiveZoom());
   return LogicalSize(side, side);
+}
+
+LayoutUnit MenuListIntrinsicInlineSize(const HTMLSelectElement& select,
+                                       const LayoutBox& box) {
+  const ComputedStyle& style = box.Style();
+  float max_option_width = 0;
+  if (!box.ShouldApplySizeContainment()) {
+    for (const HTMLOptionElement& option : select.GetOptionList()) {
+      const std::u16string text = style.ApplyTextTransform(
+          option.TextIndentedToRespectGroupLabel(), ' ',
+          /*offset_map=*/nullptr);
+      // We apply SELECT's style, not OPTION's style because max_option_width is
+      // used to determine intrinsic width of the menulist box.
+      max_option_width =
+          std::max(max_option_width, ComputeTextWidth(text, style));
+    }
+  }
+
+  if (select.IsMultiple()) {
+    // For <select multiple size=1>, we also need to account for the "x
+    // selected" text when 0, 2, or more options are selected. Only
+    // considering the max number of options is probably good enough.
+    max_option_width =
+        std::max(max_option_width,
+                 ComputeTextWidth(
+                     select.MultipleOptionsSelectedText(
+                         static_cast<uint32_t>(select.GetOptionList().size())),
+                     style));
+  }
+
+  const MenuListPadding padding = MenuListPaddingOf(box.GetDocument(), style);
+  return LayoutUnit(std::ceil(max_option_width)) +
+         LayoutUnit(padding.inline_start + padding.inline_end);
+}
+
+LayoutUnit MenuListIntrinsicBlockSize(const LayoutBox& box) {
+  const ComputedStyle& style = box.Style();
+  if (style.EffectiveAppearance() == AppearanceValue::kNone) {
+    return kIndefiniteSize;
+  }
+  // Blink asks the box of the inner element for the same padding, which has no
+  // border.
+  const MenuListPadding padding = MenuListPaddingOf(box.GetDocument(), style);
+  return FontHeightOf(style) +
+         LayoutUnit(padding.block_start + padding.block_end);
+}
+
+LayoutUnit ListBoxItemBlockSize(const HTMLSelectElement& select,
+                                const LayoutBox& box) {
+  constexpr int kDefaultPaddingBottom = 1;
+  const LayoutUnit default_height =
+      FontHeightOf(box.Style()) + kDefaultPaddingBottom;
+  const std::vector<HTMLElement*> items = select.GetListItems().ToVector();
+  if (items.empty() || box.ShouldApplySizeContainment()) {
+    return default_height;
+  }
+
+  LayoutUnit max_block_size;
+  for (const HTMLElement* item : items) {
+    if (item->HasHTMLTagName(u"optgroup")) {
+      item = static_cast<const HTMLOptGroupElement*>(item)->LabelElement();
+    }
+    LayoutUnit item_block_size = default_height;
+    if (const auto* const item_box =
+            item ? DynamicTo<LayoutBox>(item->GetLayoutObject()) : nullptr) {
+      const PhysicalSize size = item_box->StitchedSize();
+      item_block_size =
+          box.Style().IsHorizontalWritingMode() ? size.height : size.width;
+    }
+    max_block_size = std::max(max_block_size, item_block_size);
+  }
+  return max_block_size;
 }
 
 }  // namespace mitto

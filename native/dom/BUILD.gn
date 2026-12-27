@@ -863,6 +863,8 @@ source_set("dom") {
     "media_source.h",
     "memory_info.cc",
     "memory_info.h",
+    "menu_list_inner_element.cc",
+    "menu_list_inner_element.h",
     "message_channel.cc",
     "message_channel.h",
     "message_event.cc",

@@ -38,11 +38,18 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/heap_vector.h"
+#include "mitto/dom/html_div_element.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_option_element.h"
+#include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/keyboard_event.h"
+#include "mitto/dom/menu_list_inner_element.h"
+#include "mitto/dom/shadow_element_utils.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/text.h"
 #include "mitto/dom/web_input_event.h"
+#include "mitto/dom/xpath_util.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/writing_mode_utils.h"
 #include "v8/include/cppgc/persistent.h"
@@ -57,6 +64,17 @@ HTMLOptionElement* AsOption(HTMLElement& item) {
                                         : nullptr;
 }
 
+// String::StripWhiteSpace().
+std::u16string StripWhiteSpace(std::u16string_view text) {
+  while (!text.empty() && IsSpaceOrNewline(text.front())) {
+    text.remove_prefix(1);
+  }
+  while (!text.empty() && IsSpaceOrNewline(text.back())) {
+    text.remove_suffix(1);
+  }
+  return std::u16string(text);
+}
+
 const KeyboardEvent* AsKeyboardEvent(const Event& event) {
   return event.IsKeyboardEvent() ? static_cast<const KeyboardEvent*>(&event)
                                  : nullptr;
@@ -66,7 +84,9 @@ const KeyboardEvent* AsKeyboardEvent(const Event& event) {
 
 class MenuListSelectType final : public SelectType {
  public:
-  explicit MenuListSelectType(HTMLSelectElement& select) : SelectType(select) {}
+  explicit MenuListSelectType(HTMLSelectElement& select);
+
+  void Trace(cppgc::Visitor* visitor) const override;
 
   void DidSelectOption(HTMLOptionElement* element,
                        HTMLSelectElement::SelectOptionFlags flags) override;
@@ -78,12 +98,99 @@ class MenuListSelectType final : public SelectType {
   void SaveLastSelection() override {
     select_->last_on_change_option_ = select_->SelectedOption();
   }
+  void CreateShadowSubtree(ShadowRoot& root) override;
+  HTMLSlotElement* SlotFor(const Node& child) const override;
+  void UpdateText() override;
+  Element* InnerElement() const override;
+  Element* PopoverPickerElement() const override;
 
  private:
+  // UpdateTextStyleInternal(): what the inner element shows.
+  std::u16string LabelText() const;
   bool HandlePopupOpenKeyboardEvent();
   void DispatchEventsIfSelectedOptionChanged();
   void DispatchInputAndChangeEvents();
+
+  cppgc::Member<MenuListInnerElement> inner_element_;
+  cppgc::Member<HTMLSlotElement> button_slot_;
+  cppgc::Member<HTMLDivElement> popover_;
 };
+
+MenuListSelectType::MenuListSelectType(HTMLSelectElement& select)
+    : SelectType(select) {}
+
+void MenuListSelectType::Trace(cppgc::Visitor* visitor) const {
+  SelectType::Trace(visitor);
+  visitor->Trace(inner_element_);
+  visitor->Trace(button_slot_);
+  visitor->Trace(popover_);
+}
+
+void MenuListSelectType::CreateShadowSubtree(ShadowRoot& root) {
+  Document& document = select_->GetDocument();
+  inner_element_ = MenuListInnerElement::Create(document);
+  inner_element_->SetAttributeWithoutValidation(u"aria-hidden", u"true");
+  inner_element_->SetShadowPseudoId(kPseudoSelectInnerElement);
+  // Make sure InnerElement() always has a Text node.
+  inner_element_->ParserAppendChild(document.CreateTextNode(u""));
+  root.ParserAppendChild(inner_element_.Get());
+
+  button_slot_ = HTMLSlotElement::Create(document);
+  button_slot_->SetShadowPseudoId(kPseudoSelectButtonSlot);
+  root.ParserAppendChild(button_slot_.Get());
+
+  popover_ = HTMLDivElement::Create(document);
+  popover_->SetShadowPseudoId(kPseudoPickerSelect);
+  popover_->SetAttributeWithoutValidation(u"popover", u"auto");
+  popover_->ParserAppendChild(&CreateOptionSlot());
+  root.ParserAppendChild(popover_.Get());
+}
+
+HTMLSlotElement* MenuListSelectType::SlotFor(const Node& child) const {
+  // The first element child, if it is a button, is what the select shows.
+  return child.IsElementNode() &&
+                 static_cast<const Element&>(child).HasHTMLTagName(u"button") &&
+                 select_->FirstElementChild() == &child
+             ? button_slot_.Get()
+             : option_slot();
+}
+
+std::u16string MenuListSelectType::LabelText() const {
+  const HTMLOptionElement* option = select_->last_on_change_option_;
+  if (select_->IsMultiple()) {
+    uint32_t selected_count = 0;
+    for (const HTMLOptionElement& item : select_->GetOptionList()) {
+      if (item.Selected() && ++selected_count == 1) {
+        option = &item;
+      }
+    }
+    if (selected_count != 1) {
+      return select_->MultipleOptionsSelectedText(selected_count);
+    }
+  }
+  // Blink puts four spaces before the label of an option in an optgroup, and
+  // takes them off again here.
+  return option ? StripWhiteSpace(option->DisplayLabel()) : std::u16string();
+}
+
+void MenuListSelectType::UpdateText() {
+  if (!inner_element_) {
+    return;
+  }
+  const std::u16string text = LabelText();
+  auto& text_node = static_cast<Text&>(*inner_element_->FirstChild());
+  if (text_node.Data() != text) {
+    text_node.SetData(text);
+  }
+}
+
+Element* MenuListSelectType::InnerElement() const {
+  return inner_element_.Get();
+}
+
+Element* MenuListSelectType::PopoverPickerElement() const {
+  return popover_.Get();
+}
 
 void MenuListSelectType::DidSelectOption(
     HTMLOptionElement* element,
@@ -93,6 +200,7 @@ void MenuListSelectType::DidSelectOption(
       (flags & HTMLSelectElement::kDispatchInputAndChangeEventFlag) &&
       select_->last_on_change_option_ != element;
   select_->last_on_change_option_ = element;
+  select_->ScheduleShadowTreeUpdate();
   if (should_dispatch_events) {
     DispatchInputAndChangeEvents();
   }
@@ -226,6 +334,8 @@ class ListBoxSelectType final : public SelectType {
     SetActiveSelectionEnd(option);
   }
   void SelectAll() override;
+  void CreateShadowSubtree(ShadowRoot& root) override;
+  HTMLSlotElement* SlotFor(const Node& child) const override;
 
  private:
   bool HandleKeydownEvent(const KeyboardEvent& event);
@@ -252,6 +362,25 @@ class ListBoxSelectType final : public SelectType {
   bool is_in_non_contiguous_selection_ = false;
   bool active_selection_state_ = false;
 };
+
+void ListBoxSelectType::CreateShadowSubtree(ShadowRoot& root) {
+  root.ParserAppendChild(&CreateOptionSlot());
+}
+
+HTMLSlotElement* ListBoxSelectType::SlotFor(const Node& child) const {
+  // CanAssignToCustomizableSelectSlot().
+  if (!child.IsElementNode()) {
+    return nullptr;
+  }
+  const auto& element = static_cast<const Element&>(child);
+  return element.HasHTMLTagName(u"option") ||
+                 element.HasHTMLTagName(u"optgroup") ||
+                 element.HasHTMLTagName(u"hr") ||
+                 element.HasHTMLTagName(u"span") ||
+                 element.HasHTMLTagName(u"div")
+             ? option_slot()
+             : nullptr;
+}
 
 void ListBoxSelectType::DidSelectOption(
     HTMLOptionElement* element,
@@ -596,6 +725,21 @@ SelectType::~SelectType() = default;
 
 void SelectType::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(select_);
+  visitor->Trace(option_slot_);
+}
+
+Element* SelectType::InnerElement() const {
+  return nullptr;
+}
+
+Element* SelectType::PopoverPickerElement() const {
+  return nullptr;
+}
+
+HTMLSlotElement& SelectType::CreateOptionSlot() {
+  option_slot_ = HTMLSlotElement::Create(select_->GetDocument());
+  option_slot_->SetAttributeWithoutValidation(u"id", kIdSelectOptions);
+  return *option_slot_;
 }
 
 HTMLOptionElement* SelectType::NextValidOption(int32_t list_index,

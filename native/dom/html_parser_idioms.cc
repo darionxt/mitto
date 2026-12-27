@@ -63,6 +63,23 @@ std::u16string_view StripHTMLSpaces(std::u16string_view value) {
   return value;
 }
 
+std::u16string CollapseHTMLSpaces(std::u16string_view value) {
+  std::u16string collapsed;
+  bool space = false;
+  for (const char16_t c : StripHTMLSpaces(value)) {
+    if (IsHTMLSpace(c)) {
+      space = true;
+      continue;
+    }
+    if (space) {
+      collapsed += u' ';
+      space = false;
+    }
+    collapsed += c;
+  }
+  return collapsed;
+}
+
 std::optional<int32_t> ParseHTMLInteger(std::u16string_view value) {
   value = SkipHTMLSpaces(value);
   bool negative = false;

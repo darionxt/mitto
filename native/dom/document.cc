@@ -468,6 +468,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   last_focused_radio_buttons_.Trace(visitor);
   dirty_shadow_roots_.Trace(visitor);
   inputs_waiting_for_shadow_trees_.Trace(visitor);
+  elements_with_outdated_shadow_trees_.Trace(visitor);
 }
 
 void Document::SetPopoverHintStackParent(HTMLElement* parent) {
@@ -2032,6 +2033,27 @@ void Document::UpdateStyleAndLayoutTree() {
   UpdateLayoutTreeAndImages(LayoutTreeUpdate::kForAllElements);
 }
 
+void Document::ScheduleShadowTreeUpdate(Element& element, bool& is_scheduled) {
+  DCHECK_EQ(&element.GetDocument(), this);
+  if (is_scheduled || !element.IsConnected() || !DefaultView()) {
+    return;
+  }
+  is_scheduled = true;
+  elements_with_outdated_shadow_trees_.push_back(&element);
+}
+
+void Document::UpdateScheduledShadowTrees() {
+  // The tree of a select that is a list box now asks for those of its options.
+  HeapVector<Element>& elements = elements_with_outdated_shadow_trees_;
+  for (size_t i = 0; i < elements.size(); ++i) {
+    // One that has moved waits in the other document too.
+    if (&elements[i]->GetDocument() == this) {
+      elements[i]->UpdateUserAgentShadowTree();
+    }
+  }
+  elements.clear();
+}
+
 void Document::UpdateLayoutTreeAndImages(LayoutTreeUpdate update) {
   if (!IsCurrentDocumentOfItsWindow() || IsInFrameWithoutBox()) {
     // Shutdown() drops them once the window has another document, which shows
@@ -2051,6 +2073,7 @@ void Document::UpdateLayoutTreeAndImages(LayoutTreeUpdate update) {
   }
   UpdateAnimationTimingIfNeeded();
   HTMLInputElement::CreateScheduledShadowTrees(*this);
+  UpdateScheduledShadowTrees();
   EvaluateMediaQueryListIfNeeded();
   if (!box_tree_) {
     box_tree_ = bindings::MakeGarbageCollected<BoxTree>(
@@ -2815,6 +2838,7 @@ void Document::UpdateStyleAndLayoutTreeForElement(
   if (!IsCurrentDocumentOfItsWindow() || !element.IsConnected()) {
     return;
   }
+  UpdateScheduledShadowTrees();
   UpdateStyleOfFrameOwner();
   UpdateAnimationTimingIfNeeded();
   EvaluateMediaQueryListIfNeeded();
