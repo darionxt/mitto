@@ -868,22 +868,24 @@
 
   // The window of the initial empty document is that of the first document of its origin too, with its listeners.
   for (const [name, attributes] of Object.entries({
-    "a document": { src: "/empty" }, "a srcdoc document": { srcdoc: head }, "a document that waits": { src: "/held/document/listeners" },
+    "a document": { src: "/empty" }, "a srcdoc document": { srcdoc: head }, "a document that waits": {},
   })) {
-    const listened = async () => {
+    const waits = name.endsWith("waits");
+    const listened = async (attempt) => {
       work.textContent = "";
-      const element = appended(attributes);
+      const id = `listeners-${attempt}`;
+      const element = appended(waits ? { src: `/held/document/${id}` } : attributes);
       const w = element.contentWindow;
       const log = [];
       w.mark = 1;
       w.addEventListener("resize", () => log.push(`window ${view(w)}`));
       w.visualViewport.addEventListener("resize", () => log.push(`visual ${w.visualViewport.width}`));
       const loaded = new Promise((resolve) => element.addEventListener("load", resolve, { once: true }));
-      if (name.endsWith("waits")) {
+      if (waits) {
         window.report = () => log.push("script");
         await frames();
         log.push("released");
-        fetch("/release/listeners");
+        fetch(`/release/${id}`);
       }
       await loaded;
       await frames();
@@ -895,7 +897,7 @@
     await run(`resize: listeners from before ${name}`, async () => {
       // A document whose load takes longer than a frame has its size from that frame, without the event.
       let log = "";
-      for (let i = 0; i < 5 && !log.startsWith("window"); i++) log = await listened();
+      for (let i = 0; i < 5 && !log.startsWith("window"); i++) log = await listened(i);
       return log;
     });
   }
