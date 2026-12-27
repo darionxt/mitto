@@ -119,7 +119,8 @@ Choice ChoiceOf(bool is_inherited_property,
 
 void ApplyCustomProperty(std::u16string_view name,
                          const CssValue& value,
-                         StyleResolverState& state) {
+                         StyleResolverState& state,
+                         bool is_attr_tainted) {
   const CustomProperty property(name, state.Registration(name));
   switch (ChoiceOf(property.IsInherited(), value, state)) {
     case Choice::kInitial:
@@ -129,7 +130,7 @@ void ApplyCustomProperty(std::u16string_view name,
       property.ApplyInherit(state);
       return;
     case Choice::kValue:
-      property.ApplyValue(state, value);
+      property.ApplyValue(state, value, is_attr_tainted);
       return;
   }
 }
@@ -138,11 +139,13 @@ void ApplyCustomProperty(std::u16string_view name,
 
 void ApplyProperty(const CssPropertyRef& property,
                    const CssValue& value,
-                   StyleResolverState& state) {
+                   StyleResolverState& state,
+                   bool is_attr_tainted) {
   DCHECK(!(property.Flags() &
            (CssProperty::kShorthand | CssProperty::kSurrogate)));
   if (property.IsCustomProperty()) {
-    ApplyCustomProperty(property.custom_property_name(), value, state);
+    ApplyCustomProperty(property.custom_property_name(), value, state,
+                        is_attr_tainted);
     return;
   }
   switch (ChoiceOf(property.Get().IsInherited(), value, state)) {

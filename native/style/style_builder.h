@@ -90,10 +90,11 @@ namespace mitto {
 // Applies `value` to a longhand that is no surrogate, or to a custom property.
 // Of the CSS-wide keywords, only inherit, initial and unset are left by now,
 // and of the values with references only custom properties' that had them
-// replaced.
+// replaced. `is_attr_tainted` is KeyframeValue's.
 void ApplyProperty(const CssPropertyRef& property,
                    const CssValue& value,
-                   StyleResolverState& state);
+                   StyleResolverState& state,
+                   bool is_attr_tainted = false);
 
 // Applies the parent's computed value of a longhand that is no surrogate again,
 // at the element's own zoom, where its effective zoom is not its parent's and
