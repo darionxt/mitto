@@ -229,8 +229,21 @@ enum class LayoutReason {
   // query, whose answer can go by the style of the element that holds it, or
   // the document's own queries are to be answered again.
   kMediaQueriesOfFrames,
+  // Styles that can start an animation, whose events and times scripts see.
+  kAnimations,
   kMinValue = kPluginElements,
-  kMaxValue = kMediaQueriesOfFrames,
+  kMaxValue = kAnimations,
+};
+
+// The types of the events of CSS animations that some node listens to, or did
+// once. No others are made.
+enum class AnimationListener {
+  kAnimationStart,
+  kAnimationEnd,
+  kAnimationIteration,
+  kAnimationCancel,
+  kMinValue = kAnimationStart,
+  kMaxValue = kAnimationCancel,
 };
 
 class Document : public Node {
@@ -680,6 +693,10 @@ class Document : public Node {
   // callbacks, as Blink's frame runs style and layout after them. The frame
   // that runs now does it if its ResizeObservers have it lay out once more.
   void RequestLayoutInFrame(LayoutReason reason);
+  // Whether a frame is still to do so.
+  bool WaitsForLayoutInFrame(LayoutReason reason) const {
+    return layout_reasons_.Has(reason);
+  }
   // The same once something changes that can change a style or the flat tree,
   // for what waits for a change that gives an element a box.
   void RequestLayoutAtNextChange(LayoutReason reason);
@@ -725,6 +742,21 @@ class Document : public Node {
   bool RenderingHasBegun() const { return rendering_has_begun_; }
   // Those images.
   StyleImages& EnsureStyleImages();
+  // What hears of each animation that CSS of the document may start, or that a
+  // script has started.
+  scoped_refptr<CssAnimationUse> StyleAnimationUse();
+  // Whether there was one yet. Only then do the frames keep the styles up to
+  // date, and does reading one style bring all of them up to date, as Blink
+  // does in every document.
+  bool MayAnimateStyles() const;
+  // Document::AddListenerTypeIfNeeded(): a listener for events of `type` was
+  // added in the document.
+  void AddListenerTypeIfNeeded(std::u16string_view type);
+  bool HasAnimationListener(AnimationListener listener) const {
+    return animation_listeners_.Has(listener);
+  }
+  // A node with the listeners of `old_document` may be here now.
+  void AddAnimationListenersOf(const Document& old_document);
   // Document::FinishedParsing()'s layout tree update and that after the load
   // event, for the images of the document's styles and its faces alone.
   void UpdateStylesForLoads();
@@ -957,6 +989,9 @@ class Document : public Node {
   // to what a slot takes, which the plugin elements that a layout pass
   // attaches compare, as a script that one's attach runs may move another.
   uint64_t FlatTreeVersion() const { return flat_tree_version_; }
+  // Whether that was in the task that runs, so that an element may be new which
+  // Chrome's frames have given no style yet.
+  bool FlatTreeChangedInTask() const;
   // Runs what waits for the next change, as a slot that takes another node
   // changes no tree.
   void IncFlatTreeVersion();
@@ -1847,6 +1882,7 @@ class Document : public Node {
   const bool is_html_;
   uint64_t dom_tree_version_ = 0;
   uint64_t flat_tree_version_ = 0;
+  std::optional<uint32_t> task_of_flat_tree_change_;
   // The origin it took from the document that made it, if any.
   std::optional<url::Origin> origin_;
   SandboxFlags sandbox_flags_ = SandboxFlags::kNone;
@@ -1966,6 +2002,12 @@ class Document : public Node {
   bool names_font_sources_ = false;
   bool has_new_font_sources_ = false;
   bool rendering_has_begun_ = false;
+  // Null until some CSS is parsed or a script starts an animation.
+  scoped_refptr<CssAnimationUse> style_animation_use_;
+  base::EnumSet<AnimationListener,
+                AnimationListener::kMinValue,
+                AnimationListener::kMaxValue>
+      animation_listeners_;
   // Those that the next frame updates the boxes for.
   LayoutReasons layout_reasons_;
   // Those of RequestLayoutAtNextChange().

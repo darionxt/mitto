@@ -575,6 +575,70 @@
         };
       }, 3),
 
+    // A document with CSS animations and observers. A frame runs the events of its animations, then the callbacks, then
+    // style and layout, which begin animations, then the observers, one of which can begin another.
+    animations: () =>
+      logged(async (log) => {
+        const style = add(`<style>
+          @keyframes wide { from, to { width: 60px } }
+          @keyframes tall { from, to { height: 30px } }
+          @keyframes grow { from { width: 200px } to { width: 100200px } }
+          .wide { animation: wide 1000s }
+          .grow { animation: grow 1000s linear }
+          .tall { animation: tall 1000s }
+        </style>`);
+        const outer = add(`<div style="width: 100px; height: 50px"><div style="width: 10px; height: 10px"></div></div>`);
+        const inner = outer.firstChild;
+        let once = {};
+        let width = 0;
+        const heard = (what, type) => {
+          log(what);
+          const act = once[type];
+          delete once[type];
+          act?.();
+        };
+        for (const type of ["animationstart", "animationend", "animationcancel"]) {
+          outer.addEventListener(type, ({ animationName }) => heard(`${type} ${animationName}`, type));
+        }
+        const observer = observing((entries) => {
+          for (const { target, contentRect } of entries) {
+            if (target.className === "grow") {
+              log(contentRect.width > width ? "grows" : "does not grow");
+              width = contentRect.width;
+            } else {
+              heard(`${target === outer ? "outer" : "inner"} ${contentRect.width} by ${contentRect.height}`, "resize");
+            }
+          }
+        });
+        observer.observe(outer);
+        observer.observe(inner);
+        const step = async (name, act) => {
+          log(name);
+          act();
+          for (let i = 0; i < 3; ++i) {
+            await frame();
+            log("frame");
+          }
+          await task();
+        };
+        await step("start", () => {});
+        await step("an animation", () => (outer.className = "wide"));
+        await step("none", () => (outer.className = ""));
+        await step("one that the observer begins", () => {
+          once = { resize: () => (inner.className = "tall") };
+          outer.style.width = "120px";
+        });
+        await step("none", () => (inner.className = ""));
+        await step("one whose start changes a size", () => {
+          once = { animationstart: () => (outer.style.height = "70px") };
+          inner.className = "wide";
+        });
+        await step("its end", () => inner.getAnimations()[0].finish());
+        await step("one that goes on", () => (outer.className = "grow"));
+        return () => {
+          for (const each of [style, outer]) each.remove();
+        };
+      }, 0),
     media: async () => {
       const iframe = add(`<iframe style="color-scheme: light" srcdoc="<!doctype html>"></iframe>`);
       await new Promise((resolve) => (iframe.onload = resolve));
