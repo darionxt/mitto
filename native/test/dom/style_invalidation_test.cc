@@ -255,6 +255,18 @@ constexpr auto kNewControls =
         {u"p", u""},
     });
 
+// Rules that go by what the mouse is over.
+constexpr auto kHoverSheets = std::to_array<std::u16string_view>({
+    u".a:hover { left: 1px }",
+    u".a:hover p { left: 1px } .b:hover { color: red }",
+    u":hover + .c { left: 1px } .d:hover ~ * { right: 1px }",
+    u".b:not(:hover) { left: 1px } :is(:hover, .c) .a { right: 1px }",
+    u".c:has(:hover) { left: 1px } .a:has(+ :hover) p { right: 1px }",
+    u":host(:hover) .a { left: 1px } ::slotted(:hover) { right: 1px }",
+    u".a:hover::before { left: 1px } .b:hover::selection { color: red }",
+    u":nth-child(2 of :hover) { left: 1px }",
+});
+
 // Changes a document at random and reads styles in between.
 class RandomChanges {
  public:
@@ -371,6 +383,18 @@ class RandomChanges {
         ChangeValue(elements);
         return;
     }
+  }
+
+  // Only lets the mouse come and go, and classes, which change few styles.
+  void ChangeHover() {
+    std::vector<cppgc::Persistent<Element>> elements = Elements();
+    Element& element = AnyOf(elements);
+    if (numbers_.Below(4) == 0) {
+      ToggleClass(element);
+      return;
+    }
+    Log(element, {element.IsHovered() ? u"leave" : u"enter"});
+    element.SetHovered(!element.IsHovered());
   }
 
   // Reads the style of one element, or of all.
@@ -642,6 +666,23 @@ TEST(StyleInvalidationTest, OnlyWhatRulesAskFor) {
   EXPECT_EQ(set(u"viewBox", u"0 0 1 1"), "defgh");
   EXPECT_EQ(set(u"lang", u"de"), "");
   EXPECT_EQ(set(u"onclick", u"1"), "");
+}
+
+// The mouse goes over a page all the time, so it renews no more than the rules
+// with :hover ask for. The user agent's always ask for the element, whose style
+// holds those of the parts in it.
+TEST(StyleInvalidationTest, OnlyWhatHoverRulesAskFor) {
+  constexpr std::u16string_view kElements =
+      u"<div id=f><div id=d class=a><p id=e></p></div><p id=g></p></div>";
+  const auto kept = [&](std::u16string_view rules) {
+    const StyledDocument document(base::StrCat(
+        {u"<!DOCTYPE html><style>", rules, u"</style>", kElements}));
+    return Kept(document, u"defg",
+                [&] { document.ById(u"d").SetHovered(true); });
+  };
+  EXPECT_EQ(kept(u".a { color: red }"), "efg");
+  EXPECT_EQ(kept(u".a:hover p { color: red }"), "fg");
+  EXPECT_EQ(kept(u".a:hover + p { color: red }"), "f");
 }
 
 // An element in no document has no style that the others go by, so no change of
@@ -1156,6 +1197,26 @@ TEST(StyleInvalidationTest, SameStylesAsOfFullRenewal) {
           changes.Read();
         }
         if (!CheckStyles(document, changes)) {
+          break;
+        }
+      }
+    }
+  }
+}
+
+TEST(StyleInvalidationTest, SameStylesAsOfFullRenewalWithHover) {
+  for (size_t sheet = 0; sheet < kHoverSheets.size(); ++sheet) {
+    for (uint32_t seed = 0; seed < 12; ++seed) {
+      const StyledDocument document(base::StrCat(
+          {seed % 4 == 0 ? u"" : u"<!DOCTYPE html>", u"<style>",
+           base::span(kHoverSheets)[sheet], u"</style>", kMarkup}));
+      RandomChanges changes(document, seed * 100 + sheet);
+      SCOPED_TRACE(base::StrCat({"sheet ", base::NumberToString(sheet),
+                                 ", seed ", base::NumberToString(seed)}));
+      for (int round = 0; round < 40; ++round) {
+        changes.ChangeHover();
+        changes.Read();
+        if (round % 2 == 0 && !CheckStyles(document, changes)) {
           break;
         }
       }

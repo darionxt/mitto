@@ -1173,7 +1173,9 @@ void HTMLElement::ShowPopoverInternal(
   const cppgc::Persistent<Element> originally_focused_element(
       original_document.FocusedElement());
   original_document.AddToTopLayer(*this);
-  popover_data_->set_visibility_state(PopoverVisibilityState::kShowing);
+  original_document.ChangeIsInTopLayer(*this, [this] {
+    popover_data_->set_visibility_state(PopoverVisibilityState::kShowing);
+  });
   PseudoStateChanged(CssPseudoType::kPopoverOpen);
   SetPopoverInvoker(invoker);
   popover_data_->set_implicit_anchor(invoker);
@@ -1303,13 +1305,15 @@ void HTMLElement::HidePopoverInternal(
     }
   }
   SetPopoverInvoker(nullptr);
-  if (transition_behavior ==
-      HidePopoverTransitionBehavior::kFireEventsAndWaitForTransitions) {
-    document.ScheduleForTopLayerRemoval(*this, TopLayerReason::kPopover);
-  } else {
-    document.RemoveFromTopLayer(*this);
-  }
-  popover_data_->set_visibility_state(PopoverVisibilityState::kHidden);
+  document.ChangeIsInTopLayer(*this, [&] {
+    if (transition_behavior ==
+        HidePopoverTransitionBehavior::kFireEventsAndWaitForTransitions) {
+      document.ScheduleForTopLayerRemoval(*this, TopLayerReason::kPopover);
+    } else {
+      document.RemoveFromTopLayer(*this);
+    }
+    popover_data_->set_visibility_state(PopoverVisibilityState::kHidden);
+  });
   PseudoStateChanged(CssPseudoType::kPopoverOpen);
 
   // The element that had the focus before the popover showed gets it back,

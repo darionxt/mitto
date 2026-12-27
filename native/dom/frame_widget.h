@@ -108,6 +108,10 @@ class FrameWidget {
   // has got yet, as FrameAt() has it.
   bool HasQueuedMoveFor(base::FunctionRef<bool(const Frame&)> matches) const;
 
+  // BeginMainFrame() of each topmost frame of a process: tells what has come
+  // under the mouse, which did not move, since the last layout or scroll.
+  void RecomputeMouseHoverState();
+
   // While something in the process that gets a move listens for
   // pointerrawupdate, the move also gives that event. It waits for
   // DispatchRawUpdates(), which the caller of HandleMouseEvent() runs behind
