@@ -2302,6 +2302,13 @@ void Document::UpdateLayoutInFrame() {
     EvaluateMediaQueryListIfNeeded();
     MediaQueryMatcher::UpdateStylesOfFramesIn(*this);
   } else {
+    // Chrome has laid out the documents around by now. Here they may have
+    // updated their styles alone in this frame, which has given this one
+    // another zoom, but not the size that goes with it.
+    if (const Frame* const frame = window_ ? window_->GetFrame() : nullptr;
+        frame && frame->Owner() && IsCurrentDocumentOfItsWindow()) {
+      frame->Owner()->GetDocument().UpdateStyleAndLayout();
+    }
     UpdateStyleAndLayoutTree();
   }
   if (std::ranges::any_of(reasons, [this](LayoutReason reason) {

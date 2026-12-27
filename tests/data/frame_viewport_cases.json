@@ -127,6 +127,8 @@
   "resize: a ResizeObserver": "observer 150, window 150x100, visual 150",
   "resize: an animation of the element": "window 150x100, visual 150, media true",
   "resize: an animation of the element, moved on by a script": "window 150x100, visual 150, media true, window 100x100, visual 100, media false",
+  "resize: zoom beside an animation": "window 200x100, visual 200",
+  "resize: zoom beside an animation, with another size": "window 75x50, visual 75, media false",
   "resize: an animation of the element and a ResizeObserver": "observer 150, window 150x100, visual 150",
   "resize: an animation of the element around another frame": "window 75x20, visual 75, media true",
   "resize: before the load": "script 200x100, changed 150x100, load 150x100",

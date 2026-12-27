@@ -614,6 +614,15 @@
       await frames();
     }
   }, "(width: 150px)");
+  // Then the styles of the page are made in each frame, with the zoom among them, and not only what listeners ask for.
+  await resized("zoom beside an animation", (a) => {
+    a.parentNode.animate({ opacity: [0, 1] }, 100000);
+    a.style.zoom = 2;
+  }, "(width: 200px)");
+  await resized("zoom beside an animation, with another size", (a) => {
+    a.parentNode.animate({ opacity: [0, 1] }, 100000);
+    a.style.cssText = "zoom: 2; width: 75px; height: 50px";
+  }, "(width: 200px)");
   await resized("an animation of the element and a ResizeObserver", async (a, w, log) => {
     let first = true;
     new w.ResizeObserver(([entry]) => {
