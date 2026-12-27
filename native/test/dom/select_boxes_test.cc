@@ -341,6 +341,10 @@ TEST(SelectTreesTest, OptionsOfListBoxes) {
       u"<option id=b>b</optgroup></select>");
   Element& select = document.ById(u"select");
   (*document).UpdateStyleAndLayoutTree();
+  // Those of a closed drop-down have a style, but neither a box nor a tree.
+  EXPECT_TRUE(document.ById(u"a").GetComputedStyle());
+  EXPECT_TRUE(document.ById(u"b").GetComputedStyle());
+  EXPECT_FALSE(document.ById(u"b").GetLayoutObject());
   EXPECT_FALSE(document.ById(u"a").UserAgentShadowRoot());
 
   select.SetAttributeWithoutValidation(u"size", u"3");

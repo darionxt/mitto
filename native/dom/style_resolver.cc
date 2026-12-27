@@ -772,9 +772,23 @@ bool HasSvgBoxOrContents(SVGElement& element, EDisplay display) {
           IsSVGElementNamed(&element, u"svg"));
 }
 
+// Whether `picker` is that of a select whose options Chrome's own list shows,
+// by the styles that they have in the closed picker. `appearance` is that of
+// the picker's own style.
+bool IsPickerOfNativeList(const Element& picker, AppearanceValue appearance) {
+  if (!HTMLSelectElement::IsPopoverPickerElement(picker)) {
+    return false;
+  }
+  const auto& select =
+      static_cast<const HTMLSelectElement&>(*picker.OwnerShadowHost());
+  return !select.SupportsBaseAppearance(appearance) ||
+         !select.IsAppearanceBase();
+}
+
 // Element::ShouldStoreComputedStyle(): whether the element has a box, or what
-// is in it can have one.
-bool HasBoxOrContents(Element& element, EDisplay display) {
+// is in it can have one or has a style without one.
+bool HasBoxOrContents(Element& element, const ComputedStyleBuilder& style) {
+  const EDisplay display = style.Display();
   if (IsSVGElement(&element)) {
     return HasSvgBoxOrContents(static_cast<SVGElement&>(element), display);
   }
@@ -782,7 +796,8 @@ bool HasBoxOrContents(Element& element, EDisplay display) {
     return true;
   }
   return element.HasHTMLTagName(u"area") || element.HasHTMLTagName(u"frame") ||
-         element.HasHTMLTagName(u"frameset");
+         element.HasHTMLTagName(u"frameset") ||
+         IsPickerOfNativeList(element, style.EffectiveAppearance());
 }
 
 // Whether `element` is an option that has the base look, with a place for the
@@ -1292,7 +1307,7 @@ scoped_refptr<const ComputedStyle> ResolveStyleFrom(
   ApplyInertness(&element, state);
 
   builder.SetPseudoElementStyles(match_result.PseudoElementStyles().bits());
-  if (is_in_display_none || !HasBoxOrContents(element, builder.Display())) {
+  if (is_in_display_none || !HasBoxOrContents(element, builder)) {
     builder.SetIsEnsuredInDisplayNone();
   }
   // A table in quirks mode has the new color once its own style is found again,
