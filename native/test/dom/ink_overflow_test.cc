@@ -46,7 +46,7 @@ std::string ToText(const PhysicalRect& rect) {
   return gfx::RectF(rect).ToString();
 }
 
-std::string ToText(int x, int y, int width, int height) {
+std::string ToText(float x, float y, float width, float height) {
   return gfx::RectF(x, y, width, height).ToString();
 }
 
@@ -380,7 +380,7 @@ TEST(InkOverflowTest, AFilterGoesFurtherForTheCompositor) {
   InkOverflow ink_overflow;
   const LayoutBox& blur = BoxOf(document, u"blur");
   EXPECT_EQ(ToText(ink_overflow.VisualOverflowRectIncludingFilters(blur)),
-            ToText(-29, -29, 108, 108));
+            ToText(-28.5, -28.5, 107, 107));
   const gfx::RectF rect(0, 0, 50, 50);
   EXPECT_EQ(ink_overflow.MapRectInEffect(blur, rect).ToString(),
             ToText(-30, -30, 110, 110));
@@ -433,7 +433,7 @@ TEST(InkOverflowTest, ABoxInAForeignObjectHasFilters) {
   InkOverflow ink_overflow;
   const LayoutBox& target = BoxOf(document, u"target");
   EXPECT_EQ(ToText(ink_overflow.VisualOverflowRectIncludingFilters(target)),
-            ToText(-29, -29, 108, 108));
+            ToText(-28.5, -28.5, 107, 107));
   const gfx::RectF rect(0, 0, 50, 50);
   EXPECT_EQ(ink_overflow.MapRectInEffect(target, rect).ToString(),
             ToText(-30, -30, 110, 110));
