@@ -35,6 +35,7 @@
 
 #include "base/check.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/heap_vector.h"
