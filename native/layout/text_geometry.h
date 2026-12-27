@@ -50,9 +50,9 @@ class LayoutText;
 class OffsetMapping;
 
 // FragmentItem::ComputeTextBoundsRectForHitTest(): the rect of a text item
-// that a point hits, snapped to pixels, where its container fragment is at
-// `inline_root_offset`. No hit test here asks for visual overflow, which would
-// add the ink overflow of the glyphs.
+// that a point hits, snapped to pixels unless it is SVG's, where its container
+// fragment is at `inline_root_offset`. No hit test here asks for visual
+// overflow, which would add the ink overflow of the glyphs.
 PhysicalRect ComputeTextBoundsRectForHitTest(
     const FragmentItem& item,
     const PhysicalOffset& inline_root_offset);

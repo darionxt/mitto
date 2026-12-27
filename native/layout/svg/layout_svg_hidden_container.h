@@ -21,11 +21,14 @@
 #ifndef MITTO_LAYOUT_SVG_LAYOUT_SVG_HIDDEN_CONTAINER_H_
 #define MITTO_LAYOUT_SVG_LAYOUT_SVG_HIDDEN_CONTAINER_H_
 
+#include "base/auto_reset.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/svg/layout_svg_container.h"
 
 namespace mitto {
 
+class HitTestLocation;
+class HitTestResult;
 class SVGElement;
 
 // This class is for containers which are never drawn, but do need to support
@@ -39,6 +42,20 @@ class LayoutSVGHiddenContainer final : public LayoutSVGContainer {
   const char* GetName() const override;
   void SetNeedsTransformUpdate() override;
   SVGLayoutResult UpdateSVGLayout(const SVGLayoutInfo& layout_info) override;
+  bool NodeAtPoint(HitTestResult& result,
+                   const HitTestLocation& hit_test_location,
+                   const PhysicalOffset& accumulated_offset,
+                   HitTestPhase phase) override;
+
+  // Of a resource: whether its contents are being asked, which must not ask it
+  // again. Use() says so for as long as what it returns lives.
+  bool IsInUse() const { return is_in_use_; }
+  [[nodiscard]] base::AutoReset<bool> Use() const {
+    return base::AutoReset<bool>(&is_in_use_, true);
+  }
+
+ private:
+  mutable bool is_in_use_ = false;
 };
 
 template <>
