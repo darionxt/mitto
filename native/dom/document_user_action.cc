@@ -99,6 +99,8 @@
 
 #include "base/containers/span.h"
 #include "base/functional/function_ref.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_handler.h"
@@ -106,14 +108,30 @@
 #include "mitto/dom/frame.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/style/computed_style_constants.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 namespace {
+
+bool IsAreaDisplayNone() {
+  const bindings::RuntimeFeatureSet* const features =
+      bindings::PerIsolateData::FeaturesOf(v8::Isolate::GetCurrent());
+  return !features ||
+         features->IsEnabled(
+             bindings::RuntimeFeature::kHTMLAreaElementDisplayNone);
+}
 
 Element* SkipDisplayNoneAncestors(Element* element) {
   for (; element; element = element->FlatTreeParentElement()) {
     if (element->GetLayoutObject() ||
         layout_tree_builder_traversal::HasDisplayContentsStyle(*element)) {
+      return element;
+    }
+    // <area> is display:none by default, in which case it has no box of its
+    // own, but it is painted as part of the <img> that uses its <map>, and hit
+    // testing resolves image map hits to it, so it can be hovered/activated
+    // like a rendered element.
+    if (element->HasHTMLTagName(u"area") && IsAreaDisplayNone()) {
       return element;
     }
   }
