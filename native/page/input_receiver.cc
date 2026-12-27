@@ -24,6 +24,7 @@
 #include "mitto/dom/web_keyboard_event.h"
 #include "mitto/dom/web_mouse_event.h"
 #include "mitto/dom/window.h"
+#include "mitto/page/input_queue.h"
 #include "mitto/page/page_frame.h"
 #include "mitto/page/page_window.h"
 #include "mitto/page/script_runner.h"
@@ -37,13 +38,20 @@
 namespace mitto {
 
 InputReceiver::InputReceiver(ScriptRunner& runner,
+                             InputQueue& queue,
                              scoped_refptr<base::SingleThreadTaskRunner> input,
                              Answer answer)
-    : runner_(runner), input_(std::move(input)), answer_(std::move(answer)) {}
+    : runner_(runner),
+      queue_(queue),
+      input_(std::move(input)),
+      answer_(std::move(answer)) {}
 
 InputReceiver::~InputReceiver() = default;
 
 void InputReceiver::Take(InputStep step) {
+  if (std::holds_alternative<InputStep::Joined>(step.what)) {
+    return;
+  }
   const auto* const mouse = std::get_if<InputStep::Mouse>(&step.what);
   if (mouse || std::holds_alternative<WebKeyboardEvent>(step.what)) {
     PendingUserInput::OnDequeue(step.window);
@@ -76,7 +84,15 @@ void InputReceiver::Take(InputStep step) {
   if (const auto* const key = std::get_if<WebKeyboardEvent>(&step.what)) {
     // The widget is the top-level frame's, whatever the event does to the
     // window, which lives until the task ends.
-    window->frame().GetFrameWidget().HandleKeyboardEvent(*key);
+    FrameWidget& widget = window->frame().GetFrameWidget();
+    // The key sends the moves before it out, and with them those behind it.
+    if (const WebMouseEvent* const last = widget.LastQueuedMove()) {
+      for (const WebMouseEvent& move :
+           queue_->TakeMovesThatJoin(step.window, *last)) {
+        widget.HandleMouseEvent(move);
+      }
+    }
+    widget.HandleKeyboardEvent(*key);
     EventLoop::Get()->DidHandleDiscreteInput();
   } else if (mouse) {
     window->frame().GetFrameWidget().HandleMouseEvent(mouse->event);

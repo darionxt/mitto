@@ -65,6 +65,8 @@ struct InputStep {
     WebMouseEvent event;
     bool may_have_closed = false;
   };
+  // It was a Mouse, which has gone out with one before it.
+  struct Joined {};
   // The last sample's events have all gone before it.
   struct End {};
 
@@ -82,6 +84,7 @@ struct InputStep {
                NeedPlace,
                Refuse,
                Mouse,
+               Joined,
                End>
       what;
 };
