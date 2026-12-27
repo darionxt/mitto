@@ -21,6 +21,7 @@
 
 namespace mitto {
 
+class AnchorKey;
 class AnchorMap;
 class AnchorReference;
 enum class CssValueId : uint16_t;
@@ -69,6 +70,12 @@ class AnchorEvaluatorImpl final : public AnchorEvaluator {
   const LayoutObject* DefaultAnchor(
       const DefaultAnchorData& default_anchor) const;
 
+  // Whether an anchor that it found so far has a transform that an animation
+  // has, or is in a box that does.
+  bool DidResolveAnchorWithRunningTransformAnimation() const {
+    return did_resolve_anchor_with_running_transform_animation_;
+  }
+
   // The containing block of the box, which in a grid is the area that its lines
   // give, in the part that position-area picks.
   // See: https://drafts.csswg.org/css-position/#original-cb
@@ -81,6 +88,7 @@ class AnchorEvaluatorImpl final : public AnchorEvaluator {
   const AnchorReference* FindAnchor(
       const ScopedCssName* name,
       const DefaultAnchorData& default_anchor) const;
+  const AnchorReference* FindAnchor(const AnchorKey& key) const;
   // The same to go by its place, which a motion path may keep from being
   // Chrome's.
   const AnchorReference* FindAnchorForPlace(
@@ -123,6 +131,7 @@ class AnchorEvaluatorImpl final : public AnchorEvaluator {
   const LogicalSize container_size_;
   const LogicalRect container_rect_;
   const std::optional<LogicalRect> scroll_rect_;
+  mutable bool did_resolve_anchor_with_running_transform_animation_ = false;
 };
 
 }  // namespace mitto
