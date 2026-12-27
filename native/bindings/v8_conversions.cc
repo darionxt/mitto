@@ -871,6 +871,10 @@ void Report(v8::Isolate* isolate,
     reporter.Run(exception, message, std::move(text));
     return;
   }
+  if (exception.IsEmpty()) {
+    fprintf(stderr, "%s\n", base::UTF16ToUTF8(text).c_str());
+    return;
+  }
   const v8::TryCatch try_catch(isolate);
   v8::Local<v8::String> string;
   std::string description = "exception";
@@ -955,6 +959,11 @@ void ReportException(v8::Isolate* isolate,
     }
   }
   Report(isolate, exception, message, u"Uncaught " + text);
+}
+
+void ReportErrorWithoutException(v8::Isolate* isolate, std::u16string text) {
+  Report(isolate, v8::Local<v8::Value>(), v8::Local<v8::Message>(),
+         std::move(text));
 }
 
 }  // namespace mitto::bindings

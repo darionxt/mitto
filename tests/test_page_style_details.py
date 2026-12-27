@@ -10,8 +10,7 @@ Machine prefers the color scheme that the recording's Chrome did, on a display o
 compared with what Chrome gave for the same script, which tests/data/style_detail_cases.json holds.
 
 tests/frame_color_scheme_cases.js changes the color scheme of an <iframe> while its frame is open, one of another site
-and one of the page's own origin. Chrome also fires `change` at a MediaQueryList of the frame, which the recording has
-and a Page does not (docs/runtime.md), so the tests leave the events out.
+and one of the page's own origin, and hears the `change` events of a MediaQueryList in the frame.
 
 The recording comes from Chrome for Testing 157.0.8103.79 on macOS, headless, twice with the same result.
 """
@@ -19,6 +18,8 @@ The recording comes from Chrome for Testing 157.0.8103.79 on macOS, headless, tw
 import json
 import os
 import subprocess
+import threading
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -63,6 +64,21 @@ _KEPT_ANSWERS = {
     "a sheet",
 }
 _SLOTS = "contenteditable through a slot as the host changes"
+_OTHER_SITE = "another site"
+_SAME_ORIGIN = "the same origin"
+# Chrome draws a frame of another site in its own process, and none of its frames while it is hidden, so that the event
+# of the first style waits until the second shows it. A Page's frames are all of one process (docs/runtime.md).
+_HIDDEN_AND_SHOWN = ("color-scheme: light; display: none", "color-scheme: dark")
+# Asks for /drawn once the page has drawn a frame with a new <iframe>. Until then the element has no style and its frame
+# prefers light, so a list that a quick answer's script makes would hear of the first style, as in Chrome. The
+# recording's Chrome took longer to load each frame.
+_DRAWN = """
+new MutationObserver((records) => {
+  for (const { src } of records.flatMap(({ addedNodes }) => [...addedNodes])) {
+    if (src) requestAnimationFrame(() => requestAnimationFrame(() => fetch(`/drawn${new URL(src).search}`)));
+  }
+}).observe(document.body, { childList: true });
+"""
 
 
 @pytest.fixture(scope="module")
@@ -128,19 +144,36 @@ def test_a_case_with_a_frame_gives_what_chrome_gives(session_cases: dict[str, An
     assert session_cases[name] == _CASES[name]
 
 
+def _answer_once_drawn(server: RecordingServer, held: dict[str, threading.Event]) -> None:
+    """Let the server answer for each frame, in their order, once the page has drawn its element."""
+    for query, answer in held.items():
+        server.wait_for_path(f"/drawn?{query}")
+        answer.set()
+
+
 @pytest.mark.usefixtures("page_program")
 def test_an_open_frame_follows_the_color_scheme_of_its_element() -> None:
     with RecordingServer() as server, _session() as session:
         url = server.page("/frames", "<!doctype html><meta charset=utf-8><body>")
-        for name in _RECORD["frames"]:
-            server.page(f"/child?{name.replace(' ', '-')}", _FRAME_CHILD)
+        held = {name.replace(" ", "-"): threading.Event() for name in (_OTHER_SITE, _SAME_ORIGIN)}
+        for query, answer in held.items():
+            server.page(f"/child?{query}", _FRAME_CHILD)
+            server.routes[f"/child?{query}"].hold = answer
+        threading.Thread(target=_answer_once_drawn, args=(server, held), daemon=True).start()
         with session._open_page(url, timeout=TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+            page.evaluate(_DRAWN, timeout=TIMEOUT_SECONDS)
             record: dict[str, Any] = json.loads(page.evaluate(_FRAME_SCRIPT, timeout=TIMEOUT_SECONDS))
 
     assert list(record) == list(_RECORD["frames"])
     for name, steps in _RECORD["frames"].items():
-        states = [[style, state["now"]] for style, state in record[name]]
-        assert states == [[style, state["now"]] for style, state in steps], name
+        given = record[name]
+        if name == _OTHER_SITE:
+            hidden = list(pairwise(style for style, _ in steps)).index(_HIDDEN_AND_SHOWN)
+            shown = hidden + 1
+            assert given[hidden][1]["events"] == steps[shown][1]["events"]
+            assert given[shown][1]["events"] == []
+            given[hidden][1]["events"], given[shown][1]["events"] = [], given[hidden][1]["events"]
+        assert given == steps, name
 
 
 def test_the_cases_are_those_of_the_recording(cases: dict[str, Any]) -> None:
