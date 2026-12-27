@@ -985,9 +985,8 @@ gfx::RectF InkOverflow::MapRectForFilter(const PaintLayer& layer,
   const ComputedStyle& style = object.Style();
   gfx::RectF result = rect;
   if (HasFilterEffectThatMovesPixels(object, style.Filter())) {
-    result =
-        MapRectForFilters(object, style.Filter(), FilterGeometryOf(layer),
-                          FilterBounds::kPainted, result);
+    result = MapRectForFilters(object, style.Filter(), FilterGeometryOf(layer),
+                               FilterBounds::kPainted, result);
   }
   if (HasReflection(object)) {
     result = Reflect(To<LayoutBox>(object), result);

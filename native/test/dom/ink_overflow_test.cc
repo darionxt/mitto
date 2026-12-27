@@ -437,9 +437,9 @@ TEST(InkOverflowTest, ABoxInAForeignObjectHasFilters) {
   const gfx::RectF rect(0, 0, 50, 50);
   EXPECT_EQ(ink_overflow.MapRectInEffect(target, rect).ToString(),
             ToText(-30, -30, 110, 110));
-  EXPECT_EQ(ink_overflow.MapRectInEffect(BoxOf(document, u"around"), rect)
-                .ToString(),
-            ToText(-30, -30, 110, 110));
+  EXPECT_EQ(
+      ink_overflow.MapRectInEffect(BoxOf(document, u"around"), rect).ToString(),
+      ToText(-30, -30, 110, 110));
 }
 
 // A page pays for it only where an observer tracks visibility.

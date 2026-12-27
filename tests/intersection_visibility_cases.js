@@ -44,6 +44,7 @@
   const shape = (attributes = "id=t x=20 y=20") => `<rect width=50 height=50 ${attributes} />`;
   const filters = (content, attributes = "") => `<svg width=0 height=0 style="position: absolute"><filter id=f
     ${attributes}>${content}</filter></svg>`;
+  const foreign = "<foreignObject id=t width=50 height=50></foreignObject>";
   const gif = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
   const wide = "x=-1 y=-1 width=3 height=3";
   const corner = "transform-origin: 0 0";
@@ -250,6 +251,18 @@
     filter_tile: all(filters(`<feTile />`, wide) + target() + beside("filter: url(#f)")),
     filter_turbulence: all(filters(`<feTurbulence />`, wide) + target() + beside("filter: url(#f)")),
     filter_empty: all(filters("", wide) + target() + beside("filter: url(#f)")),
+    // A filter that nothing comes of is none, but one that has no effects hides what is in an svg.
+    filter_without_effect: all(filters("") + target("filter: url(#f)")),
+    filter_without_effect_and_one: all(filters("") + target("filter: url(#f) grayscale(1)")),
+    filter_of_no_width: all(filters("<feOffset />", "width=0") + target("filter: url(#f)")),
+    filter_named_as_its_source: all(filters("<feOffset result=SourceGraphic />") + target("filter: url(#f)")),
+    svg_filter_without_effect: filters("") + svg(shape('id=t x=20 y=20 filter="url(#f)"')),
+    svg_filter_missing: svg(shape('id=t x=20 y=20 filter="url(#nothing)"')),
+    // A <foreignObject> covers what is in it.
+    svg_foreign_object_target: svg(foreign),
+    svg_in_foreign_object: svg(`<foreignObject width=100 height=100>${target()}</foreignObject>`),
+    svg_filter_around_without_effect: filters("") + svg(`<g filter="url(#f)">${foreign}</g>`),
+    svg_filter_around_missing: svg(`<g filter="url(#nothing)">${foreign}</g>`),
 
     // SVG over an HTML target and over a shape.
     svg_over: all(target() + svg("", "")),
@@ -274,10 +287,19 @@
         shape('x=40 y=40 clip-path="url(#c)"'),
     ),
     svg_shape_shadow: svg(shape() + shape('x=90 y=20 style="filter: drop-shadow(-25px 0 red)"')),
+    svg_shape_morphology_negative: all(
+      filters(`<feMorphology operator=dilate radius="-25" />`, wide) +
+        svg(shape() + shape('x=40 y=40 filter="url(#f)"')),
+    ),
     svg_text: svg(shape() + `<text x=40 y=60 font-size=20>x</text>`),
     svg_text_shadow: svg(shape() + `<text x=90 y=40 font-size=20 style="text-shadow: -40px 0 red">x</text>`),
     svg_image: svg(shape() + `<image x=40 y=40 width=50 height=50 href="${gif}" />`),
     svg_foreign_object: svg(shape() + `<foreignObject x=40 y=40 width=50 height=50></foreignObject>`),
+    svg_foreign_object_with_shadow: svg(
+      shape() +
+        `<foreignObject x=90 y=20 width=50 height=50 style="overflow: visible"><div style="height: 50px;
+          filter: drop-shadow(-25px 0 red)"></div></foreignObject>`,
+    ),
     svg_inner: svg(shape() + `<svg x=40 y=40 width=50 height=50>${shape("")}</svg>`),
     svg_inner_beside: svg(shape() + `<svg x=90 y=20 width=50 height=50>${shape("")}</svg>`),
     svg_inner_cuts_off: svg(shape() + `<svg x=90 y=20 width=50 height=50>${shape("x=-60")}</svg>`),
@@ -551,10 +573,15 @@
       ],
     ],
     nested: [target(), "", "", "", act("opacity", "0.5", ""), true],
+    with_a_root: [
+      box(0, 0, 100, 90, "overflow: hidden", target(), "r"), "", "", "",
+      [(iframe, e) => e.append(add(box(60, 60, 50, 50))), (iframe, e) => e.lastChild.remove()],
+      false, { ...track, root: "r" },
+    ],
   };
   for (const [name, args] of Object.entries(isWhole ? frames : {})) {
-    const [content, frameStyle, around, after, list, nested] = args;
-    results.frames[name] = seen(await other(content, track, frameStyle, around, after, list, nested));
+    const [content, frameStyle, around, after, list, nested, options = track] = args;
+    results.frames[name] = seen(await other(content, options, frameStyle, around, after, list, nested));
   }
 
   // What shows of a frame of another site, without trackVisibility: the target fills the frame's viewport.
@@ -608,5 +635,10 @@
       heard.map(({ shown, ratio, is }) => [shown, ratio, is]),
     );
   }
+
+  // One observer of a frame of the page's site within the other, with a target there and one in the page: the window
+  // of each is its root.
+  const [both_windows] = await other(whole, { also: "p" }, "", "", box(200, 0, 10, 10, "", "", "p"), [], true);
+  results.places.both_windows = both_windows.map(({ id, is, isWindow }) => [id, is, isWindow]).sort();
   return JSON.stringify(results);
 })()

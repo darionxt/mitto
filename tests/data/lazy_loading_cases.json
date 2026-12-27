@@ -146,12 +146,15 @@
     "inner near"
    ],
    "in filters": [
+    "iframe blur at its edge",
     "iframe blur near",
     "iframe in a shadow near",
     "iframe shadow near",
+    "img blur at its edge",
     "img blur near",
     "img in a shadow near",
     "img shadow near",
+    "video blur at its edge",
     "video blur near",
     "video in a shadow near",
     "video shadow near"

@@ -209,6 +209,8 @@
       lazy(kind, `${kind} shadow far`, `${at(m + 1010)}; ${shadow}`);
       lazy(kind, `${kind} blur near`, `${at(m + 20)}; filter: blur(10px)`);
       lazy(kind, `${kind} blur far`, `${at(m + 40)}; filter: blur(10px)`);
+      // The blur's three standard deviations, where the kernel that Blink takes for it goes 57 pixels far.
+      lazy(kind, `${kind} blur at its edge`, `${at(m + 58)}; filter: blur(20px)`);
       lazy(kind, `${kind} color`, `${at(m + 1)}; filter: grayscale(1)`);
       lazy(kind, `${kind} in a shadow near`, "position: absolute; top: 0", around(m + 990));
       lazy(kind, `${kind} in a shadow far`, "position: absolute; top: 0", around(m + 1010));
