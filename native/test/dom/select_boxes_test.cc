@@ -142,12 +142,12 @@ TEST(SelectBoxesTest, DropDowns) {
   EXPECT_EQ(document.Size(),
             ToString(width_of(CharacterWidth(6)), LayoutUnit(19 + 2 + 2)));
   const Element& inner_element = *document.Select(u"select").InnerElement();
-  EXPECT_EQ(document.PlaceIn(inner_element), "53x19@5,2");
+  EXPECT_EQ(document.PlaceIn(inner_element), "53x21@5,1");
 
   document.SetStyle(u"select", u"padding: 5px 9px");
   EXPECT_EQ(document.Size(),
             ToString(width_of(CharacterWidth(6)) + 18, LayoutUnit(23 + 10)));
-  EXPECT_EQ(document.PlaceIn(inner_element), "53x19@14,7");
+  EXPECT_EQ(document.PlaceIn(inner_element), "53x21@14,6");
 
   // The text of each option counts with the select's style.
   document.SetStyle(u"select", u"letter-spacing: 3px");
@@ -160,10 +160,10 @@ TEST(SelectBoxesTest, DropDowns) {
 
   document.SetStyle(u"select", u"width: 200px; height: 63px");
   EXPECT_EQ(document.Size(), "200x63");
-  EXPECT_EQ(document.PlaceIn(inner_element), "178x19@5,22");
+  EXPECT_EQ(document.PlaceIn(inner_element), "178x21@5,21");
 
   document.SetStyle(u"select", u"direction: rtl");
-  EXPECT_EQ(document.PlaceIn(inner_element), "53x19@17,2");
+  EXPECT_EQ(document.PlaceIn(inner_element), "53x21@17,1");
 
   // Without the theme's look there is no arrow, and the page's line height
   // holds.

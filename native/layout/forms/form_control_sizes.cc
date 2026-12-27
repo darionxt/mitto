@@ -26,9 +26,9 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
-#include <vector>
 
 #include "mitto/dom/element.h"
+#include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_div_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_opt_group_element.h"

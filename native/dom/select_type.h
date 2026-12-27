@@ -97,7 +97,7 @@ class SelectType : public cppgc::GarbageCollected<SelectType> {
   // `root`, which is empty. It leaves out the popup in which Blink previews
   // what autofill would fill in.
   virtual void CreateShadowSubtree(ShadowRoot& root) = 0;
-  bool HasCreatedShadowSubtree() const { return option_slot_; }
+  bool HasCreatedShadowSubtree() const { return option_slot_ != nullptr; }
   // ManuallyAssignSlots(): the slot in there that takes `child`, or null.
   virtual HTMLSlotElement* SlotFor(const Node& child) const = 0;
   // UpdateTextStyleAndContent(): the label that a menu list shows may be
