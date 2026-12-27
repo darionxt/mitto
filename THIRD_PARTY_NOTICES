@@ -17819,6 +17819,8 @@ Files:
   native/dom/html_elements.cc
   native/dom/html_media_element.cc
   native/dom/html_media_element.h
+  native/dom/html_video_element.cc
+  native/dom/html_video_element.h
   native/dom/image_header.cc
   native/dom/image_header.h
   native/dom/inline_box_position.cc
@@ -17866,6 +17868,8 @@ Files:
   native/dom/selection_modifier_line.h
   native/dom/simple_edit_commands.cc
   native/dom/simple_edit_commands.h
+  native/dom/style_images.cc
+  native/dom/style_images.h
   native/dom/style_media.cc
   native/dom/style_media.h
   native/dom/text_control_inner_elements.cc
@@ -17930,6 +17934,12 @@ Files:
   native/layout/geometry/transform_state.h
   native/layout/hit_testing_transform_state.cc
   native/layout/hit_testing_transform_state.h
+  native/layout/layout_embedded_content.cc
+  native/layout/layout_embedded_content.h
+  native/layout/layout_html_canvas.cc
+  native/layout/layout_html_canvas.h
+  native/layout/layout_media.cc
+  native/layout/layout_media.h
   native/layout/layout_object_child_list.cc
   native/layout/layout_object_child_list.h
   native/layout/layout_object_factory.cc
@@ -18031,6 +18041,7 @@ Copyright (C) 2007 Alp Toker <alp@atoker.com>
 Copyright (C) 2010 Torch Mobile (Beijing) Co. Ltd. All rights reserved.
 Copyright (C) 2004, 2006, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008, 2010 Apple Inc. All rights reserved.
+Copyright (C) 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)
 Copyright (C) 2004, 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2004 Apple Computer, Inc.  All rights reserved.
@@ -18040,7 +18051,6 @@ Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights
     reserved.
 Copyright (C) 2009, 2011 Google Inc. All Rights Reserved.
 Copyright (C) 2004, 2005, 2006, 2009 Apple Inc. All rights reserved.
-Copyright (C) 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2012 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2011, 2012 Apple Inc.
     All rights reserved.
@@ -18081,6 +18091,8 @@ Copyright (C) 2007 Eric Seidel <eric@webkit.org>
 Copyright (C) 2013 Intel Corporation. All rights reserved.
 Copyright (C) 2003, 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2009, 2012 Google Inc. All rights reserved.
+Copyright (C) 2004, 2006, 2007, 2009 Apple Inc. All rights reserved.
+Copyright (C) 2007, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) Research In Motion Limited 2010. All rights reserved.
 Copyright (C) 2011 Google, Inc.  All rights reserved.
@@ -18264,6 +18276,7 @@ Files:
   native/html/html_token.h
   native/html/html_tokenizer.cc
   native/html/html_tokenizer.h
+  native/layout/natural_sizing_info.cc
   native/layout/natural_sizing_info.h
   native/layout/scrollable_area.cc
   native/layout/scrollable_area.h
@@ -18384,6 +18397,7 @@ Files:
   native/fonts/font_selection_types.h
   native/fonts/open_type_vertical_data.cc
   native/fonts/open_type_vertical_data.h
+  native/layout/layout_image_resource_style_image.cc
   native/page/page_isolate.cc
   native/page/page_isolate.h
   native/style/style_font.cc
@@ -19682,6 +19696,15 @@ Files:
   native/layout/layout_box_model_object.h
   native/layout/layout_counter.cc
   native/layout/layout_counter.h
+  native/layout/layout_embedded_content.cc
+  native/layout/layout_embedded_content.h
+  native/layout/layout_html_canvas.cc
+  native/layout/layout_image.cc
+  native/layout/layout_image.h
+  native/layout/layout_image_resource.cc
+  native/layout/layout_image_resource.h
+  native/layout/layout_image_resource_style_image.cc
+  native/layout/layout_image_resource_style_image.h
   native/layout/layout_inline.cc
   native/layout/layout_inline.h
   native/layout/layout_object.cc
@@ -20018,6 +20041,7 @@ Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Apple Inc. All rights
 (C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc.
     All rights reserved.
+Copyright (C) 2012 Samsung Electronics. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
     All rights reserved.
 Copyright (C) 2013 Google Inc. All rights reserved.
@@ -20040,7 +20064,6 @@ Copyright (C) 2002 Waldo Bastian (bastian@kde.org)
 Copyright (C) 2009 Torch Mobile Inc. http://www.torchmobile.com/
 Copyright (C) 2001 Dirk Mueller <mueller@kde.org>
 Copyright (C) 2006, 2007, 2009 Apple Inc. All rights reserved.
-Copyright (C) 2012 Samsung Electronics. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2009, 2010, 2011 Apple Inc. All rights
     reserved.
 Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
@@ -20213,12 +20236,26 @@ Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc.
     All rights reserved.
 Copyright (C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
 Copyright (C) 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
+Copyright (C) 2006, 2009 Apple Inc. All rights reserved.
+Copyright (C) 2004, 2005, 2006, 2008, 2009, 2010, 2012 Apple Inc.
+    All rights reserved.
+Copyright (C) 2000 Dirk Mueller (mueller@kde.org)
+Copyright (C) Research In Motion Limited 2011-2012. All rights reserved.
+(C) 2006 Allan Sandfeld Jensen (kde@carewolf.com)
+(C) 2006 Samuel Weinig (sam.weinig@gmail.com)
+Copyright (C) 2003, 2004, 2005, 2006, 2008, 2009, 2010, 2011 Apple Inc.
+    All rights reserved.
+Copyright (C) 1999 Lars Knoll <knoll@kde.org>
+Copyright (C) 1999 Antti Koivisto <koivisto@kde.org>
+Copyright (C) 2000 Dirk Mueller <mueller@kde.org>
+Copyright (C) 2006 Allan Sandfeld Jensen <kde@carewolf.com>
+Copyright (C) 2006 Samuel Weinig <sam.weinig@gmail.com>
+Copyright (C) 2003, 2004, 2005, 2006, 2008, 2009, 2010 Apple Inc.
+    All rights reserved.
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2010 Apple Inc. All rights
     reserved.
 Copyright (C) 2004, 2005, 2006, 2007 Nikolas Zimmermann <zimmermann@kde.org>
 Copyright (C) 2011 Nokia Inc. All rights reserved.
-Copyright (C) 2000 Dirk Mueller (mueller@kde.org)
-Copyright (C) Research In Motion Limited 2011-2012. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2004-2009, 2013 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008 Rob Buis <buis@kde.org>
@@ -23643,6 +23680,15 @@ Files of mitto:
   native/layout/layout_box_model_object.h
   native/layout/layout_counter.cc
   native/layout/layout_counter.h
+  native/layout/layout_embedded_content.cc
+  native/layout/layout_embedded_content.h
+  native/layout/layout_html_canvas.cc
+  native/layout/layout_image.cc
+  native/layout/layout_image.h
+  native/layout/layout_image_resource.cc
+  native/layout/layout_image_resource.h
+  native/layout/layout_image_resource_style_image.cc
+  native/layout/layout_image_resource_style_image.h
   native/layout/layout_inline.cc
   native/layout/layout_inline.h
   native/layout/layout_object.cc

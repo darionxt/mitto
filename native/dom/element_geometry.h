@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "ui/gfx/geometry/quad_f.h"
+#include "ui/gfx/geometry/size.h"
 
 namespace mitto {
 
@@ -22,6 +23,12 @@ void UpdateStyleAndLayoutForNode(const Node& node);
 // Element::ClientQuads(): the border boxes of `element`, whose layout is up to
 // date, in the viewport, in layout's pixels.
 std::vector<gfx::QuadF> ClientQuads(const Element& element);
+
+// The size of the content box of `element` after a layout, in CSS pixels
+// rounded as Blink's ImageInputType rounds it, or an empty one without a box,
+// for `member`.
+gfx::Size ContentBoxSizeOfImageInput(const Element& element,
+                                     std::string_view member);
 
 // Reports `member` as a Known Gap, as getComputedStyle() reports a length
 // that it reads off a box that is not Chrome's. A test's isolate, which has no

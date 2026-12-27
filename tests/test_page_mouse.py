@@ -816,6 +816,25 @@ def test_styles_go_by_the_hover(page: Any) -> None:
     assert page.evaluate("styles()", timeout=_TIMEOUT) == without
 
 
+# By the source of Blink's HitTestResult and of its Document, which has a hover for an area although it has no box.
+def test_an_area_of_an_image_map_is_under_the_mouse_in_place_of_the_image(page: Any) -> None:
+    page.evaluate(
+        """document.body.innerHTML = `<img id=image usemap="#map"
+            style="position: absolute; left: 0; top: 0; width: 100px; height: 100px">
+          <map id=map name=map><area id=area coords="20,20,60,60"></map>`; 0""",
+        timeout=_TIMEOUT,
+    )
+    _move(page, 80, 80)
+    assert _hovered(page) == ["html", "body", "image"]
+    _taken(page)
+    _move(page, 40, 40)
+    assert _hovered(page) == ["html", "body", "map", "area"]
+    into = "out image < area, leave image < area, over area < image, enter map < image, enter area < image"
+    assert _taken(page) == {"page": [*_boundaries(into), *_moves("area 40,40")]}
+    _move(page, 80, 80)
+    assert _hovered(page) == ["html", "body", "image"]
+
+
 def test_an_element_that_goes_loses_the_hover_at_once(page: Any) -> None:
     page.evaluate(f"document.body.innerHTML = {json.dumps(_PARENTS)}; 0", timeout=_TIMEOUT)
     _move(page, 50, 50)
