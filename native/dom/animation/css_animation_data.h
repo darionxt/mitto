@@ -38,8 +38,6 @@
 //
 // Upstream: third_party/blink/renderer/core/animation/css/css_animation_data.h
 // Upstream: third_party/blink/renderer/core/animation/css/css_animation_data.cc
-// Upstream: third_party/blink/renderer/core/animation/css/css_timing_data.h
-// Upstream: third_party/blink/renderer/core/animation/css/css_timing_data.cc
 // Upstream: third_party/blink/renderer/core/css/resolver/css_to_style_map.cc
 
 #ifndef MITTO_DOM_ANIMATION_CSS_ANIMATION_DATA_H_
@@ -50,16 +48,16 @@
 #include <optional>
 #include <string>
 
-#include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_value.h"
+#include "mitto/dom/animation/css_timing_data.h"
 #include "mitto/dom/animation/effect_model.h"
 #include "mitto/dom/animation/timing.h"
 #include "mitto/style/style_animation_data.h"
-#include "mitto/style/timing_function.h"
 
 namespace mitto {
 
-class CssAnimationData {
+// Easing() is that of the keyframes that have none of their own.
+class CssAnimationData : public CssTimingData {
  public:
   // The document's timeline for `auto`, and null for `none`. One that goes by
   // scrolling has no behaviour yet, and which one it is does not matter.
@@ -83,15 +81,6 @@ class CssAnimationData {
   bool IsPaused(size_t index) const;
   TimelineKind Timeline(size_t index) const;
   CompositeOperation Composition(size_t index) const;
-  // The easing of the keyframes that have none of their own.
-  scoped_refptr<const TimingFunction> Easing(size_t index) const;
-
- private:
-  using Part = StyleAnimationData::Part;
-
-  scoped_refptr<const CssValue> Item(Part part, size_t index) const;
-
-  scoped_refptr<const StyleAnimationData> data_;
 };
 
 // The operation that a value of animation-composition names.

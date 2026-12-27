@@ -45,6 +45,15 @@ TransformOperations BlendTransforms(const TransformOperations& from,
 TransformOperations AccumulateTransforms(const TransformOperations& underlying,
                                          const TransformOperations& addend);
 
+// Whether every matrix on the way from `from` to `to` can be told apart into
+// the functions that make it up, so that none jumps halfway.
+bool CanSmoothlyBlendTransforms(const TransformOperations& from,
+                                const TransformOperations& to);
+
+// The list for a style whose zoom is `factor` times as large.
+TransformOperations ZoomTransforms(TransformOperations operations,
+                                   double factor);
+
 }  // namespace mitto
 
 #endif  // MITTO_STYLE_TRANSFORM_BLENDING_H_

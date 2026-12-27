@@ -82,6 +82,7 @@
 #include <stddef.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <optional>
 #include <utility>
@@ -275,6 +276,41 @@ std::optional<Operation> BlendOperations(const Operation* from,
           },
       },
       either.parts);
+}
+
+bool IsSingularMatrix(const Operation& operation) {
+  const auto* const matrix = std::get_if<Operation::Matrix>(&operation.parts);
+  return matrix && !matrix->matrix.IsInvertible();
+}
+
+Operation ZoomOperation(Operation operation, double factor) {
+  std::visit(
+      absl::Overload{
+          [factor](Operation::Matrix& matrix) { matrix.matrix.Zoom(factor); },
+          [factor](Operation::Perspective& perspective) {
+            if (perspective.depth) {
+              *perspective.depth *= factor;
+            }
+          },
+          [factor](Operation::Rotate& rotate) {
+            if (rotate.origin) {
+              rotate.origin->Scale(factor);
+            }
+          },
+          [](Operation::Scale&) {}, [](Operation::Skew&) {},
+          [factor](Operation::Translate& translate) {
+            translate.x = translate.x.Zoom(factor);
+            translate.y = translate.y.Zoom(factor);
+            translate.z *= factor;
+          },
+          [factor](Operation::Interpolated& interpolated) {
+            interpolated = Operation::Interpolated(
+                ZoomTransforms(interpolated.from->data, factor),
+                ZoomTransforms(interpolated.to->data, factor),
+                interpolated.progress);
+          }},
+      operation.parts);
+  return operation;
 }
 
 std::optional<Operation> BlendAsMatrices(base::span<const Operation> from,
@@ -479,6 +515,31 @@ TransformOperations AccumulateTransforms(const TransformOperations& underlying,
                         Operation::Matrix{.matrix = matrix});
   }
   return result;
+}
+
+bool CanSmoothlyBlendTransforms(const TransformOperations& from,
+                                const TransformOperations& to) {
+  if (std::ranges::any_of(from, &IsSingularMatrix) ||
+      std::ranges::any_of(to, &IsSingularMatrix)) {
+    return false;
+  }
+  const size_t matching_length = MatchingLength(from, to);
+  return std::ranges::all_of(
+      std::array{&from, &to},
+      [matching_length](const TransformOperations* operations) {
+        return matching_length >= operations->size() ||
+               TransformOf(base::span(*operations).subspan(matching_length),
+                           gfx::SizeF())
+                   .IsInvertible();
+      });
+}
+
+TransformOperations ZoomTransforms(TransformOperations operations,
+                                   double factor) {
+  for (Operation& operation : operations) {
+    operation = ZoomOperation(std::move(operation), factor);
+  }
+  return operations;
 }
 
 }  // namespace mitto

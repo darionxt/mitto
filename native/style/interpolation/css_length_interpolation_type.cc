@@ -35,8 +35,7 @@ InterpolationValue CssLengthInterpolationType::MaybeConvertUnderlyingValue(
   InterpolationValue value =
       CssInterpolationType::MaybeConvertUnderlyingValue(environment);
   if (value) {
-    InterpolableLength::From(*value.interpolable_value)
-        .SetInterpolateSize(environment.base_style().InterpolateSize());
+    SetAnimationControls(environment.base_style(), value);
   }
   return value;
 }
@@ -55,6 +54,23 @@ InterpolationValue CssLengthInterpolationType::MaybeConvertStyle(
                       *length, property_id, ZoomOf(property_id, style),
                       environment.state().builder().InterpolateSize()))
                 : InterpolationValue();
+}
+
+InterpolationValue CssLengthInterpolationType::MaybeConvertInitial(
+    const InterpolationEnvironment& environment) const {
+  // LengthPropertyFunctions::GetInitialLength(): the initial style has the
+  // widths of borders and outlines, `medium`, in the pixels of the display.
+  const std::optional<double> width =
+      GetPixelsOfKeyword(environment.property().id(), CssValueId::kMedium);
+  return width ? InterpolationValue(InterpolableLength::CreatePixels(*width))
+               : CssInterpolationType::MaybeConvertInitial(environment);
+}
+
+void CssLengthInterpolationType::SetAnimationControls(
+    const ComputedStyle& style,
+    InterpolationValue& value) const {
+  InterpolableLength::From(*value.interpolable_value)
+      .SetInterpolateSize(style.InterpolateSize());
 }
 
 InterpolationValue CssLengthInterpolationType::MaybeConvertValue(
