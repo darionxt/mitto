@@ -36,14 +36,10 @@
 // that keys edit are input, which a Page does not have, and so is the stepping
 // that keys and the mouse do from the time now (roadmap, M9).
 //
-// Upstream:
-// third_party/blink/renderer/core/html/forms/base_temporal_input_type.h
-// Upstream:
-// third_party/blink/renderer/core/html/forms/base_temporal_input_type.cc
-// Upstream:
-// third_party/blink/renderer/core/html/forms/multiple_fields_temporal_input_type_view.h
-// Upstream:
-// third_party/blink/renderer/core/html/forms/multiple_fields_temporal_input_type_view.cc
+// Upstream: third_party/blink/renderer/core/html/forms/base_temporal_input_type.h
+// Upstream: third_party/blink/renderer/core/html/forms/base_temporal_input_type.cc
+// Upstream: third_party/blink/renderer/core/html/forms/multiple_fields_temporal_input_type_view.h
+// Upstream: third_party/blink/renderer/core/html/forms/multiple_fields_temporal_input_type_view.cc
 
 #ifndef MITTO_DOM_BASE_TEMPORAL_INPUT_TYPE_H_
 #define MITTO_DOM_BASE_TEMPORAL_INPUT_TYPE_H_
