@@ -2,6 +2,10 @@
 
 #include <stddef.h>
 
+#include <algorithm>
+#include <functional>
+#include <map>
+#include <string>
 #include <vector>
 
 #include "base/functional/function_ref.h"
@@ -25,19 +29,26 @@ struct WaitingImage {
   cppgc::WeakPersistent<const Document> document;
 };
 
-// The images that wait, few of which a page has, so that every other image
-// loads without a look through the documents. Those that have gone or loaded
-// leave it from time to time.
-std::vector<WaitingImage>& WaitingImages() {
-  static base::NoDestructor<std::vector<WaitingImage>> images;
+// The images that wait, few of which a page has, by the hashes of their URLs,
+// so that an image of any other URL loads without a look at them.
+struct WaitingImages {
+  std::multimap<size_t, WaitingImage> images;
+  // How many there may be before those that have gone or loaded leave.
+  size_t limit = 16;
+};
+
+WaitingImages& ImagesThatWait() {
+  static base::NoDestructor<WaitingImages> images;
   return *images;
 }
 
-void ForgetImagesThatWaitNoMore() {
-  std::erase_if(WaitingImages(), [](const WaitingImage& each) {
-    return !each.image || !each.image->StillNeedsLoad() || !each.document ||
-           !each.document->IsCurrentDocumentOfItsWindow();
-  });
+size_t HashOf(const GURL& url) {
+  return std::hash<std::string>()(url.possibly_invalid_spec());
+}
+
+bool StillWaits(const WaitingImage& waiting) {
+  return waiting.image && waiting.image->StillNeedsLoad() && waiting.document &&
+         waiting.document->IsCurrentDocumentOfItsWindow();
 }
 
 using ImageCallback =
@@ -99,24 +110,44 @@ DataImage FindDataImage(const Document& document, const GURL& url) {
 }
 
 void DataImageWillWait(const Document& document, Resource& image) {
-  std::vector<WaitingImage>& images = WaitingImages();
-  if (images.size() == images.capacity()) {
-    ForgetImagesThatWaitNoMore();
+  WaitingImages& waiting = ImagesThatWait();
+  if (waiting.images.size() >= waiting.limit) {
+    std::erase_if(waiting.images,
+                  [](const auto& entry) { return !StillWaits(entry.second); });
+    waiting.limit = std::max<size_t>(16, 2 * waiting.images.size());
   }
-  images.push_back({.image = &image, .document = &document});
+  waiting.images.emplace(HashOf(image.Url()),
+                         WaitingImage{.image = &image, .document = &document});
 }
 
 void LoadWaitingDataImages(const Document& document, const GURL& url) {
+  const WaitingImages& waiting = ImagesThatWait();
   const Window* const window = document.DefaultView();
-  if (!window || WaitingImages().empty()) {
+  Frame* const frame = window ? window->GetFrame() : nullptr;
+  if (!frame || waiting.images.empty()) {
     return;
   }
-  ForgetImagesThatWaitNoMore();
+  const auto [begin, end] = waiting.images.equal_range(HashOf(url));
+  if (begin == end) {
+    return;
+  }
   const RendererProcess process = window->Process();
+  std::vector<Frame*> pages = frame->RelatedPages();
+  pages.push_back(&frame->Top());
   std::vector<cppgc::Persistent<Resource>> images;
-  for (const WaitingImage& each : WaitingImages()) {
-    if (each.image->Url() == url && each.image->HasClients() &&
-        IsInSameProcess(each.document->DefaultView()->Process(), process)) {
+  for (auto entry = begin; entry != end; ++entry) {
+    const WaitingImage& each = entry->second;
+    if (!StillWaits(each) || each.image->Url() != url) {
+      continue;
+    }
+    const Window& other = *each.document->DefaultView();
+    Frame* const other_frame = other.GetFrame();
+    const ResourceFetcher* const fetcher = each.document->ExistingFetcher();
+    // One whose place a font of the URL took waits on, as it left Blink's
+    // memory cache.
+    if (other_frame && fetcher && fetcher->IsInMemoryCache(*each.image) &&
+        std::ranges::contains(pages, &other_frame->Top()) &&
+        IsInSameProcess(other.Process(), process)) {
       images.emplace_back(each.image.Get());
     }
   }

@@ -952,18 +952,16 @@ Resource* ResourceFetcher::RequestUpgradedResource(
     // CreateResourceForStaticData(): parsed and loaded now, with no
     // request. One that does not parse fails, as its loader would.
     std::optional<DataUrlResponse> data = ParseDataUrl(params.url);
-    if (!data) {
-      resource->Finish(kInvalidUrl);
-      return resource;
+    if (data) {
+      FetchResponseHead head;
+      head.status = 200;
+      head.status_text = "OK";
+      head.url = params.url.spec();
+      head.headers = "Content-Type: " + data->content_type + "\n";
+      resource->ResponseReceived(std::move(head), std::move(data->mime_type));
+      resource->AppendData(data->body);
     }
-    FetchResponseHead head;
-    head.status = 200;
-    head.status_text = "OK";
-    head.url = params.url.spec();
-    head.headers = "Content-Type: " + data->content_type + "\n";
-    resource->ResponseReceived(std::move(head), std::move(data->mime_type));
-    resource->AppendData(data->body);
-    resource->Finish(0);
+    resource->Finish(data ? 0 : kInvalidUrl);
     if (params.type == ResourceType::kImage) {
       LoadWaitingDataImages(*document, params.url);
     }

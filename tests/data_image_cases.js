@@ -246,25 +246,27 @@
     await new Promise((resolve) => setTimeout(resolve, 500));
     return [...log, look(image), look(other)].join("; ");
   });
-  await record("one that waits, and is no image", async () => {
-    const src = "data:image/gif;base64,AAAB";
-    const [a, b] = [await frame(), await frame()];
-    const log = [];
-    const wait = (doc, name) => {
-      const image = add(doc, src, waiting);
-      image.onload = image.onerror = (event) => log.push(`${event.type} ${name}`);
-      return image;
-    };
-    const images = [wait(a.contentDocument, "first")];
-    log.push(await once(b.contentDocument, src));
-    await until(() => true);
-    images.push(wait(a.contentDocument, "second"), wait(b.contentDocument, "third"));
-    await until(() => true);
-    const sources = () => images.map((image) => `${look(image)} ${image.currentSrc.length}`).join(", ");
-    log.push(sources(), await once(b.contentDocument, src));
-    await until(() => true);
-    return [...log, sources()].join("; ");
-  });
+  const broken = { "is no image": "data:image/gif;base64,AAAB", "has no data": "data:image/gif;base64,A" };
+  for (const [what, src] of Object.entries(broken)) {
+    await record(`one that waits, and ${what}`, async () => {
+      const [a, b] = [await frame(), await frame()];
+      const log = [];
+      const wait = (doc, name) => {
+        const image = add(doc, src, waiting);
+        image.onload = image.onerror = (event) => log.push(`${event.type} ${name}`);
+        return image;
+      };
+      const images = [wait(a.contentDocument, "first")];
+      log.push(await once(b.contentDocument, src));
+      await until(() => true);
+      images.push(wait(a.contentDocument, "second"), wait(b.contentDocument, "third"));
+      await until(() => true);
+      const sources = () => images.map((image) => `${look(image)} ${image.currentSrc.length}`).join(", ");
+      log.push(sources(), await once(b.contentDocument, src));
+      await until(() => true);
+      return [...log, sources()].join("; ");
+    });
+  }
   await record("a font that waits", async () => {
     const src = gif(27, "font");
     const { contentDocument } = await frame();
