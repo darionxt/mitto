@@ -60,6 +60,13 @@ class Holder final : public cppgc::GarbageCollected<Holder> {
   HeapValueVector<Item> items;
 };
 
+class WeakHolder final : public cppgc::GarbageCollected<WeakHolder> {
+ public:
+  void Trace(cppgc::Visitor* visitor) const { items.Trace(visitor); }
+
+  WeakHeapVector<Object> items;
+};
+
 Item NewItem(int number) {
   return {.object = bindings::MakeGarbageCollected<Object>(number),
           .place = number * 10};
@@ -155,6 +162,26 @@ TEST(HeapVectorTest, ACopyHoldsWhatTheListDrops) {
   for (size_t i = 0; i < copy.size(); ++i) {
     EXPECT_TRUE(copy[i].Get() == objects[i].Get());
   }
+}
+
+TEST(HeapVectorTest, AWeakListIsAsLongAsWhatLives) {
+  BoxTreeForTest tree;
+  const cppgc::Persistent<WeakHolder> holder =
+      bindings::MakeGarbageCollected<WeakHolder>();
+  const cppgc::Persistent<Object> kept =
+      bindings::MakeGarbageCollected<Object>(0);
+  holder->items.PushBackInPlaceOfGone(kept);
+  for (int round = 0; round < 20; ++round) {
+    for (int number = 1; number <= 100; ++number) {
+      holder->items.PushBackInPlaceOfGone(
+          bindings::MakeGarbageCollected<Object>(number));
+    }
+    EXPECT_EQ(holder->items.back()->number(), 100);
+    v8::Isolate::GetCurrent()->LowMemoryNotification();
+  }
+  // What one round adds, and as much again at most.
+  EXPECT_TRUE(holder->items.size() < 300);
+  EXPECT_TRUE(holder->items[0] == kept.Get());
 }
 
 }  // namespace

@@ -19283,6 +19283,8 @@ Files:
   native/dom/animation/css_animation_data.h
   native/dom/animation/string_keyframe.cc
   native/dom/animation/string_keyframe.h
+  native/dom/animation_frame_controller.cc
+  native/dom/animation_frame_controller.h
   native/dom/attached_traversals.cc
   native/dom/attached_traversals.h
   native/dom/attr.cc
@@ -19502,6 +19504,8 @@ Files:
   native/dom/media_list.cc
   native/dom/media_list.h
   native/dom/media_query_list.h
+  native/dom/media_query_matcher.cc
+  native/dom/media_query_matcher.h
   native/dom/mouse_event.cc
   native/dom/mouse_event.h
   native/dom/mouse_event_geometry.cc
@@ -19554,6 +19558,8 @@ Files:
   native/dom/reading_flow.cc
   native/dom/reading_flow.h
   native/dom/remote_font_face_source.cc
+  native/dom/resize_observer_controller.cc
+  native/dom/resize_observer_controller.h
   native/dom/resource.cc
   native/dom/resource.h
   native/dom/resource_fetcher.cc
@@ -19944,6 +19950,13 @@ Copyright (C) Research In Motion Limited 2011. All rights reserved.
 Copyright (C) 2005, 2006, 2007, 2008, 2011, 2012 Apple Inc. All rights
     reserved.
 Copyright (C) 2008 David Levin <levin@chromium.org>
+Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+    1999 Lars Knoll <knoll@kde.org>
+    1999 Antti Koivisto <koivisto@kde.org>
+    2000 Dirk Mueller <mueller@kde.org>
+(C) 2006 Graham Dennis (graham.dennis@gmail.com)
+(C) 2006 Alexey Proskuryakov (ap@nypop.com)
+Copyright (C) 2009 Google Inc. All rights reserved.
 (C) 2001 Dirk Mueller (mueller@kde.org)
 (C) 2006 Alexey Proskuryakov (ap@webkit.org)
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2011, 2012 Apple Inc. All
@@ -19979,13 +19992,6 @@ Copyright (C) 2000 Lars Knoll (knoll@kde.org)
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
     rights reserved.
 Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
-Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
-    1999 Lars Knoll <knoll@kde.org>
-    1999 Antti Koivisto <koivisto@kde.org>
-    2000 Dirk Mueller <mueller@kde.org>
-(C) 2006 Graham Dennis (graham.dennis@gmail.com)
-(C) 2006 Alexey Proskuryakov (ap@nypop.com)
-Copyright (C) 2009 Google Inc. All rights reserved.
 Copyright (C) 2003, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2013 Apple Inc. All
@@ -23224,6 +23230,8 @@ Files of mitto:
   native/dom/animation/css_animation_data.h
   native/dom/animation/string_keyframe.cc
   native/dom/animation/string_keyframe.h
+  native/dom/animation_frame_controller.cc
+  native/dom/animation_frame_controller.h
   native/dom/attached_traversals.cc
   native/dom/attached_traversals.h
   native/dom/attr.cc
@@ -23449,6 +23457,8 @@ Files of mitto:
   native/dom/media_list.cc
   native/dom/media_list.h
   native/dom/media_query_list.h
+  native/dom/media_query_matcher.cc
+  native/dom/media_query_matcher.h
   native/dom/mime_type.cc
   native/dom/mime_type.h
   native/dom/mime_type_array.cc
@@ -23512,6 +23522,8 @@ Files of mitto:
   native/dom/reading_flow.cc
   native/dom/reading_flow.h
   native/dom/remote_font_face_source.cc
+  native/dom/resize_observer_controller.cc
+  native/dom/resize_observer_controller.h
   native/dom/resource.cc
   native/dom/resource.h
   native/dom/resource_fetcher.cc
