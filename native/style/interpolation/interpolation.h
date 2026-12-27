@@ -104,7 +104,8 @@ struct Interpolation {
 enum class InterpolationWay {
   // One value gives way to the other halfway, as no type takes both in.
   kNone,
-  // A type does, but for all else it counts as that: `display` and its like.
+  // A type does, but for all else it counts as that: `display` and its like,
+  // and transforms between which a matrix has nothing in between.
   kDiscrete,
   kSmooth,
 };

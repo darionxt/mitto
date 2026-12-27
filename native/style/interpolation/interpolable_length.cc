@@ -350,6 +350,21 @@ std::unique_ptr<InterpolableValue> InterpolableLength::Clone() const {
   return base::WrapUnique(new InterpolableLength(value_));
 }
 
+// static
+InterpolationValue InterpolableLength::AddTo(
+    const InterpolationValue& underlying,
+    InterpolationValue value) {
+  InterpolableLength& length = From(*value.interpolable_value);
+  const InterpolableLength& underlying_length =
+      From(*underlying.interpolable_value);
+  if (length.IsNeutral()) {
+    value.interpolable_value = underlying_length.Clone();
+  } else if (CanMerge(underlying_length, length)) {
+    length.Add(underlying_length);
+  }
+  return value;
+}
+
 Length InterpolableLength::CreateLength(const CssLengthResolver& resolver,
                                         Length::ValueRange range) const {
   if (const auto* const keyword = std::get_if<Keyword>(&value_)) {
@@ -389,6 +404,25 @@ Length InterpolableLength::CreateLength(const CssLengthResolver& resolver,
                        .has_explicit_pixels = true,
                        .has_explicit_percent = true},
       range));
+}
+
+scoped_refptr<const CssPrimitiveValue> InterpolableLength::CreateCssValue()
+    const {
+  const auto* const amounts = std::get_if<Amounts>(&value_);
+  if (amounts && amounts->has_unit.count() <= 1) {
+    for (size_t i = 0; i < kUnitCount; ++i) {
+      if (amounts->has_unit[i]) {
+        return CssNumericLiteralValue::Create(amounts->values[i], kUnits[i]);
+      }
+    }
+    return CssNumericLiteralValue::Create(0, CssUnit::kPixels);
+  }
+  Expression expression = AsExpression();
+  if (amounts && expression->kind == CssMathNode::Kind::kLiteral) {
+    return CssNumericLiteralValue::Create(expression->value, expression->unit);
+  }
+  return base::MakeRefCounted<CssMathFunctionValue>(
+      CssMathFunction(std::move(expression), CssValueRange::kAll));
 }
 
 bool InterpolableLength::IsNeutral() const {

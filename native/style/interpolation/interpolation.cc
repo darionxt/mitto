@@ -6,24 +6,52 @@
 #include "mitto/style/interpolation/interpolation.h"
 
 #include <utility>
+#include <vector>
 
 #include "base/check.h"
 #include "base/check_op.h"
 #include "base/memory/stack_allocated.h"
 #include "base/no_destructor.h"
 #include "mitto/css/css_value.h"
+#include "mitto/css/property_registration.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/interpolation/interpolable_value.h"
 #include "mitto/style/interpolation/interpolation_environment.h"
 #include "mitto/style/interpolation/interpolation_type.h"
 #include "mitto/style/interpolation/interpolation_types_map.h"
 #include "mitto/style/interpolation/interpolation_value.h"
+#include "mitto/style/interpolation/registered_interpolation_types.h"
 
 namespace mitto {
 
 namespace {
 
 using InterpolationTypes = base::span<const InterpolationType* const>;
+
+// InterpolationTypesMap::Get(): the types that the property of `environment`
+// has, those of a registered one by its syntax.
+class TypesOfProperty {
+  STACK_ALLOCATED();
+
+ public:
+  explicit TypesOfProperty(const InterpolationEnvironment& environment) {
+    if (const PropertyRegistration* const registration =
+            environment.registration()) {
+      registered_types_ = InterpolationTypesOf(registration->Syntax());
+      types_ = registered_types_;
+    } else {
+      types_ = InterpolationTypesOf(environment.property().id());
+    }
+  }
+  TypesOfProperty(const TypesOfProperty&) = delete;
+  TypesOfProperty& operator=(const TypesOfProperty&) = delete;
+
+  InterpolationTypes types() const { return types_; }
+
+ private:
+  std::vector<const InterpolationType*> registered_types_;
+  InterpolationTypes types_;
+};
 
 // TypedInterpolationValue, and what UnderlyingValueOwner holds.
 struct TypedValue {
@@ -101,11 +129,11 @@ InterpolatedValue Interpolate(const Interpolation& interpolation,
     PairwiseInterpolationValue pair = type->MaybeConvertPairwise(
         start, end, ValueOfType(underlying, type), environment);
     if (pair) {
+      InterpolationValue value(pair.start->Interpolate(*pair.end, fraction),
+                               std::move(pair.non_interpolable_value));
+      value.is_attr_tainted = pair.is_attr_tainted;
       return {
-          .value = {.type = type,
-                    .value = InterpolationValue(
-                        pair.start->Interpolate(*pair.end, fraction),
-                        std::move(pair.non_interpolable_value))},
+          .value = {.type = type, .value = std::move(value)},
           .underlying_fraction = InterpolableNumber::Interpolate(
               start.UnderlyingFraction(), end.UnderlyingFraction(), fraction)};
     }
@@ -165,12 +193,12 @@ Interpolation::~Interpolation() = default;
 InterpolationWay FindInterpolationWay(const KeyframeValue& start,
                                       const KeyframeValue& end,
                                       InterpolationEnvironment& environment) {
-  for (const InterpolationType* const type :
-       InterpolationTypesOf(environment.property().id())) {
-    if (type->MaybeConvertPairwise(start, end, /*underlying=*/{},
-                                   environment)) {
-      return type->IsDiscrete() ? InterpolationWay::kDiscrete
-                                : InterpolationWay::kSmooth;
+  const TypesOfProperty types(environment);
+  for (const InterpolationType* const type : types.types()) {
+    if (const PairwiseInterpolationValue pair = type->MaybeConvertPairwise(
+            start, end, /*underlying=*/{}, environment)) {
+      return type->IsDiscrete(pair) ? InterpolationWay::kDiscrete
+                                    : InterpolationWay::kSmooth;
     }
   }
   return InterpolationWay::kNone;
@@ -179,8 +207,8 @@ InterpolationWay FindInterpolationWay(const KeyframeValue& start,
 void ApplyInterpolationStack(base::span<const Interpolation* const> stack,
                              InterpolationEnvironment& environment) {
   DCHECK(!stack.empty());
-  const InterpolationTypes types =
-      InterpolationTypesOf(environment.property().id());
+  const TypesOfProperty types_of_property(environment);
+  const InterpolationTypes types = types_of_property.types();
   TypedValue underlying;
   bool should_apply = false;
   if (stack.front()->DependsOnUnderlyingValue()) {
@@ -206,6 +234,7 @@ void ApplyInterpolationStack(base::span<const Interpolation* const> stack,
     if (underlying.type != current.value.type) {
       underlying = std::move(current.value);
     } else {
+      underlying.value.is_attr_tainted |= current.value.value.is_attr_tainted;
       underlying.type->Composite(underlying.value, current.underlying_fraction,
                                  std::move(current.value.value),
                                  interpolation->fraction);

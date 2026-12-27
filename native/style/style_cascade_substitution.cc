@@ -305,7 +305,14 @@ std::optional<scoped_refptr<const CssVariableData>> StyleCascade::FindVariable(
     // Either this property or one that it needs is in the circle.
     return std::nullopt;
   }
-  return base::WrapRefCounted(state_.builder().GetVariableData(name));
+  const CssVariableData* data = state_.builder().GetVariableData(name);
+  // https://drafts.csswg.org/css-variables/#animation-tainted
+  const CssPropertyRef* const user = resolver.CurrentProperty();
+  if (data && data->IsAnimationTainted() && user &&
+      user->Get().IsAnimationAffecting()) {
+    data = nullptr;
+  }
+  return base::WrapRefCounted(data);
 }
 
 bool StyleCascade::ResolveVarInto(CssTokenStream& stream,

@@ -22,6 +22,7 @@ namespace mitto {
 class CascadeResolver;
 class ComputedStyle;
 class CssValue;
+class PropertyRegistration;
 class StyleCascade;
 class StyleResolverState;
 struct KeyframeValue;
@@ -42,6 +43,8 @@ class InterpolationEnvironment {
   ~InterpolationEnvironment();
 
   const CssPropertyRef& property() const { return property_; }
+  // That of the property, or null unless it is a registered custom property.
+  const PropertyRegistration* registration() const { return registration_; }
   const ComputedStyle& base_style() const { return base_style_; }
   StyleResolverState& state() const { return state_; }
   // That of the element's parent, or null for the root element.
@@ -60,6 +63,7 @@ class InterpolationEnvironment {
 
  private:
   const CssPropertyRef property_;
+  const PropertyRegistration* const registration_;
   const ComputedStyle& base_style_;
   StyleResolverState& state_;
   StyleCascade& cascade_;

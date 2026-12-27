@@ -95,20 +95,8 @@ InterpolationValue CssLengthInterpolationType::AddBeforeInterpolation(
     InterpolationValue value,
     const InterpolationValue& underlying,
     CompositeOperation composite) const {
-  if (!underlying) {
-    return value;
-  }
-  InterpolableLength& length =
-      InterpolableLength::From(*value.interpolable_value);
-  const InterpolableLength& underlying_length =
-      InterpolableLength::From(*underlying.interpolable_value);
-  if (length.IsNeutral()) {
-    return InterpolationValue(underlying_length.Clone());
-  }
-  if (InterpolableLength::CanMerge(underlying_length, length)) {
-    length.Add(underlying_length);
-  }
-  return value;
+  return underlying ? InterpolableLength::AddTo(underlying, std::move(value))
+                    : std::move(value);
 }
 
 PairwiseInterpolationValue CssLengthInterpolationType::MaybeMergeSingles(

@@ -82,7 +82,6 @@
 #include "mitto/style/logical_property.h"
 #include "mitto/style/style_anchor_types.h"
 #include "mitto/style/style_tree_id.h"
-#include "mitto/style/transform_blending.h"
 #include "mitto/style/writing_direction_mode.h"
 #include "v8/include/cppgc/garbage-collected.h"
 
@@ -611,11 +610,7 @@ std::unique_ptr<KeyframeEffectModel> CssTransitions::Calculator::CreateModel(
                 KeyframeValue(end, CompositeOperation::kReplace, StyleTreeId(),
                               base::WrapRefCounted(&after)))
           : InterpolationWay::kNone;
-  if (!allows_discrete &&
-      (way != InterpolationWay::kSmooth ||
-       // Where a matrix cannot be taken apart, the change would be a jump too.
-       (property.id() == CssPropertyId::kTransform &&
-        !CanSmoothlyBlendTransforms(before.Transform(), after.Transform())))) {
+  if (!allows_discrete && way != InterpolationWay::kSmooth) {
     return nullptr;
   }
 

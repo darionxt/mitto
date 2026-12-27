@@ -49,6 +49,8 @@ struct InterpolationValue {
 
   std::unique_ptr<InterpolableValue> interpolable_value;
   scoped_refptr<const NonInterpolableValue> non_interpolable_value;
+  // Whether something of it came from attr(), as KeyframeValue has it.
+  bool is_attr_tainted = false;
 };
 
 // Those of two keyframes, or none if they do not go over into each other.
@@ -67,6 +69,8 @@ struct PairwiseInterpolationValue {
   std::unique_ptr<InterpolableValue> start;
   std::unique_ptr<InterpolableValue> end;
   scoped_refptr<const NonInterpolableValue> non_interpolable_value;
+  // Whether something of either came from attr().
+  bool is_attr_tainted = false;
 };
 
 }  // namespace mitto

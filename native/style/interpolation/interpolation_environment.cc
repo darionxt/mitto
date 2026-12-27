@@ -20,6 +20,9 @@ InterpolationEnvironment::InterpolationEnvironment(
     StyleCascade& cascade,
     CascadeResolver& resolver)
     : property_(property),
+      registration_(property.IsCustomProperty()
+                        ? state.Registration(property.custom_property_name())
+                        : nullptr),
       base_style_(base_style),
       state_(state),
       cascade_(cascade),

@@ -19,6 +19,7 @@
 #include <memory>
 #include <variant>
 
+#include "base/memory/scoped_refptr.h"
 #include "mitto/css/computed_style_base_constants.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_value_id.h"
@@ -29,6 +30,7 @@
 namespace mitto {
 
 class CssLengthResolver;
+class CssPrimitiveValue;
 class CssValue;
 struct CssMathNode;
 
@@ -73,8 +75,16 @@ class InterpolableLength final : public InterpolableValue {
       std::unique_ptr<InterpolableLength> start,
       std::unique_ptr<InterpolableLength> end);
 
+  // PreInterpolationCompositeIfNeeded() of the types that add lengths up before
+  // they interpolate: `value` on top of `underlying`, both of which are
+  // lengths, or as it is where the two do not go together.
+  static InterpolationValue AddTo(const InterpolationValue& underlying,
+                                  InterpolationValue value);
+
   Length CreateLength(const CssLengthResolver& resolver,
                       Length::ValueRange range) const;
+  // The length in the units that it has, for a registered custom property.
+  scoped_refptr<const CssPrimitiveValue> CreateCssValue() const;
 
   bool IsNeutral() const;
   bool HasPercentage() const;
