@@ -1130,8 +1130,8 @@ def _moved(place: str, count: int) -> list[str]:
 
 
 # Places that the mouse goes to, clicks there, and keys that go down and up, but for Shift, which goes the way that is
-# said, and what the window hears of them, with whether it listens for pointerrawupdate. All of them come while a script runs. As Chrome for
-# Testing 157.0.8103.79 gave them on macOS, headless, from DevTools' Input domain, twice.
+# said, and what the window hears of them, with whether it listens for pointerrawupdate. All of them come while a script
+# runs. As Chrome for Testing 157.0.8103.79 gave them on macOS, headless, from DevTools' Input domain, twice.
 _WAITING_CASES: dict[str, tuple[bool, list[tuple[int, int] | str], list[str]]] = {
     "a key between moves": (False, [(50, 50), "a", (60, 60)], [*_moved("60,60", 2), "keydown a", "keyup a"]),
     "keys between moves": (
