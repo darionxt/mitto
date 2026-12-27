@@ -1443,24 +1443,24 @@ _SIBLING = """new Promise((resolve) => {
 
 
 @pytest.mark.parametrize(
-    ("second", "expected"),
+    ("second", "documents", "path"),
     [
         # From the entry that the first goes to, whose document the frame never shows.
-        ("history.back()", [["/f0"], "/f0"]),
+        ("history.back()", "/f0", "/f0"),
         # To the entry that the history is at, which stops the first.
-        ("history.forward()", [[], "/f2"]),
+        ("history.forward()", "", "/f2"),
         # The browser ignores the frame's own navigations while its traversal waits.
-        ("frame.contentWindow.location.href = 'about:blank'", [["/f1"], "/f1"]),
-        ("frame.contentWindow.location.href = '/f3'", [["/f1"], "/f1"]),
+        ("frame.contentWindow.location.href = 'about:blank'", "/f1", "/f1"),
+        ("frame.contentWindow.location.href = '/f3'", "/f1", "/f1"),
     ],
     ids=["back", "forward", "about-blank", "document"],
 )
 def test_what_comes_behind_a_frame_s_traversal_finds_it_waiting_though_its_response_is_quick(
-    session: mitto.Session, server: RecordingServer, second: str, expected: list[Any]
+    session: mitto.Session, server: RecordingServer, second: str, documents: str, path: str
 ) -> None:
     url = server.page("/", "<title>Top</title><script>shown = []</script>")
-    for path in ("/f0", "/f1", "/f2", "/f3"):
-        server.page(path, "<script>parent.shown.push(location.pathname)</script>", _NO_STORE)
+    for entry in ("/f0", "/f1", "/f2", "/f3"):
+        server.page(entry, "<script>parent.shown.push(location.pathname)</script>", _NO_STORE)
 
     with _open_page(session, url) as page:
         assert page.evaluate(_FRAME_ENTRIES) == 4
@@ -1469,13 +1469,13 @@ def test_what_comes_behind_a_frame_s_traversal_finds_it_waiting_though_its_respo
         ) == ["/f2"]
         page.evaluate(f"shown = []; frame.contentWindow.eval({json.dumps(_BUSY)}); history.back(); {second}; 0")
         # Five times of five in Chrome for Testing 157, which showed the same documents.
-        first = "setTimeout(resolve, 600)" if not expected[0] else "poll()"
+        first = "poll()" if documents else "setTimeout(resolve, 600)"
         assert page.evaluate(
             "new Promise((resolve) => {"
             f" const poll = () => shown.length ? resolve() : setTimeout(poll, 10); {first};"
             " }).then(() => new Promise((resolve) => setTimeout(resolve, 300)))"
-            ".then(() => [shown, frame.contentWindow.location.pathname, history.length])"
-        ) == [*expected, 4]
+            ".then(() => [shown.join(' '), frame.contentWindow.location.pathname, history.length])"
+        ) == [documents, path, 4]
 
 
 @pytest.mark.parametrize(
