@@ -602,6 +602,165 @@
     "scrollTop": "0 0 0"
    }
   },
+  "a viewport at its scroll-initial-target that is hidden": {
+   "with scrollbars": {
+    "nothing": {
+     "and shown at once": [
+      "300 120",
+      "300 120",
+      "300 120"
+     ],
+     "and read, and shown at once": [
+      "300 120",
+      "0 0",
+      "300 120",
+      "300 120"
+     ],
+     "and shown some frames later": [
+      "300 120",
+      "scroll document",
+      "scrollend document",
+      "0 0",
+      "300 120",
+      "scroll document",
+      "300 120"
+     ],
+     "and read, and grows, and shown at once": [
+      "300 120",
+      "0 0",
+      "300 120",
+      "300 120"
+     ],
+     "and grows, and shown some frames later": [
+      "300 120",
+      "scroll document",
+      "scrollend document",
+      "0 0",
+      "300 120",
+      "scroll document",
+      "300 120"
+     ]
+    },
+    "scrollTo(0, 100)": {
+     "and shown at once": [
+      "100 120",
+      "100 120",
+      "100 120"
+     ],
+     "and read, and shown at once": [
+      "100 120",
+      "0 0",
+      "0 120",
+      "scroll document",
+      "scrollend document",
+      "0 120"
+     ],
+     "and shown some frames later": [
+      "100 120",
+      "scroll document",
+      "scrollend document",
+      "0 0",
+      "0 120",
+      "0 120"
+     ],
+     "and read, and grows, and shown at once": [
+      "100 120",
+      "0 0",
+      "0 120",
+      "scroll document",
+      "scrollend document",
+      "0 120"
+     ],
+     "and grows, and shown some frames later": [
+      "100 120",
+      "scroll document",
+      "scrollend document",
+      "0 0",
+      "0 120",
+      "0 120"
+     ]
+    }
+   },
+   "without scrollbars": {
+    "nothing": {
+     "and shown at once": [
+      "300 120",
+      "300 120",
+      "300 120"
+     ],
+     "and read, and shown at once": [
+      "300 120",
+      "0 0",
+      "300 120",
+      "300 120"
+     ],
+     "and shown some frames later": [
+      "300 120",
+      "scroll document",
+      "scrollend document",
+      "0 0",
+      "300 120",
+      "scroll document",
+      "300 120"
+     ],
+     "and read, and grows, and shown at once": [
+      "300 120",
+      "0 0",
+      "300 120",
+      "300 120"
+     ],
+     "and grows, and shown some frames later": [
+      "300 120",
+      "scroll document",
+      "scrollend document",
+      "0 0",
+      "300 120",
+      "scroll document",
+      "300 120"
+     ]
+    },
+    "scrollTo(0, 100)": {
+     "and shown at once": [
+      "100 120",
+      "100 120",
+      "100 120"
+     ],
+     "and read, and shown at once": [
+      "100 120",
+      "0 0",
+      "100 120",
+      "scrollend document",
+      "100 120"
+     ],
+     "and shown some frames later": [
+      "100 120",
+      "scroll document",
+      "scrollend document",
+      "0 0",
+      "100 120",
+      "scroll document",
+      "scrollend document",
+      "100 120"
+     ],
+     "and read, and grows, and shown at once": [
+      "100 120",
+      "0 0",
+      "0 120",
+      "scroll document",
+      "scrollend document",
+      "0 120"
+     ],
+     "and grows, and shown some frames later": [
+      "100 120",
+      "scroll document",
+      "scrollend document",
+      "0 0",
+      "0 120",
+      "0 120"
+     ]
+    }
+   }
+  },
   "where the style comes from": {
    "style.scrollSnapType": "0,130 0,130",
    "style.cssText": "0,130 0,130",

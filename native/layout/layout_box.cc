@@ -1011,9 +1011,15 @@ void LayoutBox::UpdateAfterLayout() {
   if (scrollbars_ && scrollbars_->UpdateAfterLayout(*this)) {
     SetIntrinsicLogicalWidthsDirty();
   }
-  // PaintLayerScrollableArea::UpdateAfterLayout().
-  if (IsScrollContainer() && GetDocument().MayScrollSnap()) {
+  // Layer()->UpdateScrollingAfterLayout().
+  if (IsScrollContainer() && View()->MayHaveScrollInitialTarget()) {
     snap_coordinator::ApplyScrollInitialTarget(*this);
+  }
+  if (IsLayoutView()) {
+    if (FrameScrolling* const frame_scrolling =
+            GetDocument().ExistingFrameScrolling()) {
+      frame_scrolling->RestoreHiddenViewport(To<LayoutView>(*this));
+    }
   }
   ClearNeedsLayout();
 }

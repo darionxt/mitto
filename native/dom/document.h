@@ -725,6 +725,9 @@ class Document : public Node {
   // Whether the document has had a layout view, and so its frame a size, which
   // a frame that loses its box keeps.
   bool HasHadLayoutView() const { return has_had_layout_view_; }
+  // LocalFrameView::PerformLayout(): whether the layout that asks is the first
+  // one with a body. A frame that loses its box has no other first one.
+  bool IsFirstLayoutWithBody();
   // Has the next frame update the boxes for `reason`, after its animation frame
   // callbacks, as Blink's frame runs style and layout after them. The frame
   // that runs now does it if its ResizeObservers have it lay out once more.
@@ -2039,6 +2042,7 @@ class Document : public Node {
   cppgc::Member<DocumentAnimations> document_animations_;
   bool did_first_layout_ = false;
   bool has_had_layout_view_ = false;
+  bool did_first_layout_with_body_ = false;
   bool rendering_had_begun_for_last_style_update_ = false;
   TextLinkColors text_link_colors_;
   bool may_have_color_scheme_meta_ = false;

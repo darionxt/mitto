@@ -665,6 +665,60 @@
           : inFrame(when === "before the CSS" ? "" : "#t { scroll-snap-align: start }", "", calls[name])));
   });
 
+  // A frame that loses its box and gets it back starts at its target again, unless a script has scrolled it. Then it
+  // goes back to where it was, if its content is as large in the first pass of its layout, which has no scrollbar yet.
+  await run("a viewport at its scroll-initial-target that is hidden", () => {
+    const inFrame = (hide, style, change) =>
+      holding("", async (_, root) => {
+        const frame = document.createElement("iframe");
+        const before = (height) => `<div style="height: ${height}"></div><div style="height: 20px; ${INITIAL}"></div>`;
+        frame.srcdoc = `<!doctype html><style>body { margin: 0 } ${style}</style>${before("300px")}`
+          + `<div id=s style="${SCROLLER}">${before("200px")}</div><div id=room style="height: 900px"></div>`;
+        const loaded = new Promise((resolve) => frame.addEventListener("load", resolve));
+        root.append(frame);
+        await loaded;
+        await settled();
+        const view = frame.contentWindow;
+        const s = view.document.getElementById("s");
+        change(view);
+        await settled();
+        const list = [];
+        const hears = ({ type, target }) => list.push(`${type} ${target.id ?? "document"}`);
+        for (const type of ["scroll", "scrollend"]) view.document.addEventListener(type, hears, true);
+        const say = () => list.push(`${view.scrollY} ${s.scrollTop}`);
+        say();
+        await hide(frame, view, say);
+        say();
+        await settled();
+        say();
+        return list;
+      });
+    const hidden = (between) => async (frame, view, say) => {
+      frame.style.display = "none";
+      await between(view, say);
+      frame.style.display = "";
+    };
+    const ways = {
+      "and shown at once": hidden(() => {}),
+      "and read, and shown at once": hidden((_, say) => say()),
+      "and shown some frames later": hidden(async (_, say) => { await settled(); say(); }),
+      "and read, and grows, and shown at once": hidden((view, say) => {
+        say();
+        view.document.getElementById("room").style.height = "2000px";
+      }),
+      "and grows, and shown some frames later": hidden(async (view, say) => {
+        view.document.getElementById("room").style.height = "2000px";
+        await settled();
+        say();
+      }),
+    };
+    const changes = { nothing: () => {}, "scrollTo(0, 100)": (view) => view.scrollTo(0, 100) };
+    const styles = { "with scrollbars": "", "without scrollbars": "html { scrollbar-width: none }" };
+    return entriesOf(Object.keys(styles), (style) =>
+      entriesOf(Object.keys(changes), (change) =>
+        entriesOf(Object.keys(ways), (way) => inFrame(ways[way], styles[style], changes[change]))));
+  });
+
   // Styles that come from elsewhere than the page's own markup.
   await run("where the style comes from", () => {
     const markup = scroller("", [["scroll-snap-align: start", 0, 130, 60, 40]]);

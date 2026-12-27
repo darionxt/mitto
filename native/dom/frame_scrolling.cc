@@ -95,6 +95,10 @@ void FrameScrolling::ReportKnownGap(std::string_view what) {
 
 void FrameScrolling::AddScrollableArea(ScrollableArea& area) {
   scrollable_areas_.push_back(&area);
+  if (hidden_viewport_ && hidden_viewport_owes_events_ && area.IsViewport()) {
+    // No `scroll` has told of the move away, which only one to elsewhere does.
+    area.SetLastCommittedScrollOffset(hidden_viewport_->offset);
+  }
   if (!area.GetScrollOffset().IsZero()) {
     // One that comes back with the offset that its element kept.
     RequestLayouts();
@@ -154,15 +158,11 @@ void FrameScrolling::RestoreHiddenViewport(LayoutView& view) {
   if (!hidden_viewport_) {
     return;
   }
+  ScrollableArea& area = view.EnsureScrollableArea();
   const HiddenViewport hidden = *std::exchange(hidden_viewport_, std::nullopt);
   // Only restore scroll offset if the scroll dimensions match.
   if (ScrollContainerOverflowRect(view).size == hidden.contents_size &&
       ScrollOrigin(view) == hidden.origin) {
-    ScrollableArea& area = view.EnsureScrollableArea();
-    if (std::exchange(hidden_viewport_owes_events_, false)) {
-      // No `scroll` has told of the move away, so none tells of the way back.
-      area.SetLastCommittedScrollOffset(hidden.offset);
-    }
     area.SetProgrammaticScrollOffset(hidden.offset, ScrollBehavior::kInstant);
   }
 }
@@ -199,8 +199,14 @@ void FrameScrolling::ProcessDeferredScrollEvents() {
     area->ProcessDeferredScrollEvents();
   }
   if (std::exchange(hidden_viewport_owes_events_, false)) {
-    EnqueueScrollEvent(*document_);
-    EnqueueScrollEndEvent(*document_);
+    const LayoutView* const view = document_->GetLayoutView();
+    if (ScrollableArea* const area =
+            view ? view->GetScrollableArea() : nullptr) {
+      area->ProcessDeferredScrollEvents();
+    } else {
+      EnqueueScrollEvent(*document_);
+      EnqueueScrollEndEvent(*document_);
+    }
   }
 }
 

@@ -2299,6 +2299,14 @@ bool Document::NeedsLayoutFor(LayoutReason reason) const {
   NOTREACHED();
 }
 
+bool Document::IsFirstLayoutWithBody() {
+  if (did_first_layout_with_body_ || !Body()) {
+    return false;
+  }
+  did_first_layout_with_body_ = true;
+  return true;
+}
+
 bool Document::NeedsLayoutForFonts() const {
   return style_engine_ && (style_engine_->MayLoadFonts() ||
                            (fonts_ && fonts_->HasLoadingFaceOfAnotherWindow()));

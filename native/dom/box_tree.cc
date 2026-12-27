@@ -462,8 +462,7 @@ void BoxTree::Layout(const PhysicalSize& size) {
   are_fonts_marked_ = false;
   view_->DropHitTestLayers();
   // LocalFrameView::PerformLayout().
-  if (is_first_layout_with_body_ && document_->Body()) {
-    is_first_layout_with_body_ = false;
+  if (document_->IsFirstLayoutWithBody()) {
     if (Scrollbars* const scrollbars = view_->GetScrollbars()) {
       scrollbars->ForceVerticalForFirstLayout(*view_);
     }
@@ -486,7 +485,6 @@ void BoxTree::Layout(const PhysicalSize& size) {
   // DelayScrollOffsetClampScope's end.
   if (FrameScrolling* const frame_scrolling =
           document_->ExistingFrameScrolling()) {
-    frame_scrolling->RestoreHiddenViewport(*view_);
     frame_scrolling->ClampScrollOffsets();
   }
   if (document_->MayScrollSnap()) {
@@ -1347,6 +1345,9 @@ void BoxTree::UpdateStyleOfBox(Element& element,
   }
   if (box.IsStickyPositioned()) {
     view_->SetHasStickyBoxes(true);
+  }
+  if (style.ScrollInitialTarget() != EScrollInitialTarget::kNone) {
+    view_->SetMayHaveScrollInitialTarget();
   }
 }
 
