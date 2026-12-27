@@ -281,23 +281,12 @@ void ApplyInheritFontStyle(StyleResolverState& state) {
 }
 
 void ApplyValueFontStyle(StyleResolverState& state, const CssValue& value) {
-  using StyleSyntax = StyleFontDescription::StyleSyntax;
-  StyleSyntax syntax = StyleSyntax::kImplicitAngle;
-  if (const auto* const keyword = DynamicTo<CssIdentifierValue>(&value)) {
-    if (keyword->value_id() == CssValueId::kItalic) {
-      syntax = StyleSyntax::kItalicKeyword;
-    }
-  } else if (const auto* const range =
-                 DynamicTo<CssFontStyleRangeValue>(&value)) {
-    if (!range->ObliqueValues().empty()) {
-      syntax = StyleSyntax::kExplicitAngle;
-    }
-  }
   const FontSelectionValue style =
       style_builder_converter::ConvertFontStyle(state, value);
   StyleFontDescription& description = state.font_builder().Description();
   description.style = style;
-  description.style_syntax = syntax;
+  description.style_syntax =
+      style_builder_converter::ConvertFontStyleSyntax(value);
 }
 
 void ApplyValueWebkitLocale(StyleResolverState& state, const CssValue& value) {

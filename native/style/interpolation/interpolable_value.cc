@@ -4,6 +4,11 @@
 
 #include "mitto/style/interpolation/interpolable_value.h"
 
+#include "mitto/css/css_math_expression.h"
+#include "mitto/css/css_primitive_value.h"
+#include "mitto/css/css_token.h"
+#include "mitto/css/css_value_clamping.h"
+
 namespace mitto {
 
 namespace {
@@ -21,6 +26,17 @@ InterpolableValue::~InterpolableValue() = default;
 InterpolableNumber::InterpolableNumber(double value) : value_(value) {}
 
 InterpolableNumber::~InterpolableNumber() = default;
+
+// static
+std::unique_ptr<InterpolableNumber> InterpolableNumber::Convert(
+    const CssPrimitiveValue& value,
+    const CssLengthResolver& resolver) {
+  const auto* const math = DynamicTo<CssMathFunctionValue>(&value);
+  return std::make_unique<InterpolableNumber>(ClampCssNumber(
+      math ? ComputeValueInCanonicalUnit(math->function().root(), resolver)
+                 .value_or(0)
+           : value.ComputeValueInCanonicalUnit(resolver)));
+}
 
 // static
 double InterpolableNumber::Interpolate(double from,

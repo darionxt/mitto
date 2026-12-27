@@ -75,6 +75,8 @@ struct FontMetrics {
   bool has_x_height = false;
   // What `cap` takes.
   float cap_height = 0;
+  // What `text-decoration-thickness: from-font` takes.
+  float underline_thickness = 0;
 };
 
 class LayoutLocale;
