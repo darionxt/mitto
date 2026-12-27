@@ -62,7 +62,6 @@
 #include "mitto/dom/visual_viewport.h"
 #include "mitto/dom/window.h"
 #include "mitto/geometry/physical_size.h"
-#include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/snap_coordinator.h"
@@ -82,7 +81,6 @@ void FrameScrolling::Trace(cppgc::Visitor* visitor) const {
   scrollable_areas_.Trace(visitor);
   deferred_scroll_events_.Trace(visitor);
   animating_scrollable_areas_.Trace(visitor);
-  laid_out_containers_.Trace(visitor);
   hidden_scrollers_.Trace(visitor);
 }
 
@@ -203,20 +201,6 @@ void FrameScrolling::ProcessDeferredScrollEvents() {
   if (std::exchange(hidden_viewport_owes_events_, false)) {
     EnqueueScrollEvent(*document_);
     EnqueueScrollEndEvent(*document_);
-  }
-}
-
-void FrameScrolling::DidLayOutScrollContainer(LayoutBox& container) {
-  laid_out_containers_.push_back(&container);
-}
-
-void FrameScrolling::ApplyScrollInitialTargets() {
-  const HeapValueVector<cppgc::Member<LayoutBox>> containers =
-      laid_out_containers_.ToVector();
-  laid_out_containers_.clear();
-  LayoutView* const view = document_->GetLayoutView();
-  if (view && !containers.empty()) {
-    snap_coordinator::ApplyScrollInitialTargets(*view, containers);
   }
 }
 

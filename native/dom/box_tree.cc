@@ -490,9 +490,7 @@ void BoxTree::Layout(const PhysicalSize& size) {
     frame_scrolling->ClampScrollOffsets();
   }
   if (document_->MayScrollSnap()) {
-    FrameScrolling& frame_scrolling = document_->EnsureFrameScrolling();
-    frame_scrolling.ApplyScrollInitialTargets();
-    frame_scrolling.SetNeedsSnapUpdate();
+    document_->EnsureFrameScrolling().SetNeedsSnapUpdate();
   }
   view_->UpdateStickyPositions(*view_);
 }

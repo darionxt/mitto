@@ -172,11 +172,12 @@ bool IsSnapArea(const LayoutBox& box) {
 }
 
 // The next object that is laid out.
-LayoutObject* NextLaidOut(const LayoutObject& object) {
+LayoutObject* NextLaidOut(const LayoutObject& object,
+                          const LayoutObject* stay_within = nullptr) {
   const auto* const box = DynamicTo<LayoutBox>(&object);
   return box && box->ChildLayoutBlockedByDisplayLock()
-             ? object.NextInPreOrderAfterChildren()
-             : object.NextInPreOrder();
+             ? object.NextInPreOrderAfterChildren(stay_within)
+             : object.NextInPreOrder(stay_within);
 }
 
 // LayoutObject::ContainingScrollContainer().
@@ -335,13 +336,9 @@ bool HasScrollSnapping(const LayoutView& view) {
   return false;
 }
 
-void ApplyScrollInitialTargets(
-    LayoutView& view,
-    const HeapValueVector<cppgc::Member<LayoutBox>>& containers) {
-  // The first one in each container.
-  absl::flat_hash_map<const LayoutBox*, const LayoutObject*> targets;
-  for (const LayoutObject* object = &view; object;
-       object = NextLaidOut(*object)) {
+void ApplyScrollInitialTarget(LayoutBox& container) {
+  for (const LayoutObject* object = &container; object;
+       object = NextLaidOut(*object, &container)) {
     // A text has the style of its parent, and an inline box that no fragment
     // stands for is not in the layout.
     if (object->IsText() ||
@@ -352,17 +349,9 @@ void ApplyScrollInitialTargets(
     if (inline_box && !inline_box->ShouldCreateBoxFragment()) {
       continue;
     }
-    if (const LayoutBox* const container = ContainingScrollContainer(*object)) {
-      targets.try_emplace(container, object);
-    }
-  }
-  // One that a layout inside a container query took away is not in there.
-  for (LayoutBox* const container : containers) {
-    const auto target = targets.find(container);
-    if (target != targets.end()) {
-      container->EnsureScrollableArea().ApplyScrollInitialTarget(
-          *target->second);
-      targets.erase(target);
+    if (ContainingScrollContainer(*object) == &container) {
+      container.EnsureScrollableArea().ApplyScrollInitialTarget(*object);
+      return;
     }
   }
 }

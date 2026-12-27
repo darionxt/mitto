@@ -57,6 +57,7 @@
 #include "mitto/layout/measure_cache.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/scrollable_area.h"
+#include "mitto/layout/snap_coordinator.h"
 #include "mitto/layout/table/layout_table_cell.h"
 #include "mitto/style/computed_style.h"
 
@@ -976,10 +977,11 @@ void LayoutBox::UpdateAfterLayout() {
   if (scrollbars_ && scrollbars_->UpdateAfterLayout(*this)) {
     SetIntrinsicLogicalWidthsDirty();
   }
-  ClearNeedsLayout();
+  // PaintLayerScrollableArea::UpdateAfterLayout().
   if (IsScrollContainer() && GetDocument().MayScrollSnap()) {
-    GetDocument().EnsureFrameScrolling().DidLayOutScrollContainer(*this);
+    snap_coordinator::ApplyScrollInitialTarget(*this);
   }
+  ClearNeedsLayout();
 }
 
 void LayoutBox::SetScrollableOverflowFromLayoutResults() {

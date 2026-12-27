@@ -571,7 +571,10 @@
    "in each other, after the target": "s2 s1 s0 s3",
    "an absolute one": "s0 s2 s1",
    "a float": "s0 s1 s2",
-   "in a flexbox with an order": "s1 s2 s0"
+   "in a flexbox with an order": "s1 s2 s0",
+   "in a flexbox that shrinks one": "s0 s1",
+   "in a flexbox that shrinks a wide one": "s0 s1",
+   "in a flexbox that shrinks one with a target beside": "s1 s0"
   },
   "the scroll-initial-target of a viewport": {
    "before the CSS": {

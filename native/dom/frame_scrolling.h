@@ -76,7 +76,6 @@ namespace mitto {
 
 class Document;
 class Element;
-class LayoutBox;
 class LayoutView;
 class Node;
 
@@ -124,13 +123,6 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   void SetNeedsEnqueueDeferredScrollEvent(ScrollableArea& area);
   void ProcessDeferredScrollEvents();
 
-  // PaintLayerScrollableArea::UpdateAfterLayout(): the layout of `container`
-  // has ended, before that of the boxes around it. Only for a document that
-  // MayScrollSnap().
-  void DidLayOutScrollContainer(LayoutBox& container);
-  // The end of a layout of the document: ApplyScrollStart() of each of them, in
-  // that order.
-  void ApplyScrollInitialTargets();
   // A layout, a style or the document's :target changed something that says
   // where a scroll container snaps to, which UpdateSnapContainers() then looks
   // at. Only for a document that MayScrollSnap().
@@ -209,8 +201,6 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   HeapVector<ScrollableArea> scrollable_areas_;
   HeapVector<ScrollableArea> deferred_scroll_events_;
   HeapVector<ScrollableArea> animating_scrollable_areas_;
-  // Those that the running layout is done with, some of them more than once.
-  HeapVector<LayoutBox> laid_out_containers_;
   // Those without a box, and some that keep no offset any more.
   HeapVector<Element> hidden_scrollers_;
   // Set while the frame has no box, if its viewport had scrolled.

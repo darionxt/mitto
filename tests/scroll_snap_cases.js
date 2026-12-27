@@ -598,11 +598,17 @@
         return [...list, at($("s"))];
       }));
 
-  // Each container scrolls when its own layout ends, and the scroll events come in that order.
+  // Each container scrolls when its own layout ends, and the scroll events come in that order. A flexbox first lays out
+  // an item without a height at its full one, where nothing in it overflows downwards.
   await run("the order of several scroll-initial-targets", () => {
     const TARGET = `<div style="height: 300px"></div><div style="height: 20px; ${INITIAL}"></div>`;
-    const one = (id, { style = "", before = "", after = "" } = {}) =>
-      `<div id=${id} style="${SCROLLER}; ${style}">${before}${TARGET}${after}</div>`;
+    const BESIDE = `<div style="width: 320px; height: 300px"></div>`
+      + `<div style="margin-left: 250px; width: 20px; height: 20px; ${INITIAL}"></div>`;
+    const one = (id, { style = "", before = "", target = TARGET, after = "" } = {}) =>
+      `<div id=${id} style="${SCROLLER}; ${style}">${before}${target}${after}</div>`;
+    const flexbox = (item) =>
+      `<div style="display: flex; flex-direction: column; height: 200px">${one("s0", { style: "flex: none" })}`
+      + `${one("s1", { style: "height: auto; min-height: 0", ...item })}</div>`;
     const documents = {
       "beside each other": [0, 1, 2, 3, 4, 5, 6, 7].map((i) => one(`s${i}`)).join(""),
       "in each other, before the target": one("s0", { before: one("s1", { before: one("s2") }) }) + one("s3"),
@@ -611,6 +617,9 @@
       "a float": one("s0") + one("s1", { style: "float: left" }) + one("s2"),
       "in a flexbox with an order": `<div style="display: flex">${one("s0", { style: "order: 2" })}${one("s1")}`
         + `${one("s2", { style: "order: 1" })}</div>`,
+      "in a flexbox that shrinks one": flexbox({}),
+      "in a flexbox that shrinks a wide one": flexbox({ before: `<div style="width: 320px; height: 1px"></div>` }),
+      "in a flexbox that shrinks one with a target beside": flexbox({ target: BESIDE }),
     };
     return entriesOf(Object.keys(documents), (name) =>
       holding(documents[name], async ($, root) => {
