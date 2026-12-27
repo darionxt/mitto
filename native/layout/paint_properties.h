@@ -30,6 +30,7 @@
 
 namespace mitto {
 
+class InkOverflow;
 class LayoutBox;
 class LayoutBoxModelObject;
 class LayoutObject;
@@ -39,9 +40,6 @@ class LayoutView;
 // LocalFrame::OwnerLayoutObject(): the box of the element that holds the frame
 // of `view`'s document, or null for the outermost document.
 const LayoutBox* OwnerLayoutBox(const LayoutView& view);
-// The view of the outermost document around that of `object`, or null if one of
-// the frames between has no box, whose document so has none either.
-const LayoutView* OutermostView(const LayoutObject& object);
 
 // Blink makes the property trees of all boxes before it paints them. A Page
 // paints nothing, so this makes the part of them that something asks for: that
@@ -84,6 +82,10 @@ class PaintProperties {
     raw_ptr<const ClipNode> parent = nullptr;
     raw_ptr<const TransformNode> local_transform_space = nullptr;
     gfx::RectF rect;
+    // PixelMovingFilter(): the box whose filter moves what the clips below this
+    // one leave. Such a clip cuts nothing itself.
+    raw_ptr<const LayoutObject> filter = nullptr;
+    PhysicalOffset filter_paint_offset;
   };
 
   // PropertyTreeState, and where a box is in it.
@@ -112,21 +114,39 @@ class PaintProperties {
   // LayoutObject::MapToVisualRectInAncestorSpace() with kUseGeometryMapper:
   // what of `rect`, in the coordinates of `object`, shows in those of the
   // contents of `ancestor`, which may be in a document around that of `object`.
-  // False where a clip on the way takes it all.
+  // False where a clip on the way takes it all. With `ink_overflow` it is what
+  // the filters on the way make of the rect, as without kIgnoreFilters.
   bool MapToVisualRectInAncestorSpace(const LayoutObject& object,
                                       const LayoutBoxModelObject& ancestor,
                                       gfx::RectF& rect,
-                                      VisualRectFlags visual_rect_flags);
+                                      VisualRectFlags visual_rect_flags,
+                                      InkOverflow* ink_overflow = nullptr);
+
+  // PaintLayerClipper::CalculateBackgroundClipRectInternal() with
+  // kIgnoreOverflowClip: the clips of the boxes around `object`, and its own
+  // but for that of its overflow, in the coordinates of the box `container`
+  // around it, whose clips don't count. nullopt for none. It goes by the first
+  // fragment of each box.
+  std::optional<PhysicalRect> ClipRectInContainer(
+      const LayoutObject& object,
+      const LayoutObject& container);
 
   // The transform from the coordinates of `object` to those of the view of its
   // document, as LayoutObject::MapLocalToAncestor() with kUseGeometryMapper
   // gives it.
   gfx::Transform LocalToViewTransform(const LayoutObject& object);
-  // The transform from the coordinates of a view to those of the view of the
-  // outermost document around it, as LayoutView::MapAncestorToLocal() with
-  // kUseGeometryMapper and kTraverseDocumentBoundaries inverts it. Unlike what
-  // is in the view, it starts between two pixels where its frame's box does.
-  gfx::Transform ViewToOutermostViewTransform(const LayoutView& view);
+  // The transform from the coordinates of a view to those of `ancestor`, the
+  // view of a document around it or itself, as LayoutView::MapAncestorToLocal()
+  // with kUseGeometryMapper and kTraverseDocumentBoundaries inverts it. Unlike
+  // what is in the view, it starts between two pixels where its frame's box
+  // does.
+  gfx::Transform ViewToAncestorViewTransform(const LayoutView& view,
+                                             const LayoutView& ancestor);
+  // Whether between `object` and `view`, that of its document or one around
+  // that, nothing but 2D translations and proportional enlargements transforms
+  // it, as LayoutObject::HasDistortingVisualEffects() asks.
+  bool IsOnlyMovedOrEnlargedIn(const LayoutObject& object,
+                               const LayoutView& view);
   // ObjectPaintProperties::ReplacedContentTransform(): from the coordinates of
   // what is in an outermost svg to those that it is painted in itself.
   gfx::Transform ReplacedContentTransform(const LayoutSVGRoot& svg_root);
@@ -175,6 +195,8 @@ class PaintProperties {
       const ClipNode* descendant_clip,
       const State& ancestor,
       VisualRectFlags visual_rect_flags) const;
+  // ClipPaintPropertyNode::NearestPixelMovingFilterClip().
+  static const ClipNode* NearestFilterClip(const ClipNode* clip);
   // GeometryMapper::LocalToAncestorVisualRect().
   bool LocalToAncestorVisualRect(const State& local,
                                  const State& ancestor,

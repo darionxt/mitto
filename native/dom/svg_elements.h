@@ -89,6 +89,9 @@ class SVGFilterPrimitiveStandardAttributes : public SVGElement {
   SVGAnimatedLength* Width();
   SVGAnimatedLength* Height();
 
+  // SVGElement:
+  bool IsFilterEffect() const final;
+
  protected:
   SVGFilterPrimitiveStandardAttributes(Document& document,
                                        const std::u16string& local_name);

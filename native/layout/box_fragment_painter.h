@@ -154,6 +154,7 @@ namespace mitto {
 
 class HitTestLocation;
 class HitTestResult;
+class InkOverflow;
 class LayoutBox;
 class FragmentItem;
 class FragmentItems;
@@ -322,6 +323,13 @@ class BoxFragmentPainter {
   bool HitTestClippedOutByBorder(
       const HitTestLocation& hit_test_location,
       const PhysicalOffset& border_box_location) const;
+  // Where the box paints, in its own coordinates, for a hit test of that.
+  PhysicalRect InkOverflowIncludingFilters(InkOverflow& ink_overflow) const;
+  // LayoutEmbeddedContent::NodeAtPoint(): what is in the box's frame, if what
+  // the hit test is for is in there. In any other frame it would find some box
+  // or the frame's own, and which doesn't matter.
+  bool HitTestChildFrame(const HitTestContext& hit_test,
+                         const PhysicalOffset& physical_offset) const;
   // The view hits the document element where no box of the document is.
   bool UpdateHitTestResultForView(const PhysicalRect& bounds_rect,
                                   const HitTestContext& hit_test) const;

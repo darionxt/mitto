@@ -214,6 +214,10 @@ SVGFilterPrimitiveStandardAttributes::SVGFilterPrimitiveStandardAttributes(
     const std::u16string& local_name)
     : SVGElement(document, local_name) {}
 
+bool SVGFilterPrimitiveStandardAttributes::IsFilterEffect() const {
+  return true;
+}
+
 SVGAnimatedLength* SVGFilterPrimitiveStandardAttributes::X() {
   return AnimatedLength(u"x", SVGLengthMode::kWidth,
                         SVGAnimatedLength::Initial::kPercent0);

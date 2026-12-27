@@ -11,7 +11,9 @@
 #include "base/numerics/safe_conversions.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/frame_places.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/target_visibility.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/layout/adjust_for_absolute_zoom.h"
 #include "mitto/layout/casting.h"
@@ -83,7 +85,12 @@ gfx::RectF InitializeRootRect(const LayoutBox& root) {
 }
 
 // Return the bounding box of target in target's own coordinate system.
-gfx::RectF InitializeTargetRect(const LayoutObject& target) {
+gfx::RectF InitializeTargetRect(const LayoutObject& target,
+                                IntersectionGeometry::Flags flags) {
+  if (flags.Has(IntersectionGeometry::Flag::kForFrameViewportIntersection)) {
+    // LayoutEmbeddedContent::ReplacedContentRect().
+    return gfx::RectF(PhysicalContentBoxRect(To<LayoutBox>(target)));
+  }
   if (target.IsSVGChild()) {
     return DecoratedBoundingBoxWithMarkers(target);
   }
@@ -163,9 +170,10 @@ IntersectionGeometry::IntersectionGeometry(
     const std::vector<Length>& root_margin,
     const std::vector<float>& thresholds,
     const std::vector<Length>& scroll_margin,
+    Flags flags,
     std::optional<RootGeometry>& root_geometry,
-    PaintProperties& paint_properties)
-    : root_is_implicit_(!root_node) {
+    FramePlaces& places)
+    : flags_(flags), root_is_implicit_(!root_node) {
   const RootAndTarget root_and_target(root_node, target_element,
                                       !scroll_margin.empty());
   if (!root_and_target.is_valid) {
@@ -173,12 +181,12 @@ IntersectionGeometry::IntersectionGeometry(
   }
 
   if (!root_geometry) {
-    root_geometry =
-        MakeRootGeometry(*root_and_target.root, root_margin, paint_properties);
+    root_geometry = MakeRootGeometry(*root_and_target.root, root_margin,
+                                     places.GetPaintProperties());
   }
 
   ComputeGeometry(*root_geometry, root_and_target, thresholds, scroll_margin,
-                  paint_properties);
+                  places);
 }
 
 IntersectionGeometry::RootAndTarget::RootAndTarget(
@@ -188,7 +196,7 @@ IntersectionGeometry::RootAndTarget::RootAndTarget(
     : target(GetTargetLayoutObject(target_element)),
       root(!target     ? nullptr
            : root_node ? GetExplicitRootLayoutObject(*root_node)
-                       : OutermostView(*target)),
+                       : FramePlaces::LocalRootView(*target)),
       is_valid(ComputeRelationship(!root_node, has_scroll_margin)) {}
 
 IntersectionGeometry::RootAndTarget::~RootAndTarget() = default;
@@ -244,17 +252,18 @@ void IntersectionGeometry::ComputeGeometry(
     const RootAndTarget& root_and_target,
     const std::vector<float>& thresholds,
     const std::vector<Length>& scroll_margin,
-    PaintProperties& paint_properties) {
+    FramePlaces& places) {
   CHECK_GE(thresholds.size(), 1u);
   did_compute_geometry_ = true;
 
+  PaintProperties& paint_properties = places.GetPaintProperties();
   const LayoutObject& root = *root_and_target.root;
   const LayoutObject& target = *root_and_target.target;
 
   // Initially:
   //   target_rect_ is in target's coordinate system
   //   root_rect_ is in root's coordinate system
-  target_rect_ = InitializeTargetRect(target);
+  target_rect_ = InitializeTargetRect(target, flags_);
   const bool target_is_empty = target_rect_.IsEmpty();
   root_rect_ = root_geometry.local_root_rect;
 
@@ -263,21 +272,32 @@ void IntersectionGeometry::ComputeGeometry(
   // be in root's coordinate system.
   intersection_rect_ = target_rect_;
   const bool does_intersect =
-      ClipToRoot(root_and_target, scroll_margin, paint_properties);
+      ClipToRoot(root_and_target, scroll_margin, places);
 
   target_rect_ =
       paint_properties.LocalToViewTransform(target).MapRect(target_rect_);
 
   if (!does_intersect) {
     intersection_rect_ = gfx::RectF();
+    // Nothing asks for it then.
+    unclipped_intersection_rect_ = gfx::RectF();
   } else if (root_is_implicit_) {
     // Generate matrix to transform from the space of the implicit root to the
     // absolute coordinates of the target document.
-    const gfx::Transform matrix =
-        paint_properties.ViewToOutermostViewTransform(*target.View())
-            .InverseOrIdentity();
+    const auto& root_view = To<LayoutView>(root);
+    gfx::Transform view_to_page =
+        paint_properties.ViewToAncestorViewTransform(*target.View(), root_view);
+    if (const FramePlaces::Place* const place = places.PlaceOf(root_view)) {
+      view_to_page.PostConcat(place->main_frame_transform);
+    }
+    const gfx::Transform matrix = view_to_page.InverseOrIdentity();
     intersection_rect_ =
         matrix.ProjectQuad(gfx::QuadF(intersection_rect_)).BoundingBox();
+    if (flags_.Has(Flag::kForFrameViewportIntersection)) {
+      unclipped_intersection_rect_ =
+          matrix.ProjectQuad(gfx::QuadF(unclipped_intersection_rect_))
+              .BoundingBox();
+    }
   } else {
     // `intersection_rect_` is in root's coordinate system; map it up to
     // absolute coordinates for target's containing document (which is the same
@@ -315,7 +335,13 @@ void IntersectionGeometry::ComputeGeometry(
     threshold_index_ =
         FirstThresholdGreaterThan(intersection_ratio_, thresholds);
   }
+  if (IsIntersecting() && flags_.Has(Flag::kShouldComputeVisibility)) {
+    is_visible_ = IsTargetVisible(target, target_rect_, places);
+  }
 
+  if (flags_.Has(Flag::kForFrameViewportIntersection)) {
+    return;
+  }
   // This must be the last step after all calculations in zoomed coordinates.
   AdjustForAbsoluteZoom::AdjustRectMaybeExcludingCSSZoom(target_rect_, target);
   AdjustForAbsoluteZoom::AdjustRectMaybeExcludingCSSZoom(intersection_rect_,
@@ -325,7 +351,7 @@ void IntersectionGeometry::ComputeGeometry(
 
 bool IntersectionGeometry::ClipToRoot(const RootAndTarget& root_and_target,
                                       const std::vector<Length>& scroll_margin,
-                                      PaintProperties& paint_properties) {
+                                      FramePlaces& places) {
   // TODO(crbug.com/1456208): Support inline root.
   const auto* const root = DynamicTo<LayoutBox>(root_and_target.root);
   if (!root) {
@@ -343,7 +369,7 @@ bool IntersectionGeometry::ClipToRoot(const RootAndTarget& root_and_target,
       scroller_rect.Intersect(*clip_path_box);
     }
     if (!ApplyClip(*target, *scroller, scroller_rect, scroll_margin,
-                   ignore_local_clip_path, paint_properties)) {
+                   ignore_local_clip_path, places)) {
       return false;
     }
     target = scroller.Get();
@@ -352,8 +378,13 @@ bool IntersectionGeometry::ClipToRoot(const RootAndTarget& root_and_target,
     ignore_local_clip_path = true;
   }
 
+  if (const auto* const root_view = DynamicTo<LayoutView>(root);
+      root_is_implicit_ && root_view && places.PlaceOf(*root_view)) {
+    return ApplyClipOfRemoteRoot(*target, *root_view, ignore_local_clip_path,
+                                 places);
+  }
   return ApplyClip(*target, *root, root_rect_, scroll_margin,
-                   ignore_local_clip_path, paint_properties);
+                   ignore_local_clip_path, places);
 }
 
 bool IntersectionGeometry::ApplyClip(const LayoutObject& target,
@@ -361,7 +392,8 @@ bool IntersectionGeometry::ApplyClip(const LayoutObject& target,
                                      gfx::RectF root_clip_rect,
                                      const std::vector<Length>& scroll_margin,
                                      bool ignore_local_clip_path,
-                                     PaintProperties& paint_properties) {
+                                     FramePlaces& places) {
+  PaintProperties& paint_properties = places.GetPaintProperties();
   VisualRectFlags flags = {VisualRectFlag::kEdgeInclusive};
   if (ignore_local_clip_path) {
     flags.Put(VisualRectFlag::kIgnoreLocalClipPath);
@@ -369,7 +401,8 @@ bool IntersectionGeometry::ApplyClip(const LayoutObject& target,
 
   // Map and clip rect into root element coordinates.
   if (!paint_properties.MapToVisualRectInAncestorSpace(
-          target, root, intersection_rect_, flags)) {
+          target, root, intersection_rect_, flags,
+          OverflowForFilters(places))) {
     return false;
   }
   if (root.IsScrollContainer()) {
@@ -388,7 +421,81 @@ bool IntersectionGeometry::ApplyClip(const LayoutObject& target,
             intersection_rect_);
   }
 
+  unclipped_intersection_rect_ = intersection_rect_;
   return intersection_rect_.InclusiveIntersect(root_clip_rect);
+}
+
+bool IntersectionGeometry::ApplyClipOfRemoteRoot(const LayoutObject& target,
+                                                 const LayoutView& root,
+                                                 bool ignore_local_clip_path,
+                                                 FramePlaces& places) {
+  PaintProperties& paint_properties = places.GetPaintProperties();
+  VisualRectFlags flags = {VisualRectFlag::kEdgeInclusive};
+  if (ignore_local_clip_path) {
+    flags.Put(VisualRectFlag::kIgnoreLocalClipPath);
+  }
+
+  // LayoutObject::MapToVisualRectInAncestorSpace() without an ancestor, which
+  // takes one frame after the other.
+  const LayoutObject* object = &target;
+  const LayoutView* view = target.View();
+  PhysicalRect rect;
+  while (true) {
+    if (!paint_properties.MapToVisualRectInAncestorSpace(
+            *object, *view, intersection_rect_, flags,
+            OverflowForFilters(places))) {
+      return false;
+    }
+    intersection_rect_.Offset(-gfx::Vector2dF(ScrolledContentOffset(*view)));
+    rect = PhysicalRect::EnclosingRect(intersection_rect_);
+    if (view == &root) {
+      break;
+    }
+    // LayoutView::ViewRect().
+    if (!rect.InclusiveIntersect(PhysicalBorderBoxRect(*view))) {
+      return false;
+    }
+    // Frames are painted at rounded-int position. Since we cannot efficiently
+    // compute the subpixel offset of painting at this point in a a bottom-up
+    // walk, round to the enclosing int rect, which will enclose the actual
+    // visible rect.
+    rect.ExpandEdgesToPixelBoundaries();
+    const LayoutBox* const owner = OwnerLayoutBox(*view);
+    rect.Move(PhysicalContentBoxRect(*owner).offset);
+    intersection_rect_ = gfx::RectF(rect);
+    object = owner;
+    view = owner->View();
+    flags.Remove(VisualRectFlag::kIgnoreLocalClipPath);
+  }
+
+  // LocalFrameView::MapToVisualRectInRemoteRootFrame().
+  const FramePlaces::Place& place = *places.PlaceOf(root);
+  if (!rect.InclusiveIntersect(PhysicalRect(place.main_frame_intersection))) {
+    return false;
+  }
+  const auto to_page = [&place](const PhysicalRect& each) {
+    return PhysicalRect::EnclosingRect(
+        place.main_frame_transform.MapRect(gfx::RectF(each)));
+  };
+  unclipped_intersection_rect_ = gfx::RectF(to_page(rect));
+
+  // We still need to apply the remote main frame's overflow clip here. A root
+  // margin cannot be applied to it, which is disallowed for implicit-root
+  // cross-origin observation.
+  if (place.viewport_intersection.IsEmpty()) {
+    return false;
+  }
+  // Map the clip from the coordinate system of the local root frame to the
+  // coordinate system of the remote main frame.
+  const gfx::Rect clip_rect =
+      ToPixelSnappedRect(to_page(PhysicalRect(place.viewport_intersection)));
+  intersection_rect_ = unclipped_intersection_rect_;
+  return intersection_rect_.InclusiveIntersect(gfx::RectF(clip_rect));
+}
+
+InkOverflow* IntersectionGeometry::OverflowForFilters(
+    FramePlaces& places) const {
+  return flags_.Has(Flag::kRespectFilters) ? &places.GetInkOverflow() : nullptr;
 }
 
 }  // namespace mitto

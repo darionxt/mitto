@@ -21,6 +21,7 @@
 #include "mitto/layout/hit_test_result.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/paint_layer.h"
+#include "mitto/layout/svg/svg_layout_support.h"
 #include "mitto/layout/svg/svg_length_functions.h"
 #include "mitto/layout/svg/transformed_hit_test_location.h"
 #include "mitto/style/computed_style.h"
@@ -157,6 +158,21 @@ bool LayoutSVGForeignObject::NodeAtPoint(
                                                   LocalToSVGParentTransform());
   if (!local_location) {
     return false;
+  }
+
+  if (result.GetHitTestRequest().IsHitTestVisualOverflow()) [[unlikely]] {
+    const gfx::RectF bounds =
+        svg_layout_support::ApplyFiltersToRect(*this, DecoratedBoundingBox());
+    if (local_location->Intersects(bounds)) {
+      UpdateHitTestResult(
+          *this, result,
+          PhysicalOffset::FromPointFRound(local_location->TransformedPoint()));
+      if (result.AddNodeToListBasedTestResult(
+              GetElement(), *local_location,
+              PhysicalRect::EnclosingRect(bounds)) == kStopHitTesting) {
+        return true;
+      }
+    }
   }
 
   // |local_location| already includes the offset of the <foreignObject>

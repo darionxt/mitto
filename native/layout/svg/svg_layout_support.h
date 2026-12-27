@@ -71,6 +71,11 @@ gfx::RectF ExtendTextBBoxWithStroke(const LayoutObject& object,
 // it paints, in its own coordinates.
 gfx::RectF VisualRectInLocalSVGCoordinates(const LayoutObject& object);
 
+// What the filters of `object`, a box in an svg, draw of `rect`, in its own
+// coordinates.
+gfx::RectF ApplyFiltersToRect(const LayoutObject& object,
+                              const gfx::RectF& rect);
+
 // Whether `text` is a text that an element of a <text> may have in it: one of
 // SVG that is not empty.
 bool IsLayoutableTextNode(const LayoutObject& text);

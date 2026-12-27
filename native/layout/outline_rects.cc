@@ -127,9 +127,8 @@ enum class OutlineType {
 
 // ComputedStyle::OutlineRectsShouldIncludeBlockInkOverflow().
 OutlineType OutlineTypeOf(const ComputedStyle& style) {
-  return style.OutlineStyleIsAuto()
-             ? OutlineType::kIncludeBlockInkOverflow
-             : OutlineType::kDontIncludeBlockInkOverflow;
+  return style.OutlineStyleIsAuto() ? OutlineType::kIncludeBlockInkOverflow
+                                    : OutlineType::kDontIncludeBlockInkOverflow;
 }
 
 // VectorOutlineRectCollector::Combine(): those of `descendant`, which has a

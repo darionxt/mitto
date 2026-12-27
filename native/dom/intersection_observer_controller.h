@@ -41,10 +41,12 @@
 #include <optional>
 
 #include "base/time/time.h"
+#include "mitto/dom/frame_places.h"
 #include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/intersection_geometry.h"
 #include "mitto/dom/intersection_observation.h"
+#include "mitto/layout/ink_overflow.h"
 #include "mitto/layout/paint_properties.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/macros.h"
@@ -75,7 +77,7 @@ class ComputeIntersectionsContext {
   // out.
   std::optional<IntersectionGeometry::RootGeometry>& GetRootGeometry(
       const IntersectionObserver& observer);
-  PaintProperties& GetPaintProperties() { return paint_properties_; }
+  FramePlaces& GetFramePlaces() { return places_; }
 
   // An observation whose observer has a delay is due in `delay`.
   void UpdateNextRunDelay(base::TimeDelta delay);
@@ -85,6 +87,8 @@ class ComputeIntersectionsContext {
  private:
   const base::TimeTicks monotonic_time_ = base::TimeTicks::Now();
   PaintProperties paint_properties_;
+  InkOverflow ink_overflow_;
+  FramePlaces places_{ink_overflow_, paint_properties_};
   const IntersectionObserver* root_geometry_observer_ = nullptr;
   std::optional<IntersectionGeometry::RootGeometry> root_geometry_;
   base::TimeDelta next_run_delay_ = base::TimeDelta::Max();

@@ -47,9 +47,11 @@ class RectF;
 
 namespace mitto {
 
+class CssUrlData;
 class CssValue;
 class LayoutObject;
 class LayoutSVGHiddenContainer;
+class SVGFilterElement;
 struct SvgPaint;
 
 namespace svg_resources {
@@ -62,6 +64,10 @@ const LayoutSVGHiddenContainer* ClipperFor(const LayoutObject& object,
                                            const CssValue* url);
 const LayoutSVGHiddenContainer* MarkerFor(const LayoutObject& object,
                                           const CssValue* url);
+
+// The <filter> that `url`, in the style of `object`, refers to, with a box or
+// without one. Null if there is none in the document of `object`.
+SVGFilterElement* FilterFor(const LayoutObject& object, const CssUrlData& url);
 
 // Whether `paint`, of the style of `object`, is a color or refers to a paint.
 bool HasPaintServer(const LayoutObject& object, const SvgPaint& paint);

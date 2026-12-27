@@ -1,15 +1,104 @@
 // Copyright 2020 The Chromium Authors
+// Copyright 2019 The Chromium Authors
+// Copyright 2016 The Chromium Authors
+// Copyright 2014 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2005 Allan Sandfeld Jensen (kde@carewolf.com)
+//           (C) 2005, 2006 Samuel Weinig (sam.weinig@gmail.com)
+// Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2013 Adobe Systems Incorporated. All rights reserved.
+// Copyright (C) 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
+// Copyright (C) 2010 Google Inc. All rights reserved.
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2000 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2004, 2006, 2007 Apple Inc. All rights reserved.
+// Copyright (C) Research In Motion Limited 2011-2012. All rights reserved.
+// Copyright (C) 2004, 2005, 2007 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2007, 2008, 2009 Rob Buis <buis@kde.org>
+// Copyright (C) 2007 Eric Seidel <eric@webkit.org>
+// Copyright (C) 2009 Google, Inc.
+// Copyright (C) Research In Motion Limited 2011. All rights reserved.
+// Copyright (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All rights
+// reserved.
+//
+// Portions are Copyright (C) 1998 Netscape Communications Corporation.
+//
+// Other contributors:
+//   Robert O'Callahan <roc+@cs.cmu.edu>
+//   David Baron <dbaron@dbaron.org>
+//   Christian Biesinger <cbiesinger@web.de>
+//   Randall Jesup <rjesup@wgate.com>
+//   Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>
+//   Josh Soref <timeless@mac.com>
+//   Boris Zbarsky <bzbarsky@mit.edu>
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Lesser General Public
+// License as published by the Free Software Foundation; either
+// version 2.1 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Lesser General Public License for more details.
+//
+// You should have received a copy of the GNU Lesser General Public
+// License along with this library; if not, write to the Free Software
+// Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA
+//
+// Alternatively, the contents of this file may be used under the terms
+// of either the Mozilla Public License Version 1.1, found at
+// http://www.mozilla.org/MPL/ (the "MPL") or the GNU General Public
+// License Version 2.0, found at http://www.fsf.org/copyleft/gpl.html
+// (the "GPL"), in which case the provisions of the MPL or the GPL are
+// applicable instead of those above.  If you wish to allow use of your
+// version of this file only under the terms of one of those two
+// licenses (the MPL or the GPL) and not to allow others to use your
+// version of this file under the LGPL, indicate your decision by
+// deletingthe provisions above and replace them with the notice and
+// other provisions required by the MPL or the GPL, as the case may be.
+// If you do not delete the provisions above, a recipient may use your
+// version of this file under any of the LGPL, the MPL or the GPL.
 //
 // Upstream: third_party/blink/renderer/core/layout/ink_overflow.cc
 // Upstream: third_party/blink/renderer/core/layout/ink_overflow.h
 // Upstream: third_party/blink/renderer/core/layout/inline/fragment_item.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_box.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_box_model_object.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_inline.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_replaced.cc
 // Upstream: third_party/blink/renderer/core/layout/physical_box_fragment.cc
+// Upstream: third_party/blink/renderer/core/layout/svg/layout_svg_root.cc
+// Upstream: third_party/blink/renderer/core/layout/svg/svg_content_container.cc
+// Upstream: third_party/blink/renderer/core/paint/box_reflection_utils.cc
 // Upstream: third_party/blink/renderer/core/paint/outline_painter.cc
+// Upstream: third_party/blink/renderer/core/paint/paint_layer.cc
 // Upstream: third_party/blink/renderer/core/style/computed_style.cc
 
 #include "mitto/layout/ink_overflow.h"
@@ -17,9 +106,12 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <vector>
 
 #include "base/check.h"
+#include "base/check_op.h"
 #include "base/numerics/clamped_math.h"
+#include "mitto/css/css_value_id.h"
 #include "mitto/geometry/affine_transform.h"
 #include "mitto/geometry/infinite_int_rect.h"
 #include "mitto/geometry/layout_unit.h"
@@ -27,6 +119,7 @@
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/block_break_token.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/filter_rects.h"
 #include "mitto/layout/geometry/box_strut.h"
 #include "mitto/layout/geometry/logical_rect.h"
 #include "mitto/layout/geometry/writing_mode_converter.h"
@@ -39,20 +132,31 @@
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_replaced.h"
 #include "mitto/layout/layout_text_combine.h"
+#include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
+#include "mitto/layout/map_coordinates_flags.h"
 #include "mitto/layout/outline_rects.h"
 #include "mitto/layout/paint_layer.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/physical_fragment.h"
 #include "mitto/layout/physical_fragment_link.h"
+#include "mitto/layout/svg/layout_svg_container.h"
 #include "mitto/layout/svg/layout_svg_root.h"
+#include "mitto/layout/svg/svg_content_container.h"
 #include "mitto/layout/svg/svg_layout_support.h"
+#include "mitto/layout/svg/svg_markers.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/length_functions.h"
 #include "mitto/style/nine_piece_image.h"
 #include "mitto/style/shadow_list.h"
 #include "mitto/style/style_font.h"
+#include "mitto/style/style_paint_types.h"
+#include "ui/gfx/geometry/rect_conversions.h"
 #include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/size.h"
+#include "ui/gfx/geometry/size_f.h"
+#include "ui/gfx/geometry/transform.h"
 
 namespace mitto {
 
@@ -80,20 +184,19 @@ bool HasOutset(const NinePieceImage& image) {
     return NinePieceImage::ComputeOutset(side, /*border_width=*/1) == 0;
   };
   const NinePieceImage::Sides& outset = image.Outset();
-  return image.GetImage() &&
-         !(is_zero(outset.top) && is_zero(outset.right) &&
-           is_zero(outset.bottom) && is_zero(outset.left));
+  return image.GetImage() && !(is_zero(outset.top) && is_zero(outset.right) &&
+                               is_zero(outset.bottom) && is_zero(outset.left));
 }
 
 // ComputedStyle::ImageOutsets().
 PhysicalBoxStrut ImageOutsets(const ComputedStyle& style,
                               const NinePieceImage& image) {
   const NinePieceImage::Sides& outset = image.Outset();
-  return {NinePieceImage::ComputeOutset(outset.top, style.BorderTopWidth()),
-          NinePieceImage::ComputeOutset(outset.right, style.BorderRightWidth()),
-          NinePieceImage::ComputeOutset(outset.bottom,
-                                        style.BorderBottomWidth()),
-          NinePieceImage::ComputeOutset(outset.left, style.BorderLeftWidth())};
+  return {
+      NinePieceImage::ComputeOutset(outset.top, style.BorderTopWidth()),
+      NinePieceImage::ComputeOutset(outset.right, style.BorderRightWidth()),
+      NinePieceImage::ComputeOutset(outset.bottom, style.BorderBottomWidth()),
+      NinePieceImage::ComputeOutset(outset.left, style.BorderLeftWidth())};
 }
 
 // ComputedStyle::BoxDecorationOutsets().
@@ -304,6 +407,97 @@ PhysicalRect ClipContents(const PhysicalRect& self,
   return result;
 }
 
+// BoxReflection::MapRect(), of the one that BoxReflectionForPaintLayer() makes.
+gfx::RectF Reflect(const LayoutBox& box, const gfx::RectF& rect) {
+  const StyleReflection& reflection = *box.Style().BoxReflect();
+  const gfx::Size size =
+      ToPixelSnappedRect(PhysicalRect(PhysicalOffset(), box.StitchedSize()))
+          .size();
+  const auto offset_in = [&](int extent) {
+    return FloatValueForLength(reflection.Offset(), extent);
+  };
+  gfx::RectF reflected = rect;
+  switch (reflection.Direction()) {
+    case CssValueId::kAbove:
+      reflected.set_y(-offset_in(size.height()) - rect.bottom());
+      break;
+    case CssValueId::kBelow:
+      reflected.set_y(2 * size.height() + offset_in(size.height()) -
+                      rect.bottom());
+      break;
+    case CssValueId::kLeft:
+      reflected.set_x(-offset_in(size.width()) - rect.right());
+      break;
+    default:
+      DCHECK_EQ(reflection.Direction(), CssValueId::kRight);
+      reflected.set_x(2 * size.width() + offset_in(size.width()) -
+                      rect.right());
+      break;
+  }
+  return gfx::UnionRects(rect, reflected);
+}
+
+gfx::RectF VisualOverflowRectOfChildren(const LayoutObject& container);
+
+// ComputeVisualOverflowRectIncludingFilters(), of a box in an svg.
+gfx::RectF VisualOverflowRectInSvg(const LayoutObject& object) {
+  gfx::RectF bounds;
+  if (IsA<LayoutSVGContainer>(object)) {
+    bounds = VisualOverflowRectOfChildren(object);
+  } else {
+    bounds = DecoratedBoundingBoxWithMarkers(object);
+    for (const LayoutObject* child = object.SlowFirstChild(); child;
+         child = child->NextSibling()) {
+      if (child->IsSVGInline()) {
+        bounds.Union(VisualOverflowRectInSvg(*child));
+      }
+    }
+  }
+  return svg_layout_support::ApplyFiltersToRect(object, bounds);
+}
+
+// SVGContentContainer::ComputeVisualOverflowRectIncludingFilters().
+gfx::RectF VisualOverflowRectOfChildren(const LayoutObject& container) {
+  gfx::RectF visual_overflow;
+  for (const LayoutObject* child = container.SlowFirstChild(); child;
+       child = child->NextSibling()) {
+    if (SVGContentContainer::HasValidBoundingBoxForContainer(*child)) {
+      visual_overflow.Union(child->LocalToSVGParentTransform().MapRect(
+          VisualOverflowRectInSvg(*child)));
+    }
+  }
+  return visual_overflow;
+}
+
+// PaintLayer::KnownToClipSubtreeToPaddingBox().
+bool KnownToClipSubtreeToPaddingBox(const PaintLayer& layer) {
+  const LayoutBox* const box = layer.GetLayoutBox();
+  if (!box || layer.IsRootLayer() ||
+      box->GetOverflowClipAxes() != kOverflowClipBothAxis ||
+      box->Style().OverflowClipMargin()) {
+    return false;
+  }
+  // HasNonContainedAbsolutePositionDescendant() and
+  // HasFixedPositionDescendant().
+  std::vector<const PaintLayer*> layers = {&layer};
+  while (!layers.empty()) {
+    const PaintLayer* const current = layers.back();
+    layers.pop_back();
+    for (const PaintLayer* child = current->FirstChild(); child;
+         child = child->NextSibling()) {
+      const LayoutObject& object = child->GetLayoutObject();
+      if (object.IsFixedPositioned()
+              ? !box->CanContainFixedPositionObjects()
+              : object.IsAbsolutePositioned() &&
+                    !object.Container()->IsDescendantOf(box)) {
+        return false;
+      }
+      layers.push_back(child);
+    }
+  }
+  return true;
+}
+
 }  // namespace
 
 InkOverflow::InkOverflow() = default;
@@ -315,10 +509,10 @@ PhysicalRect InkOverflow::InkOverflowRect(const PhysicalBoxFragment& fragment) {
   if (const auto* const replaced = DynamicTo<LayoutReplaced>(object)) {
     return VisualOverflowRect(*replaced);
   }
-  const Rects& rects = RectsOf(fragment);
-  return ClipContents(rects.self, rects.contents, fragment.Style(),
-                      fragment.IsCSSBox() ? DynamicTo<LayoutBox>(object)
-                                          : nullptr);
+  const Rects rects = RectsOf(fragment);
+  return ClipContents(
+      rects.self, rects.contents, fragment.Style(),
+      fragment.IsCSSBox() ? DynamicTo<LayoutBox>(object) : nullptr);
 }
 
 PhysicalRect InkOverflow::InkOverflowRect(const InlineCursor& cursor) {
@@ -342,8 +536,7 @@ PhysicalRect InkOverflow::InkOverflowRect(const InlineCursor& cursor) {
   } else if (item.Type() == FragmentItem::kLine) {
     PhysicalRect contents = ComputeDescendants(cursor);
     if (const auto* const text_combine =
-            DynamicTo<LayoutTextCombine>(item.GetLayoutObject()))
-        [[unlikely]] {
+            DynamicTo<LayoutTextCombine>(item.GetLayoutObject())) [[unlikely]] {
       contents = text_combine->AdjustRectForBoundingBox(contents);
     }
     // Line boxes don't have self overflow. Compute content overflow only.
@@ -351,6 +544,14 @@ PhysicalRect InkOverflow::InkOverflowRect(const InlineCursor& cursor) {
   }
   items_.insert_or_assign(&item, rect);
   return rect;
+}
+
+PhysicalRect InkOverflow::SelfInkOverflowRect(const InlineCursor& cursor) {
+  const PhysicalBoxFragment* const fragment =
+      cursor.CurrentItem()->BoxFragment();
+  DCHECK(fragment);
+  InkOverflowRect(cursor);
+  return RectsOf(*fragment).self;
 }
 
 PhysicalRect InkOverflow::VisualOverflowRect(const LayoutBox& box) {
@@ -380,10 +581,10 @@ PhysicalRect InkOverflow::VisualOverflowRect(const LayoutBox& box) {
     const PhysicalBoxFragment& fragment = *box.GetPhysicalFragment(i);
     // Stitch this fragment to the bottom of the last one in horizontal writing
     // mode, or to the right in vertical.
-    const PhysicalOffset offset = is_horizontal
-                                      ? PhysicalOffset(LayoutUnit(), block_offset)
-                                      : PhysicalOffset(block_offset, LayoutUnit());
-    const Rects& rects = RectsOf(fragment);
+    const PhysicalOffset offset =
+        is_horizontal ? PhysicalOffset(LayoutUnit(), block_offset)
+                      : PhysicalOffset(block_offset, LayoutUnit());
+    const Rects rects = RectsOf(fragment);
     self.Unite(rects.self + offset);
     if (!rects.contents.IsEmpty()) {
       contents.Unite(rects.contents + offset);
@@ -421,8 +622,7 @@ PhysicalRect InkOverflow::VisualOverflowRect(const LayoutInline& inline_box) {
   return result;
 }
 
-const InkOverflow::Rects& InkOverflow::RectsOf(
-    const PhysicalBoxFragment& fragment) {
+InkOverflow::Rects InkOverflow::RectsOf(const PhysicalBoxFragment& fragment) {
   if (const auto found = fragments_.find(&fragment);
       found != fragments_.end()) {
     return found->second;
@@ -432,7 +632,8 @@ const InkOverflow::Rects& InkOverflow::RectsOf(
   DCHECK(!fragment.IsInlineBox());
   Rects rects{ComputeSelf(fragment), ComputeContents(fragment)};
   rects.contents = Kept(rects.contents, fragment.Size());
-  return fragments_.insert_or_assign(&fragment, rects).first->second;
+  fragments_.insert_or_assign(&fragment, rects);
+  return rects;
 }
 
 PhysicalRect InkOverflow::ComputeContents(const PhysicalBoxFragment& fragment) {
@@ -472,8 +673,8 @@ PhysicalRect InkOverflow::ComputeSelf(const PhysicalBoxFragment& fragment) {
   }
   self.Expand(BoxDecorationOutsets(style));
   if (style.HasOutline()) {
-    PhysicalRect outline = fragment.IsCSSBox() ? OutlineBounds(fragment)
-                                               : fragment.LocalRect();
+    PhysicalRect outline =
+        fragment.IsCSSBox() ? OutlineBounds(fragment) : fragment.LocalRect();
     if (!outline.IsEmpty() || !fragment.IsInlineBox()) {
       outline.Inflate(OutlineOutsetExtent(style));
       self.Unite(outline);
@@ -530,6 +731,195 @@ PhysicalRect InkOverflow::ComputeDescendants(const InlineCursor& cursor) {
   // relative to the item.
   return ComputeItems(cursor.CursorForDescendants()) -
          cursor.Current().OffsetInContainerFragment();
+}
+
+PhysicalRect InkOverflow::VisualOverflowRect(
+    const LayoutBoxModelObject& object) {
+  if (const auto* const box = DynamicTo<LayoutBox>(object)) {
+    return VisualOverflowRect(*box);
+  }
+  return VisualOverflowRect(To<LayoutInline>(object));
+}
+
+PhysicalRect InkOverflow::VisualOverflowRectIncludingFilters(
+    const LayoutBoxModelObject& object) {
+  const auto* const svg_root = DynamicTo<LayoutSVGRoot>(object);
+  if (!svg_root) {
+    return ApplyFiltersToRect(object, VisualOverflowRect(object));
+  }
+  const PhysicalRect contents =
+      PhysicalRect::EnclosingRect(svg_root->LocalToBorderBoxTransform().MapRect(
+          VisualOverflowRectOfChildren(*svg_root)));
+  return Intersection(ApplyFiltersToRect(object, contents),
+                      PhysicalRect(InfiniteIntRect()));
+}
+
+PhysicalRect InkOverflow::ApplyFiltersToRect(const LayoutBoxModelObject& object,
+                                             const PhysicalRect& rect) {
+  const ComputedStyle& style = object.Style();
+  if (!HasReflection(object) && !style.HasFilter()) {
+    return rect;
+  }
+  gfx::RectF float_rect(rect);
+  if (const PaintLayer* const layer = LayerOf(object)) {
+    const gfx::RectF filter_reference_box = FilterReferenceBox(*layer);
+    if (!filter_reference_box.size().IsZero()) {
+      float_rect.UnionEvenIfEmpty(filter_reference_box);
+    }
+    float_rect = MapRectForFilter(*layer, float_rect);
+  } else {
+    float_rect = svg_layout_support::ApplyFiltersToRect(object, float_rect);
+  }
+  return PhysicalRect::EnclosingRect(float_rect);
+}
+
+const PaintLayer* InkOverflow::LayerOf(const LayoutObject& object) {
+  if (object.IsSVGChild()) {
+    return nullptr;
+  }
+  if (!layers_.contains(&object)) {
+    std::vector<const PaintLayer*> layers = {
+        &object.View()->HitTestLayers().RootLayer()};
+    while (!layers.empty()) {
+      const PaintLayer* const layer = layers.back();
+      layers.pop_back();
+      layers_.emplace(&layer->GetLayoutObject(), layer);
+      for (const PaintLayer* child = layer->FirstChild(); child;
+           child = child->NextSibling()) {
+        layers.push_back(child);
+      }
+    }
+  }
+  const auto found = layers_.find(&object);
+  // What is in a <foreignObject> has layers of a tree of their own.
+  return found != layers_.end() ? found->second : nullptr;
+}
+
+PhysicalRect InkOverflow::LocalBoundingBox(const PaintLayer& layer) {
+  PhysicalRect rect = VisualOverflowRect(layer.GetLayoutObject());
+  if (layer.IsRootLayer()) {
+    rect.Unite(PhysicalRect(
+        rect.offset,
+        PhysicalBorderBoxRect(*layer.GetLayoutObject().View()).size));
+  }
+  return rect;
+}
+
+PhysicalRect InkOverflow::LocalBoundingBoxIncludingSelfPaintingDescendants(
+    const PaintLayer& layer) {
+  PhysicalRect result = LocalBoundingBox(layer);
+  // The overflow already includes the bounds of the descendants that don't
+  // paint themselves. If the layer is known to clip the whole subtree, then
+  // there is no need to expand for children. The clip of the layer is always
+  // applied.
+  if (!layer.HasSelfPaintingLayerDescendant() ||
+      KnownToClipSubtreeToPaddingBox(layer)) {
+    return result;
+  }
+
+  const LayoutBoxModelObject& object = layer.GetLayoutObject();
+  const auto expand = [&](const PaintLayer& child) {
+    if (!child.IsSelfPaintingLayer()) {
+      return;
+    }
+    PhysicalRect added_rect =
+        MapRect(child, LocalBoundingBoxIncludingSelfPaintingDescendants(child));
+    added_rect.Move(
+        LocalToAncestorPoint(child.GetLayoutObject(), PhysicalOffset(), &object,
+                             {MapCoordinatesMode::kIgnoreTransforms}));
+    result.Unite(added_rect);
+  };
+  // The children that PaintLayerPaintOrderIterator gives, in any order.
+  for (const PaintLayer* child = layer.FirstChild(); child;
+       child = child->NextSibling()) {
+    if (!IsStacked(child->GetLayoutObject())) {
+      expand(*child);
+    }
+  }
+  if (IsStackingContext(object)) {
+    for (const auto* const list :
+         {&layer.NegZOrderList(), &layer.PosZOrderList()}) {
+      for (size_t i = 0; i < list->size(); ++i) {
+        expand(*(*list)[i]);
+      }
+    }
+  }
+  return result;
+}
+
+PhysicalRect InkOverflow::MapRect(const PaintLayer& layer,
+                                  const PhysicalRect& rect) {
+  PhysicalRect result = rect;
+  if (layer.GetLayoutObject().Style().HasFilter() ||
+      HasReflection(layer.GetLayoutObject())) {
+    result = PhysicalRect::EnclosingRect(
+        MapRectForFilter(layer, gfx::RectF(result)));
+  }
+  if (const gfx::Transform* const transform = layer.Transform()) {
+    result =
+        PhysicalRect::EnclosingRect(transform->MapRect(gfx::RectF(result)));
+  }
+  return result;
+}
+
+gfx::RectF InkOverflow::FilterReferenceBox(const PaintLayer& layer) {
+  const LayoutBoxModelObject& object = layer.GetLayoutObject();
+  if (!HasReflection(object) &&
+      !HasFilterThatMovesPixels(object.Style().Filter())) {
+    return gfx::RectF();
+  }
+  const auto found = reference_boxes_.find(&layer);
+  if (found != reference_boxes_.end()) {
+    return found->second;
+  }
+  const gfx::RectF reference_box(
+      LocalBoundingBoxIncludingSelfPaintingDescendants(layer));
+  reference_boxes_.emplace(&layer, reference_box);
+  return reference_box;
+}
+
+gfx::RectF InkOverflow::MapRectInEffect(const LayoutObject& object,
+                                        const gfx::RectF& rect) {
+  const auto enclosing = [](const gfx::RectF& each) {
+    return gfx::RectF(gfx::ToEnclosingRect(each));
+  };
+  const FilterOperations& filters = object.Style().Filter();
+  if (!HasReferenceFilter(filters) && !HasReflection(object)) {
+    return enclosing(
+        MapRectForFilters(object, filters, FilterGeometry(), enclosing(rect)));
+  }
+  // Such a filter gives all that it draws, whatever `rect` is.
+  if (const PaintLayer* const layer = LayerOf(object)) {
+    return enclosing(
+        MapRectForFilter(*layer, enclosing(FilterReferenceBox(*layer))));
+  }
+  return enclosing(svg_layout_support::ApplyFiltersToRect(
+      object,
+      enclosing(svg_layout_support::VisualRectInLocalSVGCoordinates(object))));
+}
+
+gfx::RectF InkOverflow::MapRectForFilter(const PaintLayer& layer,
+                                         const gfx::RectF& rect) {
+  const LayoutBoxModelObject& object = layer.GetLayoutObject();
+  const ComputedStyle& style = object.Style();
+  gfx::RectF result = rect;
+  if (style.HasFilter() && HasFilterThatMovesPixels(style.Filter())) {
+    FilterGeometry geometry;
+    geometry.zoom = style.EffectiveZoom();
+    geometry.reference_box =
+        gfx::ScaleRect(FilterReferenceBox(layer), 1 / geometry.zoom);
+    // ComputeFilterViewport().
+    const auto* const inline_box = DynamicTo<LayoutInline>(object);
+    geometry.viewport = gfx::ScaleSize(
+        gfx::SizeF(inline_box ? inline_box->PhysicalLinesBoundingBox().size
+                              : layer.GetLayoutBox()->StitchedSize()),
+        1 / geometry.zoom);
+    result = MapRectForFilters(object, style.Filter(), geometry, result);
+  }
+  if (HasReflection(object)) {
+    result = Reflect(To<LayoutBox>(object), result);
+  }
+  return result;
 }
 
 }  // namespace mitto

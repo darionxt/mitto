@@ -43,6 +43,8 @@ mitto_layout_sources = [
   "//mitto/layout/disable_layout_side_effects_scope.h",
   "//mitto/layout/early_break.cc",
   "//mitto/layout/early_break.h",
+  "//mitto/layout/filter_rects.cc",
+  "//mitto/layout/filter_rects.h",
   "//mitto/layout/floats_utils.cc",
   "//mitto/layout/floats_utils.h",
   "//mitto/layout/fragment_builder.cc",

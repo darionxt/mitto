@@ -153,6 +153,13 @@ HitTestLocation::HitTestLocation(const gfx::PointF& point,
       is_rect_based_(true),
       is_rectilinear_(quad.IsRectilinear()) {}
 
+HitTestLocation::HitTestLocation(const PhysicalRect& rect)
+    : point_(rect.Center()),
+      bounding_box_(rect),
+      transformed_point_(point_),
+      transformed_rect_(gfx::RectF(bounding_box_)),
+      is_rect_based_(true) {}
+
 HitTestLocation::HitTestLocation(const HitTestLocation& other,
                                  const PhysicalOffset& offset)
     : point_(other.point_),
