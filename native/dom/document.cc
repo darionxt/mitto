@@ -226,6 +226,7 @@
 #include "url/url_canon.h"
 #include "url/url_constants.h"
 #include "url/url_util.h"
+#include "v8/include/cppgc/liveness-broker.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
@@ -410,6 +411,9 @@ const bindings::WrapperTypeInfo* Document::GetWrapperTypeInfo() const {
 
 void Document::Trace(cppgc::Visitor* visitor) const {
   Node::Trace(visitor);
+  visitor->RegisterWeakCallbackMethod<Document,
+                                      &Document::ProcessPointerRawUpdateNodes>(
+      this);
   visitor->Trace(id_target_observer_registry_);
   visitor->Trace(window_);
   visitor->Trace(custom_element_registry_);
@@ -2338,15 +2342,7 @@ void Document::DidAnimateStyle() {
 
 void Document::UpdateLayoutInFrame() {
   const LayoutReasons reasons = std::exchange(layout_reasons_, {});
-  if (std::ranges::any_of(reasons, [this](LayoutReason reason) {
-        // What these two need shows with the styles.
-        return reason != LayoutReason::kFontFaces &&
-               reason != LayoutReason::kNavigationScroll &&
-               NeedsLayoutFor(reason);
-      })) {
-    // This has the documents around laid out and the styles too.
-    UpdateStyleAndLayout();
-  } else if (reasons == LayoutReasons{LayoutReason::kMediaQueriesOfFrames}) {
+  if (reasons == LayoutReasons{LayoutReason::kMediaQueriesOfFrames}) {
     // They go by the styles of a few elements, and every style of a large page
     // is much to ask for that.
     EvaluateMediaQueryListIfNeeded();
@@ -2360,11 +2356,14 @@ void Document::UpdateLayoutInFrame() {
       frame->Owner()->GetDocument().UpdateStyleAndLayout();
     }
     UpdateStyleAndLayoutTree();
-    if (std::ranges::any_of(reasons, [this](LayoutReason reason) {
-          return NeedsLayoutFor(reason);
-        })) {
-      UpdateStyleAndLayout();
-    }
+  }
+  if (std::ranges::any_of(reasons, [this](LayoutReason reason) {
+        return NeedsLayoutFor(reason);
+      })) {
+    // It begins with the documents around again, as the styles may have given
+    // this one another size: an `object` goes by the width of its SVG document,
+    // which can be in `em`.
+    UpdateStyleAndLayout();
   }
   if (reasons.Has(LayoutReason::kFontFaces)) {
     if (style_engine_) {
@@ -2607,6 +2606,22 @@ void Document::AddListenerTypeIfNeeded(std::u16string_view type) {
   } else if (type == u"transitioncancel") {
     animation_listeners_.Put(AnimationListener::kTransitionCancel);
   }
+}
+
+void Document::UpdatePointerRawUpdateNode(Node& node) {
+  if (&node.GetDocument() == this &&
+      node.HasEventListeners(u"pointerrawupdate")) {
+    pointer_raw_update_nodes_.insert(&node);
+  } else {
+    pointer_raw_update_nodes_.erase(&node);
+  }
+}
+
+void Document::ProcessPointerRawUpdateNodes(
+    const cppgc::LivenessBroker& broker) {
+  absl::erase_if(pointer_raw_update_nodes_, [&broker](const Node* node) {
+    return !broker.IsHeapObjectAlive(node);
+  });
 }
 
 void Document::AddAnimationListenersOf(const Document& old_document) {

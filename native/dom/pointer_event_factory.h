@@ -41,7 +41,13 @@ class PointerEventFactory {
   // document of `window`, and moves the last position on to its own.
   PointerEvent* Create(const WebMouseEvent& mouse_event,
                        const std::vector<WebMouseEvent>& coalesced_events,
+                       const std::vector<WebMouseEvent>& predicted_events,
                        Window* window);
+  // The same for a "pointerrawupdate", which has a last position of its own.
+  PointerEvent* CreateRawUpdate(
+      const WebMouseEvent& mouse_event,
+      const std::vector<WebMouseEvent>& coalesced_events,
+      Window* window);
 
   // CreatePointerBoundaryEvent(): an event `type` for `pointer_event`.
   static PointerEvent* CreateBoundaryEvent(const PointerEvent& pointer_event,
@@ -52,10 +58,14 @@ class PointerEventFactory {
   // `mouse_event` is if none was.
   gfx::PointF GetLastPointerPosition(const WebMouseEvent& mouse_event) const;
   // The next event has moved by nothing.
-  void RemoveLastPosition() { last_position_.reset(); }
+  void RemoveLastPosition() {
+    last_position_.reset();
+    last_rawupdate_position_.reset();
+  }
 
  private:
   std::optional<gfx::PointF> last_position_;
+  std::optional<gfx::PointF> last_rawupdate_position_;
 };
 
 }  // namespace mitto

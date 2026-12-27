@@ -7,16 +7,23 @@
 #include <string_view>
 #include <vector>
 
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/dom/boundary_event_dispatcher.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_handling_util.h"
+#include "mitto/dom/frame.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/pointer_event.h"
 #include "mitto/dom/pseudo_element.h"
+#include "mitto/dom/remote_window.h"
 #include "mitto/dom/web_mouse_event.h"
 #include "mitto/dom/window.h"
+#include "mitto/layout/hit_test_request.h"
+#include "mitto/layout/hit_test_result.h"
 #include "ui/gfx/geometry/point_f.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 namespace {
@@ -48,6 +55,14 @@ class PointerBoundaryDispatcher final : public BoundaryEventDispatcher {
   PointerEventManager& manager_;
   const PointerEvent& pointer_event_;
 };
+
+bool IsRawUpdateOnlyInSecureContext() {
+  const bindings::RuntimeFeatureSet* const features =
+      bindings::PerIsolateData::FeaturesOf(v8::Isolate::GetCurrent());
+  return !features ||
+         features->IsEnabled(
+             bindings::RuntimeFeature::kPointerRawUpdateOnlyInSecureContext);
+}
 
 }  // namespace
 
@@ -98,20 +113,23 @@ void PointerEventManager::SendMouseAndPointerBoundaryEvents(
   // to create boundary pointer events and its type will be overridden in
   // `SendBoundaryEvents` function.
   const PointerEvent* const dummy_pointer_event = pointer_event_factory_.Create(
-      mouse_event, /*coalesced_events=*/{}, document_->DefaultView());
+      mouse_event, /*coalesced_events=*/{}, /*predicted_events=*/{},
+      document_->DefaultView());
   SetElementUnderPointer(*dummy_pointer_event, entered_element, mouse_event);
 }
 
 WebInputEventResult PointerEventManager::SendMousePointerEvent(
     Element* target,
     const WebMouseEvent& mouse_event,
-    const std::vector<WebMouseEvent>& coalesced_events) {
+    const std::vector<WebMouseEvent>& coalesced_events,
+    const std::vector<WebMouseEvent>& predicted_events) {
   // Fetch the last_mouse_position for creating MouseEvent before
   // pointer_event_factory updates it.
   const gfx::PointF last_mouse_position =
       pointer_event_factory_.GetLastPointerPosition(mouse_event);
-  PointerEvent* const pointer_event = pointer_event_factory_.Create(
-      mouse_event, coalesced_events, document_->DefaultView());
+  PointerEvent* const pointer_event =
+      pointer_event_factory_.Create(mouse_event, coalesced_events,
+                                    predicted_events, document_->DefaultView());
 
   SetElementUnderPointer(*pointer_event, target, mouse_event);
 
@@ -128,6 +146,52 @@ WebInputEventResult PointerEventManager::SendMousePointerEvent(
                   mouse_event_manager_->GetElementUnderMouse(), u"mousemove",
                   mouse_event, &last_mouse_position,
                   /*related_target=*/nullptr));
+}
+
+WebInputEventResult PointerEventManager::HandleRawUpdate(
+    const WebMouseEvent& mouse_event,
+    const std::vector<WebMouseEvent>& coalesced_events) {
+  Window* const window = document_->DefaultView();
+  Frame* const frame = window ? window->GetFrame() : nullptr;
+  // What ran since the event was queued may have taken the listeners away.
+  if (!frame || !event_handling_util::HasPointerRawUpdateListeners(
+                    *frame, /*in_any_process=*/false)) {
+    return WebInputEventResult::kHandledSystem;
+  }
+  if (!window->IsSecureContext() && IsRawUpdateOnlyInSecureContext()) {
+    return WebInputEventResult::kHandledSystem;
+  }
+
+  // ComputePointerEventTarget().
+  constexpr HitTestRequest::HitTestRequestType kHitType =
+      HitTestRequest::kTouchEvent | HitTestRequest::kReadOnly |
+      HitTestRequest::kActive;
+  Element* target = nullptr;
+  Document* document = document_.Get();
+  while (document) {
+    const HitTestResult result = event_handling_util::PerformMouseEventHitTest(
+        *document, mouse_event.position_in_widget, kHitType);
+    if (!result.InnerElement()) {
+      break;
+    }
+    target = result.InnerElement();
+    Frame* const subframe = event_handling_util::GetTargetSubframe(result);
+    document = subframe && IsInSameProcess(window->Process(),
+                                           subframe->DomWindow()->Process())
+                   ? event_handling_util::DocumentOf(*subframe)
+                   : nullptr;
+  }
+
+  // The event's place is that in the window of this document, also for an
+  // element of a frame in it, as Blink has it.
+  PointerEvent* const pointer_event = pointer_event_factory_.CreateRawUpdate(
+      mouse_event, coalesced_events, window);
+  // Fake events should not be forwarded to the DOM.
+  if (mouse_event.IsFake()) {
+    return WebInputEventResult::kHandledSuppressed;
+  }
+  DispatchPointerEvent(target, *pointer_event);
+  return WebInputEventResult::kHandledSystem;
 }
 
 void PointerEventManager::NodeWillBeRemoved(Node& node) {

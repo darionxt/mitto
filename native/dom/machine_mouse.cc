@@ -6,6 +6,7 @@
 #include "mitto/dom/machine_mouse.h"
 
 #include <cmath>
+#include <utility>
 #include <vector>
 
 #include "base/time/time.h"
@@ -61,21 +62,20 @@ std::vector<MachineMouse::Report> MachineMouse::Move(uint64_t window,
     return reports;
   }
 
-  const WebMouseEvent move =
-      EventAt(place, WebMouseEvent::Type::kMouseMove, modifiers);
   // WindowEventDispatcher sends the view an ET_MOUSE_ENTERED before the first
   // move there, which becomes a move too.
-  if (!window_) {
-    window_ = window;
-    reports.push_back({.window = window, .event = move});
-  }
+  const bool is_entry = !window_;
+  window_ = window;
   // RenderWidgetHostViewAura::OnMouseEvent(): a move that stays in the pixel of
   // the last one goes no further, nor does a first one in the pixel of 0,0.
   const gfx::Point pixel = gfx::ToFlooredPoint(location);
-  gfx::Point& last_location = last_mouse_move_location_[window];
-  if (last_location != pixel) {
-    last_location = pixel;
-    reports.push_back({.window = window, .event = move});
+  const bool is_in_new_pixel =
+      std::exchange(last_mouse_move_location_[window], pixel) != pixel;
+  if (is_entry || is_in_new_pixel) {
+    reports.push_back(
+        {.window = window,
+         .event = EventAt(place, WebMouseEvent::Type::kMouseMove, modifiers),
+         .comes_twice = is_entry && is_in_new_pixel});
   }
   return reports;
 }
