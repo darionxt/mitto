@@ -51,6 +51,7 @@ namespace mitto::machine_cursor {
 namespace {
 
 bool g_is_visible = true;
+bool g_has_button_down = false;
 
 // DomKey::IsCharacter(): whether KeyboardEvent's `key` is a character or one of
 // the names that stand for one. Escape does too, which hides nothing.
@@ -97,8 +98,8 @@ bool IsHiddenBy(const WebKeyboardEvent& key, Document& document) {
                                           WebInputEvent::kControlKey |
                                           WebInputEvent::kMetaKey;
   return g_is_visible && key.type == WebKeyboardEvent::Type::kRawKeyDown &&
-         IsCharacter(key.key) && (key.modifiers & kShortcutModifiers) == 0 &&
-         TakesText(document);
+         IsCharacter(key.key) && !g_has_button_down &&
+         (key.modifiers & kShortcutModifiers) == 0 && TakesText(document);
 }
 
 void Hide() {
@@ -107,6 +108,10 @@ void Hide() {
 
 void Show() {
   g_is_visible = true;
+}
+
+void SetHasButtonDown(bool has_button_down) {
+  g_has_button_down = has_button_down;
 }
 
 bool IsVisibleTo(const Frame& frame) {

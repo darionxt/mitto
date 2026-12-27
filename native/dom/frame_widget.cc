@@ -341,6 +341,7 @@ WebInputEventResult FrameWidget::HandleCharEvent(
 }
 
 void FrameWidget::HandleMouseEvent(const WebMouseEvent& event) {
+  machine_cursor::SetHasButtonDown(event.HasButtonDown());
   if (event.type != WebMouseEvent::Type::kMouseLeave) {
     machine_cursor::Show();
   }

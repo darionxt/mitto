@@ -50,12 +50,16 @@ namespace machine_cursor {
 // CursorManager::ShouldHideCursorOnKeyEvent(): whether `key`, which goes to
 // `document`, hides the cursor, where Windows' setting for it is as it comes:
 // one that gives a character, but Escape and a shortcut, into text that a user
-// may edit.
+// may edit, while no button of the mouse is down.
 bool IsHiddenBy(const WebKeyboardEvent& key, Document& document);
 
 // What typing does, and any use of the mouse after it.
 void Hide();
 void Show();
+
+// aura::Env's mouse_button_flags_: whether a button is down after an event of
+// the mouse.
+void SetHasButtonDown(bool has_button_down);
 
 // Page::IsCursorVisible() of the page that `frame` is in. Only the process of
 // the window's top-level frame hears that the cursor hides.
