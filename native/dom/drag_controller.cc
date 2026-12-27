@@ -34,7 +34,6 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/pseudo_class_state.h"
 #include "mitto/layout/layout_object.h"
-#include "mitto/layout/layout_replaced.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "ui/gfx/geometry/point.h"
@@ -97,7 +96,7 @@ const Node* DraggableNode(const Node& start_node,
       continue;
     }
     // Other draggable elements are considered unselectable.
-    if (IsImage(*layout_object) || drag_mode == EUserDrag::kElement) {
+    if (layout_object->IsImage() || drag_mode == EUserDrag::kElement) {
       return node;
     }
     if (IsHTMLElementNamed(*node, u"a") && !IsEditable(*node) &&
