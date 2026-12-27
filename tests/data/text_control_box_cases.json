@@ -38,6 +38,7 @@
   "scroll: a textarea": "60x40 of 60x100 at 0,0|60x40 of 60x100 at 0,30|12x20@0,-10 [12x20@0,-10]|2|60x40 of 60x100 at 0,60|60x40 of 60x40 at 0,0",
   "scroll: textareas with padding": "74x50 of 74x70 at 0,0|60x40 of 96x40 at 0,0",
   "scroll: textareas with placeholders": "60x40 of 60x80 at 0,0|60x40 of 60x40 at 0,0",
+  "highlight: ranges of two textareas, one of which moves into a frame": "own|own+other none|own none|own+other none|own none|own+other none|own none|own+other none|own+other none|none none",
   "hard lines: values of wrap": "[\"abcde\\nfgh\"] [\"abcde\\nfgh\"] [\"abcde\\nfgh\"] [\"abcde\\nfgh\"] [\"abcdefgh\"] [\"abcdefgh\"] [\"abcdefgh\"] [\"abcdefgh\"] [\"abcdefgh\"] [\"abcdefgh\"]",
   "hard lines: texts": "[\"\"] [\"abcde\"] [\"abcde\\nf\"] [\"abcde\\nfghij\\nkl\"] [\"ab cd \\nef gh\"] [\"abc  \\ndefgh \\nij\"] [\"abcde \\nfg\"] [\"abcde   \\nfg\"] [\"a\\nbcdef\\ngh\\n\\nij\"] [\"abcde\\nf\\n\"] [\"\\n\\nabcde\\nf\\n\\n\"] [\"abc-\\ndefgh\"] [\"ab\\t\\ncdefg\"]",
   "hard lines: a style set just before, which a rule waits for": "[\"abc\\ndef\\ngh\"]",
