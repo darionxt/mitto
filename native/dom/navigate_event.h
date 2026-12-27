@@ -158,6 +158,12 @@ class NavigateEvent final : public Event {
   bool PerformSharedChecks(std::string_view function_name,
                            bindings::ExceptionState& exception_state);
   void CommitNow();
+  // The scroll of the navigation, after its commit: to the start and then to
+  // the fragment or, for a traversal, to where the entry's viewport was.
+  void ProcessScrollBehavior();
+  // The same as the navigation finishes, unless scroll() has done it or the
+  // page scrolls itself.
+  void PotentiallyProcessScrollBehavior();
   void ReactDone(bool fulfilled, v8::Local<v8::Value> reason);
 
   cppgc::Member<Window> window_;
