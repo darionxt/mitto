@@ -20,6 +20,7 @@ import pytest
 import mitto
 from mitto import _native
 from mitto._errors import PageError, PageInputError
+from mitto._input import key_samples, move_samples
 from tests.local_server import QuietServer
 from tools.capture.input_form import input_normal_form
 from tools.parity import BASELINES_DIRECTORY
@@ -494,8 +495,8 @@ HOVER_CASES = {
 class CaseHandler(http.server.BaseHTTPRequestHandler):
     """Gives the page of each case at its number, such as /0, those of HOVER_CASES behind those of CASES, a page with
     nothing in it at /, what the frames show at /frame, at /asking a frame that says at each move whether another waits,
-    at /removing one that also removes its own frame, and at /blocked a page that waits for a style sheet, /never, which
-    doesn't come."""
+    at /removing one that also removes its own frame, at /silent a page that listens to nothing, and at /blocked one that
+    waits for a style sheet, /never, which doesn't come."""
 
     def do_GET(self) -> None:
         name = self.path.strip("/")
@@ -506,7 +507,8 @@ class CaseHandler(http.server.BaseHTTPRequestHandler):
         bodies = [case.body for case in (*CASES.values(), *HOVER_CASES.values())]
         body = bodies[int(name)] if name.isdecimal() else _FRAMES.get(name, "")
         other = f"http://localhost:{cast(http.server.HTTPServer, self.server).server_port}"
-        head = _STYLE + _LISTENER + ("<link rel=stylesheet href=/never>" if name == "blocked" else "")
+        head = _STYLE + ("" if name == "silent" else _LISTENER)
+        head += "<link rel=stylesheet href=/never>" if name == "blocked" else ""
         page = f"<!DOCTYPE html><title>t</title>{head}<body>{body.replace('OTHER', other)}</body>"
         data = page.encode()
         self.send_response(200)
@@ -589,6 +591,52 @@ def test_hover_is_where_chrome_has_it(session: mitto.Session, url: str, name: st
         for step, hovered in HOVER_CASES[name].steps:
             _do(page, step)
             assert _hovered(page) == hovered.split(), step
+
+
+# What a window hears by listeners in the capture phase for the enter and leave events of WINDOW_LISTENER_PLACES, by what
+# else listens for them. Chrome gives such an event only where the target has a listener or a node around it one in the
+# capture phase, and doesn't ask the window. As Chrome for Testing 157.0.8103.79 gave them on macOS, headless, from
+# Input.dispatchMouseEvent, twice.
+WINDOW_LISTENER_CASES: dict[str, tuple[str, list[str]]] = {
+    "alone": ("0", []),
+    "with the document": (
+        "document.addEventListener(type, () => {}, true)",
+        [
+            *(f"pointerenter {name}" for name in ("document", "html", "body", "outer", "inner")),
+            *(f"mouseenter {name}" for name in ("document", "html", "body", "outer", "inner")),
+            *("pointerleave inner", "mouseleave inner", "pointerleave outer", "mouseleave outer"),
+        ],
+    ),
+    "with the target": (
+        "inner.addEventListener(type, () => {})",
+        ["pointerenter inner", "mouseenter inner", "pointerleave inner", "mouseleave inner"],
+    ),
+}
+WINDOW_LISTENER_PLACES = [(50, 50), (150, 150), (400, 300)]
+
+
+def window_listener_script(other: str) -> str:
+    """Has the window of /silent listen, and run `other` for each type."""
+    return f"""{{
+      document.body.innerHTML = '<div id="outer" style="width: 200px; height: 200px"><div id="inner"></div></div>';
+      window.heard = [];
+      for (const type of ["pointerenter", "pointerleave", "mouseenter", "mouseleave"]) {{
+        addEventListener(type, ({{target}}) => {{
+          heard.push(`${{type}} ${{target === document ? "document" : target.id || target.localName}}`);
+        }}, true);
+        {other};
+      }}
+    }} 0"""
+
+
+@pytest.mark.parametrize("name", WINDOW_LISTENER_CASES)
+def test_a_listener_of_the_window_alone_hears_no_enter_or_leave(session: mitto.Session, url: str, name: str) -> None:
+    other, heard = WINDOW_LISTENER_CASES[name]
+    with _open_page(session, f"{url}silent") as page:
+        page.evaluate(window_listener_script(other), timeout=_TIMEOUT)
+        for x, y in WINDOW_LISTENER_PLACES:
+            _move(page, x, y)
+        assert page.evaluate("heard", timeout=_TIMEOUT) == heard
 
 
 def test_the_events_of_a_path_are_chromes(page_program: None, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1075,6 +1123,68 @@ def test_a_key_comes_behind_the_moves_before_it(page: Any) -> None:
         page.keyboard.down("a", timeout=_TIMEOUT)
         moving.result(_TIMEOUT)
     assert page.evaluate("seen", timeout=_TIMEOUT) == ["mousemove", "keydown"]
+
+
+def _moved(place: str, count: int) -> list[str]:
+    return [f"pointermove {place} of {count}", f"mousemove {place}"]
+
+
+# Places that the mouse goes to and keys that go down and up, but for Shift, which goes the way that is said, and what the
+# window hears of them, with whether it listens for pointerrawupdate. All of them come while a script runs. As Chrome for
+# Testing 157.0.8103.79 gave them on macOS, headless, from DevTools' Input domain, twice.
+_WAITING_CASES: dict[str, tuple[bool, list[tuple[int, int] | str], list[str]]] = {
+    "a key between moves": (False, [(50, 50), "a", (60, 60)], [*_moved("60,60", 2), "keydown a", "keyup a"]),
+    "keys between moves": (
+        False,
+        ["a", (50, 50), "b", (60, 60), "a", (70, 70)],
+        ["keydown a", "keyup a", *_moved("70,70", 3), "keydown b", "keyup b", "keydown a", "keyup a"],
+    ),
+    "a key that the moves have": (
+        False,
+        [(50, 50), "+Shift", (60, 60), "-Shift"],
+        [*_moved("50,50", 1), "keydown Shift", *_moved("60,60", 1), "keyup Shift"],
+    ),
+    "a key between raw updates": (
+        True,
+        [(50, 50), "a", (60, 60)],
+        ["pointerrawupdate 60,60 of 2", *_moved("60,60", 2), "keydown a", "keyup a"],
+    ),
+}
+
+
+@pytest.mark.parametrize("name", _WAITING_CASES)
+def test_a_move_joins_the_one_before_a_key_while_both_wait(page: Any, name: str) -> None:
+    has_raw_updates, steps, seen = _WAITING_CASES[name]
+    samples = b""
+    for step in steps:
+        if not isinstance(step, str):
+            samples += move_samples([(*step, 0)], 1.0)
+        elif step[0] in "+-":
+            samples += key_samples(step[1:], down=step[0] == "+", after=None)
+        else:
+            samples += key_samples(step, down=True, after=None) + key_samples(step, down=False, after=None)
+    _move(page, 20, 20)
+    types = ["pointermove", "mousemove", "keydown", "keyup", *(["pointerrawupdate"] if has_raw_updates else [])]
+    page.evaluate(
+        f"""{{
+          window.seen = [];
+          for (const type of {types}) addEventListener(type, (event) => {{
+            const place = event.key ?? `${{event.clientX}},${{event.clientY}}`;
+            const count = event.getCoalescedEvents ? ` of ${{event.getCoalescedEvents().length}}` : "";
+            seen.push(`${{type}} ${{place}}${{count}}`);
+          }});
+          setTimeout(() => {{
+            const pending = () => navigator.scheduling.isInputPending({{includeContinuous: true}});
+            let end = performance.now() + 20_000;
+            while (performance.now() < end && !pending()) {{}}
+            end = performance.now() + 500;
+            while (performance.now() < end) {{}}
+          }}, 0);
+        }} 0""",
+        timeout=_TIMEOUT,
+    )
+    page._play(samples, _TIMEOUT)
+    assert page.evaluate("seen", timeout=_TIMEOUT) == seen
 
 
 def test_a_selector_is_for_the_page_behind_the_moves_before_it(page: Any) -> None:

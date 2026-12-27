@@ -50,6 +50,8 @@ struct InputStep {
     WebMouseEvent event;
     bool is_other_window = false;
   };
+  // It was a Mouse, which has gone out with one before it.
+  struct Joined {};
   // The last sample's events have all gone before it.
   struct End {};
 
@@ -60,7 +62,13 @@ struct InputStep {
 
   uint64_t call = 0;
   uint64_t window = 0;
-  std::variant<Pause, WebKeyboardEvent, SetClipboard, NeedFocus, Mouse, End>
+  std::variant<Pause,
+               WebKeyboardEvent,
+               SetClipboard,
+               NeedFocus,
+               Mouse,
+               Joined,
+               End>
       what;
 };
 
