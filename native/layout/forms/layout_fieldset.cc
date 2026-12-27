@@ -67,17 +67,24 @@ void LayoutFieldset::AddChild(LayoutObject* new_child,
     return;
   }
 
-  // Adjust before_child so that it avoids the <legend>.
+  LayoutBlock* const fieldset_content = FindAnonymousFieldsetContentBox();
+  // The box has it from the moment that it is in the tree.
+  CHECK(fieldset_content);
+
+  // Adjust before_child so that it avoids the <legend>. As in Blink, the child
+  // comes last if the next node has no box, even if a later one has.
   if (before_child && before_child->IsRenderedLegend()) {
     const Node* const next =
         layout_tree_builder_traversal::NextLayoutSibling(
             *before_child->GetNode());
     before_child = next ? next->GetLayoutObject() : nullptr;
+    // Blink doesn't ask whether that box is in the content, which one in the
+    // top layer isn't.
+    if (before_child && !before_child->IsDescendantOf(fieldset_content)) {
+      before_child = nullptr;
+    }
   }
 
-  LayoutBlock* const fieldset_content = FindAnonymousFieldsetContentBox();
-  // The box has it from the moment that it is in the tree.
-  CHECK(fieldset_content);
   fieldset_content->AddChild(new_child, before_child);
 }
 
