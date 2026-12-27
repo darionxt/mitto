@@ -47,6 +47,11 @@
 //           (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
 // Copyright (C) 2009 Google Inc. All rights reserved.
+//           (C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+//               (http://www.torchmobile.com/)
 // Copyright (C) 2004, 2005, 2006, 2010 Apple Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
@@ -139,6 +144,7 @@
 // Upstream: third_party/blink/renderer/core/html/html_html_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_slot_element.cc
 // Upstream: third_party/blink/renderer/core/layout/adjust_for_absolute_zoom.h
+// Upstream: third_party/blink/renderer/core/layout/layout_object.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 // Upstream: third_party/blink/renderer/core/style/computed_style.cc
 
@@ -482,10 +488,10 @@ void BoxTree::InvalidatePositionTry() {
   }
 }
 
-void BoxTree::Layout(const PhysicalSize& size) {
+bool BoxTree::Layout(const PhysicalSize& size) {
   view_->SetInitialContainingBlockSize(size);
   if (!view_->NeedsLayout()) {
-    return;
+    return false;
   }
   are_fonts_marked_ = false;
   view_->DropHitTestLayers();
@@ -500,6 +506,7 @@ void BoxTree::Layout(const PhysicalSize& size) {
       scrollbars->ForceVerticalForFirstLayout(*view_);
     }
   }
+  view_->ClearLayoutSubtreeRoots();
   // LayoutView::LayoutRoot().
   const ComputedStyle& style = view_->Style();
   ConstraintSpaceBuilder builder(style.GetWritingMode(),
@@ -510,6 +517,7 @@ void BoxTree::Layout(const PhysicalSize& size) {
   builder.SetIsFixedBlockSize(true);
   builder.SetContainsAnnotations(view_->ContainsAnnotations());
   BlockNode(view_).Layout(builder.ToConstraintSpace());
+  view_->RestoreScrollAnchorDisablingStyleChanges();
   // Those that still wait are in containers that layout gives no size.
   if (std::exchange(do_texts_wait_, false)) {
     LoadFontsIn(*view_);
@@ -526,6 +534,7 @@ void BoxTree::Layout(const PhysicalSize& size) {
   view_->UpdateStickyPositions(*view_);
   // LocalFrameView::PerformPostLayoutTasks().
   document_->MarkHoverStateDirty();
+  return true;
 }
 
 void BoxTree::UpdateForSizeContainer(Element& container,
@@ -1383,6 +1392,11 @@ void BoxTree::UpdateStyleOfBox(Element& element,
   if (needs_reinsert) {
     traversal::ParentLayoutObject(element)->AddChild(
         &box, traversal::NextSiblingLayoutObject(element));
+    // LayoutObject::UpdateAfterReinsert().
+    if (old_style.HasOutOfFlowPosition() !=
+        box.Style().HasOutOfFlowPosition()) {
+      box.SetScrollAnchorDisablingStyleChangedOnAncestor();
+    }
   }
   if (box.IsStickyPositioned()) {
     view_->SetHasStickyBoxes(true);
@@ -1495,6 +1509,10 @@ void BoxTree::PropagateStyleToViewport() {
   builder.SetOverflowY(forbids_scrollbars
                            ? EOverflow::kHidden
                            : OverflowOfViewport(overflow_style.OverflowY()));
+  builder.SetOverflowAnchor(overflow_style.OverflowAnchor() ==
+                                    EOverflowAnchor::kVisible
+                                ? EOverflowAnchor::kAuto
+                                : overflow_style.OverflowAnchor());
   builder.SetScrollbarGutter(from_root.ScrollbarGutter());
   builder.SetScrollbarWidth(from_root.ScrollbarWidth());
   builder.SetOverscrollBehaviorX(from_root.OverscrollBehaviorX());

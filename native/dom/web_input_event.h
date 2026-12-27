@@ -107,6 +107,8 @@ class WebInputEvent {
     // and don't indicate explicit depressed state.
     kKeyModifiers = kSymbolKey | kFnKey | kAltGrKey | kMetaKey | kAltKey |
                     kControlKey | kShiftKey,
+
+    kInputModifiers = kShiftKey | kControlKey | kAltKey | kMetaKey,
   };
 };
 

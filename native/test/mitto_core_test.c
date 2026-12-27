@@ -806,7 +806,15 @@ static int Cookies(const char* url) {
 // The scenarios of Pages. A Page's process runs the Page program that lies
 // beside the library.
 
-// What a Page starts with, as a Session's Machine and Persona say it.
+// What a Page's request of a Request Kind says of itself, with no lines.
+#define PAGE_REQUEST(mode, destination, credentials)                      \
+  "{\"headers\": [], \"options\": {\"version\": "                         \
+  STRINGIFY(MITTO_REQUEST_OPTIONS_VERSION) ", \"fetch\": {\"mode\": \"" mode \
+  "\", \"destination\": \"" destination "\", "                            \
+  "\"credentials_mode\": \"" credentials "\"}}}"
+
+// What a Page starts with, as a Session's Machine and Persona say it, with the
+// kinds of requests that a fake Page's test needs to run.
 static const char kPageOptions[] =
     "{\"version\": 4, \"start\": {\"time_zone\": \"America/New_York\", "
     "\"locale\": \"en-US\", \"processors\": 8, \"touch_points\": 0, "
@@ -830,7 +838,13 @@ static const char kPageOptions[] =
     "\"disable_blink_features\": [], \"v8_flags\": [], "
     "\"deprecated_unload\": {\"enabled\": false, \"allow_list\": null, "
     "\"by_bucket\": null}}, \"media_devices\": {\"audio_input\": true, "
-    "\"video_input\": false, \"audio_output\": true}}}";
+    "\"video_input\": false, \"audio_output\": true}}, "
+    "\"requests\": {"
+    "\"navigation\": " PAGE_REQUEST("navigate", "document", "include") ", "
+    "\"fetch\": " PAGE_REQUEST("cors", "empty", "same-origin") ", "
+    "\"image\": " PAGE_REQUEST("no-cors", "image", "include") ", "
+    "\"object_image\": " PAGE_REQUEST("no-cors", "object", "include") ", "
+    "\"embed_image\": " PAGE_REQUEST("no-cors", "embed", "include") "}}";
 
 static MittoPage* g_page;
 static int64_t g_page_process;
@@ -1163,6 +1177,58 @@ static int PageFirstCall(const char* url) {
   return ClosePage();
 }
 
+// Plays the samples in a Page, prints how that went and stores whether all of
+// them were played.
+static int Play(const char* samples, size_t size, int* played) {
+  uint64_t call;
+  const int32_t error = mitto_page_input(g_page, 0, 0, samples, size, &call);
+  if (error != 0) {
+    fprintf(stderr, "the input failed with net error %" PRId32 "\n", error);
+    return 1;
+  }
+  while (1) {
+    MittoPageEvent event;
+    if (NextPageEvent(&event) != 0) {
+      return 1;
+    }
+    const int done =
+        event.type == MITTO_PAGE_EVENT_INPUT_PLAYED && event.call == call;
+    *played = done && event.error == MITTO_PAGE_ERROR_NONE;
+    if (*played) {
+      printf("played with outcome %" PRId32 "\n", event.outcome);
+    } else if (done) {
+      printf("failed, %s: %s\n", PageErrorName(event.error), event.message);
+    } else if (event.type == MITTO_PAGE_EVENT_ENDED) {
+      printf("ended, %s: %s\n", PageErrorName(event.error), event.message);
+      g_page_ended = 1;
+    }
+    mitto_page_event_free(&event);
+    if (done) {
+      return 0;
+    }
+  }
+}
+
+// Moves the mouse in a Page and then, if the Page played that, clicks, and
+// prints how both went and how the Page ends, for a Page program that is
+// refused.
+static int PageMoveAndClick(const char* url) {
+  // The mouse goes to 10,10: a kind, a wait and the place.
+  static const char kMove[] =
+      "\x10\x00\x00\x00\x00\x0a\x00\x00\x00\x0a\x00\x00\x00";
+  // The left button goes down and comes up: a kind, a wait and the button.
+  static const char kClick[] =
+      "\x11\x00\x00\x00\x00\x00"
+      "\x12\x00\x00\x00\x00\x00";
+  int played;
+  if (OpenPage() != 0 || Play(kMove, sizeof(kMove) - 1, &played) != 0 ||
+      (played && Play(kClick, sizeof(kClick) - 1, &played) != 0) ||
+      PrintEnded() != 0) {
+    return 1;
+  }
+  return ClosePage();
+}
+
 // Destroys the Session while its Page is open, and prints how the Page ends.
 static int PageDestroySession(const char* url) {
   uint64_t call;
@@ -1228,6 +1294,7 @@ static const struct {
     {"page-hold-forked", PageHoldForked},
 #endif
     {"page-first-call", PageFirstCall},
+    {"page-move-and-click", PageMoveAndClick},
     {"page-destroy-session", PageDestroySession},
 };
 

@@ -30,13 +30,11 @@
 
 // What a click or a key asks of the navigation that it starts, as Blink's
 // NavigationPolicy has it: the current tab, unless its modifier keys or its
-// button ask for a new tab, a new window or a download. Every event decides it
-// as Blink decides it for a synthesized one, a key's too: no download and no
-// split view, and a foreground tab for a background one; what a person's own
-// event adds comes with the mouse (roadmap, M9). A navigation that asks for
-// anything but the current tab asks for a new window, which a Page refuses, as
-// Chrome's pop-up blocker does without the user's activation, so nothing
-// navigates.
+// button ask for a new tab, a new window or a download. An event that a script
+// made, or that a person's input did not ask the same of, gets no download and
+// no split view, and a foreground tab for a background one. A navigation that
+// asks for a tab or a window opens one with no opener, if the user's activation
+// lets it (StartNavigation()).
 //
 // Upstream: third_party/blink/renderer/core/loader/navigation_policy.h
 // Upstream: third_party/blink/renderer/core/loader/navigation_policy.cc
@@ -72,7 +70,8 @@ NavigationPolicy NavigationPolicyFromEventModifiers(int16_t button,
 
 // NavigationPolicyFromEvent(): of `event`, a MouseEvent's button and modifier
 // keys or a KeyboardEvent's keys, in `window`, whose Persona's platform says
-// which key opens a new tab, as for an event that no person's input made.
+// which key opens a new tab, held against what the input that is handled asks
+// for (CurrentInputEvent).
 NavigationPolicy NavigationPolicyFromEvent(const Event* event,
                                            const Window& window);
 

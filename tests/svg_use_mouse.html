@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <style>
   body { margin: 0 }
+  #rect:hover { height: 60px }
+  #second:hover { fill: red }
 </style>
 <svg id="svg" width="400" height="200" style="display: block">
   <defs>
@@ -20,7 +22,7 @@
       `${is.join(", ")}, path ${event.composedPath().map(name).join(" ")}`);
   }
   const listener = (who) => function (event) { tell(who, this, event); };
-  const [rect, group, first] = ["rect", "group", "first"].map((id) => document.getElementById(id));
+  const [rect, group, first, second] = ["rect", "group", "first", "second"].map((id) => document.getElementById(id));
   const removed = listener("listener of the rect");
   rect.addEventListener("mousemove", removed);
   group.addEventListener("mouseover", listener("listener of the group"));
@@ -28,6 +30,8 @@
   document.addEventListener("mousemove", listener("listener of the document"));
   const taken = () => ({
     log: log.splice(0),
+    boxes: [first, second].map((e) => { const { height } = e.getBBox(); return height; }),
+    hovered: Array.from(document.querySelectorAll(":hover"), name).join(" "),
     focused: name(document.activeElement),
   });
 </script>

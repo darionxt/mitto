@@ -683,6 +683,17 @@ LayoutImageResource* ImageLoader::GetLayoutImageResource() const {
              : nullptr;
 }
 
+bool ImageLoader::MayShowImage() const {
+  // SVG's image is never visible (LayoutImageResource::GetImageVisibility()).
+  return element_->IsConnected() && kind_ != ElementKind::kSvgImage;
+}
+
+ImageVisibility ImageLoader::GetImageVisibility() const {
+  const LayoutImageResource* const image_resource = GetLayoutImageResource();
+  return image_resource ? image_resource->GetImageVisibility()
+                        : ImageVisibility::kNotVisible;
+}
+
 void ImageLoader::OnAttachLayoutTree() {
   LayoutImageResource* const image_resource = GetLayoutImageResource();
   if (image_resource && !image_resource->HasImage()) {

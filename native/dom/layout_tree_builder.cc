@@ -651,24 +651,29 @@ void DestroyBoxesIn(Node& node) {
 
 // Element::DetachLayoutTree() for UserActionElementSet, once the boxes of
 // `node` are gone. Those in it that Detach() did not come to are in
-// `display: none`, which leaves them hovered until the next hit test.
-void EndHoverIn(Node& node) {
-  if (!node.IsElementNode() || !static_cast<Element&>(node).IsHovered()) {
+// `display: none`, which leaves them hovered until the next hit test, and
+// active until the button comes up.
+void EndUserActionIn(Node& node) {
+  if (!node.IsElementNode()) {
     return;
   }
   auto& element = static_cast<Element&>(node);
+  if (!element.IsHovered() && !element.IsActive() && !element.InActiveChain()) {
+    return;
+  }
   if (const ShadowRoot* const shadow_root = element.GetShadowRoot()) {
     for (Node* child = shadow_root->FirstChild(); child;
          child = child->NextSibling()) {
-      EndHoverIn(*child);
+      EndUserActionIn(*child);
     }
   }
   for (Node* child = element.FirstChild(); child;
        child = child->NextSibling()) {
-    EndHoverIn(*child);
+    EndUserActionIn(*child);
   }
   element.GetDocument().HoveredElementDetached(element);
-  element.ClearHovered();
+  element.GetDocument().ActiveChainNodeDetached(element);
+  element.ClearHoveredAndActive();
 }
 
 // The pseudo-elements of `element` go with its boxes, unless they are still
@@ -799,7 +804,7 @@ void Detach(Node& node, DetachKind kind, LayoutObject*& parent) {
   state.needs_reattach = false;
   state.child_needs_reattach = false;
   if (kind == DetachKind::kForGood) {
-    EndHoverIn(node);
+    EndUserActionIn(node);
   }
 }
 
@@ -898,7 +903,7 @@ void DetachLayoutTree(Node& node, DetachKind kind) {
   if (!node.BoxState().parent) {
     DCHECK(!node.GetLayoutObject());
     if (kind == DetachKind::kForGood) {
-      EndHoverIn(node);
+      EndUserActionIn(node);
     }
     return;
   }

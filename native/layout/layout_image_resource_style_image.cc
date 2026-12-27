@@ -347,6 +347,13 @@ void LayoutImageResourceStyleImage::NotifyFinished(Resource& resource) {
   RunStyleChangeCallbacks();
 }
 
+ImageVisibility LayoutImageResourceStyleImage::GetImageVisibility() const {
+  // What observes the images of a cross-fade is the cross-fade, which says
+  // nothing of where it is.
+  return crossfade_ ? ImageVisibility::kNotVisible
+                    : LayoutImageResource::GetImageVisibility();
+}
+
 LayoutImage& LayoutImageResourceStyleImage::GetLayoutImage() const {
   return To<LayoutImage>(GetLayoutObject());
 }

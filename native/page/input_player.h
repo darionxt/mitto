@@ -29,6 +29,8 @@
 #include "mitto/input_messages.h"
 #include "mitto/page/frame_timer.h"
 #include "mitto/page/precise_timers.h"
+#include "ui/gfx/geometry/point.h"
+#include "ui/gfx/geometry/vector2d.h"
 
 namespace mitto {
 
@@ -47,11 +49,24 @@ struct InputStep {
   struct NeedFocus {
     std::string selector;
   };
-  // An event of the mouse in `window`, or one in another window, which may have
-  // closed, as the mouse goes from there to the window of the call.
+  // The player waits until GoTo() or Stop() answers where the place is that is
+  // `offset` CSS pixels from the middle of an element.
+  struct NeedPlace {
+    std::string selector;
+    gfx::Vector2d offset;
+  };
+  // The call can't go on, and nothing of what is left of it comes.
+  struct Refuse {
+    PageInputOutcome outcome;
+    std::string why;
+  };
+  // An event of the mouse in `window`, or one that is not the call's own and
+  // whose window may have closed: in the window that the mouse leaves for that
+  // of the call or that holds it by a button, or behind a press or a release,
+  // for no call at all.
   struct Mouse {
     WebMouseEvent event;
-    bool is_other_window = false;
+    bool may_have_closed = false;
     // MachineMouse::Report's.
     bool comes_twice = false;
   };
@@ -75,10 +90,21 @@ struct InputStep {
                WebKeyboardEvent,
                SetClipboard,
                NeedFocus,
+               NeedPlace,
+               Refuse,
                Mouse,
                Joined,
                End>
       what;
+};
+
+// The main thread's answer to a step that the player waits behind.
+struct InputAnswer {
+  uint64_t call = 0;
+  // Whether the call goes on, or has failed.
+  bool goes_on = false;
+  // Where in the viewport a NeedPlace is, in CSS pixels.
+  std::optional<gfx::Point> place;
 };
 
 class InputPlayer {
@@ -99,6 +125,9 @@ class InputPlayer {
   // The main thread's answers. An element that `call` waits for has the focus,
   // so it goes on, and the next wait counts from now.
   void Continue(uint64_t call);
+  // `place` is where `call` moves the mouse to, in CSS pixels, and the next
+  // wait counts from now.
+  void GoTo(uint64_t call, const gfx::Point& place);
   // `call` has failed, and the page gets nothing of what is left of it.
   void Stop(uint64_t call);
 
@@ -116,10 +145,18 @@ class InputPlayer {
   bool PlaySample(const InputSample& sample);
   // The events of a kKeyDown or kKeyUp.
   std::vector<WebKeyboardEvent> PlayKey(const InputSample& sample);
-  void PlayMouseMove(const InputSample& sample);
+  void PlayMouseMove(const gfx::Point& place);
+  void PlayMouseButton(const InputSample& sample);
+  // Behind a press or a release: Windows says again where the mouse is.
+  void SettleMouse();
+  void PostReports(const std::vector<MachineMouse::Report>& reports,
+                   uint64_t call,
+                   std::optional<uint64_t> window);
   void Post(decltype(InputStep::what) what);
-  // Ends the call that plays without what is left of it. A key that it has
-  // pressed and would let go goes up, but not for the page.
+  // Ends the call that plays, as it can't go on.
+  void Refuse(PageInputOutcome outcome, std::string why);
+  // Ends the call that plays without what is left of it. A key or a button that
+  // it has pressed and would let go goes up, but not for the page.
   void Skip();
   // Ends the call that plays, after the steps that it has posted.
   void End();
@@ -139,6 +176,7 @@ class InputPlayer {
   // time for most of a long wait before it.
   FrameTimer timer_;
   base::DeadlineTimer long_wait_timer_;
+  base::DeadlineTimer settle_timer_;
 };
 
 }  // namespace mitto
