@@ -1223,7 +1223,7 @@ void TokenPreloadScanner::Scan(const HtmlToken& token,
       if (!foreign_content_stack_.empty()) {
         foreign_content = foreign_content_stack_.back();
       }
-      if (window_with_outdated_viewport_ && GoesByViewport(token)) {
+      if (window_with_outdated_viewport_ && GoesByViewport(tag, token)) {
         UpdateViewport();
       }
       StartTagScanner scanner(tag, media_values_, features_,
@@ -1249,10 +1249,15 @@ void TokenPreloadScanner::Scan(const HtmlToken& token,
   }
 }
 
-bool TokenPreloadScanner::GoesByViewport(const HtmlToken& token) const {
-  if (TokenAttribute(token, u"srcset") ||
-      TokenAttribute(token, u"imagesrcset")) {
+bool TokenPreloadScanner::GoesByViewport(std::u16string_view tag,
+                                         const HtmlToken& token) const {
+  const bool is_source = tag == u"source" && in_picture_;
+  if (((tag == u"img" || is_source) && TokenAttribute(token, u"srcset")) ||
+      (tag == u"link" && TokenAttribute(token, u"imagesrcset"))) {
     return true;
+  }
+  if (!is_source && tag != u"link" && tag != u"style") {
+    return false;
   }
   const std::u16string* const media = TokenAttribute(token, u"media");
   if (!media) {
@@ -1261,7 +1266,7 @@ bool TokenPreloadScanner::GoesByViewport(const HtmlToken& token) const {
   MediaQueryResultFlags flags;
   MediaQueryEvaluator(media_values_, &flags)
       .Eval(*ParseMediaQuerySet(*media, features_));
-  return flags.is_viewport_dependent;
+  return flags.GoesByViewport();
 }
 
 void TokenPreloadScanner::UpdateViewport() {
@@ -1274,6 +1279,9 @@ void TokenPreloadScanner::UpdateViewport() {
   const gfx::SizeF viewport = window->ViewportSize();
   media_values_.viewport_width = viewport.width();
   media_values_.viewport_height = viewport.height();
+  // Its element's zoom may have changed with it.
+  device_pixel_ratio_ = window->LayoutZoomFactor();
+  media_values_.device_pixel_ratio = device_pixel_ratio_;
 }
 
 void TokenPreloadScanner::UpdatePredictedBaseUrl(const HtmlToken& token) {

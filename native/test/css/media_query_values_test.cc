@@ -90,6 +90,44 @@ TEST(MediaQueryValuesTest, RatioOfSiblings) {
   EXPECT_TRUE(Matches(u"(min-aspect-ratio: 1 / 1)", MediaQueryFeatures()));
 }
 
+// What the evaluator says of the features that it asked, and of their values.
+TEST(MediaQueryValuesTest, WhatGoesByTheViewport) {
+  MediaValues values;
+  values.viewport_width = 200;
+  values.viewport_height = 100;
+  values.device_width = 1920;
+  values.device_height = 1080;
+  values.media_type = "screen";
+  const auto flags_of = [&](std::u16string_view query) {
+    MediaQueryResultFlags flags;
+    MediaQueryEvaluator(values, &flags)
+        .Eval(*ParseMediaQuerySet(
+            query,
+            MediaQueryFeatures::From(bindings::RuntimeFeatureSet::Stable())));
+    return flags;
+  };
+  for (const std::u16string_view query :
+       {u"(min-width: 100px)", u"(orientation: landscape)",
+        u"(aspect-ratio > 1/2)", u"print, (width)"}) {
+    EXPECT_TRUE(flags_of(query).is_viewport_dependent);
+    EXPECT_FALSE(flags_of(query).has_viewport_units);
+    EXPECT_TRUE(flags_of(query).GoesByViewport());
+  }
+  for (const std::u16string_view query :
+       {u"(min-device-width: 1000vw)", u"(10svh < device-height)",
+        u"(device-height < calc(1px + 1dvmin))",
+        u"(max-device-width: min(100px, 1cqw))"}) {
+    EXPECT_FALSE(flags_of(query).is_viewport_dependent);
+    EXPECT_TRUE(flags_of(query).has_viewport_units);
+    EXPECT_TRUE(flags_of(query).GoesByViewport());
+  }
+  for (const std::u16string_view query :
+       {u"screen", u"(min-device-width: 10em)", u"(min-resolution: 1dppx)",
+        u"print and (min-width: 100px)"}) {
+    EXPECT_FALSE(flags_of(query).GoesByViewport());
+  }
+}
+
 // It is a feature of container queries alone. Blink takes it in a media query
 // too, and its evaluator then stops the renderer.
 TEST(MediaQueryValuesTest, FallbackIsUnknown) {

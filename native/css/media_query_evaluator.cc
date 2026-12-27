@@ -929,6 +929,45 @@ bool IsViewportDependent(std::u16string_view feature) {
   return kFeatures.contains(feature);
 }
 
+// Notes whether a value asks for the viewport's size, or for the container's,
+// which is the viewport in a media query.
+class ViewportUnitFinder final : public CssLengthResolver {
+ public:
+  ViewportUnitFinder() : CssLengthResolver(/*zoom=*/1) {}
+
+  bool found() const { return found_; }
+
+ private:
+  double FontRelativeSize(CssUnit) const override { return 1; }
+  double ViewportWidth(Viewport) const override { return Found(); }
+  double ViewportHeight(Viewport) const override { return Found(); }
+  double ContainerWidth() const override { return Found(); }
+  double ContainerHeight() const override { return Found(); }
+  bool IsHorizontalWritingMode() const override { return true; }
+
+  double Found() const {
+    found_ = true;
+    return 1;
+  }
+
+  mutable bool found_ = false;
+};
+
+// MediaQueryExp::GetUnitFlags(), for the units of the viewport.
+bool HasViewportUnits(const MediaQueryExpBounds& bounds) {
+  ViewportUnitFinder finder;
+  for (const MediaQueryExpValue* value :
+       {&bounds.left.value, &bounds.right.value}) {
+    if (value->IsValue()) {
+      value->Value(finder);
+    } else if (value->IsRatio()) {
+      value->Numerator(finder);
+      value->Denominator(finder);
+    }
+  }
+  return finder.found();
+}
+
 }  // namespace
 
 MediaQueryEvaluator::MediaQueryEvaluator(const MediaValues& media_values,
@@ -997,6 +1036,7 @@ KleeneValue MediaQueryEvaluator::EvalFeature(const MediaQueryExp& exp) const {
   }
   if (result_flags_) {
     result_flags_->is_viewport_dependent |= IsViewportDependent(exp.feature);
+    result_flags_->has_viewport_units |= HasViewportUnits(exp.bounds);
   }
   return EvalBounds(exp.bounds, [&](const MediaQueryExpValue& value, Op op) {
     return func(value, op, *media_values_);

@@ -238,10 +238,11 @@ class TokenPreloadScanner {
   };
 
   void UpdatePredictedBaseUrl(const HtmlToken& token);
-  // Whether what a start tag loads may go by the viewport.
-  bool GoesByViewport(const HtmlToken& token) const;
+  // Whether what a start tag loads may go by the viewport. `tag` is the
+  // element that the tree builder makes of it.
+  bool GoesByViewport(std::u16string_view tag, const HtmlToken& token) const;
   // Gives the media values the size that the viewport had in Blink when the
-  // scanner came.
+  // scanner came, or that its page has given it since.
   void UpdateViewport();
 
   const GURL document_url_;

@@ -174,7 +174,7 @@ bool MediaMatches(Window& window,
   };
   MediaQueryResultFlags flags;
   const bool matches = evaluate(flags);
-  if (!flags.is_viewport_dependent || !window.IsViewportSizeOutdated()) {
+  if (!flags.GoesByViewport() || !window.IsViewportSizeOutdated()) {
     return matches;
   }
   window.UpdateViewportSize();

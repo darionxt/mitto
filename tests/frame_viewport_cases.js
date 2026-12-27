@@ -797,15 +797,19 @@
   }
 
   // What goes by the viewport without a layout: the images, the preloads and the style sheet of "/images" that a frame of
-  // that document asks for. `fill` starts it, in an element that may be there already.
-  const asksFor = (name, attributes, fill) =>
+  // that document asks for. `fill` starts it, in an element that may be there already. A preload holds no `load` back, so
+  // `count` says how many files to wait for.
+  const asksFor = (name, attributes, count, fill) =>
     run(`requests: ${name}`, async () => {
       const element = await fill(() => appended(attributes));
       do await frame();
       while (element.contentDocument.URL === "about:blank" || element.contentDocument.readyState !== "complete");
-      // A preload holds no `load` back.
-      await frames();
-      const entries = element.contentWindow.performance.getEntriesByType("resource");
+      let entries;
+      let left = 600;
+      do {
+        await frames();
+        entries = element.contentWindow.performance.getEntriesByType("resource");
+      } while (entries.length < count && left-- > 0);
       const files = entries.map((entry) => entry.name.split("/").at(-1) +
         (entry.initiatorType === "link" && entry.name.endsWith(".css") ? ` ${entry.renderBlockingStatus}` : ""));
       const shown = Array.from(element.contentDocument.images, (image) => image.currentSrc.split("/").at(-1));
@@ -818,20 +822,20 @@
     element.contentDocument.close();
     return element;
   };
-  for (const [name, attributes] of Object.entries({ "": {}, ", zoomed": { style: "zoom: 4" }, ", narrow": { width: 100 } })) {
-    await asksFor(`a document that comes after frames${name}`, { src: `/held/images/${++held}`, ...attributes }, async (append) => {
+  for (const [name, attributes, count] of [["", {}, 5], [", zoomed", { style: "zoom: 4" }, 5], [", narrow", { width: 100 }, 4]]) {
+    await asksFor(`a document that comes after frames${name}`, { src: `/held/images/${++held}`, ...attributes }, count, async (append) => {
       const element = append();
       await frames();
       fetch(`/release/${held}`);
       return element;
     });
-    await asksFor(`a document written after frames${name}`, attributes, async (append) => {
+    await asksFor(`a document written after frames${name}`, attributes, count, async (append) => {
       const element = append();
       await frames();
       return write(element);
     });
   }
-  await asksFor("a document written after another size and frames", {}, async (append) => {
+  await asksFor("a document written after another size and frames", {}, 4, async (append) => {
     const element = append();
     await frames();
     element.width = 100;
@@ -839,7 +843,7 @@
     return write(element);
   });
   // The layout comes after the callbacks of the same frame, and the document later.
-  await asksFor("a srcdoc document of an animation frame", { srcdoc: images }, async (append) => {
+  await asksFor("a srcdoc document of an animation frame", { srcdoc: images }, 5, async (append) => {
     await new Promise((resolve) => requestAnimationFrame(resolve));
     return append();
   });

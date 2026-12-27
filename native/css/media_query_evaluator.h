@@ -58,7 +58,14 @@ struct ContainerSizeValues {
 
 // What the features that an evaluator was asked go by.
 struct MediaQueryResultFlags {
+  bool GoesByViewport() const {
+    return is_viewport_dependent || has_viewport_units;
+  }
+
   bool is_viewport_dependent = false;
+  // Whether a value to compare with has a unit such as vw. As in Blink, that
+  // alone doesn't make a style sheet follow the viewport.
+  bool has_viewport_units = false;
 };
 
 class MediaQueryEvaluator {

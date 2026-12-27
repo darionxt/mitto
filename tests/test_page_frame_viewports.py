@@ -39,6 +39,7 @@ _PAGES = {
     "/images": b'<!DOCTYPE html><link rel=preload as=image imagesizes="100vw" '
     b'imagesrcset="/preload-100.png 100w, /preload-300.png 300w, /preload-2000.png 2000w">'
     b'<link rel=preload as=image media="(min-width: 150px)" href="/preload-wide.png">'
+    b'<link rel=preload as=image media="(min-device-width: 10000vw)" href="/preload-never.png">'
     b'<link rel=stylesheet media="(min-width: 150px)" href="/wide.css">'
     b'<img srcset="/img-100.png 100w, /img-300.png 300w, /img-2000.png 2000w">'
     b'<picture><source media="(min-width: 150px)" srcset="/wide.png"><img src="/narrow.png"></picture>',
