@@ -64,15 +64,10 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/pseudo_element.h"
-#include "mitto/dom/text_control_element.h"
-#include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/dom/visible_units.h"
-#include "mitto/layout/casting.h"
 #include "mitto/layout/geometry/physical_rect.h"
-#include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_text_fragment.h"
-#include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/position_for_point.h"
 #include "mitto/style/computed_style_constants.h"
@@ -86,14 +81,6 @@ PseudoElement* AsPseudoElement(Node* node) {
   return node && node->IsElementNode() && node->GetPseudoId() != kPseudoIdNone
              ? static_cast<PseudoElement*>(node)
              : nullptr;
-}
-
-// The inner editor of the text control that `node` is, or null.
-const TextControlInnerEditorElement* InnerEditorOf(Node& node) {
-  const TextControlElement* const control =
-      node.IsElementNode() ? AsTextControl(static_cast<Element&>(node))
-                           : nullptr;
-  return control ? control->InnerEditorElement() : nullptr;
 }
 
 // FirstLetterPseudoElement::InnerNodeForHitTesting().
@@ -246,20 +233,6 @@ PositionWithAffinity HitTestResult::GetPosition() const {
             Position::FirstPositionInNode(*inner_node_)));
       default:
         break;
-    }
-  }
-
-  if (const TextControlInnerEditorElement* const inner_editor =
-          InnerEditorOf(*node)) {
-    // HitInnerEditorElement(): a hit of a text control's own box, such as one
-    // over its padding or its placeholder, is one of its inner editor.
-    const LayoutObject* const editor_object = inner_editor->GetLayoutObject();
-    const auto* const box = DynamicTo<LayoutBox>(layout_object);
-    if (editor_object && box) {
-      return PositionForPoint(
-          *editor_object,
-          LocalPoint() -
-              LocalToAncestorPoint(*editor_object, PhysicalOffset(), box));
     }
   }
 
