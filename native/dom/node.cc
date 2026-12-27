@@ -1480,6 +1480,12 @@ std::u16string Node::ChildTextContent() const {
   return text;
 }
 
+void Node::ListenersChanged(std::u16string_view type) {
+  if (HasEventListeners(type)) {
+    GetDocument().AddListenerTypeIfNeeded(type);
+  }
+}
+
 void Node::SetTreeDocument(Document& document) {
   if (document_ == &document) {
     return;
@@ -1499,6 +1505,9 @@ void Node::SetTreeDocument(Document& document) {
         data &&
         (!data->registry().empty() || !data->transient_registry().empty())) {
       document.AddMutationObserver();
+    }
+    if (node->HasEventListeners()) {
+      document.AddAnimationListenersOf(*old_document);
     }
     node->DidMoveToNewDocument(*old_document);
   }
