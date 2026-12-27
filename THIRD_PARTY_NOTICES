@@ -16984,6 +16984,7 @@ Files:
   native/style/css_to_length_conversion_data.cc
   native/style/css_to_length_conversion_data.h
   native/style/interpolation/composite_operation.h
+  native/style/interpolation/interpolable_transform.cc
   native/style/length_functions.cc
   native/style/length_functions.h
   native/style/shadow_list.cc

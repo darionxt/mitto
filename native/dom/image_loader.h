@@ -22,6 +22,10 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The loader of an img's, an SVG image's, an image input's, or an object's or
 // an embed's image, as Blink's ImageLoader runs the HTML Standard's "update
 // the image data": the URL it chose, a microtask before the fetch unless the
@@ -37,6 +41,7 @@
 // Upstream: third_party/blink/renderer/core/loader/image_loader.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_image_loader.cc
 // Upstream: third_party/blink/renderer/core/html/html_image_loader.cc
+// Upstream: third_party/blink/renderer/core/loader/lazy_image_helper.cc
 
 #ifndef MITTO_DOM_IMAGE_LOADER_H_
 #define MITTO_DOM_IMAGE_LOADER_H_
@@ -106,11 +111,9 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   // The element has got a box, which takes the image if it shows none yet.
   void OnAttachLayoutTree();
   void ElementDidMoveToNewDocument();
-  // LoadDeferredImage(): a lazy image that waits for the viewport loads now.
-  void LoadDeferredImage();
-  // The element went into a document, where a lazy image that waits can come
-  // near the viewport.
-  void ElementInserted();
+  // A lazy image that waits for the viewport loads now, with
+  // `update_from_microtask` after a microtask also if the document has it.
+  void LoadDeferredImage(bool update_from_microtask = false);
 
   bool ImageComplete() const { return image_complete_; }
   Resource* GetContent() const { return image_content_.Get(); }
@@ -208,16 +211,13 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   // SVG image, data for an object, src for an image input and an embed, poster
   // for a video, and the attributes of the request, which any element has.
   std::optional<std::u16string> ImageSourceURL() const;
-  bool HasLazyLoadingAttribute() const;
+  // LazyImageHelper::ShouldDeferImageLoad().
+  bool ShouldDeferImageLoad() const;
   void DispatchLoadEvent();
   void DispatchErrorEvent();
   // HTMLImageLoader::NoImageResourceToLoad(): an image input with no image to
   // load shows its alt text, which an input always has.
   void NoImageResourceToLoad();
-  // LazyImageHelper::StartMonitoring(): a Page has no layout, so each lazy
-  // image comes near the viewport at the next rendering opportunity, as the
-  // owner chose.
-  void StartMonitoring();
   // HasPendingActivity(): the element stays while its image loads, while
   // its update microtask, a load or error event or a decode waits, as
   // Blink's ActiveScriptWrappable keeps it, so that a detached image whose
@@ -242,8 +242,6 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   bool redirect_blocked_ = false;
   bool image_complete_ = true;
   LazyImageLoadState lazy_image_load_state_ = LazyImageLoadState::kNone;
-  // Which monitoring is current, so that one that stopped does nothing.
-  uint64_t monitoring_ = 0;
   bool suppress_error_events_ = false;
   // The microtask that waits to run "update the image data", by number.
   uint64_t pending_task_ = 0;
