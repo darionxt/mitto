@@ -184,6 +184,27 @@
     seen.push(size(work.firstChild));
     return seen.join(" ");
   });
+  run("range: another datalist, or none", () => {
+    build("<p></p><input type=range list=l><div><datalist id=l><option value=5></datalist></div>");
+    const [other, input, holder] = work.children;
+    const list = holder.firstChild;
+    return [
+      () => {},
+      () => (other.id = "l"),
+      () => (other.id = "m"),
+      () => (list.id = ""),
+      () => list.setAttribute("id", "l"),
+      () => input.setAttribute("list", "m"),
+      () => input.setAttribute("list", "l"),
+      () => other.append(list),
+      () => (other.textContent = ""),
+      () => holder.append(list),
+      () => input.removeAttribute("list"),
+    ].map((change) => {
+      change();
+      return size(input);
+    }).join(" ");
+  });
   run("range: scrolling", () => {
     build("<input type=range value=100 style='width: 50px'>");
     const input = work.firstChild;
@@ -252,6 +273,29 @@
       return `${input.matches(":disabled")} ${style.color === first}`;
     }).join("; ");
   });
+  run("file: the button in the legend of a changed fieldset", () => {
+    build("<fieldset disabled><legend></legend><input type=file></fieldset>");
+    const [fieldset, legend, input] = ["fieldset", "legend", "input"].map((name) => work.querySelector(name));
+    const style = getComputedStyle(input, "::file-selector-button");
+    const disabled = style.color;
+    return [
+      () => legend.append(input),
+      () => legend.append("a"),
+      () => fieldset.append("b"),
+      () => fieldset.append(input),
+      () => legend.append(input),
+      () => fieldset.append(document.createElement("p")),
+      () => fieldset.append(input),
+      () => legend.append(input),
+      () => fieldset.lastChild.remove(),
+      () => fieldset.append(input),
+      () => legend.append(input),
+      () => (fieldset.lastChild.textContent = "c"),
+    ].map((change) => {
+      change();
+      return `${input.matches(":disabled")} ${style.color === disabled}`;
+    }).join("; ");
+  });
   run("file: scrolling", () => {
     build("<input type=file style='width: 50px'>");
     const input = work.firstChild;
@@ -317,6 +361,55 @@
     }
     return seen.join("; ");
   });
+  run("image: where a click was", () => {
+    const shape = "width: 40px; height: 30px; padding: 5px 7px; border: 3px solid";
+    build("<form method=dialog><input type=image name=a><input type=image><label>b<input type=image></label></form>");
+    const form = work.firstChild;
+    const seen = [];
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      seen.push(Array.from(new FormData(form, event.submitter), (entry) => entry.join("=")).join("&"));
+    });
+    const click = (element, x, y) => {
+      const rect = element.getBoundingClientRect();
+      const [clientX, clientY] = [rect.left + x, rect.top + y];
+      element.dispatchEvent(new MouseEvent("click", { clientX, clientY, bubbles: true, cancelable: true }));
+    };
+    const [named, unnamed, labelled] = form.querySelectorAll("input");
+    for (const input of [named, unnamed, labelled]) {
+      input.style.cssText = shape;
+    }
+    click(named, 20, 10);
+    click(named, 0, 0);
+    click(named, 200, -50);
+    click(named, 20.4, 10.6);
+    click(unnamed, 12, 14);
+    unnamed.style.zoom = 2;
+    click(unnamed, 60, 40);
+    unnamed.style.zoom = "";
+    unnamed.style.transform = "translate(9px, 4px) scale(2)";
+    click(unnamed, 60, 40);
+    unnamed.style.display = "none";
+    click(unnamed, 5, 6);
+    click(labelled, 15, 16);
+    click(labelled.parentNode, 15, 16);
+    named.click();
+    named.dispatchEvent(new Event("click", { bubbles: true }));
+    seen.push(Array.from(new FormData(form, named), (entry) => entry.join("=")).join("&"));
+    return seen.join(" | ");
+  });
+  run("image: where a click was, for a dialog", () => {
+    build("<dialog open><form method=dialog><input type=image style='width: 40px; height: 30px'></form></dialog>");
+    const dialog = work.firstChild;
+    const input = dialog.querySelector("input");
+    const rect = input.getBoundingClientRect();
+    const [clientX, clientY] = [rect.left + 11, rect.top + 13];
+    input.dispatchEvent(new MouseEvent("click", { clientX, clientY, bubbles: true, cancelable: true }));
+    const first = `${dialog.open} ${dialog.returnValue}`;
+    dialog.show();
+    input.click();
+    return `${first} ${dialog.open} ${dialog.returnValue}`;
+  });
   run("types that change", () => {
     build("<input type=text>");
     return ["checkbox", "file", "range", "color", "submit", "radio", "button", "hidden", "reset"]
@@ -344,6 +437,18 @@
       return hit === control;
     });
   });
+  run("audio and video: the caret at a point", () =>
+    ["<audio controls></audio>", "<video controls></video>", "<video></video>", "<audio controls>x</audio>"]
+      .map((markup) => {
+        build(`<div style="width: 400px">ab${markup}cd</div>`);
+        const rect = work.querySelector("audio, video").getBoundingClientRect();
+        return [0.25, 0.75].map((part) => {
+          const [x, y] = [rect.left + part * rect.width, rect.top + rect.height / 2];
+          const position = document.caretPositionFromPoint(x, y);
+          const range = document.caretRangeFromPoint(x, y);
+          return [position.offsetNode.nodeName, position.offset, range.startContainer.nodeName, range.startOffset];
+        }).join(", ");
+      }).join("; "));
   run("the text of a button in the page's", () => {
     build("a<input type=button value=bcd>e<input type=file>f");
     const position = document.caretPositionFromPoint(30, 10);
