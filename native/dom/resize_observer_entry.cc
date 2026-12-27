@@ -48,7 +48,7 @@ void ReportIfKnownGapOfSizes(const Element& target) {
   }
   if (IsSVGElement(&target) &&
       !IsOutermostSVGSVGElement(static_cast<const SVGElement&>(target)) &&
-      HoldsSVGElementWithoutBox(target)) {
+      HasKnownGapOfSVGBounds(target)) {
     ReportKnownGapOfGeometry(kMember);
   }
 }

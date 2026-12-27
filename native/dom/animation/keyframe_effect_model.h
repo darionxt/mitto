@@ -44,6 +44,7 @@
 #include <optional>
 #include <vector>
 
+#include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_property.h"
 #include "mitto/dom/animation/effect_model.h"
 #include "mitto/dom/animation/keyframe.h"
@@ -57,9 +58,19 @@ using KeyframeVector = std::vector<std::unique_ptr<Keyframe>>;
 
 class KeyframeEffectModel final {
  public:
+  // `default_easing` is that of a property up to its first keyframe, where none
+  // is at the start: that of the last keyframe at 0 if there is one.
   explicit KeyframeEffectModel(
       KeyframeVector keyframes,
-      CompositeOperation composite = CompositeOperation::kReplace);
+      CompositeOperation composite = CompositeOperation::kReplace,
+      scoped_refptr<const TimingFunction> default_easing =
+          LinearTimingFunction::Shared());
+  // CssKeyframeEffectModel: one with the keyframes of an @keyframes rule, whose
+  // animation has `default_easing`. A clone of it is no such model.
+  static std::unique_ptr<KeyframeEffectModel> CreateForCss(
+      KeyframeVector keyframes,
+      CompositeOperation composite,
+      scoped_refptr<const TimingFunction> default_easing);
   KeyframeEffectModel(const KeyframeEffectModel&) = delete;
   KeyframeEffectModel& operator=(const KeyframeEffectModel&) = delete;
   ~KeyframeEffectModel();
@@ -71,6 +82,13 @@ class KeyframeEffectModel final {
   CompositeOperation Composite() const { return composite_; }
   void SetComposite(CompositeOperation composite);
 
+  bool IsCss() const { return is_css_; }
+  const scoped_refptr<const TimingFunction>& DefaultEasing() const {
+    return default_easing_;
+  }
+
+  // Whether a keyframe has such a property.
+  bool HasLogicalProperty() const;
   // Keyframe::SetLogicalPropertyResolutionContext() of every keyframe. Returns
   // whether that changed one.
   bool SetLogicalPropertyResolutionContext(
@@ -78,6 +96,8 @@ class KeyframeEffectModel final {
 
   // The properties of every keyframe that can be reached, each once.
   std::vector<CssPropertyName> Properties() const;
+  // DynamicProperties(): those of them that do not have one value all along.
+  std::vector<CssPropertyName> ChangingProperties() const;
 
   // What the keyframes do to each of the properties at `progress`, which may
   // be before 0 or after 1. `limit_direction` says which value an easing has
@@ -111,6 +131,9 @@ class KeyframeEffectModel final {
 
   KeyframeVector keyframes_;
   CompositeOperation composite_;
+  // Never null.
+  const scoped_refptr<const TimingFunction> default_easing_;
+  bool is_css_ = false;
   // Nullopt until EnsureIntervals() works them out.
   mutable std::optional<std::vector<Interval>> intervals_;
 };

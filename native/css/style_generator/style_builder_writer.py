@@ -170,13 +170,15 @@ def _animation_application(property_: Any) -> _Application:
     def change(value: str, how: str = "With") -> Lines:
         return [f"builder.Set{getter}(StyleAnimationData::{how}(builder.{getter}(), {part}, {value}));"]
 
+    # Names are looked up in the tree of the sheet that has them.
+    tree = ", state.ValueTreeId()" if part.endswith("::kName") else ""
     return _Application(
         initial=change("nullptr"),
         inherit=[
             f"builder.Set{getter}(style_builder_converter::InheritedAnimationData("
             f"state, builder.{getter}(), {part}, parent.{getter}()));"
         ],
-        value=change(f"style_builder_converter::ConvertAnimationPart(state, {part}, value)"),
+        value=change(f"style_builder_converter::ConvertAnimationPart(state, {part}, value){tree}"),
     )
 
 
