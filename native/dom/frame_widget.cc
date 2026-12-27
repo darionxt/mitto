@@ -203,13 +203,6 @@ void AppendLocalRoots(Frame& frame,
   }
 }
 
-// WebMouseEvent::CanCoalesce(): whether a later event of the same frame may
-// join `event`.
-bool CanCoalesce(const WebMouseEvent& event, const WebMouseEvent& later) {
-  return event.type == WebMouseEvent::Type::kMouseMove &&
-         event.type == later.type && event.modifiers == later.modifiers;
-}
-
 // How long moves wait for a frame at most.
 constexpr base::TimeDelta kMaxRafDelay = base::Seconds(5);
 
@@ -524,6 +517,13 @@ void FrameWidget::CallWhenMovesDispatched(
   when_dispatched_.push_back(std::move(done));
 }
 
+const WebMouseEvent* FrameWidget::LastQueuedMove() const {
+  if (!queued_moves_.empty()) {
+    return &queued_moves_.back();
+  }
+  return routed_events_.empty() ? nullptr : &routed_events_.back().event;
+}
+
 bool FrameWidget::HasQueuedMoveFor(
     base::FunctionRef<bool(const Frame&)> matches) const {
   const auto is_for_match = [&](const base::WeakPtr<Frame>& frame) {
@@ -649,7 +649,7 @@ void FrameWidget::DispatchRoutedEvents(const std::vector<RoutedEvent>& events,
       if (events[next].local_root.get() != first.local_root.get()) {
         continue;
       }
-      if (!CanCoalesce(first.event, events[next].event)) {
+      if (!first.event.CanCoalesce(events[next].event)) {
         break;
       }
       coalesced_events[i].push_back(events[next].event);
