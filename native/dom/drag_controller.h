@@ -80,6 +80,9 @@ class DragState final : public cppgc::GarbageCollected<DragState> {
   // Element that may be a drag source, for the current mouse gesture.
   cppgc::Member<Node> drag_src;
   DragSourceAction drag_type = DragSourceAction::kNone;
+  // Whether Chrome's DataTransfer has the markup of a selection too, a Known
+  // Gap, so that its text does not count as a link where it is a URL.
+  bool lacks_markup = false;
   // Used on only the source side of dragging.
   cppgc::Member<DataTransfer> drag_data_transfer;
 };

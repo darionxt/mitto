@@ -195,7 +195,8 @@ struct DroppedFragment {
 DroppedFragment FragmentFromDragData(Document& document,
                                      const DragData& drag_data,
                                      const EphemeralRange& caret,
-                                     bool is_richly_editable) {
+                                     bool is_richly_editable,
+                                     bool lacks_markup) {
   const DataObject& data = *drag_data.platform_data;
   if (const std::u16string* const html = data.GetData(kHtmlType);
       html && !html->empty()) {
@@ -208,7 +209,7 @@ DroppedFragment FragmentFromDragData(Document& document,
   }
   // A link that has no markup becomes one.
   if (const std::u16string* const url = data.GetData(kUriListType);
-      url && !url->empty() && is_richly_editable) {
+      url && !url->empty() && is_richly_editable && !lacks_markup) {
     return {.is_known_gap = true};
   }
   if (const std::u16string* const text = data.GetData(kPlainTextType)) {
@@ -385,7 +386,7 @@ void EditDrag::Drop(const DragData& drag_data,
   DroppedFragment dropped;
   if (is_move || is_richly_editable) {
     dropped = FragmentFromDragData(document, drag_data, caret_range,
-                                   is_richly_editable);
+                                   is_richly_editable, state.lacks_markup);
     if (dropped.is_known_gap) {
       bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
           ->ReportKnownGapOfBehaviour("DragEvent.prototype.dataTransfer");
