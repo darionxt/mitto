@@ -108,6 +108,7 @@
 #include "mitto/dom/document_parser.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/focus_params.h"
+#include "mitto/dom/frame_loader.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_collection.h"
 #include "mitto/dom/inline_style_sheet_cache.h"
@@ -156,6 +157,7 @@ class DocumentTimeline;
 class DocumentType;
 class Editor;
 class Element;
+class ElementFragmentAnchor;
 class Event;
 class EventHandler;
 class FontFaceSet;
@@ -171,6 +173,7 @@ class HttpRefreshScheduler;
 class IdTargetObserverRegistry;
 class LayoutView;
 class Location;
+class NavigationScroll;
 class NodeIterator;
 class PermissionsPolicy;
 class ProcessingInstruction;
@@ -212,6 +215,10 @@ enum class LayoutReason {
   // An element that has the focus, which loses it once it can't have it any
   // more, as each of Blink's layouts checks.
   kFocusedElement,
+  // A navigation is to scroll the viewport, to the part that the URL's fragment
+  // indicates or to where the entry was, and may do so again until the document
+  // has loaded.
+  kNavigationScroll,
   // A positioned box with position-try-fallbacks, of which what fits at a frame
   // counts from then on.
   kPositionFallbacks,
@@ -532,8 +539,9 @@ class Document : public Node {
   // layout or a scroll, which the next frame finds out.
   void MarkHoverStateDirty();
 
-  // ElementFragmentAnchor::ApplyFocusIfNeeded() of ProcessUrlFragment(): false
-  // if what blocks rendering keeps it waiting.
+  // ElementFragmentAnchor::ApplyFocusIfNeeded(): the element gets the focus if
+  // it can have it, and otherwise sequential navigation starts from it and no
+  // element has the focus. False if what blocks rendering keeps it waiting.
   bool ApplyFragmentAnchorFocus(Node& anchor_node);
   // Blink's TopDocument(): the document of the top-level frame of the frame
   // that shows this one, or this one if no frame shows it.
@@ -767,6 +775,11 @@ class Document : public Node {
     return frame_scrolling_.Get();
   }
   FrameScrolling& EnsureFrameScrolling();
+  // Null while no navigation has scrolled the document, nor anything else.
+  NavigationScroll* ExistingNavigationScroll() const {
+    return navigation_scroll_.Get();
+  }
+  NavigationScroll& EnsureNavigationScroll();
   // The element whose `overflow` is the viewport's, by the styles that the
   // boxes have: <html>, or <body> where that has none of its own.
   Element* ViewportDefiningElement() const;
@@ -1442,12 +1455,12 @@ class Document : public Node {
   bool LoadEventStillNeeded() const {
     return load_event_progress_ == LoadEventProgress::kLoadEventNotRun;
   }
-  // Whether a traversal of the session history loaded the document, as
-  // Blink's DocumentLoader::LoadType() is kBackForward until
+  // How the navigation that loads the document goes in the session history, as
+  // Blink's DocumentLoader::LoadType() says until
   // FrameLoader::DidFinishNavigation() makes it kStandard. Its frame's load
   // timing cannot keep it: the next navigation restarts that as it starts.
-  bool IsLoadedByTraversal() const { return loaded_by_traversal_; }
-  void SetLoadedByTraversal(bool loaded) { loaded_by_traversal_ = loaded; }
+  FrameLoadType LoadType() const { return load_type_; }
+  void SetLoadType(FrameLoadType type) { load_type_ = type; }
   // Document::CheckCompletedInternal() once the load event has run: the
   // frame has finished loading, as Blink's DocumentLoader::SentDidFinishLoad()
   // says, once the frames that the load event's listeners started have loaded
@@ -1456,10 +1469,14 @@ class Document : public Node {
   // does for a frame that LocalFrame::Detach() takes away, before
   // document.open(), which removes the frame, starts its parser again.
   void CheckDidFinishLoad();
-  // FrameLoader::DidFinishNavigation() for the load type: the document is no
-  // longer one that a traversal loaded once its frame has finished loading
-  // and no intercepted navigation is ongoing. One that is keeps it so until it
-  // finishes, though document.open() has had the document load again since.
+  bool SentDidFinishLoad() const { return sent_did_finish_load_; }
+  // FrameLoader::RestoreScrollPositionAndViewState(), once the document has its
+  // load type and its window the entry.
+  void RestoreScrollPosition();
+  // FrameLoader::DidFinishNavigation() for the load type: it is kStandard once
+  // the frame has finished loading and no intercepted navigation is ongoing. A
+  // document that a traversal loads keeps it until it finishes, though
+  // document.open() has had the document load again since.
   void DidFinishNavigation();
   // Whether the Session has heard that the document stopped loading, as
   // Chrome's browser hears DidStopLoading(): from its load event, which has
@@ -1627,17 +1644,15 @@ class Document : public Node {
   // The element that :target matches, which the fragment of the document's
   // URL indicates, as Blink's CSS target.
   Element* CssTarget() const { return css_target_.Get(); }
-  // LocalFrameView::ProcessUrlFragment(), as ElementFragmentAnchor::TryCreate()
-  // runs it: the CSS target becomes the element that the fragment of `url`
-  // indicates, or none, once the document has finished parsing and after each
-  // navigation within it. The indicated part is revealed: each closed details
-  // element around it opens, and each ancestor hidden "until-found" gets
-  // beforematch and shows. Then the element gets the focus if it can have it,
-  // and otherwise sequential navigation starts from it and no element has the
-  // focus, as ElementFragmentAnchor::ApplyFocusIfNeeded() does: at once if
-  // nothing that blocks rendering is left, else in the next animation frame,
-  // if nothing is left then.
-  void ProcessUrlFragment(const GURL& url);
+  // ElementFragmentAnchor::TryCreate(): the CSS target becomes the element that
+  // the fragment of `url` indicates, or none, once the document has finished
+  // parsing and after each navigation within it. If `should_scroll`, the
+  // indicated part is revealed: each closed details element around it opens,
+  // and each ancestor hidden "until-found" gets beforematch and shows. Then the
+  // anchor scrolls to it and gives it the focus. Returns null if there is
+  // nothing to scroll to.
+  ElementFragmentAnchor* TryCreateFragmentAnchor(const GURL& url,
+                                                 bool should_scroll);
 
   // The language that the response's Content-Language and a content-language
   // meta give the document, as Blink's Document::SetContentLanguage() keeps
@@ -1797,6 +1812,8 @@ class Document : public Node {
   // Whether `reason` takes the geometry of the boxes, which are up to date, and
   // not the boxes alone.
   bool NeedsLayoutFor(LayoutReason reason) const;
+  // DidFinishNavigation() where there is nothing more that the frame waits for.
+  void DidFinishLoadType();
   // What a layout does at its end, after which the viewport may show less or
   // more of its content.
   void DidLayout();
@@ -1979,6 +1996,7 @@ class Document : public Node {
   // Null until the boxes are updated with such an image named.
   cppgc::Member<StyleImages> style_images_;
   cppgc::Member<FrameScrolling> frame_scrolling_;
+  cppgc::Member<NavigationScroll> navigation_scroll_;
   // Whether the document has named a source of a face, and whether it did so
   // since the boxes were last updated.
   bool names_font_sources_ = false;
@@ -2037,7 +2055,7 @@ class Document : public Node {
   ParsingState parsing_state_ = ParsingState::kFinishedParsing;
   LoadEventProgress load_event_progress_ =
       LoadEventProgress::kLoadEventCompleted;
-  bool loaded_by_traversal_ = false;
+  FrameLoadType load_type_ = FrameLoadType::kStandard;
   // Whether the frame has finished loading the document, its frames too,
   // which document.open() leaves so, as Blink's DocumentLoader keeps it.
   bool sent_did_finish_load_ = false;
