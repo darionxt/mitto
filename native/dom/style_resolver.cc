@@ -1244,6 +1244,12 @@ bool CanHavePseudoElement(const Element& element,
     case kPseudoIdBefore:
     case kPseudoIdAfter:
       return style.HasPseudoElementStyle(pseudo_id);
+    case kPseudoIdCheckMark:
+      return style.HasPseudoElementStyle(pseudo_id) &&
+             IsOptionOfBaseSelect(element, style);
+    case kPseudoIdPickerIcon:
+      return style.HasPseudoElementStyle(pseudo_id) &&
+             element.HasHTMLTagName(u"select");
     case kPseudoIdBackdrop:
       return style.HasPseudoElementStyle(pseudo_id) &&
              style.Overlay() == EOverlay::kAuto &&

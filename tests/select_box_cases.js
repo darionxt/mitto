@@ -101,13 +101,31 @@
     "max-width: 40px", "min-height: 130px", "max-height: 15px", "aspect-ratio: 2", "zoom: 1.5", "zoom: .5",
     "scrollbar-width: none", "overflow: hidden", "overflow: visible", "text-indent: 20px", "letter-spacing: 3px",
     "word-spacing: 9px", "border-radius: 6px", "background: red", "contain: size", "contain: inline-size",
-    "contain: size; contain-intrinsic-size: 30px 40px", "content-visibility: hidden",
+    "contain: size; contain-intrinsic-size: 30px 40px",
     "white-space: normal; width: 60px",
   ]) {
     run(`look: ${look}`, () =>
       kinds.map((attributes) => {
         const select = build(`<select ${attributes} style="${look}">${five}</select>`);
         return all(select);
+      }).join(" | "));
+  }
+
+  run("look: content-visibility: hidden", () =>
+    kinds.map((attributes) => {
+      const select = build(`<select ${attributes} style="content-visibility: hidden">${five}</select>`);
+      return `${size(select)} ${room(select)}`;
+    }).join(" | "));
+  for (const display of ["block", "flex", "grid", "inline", "inline-flex", "inline-grid", "table"]) {
+    run(`options and groups with display: ${display}`, () =>
+      ["", "<select>", "<select size=4>", `<select size=4 style="appearance: base-select">`].map((select) => {
+        work.innerHTML =
+          `${select}<option>ab<option label=abcd>c</option><optgroup label=abcdef><option>abc</optgroup>`;
+        const elements = Array.from(work.querySelectorAll("option, optgroup"));
+        for (const element of elements) {
+          element.style.display = display;
+        }
+        return elements.map((element) => place(element, work)).join(" ");
       }).join(" | "));
   }
 

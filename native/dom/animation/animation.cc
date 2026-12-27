@@ -93,6 +93,8 @@ int PseudoPriority(PseudoId pseudo_id) {
       return 1;
     case kPseudoIdBefore:
       return 2;
+    case kPseudoIdCheckMark:
+    case kPseudoIdPickerIcon:
     case kPseudoIdBackdrop:
       return 3;
     case kPseudoIdAfter:
