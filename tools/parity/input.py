@@ -197,8 +197,8 @@ def replay(page: object, steps: Sequence[Step]) -> None:
 
     Each run of moves is one call with the samples and their times, in seconds from the call's start; every other step
     is a call whose `after` is the seconds since the last sample or event of the call before it; and each notch of the
-    wheel is a call of its own, of the Persona's pixels a notch. But two clicks in a row are one input, as the page counts
-    them by the time between them, which a busy machine would stretch between calls.
+    wheel is a call of its own, of the Persona's pixels a notch. But two clicks in a row are one input of a Page, as the
+    page counts them by the time between them, which a busy machine would stretch between calls.
 
     Raises:
         MissingInputError: The Page lacks the method that the next step needs.
@@ -220,8 +220,7 @@ def replay(page: object, steps: Sequence[Step]) -> None:
                 target.mouse.move([(move.x, move.y, round(move.at - end, 4)) for move in moves])
                 end = moves[-1].at
                 continue
-            case Press(down=True) if clicks := _clicks_in_a_row(steps[index:]):
-                _need(page, "mouse", "down")
+            case Press(down=True) if hasattr(page, "_play") and (clicks := _clicks_in_a_row(steps[index:])):
                 samples: list[bytes] = []
                 for press in clicks:
                     samples.append(button_samples(press.button.value, down=press.down, after=round(press.at - end, 4)))

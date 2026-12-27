@@ -169,6 +169,14 @@ def test_a_page_takes_the_input_up_to_the_first_method_that_it_lacks() -> None:
     assert len(page.mouse.calls) == 6
 
 
+def test_a_page_that_plays_no_samples_gets_each_press_of_clicks_in_a_row_as_a_call() -> None:
+    page = _OnlyMouse()
+
+    replay(page, [Press(at, Button.LEFT, down) for at, down in ((0, True), (0.08, False), (0.2, True))])
+
+    assert page.mouse.calls == [("down", "left", 0), ("up", "left", 0.08), ("down", "left", 0.12)]
+
+
 _ONE: dict[str, RecordValue] = {
     "type": "pointerdown",
     "target": "#button",
