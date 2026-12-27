@@ -147,6 +147,7 @@
 
 #include "base/check.h"
 #include "base/check_op.h"
+#include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/node.h"
 #include "mitto/geometry/contoured_rect.h"
 #include "mitto/geometry/float_rounded_rect.h"
@@ -502,16 +503,11 @@ std::optional<size_t> FragmentsByColumn::Around(
   if (count == 1) {
     return 0;
   }
-  const auto [entry, is_new] = boxes_.try_emplace(&box);
-  absl::flat_hash_map<const PhysicalBoxFragment*, size_t>& fragments =
-      entry->second;
-  if (is_new) {
-    fragments.reserve(count);
-    for (size_t i = 0; i < count; ++i) {
-      // The first one counts if a column holds more than one.
-      fragments.try_emplace(box.GetPhysicalFragment(i)->Fragmentainer(), i);
-    }
+  auto entry = boxes_.find(&box);
+  if (entry == boxes_.end()) {
+    entry = boxes_.emplace(&box, ListFragments(box)).first;
   }
+  const FragmentMap& fragments = entry->second;
   for (; column; column = ColumnAround(*column)) {
     if (const auto found = fragments.find(column); found != fragments.end()) {
       return found->second;
@@ -519,6 +515,27 @@ std::optional<size_t> FragmentsByColumn::Around(
   }
   return std::nullopt;
 }
+
+// static
+FragmentsByColumn::FragmentMap FragmentsByColumn::ListFragments(
+    const LayoutBox& box) {
+  const size_t count = box.PhysicalFragmentCount();
+  FragmentMap fragments;
+  fragments.reserve(count);
+  for (size_t i = 0; i < count; ++i) {
+    // The first one counts if a column holds more than one.
+    fragments.try_emplace(box.GetPhysicalFragment(i)->Fragmentainer(), i);
+  }
+  return fragments;
+}
+
+#if DCHECK_IS_ON()
+bool FragmentsByColumn::IsUpToDate() const {
+  return std::ranges::all_of(boxes_, [](const auto& entry) {
+    return entry.second == ListFragments(*entry.first);
+  });
+}
+#endif
 
 bool IsStackingContext(const LayoutObject& object) {
   return object.Style().IsStackingContextWithoutContainment() ||
@@ -624,8 +641,20 @@ PaintLayer::PaintLayer(const LayoutBoxModelObject& layout_object,
 
 PaintLayer::~PaintLayer() = default;
 
+void PaintLayer::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(layout_object_);
+  visitor->Trace(parent_);
+  visitor->Trace(fragments_by_column_);
+  visitor->Trace(first_);
+  visitor->Trace(last_);
+  visitor->Trace(next_);
+  visitor->Trace(previous_);
+  pos_z_order_list_.Trace(visitor);
+  neg_z_order_list_.Trace(visitor);
+}
+
 const LayoutBox* PaintLayer::GetLayoutBox() const {
-  return DynamicTo<LayoutBox>(layout_object_);
+  return DynamicTo<LayoutBox>(layout_object_.Get());
 }
 
 bool PaintLayer::IsZOrderListVisible() const {
@@ -634,7 +663,7 @@ bool PaintLayer::IsZOrderListVisible() const {
 }
 
 Node* PaintLayer::EnclosingNode() const {
-  for (const LayoutObject* r = layout_object_; r; r = r->Parent()) {
+  for (const LayoutObject* r = layout_object_.Get(); r; r = r->Parent()) {
     if (Node* e = r->GetNode()) {
       return e;
     }
@@ -693,13 +722,16 @@ void PaintLayer::UpdateHasVisibleContent() {
 }
 
 void PaintLayer::RebuildZOrderLists() {
+  // The layers are those inside this one, which holds them.
+  std::vector<PaintLayer*> pos_z_order_list;
+  std::vector<PaintLayer*> neg_z_order_list;
   for (PaintLayer* child : ChildrenSortedByOrder(*this)) {
-    CollectLayers(*child);
+    CollectLayers(*child, pos_z_order_list, neg_z_order_list);
   }
 
   // Sort the two lists.
-  std::ranges::stable_sort(pos_z_order_list_, ZIndexLessThan);
-  std::ranges::stable_sort(neg_z_order_list_, ZIndexLessThan);
+  std::ranges::stable_sort(pos_z_order_list, ZIndexLessThan);
+  std::ranges::stable_sort(neg_z_order_list, ZIndexLessThan);
 
   // Append layers for top layer elements after normal layer collection, to
   // ensure they are on top regardless of z-indexes.  The layoutObjects of top
@@ -708,21 +740,31 @@ void PaintLayer::RebuildZOrderLists() {
   if (IsRootLayer()) {
     for (PaintLayer* child = first_; child; child = child->next_) {
       if (child->GetLayoutObject().IsInTopLayer() && child->is_stacked_) {
-        pos_z_order_list_.push_back(child);
+        pos_z_order_list.push_back(child);
       }
     }
   }
+
+  for (PaintLayer* layer : pos_z_order_list) {
+    pos_z_order_list_.push_back(layer);
+  }
+  for (PaintLayer* layer : neg_z_order_list) {
+    neg_z_order_list_.push_back(layer);
+  }
 }
 
-void PaintLayer::CollectLayers(PaintLayer& paint_layer) {
+// static
+void PaintLayer::CollectLayers(PaintLayer& paint_layer,
+                               std::vector<PaintLayer*>& pos_z_order_list,
+                               std::vector<PaintLayer*>& neg_z_order_list) {
   if (paint_layer.GetLayoutObject().IsInTopLayer()) {
     return;
   }
 
   if (paint_layer.is_stacked_ && paint_layer.IsZOrderListVisible()) {
     auto& list = paint_layer.GetLayoutObject().Style().EffectiveZIndex() >= 0
-                     ? pos_z_order_list_
-                     : neg_z_order_list_;
+                     ? pos_z_order_list
+                     : neg_z_order_list;
     list.push_back(&paint_layer);
   }
 
@@ -733,7 +775,7 @@ void PaintLayer::CollectLayers(PaintLayer& paint_layer) {
   // Overflow controls never lie over the content here, so none is to be
   // painted after another layer.
   for (PaintLayer* child : ChildrenSortedByOrder(paint_layer)) {
-    CollectLayers(*child);
+    CollectLayers(*child, pos_z_order_list, neg_z_order_list);
   }
 }
 
@@ -742,9 +784,10 @@ void PaintLayer::Update3DTransformedDescendantStatus() {
 
   // Transformed or preserve-3d descendants can only be in the z-order lists,
   // not in the normal flow list, so we only need to check those.
-  for (const std::vector<PaintLayer*>* list :
+  for (const HeapVector<PaintLayer>* list :
        {&neg_z_order_list_, &pos_z_order_list_}) {
-    for (const PaintLayer* child_layer : *list) {
+    for (size_t i = 0; i < list->size(); ++i) {
+      const PaintLayer* const child_layer = (*list)[i];
       if (child_layer->Has3DTransform() ||
           (child_layer->Preserves3D() &&
            child_layer->Has3DTransformedDescendant())) {
@@ -759,10 +802,12 @@ std::vector<PaintLayer*> PaintLayer::ChildrenInReversePaintOrder(
     PaintLayerIteration children_to_visit) const {
   // PaintLayerPaintOrderReverseIterator: the positive z-order list, the layers
   // of the normal flow and the negative z-order list, each from the last.
+  // The tree of the layers, which holds them, stays for the whole hit test.
   std::vector<PaintLayer*> children;
   if (children_to_visit & kPositiveZOrderChildren) {
-    children.insert(children.end(), pos_z_order_list_.rbegin(),
-                    pos_z_order_list_.rend());
+    for (size_t i = pos_z_order_list_.size(); i > 0; --i) {
+      children.push_back(pos_z_order_list_[i - 1]);
+    }
   }
   if (children_to_visit & kNormalFlowChildren) {
     for (PaintLayer* child = last_; child; child = child->previous_) {
@@ -772,11 +817,44 @@ std::vector<PaintLayer*> PaintLayer::ChildrenInReversePaintOrder(
     }
   }
   if (children_to_visit & kNegativeZOrderChildren) {
-    children.insert(children.end(), neg_z_order_list_.rbegin(),
-                    neg_z_order_list_.rend());
+    for (size_t i = neg_z_order_list_.size(); i > 0; --i) {
+      children.push_back(neg_z_order_list_[i - 1]);
+    }
   }
   return children;
 }
+
+#if DCHECK_IS_ON()
+bool PaintLayer::IsSameAs(const PaintLayer& other) const {
+  const auto are_same_layers = [](const HeapVector<PaintLayer>& first,
+                                  const HeapVector<PaintLayer>& second) {
+    if (first.size() != second.size()) {
+      return false;
+    }
+    for (size_t i = 0; i < first.size(); ++i) {
+      if (first[i]->layout_object_ != second[i]->layout_object_) {
+        return false;
+      }
+    }
+    return true;
+  };
+  return layout_object_ == other.layout_object_ &&
+         transform_ == other.transform_ &&
+         are_same_layers(pos_z_order_list_, other.pos_z_order_list_) &&
+         are_same_layers(neg_z_order_list_, other.neg_z_order_list_) &&
+         is_self_painting_layer_ == other.is_self_painting_layer_ &&
+         is_stacked_ == other.is_stacked_ &&
+         is_stacking_context_ == other.is_stacking_context_ &&
+         preserves_3d_ == other.preserves_3d_ &&
+         has_view_transition_name_ == other.has_view_transition_name_ &&
+         has_self_painting_layer_descendant_ ==
+             other.has_self_painting_layer_descendant_ &&
+         has_visible_content_ == other.has_visible_content_ &&
+         has_visible_self_painting_descendant_ ==
+             other.has_visible_self_painting_descendant_ &&
+         has_3d_transformed_descendant_ == other.has_3d_transformed_descendant_;
+}
+#endif
 
 const LayoutBox* PaintLayer::GetLayoutBoxWithFragments() const {
   if (const LayoutBox* const box = GetLayoutBox()) {
@@ -827,7 +905,7 @@ std::vector<PaintLayerFragment> PaintLayer::FragmentsIn(
     fragment.index = i;
     if (i < count) {
       fragment.layer_offset += PaintOffsetFromFirstFragment(*box, i);
-      if (box == layout_object_) {
+      if (box == layout_object_.Get()) {
         fragment.physical_fragment = box->GetPhysicalFragment(i);
       }
     }
@@ -929,7 +1007,7 @@ ClipRect PaintLayer::BackgroundClipRect(
     offset -= PaintOffsetFromFirstFragment(*box, fragment.index);
     column = ColumnOf(*box, fragment.index);
   }
-  const LayoutObject* previous = layout_object_;
+  const LayoutObject* previous = layout_object_.Get();
   for (const LayoutObject* current = layout_object_->Container(); current;
        previous = current, current = current->Container()) {
     offset -= OffsetFromContainer(*previous, *current);
@@ -1564,7 +1642,7 @@ bool PaintLayer::HitTestClippedOutByBorderRadius(
   // already went through at the layers of those transforms.
   const LayoutObject& container_layout_object =
       transform_container.GetLayoutObject();
-  if (&container_layout_object == layout_object_) {
+  if (&container_layout_object == layout_object_.Get()) {
     return false;
   }
   const gfx::RectF hit_rect(hit_test_location.BoundingBox());
@@ -1601,10 +1679,13 @@ bool PaintLayer::HitTestClippedOutByClipPath(
   return !HitTestClipPath(GetLayoutObject(), location_in_layer);
 }
 
-PaintLayerTree::PaintLayerTree(const LayoutView& view) {
+PaintLayerTree::PaintLayerTree(const LayoutView& view)
+    : fragments_by_column_(
+          bindings::MakeGarbageCollected<FragmentsByColumn>()) {
   // Each box that has a layer gets it in the order of the boxes, as a child of
   // the layer of the nearest box above it that has one, which stands beside it
-  // here.
+  // here. Each holds those inside it, and the tree the view's.
+  std::vector<PaintLayer*> layers;
   std::vector<std::pair<const LayoutObject*, PaintLayer*>> stack;
   stack.emplace_back(&view, nullptr);
   while (!stack.empty()) {
@@ -1612,24 +1693,64 @@ PaintLayerTree::PaintLayerTree(const LayoutView& view) {
     stack.pop_back();
     PaintLayer* layer = parent_layer;
     if (HasLayer(*object)) {
-      layer = &layers_.emplace_back(To<LayoutBoxModelObject>(*object),
-                                    parent_layer, fragments_by_column_);
+      layer = bindings::MakeGarbageCollected<PaintLayer>(
+          To<LayoutBoxModelObject>(*object), parent_layer,
+          *fragments_by_column_);
+      if (!root_layer_) {
+        root_layer_ = layer;
+      }
+      layers.push_back(layer);
     }
     for (const LayoutObject* child = object->SlowLastChild(); child;
          child = child->PreviousSibling()) {
       stack.emplace_back(child, layer);
     }
   }
-  CHECK(!layers_.empty());
-  CHECK(&layers_.front().GetLayoutObject() == &view);
+  CHECK(root_layer_);
+  CHECK(&root_layer_->GetLayoutObject() == &view);
 
   // The flags that depend on the layers inside, the innermost first.
-  for (auto it = layers_.rbegin(); it != layers_.rend(); ++it) {
-    it->UpdateDescendantDependentFlags();
+  for (auto it = layers.rbegin(); it != layers.rend(); ++it) {
+    (*it)->UpdateDescendantDependentFlags();
   }
 }
 
 PaintLayerTree::~PaintLayerTree() = default;
+
+void PaintLayerTree::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(fragments_by_column_);
+  visitor->Trace(root_layer_);
+}
+
+#if DCHECK_IS_ON()
+bool PaintLayerTree::IsUpToDate(const LayoutView& view) const {
+  if (!fragments_by_column_->IsUpToDate()) {
+    return false;
+  }
+  const PaintLayerTree* const now =
+      bindings::MakeGarbageCollected<PaintLayerTree>(view);
+  std::vector<std::pair<const PaintLayer*, const PaintLayer*>> stack;
+  stack.emplace_back(root_layer_.Get(), now->root_layer_.Get());
+  while (!stack.empty()) {
+    const auto [kept, made] = stack.back();
+    stack.pop_back();
+    if (!kept->IsSameAs(*made)) {
+      return false;
+    }
+    const PaintLayer* kept_child = kept->FirstChild();
+    const PaintLayer* made_child = made->FirstChild();
+    while (kept_child && made_child) {
+      stack.emplace_back(kept_child, made_child);
+      kept_child = kept_child->NextSibling();
+      made_child = made_child->NextSibling();
+    }
+    if (kept_child || made_child) {
+      return false;
+    }
+  }
+  return true;
+}
+#endif
 
 bool HitTestView(const LayoutView& view,
                  const HitTestLocation& location,
@@ -1641,8 +1762,8 @@ bool HitTestView(const LayoutView& view,
   DCHECK(!result.GetHitTestRequest().IgnoreClipping());
   const PhysicalRect hit_test_area(PhysicalOffset(),
                                    PhysicalBorderBoxRect(view).size);
-  PaintLayerTree layers(view);
-  return layers.RootLayer().HitTest(location, result, hit_test_area);
+  return view.HitTestLayers().RootLayer().HitTest(location, result,
+                                                  hit_test_area);
 }
 
 }  // namespace mitto

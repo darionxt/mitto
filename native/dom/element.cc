@@ -84,6 +84,7 @@
 #include "mitto/dom/dom_token_list.h"
 #include "mitto/dom/dom_tree_version.h"
 #include "mitto/dom/editor.h"
+#include "mitto/dom/event_handler.h"
 #include "mitto/dom/event_handler_attributes.h"
 #include "mitto/dom/fragment_parser.h"
 #include "mitto/dom/html_element_factory.h"
@@ -2850,7 +2851,28 @@ void Element::SetPseudoElement(PseudoId pseudo_id,
     }
     pseudo_elements_ = bindings::MakeGarbageCollected<PseudoElementData>();
   }
+  // PseudoElement::Dispose() of the one that goes. Its boxes went before it,
+  // and its parent in their tree with them.
+  EventHandler* const event_handler = GetDocument().ExistingEventHandler();
+  PseudoElement* const last_element =
+      event_handler ? pseudo_elements_->Get(pseudo_id) : nullptr;
+  if (last_element && last_element != pseudo_element) {
+    event_handler->HandlePseudoElementRemoval(*last_element, *this);
+  }
   pseudo_elements_->Set(pseudo_id, pseudo_element);
+}
+
+void Element::ClearPseudoElements() {
+  if (!pseudo_elements_) {
+    return;
+  }
+  for (const PseudoId pseudo_id : kElementChildPseudoOrder) {
+    if (pseudo_id != kPseudoIdNone) {
+      SetPseudoElement(pseudo_id, nullptr);
+    }
+  }
+  SetPseudoElement(kPseudoIdFirstLetter, nullptr);
+  pseudo_elements_ = nullptr;
 }
 
 void Element::SetComputedStyle(scoped_refptr<const ComputedStyle> style,
