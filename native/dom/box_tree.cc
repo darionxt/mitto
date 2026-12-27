@@ -490,8 +490,7 @@ void BoxTree::Layout(const PhysicalSize& size) {
       box && box->IsFrameSet()) {
     box->SetChildNeedsLayout();
   }
-  if (is_first_layout_with_body_ && body) {
-    is_first_layout_with_body_ = false;
+  if (document_->IsFirstLayoutWithBody()) {
     if (Scrollbars* const scrollbars = view_->GetScrollbars()) {
       scrollbars->ForceVerticalForFirstLayout(*view_);
     }
@@ -514,8 +513,10 @@ void BoxTree::Layout(const PhysicalSize& size) {
   // DelayScrollOffsetClampScope's end.
   if (FrameScrolling* const frame_scrolling =
           document_->ExistingFrameScrolling()) {
-    frame_scrolling->RestoreHiddenViewport(*view_);
     frame_scrolling->ClampScrollOffsets();
+  }
+  if (document_->MayScrollSnap()) {
+    document_->EnsureFrameScrolling().SetNeedsSnapUpdate();
   }
   view_->UpdateStickyPositions(*view_);
 }
@@ -1376,6 +1377,9 @@ void BoxTree::UpdateStyleOfBox(Element& element,
   if (box.IsStickyPositioned()) {
     view_->SetHasStickyBoxes(true);
   }
+  if (style.ScrollInitialTarget() != EScrollInitialTarget::kNone) {
+    document_->SetMayHaveScrollInitialTarget();
+  }
 }
 
 bool BoxTree::ShouldStopBodyPropagation(const Element& element) const {
@@ -1487,6 +1491,7 @@ void BoxTree::PropagateStyleToViewport() {
   builder.SetOverscrollBehaviorY(from_root.OverscrollBehaviorY());
   builder.SetScrollBehavior(from_root.GetScrollBehavior());
   // PropagateScrollSnapStyleToViewport().
+  builder.SetScrollSnapType(from_root.GetScrollSnapType());
   builder.SetScrollPaddingTop(from_root.ScrollPaddingTop());
   builder.SetScrollPaddingRight(from_root.ScrollPaddingRight());
   builder.SetScrollPaddingBottom(from_root.ScrollPaddingBottom());
