@@ -212,6 +212,8 @@ class PageInputOutcome(enum.IntEnum):
     BAD_SELECTOR = 2
     NEEDS_POINTER = 3
     WINDOW_CLOSED = 4
+    OUTSIDE_VIEWPORT = 5
+    BUTTON_STATE = 6
 
 
 class ConsoleLevel(enum.IntEnum):
@@ -906,7 +908,7 @@ class PageLoaded:
 
 @dataclass(frozen=True, slots=True)
 class PageWindowOpened:
-    """A page of the Page opened a window, a Popup, with window.open(), which only a Page that allows pop-ups lets it.
+    """A page of the Page opened a window, a Popup, with the user's activation or in a Page that allows pop-ups.
 
     Its document is about:blank, until a PageNavigationStarted of the window says where it goes.
 

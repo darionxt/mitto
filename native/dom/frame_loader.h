@@ -114,6 +114,7 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/content_security_policy.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/navigation_policy.h"
 #include "mitto/dom/serialized_script_value.h"
 #include "url/gurl.h"
 
@@ -179,7 +180,26 @@ struct FrameLoadRequest {
   // puts them in the request. None for a GET.
   std::optional<std::string> post_body;
   std::string post_content_type;
+  // ResourceRequest::HasUserGesture(): whether the initiator's frame had
+  // transient user activation before what came first, such as a new window,
+  // used it up. Navigate() finds by itself whether it has it now.
+  bool user_gesture = false;
+  // TriggeringEventInfo::kFromTrustedEvent: whether an event of the user's
+  // started it, a link's click or that of a form's button.
+  bool from_trusted_event = false;
+  // GetNavigationPolicy(): the current tab, or the tab or window that the event
+  // which started it asks for, which leaves the navigated window as it is.
+  NavigationPolicy navigation_policy = NavigationPolicy::kCurrentTab;
+  // LoadURLWithParams(): the first load of a window with no opener, which the
+  // browser starts itself (LoadWindowWithNoOpener()), so it is no frame
+  // proxy's, whose gesture the browser filters out.
+  bool loads_new_window = false;
 };
+
+// Whether the frame of `window` has transient user activation, which a
+// navigation that the window starts takes with it, as Blink's
+// FrameLoadRequest has it.
+bool HasUserGesture(const Window& window);
 
 // LocalFrame::Navigate(): drops a navigation past the rate limit, makes a
 // standard one replace the current entry where Blink does, and starts it.

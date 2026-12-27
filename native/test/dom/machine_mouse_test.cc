@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "base/strings/strcat.h"
@@ -50,25 +51,46 @@ std::string Text(const gfx::PointF& point) {
   return base::StrCat({text(point.x()), ",", text(point.y())});
 }
 
-// The events of a move, such as "1 move 40,60": each one's window, its type,
+std::string_view Name(WebMouseEvent::Type type) {
+  switch (type) {
+    case WebMouseEvent::Type::kMouseDown:
+      return " down ";
+    case WebMouseEvent::Type::kMouseUp:
+      return " up ";
+    case WebMouseEvent::Type::kMouseMove:
+      return " move ";
+    case WebMouseEvent::Type::kMouseLeave:
+      return " leave ";
+  }
+}
+
+// The events of `reports`, such as "1 move 40,60": each one's window, its type,
 // its place in the pixels of the display, and whether it comes twice.
+std::string Text(const std::vector<MachineMouse::Report>& reports) {
+  std::string text;
+  for (const MachineMouse::Report& report : reports) {
+    base::StrAppend(
+        &text, {text.empty() ? "" : ", ", base::NumberToString(report.window),
+                Name(report.event.type), Text(report.event.position_in_widget),
+                report.comes_twice ? " twice" : ""});
+  }
+  return text;
+}
+
 std::string Move(MachineMouse& mouse,
                  uint64_t window,
                  int x,
                  int y,
                  uint32_t modifiers = 0) {
-  std::string text;
-  for (const MachineMouse::Report& report :
-       mouse.Move(window, gfx::Point(x, y), modifiers)) {
-    base::StrAppend(
-        &text,
-        {text.empty() ? "" : ", ", base::NumberToString(report.window),
-         report.event.type == WebMouseEvent::Type::kMouseLeave ? " leave "
-                                                               : " move ",
-         Text(report.event.position_in_widget),
-         report.comes_twice ? " twice" : ""});
-  }
-  return text;
+  return Text(mouse.Move(window, gfx::Point(x, y), modifiers));
+}
+
+// Presses `button`, lets it go and returns the press's click count, which has
+// to be the release's too.
+int Click(MachineMouse& mouse, MachineMouse::Button button, uint32_t keys = 0) {
+  const int count = mouse.Press(button, keys)[0].event.click_count;
+  EXPECT_EQ(mouse.Release(button, keys)[0].event.click_count, count);
+  return count;
 }
 
 TEST(MachineMouseTest, OnlyMovesToAnotherCssPixel) {
@@ -106,9 +128,12 @@ TEST(MachineMouseTest, GoesToAnotherWindow) {
 TEST(MachineMouseTest, IsAtAPlaceOnTheScreen) {
   MachineMouse mouse;
   mouse.SetDisplay(MachineMouse::Display::Of(StartOf(2)));
+  // The bars are 87 DIPs high, as at a scale of 1. The Baseline of a drag shows
+  // where the viewport starts, as its dragend is at a whole DIP of the screen:
+  // half a one to the left of the mouse, and in the line of the mouse.
   EXPECT_EQ(Text(mouse.Move(kWindow, gfx::Point(121, 60), 0)[0]
                      .event.position_in_screen),
-            "77,126.5");
+            "77,127");
 
   PageStart maximised = StartOf(1.25);
   maximised.window_state = WindowState::kMaximised;
@@ -135,6 +160,127 @@ TEST(MachineMouseTest, HasTheKeysAndNoButton) {
   EXPECT_TRUE(reports[0].event.button ==
               WebPointerProperties::Button::kNoButton);
   EXPECT_FALSE(reports[0].event.IsFake());
+}
+
+TEST(MachineMouseTest, KeepsTheWindowThatAButtonWentDownIn) {
+  using enum MachineMouse::Button;
+  MachineMouse mouse;
+  mouse.SetDisplay(MachineMouse::Display::Of(StartOf(2)));
+  Move(mouse, kWindow, 40, 60);
+  EXPECT_FALSE(mouse.IsDown(kLeft));
+  EXPECT_EQ(Text(mouse.Press(kLeft, 0)), "1 down 40,60");
+  EXPECT_TRUE(mouse.IsDown(kLeft));
+  // Each move goes on, also one in the same CSS pixel, out of the viewport and
+  // in another window.
+  EXPECT_EQ(Move(mouse, kWindow, 41, 60), "1 move 41,60");
+  EXPECT_EQ(Move(mouse, kWindow, 41, 60), "1 move 41,60");
+  EXPECT_EQ(Move(mouse, kWindow, -10, 60), "1 move -10,60");
+  EXPECT_EQ(Move(mouse, kPopup, 10, 60), "1 move 10,60");
+  EXPECT_EQ(Text(mouse.Press(kRight, 0)), "1 down 10,60");
+  EXPECT_EQ(Text(mouse.Release(kLeft, 0)), "1 up 10,60");
+  EXPECT_EQ(Move(mouse, kWindow, -10, 60), "1 move -10,60");
+  // It leaves once no button holds it.
+  EXPECT_EQ(Text(mouse.Release(kRight, 0)), "1 up -10,60, 1 leave -10,60");
+  EXPECT_FALSE(mouse.window().has_value());
+}
+
+TEST(MachineMouseTest, HasTheButtonsThatAreDown) {
+  using enum MachineMouse::Button;
+  MachineMouse mouse;
+  mouse.SetDisplay(MachineMouse::Display::Of(StartOf(1)));
+  Move(mouse, kWindow, 40, 60);
+  const auto expect_buttons = [](const MachineMouse::Report& report,
+                                 MachineMouse::Button button,
+                                 uint32_t modifiers) {
+    EXPECT_TRUE(report.event.button == button);
+    EXPECT_EQ(report.event.modifiers, modifiers);
+  };
+  constexpr uint32_t kControl = WebInputEvent::kControlKey;
+  expect_buttons(mouse.Press(kLeft, kControl)[0], kLeft,
+                 kControl | WebInputEvent::kLeftButtonDown);
+  expect_buttons(
+      mouse.Press(kRight, 0)[0], kRight,
+      WebInputEvent::kLeftButtonDown | WebInputEvent::kRightButtonDown);
+  expect_buttons(
+      mouse.Move(kWindow, gfx::Point(41, 60), 0)[0], kRight,
+      WebInputEvent::kLeftButtonDown | WebInputEvent::kRightButtonDown);
+  expect_buttons(mouse.Release(kRight, 0)[0], kRight,
+                 WebInputEvent::kLeftButtonDown);
+  expect_buttons(mouse.Move(kWindow, gfx::Point(42, 60), 0)[0], kLeft,
+                 WebInputEvent::kLeftButtonDown);
+  expect_buttons(mouse.Release(kLeft, 0)[0], kLeft, 0);
+  expect_buttons(mouse.Move(kWindow, gfx::Point(43, 60), 0)[0], kNoButton, 0);
+}
+
+TEST(MachineMouseTest, CountsClicksOnOnePlace) {
+  using enum MachineMouse::Button;
+  MachineMouse mouse;
+  mouse.SetDisplay(MachineMouse::Display::Of(StartOf(2)));
+  Move(mouse, kWindow, 40, 60);
+  EXPECT_EQ(Click(mouse, kLeft), 1);
+  // Two pixels of the display away at most, which is one CSS pixel here.
+  Move(mouse, kWindow, 42, 58);
+  EXPECT_EQ(Click(mouse, kLeft), 2);
+  EXPECT_EQ(Click(mouse, kLeft), 3);
+  EXPECT_EQ(Click(mouse, kLeft), 4);
+  // So far from the first click, whose place counts, not the last one's.
+  Move(mouse, kWindow, 43, 58);
+  EXPECT_EQ(Click(mouse, kLeft), 1);
+  // With another button it is a first one too, but not with another key.
+  EXPECT_EQ(Click(mouse, kRight), 1);
+  EXPECT_EQ(Click(mouse, kRight, WebInputEvent::kShiftKey), 2);
+  // A move away and back ends the clicks in a row.
+  Move(mouse, kWindow, 80, 58);
+  Move(mouse, kWindow, 43, 58);
+  EXPECT_EQ(Click(mouse, kRight), 1);
+  // A drag leaves none.
+  mouse.Press(kLeft, 0);
+  Move(mouse, kWindow, 80, 58);
+  EXPECT_EQ(mouse.Release(kLeft, 0)[0].event.click_count, 0);
+}
+
+TEST(MachineMouseTest, SaysAgainWhereItIsAfterAButton) {
+  using enum MachineMouse::Button;
+  MachineMouse mouse;
+  mouse.SetDisplay(MachineMouse::Display::Of(StartOf(2)));
+  Move(mouse, kWindow, 40, 60);
+  EXPECT_FALSE(mouse.NeedsSettling());
+  mouse.Press(kLeft, 0);
+  EXPECT_TRUE(mouse.NeedsSettling());
+  EXPECT_EQ(Text(mouse.Settle(0)), "1 move 40,60");
+  EXPECT_FALSE(mouse.NeedsSettling());
+  // Without a button only in another pixel than that of the last move without
+  // one.
+  mouse.Release(kLeft, 0);
+  EXPECT_TRUE(mouse.NeedsSettling());
+  EXPECT_EQ(Text(mouse.Settle(0)), "");
+  // A second press on the place has none.
+  mouse.Press(kLeft, 0);
+  EXPECT_FALSE(mouse.NeedsSettling());
+  Move(mouse, kWindow, 80, 60);
+  mouse.Release(kLeft, 0);
+  EXPECT_EQ(Text(mouse.Settle(0)), "1 move 80,60");
+  // A move comes first.
+  mouse.Press(kLeft, 0);
+  Move(mouse, kWindow, 81, 60);
+  EXPECT_FALSE(mouse.NeedsSettling());
+  EXPECT_EQ(Text(mouse.Settle(0)), "");
+}
+
+TEST(MachineMouseTest, KeepsAButtonAsItsWindowCloses) {
+  using enum MachineMouse::Button;
+  MachineMouse mouse;
+  mouse.SetDisplay(MachineMouse::Display::Of(StartOf(1)));
+  Move(mouse, kPopup, 5, 5);
+  mouse.Press(kLeft, 0);
+  mouse.OnWindowClosed(kPopup);
+  EXPECT_TRUE(mouse.IsDown(kLeft));
+  EXPECT_EQ(Move(mouse, kWindow, 6, 6), "1 move 6,6");
+  EXPECT_EQ(Text(mouse.Release(kLeft, 0)), "1 up 6,6");
+  mouse.Press(kLeft, 0);
+  mouse.OnWindowClosed(kWindow);
+  EXPECT_EQ(Text(mouse.Release(kLeft, 0)), "");
+  EXPECT_FALSE(mouse.IsDown(kLeft));
 }
 
 }  // namespace

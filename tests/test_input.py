@@ -17,6 +17,7 @@ from mitto._input import (
     MAX_INPUT_SECONDS,
     TypingStyle,
     Typist,
+    button_samples,
     find_key,
     key_samples,
     move_samples,
@@ -65,6 +66,14 @@ def _read(samples: bytes) -> Iterator[_Event]:
             case 16:
                 x, y = take("<ii")
                 yield _Event(at / 1e6, f"move {x},{y}")
+            case 17 | 18:
+                (button,) = take("<B")
+                yield _Event(at / 1e6, f"{'+' if kind == 17 else '-'}button{button}")
+            case 20:
+                x, y, size = take("<iiI")
+                text = samples[offset : offset + size].decode()
+                offset += size
+                yield _Event(at / 1e6, f"move {x},{y} from {text}")
             case _:
                 raise AssertionError(f"no kind {kind}")
 
@@ -248,6 +257,12 @@ def test_a_path_is_in_the_pixels_of_the_display() -> None:
     assert _whats(move_samples([(3, 100, 0), (26_213.6, -26_214.4, 1)], 1.25)) == "move 4,125 move 32767,-32768"
 
 
+@pytest.mark.parametrize(("button", "number"), [("left", 0), ("middle", 1), ("right", 2)])
+def test_a_button_goes_down_and_comes_up(button: str, number: int) -> None:
+    assert _whats(button_samples(button, down=True, after=None)) == f"+button{number}"
+    assert list(_read(button_samples(button, down=False, after=0.25))) == [_Event(0.25, f"-button{number}")]
+
+
 _WRONG_ARGUMENTS: dict[str, tuple[Callable[[Any], bytes], type[Exception], str]] = {
     "no-text": (lambda typist: typist.type(""), ValueError, "has to hold a character"),
     "no-key": (lambda typist: typist.type("né"), ValueError, r"'é': paste the text"),
@@ -277,6 +292,9 @@ _WRONG_ARGUMENTS: dict[str, tuple[Callable[[Any], bytes], type[Exception], str]]
     "far-place": (lambda _: move_samples([(16_384, 0, 0)], 2), ValueError, "x has to be from -16383 to 16383"),
     "negative-time": (lambda _: move_samples([(0, 0, -1)], 1), ValueError, "the time of a place has to be"),
     "long-path": (lambda _: move_samples([(0, 0, 3601)], 1), ValueError, "3600 seconds"),
+    "button": (lambda _: button_samples("back", down=True, after=None), ValueError, "'left', 'middle', 'right'"),
+    "button-type": (lambda _: button_samples(cast(str, 0), down=True, after=None), TypeError, "button has to be"),
+    "button-after": (lambda _: button_samples("left", down=False, after=math.nan), ValueError, "after has to be"),
     "time-goes-back": (lambda _: move_samples([(0, 0, 1), (0, 0, 0.5)], 1), ValueError, "have to go up"),
 }
 
@@ -347,7 +365,7 @@ def test_actions_are_played_tick_by_tick(typist: Typist) -> None:
         _keys(_action("keyDown", "\ue008"), _pause(20), _action("keyDown", "a"), _action("keyUp", "a")),
         _keys(_pause(10), _pause(30), _pause(0), {"type": "pause"}, _pause(50), kind="none"),
     ]
-    assert list(_read(typist.perform(sources))) == [
+    assert list(_read(typist.perform(sources, 1))) == [
         _Event(0, "+ShiftLeft", 2),
         _Event(0.04, "+KeyA", 2, "a"),
         _Event(0.04, "-KeyA", 2, "a"),
@@ -371,39 +389,94 @@ def test_actions_are_played_tick_by_tick(typist: Typist) -> None:
     ],
 )
 def test_actions_take_the_values_that_chromedriver_does(typist: Typist, value: str, event: _Event) -> None:
-    [pressed, _] = _read(typist.perform([_keys(_action("keyDown", value))]))
+    [pressed, _] = _read(typist.perform([_keys(_action("keyDown", value))], 1))
     assert pressed == event
 
 
 def test_actions_release_only_what_is_down(typist: Typist) -> None:
     release = [_keys(_action("keyUp", "a"))]
-    assert _whats(typist.perform(release)) == "pause"
-    typist.perform([_keys(_action("keyDown", "a"))])
-    assert _whats(typist.perform(release)) == "-KeyA pause"
-    assert _whats(typist.perform(release)) == "pause"
+    assert _whats(typist.perform(release, 1)) == "pause"
+    typist.perform([_keys(_action("keyDown", "a"))], 1)
+    assert _whats(typist.perform(release, 1)) == "-KeyA pause"
+    assert _whats(typist.perform(release, 1)) == "pause"
 
 
 def test_actions_release_only_what_their_own_source_pressed(typist: Typist) -> None:
-    typist.perform([{**_keys(_action("keyDown", "a")), "id": "left"}])
-    assert _whats(typist.perform([{**_keys(_action("keyUp", "a")), "id": "right"}])) == "pause"
-    assert _whats(typist.perform([{**_keys(_action("keyUp", "a")), "id": "left"}])) == "-KeyA pause"
+    typist.perform([{**_keys(_action("keyDown", "a")), "id": "left"}], 1)
+    assert _whats(typist.perform([{**_keys(_action("keyUp", "a")), "id": "right"}], 1)) == "pause"
+    assert _whats(typist.perform([{**_keys(_action("keyUp", "a")), "id": "left"}], 1)) == "-KeyA pause"
 
 
 def test_refused_actions_press_nothing(typist: Typist) -> None:
     with pytest.raises(ValueError, match="U\\+E000"):
-        typist.perform([_keys(_action("keyDown", "a"), _action("keyDown", "\ue000"))])
-    assert _whats(typist.perform([_keys(_action("keyUp", "a"))])) == "pause"
+        typist.perform([_keys(_action("keyDown", "a"), _action("keyDown", "\ue000"))], 1)
+    assert _whats(typist.perform([_keys(_action("keyUp", "a"))], 1)) == "pause"
 
 
 def test_no_actions_play_nothing(typist: Typist) -> None:
-    assert _whats(typist.perform([])) == "pause"
-    assert _whats(typist.perform([_keys(_action("keyDown", "\r"))])) == "pause"
+    assert _whats(typist.perform([], 1)) == "pause"
+    assert _whats(typist.perform([_keys(_action("keyDown", "\r"))], 1)) == "pause"
 
 
-@pytest.mark.parametrize("kind", ["pointer", "wheel"])
-def test_actions_of_a_pointer_wait_for_one(typist: Typist, kind: str) -> None:
-    with pytest.raises(NotImplementedError, match=kind):
-        typist.perform([_keys(kind=kind)])
+def _pointer(*actions: dict[str, object], kind: str | None = None) -> dict[str, object]:
+    parameters = {} if kind is None else {"parameters": {"pointerType": kind}}
+    return {"type": "pointer", "id": "mouse", "actions": actions, **parameters}
+
+
+def _move(x: float, y: float, **fields: object) -> dict[str, object]:
+    return {"type": "pointerMove", "x": x, "y": y, **fields}
+
+
+def _button(kind: str, button: object = 0) -> dict[str, object]:
+    return {"type": kind, "button": button}
+
+
+def test_a_pointer_moves_and_clicks(typist: Typist) -> None:
+    pointer = _pointer(
+        _move(10.7, 20, duration=100),
+        _button("pointerDown"),
+        _move(5, -3, origin="pointer"),
+        _button("pointerUp"),
+        _button("pointerDown", 4),
+        kind="mouse",
+    )
+    keys = _keys(_action("keyDown", "a"), _pause(30))
+    assert list(_read(typist.perform([keys, pointer], 2))) == [
+        _Event(0, "+KeyA", 2, "a"),
+        _Event(0, "move 20,40"),
+        _Event(0.1, "+button0"),
+        _Event(0.13, "move 30,34"),
+        _Event(0.13, "-button0"),
+        _Event(0.13, "+button4"),
+        _Event(0.13, "pause"),
+    ]
+
+
+def test_a_pointer_moves_from_an_element(typist: Typist) -> None:
+    pointer = _pointer(_move(-0.5, 3, origin={"selector": "#é"}), _move(2, 0, origin="pointer"))
+    assert _whats(typist.perform([pointer], 2)) == "move -1,3 from #é move 1,3 from #é pause"
+
+
+def test_a_pointer_keeps_no_fractions(typist: Typist) -> None:
+    pointer = _pointer(_move(5.75, 10.25), _move(0.75, 0.75, origin="pointer"))
+    assert _whats(typist.perform([pointer], 1)) == "move 5,10 move 5,10 pause"
+
+
+def test_a_pointer_stays_where_it_was(typist: Typist) -> None:
+    typist.perform([_pointer(_move(10, 20), _button("pointerDown"))], 1)
+    release = [_pointer(_button("pointerUp"), _button("pointerUp"), _move(1, 1, origin="pointer"))]
+    assert _whats(typist.perform(release, 1)) == "-button0 move 11,21 pause"
+
+
+def test_a_pointer_starts_in_the_corner(typist: Typist) -> None:
+    press = [_pointer(_button("pointerDown", 2), _button("pointerDown", 2))]
+    assert _whats(typist.perform(press, 1)) == "move 0,0 +button2 pause"
+
+
+@pytest.mark.parametrize("source", [_keys(kind="wheel"), _pointer(kind="touch"), _pointer(kind="pen")])
+def test_actions_wait_for_what_a_page_lacks(typist: Typist, source: dict[str, object]) -> None:
+    with pytest.raises(NotImplementedError, match="yet"):
+        typist.perform([source], 1)
 
 
 @pytest.mark.parametrize(
@@ -415,8 +488,19 @@ def test_actions_of_a_pointer_wait_for_one(typist: Typist, kind: str) -> None:
         pytest.param(_keys(_action("keyDown", "ab")), id="two-characters"),
         pytest.param(_keys(_pause("1")), id="duration"),
         pytest.param(_keys(_pause(-1)), id="negative"),
+        pytest.param(_keys(_move(0, 0)), id="key-that-moves"),
+        pytest.param(_pointer(_action("keyDown", "a")), id="pointer-that-types"),
+        pytest.param(_pointer(_button("pointerDown", 5)), id="button"),
+        pytest.param(_pointer({"type": "pointerDown"}), id="no-button"),
+        pytest.param(_pointer({"type": "pointerCancel"}), id="cancel"),
+        pytest.param(_pointer({"type": "pointerMove", "x": 1}), id="no-y"),
+        pytest.param(_pointer(_move(math.inf, 0)), id="endless"),
+        pytest.param(_pointer(_move(0, 0, origin="window")), id="origin"),
+        pytest.param(_pointer(_move(0, 0, origin={"selector": ""})), id="no-selector"),
+        pytest.param(_pointer(_move(0, 0, duration="1")), id="move-duration"),
+        pytest.param(_pointer(kind="finger"), id="pointer-type"),
     ],
 )
 def test_actions_that_are_not_webdrivers_are_refused(typist: Typist, source: dict[str, object]) -> None:
     with pytest.raises(ValueError, match=r"\w"):
-        typist.perform([source])
+        typist.perform([source], 1)

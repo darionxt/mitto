@@ -96,6 +96,7 @@ class HTMLImageElement final : public HTMLElement {
   // What ImageLoader reads: the URL srcset chose, or else src, null for
   // neither.
   std::optional<std::u16string> ImageSourceURL() const;
+  const ImageLoader* GetImageLoader() const { return image_loader_.Get(); }
   void DispatchLoadEvent();
   void DispatchErrorEvent();
   bool HasLazyLoadingAttribute() const;

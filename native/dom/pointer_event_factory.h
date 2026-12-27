@@ -19,10 +19,13 @@
 #include <vector>
 
 #include "ui/gfx/geometry/point_f.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
 
 class EventTarget;
+class Node;
 class PointerEvent;
 class Window;
 struct WebMouseEvent;
@@ -37,8 +40,20 @@ class PointerEventFactory {
   PointerEventFactory& operator=(const PointerEventFactory&) = delete;
   ~PointerEventFactory();
 
-  // Create(): the "pointermove" that stands for `coalesced_events` in a
-  // document of `window`, and moves the last position on to its own.
+  // Where the mouse went down or came up, for the light dismiss of a click.
+  struct PointerTarget {
+    void Trace(cppgc::Visitor* visitor) const { visitor->Trace(node); }
+    void Set(Node& target, const PointerEvent& event);
+
+    cppgc::WeakMember<Node> node;
+    double client_x = 0;
+    double client_y = 0;
+  };
+
+  // Create(): the event of `mouse_event` in a document of `window`, and moves
+  // the last position on to its own. A move stands for `coalesced_events`. The
+  // first button that goes down gives "pointerdown" and the last that comes up
+  // "pointerup", and any other "pointermove" too.
   PointerEvent* Create(const WebMouseEvent& mouse_event,
                        const std::vector<WebMouseEvent>& coalesced_events,
                        const std::vector<WebMouseEvent>& predicted_events,
@@ -49,10 +64,14 @@ class PointerEventFactory {
       const std::vector<WebMouseEvent>& coalesced_events,
       Window* window);
 
-  // CreatePointerBoundaryEvent(): an event `type` for `pointer_event`.
-  static PointerEvent* CreateBoundaryEvent(const PointerEvent& pointer_event,
-                                           std::u16string_view type,
-                                           EventTarget* related_target);
+  // CreatePointerEventFrom(): an event `type` for `pointer_event`, such as a
+  // boundary event.
+  static PointerEvent* CreateFrom(const PointerEvent& pointer_event,
+                                  std::u16string_view type,
+                                  EventTarget* related_target);
+
+  // Whether a button was down at the last event.
+  bool IsActiveButtonsState() const { return is_active_buttons_; }
 
   // GetLastPointerPosition(): where on the screen the last event was, or
   // `mouse_event` is if none was.
@@ -64,6 +83,7 @@ class PointerEventFactory {
   }
 
  private:
+  bool is_active_buttons_ = false;
   std::optional<gfx::PointF> last_position_;
   std::optional<gfx::PointF> last_rawupdate_position_;
 };

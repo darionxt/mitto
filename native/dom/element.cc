@@ -1297,6 +1297,42 @@ Attr* Element::SetAttributeNodeNS(Attr* attr,
   return SetAttributeNode(attr, exception_state);
 }
 
+void Element::SetPointerCapture(int32_t pointer_id,
+                                bindings::ExceptionState& exception_state) {
+  if (!GetDocument().GetFrame()) {
+    return;
+  }
+  EventHandler& event_handler = GetDocument().EnsureEventHandler();
+  if (!event_handler.IsPointerEventActive(pointer_id)) {
+    exception_state.ThrowDOMException(
+        "NotFoundError", "No active pointer with the given id is found.");
+  } else if (!IsConnected()) {
+    exception_state.ThrowDOMException("InvalidStateError", "InvalidStateError");
+  } else {
+    event_handler.SetPointerCapture(pointer_id, *this);
+  }
+}
+
+void Element::ReleasePointerCapture(int32_t pointer_id,
+                                    bindings::ExceptionState& exception_state) {
+  if (!GetDocument().GetFrame()) {
+    return;
+  }
+  EventHandler& event_handler = GetDocument().EnsureEventHandler();
+  if (!event_handler.IsPointerEventActive(pointer_id)) {
+    exception_state.ThrowDOMException(
+        "NotFoundError", "No active pointer with the given id is found.");
+    return;
+  }
+  event_handler.ReleasePointerCapture(pointer_id, *this);
+}
+
+bool Element::HasPointerCapture(int32_t pointer_id) const {
+  const EventHandler* const event_handler =
+      GetDocument().GetFrame() ? GetDocument().ExistingEventHandler() : nullptr;
+  return event_handler && event_handler->HasPointerCapture(pointer_id, *this);
+}
+
 Attr* Element::RemoveAttributeNode(Attr* attr,
                                    bindings::ExceptionState& exception_state) {
   if (attr->OwnerElement() != this) {

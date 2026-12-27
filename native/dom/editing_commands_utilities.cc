@@ -215,6 +215,17 @@ const Element* BlockAround(const Position& position) {
                                          : nullptr;
 }
 
+template <typename Strategy>
+Element* TableElementJustBeforeAlgorithm(
+    const PositionTemplate<Strategy>& position) {
+  const PositionTemplate<Strategy> upstream =
+      MostBackwardCaretPosition(position);
+  return IsDisplayInsideTable(upstream.AnchorNode()) &&
+                 upstream.AtLastEditingPositionForNode()
+             ? static_cast<Element*>(upstream.AnchorNode())
+             : nullptr;
+}
+
 }  // namespace
 
 Node* HighestNodeToRemoveInPruning(Node* node, const Node* exclude_node) {
@@ -279,11 +290,11 @@ Element* TableElementJustAfter(const Position& position) {
 }
 
 Element* TableElementJustBefore(const Position& position) {
-  const Position upstream = MostBackwardCaretPosition(position);
-  return IsDisplayInsideTable(upstream.AnchorNode()) &&
-                 upstream.AtLastEditingPositionForNode()
-             ? static_cast<Element*>(upstream.AnchorNode())
-             : nullptr;
+  return TableElementJustBeforeAlgorithm(position);
+}
+
+Element* TableElementJustBefore(const PositionInFlatTree& position) {
+  return TableElementJustBeforeAlgorithm(position);
 }
 
 Node* EnclosingNodeOfType(const Position& position,

@@ -16706,6 +16706,7 @@ Files:
   native/dom/color_input_type.h
   native/dom/css_style_declaration.cc
   native/dom/css_style_declaration.h
+  native/dom/current_input_event.cc
   native/dom/data_object.cc
   native/dom/data_object.h
   native/dom/data_object_item.cc
@@ -17793,6 +17794,8 @@ Files:
   native/dom/dom_rect_list.h
   native/dom/dom_timer.cc
   native/dom/dom_timer.h
+  native/dom/drag_controller.cc
+  native/dom/drag_controller.h
   native/dom/edit_command.cc
   native/dom/edit_command.h
   native/dom/editing_commands_utilities.cc
@@ -17906,6 +17909,10 @@ Files:
   native/dom/search_input_type.cc
   native/dom/selection_adjuster.cc
   native/dom/selection_adjuster.h
+  native/dom/selection_controller.cc
+  native/dom/selection_controller.h
+  native/dom/selection_granularity.cc
+  native/dom/selection_granularity.h
   native/dom/selection_modifier.cc
   native/dom/selection_modifier.h
   native/dom/selection_modifier_line.cc
@@ -18052,6 +18059,9 @@ Copyright (C) 2009 Apple Inc. All Rights Reserved.
 Copyright (C) 2008 Apple Inc. All Rights Reserved.
 Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2009 Google Inc. All rights reserved.
+Copyright (C) 2007, 2009, 2010 Apple Inc. All rights reserved.
+Copyright (C) 2008 Google Inc.
+Copyright (C) 2007, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2007 Apple, Inc.  All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
     reserved.
@@ -18059,6 +18069,9 @@ Copyright (C) 2004 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2008, 2009, 2010, 2011 Google Inc. All rights reserved.
 Copyright (C) 2011 Igalia S.L.
 Copyright (C) 2011 Motorola Mobility. All rights reserved.
+Copyright (C) 2004, 2006, 2007 Apple Inc. All rights reserved.
+Copyright (C) 2007 Alp Toker <alp@atoker.com>
+Copyright (C) 2010 Torch Mobile (Beijing) Co. Ltd. All rights reserved.
 Copyright (C) 2006, 2007 Apple, Inc.  All rights reserved.
 Copyright (C) 2012 Google, Inc.  All rights reserved.
 Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All rights
@@ -18087,9 +18100,6 @@ Copyright (C) 2006, 2008, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2012 Research In Motion Limited. All rights reserved.
 Copyright (C) 2007, 2010, 2011, 2012, 2013 Apple Inc. All rights reserved.
 Copyright (C) 2010 Google Inc. All rights reserved.
-Copyright (C) 2004, 2006, 2007 Apple Inc. All rights reserved.
-Copyright (C) 2007 Alp Toker <alp@atoker.com>
-Copyright (C) 2010 Torch Mobile (Beijing) Co. Ltd. All rights reserved.
 Copyright (C) 2004, 2006, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
@@ -18109,13 +18119,13 @@ Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2011, 2012 Apple Inc.
 Copyright (C) 2009 Torch Mobile, Inc.
 Copyright (C) 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2006, 2008, 2010 Apple Inc. All rights reserved.
+Copyright (C) 2004, 2005, 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012 Apple Inc. All
     rights reserved.
 Copyright (C) 2005 Alexey Proskuryakov.
 Copyright (C) 2004, 2006, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2013 Intel Corporation. All rights reserved.
 Portions Copyright (c) 2011 Motorola Mobility, Inc.  All rights reserved.
-Copyright (C) 2004, 2005, 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2006, 2007, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2013 Google, Inc.
 Copyright (C) 2007 Alexey Proskuryakov <ap@webkit.org>
@@ -18144,7 +18154,6 @@ Copyright (C) 2007 Eric Seidel <eric@webkit.org>
 Copyright (C) 2003, 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2009, 2012 Google Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2007, 2009 Apple Inc. All rights reserved.
-Copyright (C) 2007, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) Research In Motion Limited 2010. All rights reserved.
 Copyright (C) 2011 Google, Inc.  All rights reserved.
@@ -19671,6 +19680,7 @@ Files:
   native/dom/scroll_manager.h
   native/dom/select_type.cc
   native/dom/select_type.h
+  native/dom/selection_controller.cc
   native/dom/selector_checker.cc
   native/dom/selector_checker.h
   native/dom/shadow_root.cc
@@ -20160,6 +20170,13 @@ Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies).
 Copyright (C) 2004, 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2007, 2008, 2009, 2012 Apple Inc. All rights
     reserved.
+Copyright (C) 2003, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+    reserved.
+(C) 2000 Stefan Schimanski (1Stein@gmx.de)
+Copyright (C) 2012 Samsung Electronics. All rights reserved.
+Copyright (C) 2004, 2005, 2008 Nikolas Zimmermann <zimmermann@kde.org>
+Copyright (C) 2004, 2005, 2007 Rob Buis <buis@kde.org>
+Copyright (C) 2007 Eric Seidel <eric@webkit.org>
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2013 Apple Inc. All rights
     reserved.
 Copyright (C) 2004-2008, 2013, 2014 Apple Inc. All rights reserved.
@@ -20169,14 +20186,12 @@ Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Apple Inc. All rights
 (C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc.
     All rights reserved.
-Copyright (C) 2012 Samsung Electronics. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
     All rights reserved.
 Copyright (C) 2013 Google Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
     reserved.
 Copyright (C) 2004, 2006, 2009, 2010 Apple Inc. All rights reserved.
-(C) 2000 Stefan Schimanski (1Stein@gmx.de)
 Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
     1999 Lars Knoll <knoll@kde.org>
     1999 Antti Koivisto <koivisto@kde.org>
@@ -20205,8 +20220,6 @@ Copyright (C) 2006, 2007, 2009, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2008, 2010 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2012, Samsung Electronics. All rights reserved.
 Copyright (C) 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
-Copyright (C) 2003, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
-    reserved.
 Copyright (C) 2004, 2005, 2006, 2009, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2008, 2009, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2008, 2009, 2010 Apple Inc. All rights reserved.
@@ -20247,7 +20260,6 @@ Copyright (C) 2003, 2004, 2005, 2006, 2007, 2010 Apple Inc. All rights
 Copyright (C) Research In Motion Limited 2009-2010. All rights reserved.
 Copyright (C) 2004, 2005, 2007 Nikolas Zimmermann <zimmermann@kde.org>
 Copyright (C) 2004, 2005, 2007, 2008, 2009 Rob Buis <buis@kde.org>
-Copyright (C) 2007 Eric Seidel <eric@webkit.org>
 Copyright (C) 2009 Google, Inc.
 Copyright (C) 2004, 2005, 2006, 2007, 2009, 2010 Apple Inc. All rights
     reserved.
@@ -20276,8 +20288,6 @@ Copyright (C) 2004, 2006, 2007 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2007 Apple Inc. All rights reserved.
 Copyright (C) 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2008 David Smith <catfish.man@gmail.com>
-Copyright (C) 2004, 2005, 2008 Nikolas Zimmermann <zimmermann@kde.org>
-Copyright (C) 2004, 2005, 2007 Rob Buis <buis@kde.org>
 Copyright (C) 2005, 2006, 2007, 2008, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2008, 2010, 2013 Apple Inc. All rights reserved.
 Copyright (C) 2010 Patrick Gansterer <paroga@paroga.com>
@@ -20312,6 +20322,7 @@ Copyright (C) 2005, 2006, 2009 Apple Inc. All rights reserved.
 (C) 2000 Frederik Holljen (frederik.holljen@hig.no)
 Copyright (C) 2013 Google, Inc.
 Copyright (C) 2003, 2006, 2010 Apple Inc. All rights reserved.
+Copyright (C) 2006, 2008, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2008 Apple Inc. All rights reserved.
@@ -20365,7 +20376,6 @@ Copyright (C) 2011 Dirk Schulze <krit@webkit.org>
 Copyright (C) 2006, 2007 Apple Inc. All rights reserved.
 (C) 2008 Torch Mobile Inc. All rights reserved.
     (http://www.torchmobile.com/)
-Copyright (C) 2006, 2008, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc.
     All rights reserved.
 Copyright (C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
@@ -23695,6 +23705,7 @@ Files of mitto:
   native/dom/scroll_manager.h
   native/dom/select_type.cc
   native/dom/select_type.h
+  native/dom/selection_controller.cc
   native/dom/selector_checker.cc
   native/dom/selector_checker.h
   native/dom/shadow_root.cc
