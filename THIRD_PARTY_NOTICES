@@ -17264,6 +17264,8 @@ Files:
   native/dom/multipart_parser.cc
   native/dom/multipart_parser.h
   native/dom/navigation_client.h
+  native/dom/navigation_scroll.cc
+  native/dom/navigation_scroll.h
   native/dom/node_list.cc
   native/dom/node_list.h
   native/dom/origin.cc
@@ -19107,6 +19109,8 @@ version of this file under any of the LGPL, the MPL or the GPL.
 
 ================================================================================
 Files:
+  native/dom/navigation_scroll.cc
+  native/dom/navigation_scroll.h
   native/layout/box_fragment_painter.cc
   native/layout/box_fragment_painter.h
   native/layout/map_coordinates.cc
@@ -19138,6 +19142,7 @@ Other contributors:
     Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>
     Josh Soref <timeless@mac.com>
     Boris Zbarsky <bzbarsky@mit.edu>
+Copyright (C) 2003, 2009, 2012 Apple Inc. All rights reserved.
 Other contributors:
     Robert O'Callahan <roc+@cs.cmu.edu>
     David Baron <dbaron@dbaron.org>
@@ -19146,7 +19151,6 @@ Other contributors:
     Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>
     Josh Soref <timeless@mac.com>
     Boris Zbarsky <bzbarsky@mit.edu>
-Copyright (C) 2003, 2009, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2013 Intel Corporation. All rights reserved.
 Copyright (C) 2006, 2007, 2008 Apple Inc. All rights reserved.
 
@@ -19471,6 +19475,8 @@ Files:
   native/dom/mutation_observer.h
   native/dom/named_node_map.cc
   native/dom/named_node_map.h
+  native/dom/navigation_scroll.cc
+  native/dom/navigation_scroll.h
   native/dom/node.cc
   native/dom/node.h
   native/dom/node_iterator.cc
@@ -23406,6 +23412,8 @@ Files of mitto:
   native/dom/mutation_observer.h
   native/dom/named_node_map.cc
   native/dom/named_node_map.h
+  native/dom/navigation_scroll.cc
+  native/dom/navigation_scroll.h
   native/dom/navigator.h
   native/dom/node.cc
   native/dom/node.h
