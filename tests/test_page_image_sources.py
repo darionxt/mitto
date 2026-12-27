@@ -44,6 +44,8 @@ _OTHER_HEADERS = ("host", "user-agent", "connection")
 class _PageHandler(http.server.BaseHTTPRequestHandler):
     """Serves `_PAGE` at "/page" and an image at any path with a key in its name, such as "/w-100-k1x.png".
 
+    One whose name starts with "broken" is no image.
+
     "/asked/<key>" lists the images with that key that were asked for, in order, each with its request's headers.
     "/hold/<key>/<count>" has those that come after it answered only once `count` of that key were asked for.
     """
@@ -64,7 +66,7 @@ class _PageHandler(http.server.BaseHTTPRequestHandler):
             with self._lock:
                 self._held[rest[0]] = int(rest[1])
         else:
-            content_type, body = "image/png", _IMAGE
+            content_type, body = "image/png", b"-" if name.startswith("broken") else _IMAGE
             self._note_image(name)
         self.send_response(200)
         self.send_header("Content-Type", content_type)

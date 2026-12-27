@@ -45,7 +45,9 @@
       return image.id + "=" + (file.length > 2 ? file[1] : file[0]) + "/" + image.naturalWidth;
     }).join(" ");
     addEventListener("resize", () => say("resize " + now()));
-    document.addEventListener("load", (event) => { if (event.target.id) say("load " + event.target.id); }, true);
+    for (const type of ["load", "error"]) {
+      document.addEventListener(type, (event) => { if (event.target.id) say(type + " " + event.target.id); }, true);
+    }
     const query = matchMedia("(min-width: 250px)");
     query.onchange = () => say("change " + now());
     </script>`;
@@ -112,6 +114,8 @@
     (element) => { element.style.display = "none"; },
     (element) => { element.style.display = ""; element.style.width = "300px"; },
   ]);
+  await play("a width, a broken larger one",
+    `<img id=b sizes=100vw srcset="/b-100-KEY.png 100w, /broken-300-KEY.png 300w">`, [width(300), width(100)]);
   await play("a width, another source without srcset", byViewport["a width"], [
     (element, inner) => {
       inner.document.images[0].src = "/w-src-k0x.png";
