@@ -62,6 +62,9 @@ class HTMLLabelElement final : public HTMLElement {
   using HTMLElement::Focus;
   void Focus(const FocusParams& params) override;
 
+  // Element's: the element it labels follows it.
+  void SetHovered(bool hovered) override;
+
   // Node's: Blink's activation behaviour, which a label has while it labels
   // an element with CleanUpActivationBehavior, and always without it, and
   // which does nothing itself: its default handler of a click does it.

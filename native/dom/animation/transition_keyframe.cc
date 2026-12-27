@@ -21,10 +21,12 @@ TransitionKeyframe::TransitionKeyframe(
     CssPropertyValue property,
     scoped_refptr<const ComputedStyle> style,
     scoped_refptr<const ComputedStyle> controls_style,
+    const InterpolationType* type,
     bool is_attr_tainted)
     : property_(std::move(property)),
       style_(std::move(style)),
       controls_style_(std::move(controls_style)),
+      type_(type),
       is_attr_tainted_(is_attr_tainted) {}
 
 TransitionKeyframe::TransitionKeyframe(const TransitionKeyframe&) = default;
@@ -45,6 +47,10 @@ scoped_refptr<const ComputedStyle> TransitionKeyframe::ControlsStyle() const {
 
 bool TransitionKeyframe::JumpsHalfway() const {
   return !style_;
+}
+
+const InterpolationType* TransitionKeyframe::TypeOfValues() const {
+  return type_;
 }
 
 bool TransitionKeyframe::IsAttrTainted() const {

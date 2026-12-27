@@ -77,6 +77,48 @@ TEST(ScrollOffsetAnimationCurveTest, BeforeAndAfter) {
                   .GetValue(base::TimeDelta()) == gfx::PointF(5, 100));
 }
 
+// Of a key, however far it goes.
+TEST(ScrollOffsetAnimationCurveTest, AKeysScrollTakesNineSixtieths) {
+  for (const float distance : {1.f, 40.f, 5000.f}) {
+    ScrollOffsetAnimationCurve curve(
+        gfx::PointF(0, distance),
+        ScrollOffsetAnimationCurve::ScrollType::kKeyboard);
+    curve.SetInitialValue(gfx::PointF());
+    EXPECT_EQ(curve.Duration().InMilliseconds(), 150);
+    // `ease-in-out` is the same from both ends.
+    EXPECT_EQ(base::ClampRound(curve.GetValue(base::Milliseconds(75)).y() * 2),
+              base::ClampRound(distance));
+    EXPECT_TRUE(curve.GetValue(base::Milliseconds(30)).y() < distance / 5);
+    EXPECT_EQ(curve.GetValue(base::Milliseconds(150)).y(), distance);
+  }
+}
+
+// As cc's UpdateTarget test has it: it goes on from where it is, without a
+// jump, and is at the new target nine sixtieths later.
+TEST(ScrollOffsetAnimationCurveTest, UpdateTarget) {
+  ScrollOffsetAnimationCurve curve(
+      gfx::PointF(0, 40), ScrollOffsetAnimationCurve::ScrollType::kKeyboard);
+  curve.SetInitialValue(gfx::PointF());
+  constexpr base::TimeDelta kTurn = base::Milliseconds(75);
+  const float before = curve.GetValue(kTurn).y();
+  curve.UpdateTarget(kTurn, gfx::PointF(0, 80));
+  EXPECT_EQ(curve.GetValue(kTurn).y(), before);
+  EXPECT_EQ(curve.Duration().InMilliseconds(), 225);
+  // It is faster than one that starts at rest.
+  EXPECT_TRUE(curve.GetValue(base::Milliseconds(90)).y() > before + 5);
+  EXPECT_EQ(curve.GetValue(base::Milliseconds(225)).y(), 80.f);
+
+  // The same target changes nothing.
+  curve.UpdateTarget(base::Milliseconds(100), gfx::PointF(0, 80));
+  EXPECT_EQ(curve.Duration().InMilliseconds(), 225);
+
+  // One where it has come to ends it.
+  const gfx::PointF place = curve.GetValue(base::Milliseconds(120));
+  curve.UpdateTarget(base::Milliseconds(120), place);
+  EXPECT_EQ(curve.Duration().InMilliseconds(), 120);
+  EXPECT_TRUE(curve.GetValue(base::Milliseconds(200)) == place);
+}
+
 }  // namespace
 
 }  // namespace mitto

@@ -92,7 +92,8 @@ class KeyboardEventManager {
   // What `event`, which no listener canceled and no element handled, does in
   // `frame`'s document, whose it is: the editor's commands, the text that the
   // key types, Tab, which moves the focus, as the arrow keys, Home and End do
-  // in a focusgroup, and Escape, which is a close request.
+  // in a focusgroup, Escape, which is a close request, and the keys that
+  // scroll.
   static void DefaultKeyboardEventHandler(Frame& frame, KeyboardEvent& event);
 };
 

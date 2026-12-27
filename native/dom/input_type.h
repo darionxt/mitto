@@ -266,6 +266,9 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   virtual void DispatchSearchEvent();
   // InputTypeView's, before the element's blur event.
   virtual void HandleBlurEvent() {}
+  // InputTypeView's, for an event that nothing of the element has handled,
+  // before the element's base class gets it.
+  virtual void ForwardEvent(Event& event) {}
   // Whether `event`, which nothing has handled, submits the element's form, as
   // Enter's keypress does.
   virtual bool ShouldSubmitImplicitly(const Event& event) const;

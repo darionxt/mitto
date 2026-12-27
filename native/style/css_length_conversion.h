@@ -131,6 +131,9 @@ double ComputePercentage(const CssPrimitiveValue& value,
                          const CssLengthResolver& resolver);
 double ComputeDegrees(const CssPrimitiveValue& value,
                       const CssLengthResolver& resolver);
+// Also beyond the largest angle that a property can have.
+double ComputeUnclampedDegrees(const CssPrimitiveValue& value,
+                               const CssLengthResolver& resolver);
 double ComputeSeconds(const CssPrimitiveValue& value,
                       const CssLengthResolver& resolver);
 double ComputeDotsPerPixel(const CssPrimitiveValue& value,

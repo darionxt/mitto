@@ -65,6 +65,10 @@ class TextFieldInputType : public InputType {
   // A line break that the user types too, whose textInput event a listener may
   // have stopped the propagation of.
   bool ShouldSubmitImplicitly(const Event& event) const override;
+  // Its text scrolls back to where it starts once the field loses the focus.
+  // Blink passes the events of a mouse on to a spin button and to the inner
+  // editor here too, which wait for input.
+  void ForwardEvent(Event& event) override;
   // Its arrow comes or goes.
   void ListAttributeTargetChanged() override;
   bool SupportsReadOnly() const override;

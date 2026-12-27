@@ -287,6 +287,14 @@ void Element::SetActive(bool active) {
   PseudoStateChanged(CssPseudoType::kActive);
 }
 
+void Element::SetHovered(bool hovered) {
+  if (is_hovered_ == hovered) {
+    return;
+  }
+  is_hovered_ = hovered;
+  PseudoStateChanged(CssPseudoType::kHover);
+}
+
 void Element::FocusStateChanged() {
   PseudoStateChanged(CssPseudoType::kFocus);
   PseudoStateChanged(CssPseudoType::kFocusVisible);
@@ -700,6 +708,9 @@ void Element::UpdateSelectionOnFocus(SelectionBehaviorOnFocus behavior,
     FrameSelection& selection = document.EnsureFrameSelection();
     if (selection.ComputeVisibleSelectionInDomTree().RootEditableElement() ==
         this) {
+      if (!options.prevent_scroll) {
+        selection.RevealSelection();
+      }
       return;
     }
     // This runs after FocusController::SetFocusedElement(), and the focus
@@ -707,8 +718,9 @@ void Element::UpdateSelectionOnFocus(SelectionBehaviorOnFocus behavior,
     selection.SetSelection(SelectionInDomTree::Collapsed(
                                Position::FirstPositionInOrBeforeNode(*this)),
                            SelectionFocus::kDoNotSet);
-    // Then Blink scrolls the caret into view, unless `options` prevent it,
-    // which waits for the caret's place.
+    if (!options.prevent_scroll) {
+      selection.RevealSelection();
+    }
     return;
   }
   // Blink leaves the box of a frame or a plugin where it is.

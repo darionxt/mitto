@@ -52,7 +52,7 @@ void CustomProperty::ApplyInherit(StyleResolverState& state) const {
 
 void CustomProperty::ApplyValue(StyleResolverState& state,
                                 const CssValue& value,
-                                bool is_attr_tainted) const {
+                                const CustomPropertyMarks& marks) const {
   DCHECK(!DynamicTo<CssWideKeywordValue>(&value));
   state.builder().SetHasVariableDeclaration();
 
@@ -103,8 +103,8 @@ void CustomProperty::ApplyValue(StyleResolverState& state,
   registered = style_builder_converter::ConvertRegisteredPropertyValue(
       state, *registered, context);
   scoped_refptr<const CssVariableData> data = RegisteredVariableData(
-      *registered, /*is_animation_tainted=*/false,
-      is_attr_tainted ||
+      *registered, marks.is_animation_tainted,
+      marks.is_attr_tainted ||
           (declaration && declaration->VariableData().IsAttrTainted()));
   Set(state, std::move(data), std::move(registered));
 }

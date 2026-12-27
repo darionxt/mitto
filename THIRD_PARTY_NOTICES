@@ -16526,6 +16526,7 @@ Files:
   native/dom/box_tree.h
   native/dom/container_query_evaluator.cc
   native/dom/document_focus.cc
+  native/dom/document_user_action.cc
   native/dom/editing_utilities.cc
   native/dom/element_from_point.cc
   native/dom/event_dispatcher.cc
@@ -16956,6 +16957,8 @@ Files:
   native/layout/paint_layer.h
   native/layout/position_for_point.cc
   native/layout/position_for_point.h
+  native/layout/scroll_animator.cc
+  native/layout/scroll_animator.h
   native/layout/scrollable_area.cc
   native/layout/scrollable_area.h
   native/layout/svg/layout_svg_model_object.cc
@@ -16981,6 +16984,7 @@ Files:
   native/style/css_to_length_conversion_data.cc
   native/style/css_to_length_conversion_data.h
   native/style/interpolation/composite_operation.h
+  native/style/interpolation/interpolable_transform.cc
   native/style/length_functions.cc
   native/style/length_functions.h
   native/style/shadow_list.cc
@@ -17074,6 +17078,7 @@ Copyright (C) 1999 Lars Knoll (knoll@kde.org)
 (C) 2007 David Smith (catfish.man@gmail.com)
 Copyright (C) 2003-2013 Apple Inc. All rights reserved.
 Copyright (C) Research In Motion Limited 2010. All rights reserved.
+Copyright (c) 2011, Google Inc. All rights reserved.
 (C) 2004-2005 Allan Sandfeld Jensen (kde@carewolf.com)
 Copyright (C) 2006, 2007 Nicholas Shanks (webkit@nickshanks.com)
 Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc.
@@ -17854,6 +17859,8 @@ Files:
   native/dom/insert_text_command.cc
   native/dom/insert_text_command.h
   native/dom/local_caret_rect.cc
+  native/dom/machine_cursor.cc
+  native/dom/machine_cursor.h
   native/dom/markup_serializer.cc
   native/dom/markup_serializer.h
   native/dom/message_channel.cc
@@ -17894,6 +17901,8 @@ Files:
   native/dom/resource.h
   native/dom/scripting_attributes.cc
   native/dom/scripting_attributes.h
+  native/dom/scroll_manager.cc
+  native/dom/scroll_manager.h
   native/dom/search_input_type.cc
   native/dom/selection_adjuster.cc
   native/dom/selection_adjuster.h
@@ -18098,6 +18107,7 @@ Copyright (C) 2009, 2010, 2011 Google Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2011, 2012 Apple Inc.
     All rights reserved.
 Copyright (C) 2009 Torch Mobile, Inc.
+Copyright (C) 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2006, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012 Apple Inc. All
     rights reserved.
@@ -18133,7 +18143,6 @@ Copyright (C) 2003, 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2007 Eric Seidel <eric@webkit.org>
 Copyright (C) 2003, 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2009, 2012 Google Inc. All rights reserved.
-Copyright (C) 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2004, 2006, 2007, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2009, 2010 Apple Inc. All rights reserved.
@@ -18253,6 +18262,7 @@ Files:
   native/dom/document_parser.h
   native/dom/document_script_runner.cc
   native/dom/document_script_runner.h
+  native/dom/document_user_action.cc
   native/dom/dom_string_list.cc
   native/dom/dom_string_list.h
   native/dom/element_from_point.cc
@@ -19410,6 +19420,7 @@ Files:
   native/dom/document_parser.h
   native/dom/document_type.cc
   native/dom/document_type.h
+  native/dom/document_user_action.cc
   native/dom/dom_implementation.cc
   native/dom/dom_implementation.h
   native/dom/dom_matrix_read_only.cc
@@ -19656,6 +19667,8 @@ Files:
   native/dom/script_loader.h
   native/dom/scripting_attributes.cc
   native/dom/scripting_attributes.h
+  native/dom/scroll_manager.cc
+  native/dom/scroll_manager.h
   native/dom/select_type.cc
   native/dom/select_type.h
   native/dom/selector_checker.cc
@@ -23417,6 +23430,7 @@ Files of mitto:
   native/dom/document_parser.h
   native/dom/document_type.cc
   native/dom/document_type.h
+  native/dom/document_user_action.cc
   native/dom/dom_implementation.cc
   native/dom/dom_implementation.h
   native/dom/dom_matrix_read_only.cc
@@ -23677,6 +23691,8 @@ Files of mitto:
   native/dom/script_loader.h
   native/dom/scripting_attributes.cc
   native/dom/scripting_attributes.h
+  native/dom/scroll_manager.cc
+  native/dom/scroll_manager.h
   native/dom/select_type.cc
   native/dom/select_type.h
   native/dom/selector_checker.cc

@@ -73,6 +73,7 @@ namespace mitto {
 class Document;
 enum class FetchReferrerPolicy;
 class Frame;
+class LazyLoadFrameObserver;
 class PermissionsPolicy;
 class Window;
 
@@ -268,13 +269,10 @@ class HTMLFrameOwnerElement : public HTMLElement {
   // runs scripts. The navigation that waits takes the place of the frame's
   // entry for `replace_current_item`.
   bool LazyLoadIfPossible(const GURL& url, bool replace_current_item = false);
-  // LazyLoadFrameObserver::LoadImmediately(): the navigation that waits goes.
-  void LoadLazyFrameImmediately();
   // HTMLFrameOwnerElement::ReferrerPolicyAttribute(): the referrer policy that
   // an iframe's referrerpolicy gives the navigation that it starts, which no
   // other element has.
   FetchReferrerPolicy ReferrerPolicyAttribute() const;
-  bool IsLazyLoadPending() const { return lazy_load_url_.has_value(); }
   // Tells the document of the frame of a change, which an SVG document can
   // refuse.
   void SetFrameZoom(float zoom);
@@ -306,16 +304,9 @@ class HTMLFrameOwnerElement : public HTMLElement {
   // DoesParentAllowLazyLoadingChildren(), then false once the element has
   // lazy loaded its frame or said loading=eager.
   bool should_lazy_load_children_;
-  // Whether the element has had a LazyLoadFrameObserver, which a frame that it
-  // makes later does not wait for, as Blink keeps the observer.
-  bool has_lazy_load_observer_ = false;
-  // The URL that the frame's navigation waits with, and the number of the
-  // wait, which a later one or a cancel takes the place of.
-  std::optional<GURL> lazy_load_url_;
-  // Value-initialized, FetchReferrerPolicy::kDefault.
-  FetchReferrerPolicy lazy_load_referrer_policy_{};
-  bool lazy_load_replace_current_item_ = false;
-  uint64_t lazy_load_number_ = 0;
+  // Null until a frame of the element could be lazy. It stays then, and a frame
+  // that the element makes later does not wait.
+  cppgc::Member<LazyLoadFrameObserver> lazy_load_frame_observer_;
 };
 
 }  // namespace mitto

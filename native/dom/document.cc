@@ -166,6 +166,7 @@
 #include "mitto/dom/id_target_observer.h"
 #include "mitto/dom/intersection_observer_controller.h"
 #include "mitto/dom/layout_tree_builder.h"
+#include "mitto/dom/lazy_load_media_observer.h"
 #include "mitto/dom/mathml_element.h"
 #include "mitto/dom/media_query_list.h"
 #include "mitto/dom/media_query_matcher.h"
@@ -451,6 +452,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(plugin_updates_);
   visitor->Trace(style_images_);
   visitor->Trace(frame_scrolling_);
+  visitor->Trace(lazy_load_media_observer_);
   visitor->Trace(media_query_matcher_);
   visitor->Trace(navigation_scroll_);
   visitor->Trace(render_blocking_resource_manager_);
@@ -465,6 +467,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   invoked_popovers_.Trace(visitor);
   visitor->Trace(popover_removal_root_);
   visitor->Trace(focused_element_);
+  visitor->Trace(hover_element_);
   visitor->Trace(sequential_focus_navigation_starting_point_);
   autofocus_candidates_.Trace(visitor);
   last_focused_radio_buttons_.Trace(visitor);
@@ -2807,8 +2810,10 @@ void Document::RemoveFromTopLayer(Element& element) {
     return;
   }
   const bool is_dialog = IsLeavingTopLayer(element, TopLayerReason::kDialog);
-  dialogs_leaving_top_layer_.EraseIf(is_element);
-  popovers_leaving_top_layer_.EraseIf(is_element);
+  ChangeIsInTopLayer(element, [&] {
+    dialogs_leaving_top_layer_.EraseIf(is_element);
+    popovers_leaving_top_layer_.EraseIf(is_element);
+  });
   // Element::SetIsInTopLayer()
   if (element.IsConnected()) {
     element.PseudoStateChanged(is_dialog ? CssPseudoType::kDialogInTopLayer
@@ -3379,6 +3384,14 @@ FrameScrolling& Document::EnsureFrameScrolling() {
     frame_scrolling_ = bindings::MakeGarbageCollected<FrameScrolling>(*this);
   }
   return *frame_scrolling_;
+}
+
+LazyLoadMediaObserver& Document::EnsureLazyLoadMediaObserver() {
+  if (!lazy_load_media_observer_) {
+    lazy_load_media_observer_ =
+        bindings::MakeGarbageCollected<LazyLoadMediaObserver>();
+  }
+  return *lazy_load_media_observer_;
 }
 
 NavigationScroll& Document::EnsureNavigationScroll() {
