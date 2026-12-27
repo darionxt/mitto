@@ -24,12 +24,14 @@
 
 #include "base/strings/strcat.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/element_geometry.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/form_data.h"
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/image_loader.h"
+#include "ui/gfx/geometry/size.h"
 #include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
@@ -120,39 +122,43 @@ void ImageInputType::EnsurePrimaryContent() {
 }
 
 uint32_t ImageInputType::Width() const {
-  if (const std::u16string* const value =
-          GetElement().FindAttribute(u"width")) {
+  if (!GetElement().GetLayoutObject()) {
+    // Check the attribute first for an explicit pixel value.
+    const std::u16string* const value = GetElement().FindAttribute(u"width");
     if (const std::optional<uint32_t> width =
-            ParseHTMLNonNegativeInteger(*value)) {
+            value ? ParseHTMLNonNegativeInteger(*value) : std::nullopt) {
       return *width;
     }
+
+    // If the image is available, use its width.
+    const ImageLoader* const image_loader = GetElement().GetImageLoader();
+    if (image_loader && image_loader->GetContent()) {
+      return image_loader->DensityCorrectedNaturalSize(1).width();
+    }
   }
-  const ImageLoader* const image_loader = GetElement().GetImageLoader();
-  if (!image_loader || !image_loader->GetContent()) {
-    return 0;
-  }
-  uint32_t width = 0;
-  uint32_t height = 0;
-  image_loader->DensityCorrectedNaturalSize(1, width, height);
-  return width;
+  return ContentBoxSizeOfImageInput(GetElement(),
+                                    "HTMLInputElement.prototype.width")
+      .width();
 }
 
 uint32_t ImageInputType::Height() const {
-  if (const std::u16string* const value =
-          GetElement().FindAttribute(u"height")) {
+  if (!GetElement().GetLayoutObject()) {
+    // Check the attribute first for an explicit pixel value.
+    const std::u16string* const value = GetElement().FindAttribute(u"height");
     if (const std::optional<uint32_t> height =
-            ParseHTMLNonNegativeInteger(*value)) {
+            value ? ParseHTMLNonNegativeInteger(*value) : std::nullopt) {
       return *height;
     }
+
+    // If the image is available, use its height.
+    const ImageLoader* const image_loader = GetElement().GetImageLoader();
+    if (image_loader && image_loader->GetContent()) {
+      return image_loader->DensityCorrectedNaturalSize(1).height();
+    }
   }
-  const ImageLoader* const image_loader = GetElement().GetImageLoader();
-  if (!image_loader || !image_loader->GetContent()) {
-    return 0;
-  }
-  uint32_t width = 0;
-  uint32_t height = 0;
-  image_loader->DensityCorrectedNaturalSize(1, width, height);
-  return height;
+  return ContentBoxSizeOfImageInput(GetElement(),
+                                    "HTMLInputElement.prototype.height")
+      .height();
 }
 
 }  // namespace mitto

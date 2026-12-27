@@ -36,9 +36,7 @@ UnpositionedListMarker::UnpositionedListMarker(const BlockNode& node)
 LayoutUnit UnpositionedListMarker::InlineOffset(
     LayoutUnit marker_inline_size) const {
   DCHECK(marker_);
-  return list_marker::InlineOffsetOutside(
-      marker_->Style(), list_marker::ListItemOf(*marker_).Style(),
-      marker_inline_size);
+  return list_marker::InlineOffsetOutside(*marker_, marker_inline_size);
 }
 
 const LayoutResult* UnpositionedListMarker::Layout(

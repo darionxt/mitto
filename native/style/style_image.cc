@@ -181,11 +181,20 @@ class Resolver {
           ResolveColor(&image->color()));
     }
     if (const auto* const image = DynamicTo<CssCrossfadeValue>(&value)) {
+      Value from = Resolve(image->FromImage(), in_image_set);
+      Value to = Resolve(image->ToImage(), in_image_set);
+      Primitive weight = in_image_set
+                             ? base::WrapRefCounted(&image->Percentage())
+                             : ResolveWeight(image->Percentage());
+      // CSSCrossfadeValue::ResolveValuesIfNeeded(): one with nothing to resolve
+      // stays itself, as the boxes of all the elements that the declaration is
+      // for are clients of the same one (StyleImages::AddClient()).
+      if (from == &image->FromImage() && to == &image->ToImage() &&
+          weight == &image->Percentage()) {
+        return base::WrapRefCounted(&value);
+      }
       return base::MakeRefCounted<CssCrossfadeValue>(
-          Resolve(image->FromImage(), in_image_set),
-          Resolve(image->ToImage(), in_image_set),
-          in_image_set ? base::WrapRefCounted(&image->Percentage())
-                       : ResolveWeight(image->Percentage()));
+          std::move(from), std::move(to), std::move(weight));
     }
     if (const auto* const set = DynamicTo<CssImageSetValue>(&value)) {
       std::vector<CssImageSetValue::Option> options = set->Options();

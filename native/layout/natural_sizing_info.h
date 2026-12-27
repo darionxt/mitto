@@ -41,7 +41,16 @@
 namespace mitto {
 
 struct NaturalSizingInfo {
+  static NaturalSizingInfo None() { return {{}, {}, false, false}; }
+  // Of the size, with its ratio.
+  static NaturalSizingInfo MakeFixed(const gfx::SizeF& natural_size) {
+    return {natural_size, natural_size, true, true};
+  }
+
+  bool operator==(const NaturalSizingInfo&) const = default;
+
   gfx::SizeF size;
+  // Empty for none.
   gfx::SizeF aspect_ratio;
   bool has_width = true;
   bool has_height = true;
@@ -67,6 +76,14 @@ struct PhysicalNaturalSizingInfo {
   bool has_width = true;
   bool has_height = true;
 };
+
+// The size that an object of these takes in a box of the default size, by the
+// default sizing algorithm with no size specified and a contain constraint:
+// https://www.w3.org/TR/css3-images/#default-sizing
+gfx::SizeF ConcreteObjectSize(const NaturalSizingInfo& sizing_info,
+                              const gfx::SizeF& default_object_size);
+PhysicalSize ConcreteObjectSize(const PhysicalNaturalSizingInfo& sizing_info,
+                                const PhysicalSize& default_object_size);
 
 }  // namespace mitto
 

@@ -74,6 +74,7 @@
 #include "mitto/fonts/simple_font_data.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/layout/layout_text_combine.h"
+#include "mitto/layout/list/list_marker.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/length.h"
@@ -328,17 +329,24 @@ bool IsDisclosureMarker(std::u16string_view counter_style) {
          counter_style == u"disclosure-closed";
 }
 
-// ListMarker::InlineMarginsForInside(), of a marker without `content`, which no
-// style holds yet. `list_item_style` is the marker's parent's.
-void SetMarginsOfInsideMarker(const ComputedStyle& list_item_style,
+// ListMarker::InlineMarginsForInside(). `list_item_style` is the marker's
+// parent's.
+void SetMarginsOfInsideMarker(Document& document,
+                              const ComputedStyle& list_item_style,
                               ComputedStyleBuilder& builder) {
+  if (builder.Content()) {
+    return;
+  }
   const ListStyleTypeData* const type = list_item_style.ListStyleType();
-  if (!type || !type->IsCounterStyle()) {
+  const bool is_image = list_marker::GeneratesImage(list_item_style, document);
+  if (!is_image && (!type || !type->IsCounterStyle())) {
     return;
   }
   float start = 0;
   float end = 0;
-  if (IsDisclosureMarker(type->GetCounterStyleName())) {
+  if (is_image) {
+    end = list_marker::kImageMargin;
+  } else if (IsDisclosureMarker(type->GetCounterStyleName())) {
     end = 0.4f * builder.GetFontDescription().specified_size;
   } else if (IsSymbolMarker(type->GetCounterStyleName())) {
     start = -1;
@@ -367,7 +375,8 @@ void SetMarginsOfInsideMarker(const ComputedStyle& list_item_style,
   }
 }
 
-void AdjustForMarker(const ComputedStyle& parent_style,
+void AdjustForMarker(Document& document,
+                     const ComputedStyle& parent_style,
                      ComputedStyleBuilder& builder) {
   if (builder.StyleType() != kPseudoIdMarker) {
     return;
@@ -375,7 +384,7 @@ void AdjustForMarker(const ComputedStyle& parent_style,
   // ComputedStyle::MarkerShouldBeInside().
   if (parent_style.Display() == EDisplay::kInlineListItem ||
       parent_style.ListStylePosition() == EListStylePosition::kInside) {
-    SetMarginsOfInsideMarker(parent_style, builder);
+    SetMarginsOfInsideMarker(document, parent_style, builder);
     return;
   }
   // Outside, it is a block container that does not break and keeps the spaces
@@ -678,7 +687,7 @@ void AdjustComputedStyle(const Element& element,
                              : EDisplay::kInline);
     }
 
-    AdjustForMarker(state.parent_style(), builder);
+    AdjustForMarker(element.GetDocument(), state.parent_style(), builder);
 
     if (pseudo_id != kPseudoIdScrollMarker) {
       AdjustForDisplay(is_element ? &element : nullptr, part,
