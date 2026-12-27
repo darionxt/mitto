@@ -161,13 +161,19 @@
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/html_select_element.h"
+#include "mitto/dom/html_text_area_element.h"
 #include "mitto/dom/html_video_element.h"
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/dom/sandbox_flags.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_elements.h"
+#include "mitto/dom/text_control_element.h"
+#include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/layout/flex/layout_flexible_box.h"
+#include "mitto/layout/forms/layout_text_control_inner_editor.h"
+#include "mitto/layout/forms/layout_text_control_multi_line.h"
+#include "mitto/layout/forms/layout_text_control_single_line.h"
 #include "mitto/layout/grid/layout_grid.h"
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_embedded_content.h"
@@ -376,6 +382,19 @@ LayoutImage* CreateImage(Element& element) {
   return image;
 }
 
+// `element` as the inner editor of the text control that it is in, or null.
+TextControlInnerEditorElement* AsInnerEditor(const Element& element) {
+  if (!element.IsInUserAgentShadowRoot()) {
+    return nullptr;
+  }
+  Element* const host = element.OwnerShadowHost();
+  const TextControlElement* const control =
+      host ? AsTextControl(*host) : nullptr;
+  TextControlInnerEditorElement* const inner_editor =
+      control ? control->InnerEditorElement() : nullptr;
+  return inner_editor == &element ? inner_editor : nullptr;
+}
+
 LayoutObject* CreateForInput(HTMLInputElement& input,
                              const ComputedStyle& style) {
   switch (input.GetInputType().type()) {
@@ -389,6 +408,7 @@ LayoutObject* CreateForInput(HTMLInputElement& input,
     case InputType::Type::kReset:
     case InputType::Type::kSubmit:
     case InputType::Type::kFile:
+      return MakeGarbageCollected<LayoutBlockFlow>(&input);
     case InputType::Type::kEmail:
     case InputType::Type::kNumber:
     case InputType::Type::kPassword:
@@ -396,7 +416,7 @@ LayoutObject* CreateForInput(HTMLInputElement& input,
     case InputType::Type::kTelephone:
     case InputType::Type::kText:
     case InputType::Type::kURL:
-      return MakeGarbageCollected<LayoutBlockFlow>(&input);
+      return MakeGarbageCollected<LayoutTextControlSingleLine>(&input);
     case InputType::Type::kCheckbox:
     case InputType::Type::kRadio:
       if (!style.IsDisplayListItem()) {
@@ -594,6 +614,10 @@ LayoutObject* CreateLayoutObject(Element& element, const ComputedStyle& style) {
   const auto tag =
       element.IsHTMLElement() ? kTags.find(element.LocalName()) : kTags.end();
   if (tag == kTags.end()) {
+    TextControlInnerEditorElement* const inner_editor = AsInnerEditor(element);
+    if (inner_editor && !HasNoBox(style)) {
+      return MakeGarbageCollected<LayoutTextControlInnerEditor>(inner_editor);
+    }
     return CreateForDisplay(element, style);
   }
 
@@ -691,7 +715,6 @@ LayoutObject* CreateLayoutObject(Element& element, const ComputedStyle& style) {
     case Tag::kButton:
       return CreateForButton(element, style);
     case Tag::kFieldset:
-    case Tag::kTextarea:
       return MakeGarbageCollected<LayoutBlockFlow>(&element);
     case Tag::kInput:
       return CreateForInput(static_cast<HTMLInputElement&>(element), style);
@@ -702,6 +725,9 @@ LayoutObject* CreateLayoutObject(Element& element, const ComputedStyle& style) {
       return MakeGarbageCollected<LayoutBlockFlow>(&element);
     case Tag::kSelect:
       return CreateForSelect(static_cast<HTMLSelectElement&>(element), style);
+    case Tag::kTextarea:
+      return MakeGarbageCollected<LayoutTextControlMultiLine>(
+          static_cast<HTMLTextAreaElement*>(&element));
 
     case Tag::kFrame:
     case Tag::kFrameset:

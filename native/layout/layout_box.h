@@ -146,6 +146,11 @@ class LayoutBox : public LayoutBoxModelObject {
   // axis where it has size containment, or else kIndefiniteSize.
   LayoutUnit OverrideIntrinsicContentInlineSize() const;
   LayoutUnit OverrideIntrinsicContentBlockSize() const;
+  // The size of its content that a form control has whatever is in it, or else
+  // kIndefiniteSize. Those of the controls other than text fields and
+  // textareas are not here yet.
+  LayoutUnit DefaultIntrinsicContentInlineSize() const;
+  LayoutUnit DefaultIntrinsicContentBlockSize() const;
 
   // The place and the size, as the last layout left them.
 

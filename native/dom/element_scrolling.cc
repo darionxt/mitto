@@ -6,6 +6,14 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013 Apple Inc.
 // All rights reserved.
 //           (C) 2007 Eric Seidel (eric@webkit.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2007 Samuel Weinig (sam@webkit.org)
+// Copyright (C) 2010 Google Inc. All rights reserved.
+// Copyright (C) 2008 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2012 Samsung Electronics. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -112,6 +120,7 @@
 //
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/frame/local_dom_window.cc
+// Upstream: third_party/blink/renderer/core/html/forms/html_input_element.cc
 // Upstream: third_party/blink/renderer/core/scroll/scrollable_area.cc
 // Upstream: third_party/blink/renderer/core/scroll/scrollable_area.h
 
@@ -132,6 +141,7 @@
 #include "mitto/dom/navigation_scroll.h"
 #include "mitto/dom/scroll_promise_resolver.h"
 #include "mitto/dom/style_engine.h"
+#include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/dom/window.h"
 #include "mitto/layout/adjust_for_absolute_zoom.h"
 #include "mitto/layout/casting.h"
@@ -389,11 +399,6 @@ void ScrollElement(Element& element,
     ScrollViewport(document, scroll, request, std::move(on_finish));
   } else if (LayoutBox* const box = element.GetLayoutBoxForScrolling()) {
     scroll(*box, box->Style().EffectiveZoom(), request, std::move(on_finish));
-  } else if (IsTextField(element) &&
-             static_cast<const HTMLInputElement&>(element)
-                     .InnerEditorValueLength() != 0) {
-    // Its value may not fit.
-    FrameScrolling::ReportKnownGap(member);
   }
 }
 
@@ -421,10 +426,16 @@ void Element::UpdateFocusDataOfSnapContainers() {
 }
 
 LayoutBox* Element::GetLayoutBoxForScrolling() const {
-  // TextControlElement's takes the box of the inner editor for a text field,
-  // which is no scroller in a Page yet.
+  // HTMLInputElement::GetLayoutBoxForScrolling(): a text field's inner editor
+  // scrolls.
+  if (IsTextField(*this)) {
+    if (const Element* const inner_editor =
+            static_cast<const HTMLInputElement*>(this)->InnerEditorElement()) {
+      return DynamicTo<LayoutBox>(inner_editor->GetLayoutObject());
+    }
+  }
   LayoutBox* const box = DynamicTo<LayoutBox>(GetLayoutObject());
-  return box && box->IsScrollContainer() && !IsTextField(*this) ? box : nullptr;
+  return box && box->IsScrollContainer() ? box : nullptr;
 }
 
 double Element::ScrollLeft() {

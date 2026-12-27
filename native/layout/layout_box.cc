@@ -41,6 +41,8 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/html_element.h"
+#include "mitto/dom/html_input_element.h"
+#include "mitto/dom/html_text_area_element.h"
 #include "mitto/layout/block_break_token.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/break_appeal.h"
@@ -48,6 +50,7 @@
 #include "mitto/layout/constraint_space.h"
 #include "mitto/layout/disable_layout_side_effects_scope.h"
 #include "mitto/layout/exclusions/exclusion_space.h"
+#include "mitto/layout/forms/layout_text_control.h"
 #include "mitto/layout/fragmentation_utils.h"
 #include "mitto/layout/geometry/writing_mode_converter.h"
 #include "mitto/layout/inline/fragment_items.h"
@@ -431,6 +434,37 @@ LayoutUnit LayoutBox::OverrideIntrinsicContentBlockSize() const {
   return ShouldApplyBlockSizeContainment()
              ? PixelsOf(Style().ContainIntrinsicBlockSize())
              : kIndefiniteSize;
+}
+
+LayoutUnit LayoutBox::DefaultIntrinsicContentInlineSize() const {
+  // ComputedStyle::ApplyControlFixedSize(): a Page fills in no form.
+  if (Style().FieldSizing() != EFieldSizing::kFixed) {
+    return kIndefiniteSize;
+  }
+  if (IsTextField()) {
+    return TextFieldIntrinsicInlineSize(
+        *static_cast<const HTMLInputElement*>(GetNode()), *this);
+  }
+  if (IsTextArea()) {
+    return TextAreaIntrinsicInlineSize(
+        *static_cast<const HTMLTextAreaElement*>(GetNode()), *this);
+  }
+  return kIndefiniteSize;
+}
+
+LayoutUnit LayoutBox::DefaultIntrinsicContentBlockSize() const {
+  if (Style().FieldSizing() != EFieldSizing::kFixed) {
+    return kIndefiniteSize;
+  }
+  if (IsTextField()) {
+    return TextFieldIntrinsicBlockSize(
+        *static_cast<const HTMLInputElement*>(GetNode()), *this);
+  }
+  if (IsTextArea()) {
+    return TextAreaIntrinsicBlockSize(
+        *static_cast<const HTMLTextAreaElement*>(GetNode()), *this);
+  }
+  return kIndefiniteSize;
 }
 
 PhysicalOffset LayoutBox::PhysicalLocation() const {
