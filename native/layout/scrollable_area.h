@@ -302,6 +302,9 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
 
   const ScrollOffset& GetScrollOffset() const { return scroll_offset_; }
 
+  // Whether the box is the viewport of its frame.
+  bool IsViewport() const;
+
   // The nearest offset to `offset` that the content reaches.
   ScrollOffset ClampScrollOffset(const ScrollOffset& offset) const;
 

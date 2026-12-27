@@ -100,6 +100,8 @@ HistoryItem HistoryItem::ForCommit(const HistoryItem* old_item,
     return item;
   }
   item.document_sequence_number = old_item->document_sequence_number;
+  // CopyViewStateFrom().
+  item.scroll_offset = old_item->scroll_offset;
   item.scroll_restoration = old_item->scroll_restoration;
   // The same entry, for a replace of the same URL or by replaceState().
   if (inert && (navigation_type == HistoryNavigationType::kHistoryApi ||
