@@ -5,28 +5,23 @@
 #include "mitto/dom/resize_observer.h"
 
 #include <algorithm>
-#include <iterator>
-#include <optional>
-#include <utility>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "base/check.h"
 #include "base/notreached.h"
 #include "mitto/bindings/dictionaries.h"
-#include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_resize_observer.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/heap_value_vector.h"
+#include "mitto/dom/observer_callback.h"
 #include "mitto/dom/resize_observation.h"
 #include "mitto/dom/resize_observer_controller.h"
 #include "mitto/dom/resize_observer_entry.h"
 #include "mitto/dom/window.h"
-#include "v8/include/v8-container.h"
-#include "v8/include/v8-context.h"
-#include "v8/include/v8-exception.h"
 #include "v8/include/v8-isolate.h"
-#include "v8/include/v8-microtask-queue.h"
 
 namespace mitto {
 
@@ -173,7 +168,8 @@ void ResizeObserver::DeliverObservations() {
   if (active_observations_.empty()) {
     return;
   }
-  std::vector<cppgc::Persistent<ResizeObserverEntry>> entries;
+  // A buffer on the heap holds the entries until their wrappers do.
+  HeapValueVector<cppgc::Member<ResizeObserverEntry>> entries;
   for (ResizeObservation* const observation : active_observations_.ToVector()) {
     // The target may be gone, or its document's window, when that is another
     // than the observer's.
@@ -186,54 +182,16 @@ void ResizeObserver::DeliverObservations() {
       on_resize_.Run(*target);
       continue;
     }
-    entries.emplace_back(
+    entries.push_back(
         bindings::MakeGarbageCollected<ResizeObserverEntry>(*target));
   }
   if (!entries.empty()) {
-    InvokeCallback(entries);
+    InvokeObserverCallback(
+        callback_, realms_,
+        std::vector<bindings::ScriptWrappable*>(entries.begin(), entries.end()),
+        *this);
   }
   ClearObservations();
-}
-
-void ResizeObserver::InvokeCallback(
-    const std::vector<cppgc::Persistent<ResizeObserverEntry>>& entries) {
-  if (!realms_.IsRunnable()) {
-    return;
-  }
-  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  const v8::HandleScope handle_scope(isolate);
-  const v8::Local<v8::Function> callback = callback_.Get(isolate);
-  v8::Local<v8::Context> context;
-  if (!callback->GetCreationContext(isolate).ToLocal(&context)) {
-    return;
-  }
-  const v8::Context::Scope context_scope(context);
-  std::vector<v8::Local<v8::Value>> wrappers;
-  wrappers.reserve(entries.size());
-  for (const cppgc::Persistent<ResizeObserverEntry>& entry : entries) {
-    wrappers.push_back(entry->ToV8(isolate));
-  }
-  const v8::Local<v8::Value> receiver = ToV8(isolate);
-  v8::Local<v8::Value> arguments[] = {
-      v8::Array::New(isolate, wrappers.data(), wrappers.size()), receiver};
-  // CallbackInvokeHelper backs up the incumbent realm that gave the callback,
-  // around the microtasks that it runs once it returns.
-  std::optional<v8::Context::BackupIncumbentScope> incumbent_scope;
-  if (v8::Local<v8::Context> incumbent_context;
-      ExecutionContext::V8ContextOf(isolate, realms_.incumbent())
-          .ToLocal(&incumbent_context)) {
-    incumbent_scope.emplace(incumbent_context);
-  }
-  // The TryCatch is outside the microtasks, as Blink's InvokeAndReportException
-  // is outside the scope that V8ScriptRunner::CallFunction() runs them from.
-  const v8::TryCatch try_catch(isolate);
-  const v8::MicrotasksScope microtasks_scope(
-      context, v8::MicrotasksScope::kRunMicrotasks);
-  if (callback->Call(context, receiver, std::size(arguments), arguments)
-          .IsEmpty() &&
-      try_catch.HasCaught() && try_catch.CanContinue()) {
-    bindings::ReportExceptionInCallbackRealm(isolate, callback, try_catch);
-  }
 }
 
 void ResizeObserver::ClearObservations() {

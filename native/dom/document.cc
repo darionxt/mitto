@@ -165,6 +165,7 @@
 #include "mitto/dom/html_script_element.h"
 #include "mitto/dom/http_refresh_scheduler.h"
 #include "mitto/dom/id_target_observer.h"
+#include "mitto/dom/intersection_observer_controller.h"
 #include "mitto/dom/layout_tree_builder.h"
 #include "mitto/dom/mathml_element.h"
 #include "mitto/dom/media_query_list.h"
@@ -205,6 +206,7 @@
 #include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/visual_viewport.h"
 #include "mitto/dom/window.h"
+#include "mitto/dom/window_task.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/encoding/text_codec.h"
 #include "mitto/encoding/text_encoding_registry.h"
@@ -2397,6 +2399,12 @@ void Document::UpdateLayoutInFrame() {
   if (reasons.Has(LayoutReason::kPositionFallbacks)) {
     updates_position_fallbacks_ = true;
   }
+  if (reasons.Has(LayoutReason::kIntersectionObservers)) {
+    needs_intersection_update_ = true;
+    if (IntersectionObserverController::IsTrackingInFramesOf(*this)) {
+      RequestLayoutAtNextChange(LayoutReason::kIntersectionObservers);
+    }
+  }
   if (reasons.Has(LayoutReason::kMediaQueriesOfFrames) &&
       MediaQueryMatcher::IsListenedToInFramesOf(*this)) {
     RequestLayoutAtNextChange(LayoutReason::kMediaQueriesOfFrames);
@@ -2437,6 +2445,34 @@ bool Document::UpdatePositionFallbacksInFrame() {
   return false;
 }
 
+void Document::DidScroll() {
+  if (layout_reasons_at_next_change_.Has(
+          LayoutReason::kIntersectionObservers)) {
+    RequestLayoutInFrame(LayoutReason::kIntersectionObservers);
+  }
+}
+
+void Document::RequireIntersectionUpdate() {
+  requires_intersection_update_ = true;
+  RequestLayoutInFrame(LayoutReason::kIntersectionObservers);
+}
+
+void Document::UpdateLayoutForRequiredIntersections() {
+  if (!std::exchange(requires_intersection_update_, false)) {
+    return;
+  }
+  const AnimationFrameController* const frames =
+      window_ ? window_->GetAnimationFrames() : nullptr;
+  if (frames && frames->LifecycleUpdatesDeferred() &&
+      RunInWindowContext(window_, [this] { UpdateStyleAndLayout(); })) {
+    needs_intersection_update_ = true;
+  }
+}
+
+bool Document::TakeNeedsIntersectionUpdate() {
+  return std::exchange(needs_intersection_update_, false);
+}
+
 void Document::UpdateLayoutForResizeObservers() {
   const AnimationFrameController* const frames =
       window_ ? window_->GetAnimationFrames() : nullptr;
@@ -2467,6 +2503,7 @@ bool Document::NeedsLayoutFor(LayoutReason reason) const {
     case LayoutReason::kResize:
     case LayoutReason::kSizesOfFrames:
     case LayoutReason::kResizeObservers:
+    case LayoutReason::kIntersectionObservers:
       return true;
     case LayoutReason::kFontFaces:
       return NeedsLayoutForFonts();

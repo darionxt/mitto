@@ -15,15 +15,12 @@
 
 #include <stddef.h>
 
-#include <vector>
-
 #include "base/functional/callback.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/resize_observer_utilities.h"
 #include "v8/include/cppgc/member.h"
-#include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-function.h"
 #include "v8/include/v8-local-handle.h"
@@ -37,7 +34,6 @@ struct ResizeObserverOptions;
 
 class Element;
 class ResizeObservation;
-class ResizeObserverEntry;
 class Window;
 
 class ResizeObserver final : public bindings::ScriptWrappable {
@@ -82,9 +78,6 @@ class ResizeObserver final : public bindings::ScriptWrappable {
 
  private:
   void ObserveInternal(Element& target, ResizeObserverBoxOptions box_option);
-  // InvokeAndReportException(), with the observer as `this`.
-  void InvokeCallback(
-      const std::vector<cppgc::Persistent<ResizeObserverEntry>>& entries);
 
   // Null for one that a page made.
   const OnResize on_resize_;

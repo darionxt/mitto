@@ -94,6 +94,7 @@ PageScheduler::FrameQueue QueueOf(TaskType type) {
     case TaskType::kUserInteraction:
     case TaskType::kMediaElementEvent:
     case TaskType::kInternalWebCrypto:
+    case TaskType::kInternalIntersectionObserver:
     case TaskType::kDatabaseAccess:
       return FrameQueue::kPausable;
     case TaskType::kInternalContinueScriptLoading:

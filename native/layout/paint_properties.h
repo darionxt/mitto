@@ -1,0 +1,194 @@
+// Copyright 2015 The Chromium Authors
+// Copyright 2016 The Chromium Authors
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// The spaces that Chrome paints boxes in, and the clips that it paints them
+// through, for what maps coordinates by them: Blink's paint property trees.
+//
+// Upstream: third_party/blink/renderer/core/paint/paint_property_tree_builder.cc
+// Upstream: third_party/blink/renderer/core/paint/paint_property_tree_builder.h
+// Upstream: third_party/blink/renderer/platform/graphics/paint/geometry_mapper.cc
+// Upstream: third_party/blink/renderer/platform/graphics/paint/geometry_mapper.h
+// Upstream: third_party/blink/renderer/platform/graphics/paint/geometry_mapper_transform_cache.cc
+// Upstream: third_party/blink/renderer/platform/graphics/paint/geometry_mapper_transform_cache.h
+
+#ifndef MITTO_LAYOUT_PAINT_PROPERTIES_H_
+#define MITTO_LAYOUT_PAINT_PROPERTIES_H_
+
+#include <deque>
+#include <optional>
+#include <unordered_map>
+
+#include "base/memory/raw_ptr.h"
+#include "mitto/geometry/physical_offset.h"
+#include "mitto/layout/map_coordinates_flags.h"
+#include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/transform.h"
+#include "v8/include/cppgc/macros.h"
+
+namespace mitto {
+
+class LayoutBox;
+class LayoutBoxModelObject;
+class LayoutObject;
+class LayoutSVGRoot;
+class LayoutView;
+
+// LocalFrame::OwnerLayoutObject(): the box of the element that holds the frame
+// of `view`'s document, or null for the outermost document.
+const LayoutBox* OwnerLayoutBox(const LayoutView& view);
+// The view of the outermost document around that of `object`, or null if one of
+// the frames between has no box, whose document so has none either.
+const LayoutView* OutermostView(const LayoutObject& object);
+
+// Blink makes the property trees of all boxes before it paints them. A Page
+// paints nothing, so this makes the part of them that something asks for: that
+// of a box and of those around it, through the frames that hold its document.
+// It keeps them for the next box, so it lives while no layout changes, no
+// style and no scroll offset. Only what moves or cuts a rect is here.
+//
+// Mapping by them differs from map_coordinates.h, which goes from container to
+// container as Blink does where it has no property trees: a rect is moved in
+// one go, each clip on its own, and a box that is transformed, or that isolates
+// what is in it, starts on a whole pixel.
+class PaintProperties {
+  CPPGC_STACK_ALLOCATED();
+
+ public:
+  // TransformPaintPropertyNode, with its GeometryMapperTransformCache.
+  struct TransformNode {
+    raw_ptr<const TransformNode> parent = nullptr;
+    // To the space of the parent, with the origin applied.
+    gfx::Transform matrix;
+    bool flattens_inherited_transform = false;
+
+    // The nearest ancestor, or the node itself, that is not known to be in one
+    // plane with its parent, and the transforms to it and from it.
+    raw_ptr<const TransformNode> plane_root = nullptr;
+    gfx::Transform to_plane_root;
+    gfx::Transform from_plane_root;
+
+    // To the root. The projection is nullopt where the plane is seen from its
+    // edge.
+    struct ScreenTransform {
+      gfx::Transform to_screen;
+      std::optional<gfx::Transform> projection_from_screen;
+    };
+    mutable std::optional<ScreenTransform> screen_transform;
+  };
+
+  // ClipPaintPropertyNode, whose rect is LayoutClipRect().
+  struct ClipNode {
+    raw_ptr<const ClipNode> parent = nullptr;
+    raw_ptr<const TransformNode> local_transform_space = nullptr;
+    gfx::RectF rect;
+  };
+
+  // PropertyTreeState, and where a box is in it.
+  struct State {
+    raw_ptr<const TransformNode> transform = nullptr;
+    raw_ptr<const ClipNode> clip = nullptr;
+    PhysicalOffset paint_offset;
+  };
+
+  PaintProperties();
+  PaintProperties(const PaintProperties&) = delete;
+  PaintProperties& operator=(const PaintProperties&) = delete;
+  ~PaintProperties();
+
+  // FragmentData::PaintOffset() alone, without the clips, which it does not go
+  // by and which can cost much more.
+  static PhysicalOffset PaintOffsetOf(const LayoutObject& object);
+
+  // FragmentData::LocalBorderBoxProperties() and PaintOffset(): what `object`
+  // itself is painted in.
+  const State& LocalBorderBox(const LayoutObject& object);
+  // FragmentData::ContentsProperties(): what the boxes in `object` are, if it
+  // contains them. The paint offset is that of its border box.
+  const State& Contents(const LayoutObject& object);
+
+  // LayoutObject::MapToVisualRectInAncestorSpace() with kUseGeometryMapper:
+  // what of `rect`, in the coordinates of `object`, shows in those of the
+  // contents of `ancestor`, which may be in a document around that of `object`.
+  // False where a clip on the way takes it all.
+  bool MapToVisualRectInAncestorSpace(const LayoutObject& object,
+                                      const LayoutBoxModelObject& ancestor,
+                                      gfx::RectF& rect,
+                                      VisualRectFlags visual_rect_flags);
+
+  // The transform from the coordinates of `object` to those of the view of its
+  // document, as LayoutObject::MapLocalToAncestor() with kUseGeometryMapper
+  // gives it.
+  gfx::Transform LocalToViewTransform(const LayoutObject& object);
+  // The transform from the coordinates of a view to those of the view of the
+  // outermost document around it, as LayoutView::MapAncestorToLocal() with
+  // kUseGeometryMapper and kTraverseDocumentBoundaries inverts it. Unlike what
+  // is in the view, it starts between two pixels where its frame's box does.
+  gfx::Transform ViewToOutermostViewTransform(const LayoutView& view);
+  // ObjectPaintProperties::ReplacedContentTransform(): from the coordinates of
+  // what is in an outermost svg to those that it is painted in itself.
+  gfx::Transform ReplacedContentTransform(const LayoutSVGRoot& svg_root);
+
+ private:
+  // PaintPropertyTreeBuilderFragmentContext, as it is for the children of a
+  // box.
+  struct Context {
+    State current;
+    State absolute_position;
+    State fixed_position;
+    bool should_flatten_inherited_transform = true;
+  };
+
+  struct Box {
+    State local_border_box;
+    State contents;
+    // ObjectPaintProperties::ClipPathClip().
+    raw_ptr<const ClipNode> clip_path_clip = nullptr;
+    Context context_for_children;
+  };
+
+  const Box& BoxOf(const LayoutObject& object);
+  // FragmentPaintPropertyTreeBuilder::UpdateForSelf() and UpdateForChildren().
+  Box MakeBox(const LayoutObject& object, Context context);
+  // PaintPropertyTreeBuilder::SetupContextForFrame(), for the document whose
+  // frame `owner` holds, or for the outermost one.
+  Context ContextForFrame(const LayoutBox* owner);
+
+  const TransformNode* AddTransform(const TransformNode* parent,
+                                    const gfx::Transform& matrix,
+                                    bool flattens_inherited_transform);
+  const ClipNode* AddClip(const State& state, const gfx::RectF& rect);
+
+  const TransformNode& root_transform() const { return transforms_.front(); }
+  // GeometryMapperTransformCache::UpdateScreenTransform().
+  const TransformNode::ScreenTransform& ScreenTransformOf(
+      const TransformNode& node) const;
+  // GeometryMapper::SourceToDestinationProjection(), or nullopt where
+  // `destination` cannot be seen from its front.
+  std::optional<gfx::Transform> SourceToDestinationProjection(
+      const TransformNode& source,
+      const TransformNode& destination) const;
+  // GeometryMapper::LocalToAncestorClipRect(), or nullopt for no clip.
+  std::optional<gfx::RectF> LocalToAncestorClipRect(
+      const ClipNode* descendant_clip,
+      const State& ancestor,
+      VisualRectFlags visual_rect_flags) const;
+  // GeometryMapper::LocalToAncestorVisualRect().
+  bool LocalToAncestorVisualRect(const State& local,
+                                 const State& ancestor,
+                                 gfx::RectF& rect,
+                                 VisualRectFlags visual_rect_flags) const;
+
+  bool makes_clips_ = true;
+  // Nodes stay where they are while others are added.
+  std::deque<TransformNode> transforms_;
+  std::deque<ClipNode> clips_;
+  // Nothing here keeps the boxes, which the document does.
+  std::unordered_map<const LayoutObject*, Box> boxes_;
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_LAYOUT_PAINT_PROPERTIES_H_

@@ -219,15 +219,6 @@ PhysicalOffset OffsetFromScrollableContainer(const LayoutObject& object,
   return -ScrolledContentOffset(To<LayoutBox>(container));
 }
 
-// LayoutBoxModelObject::StickyPositionOffset(), or nothing for what is not
-// sticky, or not kept anywhere.
-PhysicalOffset StickyPositionOffset(const LayoutObject& object) {
-  const auto* const box = DynamicTo<LayoutBoxModelObject>(object);
-  const StickyPosition* const sticky_position =
-      box ? box->GetStickyPosition() : nullptr;
-  return sticky_position ? sticky_position->Offset() : PhysicalOffset();
-}
-
 bool IsTableOrTableCell(const Node& node) {
   if (!node.IsElementNode()) {
     return false;
@@ -363,6 +354,13 @@ PhysicalRect BoundingBoxRelativeToFirstFragment(const LayoutBox& box) {
 }
 
 }  // namespace
+
+PhysicalOffset StickyPositionOffset(const LayoutObject& object) {
+  const auto* const box = DynamicTo<LayoutBoxModelObject>(object);
+  const StickyPosition* const sticky_position =
+      box ? box->GetStickyPosition() : nullptr;
+  return sticky_position ? sticky_position->Offset() : PhysicalOffset();
+}
 
 PhysicalOffset OffsetFromFirstFragment(const LayoutBox& box, size_t index) {
   if (index == 0) {
@@ -1411,12 +1409,11 @@ LayoutUnit ScrollHeight(const LayoutBox& box) {
       box.ScrollableOverflowRect().Bottom() - box.BorderOutsets().top);
 }
 
-namespace {
-
-// LayoutObject::HasCSSClip().
 bool HasCSSClip(const LayoutObject& object) {
   return object.IsOutOfFlowPositioned() && !object.Style().HasAutoClip();
 }
+
+namespace {
 
 // LayoutObject::ShouldClipOverflowAlongEitherAxis(), which only a box does.
 bool ShouldClipOverflowAlongEitherAxis(const LayoutObject& object) {
