@@ -44,6 +44,7 @@
 
 namespace mitto {
 
+class Document;
 class Element;
 class Node;
 
@@ -71,6 +72,9 @@ bool IsEditablePosition(const Position& position);
 bool IsEditablePosition(const PositionInFlatTree& position);
 const Element* RootEditableElementOf(const Position& position);
 const Element* RootEditableElementOf(const PositionInFlatTree& position);
+
+// Whether a user may put more than text at `position`.
+bool IsRichlyEditablePosition(const Position& position);
 
 // The outermost editable node around `position` up to the body, even of those
 // that something that is not editable parts, or null.
@@ -103,6 +107,10 @@ bool IsHTMLElementNamed(const Node& node, std::u16string_view name);
 bool IsTabSpanElement(const Node& node);
 // The one that `node`, a text, is in, or null.
 Element* TabSpanElementOf(const Node& node);
+// A new one, with a tab in it.
+Element* CreateTabSpanElement(Document& document);
+// The nearest link around `position`, itself null for none, or null.
+Element* EnclosingAnchorElement(const Position& position);
 // Whether `node` is a table with a box.
 bool IsDisplayInsideTable(const Node* node);
 // Whether `node` has a box that is not in a line, and whether that is a
@@ -144,6 +152,25 @@ uint32_t CaretMinOffset(const Node& node);
 uint32_t PreviousGraphemeBoundaryOf(const Node& node, uint32_t current);
 uint32_t NextGraphemeBoundaryOf(const Node& node, uint32_t current);
 
+// How far these go in a text.
+enum class PositionMoveType : uint8_t {
+  kCodeUnit,
+  // What Backspace deletes (backspace_boundary.h). Only backwards.
+  kBackwardDeletion,
+  kGraphemeCluster,
+};
+// The place of the DOM before `position`, whether a caret may stand there or
+// not, or `position` at the start of the tree.
+Position PreviousPositionOf(const Position& position,
+                            PositionMoveType move_type);
+// The one after it, or `position` at the end of the tree.
+Position NextPositionOf(const Position& position, PositionMoveType move_type);
+
+// What Backspace deletes of `selection`, which goes back from a caret by a
+// character: the parts that the character was put together of go one by one.
+SelectionInDomTree NarrowSelectionToBackwardDeletionUnit(
+    const SelectionInDomTree& selection);
+
 // The nearest position past or before `position` where a caret may stand
 // (visible_units.h), or null.
 Position NextCandidate(const Position& position);
@@ -161,6 +188,10 @@ PositionInFlatTree NextVisuallyDistinctCandidate(
     const PositionInFlatTree& position,
     EditingBoundaryCrossingRule rule =
         EditingBoundaryCrossingRule::kCannotCross);
+Position PreviousVisuallyDistinctCandidate(
+    const Position& position,
+    EditingBoundaryCrossingRule rule =
+        EditingBoundaryCrossingRule::kCannotCross);
 PositionInFlatTree PreviousVisuallyDistinctCandidate(
     const PositionInFlatTree& position,
     EditingBoundaryCrossingRule rule =
@@ -169,9 +200,13 @@ PositionInFlatTree PreviousVisuallyDistinctCandidate(
 // The nearest editable position in `highest_root` from `position` on or back,
 // or null. One outside goes to the root's start or end if the root is on its
 // way.
+Position FirstEditablePositionAfterPositionInRoot(const Position& position,
+                                                  const Node& highest_root);
 PositionInFlatTree FirstEditablePositionAfterPositionInRoot(
     const PositionInFlatTree& position,
     const Node& highest_root);
+Position LastEditablePositionBeforePositionInRoot(const Position& position,
+                                                  const Node& highest_root);
 PositionInFlatTree LastEditablePositionBeforePositionInRoot(
     const PositionInFlatTree& position,
     const Node& highest_root);

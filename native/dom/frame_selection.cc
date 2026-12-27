@@ -100,6 +100,7 @@
 #include "mitto/dom/selection_controller.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/text_control_element.h"
+#include "mitto/dom/typing_command.h"
 #include "mitto/dom/visible_position.h"
 #include "mitto/dom/visible_units.h"
 #include "mitto/dom/window.h"
@@ -399,13 +400,18 @@ bool FrameSelection::IsHidden() const {
 
 bool FrameSelection::SetSelectionDeprecated(const SelectionInDomTree& selection,
                                             TextGranularity granularity) {
+  TypingCommand::CloseTyping(GetDocument());
+  return ChangeSelection(selection, granularity);
+}
+
+bool FrameSelection::ChangeSelection(const SelectionInDomTree& selection,
+                                     TextGranularity granularity) {
   granularity_ = granularity;
   // A selection is directional already, and the handles that Blink tells of
   // apart from it are never shown in a Page.
   if (GetSelectionInDomTree() == selection) {
     return false;
   }
-  // SelectionEditor::SetSelectionAndEndTyping().
   ClearDocumentCachedRange();
   SetPositions(selection.anchor, selection.focus);
   affinity_ = selection.affinity;
@@ -446,6 +452,12 @@ void FrameSelection::SetSelection(const SelectionInDomTree& selection,
                                   TextGranularity granularity) {
   if (SetSelectionDeprecated(selection, granularity)) {
     DidSetSelectionDeprecated(selection, focus, set_selection_by);
+  }
+}
+
+void FrameSelection::SetSelectionByEdit(const SelectionInDomTree& selection) {
+  if (ChangeSelection(selection, TextGranularity::kCharacter)) {
+    DidSetSelectionDeprecated(selection, SelectionFocus::kSet);
   }
 }
 
@@ -525,7 +537,7 @@ bool FrameSelection::ModifyByPage(SelectionModifyAlteration alter,
   return true;
 }
 
-void FrameSelection::SelectAllByUser() {
+void FrameSelection::SelectAll(SetSelectionBy set_selection_by) {
   if (Element* const focused_element = GetDocument().FocusedElement();
       focused_element && IsHTMLElementNamed(*focused_element, u"select")) {
     auto& select = static_cast<HTMLSelectElement&>(*focused_element);
@@ -537,7 +549,7 @@ void FrameSelection::SelectAllByUser() {
 
   Node* root = nullptr;
   Node* select_start_target = nullptr;
-  if (IsHidden()) {
+  if (set_selection_by == SetSelectionBy::kUser && IsHidden()) {
     // Hidden selection appears as no selection to user, in which case user-
     // triggered SelectAll should act as if there is no selection.
     root = GetDocument().DocumentElement();
@@ -623,12 +635,17 @@ void FrameSelection::ContextDestroyed() {
 }
 
 void FrameSelection::NodeWillBeRemoved(Node& node) {
-  const SelectionInDomTree selection = GetSelectionInDomTree();
-  if (selection.IsNone()) {
-    return;
+  if (const SelectionInDomTree selection = GetSelectionInDomTree();
+      !selection.IsNone()) {
+    SetPositions(ComputePositionForNodeRemoval(selection.anchor, node),
+                 ComputePositionForNodeRemoval(selection.focus, node));
   }
-  SetPositions(ComputePositionForNodeRemoval(selection.anchor, node),
-               ComputePositionForNodeRemoval(selection.focus, node));
+  // There can't be a selection inside a fragment, so if a fragment's node is
+  // being removed, the selection in the document that created the fragment
+  // needs no adjustment.
+  if (node.IsConnected() && GetDocument().IsCurrentDocumentOfItsWindow()) {
+    TypingCommand::CloseTypingIfNeeded(GetDocument());
+  }
 }
 
 void FrameSelection::DidUpdateCharacterData(CharacterData& node,

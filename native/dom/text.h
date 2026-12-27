@@ -40,10 +40,16 @@ class Text : public CharacterData {
   // new Text(data), in the current Window's document.
   static Text* Create(const std::u16string& data);
   static Text* Create(Document& document, const std::u16string& data);
+  // One that an editing command makes to put characters into, which has a
+  // layout object whatever its data is.
+  static Text* CreateEditingText(Document& document,
+                                 const std::u16string& data);
 
   Text(Document& document, const std::u16string& data);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+
+  bool IsEditingText() const { return is_editing_text_; }
 
   // The members of the interface.
   Text* SplitText(uint32_t offset, bindings::ExceptionState& exception_state);
@@ -60,6 +66,9 @@ class Text : public CharacterData {
   // sections.
   virtual Text* CloneWithData(Document& document,
                               const std::u16string& data) const;
+
+ private:
+  bool is_editing_text_ = false;
 };
 
 }  // namespace mitto

@@ -2,6 +2,8 @@
 // Copyright (C) 2004, 2006, 2007 Apple Inc. All rights reserved.
 // Copyright (C) 2007 Alp Toker <alp@atoker.com>
 // Copyright (C) 2010 Torch Mobile (Beijing) Co. Ltd. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
+// reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
@@ -162,6 +164,7 @@
 // Upstream: third_party/blink/renderer/core/html/forms/html_input_element.cc
 // Upstream: third_party/blink/renderer/core/html/forms/html_output_element.h
 // Upstream: third_party/blink/renderer/core/svg/svg_a_element.cc
+// Upstream: third_party/blink/renderer/core/editing/visible_units.cc
 
 #include "mitto/dom/editing_utilities.h"
 
@@ -176,6 +179,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/flat_tree.h"
 #include "mitto/dom/html_element.h"
+#include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_output_element.h"
 #include "mitto/dom/html_plugin_element.h"
@@ -183,6 +187,7 @@
 #include "mitto/dom/position.h"
 #include "mitto/dom/position_iterator.h"
 #include "mitto/dom/pseudo_class_state.h"
+#include "mitto/dom/selection_template.h"
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/tree_scope.h"
@@ -194,6 +199,7 @@
 #include "mitto/layout/layout_view.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/text/backspace_boundary.h"
 #include "mitto/text/grapheme_boundary.h"
 
 namespace mitto {
@@ -363,6 +369,11 @@ bool IsEditablePosition(const PositionInFlatTree& position) {
   return IsEditablePosition(ToPositionInDomTree(position));
 }
 
+bool IsRichlyEditablePosition(const Position& position) {
+  const Node* const node = NodeForEditability(position.AnchorNode());
+  return node && IsRichlyEditable(*node);
+}
+
 const Element* RootEditableElementOf(const Position& position) {
   const Node* const node = NodeForEditability(position.ComputeContainerNode());
   return node ? RootEditableElementOf(*node) : nullptr;
@@ -489,6 +500,25 @@ Element* TabSpanElementOf(const Node& node) {
                                              : nullptr;
 }
 
+Element* CreateTabSpanElement(Document& document) {
+  // Make the span to hold the tab.
+  Element* const span_element = CreateHTMLElement(document, u"span");
+  span_element->SetAttributeWithoutValidation(u"style", u"white-space:pre");
+  // Add tab text to that span.
+  span_element->ParserAppendChild(Text::Create(document, u"\t"));
+  return span_element;
+}
+
+Element* EnclosingAnchorElement(const Position& position) {
+  for (Node* node = position.AnchorNode(); node; node = node->ParentNode()) {
+    if (node->IsElementNode() &&
+        pseudo_class_state::IsLink(static_cast<const Element&>(*node))) {
+      return static_cast<Element*>(node);
+    }
+  }
+  return nullptr;
+}
+
 bool IsDisplayInsideTable(const Node* node) {
   return node && node->GetLayoutObject() && IsHTMLElementNamed(*node, u"table");
 }
@@ -601,6 +631,90 @@ TextDirection DirectionOfEnclosingBlockOf(const PositionInFlatTree& position) {
           *position.ComputeContainerNode()));
   return block ? block->GetLayoutObject()->Style().Direction()
                : TextDirection::kLtr;
+}
+
+Position PreviousPositionOf(const Position& position,
+                            PositionMoveType move_type) {
+  const Node* const node = position.AnchorNode();
+  if (!node) {
+    return position;
+  }
+  const uint32_t offset = position.ComputeEditingOffset();
+  if (offset > 0) {
+    if (EditingIgnoresContent(*node)) {
+      return Position::BeforeNode(*node);
+    }
+    if (const Node* const child = NodeTraversal::ChildAt(*node, offset - 1)) {
+      return Position::LastPositionInOrAfterNode(*child);
+    }
+    // There are two reasons child might be null:
+    //   1) The node is node like a text node that is not an element, and
+    //      therefore has no children. Going backward one character at a
+    //      time is correct.
+    //   2) The old offset was a bogus offset like (<br>, 1), and there is
+    //      no child. Going from 1 to 0 is correct.
+    if (move_type == PositionMoveType::kCodeUnit || offset == 1 ||
+        !node->IsTextNode()) {
+      return Position::CreateWithoutValidation(*node, offset - 1);
+    }
+    if (move_type == PositionMoveType::kGraphemeCluster) {
+      return Position(node, PreviousGraphemeBoundaryOf(*node, offset));
+    }
+    return Position(node, static_cast<uint32_t>(text::PreviousBackspaceBoundary(
+                              static_cast<const Text&>(*node).Data(), offset)));
+  }
+  const Node* const parent = node->ParentNode();
+  if (!parent) {
+    return position;
+  }
+  return EditingIgnoresContent(*parent)
+             ? Position::BeforeNode(*parent)
+             : Position(parent, NodeTraversal::Index(*node));
+}
+
+Position NextPositionOf(const Position& position, PositionMoveType move_type) {
+  DCHECK(move_type != PositionMoveType::kBackwardDeletion);
+  const Node* const node = position.AnchorNode();
+  if (!node) {
+    return position;
+  }
+  const uint32_t offset = position.ComputeEditingOffset();
+  if (const Node* const child = NodeTraversal::ChildAt(*node, offset)) {
+    return Position::FirstPositionInOrBeforeNode(*child);
+  }
+  if (!node->FirstChild() &&
+      offset < EditingStrategy::LastOffsetForEditing(*node)) {
+    // There are two reasons child might be null:
+    //   1) The node is node like a text node that is not an element, and
+    //      therefore has no children. Going forward one character at a time
+    //      is correct.
+    //   2) The new offset is a bogus offset like (<br>, 1), and there is no
+    //      child. Going from 0 to 1 is correct.
+    return Position::EditingPositionOf(
+        node, move_type == PositionMoveType::kCodeUnit
+                  ? offset + 1
+                  : NextGraphemeBoundaryOf(*node, offset));
+  }
+  const Node* const parent = node->ParentNode();
+  return parent ? Position::EditingPositionOf(parent,
+                                              NodeTraversal::Index(*node) + 1)
+                : position;
+}
+
+SelectionInDomTree NarrowSelectionToBackwardDeletionUnit(
+    const SelectionInDomTree& selection) {
+  if (!selection.IsRange()) {
+    return selection;
+  }
+  const Position& anchor = selection.anchor;
+  const Position& focus = selection.focus;
+  if (anchor.ComputeContainerNode() != focus.ComputeContainerNode() ||
+      anchor.ComputeOffsetInContainerNode() <=
+          focus.ComputeOffsetInContainerNode() + 1) {
+    return selection;
+  }
+  return SelectionInDomTree{
+      anchor, PreviousPositionOf(anchor, PositionMoveType::kBackwardDeletion)};
 }
 
 uint32_t PreviousGraphemeBoundaryOf(const Node& node, uint32_t current) {
@@ -717,29 +831,34 @@ PositionTemplate<Strategy> VisuallyDistinctCandidate(
 
 // The host in the tree scope of `highest_root` of the shadow tree that holds
 // the anchor of `position`, or the anchor itself, or null.
+template <typename Strategy>
 const Node* AnchorInTreeScopeOf(const Node& highest_root,
-                                const PositionInFlatTree& position) {
+                                const PositionTemplate<Strategy>& position) {
   return AncestorInTreeScope(TreeScopeOf(highest_root), position.AnchorNode());
 }
 
+template <typename Strategy>
 bool IsInTreeScopeOf(const Node& highest_root,
-                     const PositionInFlatTree& position) {
+                     const PositionTemplate<Strategy>& position) {
   return &TreeScopeOf(*position.AnchorNode()) == &TreeScopeOf(highest_root);
 }
 
+template <typename Strategy>
 bool IsNonEditableIn(const Node& highest_root,
-                     const PositionInFlatTree& position) {
+                     const PositionTemplate<Strategy>& position) {
   return position.IsNotNull() && !IsEditablePosition(position) &&
          NodeTraversal::IsDescendantOf(*position.AnchorNode(), highest_root);
 }
 
 // `position`, or null if it is outside `highest_root`.
-PositionInFlatTree IfWithin(const Node& highest_root,
-                            const PositionInFlatTree& position) {
+template <typename Strategy>
+PositionTemplate<Strategy> IfWithin(
+    const Node& highest_root,
+    const PositionTemplate<Strategy>& position) {
   return position.IsNotNull() &&
                  highest_root.IsInclusiveAncestorOf(*position.AnchorNode())
              ? position
-             : PositionInFlatTree();
+             : PositionTemplate<Strategy>();
 }
 
 }  // namespace
@@ -777,29 +896,38 @@ PositionInFlatTree NextVisuallyDistinctCandidate(
   return VisuallyDistinctCandidate(position, rule, WalkDirection::kForward);
 }
 
+Position PreviousVisuallyDistinctCandidate(const Position& position,
+                                           EditingBoundaryCrossingRule rule) {
+  return VisuallyDistinctCandidate(position, rule, WalkDirection::kBackward);
+}
+
 PositionInFlatTree PreviousVisuallyDistinctCandidate(
     const PositionInFlatTree& position,
     EditingBoundaryCrossingRule rule) {
   return VisuallyDistinctCandidate(position, rule, WalkDirection::kBackward);
 }
 
-PositionInFlatTree FirstEditablePositionAfterPositionInRoot(
-    const PositionInFlatTree& position,
+namespace {
+
+template <typename Strategy>
+PositionTemplate<Strategy> FirstEditablePositionAfterAlgorithm(
+    const PositionTemplate<Strategy>& position,
     const Node& highest_root) {
   // position falls before highestRoot.
-  const auto root_start = PositionInFlatTree::FirstPositionInNode(highest_root);
+  const auto root_start =
+      PositionTemplate<Strategy>::FirstPositionInNode(highest_root);
   if (IsEditable(highest_root) && ComparePositions(position, root_start) < 0) {
     return root_start;
   }
 
-  PositionInFlatTree editable_position = position;
+  PositionTemplate<Strategy> editable_position = position;
   if (!IsInTreeScopeOf(highest_root, position)) {
     const Node* const shadow_ancestor =
         AnchorInTreeScopeOf(highest_root, position);
     if (!shadow_ancestor) {
-      return PositionInFlatTree();
+      return PositionTemplate<Strategy>();
     }
-    editable_position = PositionInFlatTree::AfterNode(*shadow_ancestor);
+    editable_position = PositionTemplate<Strategy>::AfterNode(*shadow_ancestor);
   }
 
   const Node* non_editable_node = nullptr;
@@ -807,7 +935,7 @@ PositionInFlatTree FirstEditablePositionAfterPositionInRoot(
     non_editable_node = editable_position.AnchorNode();
     editable_position =
         IsAtomicNode(*non_editable_node)
-            ? PositionInFlatTree::InParentAfterNode(*non_editable_node)
+            ? PositionTemplate<Strategy>::InParentAfterNode(*non_editable_node)
             : NextVisuallyDistinctCandidate(editable_position);
   }
 
@@ -818,12 +946,14 @@ PositionInFlatTree FirstEditablePositionAfterPositionInRoot(
   if (non_editable_node && editable_position.IsNotNull() &&
       non_editable_node == editable_position.AnchorNode()->LastChild()) {
     // Make sure not to move out of `highest_root`.
-    const auto boundary = PositionInFlatTree::LastPositionInNode(highest_root);
+    const auto boundary =
+        PositionTemplate<Strategy>::LastPositionInNode(highest_root);
     // `NextVisuallyDistinctCandidate` is similar to `NextCandidate`, but
     // it skips the next visually equivalent of `editable_position`.
     // `editable_position` is already "visually distinct" relative to
     // `position`, so use `NextCandidate` here.
-    const PositionInFlatTree next_candidate = NextCandidate(editable_position);
+    const PositionTemplate<Strategy> next_candidate =
+        NextCandidate(editable_position);
     editable_position = next_candidate.IsNotNull() &&
                                 ComparePositions(next_candidate, boundary) < 0
                             ? next_candidate
@@ -832,35 +962,61 @@ PositionInFlatTree FirstEditablePositionAfterPositionInRoot(
   return editable_position;
 }
 
-PositionInFlatTree LastEditablePositionBeforePositionInRoot(
-    const PositionInFlatTree& position,
+template <typename Strategy>
+PositionTemplate<Strategy> LastEditablePositionBeforeAlgorithm(
+    const PositionTemplate<Strategy>& position,
     const Node& highest_root) {
   // When position falls after highestRoot, the result is easy to compute.
-  const auto root_end = PositionInFlatTree::LastPositionInNode(highest_root);
+  const auto root_end =
+      PositionTemplate<Strategy>::LastPositionInNode(highest_root);
   if (ComparePositions(position, root_end) > 0) {
     return root_end;
   }
 
-  PositionInFlatTree editable_position = position;
+  PositionTemplate<Strategy> editable_position = position;
   if (!IsInTreeScopeOf(highest_root, position)) {
     const Node* const shadow_ancestor =
         AnchorInTreeScopeOf(highest_root, position);
     if (!shadow_ancestor) {
-      return PositionInFlatTree();
+      return PositionTemplate<Strategy>();
     }
-    editable_position =
-        PositionInFlatTree::FirstPositionInOrBeforeNode(*shadow_ancestor);
+    editable_position = PositionTemplate<Strategy>::FirstPositionInOrBeforeNode(
+        *shadow_ancestor);
   }
 
   while (IsNonEditableIn(highest_root, editable_position)) {
     const Node& node = *editable_position.AnchorNode();
     editable_position =
         IsAtomicNode(node)
-            ? PositionInFlatTree::InParentBeforeNode(node)
+            ? PositionTemplate<Strategy>::InParentBeforeNode(node)
             : PreviousVisuallyDistinctCandidate(editable_position);
   }
 
   return IfWithin(highest_root, editable_position);
+}
+
+}  // namespace
+
+Position FirstEditablePositionAfterPositionInRoot(const Position& position,
+                                                  const Node& highest_root) {
+  return FirstEditablePositionAfterAlgorithm(position, highest_root);
+}
+
+PositionInFlatTree FirstEditablePositionAfterPositionInRoot(
+    const PositionInFlatTree& position,
+    const Node& highest_root) {
+  return FirstEditablePositionAfterAlgorithm(position, highest_root);
+}
+
+Position LastEditablePositionBeforePositionInRoot(const Position& position,
+                                                  const Node& highest_root) {
+  return LastEditablePositionBeforeAlgorithm(position, highest_root);
+}
+
+PositionInFlatTree LastEditablePositionBeforePositionInRoot(
+    const PositionInFlatTree& position,
+    const Node& highest_root) {
+  return LastEditablePositionBeforeAlgorithm(position, highest_root);
 }
 
 bool IsWhitespace(char16_t character) {

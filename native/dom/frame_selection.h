@@ -188,6 +188,9 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
                     SelectionFocus focus,
                     SetSelectionBy set_selection_by = SetSelectionBy::kSystem,
                     TextGranularity granularity = TextGranularity::kCharacter);
+  // The same for an edit, which gives the focus and lets the user go on typing
+  // in it. Each other change of the selection ends that.
+  void SetSelectionByEdit(const SelectionInDomTree& selection);
   // A script has given a text control the selection that it has already. The
   // mouse then leaves it, too, unless the script did it as a button came up.
   void MaybeNotifyEventHandlerForSelectionChange();
@@ -206,10 +209,10 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   bool ModifyByPage(SelectionModifyAlteration alter,
                     int32_t vertical_distance,
                     SelectionModifyDirection direction);
-  // The user selects all of the editing host or of the shadow tree that the
-  // selection is in, or the document, or the options of a list box that has the
-  // focus. The document's layout is up to date.
-  void SelectAllByUser();
+  // Selects all of the editing host or of the shadow tree that the selection is
+  // in, or the document, or the options of a list box that has the focus. The
+  // document's layout is up to date.
+  void SelectAll(SetSelectionBy set_selection_by);
   // From `offset` characters after the start of `element` to `length` more, as
   // a caret goes over them. The document's layout is up to date.
   void SelectSubString(const Element& element,
@@ -245,6 +248,10 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   void DidSplitTextNode(Text& old_node);
 
  private:
+  // SelectionEditor::SetSelectionAndEndTyping(), which does not do the latter,
+  // and the unit that comes with the selection.
+  bool ChangeSelection(const SelectionInDomTree& selection,
+                       TextGranularity granularity);
   void NotifyEventHandlerForSelectionChange();
   // The element that a user edits by the selection has the focus, or if it
   // can't have it, the nearest one around it that can.
