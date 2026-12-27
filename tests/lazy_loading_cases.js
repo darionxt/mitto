@@ -199,6 +199,24 @@
     return names();
   });
 
+  // All that a filter draws of an element counts, one of its own and one around it.
+  await run("in filters", async () => {
+    for (const [kind, m] of [["img", margin[0]], ["iframe", margin[1]], ["video", margin[0]]]) {
+      const at = (d) => `position: fixed; left: 0; bottom: ${-d - 10}px`;
+      const shadow = "filter: drop-shadow(0 -1000px red)";
+      const around = (d) => box(`${at(d)}; width: 10px; height: 10px; ${shadow}`);
+      lazy(kind, `${kind} shadow near`, `${at(m + 990)}; ${shadow}`);
+      lazy(kind, `${kind} shadow far`, `${at(m + 1010)}; ${shadow}`);
+      lazy(kind, `${kind} blur near`, `${at(m + 20)}; filter: blur(10px)`);
+      lazy(kind, `${kind} blur far`, `${at(m + 40)}; filter: blur(10px)`);
+      lazy(kind, `${kind} color`, `${at(m + 1)}; filter: grayscale(1)`);
+      lazy(kind, `${kind} in a shadow near`, "position: absolute; top: 0", around(m + 990));
+      lazy(kind, `${kind} in a shadow far`, "position: absolute; top: 0", around(m + 1010));
+    }
+    await settled();
+    return names();
+  });
+
   // What changes how far an element is.
   const far = "position: fixed; left: 0; top: 20000px";
   const change = async (name, changes) => {

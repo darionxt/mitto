@@ -9,6 +9,15 @@
 (async () => {
   const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
   const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
+  // Until an observer has heard of what was done just before, however long the frames take: the first one may hold its
+  // look back by `delay`, and one after that has it.
+  const settled = async (time) => {
+    await frame();
+    await wait(time);
+    await frame();
+    await frame();
+    await wait(20);
+  };
   const add = (html, parent = document.body) => {
     const template = document.createElement("template");
     template.innerHTML = html;
@@ -340,11 +349,11 @@
     const heard = [];
     const observer = new IntersectionObserver((entries) => heard.push(...entries), track);
     observer.observe(byId("t"));
-    await wait(220);
+    await settled(200);
     const told = [heard.splice(0).map((entry) => entry.isVisible)];
     for (const step of list) {
       step(byId("o"), byId("t"), e);
-      await wait(220);
+      await settled(200);
       told.push(heard.splice(0).map((entry) => entry.isVisible));
     }
     observer.disconnect();
@@ -420,21 +429,21 @@
     const e = add(both);
     const o = e.querySelector("#o");
     const heard = [];
-    const observer = new IntersectionObserver((entries) => heard.push(...entries), { ...track, delay: 200 });
+    const observer = new IntersectionObserver((entries) => heard.push(...entries), { ...track, delay: 1000 });
     observer.observe(e.querySelector("#t"));
     while (!heard.length) await wait(5);
     o.style.left = "40px";
     await wait(60);
     o.style.left = "90px";
-    await wait(400);
+    await settled(1000);
     const undone = heard.length;
     o.style.left = "40px";
     while (heard.length === undone) await wait(5);
     o.style.left = "90px";
-    await wait(500);
+    await settled(1000);
     observer.disconnect();
     e.remove();
-    const areApart = heard.slice(1).every((entry, i) => entry.time - heard[i].time >= 199);
+    const areApart = heard.slice(1).every((entry, i) => entry.time - heard[i].time >= 999);
     return [undone, heard.map((entry) => entry.isVisible), areApart];
   };
   if (isWhole) results.delays = await delays();
@@ -488,12 +497,12 @@
     // Until the frame has heard which part of it shows, an observer in it hears that nothing does.
     await wait(100);
     iframe.contentWindow.postMessage({ content, options }, "*");
-    await wait(300);
+    await settled(250);
     const told = [heard];
     for (const step of list) {
       heard = [];
       step(iframe, e);
-      await wait(300);
+      await settled(250);
       told.push(heard);
     }
     removeEventListener("message", listener);
