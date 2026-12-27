@@ -21,7 +21,8 @@ namespace mitto {
 
 IntersectionObservation::IntersectionObservation(IntersectionObserver& observer,
                                                  Element& target)
-    : observer_(&observer), target_(&target) {}
+    : observer_(observer.Root() ? observer.Root() : &target, &observer),
+      target_(&target) {}
 
 IntersectionObservation::~IntersectionObservation() = default;
 
@@ -38,9 +39,9 @@ void IntersectionObservation::ComputeIntersection(
   if (!CanCompute()) {
     return;
   }
-  if (flags.Has(observer_->RootIsImplicit()
-                    ? kImplicitRootObserversNeedUpdate
-                    : kExplicitRootObserversNeedUpdate)) {
+  const IntersectionObserver& observer = *Observer();
+  if (flags.Has(observer.RootIsImplicit() ? kImplicitRootObserversNeedUpdate
+                                          : kExplicitRootObserversNeedUpdate)) {
     needs_update_ = true;
   }
   if (!needs_update_ || MaybeDelayAndReschedule(context)) {
@@ -53,14 +54,14 @@ void IntersectionObservation::ComputeIntersection(
   // The policy for honoring margins is the same as that for reporting root
   // bounds.
   const bool reports_root_bounds =
-      flags.Has(kReportImplicitRootBounds) || !observer_->RootIsImplicit();
+      flags.Has(kReportImplicitRootBounds) || !observer.RootIsImplicit();
   const std::vector<Length> empty_margin;
   const IntersectionGeometry geometry(
-      observer_->Root(), *target_,
-      reports_root_bounds ? observer_->RootMarginLengths() : empty_margin,
-      observer_->ThresholdValues(),
-      reports_root_bounds ? observer_->ScrollMarginLengths() : empty_margin,
-      context.GetRootGeometry(*observer_), context.GetPaintProperties());
+      observer.Root(), *target_,
+      reports_root_bounds ? observer.RootMarginLengths() : empty_margin,
+      observer.ThresholdValues(),
+      reports_root_bounds ? observer.ScrollMarginLengths() : empty_margin,
+      context.GetRootGeometry(observer), context.GetPaintProperties());
   ProcessIntersectionGeometry(geometry, reports_root_bounds, context);
 }
 
@@ -73,17 +74,18 @@ void IntersectionObservation::TakeRecords(
 }
 
 void IntersectionObservation::Disconnect() {
-  DCHECK(observer_);
+  DCHECK(Observer());
   if (target_) {
     target_->EnsureIntersectionObserverData().RemoveObservation(*this);
   }
   entries_.clear();
-  observer_ = nullptr;
+  observer_.key = nullptr;
+  observer_.value = nullptr;
 }
 
 bool IntersectionObservation::CanCompute() const {
-  return target_ && observer_ && observer_->RootIsValid() &&
-         observer_->GetWindow();
+  return target_ && Observer() && Observer()->RootIsValid() &&
+         Observer()->GetWindow();
 }
 
 bool IntersectionObservation::MaybeDelayAndReschedule(
@@ -92,7 +94,7 @@ bool IntersectionObservation::MaybeDelayAndReschedule(
     return false;
   }
   const base::TimeDelta delay =
-      observer_->DelayTime() - (context.GetMonotonicTime() - last_run_time_);
+      Observer()->DelayTime() - (context.GetMonotonicTime() - last_run_time_);
   if (!delay.is_positive()) {
     return false;
   }
@@ -108,12 +110,13 @@ void IntersectionObservation::ProcessIntersectionGeometry(
     return;
   }
   last_threshold_index_ = geometry.ThresholdIndex();
+  // The collector may run as the entry is made.
+  IntersectionObserver& observer = *Observer();
   const bool had_entries = !entries_.empty();
   entries_.push_back(bindings::MakeGarbageCollected<IntersectionObserverEntry>(
-      geometry, context.GetTimeStamp(*observer_), reports_root_bounds,
-      *target_));
+      geometry, context.GetTimeStamp(observer), reports_root_bounds, *target_));
   if (!had_entries) {
-    observer_->ReportUpdates(*this);
+    observer.ReportUpdates(*this);
   }
 }
 

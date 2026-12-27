@@ -34,6 +34,9 @@ IntersectionObservation* ElementIntersectionObserverData::GetObservationFor(
 void ElementIntersectionObserverData::AddObservation(
     IntersectionObservation& observation) {
   DCHECK(!GetObservationFor(*observation.Observer()));
+  // Those whose root the collector has taken are of no use any more.
+  observations_.EraseIf(
+      [](const IntersectionObservation* each) { return !each->Observer(); });
   observations_.push_back(&observation);
 }
 
@@ -51,9 +54,12 @@ void ElementIntersectionObserverData::AddObserver(
 
 void ElementIntersectionObserverData::TrackWithController(
     IntersectionObserverController& controller) {
-  bool is_empty = observations_.empty();
+  bool is_empty = true;
   for (size_t i = 0; i < observations_.size(); ++i) {
-    controller.AddTrackedObservation(*observations_[i]);
+    if (observations_[i]->Observer()) {
+      controller.AddTrackedObservation(*observations_[i]);
+      is_empty = false;
+    }
   }
   for (size_t i = 0; i < observers_.size(); ++i) {
     if (observers_[i]) {

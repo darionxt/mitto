@@ -514,6 +514,50 @@ TEST(IntersectionObserverTest, InaccessibleTarget) {
   EXPECT_TRUE(CollectAndCount(targets) < kCount / 2);
 }
 
+// A target does not hold an observer whose root is gone, which hears of nothing
+// any more.
+TEST(IntersectionObserverTest, RootIsCollected) {
+  constexpr size_t kCount = 40;
+  std::u16string markup = u"<p id=target>target</p>";
+  for (size_t i = 0; i < kCount; ++i) {
+    markup += u"<div>root</div>";
+  }
+  ObservedDocument document(markup);
+  Element& target = document.ById(u"target");
+  Element& body = *(**document).Body();
+  std::vector<std::unique_ptr<TestObserver>> observers;
+  std::vector<cppgc::WeakPersistent<IntersectionObserver>> weak_observers;
+  for (Node* node = target.NextSibling(); node; node = node->NextSibling()) {
+    IntersectionObserverInit init;
+    init.root = static_cast<Element*>(node);
+    observers.push_back(std::make_unique<TestObserver>(document, init));
+    observers.back()->Observe(target);
+    weak_observers.emplace_back(&**observers.back());
+  }
+  document.RunFrameAndTasks();
+  for (const std::unique_ptr<TestObserver>& observer : observers) {
+    observer->Forget();
+  }
+  EXPECT_EQ(CollectAndCount(weak_observers), kCount);
+
+  bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+  while (target.NextSibling()) {
+    body.RemoveChild(target.NextSibling(), exception_state);
+  }
+  // The boxes of the roots go with the next frame.
+  document.RunFrameAndTasks();
+  // The stack may still refer to a few.
+  EXPECT_TRUE(CollectAndCount(weak_observers) < kCount / 2);
+
+  // The target can be observed again, and moved among the documents.
+  const TestObserver observer(document);
+  observer.Observe(target);
+  body.RemoveChild(&target, exception_state);
+  body.AppendChild(&target, exception_state);
+  document.RunFrameAndTasks();
+  EXPECT_TRUE(observer.Calls() == std::vector<int>({1}));
+}
+
 TEST(IntersectionObserverTest, RootMarginDevicePixelRatio) {
   ObservedDocument document(
       u"<!doctype html><style>body { margin: 0; } #target { height: 30px; }"

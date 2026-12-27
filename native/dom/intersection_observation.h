@@ -30,6 +30,7 @@ class IntersectionGeometry;
 class IntersectionObserver;
 class IntersectionObserverController;
 class IntersectionObserverEntry;
+class Node;
 
 class IntersectionObservation final
     : public cppgc::GarbageCollected<IntersectionObservation> {
@@ -53,8 +54,8 @@ class IntersectionObservation final
 
   void Trace(cppgc::Visitor* visitor) const;
 
-  // Null once Disconnect() has ended it.
-  IntersectionObserver* Observer() const { return observer_.Get(); }
+  // Null once Disconnect() has ended it, or the collector has taken the root.
+  IntersectionObserver* Observer() const { return observer_.value.Get(); }
   // Null too once the collector has taken it.
   Element* Target() const { return target_.Get(); }
 
@@ -85,7 +86,10 @@ class IntersectionObservation final
                                    bool reports_root_bounds,
                                    ComputeIntersectionsContext& context);
 
-  cppgc::Member<IntersectionObserver> observer_;
+  // The observer, for as long as its root lives, or the target where the root
+  // is the window: one whose root has gone never calls back, so the target
+  // doesn't hold it. Blink ends its observations then.
+  cppgc::EphemeronPair<const Node, IntersectionObserver> observer_;
   cppgc::WeakMember<Element> target_;
   cppgc::WeakMember<const IntersectionObserverController> tracker_;
   HeapVector<IntersectionObserverEntry> entries_;

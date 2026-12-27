@@ -41,7 +41,7 @@ class ElementIntersectionObserverData final
   void TrackWithController(IntersectionObserverController& controller);
 
  private:
-  // At most one for each observer, which it holds.
+  // At most one for each observer, which it holds while its root lives.
   HeapVector<IntersectionObservation> observations_;
   // Weak, as an observer that no script reaches and that observes nothing may
   // go.
