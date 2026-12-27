@@ -89,6 +89,7 @@ struct PlatformMetrics {
   float max_char_width = 0;
   // 0 where Blink takes the advance of "x", as with DirectWrite.
   float avg_char_width = 0;
+  float underline_thickness = 0;
 };
 
 // SkiaScalarToHarfBuzzPosition(): a length in pixels in 1/65536 px.

@@ -7,7 +7,6 @@
 // Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
 // Copyright (C) 2009 Igalia S.L.
 // Copyright (C) 2006, 2007, 2008, 2011 Apple Inc. All rights reserved.
-// Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
@@ -30,12 +29,11 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
-// Upstream: third_party/blink/renderer/core/editing/commands/clipboard_commands.cc
 // Upstream: third_party/blink/renderer/core/editing/commands/editor_command.cc
+// Upstream: third_party/blink/renderer/core/editing/commands/insert_commands.cc
 // Upstream: third_party/blink/renderer/core/editing/commands/style_commands.cc
 // Upstream: third_party/blink/renderer/core/editing/editor.cc
-// Upstream: third_party/blink/renderer/core/editing/commands/insert_commands.cc
-// Upstream: third_party/blink/renderer/core/editing/editing_utilities.cc
+// Upstream: third_party/blink/renderer/core/editing/commands/clipboard_commands.cc
 
 #include "mitto/dom/editor_command.h"
 
@@ -43,15 +41,17 @@
 #include <optional>
 
 #include "base/check.h"
-#include "base/notreached.h"
 #include "base/strings/string_util.h"
-#include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/character_data.h"
+#include "mitto/dom/clipboard_commands.h"
 #include "mitto/dom/delete_selection_command.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/document_fragment.h"
 #include "mitto/dom/edit_command.h"
 #include "mitto/dom/editing_commands_utilities.h"
+#include "mitto/dom/editing_fragments.h"
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/editor.h"
 #include "mitto/dom/editor_text_input.h"
@@ -63,6 +63,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/range.h"
+#include "mitto/dom/replace_selection_command.h"
 #include "mitto/dom/selection_modifier.h"
 #include "mitto/dom/selection_template.h"
 #include "mitto/dom/text_control_element.h"
@@ -71,6 +72,7 @@
 #include "mitto/dom/visible_position.h"
 #include "mitto/dom/visible_selection.h"
 #include "mitto/layout/layout_text.h"
+#include "mitto/layout/scroll_into_view_util.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -116,12 +118,13 @@ bool EnabledCaretInEditableText(Document& document) {
   return selection.IsCaret() && selection.RootEditableElement();
 }
 
-// The term "visible" here includes a caret in editable text or a range in any
-// text.
+// The term "visible" here includes a caret in editable text or in a text
+// control, or a range in any text.
 bool EnabledUnselect(Document& document) {
   const VisibleSelection selection = VisibleSelectionOf(document);
   return selection.IsRange() ||
-         (selection.IsCaret() && selection.RootEditableElement());
+         (selection.IsCaret() && (selection.RootEditableElement() ||
+                                  EnclosingTextControl(selection.Anchor())));
 }
 
 bool IsSelectAllEnabled(Document& document, SetSelectionBy set_selection_by) {
@@ -172,19 +175,12 @@ bool EnabledRedo(Document& document) {
   return editor && editor->CanRedo();
 }
 
-// ClipboardCommands::CanWriteClipboard().
-bool CanWriteClipboard(Document& document) {
-  return document.GetFrame()->HasTransientUserActivation() &&
-         document.HasFocus();
-}
-
 bool EnabledCopy(Document& document) {
-  return CanWriteClipboard(document) && VisibleSelectionOf(document).IsRange();
+  return IsCopyEnabled(document, EditorCommandSource::kDom);
 }
 
 bool EnabledCut(Document& document) {
-  return EnabledCopy(document) &&
-         VisibleSelectionOf(document).RootEditableElement();
+  return IsCutEnabled(document, EditorCommandSource::kDom);
 }
 
 // No page may read the clipboard so.
@@ -226,6 +222,16 @@ std::u16string ValueDefaultParagraphSeparator(Document& document) {
 
 // Execute functions
 
+bool ExecuteCopy(Document& document, const std::u16string& value) {
+  Copy(document, EditorCommandSource::kDom);
+  return true;
+}
+
+bool ExecuteCut(Document& document, const std::u16string& value) {
+  Cut(document, EditorCommandSource::kDom);
+  return true;
+}
+
 bool ExecuteDefaultParagraphSeparator(Document& document,
                                       const std::u16string& value) {
   for (const std::u16string_view name : {u"div", u"p"}) {
@@ -253,6 +259,53 @@ bool ExecuteForwardDelete(Document& document, const std::u16string& value) {
   return !editing_state.IsAborted();
 }
 
+bool ExecuteInsertText(Document& document, const std::u16string& value) {
+  EditingState editing_state;
+  TypingCommand::InsertText(
+      document, value, document.EnsureFrameSelection().GetSelectionInDomTree(),
+      editing_state);
+  return true;
+}
+
+// textContent() with a line feed for each `<br>`.
+std::u16string TextWithLineFeeds(const DocumentFragment& fragment) {
+  std::u16string text;
+  for (const Node* node = &fragment; node; node = node->NextInTree(&fragment)) {
+    if (node->IsTextNode()) {
+      text += static_cast<const CharacterData*>(node)->Data();
+    } else if (node->IsElementNode() &&
+               static_cast<const Element*>(node)->HasHTMLTagName(u"br")) {
+      text += u'\n';
+    }
+  }
+  return text;
+}
+
+// Where only plain text goes, the text that the markup shows, and in an editing
+// host only markup that is a text: what elements bring with them is a Known
+// Gap.
+bool ExecuteInsertHTML(Document& document, const std::u16string& value) {
+  DocumentFragment* const fragment = CreateFragmentFromMarkup(document, value);
+  const VisibleSelection selection = VisibleSelectionOf(document);
+  // An `<input>` takes the text of any element, a style or a script too.
+  if (const TextControlElement* const control =
+          EnclosingTextControl(selection.Anchor());
+      control && control->HasHTMLTagName(u"input")) {
+    return ExecuteInsertText(document, TextWithLineFeeds(*fragment));
+  }
+  const Node* const child = fragment->FirstChild();
+  if (IsRichlyEditablePosition(selection.Anchor()) && child &&
+      (!child->IsTextNode() || child->NextSibling())) {
+    ReportKnownGap("Document.prototype.execCommand");
+    return false;
+  }
+  // ExecuteInsertFragment().
+  return bindings::MakeGarbageCollected<ReplaceSelectionCommand>(
+             document, *fragment,
+             ReplaceSelectionCommand::Options{.prevent_nesting = true})
+      ->Apply();
+}
+
 // InsertLineBreak is not implemented in IE or Firefox, so this behavior
 // is only needed for backward compatibility with ourselves, and for
 // consistency with other commands.
@@ -267,14 +320,6 @@ bool ExecuteInsertNewlineInQuotedContent(Document& document,
 
 bool ExecuteInsertParagraph(Document& document, const std::u16string& value) {
   return TypingCommand::InsertParagraphSeparator(document);
-}
-
-bool ExecuteInsertText(Document& document, const std::u16string& value) {
-  EditingState editing_state;
-  TypingCommand::InsertText(
-      document, value, document.EnsureFrameSelection().GetSelectionInDomTree(),
-      editing_state);
-  return true;
 }
 
 bool ExecuteRedo(Document& document, const std::u16string& value) {
@@ -334,9 +379,10 @@ constexpr EditorCommand::Entry kEntries[] = {
     {u"BackColor", EnabledInRichlyEditableText, nullptr, nullptr,
      ValueOfFormat},
     {u"Bold", EnabledInRichlyEditableText, nullptr, StateOfFormat},
-    {u"Copy", EnabledCopy, nullptr, nullptr, nullptr, CanWriteClipboard},
+    {u"Copy", EnabledCopy, ExecuteCopy, nullptr, nullptr,
+     CanScriptWriteClipboard},
     {u"CreateLink", EnabledInRichlyEditableText},
-    {u"Cut", EnabledCut, nullptr, nullptr, nullptr, CanWriteClipboard},
+    {u"Cut", EnabledCut, ExecuteCut, nullptr, nullptr, CanScriptWriteClipboard},
     {u"DefaultParagraphSeparator", Enabled, ExecuteDefaultParagraphSeparator,
      nullptr, ValueDefaultParagraphSeparator},
     // It is like delete/backspace keypress, affects selected range if
@@ -354,7 +400,7 @@ constexpr EditorCommand::Entry kEntries[] = {
     {u"ForwardDelete", EnabledInEditableText, ExecuteForwardDelete},
     {u"HiliteColor", EnabledInRichlyEditableText},
     {u"Indent", EnabledInRichlyEditableText},
-    {kInsertHTML, EnabledInEditableText},
+    {kInsertHTML, EnabledInEditableText, ExecuteInsertHTML},
     {u"InsertHorizontalRule", EnabledInRichlyEditableText},
     {u"InsertImage", EnabledInRichlyEditableText},
     {u"InsertLineBreak", EnabledInEditableText, ExecuteInsertLineBreak},
@@ -406,34 +452,6 @@ const EditorCommand::Entry* FindEntry(Document& document,
         return base::EqualsCaseInsensitiveASCII(entry.name, name);
       });
   return entry == std::ranges::end(kEntries) ? nullptr : entry;
-}
-
-Range* CreateRange(Document& document,
-                   const Position& start,
-                   const Position& end) {
-  Range* const range = Range::Create(document);
-  bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
-  range->SetStart(start.ComputeContainerNode(),
-                  start.ComputeOffsetInContainerNode(), exception_state);
-  range->SetEnd(end.ComputeContainerNode(), end.ComputeOffsetInContainerNode(),
-                exception_state);
-  DCHECK(!exception_state.HadException());
-  return range;
-}
-
-// TargetRangesForInputEvent(): the selection, for the target ranges of a
-// beforeinput event at `target`, or null.
-Range* RangeFromCurrentSelection(const Node& target) {
-  if (!IsRichlyEditable(target)) {
-    return nullptr;
-  }
-  Document& document = target.GetDocument();
-  const VisibleSelection selection = VisibleSelectionOf(document);
-  return selection.IsNone()
-             ? nullptr
-             : CreateRange(document,
-                           selection.Start().ParentAnchoredEquivalent(),
-                           selection.End().ParentAnchoredEquivalent());
 }
 
 // Whether a key's command may run on the selection.
@@ -555,11 +573,7 @@ bool EditorCommand::Execute(const std::u16string& value) const {
       !(entry_ && entry_->can_execute && entry_->can_execute(document_))) {
     return false;
   }
-  // The value of a text control does not follow an edit of the text that it
-  // shows yet, so no command changes that.
-  if (!entry_->execute ||
-      (entry_->is_enabled == EnabledInEditableText &&
-       EnclosingTextControl(VisibleSelectionOf(document_).Anchor()))) {
+  if (!entry_->execute) {
     ReportKnownGap("Document.prototype.execCommand");
     return false;
   }
@@ -591,10 +605,7 @@ bool DeleteByKey(Document& document,
 
   // DeleteWithDirection(), whose outcome the key does not wait for.
   const VisibleSelection selection = VisibleSelectionOf(document);
-  // A listener may have moved the selection into a text control, whose value
-  // does not follow an edit of the text that it shows yet.
-  if (!selection.RootEditableElement() ||
-      EnclosingTextControl(selection.Anchor())) {
+  if (!selection.RootEditableElement()) {
     return true;
   }
   if (selection.IsRange() && granularity != TextGranularity::kCharacter) {
@@ -614,13 +625,18 @@ bool DeleteByKey(Document& document,
       EditingState editing_state;
       TypingCommand::ForwardDeleteKeyPressed(document, editing_state,
                                              granularity);
-      return true;
+      if (editing_state.IsAborted()) {
+        return true;
+      }
+      break;
     }
     case DeleteDirection::kBackward:
       TypingCommand::DeleteKeyPressed(document, granularity);
-      return true;
+      break;
   }
-  NOTREACHED();
+  document.EnsureFrameSelection().RevealSelection(
+      ScrollAlignment::ToEdgeIfNeeded());
+  return true;
 }
 
 bool InsertNewlineByKey(Document& document,
@@ -663,10 +679,13 @@ bool InsertTabByKey(Document& document, const KeyboardEvent& keypress) {
 
 bool InsertTextByKey(Document& document, const KeyboardEvent& keypress) {
   // We should not insert text at selection start if selection doesn't have
-  // focus.
-  if (!document.FocusedElement() ||
+  // focus, nor if the root editable element of the selection is null and the
+  // focused element is not a text control.
+  const Element* const focused_element = document.FocusedElement();
+  if (!focused_element ||
       !document.EnsureFrameSelection().SelectionHasFocus() ||
-      !VisibleSelectionOf(document).RootEditableElement()) {
+      (!VisibleSelectionOf(document).RootEditableElement() &&
+       !IsTextControl(*focused_element))) {
     return false;
   }
   // Return true to prevent default action. e.g. Space key scroll.
@@ -688,6 +707,23 @@ bool UndoByKey(Document& document) {
 bool RedoByKey(Document& document) {
   return ApplyHistoryByKey(document, document.EnsureEditor().NextRedoStep(),
                            InputEvent::Kind::kHistoryRedo, &Editor::Redo);
+}
+
+bool CopyByKey(Document& document) {
+  // The beforecopy event decides nothing: a key's command always runs.
+  IsCopyEnabled(document, EditorCommandSource::kKeyBinding);
+  if (document.GetFrame()) {
+    Copy(document, EditorCommandSource::kKeyBinding);
+  }
+  return true;
+}
+
+bool CutByKey(Document& document) {
+  IsCutEnabled(document, EditorCommandSource::kKeyBinding);
+  if (document.GetFrame()) {
+    Cut(document, EditorCommandSource::kKeyBinding);
+  }
+  return true;
 }
 
 bool SelectAllByKey(Document& document) {

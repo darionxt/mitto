@@ -36,6 +36,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/performance.h"
 #include "mitto/dom/pseudo_element.h"
+#include "mitto/dom/svg_element.h"
 #include "mitto/dom/window.h"
 #include "v8/include/v8-isolate.h"
 
@@ -107,6 +108,15 @@ EventTarget* Event::Target() const {
 }
 
 EventTarget* Event::CurrentTarget() const {
+  // A listener at an element that a <use> shows runs at the copy in its shadow
+  // tree too, and hears of the element itself.
+  Node* const node = current_target_ ? current_target_->ToNode() : nullptr;
+  if (IsSVGElement(node)) {
+    if (SVGElement* const element =
+            static_cast<const SVGElement*>(node)->CorrespondingElement()) {
+      return element;
+    }
+  }
   return current_target_.Get();
 }
 
@@ -228,11 +238,23 @@ bool Event::IsTextEvent() const {
   return false;
 }
 
+bool Event::IsInputEvent() const {
+  return false;
+}
+
 bool Event::IsPointerEvent() const {
   return false;
 }
 
 bool Event::IsMouseEvent() const {
+  return false;
+}
+
+bool Event::IsDragEvent() const {
+  return false;
+}
+
+bool Event::IsCompositionEvent() const {
   return false;
 }
 
@@ -283,6 +305,15 @@ CSSPseudoElement* Event::PseudoTarget() const {
 
 void Event::SetPseudoElementTarget(PseudoElement& pseudo_element_target) {
   pseudo_element_target_ = CSSPseudoElement::From(pseudo_element_target);
+}
+
+bool Event::IsFullyTrusted() const {
+  for (const Event* event = this; event; event = event->UnderlyingEvent()) {
+    if (!event->IsTrusted()) {
+      return false;
+    }
+  }
+  return true;
 }
 
 void Event::SetUnderlyingEvent(const Event* event) {

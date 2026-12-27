@@ -58,7 +58,7 @@ struct InputPlayer::Playing {
   std::set<uint32_t> down;
   std::set<uint8_t> buttons_down;
   // The sample that the main thread is asked about.
-  std::optional<InputSampleKind> needs_answer;
+  bool needs_answer = false;
   const PreciseTimers precise_timers;
 };
 
@@ -109,24 +109,11 @@ void InputPlayer::Locate(PageLocate locate) {
 }
 
 void InputPlayer::Continue(uint64_t call) {
-  if (!playing_ || playing_->input.call != call ||
-      playing_->needs_answer != InputSampleKind::kFocus) {
+  if (!playing_ || playing_->input.call != call || !playing_->needs_answer) {
     return;
   }
-  playing_->needs_answer.reset();
+  playing_->needs_answer = false;
   last_ = base::TimeTicks::Now();
-  Run();
-}
-
-void InputPlayer::GoTo(uint64_t call, const gfx::Point& place) {
-  if (!playing_ || playing_->input.call != call ||
-      playing_->needs_answer != InputSampleKind::kMouseMoveToElement) {
-    return;
-  }
-  playing_->needs_answer.reset();
-  last_ = base::TimeTicks::Now();
-  PlayMouseMove(gfx::ScaleToRoundedPoint(
-      place, static_cast<float>(mouse_.display().scale)));
   Run();
 }
 
@@ -218,7 +205,7 @@ bool InputPlayer::PlaySample(const InputSample& sample) {
       Post(InputStep::SetClipboard{std::string(sample.text)});
       return true;
     case InputSampleKind::kFocus:
-      playing_->needs_answer = sample.kind;
+      playing_->needs_answer = true;
       Post(InputStep::NeedFocus{std::string(sample.text)});
       return false;
     case InputSampleKind::kMouseMove:
@@ -231,11 +218,6 @@ bool InputPlayer::PlaySample(const InputSample& sample) {
     case InputSampleKind::kMouseWheel:
       PlayMouseWheel(sample);
       return true;
-    case InputSampleKind::kMouseMoveToElement:
-      playing_->needs_answer = sample.kind;
-      Post(InputStep::NeedPlace{std::string(sample.text),
-                                gfx::Vector2d(sample.x, sample.y)});
-      return false;
   }
 }
 
@@ -253,9 +235,9 @@ void InputPlayer::PlayMouseMove(const gfx::Point& place) {
   const PageInput& input = playing_->input;
   const std::vector<MachineMouse::Report> reports =
       mouse_.Move(input.window, place, keyboard_.Modifiers());
-  // A move that Chrome's browser process keeps to itself still finds out
-  // whether the window is there.
-  if (reports.empty()) {
+  if (reports.empty() && mouse_.window()) {
+    Post(InputStep::KeptMove());
+  } else if (reports.empty()) {
     Post(InputStep::Pause());
   }
   PostReports(reports, input.call, input.window);
@@ -273,6 +255,7 @@ void InputPlayer::PlayMouseButton(const InputSample& sample) {
     return;
   }
   // A press there would be one on Chrome's own window or on another program's.
+  // While a button is down, Windows gives the window the next one there too.
   if (goes_down && mouse_.window() != input.window) {
     Refuse(PageInputOutcome::kOutsideViewport,
            "the mouse is not in the window's viewport");

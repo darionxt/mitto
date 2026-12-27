@@ -44,6 +44,7 @@
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/frame_selection.h"
+#include "mitto/dom/html_br_element.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/input_event.h"
@@ -58,6 +59,7 @@
 #include "mitto/dom/selection_template.h"
 #include "mitto/dom/stored_position.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/text_control_element.h"
 #include "mitto/dom/visible_position.h"
 #include "mitto/dom/visible_selection.h"
 #include "mitto/dom/visible_units.h"
@@ -135,12 +137,14 @@ Position PositionAfterTextRemoval(const Position& position,
 DeleteSelectionCommand::DeleteSelectionCommand(
     Document& document,
     const DeleteSelectionOptions& options,
-    InputEvent::Kind input_type)
+    InputEvent::Kind input_type,
+    const Position& reference_move_position)
     : CompositeEditCommand(document),
       options_(options),
       has_selection_to_delete_(false),
       input_type_(input_type),
-      merge_blocks_after_delete_(options.merge_blocks_after_delete) {}
+      merge_blocks_after_delete_(options.merge_blocks_after_delete),
+      reference_move_position_(reference_move_position) {}
 
 DeleteSelectionCommand::DeleteSelectionCommand(
     Document& document,
@@ -158,6 +162,7 @@ DeleteSelectionCommand::~DeleteSelectionCommand() = default;
 void DeleteSelectionCommand::Trace(cppgc::Visitor* visitor) const {
   CompositeEditCommand::Trace(visitor);
   visitor->Trace(selection_to_delete_);
+  visitor->Trace(reference_move_position_);
   visitor->Trace(upstream_start_);
   visitor->Trace(downstream_start_);
   visitor->Trace(upstream_end_);
@@ -907,12 +912,16 @@ void DeleteSelectionCommand::MergeParagraphs(EditingState& editing_state) {
     return;
   }
 
+  // In the flat tree a paragraph that may go past what is not editable ends at
+  // the host of a shadow tree.
+  const PositionInFlatTree flat_origin = ToPositionInFlatTree(merge_origin);
   const Position start_of_paragraph_to_move =
-      CreateVisiblePosition(StartOfParagraph(merge_origin)).GetPosition();
+      CreateVisiblePosition(ToPositionInDomTree(StartOfParagraph(flat_origin)))
+          .GetPosition();
   const Position end_of_paragraph_to_move =
       CreateVisiblePosition(
-          EndOfParagraph(merge_origin,
-                         EditingBoundaryCrossingRule::kCanSkipOver))
+          ToPositionInDomTree(EndOfParagraph(
+              flat_origin, EditingBoundaryCrossingRule::kCanSkipOver)))
           .GetPosition();
   if (merge_destination == end_of_paragraph_to_move) {
     return;
@@ -968,24 +977,18 @@ void DeleteSelectionCommand::MergeParagraphs(EditingState& editing_state) {
     return;
   }
 
-  // A paragraph that is not empty does not move yet.
-  if (start_of_paragraph_to_move != end_of_paragraph_to_move) {
-    ending_position_ = upstream_start_;
-    return;
-  }
-
-  // MoveEmptyParagraph() will insert placeholders if it removes blocks that
-  // would require their use, don't let block removals that it does cause the
+  // MoveParagraph() will insert placeholders if it removes blocks that would
+  // require their use, don't let block removals that it does cause the
   // insertion of *another* placeholder.
   const bool need_placeholder = need_placeholder_;
-  MoveEmptyParagraph(start_of_paragraph_to_move, merge_destination,
-                     editing_state);
+  MoveParagraph(start_of_paragraph_to_move, end_of_paragraph_to_move,
+                merge_destination, editing_state);
   if (editing_state.IsAborted()) {
     return;
   }
   need_placeholder_ = need_placeholder;
   // The ending position was likely clobbered by the move, so recompute it
-  // (MoveEmptyParagraph() moves the caret).
+  // (MoveParagraph() moves the caret).
   ending_position_ = StoredPosition(EndingVisibleSelection().Start());
 }
 
@@ -1094,6 +1097,9 @@ void DeleteSelectionCommand::DoApply(EditingState& editing_state) {
     return;
   }
 
+  const RelocatablePosition relocatable_reference_position(
+      reference_move_position_.ToPosition());
+
   GetDocument().UpdateStyleAndLayout();
 
   // Check to determine if the root will stay open without a placeholder.
@@ -1197,7 +1203,11 @@ void DeleteSelectionCommand::DoApply(EditingState& editing_state) {
   }
 
   if (need_placeholder_) {
-    Element* const placeholder = CreateHTMLElement(GetDocument(), u"br");
+    const TextControlElement* const text_control =
+        EnclosingTextControl(ending_position_.ToPosition());
+    Element* const placeholder =
+        text_control ? text_control->CreatePlaceholderBreakElement()
+                     : CreateHTMLElement(GetDocument(), u"br");
     if (options_.sanitize_markup) {
       RemoveRedundantBlocks(editing_state);
       if (editing_state.IsAborted()) {
@@ -1218,6 +1228,23 @@ void DeleteSelectionCommand::DoApply(EditingState& editing_state) {
 
   RebalanceWhitespaceAt(ending_position_.ToPosition());
   SelectEndingPosition();
+
+  // This deletion command is part of a move operation, we need to cleanup after
+  // deletion.
+  if (Position destination = relocatable_reference_position.GetPosition();
+      destination.IsNotNull()) {
+    // If the node for the destination has been removed as a result of the
+    // deletion, set the destination to the ending point after the deletion.
+    if (!destination.IsConnected()) {
+      destination = EndingVisibleSelection().Start();
+    }
+    // Move selection shouldn't left empty <li> block.
+    CleanupAfterDeletion(editing_state,
+                         CreateVisiblePosition(destination).GetPosition());
+    if (editing_state.IsAborted()) {
+      return;
+    }
+  }
   ClearTransientState();
 }
 

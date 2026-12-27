@@ -66,9 +66,11 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/element_geometry.h"
 #include "mitto/dom/execution_context.h"
+#include "mitto/dom/flat_tree.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/remote_window.h"
 #include "mitto/dom/window.h"
 #include "mitto/geometry/physical_offset.h"
@@ -80,6 +82,8 @@
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/paint_layer.h"
 #include "mitto/style/computed_style_constants.h"
+#include "ui/gfx/geometry/point.h"
+#include "ui/gfx/geometry/point_conversions.h"
 #include "ui/gfx/geometry/vector2d_f.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
@@ -202,6 +206,21 @@ Node& OriginatingNodeOf(Node& node) {
   return *origin;
 }
 
+Element* EnclosingLinkOf(Node& node) {
+  for (Node* current = &node; current;
+       current = FlatTreeTraversal::Parent(*current)) {
+    if (!current->IsElementNode()) {
+      continue;
+    }
+    Element* const element = static_cast<Element*>(current);
+    if (pseudo_class_state::IsLink(*element) &&
+        !element->HasHTMLTagName(u"img")) {
+      return element;
+    }
+  }
+  return nullptr;
+}
+
 Document* DocumentOf(const Frame& frame) {
   const Window* const window = frame.DomWindow();
   return window && window->HasDocument() ? window->Document() : nullptr;
@@ -250,6 +269,12 @@ gfx::PointF ConvertFromWindow(const Frame& frame,
   return parent ? ConvertFromParent(frame,
                                     ConvertFromWindow(*parent, point_in_window))
                 : point_in_window;
+}
+
+gfx::Point ConvertFromRootFrame(const Frame& frame,
+                                const gfx::Point& point_in_root_frame) {
+  return gfx::ToRoundedPoint(
+      ConvertFromRootFrame(frame, gfx::PointF(point_in_root_frame)));
 }
 
 gfx::PointF ConvertToRootFrame(const Frame& frame,

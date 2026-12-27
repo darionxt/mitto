@@ -82,6 +82,10 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // CSSOM View's members of Element, HTMLElement and HTMLImageElement that read
 // the geometry of boxes, as Blink's give them: each brings the document's
 // style and layout up to date first, maps the box through
@@ -95,6 +99,7 @@
 // Upstream: third_party/blink/renderer/core/html/html_image_element.cc
 // Upstream: third_party/blink/renderer/core/html/forms/image_input_type.cc
 // Upstream: third_party/blink/renderer/core/dom/document.cc
+// Upstream: third_party/blink/renderer/core/layout/forms/layout_fieldset.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_object.h
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 // Upstream: third_party/blink/renderer/core/scroll/scrollable_area.cc
@@ -112,6 +117,7 @@
 #include "mitto/dom/dom_rect.h"
 #include "mitto/dom/dom_rect_list.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_image_element.h"
 #include "mitto/dom/html_input_element.h"
@@ -124,6 +130,8 @@
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/adjust_for_absolute_zoom.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/forms/layout_fieldset.h"
+#include "mitto/layout/layout_block.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_box_model_object.h"
 #include "mitto/layout/layout_object.h"
@@ -205,7 +213,9 @@ PhysicalRect PhysicalClientRect(const LayoutBox& box) {
 
 // The scroll size of `box`, which HTMLInputElement's scrollWidth() and
 // scrollHeight() take for a text field from the box of its inner editor: its
-// scroll size, with what the field's client rect has around it.
+// scroll size, with what the field's client rect has around it. That of a
+// fieldset is its content's, as LayoutFieldset::ScrollWidth() and
+// ScrollHeight() have it.
 const LayoutBox* InnerEditorBoxOfTextField(const LayoutBox& box) {
   if (!box.IsTextField()) {
     return nullptr;
@@ -216,6 +226,9 @@ const LayoutBox* InnerEditorBoxOfTextField(const LayoutBox& box) {
   return inner_editor ? GetLayoutBox(*inner_editor) : nullptr;
 }
 LayoutUnit ScrollWidthOfBox(const LayoutBox& box) {
+  if (const auto* const fieldset = DynamicTo<LayoutFieldset>(box)) {
+    return mitto::ScrollWidth(*fieldset->FindAnonymousFieldsetContentBox());
+  }
   const LayoutBox* const editor_box = InnerEditorBoxOfTextField(box);
   if (!editor_box) {
     return mitto::ScrollWidth(box);
@@ -225,6 +238,9 @@ LayoutUnit ScrollWidthOfBox(const LayoutBox& box) {
   return mitto::ScrollWidth(*editor_box) + adjustment;
 }
 LayoutUnit ScrollHeightOfBox(const LayoutBox& box) {
+  if (const auto* const fieldset = DynamicTo<LayoutFieldset>(box)) {
+    return mitto::ScrollHeight(*fieldset->FindAnonymousFieldsetContentBox());
+  }
   const LayoutBox* const editor_box = InnerEditorBoxOfTextField(box);
   if (!editor_box) {
     return mitto::ScrollHeight(box);
@@ -242,6 +258,25 @@ bool IsViewportScrollElement(const Element& element) {
   return (!quirks_mode && document.DocumentElement() == &element) ||
          (quirks_mode && element.IsHTMLElement() &&
           document.Body() == &element);
+}
+
+// The size of the viewport of `document` without its scrollbars, in CSS pixels,
+// or nullopt if it has no viewport.
+std::optional<gfx::Size> ClientSizeOfViewport(const Document& document) {
+  gfx::Size size;
+  float zoom = 1;
+  if (const LayoutView* const view = document.GetLayoutView()) {
+    size = ViewportClientSize(*view);
+    zoom = view->Style().EffectiveZoom();
+  } else if (document.HasHadLayoutView() && document.IsInFrameWithoutBox()) {
+    // In Blink, the layout view of a frame that loses its box stays.
+    size = FrameScrolling::VisibleViewportSize(document);
+    zoom = document.GetStyleEngine()->InitialZoom();
+  } else {
+    return std::nullopt;
+  }
+  return gfx::Size(AdjustForAbsoluteZoom::AdjustInt(size.width(), zoom),
+                   AdjustForAbsoluteZoom::AdjustInt(size.height(), zoom));
 }
 
 // Element::OffsetParent(): the offset parent that sees into every shadow
@@ -302,7 +337,8 @@ std::vector<gfx::QuadF> ClientQuads(const Element& element) {
   if (!layout_object) {
     return quads;
   }
-  if (layout_object->IsSVGChild()) {
+  // A foreignObject goes as any other box.
+  if (layout_object->IsSVGChild() && !layout_object->IsSVGForeignObject()) {
     // Get the bounding rectangle from the SVG model.
     const auto& svg_element = static_cast<const SVGElement&>(element);
     if (svg_element.IsSVGGraphicsElement() &&
@@ -524,9 +560,9 @@ int32_t Element::ClientWidth() {
   // When in quirks mode, clientWidth for the body element should return the
   // width of the containing frame.
   if (IsViewportScrollElement(*this)) {
-    if (const LayoutView* view = GetDocument().GetLayoutView()) {
-      return AdjustForAbsoluteZoom::AdjustInt(ViewportClientSize(*view).width(),
-                                              view->Style());
+    if (const std::optional<gfx::Size> size =
+            ClientSizeOfViewport(GetDocument())) {
+      return size->width();
     }
   }
 
@@ -551,9 +587,9 @@ int32_t Element::ClientHeight() {
   // When in quirks mode, clientHeight for the body element should return the
   // height of the containing frame.
   if (IsViewportScrollElement(*this)) {
-    if (const LayoutView* view = GetDocument().GetLayoutView()) {
-      return AdjustForAbsoluteZoom::AdjustInt(
-          ViewportClientSize(*view).height(), view->Style());
+    if (const std::optional<gfx::Size> size =
+            ClientSizeOfViewport(GetDocument())) {
+      return size->height();
     }
   }
 

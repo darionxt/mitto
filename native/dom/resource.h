@@ -98,6 +98,7 @@ namespace fonts {
 class FontCustomPlatformData;
 }  // namespace fonts
 
+class Document;
 class ExecutionContext;
 class Resource;
 class ResourceFetcher;
@@ -135,7 +136,8 @@ enum class ResourceType {
 
 // Blink's ResourceStatus.
 enum class ResourceStatus {
-  // A font's that a rule or a script names, until text uses it.
+  // A font's that a rule or a script names, until text uses it, and an
+  // image's that only lazy elements name, until one comes near the viewport.
   kNotStarted,
   kPending,
   kCached,
@@ -245,6 +247,10 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   // OtsParsingMessage() then says why, if it was not empty.
   const scoped_refptr<const fonts::FontCustomPlatformData>& GetCustomFontData();
   const std::string& OtsParsingMessage() const { return ots_parsing_message_; }
+  // SVGResourceDocumentContent::GetDocument(): the document of the body, which
+  // the first call parses for the <use> elements of `user`, or null for a load
+  // that has not ended or failed.
+  Document* GetSvgDocument(Document& user);
   // FontResource::StartLoadLimitTimersIfNecessary(), once text asks for the
   // font, which a preload may have loaded for a while by then.
   void StartLoadLimitTimersIfNecessary(ExecutionContext& context);
@@ -349,13 +355,20 @@ class Resource : public cppgc::GarbageCollected<Resource> {
     cancel_load_ = std::move(cancel);
   }
   base::OnceClosure TakeCancelLoad() { return std::move(cancel_load_); }
+
+  // The priority that the request of a load that waits is to have.
+  FetchPriority Priority() const { return priority_; }
+  void SetPriority(FetchPriority priority) { priority_ = priority; }
   // Has the load wait for StartLoadIfNeeded(), which runs `start_load`.
-  using LoadStarter = base::OnceCallback<void(ResourceFetcher&, Resource&)>;
+  using LoadStarter =
+      base::OnceCallback<void(ResourceFetcher&, Resource&, bool load_blocking)>;
   void DeferLoad(LoadStarter start_load);
   // ResourceFetcher::StartLoad() of a deferred load, or nothing once it has
-  // started or its document has no window. Layout may ask for it, so the
-  // clients of one that ends at once hear of it from a task.
-  void StartLoadIfNeeded();
+  // started or its document has no window. It holds the load event back as
+  // FetchParameters::load_blocking of the request that starts it says. Layout
+  // may ask for it, so the clients of one that ends at once hear of it from a
+  // task.
+  void StartLoadIfNeeded(bool load_blocking);
 
   // Ends it before its request goes, with kBlockedByClient, and whether it
   // ended so, where one that a redirect ended with that has had a request.
@@ -412,6 +425,7 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   std::optional<ImageHeader> image_;
   scoped_refptr<const fonts::FontCustomPlatformData> font_;
   std::string ots_parsing_message_;
+  cppgc::Member<Document> svg_document_;
   FontLoadLimit load_limit_ = FontLoadLimit::kLoadNotStarted;
   IntegrityMetadataSet integrity_;
   std::string charset_;
@@ -431,6 +445,7 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   WeakHeapVector<ResourceClient> clients_;
   cppgc::WeakMember<ResourceFetcher> fetcher_;
   base::OnceClosure cancel_load_;
+  FetchPriority priority_ = FetchPriority::kLow;
   LoadStarter start_load_;
   bool is_starting_load_ = false;
   // Whether it ended meanwhile, which the clients hear of from a task.

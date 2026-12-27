@@ -171,17 +171,22 @@ NaturalSizingInfo SizingInfoOfCrossfade(const StyleImages& images,
   if (from == to) {
     return from;
   }
-  // The weights add up to 1, as the first image has what the second leaves.
+  // The weights add up to 1, as one image has what the other leaves.
   const CssPrimitiveValue& percentage = pair.Percentage();
-  double to_weight = percentage.GetValueIfKnown().value_or(0);
+  double share = percentage.GetValueIfKnown().value_or(0);
   if (percentage.IsPercentage()) {
-    to_weight /= 100;
+    share /= 100;
   }
-  const float weight = static_cast<float>(to_weight);
+  const float given = static_cast<float>(share);
+  const float rest = 1 - given;
+  const bool is_of_first =
+      pair.syntax() == CssCrossfadeValue::Syntax::kStandard;
+  const float from_weight = is_of_first ? given : rest;
+  const float to_weight = is_of_first ? rest : given;
   NaturalSizingInfo sizing_info = NaturalSizingInfo::None();
-  sizing_info.size =
-      gfx::SizeF(from.size.width() * (1 - weight) + to.size.width() * weight,
-                 from.size.height() * (1 - weight) + to.size.height() * weight);
+  sizing_info.size = gfx::SizeF(
+      from.size.width() * from_weight + to.size.width() * to_weight,
+      from.size.height() * from_weight + to.size.height() * to_weight);
   sizing_info.has_width = from.has_width || to.has_width;
   sizing_info.has_height = from.has_height || to.has_height;
   if (sizing_info.has_width && sizing_info.has_height) {
@@ -234,8 +239,8 @@ void LayoutImageResourceStyleImage::Trace(cppgc::Visitor* visitor) const {
   LayoutImageResource::Trace(visitor);
 }
 
-void LayoutImageResourceStyleImage::Initialize(LayoutImage* layout_image) {
-  LayoutImageResource::Initialize(layout_image);
+void LayoutImageResourceStyleImage::Initialize(LayoutObject* layout_object) {
+  LayoutImageResource::Initialize(layout_object);
 
   crossfade_ = DynamicTo<CssCrossfadeValue>(&style_image_->Value());
   if (!crossfade_) {
@@ -245,7 +250,7 @@ void LayoutImageResourceStyleImage::Initialize(LayoutImage* layout_image) {
   }
   if (!AddResourcesOf(style_image_->Value())) {
     GetStyleImages().AddWaiting(*this);
-  } else if (layout_image->HasStyle() && HearsOfImage()) {
+  } else if (layout_object->HasStyle() && HearsOfImage()) {
     // A box without a style looks at the size once it gets one.
     TellBox();
   }
@@ -340,6 +345,10 @@ void LayoutImageResourceStyleImage::NotifyFinished(Resource& resource) {
   }
   TellBox();
   RunStyleChangeCallbacks();
+}
+
+LayoutImage& LayoutImageResourceStyleImage::GetLayoutImage() const {
+  return To<LayoutImage>(GetLayoutObject());
 }
 
 StyleImages& LayoutImageResourceStyleImage::GetStyleImages() const {

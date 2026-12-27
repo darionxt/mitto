@@ -73,17 +73,18 @@ MachineMouse::Display MachineMouse::Display::Of(const PageStart& start) {
   display.scale = start.scale;
   display.viewport = gfx::Size(start.viewport_width, start.viewport_height);
   // A window's borders at its sides and its bottom are alike, and a maximised
-  // window has none; what is left over the viewport is Chrome's bars.
+  // window has none; what is left over the viewport is Chrome's bars, which
+  // are as many whole DIPs high as its views have them.
   const double border = start.window_state == WindowState::kMaximised
                             ? 0
                             : (start.window_width - start.viewport_width) / 2.0;
+  const double bars =
+      std::ceil(start.window_height - start.viewport_height - border);
   const auto to_whole_pixel = [&start](double dips) {
     return static_cast<float>(std::round(dips * start.scale) / start.scale);
   };
-  display.origin =
-      gfx::PointF(to_whole_pixel(start.window_x + border),
-                  to_whole_pixel(start.window_y + start.window_height -
-                                 start.viewport_height - border));
+  display.origin = gfx::PointF(to_whole_pixel(start.window_x + border),
+                               to_whole_pixel(start.window_y + bars));
   return display;
 }
 

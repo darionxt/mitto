@@ -26,8 +26,7 @@ namespace mitto {
 inline constexpr size_t kMaxInputSamples = 65536;
 inline constexpr uint64_t kMaxInputDuration = 3'600'000'000;
 
-// The longest selector of a kFocus, a kMouseMoveToElement or a kLocate, in
-// bytes.
+// The longest selector of a kFocus or a kLocate, in bytes.
 inline constexpr size_t kMaxInputSelectorSize = 65536;
 
 // What a sample does.
@@ -47,14 +46,10 @@ enum class InputSampleKind : uint8_t {
   kMouseUp = 18,
   // The mouse's wheel turns where the mouse is.
   kMouseWheel = 19,
-  // The mouse moves to a place in the first element that a selector matches,
-  // where that is at the sample's time.
-  kMouseMoveToElement = 20,
 };
 
-// How far from the top left of the viewport a kMouseMove may go, or from the
-// middle of its element a kMouseMoveToElement, which is what a message of
-// Windows holds.
+// How far from the top left of the viewport a kMouseMove may go, which is what
+// a message of Windows holds.
 inline constexpr int32_t kMinMousePlace = -32768;
 inline constexpr int32_t kMaxMousePlace = 32767;
 
@@ -86,8 +81,6 @@ struct InputSample {
   // a notch that Windows counts, or in CSS pixels as `flags` say.
   // kMouseMove: the place, from the top left of the window's viewport, in
   // pixels of the display. Outside the viewport the mouse leaves the page.
-  // kMouseMoveToElement: the place from the middle of the part of the element
-  // that is in the viewport, in CSS pixels.
   int32_t x = 0;
   int32_t y = 0;
   // kMouseDown and kMouseUp: the button as MouseEvent.button has it.
@@ -113,6 +106,11 @@ class InputSampleReader {
 // Why a Page refuses the samples, or nothing if it plays them.
 std::optional<std::string> InputSamplesRefusal(std::string_view samples);
 
+// How many of the samples can give a page the user's activation: each button of
+// the mouse that goes down, and each key, but for a modifier and Escape.
+// InputSamplesRefusal() finds nothing wrong with the samples.
+size_t CountActivatingSamples(std::string_view samples);
+
 struct PageInput {
   // The number of the call, from the same counter as kEvaluate's.
   uint64_t call = 0;
@@ -136,9 +134,9 @@ enum class PageInputOutcome : uint8_t {
   kNeedsPointer = 3,
   // The window closed before the last sample.
   kWindowClosed = 4,
-  // The mouse would press a button or go to an element outside the viewport, or
-  // to an element that has no box. Of a kLocate, an element that has no box, or
-  // that no turn of the wheel brings into view.
+  // The mouse would press a button or turn its wheel outside the viewport. Of a
+  // kLocate, an element that has no box, or that no turn of the wheel brings
+  // into view.
   kOutsideViewport = 5,
   // The button that would go down is down, or the one that would come up is up.
   kButtonState = 6,

@@ -36,8 +36,11 @@
 
 #include "base/memory/stack_allocated.h"
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/dom/drag_operation.h"
 #include "mitto/dom/pointer_event_factory.h"
 #include "mitto/dom/web_input_event.h"
+#include "mitto/dom/web_mouse_event.h"
+#include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
@@ -45,14 +48,16 @@
 
 namespace mitto {
 
+class DataTransfer;
 class Document;
+class DragController;
 class Element;
+class HitTestResult;
 class InputDeviceCapabilities;
 class MouseEvent;
 class Node;
 class PseudoElement;
 class Window;
-struct WebMouseEvent;
 
 // The element that a pointer was last over, or, once that is gone from the
 // document, the nearest one that is left of those that held it, as Blink's
@@ -125,9 +130,28 @@ class MouseEventManager final
   // focuses. Without one, the document's focused element loses it.
   WebInputEventResult HandleMouseFocus(
       InputDeviceCapabilities* source_capabilities);
-  // And what comes then, with the mouse over `inner_node`.
+  // And what comes then, with the mouse over `result`: a caret, a word or a
+  // paragraph is selected.
   WebInputEventResult HandleMousePressEvent(const WebMouseEvent& mouse_event,
-                                            Node* inner_node);
+                                            const HitTestResult& result);
+  // A move with a button down, which selects text, or drags something.
+  WebInputEventResult HandleMouseDraggedEvent(const WebMouseEvent& mouse_event,
+                                              const HitTestResult& result);
+  WebInputEventResult HandleMouseReleaseEvent(const WebMouseEvent& mouse_event,
+                                              const HitTestResult& result);
+  // `type` of a drag at `drag_target`, where `event` is.
+  WebInputEventResult DispatchDragEvent(std::u16string_view type,
+                                        Node& drag_target,
+                                        Node* related_target,
+                                        const WebMouseEvent& event,
+                                        DataTransfer& data_transfer);
+  // "drag", "dragstart" or "dragend", at what is dragged.
+  WebInputEventResult DispatchDragSrcEvent(std::u16string_view type,
+                                           const WebMouseEvent& event);
+  // Whether something is dragged.
+  bool HasDragSource() const;
+  void DragSourceEndedAt(const WebMouseEvent& event, DragOperation operation);
+
   void HandleMousePressEventUpdateStates(const WebMouseEvent& mouse_event);
   void HandleMouseReleaseEventUpdateStates();
 
@@ -152,7 +176,7 @@ class MouseEventManager final
 
   // Of the topmost document of a process: a layout or a scroll in it or in a
   // frame of it may have brought something else under the mouse.
-  void MarkHoverStateDirty() { hover_state_dirty_ = true; }
+  void MarkHoverStateDirty();
   // Then gives the events of a move that did not take place, which fires none
   // but those of what the mouse leaves and enters.
   void RecomputeMouseHoverStateIfNeeded();
@@ -168,9 +192,29 @@ class MouseEventManager final
                              bindings::MouseEventInit& init);
 
  private:
+  // HandleDrag(): whether the move is a drag's, which it may begin, and does
+  // not select anything.
+  bool HandleDrag(const WebMouseEvent& mouse_event);
+  bool TryStartDrag(const WebMouseEvent& mouse_event);
+  bool DragThresholdExceeded(
+      const gfx::Point& drag_location_in_root_frame) const;
+  // Drops what the drag has taken along, for good.
+  void ClearDragDataTransfer();
+  void ResetDragSource();
+  // The window's, or null in a document without one.
+  DragController* GetDragController() const;
+
   const cppgc::Member<Document> document_;
   ElementUnderPointer element_under_mouse_;
   bool mouse_pressed_ = false;
+  // Until something is known not to be draggable.
+  bool mouse_down_may_start_drag_ = false;
+  // Where the button went down: in the viewport of the document, and in that of
+  // the topmost one of the process, once a listener has let it.
+  gfx::Point mouse_down_pos_;
+  gfx::Point drag_start_pos_in_root_frame_;
+  // The press of the button, once a listener has let it.
+  WebMouseEvent mouse_down_;
   int click_count_ = 0;
   // The element that the button went down on, until that goes out of the
   // document or the button is up.

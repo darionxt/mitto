@@ -115,6 +115,10 @@ class LayoutBox : public LayoutBoxModelObject {
   // `display` does not change. A fieldset is none, as it has children.
   bool IsSemiReplaced() const { return HasType(kSemiReplaced); }
 
+  // The box that `display` and `overflow` made. That is this one, but for a
+  // fieldset, whose content is in an anonymous box.
+  virtual LayoutBox* ContentLayoutBox();
+
   bool IsValidColumnSpannerInTree() const final;
   // The same with another style of its own, such as the one it had.
   bool IsValidColumnSpannerInTree(const ComputedStyle& style) const;
@@ -334,6 +338,7 @@ class LayoutBox : public LayoutBoxModelObject {
 
   // Marks the grid that contains it where a change of its style can move it.
   void UpdateGridPositionAfterStyleChange(const ComputedStyle* old_style);
+  void UpdateScrollSnapMappingAfterStyleChange(const ComputedStyle& old_style);
 
   // Whether `scrollbar-gutter` keeps room for the scrollbar along the block
   // axis.

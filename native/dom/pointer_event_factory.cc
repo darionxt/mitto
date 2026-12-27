@@ -196,6 +196,18 @@ PointerEvent* PointerEventFactory::CreateRawUpdate(
   return pointer_event;
 }
 
+PointerEvent* PointerEventFactory::CreateCancel(base::TimeTicks time_stamp) {
+  is_active_buttons_ = false;
+  bindings::PointerEventInit init;
+  init.pointer_id = kMouseId;
+  init.pointer_type = u"mouse";
+  init.is_primary = true;
+  SetEventSpecificFields(init, u"pointercancel");
+  // The event that Blink makes for a drag knows no device.
+  init.persistent_device_id = -1;
+  return CreateEvent(u"pointercancel", init, time_stamp);
+}
+
 // static
 PointerEvent* PointerEventFactory::CreateFrom(const PointerEvent& pointer_event,
                                               std::u16string_view type,

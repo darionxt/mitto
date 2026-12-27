@@ -279,6 +279,111 @@ void TextControlElement::DispatchBlurEvent(
                                             source_capabilities);
 }
 
+void TextControlElement::DefaultEventHandler(Event& event) {
+  // OpaqueRange snapshots on beforeinput and commits after the value mutation,
+  // ensuring updates are visible before input listeners run.
+  if (event.Type() == u"beforeinput" && event.IsInputEvent()) {
+    CaptureOpaqueRangePreEdit();
+  }
+  HTMLFormControlElement::DefaultEventHandler(event);
+}
+
+void TextControlElement::NotifyEditableContentChanged() {
+  if (!GetLayoutObject() || !IsTextControl()) {
+    return;
+  }
+  last_change_was_user_edit_ = !GetDocument().IsRunningExecCommand();
+  if (last_change_was_user_edit_) {
+    SetUserHasEditedTheField();
+  }
+
+  if (IsFocused()) {
+    // Updating the cache in SelectionChanged() isn't enough because
+    // SelectionChanged() is not called if:
+    // - Text nodes in the inner-editor is split to multiple, and
+    // - The caret is on the beginning of a Text node, and its previous node is
+    //   updated, or
+    // - The caret is on the end of a text node, and its next node is updated.
+    const ComputedSelection computed = ComputeSelection();
+    CacheSelection(computed.start, computed.end, computed.direction);
+  } else {
+    // If the element is not focused, the selection cache is not updated during
+    // text mutations because the global Selection doesn't point to this
+    // element. This can cause the cache to exceed the new text length, so it
+    // is clamped here.
+    const uint32_t length = InnerEditorValueLength();
+    if (cached_selection_start_ > length || cached_selection_end_ > length) {
+      CacheSelection(std::min(cached_selection_start_, length),
+                     std::min(cached_selection_end_, length),
+                     cached_selection_direction_);
+    }
+  }
+
+  SubtreeHasChanged();
+}
+
+void TextControlElement::SetFocused(bool now_focused, FocusType focus_type) {
+  HTMLFormControlElement::SetFocused(now_focused, focus_type);
+  if (!now_focused) {
+    DispatchFormControlChangeEvent();
+  }
+}
+
+void TextControlElement::SetValueBeforeFirstUserEditIfNotSet() {
+  if (!value_before_first_user_edit_) {
+    value_before_first_user_edit_ = Value();
+  }
+}
+
+void TextControlElement::CheckIfValueWasReverted(const std::u16string& value) {
+  DCHECK(value_before_first_user_edit_.has_value())
+      << "SetValueBeforeFirstUserEditIfNotSet should be called beforehand.";
+  if (value_before_first_user_edit_ == value) {
+    ClearValueBeforeFirstUserEdit();
+  }
+}
+
+void TextControlElement::ClearValueBeforeFirstUserEdit() {
+  value_before_first_user_edit_.reset();
+}
+
+void TextControlElement::DispatchFormControlChangeEvent() {
+  const bool has_changed = value_before_first_user_edit_ &&
+                           *value_before_first_user_edit_ != Value();
+  ClearValueBeforeFirstUserEdit();
+  if (has_changed) {
+    DispatchChangeEvent();
+  }
+}
+
+uint32_t TextControlElement::LengthToReplace() const {
+  if (!IsFocused()) {
+    return 0;
+  }
+  GetDocument().UpdateStyleAndLayout();
+  return SelectionEnd() - SelectionStart();
+}
+
+SelectionInDomTree TextControlElement::Selection() const {
+  if (!GetLayoutObject() || !IsTextControl() || !InnerEditorElement()) {
+    return SelectionInDomTree();
+  }
+  const Element& inner_editor = *InnerEditorElement();
+  return SelectionInDomTree{
+      PositionForIndex(inner_editor, cached_selection_start_),
+      PositionForIndex(inner_editor, cached_selection_end_)};
+}
+
+bool TextControlElement::LastChangeWasUserEdit() const {
+  return IsTextControl() && last_change_was_user_edit_;
+}
+
+void TextControlElement::CopyUserEditStateFrom(
+    const TextControlElement& source) {
+  last_change_was_user_edit_ = source.last_change_was_user_edit_;
+  CopyInteractedStateFrom(source);
+}
+
 void TextControlElement::SetNeedsLayoutForAttribute() {
   if (LayoutObject* const box = GetLayoutObject()) {
     box->SetNeedsLayoutAndIntrinsicWidthsRecalc();
@@ -778,8 +883,13 @@ bool TextControlElement::SetSelectionRange(
   const bool is_backward = direction == kSelectionHasBackwardDirection;
   selection.anchor = is_backward ? end_position : start_position;
   selection.focus = is_backward ? start_position : end_position;
-  GetDocument().EnsureFrameSelection().SetSelection(selection,
-                                                    SelectionFocus::kDoNotSet);
+  FrameSelection& frame_selection = GetDocument().EnsureFrameSelection();
+  const bool is_unchanged =
+      frame_selection.GetSelectionInDomTree() == selection;
+  frame_selection.SetSelection(selection, SelectionFocus::kDoNotSet);
+  if (is_unchanged) {
+    frame_selection.MaybeNotifyEventHandlerForSelectionChange();
+  }
   return did_change;
 }
 
@@ -1148,6 +1258,29 @@ void TextControlElement::CommitProgrammaticOpaqueRangeEdit(
     return;
   }
   ApplyOpaqueRangeUpdate(old_value, old_sel_start, old_sel_end);
+}
+
+void TextControlElement::CaptureOpaqueRangePreEdit() {
+  if (opaque_ranges_.empty()) {
+    return;
+  }
+  std::u16string old_value = InnerEditorValue();
+  const uint32_t old_length = static_cast<uint32_t>(old_value.length());
+  pending_user_edit_ = {std::move(old_value),
+                        std::min(SelectionStart(), old_length),
+                        std::min(SelectionEnd(), old_length)};
+}
+
+void TextControlElement::CommitOpaqueRangeEdit() {
+  const std::optional<PendingUserEditSnapshot> edit =
+      std::exchange(pending_user_edit_, std::nullopt);
+  if (!edit || opaque_ranges_.empty()) {
+    return;
+  }
+  // After observable value mutation and before 'input' listeners, compute and
+  // apply a selection-bounded single replace using the pre-edit baseline.
+  ApplyOpaqueRangeUpdate(edit->old_value, edit->selection_start,
+                         edit->selection_end);
 }
 
 bool TextControlElement::ReadOnlyPreventsConstraintValidation() const {

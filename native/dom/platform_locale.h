@@ -123,9 +123,9 @@
 // Blink formats the numbers, dates and times in them for the locale: a date
 // or a time by the locale's patterns of the Locale Data Markup Language and
 // its names of months and periods, and a number by its digits and signs,
-// which on Windows its LocaleWin takes from Windows' data (locale_win.h).
-// What Blink's Locale has for what a user types and for its pickers a Page
-// has no use for.
+// which on Windows its LocaleWin takes from Windows' data (locale_win.h). The
+// same digits and signs read the number that a user types. What Blink's Locale
+// has for its pickers a Page has no use for.
 //
 // Upstream: third_party/blink/renderer/platform/text/platform_locale.h
 // Upstream: third_party/blink/renderer/platform/text/platform_locale.cc
@@ -153,6 +153,7 @@ class Locale {
   // IDS_FORM_VALIDATION_* strings of blink_strings.grd, in its order.
   enum class StringId {
     kSubmitLabel,
+    kInputAlt,
     kInputWeekTemplate,
     kValueMissingMultipleFile,
     kTypeMismatch,
@@ -211,6 +212,51 @@ class Locale {
   // for this Locale locale. The input string must conform to HTML
   // floating-point numbers, and is not empty.
   std::u16string ConvertToLocalizedNumber(std::u16string_view input);
+
+  // Converts the specified localized number string to a number string in the
+  // HTML floating-point number format. The input string is provided by a end
+  // user, and might not be a number string. It's ok that the function returns
+  // a string which does not conform to the HTML floating-point number format,
+  // callers of this function are responsible to check the format of the
+  // resultant string.
+  std::u16string ConvertFromLocalizedNumber(std::u16string_view localized);
+
+  // Remove characters from `input` if a character is not included in
+  // locale-specific number characters and `standard_chars`.
+  std::u16string StripInvalidNumberCharacters(
+      std::u16string_view input,
+      std::u16string_view standard_chars);
+
+  // Returns localized decimal separator, e.g. "." for English, "," for French.
+  const std::u16string& LocalizedDecimalSeparator();
+
+  // Does the locale use single character filtering to do additional number
+  // input validation?
+  bool UsesSingleCharNumberFiltering() const;
+
+  // Is the character a sign prefix? Accepts both of standard -+ and localized
+  // signs.
+  bool IsSignPrefix(char16_t ch) const;
+
+  // Are there 2 sign characters in a string? Accepts both of standard -+ and
+  // localized signs.
+  bool HasTwoSignChars(std::u16string_view str) const;
+
+  // Is there a sign character that is not after an "E". Accepts both of
+  // standard -+ and localized signs.
+  bool HasSignNotAfterE(std::u16string_view str) const;
+
+  // Is the character a digit? Accepts both of standard 0-9 and localized
+  // digits.
+  bool IsDigit(char16_t ch) const;
+
+  // Is the character a decimal separator? Accepts both of standard dot and
+  // localized separator.
+  bool IsDecimalSeparator(char16_t ch);
+
+  // Is there a decimal separator in a string? Accepts both of standard dot and
+  // localized separator.
+  bool HasDecimalSeparator(std::u16string_view str);
 
   // Returns date format in Unicode TR35 LDML[1] containing day of month,
   // month, and year, e.g. "dd/mm/yyyy"
@@ -303,12 +349,21 @@ class Locale {
       std::u16string_view negative_suffix);
 
  private:
+  bool DetectSignAndGetDigitRange(std::u16string_view input,
+                                  bool& is_negative,
+                                  size_t& start_index,
+                                  size_t& end_index) const;
+  size_t MatchedDecimalSymbolIndex(std::u16string_view input,
+                                   size_t& position) const;
+
   std::array<std::u16string, kDecimalSymbolsSize> decimal_symbols_;
   std::u16string positive_prefix_;
   std::u16string positive_suffix_;
   std::u16string negative_prefix_;
   std::u16string negative_suffix_;
+  std::u16string acceptable_number_characters_;
   bool has_locale_data_ = false;
+  bool uses_single_char_number_filtering_ = false;
 };
 
 }  // namespace mitto

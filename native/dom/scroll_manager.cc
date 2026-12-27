@@ -1,4 +1,5 @@
 // Copyright 2016 The Chromium Authors
+// Copyright 2019 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -121,17 +122,18 @@ void ScrollFinished(
     const cppgc::WeakPersistent<FrameScrolling>& frame_scrolling,
     bool via_key,
     ScrollableArea::ScrollCompletionMode completion_mode) {
-  if (!area ||
-      completion_mode != ScrollableArea::ScrollCompletionMode::kFinished) {
+  if (!area) {
     return;
   }
+  bool enqueue_scrollend =
+      completion_mode == ScrollableArea::ScrollCompletionMode::kFinished;
   // For key-triggered scrolls, we defer firing scrollend till the accompanying
   // keyup fires, unless the keyup happens before the scroll finishes.
-  if (via_key && frame_scrolling &&
+  if (via_key && enqueue_scrollend && frame_scrolling &&
       frame_scrolling->DeferScrollEndToKeyUp(*area)) {
-    return;
+    enqueue_scrollend = false;
   }
-  area->OnScrollFinished();
+  area->OnScrollFinished(enqueue_scrollend);
 }
 
 }  // namespace
@@ -173,7 +175,8 @@ ScrollManager::LogicalScrollResult ScrollManager::LogicalScroll(
         physical_direction == ScrollDirectionPhysical::kScrollDown;
     if (ScrollableArea* const area =
             GetForScrolling(*box_node, *box, is_vertical)) {
-      if (area->UserScroll(
+      if (area->SnapForUserScroll(granularity, physical_direction) ||
+          area->UserScroll(
               granularity, physical_direction,
               base::BindOnce(&ScrollFinished,
                              cppgc::WeakPersistent<ScrollableArea>(area),

@@ -30,7 +30,6 @@
 
 #include "mitto/dom/document.h"
 #include "mitto/dom/node.h"
-#include "mitto/dom/svg_element.h"
 #include "mitto/dom/window.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
@@ -44,14 +43,12 @@
 namespace mitto {
 namespace {
 
-// FindTargetLayoutObject(): the outermost svg of an element of SVG, which is
-// its closest ancestor with a CSS box.
+// If this is an SVG node, compute the offset to the padding box of the
+// outermost SVG root (== the closest ancestor that has a CSS layout box.)
+// Blink updates the target node to point to the SVG root too, so its layer is
+// what counts for a <foreignObject>, which has one of its own.
 const LayoutObject* FindTargetLayoutObject(Node& target) {
   const LayoutObject* layout_object = target.GetLayoutObject();
-  if (!layout_object && IsSVGElement(&target)) {
-    layout_object =
-        BoxAroundElementWithoutBox(static_cast<SVGElement&>(target));
-  }
   while (layout_object && layout_object->IsSVGChild()) {
     layout_object = layout_object->Parent();
   }
@@ -63,9 +60,7 @@ const LayoutObject* FindTargetLayoutObject(Node& target) {
 float LayoutZoomFactor(const Window* window) {
   // The display's scale, which StyleEngine::InitialZoom() is too once a
   // document has its style engine.
-  return window && window->GetFrame()
-             ? static_cast<float>(window->DevicePixelRatio())
-             : 1;
+  return window && window->GetFrame() ? window->LayoutZoomFactor() : 1;
 }
 
 gfx::Vector2dF LayoutViewportScrollOffset(const Document& document) {
@@ -121,17 +116,17 @@ std::optional<gfx::PointF> MouseEventLocationInLayer(
   // FIXME: event.layerX and event.layerY are poorly defined,
   // and probably don't always correspond to PaintLayer offsets.
   // https://bugs.webkit.org/show_bug.cgi?id=21868
-  const Node* node = &target;
-  while (node && !node->GetLayoutObject()) {
-    node = node->ParentNode();
+  const LayoutObject* layer_object = FindTargetLayoutObject(target);
+  for (const Node* node = target.ParentNode(); node && !layer_object;
+       node = node->ParentNode()) {
+    layer_object = node->GetLayoutObject();
   }
-  if (!node) {
+  if (!layer_object) {
     return std::nullopt;
   }
 
   // EnclosingLayer() and EnclosingSelfPaintingLayer(): the view, at the top,
   // has a layer that paints itself.
-  const LayoutObject* layer_object = node->GetLayoutObject();
   while (!HasSelfPaintingLayer(*layer_object) && layer_object->Parent()) {
     layer_object = layer_object->Parent();
   }
@@ -139,7 +134,7 @@ std::optional<gfx::PointF> MouseEventLocationInLayer(
   gfx::PointF layer_location = page_point;
   layer_location.Scale(zoom_factor);
   // LocalFrameView::DocumentToFrame().
-  layer_location -= LayoutViewportScrollOffset(node->GetDocument());
+  layer_location -= LayoutViewportScrollOffset(target.GetDocument());
   layer_location -=
       gfx::Vector2dF(LocalToAbsolutePoint(*layer_object, PhysicalOffset()));
   layer_location.Scale(1 / zoom_factor);

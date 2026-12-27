@@ -18,6 +18,10 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
+// Copyright 2025 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The elements of SVG, whose classes have their interfaces' animated values,
 // lists, rectangles, aspect ratios, angles, points and transforms: each other
 // member of theirs that is not a reflected attribute is a Known Gap. Blink's
@@ -127,6 +131,8 @@ class SVGGraphicsElement : public SVGElement {
   // `ancestor` for CTMScope::kAncestor.
   AffineTransform ComputeCTM(CTMScope scope,
                              const SVGGraphicsElement* ancestor = nullptr);
+  // The bounding box of its box, which it has.
+  virtual gfx::RectF GetBBox();
 
   // SVGElement:
   bool IsValid() override;
@@ -157,6 +163,10 @@ class SVGGeometryElement : public SVGGraphicsElement {
   // What a length along the outline that goes by `pathLength` is to be
   // multiplied by: 1 without that attribute.
   float PathLengthScaleFactor();
+  static float PathLengthScaleFactor(float computed_path_length,
+                                     float author_path_length);
+  // That attribute, or nothing where it is not there or is an error.
+  std::optional<float> AuthorPathLength();
   // Whether its box has to take its outline again for a new size of the
   // viewport. Boxes that find out from the style do not ask.
   virtual bool PathDependsOnViewport();
@@ -211,10 +221,9 @@ class SVGTextContentElement : public SVGGraphicsElement {
   void SvgAttributeChanged(const QualifiedName& name) override;
 
  private:
-  // Brings the layout up to date for `member`, and returns whether the text has
-  // the character, or else throws.
+  // Brings the layout up to date, and returns whether the text has the
+  // character, or else throws.
   bool CheckCharacterIndex(uint32_t charnum,
-                           std::string_view member,
                            bindings::ExceptionState& exception_state);
 
   bool text_length_was_set_ = false;
@@ -741,6 +750,9 @@ class SVGForeignObjectElement final : public SVGGraphicsElement {
   SVGAnimatedLength* Y();
   SVGAnimatedLength* Width();
   SVGAnimatedLength* Height();
+
+ protected:
+  void SvgAttributeChanged(const QualifiedName& name) override;
 };
 
 class SVGGElement final : public SVGGraphicsElement {
@@ -971,7 +983,32 @@ class SVGRectElement final : public SVGGeometryElement {
   bool IsGeometryAttribute(std::u16string_view local_name) const override;
 };
 
-class SVGSVGElement final : public SVGGraphicsElement {
+// What <svg> and <symbol> share: a viewport and a viewBox.
+// Upstream: third_party/blink/renderer/core/svg/svg_viewport_container_element.h
+class SVGViewportContainerElement : public SVGGraphicsElement {
+ public:
+  SVGAnimatedLength* X();
+  SVGAnimatedLength* Y();
+  SVGAnimatedLength* Width();
+  SVGAnimatedLength* Height();
+
+  // The viewBox, or an empty rect for none.
+  gfx::RectF CurrentViewBoxRect();
+  // Whether its viewBox is valid and has no area, for which it shows nothing.
+  bool HasEmptyViewBox() const;
+  AffineTransform ViewBoxToViewTransform(const gfx::SizeF& viewport_size);
+
+  // SVGElement:
+  bool SelfHasRelativeLengths() override;
+
+ protected:
+  SVGViewportContainerElement(Document& document,
+                              const std::u16string& local_name);
+
+  void SvgAttributeChanged(const QualifiedName& name) override;
+};
+
+class SVGSVGElement final : public SVGViewportContainerElement {
  public:
   static SVGSVGElement* Create(Document& document);
 
@@ -982,10 +1019,6 @@ class SVGSVGElement final : public SVGGraphicsElement {
   void Trace(cppgc::Visitor* visitor) const override;
 
   // The members of the interface.
-  SVGAnimatedLength* X();
-  SVGAnimatedLength* Y();
-  SVGAnimatedLength* Width();
-  SVGAnimatedLength* Height();
   float CurrentScale() const;
   void SetCurrentScale(float scale);
   SVGPoint* CurrentTranslateFromJavascript();
@@ -1006,15 +1039,14 @@ class SVGSVGElement final : public SVGGraphicsElement {
   // Its natural size, of each axis whose attribute is no percentage.
   std::optional<float> IntrinsicWidth();
   std::optional<float> IntrinsicHeight();
-  // The viewBox, or an empty rect for none.
-  gfx::RectF CurrentViewBoxRect();
-  AffineTransform ViewBoxToViewTransform(const gfx::SizeF& viewport_size);
   gfx::Vector2dF CurrentTranslateOffset() const;
   // currentScale or currentTranslate has changed.
   void UpdateUserTransform();
+  // Whether its zoomAndPan, if it is the root of an SVG document, lets the
+  // document's frame have another zoom.
+  bool ZoomAndPanEnabled() const;
 
   // SVGElement:
-  bool SelfHasRelativeLengths() override;
   AffineTransform LocalCoordinateSpaceTransform(CTMScope scope) override;
 
  protected:
@@ -1022,6 +1054,7 @@ class SVGSVGElement final : public SVGGraphicsElement {
 
  private:
   float current_scale_ = 1;
+  bool had_zoom_and_pan_ = false;
   // Null until a page reads it.
   cppgc::Member<SVGPoint> current_translate_;
 };
@@ -1131,7 +1164,7 @@ class SVGSwitchElement final : public SVGGraphicsElement {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
 };
 
-class SVGSymbolElement final : public SVGGraphicsElement {
+class SVGSymbolElement final : public SVGViewportContainerElement {
  public:
   static SVGSymbolElement* Create(Document& document);
 
@@ -1156,21 +1189,6 @@ class SVGTextElement final : public SVGTextPositioningElement {
   explicit SVGTextElement(Document& document);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-};
-
-class SVGTextPathElement final : public SVGTextContentElement {
- public:
-  static SVGTextPathElement* Create(Document& document);
-
-  explicit SVGTextPathElement(Document& document);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-
-  // The members of the interface.
-  SVGAnimatedLength* StartOffset();
-  SVGAnimatedEnumeration* Method();
-  SVGAnimatedEnumeration* Spacing();
-  SVGAnimatedEnumeration* Side();
 };
 
 class SVGTitleElement final : public SVGElement {

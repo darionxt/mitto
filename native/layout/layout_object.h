@@ -200,6 +200,11 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // Whether it is a LayoutImage of neither of those two.
   virtual bool IsImage() const;
   virtual bool IsCanvas() const;
+  virtual bool IsLayoutEmbeddedContent() const;
+  // Whether it is the box of a <frame> in a <frameset>, or that of a
+  // <frameset>.
+  virtual bool IsFrame() const;
+  virtual bool IsFrameSet() const;
   virtual bool IsVideo() const;
   // Whether it is a replaced box of the normal flow that starts a stacking
   // context and yet is not stacked, but keeps its place among the boxes beside
@@ -229,6 +234,13 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   virtual bool IsTextArea() const;
   bool IsTextControl() const { return IsTextArea() || IsTextField(); }
   virtual bool IsTextControlInnerEditor() const;
+  virtual bool IsFieldset() const;
+  // Whether it can be the rendered legend of a fieldset.
+  bool IsRenderedLegendCandidate() const;
+  // Return true if this is the "rendered legend" of a fieldset. They get
+  // special treatment, in that they establish a new formatting context, and
+  // shrink to fit if no logical width is specified.
+  bool IsRenderedLegend() const;
   bool IsTableCaption() const { return HasType(kTableCaption); }
   bool IsTableCell() const { return HasType(kTableCell); }
   bool IsLayoutTableCol() const { return HasType(kTableCol); }
@@ -257,13 +269,19 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool IsSVGHiddenContainer() const {
     return GetSvgType() == SvgType::kHiddenContainer;
   }
+  bool IsSVGImage() const { return GetSvgType() == SvgType::kImage; }
+  // The box of a <foreignObject>, a block with CSS's layout in it.
+  bool IsSVGForeignObject() const {
+    return GetSvgType() == SvgType::kForeignObject;
+  }
   // The box of a <text>, a block whose lines hold the inline boxes in it and
   // the texts.
   bool IsSVGText() const { return GetSvgType() == SvgType::kText; }
   bool IsSVGInline() const {
-    return GetSvgType() == SvgType::kInline || IsSVGTSpan();
+    return GetSvgType() == SvgType::kInline || IsSVGTSpan() || IsSVGTextPath();
   }
   bool IsSVGTSpan() const { return GetSvgType() == SvgType::kTSpan; }
+  bool IsSVGTextPath() const { return GetSvgType() == SvgType::kTextPath; }
   bool IsSVGInlineText() const { return GetSvgType() == SvgType::kInlineText; }
   // Whether it is one of a <text> or in one, which CSS's layout lays out.
   bool IsSVGTextOrInTextContent() const {
@@ -650,6 +668,8 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   virtual SVGLayoutResult UpdateSVGLayout(const SVGLayoutInfo& layout_info);
   // The next layout is to compute the transform again.
   virtual void SetNeedsTransformUpdate() {}
+  // The image of an <image> has come, or changed.
+  virtual void ImageChanged() {}
 
   // The hit test of a box in an svg, where `hit_test_location` is in the
   // coordinates of its parent. Returns whether the hit test is to stop. The
@@ -679,6 +699,9 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
     kInline,
     kTSpan,
     kInlineText,
+    kImage,
+    kForeignObject,
+    kTextPath,
     // More than 15 take more bits of `svg_type_`.
   };
   void SetSvgType(SvgType type) { svg_type_ = static_cast<unsigned>(type); }

@@ -641,7 +641,8 @@ class Mouse:
             TypeError: If `button` is not text, `after` or `timeout` is neither a number nor None.
             ValueError: If the mouse has no such button or it is down, `after` is negative or over an hour, and as
                 Page.type() does.
-            PageInputError: If the mouse is not in the window's viewport, where move() takes it.
+            PageInputError: If the mouse is not in the window's viewport, where move() takes it. While a button is down,
+                the window that it went down in has the mouse, wherever that is, and no other window has it.
             PageError: As Page.type() does.
             PageEndedError: As Page.type() does.
             PageTimeoutError: As Page.type() does.
@@ -1012,8 +1013,9 @@ class Page:
     def popups(self) -> list[PagePopup]:
         """The Popups that the Page's pages opened and that are open, in the order they opened.
 
-        Only a Session that allows pop-ups lets a page open one: Session(_allow_popups=True). The console messages,
-        uncaught errors and Known Gaps of a Popup are the Page's, which hold every window's.
+        A page opens one with the activation that a click or a key gives, as Chrome lets it, and without only in a
+        Session that allows pop-ups, Session(_allow_popups=True). The console messages, uncaught errors and Known Gaps
+        of a Popup are the Page's, which hold every window's.
         """
         with self._lock:
             if self._closed:
@@ -1246,21 +1248,37 @@ class Page:
         self._play(self._typist.paste(text), timeout)
 
     def _perform_actions(self, sources: Sequence[Mapping[str, object]], *, timeout: float | None = None) -> None:
-        """Play the input sources of WebDriver's Perform Actions, as ChromeDriver does, and block until the last tick is
-        over, for the tests that drive a browser through it.
+        """Play the input sources of WebDriver's Perform Actions, tick by tick, as ChromeDriver does, and block until the
+        last tick is over, for the tests that drive a browser through it.
 
         Raises:
             ValueError: If the actions are not WebDriver's, or press a key that no US keyboard has, and as type() does.
             NotImplementedError: If a source is a pointer that is no mouse.
-            PageInputError: If no element matches the selector that a pointer moves from, or the pointer goes to a place
-                outside the viewport from there, or presses a button or turns a wheel outside it.
+            PageInputError: If no element matches the selectors that a pointer moves from or a wheel turns at, or it has no
+                box, or the place is outside the viewport. What came before that has been played.
             PageError: As type() does.
             PageEndedError: As type() does.
-            PageTimeoutError: As type() does.
+            PageTimeoutError: If the timeout passes before the last tick is over. What comes after the action that is
+                played then is not.
         """
-        # Refuses a wrong timeout before the typist takes the keys for pressed.
-        to_seconds(timeout)
-        self._play(self._typist.perform(sources, self._scale), timeout)
+        seconds = to_seconds(timeout)
+        deadline = None if seconds is None else time.monotonic() + seconds
+        steps = self._typist.perform(sources, self._scale)
+        answer: object = None
+        while True:
+            try:
+                step = steps.send(answer)
+            except StopIteration:
+                return
+            if isinstance(step, str):
+                start = functools.partial(self._native.evaluate, step, OWN_WINDOW)
+            else:
+                start = functools.partial(self._native.play_input, step, OWN_WINDOW, after=False)
+            result = self._result_by(deadline, start)
+            if result is None:
+                assert seconds is not None
+                raise PageTimeoutError(seconds, INPUT_END)
+            answer = outcome_of(result)
 
     def _evaluate(self, expression: str, timeout: float | None, window: int) -> Any:
         """Run a script in `window`, as evaluate() does in the Page's own."""
@@ -1282,7 +1300,7 @@ class Page:
                 step = next(gesture) if answer is None else gesture.send(answer)
             except StopIteration:
                 return
-            result = self._result(functools.partial(start_step, self._native, step, window), deadline)
+            result = self._result_by(deadline, functools.partial(start_step, self._native, step, window))
             if result is None:
                 assert seconds is not None
                 raise PageTimeoutError(seconds, what=INPUT_END)
@@ -1291,13 +1309,13 @@ class Page:
     def _call(self, start: Callable[[], int], timeout: float | None, timed_out: Callable[[float], PageError]) -> Any:
         """Send the call that `start` starts, which returns its number, and block until its result has arrived."""
         seconds = to_seconds(timeout)
-        result = self._result(start, None if seconds is None else time.monotonic() + seconds)
+        result = self._result_by(None if seconds is None else time.monotonic() + seconds, start)
         if result is None:
             assert seconds is not None
             raise timed_out(seconds)
         return outcome_of(result)
 
-    def _result(self, start: Callable[[], int], deadline: float | None) -> CallResult | None:
+    def _result_by(self, deadline: float | None, start: Callable[[], int]) -> CallResult | None:
         """Send the call that `start` starts, and return its result once it has arrived, or None at `deadline`."""
         with self._lock:
             self._require_open()

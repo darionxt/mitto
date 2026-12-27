@@ -24,6 +24,7 @@
 
 #include "mitto/dom/mouse_event_manager.h"
 
+#include <cstdlib>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -34,7 +35,12 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/boundary_event_dispatcher.h"
 #include "mitto/dom/compare_positions.h"
+#include "mitto/dom/data_object.h"
+#include "mitto/dom/data_transfer.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/drag_controller.h"
+#include "mitto/dom/drag_event.h"
+#include "mitto/dom/drag_operation.h"
 #include "mitto/dom/editing_forward.h"
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/element.h"
@@ -45,29 +51,50 @@
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_selection.h"
+#include "mitto/dom/frame_widget.h"
 #include "mitto/dom/html_dialog_element.h"
 #include "mitto/dom/html_element.h"
+#include "mitto/dom/html_input_element.h"
+#include "mitto/dom/html_select_element.h"
 #include "mitto/dom/input_device_capabilities.h"
+#include "mitto/dom/input_type.h"
 #include "mitto/dom/machine_cursor.h"
 #include "mitto/dom/mouse_event.h"
 #include "mitto/dom/mouse_event_geometry.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/node_traversal.h"
+#include "mitto/dom/page_animator.h"
 #include "mitto/dom/pointer_event.h"
 #include "mitto/dom/pointer_event_factory.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/pseudo_element.h"
+#include "mitto/dom/selection_controller.h"
 #include "mitto/dom/selection_template.h"
+#include "mitto/dom/text_control_element.h"
 #include "mitto/dom/ui_event_with_key_state.h"
 #include "mitto/dom/visible_selection.h"
 #include "mitto/dom/web_input_event.h"
 #include "mitto/dom/web_mouse_event.h"
 #include "mitto/dom/window.h"
+#include "mitto/geometry/physical_offset.h"
+#include "mitto/layout/hit_test_location.h"
+#include "mitto/layout/hit_test_request.h"
+#include "mitto/layout/hit_test_result.h"
+#include "mitto/layout/layout_view.h"
+#include "mitto/layout/paint_layer.h"
 #include "mitto/style/computed_style_constants.h"
+#include "ui/gfx/geometry/point.h"
+#include "ui/gfx/geometry/point_conversions.h"
 #include "ui/gfx/geometry/point_f.h"
+#include "ui/gfx/geometry/vector2d.h"
 
 namespace mitto {
 namespace {
+
+using AccessPolicy = DataTransfer::DataTransferAccessPolicy;
+
+// How far the mouse goes before a drag begins, in the pixels of layout.
+constexpr int kDragThreshold = 4;
 
 // MouseEventBoundaryEventDispatcher.
 class MouseBoundaryDispatcher final : public BoundaryEventDispatcher {
@@ -95,6 +122,23 @@ class MouseBoundaryDispatcher final : public BoundaryEventDispatcher {
   MouseEventManager& manager_;
   const WebMouseEvent& mouse_event_;
 };
+
+SelectionController& GetSelectionController(Document& document) {
+  return document.EnsureEventHandler().GetSelectionController();
+}
+
+// IsInPasswordField() of where the selection of the document starts.
+bool SelectionIsInPasswordField(Document& document) {
+  document.UpdateStyleAndLayout();
+  const TextControlElement* const text_control =
+      EnclosingTextControl(document.EnsureFrameSelection()
+                               .ComputeVisibleSelectionInDomTree()
+                               .Start());
+  return text_control && IsHTMLElementNamed(*text_control, u"input") &&
+         static_cast<const HTMLInputElement*>(text_control)
+             ->GetInputType()
+             .IsPasswordInputType();
+}
 
 // Whether the selection of the document holds all of `element`, which is in the
 // element that has the focus.
@@ -375,31 +419,353 @@ WebInputEventResult MouseEventManager::HandleMouseFocus(
 
 WebInputEventResult MouseEventManager::HandleMousePressEvent(
     const WebMouseEvent& mouse_event,
-    Node* inner_node) {
+    const HitTestResult& result) {
+  ResetDragSource();
+
   document_->UpdateStyleAndLayout();
+
+  const bool single_click = mouse_event.click_count <= 1;
+  mouse_down_may_start_drag_ = single_click &&
+                               !IsSelectionOverLink(mouse_event, result) &&
+                               !IsExtendingSelection(mouse_event, result);
+  mouse_down_ = mouse_event;
 
   // We don't do this at the start of mouse down handling,
   // because we don't want to do it until we know we didn't hit a widget.
-  if (mouse_event.click_count <= 1) {
+  if (single_click) {
     if (Frame* const frame = document_->GetFrame()) {
       frame->GetFocusController().FocusDocumentView(frame);
     }
   }
 
-  document_->SetSequentialFocusNavigationStartingPoint(inner_node);
+  // A listener of the focus may have changed the document.
+  document_->UpdateStyleAndLayout();
+
+  document_->SetSequentialFocusNavigationStartingPoint(result.InnerNode());
+  drag_start_pos_in_root_frame_ =
+      gfx::ToFlooredPoint(mouse_event.position_in_widget);
   mouse_pressed_ = true;
-  return WebInputEventResult::kNotHandled;
+
+  return GetSelectionController(*document_)
+                 .HandleMousePressEvent(mouse_event, result, mouse_down_pos_)
+             ? WebInputEventResult::kHandledSystem
+             : WebInputEventResult::kNotHandled;
+}
+
+WebInputEventResult MouseEventManager::HandleMouseDraggedEvent(
+    const WebMouseEvent& mouse_event,
+    const HitTestResult& result) {
+  // Only handles dragging for mouse left button drag.
+  if (mouse_event.button != WebPointerProperties::Button::kLeft) {
+    mouse_down_may_start_drag_ = false;
+    return WebInputEventResult::kNotHandled;
+  }
+
+  // The mouse leaves the document here when a drag is over.
+  if (!mouse_pressed_ || mouse_event.type == WebMouseEvent::Type::kMouseLeave) {
+    return WebInputEventResult::kNotHandled;
+  }
+
+  // The listeners of the move may have changed the document, or taken it away.
+  document_->UpdateStyleAndLayout();
+  if (!document_->GetLayoutView()) {
+    return WebInputEventResult::kNotHandled;
+  }
+
+  if (HandleDrag(mouse_event)) {
+    return WebInputEventResult::kHandledApplication;
+  }
+
+  const Node* const target_node = result.InnerNode();
+  if (!target_node) {
+    return WebInputEventResult::kNotHandled;
+  }
+  if (!target_node->GetLayoutObject()) {
+    const Node* const parent = FlatTreeTraversal::Parent(*target_node);
+    if (!parent || !parent->GetLayoutObject() ||
+        (IsHTMLElementNamed(*parent, u"select") &&
+         static_cast<const HTMLSelectElement*>(parent)->UsesMenuList())) {
+      return WebInputEventResult::kNotHandled;
+    }
+  }
+
+  mouse_down_may_start_drag_ = false;
+  return GetSelectionController(*document_)
+      .HandleMouseDraggedEvent(result, mouse_down_pos_);
+}
+
+bool MouseEventManager::HandleDrag(const WebMouseEvent& mouse_event) {
+  DragController* const drag_controller = GetDragController();
+  if (!drag_controller) {
+    return false;
+  }
+
+  if (mouse_down_may_start_drag_) {
+    const HitTestLocation location{PhysicalOffset(mouse_down_pos_)};
+    HitTestResult result(HitTestRequest(HitTestRequest::kReadOnly), location);
+    HitTestView(*document_->GetLayoutView(), location, result);
+    DragState& state = drag_controller->GetDragState();
+    if (Node* const node = result.InnerNode()) {
+      state.drag_src = DragController::DraggableNode(*node, mouse_down_pos_,
+                                                     state.drag_type);
+    } else {
+      ResetDragSource();
+    }
+
+    if (!state.drag_src) {
+      mouse_down_may_start_drag_ = false;  // no element is draggable
+    }
+  }
+
+  if (!mouse_down_may_start_drag_) {
+    // A press on what can't be selected does not select from there. Blink takes
+    // such a move for a scroll of the box there if that scrolls.
+    return !GetSelectionController(*document_).MouseDownMayStartSelect();
+  }
+
+  if (!DragThresholdExceeded(
+          gfx::ToFlooredPoint(mouse_event.position_in_widget))) {
+    ResetDragSource();
+    return true;
+  }
+
+  if (!TryStartDrag(mouse_event)) {
+    // Something failed to start the drag, clean up.
+    ClearDragDataTransfer();
+    ResetDragSource();
+  } else {
+    // Once we're past the drag threshold, we don't want to treat this gesture
+    // as a click.
+    InvalidateClick();
+
+    // When a drag starts we need to suppress the pointer event stream for the
+    // corresponding pointer.
+    document_->EnsureEventHandler().HandlePointerInterruption(
+        mouse_event.time_stamp);
+  }
+
+  mouse_down_may_start_drag_ = false;
+  return true;
+}
+
+bool MouseEventManager::TryStartDrag(const WebMouseEvent& mouse_event) {
+  // The DataTransfer would only be non-empty if we missed a dragEnd.
+  // Clear it anyway, just to make sure it gets numbified.
+  ClearDragDataTransfer();
+
+  DragController& drag_controller = *GetDragController();
+  DataTransfer* const data_transfer =
+      DataTransfer::Create(DataTransfer::kDragAndDrop, AccessPolicy::kWritable,
+                           DataObject::Create());
+  drag_controller.GetDragState().drag_data_transfer = data_transfer;
+  if (!drag_controller.PopulateDragDataTransfer(*document_, mouse_down_pos_)) {
+    return false;
+  }
+
+  if (DispatchDragSrcEvent(u"dragstart", mouse_down_) !=
+      WebInputEventResult::kNotHandled) {
+    return false;
+  }
+
+  // Dispatching the event could cause the frame to be detached, or show another
+  // document there, or take what is dragged away.
+  if (!GetDragController() || !HasDragSource()) {
+    return false;
+  }
+
+  // Do not start dragging in password field.
+  if (drag_controller.GetDragState().drag_type ==
+          DragSourceAction::kSelection &&
+      SelectionIsInPasswordField(*document_)) {
+    return false;
+  }
+
+  // Set the clipboard access policy to protected
+  // (https://html.spec.whatwg.org/multipage/dnd.html#concept-dnd-p) to
+  // prevent changes in the clipboard after dragstart event has been fired:
+  // https://html.spec.whatwg.org/multipage/dnd.html#dndevents
+  // According to
+  // https://html.spec.whatwg.org/multipage/dnd.html#dom-datatransfer-setdragimage,
+  // drag image is only allowed to be changed during dragstart event.
+  data_transfer->SetAccessPolicy(AccessPolicy::kTypesReadable);
+
+  if (drag_controller.StartDrag(*document_)) {
+    return true;
+  }
+
+  // Drag was canned at the last minute - we owe the source a DRAGEND event
+  DispatchDragSrcEvent(u"dragend", mouse_event);
+
+  return false;
+}
+
+bool MouseEventManager::DragThresholdExceeded(
+    const gfx::Point& drag_location_in_root_frame) const {
+  const Frame* const frame = document_->GetFrame();
+  if (!frame) {
+    return false;
+  }
+  const gfx::Vector2d delta = event_handling_util::ConvertFromRootFrame(
+                                  *frame, drag_location_in_root_frame) -
+                              mouse_down_pos_;
+  return std::abs(delta.x()) >= kDragThreshold ||
+         std::abs(delta.y()) >= kDragThreshold;
+}
+
+DragController* MouseEventManager::GetDragController() const {
+  Frame* const frame = document_->GetFrame();
+  return frame ? &frame->GetFrameWidget().GetDragController() : nullptr;
+}
+
+bool MouseEventManager::HasDragSource() const {
+  DragController* const drag_controller = GetDragController();
+  return drag_controller && drag_controller->GetDragState().drag_src;
+}
+
+void MouseEventManager::ClearDragDataTransfer() {
+  DragController* const drag_controller = GetDragController();
+  if (!drag_controller) {
+    return;
+  }
+  if (DataTransfer* const data_transfer =
+          drag_controller->GetDragState().drag_data_transfer.Get()) {
+    data_transfer->SetAccessPolicy(AccessPolicy::kNumb);
+  }
+}
+
+void MouseEventManager::ResetDragSource() {
+  // Check validity of drag source.
+  if (!HasDragSource()) {
+    return;
+  }
+  DragState& state = GetDragController()->GetDragState();
+  // Only allow resetting the source if the frame requesting reset is above the
+  // source's frame in the frame hierarchy. This way, unrelated frames can't
+  // reset a drag state. One without a frame is invalid.
+  const Frame* drag_src_frame = state.drag_src->GetDocument().GetFrame();
+  if (drag_src_frame) {
+    while (drag_src_frame && drag_src_frame != document_->GetFrame()) {
+      drag_src_frame = drag_src_frame->Parent();
+    }
+    if (!drag_src_frame) {
+      return;
+    }
+  }
+  state.drag_src = nullptr;
+}
+
+WebInputEventResult MouseEventManager::DispatchDragEvent(
+    std::u16string_view type,
+    Node& drag_target,
+    Node* related_target,
+    const WebMouseEvent& event,
+    DataTransfer& data_transfer) {
+  Window* const window = document_->DefaultView();
+  if (!window || !document_->GetLayoutView()) {
+    return WebInputEventResult::kNotHandled;
+  }
+
+  // We should be setting relatedTarget correctly following the spec:
+  // https://html.spec.whatwg.org/C/#dragevent
+  // At the same time this should prevent exposing a node from another document.
+  if (related_target &&
+      &related_target->GetDocument() != &drag_target.GetDocument()) {
+    related_target = nullptr;
+  }
+
+  const bool is_leave = type == u"dragleave";
+  bindings::DragEventInit init;
+  init.bubbles = true;
+  init.cancelable = !is_leave && type != u"dragend";
+  SetCoordinates(event, window, init);
+  init.button = 0;
+  init.buttons = MouseEvent::WebInputEventModifiersToButtons(event.modifiers);
+  init.related_target = related_target;
+  init.view = window;
+  init.composed = true;
+  // Per the DnD spec, these events have a default `dropEffect`.
+  if (type == u"dragenter" || type == u"dragover") {
+    data_transfer.SetDestinationOperationFromEffectAllowed();
+  } else if (is_leave) {
+    data_transfer.SetDestinationOperation(DragOperation::kNone);
+  }
+  init.data_transfer = &data_transfer;
+  init.source_capabilities =
+      window->GetInputDeviceCapabilities()->FiresTouchEvents(false);
+  UIEventWithKeyState::SetFromWebInputEventModifiers(init, event.modifiers);
+
+  DragEvent* const drag_event =
+      bindings::MakeGarbageCollected<DragEvent>(std::u16string(type), init);
+  drag_event->SetPlatformTimeStamp(event.time_stamp);
+  drag_event->SetTrusted(true);
+  const WebInputEventResult result = event_handling_util::ToWebInputEventResult(
+      drag_target.DispatchEventWithResult(drag_event));
+  // If the drop effect was overridden to none for a dragLeave, reset it to
+  // an uninitialized state. In cases where a drag leaves a target, having
+  // dropEffect explicitly set to none would be incorrect and may
+  // cause unintended behavior when the dataTransfer object is reused.
+  if (is_leave) {
+    data_transfer.ResetDropEffect();
+  }
+  return result;
+}
+
+WebInputEventResult MouseEventManager::DispatchDragSrcEvent(
+    std::u16string_view type,
+    const WebMouseEvent& event) {
+  const DragState& state = GetDragController()->GetDragState();
+  return DispatchDragEvent(type, *state.drag_src, /*related_target=*/nullptr,
+                           event, *state.drag_data_transfer);
+}
+
+void MouseEventManager::DragSourceEndedAt(const WebMouseEvent& event,
+                                          DragOperation operation) {
+  if (HasDragSource()) {
+    GetDragController()
+        ->GetDragState()
+        .drag_data_transfer->SetDestinationOperation(operation);
+    // The return value is ignored because dragend is not cancelable.
+    DispatchDragSrcEvent(u"dragend", event);
+  }
+  ClearDragDataTransfer();
+  ResetDragSource();
+  // In case the drag was ended due to an escape key press we need to ensure
+  // that consecutive mousemove events don't reinitiate the drag and drop.
+  mouse_down_may_start_drag_ = false;
+}
+
+WebInputEventResult MouseEventManager::HandleMouseReleaseEvent(
+    const WebMouseEvent& mouse_event,
+    const HitTestResult& result) {
+  document_->UpdateStyleAndLayout();
+  const bool has_moved = gfx::ToFlooredPoint(mouse_event.position_in_widget) !=
+                         drag_start_pos_in_root_frame_;
+  return GetSelectionController(*document_)
+                 .HandleMouseReleaseEvent(mouse_event, result, has_moved)
+             ? WebInputEventResult::kHandledSystem
+             : WebInputEventResult::kNotHandled;
 }
 
 void MouseEventManager::HandleMousePressEventUpdateStates(
     const WebMouseEvent& mouse_event) {
   mouse_pressed_ = true;
   SetLastKnownMousePosition(mouse_event);
+  mouse_down_may_start_drag_ = false;
+  if (const Frame* const frame = document_->GetFrame()) {
+    mouse_down_pos_ = event_handling_util::ConvertFromRootFrame(
+        *frame, gfx::ToFlooredPoint(mouse_event.position_in_widget));
+  } else {
+    InvalidateClick();
+  }
+  GetSelectionController(*document_).SetMouseDownMayStartSelect(false);
 }
 
 void MouseEventManager::HandleMouseReleaseEventUpdateStates() {
+  // ClearDragHeuristicState().
   mouse_pressed_ = false;
+  mouse_down_may_start_drag_ = false;
   InvalidateClick();
+  GetSelectionController(*document_).SetMouseDownMayStartSelect(false);
 }
 
 void MouseEventManager::SetMouseDown(Element* element, int click_count) {
@@ -436,6 +802,14 @@ void MouseEventManager::SetLastKnownMousePosition(
   last_known_mouse_screen_position_ = mouse_event.position_in_screen;
 }
 
+void MouseEventManager::MarkHoverStateDirty() {
+  hover_state_dirty_ = true;
+  if (Frame* const frame = document_->GetFrame();
+      frame && !is_mouse_position_unknown_) {
+    frame->GetPageAnimator().ScheduleHoverUpdate();
+  }
+}
+
 void MouseEventManager::RecomputeMouseHoverStateIfNeeded() {
   // JS listeners for this fake mouse event could force a re-layout, which calls
   // `MarkHoverStateDirty()` and sets `hover_state_dirty_` back to `true`.
@@ -448,8 +822,12 @@ void MouseEventManager::RecomputeMouseHoverStateIfNeeded() {
   if (!frame || !machine_cursor::IsVisibleTo(*frame)) {
     return;
   }
+  // Don't dispatch a synthetic event if a drag is ongoing.
+  if (HasDragSource()) {
+    return;
+  }
   // Blink takes no modifiers from the keyboard but on a Mac. No pointer lock
-  // and no drag stops this here.
+  // stops this here.
   WebMouseEvent fake_mouse_move_event;
   fake_mouse_move_event.modifiers = WebInputEvent::kRelativeMotionEvent;
   if (mouse_pressed_) {

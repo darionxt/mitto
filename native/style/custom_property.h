@@ -24,6 +24,17 @@ class CssVariableData;
 class PropertyRegistration;
 class StyleResolverState;
 
+// Where a value has come from that cannot say so itself. The property's data
+// has the marks for as long as the property has the value.
+struct CustomPropertyMarks {
+  // An animation, whose value no property that affects animations takes:
+  // https://drafts.csswg.org/css-variables/#animation-tainted
+  bool is_animation_tainted = false;
+  // attr(), so that no URL is made of the value:
+  // https://drafts.csswg.org/css-values-5/#attr-security
+  bool is_attr_tainted = false;
+};
+
 class CustomProperty {
   STACK_ALLOCATED();
 
@@ -39,11 +50,11 @@ class CustomProperty {
   void ApplyInitial(StyleResolverState& state) const;
   void ApplyInherit(StyleResolverState& state) const;
   // `value` is no CSS-wide keyword. It is a declaration's, or one made from
-  // others, which only a registered property takes. That has the mark that it
-  // came from attr() if `value` does or `is_attr_tainted` says so.
+  // others, which only a registered property takes. `marks` are those of a
+  // registered property, on top of the mark for attr() that a declaration has.
   void ApplyValue(StyleResolverState& state,
                   const CssValue& value,
-                  bool is_attr_tainted) const;
+                  const CustomPropertyMarks& marks) const;
 
  private:
   // Whether the property can have no value at all, as every one but those with

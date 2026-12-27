@@ -387,8 +387,9 @@ enum class PageMessage : uint32_t {
   // browser tells the navigating frame of with MixedContentFound(), whether
   // it blocked the navigation or not. It comes before the navigation's end.
   kMixedContentFound = 324,
-  // To the Session: a page of the Page opened a window, which a Session that
-  // allows pop-ups lets it, as PageWindowOpened says. A kDocumentCommitted of
+  // To the Session: a page of the Page opened a window, with the activation
+  // that an input gave or in a Session that allows pop-ups, as
+  // PageWindowOpened says. A kDocumentCommitted of
   // the window's initial about:blank, which names the window from then on,
   // follows at once.
   kWindowOpened = 340,

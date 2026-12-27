@@ -90,7 +90,7 @@
 // What the mouse does to the elements of a document, as Blink's Document has
 // it: the element that it hovers, the one that a button of it is down on, those
 // around them that `:hover` and `:active` match with them, and where both go
-// from an element that loses its box or leaves the document.
+// from an element that leaves the document.
 //
 // Upstream: third_party/blink/renderer/core/dom/document.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
@@ -190,6 +190,12 @@ void Document::UpdateHoverActiveState(const HitTestRequest& request,
   UpdateActiveState(request.Active(), /*update_active_chain=*/!request.Move(),
                     element);
   UpdateHoverState(element);
+}
+
+void Document::ClearHoverAndActive() {
+  UpdateActiveState(/*is_active=*/false, /*update_active_chain=*/false,
+                    nullptr);
+  UpdateHoverState(nullptr);
 }
 
 void Document::UpdateActiveState(bool is_active,

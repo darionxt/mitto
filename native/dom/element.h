@@ -89,6 +89,7 @@ class DOMStringMap;
 class ElementAnimations;
 class Element;
 class CustomElementRegistry;
+class ElementIntersectionObserverData;
 class InlineCSSStyleDeclaration;
 class ComputedStyleMaps;
 class InlineStylePropertyMap;
@@ -263,6 +264,19 @@ class Element : public Node {
   void SetSavedLayerScrollOffset(const gfx::Vector2dF& offset) {
     saved_layer_scroll_offset_ = offset;
   }
+  // Whether a script or a smooth scroll, or a snap after a layout, has scrolled
+  // it, or the viewport for a document element. Then it does not start at a
+  // `scroll-initial-target` any more.
+  bool HasBeenExplicitlyScrolled() const {
+    return has_been_explicitly_scrolled_;
+  }
+  void SetHasBeenExplicitlyScrolled() { has_been_explicitly_scrolled_ = true; }
+  // GetDomNodeId(), as far as scroll snapping tells its areas apart by it. It
+  // is not 0.
+  uint32_t SnapAreaId();
+  // SetHasFocusWithinUpToAncestor()'s search for snap containers: tells those
+  // that the element is in that the focus came to it or left it.
+  void UpdateFocusDataOfSnapContainers();
   int32_t ClientTop();
   int32_t ClientLeft();
   int32_t ClientWidth();
@@ -501,6 +515,9 @@ class Element : public Node {
   // match the element now where they did not, or the other way round, as it or
   // its frame got the focus or lost it.
   void FocusStateChanged();
+  // Element::FocusVisibleStateChanged(): :focus-visible may match the element
+  // now where it did not, or the other way round, with the focus as it was.
+  void FocusVisibleStateChanged();
   // UserActionElementTraversal::Next(): the parent in the flat tree, which
   // :focus-within goes up to, but none for an element of the top layer, whose
   // focus stays inside it.
@@ -591,6 +608,12 @@ class Element : public Node {
   // a box scrolls into view unless `options` prevent it.
   virtual void UpdateSelectionOnFocus(SelectionBehaviorOnFocus behavior,
                                       const bindings::FocusOptions& options);
+  // What a command may insert of `text` into this editing host, and what the
+  // host does once a command has changed what it holds. The inner editor of a
+  // text control asks and tells its control, and any other host takes all and
+  // does nothing.
+  virtual std::u16string FilterBeforeTextInserted(const std::u16string& text);
+  virtual void NotifyEditableContentChanged();
 
   // What the bindings call for a reflected attribute: the content attribute
   // `name`, which is lower case.
@@ -841,6 +864,12 @@ class Element : public Node {
     return resize_observer_data_.Get();
   }
   ResizeObserverData& EnsureResizeObserverData();
+  // The IntersectionObservers that observe it or have it as their root, or null
+  // if none ever did.
+  ElementIntersectionObserverData* GetIntersectionObserverData() const {
+    return intersection_observer_data_.Get();
+  }
+  ElementIntersectionObserverData& EnsureIntersectionObserverData();
   // Its size as @container sees it, which its layout tells, or null.
   ContainerSize* GetContainerSize() const { return container_size_.get(); }
   ContainerSize& EnsureContainerSize();
@@ -1204,6 +1233,10 @@ class Element : public Node {
   // The nodes of its attributes move with it, as Blink's
   // Element::DidMoveToNewDocument() adopts them.
   void DidMoveToNewDocument(Document& old_document) override;
+  // The one call after each change of the inline style, but for a copy's.
+  // `is_attribute_behind` is whether the style attribute has yet to take it,
+  // as after Blink's InvalidateStyleAttribute().
+  virtual void InlineStyleChanged(bool is_attribute_behind);
 
  private:
   // The index of the first attribute whose qualified name is `name`, as
@@ -1307,9 +1340,6 @@ class Element : public Node {
   void StyleAttributeChanged(const QualifiedName& name,
                              const std::u16string* old_value,
                              const std::u16string* value);
-  // The one call after each change of the inline style, but for a copy's.
-  // `is_attribute_behind` is whether the style attribute has yet to take it.
-  void InlineStyleChanged(bool is_attribute_behind);
   // `reports_violation` is whether a policy that refuses it reports that.
   bool IsStyleAttributeChangeAllowed(const std::u16string& value,
                                      bool reports_violation);
@@ -1367,6 +1397,9 @@ class Element : public Node {
   bool in_active_chain_ = false;
   bool is_hovered_ = false;
   bool has_undo_stack_ = false;
+  bool has_been_explicitly_scrolled_ = false;
+  // 0 until something asks for it.
+  uint32_t snap_area_id_ = 0;
   FocusgroupData focusgroup_data_;
   cppgc::WeakMember<Element> focusgroup_last_focused_;
   // The nodes of the attributes that a page has asked for, as Blink's
@@ -1398,6 +1431,7 @@ class Element : public Node {
   cppgc::Member<PseudoElementData> pseudo_elements_;
   cppgc::Member<ElementAnimations> element_animations_;
   cppgc::Member<ResizeObserverData> resize_observer_data_;
+  cppgc::Member<ElementIntersectionObserverData> intersection_observer_data_;
   std::unique_ptr<ContainerSize> container_size_;
   std::unique_ptr<OutOfFlowData> out_of_flow_data_;
   gfx::Vector2dF saved_layer_scroll_offset_;

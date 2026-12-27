@@ -45,6 +45,7 @@
 #include "mitto/dom/edit_command.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/input_event.h"
+#include "mitto/dom/node.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/selection_for_undo_step.h"
 #include "mitto/dom/visible_selection.h"
@@ -53,9 +54,9 @@
 
 namespace mitto {
 
+class DataTransfer;
 class Document;
 class Element;
-class Node;
 class Text;
 class UndoStep;
 struct DeleteSelectionOptions;
@@ -73,9 +74,13 @@ class CompositeEditCommand : public EditCommand {
 
   // The inputType of that event.
   virtual InputEvent::Kind GetInputType() const;
+  // What that event has in an editing host in the place of its data, or null.
+  virtual DataTransfer* DataTransferForInputEvent() const;
   // One that goes on for as long as its user types, and says itself when it
   // applied something.
   virtual bool IsTypingCommand() const;
+  // Whether it only holds the edits of a drop together, to be undone as one.
+  virtual bool IsDragAndDropCommand() const;
 
   // Where the visible selection was as the edit began, and where it is now.
   const SelectionForUndoStep& StartingSelection() const {
@@ -116,6 +121,10 @@ class CompositeEditCommand : public EditCommand {
   void InsertNodeAfter(Node& insert_child,
                        Node& ref_child,
                        EditingState& editing_state);
+  // All of `insert_children`, which have no parents, in their order.
+  void InsertNodeListAfter(const NodeVector& insert_children,
+                           Node& ref_child,
+                           EditingState& editing_state);
   // Splits the text that `editing_position` is in, or puts it beside a node
   // whose content editing ignores.
   void InsertNodeAt(Node& insert_child,
@@ -154,6 +163,8 @@ class CompositeEditCommand : public EditCommand {
                               EditingState& editing_state);
   void SplitElement(Element& element, Node& at_child);
   void WrapContentsInDummySpan(Element& element);
+  // One without a namespace.
+  void RemoveElementAttribute(Element& element, const std::u16string& name);
   // Splits what is around `start` up to `end`, but where that would leave
   // nothing that shows before it, and gives the last one that it split.
   Node& SplitTreeToNode(Node& start, Node& end);
@@ -221,11 +232,13 @@ class CompositeEditCommand : public EditCommand {
   // around `destination`, which may be null.
   void CleanupAfterDeletion(EditingState& editing_state,
                             const Position& destination);
-  // Removes the empty paragraph of `paragraph` and leaves the caret at
-  // `destination`. Both are places where a caret may stand.
-  void MoveEmptyParagraph(const Position& paragraph,
-                          const Position& destination,
-                          EditingState& editing_state);
+  // Moves the paragraph from `start_of_paragraph` to `end_of_paragraph` to
+  // `destination`, selects it there and removes the block that this empties.
+  // All three are places where a caret may stand.
+  void MoveParagraph(const Position& start_of_paragraph,
+                     const Position& end_of_paragraph,
+                     const Position& destination,
+                     EditingState& editing_state);
 
   // Puts a paragraph after its list in the place of an empty item that the
   // caret is in, or splits the list for it. False if it is in none.

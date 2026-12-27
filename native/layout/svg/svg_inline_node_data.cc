@@ -32,6 +32,7 @@ SvgInlineNodeData::~SvgInlineNodeData() = default;
 
 void SvgInlineNodeData::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(text_length_range_list);
+  visitor->Trace(text_path_range_list);
   visitor->Trace(chunk_offsets);
 }
 

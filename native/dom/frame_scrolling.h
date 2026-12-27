@@ -120,8 +120,10 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   // any more, and `view` is about to go with the document's boxes. In Blink the
   // view stays, and the next layout moves it to its start, as it is empty then.
   void WillHideViewport(const LayoutView& view);
-  // LayoutView::UpdateAfterLayout(): the first layout after that puts the
-  // viewport back, if there is as much to scroll as there was.
+  // LayoutView::UpdateAfterLayout(): the first pass of the first layout after
+  // that puts the viewport back, if there is as much to scroll as there was. An
+  // automatic scrollbar is not there yet, so content that one had made narrower
+  // is not as wide as it was, and stays at its start.
   void RestoreHiddenViewport(LayoutView& view);
   // What an area owes for such a move: its events, which the frame after the
   // next lifecycle dispatches. The end of a frame, and the layout that a frame
@@ -129,9 +131,23 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   void SetNeedsEnqueueDeferredScrollEvent(ScrollableArea& area);
   void ProcessDeferredScrollEvents();
 
+  // A layout, a style or the document's :target changed something that says
+  // where a scroll container snaps to, which UpdateSnapContainers() then looks
+  // at. Only for a document that MayScrollSnap().
+  void SetNeedsSnapUpdate() { needs_snap_update_ = true; }
+  // The end of a layout, once the viewport is where a navigation has it.
+  void UpdateSnapContainers();
+
   // Document::EnqueueScrollEventForNode() and EnqueueScrollEndEventForNode().
   void EnqueueScrollEvent(Node& target);
   void EnqueueScrollEndEvent(Node& target);
+  // EnqueueScrollSnapChangeEvent() and EnqueueScrollSnapChangingEvent(), as
+  // `type` says, with the elements that `target` snaps to along each axis, or
+  // null.
+  void EnqueueSnapEvent(Node& target,
+                        const char16_t* type,
+                        Element* block_target,
+                        Element* inline_target);
 
   // What Blink's KeyboardEventManager keeps of the scroll of a key, whose
   // `scrollend` waits for the key to come up.
@@ -173,16 +189,24 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   // not.
   static gfx::Size VisibleViewportSize(const Document& document);
   // LocalFrameView::PerformPostLayoutTasks() and
-  // Document::EnqueueVisualViewportResizeEvent(): a layout is done.
+  // Document::EnqueueVisualViewportResizeEvent(): a layout is done, which tells
+  // of scrollbars that came or went. Of another size of a frame,
+  // Document::LayoutViewportWasResized() does.
   void DidLayout();
 
-  // The visual viewport has got its first listener for `resize`, or lost its
-  // last one.
-  void VisualViewportListenersChanged();
+  // The visual viewport, or the window of a frame, has got its first listener
+  // for `resize`, or lost its last one, or a media query of a frame one for
+  // `change`.
+  void ResizeListenersChanged();
 
   // For the next frames: a layout for each change that one of the two above
   // has to hear of.
   void RequestLayouts();
+
+  // Whether the visual viewport, or the window of a frame, has a listener for
+  // `resize`, or a media query of a frame that goes by the viewport one for
+  // `change`.
+  bool AwaitsResize() const;
 
  private:
   // LayoutView::CachedScrollDimensions.
@@ -190,14 +214,21 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
     PhysicalSize contents_size;
     gfx::Point origin;
     ScrollOffset offset;
+    // Another one if the last layout moved the viewport and the page has not
+    // heard of that yet.
+    ScrollOffset last_committed_offset;
   };
 
   // Whether a layout can move some area, also one that is yet to come back.
   bool IsAnywhereScrolled();
   bool VisualViewportAwaitsResize() const;
+  // The document around that of a frame, or null.
+  Document* DocumentAround() const;
   void EnqueueEvent(Node& target, const char16_t* type);
   // LocalFrameView::UpdateCompositorScrollAnimations(), at the end of a frame.
   void UpdateCompositorScrollAnimations();
+  // What VisibleViewportSize() leaves out of the viewport of `document`.
+  static gfx::Size SizeOfScrollbars(const Document& document);
   // Has the end of the next frame call that.
   void RequestAnimationSteps();
   // Has the end of the next frame call ProcessDeferredScrollEvents().
@@ -212,17 +243,18 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
   // Set while the frame has no box, if its viewport had scrolled.
   std::optional<HiddenViewport> hidden_viewport_;
   // Whether the viewport owes the events of the move to its start as the frame
-  // lost its box, for which no area is left.
+  // lost its box. If it has an area again, that knows whether they are due.
   bool hidden_viewport_owes_events_ = false;
-  // VisibleViewportSize() after the last layout that told of itself, or before
-  // the first, once a listener waits for that one.
-  std::optional<gfx::Size> viewport_size_;
+  // SizeOfScrollbars() after the last layout that told of itself, or before the
+  // first, once a listener waits for that one.
+  std::optional<gfx::Size> size_of_scrollbars_;
   // scrollend_event_target_, last_scrolling_keycode_ and
   // has_pending_scrollend_on_key_up_.
   cppgc::WeakMember<ScrollableArea> key_scroll_end_target_;
   int last_scrolling_key_code_ = 0;
   bool has_pending_scroll_end_on_key_up_ = false;
   bool has_scrolled_ = false;
+  bool needs_snap_update_ = false;
   bool has_requested_animation_steps_ = false;
 };
 

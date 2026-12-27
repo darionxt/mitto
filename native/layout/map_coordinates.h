@@ -41,6 +41,8 @@
 // Copyright (C) 2009 Google, Inc.  All rights reserved.
 // Copyright (C) 2009 Dirk Schulze <krit@webkit.org>
 // Copyright (C) Research In Motion Limited 2009-2010. All rights reserved.
+// Copyright (C) 2006 Apple Computer, Inc.
+// Copyright (C) Research In Motion Limited 2010. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -168,6 +170,7 @@
 // Upstream: third_party/blink/renderer/core/layout/layout_replaced.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_text.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
+// Upstream: third_party/blink/renderer/core/layout/svg/layout_svg_block.cc
 // Upstream: third_party/blink/renderer/core/layout/svg/layout_svg_model_object.cc
 // Upstream: third_party/blink/renderer/core/layout/svg/svg_layout_support.cc
 // Upstream: third_party/blink/renderer/core/layout/table/layout_table.cc
@@ -216,7 +219,8 @@ class PhysicalFragment;
 // LayoutObject::OffsetFromContainer(): the offset of `object` from
 // `container`, which has to be its Container(), without transforms.
 PhysicalOffset OffsetFromContainer(const LayoutObject& object,
-                                   const LayoutObject& container);
+                                   const LayoutObject& container,
+                                   MapCoordinatesFlags mode = {});
 // LayoutObject::OffsetFromAncestor(): the same from an ancestor container,
 // through the containers between, none of which may be transformed. Unlike
 // the mappings, it takes no null for the view, as Blink's callers never pass
@@ -430,6 +434,10 @@ gfx::RectF AbsoluteBoundingBoxRectF(const LayoutObject& object,
 gfx::Rect AbsoluteBoundingBoxRect(const LayoutObject& object,
                                   MapCoordinatesFlags flags = {});
 
+// LayoutBoxModelObject::StickyPositionOffset(), or nothing for what is not
+// sticky, or not kept anywhere.
+PhysicalOffset StickyPositionOffset(const LayoutObject& object);
+
 // The rects of a box, in its own coordinates.
 PhysicalRect PhysicalBorderBoxRect(const LayoutBox& box);
 PhysicalRect PhysicalContentBoxRect(const LayoutBox& box);
@@ -460,6 +468,8 @@ PhysicalRect OverflowClipRect(const LayoutBox& box);
 // coordinates.
 PhysicalRect OverflowClipRect(const PhysicalBoxFragment& fragment);
 PhysicalRect CSSClipRect(const LayoutBox& box);
+// LayoutObject::HasCSSClip(): whether the `clip` property cuts `object`.
+bool HasCSSClip(const LayoutObject& object);
 
 // LayoutBox::ScrolledContentOffset(): how far a scroll container has
 // scrolled.

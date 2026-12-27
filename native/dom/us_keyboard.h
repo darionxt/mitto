@@ -89,6 +89,9 @@ enum KeyboardCode : int {
   VKEY_6 = 0x36,
   VKEY_9 = 0x39,
   VKEY_A = 0x41,
+  VKEY_C = 0x43,
+  VKEY_V = 0x56,
+  VKEY_X = 0x58,
   VKEY_Y = 0x59,
   VKEY_Z = 0x5A,
   VKEY_LWIN = 0x5B,
@@ -168,6 +171,9 @@ std::optional<char16_t> UsKeyCharacter(const UsKey& key, const KeyState& state);
 // KeyboardEvent.key of a character, which is its own but for a few that have a
 // name.
 std::u16string CharacterKeyName(char32_t character);
+
+// KeycodeConverter::IsDomKeyForModifier(), by a key's KeyboardEvent.key.
+bool IsModifierKeyName(std::u16string_view name);
 
 }  // namespace mitto
 

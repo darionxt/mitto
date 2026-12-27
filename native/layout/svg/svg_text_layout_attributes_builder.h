@@ -31,8 +31,8 @@ class LayoutBlockFlow;
 // rather than during the SVG text layout algorithm, as their collection uses
 // the result of this class.
 //
-// Also, this is responsible to make the list of index ranges for textLength.
-// The characters of a <textPath> have no box yet, so nothing here knows of it.
+// Also, this is responsible to make the lists of index ranges for textLength
+// and <textPath>.
 //
 // [1] https://svgwg.org/svg2-draft/text.html#TextLayoutAlgorithm
 class SvgTextLayoutAttributesBuilder final {
@@ -67,6 +67,8 @@ class SvgTextLayoutAttributesBuilder final {
   std::vector<uint32_t> ifc_text_content_offsets_;
   // This is used in "5. Apply 'textLength' attribute".
   HeapValueVector<SvgTextContentRange> text_length_range_list_;
+  // This is used in "8. Position on path".
+  HeapValueVector<SvgTextContentRange> text_path_range_list_;
 };
 
 }  // namespace mitto

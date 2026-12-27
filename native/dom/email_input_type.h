@@ -87,10 +87,10 @@ class EmailInputType final : public BaseTextInputType {
   void MultipleAttributeChanged() override;
   bool TypeMismatchFor(std::u16string_view value) const override;
   bool TypeMismatch() const override;
-
-  // Blink's ConvertFromVisibleValue(), which turns the sanitized value of
-  // the value attribute into the element's value.
-  std::u16string ConvertFromVisibleValue(std::u16string_view visible) const;
+  // The value of the value attribute becomes the element's by the same
+  // conversion.
+  std::u16string ConvertFromVisibleValue(
+      std::u16string_view visible) const override;
 
  protected:
   // Chrome's message for the first address that is not valid, which names

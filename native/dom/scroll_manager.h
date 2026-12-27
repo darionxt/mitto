@@ -27,6 +27,7 @@
 // Boston, MA 02110-1301, USA.
 //
 // Copyright 2016 The Chromium Authors
+// Copyright 2019 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -58,6 +59,7 @@
 // a scroll goes on to, which its LocalFrame finds. A key does not go to the
 // snap positions of a box here.
 //
+// Upstream: third_party/blink/public/mojom/input/scroll_direction.mojom
 // Upstream: third_party/blink/renderer/core/frame/local_frame.cc
 // Upstream: third_party/blink/renderer/core/input/scroll_manager.cc
 // Upstream: third_party/blink/renderer/core/input/scroll_manager.h

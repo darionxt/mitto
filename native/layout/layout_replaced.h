@@ -39,6 +39,10 @@ namespace mitto {
 
 class LayoutReplaced : public LayoutBox {
  public:
+  // The size of a content that has none of its own.
+  static constexpr int kDefaultWidth = 300;
+  static constexpr int kDefaultHeight = 150;
+
   explicit LayoutReplaced(Node* node);
 
   const char* GetName() const override;
@@ -46,8 +50,7 @@ class LayoutReplaced : public LayoutBox {
   bool RespectsCSSOverflow() const override;
 
   // The size that the content has, in layout's units, where the style has no
-  // say. This class gives a size of zero, which is that of the frames of a
-  // <frameset>.
+  // say. This class gives a size of zero.
   virtual PhysicalNaturalSizingInfo GetNaturalDimensions() const;
   // The same with an `object-view-box` applied.
   PhysicalNaturalSizingInfo ComputeNaturalSizingInfo() const;

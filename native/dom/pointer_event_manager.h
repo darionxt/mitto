@@ -16,6 +16,7 @@
 #include <string_view>
 #include <vector>
 
+#include "base/time/time.h"
 #include "mitto/dom/mouse_event_manager.h"
 #include "mitto/dom/pointer_event_factory.h"
 #include "mitto/dom/web_input_event.h"
@@ -50,13 +51,18 @@ class PointerEventManager final
       Element* target,
       const WebMouseEvent& mouse_event,
       const std::vector<WebMouseEvent>& coalesced_events,
-      const std::vector<WebMouseEvent>& predicted_events);
+      const std::vector<WebMouseEvent>& predicted_events,
+      bool skip_click_dispatch = false);
 
   // HandlePointerEvent() of a pointerrawupdate, which looks for its own target,
   // also in the frames of the document that are in its process.
   WebInputEventResult HandleRawUpdate(
       const WebMouseEvent& mouse_event,
       const std::vector<WebMouseEvent>& coalesced_events);
+
+  // The mouse gives no more events, as a drag that has begun has it: the
+  // element that it is over, or that has captured it, hears so and loses it.
+  void HandlePointerInterruption(base::TimeTicks time_stamp);
 
   // What the mouse leaves and enters as it goes into the frame that
   // `entered_element` holds.

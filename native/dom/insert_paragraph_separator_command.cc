@@ -143,8 +143,10 @@ bool InSameBlock(const PositionWithAffinity& a, const PositionWithAffinity& b) {
 }  // namespace
 
 InsertParagraphSeparatorCommand::InsertParagraphSeparatorCommand(
-    Document& document)
-    : CompositeEditCommand(document) {}
+    Document& document,
+    bool use_default_paragraph_element)
+    : CompositeEditCommand(document),
+      use_default_paragraph_element_(use_default_paragraph_element) {}
 
 InsertParagraphSeparatorCommand::~InsertParagraphSeparatorCommand() = default;
 
@@ -269,8 +271,9 @@ void InsertParagraphSeparatorCommand::DoApply(EditingState& editing_state) {
   const bool nest_new_block = IsRootEditableElement(*start_block);
   // Assumes that if there was a range selection, it was already deleted.
   Element& block_to_insert =
-      nest_new_block || (IsHeading(*start_block) &&
-                         IsEndOfBlock(EndingVisibleSelection().VisibleStart()))
+      nest_new_block || use_default_paragraph_element_ ||
+              (IsHeading(*start_block) &&
+               IsEndOfBlock(EndingVisibleSelection().VisibleStart()))
           ? *CreateDefaultParagraphElement(GetDocument())
           : start_block->CloneWithoutChildren();
   const auto insert_beside_list_child = [&](bool before) {

@@ -75,7 +75,7 @@ class HTMLElement : public Element {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
 
   // The members of the interface beyond its reflected attributes.
-  std::u16string Autocapitalize() const;
+  virtual std::u16string Autocapitalize() const;
   void SetAutocapitalize(const std::u16string& value);
   // The hidden attribute: false for none, "until-found" for that keyword in
   // any case, and true for any other value, as Blink's hidden() gives it.

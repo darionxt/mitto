@@ -78,6 +78,9 @@ PhysicalFragment::BoxType FragmentBuilder::GetBoxType() const {
   if (layout_object_->IsOutOfFlowPositioned()) {
     return PhysicalFragment::BoxType::kOutOfFlowPositioned;
   }
+  if (layout_object_->IsRenderedLegend()) {
+    return PhysicalFragment::BoxType::kRenderedLegend;
+  }
   if (layout_object_->IsAtomicInline()) {
     return PhysicalFragment::BoxType::kAtomicInline;
   }

@@ -16,6 +16,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_handling_util.h"
 #include "mitto/dom/event_path.h"
+#include "mitto/dom/event_timing.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/mouse_event.h"
 #include "mitto/dom/mouse_event_manager.h"
@@ -116,12 +117,16 @@ WebInputEventResult PointerEventManager::DispatchPointerEvent(
     Node* target,
     PointerEvent& event,
     bool check_for_listener) {
-  if (!target ||
-      (check_for_listener && !target->HasEventListeners(event.Type()))) {
+  if (!target) {
     return WebInputEventResult::kNotHandled;
   }
   // We are about to dispatch this event. It has to be trusted at this point.
   event.SetTrusted(true);
+  // Here, as Event Timing measures it whether or not anything listens.
+  const EventTiming event_timing(target->GetDocument().GetFrame(), event);
+  if (check_for_listener && !target->HasEventListeners(event.Type())) {
+    return WebInputEventResult::kNotHandled;
+  }
   if (event.Type() == u"pointerdown") {
     pointer_down_target_.Set(event_handling_util::OriginatingNodeOf(*target),
                              event);
@@ -256,7 +261,8 @@ WebInputEventResult PointerEventManager::SendMousePointerEvent(
     Element* target,
     const WebMouseEvent& mouse_event,
     const std::vector<WebMouseEvent>& coalesced_events,
-    const std::vector<WebMouseEvent>& predicted_events) {
+    const std::vector<WebMouseEvent>& predicted_events,
+    bool skip_click_dispatch) {
   // Fetch the last_mouse_position for creating MouseEvent before
   // pointer_event_factory updates it.
   const gfx::PointF last_mouse_position =
@@ -290,7 +296,9 @@ WebInputEventResult PointerEventManager::SendMousePointerEvent(
       event_handling_util::HasPointerRawUpdateListeners(
           event_handling_util::LocalRootOf(*document_->GetFrame()),
           /*in_any_process=*/false) &&
-      document_->DefaultView() && document_->DefaultView()->IsSecureContext()) {
+      document_->DefaultView() &&
+      (document_->DefaultView()->IsSecureContext() ||
+       !IsRawUpdateOnlyInSecureContext())) {
     // This is a chorded button move event. We need to also send a
     // pointerrawupdate for it.
     DispatchPointerEvent(
@@ -325,7 +333,8 @@ WebInputEventResult PointerEventManager::SendMousePointerEvent(
     result = event_handling_util::MergeEventResult(result, dispatched.result);
   }
 
-  const bool consider_click_dispatch = is_up && mouse_target;
+  const bool consider_click_dispatch =
+      !skip_click_dispatch && is_up && mouse_target;
   // Remember the capture target for the click dispatch later.
   Element* const captured_click_target =
       consider_click_dispatch ? capture_target_.Get() : nullptr;
@@ -399,12 +408,13 @@ WebInputEventResult PointerEventManager::HandleRawUpdate(
     return WebInputEventResult::kHandledSystem;
   }
 
-  // ComputePointerEventTarget().
+  // ComputePointerEventTarget(): the element that will be capturing this event,
+  // which `capture_target_` may not be yet, or what the hit test finds.
   constexpr HitTestRequest::HitTestRequestType kHitType =
       HitTestRequest::kTouchEvent | HitTestRequest::kReadOnly |
       HitTestRequest::kActive;
-  Element* target = nullptr;
-  Document* document = document_.Get();
+  Element* target = pending_capture_target_.Get();
+  Document* document = target ? nullptr : document_.Get();
   while (document) {
     const HitTestResult result = event_handling_util::PerformMouseEventHitTest(
         *document, mouse_event.position_in_widget, kHitType);
@@ -429,6 +439,22 @@ WebInputEventResult PointerEventManager::HandleRawUpdate(
   }
   DispatchPointerEvent(target, *pointer_event);
   return WebInputEventResult::kHandledSystem;
+}
+
+void PointerEventManager::HandlePointerInterruption(
+    base::TimeTicks time_stamp) {
+  PointerEvent* const pointer_event =
+      pointer_event_factory_.CreateCancel(time_stamp);
+  // If we are sending a pointercancel we have sent the pointerevent to some
+  // target before.
+  DispatchPointerEvent(
+      capture_target_ ? capture_target_.Get() : element_under_pointer_.Get(),
+      *pointer_event);
+  ReleaseMousePointerCapture();
+  // Send the leave/out events and lostpointercapture if needed. The element
+  // under the mouse stays the one that has the events of the mouse.
+  ProcessPendingPointerCapture(*pointer_event);
+  SetElementUnderPointer(*pointer_event, /*target=*/nullptr);
 }
 
 void PointerEventManager::NodeWillBeRemoved(Node& node) {

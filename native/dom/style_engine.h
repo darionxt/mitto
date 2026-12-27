@@ -80,6 +80,7 @@
 #include "mitto/style/style_tree_id.h"
 #include "mitto/style/system_colors.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
+#include "ui/gfx/geometry/size_f.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -177,7 +178,9 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   //
   // Every style is out of date.
   void DidChangeEverything();
-  bool IsEverythingOutdated() const { return is_everything_outdated_; }
+  bool IsEverythingOutdated() const {
+    return is_everything_outdated_ || is_viewport_outdated_;
+  }
   // Those that `reach` takes in, from the element on.
   void DidChange(Element& element, StyleReach reach);
   // Element::SetNeedsAnimationStyleRecalc(): the same for what animates the
@@ -197,6 +200,12 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   void DidChangeContentOf(Element& element);
   // None, but another element or text may be there, which boxes go by.
   void DidChangeTree();
+  // Document::NeedsLayoutTreeUpdate() in Blink once the viewport has another
+  // size: whether something else has changed too, or a rule goes by that size.
+  bool AwaitsUpdateAfterResize() const {
+    return has_changed_ || is_everything_outdated_ ||
+           media_query_result_flags_.is_viewport_dependent;
+  }
   // What all rules that the styles go by ask about.
   const RuleFeatures& Features() const { return rule_features_; }
   bool AsksForSiblingsBefore() const {
@@ -356,7 +365,7 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   }
   // What the properties that do not inherit have before any rule.
   const ComputedStyle& InitialStyle() const { return *initial_style_; }
-  // Of the document's root element: the scale of the display.
+  // Of the document's root element: the window's LayoutZoomFactor().
   float InitialZoom() const { return zoom_; }
   const CssToLengthConversionData::ViewportSize& ViewportSize() const {
     return viewport_size_;
@@ -377,6 +386,17 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // can tell whether the styles are up to date.
   bool StyleAffectedByLayout() const { return style_affected_by_layout_; }
   void SetStyleAffectedByLayout() { style_affected_by_layout_ = true; }
+  // Whether any rule so far was in an @container, as no sheet that goes takes
+  // that back.
+  bool MayHaveContainerRules() const { return may_have_container_rules_; }
+  // LayoutUpgrade::ShouldUpgrade() for any update so far. Blink lays out for
+  // some styles that are right here without a layout: for what is in a size
+  // container, whether or not a rule asks for its size, and for a rule that
+  // asks for one where there is none.
+  bool HadLayoutUpgradeInBlink() const {
+    return had_layout_upgrade_in_blink_ || style_affected_by_layout_;
+  }
+  void SetHadLayoutUpgradeInBlink() { had_layout_upgrade_in_blink_ = true; }
   // What the root element and the viewport start from.
   const ComputedStyle& InitialStyleForElement() const {
     return *initial_element_style_;
@@ -398,6 +418,19 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // StyleEngine::SetOwnerColorScheme(), for the document of a frame, whose
   // preferred color scheme goes by the element that holds the frame.
   void SetPrefersDark(bool prefers_dark);
+  // StyleEngine::InvalidateInitialStyle(): the frame of the document has
+  // another LayoutZoomFactor().
+  void SetInitialZoom(float zoom);
+  // The viewport of the document of a frame has another size, in CSS pixels:
+  // what goes by it is out of date.
+  void SetViewportSize(const gfx::SizeF& size);
+  // Whether the viewport's size can decide which rules count, or what a
+  // registered property starts with: ParentLayoutUpgrade::ShouldUpgrade() asks
+  // both of a frame's document. Both look at the document's sheets as they are
+  // by now, and the first also at those of the shadow trees that
+  // Document::UpdateRulesOfShadowTrees() has asked for.
+  bool MayHaveViewportDependentMediaQueries();
+  bool HasViewportDependentPropertyRegistrations();
   SystemTheme GetSystemTheme() const { return system_theme_; }
   ColorSchemeFlags PageColorSchemes() const { return page_color_schemes_; }
   // StyleEngine::GetCachedRandomBaseValue(): the same for the same key, and for
@@ -508,11 +541,13 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   const cppgc::Member<FontFaceCache> font_face_cache_;
   const cppgc::Member<WebFontFetches> web_font_fetches_;
   const scoped_refptr<CssFontSelector> font_selector_;
-  const CssToLengthConversionData::ViewportSize viewport_size_;
-  // The scale of the display.
-  const float zoom_;
+  CssToLengthConversionData::ViewportSize viewport_size_;
+  // The window's LayoutZoomFactor().
+  float zoom_;
   const SystemTheme system_theme_;
   MediaValues media_values_;
+  // Of every query so far, as no rule that goes takes its own back.
+  MediaQueryResultFlags media_query_result_flags_;
   const MediaQueryEvaluator evaluator_;
 
   uint64_t version_ = 0;
@@ -523,6 +558,8 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // Whether the next update has another version, and whether it keeps no style.
   bool has_changed_ = true;
   bool is_everything_outdated_ = true;
+  // Whether it keeps none, but only because the viewport has another size.
+  bool is_viewport_outdated_ = false;
   // Whether the fonts are others since the last update, and the version from
   // which styles are up to date that go by the metrics of a font.
   bool fonts_need_update_ = false;
@@ -551,6 +588,9 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // `initial_data_version_` of the registry.
   scoped_refptr<const StyleInitialData> initial_data_;
   uint64_t initial_data_version_ = 0;
+  // Whether an initial value in it has a unit of the viewport.
+  bool initial_data_goes_by_viewport_ = false;
+  CssToLengthConversionData::ViewportSize initial_data_viewport_size_;
 
   // None before the first update.
   std::optional<InitialStyleInputs> initial_style_inputs_;
@@ -559,6 +599,8 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   scoped_refptr<const ComputedStyle> initial_element_style_;
   ColorSchemeFlags page_color_schemes_ = ColorSchemeFlags::kNormal;
   bool style_affected_by_layout_ = false;
+  bool had_layout_upgrade_in_blink_ = false;
+  bool may_have_container_rules_ = false;
   bool has_new_position_try_rules_ = false;
 
   uint64_t made_style_count_ = 0;

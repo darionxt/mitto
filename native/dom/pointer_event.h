@@ -18,6 +18,7 @@
 #include <string>
 #include <vector>
 
+#include "base/time/time.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/mouse_event.h"
@@ -58,6 +59,8 @@ class PointerEvent final : public MouseEvent {
   // Adds one of the events that the person's input made and this event stands
   // for, in their order, before the event is dispatched.
   void AddCoalescedEvent(PointerEvent& event);
+  // PlatformTimeStamp() of the first of those, or its own if it has none.
+  base::TimeTicks OldestPlatformTimeStamp() const;
   // The same for where the pointer probably goes next.
   void AddPredictedEvent(PointerEvent& event);
 

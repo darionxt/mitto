@@ -219,15 +219,6 @@ base::expected<InputSample, std::string> InputSampleReader::Next() {
         return base::unexpected(*std::move(refusal));
       }
       break;
-    case InputSampleKind::kMouseMoveToElement:
-      if (std::optional<std::string> refusal = ReadMousePlace(reader, sample)) {
-        return base::unexpected(*std::move(refusal));
-      }
-      if (std::optional<std::string> refusal =
-              ReadSelector(reader, sample.text)) {
-        return base::unexpected(*std::move(refusal));
-      }
-      break;
     default:
       return base::unexpected(base::StrCat(
           {"an input of the unknown kind ", base::NumberToString(kind)}));
@@ -258,6 +249,29 @@ std::optional<std::string> InputSamplesRefusal(std::string_view samples) {
     }
   }
   return std::nullopt;
+}
+
+size_t CountActivatingSamples(std::string_view samples) {
+  size_t count = 0;
+  InputSampleReader reader(samples);
+  while (!reader.done()) {
+    const base::expected<InputSample, std::string> sample = reader.Next();
+    CHECK(sample.has_value());
+    if (sample->kind == InputSampleKind::kMouseDown) {
+      ++count;
+    } else if (sample->kind == InputSampleKind::kKeyDown) {
+      // KeyboardEventManager::KeyEvent()'s rule, with the names that
+      // MachineKeyboard gives. A key without one types a character.
+      const std::u16string name =
+          sample->character
+              ? CharacterKeyName(static_cast<char32_t>(sample->character))
+              : std::u16string(FindUsKey(sample->key)->name);
+      if (!IsModifierKeyName(name) && name != u"Escape") {
+        ++count;
+      }
+    }
+  }
+  return count;
 }
 
 std::string EncodeInputPayload(const PageInput& input) {

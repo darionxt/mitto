@@ -97,6 +97,11 @@ ShadowRootInclusion ShadowRootInclusionFor(
 // The markup of `node` and its children, picked the same way.
 std::u16string SerializeNode(const Node& node);
 
+// The same with each attribute that holds a URL resolved against the document's
+// base URL, as Blink's ResolveUrls::kAll: what a drag of a link or an image
+// takes along.
+std::u16string SerializeNodeResolvingUrls(const Node& node);
+
 // The markup of `node` and its children as XML, whatever its document, as
 // XMLSerializer's serializeToString() writes it. An attribute's node gives
 // its value.

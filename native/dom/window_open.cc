@@ -118,6 +118,8 @@ Window* Window::Open(const std::u16string& url,
       window_features.noopener = true;
     }
   }
+  // Of the frame of either window, before a new window uses it up.
+  const bool user_gesture = HasUserGesture(*entered) || HasUserGesture(*this);
   // An empty target is _blank. The Page program's own window has no frame, and
   // names itself alone.
   FrameForNavigation result;
@@ -147,6 +149,7 @@ Window* Window::Open(const std::u16string& url,
     request.url = url.empty() ? GURL(url::kAboutBlankURL) : completed;
     request.reason = ClientNavigationReason::kNone;
     request.origin_window = entered;
+    request.user_gesture = user_gesture;
     if (window_features.noreferrer) {
       request.referrer_policy = FetchReferrerPolicy::kNoReferrer;
     }

@@ -1190,6 +1190,58 @@ static int PageFirstCall(const char* url) {
   return ClosePage();
 }
 
+// Plays the samples in a Page, prints how that went and stores whether all of
+// them were played.
+static int Play(const char* samples, size_t size, int* played) {
+  uint64_t call;
+  const int32_t error = mitto_page_input(g_page, 0, 0, samples, size, &call);
+  if (error != 0) {
+    fprintf(stderr, "the input failed with net error %" PRId32 "\n", error);
+    return 1;
+  }
+  while (1) {
+    MittoPageEvent event;
+    if (NextPageEvent(&event) != 0) {
+      return 1;
+    }
+    const int done =
+        event.type == MITTO_PAGE_EVENT_INPUT_PLAYED && event.call == call;
+    *played = done && event.error == MITTO_PAGE_ERROR_NONE;
+    if (*played) {
+      printf("played with outcome %" PRId32 "\n", event.outcome);
+    } else if (done) {
+      printf("failed, %s: %s\n", PageErrorName(event.error), event.message);
+    } else if (event.type == MITTO_PAGE_EVENT_ENDED) {
+      printf("ended, %s: %s\n", PageErrorName(event.error), event.message);
+      g_page_ended = 1;
+    }
+    mitto_page_event_free(&event);
+    if (done) {
+      return 0;
+    }
+  }
+}
+
+// Moves the mouse in a Page and then, if the Page played that, clicks, and
+// prints how both went and how the Page ends, for a Page program that is
+// refused.
+static int PageMoveAndClick(const char* url) {
+  // The mouse goes to 10,10: a kind, a wait and the place.
+  static const char kMove[] =
+      "\x10\x00\x00\x00\x00\x0a\x00\x00\x00\x0a\x00\x00\x00";
+  // The left button goes down and comes up: a kind, a wait and the button.
+  static const char kClick[] =
+      "\x11\x00\x00\x00\x00\x00"
+      "\x12\x00\x00\x00\x00\x00";
+  int played;
+  if (OpenPage() != 0 || Play(kMove, sizeof(kMove) - 1, &played) != 0 ||
+      (played && Play(kClick, sizeof(kClick) - 1, &played) != 0) ||
+      PrintEnded() != 0) {
+    return 1;
+  }
+  return ClosePage();
+}
+
 // Destroys the Session while its Page is open, and prints how the Page ends.
 static int PageDestroySession(const char* url) {
   uint64_t call;
@@ -1255,6 +1307,7 @@ static const struct {
     {"page-hold-forked", PageHoldForked},
 #endif
     {"page-first-call", PageFirstCall},
+    {"page-move-and-click", PageMoveAndClick},
     {"page-destroy-session", PageDestroySession},
 };
 

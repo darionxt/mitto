@@ -46,6 +46,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_loader.h"
+#include "mitto/dom/navigation_policy.h"
 #include "mitto/dom/sandbox_flags.h"
 #include "mitto/dom/window.h"
 #include "url/url_constants.h"
@@ -200,8 +201,8 @@ Frame* CreateNewWindow(Frame& opener_frame,
   }
   // ChromeContentBrowserClient::CanCreateWindow(): Chrome opens no
   // background window for a page, and its pop-up blocker refuses any other
-  // window that no user activation lets open, which a Page never has, unless
-  // the Session allows pop-ups.
+  // window that no user activation lets open, unless the Session allows
+  // pop-ups.
   if (container_type == WindowContainerType::kBackground) {
     return nullptr;
   }
@@ -213,6 +214,7 @@ Frame* CreateNewWindow(Frame& opener_frame,
     params.name = std::u16string(name);
   }
   params.noopener = features.noopener;
+  params.user_gesture = opener_frame.HasTransientUserActivation();
   // RenderFrameHostImpl::CreateNewWindow(): Chrome's browser opens a window
   // that a credentialless document opens with no opener and no name, as one
   // that noopener asks for, though its renderer copied its sessionStorage.
@@ -266,16 +268,55 @@ bool PolicyContainerCoopSuppressesOpeners(const Window& window) {
          top.GetDocument().CoopSuppressesOpeners();
 }
 
-void LoadWindowWithNoOpener(Window& window, const FrameLoadRequest& request) {
-  if (!request.url.SchemeIs(url::kJavaScriptScheme)) {
-    Navigate(window, request, FrameLoadType::kStandard);
+void OpenUrl(Window& window, const FrameLoadRequest& request) {
+  Frame* const frame = window.GetFrame();
+  if (!frame) {
     return;
   }
-  FrameLoadRequest blank = request;
-  blank.url = GURL(url::kAboutBlankURL);
-  blank.post_body.reset();
-  blank.post_content_type.clear();
-  Navigate(window, blank, FrameLoadType::kStandard);
+  switch (request.navigation_policy) {
+    case NavigationPolicy::kCurrentTab:
+      NOTREACHED();
+    // Chrome hands the URL to its download manager, and shows it beside the
+    // page: Known Gaps.
+    case NavigationPolicy::kDownload:
+    case NavigationPolicy::kSplitView:
+      return;
+    case NavigationPolicy::kNewBackgroundTab:
+    case NavigationPolicy::kNewForegroundTab:
+    case NavigationPolicy::kNewWindow:
+      break;
+  }
+  // DataUrlNavigationThrottle and BlockedSchemeNavigationThrottle: the browser
+  // shows neither at the top level.
+  if (request.url.SchemeIs(url::kDataScheme) ||
+      request.url.SchemeIsFileSystem()) {
+    return;
+  }
+  // WebContentsImpl::OpenURL(): a tab with no opener, no name and none of the
+  // initiator's sandbox and sessionStorage, whatever its rel says.
+  NewWindowParams params;
+  params.noopener = true;
+  params.opener_suppressed = true;
+  params.user_gesture = request.user_gesture;
+  Frame* const opened = frame->CreateNewWindow(params);
+  if (!opened) {
+    frame->AddBlockedPopup();
+    return;
+  }
+  FrameLoadRequest load = request;
+  load.navigation_policy = NavigationPolicy::kCurrentTab;
+  LoadWindowWithNoOpener(*opened->DomWindow(), load);
+}
+
+void LoadWindowWithNoOpener(Window& window, const FrameLoadRequest& request) {
+  FrameLoadRequest load = request;
+  load.loads_new_window = true;
+  if (request.url.SchemeIs(url::kJavaScriptScheme)) {
+    load.url = GURL(url::kAboutBlankURL);
+    load.post_body.reset();
+    load.post_content_type.clear();
+  }
+  Navigate(window, load, FrameLoadType::kStandard);
 }
 
 }  // namespace mitto

@@ -243,14 +243,6 @@ class Samples {
     writer_.Byte(flags);
     return *this;
   }
-  Samples& MoveToElement(int32_t x, int32_t y, std::string_view selector) {
-    writer_.Byte(20);
-    writer_.U32(0);
-    writer_.U32(static_cast<uint32_t>(x));
-    writer_.U32(static_cast<uint32_t>(y));
-    writer_.Sized(selector);
-    return *this;
-  }
   std::string Take() { return writer_.Take(); }
 
  private:
@@ -270,7 +262,6 @@ TEST(InputMessagesTest, SamplesThatAPagePlays) {
           .Button(17, 0)
           .Button(18, kMaxMouseButton)
           .Wheel(-kMaxMouseWheelDelta, 1, kMouseWheelInCssPixels)
-          .MoveToElement(-3, 4, "#button")
           .Take();
   EXPECT_FALSE(InputSamplesRefusal(samples));
 
@@ -290,10 +281,6 @@ TEST(InputMessagesTest, SamplesThatAPagePlays) {
   EXPECT_EQ(wheel.x, -kMaxMouseWheelDelta);
   EXPECT_EQ(wheel.y, 1);
   EXPECT_EQ(wheel.flags, kMouseWheelInCssPixels);
-  const InputSample to_element = *reader.Next();
-  EXPECT_EQ(to_element.x, -3);
-  EXPECT_EQ(to_element.y, 4);
-  EXPECT_EQ(to_element.text, "#button");
   EXPECT_TRUE(reader.done());
 }
 
@@ -335,10 +322,6 @@ TEST(InputMessagesTest, SamplesThatAPageRefuses) {
             "an input that does not turn the mouse's wheel");
   EXPECT_EQ(refusal(Samples().Wheel(0, 1, 2)),
             "an input of the mouse's wheel whose flags are 2");
-  EXPECT_EQ(refusal(Samples().MoveToElement(kMaxMousePlace + 1, 0, "a")),
-            "an input that moves the mouse to 32768,0");
-  EXPECT_EQ(refusal(Samples().MoveToElement(0, 0, "")),
-            "an input whose selector has 0 bytes");
   std::string cut_short = Samples().Move(0, 0).Take();
   cut_short.pop_back();
   EXPECT_EQ(InputSamplesRefusal(cut_short).value_or("none"),
@@ -367,6 +350,43 @@ TEST(InputMessagesTest, TheLimitsOfAnInput) {
                 Samples().Pause(kHalfAnHour).Pause(kHalfAnHour + 1).Take())
                 .value_or("none"),
             "an input that takes more than an hour");
+}
+
+TEST(InputMessagesTest, TheSamplesThatActivate) {
+  // Moves, waits, what comes up and what sets nothing off.
+  EXPECT_EQ(CountActivatingSamples(Samples()
+                                       .Pause(5)
+                                       .Move(10, 10)
+                                       .Text(4, "text")
+                                       .Text(5, "#t")
+                                       .Button(18, 0)
+                                       .Key(3, 0x070004)
+                                       .Take()),
+            0u);
+  // Each button that goes down.
+  EXPECT_EQ(CountActivatingSamples(
+                Samples().Move(10, 10).Button(17, 0).Button(18, 0).Take()),
+            1u);
+  EXPECT_EQ(
+      CountActivatingSamples(Samples().Button(17, 1).Button(17, 2).Take()), 2u);
+  // Shift, Control, Caps Lock and Escape, by its key and by its character.
+  EXPECT_EQ(CountActivatingSamples(Samples()
+                                       .Key(2, 0x0700E1)
+                                       .Key(2, 0x0700E0)
+                                       .Key(2, 0x070039)
+                                       .Key(2, 0x070029)
+                                       .Key(2, 0, 0, 0x1B)
+                                       .Take()),
+            0u);
+  // A letter and its repeat, Enter, F1 and a character that no key types.
+  EXPECT_EQ(CountActivatingSamples(Samples()
+                                       .Key(2, 0x070004)
+                                       .Key(2, 0x070004)
+                                       .Key(2, 0x070028)
+                                       .Key(2, 0x07003A)
+                                       .Key(2, 0, 0, 0xE9)
+                                       .Take()),
+            5u);
 }
 
 base::TimeDelta g_later;

@@ -2,6 +2,9 @@
 // Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
 // reserved.
+// Copyright (C) 2006, 2007, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2009 Igalia S.L.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
@@ -25,6 +28,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Copyright 2016 The Chromium Authors
+// Copyright 2018 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -89,9 +93,9 @@
 //
 // What Blink does beside the selection as it changes is not all done: it
 // selects a frame's element in its parent's document, if that is editable,
-// once the frame's whole content is selected, and it scrolls the selection
-// into view.
+// once the frame's whole content is selected.
 //
+// Upstream: third_party/blink/renderer/core/editing/commands/move_commands.cc
 // Upstream: third_party/blink/renderer/core/editing/frame_selection.cc
 // Upstream: third_party/blink/renderer/core/editing/selection_editor.cc
 
@@ -112,6 +116,10 @@
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
+namespace gfx {
+class Point;
+}
+
 namespace mitto {
 
 class CharacterData;
@@ -120,6 +128,7 @@ class Element;
 class Node;
 class Range;
 class Text;
+struct ScrollAlignment;
 
 // Whether an editable element that the selection is in then gets the focus.
 enum class SelectionFocus : uint8_t {
@@ -132,6 +141,19 @@ enum class SelectionFocus : uint8_t {
 enum class SetSelectionBy : uint8_t {
   kSystem,
   kUser,
+};
+
+// Where a user's change of the selection scrolls the caret: just into view, or
+// to the top whether it shows or not, as Page Up and Page Down do.
+enum class CursorAlignOnScroll : uint8_t {
+  kIfNeeded,
+  kAlways,
+};
+
+// What of a range RevealSelection() shows: its focus, or else all of it.
+enum class RevealExtentOption : uint8_t {
+  kRevealExtent,
+  kDoNotRevealExtent,
 };
 
 class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
@@ -150,6 +172,12 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   // The visible selection, for which the caller has brought the document's
   // layout up to date (Document::UpdateStyleAndLayout()).
   VisibleSelection ComputeVisibleSelectionInDomTree() const;
+  VisibleSelectionInFlatTree ComputeVisibleSelectionInFlatTree() const;
+  // Whether the selection is a range that shows at `point` of the viewport. The
+  // document's layout is up to date.
+  bool Contains(const gfx::Point& point) const;
+  // By which unit the mouse made the selection, and Shift extends it.
+  TextGranularity Granularity() const { return granularity_; }
   // Whether the element with the focus, or without one the document, holds the
   // selection, so that keys act on it.
   bool SelectionHasFocus() const;
@@ -164,20 +192,28 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   // follows a change to `selection`: the focus, which fires events, what the
   // text control that it is in keeps of it, and a selectionchange event in a
   // task, at that control or at the document.
-  bool SetSelectionDeprecated(const SelectionInDomTree& selection);
+  bool SetSelectionDeprecated(
+      const SelectionInDomTree& selection,
+      TextGranularity granularity = TextGranularity::kCharacter);
   void DidSetSelectionDeprecated(
       const SelectionInDomTree& selection,
       SelectionFocus focus,
-      SetSelectionBy set_selection_by = SetSelectionBy::kSystem);
+      SetSelectionBy set_selection_by = SetSelectionBy::kSystem,
+      CursorAlignOnScroll align = CursorAlignOnScroll::kIfNeeded);
   // Tells the text control that the selection is in, if it is in one.
   void NotifyTextControlOfSelectionChange(SetSelectionBy set_selection_by);
   // Both, as Blink's SetSelection() runs them.
   void SetSelection(const SelectionInDomTree& selection,
                     SelectionFocus focus,
-                    SetSelectionBy set_selection_by = SetSelectionBy::kSystem);
+                    SetSelectionBy set_selection_by = SetSelectionBy::kSystem,
+                    TextGranularity granularity = TextGranularity::kCharacter,
+                    CursorAlignOnScroll align = CursorAlignOnScroll::kIfNeeded);
   // The same for an edit, which gives the focus and lets the user go on typing
   // in it. Each other change of the selection ends that.
   void SetSelectionByEdit(const SelectionInDomTree& selection);
+  // A script has given a text control the selection that it has already. The
+  // mouse then leaves it, too, unless the script did it as a button came up.
+  void MaybeNotifyEventHandlerForSelectionChange();
   // Moves or extends the selection as Selection.modify() and the user do, if
   // it has a place to go to. The document's layout is up to date. Returns, for
   // a script, whether it had one, and for the user, whether no listener kept a
@@ -197,6 +233,12 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   // in, or the document, or the options of a list box that has the focus. The
   // document's layout is up to date.
   void SelectAll(SetSelectionBy set_selection_by);
+  // Scrolls all that the selection is in so that it shows, to the center if
+  // nothing of it does, or as `alignment` has it.
+  void RevealSelection();
+  void RevealSelection(
+      const ScrollAlignment& alignment,
+      RevealExtentOption option = RevealExtentOption::kDoNotRevealExtent);
   // From `offset` characters after the start of `element` to `length` more, as
   // a caret goes over them. The document's layout is up to date.
   void SelectSubString(const Element& element,
@@ -232,11 +274,16 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   void DidSplitTextNode(Text& old_node);
 
  private:
-  // SelectionEditor::SetSelectionAndEndTyping(), which does not do the latter.
-  bool ChangeSelection(const SelectionInDomTree& selection);
+  // SelectionEditor::SetSelectionAndEndTyping(), which does not do the latter,
+  // and the unit that comes with the selection.
+  bool ChangeSelection(const SelectionInDomTree& selection,
+                       TextGranularity granularity);
+  void NotifyEventHandlerForSelectionChange();
   // The element that a user edits by the selection has the focus, or if it
   // can't have it, the nearest one around it that can.
   void SetFocusedNodeIfNeeded();
+  // The caret and the highlight need painting anew.
+  void UpdateAppearance();
   // The event goes to the text control that the selection is in, unless that is
   // in a shadow tree itself, else to the document.
   void ScheduleSelectionchangeEvent();
@@ -250,10 +297,13 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   StoredPosition anchor_;
   StoredPosition focus_;
   TextAffinity affinity_ = TextAffinity::kDefault;
+  TextGranularity granularity_ = TextGranularity::kCharacter;
   // The column that changes by line or paragraph have kept to since the
   // selection was set otherwise.
   std::optional<LayoutUnit> line_direction_point_;
   cppgc::Member<Range> cached_range_;
+  // Whether UpdateAppearance() last found anything to paint.
+  bool is_painted_ = false;
 };
 
 }  // namespace mitto

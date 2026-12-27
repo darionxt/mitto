@@ -31,13 +31,20 @@
 
 namespace mitto {
 
+// Whether a matrix between two lists may wait for the size of the box that both
+// go by, for which CSS has no function.
+enum class BoxDependentMatrix { kAllow, kDisallow };
+
 // The list at `progress` of the way from `from` to `to`: function by function
 // as long as both have the same ones, and what is left as one matrix. Where no
-// matrix is between the two, one list gives way to the other halfway.
+// matrix is between the two, or none that `box_dependent_matrix` allows, one
+// list gives way to the other halfway.
 // https://drafts.csswg.org/css-transforms-1/#interpolation-of-transforms
-TransformOperations BlendTransforms(const TransformOperations& from,
-                                    const TransformOperations& to,
-                                    double progress);
+TransformOperations BlendTransforms(
+    const TransformOperations& from,
+    const TransformOperations& to,
+    double progress,
+    BoxDependentMatrix box_dependent_matrix = BoxDependentMatrix::kAllow);
 
 // `addend` on top of `underlying` in the same way, or alone where the two do
 // not add up.

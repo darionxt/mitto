@@ -14,12 +14,15 @@
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/block_node.h"
+#include "mitto/layout/casting.h"
 #include "mitto/layout/constraint_space.h"
 #include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_replaced.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/layout/min_max_sizes.h"
 #include "mitto/layout/scrollbars.h"
+#include "mitto/layout/svg/layout_svg_root.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/length.h"
@@ -31,7 +34,8 @@ namespace {
 
 LogicalSize ComputeDefaultNaturalSize(const BlockNode& node) {
   const auto& style = node.Style();
-  PhysicalSize natural_size(LayoutUnit(300), LayoutUnit(150));
+  PhysicalSize natural_size{LayoutUnit(LayoutReplaced::kDefaultWidth),
+                            LayoutUnit(LayoutReplaced::kDefaultHeight)};
   natural_size.Scale(style.EffectiveZoom());
   return ToLogicalSize(natural_size, style.GetWritingMode());
 }
@@ -332,12 +336,21 @@ LogicalSize ComputeReplacedSize(const BlockNode& node,
                                 const ConstraintSpace& space,
                                 const BoxStrut& border_padding,
                                 ReplacedSizeMode mode) {
+  const LayoutBox& box = *node.GetLayoutBox();
+  if (const auto* const svg_root = DynamicTo<LayoutSVGRoot>(box);
+      svg_root && svg_root->IsEmbeddedThroughFrameContainingSVGDocument()) {
+    LogicalSize size = space.AvailableSize();
+    size.block_size = node.Style().IsHorizontalWritingMode()
+                          ? node.InitialContainingBlockSize().height
+                          : node.InitialContainingBlockSize().width;
+    return size;
+  }
+
   LogicalSize size =
       ComputeReplacedSizeInternal(node, space, border_padding, mode);
 
-  // Blink also gives an svg that is the document of an image or of a frame that
-  // is as large as its content the size of that, of which a Page has none.
-  const LayoutBox& box = *node.GetLayoutBox();
+  // Blink also gives an svg that is the document of an image the size of that,
+  // of which a Page has none.
   const Length& logical_height = node.Style().LogicalHeight();
   if (box.IsSVGRoot() && box.IsDocumentElement() &&
       logical_height.HasPercent()) {

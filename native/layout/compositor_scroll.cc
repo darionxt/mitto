@@ -165,7 +165,7 @@ void CompositorScroll::ApplyCompositorUpdate(base::TimeTicks frame_time) {
   }
   if (is_scroll_end_due_) {
     is_scroll_end_due_ = false;
-    scrollable_area_->OnScrollFinished();
+    scrollable_area_->OnScrollFinished(/*enqueue_scrollend=*/true);
   }
 }
 

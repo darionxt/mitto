@@ -142,6 +142,8 @@ FormSubmission::FormSubmission(SubmitMethod method,
                                FrameLoadType load_type,
                                Window* origin_window,
                                NavigationPolicy navigation_policy,
+                               bool user_gesture,
+                               bool from_trusted_event,
                                network::SourceLocation source_location,
                                std::optional<std::string> post_body,
                                std::string post_content_type)
@@ -152,6 +154,8 @@ FormSubmission::FormSubmission(SubmitMethod method,
       load_type_(load_type),
       origin_window_(origin_window),
       navigation_policy_(navigation_policy),
+      user_gesture_(user_gesture),
+      from_trusted_event_(from_trusted_event),
       source_location_(std::move(source_location)),
       post_body_(std::move(post_body)),
       post_content_type_(std::move(post_content_type)) {}
@@ -309,6 +313,7 @@ FormSubmission* FormSubmission::Create(HTMLFormElement& form,
   // The activating event's policy, of the click under a DOMActivate, where a
   // script's event leaves the policy to a sandbox that withholds pop-ups.
   const bool untrusted_event = event && !event->IsTrusted();
+  const bool trusted_event = event && event->IsTrusted();
   if (event && event->UnderlyingEvent()) {
     event = event->UnderlyingEvent();
   }
@@ -325,6 +330,9 @@ FormSubmission* FormSubmission::Create(HTMLFormElement& form,
                                      ? static_cast<Element*>(submit_button)
                                      : static_cast<Element*>(&form);
   frame_request.origin_window = origin_window;
+  // Before a new window uses it up.
+  frame_request.user_gesture = HasUserGesture(*origin_window);
+  frame_request.from_trusted_event = trusted_event;
   // GetEffectiveTarget(): the target, else, or for an empty one, the
   // document's base target.
   std::u16string target_or_base_target;
@@ -345,8 +353,8 @@ FormSubmission* FormSubmission::Create(HTMLFormElement& form,
   // FindOrCreateFrameForNavigation(): a policy of another tab or window lets
   // the user's action override any target, and the form's own frame asks for
   // it. Otherwise any name of no frame, _blank among them, opens a new
-  // window, which Chrome's pop-up blocker refuses to a submission that the
-  // user did not start, unless the Session allows pop-ups, and then nothing
+  // window, which Chrome's pop-up blocker refuses without the user's
+  // activation, unless the Session allows pop-ups, and then nothing
   // navigates. The Page program's own window has no frame, and names itself
   // alone.
   Window* target_window = origin_window;
@@ -393,7 +401,7 @@ FormSubmission* FormSubmission::Create(HTMLFormElement& form,
   return bindings::MakeGarbageCollected<FormSubmission>(
       copied_attributes.method, std::move(action_url),
       frame_request.source_element, target_window, load_type, origin_window,
-      navigation_policy,
+      navigation_policy, frame_request.user_gesture, trusted_event,
       ContentSecurityPolicy::CaptureSourceLocation(*origin_window),
       std::move(post_body), std::move(post_content_type));
 }
@@ -407,8 +415,7 @@ void FormSubmission::Trace(cppgc::Visitor* visitor) const {
 void FormSubmission::Navigate() {
   Window* const target_window = target_window_.Get();
   Window* const origin_window = origin_window_.Get();
-  if (!target_window || !origin_window || target_window->LostFrame() ||
-      navigation_policy_ != NavigationPolicy::kCurrentTab) {
+  if (!target_window || !origin_window || target_window->LostFrame()) {
     return;
   }
   FrameLoadRequest frame_request;
@@ -419,6 +426,9 @@ void FormSubmission::Navigate() {
   frame_request.source_element = source_element_.Get();
   frame_request.origin_window = origin_window;
   frame_request.source_location = source_location_;
+  frame_request.user_gesture = user_gesture_;
+  frame_request.from_trusted_event = from_trusted_event_;
+  frame_request.navigation_policy = navigation_policy_;
   frame_request.post_body = post_body_;
   frame_request.post_content_type = post_content_type_;
   mitto::Navigate(*target_window, frame_request, load_type_);

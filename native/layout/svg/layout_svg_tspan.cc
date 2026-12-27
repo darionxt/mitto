@@ -41,8 +41,7 @@ bool LayoutSVGTSpan::IsChildAllowed(LayoutObject* child,
     return svg_layout_support::IsLayoutableTextNode(*child);
   }
 
-  // Blink leaves the box of a <textPath> out, which is none here yet.
-  return child->IsSVGInline();
+  return child->IsSVGInline() && !child->IsSVGTextPath();
 }
 
 }  // namespace mitto

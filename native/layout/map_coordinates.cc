@@ -41,6 +41,8 @@
 // Copyright (C) 2009 Google, Inc.  All rights reserved.
 // Copyright (C) 2009 Dirk Schulze <krit@webkit.org>
 // Copyright (C) Research In Motion Limited 2009-2010. All rights reserved.
+// Copyright (C) 2006 Apple Computer, Inc.
+// Copyright (C) Research In Motion Limited 2010. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -187,6 +189,7 @@
 #include "mitto/layout/scrollable_area.h"
 #include "mitto/layout/scrollbars.h"
 #include "mitto/layout/sticky_position.h"
+#include "mitto/layout/svg/layout_svg_foreign_object.h"
 #include "mitto/layout/svg/layout_svg_inline.h"
 #include "mitto/layout/svg/layout_svg_root.h"
 #include "mitto/layout/svg/svg_layout_support.h"
@@ -209,23 +212,22 @@ namespace {
 
 // LayoutObject::OffsetFromScrollableContainer().
 PhysicalOffset OffsetFromScrollableContainer(const LayoutObject& object,
-                                             const LayoutObject& container) {
+                                             const LayoutObject& container,
+                                             MapCoordinatesFlags mode) {
   DCHECK(container.IsScrollContainer());
 
   if (object.IsFixedPositioned() && container.IsLayoutView()) {
     return PhysicalOffset();
   }
 
-  return -ScrolledContentOffset(To<LayoutBox>(container));
-}
+  const auto& box = To<LayoutBox>(container);
+  if (!mode.Has(MapCoordinatesMode::kIgnoreScrollOffset)) {
+    return -ScrolledContentOffset(box);
+  }
 
-// LayoutBoxModelObject::StickyPositionOffset(), or nothing for what is not
-// sticky, or not kept anywhere.
-PhysicalOffset StickyPositionOffset(const LayoutObject& object) {
-  const auto* const box = DynamicTo<LayoutBoxModelObject>(object);
-  const StickyPosition* const sticky_position =
-      box ? box->GetStickyPosition() : nullptr;
-  return sticky_position ? sticky_position->Offset() : PhysicalOffset();
+  // The scroll origin accounts for other writing modes whose content's origin
+  // is not at the top-left.
+  return PhysicalOffset(ScrollOrigin(box));
 }
 
 bool IsTableOrTableCell(const Node& node) {
@@ -364,6 +366,13 @@ PhysicalRect BoundingBoxRelativeToFirstFragment(const LayoutBox& box) {
 
 }  // namespace
 
+PhysicalOffset StickyPositionOffset(const LayoutObject& object) {
+  const auto* const box = DynamicTo<LayoutBoxModelObject>(object);
+  const StickyPosition* const sticky_position =
+      box ? box->GetStickyPosition() : nullptr;
+  return sticky_position ? sticky_position->Offset() : PhysicalOffset();
+}
+
 PhysicalOffset OffsetFromFirstFragment(const LayoutBox& box, size_t index) {
   if (index == 0) {
     return PhysicalOffset();
@@ -385,7 +394,8 @@ bool IsInChildRubyText(const LayoutInline& start_object,
 }
 
 PhysicalOffset OffsetFromContainer(const LayoutObject& object,
-                                   const LayoutObject& container) {
+                                   const LayoutObject& container,
+                                   MapCoordinatesFlags mode) {
   DCHECK_EQ(&container, object.Container());
   // LayoutBoxModelObject::OffsetFromContainerInternal().
   PhysicalOffset offset = StickyPositionOffset(object);
@@ -396,7 +406,7 @@ PhysicalOffset OffsetFromContainer(const LayoutObject& object,
   }
   // LayoutObject::OffsetFromContainerInternal().
   if (container.IsScrollContainer()) {
-    offset += OffsetFromScrollableContainer(object, container);
+    offset += OffsetFromScrollableContainer(object, container, mode);
   }
   return offset;
 }
@@ -728,7 +738,8 @@ gfx::Transform TransformAround(const LayoutBox& box,
 }  // namespace
 
 std::optional<gfx::Transform> LayerTransform(const LayoutObject& object) {
-  if (!HasTransform(object)) {
+  // That of a box in an svg is in LocalToSVGParentTransform().
+  if (!HasTransform(object) || object.IsSVGChild()) {
     return std::nullopt;
   }
   const auto& box = To<LayoutBox>(object);
@@ -972,6 +983,12 @@ void MapLocalToAncestor(const LayoutObject& object,
 
   // SVGLayoutSupport::MapLocalToAncestor().
   if (object.IsSVGChild()) {
+    // LayoutSVGBlock::MapLocalToAncestor(): the coordinates of a
+    // <foreignObject> are those of its border box.
+    if (const auto* const foreign_object =
+            DynamicTo<LayoutSVGForeignObject>(object)) {
+      transform_state.Move(foreign_object->PhysicalLocation());
+    }
     const LayoutObject* const parent = object.Parent();
     AffineTransform transform = object.LocalToSVGParentTransform();
     // At the SVG/HTML boundary (aka LayoutSVGRoot), we apply the
@@ -1001,7 +1018,8 @@ void MapLocalToAncestor(const LayoutObject& object,
   // in.
   CHECK(!skip_info.AncestorSkipped() || ancestor);
 
-  PhysicalOffset container_offset = OffsetFromContainer(object, *container);
+  PhysicalOffset container_offset =
+      OffsetFromContainer(object, *container, mode);
 
   bool use_transforms = !mode.Has(MapCoordinatesMode::kIgnoreTransforms);
 
@@ -1051,8 +1069,8 @@ void MapAncestorToLocal(const LayoutObject& object,
     return;
   }
 
-  // SVGLayoutSupport::MapAncestorToLocal(). A box in an svg is never the
-  // ancestor.
+  // SVGLayoutSupport::MapAncestorToLocal(), and LayoutSVGBlock's. Of the boxes
+  // in an svg, only a <foreignObject> can be the ancestor.
   if (object.IsSVGChild()) {
     AffineTransform local_to_svg_root;
     const LayoutSVGRoot& svg_root =
@@ -1060,6 +1078,10 @@ void MapAncestorToLocal(const LayoutObject& object,
                                                       local_to_svg_root);
     MapAncestorToLocal(svg_root, ancestor, transform_state, mode);
     transform_state.ApplyTransform(local_to_svg_root.ToTransform());
+    if (const auto* const foreign_object =
+            DynamicTo<LayoutSVGForeignObject>(object)) {
+      transform_state.Move(foreign_object->PhysicalLocation());
+    }
     return;
   }
 
@@ -1078,7 +1100,8 @@ void MapAncestorToLocal(const LayoutObject& object,
     MapAncestorToLocal(*container, ancestor, transform_state, mode);
   }
 
-  PhysicalOffset container_offset = OffsetFromContainer(object, *container);
+  PhysicalOffset container_offset =
+      OffsetFromContainer(object, *container, mode);
   bool use_transforms = !mode.Has(MapCoordinatesMode::kIgnoreTransforms);
 
   // Just because container and this have preserve-3d doesn't mean all
@@ -1231,8 +1254,9 @@ void QuadsInAncestor(const LayoutObject& object,
     return;
   }
   // LayoutSVGModelObject::QuadsInAncestorInternal(). A text in SVG goes as any
-  // other.
-  if (object.IsSVGChild() && !object.IsSVGInlineText()) {
+  // other, and a <foreignObject> as any other block.
+  if (object.IsSVGChild() && !object.IsSVGInlineText() &&
+      !object.IsSVGForeignObject()) {
     quads.push_back(LocalToAncestorQuad(
         object, gfx::QuadF(DecoratedBoundingBoxWithMarkers(object)), ancestor,
         mode));
@@ -1411,12 +1435,11 @@ LayoutUnit ScrollHeight(const LayoutBox& box) {
       box.ScrollableOverflowRect().Bottom() - box.BorderOutsets().top);
 }
 
-namespace {
-
-// LayoutObject::HasCSSClip().
 bool HasCSSClip(const LayoutObject& object) {
   return object.IsOutOfFlowPositioned() && !object.Style().HasAutoClip();
 }
+
+namespace {
 
 // LayoutObject::ShouldClipOverflowAlongEitherAxis(), which only a box does.
 bool ShouldClipOverflowAlongEitherAxis(const LayoutObject& object) {
@@ -1777,9 +1800,18 @@ bool SVGChildToVisualRectInAncestorSpace(const LayoutObject& object,
                                          const LayoutBoxModelObject* ancestor,
                                          TransformState& transform_state,
                                          VisualRectFlags visual_rect_flags) {
+  // A <foreignObject> whose contents are mapped to it.
+  if (ancestor == &object) {
+    return true;
+  }
+
   transform_state.Flatten();
-  const PhysicalRect local_visual_rect = PhysicalRect::FastAndLossyFromRectF(
+  PhysicalRect local_visual_rect = PhysicalRect::FastAndLossyFromRectF(
       transform_state.LastPlanarQuad().BoundingBox());
+  if (const auto* const foreign_object =
+          DynamicTo<LayoutSVGForeignObject>(object)) {
+    local_visual_rect.Move(foreign_object->PhysicalLocation());
+  }
 
   AffineTransform root_border_box_transform;
   const LayoutSVGRoot& svg_root = svg_layout_support::ComputeTransformToSVGRoot(

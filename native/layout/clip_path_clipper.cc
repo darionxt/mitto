@@ -63,8 +63,10 @@
 #include "mitto/dom/svg_animated_values.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_elements.h"
+#include "mitto/dom/svg_use_element.h"
 #include "mitto/geometry/affine_transform.h"
 #include "mitto/geometry/contoured_rect.h"
+#include "mitto/geometry/infinite_int_rect.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/path.h"
 #include "mitto/geometry/path_builder.h"
@@ -84,6 +86,7 @@
 #include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/map_coordinates.h"
+#include "mitto/layout/paint_layer.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/svg/layout_svg_hidden_container.h"
 #include "mitto/layout/svg/svg_layout_support.h"
@@ -172,10 +175,9 @@ PhysicalBoxStrut MarginOutsets(const LayoutBoxModelObject& object) {
     }
     return LayoutUnit();
   };
-  return {compute_margin(style.MarginTop()),
-          compute_margin(style.MarginRight()),
-          compute_margin(style.MarginBottom()),
-          compute_margin(style.MarginLeft())};
+  return {
+      compute_margin(style.MarginTop()), compute_margin(style.MarginRight()),
+      compute_margin(style.MarginBottom()), compute_margin(style.MarginLeft())};
 }
 
 // GeometryBoxUtils::ReferenceBoxBorderBoxOutsets().
@@ -226,9 +228,9 @@ ClipPath ClipPathOf(const LayoutObject& object) {
 }
 
 // ClipPathClipper::UsesZoomedReferenceBox(): the coordinates of a box in an svg
-// are unzoomed.
+// are unzoomed, but for those of a <foreignObject>.
 bool UsesZoomedReferenceBox(const LayoutObject& object) {
-  return !object.IsSVGChild();
+  return !object.IsSVGChild() || object.IsSVGForeignObject();
 }
 
 // ClipPathClipper::LocalReferenceBox().
@@ -236,9 +238,14 @@ gfx::RectF LocalReferenceBox(const LayoutObject& object) {
   const ClipPath clip_path = ClipPathOf(object);
   if (object.IsSVGChild()) {
     // Use the object bounding box for url() references.
-    return svg_resources::ReferenceBoxForEffects(
-        object,
-        clip_path.reference ? CssValueId::kFillBox : clip_path.geometry_box);
+    const gfx::RectF unzoomed_reference_box =
+        svg_resources::ReferenceBoxForEffects(
+            object, clip_path.reference ? CssValueId::kFillBox
+                                        : clip_path.geometry_box);
+    return UsesZoomedReferenceBox(object)
+               ? gfx::ScaleRect(unzoomed_reference_box,
+                                object.Style().EffectiveZoom())
+               : unzoomed_reference_box;
   }
 
   const auto& box = To<LayoutBoxModelObject>(object);
@@ -316,13 +323,25 @@ AffineTransform UserSpaceToClipPathTransform(
 
 // The box of a child of a <clipPath>, or null for one that doesn't contribute
 // to the clip, whose DetermineClipStrategy() is ClipStrategy::kNone: only
-// shapes, paths and texts are allowed for clipping. Blink also clips by the
-// target of a <use>. The boxes in the clipper's own are not all of its
-// children: those in a <g> with `display: contents` are there too.
+// shapes, paths and texts are allowed for clipping, and a <use> that shows one
+// of them. The boxes in the clipper's own are not all of its children: those in
+// a <g> with `display: contents` are there too.
 LayoutObject* BoxForClip(const Node& child) {
   LayoutObject* const object = child.GetLayoutObject();
-  return object && object->Style().Visibility() == EVisibility::kVisible &&
-                 (object->IsSVGShape() || object->IsSVGText())
+  if (!object) {
+    return nullptr;
+  }
+  // <use> within <clipPath> have a restricted content model.
+  // (https://drafts.fxtf.org/css-masking/#ClipPathElement)
+  const LayoutObject* shape = object;
+  if (IsSVGElementNamed(&child, u"use")) {
+    const SVGGraphicsElement* const shape_element =
+        static_cast<const SVGUseElement&>(child)
+            .VisibleTargetGraphicsElementForClipping();
+    shape = shape_element ? shape_element->GetLayoutObject() : nullptr;
+  }
+  return shape && shape->Style().Visibility() == EVisibility::kVisible &&
+                 (shape->IsSVGShape() || shape->IsSVGText())
              ? object
              : nullptr;
 }
@@ -431,6 +450,37 @@ gfx::RectF ResourceBoundingBox(const LayoutSVGHiddenContainer& clipper,
 }
 
 }  // namespace
+
+std::optional<gfx::RectF> LocalClipPathBoundingBox(const LayoutObject& object) {
+  if (object.IsText() || !object.Style().ClipPath() ||
+      (!object.IsSVGChild() && !HasLayer(object))) {
+    return std::nullopt;
+  }
+
+  gfx::RectF bounding_box = LocalReferenceBox(object);
+  const ClipPath clip_path = ClipPathOf(object);
+  if (clip_path.reference) {
+    const LayoutSVGHiddenContainer* const clipper =
+        svg_resources::ClipperFor(object, clip_path.reference);
+    if (!clipper) {
+      return std::nullopt;
+    }
+    bounding_box =
+        UserSpaceToClipPathTransform(*clipper, bounding_box, object)
+            .MapRect(ResourceBoundingBox(
+                *clipper, UnzoomedReferenceBox(bounding_box, object)));
+  } else if (clip_path.shape) {
+    const std::optional<Path> path =
+        GetPathWithObjectZoom(*clip_path.shape, bounding_box, object);
+    if (!path) {
+      return std::nullopt;
+    }
+    bounding_box = path->BoundingRect();
+  }
+  // It also puts an empty one at the origin.
+  bounding_box.Intersect(gfx::RectF(InfiniteIntRect()));
+  return bounding_box;
+}
 
 bool HitTestClipPath(const LayoutObject& object,
                      const HitTestLocation& location) {

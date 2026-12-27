@@ -119,6 +119,7 @@
 //               All rights reserved.
 // Copyright (C) 2003, 2006, 2007, 2009 Apple Inc. All rights reserved.
 // Copyright (C) 2010 Google Inc. All rights reserved.
+// Copyright (C) 2006 Apple Computer, Inc.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -165,6 +166,7 @@
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/physical_box_fragment.h"
+#include "mitto/layout/svg/layout_svg_foreign_object.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "ui/gfx/geometry/point3_f.h"
@@ -191,12 +193,6 @@ bool ShouldClipOverflowAlongEitherAxis(const LayoutBox& box) {
 
 bool ShouldClipOverflowAlongBothAxis(const LayoutBox& box) {
   return box.GetOverflowClipAxes() == kOverflowClipBothAxis;
-}
-
-// LayoutObject::HasClip(): the `clip` property, which only a box that is out
-// of flow takes.
-bool HasCSSClip(const LayoutObject& object) {
-  return object.IsOutOfFlowPositioned() && !object.Style().HasAutoClip();
 }
 
 // Whether Blink's paint properties give `box` an InnerBorderRadiusClip, as
@@ -550,8 +546,9 @@ bool IsStacked(const LayoutObject& object) {
 }
 
 PaintLayerType LayerTypeRequired(const LayoutObject& object) {
-  // LayoutSVGBlock::LayerTypeRequired() and LayoutSVGInline's.
-  if (object.IsSVGChild()) {
+  // LayoutSVGBlock::LayerTypeRequired() and LayoutSVGInline's. That of a
+  // <foreignObject> is as any other block's.
+  if (object.IsSVGChild() && !object.IsSVGForeignObject()) {
     return kNoPaintLayer;
   }
   if (object.IsBox()) {
@@ -1206,11 +1203,15 @@ PaintLayer* PaintLayer::HitTestLayer(
     }
   }
 
+  // We can only reach an SVG foreign object's PaintLayer from
+  // LayoutSVGForeignObject::NodeAtPoint(), where the location has already been
+  // transformed to local coordinates.
   bool use_transform = false;
   // Only a layer that can contain all descendants can become a transform
   // container. This excludes layout objects having transform nodes created
   // for animating opacity etc. or for backface-visibility:hidden.
-  if (layout_object.CanContainFixedPositionObjects()) {
+  if (!layout_object.IsSVGForeignObject() &&
+      layout_object.CanContainFixedPositionObjects()) {
     DCHECK(layout_object.CanContainAbsolutePositionObjects());
     if (HasCSSTransformPropertyNode(layout_object) ||
         HasPerspective(layout_object)) {
@@ -1247,7 +1248,7 @@ PaintLayer* PaintLayer::HitTestLayer(
     DCHECK(container_transform_state);
     local_transform_state = container_transform_state;
   } else if (container_transform_state || Has3DTransformedDescendant()) {
-    DCHECK(!Preserves3D());
+    DCHECK(!Preserves3D() || layout_object.IsSVGForeignObject());
     // We need transform state for the first time, or to offset the container
     // state, so create it here, for the first local fragment that is a
     // descendant of `container_fragment`.
@@ -1607,6 +1608,12 @@ PaintLayer* PaintLayer::HitTestChildren(
   PaintLayer* result_layer = nullptr;
   for (PaintLayer* child_layer :
        ChildrenInReversePaintOrder(children_to_visit)) {
+    // PaintLayer::ShouldPaintReplacedNormalFlowInline(): the svg hit tests it
+    // among its other boxes, to keep hit testing in sync with paint order.
+    if (child_layer->GetLayoutObject().IsSVGForeignObject()) {
+      continue;
+    }
+
     HitTestResult temp_result(result.GetHitTestRequest(),
                               recursion_data.original_location);
     PaintLayer* hit_layer = child_layer->HitTestLayer(
@@ -1702,6 +1709,10 @@ PaintLayerTree::PaintLayerTree(const LayoutView& view)
         root_layer_ = layer;
       }
       layers.push_back(layer);
+      if (object->IsSVGForeignObject()) {
+        foreign_object_indices_.emplace(object, foreign_object_layers_.size());
+        foreign_object_layers_.push_back(layer);
+      }
     }
     for (const LayoutObject* child = object->SlowLastChild(); child;
          child = child->PreviousSibling()) {
@@ -1722,6 +1733,12 @@ PaintLayerTree::~PaintLayerTree() = default;
 void PaintLayerTree::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(fragments_by_column_);
   visitor->Trace(root_layer_);
+  foreign_object_layers_.Trace(visitor);
+}
+
+PaintLayer& PaintLayerTree::LayerOf(
+    const LayoutSVGForeignObject& foreign_object) const {
+  return *foreign_object_layers_[foreign_object_indices_.at(&foreign_object)];
 }
 
 #if DCHECK_IS_ON()

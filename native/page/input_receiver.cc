@@ -1,6 +1,5 @@
 #include "mitto/page/input_receiver.h"
 
-#include <algorithm>
 #include <optional>
 #include <utility>
 #include <variant>
@@ -8,7 +7,6 @@
 #include "base/functional/bind.h"
 #include "base/location.h"
 #include "base/memory/scoped_refptr.h"
-#include "base/numerics/safe_conversions.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
@@ -17,13 +15,13 @@
 #include "base/types/expected.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/dom/document.h"
-#include "mitto/dom/dom_rect.h"
-#include "mitto/dom/dom_rect_list.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/element_finder.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/frame_widget.h"
+#include "mitto/dom/machine_cursor.h"
 #include "mitto/dom/pending_user_input.h"
+#include "mitto/dom/system_clipboard.h"
 #include "mitto/dom/web_keyboard_event.h"
 #include "mitto/dom/web_mouse_event.h"
 #include "mitto/dom/web_mouse_wheel_event.h"
@@ -64,6 +62,9 @@ InputReceiver::~InputReceiver() = default;
 
 void InputReceiver::Take(InputStep step) {
   if (const auto* const joined = std::get_if<InputStep::Joined>(&step.what)) {
+    // WidgetInputHandlerImpl::CursorVisibilityChanged(): the move shows the
+    // cursor in its own place among the input.
+    machine_cursor::Show();
     PageWindow* const window =
         joined->has_raw_update ? runner_->FindWindow(step.window) : nullptr;
     if (window) {
@@ -113,28 +114,29 @@ void InputReceiver::Take(InputStep step) {
     EventLoop::Get()->DidHandleDiscreteInput();
   } else if (mouse) {
     FrameWidget& widget = window->frame().GetFrameWidget();
-    if (mouse->event.type != WebMouseEvent::Type::kMouseMove) {
+    // The system has the mouse in a drag, and no queue of the page's input.
+    const bool is_for_page = !widget.IsDragging();
+    if (is_for_page && mouse->event.type != WebMouseEvent::Type::kMouseMove) {
       JoinWaitingInput(step.window, widget, /*joins_moves=*/false);
     }
     widget.HandleMouseEvent(mouse->event);
     if (mouse->comes_twice) {
       widget.HandleMouseEvent(mouse->event);
     }
-    if (mouse->event.IsButton()) {
+    if (is_for_page && mouse->event.IsButton()) {
       EventLoop::Get()->DidHandleDiscreteInput();
     }
     PostRawUpdates(step.window);
+  } else if (std::holds_alternative<InputStep::KeptMove>(step.what)) {
+    machine_cursor::Show();
   } else if (wheel) {
     window->frame().GetFrameWidget().HandleWheelEvent(wheel->event);
   } else if (auto* const set_clipboard =
                  std::get_if<InputStep::SetClipboard>(&step.what)) {
-    clipboard_ = std::move(set_clipboard->text);
+    SystemClipboard::Get().WriteText(base::UTF8ToUTF16(set_clipboard->text));
   } else if (const auto* const need_focus =
                  std::get_if<InputStep::NeedFocus>(&step.what)) {
     NeedFocus(step.call, *window, need_focus->selector);
-  } else if (const auto* const need_place =
-                 std::get_if<InputStep::NeedPlace>(&step.what)) {
-    NeedPlace(step.call, *window, *need_place);
   } else if (auto* const refuse = std::get_if<InputStep::Refuse>(&step.what)) {
     Fail(step.call, {refuse->outcome, std::move(refuse->why)});
   } else if (std::holds_alternative<InputStep::End>(step.what)) {
@@ -333,53 +335,14 @@ std::optional<PageLocated> InputReceiver::FindPlace(
   return located;
 }
 
-void InputReceiver::NeedPlace(uint64_t call,
-                              PageWindow& window,
-                              const InputStep::NeedPlace& place) {
-  // The moves before the call may change where the element is.
-  window.frame().GetFrameWidget().DispatchRafAlignedInput();
-  const v8::Context::Scope context_scope(window.frame().context());
-  const base::expected<Element*, Failure> element =
-      FindElement(window, place.selector);
-  if (!element.has_value()) {
-    Fail(call, element.error());
-    return;
-  }
-  // WebDriver's in-view center point.
-  const DOMRect* const rect = element.value()->GetClientRects()->Item(0);
-  if (!rect) {
-    Fail(call, {PageInputOutcome::kOutsideViewport,
-                base::StrCat({"the element that matches '", place.selector,
-                              "' has no box"})});
-    return;
-  }
-  const Window& dom_window = *window.frame().DomWindow();
-  const auto middle = [](double start, double size, int32_t viewport) {
-    return base::ClampFloor(
-        (std::max(start, 0.0) +
-         std::min(start + size, static_cast<double>(viewport))) /
-        2);
-  };
-  const gfx::Point point =
-      gfx::Point(middle(rect->X(), rect->Width(), dom_window.InnerWidth()),
-                 middle(rect->Y(), rect->Height(), dom_window.InnerHeight())) +
-      place.offset;
-  if (!gfx::Rect(dom_window.InnerWidth(), dom_window.InnerHeight())
-           .Contains(point)) {
-    Fail(call, {PageInputOutcome::kOutsideViewport,
-                base::StrCat({"the place in the element that matches '",
-                              place.selector, "' is outside the viewport"})});
-    return;
-  }
-  answer_.Run({.call = call, .goes_on = true, .place = point});
-}
-
 void InputReceiver::NeedFocus(uint64_t call,
                               PageWindow& window,
                               const std::string& selector) {
   // The moves before the call may change the element and the focus.
   window.frame().GetFrameWidget().DispatchRafAlignedInput();
-  const v8::Context::Scope context_scope(window.frame().context());
+  v8::Isolate* const isolate = runner_->isolate();
+  const v8::Local<v8::Context> context = window.frame().context();
+  const v8::Context::Scope context_scope(context);
   Document& document = window.frame().DomWindow()->GetDocument();
   const base::expected<Element*, Failure> element =
       FindElement(window, selector);
@@ -396,13 +359,13 @@ void InputReceiver::NeedFocus(uint64_t call,
                               "' doesn't have the focus"})});
     return;
   }
-  answer_.Run({.call = call, .goes_on = true, .place = std::nullopt});
+  answer_.Run(call, /*goes_on=*/true);
 }
 
 void InputReceiver::Fail(uint64_t call, Failure failure) {
   failed_.insert(call);
   Settle(call, failure.outcome, std::move(failure.why));
-  answer_.Run({.call = call, .goes_on = false, .place = std::nullopt});
+  answer_.Run(call, /*goes_on=*/false);
 }
 
 void InputReceiver::Settle(uint64_t call,

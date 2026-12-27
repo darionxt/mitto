@@ -21,6 +21,10 @@
 // along with this library; see the file COPYING.LIB.  If not, write to
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
+//
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/dom/image_loader.h"
 
@@ -45,9 +49,11 @@
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/html_video_element.h"
+#include "mitto/dom/lazy_load_media_observer.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/style_version.h"
 #include "mitto/dom/svg_image_element.h"
+#include "mitto/dom/tree_scope.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/geometry/physical_size.h"
@@ -55,6 +61,7 @@
 #include "mitto/layout/layout_image.h"
 #include "mitto/layout/layout_image_resource.h"
 #include "mitto/layout/natural_sizing_info.h"
+#include "mitto/layout/svg/layout_svg_image.h"
 #include "ui/gfx/geometry/size_f.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
@@ -287,11 +294,13 @@ std::optional<std::u16string> ImageLoader::ImageSourceURL() const {
   NOTREACHED();
 }
 
-bool ImageLoader::HasLazyLoadingAttribute() const {
-  // LazyImageHelper defers an img alone.
+bool ImageLoader::ShouldDeferImageLoad() const {
+  // An img alone waits, and none where no script runs.
+  Window* const window = element_->GetDocument().DefaultView();
   return kind_ == ElementKind::kImg &&
          static_cast<const HTMLImageElement&>(*element_)
-             .HasLazyLoadingAttribute();
+             .HasLazyLoadingAttribute() &&
+         window && window->CanExecuteScripts(/*about_to_execute=*/false);
 }
 
 void ImageLoader::DispatchLoadEvent() {
@@ -356,7 +365,8 @@ GURL ImageLoader::ImageSourceToUrl(
   if (stripped.empty()) {
     return GURL();
   }
-  return element_->GetDocument().CompleteUrl(stripped);
+  // A copy in the shadow tree of a <use> has the URL of its element.
+  return OriginatingTreeScopeOf(*element_).GetDocument().CompleteUrl(stripped);
 }
 
 bool ImageLoader::ShouldLoadImmediately(const GURL& url) const {
@@ -386,20 +396,6 @@ bool ImageLoader::IsInListOfAvailableImages(const GURL& url) const {
   return !(resource->Credentials() == FetchCredentialsMode::kSameOrigin &&
            cross_origin != CrossOriginAttribute::kAnonymous);
 }
-
-namespace {
-
-// Whether the document's resource of `url` has loaded without a decode
-// error, which a lazy image takes at once, as Blink's UpdateImageState() does
-// for one in the memory cache.
-bool IsLoadedInDocument(const Document& document, const GURL& url) {
-  const ResourceFetcher* const fetcher = document.ExistingFetcher();
-  const Resource* const resource =
-      fetcher ? fetcher->CachedResource(url) : nullptr;
-  return resource && resource->IsLoaded() && !resource->ErrorOccurred();
-}
-
-}  // namespace
 
 bool ImageLoader::ImageIsPotentiallyAvailable() const {
   if (lazy_image_load_state_ == LazyImageLoadState::kDeferred) {
@@ -498,7 +494,10 @@ void ImageLoader::UpdateFromElement(UpdateFromElementBehavior behavior) {
     image_content_ = nullptr;
     image_complete_ = true;
     delay_until_image_notify_finished_.reset();
-    lazy_image_load_state_ = LazyImageLoadState::kNone;
+    if (lazy_image_load_state_ != LazyImageLoadState::kNone) {
+      LazyLoadMediaObserver::StopMonitoring(*element_);
+      lazy_image_load_state_ = LazyImageLoadState::kNone;
+    }
   } else {
     image_complete_ = false;
   }
@@ -545,29 +544,6 @@ void ImageLoader::DoUpdateFromElement(UpdateFromElementBehavior behavior,
   const GURL url = ImageSourceToUrl(source);
   Resource* new_image_content = nullptr;
   bool failed_in_fetcher = false;
-  if (url.is_valid() && !url.is_empty() && behavior != kUpdateForcedReload &&
-      lazy_image_load_state_ != LazyImageLoadState::kFullImage &&
-      HasLazyLoadingAttribute() && !IsLoadedInDocument(document, url)) {
-    // LazyImageHelper::ShouldDeferImageLoad(): a lazy image waits, as Blink
-    // defers its fetch, unless the document has it already. It holds no load
-    // event back meanwhile.
-    Resource* const old_image_content = image_content_.Get();
-    if (old_image_content) {
-      RejectPendingDecodes(update_type);
-      old_image_content->RemoveClient(this);
-    }
-    CancelPendingLoadEvent();
-    if (pending_error_event_) {
-      CancelPendingErrorEvent();
-    }
-    image_content_ = nullptr;
-    image_complete_ = false;
-    delay_until_image_notify_finished_.reset();
-    ClearFailedUrl();
-    lazy_image_load_state_ = LazyImageLoadState::kDeferred;
-    StartMonitoring();
-    return;
-  }
   if (url.is_valid() && !url.is_empty()) {
     FetchParameters params;
     params.url = url;
@@ -602,6 +578,12 @@ void ImageLoader::DoUpdateFromElement(UpdateFromElementBehavior behavior,
     }
     params.initiator_name = element_->LocalName();
     params.priority_hint = FetchPriorityOf(*element_);
+    if (behavior != kUpdateForcedReload &&
+        lazy_image_load_state_ != LazyImageLoadState::kFullImage &&
+        ShouldDeferImageLoad()) {
+      lazy_image_load_state_ = LazyImageLoadState::kDeferred;
+      params.defer_image_load = true;
+    }
     // A once-deferred lazy image does not hold the load event back, as
     // FetchParameters::SetLazyImageNonBlocking() lets it go.
     params.load_blocking =
@@ -667,15 +649,28 @@ void ImageLoader::DoUpdateFromElement(UpdateFromElementBehavior behavior,
 void ImageLoader::UpdateImageState(Resource* new_image_content) {
   image_content_ = new_image_content;
   image_complete_ = !new_image_content;
-  if (!new_image_content) {
-    lazy_image_load_state_ = LazyImageLoadState::kNone;
+  if (lazy_image_load_state_ == LazyImageLoadState::kDeferred) {
+    if (!new_image_content) {
+      LazyLoadMediaObserver::StopMonitoring(*element_);
+      lazy_image_load_state_ = LazyImageLoadState::kNone;
+    } else if (new_image_content->IsLoaded()) {
+      // It waits no more, nor for another source later.
+      LazyLoadMediaObserver::StopMonitoring(*element_);
+      lazy_image_load_state_ = LazyImageLoadState::kFullImage;
+      EnqueueImageLoadingMicroTask(kUpdateNormal);
+    } else {
+      LazyLoadMediaObserver::StartMonitoring(*element_);
+    }
   }
   delay_until_image_notify_finished_.reset();
 }
 
 LayoutImageResource* ImageLoader::GetLayoutImageResource() const {
-  const auto* const layout_image =
-      DynamicTo<LayoutImage>(element_->GetLayoutObject());
+  LayoutObject* const layout_object = element_->GetLayoutObject();
+  if (const auto* const svg_image = DynamicTo<LayoutSVGImage>(layout_object)) {
+    return svg_image->ImageResource();
+  }
+  const auto* const layout_image = DynamicTo<LayoutImage>(layout_object);
   // An image of the style doesn't belong to the loader.
   return layout_image && !layout_image->IsGeneratedContent()
              ? layout_image->ImageResource()
@@ -711,7 +706,8 @@ void ImageLoader::DataReceived(Resource& resource) {
   // fetch does before, unless it is one that lazy loading let go.
   if (&resource != image_content_.Get() || image_complete_ ||
       !resource.IsLoading() || delay_until_image_notify_finished_ ||
-      !IsDocumentActive()) {
+      !IsDocumentActive() ||
+      lazy_image_load_state_ == LazyImageLoadState::kDeferred) {
     return;
   }
   delay_until_image_notify_finished_ =
@@ -744,7 +740,7 @@ void ImageLoader::NoImageResourceToLoad() {
   // its primary content.
   if (kind_ == ElementKind::kInput) {
     auto& input = static_cast<HTMLInputElement&>(*element_);
-    if (!input.AltTextIsEmpty()) {
+    if (!input.AltText().empty()) {
       input.EnsureFallbackContent();
     }
   }
@@ -753,6 +749,11 @@ void ImageLoader::NoImageResourceToLoad() {
 void ImageLoader::NotifyFinished(Resource& resource) {
   const ScopedKeepAliveUpdate keep_alive_update(*this);
   if (&resource != image_content_.Get() || image_complete_) {
+    return;
+  }
+  // One that waits for the viewport has the data of a load that another element
+  // started, but tells of it only once it has come near.
+  if (lazy_image_load_state_ == LazyImageLoadState::kDeferred) {
     return;
   }
   image_complete_ = true;
@@ -877,40 +878,14 @@ void ImageLoader::DispatchPendingEvent(uint64_t event, bool is_load) {
   }
 }
 
-void ImageLoader::StartMonitoring() {
-  Window* const window = ActiveWindowOf(element_->GetDocument());
-  if (!window) {
-    return;
-  }
-  const uint64_t monitoring = ++monitoring_;
-  window->RequestPostLifecycleSteps(base::BindOnce(
-      [](const cppgc::WeakPersistent<ImageLoader>& loader,
-         uint64_t monitoring) {
-        // One out of the document has no box to come near the viewport, and
-        // waits until it is inserted.
-        if (loader && loader->monitoring_ == monitoring &&
-            loader->element_->IsConnected()) {
-          loader->LoadDeferredImage();
-        }
-      },
-      cppgc::WeakPersistent<ImageLoader>(this), monitoring));
-}
-
-void ImageLoader::ElementInserted() {
-  const ScopedKeepAliveUpdate keep_alive_update(*this);
-  if (lazy_image_load_state_ == LazyImageLoadState::kDeferred &&
-      element_->IsConnected()) {
-    StartMonitoring();
-  }
-}
-
-void ImageLoader::LoadDeferredImage() {
+void ImageLoader::LoadDeferredImage(bool update_from_microtask) {
   const ScopedKeepAliveUpdate keep_alive_update(*this);
   if (lazy_image_load_state_ != LazyImageLoadState::kDeferred) {
     return;
   }
   lazy_image_load_state_ = LazyImageLoadState::kFullImage;
-  UpdateFromElement(kUpdateNormal);
+  UpdateFromElement(update_from_microtask ? kUpdateFromMicrotask
+                                          : kUpdateNormal);
 }
 
 void ImageLoader::ElementDidMoveToNewDocument() {

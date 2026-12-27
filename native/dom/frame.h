@@ -60,6 +60,7 @@
 
 #include "base/memory/raw_ref.h"
 #include "base/memory/weak_ptr.h"
+#include "mitto/dom/animation/animation_clock.h"
 #include "mitto/dom/sandbox_flags.h"
 #include "mitto/dom/user_activation_state.h"
 #include "url/gurl.h"
@@ -93,6 +94,9 @@ struct NewWindowParams {
   // WebWindowFeatures::is_popup: a popup rather than a tab, whose bars are
   // not visible to its pages.
   bool popup = false;
+  // Whether the opener's frame had transient user activation as it asked, which
+  // the pop-up blocker lets a window open for.
+  bool user_gesture = false;
   // What its documents take of the opener's sandbox, which the opener's
   // allow-popups-to-escape-sandbox leaves out.
   SandboxFlags sandbox_flags = SandboxFlags::kNone;
@@ -162,7 +166,8 @@ class Frame {
   // window has an initial about:blank of this frame's document's origin, or an
   // opaque one for no opener or a sandbox that makes its origin opaque. Null if
   // the Page may open none: Chrome's pop-up blocker refuses every window that
-  // no user activation lets open, but in a Session that allows pop-ups.
+  // no user activation lets open, but in a Session that allows pop-ups. One
+  // that opens uses the activation up.
   virtual Frame* CreateNewWindow(const NewWindowParams& params) = 0;
   // Page::RelatedPages(): the top-level frames of the other windows of this
   // frame's browsing context group, in the order they opened, but those that
@@ -320,6 +325,8 @@ class Frame {
   // Frame::NotifyUserActivationInFrame().
   void NotifyUserActivationInFrame();
 
+  // When its element got it.
+  const AnimationClock::Moment created_ = AnimationClock::CurrentMoment();
   int navigation_disable_count_ = 0;
   UserActivationState user_activation_state_;
   HistoryUserActivationState history_user_activation_state_;

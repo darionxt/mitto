@@ -16,6 +16,8 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008 Nikolas Zimmermann
 // <zimmermann@kde.org>
 // Copyright (C) Research In Motion Limited 2009-2010. All rights reserved.
+// Copyright (C) 2006 Apple Inc. All rights reserved.
+// Copyright (C) 2008 Nikolas Zimmermann <zimmermann@kde.org>
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -71,6 +73,7 @@
 // Upstream: third_party/blink/renderer/core/svg/svg_circle_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_ellipse_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_fit_to_view_box.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_foreign_object_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_geometry_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_graphics_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_line_element.cc
@@ -81,7 +84,6 @@
 // Upstream: third_party/blink/renderer/core/svg/svg_rect_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_svg_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_tests.cc
-// Upstream: third_party/blink/renderer/core/svg/svg_text_path_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_tspan_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_viewport_container_element.cc
 
@@ -105,8 +107,8 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element_geometry.h"
 #include "mitto/dom/html_names.h"
-#include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/dom/navigator.h"
+#include "mitto/dom/svg_animated_values.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_elements.h"
 #include "mitto/dom/svg_geometry.h"
@@ -142,9 +144,6 @@
 #include "ui/gfx/geometry/vector2d_f.h"
 
 namespace mitto {
-
-namespace traversal = layout_tree_builder_traversal;
-
 namespace {
 
 // The interface's constants of preserveAspectRatio.
@@ -275,43 +274,6 @@ AffineTransform CalculateTransform(const SVGElement& element) {
       *layout_object, transform_helper::ComputeReferenceBox(*layout_object));
 }
 
-// Whether `node` is an element that has a box with a transform in Chrome and
-// none here yet.
-bool LacksTransformedBox(const Node* node) {
-  return IsSVGElementNamed(node, u"foreignObject") ||
-         IsSVGElementNamed(node, u"image") || IsSVGElementNamed(node, u"use");
-}
-
-// Whether `node` is an element that has a box in Chrome and none here yet.
-// SVGTextPathElement::LayoutObjectIsNeeded() goes by the parent.
-bool LacksBox(const Node* node) {
-  if (IsSVGElementNamed(node, u"textPath")) {
-    const Node* const parent = node->ParentNode();
-    return IsSVGElementNamed(parent, u"a") ||
-           IsSVGElementNamed(parent, u"text");
-  }
-  return LacksTransformedBox(node);
-}
-
-// Whether `element` can be a part of a <textPath>, whose box in Chrome is in
-// that of the <textPath>.
-bool IsForTextPath(const Element& element) {
-  const std::u16string_view name = element.LocalName();
-  return name == u"tspan" || name == u"a";
-}
-
-// Reports `member` where the transform of an element without its box is missing
-// from the CTM of `element`.
-void ReportIfKnownGapOfCTM(const Element& element, std::string_view member) {
-  for (const Element* current = &element; IsSVGElement(current);
-       current = current->ParentOrShadowHostElement()) {
-    if (LacksTransformedBox(current)) {
-      ReportKnownGapOfGeometry(member);
-      return;
-    }
-  }
-}
-
 // The viewBox of an element that includes SVGFitToViewBox, or an empty rect for
 // one without an area, and its transform to a viewport.
 gfx::RectF ViewBoxOf(SVGElement& element) {
@@ -346,19 +308,7 @@ void AddPoints(SVGAnimatedPointList& points, PathBuilder& builder) {
 
 }  // namespace
 
-bool HoldsSVGElementWithoutBox(const Element& element) {
-  for (const Node* node = &element; node; node = node->NextInTree(&element)) {
-    if (LacksBox(node)) {
-      return true;
-    }
-  }
-  return false;
-}
-
 bool HasKnownGapOfSVGBounds(const Element& element) {
-  if (HoldsSVGElementWithoutBox(element)) {
-    return true;
-  }
   const LayoutObject* const box = element.GetLayoutObject();
   if (const LayoutSVGText* const text =
           LayoutSVGText::LocateLayoutSVGTextAncestor(box)) {
@@ -372,30 +322,6 @@ bool HasKnownGapOfSVGBounds(const Element& element) {
     }
   }
   return false;
-}
-
-const LayoutObject* BoxAroundElementWithoutBox(SVGElement& element) {
-  for (Node* node = &element; IsSVGElement(node); node = node->ParentNode()) {
-    auto& current = static_cast<SVGElement&>(*node);
-    const ComputedStyle* const style = current.BoxStyle();
-    if (current.GetLayoutObject() || !style ||
-        style->Display() == EDisplay::kNone || !current.IsValid()) {
-      return nullptr;
-    }
-    // An element of `display: contents` has no box in Chrome either, but what
-    // is in it has one, in the box around it.
-    if (node == &element && style->Display() == EDisplay::kContents) {
-      return nullptr;
-    }
-    if (LacksBox(node)) {
-      const Node* const parent = traversal::LayoutParent(*node);
-      return IsSVGElement(parent) ? parent->GetLayoutObject() : nullptr;
-    }
-    if (!IsForTextPath(current)) {
-      return nullptr;
-    }
-  }
-  return nullptr;
 }
 
 // SVGElement.
@@ -523,13 +449,11 @@ AffineTransform SVGGraphicsElement::ComputeCTM(
 
 SVGMatrix* SVGGraphicsElement::GetCTM() {
   UpdateStyleAndLayoutForNode(*this);
-  ReportIfKnownGapOfCTM(*this, "SVGGraphicsElement.prototype.getCTM");
   return SVGMatrix::Create(ComputeCTM(CTMScope::kNearestViewport));
 }
 
 SVGMatrix* SVGGraphicsElement::GetScreenCTM() {
   UpdateStyleAndLayoutForNode(*this);
-  ReportIfKnownGapOfCTM(*this, "SVGGraphicsElement.prototype.getScreenCTM");
   return SVGMatrix::Create(ComputeCTM(CTMScope::kScreen));
 }
 
@@ -554,14 +478,16 @@ SVGElement* SVGGraphicsElement::FarthestViewportElement() const {
   return farthest;
 }
 
+gfx::RectF SVGGraphicsElement::GetBBox() {
+  return GetLayoutObject()->ObjectBoundingBox();
+}
+
 SVGRect* SVGGraphicsElement::GetBBoxFromJavascript() {
   UpdateStyleAndLayoutForNode(*this);
   if (IsConnected() && HasKnownGapOfSVGBounds(*this)) {
     ReportKnownGapOfGeometry("SVGGraphicsElement.prototype.getBBox");
   }
-  const LayoutObject* const layout_object = GetLayoutObject();
-  return SVGRect::CreateDetached(
-      layout_object ? layout_object->ObjectBoundingBox() : gfx::RectF());
+  return SVGRect::CreateDetached(GetLayoutObject() ? GetBBox() : gfx::RectF());
 }
 
 void SVGGraphicsElement::SvgAttributeChanged(const QualifiedName& name) {
@@ -681,21 +607,33 @@ bool SVGGeometryElement::IsPointInStroke(const bindings::DOMPointInit& point) {
       root_transform);
 }
 
-float SVGGeometryElement::PathLengthScaleFactor() {
-  // AuthorPathLength(). "A negative value is an error"
+std::optional<float> SVGGeometryElement::AuthorPathLength() {
   if (!FindAttribute(u"pathLength")) {
-    return 1;
+    return std::nullopt;
   }
   const float author_path_length = PathLength()->BaseVal();
+  // https://svgwg.org/svg2-draft/paths.html#PathLengthAttribute
+  // "A negative value is an error"
   if (author_path_length < 0) {
-    return 1;
+    return std::nullopt;
   }
+  return author_path_length;
+}
 
+float SVGGeometryElement::PathLengthScaleFactor() {
+  const std::optional<float> author_path_length = AuthorPathLength();
+  return author_path_length
+             ? PathLengthScaleFactor(AsPath().length(), *author_path_length)
+             : 1;
+}
+
+// static
+float SVGGeometryElement::PathLengthScaleFactor(float computed_path_length,
+                                                float author_path_length) {
   // If the computed path length is zero, then the scale factor will
   // always be zero except if the author path length is also zero - in
   // which case performing the division would yield a NaN. Avoid the
   // division in this case and always return zero.
-  const float computed_path_length = AsPath().length();
   if (!computed_path_length) {
     return 0;
   }
@@ -715,11 +653,13 @@ void SVGGeometryElement::SvgAttributeChanged(const QualifiedName& name) {
       To<LayoutSVGShape>(layout_object)->SetNeedsShapeUpdate();
       MarkForLayout(*layout_object);
     }
+    MarkIncomingReferencesForLayout();
     return;
   }
   if (!name.namespace_uri && name.local_name == u"pathLength") {
     if (layout_object) {
       MarkForLayout(*layout_object);
+      MarkIncomingReferencesForLayout();
     }
     return;
   }
@@ -917,6 +857,48 @@ bool SVGRectElement::IsGeometryAttribute(std::u16string_view local_name) const {
          local_name == u"height" || local_name == u"rx" || local_name == u"ry";
 }
 
+// SVGForeignObjectElement.
+
+void SVGForeignObjectElement::SvgAttributeChanged(const QualifiedName& name) {
+  if (!name.namespace_uri &&
+      (name.local_name == u"width" || name.local_name == u"height" ||
+       name.local_name == u"x" || name.local_name == u"y")) {
+    if (LayoutObject* const layout_object = GetLayoutObject()) {
+      MarkForLayout(*layout_object);
+    }
+    return;
+  }
+  SVGGraphicsElement::SvgAttributeChanged(name);
+}
+
+// SVGViewportContainerElement.
+
+gfx::RectF SVGViewportContainerElement::CurrentViewBoxRect() {
+  return ViewBoxOf(*this);
+}
+
+bool SVGViewportContainerElement::HasEmptyViewBox() const {
+  // An invalid one has the base value of an empty one.
+  const std::optional<std::array<float, 4>> view_box =
+      ParseSVGRect(GetAttribute(u"viewBox").value_or(u""));
+  if (!view_box) {
+    return false;
+  }
+  const auto [x, y, width, height] = *view_box;
+  return width >= 0 && height >= 0 && gfx::RectF(x, y, width, height).IsEmpty();
+}
+
+AffineTransform SVGViewportContainerElement::ViewBoxToViewTransform(
+    const gfx::SizeF& viewport_size) {
+  return ViewBoxTransformOf(*this, viewport_size);
+}
+
+bool SVGViewportContainerElement::SelfHasRelativeLengths() {
+  return X()->BaseValue().IsRelative() || Y()->BaseValue().IsRelative() ||
+         Width()->BaseValue().IsRelative() ||
+         Height()->BaseValue().IsRelative();
+}
+
 // SVGSVGElement.
 
 float SVGSVGElement::CurrentScale() const {
@@ -965,21 +947,6 @@ std::optional<float> SVGSVGElement::IntrinsicHeight() {
   return std::max(0.0f, Height()->UserUnits());
 }
 
-gfx::RectF SVGSVGElement::CurrentViewBoxRect() {
-  return ViewBoxOf(*this);
-}
-
-AffineTransform SVGSVGElement::ViewBoxToViewTransform(
-    const gfx::SizeF& viewport_size) {
-  return ViewBoxTransformOf(*this, viewport_size);
-}
-
-bool SVGSVGElement::SelfHasRelativeLengths() {
-  return X()->BaseValue().IsRelative() || Y()->BaseValue().IsRelative() ||
-         Width()->BaseValue().IsRelative() ||
-         Height()->BaseValue().IsRelative();
-}
-
 AffineTransform SVGSVGElement::LocalCoordinateSpaceTransform(CTMScope scope) {
   const LayoutObject* const layout_object = GetLayoutObject();
   gfx::SizeF viewport_size;
@@ -1021,8 +988,8 @@ AffineTransform SVGSVGElement::LocalCoordinateSpaceTransform(CTMScope scope) {
   return transform;
 }
 
-// Those of SVGViewportContainerElement and SVGSVGElement.
-void SVGSVGElement::SvgAttributeChanged(const QualifiedName& name) {
+void SVGViewportContainerElement::SvgAttributeChanged(
+    const QualifiedName& name) {
   if (name.namespace_uri) {
     SVGGraphicsElement::SvgAttributeChanged(name);
     return;
@@ -1035,7 +1002,6 @@ void SVGSVGElement::SvgAttributeChanged(const QualifiedName& name) {
     SVGGraphicsElement::SvgAttributeChanged(name);
     return;
   }
-
   LayoutObject* const layout_object = GetLayoutObject();
   if (!layout_object) {
     return;
@@ -1049,6 +1015,21 @@ void SVGSVGElement::SvgAttributeChanged(const QualifiedName& name) {
     layout_object->SetNeedsTransformUpdate();
   }
   MarkForLayout(*layout_object);
+}
+
+void SVGSVGElement::SvgAttributeChanged(const QualifiedName& name) {
+  if (!name.namespace_uri && name.local_name == u"zoomAndPan") {
+    had_zoom_and_pan_ = true;
+  }
+  SVGViewportContainerElement::SvgAttributeChanged(name);
+}
+
+bool SVGSVGElement::ZoomAndPanEnabled() const {
+  // SVGZoomAndPan::ParseAttribute() reads only as far as its word goes, and
+  // takes an attribute that has left for one that it does not know, not for
+  // the one that the element starts with.
+  const std::u16string* const value = FindAttribute(u"zoomAndPan");
+  return value ? value->starts_with(u"magnify") : !had_zoom_and_pan_;
 }
 
 }  // namespace mitto

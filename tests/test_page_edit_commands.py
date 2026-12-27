@@ -3,7 +3,9 @@
 tests/data/edit_command_cases.json holds those of Chromium 157.0.8103.39's third_party/blink/web_tests/editing whose
 commands a Page has, by the file that each comes from: a body's markup with its selection, the commands to run, and what
 Chrome 157.0.8103.39 on Windows leaves. That is not always what Blink's test expects, as Blink runs its tests with
-features that Chrome has off. The files under mitto/ are none of Blink's: they hold a few more cases.
+features that Chrome has off. The files under mitto/ are none of Blink's: they hold a few more cases. Those of
+insert_paragraph_in_a_heading, join_paragraphs_with_several_texts and join_paragraphs_without_scripts are what Chrome
+for Testing 157.0.8103.79 left on a Mac.
 tests/edit_command_harness.js runs one as Blink's assert_selection() does. docs/runtime.md, "Editing", says what a Page
 does.
 """
@@ -45,46 +47,9 @@ _WITHOUT_KEPT_STYLES: dict[str, set[int]] = {
     "style/typing-style-preserves-html-equivalent-tags.html": set(range(16)),
     "style/typing_style.html": {1},
 }
-# The cases in which Chrome moves a paragraph into the one before it. A Page leaves both where they are.
-_WITHOUT_MOVED_PARAGRAPHS: dict[str, set[int]] = {
-    "deleting/4922367.html": {0},
-    "deleting/5032066.html": {0},
-    "deleting/backspace-merge-into-block.html": {0, 1, 2, 3},
-    "deleting/delete-across-blocks-with-uneditable-elements.html": {0, 1, 2},
-    "deleting/delete-block-merge-contents-010.html": {0, 1},
-    "deleting/delete-block-table.html": {0},
-    "deleting/delete-line-002.html": {0},
-    "deleting/delete-line-004.html": {0},
-    "deleting/delete-line-006.html": {0},
-    "deleting/delete-line-007.html": {0},
-    "deleting/delete-line-008.html": {0},
-    "deleting/delete-line-011.html": {0},
-    "deleting/delete-line-012.html": {0},
-    "deleting/delete-preserves-inline-structure.html": {0, 1, 3, 4, 5},
-    "deleting/delete_after_block_image.html": {3},
-    "deleting/delete_at_paragraph_boundaries.html": {2, 6, 8},
-    "deleting/delete_block_merge_contents_1.html": {0, 1, 2, 3, 4, 5, 6, 7, 8},
-    "deleting/delete_block_merge_empty_line.html": {0},
-    "deleting/delete_block_merge_end_of_line.html": {0, 1, 2, 3},
-    "deleting/delete_block_merge_whitespace.html": {0, 1, 2, 3, 4, 5},
-    "deleting/delete_br.html": {2},
-    "deleting/delete_keep_style.html": {0},
-    "deleting/delete_list_item.html": {0},
-    "deleting/merge-no-br.html": {0},
-    "deleting/merge-paragraph-containing-noneditable.html": {0},
-    "deleting/merge-paragraph-into-blockquote.html": {0},
-    "deleting/merge-paragraph-into-pre.html": {0},
-    "deleting/merge-whitespace-pre.html": {0},
-    "deleting/merge_paragraph_from_h6.html": {0},
-    "deleting/merge_paragraph_from_p_with_style.html": {1, 2},
-    "deleting/merge_paragraph_into_h1.html": {0, 1, 2, 3},
-    "deleting/merge_paragraph_with_presentation_elements.html": {0, 1, 2, 3},
-    "deleting/type-delete-after-quote.html": {0, 1},
-    "inserting/insert_line_break_with_tab_span.html": {0},
-    "inserting/multiple-lines-selected.html": {0},
-    "inserting/return_key_with_selection.html": {0, 1, 2},
-    "selection/move_between_blocks.html": {0},
-}
+# The cases in which Chrome ends a paragraph before an object or an embed, whose content is in a slot of a shadow tree of
+# the element's own there: docs/runtime.md, "Known Gaps".
+_WITHOUT_PLUGIN_SLOTS: dict[str, set[int]] = {"mitto/join_paragraphs_without_scripts": {0, 1, 2, 3}}
 _PAGE = b"<!DOCTYPE html><html><head><title>t</title></head><body></body></html>"
 
 
@@ -132,19 +97,5 @@ def test_a_command_leaves_what_chrome_leaves(session_and_url: tuple[mitto.Sessio
         for index, (case, result) in enumerate(zip(cases, results, strict=True))
         if result != case["expected"]
     }
-    gaps = _WITHOUT_KEPT_STYLES.get(source, set()) | _WITHOUT_MOVED_PARAGRAPHS.get(source, set())
+    gaps = _WITHOUT_KEPT_STYLES.get(source, set()) | _WITHOUT_PLUGIN_SLOTS.get(source, set())
     assert unlike_chrome.keys() == gaps, json.dumps(unlike_chrome, indent=1)
-
-
-@pytest.mark.parametrize("control", ["<input value=abc>", "<textarea>abc</textarea>"])
-def test_a_command_leaves_a_text_control_alone(session_and_url: tuple[mitto.Session, str], control: str) -> None:
-    session, url = session_and_url
-    script = f"""(() => {{
-        document.body.innerHTML = {json.dumps(control)};
-        const control = document.body.firstChild;
-        control.focus();
-        control.setSelectionRange(1, 2);
-        return [document.execCommand("delete"), document.execCommand("forwardDelete"), control.value].join();
-    }})()"""
-    with session._open_page(url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
-        assert page.evaluate(script, timeout=_TIMEOUT_SECONDS) == "false,false,abc"

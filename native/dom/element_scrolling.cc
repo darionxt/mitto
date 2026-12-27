@@ -14,6 +14,8 @@
 // Copyright (C) 2008 Torch Mobile Inc. All rights reserved.
 // (http://www.torchmobile.com/)
 // Copyright (C) 2012 Samsung Electronics. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2013 Apple Inc. All rights
+// reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -118,6 +120,7 @@
 // every offset is 0, whatever the layout, so a read then costs no layout. Many
 // pages read scrollY as they load.
 //
+// Upstream: third_party/blink/renderer/core/dom/container_node.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/frame/local_dom_window.cc
 // Upstream: third_party/blink/renderer/core/html/forms/html_input_element.cc
@@ -151,6 +154,7 @@
 #include "mitto/layout/outline_rects.h"
 #include "mitto/layout/scroll_into_view_util.h"
 #include "mitto/layout/scrollable_area.h"
+#include "mitto/layout/snap_selection_strategy.h"
 #include "mitto/style/computed_style.h"
 #include "ui/gfx/geometry/vector2d_conversions.h"
 #include "ui/gfx/geometry/vector2d_f.h"
@@ -166,6 +170,10 @@ struct ScrollRequest {
   std::optional<float> left;
   std::optional<float> top;
   ScrollBehavior behavior = ScrollBehavior::kAuto;
+  // Element::setScrollLeft() and setScrollTop(), which look for where a box
+  // snaps to from the very offset, before anything rounds it. The viewport
+  // takes them for a scrollTo().
+  bool is_setter = false;
 };
 
 // ScrollableArea::NormalizeNonFiniteScroll(): 0 for a number that is not
@@ -217,8 +225,13 @@ bool UpdateIfScrolled(Document& document) {
     document.UpdateStyleAndLayout();
     return true;
   }
-  if (document.GetLayoutView()) {
+  if (document.GetLayoutView() || document.MayScrollSnap()) {
     document.UpdateStyleAndLayoutTree();
+  }
+  if (document.HasScrollSnapping()) {
+    // The layout may be what scrolls.
+    document.UpdateStyleAndLayout();
+    return true;
   }
   return false;
 }
@@ -268,8 +281,16 @@ void ScrollBoxTo(LayoutBox& box,
   if (request.top) {
     offset.set_y(*request.top * zoom);
   }
-  // SnapScrollOffsetToPhysicalPixels().
-  area.SetProgrammaticScrollOffset(ScrollOffset(gfx::ToRoundedVector2d(offset)),
+  if (!request.is_setter || area.IsViewport()) {
+    // SnapScrollOffsetToPhysicalPixels().
+    offset = ScrollOffset(gfx::ToRoundedVector2d(offset));
+  }
+  const std::optional<ScrollOffset> snapped_offset =
+      area.SnapAndSetTarget(*SnapSelectionStrategy::CreateForEndPosition(
+          area.ScrollOffsetToPosition(offset),
+          /*scrolled_x=*/request.left.has_value(),
+          /*scrolled_y=*/request.top.has_value()));
+  area.SetProgrammaticScrollOffset(snapped_offset.value_or(offset),
                                    request.behavior, std::move(on_finish));
 }
 
@@ -282,8 +303,12 @@ void ScrollBoxBy(LayoutBox& box,
   gfx::Vector2dF displacement(request.left.value_or(0),
                               request.top.value_or(0));
   displacement.Scale(zoom);
-  area.SetProgrammaticScrollOffset(area.GetScrollOffset() + displacement,
-                                   request.behavior, std::move(on_finish));
+  const std::optional<ScrollOffset> snapped_offset =
+      area.SnapAndSetTarget(*SnapSelectionStrategy::CreateForDisplacement(
+          area.ScrollOffsetToPosition(area.GetScrollOffset()), displacement));
+  area.SetProgrammaticScrollOffset(
+      snapped_offset.value_or(area.GetScrollOffset() + displacement),
+      request.behavior, std::move(on_finish));
 }
 
 using ScrollBox = void(LayoutBox& box,
@@ -382,6 +407,27 @@ void ScrollElement(Element& element,
 
 }  // namespace
 
+uint32_t Element::SnapAreaId() {
+  static uint32_t last_id = 0;
+  if (!snap_area_id_) {
+    snap_area_id_ = ++last_id;
+  }
+  return snap_area_id_;
+}
+
+void Element::UpdateFocusDataOfSnapContainers() {
+  if (!GetDocument().MayScrollSnap()) {
+    return;
+  }
+  for (Element* element = UserActionElementParent(); element;
+       element = element->UserActionElementParent()) {
+    const LayoutBox* const box = element->GetLayoutBoxForScrolling();
+    if (box && box->GetScrollableArea()) {
+      box->GetScrollableArea()->UpdateFocusDataForSnapAreas();
+    }
+  }
+}
+
 LayoutBox* Element::GetLayoutBoxForScrolling() const {
   // HTMLInputElement::GetLayoutBoxForScrolling(): a text field's inner editor
   // scrolls.
@@ -391,7 +437,10 @@ LayoutBox* Element::GetLayoutBoxForScrolling() const {
       return DynamicTo<LayoutBox>(inner_editor->GetLayoutObject());
     }
   }
-  LayoutBox* const box = DynamicTo<LayoutBox>(GetLayoutObject());
+  LayoutBox* box = DynamicTo<LayoutBox>(GetLayoutObject());
+  if (box) {
+    box = box->ContentLayoutBox();
+  }
   return box && box->IsScrollContainer() ? box : nullptr;
 }
 
@@ -409,17 +458,17 @@ double Element::ScrollTop() {
 
 void Element::SetScrollLeft(double left) {
   if (InActiveDocument(*this)) {
-    ScrollElement(*this, ScrollBoxTo, {.left = ToFiniteFloat(left)},
-                  "Element.prototype.scrollLeft",
-                  ScrollableArea::ScrollCallback());
+    ScrollElement(
+        *this, ScrollBoxTo, {.left = ToFiniteFloat(left), .is_setter = true},
+        "Element.prototype.scrollLeft", ScrollableArea::ScrollCallback());
   }
 }
 
 void Element::SetScrollTop(double top) {
   if (InActiveDocument(*this)) {
-    ScrollElement(*this, ScrollBoxTo, {.top = ToFiniteFloat(top)},
-                  "Element.prototype.scrollTop",
-                  ScrollableArea::ScrollCallback());
+    ScrollElement(
+        *this, ScrollBoxTo, {.top = ToFiniteFloat(top), .is_setter = true},
+        "Element.prototype.scrollTop", ScrollableArea::ScrollCallback());
   }
 }
 
@@ -551,7 +600,8 @@ v8::Local<v8::Promise> Window::ScrollTo(
     mitto::Document& document = *Document();
     // It is only necessary to have an up-to-date layout if the position may be
     // clamped, which is never the case for (0, 0). There it stays while
-    // nothing has scrolled and nothing is about to.
+    // nothing has scrolled and nothing is about to, and no layout is to scroll
+    // it.
     const FrameScrolling* const frame_scrolling =
         document.ExistingFrameScrolling();
     const bool may_be_clamped = options.left != 0 || options.top != 0;
@@ -560,10 +610,15 @@ v8::Local<v8::Promise> Window::ScrollTo(
       ReportIfKnownGapOfLayout(document, "Window.prototype.scrollTo");
     }
     if (may_be_clamped ||
+        (document.MayScrollSnap() && document.DidFirstLayout()) ||
         (frame_scrolling && (frame_scrolling->HasScrolled() ||
                              frame_scrolling->HasAnimatingScrollableAreas()))) {
       ScrollViewport(document, ScrollBoxTo, ToRequest(options),
                      resolver.CreateScrollCallback());
+    } else if (Element* const root = document.DocumentElement()) {
+      // It counts as a scroll all the same: no scroll-initial-target moves the
+      // viewport after it.
+      root->SetHasBeenExplicitlyScrolled();
     }
   }
   return resolver.CreateScriptPromise();

@@ -107,8 +107,9 @@ bool IsHTMLElementNamed(const Node& node, std::u16string_view name);
 bool IsTabSpanElement(const Node& node);
 // The one that `node`, a text, is in, or null.
 Element* TabSpanElementOf(const Node& node);
-// A new one, with a tab in it.
-Element* CreateTabSpanElement(Document& document);
+// A new one, with `tabs` in it, or a tab.
+Element* CreateTabSpanElement(Document& document,
+                              const std::u16string& tabs = u"\t");
 // The nearest link around `position`, itself null for none, or null.
 Element* EnclosingAnchorElement(const Position& position);
 // Whether `node` is a table with a box.
@@ -119,12 +120,16 @@ bool IsEnclosingBlock(const Node& node);
 bool IsRenderedAsNonInlineTableImageOrHR(const Node& node);
 
 // Blink's AdjustForEditingBoundary() of a position that a hit test found. One
-// whose container is not editable but whose anchor is goes to its offset in
-// the container. It does not yet go to an editable position beside it, which
-// the caret's moves of Blink's visible_units.h find.
+// whose container is not editable goes to an editable position that looks the
+// same, after it or else before it, if there is one, and otherwise one whose
+// anchor is editable to its offset in the container.
 PositionWithAffinity AdjustForEditingBoundary(
     const PositionWithAffinity& position_with_affinity);
 PositionWithAffinity AdjustForEditingBoundary(const Position& position);
+
+// Blink's Node::CanStartSelection(): whether a drag of the mouse that begins on
+// `node` may select text, by its style and its ancestors'.
+bool CanStartSelection(const Node& node);
 
 // The nearest element from `node` up whose box is a block that holds blocks or
 // lines, or the body, or null.

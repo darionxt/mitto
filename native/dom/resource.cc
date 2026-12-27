@@ -76,10 +76,12 @@
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/pending_script.h"
 #include "mitto/dom/resource_fetcher.h"
+#include "mitto/dom/svg_resource_document.h"
 #include "mitto/dom/window_task.h"
 #include "mitto/encoding/content_type.h"
 #include "mitto/encoding/text_resource_decoder.h"
@@ -226,6 +228,7 @@ Resource::~Resource() = default;
 void Resource::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(clients_);
   visitor->Trace(fetcher_);
+  visitor->Trace(svg_document_);
 }
 
 void Resource::AddClient(ResourceClient* client) {
@@ -468,8 +471,7 @@ void Resource::Finish(int net_error) {
     // SVG document whose body fails its checks fails as a load error, and
     // then, in UpdateContent(), as a decode error unless its response names
     // an XML type and its body has something, which Blink then parses,
-    // whatever it holds. The Page builds no instance tree of it, so nothing
-    // reads the body.
+    // whatever it holds, and the Page once a <use> looks into it.
     if (!passed_integrity_checks_ &&
         FeaturesOfPage().IsEnabled(
             bindings::RuntimeFeature::kCSSResourceIntegrityEnforcement)) {
@@ -479,8 +481,10 @@ void Resource::Finish(int net_error) {
                     ? ResourceStatus::kCached
                     : ResourceStatus::kDecodeError;
     }
-    body_.clear();
-    body_.shrink_to_fit();
+    if (status_ != ResourceStatus::kCached) {
+      body_.clear();
+      body_.shrink_to_fit();
+    }
   } else {
     status_ = ResourceStatus::kCached;
   }
@@ -496,6 +500,16 @@ void Resource::FinishAsDecodeError() {
   body_.clear();
   body_.shrink_to_fit();
   NotifyFinished();
+}
+
+Document* Resource::GetSvgDocument(Document& user) {
+  DCHECK(type_ == ResourceType::kSVGDocument);
+  if (!svg_document_ && IsLoaded() && !ErrorOccurred()) {
+    svg_document_ = &ParseSvgResourceDocument(body_, GURL(response_.url), user);
+    body_.clear();
+    body_.shrink_to_fit();
+  }
+  return svg_document_.Get();
 }
 
 const scoped_refptr<const fonts::FontCustomPlatformData>&
@@ -562,14 +576,14 @@ void Resource::DeferLoad(LoadStarter start_load) {
   start_load_ = std::move(start_load);
 }
 
-void Resource::StartLoadIfNeeded() {
+void Resource::StartLoadIfNeeded(bool load_blocking) {
   ResourceFetcher* const fetcher = fetcher_.Get();
   if (!StillNeedsLoad() || !fetcher || !fetcher->MayStartLoads()) {
     return;
   }
   status_ = ResourceStatus::kPending;
   const base::AutoReset<bool> starting(&is_starting_load_, true);
-  std::move(start_load_).Run(*fetcher, *this);
+  std::move(start_load_).Run(*fetcher, *this, load_blocking);
 }
 
 void Resource::NotifyFinished() {

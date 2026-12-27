@@ -22,6 +22,7 @@ namespace mitto {
 class CascadeResolver;
 class ComputedStyle;
 class CssValue;
+class PropertyRegistration;
 class StyleCascade;
 class StyleResolverState;
 struct KeyframeValue;
@@ -42,6 +43,8 @@ class InterpolationEnvironment {
   ~InterpolationEnvironment();
 
   const CssPropertyRef& property() const { return property_; }
+  // That of the property, or null unless it is a registered custom property.
+  const PropertyRegistration* registration() const { return registration_; }
   const ComputedStyle& base_style() const { return base_style_; }
   StyleResolverState& state() const { return state_; }
   // That of the element's parent, or null for the root element.
@@ -53,13 +56,14 @@ class InterpolationEnvironment {
   // value of the property, or null for a custom property in a circle.
   scoped_refptr<const CssValue> Resolve(const KeyframeValue& keyframe) const;
   // Gives the property the value, whose names are of `tree`. `is_attr_tainted`
-  // is KeyframeValue's.
+  // is InterpolationValue's.
   void Apply(const CssValue& value,
              StyleTreeId tree,
              bool is_attr_tainted) const;
 
  private:
   const CssPropertyRef property_;
+  const PropertyRegistration* const registration_;
   const ComputedStyle& base_style_;
   StyleResolverState& state_;
   StyleCascade& cascade_;

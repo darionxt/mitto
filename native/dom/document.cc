@@ -164,7 +164,9 @@
 #include "mitto/dom/html_script_element.h"
 #include "mitto/dom/http_refresh_scheduler.h"
 #include "mitto/dom/id_target_observer.h"
+#include "mitto/dom/intersection_observer_controller.h"
 #include "mitto/dom/layout_tree_builder.h"
+#include "mitto/dom/lazy_load_media_observer.h"
 #include "mitto/dom/mathml_element.h"
 #include "mitto/dom/media_query_list.h"
 #include "mitto/dom/media_query_matcher.h"
@@ -197,18 +199,25 @@
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_element_factory.h"
 #include "mitto/dom/svg_elements.h"
+#include "mitto/dom/svg_use_element.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/transform_source.h"
 #include "mitto/dom/tree_walker.h"
 #include "mitto/dom/trusted_types_util.h"
+#include "mitto/dom/visual_viewport.h"
 #include "mitto/dom/window.h"
+#include "mitto/dom/window_task.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/encoding/text_codec.h"
 #include "mitto/encoding/text_encoding_registry.h"
 #include "mitto/encoding/url_with_encoding.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/layout_embedded_content.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/physical_box_fragment.h"
+#include "mitto/layout/snap_coordinator.h"
+#include "mitto/mime_types.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
@@ -443,6 +452,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(plugin_updates_);
   visitor->Trace(style_images_);
   visitor->Trace(frame_scrolling_);
+  visitor->Trace(lazy_load_media_observer_);
   visitor->Trace(media_query_matcher_);
   visitor->Trace(navigation_scroll_);
   visitor->Trace(render_blocking_resource_manager_);
@@ -463,7 +473,9 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(sequential_focus_navigation_starting_point_);
   autofocus_candidates_.Trace(visitor);
   last_focused_radio_buttons_.Trace(visitor);
+  dirty_shadow_roots_.Trace(visitor);
   inputs_waiting_for_shadow_trees_.Trace(visitor);
+  uses_waiting_for_shadow_trees_.Trace(visitor);
 }
 
 void Document::SetPopoverHintStackParent(HTMLElement* parent) {
@@ -1066,7 +1078,7 @@ void Document::SetInitialEmptyDocument() {
   load_event_progress_ = LoadEventProgress::kLoadEventCompleted;
 }
 
-bool Document::DispatchBeforeUnloadEvent() {
+bool Document::DispatchBeforeUnloadEvent(bool& did_allow_navigation) {
   // The HTML Standard's prompt to unload, which FrameLoader::ShouldClose()
   // runs with the ignore-opens-during-unload counter up, so that open() and
   // write() do nothing meanwhile.
@@ -1086,14 +1098,34 @@ bool Document::DispatchBeforeUnloadEvent() {
         &load_event_progress_, LoadEventProgress::kBeforeUnloadEventInProgress);
     window_->DispatchEventWithTarget(event, this);
   }
-  if (!event->ReturnValue().empty() || event->DefaultPrevented()) {
-    // Intervention::GenerateReport(), as no user ever activated the page.
+  const bool canceled_by_script =
+      !event->ReturnValue().empty() || event->DefaultPrevented();
+  if (window_->LostFrame() || !canceled_by_script) {
+    return true;
+  }
+  // Intervention::GenerateReport().
+  const Frame* const frame = window_->GetFrame();
+  if (!frame || !frame->HasStickyUserActivation()) {
     window_->AddConsoleMessage(
         ConsoleLevel::kError,
         "Blocked attempt to show a 'beforeunload' confirmation panel for a "
         "frame that never had a user gesture since its load. "
         "https://www.chromestatus.com/feature/5082396709879808");
+    return true;
   }
+  if (did_allow_navigation) {
+    window_->AddConsoleMessage(
+        ConsoleLevel::kError,
+        "Blocked attempt to show multiple 'beforeunload' confirmation panels "
+        "for a single navigation.");
+    return true;
+  }
+  if (IsSandboxed(SandboxFlags::kModals)) {
+    return true;
+  }
+  // ChromeClient::OpenBeforeUnloadConfirmPanel(): the user leaves, a Known
+  // Gap, as no caller hears of the question.
+  did_allow_navigation = true;
   return true;
 }
 
@@ -1232,7 +1264,7 @@ void Document::DidChangePageVisibility() {
   // Page::SetVisibilityState(): the page's observers, the window's Performance
   // among them, which Chrome has made by then, hear of it before the document
   // does.
-  window_->Performance()->AddVisibilityStateEntry(!Hidden());
+  window_->Performance()->PageVisibilityChanged(!Hidden());
   DispatchVisibilityChange();
 }
 
@@ -1290,6 +1322,10 @@ std::u16string Document::BodyAttribute(std::u16string_view name) const {
   const std::u16string* const value =
       body ? body->FindAttribute(name) : nullptr;
   return value ? *value : u"";
+}
+
+bool Document::IsSVGDocument() const {
+  return DocumentKindOf(base::UTF16ToUTF8(content_type_)) == DocumentKind::kSvg;
 }
 
 bool Document::IsFrameSet() const {
@@ -2018,10 +2054,13 @@ std::vector<Animation*> Document::GetAnimations() {
 }
 
 void Document::UpdateStyleAndLayoutTree() {
-  UpdateLayoutTreeAndImages(/*is_for_one_element=*/false);
+  if (IsCurrentDocumentOfItsWindow()) {
+    UpdateStyleOfFrameOwner();
+  }
+  UpdateLayoutTreeAndImages(LayoutTreeUpdate::kForAllElements);
 }
 
-void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
+void Document::UpdateLayoutTreeAndImages(LayoutTreeUpdate update) {
   if (!IsCurrentDocumentOfItsWindow() || IsInFrameWithoutBox()) {
     // Shutdown() drops them once the window has another document, which shows
     // only here, as does the loss of the box around them.
@@ -2032,15 +2071,18 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
       box_tree_->Detach();
       box_tree_ = nullptr;
     }
-    // A frame without a box still answers its media queries.
+    // A frame without a box still answers its media queries, and makes the
+    // copies of its <use> elements.
     if (IsCurrentDocumentOfItsWindow()) {
       EvaluateMediaQueryListIfNeeded();
+      SVGUseElement::UpdateShadowTrees(*this);
     }
     return;
   }
   UpdateAnimationTimingIfNeeded();
   HTMLInputElement::CreateScheduledShadowTrees(*this);
   EvaluateMediaQueryListIfNeeded();
+  SVGUseElement::UpdateShadowTrees(*this);
   if (!box_tree_) {
     box_tree_ = bindings::MakeGarbageCollected<BoxTree>(
         *this, EnsureStyleEngineOfWindow());
@@ -2055,12 +2097,17 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
     // This ends before the images load, as one that fails updates all again,
     // which may end an animation that has just begun.
     PostStyleUpdateScope animation_update(*style_engine_);
-    const bool did_update = box_tree_->Update();
+    bool did_update = box_tree_->Update();
     goes_by_layout = style_engine_->StyleAffectedByLayout() &&
-                     (!is_for_one_element || MayAnimateStyles() ||
-                      box_tree_->HasImagesThatWait());
+                     (update != LayoutTreeUpdate::kForOneElement ||
+                      MayAnimateStyles() || box_tree_->HasImagesThatWait());
     if (goes_by_layout) {
-      // As UpdateStyleAndLayout() goes on, which Blink calls here.
+      // UpdateStyleAndLayout(), which Blink calls here. The viewport may have
+      // another size after its first step.
+      if (update != LayoutTreeUpdate::kAfterDocumentsAround &&
+          LayOutDocumentsAround()) {
+        did_update |= box_tree_->Update();
+      }
       LayOutBoxTree();
       did_first_layout_ = true;
     }
@@ -2075,7 +2122,7 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
   if (box_tree_->HasFailedImage()) {
     // One failed at once, as that of a data: URL can, which Blink knows before
     // it makes the box. This ends, as no image that failed gets another box.
-    UpdateLayoutTreeAndImages(is_for_one_element);
+    UpdateLayoutTreeAndImages(update);
     return;
   }
   if (goes_by_layout) {
@@ -2087,9 +2134,52 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
   }
 }
 
+bool Document::LayOutDocumentsAround() {
+  const Frame* const frame = window_->GetFrame();
+  HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr;
+  // The layout of an element that its document sizes comes back here itself.
+  if (!owner || SizesElementOfFrame()) {
+    return false;
+  }
+  owner->GetDocument().UpdateStyleAndLayout();
+  return true;
+}
+
+void Document::UpdateSVGDocumentsInFrames() {
+  if (updates_svg_documents_in_frames_) {
+    // The first style engine of one asks for the style of its element here.
+    return;
+  }
+  const base::AutoReset<bool> updates_svg_documents(
+      &updates_svg_documents_in_frames_, true);
+  const Frame* const frame = window_ ? window_->GetFrame() : nullptr;
+  for (size_t i = 0; frame && i < frame->ChildCount(); ++i) {
+    HTMLFrameOwnerElement* const owner = frame->ChildAt(i)->Owner();
+    Window* const window = frame->ChildAt(i)->DomWindow();
+    if (owner && DynamicTo<LayoutEmbeddedObject>(owner->GetLayoutObject()) &&
+        window && window->HasDocument() &&
+        !window->IsTakingInitialLayoutSize() &&
+        window->GetDocument().IsSVGDocument()) {
+      if (!window->HasLayoutSize()) {
+        // Chrome has laid out the box before the document came, whose size may
+        // go by its viewport.
+        box_tree_->Layout(style_engine_->InitialContainingBlockSize());
+        if (const std::optional<gfx::Size> size = owner->LaidOutFrameSize()) {
+          window->SetProvisionalLayoutSize(*size);
+        }
+      }
+      // UpdateStyleAndLayoutTree(), as the style of `owner` is up to date.
+      window->GetDocument().UpdateLayoutTreeAndImages(
+          LayoutTreeUpdate::kAfterDocumentsAround);
+    }
+  }
+}
+
 void Document::LayOutBoxTree() {
+  UpdateSVGDocumentsInFrames();
   const PhysicalSize size = style_engine_->InitialContainingBlockSize();
   box_tree_->Layout(size);
+  last_layout_ = AnimationClock::CurrentMoment();
   // Chrome has laid out the same at the last frame, if nothing has changed
   // since then, so what fitted there counts by now.
   if (layout_reasons_.Has(LayoutReason::kPositionFallbacks) &&
@@ -2101,7 +2191,13 @@ void Document::LayOutBoxTree() {
 }
 
 void Document::UpdateStyleAndLayout() {
-  UpdateStyleAndLayoutTree();
+  // The box of the element of the document's frame decides its viewport.
+  if (const Frame* const frame = window_ ? window_->GetFrame() : nullptr;
+      frame && frame->Owner() && IsCurrentDocumentOfItsWindow()) {
+    frame->Owner()->GetDocument().UpdateStyleAndLayout();
+  }
+  // UpdateStyleAndLayoutTree(), whose style for that element is there.
+  UpdateLayoutTreeAndImages(LayoutTreeUpdate::kAfterDocumentsAround);
   if (box_tree_) {
     PostStyleUpdateScope animation_update(*style_engine_);
     LayOutBoxTree();
@@ -2124,12 +2220,62 @@ void Document::UpdateStyleAndLayout() {
   }
 }
 
+void Document::LayoutZoomFactorChanged() {
+  if (style_engine_) {
+    style_engine_->SetInitialZoom(window_->LayoutZoomFactor());
+  }
+  LayoutViewportWasResized(window_->HasLayoutSize()
+                               ? ViewportChange::kSize
+                               : ViewportChange::kLateFirstSize);
+}
+
+void Document::LayoutViewportWasResized(ViewportChange change) {
+  // Before the new size makes every style here wait, which in Blink only those
+  // that go by it do.
+  const bool do_styles_wait =
+      style_engine_ && style_engine_->AwaitsUpdateAfterResize();
+  if (style_engine_) {
+    style_engine_->SetViewportSize(window_->ViewportSize());
+  }
+  if (change == ViewportChange::kLateFirstSize) {
+    if (media_query_matcher_) {
+      // In Chrome the lists had these answers before.
+      media_query_matcher_->UpdateAnswers();
+    }
+    return;
+  }
+  if (do_styles_wait) {
+    MediaQueryAffectingValueChanged();
+  } else if (media_query_matcher_) {
+    media_query_matcher_->MediaFeaturesChanged();
+  }
+  // `load_event_progress_` starts as completed, so it does not say whether the
+  // document has loaded. Chrome's first frame lays the document out, after it
+  // has given the viewport its first size.
+  if (did_first_layout_ ||
+      (change == ViewportChange::kSize && window_->HasHadTimeForFrame()) ||
+      load_event_progress_ == LoadEventProgress::kLoadEventInProgress ||
+      readiness_ == Readiness::kComplete) {
+    window_->EnqueueResizeEvents();
+  }
+}
+
 void Document::DidLayout() {
+  // LocalFrameView::UpdateGeometriesIfNeeded().
+  const Frame* const frame = window_ ? window_->GetFrame() : nullptr;
+  for (size_t i = 0; frame && i < frame->ChildCount(); ++i) {
+    if (HTMLFrameOwnerElement* const owner = frame->ChildAt(i)->Owner()) {
+      owner->UpdateFrameGeometry();
+    }
+  }
   if (frame_scrolling_) {
     frame_scrolling_->DidLayout();
   }
   if (navigation_scroll_) {
     navigation_scroll_->ApplyScrollRestorationLogic();
+  }
+  if (frame_scrolling_) {
+    frame_scrolling_->UpdateSnapContainers();
   }
 }
 
@@ -2171,6 +2317,19 @@ void Document::RequestLayoutInFrame(LayoutReason reason) {
   }
 }
 
+void Document::DelayLoadUntilUseShadowTrees() {
+  if (!std::exchange(delays_load_until_use_shadow_trees_, true)) {
+    IncrementLoadEventDelayCount();
+  }
+  RequestLayoutInFrame(LayoutReason::kUseShadowTrees);
+}
+
+void Document::DidUpdateUseShadowTrees() {
+  if (std::exchange(delays_load_until_use_shadow_trees_, false)) {
+    DecrementLoadEventDelayCount();
+  }
+}
+
 void Document::RequestLayoutAtNextChange(LayoutReason reason) {
   if (!window_ || layout_reasons_at_next_change_.Has(reason)) {
     return;
@@ -2192,6 +2351,40 @@ void Document::RequestLayoutAtNextChange(LayoutReason reason) {
   }
 }
 
+namespace {
+
+enum class FramesIn { kDocument, kDocumentAndFrames };
+
+// Whether someone in a frame of the document in `window` listens for `resize`.
+// Of the frames in that one too, and there a document counts as well whose
+// transitions a new size may start.
+bool HasFrameThatAwaitsResize(const Window& window, FramesIn which) {
+  const Frame* const frame = window.GetFrame();
+  for (size_t i = 0; frame && i < frame->ChildCount(); ++i) {
+    const Window* const child = frame->ChildAt(i)->DomWindow();
+    const FrameScrolling* const scrolling =
+        child && child->HasDocument()
+            ? child->GetDocument().ExistingFrameScrolling()
+            : nullptr;
+    if ((scrolling && scrolling->AwaitsResize()) ||
+        (child && which == FramesIn::kDocumentAndFrames &&
+         ((child->HasDocument() && child->GetDocument().MayAnimateStyles()) ||
+          HasFrameThatAwaitsResize(*child, which)))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
+void Document::DidAnimateStyle() {
+  if (window_ && !layout_reasons_.Has(LayoutReason::kSizesOfFrames) &&
+      HasFrameThatAwaitsResize(*window_, FramesIn::kDocumentAndFrames)) {
+    RequestLayoutInFrame(LayoutReason::kSizesOfFrames);
+  }
+}
+
 void Document::UpdateLayoutInFrame() {
   const LayoutReasons reasons = std::exchange(layout_reasons_, {});
   if (reasons == LayoutReasons{LayoutReason::kMediaQueriesOfFrames}) {
@@ -2200,11 +2393,21 @@ void Document::UpdateLayoutInFrame() {
     EvaluateMediaQueryListIfNeeded();
     MediaQueryMatcher::UpdateStylesOfFramesIn(*this);
   } else {
+    // Chrome has laid out the documents around by now. Here they may have
+    // updated their styles alone in this frame, which has given this one
+    // another zoom, but not the size that goes with it.
+    if (const Frame* const frame = window_ ? window_->GetFrame() : nullptr;
+        frame && frame->Owner() && IsCurrentDocumentOfItsWindow()) {
+      frame->Owner()->GetDocument().UpdateStyleAndLayout();
+    }
     UpdateStyleAndLayoutTree();
   }
   if (std::ranges::any_of(reasons, [this](LayoutReason reason) {
         return NeedsLayoutFor(reason);
       })) {
+    // It begins with the documents around again, as the styles may have given
+    // this one another size: an `object` goes by the width of its SVG document,
+    // which can be in `em`.
     UpdateStyleAndLayout();
   }
   if (reasons.Has(LayoutReason::kFontFaces)) {
@@ -2233,13 +2436,26 @@ void Document::UpdateLayoutInFrame() {
   if (reasons.Has(LayoutReason::kPositionFallbacks)) {
     updates_position_fallbacks_ = true;
   }
+  if (reasons.Has(LayoutReason::kIntersectionObservers)) {
+    needs_intersection_update_ = true;
+    if (IntersectionObserverController::IsTrackingInFramesOf(*this)) {
+      RequestLayoutAtNextChange(LayoutReason::kIntersectionObservers);
+    }
+  }
   if (reasons.Has(LayoutReason::kMediaQueriesOfFrames) &&
       MediaQueryMatcher::IsListenedToInFramesOf(*this)) {
     RequestLayoutAtNextChange(LayoutReason::kMediaQueriesOfFrames);
   }
+  if (reasons.Has(LayoutReason::kScrollSnapping)) {
+    RequestLayoutAtNextChange(LayoutReason::kScrollSnapping);
+  }
   if (reasons.Has(LayoutReason::kScrollOffsets) ||
-      reasons.Has(LayoutReason::kVisualViewport)) {
+      reasons.Has(LayoutReason::kResize)) {
     EnsureFrameScrolling().RequestLayouts();
+  }
+  if (reasons.Has(LayoutReason::kSizesOfFrames) && window_ &&
+      HasFrameThatAwaitsResize(*window_, FramesIn::kDocument)) {
+    RequestLayoutAtNextChange(LayoutReason::kSizesOfFrames);
   }
   if (reasons.Has(LayoutReason::kNavigationScroll) &&
       NeedsLayoutFor(LayoutReason::kNavigationScroll)) {
@@ -2269,6 +2485,34 @@ bool Document::UpdatePositionFallbacksInFrame() {
   return false;
 }
 
+void Document::DidScroll() {
+  if (layout_reasons_at_next_change_.Has(
+          LayoutReason::kIntersectionObservers)) {
+    RequestLayoutInFrame(LayoutReason::kIntersectionObservers);
+  }
+}
+
+void Document::RequireIntersectionUpdate() {
+  requires_intersection_update_ = true;
+  RequestLayoutInFrame(LayoutReason::kIntersectionObservers);
+}
+
+void Document::UpdateLayoutForRequiredIntersections() {
+  if (!std::exchange(requires_intersection_update_, false)) {
+    return;
+  }
+  const AnimationFrameController* const frames =
+      window_ ? window_->GetAnimationFrames() : nullptr;
+  if (frames && frames->LifecycleUpdatesDeferred() &&
+      RunInWindowContext(window_, [this] { UpdateStyleAndLayout(); })) {
+    needs_intersection_update_ = true;
+  }
+}
+
+bool Document::TakeNeedsIntersectionUpdate() {
+  return std::exchange(needs_intersection_update_, false);
+}
+
 void Document::UpdateLayoutForResizeObservers() {
   const AnimationFrameController* const frames =
       window_ ? window_->GetAnimationFrames() : nullptr;
@@ -2293,18 +2537,34 @@ bool Document::NeedsLayoutFor(LayoutReason reason) const {
     // A scroller's focusability lays the boxes out itself.
     case LayoutReason::kFocusedElement:
     case LayoutReason::kAnimations:
+    case LayoutReason::kUseShadowTrees:
       return false;
     case LayoutReason::kPositionFallbacks:
     case LayoutReason::kScrollOffsets:
-    case LayoutReason::kVisualViewport:
+    case LayoutReason::kResize:
+    case LayoutReason::kSizesOfFrames:
     case LayoutReason::kResizeObservers:
+    case LayoutReason::kIntersectionObservers:
       return true;
     case LayoutReason::kFontFaces:
       return NeedsLayoutForFonts();
+    case LayoutReason::kScrollSnapping:
+      return HasScrollSnapping();
     case LayoutReason::kNavigationScroll:
       return navigation_scroll_ && navigation_scroll_->AwaitsLayout();
   }
   NOTREACHED();
+}
+
+// LocalFrameView::PerformLayout()'s `first_layout_with_body_`.
+//
+// Upstream: third_party/blink/renderer/core/frame/local_frame_view.cc
+bool Document::IsFirstLayoutWithBody() {
+  if (did_first_layout_with_body_ || !Body()) {
+    return false;
+  }
+  did_first_layout_with_body_ = true;
+  return true;
 }
 
 bool Document::NeedsLayoutForFonts() const {
@@ -2326,6 +2586,32 @@ base::RepeatingClosure Document::FontSourceCallback() {
         }
       },
       cppgc::WeakPersistent<Document>(this));
+}
+
+void Document::SetIsSvgResourceOf(Document& user) {
+  is_svg_resource_ = true;
+  style_image_names_ = user.StyleImageNames();
+  style_animation_use_ = user.StyleAnimationUse();
+}
+
+void Document::DidNameScrollSnapping() {
+  may_scroll_snap_ = true;
+  RequestLayoutInFrame(LayoutReason::kScrollSnapping);
+}
+
+base::RepeatingClosure Document::ScrollSnappingCallback() {
+  return base::BindRepeating(
+      [](const cppgc::WeakPersistent<Document>& document) {
+        if (document) {
+          document->DidNameScrollSnapping();
+        }
+      },
+      cppgc::WeakPersistent<Document>(this));
+}
+
+bool Document::HasScrollSnapping() const {
+  const LayoutView* const view = may_scroll_snap_ ? GetLayoutView() : nullptr;
+  return view && snap_coordinator::HasScrollSnapping(*view);
 }
 
 scoped_refptr<CssImageNames> Document::StyleImageNames() {
@@ -2364,6 +2650,9 @@ void Document::WillAnimateStyles() {
     engine.WillAnimateStyles(*window_);
     if (!engine.IsInAnimationUpdate() &&
         window_->HasHadTimeForFrameSinceStyleChange()) {
+      // In a frame, by the size that its viewport had there, which nobody may
+      // have asked for yet.
+      window_->UpdateViewportSize();
       UpdateStyleAndLayoutTree();
     }
   }
@@ -2432,9 +2721,22 @@ StyleImages& Document::EnsureStyleImages() {
 }
 
 void Document::UpdateStylesForLoads() {
-  if ((NamesStyleImages() || NamesFontSources() || MayAnimateStyles()) &&
-      MayUpdateLayoutTreeAtLoad()) {
+  if (!MayUpdateLayoutTreeAtLoad()) {
+    return;
+  }
+  if (NamesStyleImages() || NamesFontSources() || MayAnimateStyles() ||
+      delays_load_until_use_shadow_trees_) {
     UpdateStyleAndLayoutTree();
+  }
+  // Blink's update begins with the documents around, and the frames in each of
+  // them take the zoom that their elements have by now.
+  for (const Frame* frame = window_->GetFrame(); frame;
+       frame = frame->Parent()) {
+    for (size_t index = 0; index < frame->ChildCount(); ++index) {
+      if (HTMLFrameOwnerElement* const owner = frame->ChildAt(index)->Owner()) {
+        owner->WillTakeFrameZoom();
+      }
+    }
   }
 }
 
@@ -2649,7 +2951,7 @@ void Document::UpdateStyleAndLayoutTreeForElement(
   const bool has_first_letter =
       pseudo_id == kPseudoIdFirstLetter && element.HasStyleOfFirstLetter();
   if (has_first_letter || has_new_images || has_new_fonts()) {
-    UpdateLayoutTreeAndImages(/*is_for_one_element=*/true);
+    UpdateLayoutTreeAndImages(LayoutTreeUpdate::kForOneElement);
     engine.EnsureComputedStyle(element);
   }
   // Only now, as that update can drop the style that this points to.
@@ -2691,7 +2993,25 @@ StyleEngine& Document::EnsureStyleEngineOfWindow() {
 
 void Document::UpdateStyleOfFrameOwner() {
   const Frame* const frame = window_->GetFrame();
-  if (HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr) {
+  HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr;
+  if (!owner) {
+    return;
+  }
+  // Chrome's last frame has laid the page around out, if nothing has changed
+  // there since, so what goes by the viewport's units goes by that layout.
+  const Window* const parent = owner->GetDocument().DefaultView();
+  // ParentLayoutUpgrade::ShouldUpgrade(), whose last question the update for
+  // the element asks itself.
+  StyleEngine& engine = EnsureStyleEngineOfWindow();
+  UpdateRulesOfShadowTrees(engine);
+  if ((parent && parent->HadFrameSinceStyleChange()) ||
+      // Or a frame before the document came, or a layout for it, has given the
+      // viewport its size, which nothing has asked for here.
+      (!window_->HasLayoutSize() && window_->IsViewportSizeOutdated()) ||
+      engine.MayHaveViewportDependentMediaQueries() ||
+      engine.HasViewportDependentPropertyRegistrations()) {
+    owner->GetDocument().UpdateStyleAndLayout();
+  } else {
     owner->GetDocument().UpdateStyleAndLayoutTreeForElement(*owner);
   }
 }
@@ -2785,14 +3105,48 @@ StyleSheetList* Document::ExistingStyleSheetsOf(Node& tree_root) {
              : static_cast<ShadowRoot&>(tree_root).ExistingStyleSheets();
 }
 
-// static
 void Document::DidChangeRulesOf(Node& tree_root) {
+  may_have_style_sheets_ = true;
   ScopedStyleResolver* const resolver =
       tree_root.IsDocumentNode()
           ? static_cast<Document&>(tree_root).scoped_style_resolver_.Get()
           : static_cast<ShadowRoot&>(tree_root).ExistingScopedStyleResolver();
   if (resolver) {
     resolver->DidChangeStyleSheets();
+  }
+  if (tree_root.IsShadowRoot() && tree_root.IsConnected()) {
+    MarkStyleSheetsDirty(static_cast<ShadowRoot&>(tree_root));
+  }
+  if (style_engine_ && tree_root.IsConnected()) {
+    // IncrementStyleVersion() says so to every document alike.
+    style_engine_->DidChangeEverything();
+  }
+}
+
+void Document::MarkStyleSheetsDirty(ShadowRoot& shadow_root) {
+  const Frame* const frame = window_ ? window_->GetFrame() : nullptr;
+  if (frame && frame->Owner() && !shadow_root.HasDirtyStyleSheets()) {
+    shadow_root.SetHasDirtyStyleSheets(true);
+    dirty_shadow_roots_.push_back(&shadow_root);
+  }
+}
+
+void Document::UpdateRulesOfShadowTrees(StyleEngine& engine) {
+  if (dirty_shadow_roots_.empty()) {
+    return;
+  }
+  const HeapValueVector<cppgc::Member<ShadowRoot>> shadow_roots =
+      dirty_shadow_roots_.ToVector();
+  dirty_shadow_roots_.clear();
+  // Of this version, as the rules of an older one do not count.
+  engine.UpdateVersion();
+  for (const cppgc::Member<ShadowRoot>& shadow_root : shadow_roots) {
+    // One may have left since, and be in the list twice then.
+    if (shadow_root && shadow_root->HasDirtyStyleSheets() &&
+        &shadow_root->GetDocument() == this) {
+      shadow_root->SetHasDirtyStyleSheets(false);
+      engine.RulesOf(*shadow_root);
+    }
   }
 }
 
@@ -2854,6 +3208,10 @@ ElementFragmentAnchor* Document::TryCreateFragmentAnchor(const GURL& url,
   css_target_ = anchor && anchor->IsElementNode()
                     ? static_cast<Element*>(anchor)
                     : nullptr;
+  if (css_target_ && may_scroll_snap_) {
+    // SetTargetedSnapAreaIdsForSnapContainers().
+    EnsureFrameScrolling().SetNeedsSnapUpdate();
+  }
   IncrementStyleVersion();
   // The fragment of an SVG document in a frame, or one that indicates no
   // element of it, moves neither the scroll nor the focus.
@@ -3048,6 +3406,14 @@ FrameScrolling& Document::EnsureFrameScrolling() {
     frame_scrolling_ = bindings::MakeGarbageCollected<FrameScrolling>(*this);
   }
   return *frame_scrolling_;
+}
+
+LazyLoadMediaObserver& Document::EnsureLazyLoadMediaObserver() {
+  if (!lazy_load_media_observer_) {
+    lazy_load_media_observer_ =
+        bindings::MakeGarbageCollected<LazyLoadMediaObserver>();
+  }
+  return *lazy_load_media_observer_;
 }
 
 NavigationScroll& Document::EnsureNavigationScroll() {
@@ -3318,6 +3684,7 @@ scoped_refptr<const CssParserContext> Document::ElementSheetParserContext() {
     options.image_names = StyleImageNames();
     options.on_font_source = FontSourceCallback();
     options.animation_use = StyleAnimationUse();
+    options.on_scroll_snapping = ScrollSnappingCallback();
     options.is_html_document = IsHTMLDocument();
     options.is_secure_context = window && window->IsSecureContext();
     element_sheet_parser_context_ =
@@ -3511,7 +3878,18 @@ void Document::SetLoadTiming(DocumentLoadTiming* timing) {
 
 DocumentParser& Document::OpenForNavigation(DocumentParser::Client& client,
                                             DocumentParser::Kind kind) {
-  return ImplicitOpen(&client, kind);
+  DocumentParser& parser = ImplicitOpen(&client, kind);
+  // A window that the document took over has its listeners still, which only
+  // the last document has laid out for. Before the parser is there, the
+  // document would look like one that has loaded.
+  const VisualViewport* const visual_viewport =
+      window_ ? window_->ExistingVisualViewport() : nullptr;
+  if (window_ &&
+      (window_->HasEventListeners(u"resize") ||
+       (visual_viewport && visual_viewport->HasEventListeners(u"resize")))) {
+    EnsureFrameScrolling().ResizeListenersChanged();
+  }
+  return parser;
 }
 
 DocumentParser& Document::ImplicitOpen(DocumentParser::Client* client,
@@ -3626,6 +4004,7 @@ void Document::FinishedParsing() {
   if (window_) {
     if (!IsInitialEmptyDocument()) {
       UpdateStylesForLoads();
+      UpdateViewportAfterParsing();
     }
     if (PluginUpdates* const plugin_updates = plugin_updates_.Get()) {
       plugin_updates->DidFinishParsing();
@@ -3814,6 +4193,57 @@ bool Document::AllDescendantsAreComplete() const {
   return true;
 }
 
+bool Document::HasViewportDependentMediaQueries() {
+  if (!may_have_style_sheets_) {
+    return false;
+  }
+  StyleEngine& engine = EnsureStyleEngineOfWindow();
+  UpdateRulesOfShadowTrees(engine);
+  return engine.MayHaveViewportDependentMediaQueries();
+}
+
+void Document::UpdateViewportAfterParsing() {
+  const Frame* const frame = window_->GetFrame();
+  const HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr;
+  if (!owner || !MayUpdateLayoutTreeAtLoad()) {
+    return;
+  }
+  const bool sizes_element = SizesElementOfFrame();
+  if (!sizes_element && window_->HasHadFirstLayoutSize()) {
+    return;
+  }
+  if (HasViewportDependentMediaQueries()) {
+    if (sizes_element || window_->AwaitsFirstLayoutSize()) {
+      owner->GetDocument().UpdateStyleAndLayout();
+    } else {
+      window_->SetHasHadFirstLayoutSizeInBlink();
+    }
+    return;
+  }
+  const bool awaits_size = window_->AwaitsFirstLayoutSize();
+  const bool may_ask_for_container =
+      may_have_style_sheets_ && style_engine_->MayHaveContainerRules();
+  if (sizes_element || (!awaits_size && !may_ask_for_container)) {
+    return;
+  }
+  UpdateStyleAndLayoutTree();
+  if (!style_engine_ || !style_engine_->HadLayoutUpgradeInBlink()) {
+    return;
+  }
+  if (awaits_size) {
+    UpdateStyleAndLayout();
+  } else {
+    window_->SetHasHadFirstLayoutSizeInBlink();
+  }
+}
+
+bool Document::SizesElementOfFrame() const {
+  const Frame* const frame = window_->GetFrame();
+  const HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr;
+  return IsSVGDocument() && owner &&
+         DynamicTo<LayoutEmbeddedObject>(owner->GetLayoutObject());
+}
+
 void Document::DispatchLoadEventAndFinalize() {
   load_event_progress_ = LoadEventProgress::kLoadEventInProgress;
   stopped_loading_ = true;
@@ -3854,8 +4284,9 @@ void Document::DispatchLoadEventAndFinalize() {
     // which attaches what its listeners inserted.
     if (window->GetFrame()) {
       UpdateStylesForLoads();
-      if (navigation_scroll_ && navigation_scroll_->AwaitsLayout() &&
-          HaveRenderBlockingResourcesLoaded()) {
+      if (window->AwaitsFirstLayoutSize() ||
+          (navigation_scroll_ && navigation_scroll_->AwaitsLayout() &&
+           HaveRenderBlockingResourcesLoaded())) {
         // What waits to scroll does so before the first frame then.
         UpdateStyleAndLayout();
       }

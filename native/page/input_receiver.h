@@ -30,7 +30,8 @@ class ScriptRunner;
 
 class InputReceiver {
  public:
-  using Answer = base::RepeatingCallback<void(InputAnswer answer)>;
+  // Tells the player that the call goes on, or that it has failed.
+  using Answer = base::RepeatingCallback<void(uint64_t call, bool goes_on)>;
 
   // `runner` and `queue` outlive this. The steps come in tasks of `input`, each
   // out of the queue, which holds those behind it.
@@ -44,9 +45,6 @@ class InputReceiver {
 
   // Takes `step`, in a task of its own.
   void Take(InputStep step);
-
-  // The text of the Page's clipboard, in UTF-8.
-  const std::string& clipboard() const { return clipboard_; }
 
  private:
   // Why a call can't go on.
@@ -63,10 +61,6 @@ class InputReceiver {
   void NeedFocus(uint64_t call,
                  PageWindow& window,
                  const std::string& selector);
-  // Answers with the place, or ends a call that has none in the viewport.
-  void NeedPlace(uint64_t call,
-                 PageWindow& window,
-                 const InputStep::NeedPlace& place);
   // Answers a kLocate, or asks again in the next frame while something scrolls.
   void Locate(uint64_t call, uint64_t window, InputStep::Locate locate);
   // Works out the element's place for that, but for the viewport and the mouse,
@@ -100,7 +94,6 @@ class InputReceiver {
   std::set<uint64_t> failed_;
   // The windows that a task of PostRawUpdates() waits for.
   std::set<uint64_t> raw_updates_posted_;
-  std::string clipboard_;
   base::WeakPtrFactory<InputReceiver> weak_factory_{this};
 };
 

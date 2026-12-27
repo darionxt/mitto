@@ -113,6 +113,14 @@ std::string NameOf(const Node& node) {
   return base::UTF16ToUTF8(node.NodeName());
 }
 
+// Those of the next word, for a position between two.
+PositionInFlatTree StartOfWord(const PositionInFlatTree& position) {
+  return StartOfWordPosition(position);
+}
+PositionInFlatTree EndOfWord(const PositionInFlatTree& position) {
+  return EndOfWordPosition(position);
+}
+
 // What `unit`, which works in the flat tree, gives for a position of the DOM.
 template <PositionInFlatTree (*unit)(const PositionInFlatTree&)>
 Position InDomTree(const Position& position) {
@@ -1183,8 +1191,8 @@ void Range::Expand(const std::u16string& unit,
   Unit start_of_unit = nullptr;
   Unit end_of_unit = nullptr;
   if (unit == u"word") {
-    start_of_unit = InDomTree<StartOfWordPosition>;
-    end_of_unit = InDomTree<EndOfWordPosition>;
+    start_of_unit = InDomTree<StartOfWord>;
+    end_of_unit = InDomTree<EndOfWord>;
   } else if (unit == u"sentence") {
     start_of_unit = InDomTree<StartOfSentencePosition>;
     end_of_unit = InDomTree<EndOfSentence>;

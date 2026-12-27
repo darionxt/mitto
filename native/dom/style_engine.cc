@@ -109,6 +109,7 @@
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/style_resolver.h"
 #include "mitto/dom/text_control_element.h"
+#include "mitto/dom/tree_scope.h"
 #include "mitto/dom/user_agent_part.h"
 #include "mitto/dom/web_font_fetches.h"
 #include "mitto/dom/window.h"
@@ -285,6 +286,16 @@ bool DependsOnFontMetrics(const Element& element) {
          });
 }
 
+// The rules of an SVG file that a <use> names an element of, whose media are
+// those of the page of its own that Blink gives it, which has no size.
+MatchRequest RequestRulesOfSvgResource(ScopedStyleResolver& resolver,
+                                       uint64_t rules_version) {
+  MediaValues media;
+  media.media_type = "screen";
+  return resolver.Request(MediaQueryEvaluator(media, /*result_flags=*/nullptr),
+                          rules_version);
+}
+
 ScopedStyleResolver& ScopedStyleResolverOf(Node& tree_root) {
   return tree_root.IsDocumentNode()
              ? static_cast<Document&>(tree_root).EnsureScopedStyleResolver()
@@ -304,10 +315,10 @@ StyleEngine::StyleEngine(Document& document,
       web_font_fetches_(bindings::MakeGarbageCollected<WebFontFetches>()),
       font_selector_(base::MakeRefCounted<CssFontSelector>(*font_face_cache_)),
       viewport_size_(media.viewport_width, media.viewport_height),
-      zoom_(static_cast<float>(start.scale)),
+      zoom_(media.device_pixel_ratio),
       system_theme_(SystemThemeOf(start, features_)),
       media_values_(media),
-      evaluator_(media_values_) {
+      evaluator_(media_values_, &media_query_result_flags_) {
   if (const FontFaceSet* const fonts = document.FontsIfAny()) {
     fonts->AddFontFacesTo(*font_face_cache_);
   }
@@ -651,6 +662,7 @@ void StyleEngine::AddFeaturesOf(const RuleSet& rules, bool with_structure) {
   }
   if (with_structure) {
     rule_features_.Add(rules.Features());
+    may_have_container_rules_ |= rules.HasContainers();
   } else {
     rule_features_.AddWithoutStructure(rules.Features());
   }
@@ -673,7 +685,11 @@ const scoped_refptr<const RuleSet>& StyleEngine::DefaultRules(
 MatchRequest StyleEngine::RulesOf(Node& tree_root) {
   ScopedStyleResolver& resolver = ScopedStyleResolverOf(tree_root);
   const bool has_same_rules = resolver.IsCurrent(rules_version_);
-  const MatchRequest request = resolver.Request(evaluator_, rules_version_);
+  const MatchRequest request =
+      tree_root.IsDocumentNode() &&
+              static_cast<Document&>(tree_root).IsSvgResource()
+          ? RequestRulesOfSvgResource(resolver, rules_version_)
+          : resolver.Request(evaluator_, rules_version_);
   if (!has_same_rules) {
     for (const scoped_refptr<const RuleSet>& rules : request.rule_sets) {
       AddFeaturesOf(*rules, /*with_structure=*/true);
@@ -681,8 +697,9 @@ MatchRequest StyleEngine::RulesOf(Node& tree_root) {
     if (resolver.TakeHasNewPositionTryRules()) {
       has_new_position_try_rules_ = true;
     }
-    // Blink drops the faces of a shadow tree's rules too.
-    if (tree_root.IsDocumentNode()) {
+    // Blink drops the faces of a shadow tree's rules too, and those of an SVG
+    // file that a <use> names an element of stay with that file.
+    if (&tree_root == document_.Get()) {
       UpdateFontFaces(request);
     }
   }
@@ -892,8 +909,10 @@ StyleEngine::KeyframesMatch StyleEngine::FindKeyframesRule(
       return match;
     }
   }
-  // The user agent's own are for view transitions alone.
-  return find_in(element.TreeRoot());
+  // Those of the tree that the element is of, if it is a copy of one in the
+  // shadow tree of a <use> (ScopedResolverFor()). The user agent's own are for
+  // view transitions alone.
+  return find_in(OriginatingTreeScopeOf(element));
 }
 
 PhysicalSize StyleEngine::InitialContainingBlockSize() const {
@@ -916,6 +935,38 @@ void StyleEngine::SetPrefersDark(bool prefers_dark) {
   CollectRulesAgain();
   DidChangeEverything();
   RunStyleChangeCallbacks();
+}
+
+void StyleEngine::SetInitialZoom(float zoom) {
+  zoom_ = zoom;
+  media_values_.device_pixel_ratio = zoom;
+  initial_style_ = nullptr;
+  initial_style_inputs_.reset();
+  CollectRulesAgain();
+  DidChangeEverything();
+  RunStyleChangeCallbacks();
+}
+
+void StyleEngine::SetViewportSize(const gfx::SizeF& size) {
+  media_values_.viewport_width = size.width();
+  media_values_.viewport_height = size.height();
+  viewport_size_ =
+      CssToLengthConversionData::ViewportSize(size.width(), size.height());
+  CollectRulesAgain();
+  is_viewport_outdated_ = true;
+  DidPutStylesOutOfDate();
+  RunStyleChangeCallbacks();
+}
+
+bool StyleEngine::MayHaveViewportDependentMediaQueries() {
+  UpdateVersion();
+  return media_query_result_flags_.is_viewport_dependent;
+}
+
+bool StyleEngine::HasViewportDependentPropertyRegistrations() {
+  UpdateVersion();
+  UpdateInitialData();
+  return initial_data_goes_by_viewport_;
 }
 
 double StyleEngine::RandomBaseValue(const CssRandomKey& key,
@@ -944,6 +995,7 @@ void StyleEngine::CollectRulesAgain() {
 }
 
 uint64_t StyleEngine::UpdateVersion() {
+  is_everything_outdated_ |= std::exchange(is_viewport_outdated_, false);
   if (const uint64_t style_version = StyleVersion();
       style_version_ != style_version) {
     style_version_ = style_version;
@@ -1062,10 +1114,13 @@ void StyleEngine::UpdateDeclaredProperties() {
 
 void StyleEngine::UpdateInitialData() {
   const PropertyRegistry* const registry = document_->GetPropertyRegistry();
-  if (!registry || initial_data_version_ == registry->Version()) {
+  if (!registry || (initial_data_version_ == registry->Version() &&
+                    !(initial_data_goes_by_viewport_ &&
+                      initial_data_viewport_size_ != viewport_size_))) {
     return;
   }
   initial_data_version_ = registry->Version();
+  initial_data_goes_by_viewport_ = false;
   if (registry->IsEmpty()) {
     initial_data_ = nullptr;
     return;
@@ -1085,6 +1140,11 @@ void StyleEngine::UpdateInitialData() {
                    .text_link_colors = document_->GetTextLinkColors(),
                    .system_theme = system_theme_},
       *document_->ElementSheetParserContext());
+  initial_data_goes_by_viewport_ =
+      (flags & (CssToLengthConversionData::kViewport |
+                CssToLengthConversionData::kSmallLargeViewport |
+                CssToLengthConversionData::kDynamicViewport)) != 0;
+  initial_data_viewport_size_ = viewport_size_;
 }
 
 void StyleEngine::UpdateInitialStyles() {

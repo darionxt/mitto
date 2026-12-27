@@ -21,8 +21,8 @@
 #define MITTO_SETTINGS_VERSION 1
 
 // The version of the options that mitto_request_start() reads. Adding an option
-// changes neither this nor MITTO_ABI_VERSION. Increase this one when an existing
-// option changes its meaning.
+// changes neither this nor MITTO_ABI_VERSION. Increase this one when an
+// existing option changes its meaning.
 #define MITTO_REQUEST_OPTIONS_VERSION 1
 
 // The version of the cookies that mitto_session_list_cookies() writes, and that
@@ -32,8 +32,8 @@
 #define MITTO_COOKIES_VERSION 1
 
 // The version of the options that mitto_page_open() reads. Adding an option
-// changes neither this nor MITTO_ABI_VERSION. Increase this one when an existing
-// option changes its meaning.
+// changes neither this nor MITTO_ABI_VERSION. Increase this one when an
+// existing option changes its meaning.
 #define MITTO_PAGE_OPTIONS_VERSION 4
 
 // A request's priority, with the values and meaning of net::RequestPriority.
@@ -49,7 +49,8 @@
 //
 // Any number of redirects come first, then the response, and last of all the
 // end of the request, which may come at any point. A request with a stream body
-// also gets a MITTO_EVENT_BODY_WANTED now and then, until it has the whole body.
+// also gets a MITTO_EVENT_BODY_WANTED now and then, until it has the whole
+// body.
 //
 // The final response has started. Its body waits until mitto_request_read()
 // asks for it.
@@ -61,8 +62,8 @@
 #define MITTO_EVENT_BODY_AVAILABLE 3
 // The request has ended. No event comes after this one.
 #define MITTO_EVENT_FINISHED 4
-// //net has taken all that mitto_request_write_body() gave it, and it is time to
-// write more or to call mitto_request_end_body().
+// //net has taken all that mitto_request_write_body() gave it, and it is time
+// to write more or to call mitto_request_end_body().
 #define MITTO_EVENT_BODY_WANTED 5
 
 // What mitto_session_next_ready() names: a request or a Page.
@@ -106,8 +107,9 @@
 // A navigation within the document, such as one to a fragment, gave it
 // another URL, with no request.
 #define MITTO_PAGE_EVENT_URL_CHANGED 9
-// A page of the Page opened a window, a popup, with window.open(), which only a
-// Page whose "start" option has "allow_popups" may. Its document is
+// A page of the Page opened a window, a popup, with window.open(), a link or a
+// form, which takes the user's activation, which input gives, or a Page whose
+// "start" option has "allow_popups". Its document is
 // about:blank, until a MITTO_PAGE_EVENT_NAVIGATION_STARTED of the window says
 // where it goes. The window's number, in `window`, names it from then on: 1
 // for the first, then 2 and so on, never used again.
@@ -212,12 +214,12 @@ typedef struct MittoEvent {
   int32_t status;
   // FINISHED: 0 if the whole body was read, otherwise a negative Chromium net
   // error code. An HTTP error status such as 404 is not a net error. -3
-  // (ERR_ABORTED) says that the request was cancelled. A timer from the request's
-  // options ends it with -118 (ERR_CONNECTION_TIMED_OUT) or -7 (ERR_TIMED_OUT).
-  // A proxy that asks for credentials the Session does not have, or refuses
-  // those it has, ends it with -127 (ERR_PROXY_AUTH_REQUESTED), except that a
-  // SOCKS5 proxy asking a Session with none ends it with -120
-  // (ERR_SOCKS_CONNECTION_FAILED).
+  // (ERR_ABORTED) says that the request was cancelled. A timer from the
+  // request's options ends it with -118 (ERR_CONNECTION_TIMED_OUT) or -7
+  // (ERR_TIMED_OUT). A proxy that asks for credentials the Session does not
+  // have, or refuses those it has, ends it with -127
+  // (ERR_PROXY_AUTH_REQUESTED), except that a SOCKS5 proxy asking a Session
+  // with none ends it with -120 (ERR_SOCKS_CONNECTION_FAILED).
   int32_t net_error;
   // RESPONSE_STARTED: 1 if its body comes from the Session's HTTP cache, also
   // when the server has answered a revalidation with a 304. Otherwise 0.
@@ -225,8 +227,8 @@ typedef struct MittoEvent {
   // RESPONSE_STARTED: the protocol it arrived over, for example "http/1.1" or
   // "h2". From the cache, the one it arrived over then.
   char* protocol;
-  // RESPONSE_STARTED: the final URL, after redirects. REDIRECT_FOLLOWED: the URL
-  // that answered with the redirect.
+  // RESPONSE_STARTED: the final URL, after redirects. REDIRECT_FOLLOWED: the
+  // URL that answered with the redirect.
   char* url;
   // RESPONSE_STARTED and REDIRECT_FOLLOWED: the headers of that response in the
   // order received, one "name: value\r\n" line each. The status line is not
@@ -311,10 +313,10 @@ typedef struct MittoPageEvent {
   // history, with no request, and 0 otherwise.
   int32_t restored;
   // EVALUATED, INPUT_PLAYED, LOCATED, NAVIGATED, LOADED, NAVIGATION_STARTED,
-  // URL_CHANGED, WINDOW_OPENED and WINDOW_CLOSED: the window that it concerns, 0
-  // for the Page's own and otherwise the number that a WINDOW_OPENED gave. 0 for
-  // the others, whose console messages, uncaught errors and Known Gaps are of
-  // any window.
+  // URL_CHANGED, WINDOW_OPENED and WINDOW_CLOSED: the window that it concerns,
+  // 0 for the Page's own and otherwise the number that a WINDOW_OPENED gave. 0
+  // for the others, whose console messages, uncaught errors and Known Gaps are
+  // of any window.
   uint64_t window;
   // INPUT_PLAYED and LOCATED with no error: one of the MITTO_PAGE_INPUT values
   // that say how it went.
@@ -327,10 +329,11 @@ typedef struct MittoPageEvent {
 // version they were written for before making any other call.
 MITTO_EXPORT uint32_t mitto_abi_version(void);
 
-// Returns the name of a Chromium net error code, as the Engine Release spells it:
-// "ERR_NAME_NOT_RESOLVED" for -105, "OK" for 0 and "ERR_<unknown>" for a value
-// that has no name. May be called from any thread, with no Session. The string is
-// NUL-terminated and lasts as long as the process, so the caller does not free it.
+// Returns the name of a Chromium net error code, as the Engine Release spells
+// it: "ERR_NAME_NOT_RESOLVED" for -105, "OK" for 0 and "ERR_<unknown>" for a
+// value that has no name. May be called from any thread, with no Session. The
+// string is NUL-terminated and lasts as long as the process, so the caller does
+// not free it.
 MITTO_EXPORT const char* mitto_net_error_name(int32_t net_error);
 
 // Creates a Session. May be called from any thread. The first call in a process
@@ -375,7 +378,8 @@ MITTO_EXPORT const char* mitto_net_error_name(int32_t net_error);
 //   least one. //net refuses QUIC to a root that is not known, so a chain that
 //   ends at one of these goes over TCP unless "origins_to_force_quic_on" lifts
 //   that. The default is an empty list.
-// - "accept_language" is the value of the Accept-Language header that //net adds
+// - "accept_language" is the value of the Accept-Language header that //net
+// adds
 //   to each request whose headers do not hold one. The default is an empty
 //   string, which adds no header.
 // - "user_agent" is the value of the User-Agent header that //net adds to each
@@ -388,14 +392,15 @@ MITTO_EXPORT const char* mitto_net_error_name(int32_t net_error);
 //   for each of their hosts. The certificate still has to verify. "*" stands
 //   for every origin. The default is an empty list, so that a request learns of
 //   QUIC from Alt-Svc.
-// - "dns_nameserver" asks this one server in place of what the system's settings
+// - "dns_nameserver" asks this one server in place of what the system's
+// settings
 //   name, for tests. An IPv6 address is written in brackets. The default is to
 //   use the system's settings.
 // - "host_resolver_rules" holds rules that change which address a name resolves
 //   to, separated by commas, with the meaning of Chrome's
 //   --host-resolver-rules. Only the name's resolution changes, so SNI, the
-//   certificate check and the Host header keep the name. The default is an empty
-//   string, which holds no rules.
+//   certificate check and the Host header keep the name. The default is an
+//   empty string, which holds no rules.
 // - "proxy" sends every request through this proxy, as Chrome's --proxy-server
 //   does with the same one. So a request to a loopback name goes around it, and
 //   a proxy that fails is not a reason to go directly. The scheme is "http",
@@ -406,8 +411,8 @@ MITTO_EXPORT const char* mitto_net_error_name(int32_t net_error);
 //   each of them may be at most 255 bytes once decoded. The default is to reach
 //   each server directly, whatever the system's proxy settings say.
 // - "accept_ch_via_alps" says what each origin counts as having said in the
-//   ACCEPT_CH frame in ALPS, for tests, in place of what //net read. The default
-//   holds nothing, so what //net read counts.
+//   ACCEPT_CH frame in ALPS, for tests, in place of what //net read. The
+//   default holds nothing, so what //net read counts.
 // - "refused_connects" fails this many of the first connect attempts of each of
 //   the Session's TCP and UDP sockets with ERR_NO_BUFFER_SPACE before they
 //   reach the system, as Windows refuses one now and then, for tests. A Session
@@ -427,10 +432,10 @@ MITTO_EXPORT const char* mitto_net_error_name(int32_t net_error);
 //   exist, for any later Session too. //net only touches its subdirectory
 //   Cache_Data, so the directory may hold other things. One Session at a time
 //   can have it, in any process, and it stays locked until
-//   mitto_session_destroy() returns or the process ends. Over HTTP/2, a cache in
-//   memory cancels the stream of a 304 with an RST_STREAM, as Chrome's Incognito
-//   mode does, and a directory does not, as Chrome on Windows does not. The
-//   default is no cache.
+//   mitto_session_destroy() returns or the process ends. Over HTTP/2, a cache
+//   in memory cancels the stream of a 304 with an RST_STREAM, as Chrome's
+//   Incognito mode does, and a directory does not, as Chrome on Windows does
+//   not. The default is no cache.
 // - "storage" keeps what the Session's Pages store, as Chrome's storage
 //   service does for a profile, in this directory, which is made if it does
 //   not exist, for any later Session too: localStorage in the SQLite database
@@ -480,12 +485,13 @@ MITTO_EXPORT int32_t mitto_session_create(const char* settings,
 // what its Pages stored, blocking until that is done, so that another Session
 // can open the same cache and storage.
 // May be called from any thread. Each request still running on it ends, with a
-// last event that holds -3 (ERR_ABORTED), and its handle stays valid until it is
-// released. Each of its Pages ends, with a MITTO_PAGE_EVENT_ENDED event that
+// last event that holds -3 (ERR_ABORTED), and its handle stays valid until it
+// is released. Each of its Pages ends, with a MITTO_PAGE_EVENT_ENDED event that
 // holds MITTO_PAGE_ERROR_SESSION_DESTROYED, this waits for its process to end,
-// and its handle stays valid until it is closed. No request may start and no other call may be made on the Session
-// once this has been called. The file descriptor from mitto_session_event_fd()
-// closes. A call to mitto_session_wait_for_event() that waits returns, as
+// and its handle stays valid until it is closed. No request may start and no
+// other call may be made on the Session once this has been called. The file
+// descriptor from mitto_session_event_fd() closes. A call to
+// mitto_session_wait_for_event() that waits returns, as
 // mitto_session_end_waits() makes it, and this waits for it to return before it
 // releases the Session. Does nothing if `session` is null.
 MITTO_EXPORT void mitto_session_destroy(MittoSession* session);
@@ -674,8 +680,8 @@ MITTO_EXPORT void mitto_session_end_waits(MittoSession* session);
 // Starts a request for `url`, a NUL-terminated UTF-8 string, on the library's
 // network thread, and returns without waiting for it. May be called from any
 // thread, also while other requests run on the same Session. //net decides what
-// a redirect does to the method and the body, as it does in Chrome, and ends the
-// request with ERR_TOO_MANY_REDIRECTS after 20 of them. An Authorization or
+// a redirect does to the method and the body, as it does in Chrome, and ends
+// the request with ERR_TOO_MANY_REDIRECTS after 20 of them. An Authorization or
 // Cookie header in `headers` does not go to another origin, and stays gone if a
 // later redirect comes back. The cookies that //net adds from the store go as
 // //net decides on each hop, from what the "fetch" option says.
@@ -687,8 +693,8 @@ MITTO_EXPORT void mitto_session_end_waits(MittoSession* session);
 // Referer cannot be among these, because //net only sends the one that
 // "referrer" or "fetch" gives it.
 //
-// `options` is a buffer of `options_size` bytes that holds one UTF-8 JSON object
-// and needs no trailing NUL byte:
+// `options` is a buffer of `options_size` bytes that holds one UTF-8 JSON
+// object and needs no trailing NUL byte:
 //
 //   {
 //     "version": 1,
@@ -720,53 +726,61 @@ MITTO_EXPORT void mitto_session_end_waits(MittoSession* session);
 //   decide the HTTP/2 weight, the priority header and the HTTP/3
 //   PRIORITY_UPDATE. The defaults are those of //net: MITTO_PRIORITY_LOWEST and
 //   true.
-// - "referrer" is the URL to send as the Referer header, on each hop. //net puts
+// - "referrer" is the URL to send as the Referer header, on each hop. //net
+// puts
 //   it after `headers` and before the headers it adds, and leaves out any
-//   username, password and fragment. A URL that //net cannot send as a referrer,
-//   such as one that is not valid, is refused. The default leaves it to "fetch",
-//   or sends none if there is no "fetch".
-// - "follow_redirects" set to false makes a redirect the response, whose body is
-//   empty because //net does not read the body of a redirect. A redirect to a URL
-//   that is not valid still ends the request with ERR_INVALID_REDIRECT, because
+//   username, password and fragment. A URL that //net cannot send as a
+//   referrer, such as one that is not valid, is refused. The default leaves it
+//   to "fetch", or sends none if there is no "fetch".
+// - "follow_redirects" set to false makes a redirect the response, whose body
+// is
+//   empty because //net does not read the body of a redirect. A redirect to a
+//   URL that is not valid still ends the request with ERR_INVALID_REDIRECT,
+//   because
 //   //net checks that first. The default is true.
 // - "stream_body" set to true says that the body comes through
 //   mitto_request_write_body(), and `body` has to be null. Without a
-//   "stream_body_size" it is chunked, with no Content-Length, and //net refuses to
-//   send it over HTTP/1.1, as it does for a stream in Chrome: the request finishes
-//   with ERR_ALPN_NEGOTIATION_FAILED and nothing of it reaches the server. A stream
-//   can be read only once, so any redirect but a 303 finishes the request with
-//   ERR_UPLOAD_STREAM_REWIND_NOT_SUPPORTED, as Fetch fails it, and so does another
-//   attempt on a new connection once more than 64 KiB has gone. A 303 drops the
-//   stream, and later redirects of that request go as they do with no body. The
-//   default is false.
+//   "stream_body_size" it is chunked, with no Content-Length, and //net refuses
+//   to send it over HTTP/1.1, as it does for a stream in Chrome: the request
+//   finishes with ERR_ALPN_NEGOTIATION_FAILED and nothing of it reaches the
+//   server. A stream can be read only once, so any redirect but a 303 finishes
+//   the request with ERR_UPLOAD_STREAM_REWIND_NOT_SUPPORTED, as Fetch fails it,
+//   and so does another attempt on a new connection once more than 64 KiB has
+//   gone. A 303 drops the stream, and later redirects of that request go as
+//   they do with no body. The default is false.
 // - "stream_body_size" is how many bytes the stream holds, a whole number up to
-//   2^53, which needs "stream_body" as well. //net sends it as the Content-Length,
-//   over any protocol. A write past it is refused, and ending the body before it
-//   finishes the request with ERR_UPLOAD_FILE_CHANGED.
-// - "connect_timeout_ms" limits the time from the start of the request, or from a
+//   2^53, which needs "stream_body" as well. //net sends it as the
+//   Content-Length, over any protocol. A write past it is refused, and ending
+//   the body before it finishes the request with ERR_UPLOAD_FILE_CHANGED.
+// - "connect_timeout_ms" limits the time from the start of the request, or from
+// a
 //   redirect, until net::URLRequest::Delegate::OnConnected() runs: the name is
 //   resolved, a connection is free and any proxy tunnel and TLS handshake are
 //   done. Past it, the request finishes with ERR_CONNECTION_TIMED_OUT.
 // - "read_timeout_ms" limits each wait for bytes from the server. One wait runs
-//   from OnConnected() until the headers have arrived, which //net does not report
-//   a byte at a time. Others run while mitto_request_read() has asked for body
-//   bytes that have not come, so a caller who does not read never hits it. Bytes
-//   that a content decoder holds back still count as arriving, which can stretch
-//   a wait to almost twice the limit. Bytes of the body on their way to the server
-//   count too, so a large body can take longer than the limit, as long as it keeps
-//   moving. A wait for the next bytes of a stream body is a wait for the caller and
-//   does not count. Past it, the request finishes with ERR_TIMED_OUT.
-// - "total_timeout_ms" limits the time from the start of the request to its end,
-//   over all its redirects and however fast the caller reads. Past it, the request
+//   from OnConnected() until the headers have arrived, which //net does not
+//   report a byte at a time. Others run while mitto_request_read() has asked
+//   for body bytes that have not come, so a caller who does not read never hits
+//   it. Bytes that a content decoder holds back still count as arriving, which
+//   can stretch a wait to almost twice the limit. Bytes of the body on their
+//   way to the server count too, so a large body can take longer than the
+//   limit, as long as it keeps moving. A wait for the next bytes of a stream
+//   body is a wait for the caller and does not count. Past it, the request
 //   finishes with ERR_TIMED_OUT.
+// - "total_timeout_ms" limits the time from the start of the request to its
+// end,
+//   over all its redirects and however fast the caller reads. Past it, the
+//   request finishes with ERR_TIMED_OUT.
 // - Each timer takes a positive number of milliseconds up to 2147483647. The
-//   default is no timer, which leaves only the limits that //net has of its own.
+//   default is no timer, which leaves only the limits that //net has of its
+//   own.
 // - "fetch" says what a request made for a page says of itself, in the terms of
-//   Chrome's network::ResourceRequest, so that this does to it what Chrome does,
-//   at its start and on each hop. A line in `headers` keeps its place and gets its
-//   value from these rules, or goes, and one they add goes last. See below for
-//   what is in it. Without it, a request sends what `headers` and "referrer" say
-//   and no more, and counts as a navigation that the browser started.
+//   Chrome's network::ResourceRequest, so that this does to it what Chrome
+//   does, at its start and on each hop. A line in `headers` keeps its place and
+//   gets its value from these rules, or goes, and one they add goes last. See
+//   below for what is in it. Without it, a request sends what `headers` and
+//   "referrer" say and no more, and counts as a navigation that the browser
+//   started.
 //
 // In "fetch":
 // - "mode" is "navigate", "same-origin", "cors" or "no-cors", and
@@ -777,39 +791,43 @@ MITTO_EXPORT void mitto_session_end_waits(MittoSession* session);
 //   ERR_FAILED and sends nothing there. A "navigate" with the destination
 //   "iframe" or "frame" is the navigation of a frame whose parent is the page,
 //   and otherwise one of a top-level page.
-// - "has_user_activation" says whether Sec-Fetch-User goes. The default is false.
-// - "initiator" is the URL of the page the request comes from, which counts as a
-//   top-level page. It decides Sec-Fetch-Site, Referer and Origin, which SameSite
-//   cookies go, and the partition of connections and of partitioned cookies. A URL
-//   that is not valid is refused. Without it, a "navigate" counts as started by
-//   the browser, and another as coming from the page at the root of the origin of
-//   its URL.
-// - "fixed_headers" holds names in any case. A line of one of these names stays as
-//   `headers` says, or stays absent, on each hop, whatever the rules would make of
-//   it. //net still changes an Origin on a redirect as it does in Chrome. "referer"
-//   here with no "referrer" sends none.
+// - "has_user_activation" says whether Sec-Fetch-User goes. The default is
+// false.
+// - "initiator" is the URL of the page the request comes from, which counts as
+// a
+//   top-level page. It decides Sec-Fetch-Site, Referer and Origin, which
+//   SameSite cookies go, and the partition of connections and of partitioned
+//   cookies. A URL that is not valid is refused. Without it, a "navigate"
+//   counts as started by the browser, and another as coming from the page at
+//   the root of the origin of its URL.
+// - "fixed_headers" holds names in any case. A line of one of these names stays
+// as
+//   `headers` says, or stays absent, on each hop, whatever the rules would make
+//   of it. //net still changes an Origin on a redirect as it does in Chrome.
+//   "referer" here with no "referrer" sends none.
 // - "header_order" is "fetch" or "xhr", for a request in the place of a page's
-//   fetch() or XMLHttpRequest. If `headers` has a line that "fixed_headers" names
-//   and that a page's script may set, or a client hint, the lines that Blink holds
-//   in its HTTPHeaderMap, which are those, Content-Type, the client hints and
-//   User-Agent, go in the order that the map gives their names, ahead of the rest,
-//   as Chrome sends them. Any other line of a forbidden request-header name is one
-//   of the rest. Without it, each line goes where `headers` has it.
+//   fetch() or XMLHttpRequest. If `headers` has a line that "fixed_headers"
+//   names and that a page's script may set, or a client hint, the lines that
+//   Blink holds in its HTTPHeaderMap, which are those, Content-Type, the client
+//   hints and User-Agent, go in the order that the map gives their names, ahead
+//   of the rest, as Chrome sends them. Any other line of a forbidden
+//   request-header name is one of the rest. Without it, each line goes where
+//   `headers` has it.
 // - "request_context" is "ping", for a request in the place of a hyperlink's
 //   ping, which puts its Content-Type, Cache-Control, Ping-To and Ping-From
 //   lines, the client hints and User-Agent in the order that the map gives
-//   them, ahead of the rest, whoever gave them, as Chrome sends a ping's; sends a
-//   Ping-To line only if "fixed_headers" names it; gives a Ping-From line that
-//   "fixed_headers" does not name the URL of the page of "initiator" from an
-//   http: page or to a URL of its origin, and removes it otherwise; and sends no
-//   Referer, unless `headers` gives one; or "event-source", for a request in the
-//   place of an EventSource's, which puts its Accept line, the client hints and
-//   User-Agent in the order that the map gives them, ahead of the rest, goes
-//   with the cache flags of cache mode no-store, so that //net sends Pragma:
-//   no-cache and Cache-Control: no-cache first, leaves its Last-Event-ID out of
-//   what decides a CORS preflight, which what Chrome's EventSource sets never
-//   needs, and sends that line only if "fixed_headers" names it.
-//   Without it, a request has no rules of its own beside these.
+//   them, ahead of the rest, whoever gave them, as Chrome sends a ping's; sends
+//   a Ping-To line only if "fixed_headers" names it; gives a Ping-From line
+//   that "fixed_headers" does not name the URL of the page of "initiator" from
+//   an http: page or to a URL of its origin, and removes it otherwise; and
+//   sends no Referer, unless `headers` gives one; or "event-source", for a
+//   request in the place of an EventSource's, which puts its Accept line, the
+//   client hints and User-Agent in the order that the map gives them, ahead of
+//   the rest, goes with the cache flags of cache mode no-store, so that //net
+//   sends Pragma: no-cache and Cache-Control: no-cache first, leaves its
+//   Last-Event-ID out of what decides a CORS preflight, which what Chrome's
+//   EventSource sets never needs, and sends that line only if "fixed_headers"
+//   names it. Without it, a request has no rules of its own beside these.
 //
 // An unknown key or an invalid value is refused, so a mistake cannot go
 // unnoticed.
@@ -817,9 +835,9 @@ MITTO_EXPORT void mitto_session_end_waits(MittoSession* session);
 // `body` points to `body_size` bytes to send as the request's body, which this
 // copies before it returns. //net adds a Content-Length, and sends the bytes as
 // it does in Chrome. Null sends no body, and needs a `body_size` of 0, and then
-// //net adds a Content-Length of 0 only for POST and PUT. A body that is not null
-// and has a `body_size` of 0 is an empty body, which adds a Content-Length of 0
-// for any method.
+// //net adds a Content-Length of 0 only for POST and PUT. A body that is not
+// null and has a `body_size` of 0 is an empty body, which adds a Content-Length
+// of 0 for any method.
 //
 // Returns 0 on success and stores the handle of the new request, which the
 // caller later passes to mitto_request_release(). What goes wrong after that,
@@ -844,8 +862,8 @@ MITTO_EXPORT int32_t mitto_request_start(MittoSession* session,
 // if that is positive, not at all if it is 0, and for as long as it takes if it
 // is negative.
 //
-// Returns 0 on success. Returns -1 (ERR_IO_PENDING) if no event arrived in time,
-// and -4 (ERR_INVALID_ARGUMENT) for an invalid argument or once the
+// Returns 0 on success. Returns -1 (ERR_IO_PENDING) if no event arrived in
+// time, and -4 (ERR_INVALID_ARGUMENT) for an invalid argument or once the
 // MITTO_EVENT_FINISHED event has been taken, in which case there will never be
 // another. In these cases it leaves `event` zeroed, so it needs no freeing.
 MITTO_EXPORT int32_t mitto_request_next_event(MittoRequest* request,
@@ -860,13 +878,13 @@ MITTO_EXPORT int32_t mitto_request_next_event(MittoRequest* request,
 // holds a small part of it at most, so a caller who does not read makes the
 // server wait through flow control. If no bytes are waiting, this asks for more
 // and returns -1 (ERR_IO_PENDING). A MITTO_EVENT_BODY_AVAILABLE event says when
-// to call it again, or a MITTO_EVENT_FINISHED event says that no more will come.
-// It may be called before the response has started, and the library then starts
-// to read as soon as it has.
+// to call it again, or a MITTO_EVENT_FINISHED event says that no more will
+// come. It may be called before the response has started, and the library then
+// starts to read as soon as it has.
 //
-// Returns 0 once the request has finished and the bytes that arrived before that
-// have been read, and -4 (ERR_INVALID_ARGUMENT) for an invalid argument, such as
-// a `size` of 0.
+// Returns 0 once the request has finished and the bytes that arrived before
+// that have been read, and -4 (ERR_INVALID_ARGUMENT) for an invalid argument,
+// such as a `size` of 0.
 MITTO_EXPORT int32_t mitto_request_read(MittoRequest* request,
                                         uint8_t* buffer,
                                         size_t size);
@@ -878,40 +896,42 @@ MITTO_EXPORT int32_t mitto_request_read(MittoRequest* request,
 // The library holds a small part of the body at most, and takes no more until
 // //net has taken all of that, so a server that does not read makes the caller
 // wait through flow control. The first MITTO_EVENT_BODY_WANTED event comes when
-// //net can use the first bytes, so a request that fails before that has read none
-// of the body, and a "stream_body_size" of 0 gets one at that same point. Each
-// later one says that all that was written has gone. Writing before an event is
-// allowed, and returns -1 (ERR_IO_PENDING) if there is no room yet, which the next
-// event will say has changed.
+// //net can use the first bytes, so a request that fails before that has read
+// none of the body, and a "stream_body_size" of 0 gets one at that same point.
+// Each later one says that all that was written has gone. Writing before an
+// event is allowed, and returns -1 (ERR_IO_PENDING) if there is no room yet,
+// which the next event will say has changed.
 //
 // Returns 0 if nothing more of the body is wanted, because the request has
-// finished or a 303 has dropped the body. Returns -4 (ERR_INVALID_ARGUMENT) for an
-// invalid argument, such as a `size` of 0, for a request with no stream, after
-// mitto_request_end_body() and for bytes past "stream_body_size".
+// finished or a 303 has dropped the body. Returns -4 (ERR_INVALID_ARGUMENT) for
+// an invalid argument, such as a `size` of 0, for a request with no stream,
+// after mitto_request_end_body() and for bytes past "stream_body_size".
 MITTO_EXPORT int32_t mitto_request_write_body(MittoRequest* request,
                                               const uint8_t* data,
                                               size_t size);
 
 // Says that nothing more of the stream body will come. May be called from any
-// thread, and never blocks. A body that has failed on the caller's side ends with
-// mitto_request_cancel() instead, so that the server does not take it for the
-// whole body.
+// thread, and never blocks. A body that has failed on the caller's side ends
+// with mitto_request_cancel() instead, so that the server does not take it for
+// the whole body.
 //
 // Returns 0 on success, also if the request has finished. Returns -4
-// (ERR_INVALID_ARGUMENT) for a request with no stream, and after the first call.
+// (ERR_INVALID_ARGUMENT) for a request with no stream, and after the first
+// call.
 MITTO_EXPORT int32_t mitto_request_end_body(MittoRequest* request);
 
 // Ends the request and returns without waiting for that. May be called from any
-// thread, and does nothing if the request has finished or `request` is null. Its
-// connection ends if its body has not been read, except over a protocol that
-// can end one stream, where other requests carry on using it.
+// thread, and does nothing if the request has finished or `request` is null.
+// Its connection ends if its body has not been read, except over a protocol
+// that can end one stream, where other requests carry on using it.
 //
 // Unless the request finishes first, its last event holds -3 (ERR_ABORTED).
 MITTO_EXPORT void mitto_request_cancel(MittoRequest* request);
 
-// Cancels the request if it is still running and releases its handle, along with
-// any events that have not been taken. May be called from any thread, but not
-// while another call is using the handle. Does nothing if `request` is null.
+// Cancels the request if it is still running and releases its handle, along
+// with any events that have not been taken. May be called from any thread, but
+// not while another call is using the handle. Does nothing if `request` is
+// null.
 MITTO_EXPORT void mitto_request_release(MittoRequest* request);
 
 // Releases the buffers of an event filled by mitto_request_next_event() and
@@ -922,8 +942,8 @@ MITTO_EXPORT void mitto_event_free(MittoEvent* event);
 // the library was loaded from, in a process of its own, and returns without
 // waiting for it to start. May be called from any thread.
 //
-// `options` is a buffer of `options_size` bytes that holds one UTF-8 JSON object
-// and needs no trailing NUL byte:
+// `options` is a buffer of `options_size` bytes that holds one UTF-8 JSON
+// object and needs no trailing NUL byte:
 //
 //   {
 //     "version": 4,
@@ -992,7 +1012,8 @@ MITTO_EXPORT void mitto_event_free(MittoEvent* event);
 //     computer has a microphone, a camera and something that plays sound,
 //     which navigator.mediaDevices.enumerateDevices() lists one entry of each
 //     for.
-//   - "work_area_x", "work_area_y", "work_area_width" and "work_area_height" are
+//   - "work_area_x", "work_area_y", "work_area_width" and "work_area_height"
+//   are
 //     the display less the taskbar. Its place is at least 0 and its size at
 //     least 1.
 //   - "window_state" is "maximised" or "normal", and "window_x", "window_y",
@@ -1015,7 +1036,8 @@ MITTO_EXPORT void mitto_event_free(MittoEvent* event);
 //   - "allow_popups", which may only be true, lets the Page's pages open
 //     windows without the user's activation, as Chrome lets them where its
 //     content setting allows pop-ups. Without it, Chrome's pop-up blocker
-//     blocks each window that a page opens, as a Page has no user activation.
+//     blocks each window that a page opens without the activation that
+//     mitto_page_input() gives.
 //     It is a setting of each Page that a caller opens, not of the Session,
 //     so a caller whose Session allows pop-ups, as Python's does with
 //     _allow_popups, puts it in every Page that it opens. The windows that the
@@ -1097,11 +1119,11 @@ MITTO_EXPORT void mitto_event_free(MittoEvent* event);
 // Session's other Pages and requests go on.
 //
 // Returns 0 on success and stores the Page, which the caller later passes to
-// mitto_page_close(). On failure, returns a negative Chromium net error code and
-// stores null: -4 (ERR_INVALID_ARGUMENT) for invalid options, -6
+// mitto_page_close(). On failure, returns a negative Chromium net error code
+// and stores null: -4 (ERR_INVALID_ARGUMENT) for invalid options, -6
 // (ERR_FILE_NOT_FOUND) if there is no Page program beside the library, as in a
-// wheel that a release made, -12 (ERR_INSUFFICIENT_RESOURCES) if the process has
-// no room for the channel, and -2 (ERR_FAILED) if the program cannot start.
+// wheel that a release made, -12 (ERR_INSUFFICIENT_RESOURCES) if the process
+// has no room for the channel, and -2 (ERR_FAILED) if the program cannot start.
 MITTO_EXPORT int32_t mitto_page_open(MittoSession* session,
                                      const char* options,
                                      size_t options_size,
@@ -1155,13 +1177,13 @@ MITTO_EXPORT int32_t mitto_page_evaluate(MittoPage* page,
 //
 // A MITTO_PAGE_EVENT_INPUT_PLAYED event with the number that this stores in
 // `call` comes once the page has run the events and default actions of the last
-// sample, or says why it has not. Each call gets one such event. A navigation in
-// the middle ends nothing: what is left goes to the new document.
+// sample, or says why it has not. Each call gets one such event. A navigation
+// in the middle ends nothing: what is left goes to the new document.
 //
 // Returns 0 on success. On failure, returns -4 (ERR_INVALID_ARGUMENT) for an
-// invalid argument, such as samples that a Page would refuse or a window that no
-// event gave, or -142 (ERR_MSG_TOO_BIG) for samples of more than 16 MiB less 17
-// bytes, and stores 0.
+// invalid argument, such as samples that a Page would refuse or a window that
+// no event gave, or -142 (ERR_MSG_TOO_BIG) for samples of more than 16 MiB less
+// 17 bytes, and stores 0.
 MITTO_EXPORT int32_t mitto_page_input(MittoPage* page,
                                       uint64_t window,
                                       uint32_t flags,

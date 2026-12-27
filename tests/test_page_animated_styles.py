@@ -7,6 +7,7 @@ Animations and CSS that Chrome passes. An animation is paused at the time that a
 about time passing.
 """
 
+import base64
 import json
 import os
 import subprocess
@@ -14,6 +15,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
+from tests.page_fonts import font
 
 _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
 _TIMEOUT_SECONDS = 60
@@ -172,6 +175,78 @@ _VALUE_CASES: list[tuple[str, str, str, dict[float, str]]] = [
     ("grid-template-rows", "['10px 20px', '10px']", "", {0.4: "10px 20px", 0.5: "10px"}),
     ("column-rule-color", "['repeat(2, red)', 'blue']", "", {0.3: "rgb(179, 0, 77), rgb(179, 0, 77)"}),
     ("row-rule-width", "['10px, 20px', '30px']", "row-rule-style: solid", {0.5: "20px, 25px"}),
+    # Images, of which Chrome shows a cross-fade() that a sheet may not have yet, and only of a url() in a background.
+    (
+        "border-image-source",
+        "['url(data:,a)', 'linear-gradient(red, blue)']",
+        "",
+        {
+            0: 'url("data:,a")',
+            0.25: 'cross-fade(url("data:,a") 75%, linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255)))',
+        },
+    ),
+    ("list-style-image", "['none', 'url(data:,b)']", "", {0.4: "none", 0.5: 'url("data:,b")'}),
+    (
+        "background-image",
+        "['url(data:,a), url(data:,b)', 'url(data:,c)']",
+        "",
+        {0.25: ", ".join(f'cross-fade(url("data:,{name}") 75%, url("data:,c"))' for name in "ab")},
+    ),
+    (
+        "background-image",
+        "['linear-gradient(red, blue)', 'url(data:,b)']",
+        "",
+        {0.4: "linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))", 0.5: 'url("data:,b")'},
+    ),
+    ("mask-image", "['url(data:,a)', 'url(data:,b)']", "", {0.4: 'url("data:,a")', 0.5: 'url("data:,b")'}),
+    ("border-image-slice", "['0', '1 fill']", "", {0.4: "0", 0.5: "1 fill"}),
+    ("border-image-slice", "['0 10%', '1 20%']", "", {0.25: "0.25 12.5%"}),
+    ("border-image-slice", "['calc(-10)', '20']", "", {0: "0", 0.5: "5"}),
+    # An animated number of the image's pixels is zoomed, unlike a declared one.
+    ("border-image-slice", "['10', '30']", "zoom: 2", {0.5: "40"}),
+    ("border-image-slice", "['30']", "zoom: 2; border-image-slice: 10", {0: "10", 0.5: "35"}),
+    ("border-image-width", "['10px 20% 30 40px', '80px 70% 60 50px']", "", {0.3: "31px 35% 39 43px"}),
+    ("border-image-width", "['10%', '20px']", "", {0: "10%", 0.3: "calc(7% + 6px)", 1: "calc(0% + 20px)"}),
+    ("border-image-outset", "['1 2px', '3 4px']", "", {0.5: "2 3px"}),
+    # Fonts, whose sizes and palettes are lengths and mixes of palettes on the way.
+    ("font-size", "['10px', '20px']", "", {0.3: "13px"}),
+    ("font-size", "['initial', '23px']", "font-family: monospace", {0: "13px", 0.5: "18px"}),
+    ("font-weight", "['bold', '900']", "", {0.5: "800"}),
+    # Unlike a stretch, a weight that a calculation takes out of the range is brought back into it first.
+    ("font-weight", "['calc(2000)', '500']", "", {0.5: "750"}),
+    ("font-weight", "['calc(-500)', '500']", "", {0.5: "250.5"}),
+    ("font-stretch", "['ultra-condensed', 'condensed']", "", {0.5: "62.5%"}),
+    ("font-stretch", "['calc(50% - 100%)', '100%']", "", {0: "0%", 0.5: "25%"}),
+    ("font-style", "['normal', 'oblique 10deg']", "", {0: "normal", 0.25: "oblique 2.5deg", 1: "oblique 10deg"}),
+    ("font-style", "['oblique', 'oblique 14deg']", "", {0.4: "oblique", 0.5: "oblique 14deg"}),
+    ("font-style", "['italic', 'oblique 20deg']", "", {0.4: "italic", 0.5: "oblique 20deg"}),
+    ("font-variation-settings", '[\'"wght" 1, "wdth" 2\', \'"wdth" 4, "wght" 3\']', "", {0.5: '"wdth" 3, "wght" 2'}),
+    ("font-size-adjust", "['cap-height 0.4', 'cap-height 0.8']", "", {0.5: "cap-height 0.6"}),
+    ("font-size-adjust", "['calc(1 - 2)', '1']", "", {0: "0", 0.75: "0.5"}),
+    ("font-palette", "['light', 'dark']", "", {0.3: "palette-mix(in oklab, light 70%, dark 30%)", 1: "dark"}),
+    # Single properties.
+    ("aspect-ratio", "['1 / 2', '2 / 1']", "", {0: "0.5 / 1", 0.5: "1 / 1"}),
+    ("aspect-ratio", "['auto', '2']", "", {0.4: "auto", 0.5: "2 / 1"}),
+    ("contain-intrinsic-width", "['auto 10px', 'auto 20px']", "zoom: 2", {0.5: "auto 15px"}),
+    (
+        "dynamic-range-limit",
+        "['no-limit', 'standard']",
+        "",
+        {0.25: "dynamic-range-limit-mix(standard 25%, no-limit 75%)", 1: "standard"},
+    ),
+    ("text-size-adjust", "['60%', '50%']", "", {0.5: "55%"}),
+    ("interest-delay-start", "['1.25s']", "", {0: "0.25s", 0.5: "0.75s"}),
+    ("interest-delay-end", "['normal', '2s']", "", {0.4: "normal", 0.5: "2s"}),
+    ("text-indent", "['10%', '30px']", "", {0.5: "calc(5% + 15px)"}),
+    ("text-indent", "['0px hanging', '50px hanging']", "", {0.5: "25px hanging"}),
+    # Chrome takes a keyframe that is left out for one without a keyword.
+    ("text-indent", "['40px']", "text-indent: 10px hanging", {0: "0px", 0.5: "20px"}),
+    ("text-decoration-inset", "['auto', '11px 21px']", "font-size: 16px", {0: "1px", 0.5: "6px 11px"}),
+    ("text-decoration-inset", "['auto', '0px']", "text-decoration-thickness: 3px; zoom: 2", {0.5: "0.5px"}),
+    # Chrome has no color for currentcolor here, and mixes the numbers of two color spaces as they are.
+    ("scrollbar-color", "['black white', 'white black']", "", {0.2: "rgb(51, 51, 51) rgb(204, 204, 204)"}),
+    ("scrollbar-color", "['currentcolor red', 'blue red']", "", {0.5: "rgba(0, 0, 255, 0.5) rgb(255, 0, 0)"}),
+    ("scrollbar-color", "['rgb(200, 0, 0) red', 'oklab(0.5 0 0) red']", "", {0.5: "rgb(100, 0, 0) rgb(255, 0, 0)"}),
 ]
 
 
@@ -193,6 +268,249 @@ def test_values_between_keyframes(
         """,
     )
     assert dict(zip(expected, got, strict=True)) == expected
+
+
+# The syntax and the initial value of a registered custom property, its keyframes, the element's own style, and the value
+# at some points of the way.
+_REGISTERED_VALUE_CASES: list[tuple[str, str, str, str, dict[float, str]]] = [
+    ("<angle>", "0deg", "['100deg', '0.5turn']", "", {0.25: "120deg"}),
+    ("<color>", "black", "['rgb(100, 100, 100)', 'rgb(200, 200, 200)']", "", {0.5: "rgb(150, 150, 150)"}),
+    # An angle beyond the largest is taken back to it only once it is between two.
+    ("<angle>", "0deg", "['4e15deg', '0deg']", "", {0: "2.86708e+15deg", 0.5: "2e+15deg"}),
+    ("<angle>", "0deg", "['calc(infinity * 1deg)', '0deg']", "", {0.5: "2.86708e+15deg", 1: "0deg"}),
+    ("<color>", "black", "['currentcolor', 'rgb(100, 0, 0)']", "color: rgb(0, 0, 100)", {0.5: "rgb(50, 0, 50)"}),
+    # Halves go away from zero, unlike those of an integer property.
+    ("<integer>", "0", "['1', '4']", "", {0.4: "2", 0.5: "3"}),
+    ("<integer>", "0", "['-3', '-2']", "", {0.4: "-3", 0.5: "-3", 0.6: "-2"}),
+    ("<number>", "0", "['1', 'calc(1 + 2)']", "", {0.25: "1.5"}),
+    ("<percentage>", "0%", "['10%', '20%']", "", {0.5: "15%"}),
+    ("<resolution>", "1dppx", "['96dpi', '3dppx']", "", {0.5: "2dppx"}),
+    ("<time>", "0s", "['500ms', '1.5s']", "", {0.5: "1s"}),
+    ("<length>", "0px", "['1em', '36px']", "font-size: 20px", {0.25: "24px"}),
+    ("<length>", "0px", "['1em', '30px']", "font-size: 10px; zoom: 2", {0.5: "20px"}),
+    (
+        "<length-percentage>",
+        "0px",
+        "['100px', '50%']",
+        "",
+        {0: "calc(0% + 100px)", 0.5: "calc(25% + 50px)", 1: "50%"},
+    ),
+    ("<transform-function>", "scale(1)", "['rotate(10deg)', 'rotate(30deg)']", "", {0.5: "rotate(20deg)"}),
+    (
+        "<transform-list>",
+        "scale(1)",
+        "['translateX(100px) scale(2)', 'translateX(200px) scale(4)']",
+        "",
+        {0.5: "translateX(150px) scale(3)"},
+    ),
+    (
+        "<transform-list>",
+        "scale(1)",
+        "['translateX(1em)', 'translateX(30px)']",
+        "font-size: 10px; zoom: 2",
+        {0.5: "translateX(20px)"},
+    ),
+    # A matrix that waits for the box is no value of a custom property.
+    (
+        "<transform-function>",
+        "scale(1)",
+        "['translateX(50%)', 'scale(4)']",
+        "",
+        {0.4: "translateX(50%)", 0.5: "scale(4)"},
+    ),
+    # Lists go over value by value if they are of one length.
+    ("<length>+", "1px", "['10px 20px', '30px 60px']", "", {0.25: "15px 30px"}),
+    ("<length>+", "1px", "['10px 20px', '30px']", "", {0.4: "10px 20px", 0.5: "30px"}),
+    ("<color>#", "black", "['red, lime', 'blue, blue']", "", {0.5: "rgb(128, 0, 128), rgb(0, 128, 128)"}),
+    # So do two values that the same part of a syntax takes.
+    ("<number> | <length>", "0", "['10px', '20px']", "", {0.5: "15px"}),
+    ("<number> | <length>", "0", "['10', '20px']", "", {0.4: "10", 0.5: "20px"}),
+    ("<custom-ident>", "z", "['a', 'b']", "", {0.4: "a", 0.5: "b"}),
+    ("*", "z", "['1px', '2px']", "", {0.4: "1px", 0.5: "2px"}),
+    # What a keyframe says about the property itself, whose initial value is not the element's.
+    ("<length>", "40px", "['20px']", "--x: 10px", {0.5: "15px"}),
+    ("<length>", "40px", "['initial', '20px']", "--x: 10px", {0.5: "30px"}),
+    ("<length>", "40px", "['revert-layer', '20px']", "--x: 10px", {0.5: "15px"}),
+    ("<length>", "40px", "['var(--none)', '20px']", "--x: 10px", {0.5: "30px"}),
+    ("<length>", "40px", "['var(--y)', '20px']", "--y: 60px", {0.5: "40px"}),
+    ("<length>", "40px", "['red', '20px']", "--x: 10px", {0.4: "40px", 0.5: "20px"}),
+    # A keyframe that refers to its own property unsets it all the way to the next one.
+    ("<length>", "40px", "['var(--x)', '20px']", "--x: 10px", {0: "40px", 0.9: "40px", 1: "40px"}),
+]
+
+
+@pytest.mark.parametrize(("syntax", "initial_value", "keyframes", "style", "expected"), _REGISTERED_VALUE_CASES)
+def test_registered_values_between_keyframes(
+    program: Path, syntax: str, initial_value: str, keyframes: str, style: str, expected: dict[float, str]
+) -> None:
+    """The syntax of a registered custom property says how its values go over."""
+    got = _evaluate(
+        program,
+        f"""
+        CSS.registerProperty({{
+          name: '--x', syntax: {json.dumps(syntax)}, inherits: false, initialValue: {json.dumps(initial_value)},
+        }});
+        const element = add({json.dumps(style)});
+        const animation = still(element, {{ '--x': {keyframes} }}, 0);
+        return {json.dumps(list(expected))}.map((progress) => {{
+          animation.currentTime = progress * 1000;
+          return read(element, '--x');
+        }});
+        """,
+    )
+    assert dict(zip(expected, got, strict=True)) == expected
+
+
+def test_registered_values_that_add_to_what_is_underneath(program: Path) -> None:
+    """Halfway between two keyframes that add to the initial value, as the web-platform-tests of each type have it."""
+    got = _evaluate(
+        program,
+        """
+        let count = 0;
+        const halfway = (syntax, initialValue, keyframes, composite = 'add') => {
+          const name = `--x${++count}`;
+          CSS.registerProperty({ name, syntax, inherits: false, initialValue });
+          const element = add();
+          still(element, { [name]: keyframes }, 0.5, { composite });
+          return read(element, name);
+        };
+        const list = ['translateX(100px) scale(2)', ['translateX(200px) scale(3)', 'translateX(300px) scale(4)']];
+        return {
+          color: halfway('<color>', 'rgb(50, 50, 50)', ['rgb(100, 100, 100)', 'rgb(200, 200, 200)']),
+          integer: halfway('<integer>', '10', ['1', '2']),
+          length: halfway('<length>', '100px', ['200px', '300px']),
+          percentage: halfway('<length-percentage>', '100px', ['200%', '300%']),
+          function: halfway('<transform-function>', 'translateX(100px)', ['translateX(200px)', 'translateX(300px)']),
+          added: halfway('<transform-list>', ...list),
+          accumulated: halfway('<transform-list>', ...list, 'accumulate'),
+          values: halfway('<length>+', '1px 2px', ['10px 20px', '30px 40px']),
+          percentages: halfway('<length-percentage>#', '1px, 2%', ['10%, 20px', '30%, 40px']),
+          fewer: halfway('<length>+', '1px', ['10px 20px', '30px 40px']),
+          none: halfway('<transform-list> | none', 'none', ['scale(2)', 'scale(4)']),
+          other: halfway('<number> | <length>', '5', ['10px', '20px']),
+        };
+        """,
+    )
+    assert got == {
+        "color": "rgb(200, 200, 200)",
+        "integer": "12",
+        "length": "350px",
+        "percentage": "calc(250% + 100px)",
+        "function": "translateX(350px)",
+        "added": "translateX(100px) scale(2) translateX(250px) scale(3.5)",
+        "accumulated": "translateX(350px) scale(4.5)",
+        "values": "21px 32px",
+        "percentages": "calc(20% + 1px), calc(2% + 30px)",
+        # Nothing that they could add to.
+        "fewer": "20px 30px",
+        "none": "scale(3)",
+        "other": "15px",
+    }
+
+
+def test_what_leads_back_to_an_animated_registered_property(program: Path) -> None:
+    """Each keyframe counts, so that all in the circle have no value, whichever comes first."""
+    got = _evaluate(
+        program,
+        """
+        CSS.registerProperty({ name: '--x', syntax: '<length>', inherits: false, initialValue: '10px' });
+        return [['var(--x)', 'var(--y)'], ['var(--y)', 'var(--x)'], ['var(--x)', '30px']].map((keyframes) => {
+          const element = add('--x: 20px; --y: var(--x); width: var(--x); height: var(--y, 5px)');
+          still(element, { '--x': keyframes }, 0.5);
+          return ['--x', '--y', 'width', 'height'].map((property) => read(element, property));
+        });
+        """,
+    )
+    assert got == [["10px", "", "10px", "5px"], ["10px", "", "10px", "5px"], ["10px", "10px", "10px", "10px"]]
+
+
+@pytest.mark.parametrize("is_registered", [True, False])
+def test_others_go_by_an_animated_custom_property(program: Path, is_registered: bool) -> None:
+    """All but the properties of animations and transitions, for which an animated value is none."""
+    got = _evaluate(
+        program,
+        f"""
+        if ({json.dumps(is_registered)}) {{
+          CSS.registerProperty({{ name: '--x', syntax: '<time>', inherits: true, initialValue: '0s' }});
+        }}
+        """
+        """
+        const style = `interest-delay-start: var(--x, 5s); transition-property: none; transition-delay: var(--x);
+                       transition-duration: var(--x, 5s)`;
+        const look = (element) => ['--x', 'interest-delay-start', 'transition-delay', 'transition-duration'].map(
+          (property) => read(element, property));
+        const element = add(`--x: 1s; ${style}`);
+        const child = add(style, element);
+        const before = look(child);
+        const animation = still(element, { '--x': ['3s', '3s'] }, 0.5);
+        const during = [look(element), look(child)];
+        animation.cancel();
+        return [before, ...during, look(child)];
+        """,
+    )
+    without = ["1s", "1s", "1s", "1s"]
+    # The element's own go by the value without the animation.
+    assert got == [without, ["3s", "3s", "1s", "1s"], ["3s", "3s", "0s", "5s"], without]
+
+
+# How `--x` comes to a value that attr() has a part in, of which an element tries to make a URL.
+_FROM_ATTRIBUTES = """
+  let count = 0;
+  const url = (syntax, initialValue, underlying, keyframes, composite = 'replace') => {
+    const name = `--x${++count}`;
+    CSS.registerProperty({ name, syntax, inherits: false, initialValue });
+    const element = document.createElement('div');
+    element.dataset.x = '42';
+    element.style.cssText = `${name}: ${underlying}; background-image: if(style(${name}): url(data:,a); else: none)`;
+    document.body.append(element);
+    still(element, { [name]: keyframes }, 0.5, { composite });
+    return read(element, 'background-image') === 'none' ? 'none' : 'url';
+  };
+  const look = (syntax, initialValue, plain, attribute) => [
+    url(syntax, initialValue, plain, [plain, plain]),
+    url(syntax, initialValue, attribute, [plain, plain]),
+    url(syntax, initialValue, plain, [attribute, plain]),
+    url(syntax, initialValue, plain, [plain, attribute]),
+    url(syntax, initialValue, attribute, [plain]),
+    url(syntax, initialValue, plain, [attribute]),
+    url(syntax, initialValue, attribute, [plain, plain], 'add'),
+    url(syntax, initialValue, plain, [attribute, plain], 'add'),
+  ].join(' ');
+"""
+
+
+def test_registered_values_from_attributes(program: Path) -> None:
+    """No URL is made of a value that attr() has a part in."""
+    got = _evaluate(
+        program,
+        _FROM_ATTRIBUTES
+        + """
+        return [
+          look('<integer>', '0', '7', 'attr(data-x type(<number>))'),
+          look('<number>', '0', '7', 'attr(data-x type(<number>))'),
+          look('<length>', '0px', '7px', 'attr(data-x px)'),
+        ];
+        """,
+    )
+    assert got == ["url url none none none none none none"] * 3
+
+
+def test_registered_values_from_attributes_that_add_up_first(program: Path) -> None:
+    """Of two values that a type adds up before it interpolates, Chrome 157 goes by the keyframe's, and in a list by the
+    one underneath."""
+    got = _evaluate(
+        program,
+        _FROM_ATTRIBUTES
+        + """
+        return [
+          look('<length-percentage>', '0px', '7%', 'attr(data-x px)'),
+          look('<transform-function>', 'scale(1)', 'translateX(7px)', 'translateX(attr(data-x px))'),
+          look('<transform-list>', 'scale(1)', 'translateX(7px)', 'translateX(attr(data-x px))'),
+          look('<number>+', '0', '7 8', '8 attr(data-x type(<number>))'),
+        ];
+        """,
+    )
+    assert got == [*["url url none none url none url none"] * 3, "url url none none none none none url"]
 
 
 def test_values_that_add_to_what_is_underneath(program: Path) -> None:
@@ -568,6 +886,92 @@ def test_an_animated_row_opens_and_closes(program: Path) -> None:
         """,
     )
     assert got == [[0, "0px"], [25, "6.25px"], [50, "25px"], [100, "100px"], [0, "0px"]]
+
+
+def test_an_animated_image_sizes_its_marker(program: Path) -> None:
+    """An image on its way to a wider one has a width in between, which moves the text after the marker. The width is
+    rounded once the shares of both images are floats."""
+    got = _evaluate(
+        program,
+        """
+        const image = (width) =>
+            `url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='${width}' height='10'/>")`;
+        const textAfter = (style = '') => {
+          const item = add(`display: list-item; list-style-position: inside; white-space: nowrap; ${style}`);
+          item.textContent = 'x';
+          return item;
+        };
+        const left = (item) => {
+          const range = document.createRange();
+          range.selectNodeContents(item);
+          return range.getBoundingClientRect().left;
+        };
+        const widths = [1, 10, 30, 2544];
+        const plain = widths.map((width) => textAfter(`list-style-image: ${image(width)}`));
+        const animated = [[10, 30, 0], [10, 30, 0.25], [10, 30, 0.75], [1, 2544, 0.002]].map(([from, to, progress]) => {
+          const item = textAfter();
+          still(item, { listStyleImage: [image(from), image(to)] }, progress);
+          return item;
+        });
+        const start = () => left(plain[0]) - 1;
+        for (let i = 0; i < 100 && plain.some((item, i) => left(item) - start() !== widths[i]); ++i) {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        return [...plain, ...animated].map((item) => left(item) - start());
+        """,
+        *_WITH_VIEWPORT,
+    )
+    assert got == [1, 10, 30, 2544, 10, 15, 25, 6.0625]
+
+
+def test_an_inset_goes_by_the_line_of_a_loaded_font(program: Path) -> None:
+    """An inset of `auto` is half as long as the line under the text is thick, but at least 1px and at most 2px. The
+    font's own line is 3px thick here."""
+    data = base64.b64encode(font({"x": 600})).decode()
+    got = _evaluate(
+        program,
+        f"""
+        const font = new FontFace('ruled', 'url(data:font/ttf;base64,{data})');
+        document.fonts.add(font);
+        await font.load();
+        """
+        """
+        const element = add('font: 60px ruled; text-decoration-thickness: from-font');
+        return [0, 0.5].map((progress) => {
+          const animation = still(element, { textDecorationInset: ['auto', '11.5px'] }, progress);
+          const inset = read(element, 'text-decoration-inset');
+          animation.cancel();
+          return inset;
+        });
+        """,
+    )
+    assert got == ["1.5px", "6.5px"]
+
+
+def test_an_animated_row_beyond_its_keyframes(program: Path) -> None:
+    """An easing can take a factor of `fr` below 0, which no declaration can have. As in Blink it stays so, and the row
+    has no height."""
+    got = _evaluate(
+        program,
+        """
+        const rows = (style, from, to, progress) => {
+          const element = add(style);
+          still(element, { gridTemplateRows: [from, to] }, progress, { easing: 'cubic-bezier(0.3, -1, 0.7, 2)' });
+          return read(element, 'grid-template-rows');
+        };
+        return {
+          factor: rows('display: none', '0fr 1fr', '1fr 1fr', 0.2),
+          minmax: rows('display: none', 'minmax(10px, 0fr) 1fr', 'minmax(10px, 1fr) 1fr', 0.2),
+          grid: [0.2, 0.5, 0.8].map((progress) =>
+              rows('display: grid; height: 100px', '0fr 1fr', '1fr 1fr', progress)),
+        };
+        """,
+    )
+    assert got == {
+        "factor": "-0.175258fr 1fr",
+        "minmax": "minmax(10px, -0.175258fr) 1fr",
+        "grid": ["0px 85.0781px", "33.3281px 66.6719px", "54.0156px 45.9688px"],
+    }
 
 
 def test_an_animation_changes_the_style_only_while_it_is_in_effect(program: Path) -> None:

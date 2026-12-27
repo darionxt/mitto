@@ -1180,6 +1180,7 @@ def test_a_page_refuses_bytes_of_the_body_in_the_end_of_a_request_that_is_not_a_
 
 _FETCH_KIND = 2
 _NAVIGATION_KIND = 3
+_IMAGE_KIND = 4
 _CANCEL = 17
 _ERR_ABORTED = -3
 _ERR_BLOCKED_BY_RESPONSE = -27
@@ -4715,6 +4716,34 @@ def test_the_focus_cases_give_what_chrome_gives(session: _Session, cases: str) -
     assert not failed, value
     as_chrome = json.loads((tests / "data" / f"{cases}.json").read_text(encoding="utf-8"))
     assert json.loads(json.loads(value)) == as_chrome["cases"]
+    assert session.close() == 0
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        pytest.param(
+            b"const high = new Image(); high.fetchPriority = 'high'; high.src = lazy.src;", id="another-element"
+        ),
+        pytest.param(b"lazy.fetchPriority = 'high'; lazy.style.top = 0;", id="its-own-later-hint"),
+    ],
+)
+def test_a_lazy_image_that_waits_goes_with_the_priority_of_what_starts_it(session: _Session, script: bytes) -> None:
+    session.start()
+    _respond(session, 0, _DOCUMENT_URL, "text/html")
+    image = b"<img id=lazy loading=lazy src=image width=9 height=9 style='position: absolute; top: 9000px'>"
+    _body(session, 0, b"<!doctype html><link rel=icon href='data:,'><body>" + image)
+    assert session.receive()[0] == _CREDIT
+    _end(session, 0)
+    assert session.receive() == (_LOADED, _DOCUMENT)
+
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + script)
+    while (message := session.receive())[0] != _REQUEST:
+        assert message[0] == _EVALUATED
+    # Chrome's network log has MEDIUM for both, where a lazy image alone has LOWEST. The byte is one more than the
+    # net::RequestPriority.
+    kind, priority = message[1][16], message[1][21]
+    assert (kind, priority) == (_IMAGE_KIND, 5)
     assert session.close() == 0
 
 

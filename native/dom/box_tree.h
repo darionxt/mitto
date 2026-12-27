@@ -151,6 +151,7 @@
 
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_property_value_set.h"
+#include "mitto/dom/heap_vector.h"
 #include "mitto/dom/layout_tree_builder.h"
 #include "mitto/dom/list_item_ordinal.h"
 #include "mitto/fonts/font_selector.h"
@@ -344,7 +345,12 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   // Whether something around the document keeps scrollbars from its viewport.
   bool ForbidsScrollbars() const;
 
-  void Rebuild();
+  // HTMLFieldSetElement::DidRecalcStyle() for those of the last update: a
+  // fieldset gets other boxes if a child does, as another legend may be the
+  // rendered one then. Only what is in it does if it is `element_in_layout`.
+  void ReattachFieldsets(const Element* element_in_layout);
+  // `element_in_layout` is the one whose box is being laid out, if any.
+  void Rebuild(const Element* element_in_layout = nullptr);
   // Brings up to date what goes by the styles in `element`, which a layout has
   // changed.
   void DidUpdateStylesInLayout(const Element& element);
@@ -383,6 +389,9 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   // The container that layout gave a size last, until LoadImages(). So the
   // styles in it are final, but for what is in another one in it.
   cppgc::Member<Element> sized_container_;
+  // The fieldsets that have had their style since the last Rebuild(), each
+  // after those that it is in.
+  HeapVector<Element> fieldsets_;
   // The body that the last update saw.
   cppgc::WeakMember<const Element> body_of_root_;
   // The element that UpdateForOutOfFlow() is at, whose box is being laid out.
@@ -397,8 +406,6 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   bool do_texts_wait_ = false;
   // Whether every box is marked for its font since the last layout.
   bool are_fonts_marked_ = false;
-  // Whether no layout yet had a body.
-  bool is_first_layout_with_body_ = true;
   bool has_position_try_fallbacks_ = false;
   // The tactics of position-try-fallbacks as declarations.
   TryValueFlips try_value_flips_;
@@ -422,6 +429,10 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
 // the page's content (AIPageContentAgent::ContentBuilder::Build()), which opens
 // each display lock that find-in-page can open.
 bool IsInHiddenContent(const Element& element);
+
+// Element::SkipStyleRecalcForContainer(), for the new box of `element`: whether
+// what is in it waits for the size that layout gives it.
+bool HasContentThatWaits(const Element& element, const LayoutObject& box);
 
 }  // namespace mitto
 

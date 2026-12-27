@@ -42,6 +42,9 @@
 #include <optional>
 #include <string>
 
+#include "base/check.h"
+#include "mitto/bindings/exception_state.h"
+#include "mitto/dom/data_transfer.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/editor.h"
@@ -50,7 +53,9 @@
 #include "mitto/dom/frame_selection.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_element_factory.h"
+#include "mitto/dom/html_input_element.h"
 #include "mitto/dom/input_event.h"
+#include "mitto/dom/input_type.h"
 #include "mitto/dom/list_item_ordinal.h"
 #include "mitto/dom/local_caret_rect.h"
 #include "mitto/dom/node.h"
@@ -58,16 +63,20 @@
 #include "mitto/dom/position.h"
 #include "mitto/dom/position_units.h"
 #include "mitto/dom/pseudo_class_state.h"
+#include "mitto/dom/range.h"
 #include "mitto/dom/selection_for_undo_step.h"
 #include "mitto/dom/selection_template.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/text_control_element.h"
 #include "mitto/dom/visible_position.h"
+#include "mitto/dom/visible_selection.h"
 #include "mitto/dom/visible_units.h"
 #include "mitto/layout/caret_rect.h"
 #include "mitto/layout/inline/offset_mapping.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/style/computed_style.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 
@@ -206,6 +215,17 @@ const Element* BlockAround(const Position& position) {
                                          : nullptr;
 }
 
+template <typename Strategy>
+Element* TableElementJustBeforeAlgorithm(
+    const PositionTemplate<Strategy>& position) {
+  const PositionTemplate<Strategy> upstream =
+      MostBackwardCaretPosition(position);
+  return IsDisplayInsideTable(upstream.AnchorNode()) &&
+                 upstream.AtLastEditingPositionForNode()
+             ? static_cast<Element*>(upstream.AnchorNode())
+             : nullptr;
+}
+
 }  // namespace
 
 Node* HighestNodeToRemoveInPruning(Node* node, const Node* exclude_node) {
@@ -270,11 +290,11 @@ Element* TableElementJustAfter(const Position& position) {
 }
 
 Element* TableElementJustBefore(const Position& position) {
-  const Position upstream = MostBackwardCaretPosition(position);
-  return IsDisplayInsideTable(upstream.AnchorNode()) &&
-                 upstream.AtLastEditingPositionForNode()
-             ? static_cast<Element*>(upstream.AnchorNode())
-             : nullptr;
+  return TableElementJustBeforeAlgorithm(position);
+}
+
+Element* TableElementJustBefore(const PositionInFlatTree& position) {
+  return TableElementJustBeforeAlgorithm(position);
 }
 
 Node* EnclosingNodeOfType(const Position& position,
@@ -626,16 +646,87 @@ bool DispatchBeforeInput(Node& target,
   return target.DispatchEvent(event);
 }
 
+Range* CreateRange(Document& document,
+                   const Position& start,
+                   const Position& end) {
+  Range* const range = Range::Create(document);
+  bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+  range->SetStart(start.ComputeContainerNode(),
+                  start.ComputeOffsetInContainerNode(), exception_state);
+  range->SetEnd(end.ComputeContainerNode(), end.ComputeOffsetInContainerNode(),
+                exception_state);
+  DCHECK(!exception_state.HadException());
+  return range;
+}
+
+Range* RangeFromCurrentSelection(const Node& target) {
+  if (!IsRichlyEditable(target)) {
+    return nullptr;
+  }
+  Document& document = target.GetDocument();
+  document.UpdateStyleAndLayout();
+  const VisibleSelection selection =
+      VisibleSelection(document.EnsureFrameSelection().GetSelectionInDomTree());
+  return selection.IsNone()
+             ? nullptr
+             : CreateRange(document,
+                           selection.Start().ParentAnchoredEquivalent(),
+                           selection.End().ParentAnchoredEquivalent());
+}
+
+bool DispatchBeforeInputDataTransfer(Element& target,
+                                     InputEvent::Kind kind,
+                                     DataTransfer* data_transfer) {
+  target.GetDocument().UpdateStyleAndLayoutTree();
+  const bool has_data = data_transfer && !IsRichlyEditable(target);
+  InputEvent* const event =
+      has_data ? InputEvent::CreateBeforeInput(
+                     kind,
+                     std::optional<std::u16string>(
+                         data_transfer->GetData(u"text/plain")),
+                     RangeFromCurrentSelection(target))
+               : InputEvent::CreateBeforeInput(
+                     kind, data_transfer, RangeFromCurrentSelection(target));
+  event->SetTrusted(true);
+  return target.DispatchEvent(event);
+}
+
+bool IsInPasswordField(const Position& position) {
+  const TextControlElement* const text_control = EnclosingTextControl(position);
+  return text_control && IsHTMLElementNamed(*text_control, u"input") &&
+         static_cast<const HTMLInputElement*>(text_control)
+             ->GetInputType()
+             .IsPasswordInputType();
+}
+
 void DispatchInputEventEditableContentChanged(
     Element* start_root,
     Element* end_root,
     InputEvent::Kind kind,
-    const std::optional<std::u16string>& data) {
+    const std::optional<std::u16string>& data,
+    DataTransfer* data_transfer) {
+  // DispatchEditableContentChangedEvents().
   if (start_root) {
-    DispatchScopedEvent(*start_root, *InputEvent::CreateInput(kind, data));
+    start_root->NotifyEditableContentChanged();
   }
   if (end_root && end_root != start_root) {
-    DispatchScopedEvent(*end_root, *InputEvent::CreateInput(kind, data));
+    end_root->NotifyEditableContentChanged();
+  }
+
+  const auto dispatch = [&](Element& root) {
+    const bool use_data_transfer =
+        data_transfer && !EnclosingTextControl(&root);
+    DispatchScopedEvent(
+        root,
+        *InputEvent::CreateInput(
+            kind, use_data_transfer ? std::optional<std::u16string>() : data,
+            use_data_transfer ? data_transfer : nullptr));
+  };
+  if (start_root) {
+    dispatch(*start_root);
+  }
+  if (end_root && end_root != start_root) {
+    dispatch(*end_root);
   }
 }
 

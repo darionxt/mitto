@@ -47,6 +47,7 @@
 //           (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
 // Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2010 Apple Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -134,6 +135,7 @@
 // Upstream: third_party/blink/renderer/core/dom/pseudo_element.cc
 // Upstream: third_party/blink/renderer/core/dom/text.cc
 // Upstream: third_party/blink/renderer/core/frame/local_frame_view.cc
+// Upstream: third_party/blink/renderer/core/html/forms/html_field_set_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_html_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_slot_element.cc
 // Upstream: third_party/blink/renderer/core/layout/adjust_for_absolute_zoom.h
@@ -205,6 +207,7 @@
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/list/list_marker.h"
 #include "mitto/layout/scrollbars.h"
+#include "mitto/layout/svg/layout_svg_root.h"
 #include "mitto/style/anchor_evaluator.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
@@ -226,6 +229,23 @@ namespace {
 PhysicalSize AdjustForAbsoluteZoom(const PhysicalSize& size, float zoom) {
   return PhysicalSize(LayoutUnit(size.width / zoom),
                       LayoutUnit(size.height / zoom));
+}
+
+// HTMLFieldSetElement's: whether a layout child of `parent` gets another box.
+bool WillReattachChildLayoutObject(const Element& parent) {
+  for (const Node* const child : traversal::Children(parent)) {
+    if (child->BoxState().needs_reattach) {
+      return true;
+    }
+    if (!child->IsElementNode() || !child->BoxState().child_needs_reattach) {
+      continue;
+    }
+    if (traversal::HasDisplayContentsStyle(*child) &&
+        WillReattachChildLayoutObject(static_cast<const Element&>(*child))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // StyleResolver::StyleForViewport(), before the document's elements have a say
@@ -380,6 +400,7 @@ void BoxTree::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(view_);
   visitor->Trace(style_images_);
   visitor->Trace(sized_container_);
+  visitor->Trace(fieldsets_);
   visitor->Trace(body_of_root_);
   visitor->Trace(innermost_hiding_element_);
   visitor->Trace(positioned_element_);
@@ -395,7 +416,9 @@ bool BoxTree::Update() {
   }
   version_ = version;
   view_->DropHitTestLayers();
-  if (!view_->HasStyle()) {
+  // The zoom is another one once that of a frame's element is.
+  if (!view_->HasStyle() ||
+      view_->Style().EffectiveZoom() != style_engine_->InitialZoom()) {
     view_->SetStyle(StyleForViewport(*style_engine_));
   }
 
@@ -462,8 +485,12 @@ void BoxTree::Layout(const PhysicalSize& size) {
   are_fonts_marked_ = false;
   view_->DropHitTestLayers();
   // LocalFrameView::PerformLayout().
-  if (is_first_layout_with_body_ && document_->Body()) {
-    is_first_layout_with_body_ = false;
+  Element* const body = document_->Body();
+  if (LayoutObject* const box = body ? body->GetLayoutObject() : nullptr;
+      box && box->IsFrameSet()) {
+    box->SetChildNeedsLayout();
+  }
+  if (document_->IsFirstLayoutWithBody()) {
     if (Scrollbars* const scrollbars = view_->GetScrollbars()) {
       scrollbars->ForceVerticalForFirstLayout(*view_);
     }
@@ -486,8 +513,10 @@ void BoxTree::Layout(const PhysicalSize& size) {
   // DelayScrollOffsetClampScope's end.
   if (FrameScrolling* const frame_scrolling =
           document_->ExistingFrameScrolling()) {
-    frame_scrolling->RestoreHiddenViewport(*view_);
     frame_scrolling->ClampScrollOffsets();
+  }
+  if (document_->MayScrollSnap()) {
+    document_->EnsureFrameScrolling().SetNeedsSnapUpdate();
   }
   view_->UpdateStickyPositions(*view_);
   // LocalFrameView::PerformPostLayoutTasks().
@@ -584,7 +613,7 @@ bool BoxTree::UpdateForOutOfFlow(Element& element,
 }
 
 void BoxTree::DidUpdateStylesInLayout(const Element& element) {
-  Rebuild();
+  Rebuild(&element);
   Element& root = *document_->DocumentElement();
   if (has_list_items_) {
     list_item_ordinal::Numbering numbering;
@@ -729,6 +758,9 @@ void BoxTree::DidUpdateStyle(Element& element,
                              const ComputedStyle& style,
                              std::vector<Node*>& children) {
   const bool hides_content = HidesContent(style);
+  if (element.HasHTMLTagName(u"fieldset")) {
+    fieldsets_.push_back(&element);
+  }
   if (style_images_) {
     if (element.BoxStyle() != &style) {
       AddImages(element, kPseudoIdNone, style);
@@ -1350,6 +1382,9 @@ void BoxTree::UpdateStyleOfBox(Element& element,
   if (box.IsStickyPositioned()) {
     view_->SetHasStickyBoxes(true);
   }
+  if (style.ScrollInitialTarget() != EScrollInitialTarget::kNone) {
+    document_->SetMayHaveScrollInitialTarget();
+  }
 }
 
 bool BoxTree::ShouldStopBodyPropagation(const Element& element) const {
@@ -1461,6 +1496,7 @@ void BoxTree::PropagateStyleToViewport() {
   builder.SetOverscrollBehaviorY(from_root.OverscrollBehaviorY());
   builder.SetScrollBehavior(from_root.GetScrollBehavior());
   // PropagateScrollSnapStyleToViewport().
+  builder.SetScrollSnapType(from_root.GetScrollSnapType());
   builder.SetScrollPaddingTop(from_root.ScrollPaddingTop());
   builder.SetScrollPaddingRight(from_root.ScrollPaddingRight());
   builder.SetScrollPaddingBottom(from_root.ScrollPaddingBottom());
@@ -1474,20 +1510,54 @@ void BoxTree::PropagateStyleToViewport() {
 bool BoxTree::ForbidsScrollbars() const {
   // LayoutView::CalculateScrollbarModes(). Framesets can't scroll.
   const Element* const body = document_->Body();
-  if (body && body->HasHTMLTagName(u"frameset") && body->GetLayoutObject()) {
+  if (body && body->GetLayoutObject() &&
+      body->GetLayoutObject()->IsFrameSet()) {
     return true;
   }
+  // Overflow is always hidden when stand-alone SVG documents are embedded.
+  const Element* const root = document_->DocumentElement();
+  if (const auto* const svg_root =
+          root ? DynamicTo<LayoutSVGRoot>(root->GetLayoutObject()) : nullptr;
+      svg_root && svg_root->IsEmbeddedThroughFrameContainingSVGDocument()) {
+    return true;
+  }
+  // The attribute is HTMLFrameElementBase's, so that of an object doesn't
+  // count.
   const Window* const window = document_->DefaultView();
-  const Element* const owner = window ? window->FrameElement() : nullptr;
+  const Frame* const frame = window ? window->GetFrame() : nullptr;
+  const Element* const owner = frame ? frame->Owner() : nullptr;
   const std::u16string* const scrolling =
-      owner ? owner->FindAttribute(u"scrolling") : nullptr;
+      owner && (owner->HasHTMLTagName(u"iframe") ||
+                owner->HasHTMLTagName(u"frame"))
+          ? owner->FindAttribute(u"scrolling")
+          : nullptr;
   return scrolling &&
          (base::EqualsCaseInsensitiveASCII(*scrolling, u"off") ||
           base::EqualsCaseInsensitiveASCII(*scrolling, u"noscroll") ||
           base::EqualsCaseInsensitiveASCII(*scrolling, u"no"));
 }
 
-void BoxTree::Rebuild() {
+void BoxTree::ReattachFieldsets(const Element* element_in_layout) {
+  // Backwards, since a fieldset comes after what is in it in Blink.
+  while (!fieldsets_.empty()) {
+    Element& fieldset = *fieldsets_.back();
+    fieldsets_.pop_back();
+    if (!fieldset.BoxState().needs_reattach &&
+        (!fieldset.BoxState().child_needs_reattach ||
+         !WillReattachChildLayoutObject(fieldset))) {
+      continue;
+    }
+    if (&fieldset != element_in_layout) {
+      SetNeedsReattachLayoutTree(fieldset);
+    } else if (fieldset.GetLayoutObject()) {
+      // StyleEngine::ReattachContainerSubtree().
+      ReattachLayoutTreeChildren(fieldset);
+    }
+  }
+}
+
+void BoxTree::Rebuild(const Element* element_in_layout) {
+  ReattachFieldsets(element_in_layout);
   WhitespaceAttacher whitespace_attacher;
   Element& root = *document_->DocumentElement();
   if (NeedsRebuildLayoutTree(root, whitespace_attacher)) {
@@ -1554,14 +1624,11 @@ bool IsInHiddenContent(const Element& element) {
   return false;
 }
 
-namespace {
-
-// Element::SkipStyleRecalcForContainer(), for the new box of `element`: whether
-// what is in it waits for the size that layout gives it.
 bool HasContentThatWaits(const Element& element, const LayoutObject& box) {
   const ComputedStyle& style = box.Style();
   return CanMatchSizeContainerQueries(element, style) &&
-         box.ShouldApplyInlineSizeContainment() &&
+         // A display lock keeps styles from it before its container does.
+         !HidesContent(style) && box.ShouldApplyInlineSizeContainment() &&
          !traversal::IsRenderedInTopLayer(element, style) &&
          // Their boxes are beside the container's, so layout may not make them.
          !style.GetScrollMarkerGroup() &&
@@ -1569,6 +1636,8 @@ bool HasContentThatWaits(const Element& element, const LayoutObject& box) {
          (!element.IsHTMLElement() ||
           !static_cast<const HTMLElement&>(element).IsFormControlElement());
 }
+
+namespace {
 
 // Whether something in `element` has to do with counters, so that all are
 // counted again once it gets its style and its box.

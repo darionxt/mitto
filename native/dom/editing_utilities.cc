@@ -1,4 +1,7 @@
 // Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
+// Copyright (C) 2004, 2006, 2007 Apple Inc. All rights reserved.
+// Copyright (C) 2007 Alp Toker <alp@atoker.com>
+// Copyright (C) 2010 Torch Mobile (Beijing) Co. Ltd. All rights reserved.
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
 // reserved.
 //
@@ -52,6 +55,24 @@
 // Copyright (C) 2004, 2005, 2006, 2009 Apple Inc. All rights reserved.
 // Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
 // reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2003, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+// reserved.
+//           (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+//           (C) 2000 Stefan Schimanski (1Stein@gmx.de)
+// Copyright (C) 2004, 2005, 2006 Apple Computer, Inc.
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2007 Samuel Weinig (sam@webkit.org)
+// Copyright (C) 2008 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2012 Samsung Electronics. All rights reserved.
+// Copyright (C) 2004, 2005, 2008 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2007 Rob Buis <buis@kde.org>
+// Copyright (C) 2007 Eric Seidel <eric@webkit.org>
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -123,20 +144,26 @@
 // Upstream: third_party/blink/renderer/core/editing/editing_utilities.cc
 // Upstream: third_party/blink/renderer/core/dom/document.h
 // Upstream: third_party/blink/renderer/core/dom/document_fragment.h
+// Upstream: third_party/blink/renderer/core/dom/node.cc
 // Upstream: third_party/blink/renderer/core/dom/node.h
 // Upstream: third_party/blink/renderer/core/dom/element.h
 // Upstream: third_party/blink/renderer/core/dom/pseudo_element.h
 // Upstream: third_party/blink/renderer/core/dom/text.h
+// Upstream: third_party/blink/renderer/core/html/html_anchor_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_br_element.h
+// Upstream: third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_frame_element_base.h
 // Upstream: third_party/blink/renderer/core/html/html_hr_element.h
 // Upstream: third_party/blink/renderer/core/html/html_image_element.h
 // Upstream: third_party/blink/renderer/core/html/html_meter_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_object_element.h
+// Upstream: third_party/blink/renderer/core/html/html_plugin_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_plugin_element.h
 // Upstream: third_party/blink/renderer/core/html/html_progress_element.h
 // Upstream: third_party/blink/renderer/core/html/forms/html_form_control_element_with_state.h
+// Upstream: third_party/blink/renderer/core/html/forms/html_input_element.cc
 // Upstream: third_party/blink/renderer/core/html/forms/html_output_element.h
+// Upstream: third_party/blink/renderer/core/svg/svg_a_element.cc
 // Upstream: third_party/blink/renderer/core/editing/visible_units.cc
 
 #include "mitto/dom/editing_utilities.h"
@@ -156,6 +183,7 @@
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_output_element.h"
 #include "mitto/dom/html_plugin_element.h"
+#include "mitto/dom/html_select_element.h"
 #include "mitto/dom/node_traversal.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/position_iterator.h"
@@ -230,6 +258,25 @@ bool IsBlockFlowElement(const Node& node) {
 // The node that says whether a position in `node` is editable.
 const Node* NodeForEditability(const Node* node) {
   return IsDisplayInsideTable(node) ? node->ParentNode() : node;
+}
+
+// Whether no selection starts on `element` or in it by what the element is, as
+// the CanStartSelection() of Blink's elements has it: an image, a button, a
+// select, what plays media, an input that is no text field, a canvas and a
+// plugin that show none of their content, and a link, which is dragged in its
+// place, unless it is editable.
+bool NeverStartsSelection(const Element& element) {
+  if (element.HasHTMLTagName(u"input")) {
+    return !pseudo_class_state::IsTextField(element);
+  }
+  if (element.HasHTMLTagName(u"canvas") || element.HasHTMLTagName(u"object") ||
+      element.HasHTMLTagName(u"embed")) {
+    return !HTMLPlugInElement::LaysOutChildren(element);
+  }
+  return element.HasHTMLTagName(u"img") || element.HasHTMLTagName(u"button") ||
+         element.HasHTMLTagName(u"select") ||
+         element.HasHTMLTagName(u"video") || element.HasHTMLTagName(u"audio") ||
+         (pseudo_class_state::IsLink(element) && !IsEditable(element));
 }
 
 enum class EditableLevel : uint8_t { kEditable, kRichlyEditable };
@@ -454,12 +501,12 @@ Element* TabSpanElementOf(const Node& node) {
                                              : nullptr;
 }
 
-Element* CreateTabSpanElement(Document& document) {
+Element* CreateTabSpanElement(Document& document, const std::u16string& tabs) {
   // Make the span to hold the tab.
   Element* const span_element = CreateHTMLElement(document, u"span");
   span_element->SetAttributeWithoutValidation(u"style", u"white-space:pre");
   // Add tab text to that span.
-  span_element->ParserAppendChild(Text::Create(document, u"\t"));
+  span_element->ParserAppendChild(Text::Create(document, tabs));
   return span_element;
 }
 
@@ -493,12 +540,52 @@ PositionWithAffinity AdjustForEditingBoundary(
   const Position adjusted_position = IsEditable(*position.AnchorNode())
                                          ? position.ToOffsetInAnchor()
                                          : position;
+  const Position forward = MostForwardCaretPosition(
+      adjusted_position, EditingBoundaryCrossingRule::kCanCross);
+  if (IsEditable(*forward.ComputeContainerNode())) {
+    return PositionWithAffinity(forward);
+  }
+  const Position backward = MostBackwardCaretPosition(
+      adjusted_position, EditingBoundaryCrossingRule::kCanCross);
+  if (IsEditable(*backward.ComputeContainerNode())) {
+    return PositionWithAffinity(backward);
+  }
   return PositionWithAffinity(adjusted_position,
                               position_with_affinity.Affinity());
 }
 
 PositionWithAffinity AdjustForEditingBoundary(const Position& position) {
   return AdjustForEditingBoundary(PositionWithAffinity(position));
+}
+
+bool CanStartSelection(const Node& node) {
+  for (const Node* current = &node; current;
+       current = FlatTreeTraversal::Parent(*current)) {
+    if (current->IsElementNode() &&
+        NeverStartsSelection(static_cast<const Element&>(*current))) {
+      return false;
+    }
+    if (IsEditable(*current)) {
+      return true;
+    }
+    const LayoutObject* const layout_object = current->GetLayoutObject();
+    if (!layout_object) {
+      continue;
+    }
+    const ComputedStyle& style = layout_object->Style();
+    const EUserSelect user_select = style.UsedUserSelect();
+    if (user_select == EUserSelect::kNone) {
+      return false;
+    }
+    // We allow selections to begin within |user-select: text/all| sub trees
+    // but not if the element is draggable.
+    if (style.UserDrag() != EUserDrag::kElement &&
+        (user_select == EUserSelect::kText ||
+         user_select == EUserSelect::kAll)) {
+      return true;
+    }
+  }
+  return true;
 }
 
 const Element* EnclosingBlockFlowElement(const Node& node) {
@@ -807,6 +894,25 @@ Position NextVisuallyDistinctCandidate(const Position& position,
 PositionInFlatTree NextVisuallyDistinctCandidate(
     const PositionInFlatTree& position,
     EditingBoundaryCrossingRule rule) {
+  // From right before a select, Blink's walk goes into its shadow tree and ends
+  // there. The tree has no boxes here but those of a list's options.
+  const Node* const node = position.AnchorNode();
+  if (node && IsHTMLElementNamed(*node, u"select") &&
+      !position.ComputeEditingOffset()) {
+    const bool is_drop_down =
+        static_cast<const HTMLSelectElement*>(node)->UsesMenuList();
+    if (is_drop_down || !node->HasChildren()) {
+      // A drop-down shows a text there. A caret in an editing host goes past
+      // it, as it is not editable, but only if the user can select it.
+      const LayoutObject* const box = node->GetLayoutObject();
+      const bool goes_past =
+          is_drop_down && rule == EditingBoundaryCrossingRule::kCanSkipOver &&
+          IsEditablePosition(position) && box && !box->Style().IsInert() &&
+          box->Style().UserSelect() != EUserSelect::kNone;
+      return goes_past ? PositionInFlatTree::AfterNode(*node)
+                       : PositionInFlatTree();
+    }
+  }
   return VisuallyDistinctCandidate(position, rule, WalkDirection::kForward);
 }
 

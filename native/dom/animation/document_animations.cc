@@ -52,6 +52,8 @@
 #include "mitto/dom/script_forbidden_scope.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/svg/layout_svg_transformable_container.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-microtask-queue.h"
@@ -278,8 +280,22 @@ bool DocumentAnimations::StartAtFrameTime(
            effect->CanStartOnCompositor() &&
            !HasIncompatibleAnimations(*animation);
   };
+  // An inner `svg` or a `use` may still have the transform of an `x` that is
+  // gone.
+  const auto waits_for_layout = [](const Animation* animation) {
+    const KeyframeEffect* const effect = animation->GetKeyframeEffect();
+    const Element* const target = effect ? effect->EffectTarget() : nullptr;
+    const auto* const container =
+        target ? DynamicTo<LayoutSVGTransformableContainer>(
+                     target->GetLayoutObject())
+               : nullptr;
+    return container && container->NeedsLayout() &&
+           container->HasAdditionalTransform();
+  };
   document_->UpdateStyleAndLayoutTree();
-  if (std::ranges::none_of(animations, can_start)) {
+  if (std::ranges::none_of(animations, [&](const Animation* animation) {
+        return can_start(animation) || waits_for_layout(animation);
+      })) {
     return false;
   }
   // Blink asks once the frame is painted.

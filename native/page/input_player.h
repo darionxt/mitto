@@ -38,21 +38,18 @@ namespace mitto {
 
 // What the main thread does for one sample of a call, or at its end.
 struct InputStep {
-  // The time of a pause has come, which only finds out whether the window is
-  // still there.
+  // The time of a pause has come, or of a move outside the viewport, which only
+  // finds out whether the window is still there.
   struct Pause {};
+  // A move in the viewport that Chrome's browser process keeps to itself. It
+  // finds that out too, and shows the cursor.
+  struct KeptMove {};
   struct SetClipboard {
     std::string text;
   };
   // The player waits until Continue() or Stop() answers.
   struct NeedFocus {
     std::string selector;
-  };
-  // The player waits until GoTo() or Stop() answers where the place is that is
-  // `offset` CSS pixels from the middle of an element.
-  struct NeedPlace {
-    std::string selector;
-    gfx::Vector2d offset;
   };
   // The call can't go on, and nothing of what is left of it comes.
   struct Refuse {
@@ -101,10 +98,10 @@ struct InputStep {
   uint64_t call = 0;
   uint64_t window = 0;
   std::variant<Pause,
+               KeptMove,
                WebKeyboardEvent,
                SetClipboard,
                NeedFocus,
-               NeedPlace,
                Refuse,
                Mouse,
                Wheel,
@@ -112,15 +109,6 @@ struct InputStep {
                End,
                Locate>
       what;
-};
-
-// The main thread's answer to a step that the player waits behind.
-struct InputAnswer {
-  uint64_t call = 0;
-  // Whether the call goes on, or has failed.
-  bool goes_on = false;
-  // Where in the viewport a NeedPlace is, in CSS pixels.
-  std::optional<gfx::Point> place;
 };
 
 class InputPlayer {
@@ -143,9 +131,6 @@ class InputPlayer {
   // The main thread's answers. An element that `call` waits for has the focus,
   // so it goes on, and the next wait counts from now.
   void Continue(uint64_t call);
-  // `place` is where `call` moves the mouse to, in CSS pixels, and the next
-  // wait counts from now.
-  void GoTo(uint64_t call, const gfx::Point& place);
   // `call` has failed, and the page gets nothing of what is left of it.
   void Stop(uint64_t call);
 

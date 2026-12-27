@@ -16706,6 +16706,7 @@ Files:
   native/dom/color_input_type.h
   native/dom/css_style_declaration.cc
   native/dom/css_style_declaration.h
+  native/dom/current_input_event.cc
   native/dom/data_object.cc
   native/dom/data_object.h
   native/dom/data_object_item.cc
@@ -16735,6 +16736,9 @@ Files:
   native/dom/dom_matrix_read_only.h
   native/dom/dom_timer.cc
   native/dom/dom_timer.h
+  native/dom/drag_operation.h
+  native/dom/editing_style.cc
+  native/dom/editing_style.h
   native/dom/editing_utilities.cc
   native/dom/editor.h
   native/dom/element_geometry.cc
@@ -16748,6 +16752,8 @@ Files:
   native/dom/event_factory.h
   native/dom/event_queue_scope.cc
   native/dom/event_queue_scope.h
+  native/dom/event_timing_queue.cc
+  native/dom/event_timing_queue.h
   native/dom/execution_context.h
   native/dom/file_error.cc
   native/dom/file_error.h
@@ -16778,6 +16784,8 @@ Files:
   native/dom/html_anchor_element.h
   native/dom/html_data_list_element.cc
   native/dom/html_data_list_element.h
+  native/dom/html_dimension.cc
+  native/dom/html_dimension.h
   native/dom/html_input_element.cc
   native/dom/html_input_element.h
   native/dom/html_link_element.cc
@@ -16829,6 +16837,7 @@ Files:
   native/dom/performance.h
   native/dom/performance_entry.cc
   native/dom/performance_entry.h
+  native/dom/performance_event_timing.cc
   native/dom/performance_navigation.cc
   native/dom/performance_navigation.h
   native/dom/performance_resource_timing.cc
@@ -16980,6 +16989,7 @@ Files:
   native/style/css_to_length_conversion_data.cc
   native/style/css_to_length_conversion_data.h
   native/style/interpolation/composite_operation.h
+  native/style/interpolation/interpolable_transform.cc
   native/style/length_functions.cc
   native/style/length_functions.h
   native/style/shadow_list.cc
@@ -17034,16 +17044,17 @@ Copyright (C) 2009 Google Inc. All rights reserved.
 Copyright 2006-2008 the V8 project authors. All rights reserved.
 Copyright (C) 2008, 2009, 2011 Google Inc. All rights reserved.
 Copyright (C) 2007-2009 Google Inc. All rights reserved.
+Copyright (C) 2013 Apple Inc. All rights reserved.
 Copyright (c) 2010 Google Inc. All rights reserved.
 Copyright (c) 2010, Google Inc. All rights reserved.
 Copyright (C) 2008, 2011 Apple Inc. All Rights Reserved.
+Copyright (C) 2012 Intel Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2013 Samsung Electronics. All rights reserved.
 Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies).
 Copyright (C) 2010 Apple Inc. All rights reserved.
 Copyright (c) 2009, Google Inc. All rights reserved.
-Copyright (C) 2013 Apple Inc. All rights reserved.
 Copyright (c) 2012, Google Inc. All rights reserved.
 Copyright (C) 2012 Samsung Electronics. All rights reserved.
 Copyright (C) 2010, 2012 Google Inc. All rights reserved.
@@ -17051,7 +17062,6 @@ Copyright (C) 2016 Google Inc. All rights reserved.
 Copyright (C) 2008 Apple Inc. All Rights Reserved.
 Copyright (C) 2009, 2012 Google Inc. All rights reserved.
 Copyright (C) 2012 Intel Corporation. All rights reserved.
-Copyright (C) 2012 Intel Inc. All rights reserved.
 Copyright (C) 2011,2012 Google Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
     reserved.
@@ -17295,6 +17305,8 @@ Files:
   native/dom/screen.h
   native/dom/selection.cc
   native/dom/selection.h
+  native/dom/smart_replace.cc
+  native/dom/smart_replace.h
   native/dom/xslt_unicode_sort.cc
   native/dom/xslt_unicode_sort.h
   native/fetch_rules.h
@@ -17355,6 +17367,7 @@ Copyright (C) 2012 Google Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All rights
     reserved.
 Copyright (C) 2007, 2009 Apple Inc. All rights reserved.
+Copyright (C) 2008 Tony Chang <idealisms@gmail.com>
 Copyright (C) 2007, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2007 Nicholas Shanks <webkit@nickshanks.com>
@@ -17755,6 +17768,8 @@ Files:
   native/dom/animation_frame_controller.h
   native/dom/break_blockquote_command.cc
   native/dom/break_blockquote_command.h
+  native/dom/clipboard_commands.cc
+  native/dom/clipboard_commands.h
   native/dom/compare_positions.cc
   native/dom/compare_positions.h
   native/dom/composite_edit_command.cc
@@ -17786,10 +17801,16 @@ Files:
   native/dom/dom_rect_list.h
   native/dom/dom_timer.cc
   native/dom/dom_timer.h
+  native/dom/drag_controller.cc
+  native/dom/drag_controller.h
   native/dom/edit_command.cc
   native/dom/edit_command.h
+  native/dom/edit_drag.cc
+  native/dom/edit_drag.h
   native/dom/editing_commands_utilities.cc
   native/dom/editing_commands_utilities.h
+  native/dom/editing_fragments.cc
+  native/dom/editing_fragments.h
   native/dom/editing_utilities.cc
   native/dom/editing_utilities.h
   native/dom/editor.cc
@@ -17862,6 +17883,8 @@ Files:
   native/dom/message_port.h
   native/dom/origin.cc
   native/dom/origin.h
+  native/dom/paragraph_copy.cc
+  native/dom/paragraph_copy.h
   native/dom/platform_locale.cc
   native/dom/platform_locale.h
   native/dom/position.cc
@@ -17880,15 +17903,25 @@ Files:
   native/dom/range.h
   native/dom/reading_flow.cc
   native/dom/reading_flow.h
+  native/dom/replace_selection_command.cc
+  native/dom/replace_selection_command.h
+  native/dom/replacement_fragment.cc
+  native/dom/replacement_fragment.h
   native/dom/resolved_url.cc
   native/dom/resolved_url.h
   native/dom/resource.cc
   native/dom/resource.h
+  native/dom/scripting_attributes.cc
+  native/dom/scripting_attributes.h
   native/dom/scroll_manager.cc
   native/dom/scroll_manager.h
   native/dom/search_input_type.cc
   native/dom/selection_adjuster.cc
   native/dom/selection_adjuster.h
+  native/dom/selection_controller.cc
+  native/dom/selection_controller.h
+  native/dom/selection_granularity.cc
+  native/dom/selection_granularity.h
   native/dom/selection_modifier.cc
   native/dom/selection_modifier.h
   native/dom/selection_modifier_line.cc
@@ -18017,7 +18050,11 @@ Copyright (C) 2006, 2007, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2005 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2005, 2006, 2008 Apple Inc. All rights reserved.
+Copyright (C) 2006, 2007, 2008 Apple Inc. All rights reserved.
+Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+Copyright (C) 2009 Igalia S.L.
 Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
+Copyright (C) 2006, 2007, 2008, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2008 Apple Inc. All rights reserved.
@@ -18025,21 +18062,32 @@ Copyright (C) 2009 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008, 2010, 2011 Apple Inc. All rights reserved.
 (C) 2007, 2008 Nikolas Zimmermann <zimmermann@kde.org>
-Copyright (C) 2006, 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007 Apple Inc.  All rights reserved.
 Copyright (C) 2008, 2009 Google Inc.
 Copyright (C) 2009 Apple Inc. All Rights Reserved.
 Copyright (C) 2008 Apple Inc. All Rights Reserved.
 Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2009 Google Inc. All rights reserved.
+Copyright (C) 2007, 2009, 2010 Apple Inc. All rights reserved.
+Copyright (C) 2008 Google Inc.
+Copyright (C) 2007, 2009 Apple Inc. All rights reserved.
+Copyright (C) 2011 Google Inc.
+Copyright (C) 2007 Apple Inc.  All rights reserved.
 Copyright (C) 2005, 2006, 2007 Apple, Inc.  All rights reserved.
+Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+    reserved.
+Copyright (C) 2004, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
     reserved.
+Copyright (C) 2004 Apple Computer, Inc.  All rights reserved.
+Copyright (C) 2008, 2009, 2010, 2011 Google Inc. All rights reserved.
+Copyright (C) 2011 Igalia S.L.
+Copyright (C) 2011 Motorola Mobility. All rights reserved.
+Copyright (C) 2004, 2006, 2007 Apple Inc. All rights reserved.
+Copyright (C) 2007 Alp Toker <alp@atoker.com>
+Copyright (C) 2010 Torch Mobile (Beijing) Co. Ltd. All rights reserved.
 Copyright (C) 2006, 2007 Apple, Inc.  All rights reserved.
 Copyright (C) 2012 Google, Inc.  All rights reserved.
-Copyright (C) 2006, 2007, 2008, 2011 Apple Inc. All rights reserved.
-Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
-Copyright (C) 2009 Igalia S.L.
 Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All rights
     reserved.
 Copyright (C) 2006 Alexey Proskuryakov (ap@webkit.org)
@@ -18047,9 +18095,6 @@ Copyright (C) 2012 Digia Plc. and/or its subsidiary(-ies)
 Copyright (C) 2009 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2009 Antonio Gomes <tonikitoo@webkit.org>
 All rights reserved.
-Copyright (C) 2008, 2009, 2010, 2011 Google Inc. All rights reserved.
-Copyright (C) 2011 Igalia S.L.
-Copyright (C) 2011 Motorola Mobility. All rights reserved.
 Copyright (C) 2012 Google Inc. All Rights Reserved.
 Copyright (C) 2006, 2007, 2009, 2010, 2011 Apple Inc. All rights reserved.
 Copyright (C) 1999 Lars Knoll (knoll@kde.org)
@@ -18061,23 +18106,15 @@ Copyright (C) 2010 Google Inc. All Rights Reserved.
 Copyright (C) 2008 Nuanti Ltd.
 Copyright (C) 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc. All rights
     reserved.
-Copyright (C) 2007 Apple Inc.  All rights reserved.
-Copyright (C) 2004, 2008, 2009, 2010 Apple Inc. All rights reserved.
-Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
-    reserved.
 Copyright (C) 2006, 2008, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2012 Research In Motion Limited. All rights reserved.
 Copyright (C) 2007, 2010, 2011, 2012, 2013 Apple Inc. All rights reserved.
 Copyright (C) 2010 Google Inc. All rights reserved.
-Copyright (C) 2004, 2006, 2007 Apple Inc. All rights reserved.
-Copyright (C) 2007 Alp Toker <alp@atoker.com>
-Copyright (C) 2010 Torch Mobile (Beijing) Co. Ltd. All rights reserved.
 Copyright (C) 2004, 2006, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)
 Copyright (C) 2004, 2005, 2006, 2008 Apple Inc. All rights reserved.
-Copyright (C) 2004 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2005, 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2007 Henry Mason (hmason@mac.com)
 Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
@@ -18086,18 +18123,19 @@ Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights
 Copyright (C) 2009, 2011 Google Inc. All Rights Reserved.
 Copyright (C) 2004, 2005, 2006, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2012 Apple Inc. All rights reserved.
+Copyright (C) 2009, 2010, 2011 Google Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2011, 2012 Apple Inc.
     All rights reserved.
 Copyright (C) 2009 Torch Mobile, Inc.
 Copyright (C) 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2006, 2008, 2010 Apple Inc. All rights reserved.
+Copyright (C) 2004, 2005, 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012 Apple Inc. All
     rights reserved.
 Copyright (C) 2005 Alexey Proskuryakov.
 Copyright (C) 2004, 2006, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2013 Intel Corporation. All rights reserved.
 Portions Copyright (c) 2011 Motorola Mobility, Inc.  All rights reserved.
-Copyright (C) 2004, 2005, 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2006, 2007, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2013 Google, Inc.
 Copyright (C) 2007 Alexey Proskuryakov <ap@webkit.org>
@@ -18126,7 +18164,6 @@ Copyright (C) 2007 Eric Seidel <eric@webkit.org>
 Copyright (C) 2003, 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2009, 2012 Google Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2007, 2009 Apple Inc. All rights reserved.
-Copyright (C) 2007, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) Research In Motion Limited 2010. All rights reserved.
 Copyright (C) 2011 Google, Inc.  All rights reserved.
@@ -18285,12 +18322,14 @@ Files:
   native/dom/performance_measure.h
   native/dom/position_iterator.cc
   native/dom/position_iterator.h
+  native/dom/presentational_hints.cc
   native/dom/shadow_root.cc
   native/dom/shadow_root.h
   native/dom/storage.cc
   native/dom/storage.h
   native/dom/storage_event.cc
   native/dom/storage_event.h
+  native/dom/svg_resource_document.cc
   native/dom/transform_source.cc
   native/dom/transform_source.h
   native/dom/tree_scope.cc
@@ -18562,6 +18601,8 @@ Files:
   native/dom/html_tree_builder.h
   native/dom/media_device_info.cc
   native/dom/media_device_info.h
+  native/dom/paragraph_copy.cc
+  native/dom/paragraph_copy.h
 
 Copyright (C) 2011 Google, Inc. All Rights Reserved.
 Copyright (C) 2009 Google Inc. All Rights Reserved.
@@ -18851,11 +18892,15 @@ OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
 Files:
+  native/dom/editing_style.cc
+  native/dom/editing_style.h
   native/dom/markup_serializer.cc
   native/dom/markup_serializer.h
   native/dom/xml_http_request_progress_event_throttle.cc
   native/dom/xml_http_request_progress_event_throttle.h
 
+Copyright (C) 2007, 2008, 2009 Apple Computer, Inc.
+Copyright (C) 2010, 2011 Google Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc. All
     rights reserved. Copyright (C) 2009, 2010 Google Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc. All rights
@@ -19186,6 +19231,8 @@ Files:
   native/layout/scrollable_area.h
   native/layout/scrollbars.cc
   native/layout/scrollbars.h
+  native/layout/snap_container.cc
+  native/layout/snap_container.h
   native/layout/sticky_position.cc
   native/layout/sticky_position.h
   native/style/style_resolver_state.cc
@@ -19355,6 +19402,8 @@ Files:
   native/dom/cdata_section.h
   native/dom/character_data.cc
   native/dom/character_data.h
+  native/dom/clipboard_event.cc
+  native/dom/clipboard_event.h
   native/dom/comment.cc
   native/dom/comment.h
   native/dom/counter_directives.cc
@@ -19478,6 +19527,8 @@ Files:
   native/dom/html_form_element.h
   native/dom/html_frame_owner_element.cc
   native/dom/html_frame_owner_element.h
+  native/dom/html_frame_set_element.cc
+  native/dom/html_frame_set_element.h
   native/dom/html_head_element.cc
   native/dom/html_head_element.h
   native/dom/html_heading_element.cc
@@ -19540,6 +19591,8 @@ Files:
   native/dom/inline_style_sheet_cache.h
   native/dom/input_type.cc
   native/dom/input_type.h
+  native/dom/intersection_observer_controller.cc
+  native/dom/intersection_observer_controller.h
   native/dom/keyboard_event.cc
   native/dom/keyboard_event.h
   native/dom/keyboard_event_manager.cc
@@ -19590,6 +19643,8 @@ Files:
   native/dom/node_traversal.h
   native/dom/origin.cc
   native/dom/origin.h
+  native/dom/paragraph_copy.cc
+  native/dom/paragraph_copy.h
   native/dom/performance_timing.cc
   native/dom/permissions_policy.cc
   native/dom/permissions_policy.h
@@ -19629,10 +19684,13 @@ Files:
   native/dom/script_element_base.h
   native/dom/script_loader.cc
   native/dom/script_loader.h
+  native/dom/scripting_attributes.cc
+  native/dom/scripting_attributes.h
   native/dom/scroll_manager.cc
   native/dom/scroll_manager.h
   native/dom/select_type.cc
   native/dom/select_type.h
+  native/dom/selection_controller.cc
   native/dom/selector_checker.cc
   native/dom/selector_checker.h
   native/dom/shadow_root.cc
@@ -19666,6 +19724,8 @@ Files:
   native/dom/svg_element.cc
   native/dom/svg_element.h
   native/dom/svg_element_geometry.cc
+  native/dom/svg_element_rare_data.cc
+  native/dom/svg_element_rare_data.h
   native/dom/svg_elements.cc
   native/dom/svg_elements.h
   native/dom/svg_fe_image_element.cc
@@ -19679,9 +19739,13 @@ Files:
   native/dom/svg_length.h
   native/dom/svg_lists.cc
   native/dom/svg_lists.h
+  native/dom/svg_resource_document.cc
+  native/dom/svg_resource_document.h
   native/dom/svg_style_element.cc
   native/dom/svg_style_element.h
   native/dom/svg_text_content_element.cc
+  native/dom/svg_text_path_element.cc
+  native/dom/svg_text_path_element.h
   native/dom/svg_transforms.cc
   native/dom/svg_transforms.h
   native/dom/svg_uri_reference.cc
@@ -19694,6 +19758,8 @@ Files:
   native/dom/text_control_element.h
   native/dom/transform_source.cc
   native/dom/transform_source.h
+  native/dom/tree_scope.cc
+  native/dom/tree_scope.h
   native/dom/tree_walker.cc
   native/dom/tree_walker.h
   native/dom/type_ahead.cc
@@ -19791,10 +19857,13 @@ Files:
   native/layout/outline_rects.h
   native/layout/paint_layer.cc
   native/layout/paint_layer.h
+  native/layout/paint_properties.cc
   native/layout/position_for_point.cc
   native/layout/position_for_point.h
   native/layout/scrollable_area.cc
   native/layout/scrollable_area.h
+  native/layout/snap_coordinator.cc
+  native/layout/snap_coordinator.h
   native/layout/sticky_position.cc
   native/layout/sticky_position.h
   native/layout/svg/layout_svg_block.cc
@@ -19803,16 +19872,22 @@ Files:
   native/layout/svg/layout_svg_container.h
   native/layout/svg/layout_svg_hidden_container.cc
   native/layout/svg/layout_svg_hidden_container.h
+  native/layout/svg/layout_svg_image.cc
+  native/layout/svg/layout_svg_image.h
   native/layout/svg/layout_svg_inline.cc
   native/layout/svg/layout_svg_inline.h
   native/layout/svg/layout_svg_inline_text.cc
   native/layout/svg/layout_svg_inline_text.h
+  native/layout/svg/layout_svg_model_object.cc
+  native/layout/svg/layout_svg_model_object.h
   native/layout/svg/layout_svg_path.cc
   native/layout/svg/layout_svg_path.h
   native/layout/svg/layout_svg_root.cc
   native/layout/svg/layout_svg_root.h
   native/layout/svg/layout_svg_shape.cc
   native/layout/svg/layout_svg_shape.h
+  native/layout/svg/layout_svg_text_path.cc
+  native/layout/svg/layout_svg_text_path.h
   native/layout/svg/layout_svg_transformable_container.cc
   native/layout/svg/layout_svg_transformable_container.h
   native/layout/svg/layout_svg_tspan.cc
@@ -19869,6 +19944,7 @@ Files:
   native/style/font_size_functions.h
   native/style/font_size_style.cc
   native/style/font_size_style.h
+  native/style/interpolation/css_time_interpolation_type.cc
   native/style/length.cc
   native/style/length.h
   native/style/length_functions.cc
@@ -20063,12 +20139,14 @@ Copyright (C) 2000 Lars Knoll (knoll@kde.org)
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
     rights reserved.
 Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+Copyright (C) 2004, 2005, 2006, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2013 Apple Inc. All
     rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2008, 2009 Apple Inc. All rights
     reserved.
+Copyright (C) 2003, 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2006 Samuel Weinig (sam@webkit.org)
 Copyright (C) 2002, 2005, 2006, 2012 Apple Computer, Inc.
@@ -20102,6 +20180,13 @@ Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies).
 Copyright (C) 2004, 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2007, 2008, 2009, 2012 Apple Inc. All rights
     reserved.
+Copyright (C) 2003, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+    reserved.
+(C) 2000 Stefan Schimanski (1Stein@gmx.de)
+Copyright (C) 2012 Samsung Electronics. All rights reserved.
+Copyright (C) 2004, 2005, 2008 Nikolas Zimmermann <zimmermann@kde.org>
+Copyright (C) 2004, 2005, 2007 Rob Buis <buis@kde.org>
+Copyright (C) 2007 Eric Seidel <eric@webkit.org>
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2013 Apple Inc. All rights
     reserved.
 Copyright (C) 2004-2008, 2013, 2014 Apple Inc. All rights reserved.
@@ -20111,15 +20196,12 @@ Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Apple Inc. All rights
 (C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc.
     All rights reserved.
-Copyright (C) 2012 Samsung Electronics. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
     All rights reserved.
 Copyright (C) 2013 Google Inc. All rights reserved.
-Copyright (C) 2003, 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
     reserved.
 Copyright (C) 2004, 2006, 2009, 2010 Apple Inc. All rights reserved.
-(C) 2000 Stefan Schimanski (1Stein@gmx.de)
 Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
     1999 Lars Knoll <knoll@kde.org>
     1999 Antti Koivisto <koivisto@kde.org>
@@ -20148,8 +20230,6 @@ Copyright (C) 2006, 2007, 2009, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2008, 2010 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2012, Samsung Electronics. All rights reserved.
 Copyright (C) 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
-Copyright (C) 2003, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
-    reserved.
 Copyright (C) 2004, 2005, 2006, 2009, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2008, 2009, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2008, 2009, 2010 Apple Inc. All rights reserved.
@@ -20162,7 +20242,6 @@ Copyright (C) 2010, 2011 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2003, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004-2007, 2009, 2014 Apple Inc. All rights reserved.
 Copyright (C) 2011 Nokia Corporation and/or its subsidiary(-ies)
-Copyright (C) 2004, 2005, 2006, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2010, 2011, 2012 Apple Inc. All
     rights reserved.
 Copyright (C) 2009 Ericsson AB. All rights reserved.
@@ -20191,7 +20270,6 @@ Copyright (C) 2003, 2004, 2005, 2006, 2007, 2010 Apple Inc. All rights
 Copyright (C) Research In Motion Limited 2009-2010. All rights reserved.
 Copyright (C) 2004, 2005, 2007 Nikolas Zimmermann <zimmermann@kde.org>
 Copyright (C) 2004, 2005, 2007, 2008, 2009 Rob Buis <buis@kde.org>
-Copyright (C) 2007 Eric Seidel <eric@webkit.org>
 Copyright (C) 2009 Google, Inc.
 Copyright (C) 2004, 2005, 2006, 2007, 2009, 2010 Apple Inc. All rights
     reserved.
@@ -20220,8 +20298,6 @@ Copyright (C) 2004, 2006, 2007 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2007 Apple Inc. All rights reserved.
 Copyright (C) 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2008 David Smith <catfish.man@gmail.com>
-Copyright (C) 2004, 2005, 2008 Nikolas Zimmermann <zimmermann@kde.org>
-Copyright (C) 2004, 2005, 2007 Rob Buis <buis@kde.org>
 Copyright (C) 2005, 2006, 2007, 2008, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2008, 2010, 2013 Apple Inc. All rights reserved.
 Copyright (C) 2010 Patrick Gansterer <paroga@paroga.com>
@@ -20255,10 +20331,11 @@ Copyright (C) 2005, 2006, 2009 Apple Inc. All rights reserved.
 (C) 2000 Gunnstein Lye (gunnstein@netcom.no)
 (C) 2000 Frederik Holljen (frederik.holljen@hig.no)
 Copyright (C) 2013 Google, Inc.
+Copyright (C) 2003, 2006, 2010 Apple Inc. All rights reserved.
+Copyright (C) 2006, 2008, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2008 Apple Inc. All rights reserved.
-Copyright (C) 2003, 2006, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
     All rights reserved.
 Copyright (C) 2004, 2006, 2008, 2012 Apple Inc. All rights reserved.
@@ -20272,9 +20349,9 @@ Copyright (C) 2004, 2005, 2006, 2010 Rob Buis <buis@kde.org>
 Copyright (C) 2004, 2005 Rob Buis <buis@kde.org>
 Copyright (C) 2007, 2008 Rob Buis <buis@kde.org>
 Copyright (C) 2009 Google, Inc.  All rights reserved.
+Copyright (C) 2011 Cosmin Truta <ctruta@gmail.com>
 Copyright (C) 2004, 2005 Nikolas Zimmermann <zimmermann@kde.org>
 Copyright (C) 2004, 2005, 2008, 2009 Nikolas Zimmermann <zimmermann@kde.org>
-Copyright (C) 2011 Cosmin Truta <ctruta@gmail.com>
 Copyright (C) 2009, 2010, 2011 Google Inc. All rights reserved.
 Copyright (C) 2009 Jakub Wieczorek <faw217@gmail.com>
 Copyright (C) 2003, 2005, 2006, 2008, 2010 Apple Inc. All rights reserved.
@@ -20309,7 +20386,6 @@ Copyright (C) 2011 Dirk Schulze <krit@webkit.org>
 Copyright (C) 2006, 2007 Apple Inc. All rights reserved.
 (C) 2008 Torch Mobile Inc. All rights reserved.
     (http://www.torchmobile.com/)
-Copyright (C) 2006, 2008, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc.
     All rights reserved.
 Copyright (C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
@@ -20339,6 +20415,8 @@ Copyright (C) 2004-2009, 2013 Apple Inc. All rights reserved.
 Copyright (C) 2006 Oliver Hunt <ojh16@student.canterbury.ac.nz>
 Copyright (C) 2006 Apple Computer Inc.
 Copyright (C) 2004, 2005, 2007, 2008 Rob Buis <buis@kde.org>
+Copyright (C) 2007, 2008, 2009 Rob Buis <buis@kde.org>
+Copyright (C) 2007 Rob Buis <buis@kde.org>
 Copyright (C) 2004, 2005, 2008 Rob Buis <buis@kde.org>
 Copyright (C) 2005, 2007 Eric Seidel <eric@webkit.org>
 Copyright (C) 2009 Jeff Schiller <codedread@gmail.com>
@@ -20348,7 +20426,6 @@ Copyright (C) 2005 Eric Seidel <eric@webkit.org>
 Copyright (C) 2006 Apple Computer, Inc
 Copyright (C) 2009 Google Inc.
     This file is part of the WebKit project.
-Copyright (C) 2007 Rob Buis <buis@kde.org>
 Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc. All
     Rights Reserved.
 Copyright (C) 2006, 2007, 2008, 2012, 2013 Apple Inc. All rights reserved
@@ -20591,6 +20668,23 @@ Copyright 2025 Chromium Authors
 
 Use of this source code is governed by a BSD-style license that can be
 found in the LICENSE file of Chromium's source tree.
+
+================================================================================
+Files:
+  native/dom/event_timing.cc
+  native/dom/event_timing.h
+  native/dom/event_timing_queue.cc
+  native/dom/event_timing_queue.h
+  native/dom/performance_event_timing.cc
+  native/dom/performance_event_timing.h
+  native/dom/responsiveness_metrics.cc
+  native/dom/responsiveness_metrics.h
+  native/test/dom/responsiveness_metrics_test.cc
+
+Copyright 2026 The mitto Authors
+
+Use of this source code is governed by a BSD-style license that can be
+found in the LICENSE file.
 
 ================================================================================
 Licence file: //net/third_party/mozilla_security_manager/LICENSE
@@ -23333,6 +23427,8 @@ Files of mitto:
   native/dom/cdata_section.h
   native/dom/character_data.cc
   native/dom/character_data.h
+  native/dom/clipboard_event.cc
+  native/dom/clipboard_event.h
   native/dom/comment.cc
   native/dom/comment.h
   native/dom/counter_directives.cc
@@ -23462,6 +23558,8 @@ Files of mitto:
   native/dom/html_form_element.h
   native/dom/html_frame_owner_element.cc
   native/dom/html_frame_owner_element.h
+  native/dom/html_frame_set_element.cc
+  native/dom/html_frame_set_element.h
   native/dom/html_head_element.cc
   native/dom/html_head_element.h
   native/dom/html_heading_element.cc
@@ -23524,6 +23622,8 @@ Files of mitto:
   native/dom/inline_style_sheet_cache.h
   native/dom/input_type.cc
   native/dom/input_type.h
+  native/dom/intersection_observer_controller.cc
+  native/dom/intersection_observer_controller.h
   native/dom/keyboard_event.cc
   native/dom/keyboard_event.h
   native/dom/keyboard_event_manager.cc
@@ -23579,6 +23679,8 @@ Files of mitto:
   native/dom/node_traversal.h
   native/dom/origin.cc
   native/dom/origin.h
+  native/dom/paragraph_copy.cc
+  native/dom/paragraph_copy.h
   native/dom/performance_timing.cc
   native/dom/permissions_policy.cc
   native/dom/permissions_policy.h
@@ -23624,10 +23726,13 @@ Files of mitto:
   native/dom/script_element_base.h
   native/dom/script_loader.cc
   native/dom/script_loader.h
+  native/dom/scripting_attributes.cc
+  native/dom/scripting_attributes.h
   native/dom/scroll_manager.cc
   native/dom/scroll_manager.h
   native/dom/select_type.cc
   native/dom/select_type.h
+  native/dom/selection_controller.cc
   native/dom/selector_checker.cc
   native/dom/selector_checker.h
   native/dom/shadow_root.cc
@@ -23661,6 +23766,8 @@ Files of mitto:
   native/dom/svg_element.cc
   native/dom/svg_element.h
   native/dom/svg_element_geometry.cc
+  native/dom/svg_element_rare_data.cc
+  native/dom/svg_element_rare_data.h
   native/dom/svg_elements.cc
   native/dom/svg_elements.h
   native/dom/svg_fe_image_element.cc
@@ -23674,9 +23781,13 @@ Files of mitto:
   native/dom/svg_length.h
   native/dom/svg_lists.cc
   native/dom/svg_lists.h
+  native/dom/svg_resource_document.cc
+  native/dom/svg_resource_document.h
   native/dom/svg_style_element.cc
   native/dom/svg_style_element.h
   native/dom/svg_text_content_element.cc
+  native/dom/svg_text_path_element.cc
+  native/dom/svg_text_path_element.h
   native/dom/svg_transforms.cc
   native/dom/svg_transforms.h
   native/dom/svg_uri_reference.cc
@@ -23689,6 +23800,8 @@ Files of mitto:
   native/dom/text_control_element.h
   native/dom/transform_source.cc
   native/dom/transform_source.h
+  native/dom/tree_scope.cc
+  native/dom/tree_scope.h
   native/dom/tree_walker.cc
   native/dom/tree_walker.h
   native/dom/type_ahead.cc
@@ -23790,6 +23903,7 @@ Files of mitto:
   native/layout/outline_rects.h
   native/layout/paint_layer.cc
   native/layout/paint_layer.h
+  native/layout/paint_properties.cc
   native/layout/pointer_events_hit_rules.cc
   native/layout/pointer_events_hit_rules.h
   native/layout/position_for_point.cc
@@ -23800,6 +23914,10 @@ Files of mitto:
   native/layout/scrollable_area.h
   native/layout/scrollbars.cc
   native/layout/scrollbars.h
+  native/layout/snap_container.cc
+  native/layout/snap_container.h
+  native/layout/snap_coordinator.cc
+  native/layout/snap_coordinator.h
   native/layout/sticky_position.cc
   native/layout/sticky_position.h
   native/layout/svg/layout_svg_block.cc
@@ -23808,16 +23926,22 @@ Files of mitto:
   native/layout/svg/layout_svg_container.h
   native/layout/svg/layout_svg_hidden_container.cc
   native/layout/svg/layout_svg_hidden_container.h
+  native/layout/svg/layout_svg_image.cc
+  native/layout/svg/layout_svg_image.h
   native/layout/svg/layout_svg_inline.cc
   native/layout/svg/layout_svg_inline.h
   native/layout/svg/layout_svg_inline_text.cc
   native/layout/svg/layout_svg_inline_text.h
+  native/layout/svg/layout_svg_model_object.cc
+  native/layout/svg/layout_svg_model_object.h
   native/layout/svg/layout_svg_path.cc
   native/layout/svg/layout_svg_path.h
   native/layout/svg/layout_svg_root.cc
   native/layout/svg/layout_svg_root.h
   native/layout/svg/layout_svg_shape.cc
   native/layout/svg/layout_svg_shape.h
+  native/layout/svg/layout_svg_text_path.cc
+  native/layout/svg/layout_svg_text_path.h
   native/layout/svg/layout_svg_transformable_container.cc
   native/layout/svg/layout_svg_transformable_container.h
   native/layout/svg/layout_svg_tspan.cc
@@ -23874,6 +23998,7 @@ Files of mitto:
   native/style/font_size_functions.h
   native/style/font_size_style.cc
   native/style/font_size_style.h
+  native/style/interpolation/css_time_interpolation_type.cc
   native/style/length.cc
   native/style/length.h
   native/style/length_functions.cc

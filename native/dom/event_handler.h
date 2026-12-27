@@ -40,15 +40,19 @@
 
 #include "base/memory/stack_allocated.h"
 #include "base/memory/weak_ptr.h"
+#include "base/time/time.h"
+#include "mitto/dom/drag_operation.h"
 #include "mitto/dom/input_event_prediction.h"
 #include "mitto/dom/web_input_event.h"
 #include "mitto/layout/hit_test_request.h"
+#include "mitto/layout/hit_test_result.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
 
+class DataTransfer;
 class Document;
 class Element;
 class Frame;
@@ -57,6 +61,7 @@ class MouseWheelEventManager;
 class Node;
 class PointerEventManager;
 class PseudoElement;
+class SelectionController;
 struct WebMouseEvent;
 struct WebMouseWheelEvent;
 
@@ -96,6 +101,21 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
   // the element that has the focus.
   WebInputEventResult ShowNonLocatedContextMenu();
 
+  // The mouse is where `event` is with a drag, in this document, whose window
+  // is a topmost one of its process, or in a frame of it: the events of what it
+  // leaves, enters or is over. Handled if a listener takes the drag.
+  WebInputEventResult UpdateDragAndDrop(const WebMouseEvent& event,
+                                        DataTransfer& data_transfer);
+  // It has left the page, or drops the drag there.
+  void CancelDragAndDrop(const WebMouseEvent& event,
+                         DataTransfer& data_transfer);
+  WebInputEventResult PerformDragAndDrop(const WebMouseEvent& event,
+                                         DataTransfer& data_transfer);
+  // The drag that began in this document or in a frame of it is over.
+  void DragSourceEndedAt(const WebMouseEvent& event, DragOperation operation);
+  // A drag that has begun takes the mouse from the page.
+  void HandlePointerInterruption(base::TimeTicks time_stamp);
+
   // What Element's methods of these names ask, of the frame's pointers.
   bool IsPointerEventActive(int32_t pointer_id) const;
   void SetPointerCapture(int32_t pointer_id, Element& target);
@@ -122,6 +142,10 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
   void MarkHoverStateDirty();
   void RecomputeMouseHoverStateIfNeeded();
 
+  SelectionController& GetSelectionController() const {
+    return *selection_controller_;
+  }
+
   // `node` goes out of the document with all that is in it.
   void NodeWillBeRemoved(Node& node);
   // `pseudo_element` goes from `parent`, the element that it is of, which its
@@ -134,15 +158,18 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
   }
 
  private:
-  // What an event of the mouse is for: the element, a pseudo-element among
-  // them, and the node that it is on, or null for nothing, and the frame there
-  // that gets the event instead, if it is in the process.
+  // What an event of the mouse is for, and the frame there that gets the event
+  // instead, if it is in the process, or null.
   struct MouseEventTarget {
     STACK_ALLOCATED();
 
    public:
-    Element* element = nullptr;
-    Node* node = nullptr;
+    // The element, a pseudo-element among them, or null for nothing.
+    Element* ElementOrNull() const {
+      return result.InnerPossiblyPseudoElement();
+    }
+
+    HitTestResult result;
     Frame* subframe = nullptr;
   };
 
@@ -160,6 +187,10 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
   Element* EffectiveMouseEventTargetElement(Element* target_element) const;
   // `frame`, if it is in the process of this document, or null.
   Frame* LocalSubframeOf(Frame* frame) const;
+  // LocalFrameFromTargetNode(): the handler of the document in the frame that
+  // `target` holds, if that is so, or null.
+  EventHandler* SubframeHandlerOf(Element* target) const;
+  void ClearDragState();
 
   // Whether the topmost frame of the process gets the events of the mouse while
   // a button is down, wherever that goes.
@@ -170,11 +201,15 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
   const cppgc::Member<Document> document_;
   const cppgc::Member<MouseEventManager> mouse_event_manager_;
   const cppgc::Member<PointerEventManager> pointer_event_manager_;
+  const cppgc::Member<SelectionController> selection_controller_;
   const cppgc::Member<MouseWheelEventManager> mouse_wheel_event_manager_;
   base::WeakPtr<Frame> last_mouse_move_event_subframe_;
   // The element of the frame that a button went down in, which gets the mouse
   // until that is up.
   cppgc::Member<Element> capturing_subframe_element_;
+  // What the mouse was last over with a drag.
+  cppgc::Member<Element> drag_target_;
+  bool should_only_fire_drag_over_event_ = false;
   // Of the topmost document of a process.
   bool is_widget_capturing_mouse_events_ = false;
   InputEventPrediction event_prediction_;

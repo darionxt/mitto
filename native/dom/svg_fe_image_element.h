@@ -71,18 +71,18 @@ class SVGFEImageElement final : public SVGFilterPrimitiveStandardAttributes,
   // load go.
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
   void RemovedFrom(Node& insertion_point) override;
+  // SVGElement's: the element that the href names came or went, so the resource
+  // is built again, which loads if the URL names another document by then.
+  void ReferenceTargetChanged() override;
 
  protected:
   // SVGElement's: a change of href or xlink:href loads the image again.
   void SvgAttributeChanged(const QualifiedName& name) override;
 
  private:
-  friend class SVGFEImageTargetObserver;
-
-  // Blink's BuildPendingResource(), ObserveTarget(), FetchImageResource(),
+  // Blink's BuildPendingResource(), FetchImageResource(),
   // ClearResourceReferences() and ClearImageResource().
   void BuildPendingResource();
-  void ObserveTarget(const std::u16string& href);
   void FetchImageResource(const std::optional<std::u16string>& href);
   void ClearResourceReferences();
   void ClearImageResource();

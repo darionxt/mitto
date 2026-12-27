@@ -36,6 +36,7 @@
 
 #include <algorithm>
 
+#include "mitto/dom/clipboard_commands.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/editing_commands_utilities.h"
 #include "mitto/dom/editing_utilities.h"
@@ -48,6 +49,7 @@
 #include "mitto/dom/position.h"
 #include "mitto/dom/selection_modifier.h"
 #include "mitto/dom/selection_template.h"
+#include "mitto/dom/text_control_element.h"
 #include "mitto/dom/us_keyboard.h"
 #include "mitto/dom/visible_position.h"
 #include "mitto/dom/visible_selection.h"
@@ -166,14 +168,17 @@ WritingMode WritingModeOfFocus(const Document& document,
 // Blink's EnabledInTextControlOrEditableText(), without the caret browsing that
 // a user turns on in Chrome.
 bool IsMoveEnabled(const FrameSelection& selection) {
-  return selection.SelectionHasFocus() &&
-         RootEditableElementOf(
-             CreateVisiblePosition(selection.GetSelectionInDomTree().anchor)
-                 .GetPosition());
+  if (!selection.SelectionHasFocus()) {
+    return false;
+  }
+  const Position anchor =
+      CreateVisiblePosition(selection.GetSelectionInDomTree().anchor)
+          .GetPosition();
+  return RootEditableElementOf(anchor) || EnclosingTextControl(anchor);
 }
 
-// EnabledVisibleSelection(): for a caret in editable text and for a range in
-// any text.
+// EnabledVisibleSelection(): for a caret in editable text or in a text control,
+// a read-only one too, and for a range in any text.
 bool IsExtendEnabled(const FrameSelection& selection) {
   if (!selection.SelectionHasFocus()) {
     return false;
@@ -182,7 +187,8 @@ bool IsExtendEnabled(const FrameSelection& selection) {
       selection.ComputeVisibleSelectionInDomTree();
   return visible_selection.IsRange() ||
          (visible_selection.IsCaret() &&
-          IsEditablePosition(visible_selection.Start()));
+          (IsEditablePosition(visible_selection.Start()) ||
+           EnclosingTextControl(visible_selection.Anchor())));
 }
 
 // MoveCommands::VerticalScrollDistance(): how far Page Up and Page Down go in
@@ -238,13 +244,6 @@ bool HandleKeypress(Document& document,
 
 bool HandleEditingKeyboardEvent(Document& document,
                                 const KeyboardEvent& event) {
-  // No key moves the caret of a text control yet, and none that goes to one is
-  // for the document around it.
-  if (const Element* const focused_element = document.FocusedElement();
-      focused_element && IsTextControl(*focused_element)) {
-    return false;
-  }
-
   const uint32_t modifiers =
       event.GetModifiers() &
       (WebInputEvent::kShiftKey | WebInputEvent::kAltKey |
@@ -260,6 +259,22 @@ bool HandleEditingKeyboardEvent(Document& document,
 
   if (key_code == VKEY_A && modifiers == kControlKey) {
     return SelectAllByKey(document);
+  }
+  constexpr uint32_t kShiftKey = WebInputEvent::kShiftKey;
+  if ((key_code == VKEY_C || key_code == VKEY_INSERT) &&
+      modifiers == kControlKey) {
+    return CopyByKey(document);
+  }
+  if ((key_code == VKEY_X && modifiers == kControlKey) ||
+      (key_code == VKEY_DELETE && modifiers == kShiftKey)) {
+    return CutByKey(document);
+  }
+  if ((key_code == VKEY_V && !(modifiers & ~kShiftKey & ~kControlKey) &&
+       modifiers & kControlKey) ||
+      (key_code == VKEY_INSERT && modifiers == kShiftKey)) {
+    // Control+Shift+V is Chrome's "Paste and Match Style".
+    PasteByKey(document, /*is_plain_text=*/key_code == VKEY_V && has_shift);
+    return true;
   }
   if ((key_code == VKEY_Z && modifiers == kControlKey) ||
       (key_code == VKEY_BACK && modifiers == WebInputEvent::kAltKey)) {

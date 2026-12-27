@@ -473,7 +473,7 @@ def test_the_wheel_turns_in_the_viewport_alone(page: Any) -> None:
 def test_webdrivers_wheel_scrolls_at_once(session: mitto.Session, url: str) -> None:
     with _open_page(session, f"{url}box") as page:
         _evaluate(page, 'globalThis.places = []; box.addEventListener("scroll", () => places.push(box.scrollTop)); 0')
-        scroll = {"type": "scroll", "x": 0, "y": 0, "deltaX": 0, "deltaY": 30, "origin": {"selector": "#box"}}
+        scroll = {"type": "scroll", "x": 0, "y": 0, "deltaX": 0, "deltaY": 30, "origin": {"selectors": ["#box"]}}
         page._perform_actions([{"type": "wheel", "id": "wheel", "actions": [scroll]}], timeout=_TIMEOUT)
         assert _evaluate(page, "ended(1)") == ["wheel inner 0,30", "scrollend box"]
         assert _evaluate(page, "places") == [30]

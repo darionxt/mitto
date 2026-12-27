@@ -59,14 +59,18 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/heap_value_vector.h"
+#include "mitto/dom/html_frame_owner_element.h"
+#include "mitto/dom/media_query_matcher.h"
 #include "mitto/dom/navigation_scroll.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/snap_event.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/visual_viewport.h"
 #include "mitto/dom/window.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
+#include "mitto/layout/snap_coordinator.h"
 #include "mitto/page_messages.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
@@ -98,6 +102,10 @@ void FrameScrolling::ReportKnownGap(std::string_view what) {
 
 void FrameScrolling::AddScrollableArea(ScrollableArea& area) {
   scrollable_areas_.push_back(&area);
+  if (hidden_viewport_ && hidden_viewport_owes_events_ && area.IsViewport()) {
+    // No `scroll` has told of the move away, which only one to elsewhere does.
+    area.SetLastCommittedScrollOffset(hidden_viewport_->last_committed_offset);
+  }
   if (!area.GetScrollOffset().IsZero()) {
     // One that comes back with the offset that its element kept.
     RequestLayouts();
@@ -128,6 +136,12 @@ void FrameScrolling::WillMoveInDocument(const Node& root) {
 void FrameScrolling::DidScroll(const ScrollableArea& area, ScrollType type) {
   has_scrolled_ = true;
   RequestLayouts();
+  const Window* const window = document_->DefaultView();
+  if (AnimationFrameController* const frames =
+          window ? window->GetAnimationFrames() : nullptr) {
+    frames->SetNeedsCommit();
+  }
+  document_->DidScroll();
   document_->EnsureNavigationScroll().DidScroll(area.IsViewport(), type);
 }
 
@@ -140,13 +154,15 @@ void FrameScrolling::ClampScrollOffsets() {
 
 void FrameScrolling::WillHideViewport(const LayoutView& view) {
   const ScrollableArea* const area = view.GetScrollableArea();
-  if (!area || area->GetScrollOffset().IsZero()) {
+  if (!area || (area->GetScrollOffset().IsZero() &&
+                area->LastCommittedScrollOffset().IsZero())) {
     return;
   }
-  hidden_viewport_ =
-      HiddenViewport{.contents_size = ScrollContainerOverflowRect(view).size,
-                     .origin = ScrollOrigin(view),
-                     .offset = area->GetScrollOffset()};
+  hidden_viewport_ = HiddenViewport{
+      .contents_size = ScrollContainerOverflowRect(view).size,
+      .origin = ScrollOrigin(view),
+      .offset = area->GetScrollOffset(),
+      .last_committed_offset = area->LastCommittedScrollOffset()};
   // As a layout of the empty view would, which moves it by
   // ScrollType::kClamping.
   RequestDeferredScrollEvents();
@@ -157,15 +173,11 @@ void FrameScrolling::RestoreHiddenViewport(LayoutView& view) {
   if (!hidden_viewport_) {
     return;
   }
+  ScrollableArea& area = view.EnsureScrollableArea();
   const HiddenViewport hidden = *std::exchange(hidden_viewport_, std::nullopt);
   // Only restore scroll offset if the scroll dimensions match.
   if (ScrollContainerOverflowRect(view).size == hidden.contents_size &&
       ScrollOrigin(view) == hidden.origin) {
-    ScrollableArea& area = view.EnsureScrollableArea();
-    if (std::exchange(hidden_viewport_owes_events_, false)) {
-      // No `scroll` has told of the move away, so none tells of the way back.
-      area.SetLastCommittedScrollOffset(hidden.offset);
-    }
     area.SetProgrammaticScrollOffset(hidden.offset, ScrollBehavior::kInstant);
   }
 }
@@ -202,8 +214,21 @@ void FrameScrolling::ProcessDeferredScrollEvents() {
     area->ProcessDeferredScrollEvents();
   }
   if (std::exchange(hidden_viewport_owes_events_, false)) {
-    EnqueueScrollEvent(*document_);
-    EnqueueScrollEndEvent(*document_);
+    const LayoutView* const view = document_->GetLayoutView();
+    if (ScrollableArea* const area =
+            view ? view->GetScrollableArea() : nullptr) {
+      area->ProcessDeferredScrollEvents();
+    } else {
+      EnqueueScrollEvent(*document_);
+      EnqueueScrollEndEvent(*document_);
+    }
+  }
+}
+
+void FrameScrolling::UpdateSnapContainers() {
+  LayoutView* const view = document_->GetLayoutView();
+  if (view && std::exchange(needs_snap_update_, false)) {
+    snap_coordinator::UpdateSnapContainers(*view);
   }
 }
 
@@ -250,8 +275,19 @@ void FrameScrolling::DidReleaseKey(int key_code) {
   key_scroll_end_target_ = nullptr;
   last_scrolling_key_code_ = 0;
   has_pending_scroll_end_on_key_up_ = false;
-  if (area && area->GetLayoutBox()) {
-    area->OnScrollFinished();
+  if (area) {
+    area->OnScrollFinished(/*enqueue_scrollend=*/true);
+  }
+}
+
+void FrameScrolling::EnqueueSnapEvent(Node& target,
+                                      const char16_t* type,
+                                      Element* block_target,
+                                      Element* inline_target) {
+  if (Window* const window = document_->DefaultView()) {
+    window->EnqueuePerFrameEvent(
+        target, *SnapEvent::CreateTrusted(type, target.IsDocumentNode(),
+                                          block_target, inline_target));
   }
 }
 
@@ -342,9 +378,22 @@ gfx::Size FrameScrolling::VisibleViewportSize(const Document& document) {
              : gfx::Size();
 }
 
+// static
+gfx::Size FrameScrolling::SizeOfScrollbars(const Document& document) {
+  const LayoutView* const view = document.GetLayoutView();
+  if (!view) {
+    return gfx::Size();
+  }
+  const gfx::Size size = ToRoundedSize(view->InitialContainingBlockSize());
+  const gfx::Size visible_size = VisibleViewportSize(document);
+  return gfx::Size(size.width() - visible_size.width(),
+                   size.height() - visible_size.height());
+}
+
 void FrameScrolling::DidLayout() {
-  const gfx::Size size = VisibleViewportSize(*document_);
-  const std::optional<gfx::Size> old_size = std::exchange(viewport_size_, size);
+  const gfx::Size size = SizeOfScrollbars(*document_);
+  const std::optional<gfx::Size> old_size =
+      std::exchange(size_of_scrollbars_, size);
   if (old_size && *old_size != size && VisualViewportAwaitsResize()) {
     Window& window = *document_->DefaultView();
     Event* const event = Event::Create(u"resize", bindings::EventInit());
@@ -353,27 +402,29 @@ void FrameScrolling::DidLayout() {
   }
 }
 
-void FrameScrolling::VisualViewportListenersChanged() {
-  if (!VisualViewportAwaitsResize()) {
+void FrameScrolling::ResizeListenersChanged() {
+  if (!AwaitsResize()) {
     return;
   }
-  if (document_->LoadEventFinished()) {
+  Window& window = *document_->DefaultView();
+  window.AwaitFirstLayoutSize();
+  if (window.AwaitsFirstLayoutSize()) {
+    document_->RequestLayoutInFrame(LayoutReason::kResize);
+    if (Document* const around = DocumentAround()) {
+      around->RequestLayoutInFrame(LayoutReason::kSizesOfFrames);
+    }
+  } else if (document_->LoadEventFinished()) {
     // Blink has laid the document out by now, and this listener hears of what
     // changes from here on, so not of a first layout that only it asks for.
-    if (!viewport_size_ && document_->DidFirstLayout()) {
-      viewport_size_ = VisibleViewportSize(*document_);
+    if (!size_of_scrollbars_ && document_->DidFirstLayout()) {
+      size_of_scrollbars_ = SizeOfScrollbars(*document_);
     }
     document_->UpdateStyleAndLayout();
   } else {
-    if (!viewport_size_) {
-      // Before the first layout, the size that it starts with.
-      viewport_size_ =
-          document_->HasHadLayoutView() || document_->IsInFrameWithoutBox()
-              ? VisibleViewportSize(*document_)
-              : ToRoundedSize(document_->EnsureStyleEngineOfWindow()
-                                  .InitialContainingBlockSize());
+    if (!size_of_scrollbars_) {
+      size_of_scrollbars_ = SizeOfScrollbars(*document_);
     }
-    document_->RequestLayoutInFrame(LayoutReason::kVisualViewport);
+    document_->RequestLayoutInFrame(LayoutReason::kResize);
   }
   RequestLayouts();
 }
@@ -382,8 +433,11 @@ void FrameScrolling::RequestLayouts() {
   if (IsAnywhereScrolled()) {
     document_->RequestLayoutAtNextChange(LayoutReason::kScrollOffsets);
   }
-  if (VisualViewportAwaitsResize()) {
-    document_->RequestLayoutAtNextChange(LayoutReason::kVisualViewport);
+  if (AwaitsResize()) {
+    document_->RequestLayoutAtNextChange(LayoutReason::kResize);
+    if (Document* const around = DocumentAround()) {
+      around->RequestLayoutAtNextChange(LayoutReason::kSizesOfFrames);
+    }
   }
 }
 
@@ -409,6 +463,26 @@ bool FrameScrolling::VisualViewportAwaitsResize() const {
   const VisualViewport* const visual_viewport =
       window ? window->ExistingVisualViewport() : nullptr;
   return visual_viewport && visual_viewport->HasEventListeners(u"resize");
+}
+
+Document* FrameScrolling::DocumentAround() const {
+  const Window* const window = document_->DefaultView();
+  const Frame* const frame = window ? window->GetFrame() : nullptr;
+  HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr;
+  return owner ? &owner->GetDocument() : nullptr;
+}
+
+bool FrameScrolling::AwaitsResize() const {
+  if (VisualViewportAwaitsResize()) {
+    return true;
+  }
+  const Window* const window = document_->DefaultView();
+  if (!window || !window->IsInFrame()) {
+    return false;
+  }
+  const MediaQueryMatcher* const matcher = document_->GetMediaQueryMatcher();
+  return window->HasEventListeners(u"resize") ||
+         (matcher && matcher->AwaitsResize());
 }
 
 }  // namespace mitto

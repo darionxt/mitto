@@ -50,19 +50,6 @@ LayoutUnit HeightOf(const PhysicalSize& size) {
   return size.height;
 }
 
-float ResolveWidthForRatio(float height, const gfx::SizeF& ratio) {
-  return height * ratio.width() / ratio.height();
-}
-LayoutUnit ResolveWidthForRatio(LayoutUnit height, const PhysicalSize& ratio) {
-  return height.MulDiv(ratio.width, ratio.height);
-}
-float ResolveHeightForRatio(float width, const gfx::SizeF& ratio) {
-  return width * ratio.height() / ratio.width();
-}
-LayoutUnit ResolveHeightForRatio(LayoutUnit width, const PhysicalSize& ratio) {
-  return width.MulDiv(ratio.height, ratio.width);
-}
-
 template <typename SizingInfo, typename Size>
 Size ConcreteObjectSizeImpl(const SizingInfo& sizing_info,
                             const Size& default_object_size) {
@@ -99,6 +86,22 @@ Size ConcreteObjectSizeImpl(const SizingInfo& sizing_info,
 }
 
 }  // namespace
+
+float ResolveWidthForRatio(float height, const gfx::SizeF& ratio) {
+  return height * ratio.width() / ratio.height();
+}
+
+float ResolveHeightForRatio(float width, const gfx::SizeF& ratio) {
+  return width * ratio.height() / ratio.width();
+}
+
+LayoutUnit ResolveWidthForRatio(LayoutUnit height, const PhysicalSize& ratio) {
+  return height.MulDiv(ratio.width, ratio.height);
+}
+
+LayoutUnit ResolveHeightForRatio(LayoutUnit width, const PhysicalSize& ratio) {
+  return width.MulDiv(ratio.height, ratio.width);
+}
 
 gfx::SizeF ConcreteObjectSize(const NaturalSizingInfo& sizing_info,
                               const gfx::SizeF& default_object_size) {

@@ -205,6 +205,13 @@ PositionInFlatTreeWithAffinity StartOfLine(
   return AdjustBackward(StartOfLineBoxAt(position), position.GetPosition());
 }
 
+PositionInFlatTreeWithAffinity EndOfLine(
+    const PositionInFlatTreeWithAffinity& position) {
+  // TODO(yosin) this is the current behavior that might need to be fixed.
+  // Please refer to https://bugs.webkit.org/show_bug.cgi?id=49107 for detail.
+  return AdjustForward(EndOfLineBoxAt(position), position.GetPosition());
+}
+
 PositionInFlatTreeWithAffinity LogicalStartOfLine(
     const PositionInFlatTreeWithAffinity& position) {
   const PositionInFlatTree& passed_position = position.GetPosition();

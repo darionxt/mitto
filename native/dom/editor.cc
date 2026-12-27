@@ -89,13 +89,18 @@ void Editor::RegisterUndoStep(UndoStep& step) {
     redo_steps_.clear();
   }
   undo_steps_.push_back(&step);
-  if (Element* const root = step.EndingSelection().RootEditableElement()) {
-    root->SetHasUndoStack(true);
-  }
+  DidSetEndingSelection(step);
 }
 
 void Editor::RegisterRedoStep(UndoStep& step) {
   redo_steps_.push_back(&step);
+}
+
+// static
+void Editor::DidSetEndingSelection(const UndoStep& step) {
+  if (Element* const root = step.EndingSelection().RootEditableElement()) {
+    root->SetHasUndoStack(true);
+  }
 }
 
 void Editor::ElementRemoved(Element& element) {

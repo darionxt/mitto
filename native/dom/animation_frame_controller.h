@@ -103,6 +103,7 @@
 
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "base/containers/span.h"
@@ -110,6 +111,7 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/time/time.h"
+#include "mitto/dom/animation/animation_clock.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-function.h"
 #include "v8/include/v8-persistent-handle.h"
@@ -121,6 +123,7 @@ class Event;
 class EventTarget;
 class FrameScrolling;
 class PageAnimator;
+class Window;
 struct StyleChangeTask;
 
 class AnimationFrameController {
@@ -149,6 +152,11 @@ class AnimationFrameController {
   // all that a frame scrolled.
   void EnqueuePerFrameEvent(EventTarget& target, Event& event);
 
+  // The window goes on with another document. In Blink each document has a
+  // controller of its own, so the events that the old one's wait with never
+  // fire.
+  void DropEvents();
+
   // ScriptedAnimationController::EnqueueTask(), as Document's
   // EnqueueAnimationFrameTask() asks it: `task` runs in the next frame, after
   // its events and before its callbacks, where script may run, as the focus
@@ -175,9 +183,28 @@ class AnimationFrameController {
   // The animations of the window's document need a frame. Its end, which
   // UpdateAnimationsAtEnd() is, does away with the need.
   void RequestFrameForAnimations();
+
+  // LayerTreeHost::SetNeedsCommit(): the display has something else to show of
+  // the window's document than a change of styles, as after a scroll.
+  void SetNeedsCommit() { needs_commit_ = true; }
+  // Whether anything changed since the last frame that the display would show.
+  bool HasUnshownChange() const;
+  // The same at the end of a frame, which shows it.
+  bool TakeUnshownChange() { return std::exchange(needs_commit_, false); }
+  // PageAnimator::AssumeChangesShown().
+  void AssumeChangesShown();
+  // PaintTiming::NotifyPaintFinished(): a frame has painted the document.
+  void NotifyPaintFinished();
+
   // Whether Chrome would have had a frame of the window's document by now: its
   // rendering began in an earlier task, and a frame's time ago.
   bool HasHadTimeForFrame() const;
+  // Whether the lifecycle of a frame, whose layout Blink runs after the
+  // callbacks, has come since `moment`, or by now would have in Chrome, which
+  // has one frame after the other.
+  bool HasHadFrameSince(const AnimationClock::Moment& moment) const;
+  // The same, but from the beginning of a frame on, before its callbacks.
+  bool HasBegunFrameSince(const AnimationClock::Moment& moment) const;
 
   bool AnimationsNeedFrame() const { return animations_need_frame_; }
 
@@ -271,6 +298,8 @@ class AnimationFrameController {
   struct QueuedEvent;
   struct WorkerFrame;
 
+  // The window whose document has its frames here, or null.
+  Window* GetWindow() const;
   // What scrolls in the window's document, or null while nothing has.
   FrameScrolling* GetFrameScrolling() const;
   // The animator of the page of the window's frame, or null for a worker's
@@ -317,14 +346,21 @@ class AnimationFrameController {
   std::optional<uint64_t> style_change_count_of_frame_;
   // When that was.
   base::TimeTicks lifecycle_time_;
+  // What HasUnshownChange() goes by: StyleChangeCount() at the last change of
+  // styles that the display shows, and whether anything else changed.
+  std::optional<uint64_t> shown_style_change_count_;
+  bool needs_commit_ = false;
   int32_t last_id_ = 0;
   bool animations_need_frame_ = false;
   bool frame_requested_ = false;
   bool lifecycle_updates_deferred_ = false;
   bool frozen_ = false;
-  // When the window's document could first have a frame, and in which task.
-  base::TimeTicks rendering_begin_;
-  uint32_t task_of_rendering_begin_ = 0;
+  // When the window's document could first have a frame.
+  AnimationClock::Moment rendering_begin_;
+  // When its last frame began and when the lifecycle of one was last done, or
+  // null before the first.
+  base::TimeTicks frame_begin_;
+  base::TimeTicks lifecycle_end_;
   // FrameTime(), and the task of that frame.
   base::TimeTicks frame_time_;
   std::optional<uint32_t> task_of_frame_;

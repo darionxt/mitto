@@ -144,9 +144,12 @@ TEST(MachineMouseTest, SaysWhereItIsInAWindow) {
 TEST(MachineMouseTest, IsAtAPlaceOnTheScreen) {
   MachineMouse mouse;
   mouse.SetDisplay(MachineMouse::Display::Of(StartOf(2)));
+  // The bars are 87 DIPs high, as at a scale of 1. The Baseline of a drag shows
+  // where the viewport starts, as its dragend is at a whole DIP of the screen:
+  // half a one to the left of the mouse, and in the line of the mouse.
   EXPECT_EQ(Text(mouse.Move(kWindow, gfx::Point(121, 60), 0)[0]
                      .event.position_in_screen),
-            "77,126.5");
+            "77,127");
 
   PageStart maximised = StartOf(1.25);
   maximised.window_state = WindowState::kMaximised;

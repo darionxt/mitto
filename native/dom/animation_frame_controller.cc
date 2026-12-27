@@ -94,9 +94,11 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/event_target.h"
+#include "mitto/dom/event_timing_queue.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_scrolling.h"
+#include "mitto/dom/intersection_observer_controller.h"
 #include "mitto/dom/page_animator.h"
 #include "mitto/dom/performance.h"
 #include "mitto/dom/resize_observer_controller.h"
@@ -244,6 +246,10 @@ void AnimationFrameController::EnqueuePerFrameEvent(EventTarget& target,
   }
 }
 
+void AnimationFrameController::DropEvents() {
+  events_.clear();
+}
+
 void AnimationFrameController::EnqueueTask(base::OnceClosure task) {
   tasks_.push_back(std::move(task));
   ScheduleAnimationIfNeeded();
@@ -266,15 +272,29 @@ void AnimationFrameController::RequestFrameForAnimations() {
 }
 
 void AnimationFrameController::NoteRenderingBegins() {
-  rendering_begin_ = base::TimeTicks::Now();
-  task_of_rendering_begin_ = AnimationClock::CurrentTask();
+  rendering_begin_ = AnimationClock::CurrentMoment();
 }
 
 bool AnimationFrameController::HasHadTimeForFrame() const {
-  return CanBeginFrames() &&
-         task_of_rendering_begin_ != AnimationClock::CurrentTask() &&
-         base::TimeTicks::Now() - rendering_begin_ >=
+  const AnimationClock::Moment now = AnimationClock::CurrentMoment();
+  return CanBeginFrames() && rendering_begin_.task != now.task &&
+         now.time - rendering_begin_.time >=
              AnimationClock::kApproximateFrameTime;
+}
+
+bool AnimationFrameController::HasHadFrameSince(
+    const AnimationClock::Moment& moment) const {
+  if (lifecycle_end_ > moment.time) {
+    return true;
+  }
+  const AnimationClock::Moment now = AnimationClock::CurrentMoment();
+  return HasHadTimeForFrame() && moment.task != now.task &&
+         now.time - moment.time >= AnimationClock::kApproximateFrameTime;
+}
+
+bool AnimationFrameController::HasBegunFrameSince(
+    const AnimationClock::Moment& moment) const {
+  return frame_begin_ > moment.time || HasHadFrameSince(moment);
 }
 
 void AnimationFrameController::BeginLifecycleUpdates() {
@@ -301,17 +321,20 @@ void AnimationFrameController::Resume() {
   ScheduleAnimationIfNeeded();
 }
 
-PageAnimator* AnimationFrameController::GetPageAnimator() const {
+Window* AnimationFrameController::GetWindow() const {
   if (worker_time_origin_) {
     return nullptr;
   }
   const v8::HandleScope handle_scope(isolate_);
   ExecutionContext* const context =
       ExecutionContext::From(isolate_, context_->Get(isolate_));
-  if (!context || !context->IsWindow()) {
-    return nullptr;
-  }
-  Frame* const frame = static_cast<Window*>(context)->GetFrame();
+  return context && context->IsWindow() ? static_cast<Window*>(context)
+                                        : nullptr;
+}
+
+PageAnimator* AnimationFrameController::GetPageAnimator() const {
+  const Window* const window = GetWindow();
+  Frame* const frame = window ? window->GetFrame() : nullptr;
   return frame ? &frame->GetPageAnimator() : nullptr;
 }
 
@@ -405,6 +428,12 @@ void AnimationFrameController::ServiceScriptedAnimations(
     return;
   }
   UpdateAnimationsAtEnd();
+  {
+    const v8::HandleScope handle_scope(isolate_);
+    const v8::Context::Scope context_scope(context_->Get(isolate_));
+    IntersectionObserverController::RunIntersectionObserverSteps(
+        Window::Current());
+  }
   RunPostLifecycleSteps();
   if (self && !next_frame_has_callback) {
     LetAnimationClockMoveOn();
@@ -420,6 +449,7 @@ DocumentAnimations& AnimationFrameController::CurrentDocumentAnimations() {
 // takes the frame's time since its zero, the start of the navigation that
 // loaded it, coarsened. Each document has a clock of its own.
 void AnimationFrameController::UpdateAnimationTime(base::TimeTicks frame_time) {
+  frame_begin_ = base::TimeTicks::Now();
   frame_time_ = frame_time;
   task_of_frame_ = AnimationClock::CurrentTask();
   const v8::HandleScope handle_scope(isolate_);
@@ -458,15 +488,8 @@ void AnimationFrameController::UpdateAnimationsAtEnd() {
 }
 
 FrameScrolling* AnimationFrameController::GetFrameScrolling() const {
-  if (worker_time_origin_) {
-    return nullptr;
-  }
-  ExecutionContext* const context =
-      ExecutionContext::From(isolate_, context_->Get(isolate_));
-  if (!context || !context->IsWindow()) {
-    return nullptr;
-  }
-  const Document* const document = static_cast<Window*>(context)->Document();
+  const Window* const window = GetWindow();
+  const Document* const document = window ? window->Document() : nullptr;
   return document ? document->ExistingFrameScrolling() : nullptr;
 }
 
@@ -582,6 +605,23 @@ bool AnimationFrameController::HadFrameSinceStyleChange() const {
   return style_change_count_of_frame_ == StyleChangeCount();
 }
 
+bool AnimationFrameController::HasUnshownChange() const {
+  return needs_commit_ || shown_style_change_count_ != StyleChangeCount();
+}
+
+void AnimationFrameController::AssumeChangesShown() {
+  needs_commit_ = false;
+  shown_style_change_count_ = StyleChangeCount();
+}
+
+void AnimationFrameController::NotifyPaintFinished() {
+  const Window* const window = GetWindow();
+  if (const Performance* const performance =
+          window ? window->ExistingPerformance() : nullptr) {
+    performance->EventTimings()->OnPaintFinished();
+  }
+}
+
 bool AnimationFrameController::HasHadTimeForFrameSinceStyleChange() const {
   if (HadFrameSinceStyleChange()) {
     return true;
@@ -645,6 +685,8 @@ void AnimationFrameController::UpdateLifecyclePhases(
 }
 
 void AnimationFrameController::RunStyleAndLayout() {
+  needs_commit_ = HasUnshownChange();
+  shown_style_change_count_ = StyleChangeCount();
   style_change_count_of_frame_ = StyleChangeCount();
   lifecycle_time_ = base::TimeTicks::Now();
   RunInContext(layout_updates_);
@@ -685,6 +727,7 @@ void AnimationFrameController::ClearResizeObserverLimit() {
 }
 
 void AnimationFrameController::RunPostLifecycleSteps() {
+  lifecycle_end_ = base::TimeTicks::Now();
   RunInContext(post_lifecycle_steps_);
 }
 

@@ -1727,6 +1727,26 @@ class _InterfaceWriter:
             body += self._dispatch(overloads, "constructor", where, self._construct, [])
         return self._add_callback(name, body)
 
+    def _install_constructor(self) -> list[str]:
+        constructor = self.constructor()
+        group = self.interface.constructor_group
+        if group is None:
+            return [f"InstallIllegalConstructor(interface_template, {constructor});"]
+        install = f"InstallConstructor(interface_template, {constructor}, {group.length});"
+        if group.condition.context_dependent or not group.condition.features:
+            return [install]
+        # bind_gen installs one behind a feature only if the feature is on, and Chrome's interface object has a length
+        # of 0 without it.
+        test = condition_test(group.condition, f"constructor of {self.interface.name}")
+        illegal = self._add_callback("IllegalConstructorCallback", ['ThrowTypeError(isolate, "Illegal constructor");'])
+        return [
+            f"if ({test}) {{",
+            f"  {install}",
+            "} else {",
+            f"  InstallIllegalConstructor(interface_template, {illegal});",
+            "}",
+        ]
+
     def _construct(
         self,
         operation: Operation,
@@ -2604,13 +2624,7 @@ class _InterfaceWriter:
             lines += ["  instance_template->SetImmutableProto();", "  prototype_template->SetImmutableProto();"]
         elif self.in_global_prototype_chain:
             lines.append("  prototype_template->SetImmutableProto();")
-        constructor = self.constructor()
-        if interface.constructor_group is None:
-            lines.append(f"  InstallIllegalConstructor(interface_template, {constructor});")
-        else:
-            lines.append(
-                f"  InstallConstructor(interface_template, {constructor}, {interface.constructor_group.length});"
-            )
+        lines += _indent(self._install_constructor())
         template_properties = [property_ for property_ in plan if property_.phase is Phase.TEMPLATE]
         lines += _indent(self._install_properties(template_properties, on_objects=False))
         if self.named_properties_object():

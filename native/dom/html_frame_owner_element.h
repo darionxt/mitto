@@ -62,6 +62,7 @@
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/permissions_policy_state.h"
 #include "mitto/dom/sandbox_flags.h"
+#include "ui/gfx/geometry/size.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "v8/include/cppgc/member.h"
@@ -72,6 +73,7 @@ namespace mitto {
 class Document;
 enum class FetchReferrerPolicy;
 class Frame;
+class LazyLoadFrameObserver;
 class PermissionsPolicy;
 class Window;
 
@@ -142,6 +144,22 @@ class HTMLFrameOwnerElement : public HTMLElement {
   const ParsedPolicy& GetContainerPolicy() const { return container_policy_; }
   // iframe.featurePolicy.
   PermissionsPolicy* FeaturePolicy();
+  // LayoutEmbeddedContent::UpdateGeometry(): gives the viewport of its frame
+  // the size of the element's box, which is laid out. Without a box, the frame
+  // keeps the size that it has, which is none if it never had another.
+  void UpdateFrameGeometry();
+  // The LayoutZoomFactor() of its frame: the effective zoom of the last style
+  // that gave the element a box, and its document's before the first.
+  float FrameZoom() const { return frame_zoom_; }
+  // Brings FrameZoom() to what it is in Blink by now, whose frames update the
+  // element's style, as does what WillTakeFrameZoom() is called for.
+  void UpdateFrameZoom();
+  // Blink updates the element's style here, and with it the frame's zoom. A
+  // Page does so once something asks for that.
+  void WillTakeFrameZoom() { is_frame_zoom_outdated_ = true; }
+  // The size of its box's frame, in layout's pixels, or nullopt without a box
+  // or before the box is laid out.
+  std::optional<gfx::Size> LaidOutFrameSize() const;
   // The frame goes, as its documents have unloaded: the element holds none.
   void ClearContentFrame() { content_frame_ = nullptr; }
   // FrameOwner::MarginWidth() and MarginHeight(): what the marginwidth and
@@ -251,13 +269,13 @@ class HTMLFrameOwnerElement : public HTMLElement {
   // runs scripts. The navigation that waits takes the place of the frame's
   // entry for `replace_current_item`.
   bool LazyLoadIfPossible(const GURL& url, bool replace_current_item = false);
-  // LazyLoadFrameObserver::LoadImmediately(): the navigation that waits goes.
-  void LoadLazyFrameImmediately();
   // HTMLFrameOwnerElement::ReferrerPolicyAttribute(): the referrer policy that
   // an iframe's referrerpolicy gives the navigation that it starts, which no
   // other element has.
   FetchReferrerPolicy ReferrerPolicyAttribute() const;
-  bool IsLazyLoadPending() const { return lazy_load_url_.has_value(); }
+  // Tells the document of the frame of a change, which an SVG document can
+  // refuse.
+  void SetFrameZoom(float zoom);
 
   raw_ptr<Frame> content_frame_ = nullptr;
   // The URL the frame is to show, as src or srcdoc gives it, before it is
@@ -267,6 +285,8 @@ class HTMLFrameOwnerElement : public HTMLElement {
   std::u16string frame_name_;
   int32_t margin_width_ = -1;
   int32_t margin_height_ = -1;
+  float frame_zoom_ = 1;
+  bool is_frame_zoom_outdated_ = false;
   bool prefers_dark_ = false;
   bool may_have_box_ = false;
   // Whether the last style gave it one.
@@ -284,16 +304,9 @@ class HTMLFrameOwnerElement : public HTMLElement {
   // DoesParentAllowLazyLoadingChildren(), then false once the element has
   // lazy loaded its frame or said loading=eager.
   bool should_lazy_load_children_;
-  // Whether the element has had a LazyLoadFrameObserver, which a frame that it
-  // makes later does not wait for, as Blink keeps the observer.
-  bool has_lazy_load_observer_ = false;
-  // The URL that the frame's navigation waits with, and the number of the
-  // wait, which a later one or a cancel takes the place of.
-  std::optional<GURL> lazy_load_url_;
-  // Value-initialized, FetchReferrerPolicy::kDefault.
-  FetchReferrerPolicy lazy_load_referrer_policy_{};
-  bool lazy_load_replace_current_item_ = false;
-  uint64_t lazy_load_number_ = 0;
+  // Null until a frame of the element could be lazy. It stays then, and a frame
+  // that the element makes later does not wait.
+  cppgc::Member<LazyLoadFrameObserver> lazy_load_frame_observer_;
 };
 
 }  // namespace mitto

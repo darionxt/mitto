@@ -97,10 +97,12 @@
 
 #include "mitto/dom/platform_locale.h"
 
+#include <algorithm>
 #include <array>
 #include <vector>
 
 #include "base/check.h"
+#include "base/containers/span.h"
 #include "base/memory/raw_ref.h"
 #include "base/notreached.h"
 #include "base/strings/string_number_conversions.h"
@@ -116,8 +118,10 @@ namespace {
 
 // The English text of each string, as grit writes it from blink_strings.grd,
 // whose placeholders are $1 and $2.
-constexpr std::array<std::u16string_view, 36> kStrings = {
+constexpr std::array<std::u16string_view, 37> kStrings = {
     // IDS_FORM_SUBMIT_LABEL
+    u"Submit",
+    // IDS_FORM_INPUT_ALT
     u"Submit",
     // IDS_FORM_INPUT_WEEK_TEMPLATE
     u"Week $2, $1",
@@ -441,8 +445,30 @@ void Locale::SetLocaleData(
   DCHECK(!positive_prefix_.empty() || !positive_suffix_.empty() ||
          !negative_prefix_.empty() || !negative_suffix_.empty());
   has_locale_data_ = true;
-  // Blink's characters that a user may type into a number, and whether it
-  // filters them one by one, a Page has no use for.
+
+  acceptable_number_characters_.clear();
+  for (size_t i = 0; i < kDecimalSymbolsSize; ++i) {
+    // We don't accept group separators.
+    if (i != kGroupSeparatorIndex) {
+      acceptable_number_characters_ += decimal_symbols_[i];
+    }
+  }
+  acceptable_number_characters_ += positive_prefix_;
+  acceptable_number_characters_ += positive_suffix_;
+  acceptable_number_characters_ += negative_prefix_;
+  acceptable_number_characters_ += negative_suffix_;
+
+  // Check if we can use single character filtering. We can if all symbols are
+  // 1 character and there's no suffix. Since plus sign is optional, allow
+  // zero length positive prefix. Blink's does not for a locale written from
+  // right to left either, which en-US is not.
+  uses_single_char_number_filtering_ =
+      decimal_symbols_[kDecimalSeparatorIndex].length() == 1 &&
+      positive_prefix_.length() <= 1 && negative_prefix_.length() == 1 &&
+      positive_suffix_.empty() && negative_suffix_.empty() &&
+      std::ranges::all_of(
+          base::span(decimal_symbols_).first<kDecimalSeparatorIndex>(),
+          [](const std::u16string& digit) { return digit.length() == 1; });
 }
 
 std::u16string Locale::ConvertToLocalizedNumber(std::u16string_view input) {
@@ -467,6 +493,178 @@ std::u16string Locale::ConvertToLocalizedNumber(std::u16string_view input) {
   builder.append(is_negative ? negative_suffix_ : positive_suffix_);
 
   return builder;
+}
+
+bool Locale::DetectSignAndGetDigitRange(std::u16string_view input,
+                                        bool& is_negative,
+                                        size_t& start_index,
+                                        size_t& end_index) const {
+  DCHECK(std::ranges::none_of(input, base::IsAsciiWhitespace<char16_t>));
+  start_index = 0;
+  end_index = input.length();
+  const auto adjust_for_affixes = [&](std::u16string_view prefix,
+                                      std::u16string_view suffix) {
+    if (!input.starts_with(prefix) || !input.ends_with(suffix)) {
+      return false;
+    }
+    start_index = prefix.length();
+    end_index -= suffix.length();
+    return true;
+  };
+
+  const bool negative_empty =
+      negative_prefix_.empty() && negative_suffix_.empty();
+  if (!negative_empty &&
+      // For some locales the negative prefix and/or suffix are preceded or
+      // followed by whitespace. Exclude that for the purposes of this search
+      // since the input string has already been stripped of whitespace.
+      adjust_for_affixes(
+          base::TrimWhitespace(negative_prefix_, base::TRIM_ALL),
+          base::TrimWhitespace(negative_suffix_, base::TRIM_ALL))) {
+    is_negative = true;
+    return true;
+  }
+
+  // Note: Positive prefix and suffix may be empty, in which case this will
+  // always succeed.
+  if (adjust_for_affixes(positive_prefix_, positive_suffix_)) {
+    is_negative = false;
+    return true;
+  }
+
+  is_negative = negative_empty;
+  return is_negative;
+}
+
+size_t Locale::MatchedDecimalSymbolIndex(std::u16string_view input,
+                                         size_t& position) const {
+  const std::u16string_view input_view = input.substr(position);
+  for (size_t symbol_index = 0; symbol_index < kDecimalSymbolsSize;
+       ++symbol_index) {
+    const std::u16string& symbol = decimal_symbols_[symbol_index];
+    if (input_view.starts_with(symbol)) {
+      position += symbol.length();
+      return symbol_index;
+    }
+  }
+  return kDecimalSymbolsSize;
+}
+
+std::u16string Locale::ConvertFromLocalizedNumber(
+    std::u16string_view localized) {
+  InitializeLocaleData();
+  std::u16string input(localized);
+  std::erase_if(input, base::IsAsciiWhitespace<char16_t>);
+  if (!has_locale_data_ || input.empty()) {
+    return input;
+  }
+
+  bool is_negative;
+  size_t start_index;
+  size_t end_index;
+  if (!DetectSignAndGetDigitRange(input, is_negative, start_index, end_index)) {
+    return input;
+  }
+
+  // Ignore leading '+', but will reject '+'-only string later.
+  if (!is_negative && end_index - start_index >= 2 &&
+      input[start_index] == '+') {
+    ++start_index;
+  }
+
+  std::u16string converted;
+  converted.reserve(input.length());
+  if (is_negative) {
+    converted.push_back('-');
+  }
+  size_t num_decimal_separators = 0;
+  for (size_t i = start_index; i < end_index;) {
+    const size_t symbol_index = MatchedDecimalSymbolIndex(input, i);
+    if (symbol_index >= kDecimalSymbolsSize) {
+      return input;
+    }
+    if (symbol_index == kDecimalSeparatorIndex) {
+      ++num_decimal_separators;
+      converted.push_back('.');
+    } else if (symbol_index == kGroupSeparatorIndex) {
+      return input;
+    } else {
+      converted.push_back(static_cast<char16_t>('0' + symbol_index));
+    }
+  }
+  // Ignore trailing '.', but will reject '.'-only string later.
+  // Leave it if there are two decimal separators since that's invalid.
+  if (converted.length() >= 2 && converted.ends_with(u'.') &&
+      num_decimal_separators < 2) {
+    converted.pop_back();
+  }
+  return converted;
+}
+
+std::u16string Locale::StripInvalidNumberCharacters(
+    std::u16string_view input,
+    std::u16string_view standard_chars) {
+  InitializeLocaleData();
+  std::u16string result;
+  result.reserve(input.length());
+  for (const char16_t ch : input) {
+    if (standard_chars.contains(ch) ||
+        acceptable_number_characters_.contains(ch)) {
+      result.push_back(ch);
+    }
+  }
+  return result;
+}
+
+const std::u16string& Locale::LocalizedDecimalSeparator() {
+  InitializeLocaleData();
+  return decimal_symbols_[kDecimalSeparatorIndex];
+}
+
+bool Locale::UsesSingleCharNumberFiltering() const {
+  return uses_single_char_number_filtering_;
+}
+
+bool Locale::IsSignPrefix(char16_t ch) const {
+  return ch == '+' || ch == '-' ||
+         (negative_prefix_.length() == 1 && ch == negative_prefix_[0]) ||
+         (positive_prefix_.length() == 1 && ch == positive_prefix_[0]);
+}
+
+bool Locale::HasTwoSignChars(std::u16string_view str) const {
+  return std::ranges::count_if(
+             str, [this](char16_t ch) { return IsSignPrefix(ch); }) >= 2;
+}
+
+bool Locale::HasSignNotAfterE(std::u16string_view str) const {
+  const auto sign = std::ranges::find_if(
+      str, [this](char16_t ch) { return IsSignPrefix(ch); });
+  if (sign == str.end()) {
+    return false;
+  }
+  const size_t position = static_cast<size_t>(sign - str.begin());
+  return position == 0 ||
+         (str[position - 1] != 'e' && str[position - 1] != 'E');
+}
+
+bool Locale::IsDigit(char16_t ch) const {
+  // Always allow 0 - 9.
+  if (base::IsAsciiDigit(ch)) {
+    return true;
+  }
+  // Check each digit otherwise
+  return std::ranges::contains(
+      base::span(decimal_symbols_).first<kDecimalSeparatorIndex>(),
+      std::u16string(1, ch));
+}
+
+bool Locale::IsDecimalSeparator(char16_t ch) {
+  return ch == '.' || LocalizedDecimalSeparator() == std::u16string(1, ch);
+}
+
+bool Locale::HasDecimalSeparator(std::u16string_view str) {
+  return std::ranges::any_of(
+      str, [this](char16_t ch) { return IsDecimalSeparator(ch); });
 }
 
 std::u16string Locale::FormatDateTime(const DateComponents& date,

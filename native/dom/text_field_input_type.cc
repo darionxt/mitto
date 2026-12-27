@@ -56,16 +56,35 @@
 
 #include "mitto/dom/text_field_input_type.h"
 
+#include <algorithm>
+#include <limits>
+#include <utility>
+
+#include "base/check_op.h"
+#include "base/strings/string_util.h"
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/css/css_selector.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/event.h"
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/html_div_element.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/shadow_element_utils.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/text_control_element.h"
 #include "mitto/dom/text_control_inner_elements.h"
+#include "mitto/dom/text_event.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/layout_box.h"
+#include "mitto/layout/scrollable_area.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
+#include "mitto/style/style_text_types.h"
+#include "mitto/style/writing_mode_utils.h"
+#include "third_party/icu/source/common/unicode/utf16.h"
 
 namespace mitto {
 
@@ -73,6 +92,19 @@ namespace {
 
 bool IsASCIILineBreak(char16_t c) {
   return c == '\r' || c == '\n';
+}
+
+// The first `max_length` code units of `string`, or one less rather than half a
+// surrogate pair.
+std::u16string LimitLength(std::u16string string, size_t max_length) {
+  if (string.length() <= max_length) {
+    return string;
+  }
+  if (max_length > 0 && U16_IS_LEAD(string[max_length - 1])) {
+    --max_length;
+  }
+  string.resize(max_length);
+  return string;
 }
 
 // DataListIndicatorElement: the arrow that offers the options of the field's
@@ -117,14 +149,26 @@ std::u16string TextFieldInputType::SanitizeValue(
 
 void TextFieldInputType::SetValue(const std::u16string& sanitized_value,
                                   bool value_changed,
+                                  TextFieldEventBehavior event_behavior,
                                   TextControlSetValueSelection selection) {
   // We don't use InputType::SetValue. TextFieldInputType dispatches events
-  // different way from InputType::SetValue, and a script's setting fires
-  // none.
+  // different way from InputType::SetValue.
   const std::u16string old_value = GetElement().Value();
-  GetElement().SetNonAttributeValue(sanitized_value);
-  // Even an unchanged value replaces what a user has typed that is none.
-  GetElement().UpdateInnerEditor();
+  if (event_behavior == TextFieldEventBehavior::kDispatchNoEvent) {
+    GetElement().SetNonAttributeValue(sanitized_value);
+  } else {
+    GetElement().SetNonAttributeValueByUserEdit(sanitized_value);
+  }
+
+  // Visible value needs update if it differs from sanitized value,
+  // if it was set with setValue().
+  // event_behavior == kDispatchNoEvent usually means this call is
+  // not a user edit.
+  if (value_changed ||
+      (event_behavior == TextFieldEventBehavior::kDispatchNoEvent &&
+       sanitized_value != GetElement().InnerEditorValue())) {
+    GetElement().UpdateInnerEditor();
+  }
   // The following early-return can't be moved to the beginning of this
   // function. We need to update non-attribute value even if the value is not
   // changed.
@@ -146,6 +190,125 @@ void TextFieldInputType::SetValue(const std::u16string& sanitized_value,
     const uint32_t max = static_cast<uint32_t>(VisibleValue().length());
     GetElement().SetSelectionRange(max, max);
   }
+
+  switch (event_behavior) {
+    case TextFieldEventBehavior::kDispatchChangeEvent:
+      // If the user is still editing this field, dispatch an input event rather
+      // than a change event.  The change event will be dispatched when editing
+      // finishes.
+      if (GetElement().IsFocused()) {
+        GetElement().DispatchInputEvent();
+      } else {
+        GetElement().DispatchFormControlChangeEvent();
+      }
+      break;
+    case TextFieldEventBehavior::kDispatchInputAndChangeEvent:
+      GetElement().DispatchInputEvent();
+      GetElement().DispatchFormControlChangeEvent();
+      break;
+    case TextFieldEventBehavior::kDispatchNoEvent:
+      break;
+  }
+}
+
+int32_t TextFieldInputType::MaxLength() const {
+  return -1;
+}
+
+std::u16string TextFieldInputType::FilterBeforeTextInserted(
+    const std::u16string& text) {
+  // Make sure that the text to be inserted will not violate the maxLength.
+
+  // We use InnerEditorValue() instead of Value() because they can be
+  // mismatched by SanitizeValue() in SubtreeHasChanged() in some cases.
+  const uint32_t old_length =
+      static_cast<uint32_t>(GetElement().InnerEditorValue().length());
+  const uint32_t selection_length = GetElement().LengthToReplace();
+  DCHECK_GE(old_length, selection_length);
+
+  // Selected characters will be removed by the next text event.
+  const uint32_t base_length = old_length - selection_length;
+  const uint32_t max_length = static_cast<uint32_t>(
+      MaxLength() < 0 ? std::numeric_limits<int>::max() : MaxLength());
+  const uint32_t appendable_length =
+      max_length > base_length ? max_length - base_length : 0;
+
+  // Truncate the inserted text to avoid violating the maxLength and other
+  // constraints.
+  size_t text_length = text.length();
+  while (text_length > 0 && IsASCIILineBreak(text[text_length - 1])) {
+    --text_length;
+  }
+  std::u16string result_text = text.substr(0, text_length);
+  base::ReplaceSubstringsAfterOffset(&result_text, 0, u"\r\n", u" ");
+  std::ranges::replace_if(result_text, IsASCIILineBreak, u' ');
+
+  return LimitLength(std::move(result_text), appendable_length);
+}
+
+void TextFieldInputType::SubtreeHasChanged() {
+  HTMLInputElement& element = GetElement();
+  element.SetValueFromRenderer(SanitizeUserInputValue(
+      ConvertFromVisibleValue(element.InnerEditorValue())));
+  element.UpdatePlaceholderVisibility();
+  element.PseudoStateChanged(CssPseudoType::kValid);
+  element.PseudoStateChanged(CssPseudoType::kInvalid);
+  element.PseudoStateChanged(CssPseudoType::kUserValid);
+  element.PseudoStateChanged(CssPseudoType::kUserInvalid);
+  element.PseudoStateChanged(CssPseudoType::kInRange);
+  element.PseudoStateChanged(CssPseudoType::kOutOfRange);
+  element.CommitOpaqueRangeEdit();
+  DidSetValueByUserEdit();
+}
+
+void TextFieldInputType::DidSetValueByUserEdit() {}
+
+bool TextFieldInputType::ShouldSubmitImplicitly(const Event& event) const {
+  if (event.IsTextEvent()) {
+    const auto& text_event = static_cast<const TextEvent&>(event);
+    if (!text_event.IsPaste() && !text_event.IsDrop() &&
+        text_event.Data() == u"\n") {
+      return true;
+    }
+  }
+  return InputType::ShouldSubmitImplicitly(event);
+}
+
+void TextFieldInputType::ForwardEvent(Event& event) {
+  // Style and layout may be dirty at this point.
+  if (event.Type() != u"blur" || !GetElement().GetLayoutObject()) {
+    return;
+  }
+  const Element* const inner_editor = GetElement().InnerEditorElement();
+  LayoutBox* const box =
+      inner_editor ? DynamicTo<LayoutBox>(inner_editor->GetLayoutObject())
+                   : nullptr;
+  if (ScrollableArea* const area = box ? box->GetScrollableArea() : nullptr) {
+    area->SetProgrammaticScrollOffset(ScrollOffset(), ScrollBehavior::kInstant);
+  }
+}
+
+void TextFieldInputType::HandleKeydownEventForSpinButton(KeyboardEvent& event) {
+  HTMLInputElement& element = GetElement();
+  if (element.IsDisabledOrReadOnly()) {
+    return;
+  }
+  const ComputedStyle* const style = element.GetComputedStyle();
+  const PhysicalToLogical<std::u16string_view> key_mapper(
+      style ? style->GetWritingDirection()
+            : WritingDirectionMode(WritingMode::kHorizontalTb,
+                                   TextDirection::kLtr),
+      u"ArrowUp", u"ArrowRight", u"ArrowDown", u"ArrowLeft");
+  const std::u16string key = event.Key();
+  if (key == key_mapper.LineOver()) {
+    StepUpFromLayoutObject(1);
+  } else if (key == key_mapper.LineUnder() && !event.AltKey()) {
+    StepUpFromLayoutObject(-1);
+  } else {
+    return;
+  }
+  element.DispatchFormControlChangeEvent();
+  event.SetDefaultHandled();
 }
 
 void TextFieldInputType::CreateShadowSubtree(ShadowRoot& root) {

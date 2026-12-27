@@ -92,8 +92,8 @@ class Session:
                 sessionStorage lasts as long as its Page either way. Private until the Runtime ships, as the Page API is.
             _allow_popups: Whether this Session's Pages may open windows, Popups, without the user's activation, as Chrome
                 lets a page where its setting "Sites can send pop-ups and use redirects" allows them. The default blocks
-                each window that a page opens, as Chrome's pop-up blocker does where a page has no user activation, which a
-                Page never has. Private until the Runtime ships, as the Page API is.
+                each window that a page opens without the activation that a click or a key gives, as Chrome's pop-up blocker
+                does. Private until the Runtime ships, as the Page API is.
             _windows_fonts: A folder with your own copies of Windows' font files, by all of whose rules this Session's
                 Pages then shape text. The default shapes it by the numbers that mitto has of the fonts, which hold only
                 some of their rules. A file counts only if it is byte for byte one that a Machine's Windows has, whatever
