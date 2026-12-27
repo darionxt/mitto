@@ -12,6 +12,14 @@
 //           (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
 // Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Peter Kelly (pmk@post.com)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+//           (C) 2007 David Smith (catfish.man@gmail.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013 Apple Inc.
+// All rights reserved.
+//           (C) 2007 Eric Seidel (eric@webkit.org)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -33,6 +41,7 @@
 // are built. Here one walk of the boxes finds them, which only a document whose
 // CSS names the properties has.
 //
+// Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/layout/fragment_builder.cc
 // Upstream: third_party/blink/renderer/core/page/scrolling/snap_coordinator.cc
 // Upstream: third_party/blink/renderer/core/page/scrolling/snap_coordinator.h

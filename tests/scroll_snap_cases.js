@@ -72,6 +72,20 @@
       holding(scroller("scroll-snap-type: x mandatory", row(`scroll-snap-align: ${align}`)), ($) =>
         scrollsTo($("s"), ENDS))));
 
+  // Only a setter looks for the nearest place before anything rounds its offset, and it rounds the viewport's.
+  await run("scrolls to about the middle of two places", () =>
+    entriesOf(["scrollLeft", "scrollTo()", "scrollBy()"], (call) =>
+      entriesOf([0, 150], (from) =>
+        holding(scroller("scroll-snap-type: x mandatory", row("scroll-snap-align: start")), ($) =>
+          [74.4, 74.6, 74.9, 75, 75.1, 75.25, 75.4, 75.6].map((end) => {
+            const s = $("s");
+            s.scrollLeft = from;
+            if (call === "scrollLeft") s.scrollLeft = end;
+            if (call === "scrollTo()") s.scrollTo(end, 0);
+            if (call === "scrollBy()") s.scrollBy(end - s.scrollLeft, 0);
+            return at(s);
+          }).join(" ")))));
+
   await run("a call names one axis", () =>
     holding(
       scroller("scroll-snap-type: both mandatory", [
@@ -583,6 +597,41 @@
         const list = await heard($("s"), () => {});
         return [...list, at($("s"))];
       }));
+
+  // Each in a frame of its own, whose viewport no script has scrolled yet.
+  await run("the scroll-initial-target of a viewport", () => {
+    const TARGET = "<div style='height: 300px'></div><div id=t style='height: 20px'></div><div style='height: 900px'>";
+    const calls = {
+      nothing: () => {},
+      "scrollTo(0, 0)": (view) => view.scrollTo(0, 0),
+      "scrollTo({ top: 0 })": (view) => view.scrollTo({ top: 0 }),
+      "scrollTo({})": (view) => view.scrollTo({}),
+      "scrollBy(0, 0)": (view) => view.scrollBy(0, 0),
+      scrollTop: (view) => { view.document.documentElement.scrollTop = 0; },
+    };
+    // `script` runs in the head, before the document has a layout, `call` after that.
+    const inFrame = (style, script, call) =>
+      holding("", async (_, root) => {
+        const frame = document.createElement("iframe");
+        frame.srcdoc = `<!doctype html><style>body { margin: 0 } ${style}</style><script>${script}</script>${TARGET}`;
+        const loaded = new Promise((resolve) => frame.addEventListener("load", resolve));
+        root.append(frame);
+        await loaded;
+        await settled();
+        const view = frame.contentWindow;
+        const before = view.scrollY;
+        call(view);
+        view.document.getElementById("t").style.scrollInitialTarget = "nearest";
+        const at_once = view.scrollY;
+        await settled();
+        return `${before} ${at_once} ${view.scrollY}`;
+      });
+    return entriesOf(["before the CSS", "beside other CSS", "in the head"], (when) =>
+      entriesOf(Object.keys(calls), (name) =>
+        when === "in the head"
+          ? inFrame("#t { scroll-initial-target: nearest }", `(${calls[name]})(window)`, () => {})
+          : inFrame(when === "before the CSS" ? "" : "#t { scroll-snap-align: start }", "", calls[name])));
+  });
 
   // Styles that come from elsewhere than the page's own markup.
   await run("where the style comes from", () => {

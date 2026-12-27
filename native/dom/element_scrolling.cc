@@ -157,6 +157,10 @@ struct ScrollRequest {
   std::optional<float> left;
   std::optional<float> top;
   ScrollBehavior behavior = ScrollBehavior::kAuto;
+  // Element::setScrollLeft() and setScrollTop(), which look for where a box
+  // snaps to from the very offset, before anything rounds it. The viewport
+  // takes them for a scrollTo().
+  bool is_setter = false;
 };
 
 // ScrollableArea::NormalizeNonFiniteScroll(): 0 for a number that is not
@@ -264,8 +268,10 @@ void ScrollBoxTo(LayoutBox& box,
   if (request.top) {
     offset.set_y(*request.top * zoom);
   }
-  // SnapScrollOffsetToPhysicalPixels().
-  offset = ScrollOffset(gfx::ToRoundedVector2d(offset));
+  if (!request.is_setter || area.IsViewport()) {
+    // SnapScrollOffsetToPhysicalPixels().
+    offset = ScrollOffset(gfx::ToRoundedVector2d(offset));
+  }
   const std::optional<ScrollOffset> snapped_offset =
       area.SnapAndSetTarget(*SnapSelectionStrategy::CreateForEndPosition(
           area.ScrollOffsetToPosition(offset),
@@ -435,17 +441,17 @@ double Element::ScrollTop() {
 
 void Element::SetScrollLeft(double left) {
   if (InActiveDocument(*this)) {
-    ScrollElement(*this, ScrollBoxTo, {.left = ToFiniteFloat(left)},
-                  "Element.prototype.scrollLeft",
-                  ScrollableArea::ScrollCallback());
+    ScrollElement(
+        *this, ScrollBoxTo, {.left = ToFiniteFloat(left), .is_setter = true},
+        "Element.prototype.scrollLeft", ScrollableArea::ScrollCallback());
   }
 }
 
 void Element::SetScrollTop(double top) {
   if (InActiveDocument(*this)) {
-    ScrollElement(*this, ScrollBoxTo, {.top = ToFiniteFloat(top)},
-                  "Element.prototype.scrollTop",
-                  ScrollableArea::ScrollCallback());
+    ScrollElement(
+        *this, ScrollBoxTo, {.top = ToFiniteFloat(top), .is_setter = true},
+        "Element.prototype.scrollTop", ScrollableArea::ScrollCallback());
   }
 }
 
@@ -592,6 +598,10 @@ v8::Local<v8::Promise> Window::ScrollTo(
                              frame_scrolling->HasAnimatingScrollableAreas()))) {
       ScrollViewport(document, ScrollBoxTo, ToRequest(options),
                      resolver.CreateScrollCallback());
+    } else if (Element* const root = document.DocumentElement()) {
+      // It counts as a scroll all the same: no scroll-initial-target moves the
+      // viewport after it.
+      root->SetHasBeenExplicitlyScrolled();
     }
   }
   return resolver.CreateScriptPromise();
