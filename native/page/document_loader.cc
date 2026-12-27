@@ -128,6 +128,10 @@ void DocumentLoader::OnRestore() {
   frame_->RestoreDocument(*this);
 }
 
+bool DocumentLoader::ShouldWaitForBrowser() {
+  return frame_->QueueResponse(number_);
+}
+
 void DocumentLoader::OnPermissionsPolicy(PermissionsPolicyHeaders headers) {
   policy_headers_ = std::move(headers);
 }
