@@ -234,6 +234,28 @@ CASES = {
             ]
         },
     ),
+    "shapes and a text in an svg": Case(
+        '<svg id="svg" width="300" height="100"><g id="group"><rect id="first" width="50" height="50" />'
+        '<rect id="second" x="100" width="50" height="50" /></g><text id="text" x="200" y="45" font-size="40">MM</text></svg>',
+        [(25, 25), (75, 25), (125, 25), (215, 30)],
+        {
+            "page": [
+                *_boundaries(
+                    "over first < null, enter document < null, enter html < null, enter body < null, enter svg < null, "
+                    "enter group < null, enter first < null"
+                ),
+                *_moves("first 25,25"),
+                *_boundaries("out first < svg, leave first < svg, leave group < svg, over svg < first"),
+                *_moves("svg 75,25"),
+                *_boundaries("out svg < second, over second < svg, enter group < svg, enter second < svg"),
+                *_moves("second 125,25"),
+                *_boundaries(
+                    "out second < text, leave second < text, leave group < text, over text < second, enter text < second"
+                ),
+                *_moves("text 215,30"),
+            ]
+        },
+    ),
     "a frame of the page's site": Case(
         '<div id="before"></div><iframe src="/frame" style="left: 100px; top: 50px"></iframe>',
         [(50, 60), (150, 60), (50, 70)],
