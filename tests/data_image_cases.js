@@ -115,7 +115,9 @@
       addEventListener("message", (event) => resolve(event.data), { once: true });
     });
     await frame({ sandbox: "allow-scripts", srcdoc: `<!DOCTYPE html><body><script>
-      const image = new Image(); image.src = "${src}"; parent.postMessage(image.complete + " " + image.naturalWidth, "*");
+      const image = new Image();
+      image.src = "${src}";
+      parent.postMessage(image.complete + " " + image.naturalWidth, "*");
       </script>` });
     return [first, await said].join("; ");
   });
