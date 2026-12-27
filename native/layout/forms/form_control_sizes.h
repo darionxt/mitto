@@ -21,9 +21,14 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
+// Copyright 2012 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The sizes that controls other than text fields have of their own.
 //
 // Upstream: third_party/blink/renderer/core/layout/layout_box.cc
+// Upstream: ui/native_theme/native_theme_base.cc
 
 #ifndef MITTO_LAYOUT_FORMS_FORM_CONTROL_SIZES_H_
 #define MITTO_LAYOUT_FORMS_FORM_CONTROL_SIZES_H_

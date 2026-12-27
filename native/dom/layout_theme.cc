@@ -52,10 +52,15 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright 2012 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Upstream: third_party/blink/renderer/core/layout/layout_theme.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_theme_default.cc
 // Upstream: third_party/blink/renderer/core/html/forms/base_button_input_type.cc
 // Upstream: third_party/blink/renderer/core/html/forms/multiple_fields_temporal_input_type_view.cc
+// Upstream: ui/native_theme/native_theme_base.cc
 
 #include "mitto/dom/layout_theme.h"
 
