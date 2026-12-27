@@ -806,8 +806,13 @@ bool ScrollableArea::EnqueueScrollEventIfNeeded() {
 }
 
 Element* ScrollableArea::ElementForScrollStart() const {
-  return box_->IsLayoutView() ? box_->GetDocument().DocumentElement()
-                              : box_->GetElement();
+  if (box_->IsLayoutView()) {
+    return box_->GetDocument().DocumentElement();
+  }
+  if (!box_->GetNode() && box_->Parent() && box_->Parent()->IsFieldset()) {
+    return box_->Parent()->GetElement();
+  }
+  return box_->GetElement();
 }
 
 Node* ScrollableArea::EventTargetNode() const {

@@ -324,6 +324,7 @@ bool HTMLInputElement::HasValidDataListOptions() const {
 
 void HTMLInputElement::ListAttributeTargetChanged() {
   GetInputType().ListAttributeTargetChanged();
+  PseudoStateChanged(CssPseudoType::kHasDatalist);
 }
 
 void HTMLInputElement::SetListAttributeTargetObserver(

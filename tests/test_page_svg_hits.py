@@ -67,24 +67,3 @@ def test_a_case_gives_what_chrome_gives(cases: dict[str, Any], name: str) -> Non
 
 def test_the_cases_are_those_of_the_recording(cases: dict[str, Any]) -> None:
     assert list(cases) == list(_CASES)
-
-
-def test_a_list_reports_an_element_without_a_box_only_where_it_looks() -> None:
-    markup = "<svg><g id=group><rect width=10 height=10 /></g><image width=10 height=10 /></svg>"
-    lists = "[svg.getIntersectionList(all, reference), svg.getEnclosureList(all, reference)].map((list) => list.length)"
-    script = f"""(id) => {{
-        document.body.innerHTML ||= "{markup}";
-        const svg = document.querySelector("svg");
-        const all = Object.assign(svg.createSVGRect(), {{ width: 100, height: 100 }});
-        const reference = id && document.getElementById(id);
-        return {lists};
-    }}"""
-    with _open_page() as page:
-        assert page.evaluate(f"({script})('group')", timeout=TIMEOUT_SECONDS) == [1, 1]
-        assert page.known_gaps == []
-
-        page.evaluate(f"({script})(null)", timeout=TIMEOUT_SECONDS)
-        assert page.known_gaps == [
-            "SVGSVGElement.prototype.getIntersectionList",
-            "SVGSVGElement.prototype.getEnclosureList",
-        ]

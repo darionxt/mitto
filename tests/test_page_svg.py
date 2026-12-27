@@ -29,14 +29,6 @@ _CASES: dict[str, Any] = json.loads((_TESTS / "data" / "svg_cases.json").read_te
 
 _FOCUS_CASE = "focus in an icon"
 
-# What a Page gives in place of Chrome's values: these elements have no box yet.
-_KNOWN_GAPS: dict[str, dict[str, str | bool]] = {
-    "sprites without a box": {"use": "0x0"},
-    # What is in a foreignObject has no viewport.
-    "lengths of elements in an icon": {"in_foreign": "0 0 0 0"},
-    _FOCUS_CASE: dict.fromkeys(("image", "use", "foreign"), False),
-}
-
 
 @pytest.fixture(scope="module")
 def cases() -> dict[str, Any]:
@@ -59,7 +51,7 @@ def cases() -> dict[str, Any]:
 
 @pytest.mark.parametrize("name", [name for name in _CASES if name != _FOCUS_CASE])
 def test_a_case_gives_what_chrome_gives(cases: dict[str, Any], name: str) -> None:
-    assert cases[name] == _CASES[name] | _KNOWN_GAPS.get(name, {})
+    assert cases[name] == _CASES[name]
 
 
 def test_the_cases_are_those_of_the_recording(cases: dict[str, Any]) -> None:
@@ -72,4 +64,4 @@ def test_the_elements_of_an_icon_have_the_focus_as_in_chrome() -> None:
         pytest.skip("no native library with a Page program beside it")
     with mitto.Session() as session, session._open_page("about:blank") as page:  # pyright: ignore[reportPrivateUsage]
         cases: dict[str, Any] = json.loads(page.evaluate(_SCRIPT, timeout=TIMEOUT_SECONDS))
-    assert cases[_FOCUS_CASE] == _CASES[_FOCUS_CASE] | _KNOWN_GAPS[_FOCUS_CASE]
+    assert cases[_FOCUS_CASE] == _CASES[_FOCUS_CASE]

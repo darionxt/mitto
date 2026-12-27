@@ -512,8 +512,12 @@ class RuleMatcher {
         engine_(engine),
         pseudo_id_(pseudo_id),
         tree_root_(element.TreeRoot()),
+        corresponding_element_(CorrespondingElementOf(element)),
         target_{.element = &element,
-                .shadow_host = part ? &part->host : UserAgentHostOf(tree_root_),
+                .shadow_host = part ? &part->host
+                               : corresponding_element_
+                                   ? nullptr
+                                   : UserAgentHostOf(tree_root_),
                 .shadow_pseudo_id = part ? ShadowPseudoIdOf(part->id)
                                          : element.ShadowPseudoId(),
                 .pseudo_elements = pseudo_id == kPseudoIdNone
@@ -567,6 +571,14 @@ class RuleMatcher {
     }
     const auto& shadow_root = static_cast<const ShadowRoot&>(tree_root);
     return shadow_root.IsUserAgent() ? shadow_root.Host() : nullptr;
+  }
+
+  // The element that `element` is a copy of in the shadow tree of a <use>, or
+  // null.
+  static const Element* CorrespondingElementOf(const Element& element) {
+    return IsSVGElement(&element)
+               ? static_cast<const SVGElement&>(element).CorrespondingElement()
+               : nullptr;
   }
 
   bool is_element() const { return pseudo_id_ == kPseudoIdNone; }
@@ -638,12 +650,17 @@ class RuleMatcher {
   }
 
   // The rules of the element's own tree, those with :host::part() too, and its
-  // style attribute.
+  // style attribute. A copy in the shadow tree of a <use>, which has no sheet,
+  // takes those of the tree of the element that it is of (ScopedResolverFor()),
+  // but selectors see no more than its own tree and the <use>.
   void MatchElementScopeRules(const PartNames* part_names) {
-    const MatchRequest request = engine_.RulesOf(tree_root_);
+    MatchRequest request = engine_.RulesOf(
+        corresponding_element_ ? corresponding_element_->TreeRoot()
+                               : tree_root_);
+    request.tree_root = &tree_root_;
     result_.BeginAddingAuthorRulesForTreeScope(tree_root_);
     collector_.CollectMatchingRules(request);
-    if (part_names) {
+    if (part_names && !corresponding_element_) {
       collector_.CollectMatchingPartPseudoRules(request, *part_names);
     }
     collector_.SortAndTransferMatchedRules(CascadeOrigin::kAuthor);
@@ -729,6 +746,7 @@ class RuleMatcher {
   StyleEngine& engine_;
   const PseudoId pseudo_id_;
   Node& tree_root_;
+  const Element* const corresponding_element_;
   const StyleTarget target_;
   MatchResult& result_;
   ContainerQueryEvaluator containers_;
