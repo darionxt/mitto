@@ -19,6 +19,7 @@ namespace mitto {
 
 class ComputedStyle;
 class CounterStyleMap;
+class Document;
 class LayoutObject;
 
 // What the box of a list item keeps of the element's `value` attribute.
@@ -30,21 +31,27 @@ struct ListItemValue {
 
 namespace list_marker {
 
+// 'list-style-image' markers have a 7px margin, as Chrome on Macs had first.
+inline constexpr int kImageMargin = 7;
+
 // The box of the ::marker of the list item, or null for none.
 LayoutObject* MarkerOf(const LayoutObject& list_item);
 // The box of the list item that the marker is of.
 LayoutObject& ListItemOf(const LayoutObject& marker);
 
-// Gives a marker without `content` the text that `list-style-type` writes for
-// an item of the number, with a style out of `counter_styles`, or none for an
-// image.
-void UpdateText(LayoutObject& marker,
-                int value,
-                const CounterStyleMap& counter_styles);
+// ComputedStyle::GeneratesMarkerImage(): whether an item of the style has the
+// image of `list-style-image` for a marker, which it hasn't once that failed.
+bool GeneratesImage(const ComputedStyle& list_item_style, Document& document);
+
+// UpdateMarkerContentIfNeeded(): gives a marker without `content` the image, or
+// the text that `list-style-type` writes for an item of the number, with a
+// style out of `counter_styles`.
+void UpdateContent(LayoutObject& marker,
+                   int value,
+                   const CounterStyleMap& counter_styles);
 
 // Where an outside marker starts, from the inline-start edge of its item.
-LayoutUnit InlineOffsetOutside(const ComputedStyle& marker_style,
-                               const ComputedStyle& list_item_style,
+LayoutUnit InlineOffsetOutside(const LayoutObject& marker,
                                LayoutUnit marker_inline_size);
 
 }  // namespace list_marker
