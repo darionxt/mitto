@@ -221,7 +221,7 @@ void InputReceiver::NeedPlace(uint64_t call,
              {"the element that matches '", place.selector, "' has no box"}));
     return;
   }
-  const Window& dom_window = *window.frame().DomWindow();
+  Window& dom_window = *window.frame().DomWindow();
   const auto middle = [](double start, double size, int32_t viewport) {
     return base::ClampFloor(
         (std::max(start, 0.0) +
