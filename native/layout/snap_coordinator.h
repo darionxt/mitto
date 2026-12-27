@@ -53,6 +53,7 @@
 namespace mitto {
 
 class LayoutBox;
+class LayoutObject;
 class LayoutView;
 
 namespace snap_coordinator {
@@ -61,6 +62,10 @@ namespace snap_coordinator {
 // `scroll-initial-target`, by which a layout may scroll something, or had a
 // `scroll-snap-type` at the last layout, which the next one tells the page of.
 bool HasScrollSnapping(const LayoutView& view);
+
+// PaintLayerScrollableArea::GetScrollInitialTarget(): the first box that
+// `container` scrolls with a `scroll-initial-target`, or null.
+const LayoutObject* FindScrollInitialTarget(const LayoutBox& container);
 
 // PaintLayerScrollableArea::ApplyScrollStart(), at the end of each layout of
 // `container`, before the boxes around it have theirs: one that nothing has

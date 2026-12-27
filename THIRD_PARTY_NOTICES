@@ -16958,6 +16958,8 @@ Files:
   native/layout/paint_layer.h
   native/layout/position_for_point.cc
   native/layout/position_for_point.h
+  native/layout/scroll_anchor.cc
+  native/layout/scroll_anchor.h
   native/layout/scroll_animator.cc
   native/layout/scroll_animator.h
   native/layout/scrollable_area.cc
@@ -19850,6 +19852,8 @@ Files:
   native/layout/paint_properties.cc
   native/layout/position_for_point.cc
   native/layout/position_for_point.h
+  native/layout/scroll_anchor.cc
+  native/layout/scroll_anchor.h
   native/layout/scrollable_area.cc
   native/layout/scrollable_area.h
   native/layout/snap_coordinator.cc
@@ -20129,6 +20133,9 @@ Copyright (C) 2000 Lars Knoll (knoll@kde.org)
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
     rights reserved.
 Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+(C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
+Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
+    All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2009 Apple Inc. All rights reserved.
@@ -20183,7 +20190,6 @@ Copyright (C) 2004-2008, 2013, 2014 Apple Inc. All rights reserved.
 Copyright (C) 2011 Motorola Mobility. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Apple Inc. All rights
     reserved.
-(C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc.
     All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
@@ -20326,8 +20332,6 @@ Copyright (C) 2006, 2008, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2008 Apple Inc. All rights reserved.
-Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
-    All rights reserved.
 Copyright (C) 2004, 2006, 2008, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006 Rob Buis <buis@kde.org>
 Copyright (C) 2009, 2014 Apple Inc. All rights reserved.
@@ -23881,6 +23885,8 @@ Files of mitto:
   native/layout/pointer_events_hit_rules.h
   native/layout/position_for_point.cc
   native/layout/position_for_point.h
+  native/layout/scroll_anchor.cc
+  native/layout/scroll_anchor.h
   native/layout/scroll_into_view_util.cc
   native/layout/scroll_into_view_util.h
   native/layout/scrollable_area.cc

@@ -606,6 +606,11 @@ _COMPARISONS: tuple[tuple[str, str, Callable[[_Field], bool]], ...] = (
         "Whether what children do not inherit is equal.",
         lambda field: not field.blink.is_inherited,
     ),
+    (
+        "LayoutEqual",
+        "Whether no field differs for which Blink always lays a box out again.",
+        lambda field: not {"kLayout", "kReshape"}.isdisjoint(field.blink.invalidate),
+    ),
 )
 
 

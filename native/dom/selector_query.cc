@@ -63,6 +63,19 @@ std::optional<SelectorQuery> SelectorQuery::Parse(
                                       "The provided selector is empty.");
     return std::nullopt;
   }
+  std::optional<SelectorQuery> query = TryParse(selectors, node);
+  if (!query) {
+    exception_state.ThrowDOMException(
+        "SyntaxError", base::StrCat({"'", base::UTF16ToUTF8(selectors),
+                                     "' is not a valid selector."}));
+  }
+  return query;
+}
+
+// static
+std::optional<SelectorQuery> SelectorQuery::TryParse(
+    const std::u16string& selectors,
+    const Node& node) {
   const Document& document = node.GetDocument();
   CssSelectorParserContext context;
   context.html_document = document.IsHTMLDocument();
@@ -71,9 +84,6 @@ std::optional<SelectorQuery> SelectorQuery::Parse(
   scoped_refptr<CssSelectorList> list =
       ParseCssSelectorList(selectors, context);
   if (!list) {
-    exception_state.ThrowDOMException(
-        "SyntaxError", base::StrCat({"'", base::UTF16ToUTF8(selectors),
-                                     "' is not a valid selector."}));
     return std::nullopt;
   }
   // Blink's SelectorQuery leaves out each selector with a pseudo-element.

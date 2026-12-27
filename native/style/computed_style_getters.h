@@ -106,6 +106,11 @@ class ComputedStyleGetters : public ComputedStyleBase {
     const EPosition position = GetPosition();
     return position == EPosition::kAbsolute || position == EPosition::kFixed;
   }
+  bool HasStickyConstrainedPosition() const {
+    return GetPosition() == EPosition::kSticky &&
+           (!Top().IsAuto() || !Left().IsAuto() || !Right().IsAuto() ||
+            !Bottom().IsAuto());
+  }
   bool IsFloating() const { return Floating() != EFloat::kNone; }
   bool HasClear() const { return Clear() != EClear::kNone; }
   // The sides that float and clear name, where inline-start and inline-end

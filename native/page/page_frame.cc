@@ -1816,7 +1816,7 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
         item.document_sequence_number =
             old_history_item->document_sequence_number;
         // CopyViewStateFrom().
-        item.scroll_offset = old_history_item->scroll_offset;
+        item.view_state = old_history_item->view_state;
         item.scroll_restoration = old_history_item->scroll_restoration;
       }
       // The same entry, at the same URL.
@@ -3235,7 +3235,7 @@ void PageFrame::DidUpdateCurrentHistoryItem(const HistoryItem& item) {
 }
 
 void PageFrame::DidSaveScrollState(const HistoryItem& item) {
-  history().SetCurrentScrollOffset(parent_ ? id_ : 0, item);
+  history().SetCurrentViewState(parent_ ? id_ : 0, item);
 }
 
 void PageFrame::DidChangeProtectUrlInNavigationApi(bool protect) {
@@ -4715,12 +4715,8 @@ Document* PageFrame::CommitNavigation(
   const FrameLoadType type =
       traversal ? FrameLoadType::kBackForward : LoadTypeOf(opening);
   pending_traversal_index_.reset();
-  if (Window::Current().HasDocument()) {
-    // The unload saves it too, but a reload's entry starts from this one.
-    Window::Current().GetDocument().EnsureNavigationScroll().SaveScrollState();
-  }
   const HistoryItem* const old_item = Window::Current().CurrentHistoryItem();
-  const std::optional<HistoryItem> old_history_item =
+  std::optional<HistoryItem> old_history_item =
       old_item ? std::optional<HistoryItem>(*old_item) : std::nullopt;
   // A traversal that may have restored a stored document has a response
   // instead, as the Session would not restore it: the document goes.
@@ -4823,6 +4819,13 @@ Document* PageFrame::CommitNavigation(
           FROM_HERE, std::move(committing));
       return nullptr;
     }
+  }
+  // A reload's entry takes where the unload events left the viewport, and the
+  // anchor that they saved, as Blink's commit reads the old entry after them.
+  if (const HistoryItem* const item = Window::Current().CurrentHistoryItem();
+      item && old_history_item &&
+      item->item_sequence_number == old_history_item->item_sequence_number) {
+    old_history_item->view_state = item->view_state;
   }
   // The session history holds its origin now, but an opaque one.
   if (MayAskForOriginAgentCluster(committing_origin)) {

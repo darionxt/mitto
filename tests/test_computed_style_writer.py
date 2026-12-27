@@ -193,10 +193,13 @@ def test_the_style_itself_sets_a_mutable_flag() -> None:
 
 
 def test_the_comparisons_look_at_the_fields_they_name() -> None:
-    inherited = [field("indent", is_inherited=True), field("color", is_inherited=True)]
+    inherited = [
+        field("indent", is_inherited=True, invalidate=["kReshape"]),
+        field("color", is_inherited=True, invalidate=["kColor"]),
+    ]
     variables = field("variables", is_inherited=True, is_semi_independent_variable=True)
     _, _, source, _ = _files(
-        [field("display"), field("seen", custom_compare=True)],
+        [field("display", invalidate=["kLayout", "kPaint"]), field("seen", custom_compare=True)],
         [group("text", inherited), group("rare", [variables, field("cursor", is_inherited=True)])],
     )
 
@@ -212,6 +215,10 @@ def test_the_comparisons_look_at_the_fields_they_name() -> None:
     assert (
         "::NonInheritedEqual(const ComputedStyleBase& o) const { return "
         "base::ValuesEquivalent(every-type_data_, o.every-type_data_) && display_ == o.display_; }"
+    ) in source
+    assert (
+        "::LayoutEqual(const ComputedStyleBase& o) const { return "
+        "(text_data_ == o.text_data_ || (text_data_->indent_ == o.text_data_->indent_)) && display_ == o.display_; }"
     ) in source
 
 

@@ -1186,6 +1186,7 @@ void Document::DispatchUnloadEvents() {
   if (frame_went()) {
     return;
   }
+  EnsureNavigationScroll().SaveScrollAnchor();
   load_event_progress_ = LoadEventProgress::kUnloadEventInProgress;
   {
     bindings::EventInit init;
@@ -2279,6 +2280,7 @@ void Document::DidLayout() {
     navigation_scroll_->ApplyScrollRestorationLogic();
   }
   if (frame_scrolling_) {
+    frame_scrolling_->PerformScrollAnchoringAdjustments();
     frame_scrolling_->UpdateSnapContainers();
   }
 }
