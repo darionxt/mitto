@@ -26,8 +26,16 @@
 #include <algorithm>
 
 #include "base/check.h"
+#include "base/check_op.h"
 #include "mitto/dom/svg_element.h"
+#include "mitto/geometry/physical_offset.h"
+#include "mitto/layout/box_fragment_painter.h"
+#include "mitto/layout/clip_path_clipper.h"
+#include "mitto/layout/geometry/physical_rect.h"
+#include "mitto/layout/hit_test_location.h"
+#include "mitto/layout/hit_test_result.h"
 #include "mitto/layout/svg/transform_helper.h"
+#include "mitto/layout/svg/transformed_hit_test_location.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 
@@ -112,6 +120,45 @@ SVGLayoutResult LayoutSVGContainer::UpdateSVGLayout(
   ClearNeedsLayout();
   return {.bounds_changed = bounds_changed,
           .has_viewport_dependence = has_viewport_dependence};
+}
+
+bool LayoutSVGContainer::NodeAtPoint(HitTestResult& result,
+                                     const HitTestLocation& hit_test_location,
+                                     const PhysicalOffset& accumulated_offset,
+                                     HitTestPhase phase) {
+  DCHECK(accumulated_offset == PhysicalOffset());
+  const TransformedHitTestLocation local_location(hit_test_location,
+                                                  LocalToSVGParentTransform());
+  if (!local_location) {
+    return false;
+  }
+  if (Style().ClipPath() && !HitTestClipPath(*this, *local_location)) {
+    return false;
+  }
+
+  if (content_.HitTest(result, *local_location, phase)) {
+    return true;
+  }
+
+  // pointer-events: bounding-box makes it possible for containers to be
+  // direct targets.
+  if (IsObjectBoundingBoxValid() &&
+      Style().UsedPointerEvents() == EPointerEvents::kBoundingBox &&
+      local_location->Intersects(ObjectBoundingBox())) {
+    UpdateHitTestResult(
+        *this, result,
+        PhysicalOffset::FromPointFRound(local_location->TransformedPoint()));
+    if (result.AddNodeToListBasedTestResult(
+            GetElement(), *local_location,
+            PhysicalRect::EnclosingRect(ObjectBoundingBox())) ==
+        kStopHitTesting) {
+      return true;
+    }
+  }
+  // 16.4: "If there are no graphics elements whose relevant graphics content is
+  // under the pointer (i.e., there is no target element), the event is not
+  // dispatched."
+  return false;
 }
 
 bool LayoutSVGContainer::UpdateAfterSVGLayout(
