@@ -16736,6 +16736,8 @@ Files:
   native/dom/dom_timer.cc
   native/dom/dom_timer.h
   native/dom/drag_operation.h
+  native/dom/editing_style.cc
+  native/dom/editing_style.h
   native/dom/editing_utilities.cc
   native/dom/editor.h
   native/dom/element_geometry.cc
@@ -17035,6 +17037,7 @@ Copyright (C) 2009 Google Inc. All rights reserved.
 Copyright 2006-2008 the V8 project authors. All rights reserved.
 Copyright (C) 2008, 2009, 2011 Google Inc. All rights reserved.
 Copyright (C) 2007-2009 Google Inc. All rights reserved.
+Copyright (C) 2013 Apple Inc. All rights reserved.
 Copyright (c) 2010 Google Inc. All rights reserved.
 Copyright (c) 2010, Google Inc. All rights reserved.
 Copyright (C) 2008, 2011 Apple Inc. All Rights Reserved.
@@ -17044,7 +17047,6 @@ Copyright (C) 2013 Samsung Electronics. All rights reserved.
 Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies).
 Copyright (C) 2010 Apple Inc. All rights reserved.
 Copyright (c) 2009, Google Inc. All rights reserved.
-Copyright (C) 2013 Apple Inc. All rights reserved.
 Copyright (c) 2012, Google Inc. All rights reserved.
 Copyright (C) 2012 Samsung Electronics. All rights reserved.
 Copyright (C) 2010, 2012 Google Inc. All rights reserved.
@@ -17755,6 +17757,8 @@ Files:
   native/dom/animation_frame_controller.h
   native/dom/break_blockquote_command.cc
   native/dom/break_blockquote_command.h
+  native/dom/clipboard_commands.cc
+  native/dom/clipboard_commands.h
   native/dom/compare_positions.cc
   native/dom/compare_positions.h
   native/dom/composite_edit_command.cc
@@ -17792,6 +17796,8 @@ Files:
   native/dom/edit_command.h
   native/dom/editing_commands_utilities.cc
   native/dom/editing_commands_utilities.h
+  native/dom/editing_fragments.cc
+  native/dom/editing_fragments.h
   native/dom/editing_utilities.cc
   native/dom/editing_utilities.h
   native/dom/editor.cc
@@ -17864,6 +17870,8 @@ Files:
   native/dom/message_port.h
   native/dom/origin.cc
   native/dom/origin.h
+  native/dom/paragraph_copy.cc
+  native/dom/paragraph_copy.h
   native/dom/platform_locale.cc
   native/dom/platform_locale.h
   native/dom/position.cc
@@ -17882,10 +17890,16 @@ Files:
   native/dom/range.h
   native/dom/reading_flow.cc
   native/dom/reading_flow.h
+  native/dom/replace_selection_command.cc
+  native/dom/replace_selection_command.h
+  native/dom/replacement_fragment.cc
+  native/dom/replacement_fragment.h
   native/dom/resolved_url.cc
   native/dom/resolved_url.h
   native/dom/resource.cc
   native/dom/resource.h
+  native/dom/scripting_attributes.cc
+  native/dom/scripting_attributes.h
   native/dom/search_input_type.cc
   native/dom/selection_adjuster.cc
   native/dom/selection_adjuster.h
@@ -18021,7 +18035,11 @@ Copyright (C) 2006, 2007, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2005 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2005, 2006, 2008 Apple Inc. All rights reserved.
+Copyright (C) 2006, 2007, 2008 Apple Inc. All rights reserved.
+Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+Copyright (C) 2009 Igalia S.L.
 Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
+Copyright (C) 2006, 2007, 2008, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2008 Apple Inc. All rights reserved.
@@ -18029,7 +18047,6 @@ Copyright (C) 2009 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008, 2010, 2011 Apple Inc. All rights reserved.
 (C) 2007, 2008 Nikolas Zimmermann <zimmermann@kde.org>
-Copyright (C) 2006, 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007 Apple Inc.  All rights reserved.
 Copyright (C) 2008, 2009 Google Inc.
 Copyright (C) 2009 Apple Inc. All Rights Reserved.
@@ -18047,11 +18064,12 @@ Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
 Copyright (C) 2004, 2006, 2007 Apple Inc. All rights reserved.
 Copyright (C) 2007 Alp Toker <alp@atoker.com>
 Copyright (C) 2010 Torch Mobile (Beijing) Co. Ltd. All rights reserved.
+Copyright (C) 2004 Apple Computer, Inc.  All rights reserved.
+Copyright (C) 2008, 2009, 2010, 2011 Google Inc. All rights reserved.
+Copyright (C) 2011 Igalia S.L.
+Copyright (C) 2011 Motorola Mobility. All rights reserved.
 Copyright (C) 2006, 2007 Apple, Inc.  All rights reserved.
 Copyright (C) 2012 Google, Inc.  All rights reserved.
-Copyright (C) 2006, 2007, 2008, 2011 Apple Inc. All rights reserved.
-Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
-Copyright (C) 2009 Igalia S.L.
 Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All rights
     reserved.
 Copyright (C) 2006 Alexey Proskuryakov (ap@webkit.org)
@@ -18059,9 +18077,6 @@ Copyright (C) 2012 Digia Plc. and/or its subsidiary(-ies)
 Copyright (C) 2009 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2009 Antonio Gomes <tonikitoo@webkit.org>
 All rights reserved.
-Copyright (C) 2008, 2009, 2010, 2011 Google Inc. All rights reserved.
-Copyright (C) 2011 Igalia S.L.
-Copyright (C) 2011 Motorola Mobility. All rights reserved.
 Copyright (C) 2012 Google Inc. All Rights Reserved.
 Copyright (C) 2006, 2007, 2009, 2010, 2011 Apple Inc. All rights reserved.
 Copyright (C) 1999 Lars Knoll (knoll@kde.org)
@@ -18085,7 +18100,6 @@ Copyright (C) 2007, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)
 Copyright (C) 2004, 2005, 2006, 2008 Apple Inc. All rights reserved.
-Copyright (C) 2004 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2005, 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2007 Henry Mason (hmason@mac.com)
 Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
@@ -18094,6 +18108,7 @@ Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights
 Copyright (C) 2009, 2011 Google Inc. All Rights Reserved.
 Copyright (C) 2004, 2005, 2006, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2012 Apple Inc. All rights reserved.
+Copyright (C) 2009, 2010, 2011 Google Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2011, 2012 Apple Inc.
     All rights reserved.
 Copyright (C) 2009 Torch Mobile, Inc.
@@ -18569,6 +18584,8 @@ Files:
   native/dom/html_tree_builder.h
   native/dom/media_device_info.cc
   native/dom/media_device_info.h
+  native/dom/paragraph_copy.cc
+  native/dom/paragraph_copy.h
 
 Copyright (C) 2011 Google, Inc. All Rights Reserved.
 Copyright (C) 2009 Google Inc. All Rights Reserved.
@@ -18858,11 +18875,15 @@ OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
 Files:
+  native/dom/editing_style.cc
+  native/dom/editing_style.h
   native/dom/markup_serializer.cc
   native/dom/markup_serializer.h
   native/dom/xml_http_request_progress_event_throttle.cc
   native/dom/xml_http_request_progress_event_throttle.h
 
+Copyright (C) 2007, 2008, 2009 Apple Computer, Inc.
+Copyright (C) 2010, 2011 Google Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc. All
     rights reserved. Copyright (C) 2009, 2010 Google Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc. All rights
@@ -19364,6 +19385,8 @@ Files:
   native/dom/cdata_section.h
   native/dom/character_data.cc
   native/dom/character_data.h
+  native/dom/clipboard_event.cc
+  native/dom/clipboard_event.h
   native/dom/comment.cc
   native/dom/comment.h
   native/dom/counter_directives.cc
@@ -19603,6 +19626,8 @@ Files:
   native/dom/node_traversal.h
   native/dom/origin.cc
   native/dom/origin.h
+  native/dom/paragraph_copy.cc
+  native/dom/paragraph_copy.h
   native/dom/performance_timing.cc
   native/dom/permissions_policy.cc
   native/dom/permissions_policy.h
@@ -19642,6 +19667,8 @@ Files:
   native/dom/script_element_base.h
   native/dom/script_loader.cc
   native/dom/script_loader.h
+  native/dom/scripting_attributes.cc
+  native/dom/scripting_attributes.h
   native/dom/select_type.cc
   native/dom/select_type.h
   native/dom/selection_controller.cc
@@ -20084,6 +20111,7 @@ Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2013 Apple Inc. All
     rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2008, 2009 Apple Inc. All rights
     reserved.
+Copyright (C) 2003, 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2006 Samuel Weinig (sam@webkit.org)
 Copyright (C) 2002, 2005, 2006, 2012 Apple Computer, Inc.
@@ -20136,7 +20164,6 @@ Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
     All rights reserved.
 Copyright (C) 2013 Google Inc. All rights reserved.
-Copyright (C) 2003, 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
     reserved.
 Copyright (C) 2004, 2006, 2009, 2010 Apple Inc. All rights reserved.
@@ -20271,10 +20298,10 @@ Copyright (C) 2005, 2006, 2009 Apple Inc. All rights reserved.
 (C) 2000 Frederik Holljen (frederik.holljen@hig.no)
 Copyright (C) 2013 Google, Inc.
 Copyright (C) 2006, 2008, 2011 Apple Inc. All rights reserved.
+Copyright (C) 2003, 2006, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2008 Apple Inc. All rights reserved.
-Copyright (C) 2003, 2006, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
     All rights reserved.
 Copyright (C) 2004, 2006, 2008, 2012 Apple Inc. All rights reserved.
@@ -23348,6 +23375,8 @@ Files of mitto:
   native/dom/cdata_section.h
   native/dom/character_data.cc
   native/dom/character_data.h
+  native/dom/clipboard_event.cc
+  native/dom/clipboard_event.h
   native/dom/comment.cc
   native/dom/comment.h
   native/dom/counter_directives.cc
@@ -23598,6 +23627,8 @@ Files of mitto:
   native/dom/node_traversal.h
   native/dom/origin.cc
   native/dom/origin.h
+  native/dom/paragraph_copy.cc
+  native/dom/paragraph_copy.h
   native/dom/performance_timing.cc
   native/dom/permissions_policy.cc
   native/dom/permissions_policy.h
@@ -23643,6 +23674,8 @@ Files of mitto:
   native/dom/script_element_base.h
   native/dom/script_loader.cc
   native/dom/script_loader.h
+  native/dom/scripting_attributes.cc
+  native/dom/scripting_attributes.h
   native/dom/select_type.cc
   native/dom/select_type.h
   native/dom/selection_controller.cc

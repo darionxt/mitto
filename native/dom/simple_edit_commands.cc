@@ -23,20 +23,24 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Copyright 2017 The Chromium Authors
+// Copyright 2025 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
 // Upstream: third_party/blink/renderer/core/editing/commands/append_node_command.cc
 // Upstream: third_party/blink/renderer/core/editing/commands/insert_node_before_command.cc
+// Upstream: third_party/blink/renderer/core/editing/commands/insert_node_list_before_command.cc
 // Upstream: third_party/blink/renderer/core/editing/commands/merge_identical_elements_command.cc
 // Upstream: third_party/blink/renderer/core/editing/commands/remove_node_command.cc
 // Upstream: third_party/blink/renderer/core/editing/commands/set_character_data_command.cc
+// Upstream: third_party/blink/renderer/core/editing/commands/set_node_attribute_command.cc
 // Upstream: third_party/blink/renderer/core/editing/commands/split_element_command.cc
 // Upstream: third_party/blink/renderer/core/editing/commands/split_text_node_command.cc
 // Upstream: third_party/blink/renderer/core/editing/commands/wrap_contents_in_dummy_span_command.cc
 
 #include "mitto/dom/simple_edit_commands.h"
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include <optional>
@@ -112,6 +116,16 @@ void MoveInto(Node& parent, const NodeVector& children, Node* next) {
   }
 }
 
+void SetAttribute(Element& element,
+                  const std::u16string& name,
+                  const std::optional<std::u16string>& value) {
+  if (value) {
+    element.SetAttributeWithoutValidation(name, *value);
+  } else {
+    element.RemoveAttribute(name);
+  }
+}
+
 }  // namespace
 
 AppendNodeCommand::AppendNodeCommand(Node& parent, Node& node)
@@ -178,6 +192,54 @@ void InsertNodeBeforeCommand::DoUnapply() {
     return;
   }
   Remove(*insert_child_);
+}
+
+InsertNodeListBeforeCommand::InsertNodeListBeforeCommand(
+    const NodeVector& insert_children,
+    Node& parent,
+    Node* ref_child)
+    : SimpleEditCommand(parent.GetDocument()),
+      parent_(&parent),
+      ref_child_(ref_child) {
+  DCHECK(CanEditChildrenOf(*parent_));
+  for (const cppgc::Persistent<Node>& child : insert_children) {
+    DCHECK(!child->ParentNode());
+    insert_children_.push_back(child.Get());
+  }
+}
+
+InsertNodeListBeforeCommand::~InsertNodeListBeforeCommand() = default;
+
+void InsertNodeListBeforeCommand::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(insert_children_);
+  visitor->Trace(parent_);
+  visitor->Trace(ref_child_);
+  SimpleEditCommand::Trace(visitor);
+}
+
+void InsertNodeListBeforeCommand::DoApply(EditingState& editing_state) {
+  GetDocument().UpdateStyleAndLayoutTree();
+  if (!IsEditable(*parent_)) {
+    return;
+  }
+  for (size_t i = 0; i < insert_children_.size(); ++i) {
+    Node& child = *insert_children_[i];
+    if (!Insert(*parent_, child, ref_child_.Get()) ||
+        child.ParentNode() != parent_) {
+      editing_state.Abort();
+      return;
+    }
+  }
+}
+
+void InsertNodeListBeforeCommand::DoUnapply() {
+  GetDocument().UpdateStyleAndLayoutTree();
+  if (!IsEditable(*parent_)) {
+    return;
+  }
+  for (size_t i = 0; i < insert_children_.size(); ++i) {
+    Remove(*insert_children_[i]);
+  }
 }
 
 RemoveNodeCommand::RemoveNodeCommand(Node& node)
@@ -268,6 +330,32 @@ void MergeIdenticalElementsCommand::DoUnapply() {
     return;
   }
   MoveInto(*element1_, ChildrenBefore(*element2_, at_child), nullptr);
+}
+
+SetNodeAttributeCommand::SetNodeAttributeCommand(
+    Element& element,
+    const std::u16string& name,
+    const std::optional<std::u16string>& value)
+    : SimpleEditCommand(element.GetDocument()),
+      element_(&element),
+      name_(name),
+      value_(value) {}
+
+SetNodeAttributeCommand::~SetNodeAttributeCommand() = default;
+
+void SetNodeAttributeCommand::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(element_);
+  SimpleEditCommand::Trace(visitor);
+}
+
+void SetNodeAttributeCommand::DoApply(EditingState& editing_state) {
+  old_value_ = element_->GetAttribute(name_);
+  SetAttribute(*element_, name_, value_);
+}
+
+void SetNodeAttributeCommand::DoUnapply() {
+  SetAttribute(*element_, name_, old_value_);
+  old_value_.reset();
 }
 
 SplitElementCommand::SplitElementCommand(Element& element, Node& at_child)

@@ -684,6 +684,38 @@
     {"input": "<div contenteditable>ab |<span>  </span><img> cd</div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable>ab\u00a0<div><span>  </span>|<img> cd</div></div>"},
     {"input": "<div contenteditable>ab |<span>  </span><img> cd</div>", "commands": [["insertParagraph"], ["undo"]], "expected": "<div contenteditable>ab |<span>  </span><img> cd</div>"}
   ],
+  "mitto/insert_paragraph_in_a_heading": [
+    {"input": "<div contenteditable><h6>ab|</h6></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><h6>ab</h6><h6>|<br></h6></div>"},
+    {"input": "<div contenteditable><h5>ab|</h5></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><h5>ab</h5><div>|<br></div></div>"},
+    {"input": "<div contenteditable><h1>ab|</h1></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><h1>ab</h1><div>|<br></div></div>"},
+    {"input": "<div contenteditable><h6>a|b</h6></div>", "commands": [["insertParagraph"]], "expected": "<div contenteditable><h6>a</h6><h6>|b</h6></div>"}
+  ],
+  "mitto/join_paragraphs_with_several_texts": [
+    {"input": "<div contenteditable><p>ab</p><p>|<b>c<applet>d</applet>e</b></p></div>", "commands": [["delete"]], "expected": "<div contenteditable><p>ab|<b>cde</b></p></div>", "texts": true},
+    {"input": "<div contenteditable><p>ab</p><p>|<b>c<script>x</script>e</b></p></div>", "commands": [["delete"]], "expected": "<div contenteditable><p>ab|<b>ce</b></p></div>", "texts": true},
+    {"input": "<div contenteditable><p>ab</p><p>|c<applet>d</applet>e</p></div>", "commands": [["delete"]], "expected": "<div contenteditable><p>ab|c¦d¦e</p></div>", "texts": true},
+    {"input": "<div contenteditable><p>ab</p><p>|c<script>x</script>e</p></div>", "commands": [["delete"]], "expected": "<div contenteditable><p>ab|c¦e</p></div>", "texts": true},
+    {"input": "<div contenteditable><p>ab</p><p>|<b>c<span hidden>x</span>d<!--x-->e</b></p></div>", "commands": [["delete"]], "expected": "<div contenteditable><p>ab|<b>cde</b></p></div>", "texts": true},
+    {"input": "<div contenteditable><p>ab</p><p>|c<span hidden>x</span>d<!--x-->e</p></div>", "commands": [["delete"]], "expected": "<div contenteditable><p>ab|c¦d¦e</p></div>", "texts": true},
+    {"input": "<div contenteditable><p>ab</p><p>|<i>c<!--x-->d</i>e<!--x-->f<sub>g<!--x-->h</sub></p></div>", "commands": [["delete"]], "expected": "<div contenteditable><p>ab|<i>cd</i>e¦f<sub>gh</sub></p></div>", "texts": true},
+    {"input": "<div contenteditable><p>ab</p><p>|c<applet>d<!--x-->e<b>f<!--x-->g</b></applet>h</p></div>", "commands": [["delete"]], "expected": "<div contenteditable><p>ab|c¦de<b>fg</b>h</p></div>", "texts": true},
+    {"input": "<div contenteditable><p>ab</p><p>|<span>c<!--x-->d</span></p></div>", "commands": [["delete"]], "expected": "<div contenteditable><p>ab|c¦d</p></div>", "texts": true},
+    {"input": "<div contenteditable><p>ab</p><p>|c<a href=x>d<!--x-->e</a></p></div>", "commands": [["delete"]], "expected": "<div contenteditable><p>ab|c<a href=\"x\">de</a></p></div>", "texts": true}
+  ],
+  "mitto/join_paragraphs_without_scripts": [
+    {"input": "<div contenteditable><p>ab</p><p>|cd<object>ef</object>gh</p></div>", "commands": [["delete"]], "expected": "<div contenteditable><p>ab|cd</p><p><object>ef</object>gh</p></div>"},
+    {"input": "<div contenteditable><p>ab|</p><p>cd<object>ef</object>gh</p></div>", "commands": [["forwardDelete"]], "expected": "<div contenteditable><p>ab|cd</p><p><object>ef</object>gh</p></div>"},
+    {"input": "<div contenteditable><p>ab</p><p>|cd<object><b>e</b>f<object>g</object></object></p></div>", "commands": [["delete"]], "expected": "<div contenteditable><p>ab|cd</p><p><object><b>e</b>f<object>g</object></object></p></div>"},
+    {"input": "<div contenteditable><p>ab</p><p>|c<script>x</script>d<applet>e</applet>f<embed>g</p></div>", "commands": [["delete"]], "expected": "<div contenteditable><p>ab|cdef</p><p><embed>g</p></div>"},
+    {"input": "<div contenteditable><p>ab</p><p>|<a href=\"javascript:x\" data-label=\"javascript: notes\">cd</a></p></div>", "commands": [["delete"]], "expected": "<div contenteditable><p>ab|<a data-label=\"javascript: notes\">cd</a></p></div>"},
+    {"input": "<div contenteditable><p>ab</p><p>|<a href=\" JavaScript:x\" onclick=\"x\" onfoo=\"x\" id=\"on\">cd</a></p></div>", "commands": [["delete"]], "expected": "<div contenteditable><p>ab|<a id=\"on\">cd</a></p></div>"},
+    {"input": "<div contenteditable><p>ab</p><p>|c<a href=\"java&#10;script:x\">d</a><a href=\"x:javascript:x\">e</a></p></div>", "commands": [["delete"]], "expected": "<div contenteditable><p>ab|c<a>d</a><a href=\"x:javascript:x\">e</a></p></div>"},
+    {"input": "<div contenteditable><p>ab</p><p>|c<q cite=\"javascript:x\" title=\"javascript:x\">d</q></p></div>", "commands": [["delete"]], "expected": "<div contenteditable><p>ab|c<q title=\"javascript:x\">d</q></p></div>"},
+    {"input": "<div contenteditable><p>ab</p><p>|c<b srcdoc=\"x\" href=\"javascript:x\" src=\"javascript:x\">d</b></p></div>", "commands": [["delete"]], "expected": "<div contenteditable><p>ab|c<b href=\"javascript:x\" src=\"javascript:x\" srcdoc=\"x\">d</b></p></div>"},
+    {"input": "<div contenteditable><p>ab</p><p>|c<iframe srcdoc=\"x\" longdesc=\"javascript:x\"></iframe></p></div>", "commands": [["delete"]], "expected": "<div contenteditable><p>ab|c<iframe></iframe></p></div>"},
+    {"input": "<div contenteditable><p>ab</p><p>|c<button formaction=\"javascript:x\" value=\"javascript:x\">d</button></p></div>", "commands": [["delete"]], "expected": "<div contenteditable><p>ab|c<button value=\"javascript:x\">d</button></p></div>"},
+    {"input": "<div contenteditable><p>ab</p><p>|c<svg><a href=\"javascript:x\" onclick=\"x\" target=\"javascript:x\"></a></svg></p></div>", "commands": [["delete"]], "expected": "<div contenteditable><p>ab|c</p><p><svg><a href=\"javascript:x\" onclick=\"x\" target=\"javascript:x\"></a></svg></p></div>"}
+  ],
   "mitto/undo_a_deletion_of_several_parts": [
     {"input": "<div contenteditable>ab ^cd <span> </span>|<img> ef</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>ab ^cd |<span> </span><img> ef</div>"},
     {"input": "<div contenteditable>ab ^cd <span> </span>|<span> </span> ef</div>", "commands": [["delete"], ["undo"]], "expected": "<div contenteditable>ab ^cd |<span> </span><span> </span> ef</div>"},
@@ -795,5 +827,27 @@
   "unsupported-content/table_typing.html": [
     {"input": "<div contenteditable><table><tbody><tr><td>one</td></tr><tr><td>two</td></tr><tr><td>three</td></tr></tbody></table>|</div>", "commands": [["insertText", "X"]], "expected": "<div contenteditable><table><tbody><tr><td>one</td></tr><tr><td>two</td></tr><tr><td>three</td></tr></tbody></table>X|</div>"},
     {"input": "<div contenteditable>|<table><tbody><tr><td>one</td></tr><tr><td>two</td></tr><tr><td>three</td></tr></tbody></table></div>", "commands": [["insertText", "X"]], "expected": "<div contenteditable>X|<table><tbody><tr><td>one</td></tr><tr><td>two</td></tr><tr><td>three</td></tr></tbody></table></div>"}
+  ],
+  "inserting/4875189-1.html": [
+    {"input": "<div contenteditable><ul><li>^ab|</li></ul></div>", "commands": [["insertHTML", "CD"]], "expected": "<div contenteditable><ul><li>CD|</li></ul></div>"}
+  ],
+  "inserting/4875189-2.html": [
+    {"input": "<div contenteditable>abc<div style=\"float:left; border: 1px solid blue;\">^def|</div></div>", "commands": [["insertHTML", "XYZ"]], "expected": "<div contenteditable>abc<div style=\"float:left; border: 1px solid blue;\">XYZ|</div></div>"}
+  ],
+  "inserting/insert-into-table.html": [
+    {"input": "<div contenteditable><table><tbody><tr><td>foo|\n   </td></tr></tbody></table></div>", "commands": [["insertHTML", "bar"]], "expected": "<div contenteditable><table><tbody><tr><td>foobar|\n   </td></tr></tbody></table></div>"}
+  ],
+  "inserting/insert_html_as_plain_text.html": [
+    {"input": "<div contenteditable=\"plaintext-only\">|</div>", "commands": [["insertHTML", "<p style=\"margin: 0; font: 12px Helvetica\">foo <b>bar</b> baz</p>"]], "expected": "<div contenteditable=\"plaintext-only\">foo bar baz|</div>"}
+  ],
+  "inserting/insert_into_link_in_table_cell.html": [
+    {"input": "<div contenteditable><table border=\"1\"><tbody><tr><td><a href=\"#\">a|b</a></td></tr></tbody></table></div>", "commands": [["InsertHTML", "XY"]], "expected": "<div contenteditable><table border=\"1\"><tbody><tr><td><a href=\"#\">aXY|b</a></td></tr></tbody></table></div>"}
+  ],
+  "inserting/text-into-anchor-in-table.html": [
+    {"input": "<div contenteditable><table><tbody><tr><td><a href=\"http://google.com/\"><b>foo|bar</b></a></td></tr></tbody></table></div>", "commands": [["insertHTML", "baz"]], "expected": "<div contenteditable><table><tbody><tr><td><a href=\"http://google.com/\"><b>foo</b>baz|<b>bar</b></a></td></tr></tbody></table></div>"}
+  ],
+  "pasteboard/bad-placeholder.html": [
+    {"input": "<div contenteditable>abc|<br class=\"webkit-block-placeholder\">def</div>", "commands": [["InsertHTML", "XYZ"]], "expected": "<div contenteditable>abcXYZ|<br class=\"webkit-block-placeholder\">def</div>"},
+    {"input": "<div contenteditable>abc|<br>def</div>", "commands": [["InsertHTML", "XYZ"]], "expected": "<div contenteditable>abcXYZ|<br>def</div>"}
   ]
 }

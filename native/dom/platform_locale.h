@@ -153,6 +153,7 @@ class Locale {
   // IDS_FORM_VALIDATION_* strings of blink_strings.grd, in its order.
   enum class StringId {
     kSubmitLabel,
+    kInputAlt,
     kInputWeekTemplate,
     kValueMissingMultipleFile,
     kTypeMismatch,

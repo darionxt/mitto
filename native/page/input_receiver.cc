@@ -22,6 +22,7 @@
 #include "mitto/dom/frame_widget.h"
 #include "mitto/dom/machine_cursor.h"
 #include "mitto/dom/pending_user_input.h"
+#include "mitto/dom/system_clipboard.h"
 #include "mitto/dom/web_keyboard_event.h"
 #include "mitto/dom/web_mouse_event.h"
 #include "mitto/dom/window.h"
@@ -126,9 +127,9 @@ void InputReceiver::Take(InputStep step) {
     PostRawUpdates(step.window);
   } else if (std::holds_alternative<InputStep::KeptMove>(step.what)) {
     machine_cursor::Show();
-  } else if (auto* const set_clipboard =
+  } else if (const auto* const set_clipboard =
                  std::get_if<InputStep::SetClipboard>(&step.what)) {
-    clipboard_ = std::move(set_clipboard->text);
+    SystemClipboard::Get().WriteText(base::UTF8ToUTF16(set_clipboard->text));
   } else if (const auto* const need_focus =
                  std::get_if<InputStep::NeedFocus>(&step.what)) {
     NeedFocus(step.call, *window, need_focus->selector);

@@ -42,9 +42,6 @@ class InputReceiver {
   // Takes `step`, in a task of its own.
   void Take(InputStep step);
 
-  // The text of the Page's clipboard, in UTF-8.
-  const std::string& clipboard() const { return clipboard_; }
-
  private:
   // The first element of the window's document that `selector` matches, or null
   // once the call has failed, as there is none.
@@ -78,7 +75,6 @@ class InputReceiver {
   std::set<uint64_t> failed_;
   // The windows that a task of PostRawUpdates() waits for.
   std::set<uint64_t> raw_updates_posted_;
-  std::string clipboard_;
   base::WeakPtrFactory<InputReceiver> weak_factory_{this};
 };
 
