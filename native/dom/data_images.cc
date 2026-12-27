@@ -121,7 +121,7 @@ void DataImageWillWait(const Document& document, Resource& image) {
 }
 
 void LoadWaitingDataImages(const Document& document, const GURL& url) {
-  const WaitingImages& waiting = ImagesThatWait();
+  WaitingImages& waiting = ImagesThatWait();
   const Window* const window = document.DefaultView();
   Frame* const frame = window ? window->GetFrame() : nullptr;
   if (!frame || waiting.images.empty()) {
@@ -135,9 +135,15 @@ void LoadWaitingDataImages(const Document& document, const GURL& url) {
   std::vector<Frame*> pages = frame->RelatedPages();
   pages.push_back(&frame->Top());
   std::vector<cppgc::Persistent<Resource>> images;
-  for (auto entry = begin; entry != end; ++entry) {
+  for (auto entry = begin; entry != end;) {
     const WaitingImage& each = entry->second;
-    if (!StillWaits(each) || each.image->Url() != url) {
+    if (!StillWaits(each)) {
+      entry = waiting.images.erase(entry);
+      continue;
+    }
+    ++entry;
+    // One that no element uses any more is still in the cache, but waits on.
+    if (each.image->Url() != url || !each.image->HasClients()) {
       continue;
     }
     const Window& other = *each.document->DefaultView();
