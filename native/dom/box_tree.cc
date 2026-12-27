@@ -1347,7 +1347,7 @@ void BoxTree::UpdateStyleOfBox(Element& element,
     view_->SetHasStickyBoxes(true);
   }
   if (style.ScrollInitialTarget() != EScrollInitialTarget::kNone) {
-    view_->SetMayHaveScrollInitialTarget();
+    document_->SetMayHaveScrollInitialTarget();
   }
 }
 

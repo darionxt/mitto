@@ -97,7 +97,7 @@ void FrameScrolling::AddScrollableArea(ScrollableArea& area) {
   scrollable_areas_.push_back(&area);
   if (hidden_viewport_ && hidden_viewport_owes_events_ && area.IsViewport()) {
     // No `scroll` has told of the move away, which only one to elsewhere does.
-    area.SetLastCommittedScrollOffset(hidden_viewport_->offset);
+    area.SetLastCommittedScrollOffset(hidden_viewport_->last_committed_offset);
   }
   if (!area.GetScrollOffset().IsZero()) {
     // One that comes back with the offset that its element kept.
@@ -141,13 +141,15 @@ void FrameScrolling::ClampScrollOffsets() {
 
 void FrameScrolling::WillHideViewport(const LayoutView& view) {
   const ScrollableArea* const area = view.GetScrollableArea();
-  if (!area || area->GetScrollOffset().IsZero()) {
+  if (!area || (area->GetScrollOffset().IsZero() &&
+                area->LastCommittedScrollOffset().IsZero())) {
     return;
   }
-  hidden_viewport_ =
-      HiddenViewport{.contents_size = ScrollContainerOverflowRect(view).size,
-                     .origin = ScrollOrigin(view),
-                     .offset = area->GetScrollOffset()};
+  hidden_viewport_ = HiddenViewport{
+      .contents_size = ScrollContainerOverflowRect(view).size,
+      .origin = ScrollOrigin(view),
+      .offset = area->GetScrollOffset(),
+      .last_committed_offset = area->LastCommittedScrollOffset()};
   // As a layout of the empty view would, which moves it by
   // ScrollType::kClamping.
   RequestDeferredScrollEvents();

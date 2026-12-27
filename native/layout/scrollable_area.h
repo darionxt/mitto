@@ -349,6 +349,10 @@ class ScrollableArea final : public cppgc::GarbageCollected<ScrollableArea> {
   // reaches.
   void ClampScrollOffsetAfterOverflowChange();
 
+  // What the page has heard of, or is about to.
+  const ScrollOffset& LastCommittedScrollOffset() const {
+    return last_committed_scroll_offset_;
+  }
   // The page has heard of `offset`, though from an area that went.
   void SetLastCommittedScrollOffset(const ScrollOffset& offset) {
     last_committed_scroll_offset_ = offset;

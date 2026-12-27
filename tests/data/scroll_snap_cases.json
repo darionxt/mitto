@@ -761,6 +761,92 @@
     }
    }
   },
+  "a viewport that a layout has just moved, and that is hidden": {
+   "with scrollbars": {
+    "to where its content ends": {
+     "and shown at once": [
+      "400 120",
+      "270 120",
+      "0 0",
+      "0 120",
+      "scroll document",
+      "scrollend document",
+      "0 120"
+     ],
+     "and stays so": [
+      "400 120",
+      "270 120",
+      "0 0",
+      "0 0",
+      "scroll document",
+      "scrollend document",
+      "0 0"
+     ]
+    },
+    "to its start": {
+     "and shown at once": [
+      "400 120",
+      "0 0",
+      "0 0",
+      "0 0",
+      "scroll document",
+      "scrollend document",
+      "0 0"
+     ],
+     "and stays so": [
+      "400 120",
+      "0 0",
+      "0 0",
+      "0 0",
+      "scroll document",
+      "scrollend document",
+      "0 0"
+     ]
+    }
+   },
+   "without scrollbars": {
+    "to where its content ends": {
+     "and shown at once": [
+      "400 120",
+      "270 120",
+      "0 0",
+      "270 120",
+      "scroll document",
+      "scrollend document",
+      "270 120"
+     ],
+     "and stays so": [
+      "400 120",
+      "270 120",
+      "0 0",
+      "0 0",
+      "scroll document",
+      "scrollend document",
+      "0 0"
+     ]
+    },
+    "to its start": {
+     "and shown at once": [
+      "400 120",
+      "0 0",
+      "0 0",
+      "0 0",
+      "scroll document",
+      "scrollend document",
+      "0 0"
+     ],
+     "and stays so": [
+      "400 120",
+      "0 0",
+      "0 0",
+      "0 0",
+      "scroll document",
+      "scrollend document",
+      "0 0"
+     ]
+    }
+   }
+  },
   "where the style comes from": {
    "style.scrollSnapType": "0,130 0,130",
    "style.cssText": "0,130 0,130",
@@ -1052,6 +1138,92 @@
      "scroll-padding: 15px": "184.8000030517578,284.79998779296875",
      "direction: rtl": "-360,300",
      "scroll-behavior: smooth": "200,300"
+    }
+   },
+   "a viewport that a layout has just moved, and that is hidden": {
+    "with scrollbars": {
+     "to where its content ends": {
+      "and shown at once": [
+       "400 120",
+       "269.6000061035156 120",
+       "0 0",
+       "0 120",
+       "scroll document",
+       "scrollend document",
+       "0 120"
+      ],
+      "and stays so": [
+       "400 120",
+       "269.6000061035156 120",
+       "0 0",
+       "0 0",
+       "scroll document",
+       "scrollend document",
+       "0 0"
+      ]
+     },
+     "to its start": {
+      "and shown at once": [
+       "400 120",
+       "0 0",
+       "0 0",
+       "0 0",
+       "scroll document",
+       "scrollend document",
+       "0 0"
+      ],
+      "and stays so": [
+       "400 120",
+       "0 0",
+       "0 0",
+       "0 0",
+       "scroll document",
+       "scrollend document",
+       "0 0"
+      ]
+     }
+    },
+    "without scrollbars": {
+     "to where its content ends": {
+      "and shown at once": [
+       "400 120",
+       "269.6000061035156 120",
+       "0 0",
+       "269.6000061035156 120",
+       "scroll document",
+       "scrollend document",
+       "269.6000061035156 120"
+      ],
+      "and stays so": [
+       "400 120",
+       "269.6000061035156 120",
+       "0 0",
+       "0 0",
+       "scroll document",
+       "scrollend document",
+       "0 0"
+      ]
+     },
+     "to its start": {
+      "and shown at once": [
+       "400 120",
+       "0 0",
+       "0 0",
+       "0 0",
+       "scroll document",
+       "scrollend document",
+       "0 0"
+      ],
+      "and stays so": [
+       "400 120",
+       "0 0",
+       "0 0",
+       "0 0",
+       "scroll document",
+       "scrollend document",
+       "0 0"
+      ]
+     }
     }
    },
    "where the style comes from": {

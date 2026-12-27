@@ -278,7 +278,7 @@ void CreateLayoutObjectFor(Element& element,
     parent.View()->SetHasStickyBoxes(true);
   }
   if (style.ScrollInitialTarget() != EScrollInitialTarget::kNone) {
-    parent.View()->SetMayHaveScrollInitialTarget();
+    element.GetDocument().SetMayHaveScrollInitialTarget();
   }
 }
 

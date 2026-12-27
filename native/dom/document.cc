@@ -2309,6 +2309,9 @@ bool Document::NeedsLayoutFor(LayoutReason reason) const {
   NOTREACHED();
 }
 
+// LocalFrameView::PerformLayout()'s `first_layout_with_body_`.
+//
+// Upstream: third_party/blink/renderer/core/frame/local_frame_view.cc
 bool Document::IsFirstLayoutWithBody() {
   if (did_first_layout_with_body_ || !Body()) {
     return false;

@@ -186,6 +186,9 @@ class FrameScrolling final : public cppgc::GarbageCollected<FrameScrolling> {
     PhysicalSize contents_size;
     gfx::Point origin;
     ScrollOffset offset;
+    // Another one if the last layout moved the viewport and the page has not
+    // heard of that yet.
+    ScrollOffset last_committed_offset;
   };
 
   // Whether a layout can move some area, also one that is yet to come back.

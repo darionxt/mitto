@@ -90,15 +90,6 @@ class LayoutView final : public LayoutBlockFlow {
   // view or a scroll of another box.
   void UpdateStickyPositions(LayoutBox& container);
 
-  // Whether some box has, or had, a `scroll-initial-target`, so that a scroll
-  // container has to look for one in it.
-  bool MayHaveScrollInitialTarget() const {
-    return may_have_scroll_initial_target_;
-  }
-  void SetMayHaveScrollInitialTarget() {
-    may_have_scroll_initial_target_ = true;
-  }
-
   // True if the document contains any ruby annotations or emphasis marks, or
   // did. It enables annotation space computation for all inline formatting
   // contexts.
@@ -128,7 +119,6 @@ class LayoutView final : public LayoutBlockFlow {
   std::optional<int> columns_made_;
   bool has_stand_in_layout_ = false;
   bool has_sticky_boxes_ = false;
-  bool may_have_scroll_initial_target_ = false;
   bool contains_annotations_ = false;
   SvgResourceTargets svg_resource_targets_;
 };

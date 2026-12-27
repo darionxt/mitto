@@ -1012,7 +1012,7 @@ void LayoutBox::UpdateAfterLayout() {
     SetIntrinsicLogicalWidthsDirty();
   }
   // Layer()->UpdateScrollingAfterLayout().
-  if (IsScrollContainer() && View()->MayHaveScrollInitialTarget()) {
+  if (IsScrollContainer() && GetDocument().MayHaveScrollInitialTarget()) {
     snap_coordinator::ApplyScrollInitialTarget(*this);
   }
   if (IsLayoutView()) {

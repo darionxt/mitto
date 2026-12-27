@@ -767,6 +767,14 @@ class Document : public Node {
   base::RepeatingClosure ScrollSnappingCallback();
   // Whether there was some yet. Until then no layout snaps.
   bool MayScrollSnap() const { return may_scroll_snap_; }
+  // Whether some box has, or had, a `scroll-initial-target`, so that a scroll
+  // container has to look for one in it.
+  bool MayHaveScrollInitialTarget() const {
+    return may_have_scroll_initial_target_;
+  }
+  void SetMayHaveScrollInitialTarget() {
+    may_have_scroll_initial_target_ = true;
+  }
   // Whether a box has one of the two as well, by the styles that are there.
   bool HasScrollSnapping() const;
   // Whether a layout may begin the load of a font now, or give text one that
@@ -2078,6 +2086,7 @@ class Document : public Node {
   bool names_font_sources_ = false;
   bool has_new_font_sources_ = false;
   bool may_scroll_snap_ = false;
+  bool may_have_scroll_initial_target_ = false;
   bool rendering_has_begun_ = false;
   // Null until some CSS is parsed or a script starts an animation.
   scoped_refptr<CssAnimationUse> style_animation_use_;
