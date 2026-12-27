@@ -924,6 +924,357 @@
     "a scroll": "151 181"
    }
   },
+  "a style without a layout of its own, and what comes with it": {
+   "a transform": {
+    "nothing": "120 150",
+    "a frame": "120 150",
+    "a layout of what is in it": "149 179",
+    "a layout of another": "120 150",
+    "a color": "120 150",
+    "a width of its own": "149 179",
+    "a width of the scroller": "149 179",
+    "a scroll": "121 151"
+   },
+   "a first transform": {
+    "nothing": "150 180",
+    "a frame": "150 180",
+    "a layout of what is in it": "150 180",
+    "a layout of another": "150 180",
+    "a color": "150 180",
+    "a width of its own": "150 180",
+    "a width of the scroller": "150 180",
+    "a scroll": "151 181"
+   },
+   "a transform that goes": {
+    "nothing": "149 179",
+    "a frame": "149 179",
+    "a layout of what is in it": "149 179",
+    "a layout of another": "149 179",
+    "a color": "149 179",
+    "a width of its own": "149 179",
+    "a width of the scroller": "149 179",
+    "a scroll": "150 180"
+   },
+   "a first transform of a stacking context": {
+    "nothing": "121 151",
+    "a frame": "121 151",
+    "a layout of what is in it": "150 180",
+    "a layout of another": "121 151",
+    "a color": "121 151",
+    "a width of its own": "150 180",
+    "a width of the scroller": "150 180",
+    "a scroll": "122 152"
+   },
+   "translate": {
+    "nothing": "120 150",
+    "a frame": "120 150",
+    "a layout of what is in it": "149 179",
+    "a layout of another": "120 150",
+    "a color": "120 150",
+    "a width of its own": "149 179",
+    "a width of the scroller": "149 179",
+    "a scroll": "121 151"
+   },
+   "offset-distance": {
+    "nothing": "150 180",
+    "a frame": "150 180",
+    "a layout of what is in it": "150 180",
+    "a layout of another": "150 180",
+    "a color": "150 180",
+    "a width of its own": "150 180",
+    "a width of the scroller": "150 180",
+    "a scroll": "151 181"
+   },
+   "perspective": {
+    "nothing": "120 150",
+    "a frame": "120 150",
+    "a layout of what is in it": "149 179",
+    "a layout of another": "120 150",
+    "a color": "120 150",
+    "a width of its own": "149 179",
+    "a width of the scroller": "149 179",
+    "a scroll": "121 151"
+   },
+   "transform-origin": {
+    "nothing": "121 151",
+    "a frame": "121 151",
+    "a layout of what is in it": "150 180",
+    "a layout of another": "121 151",
+    "a color": "121 151",
+    "a width of its own": "150 180",
+    "a width of the scroller": "150 180",
+    "a scroll": "122 152"
+   },
+   "opacity": {
+    "nothing": "150 180",
+    "a frame": "150 180",
+    "a layout of what is in it": "150 180",
+    "a layout of another": "150 180",
+    "a color": "150 180",
+    "a width of its own": "150 180",
+    "a width of the scroller": "150 180",
+    "a scroll": "151 181"
+   },
+   "top of a static box": {
+    "nothing": "121 151",
+    "a frame": "121 151",
+    "a layout of what is in it": "150 180",
+    "a layout of another": "121 151",
+    "a color": "121 151",
+    "a width of its own": "150 180",
+    "a width of the scroller": "150 180",
+    "a scroll": "122 152"
+   },
+   "left of a relative box": {
+    "nothing": "120 150",
+    "a frame": "120 150",
+    "a layout of what is in it": "149 179",
+    "a layout of another": "120 150",
+    "a color": "120 150",
+    "a width of its own": "149 179",
+    "a width of the scroller": "149 179",
+    "a scroll": "121 151"
+   },
+   "height, which has one": {
+    "nothing": "150 180",
+    "a frame": "150 180",
+    "a layout of what is in it": "150 180",
+    "a layout of another": "150 180",
+    "a color": "150 180",
+    "a width of its own": "150 180",
+    "a width of the scroller": "150 180",
+    "a scroll": "151 181"
+   }
+  },
+  "such a style around the box that is held, and what changes in it": {
+   "with a left": {
+    "nothing": 121,
+    "the left of another": 150,
+    "a transform of another": 121,
+    "a height further down": 150,
+    "a height in what gets a left": 150,
+    "a height in what gets a transform": 150,
+    "a left between": 150,
+    "a transform between, and a height": 150,
+    "a transform between, and a left": 150,
+    "transforms between and further down": 121,
+    "the left of an absolute box": 150,
+    "a transform of an absolute box": 121,
+    "the height of an absolute box": 150
+   },
+   "with a transform": {
+    "nothing": 120,
+    "the left of another": 149,
+    "a transform of another": 120,
+    "a height further down": 149,
+    "a height in what gets a left": 149,
+    "a height in what gets a transform": 149,
+    "a left between": 149,
+    "a transform between, and a height": 149,
+    "a transform between, and a left": 149,
+    "transforms between and further down": 120,
+    "the left of an absolute box": 149,
+    "a transform of an absolute box": 120,
+    "the height of an absolute box": 149
+   },
+   "after a left": {
+    "nothing": 121,
+    "the left of another": 150,
+    "a transform of another": 121,
+    "a height further down": 150,
+    "a height in what gets a left": 150,
+    "a height in what gets a transform": 150,
+    "a left between": 150,
+    "a transform between, and a height": 150,
+    "a transform between, and a left": 150,
+    "transforms between and further down": 121,
+    "the left of an absolute box": 150,
+    "a transform of an absolute box": 121,
+    "the height of an absolute box": 150
+   },
+   "after a transform": {
+    "nothing": 120,
+    "the left of another": 149,
+    "a transform of another": 120,
+    "a height further down": 149,
+    "a height in what gets a left": 149,
+    "a height in what gets a transform": 149,
+    "a left between": 149,
+    "a transform between, and a height": 149,
+    "a transform between, and a left": 149,
+    "transforms between and further down": 120,
+    "the left of an absolute box": 149,
+    "a transform of an absolute box": 120,
+    "the height of an absolute box": 149
+   }
+  },
+  "a transform that changes with another style": {
+   "z-index: 2": 0,
+   "z-index: auto": 0,
+   "visibility: hidden": 0,
+   "visibility: collapse": 29,
+   "opacity: 0.5": 0,
+   "color: red": 0,
+   "background: red": 0,
+   "background-image: linear-gradient(red, blue)": 0,
+   "border-color: red": 0,
+   "border-style: dashed": 0,
+   "border-style: hidden": 29,
+   "border-width: 2px": 29,
+   "border-radius: 3px": 0,
+   "outline: 1px solid": 0,
+   "box-shadow: 1px 1px": 0,
+   "text-shadow: 1px 1px": 29,
+   "text-decoration: underline": 0,
+   "text-transform: uppercase": 29,
+   "font-size: 11px": 29,
+   "letter-spacing: 1px": 29,
+   "line-height: 20px": 29,
+   "cursor: pointer": 0,
+   "pointer-events: none": 0,
+   "filter: blur(1px)": 0,
+   "backdrop-filter: blur(1px)": 0,
+   "clip-path: inset(1px)": 0,
+   "mask-image: linear-gradient(red, blue)": 0,
+   "mix-blend-mode: multiply": 0,
+   "isolation: isolate": 0,
+   "will-change: opacity": 0,
+   "contain: paint": 29,
+   "object-fit: cover": 0,
+   "resize: both": 0,
+   "user-select: none": 0,
+   "scroll-snap-align: start": 0,
+   "scroll-margin: 1px": 0,
+   "overscroll-behavior: none": 0,
+   "scrollbar-color: red blue": 29,
+   "scrollbar-width: thin": 29,
+   "column-rule: 1px solid": 29,
+   "column-gap: 1px": 29,
+   "overflow: clip": 29,
+   "overflow-anchor: auto": 0,
+   "order: 1": 29,
+   "caret-color: red": 0,
+   "accent-color: red": 0,
+   "color-scheme: dark": 0,
+   "transform-style: preserve-3d": 0,
+   "backface-visibility: hidden": 0,
+   "counter-reset: a": 0,
+   "--a: 1": 0,
+   "left: 1px": 0,
+   "transition: all 9s": 29,
+   "container-name: a": 0,
+   "view-transition-name: a": 0,
+   "stroke: red": 29,
+   "text-align: right": 29,
+   "white-space: pre": 29,
+   "word-spacing: 1px": 29,
+   "tab-size: 3": 29,
+   "width: 80px": 29,
+   "height: 41px": 29
+  },
+  "such a style of other kinds of boxes": {
+   "a block": {
+    "left": "0 20 0 20",
+    "a transform": "0 20 0 20",
+    "transform-origin": "0 20 0 20",
+    "left and a color": "0 20 0 20"
+   },
+   "a block with a width": {
+    "left": "0 20 0 0",
+    "a transform": "0 20 0 0",
+    "transform-origin": "0 20 0 0",
+    "left and a color": "0 20 0 0"
+   },
+   "a block with a text": {
+    "left": "0 20 0 20",
+    "a transform": "0 20 0 20",
+    "transform-origin": "0 20 0 20",
+    "left and a color": "20 20 20 20"
+   },
+   "an item of a row": {
+    "left": "0 20 0 0",
+    "a transform": "0 20 0 0",
+    "transform-origin": "0 20 0 0",
+    "left and a color": "0 20 0 0"
+   },
+   "a stretched item of a row": {
+    "left": "0 20 0 0",
+    "a transform": "0 20 0 0",
+    "transform-origin": "0 20 0 0",
+    "left and a color": "0 20 0 0"
+   },
+   "an item of a column": {
+    "left": "0 20 0 20",
+    "a transform": "0 20 0 20",
+    "transform-origin": "0 20 0 20",
+    "left and a color": "0 20 0 20"
+   },
+   "a growing item of a column": {
+    "left": "0 20 20 20",
+    "a transform": "0 20 20 20",
+    "transform-origin": "0 20 20 20",
+    "left and a color": "0 20 20 20"
+   },
+   "an item of a grid": {
+    "left": "0 20 0 20",
+    "a transform": "0 20 0 20",
+    "transform-origin": "0 20 0 20",
+    "left and a color": "0 20 0 20"
+   },
+   "a stretched item of a grid": {
+    "left": "0 20 0 20",
+    "a transform": "0 20 0 20",
+    "transform-origin": "0 20 0 20",
+    "left and a color": "0 20 0 20"
+   },
+   "a cell": {
+    "left": "0 20 0 0",
+    "a transform": "0 20 0 0",
+    "transform-origin": "0 20 0 0",
+    "left and a color": "0 20 0 0"
+   },
+   "an inline-block": {
+    "left": "20 20 20 20",
+    "a transform": "0 20 0 20",
+    "transform-origin": "0 20 0 20",
+    "left and a color": "20 20 20 20"
+   },
+   "a float": {
+    "left": "0 20 0 0",
+    "a transform": "0 20 0 0",
+    "transform-origin": "0 20 0 0",
+    "left and a color": "0 20 0 0"
+   },
+   "a box in columns": {
+    "left": "0 20 0 20",
+    "a transform": "0 20 0 20",
+    "transform-origin": "0 20 0 20",
+    "left and a color": "0 20 0 20"
+   }
+  },
+  "such a style of an inline box around the text that is held": {
+   "left": {
+    "nothing": 149,
+    "a color of its block": 149,
+    "a padding of its block": 149,
+    "a height in its block": 149,
+    "a height of another": 149
+   },
+   "top of a static box": {
+    "nothing": 121,
+    "a color of its block": 121,
+    "a padding of its block": 150,
+    "a height in its block": 150,
+    "a height of another": 121
+   },
+   "a transform": {
+    "nothing": 150,
+    "a color of its block": 150,
+    "a padding of its block": 150,
+    "a height in its block": 150,
+    "a height of another": 150
+   }
+  },
   "overflow-anchor that changes": {
    "of the scroller, and back": 130,
    "of the one that is held": 160
@@ -1988,6 +2339,277 @@
      "a width of its own": "150.39999389648438 180",
      "a width of the scroller": "150.39999389648438 180",
      "a scroll": "151.1999969482422 180.8000030517578"
+    }
+   },
+   "a style without a layout of its own, and what comes with it": {
+    "a transform": {
+     "nothing": "120 149.60000610351562",
+     "a frame": "120 149.60000610351562",
+     "a layout of what is in it": "149.60000610351562 179.1999969482422",
+     "a layout of another": "120 149.60000610351562",
+     "a color": "120 149.60000610351562",
+     "a width of its own": "149.60000610351562 179.1999969482422",
+     "a width of the scroller": "149.60000610351562 179.1999969482422",
+     "a scroll": "120.80000305175781 150.39999389648438"
+    },
+    "a first transform": {
+     "nothing": "150.39999389648438 180",
+     "a frame": "150.39999389648438 180",
+     "a layout of what is in it": "150.39999389648438 180",
+     "a layout of another": "150.39999389648438 180",
+     "a color": "150.39999389648438 180",
+     "a width of its own": "150.39999389648438 180",
+     "a width of the scroller": "150.39999389648438 180",
+     "a scroll": "151.1999969482422 180.8000030517578"
+    },
+    "a transform that goes": {
+     "nothing": "149.60000610351562 179.1999969482422",
+     "a frame": "149.60000610351562 179.1999969482422",
+     "a layout of what is in it": "149.60000610351562 179.1999969482422",
+     "a layout of another": "149.60000610351562 179.1999969482422",
+     "a color": "149.60000610351562 179.1999969482422",
+     "a width of its own": "149.60000610351562 179.1999969482422",
+     "a width of the scroller": "149.60000610351562 179.1999969482422",
+     "a scroll": "150.39999389648438 180"
+    },
+    "a first transform of a stacking context": {
+     "nothing": "120.80000305175781 150.39999389648438",
+     "a frame": "120.80000305175781 150.39999389648438",
+     "a layout of what is in it": "150.39999389648438 180",
+     "a layout of another": "120.80000305175781 150.39999389648438",
+     "a color": "120.80000305175781 150.39999389648438",
+     "a width of its own": "150.39999389648438 180",
+     "a width of the scroller": "150.39999389648438 180",
+     "a scroll": "121.5999984741211 151.1999969482422"
+    },
+    "translate": {
+     "nothing": "120 149.60000610351562",
+     "a frame": "120 149.60000610351562",
+     "a layout of what is in it": "149.60000610351562 179.1999969482422",
+     "a layout of another": "120 149.60000610351562",
+     "a color": "120 149.60000610351562",
+     "a width of its own": "149.60000610351562 179.1999969482422",
+     "a width of the scroller": "149.60000610351562 179.1999969482422",
+     "a scroll": "120.80000305175781 150.39999389648438"
+    },
+    "offset-distance": {
+     "nothing": "150.39999389648438 180",
+     "a frame": "150.39999389648438 180",
+     "a layout of what is in it": "150.39999389648438 180",
+     "a layout of another": "150.39999389648438 180",
+     "a color": "150.39999389648438 180",
+     "a width of its own": "150.39999389648438 180",
+     "a width of the scroller": "150.39999389648438 180",
+     "a scroll": "151.1999969482422 180.8000030517578"
+    },
+    "perspective": {
+     "nothing": "120 149.60000610351562",
+     "a frame": "120 149.60000610351562",
+     "a layout of what is in it": "149.60000610351562 179.1999969482422",
+     "a layout of another": "120 149.60000610351562",
+     "a color": "120 149.60000610351562",
+     "a width of its own": "149.60000610351562 179.1999969482422",
+     "a width of the scroller": "149.60000610351562 179.1999969482422",
+     "a scroll": "120.80000305175781 150.39999389648438"
+    },
+    "transform-origin": {
+     "nothing": "120.80000305175781 150.39999389648438",
+     "a frame": "120.80000305175781 150.39999389648438",
+     "a layout of what is in it": "150.39999389648438 180",
+     "a layout of another": "120.80000305175781 150.39999389648438",
+     "a color": "120.80000305175781 150.39999389648438",
+     "a width of its own": "150.39999389648438 180",
+     "a width of the scroller": "150.39999389648438 180",
+     "a scroll": "121.5999984741211 151.1999969482422"
+    },
+    "opacity": {
+     "nothing": "150.39999389648438 180",
+     "a frame": "150.39999389648438 180",
+     "a layout of what is in it": "150.39999389648438 180",
+     "a layout of another": "150.39999389648438 180",
+     "a color": "150.39999389648438 180",
+     "a width of its own": "150.39999389648438 180",
+     "a width of the scroller": "150.39999389648438 180",
+     "a scroll": "151.1999969482422 180.8000030517578"
+    },
+    "top of a static box": {
+     "nothing": "120.80000305175781 150.39999389648438",
+     "a frame": "120.80000305175781 150.39999389648438",
+     "a layout of what is in it": "150.39999389648438 180",
+     "a layout of another": "120.80000305175781 150.39999389648438",
+     "a color": "120.80000305175781 150.39999389648438",
+     "a width of its own": "150.39999389648438 180",
+     "a width of the scroller": "150.39999389648438 180",
+     "a scroll": "121.5999984741211 151.1999969482422"
+    },
+    "left of a relative box": {
+     "nothing": "120 149.60000610351562",
+     "a frame": "120 149.60000610351562",
+     "a layout of what is in it": "149.60000610351562 179.1999969482422",
+     "a layout of another": "120 149.60000610351562",
+     "a color": "120 149.60000610351562",
+     "a width of its own": "149.60000610351562 179.1999969482422",
+     "a width of the scroller": "149.60000610351562 179.1999969482422",
+     "a scroll": "120.80000305175781 150.39999389648438"
+    },
+    "height, which has one": {
+     "nothing": "150.39999389648438 180",
+     "a frame": "150.39999389648438 180",
+     "a layout of what is in it": "150.39999389648438 180",
+     "a layout of another": "150.39999389648438 180",
+     "a color": "150.39999389648438 180",
+     "a width of its own": "150.39999389648438 180",
+     "a width of the scroller": "150.39999389648438 180",
+     "a scroll": "151.1999969482422 180.8000030517578"
+    }
+   },
+   "such a style around the box that is held, and what changes in it": {
+    "with a left": {
+     "nothing": 120.80000305175781,
+     "the left of another": 150.39999389648438,
+     "a transform of another": 120.80000305175781,
+     "a height further down": 150.39999389648438,
+     "a height in what gets a left": 150.39999389648438,
+     "a height in what gets a transform": 150.39999389648438,
+     "a left between": 150.39999389648438,
+     "a transform between, and a height": 150.39999389648438,
+     "a transform between, and a left": 150.39999389648438,
+     "transforms between and further down": 120.80000305175781,
+     "the left of an absolute box": 150.39999389648438,
+     "a transform of an absolute box": 120.80000305175781,
+     "the height of an absolute box": 150.39999389648438
+    },
+    "with a transform": {
+     "nothing": 120,
+     "the left of another": 149.60000610351562,
+     "a transform of another": 120,
+     "a height further down": 149.60000610351562,
+     "a height in what gets a left": 149.60000610351562,
+     "a height in what gets a transform": 149.60000610351562,
+     "a left between": 149.60000610351562,
+     "a transform between, and a height": 149.60000610351562,
+     "a transform between, and a left": 149.60000610351562,
+     "transforms between and further down": 120,
+     "the left of an absolute box": 149.60000610351562,
+     "a transform of an absolute box": 120,
+     "the height of an absolute box": 149.60000610351562
+    },
+    "after a left": {
+     "nothing": 120.80000305175781,
+     "the left of another": 150.39999389648438,
+     "a transform of another": 120.80000305175781,
+     "a height further down": 150.39999389648438,
+     "a height in what gets a left": 150.39999389648438,
+     "a height in what gets a transform": 150.39999389648438,
+     "a left between": 150.39999389648438,
+     "a transform between, and a height": 150.39999389648438,
+     "a transform between, and a left": 150.39999389648438,
+     "transforms between and further down": 120.80000305175781,
+     "the left of an absolute box": 150.39999389648438,
+     "a transform of an absolute box": 120.80000305175781,
+     "the height of an absolute box": 150.39999389648438
+    },
+    "after a transform": {
+     "nothing": 120,
+     "the left of another": 149.60000610351562,
+     "a transform of another": 120,
+     "a height further down": 149.60000610351562,
+     "a height in what gets a left": 149.60000610351562,
+     "a height in what gets a transform": 149.60000610351562,
+     "a left between": 149.60000610351562,
+     "a transform between, and a height": 149.60000610351562,
+     "a transform between, and a left": 149.60000610351562,
+     "transforms between and further down": 120,
+     "the left of an absolute box": 149.60000610351562,
+     "a transform of an absolute box": 120,
+     "the height of an absolute box": 149.60000610351562
+    }
+   },
+   "a transform that changes with another style": {
+    "z-index: 2": 0,
+    "z-index: auto": 0,
+    "visibility: hidden": 0,
+    "visibility: collapse": 29.600006103515625,
+    "opacity: 0.5": 0,
+    "color: red": 0,
+    "background: red": 0,
+    "background-image: linear-gradient(red, blue)": 0,
+    "border-color: red": 0,
+    "border-style: dashed": 0,
+    "border-style: hidden": 29.600006103515625,
+    "border-width: 2px": 29.600006103515625,
+    "border-radius: 3px": 0,
+    "outline: 1px solid": 0,
+    "box-shadow: 1px 1px": 0,
+    "text-shadow: 1px 1px": 29.600006103515625,
+    "text-decoration: underline": 0,
+    "text-transform: uppercase": 29.600006103515625,
+    "font-size: 11px": 29.600006103515625,
+    "letter-spacing: 1px": 29.600006103515625,
+    "line-height: 20px": 29.600006103515625,
+    "cursor: pointer": 0,
+    "pointer-events: none": 0,
+    "filter: blur(1px)": 0,
+    "backdrop-filter: blur(1px)": 0,
+    "clip-path: inset(1px)": 0,
+    "mask-image: linear-gradient(red, blue)": 0,
+    "mix-blend-mode: multiply": 0,
+    "isolation: isolate": 0,
+    "will-change: opacity": 0,
+    "contain: paint": 29.600006103515625,
+    "object-fit: cover": 0,
+    "resize: both": 0,
+    "user-select: none": 0,
+    "scroll-snap-align: start": 0,
+    "scroll-margin: 1px": 0,
+    "overscroll-behavior: none": 0,
+    "scrollbar-color: red blue": 29.600006103515625,
+    "scrollbar-width: thin": 29.600006103515625,
+    "column-rule: 1px solid": 29.600006103515625,
+    "column-gap: 1px": 29.600006103515625,
+    "overflow: clip": 29.600006103515625,
+    "overflow-anchor: auto": 0,
+    "order: 1": 29.600006103515625,
+    "caret-color: red": 0,
+    "accent-color: red": 0,
+    "color-scheme: dark": 0,
+    "transform-style: preserve-3d": 0,
+    "backface-visibility: hidden": 0,
+    "counter-reset: a": 0,
+    "--a: 1": 0,
+    "left: 1px": 0,
+    "transition: all 9s": 29.600006103515625,
+    "container-name: a": 0,
+    "view-transition-name: a": 0,
+    "stroke: red": 29.600006103515625,
+    "text-align: right": 29.600006103515625,
+    "white-space: pre": 29.600006103515625,
+    "word-spacing: 1px": 29.600006103515625,
+    "tab-size: 3": 29.600006103515625,
+    "width: 80px": 29.600006103515625,
+    "height: 41px": 29.600006103515625
+   },
+   "such a style of an inline box around the text that is held": {
+    "left": {
+     "nothing": 149.60000610351562,
+     "a color of its block": 149.60000610351562,
+     "a padding of its block": 149.60000610351562,
+     "a height in its block": 149.60000610351562,
+     "a height of another": 149.60000610351562
+    },
+    "top of a static box": {
+     "nothing": 120.80000305175781,
+     "a color of its block": 120.80000305175781,
+     "a padding of its block": 150.39999389648438,
+     "a height in its block": 150.39999389648438,
+     "a height of another": 120.80000305175781
+    },
+    "a transform": {
+     "nothing": 150.39999389648438,
+     "a color of its block": 150.39999389648438,
+     "a padding of its block": 150.39999389648438,
+     "a height in its block": 150.39999389648438,
+     "a height of another": 150.39999389648438
     }
    },
    "overflow-anchor that changes": {

@@ -409,8 +409,8 @@
     }));
 
   // Chrome lays the box out for none of these but those that start or end a stacking context, so that what such a style
-  // turns off stays off until something else lays it out.
-  await run("a style without a layout of its own, and what comes after it", () => {
+  // turns off stays off until something else lays it out, be it in the same layout or in a later one.
+  const without_layout = (is_after) => {
     const styles = {
       "a transform": ["transform: translateX(1px)", "transform: translateX(2px)"],
       "a first transform": ["", "transform: translateX(1px)"],
@@ -443,7 +443,7 @@
           $("room").style.height = "61px";
           s.scrollTop;
           $("b1").style.cssText += `; ${to}`;
-          s.scrollTop;
+          if (is_after) s.scrollTop;
           await changes[name](s, $);
           s.scrollTop;
           grow($);
@@ -451,6 +451,174 @@
           $("room").style.height = "120px";
           return `${first} ${s.scrollTop}`;
         })));
+  };
+  await run("a style without a layout of its own, and what comes after it", () => without_layout(true));
+  await run("a style without a layout of its own, and what comes with it", () => without_layout(false));
+
+  // The same for a box around the one that is held, whose `left` changes, and for others further down in it.
+  await run("such a style around the box that is held, and what changes in it", async () => {
+    const LEFT = "left: 2px";
+    const TRANSFORM = "transform: translateX(2px)";
+    const HEIGHT = "height: 12px";
+    const changes = {
+      "nothing": {},
+      "the left of another": { inner: LEFT },
+      "a transform of another": { inner: TRANSFORM },
+      "a height further down": { innermost: HEIGHT },
+      "a height in what gets a left": { inner: LEFT, innermost: HEIGHT },
+      "a height in what gets a transform": { inner: TRANSFORM, innermost: HEIGHT },
+      "a left between": { middle: LEFT },
+      "a transform between, and a height": { middle: TRANSFORM, innermost: HEIGHT },
+      "a transform between, and a left": { middle: TRANSFORM, inner: LEFT },
+      "transforms between and further down": { middle: TRANSFORM, inner: TRANSFORM },
+      "the left of an absolute box": { absolute: LEFT },
+      "a transform of an absolute box": { absolute: TRANSFORM },
+      "the height of an absolute box": { absolute: HEIGHT },
+    };
+    const relative = (id, style, content) =>
+      `<div id=${id} style="position: relative; left: 1px; ${style}">${content}</div>`;
+    const moved = "transform: translateX(1px)";
+    const markup = "<div id=room style='height: 60px'></div>" + relative("outer", "",
+      `<div style="height: 120px"></div>${relative("middle", moved,
+        relative("inner", moved, "<div id=innermost style='height: 10px'></div>"))}
+        <div id=absolute style="position: absolute; left: 1px; height: 10px; ${moved}"></div>`)
+      + "<div style='height: 600px'></div>";
+    const values = (style, is_after) =>
+      entriesOf(Object.keys(changes), (name) =>
+        list((s, $) => {
+          if (style === TRANSFORM) $("outer").style.transform = "translateX(1px)";
+          $("room").style.height = "61px";
+          s.scrollTop;
+          $("outer").style.cssText += `; ${style}`;
+          if (is_after) s.scrollTop;
+          for (const [id, change] of Object.entries(changes[name])) $(id).style.cssText += `; ${change}`;
+          s.scrollTop;
+          grow($);
+          return s.scrollTop;
+        }, "", markup));
+    return {
+      "with a left": await values(LEFT, false),
+      "with a transform": await values(TRANSFORM, false),
+      "after a left": await values(LEFT, true),
+      "after a transform": await values(TRANSFORM, true),
+    };
+  });
+  // Which other styles have Chrome lay the box out as they change together with a transform.
+  await run("a transform that changes with another style", () => {
+    const from = "position: relative; transform: translateX(1px); z-index: 1; border: 1px solid; font-size: 10px";
+    const styles = [
+      "z-index: 2", "z-index: auto", "visibility: hidden", "visibility: collapse", "opacity: 0.5", "color: red",
+      "background: red", "background-image: linear-gradient(red, blue)", "border-color: red", "border-style: dashed",
+      "border-style: hidden", "border-width: 2px", "border-radius: 3px", "outline: 1px solid", "box-shadow: 1px 1px",
+      "text-shadow: 1px 1px", "text-decoration: underline", "text-transform: uppercase", "font-size: 11px",
+      "letter-spacing: 1px", "line-height: 20px", "cursor: pointer", "pointer-events: none", "filter: blur(1px)",
+      "backdrop-filter: blur(1px)", "clip-path: inset(1px)", "mask-image: linear-gradient(red, blue)",
+      "mix-blend-mode: multiply", "isolation: isolate", "will-change: opacity", "contain: paint", "object-fit: cover",
+      "resize: both", "user-select: none", "scroll-snap-align: start", "scroll-margin: 1px",
+      "overscroll-behavior: none", "scrollbar-color: red blue", "scrollbar-width: thin", "column-rule: 1px solid",
+      "column-gap: 1px",
+      "overflow: clip", "overflow-anchor: auto", "order: 1", "caret-color: red", "accent-color: red",
+      "color-scheme: dark", "transform-style: preserve-3d", "backface-visibility: hidden", "counter-reset: a",
+      "--a: 1", "left: 1px", "transition: all 9s", "container-name: a", "view-transition-name: a", "stroke: red",
+      "text-align: right", "white-space: pre", "word-spacing: 1px", "tab-size: 3", "width: 80px", "height: 41px",
+    ];
+    return entriesOf(styles, (style) =>
+      list((s, $) => {
+        $("b1").style.cssText += `; ${from}`;
+        $("room").style.height = "61px";
+        s.scrollTop;
+        const top = s.scrollTop;
+        $("b1").style.cssText += `; transform: translateX(2px); ${style}`;
+        s.scrollTop;
+        grow($);
+        return s.scrollTop - top;
+      }));
+  });
+  await run("such a style of other kinds of boxes", () => {
+    const styles = {
+      "left": ["position: relative; left: 1px", "left: 2px"],
+      "a transform": ["transform: translateX(1px)", "transform: translateX(2px)"],
+      "transform-origin": ["", "transform-origin: 0 0"],
+      "left and a color": ["position: relative; left: 1px", "left: 2px; color: red"],
+    };
+    const changes = {
+      "nothing": () => {},
+      "a height in it": ($) => { $("c").style.height = "12px"; },
+      "a height beside it": ($) => { $("d").style.height = "12px"; },
+      "a width around it": ($) => { $("h").parentNode.style.width = "70px"; },
+    };
+    const around = (style, held = "") => `<div style="${style}">
+      <div id=h style="height: 80px; ${held}"><div id=c style="height: 10px"></div></div>
+      <div id=d style="height: 10px"></div></div>`;
+    const kinds = {
+      "a block": around(""),
+      "a block with a width": around("", "width: 50px"),
+      "a block with a text": `<div id=h style="height: 80px; ${LINES}">x<div id=c style="height: 10px"></div></div>
+        <div id=d style="height: 10px"></div>`,
+      "an item of a row": around("display: flex", "width: 50px"),
+      "a stretched item of a row": around("display: flex; height: 80px", "width: 50px; height: auto"),
+      "an item of a column": around("display: flex; flex-direction: column"),
+      "a growing item of a column": around("display: flex; flex-direction: column; height: 90px",
+        "height: auto; flex: 1"),
+      "an item of a grid": around("display: grid"),
+      "a stretched item of a grid": around("display: grid; grid-template-rows: 80px 10px", "height: auto"),
+      "a cell": `<table cellspacing=0><tr><td id=h style="height: 80px; padding: 0; width: 30px">
+        <div id=c style="height: 10px"></div></td><td><div id=d style="height: 10px"></div></td></tr></table>`,
+      "an inline-block": `<div style="${LINES}"><span id=h style="display: inline-block; width: 50px; height: 80px">
+        <div id=c style="height: 10px"></div></span><div id=d style="height: 10px"></div></div>`,
+      "a float": around("display: flow-root", "float: left; width: 50px"),
+      "a box in columns": around("columns: 1"),
+    };
+    return entriesOf(Object.keys(kinds), (kind) =>
+      entriesOf(Object.keys(styles), async (style) => {
+        const values = [];
+        for (const change of Object.values(changes)) {
+          values.push(await list((s, $) => {
+            const [from, to] = styles[style];
+            $("h").style.cssText += `; ${from}`;
+            $("room").style.height = "101px";
+            s.scrollTop;
+            const top = s.scrollTop;
+            $("h").style.cssText += `; ${to}`;
+            change($);
+            s.scrollTop;
+            $("room").style.height = "121px";
+            return s.scrollTop - top;
+          }, "", `<div id=room style="height: 100px"></div>${kinds[kind]}<div style="height: 600px"></div>`));
+        }
+        return values.join(" ");
+      }));
+  });
+  await run("such a style of an inline box around the text that is held", () => {
+    const styles = {
+      "left": ["position: relative; left: 1px", "left: 2px"],
+      "top of a static box": ["", "top: 1px"],
+      "a transform": ["", "transform: translateX(1px)"],
+    };
+    const changes = {
+      "nothing": () => {},
+      "a color of its block": ($) => { $("b").style.color = "red"; },
+      "a padding of its block": ($) => { $("b").style.paddingLeft = "1px"; },
+      "a height in its block": ($) => { $("a").style.height = "6px"; },
+      "a height of another": ($) => { $("other").style.height = "601px"; },
+    };
+    const markup = `<div id=room style="height: 60px"></div>
+      <div id=b style="${LINES}"><span id=i>${"x<br>".repeat(20)}
+      <b id=a style="display: inline-block; width: 5px; height: 5px"></b></span></div>
+      <div id=other style="height: 600px"></div>`;
+    return entriesOf(Object.keys(styles), (style) =>
+      entriesOf(Object.keys(changes), (name) =>
+        list((s, $) => {
+          const [from, to] = styles[style];
+          $("i").style.cssText = from;
+          $("room").style.height = "61px";
+          s.scrollTop;
+          $("i").style.cssText += `; ${to}`;
+          changes[name]($);
+          s.scrollTop;
+          grow($);
+          return s.scrollTop;
+        }, "", markup)));
   });
 
   await run("overflow-anchor that changes", () => {
