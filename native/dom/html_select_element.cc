@@ -1110,11 +1110,6 @@ void HTMLSelectElement::ChildrenChanged(ChildrenChangeType type,
                                         Node& child,
                                         bool by_parser) {
   HTMLFormControlElement::ChildrenChanged(type, child, by_parser);
-  // As ManuallyAssignSlots() does once a button that a menu list may show in
-  // place of its option becomes its first element or no longer is that.
-  if (last_on_change_option_ && child.IsElementNode()) {
-    last_on_change_option_->UpdateMutationObserver(/*in_style_recalc=*/true);
-  }
   if (child.IsElementNode() &&
       static_cast<Element&>(child).HasHTMLTagName(u"button")) {
     had_slotted_button_ = HasSlottedButton();
@@ -1141,6 +1136,14 @@ void HTMLSelectElement::ChildrenChanged(ChildrenChangeType type,
       OptionRemoved(*option);
     }
     options_removed_with_all_children_.clear();
+  }
+  // As ManuallyAssignSlots() does once a button that a menu list may show in
+  // place of its option becomes its first element or no longer is that. An
+  // option that has left is no longer this one's by then and keeps its
+  // observer.
+  if (last_on_change_option_ && child.IsElementNode() &&
+      !(IsRemovingAllChildren() && FirstChild())) {
+    last_on_change_option_->UpdateMutationObserver(/*in_style_recalc=*/true);
   }
 }
 
