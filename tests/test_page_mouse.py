@@ -919,6 +919,45 @@ def test_an_element_that_goes_loses_the_hover_at_once(page: Any) -> None:
     assert _hovered(page) == [*around, "child"]
 
 
+# By Blink's source: a change of the page asks for a frame, and Document::Shutdown() takes the boxes away.
+def test_a_layout_under_a_mouse_that_rests_asks_for_a_frame(page: Any) -> None:
+    page.evaluate("document.body.innerHTML = '<div id=under></div>'; 0", timeout=_TIMEOUT)
+    _move(page, 50, 50)
+    page.evaluate(
+        """new Promise((resolve) => {
+          document.body.insertAdjacentHTML("beforeend", "<div id=new></div>");
+          document.body.offsetWidth;
+          const look = () => document.querySelector("#new").matches(":hover") ? resolve(0) : setTimeout(look, 5);
+          look();
+        })""",
+        timeout=_TIMEOUT,
+    )
+
+
+def test_an_element_of_a_frame_that_goes_is_not_hovered(page: Any) -> None:
+    page.evaluate(
+        """new Promise((resolve) => {
+          document.body.innerHTML = '<iframe style="border: 0; position: absolute; left: 0; top: 0"></iframe>';
+          const frame = document.querySelector("iframe");
+          frame.onload = () => resolve(0);
+          frame.srcdoc = '<div id="inner" style="height: 100px"></div>';
+        })""",
+        timeout=_TIMEOUT,
+    )
+    _move(page, 50, 50)
+    result = page.evaluate(
+        """{
+          const frame = document.querySelector("iframe");
+          const inner = frame.contentDocument.querySelector("#inner");
+          const before = inner.matches(":hover");
+          frame.remove();
+          [before, inner.matches(":hover"), inner.parentNode.matches(":hover")];
+        }""",
+        timeout=_TIMEOUT,
+    )
+    assert result == [True, False, False]
+
+
 # By the source of CursorManager in Chrome's browser process, which hides the cursor on Windows while a user types, and of
 # Blink's MouseEventManager. The Baselines' case that types into an editing host has it too, after a click.
 @pytest.mark.parametrize(

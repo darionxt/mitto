@@ -43,6 +43,7 @@
 #include "mitto/dom/mouse_event.h"
 #include "mitto/dom/mouse_event_geometry.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/page_animator.h"
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/ui_event_with_key_state.h"
 #include "mitto/dom/web_input_event.h"
@@ -218,6 +219,14 @@ void MouseEventManager::SetLastKnownMousePosition(
       mouse_event.type == WebMouseEvent::Type::kMouseLeave;
   last_known_mouse_position_ = mouse_event.position_in_widget;
   last_known_mouse_screen_position_ = mouse_event.position_in_screen;
+}
+
+void MouseEventManager::MarkHoverStateDirty() {
+  hover_state_dirty_ = true;
+  if (Frame* const frame = document_->GetFrame();
+      frame && !is_mouse_position_unknown_) {
+    frame->GetPageAnimator().ScheduleHoverUpdate();
+  }
 }
 
 void MouseEventManager::RecomputeMouseHoverStateIfNeeded() {
