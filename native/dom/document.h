@@ -159,6 +159,7 @@ class Editor;
 class Element;
 class ElementFragmentAnchor;
 class Event;
+class EventHandler;
 class FontFaceSet;
 class FrameScrolling;
 class FrameSelection;
@@ -172,6 +173,7 @@ class HttpRefreshScheduler;
 class IdTargetObserverRegistry;
 class LayoutView;
 class Location;
+class MediaQueryMatcher;
 class NavigationScroll;
 class NodeIterator;
 class PermissionsPolicy;
@@ -223,9 +225,18 @@ enum class LayoutReason {
   kPositionFallbacks,
   // Something is scrolled, which goes back once its content reaches less far.
   kScrollOffsets,
+  // A lazy video without a poster, whose box keeps its size when a script sets
+  // one later, as that poster only waits.
+  kLazyVideos,
   // Someone listens for the visual viewport's `resize`, which scrollbars that
   // come or go cause.
   kVisualViewport,
+  // A ResizeObserver observes an element of the document.
+  kResizeObservers,
+  // A frame in the document, or one in that, listens for the change of a media
+  // query, whose answer can go by the style of the element that holds it, or
+  // the document's own queries are to be answered again.
+  kMediaQueriesOfFrames,
   // Styles that can start an animation, whose events and times scripts see.
   kAnimations,
   kMinValue = kPluginElements,
@@ -705,7 +716,8 @@ class Document : public Node {
   // a frame that loses its box keeps.
   bool HasHadLayoutView() const { return has_had_layout_view_; }
   // Has the next frame update the boxes for `reason`, after its animation frame
-  // callbacks, as Blink's frame runs style and layout after them.
+  // callbacks, as Blink's frame runs style and layout after them. The frame
+  // that runs now does it if its ResizeObservers have it lay out once more.
   void RequestLayoutInFrame(LayoutReason reason);
   // Whether a frame is still to do so.
   bool WaitsForLayoutInFrame(LayoutReason reason) const {
@@ -714,6 +726,14 @@ class Document : public Node {
   // The same once something changes that can change a style or the flat tree,
   // for what waits for a change that gives an element a box.
   void RequestLayoutAtNextChange(LayoutReason reason);
+  // In a frame, after RequestLayoutInFrame()'s update: what fits of the
+  // positioned boxes with position-try-fallbacks counts from now on. Gives
+  // whether that asks for another layout, which it has requested.
+  bool UpdatePositionFallbacksInFrame();
+  // Brings the boxes up to date for a ResizeObserver of one of its elements, as
+  // Blink's frame has every document's then, but for one whose rendering waits.
+  // The next change brings a frame.
+  void UpdateLayoutForResizeObservers();
   // What hears of each image that CSS of the document names, or that an
   // attribute stands for.
   scoped_refptr<CssImageNames> StyleImageNames();
@@ -771,6 +791,15 @@ class Document : public Node {
     return frame_scrolling_.Get();
   }
   FrameScrolling& EnsureFrameScrolling();
+  // Null while no script has made a MediaQueryList of the document.
+  MediaQueryMatcher* GetMediaQueryMatcher() const {
+    return media_query_matcher_.Get();
+  }
+  MediaQueryMatcher& EnsureMediaQueryMatcher();
+  // The color scheme that the document prefers changed, and with it every style
+  // of the document. Its media query lists hear of that with the next update of
+  // the styles, before which a script may read the new answer of one.
+  void MediaQueryAffectingValueChanged();
   // Null while no navigation has scrolled the document, nor anything else.
   NavigationScroll* ExistingNavigationScroll() const {
     return navigation_scroll_.Get();
@@ -1695,6 +1724,10 @@ class Document : public Node {
   AttachedTraversals& Traversals();
   // Null while none was ever attached, so that a change costs nothing then.
   AttachedTraversals* ExistingTraversals() const { return traversals_.Get(); }
+  // LocalFrame::GetEventHandler(), which Blink clears for each document of its
+  // frame, made when the mouse first comes, and the same or null before.
+  EventHandler& EnsureEventHandler();
+  EventHandler* ExistingEventHandler() const { return event_handler_.Get(); }
   // The selection of the document while its window's frame shows it
   // (frame_selection.h), made when getSelection() first asks for one, which
   // the DOM tells of its changes from then on.
@@ -1820,6 +1853,7 @@ class Document : public Node {
   // Brings the style of the element that holds the document's frame up to date,
   // if there is one, as the document's own styles go by it.
   void UpdateStyleOfFrameOwner();
+  void EvaluateMediaQueryListIfNeeded();
   // Brings the animations to the time of the clock, as the styles go by them.
   void UpdateAnimationTimingIfNeeded();
   // The list of `tree_root`, the document or one of its shadow roots, or null
@@ -1982,6 +2016,7 @@ class Document : public Node {
   bool is_cap_alert_ = false;
   cppgc::Member<DOMImplementation> implementation_;
   cppgc::Member<AttachedTraversals> traversals_;
+  cppgc::Member<EventHandler> event_handler_;
   cppgc::Member<FrameSelection> frame_selection_;
   cppgc::Member<Editor> editor_;
   cppgc::Member<Selection> selection_;
@@ -1991,6 +2026,7 @@ class Document : public Node {
   // Null until the boxes are updated with such an image named.
   cppgc::Member<StyleImages> style_images_;
   cppgc::Member<FrameScrolling> frame_scrolling_;
+  cppgc::Member<MediaQueryMatcher> media_query_matcher_;
   cppgc::Member<NavigationScroll> navigation_scroll_;
   // Whether the document has named a source of a face, and whether it did so
   // since the boxes were last updated.
@@ -2007,6 +2043,11 @@ class Document : public Node {
   LayoutReasons layout_reasons_;
   // Those of RequestLayoutAtNextChange().
   LayoutReasons layout_reasons_at_next_change_;
+  // Between a layout for LayoutReason::kPositionFallbacks and
+  // UpdatePositionFallbacksInFrame().
+  bool updates_position_fallbacks_ = false;
+  // Since MediaQueryAffectingValueChanged().
+  bool evaluate_media_queries_on_style_recalc_ = false;
   cppgc::Member<RenderBlockingResourceManager>
       render_blocking_resource_manager_;
   cppgc::Member<Document> template_document_;

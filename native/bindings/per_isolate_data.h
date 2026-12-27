@@ -82,7 +82,8 @@ class PerIsolateData {
   // Blink's V8Initializer::MessageHandlerInMainThread() does: the window's
   // error event, and then the console. `message` is V8's message of it, which
   // says where it was thrown, and `text` what the message says, as V8 gives it
-  // its message listeners (ReportException() in v8_conversions.h).
+  // its message listeners (ReportException() in v8_conversions.h). An error
+  // that no script threw has neither exception nor message.
   using ExceptionReporter =
       base::RepeatingCallback<void(v8::Local<v8::Value> exception,
                                    v8::Local<v8::Message> message,

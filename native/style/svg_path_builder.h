@@ -37,6 +37,9 @@
 
 namespace mitto {
 
+// WebCoreWindRuleToSkFillType().
+SkPathFillType FillTypeOf(WindRule rule);
+
 // PathBuilder's SetWindRule().
 void SetWindRule(PathBuilder& builder, WindRule rule);
 

@@ -3,6 +3,7 @@
 #include <utility>
 #include <variant>
 
+#include "base/functional/bind.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
@@ -30,7 +31,8 @@ InputReceiver::InputReceiver(ScriptRunner& runner, Answer answer)
 InputReceiver::~InputReceiver() = default;
 
 void InputReceiver::Take(InputStep step) {
-  if (std::holds_alternative<WebKeyboardEvent>(step.what)) {
+  const auto* const mouse = std::get_if<InputStep::Mouse>(&step.what);
+  if (mouse || std::holds_alternative<WebKeyboardEvent>(step.what)) {
     PendingUserInput::OnDequeue(step.window);
   }
   if (failed_.contains(step.call)) {
@@ -40,6 +42,9 @@ void InputReceiver::Take(InputStep step) {
     return;
   }
   PageWindow* const window = runner_->FindWindow(step.window);
+  if (!window && mouse && mouse->is_other_window) {
+    return;
+  }
   if (!window) {
     if (runner_->HasClosed(step.window)) {
       Fail(step.call, PageInputOutcome::kWindowClosed,
@@ -60,6 +65,8 @@ void InputReceiver::Take(InputStep step) {
     // window, which lives until the task ends.
     window->frame().GetFrameWidget().HandleKeyboardEvent(*key);
     EventLoop::Get()->DidHandleDiscreteInput();
+  } else if (mouse) {
+    window->frame().GetFrameWidget().HandleMouseEvent(mouse->event);
   } else if (auto* const set_clipboard =
                  std::get_if<InputStep::SetClipboard>(&step.what)) {
     clipboard_ = std::move(set_clipboard->text);
@@ -67,13 +74,30 @@ void InputReceiver::Take(InputStep step) {
                  std::get_if<InputStep::NeedFocus>(&step.what)) {
     NeedFocus(step.call, *window, need_focus->selector);
   } else if (std::holds_alternative<InputStep::End>(step.what)) {
-    Settle(step.call, PageInputOutcome::kPlayed, std::string());
+    EndCall(step.call, *window);
   }
+}
+
+void InputReceiver::EndCall(uint64_t call, PageWindow& window) {
+  window.frame().GetFrameWidget().CallWhenMovesDispatched(base::BindOnce(
+      [](base::WeakPtr<InputReceiver> receiver, uint64_t call,
+         bool dispatched) {
+        if (receiver) {
+          receiver->Settle(
+              call,
+              dispatched ? PageInputOutcome::kPlayed
+                         : PageInputOutcome::kWindowClosed,
+              dispatched ? std::string() : "Execution context was destroyed.");
+        }
+      },
+      weak_factory_.GetWeakPtr(), call));
 }
 
 void InputReceiver::NeedFocus(uint64_t call,
                               PageWindow& window,
                               const std::string& selector) {
+  // The moves before the call may change the element and the focus.
+  window.frame().GetFrameWidget().DispatchRafAlignedInput();
   v8::Isolate* const isolate = runner_->isolate();
   const v8::Local<v8::Context> context = window.frame().context();
   const v8::Context::Scope context_scope(context);

@@ -28,6 +28,7 @@
 #include "mitto/dom/broadcast_channel_service.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
+#include "mitto/dom/machine_mouse.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/fonts/font_copies.h"
 #include "mitto/page/input_player.h"
@@ -603,8 +604,10 @@ class SessionLink final : public PageChannel::Delegate
         },
         io_thread, base::Unretained(this)));
     // Input goes before what the start is posted with.
-    io_thread->PostTask(FROM_HERE, base::BindOnce(&SessionLink::StartInput,
-                                                  base::Unretained(this)));
+    io_thread->PostTask(
+        FROM_HERE,
+        base::BindOnce(&SessionLink::StartInput, base::Unretained(this),
+                       MachineMouse::Display::Of(start)));
   }
 
   void EvaluateOnMainThread(uint64_t call,
@@ -683,7 +686,9 @@ class SessionLink final : public PageChannel::Delegate
   }
 
   // What the main thread tells the player, on the I/O thread.
-  void StartInput() { input_player_->Start(); }
+  void StartInput(const MachineMouse::Display& display) {
+    input_player_->Start(display);
+  }
   void EndInputOf(uint64_t window) { input_player_->OnWindowClosed(window); }
   void AnswerInput(uint64_t call, bool goes_on) {
     if (goes_on) {

@@ -21,6 +21,7 @@ import mitto
 from mitto import _native
 from mitto._errors import PageEndedError, PageError, PageInputError, PageTimeoutError
 from tests.local_server import QuietServer
+from tests.page_tasks import start_task
 from tools.capture.input_form import input_normal_form
 from tools.capture.input_gestures import Key, Step
 from tools.parity import BASELINES_DIRECTORY
@@ -394,14 +395,14 @@ def test_a_picker_needs_an_activation_and_uses_it_up(page: Any) -> None:
 
 def test_a_script_sees_that_input_is_pending(page: Any) -> None:
     assert page.evaluate("navigator.scheduling.isInputPending()", timeout=_TIMEOUT) is False
-    page.evaluate(
-        """setTimeout(() => {
+    start_task(
+        page,
+        """
           const end = performance.now() + 20_000;
           while (performance.now() < end && !navigator.scheduling.isInputPending()) {}
           window.pending = navigator.scheduling.isInputPending();
           window.seenBefore = keys.length;
-        }, 0); 0""",
-        timeout=_TIMEOUT,
+        """,
     )
     page.press("a", timeout=_TIMEOUT)
     assert page.evaluate("[pending, seenBefore, navigator.scheduling.isInputPending()]", timeout=_TIMEOUT) == [

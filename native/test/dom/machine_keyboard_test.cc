@@ -222,6 +222,13 @@ class Samples {
     writer_.Sized(text);
     return *this;
   }
+  Samples& Move(int32_t x, int32_t y) {
+    writer_.Byte(16);
+    writer_.U32(0);
+    writer_.U32(static_cast<uint32_t>(x));
+    writer_.U32(static_cast<uint32_t>(y));
+    return *this;
+  }
   std::string Take() { return writer_.Take(); }
 
  private:
@@ -236,6 +243,7 @@ TEST(InputMessagesTest, SamplesThatAPagePlays) {
                                   .Key(2, kA, kKeySaysShift)
                                   .Key(3, kA)
                                   .Key(2, 0, kKeyNeverRepeats, 0x1F600)
+                                  .Move(kMinMousePlace, kMaxMousePlace)
                                   .Take();
   EXPECT_FALSE(InputSamplesRefusal(samples));
 
@@ -246,6 +254,9 @@ TEST(InputMessagesTest, SamplesThatAPagePlays) {
   EXPECT_EQ(reader.Next()->flags, kKeySaysShift);
   EXPECT_TRUE(reader.Next()->kind == InputSampleKind::kKeyUp);
   EXPECT_EQ(reader.Next()->character, 0x1F600u);
+  const InputSample move = *reader.Next();
+  EXPECT_EQ(move.x, kMinMousePlace);
+  EXPECT_EQ(move.y, kMaxMousePlace);
   EXPECT_TRUE(reader.done());
 }
 
@@ -273,7 +284,15 @@ TEST(InputMessagesTest, SamplesThatAPageRefuses) {
             "an input whose selector has 65537 bytes");
   EXPECT_EQ(refusal(Samples().Text(5, "\xFF")),
             "an input of a selector that is not UTF-8");
-  std::string cut_short = Samples().Key(2, kA).Take();
+  EXPECT_EQ(refusal(Samples().Move(kMinMousePlace - 1, 0)),
+            "an input that moves the mouse to -32769,0");
+  EXPECT_EQ(refusal(Samples().Move(0, kMaxMousePlace + 1)),
+            "an input that moves the mouse to 0,32768");
+  std::string cut_short = Samples().Move(0, 0).Take();
+  cut_short.pop_back();
+  EXPECT_EQ(InputSamplesRefusal(cut_short).value_or("none"),
+            "an input sample cut short");
+  cut_short = Samples().Key(2, kA).Take();
   cut_short.pop_back();
   EXPECT_EQ(InputSamplesRefusal(cut_short).value_or("none"),
             "an input sample cut short");

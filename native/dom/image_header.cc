@@ -107,6 +107,7 @@
 #include "mitto/css/css_length_resolver.h"
 #include "mitto/css/css_token.h"
 #include "mitto/dom/svg_length.h"
+#include "ui/gfx/geometry/size_f.h"
 
 namespace mitto {
 namespace {
@@ -297,6 +298,7 @@ std::optional<ImageHeader> BitmapHeader(int width,
   ImageHeader header;
   header.width = corrected_width;
   header.height = corrected_height;
+  header.is_transposed = metadata.origin >= 5;
   return header;
 }
 
@@ -1044,13 +1046,11 @@ std::optional<ImageHeader> ReadSvg(
       IntrinsicLength(FindAttribute(attributes, "width"), features);
   const std::optional<float> height =
       IntrinsicLength(FindAttribute(attributes, "height"), features);
-  sizing.width = width.value_or(0);
-  sizing.height = height.value_or(0);
+  sizing.size = gfx::SizeF(width.value_or(0), height.value_or(0));
   sizing.has_width = width.has_value();
   sizing.has_height = height.has_value();
-  if (sizing.width > 0 && sizing.height > 0) {
-    sizing.aspect_width = sizing.width;
-    sizing.aspect_height = sizing.height;
+  if (!sizing.size.IsEmpty()) {
+    sizing.aspect_ratio = sizing.size;
   } else if (const std::u16string* view_box =
                  FindAttribute(attributes, "viewBox")) {
     // Four numbers, apart by white space or a comma; a negative width or
@@ -1065,8 +1065,8 @@ std::optional<ImageHeader> ReadSvg(
               std::isfinite(values[i]);
     }
     if (valid && values[2] > 0 && values[3] > 0) {
-      sizing.aspect_width = static_cast<float>(values[2]);
-      sizing.aspect_height = static_cast<float>(values[3]);
+      sizing.aspect_ratio = gfx::SizeF(static_cast<float>(values[2]),
+                                       static_cast<float>(values[3]));
     }
   }
   // SvgSizingWithPreserveAspectRatioNone is off in Chrome 157: with none,
@@ -1079,7 +1079,7 @@ std::optional<ImageHeader> ReadSvg(
         value = base::TrimWhitespace(value.substr(5), base::TRIM_LEADING);
       }
       if (value == u"none" || value.starts_with(u"none ")) {
-        sizing = NaturalSizingInfo();
+        sizing = NaturalSizingInfo::None();
       }
     }
   }
@@ -1186,40 +1186,6 @@ LoadingImageSniff SniffLoadingImage(std::string_view body) {
   }
   return SniffImageFormat(body) ? LoadingImageSniff::kDecoderFound
                                 : LoadingImageSniff::kNoDecoder;
-}
-
-void ConcreteObjectSize(const NaturalSizingInfo& sizing,
-                        float default_width,
-                        float default_height,
-                        float& width,
-                        float& height) {
-  const bool has_ratio = sizing.aspect_width > 0 && sizing.aspect_height > 0;
-  if (sizing.has_width && sizing.has_height) {
-    width = sizing.width;
-    height = sizing.height;
-  } else if (sizing.has_width) {
-    width = sizing.width;
-    height = has_ratio ? width * sizing.aspect_height / sizing.aspect_width
-                       : default_height;
-  } else if (sizing.has_height) {
-    height = sizing.height;
-    width = has_ratio ? height * sizing.aspect_width / sizing.aspect_height
-                      : default_width;
-  } else if (has_ratio) {
-    // Contain: the largest box of the ratio that fits the default.
-    const float solution_width =
-        default_height * sizing.aspect_width / sizing.aspect_height;
-    if (solution_width <= default_width) {
-      width = solution_width;
-      height = default_height;
-    } else {
-      width = default_width;
-      height = default_width * sizing.aspect_height / sizing.aspect_width;
-    }
-  } else {
-    width = default_width;
-    height = default_height;
-  }
 }
 
 }  // namespace mitto
