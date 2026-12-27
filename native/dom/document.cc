@@ -9,6 +9,14 @@
 // Copyright (C) 2008, 2009, 2011, 2012 Google Inc. All rights reserved.
 // Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
 // Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
+// Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+//                     1999 Lars Knoll <knoll@kde.org>
+//                     1999 Antti Koivisto <koivisto@kde.org>
+//                     2000 Dirk Mueller <mueller@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+//           (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2009 Google Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -205,6 +213,8 @@
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_embedded_content.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_view.h"
+#include "mitto/layout/physical_box_fragment.h"
 #include "mitto/mime_types.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
@@ -2763,6 +2773,13 @@ bool Document::RemoveFinishedTopLayerElements() {
 
 LayoutView* Document::GetLayoutView() const {
   return box_tree_ ? &box_tree_->View() : nullptr;
+}
+
+// Upstream: third_party/blink/renderer/core/frame/local_frame_view.cc
+bool Document::HasRunningAnchorTransformAnimation() const {
+  const LayoutView* const view = GetLayoutView();
+  return view && view->PhysicalFragmentCount() &&
+         view->GetPhysicalFragment(0)->HasRunningAnchorTransformAnimation();
 }
 
 Element* Document::ViewportDefiningElement() const {

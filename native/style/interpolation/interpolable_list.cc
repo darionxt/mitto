@@ -27,10 +27,14 @@ namespace {
 
 // Blink's bound of a list that repeats, without which transitions between
 // lists that are on their way could use up all memory.
-constexpr size_t kMaxRepeatedLength = 1000;
-
-size_t CommonLength(size_t a, size_t b) {
-  return std::min(std::lcm(a, b), kMaxRepeatedLength);
+size_t CommonLength(size_t a,
+                    size_t b,
+                    InterpolableList::LengthMatching length_matching) {
+  if (length_matching == InterpolableList::LengthMatching::kEqual) {
+    DCHECK_EQ(a, b);
+    return a;
+  }
+  return std::min(std::lcm(a, b), InterpolableList::kMaxRepeatedLength);
 }
 
 }  // namespace
@@ -53,14 +57,16 @@ const InterpolableList& InterpolableList::From(const InterpolableValue& value) {
 PairwiseInterpolationValue InterpolableList::MaybeMerge(
     InterpolationValue start,
     InterpolationValue end,
-    MergeItems merge_items) {
+    MergeItems merge_items,
+    LengthMatching length_matching) {
   const Items& start_items = From(*start.interpolable_value).items_;
   const Items& end_items = From(*end.interpolable_value).items_;
   DCHECK(!start_items.empty());
   DCHECK(!end_items.empty());
   Items merged_start;
   Items merged_end;
-  const size_t length = CommonLength(start_items.size(), end_items.size());
+  const size_t length =
+      CommonLength(start_items.size(), end_items.size(), length_matching);
   for (size_t i = 0; i < length; ++i) {
     PairwiseInterpolationValue merged =
         merge_items(start_items[i % start_items.size()]->Clone(),
@@ -81,11 +87,24 @@ void InterpolableList::Composite(InterpolationValue& underlying,
                                  double underlying_fraction,
                                  InterpolationValue value,
                                  AreCompatible are_compatible) {
+  Composite(
+      underlying, underlying_fraction, std::move(value), are_compatible,
+      [](InterpolableValue& item, double scale,
+         const InterpolableValue& other) { item.ScaleAndAdd(scale, other); });
+}
+
+void InterpolableList::Composite(InterpolationValue& underlying,
+                                 double underlying_fraction,
+                                 InterpolationValue value,
+                                 AreCompatible are_compatible,
+                                 CompositeItems composite_items,
+                                 LengthMatching length_matching) {
   InterpolableList& list = From(*underlying.interpolable_value);
   const Items& items = From(*value.interpolable_value).items_;
   DCHECK(!list.items_.empty());
   DCHECK(!items.empty());
-  const size_t length = CommonLength(list.items_.size(), items.size());
+  const size_t length =
+      CommonLength(list.items_.size(), items.size(), length_matching);
   for (size_t i = 0; i < length; ++i) {
     if (!are_compatible(*list.items_[i % list.items_.size()],
                         *items[i % items.size()])) {
@@ -95,7 +114,8 @@ void InterpolableList::Composite(InterpolationValue& underlying,
   }
   list.RepeatTo(length);
   for (size_t i = 0; i < length; ++i) {
-    list.items_[i]->ScaleAndAdd(underlying_fraction, *items[i % items.size()]);
+    composite_items(*list.items_[i], underlying_fraction,
+                    *items[i % items.size()]);
   }
 }
 

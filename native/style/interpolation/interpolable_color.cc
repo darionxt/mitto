@@ -170,12 +170,12 @@ Color InterpolableColor::Resolve() const {
 
 void InterpolableColor::Composite(double scale,
                                   const InterpolableColor& other) {
-  const auto* const sum = std::get_if<Sum>(&value_);
-  const bool keeps_alpha =
-      sum && sum->alpha == std::get<Sum>(other.value_).alpha;
+  auto* const sum = std::get_if<Sum>(&value_);
+  const auto* const other_sum = std::get_if<Sum>(&other.value_);
+  const bool keeps_alpha = sum && other_sum && sum->alpha == other_sum->alpha;
   ScaleAndAdd(scale, other);
   if (keeps_alpha) {
-    std::get<Sum>(value_).alpha = std::get<Sum>(other.value_).alpha;
+    sum->alpha = other_sum->alpha;
   }
 }
 
