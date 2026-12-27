@@ -1207,6 +1207,36 @@ TEST(PaintLayerTest, HitTestText) {
   EXPECT_EQ(HitTestNode(document, 290, y).position, "#text 4");
 }
 
+// A line beside its text is the block's that it is in, also where that is an
+// inline block, which no block around has as its child, and the position is
+// from there.
+TEST(PaintLayerTest, HitTestLinesBesideTheirText) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>body { margin: 0; font-size: 20px; line-height: 100px }</style>
+    <div id='around'><a id='link' style='display: inline-block'>text</a></div>
+    <div id='lines'><b id='first'>XXXX</b><br>iiiiiiiiiiiiiiiiiiiiiiii</div>
+  )HTML");
+
+  const gfx::RectF link = AbsoluteBoundingBoxRectF(document.Object(u"link"));
+  ASSERT_EQ(link.height(), 100);
+  for (const float y : {5.f, 50.f, 95.f}) {
+    EXPECT_EQ(HitTest(document, link.CenterPoint().x(), y), "link") << y;
+    EXPECT_EQ(HitTestNode(document, link.x() + 1, y).position, "#text 0") << y;
+    EXPECT_EQ(HitTestNode(document, link.right() - 1, y).position, "#text 4")
+        << y;
+  }
+
+  // Measured from the body's corner, these places would be in the second line,
+  // which has more letters before them.
+  const gfx::RectF first = AbsoluteBoundingBoxRectF(document.Object(u"first"));
+  for (const float y : {105.f, 195.f}) {
+    const NodeAndPosition hit = HitTestNode(document, first.right() - 1, y);
+    EXPECT_EQ(hit.node, "lines") << y;
+    EXPECT_EQ(hit.position, "#text 4") << y;
+  }
+}
+
 // The lines of a scroller move with what it scrolls, and so does the caret that
 // a point gives.
 TEST(PaintLayerTest, HitTestScrolledLines) {
