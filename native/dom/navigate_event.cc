@@ -31,6 +31,7 @@
 #include "mitto/dom/navigation.h"
 #include "mitto/dom/navigation_destination.h"
 #include "mitto/dom/navigation_precommit_controller.h"
+#include "mitto/dom/navigation_scroll.h"
 #include "mitto/dom/window.h"
 #include "url/origin.h"
 #include "v8/include/cppgc/persistent.h"
@@ -440,9 +441,30 @@ void NavigateEvent::Scroll(bindings::ExceptionState& exception_state) {
       refuse("scroll() may not be called before commit.");
       return;
     case InterceptState::kCommitted:
-      // ProcessScrollBehavior(): a Page lays nothing out to scroll.
-      intercept_state_ = InterceptState::kScrolled;
+      ProcessScrollBehavior();
       return;
+  }
+}
+
+void NavigateEvent::ProcessScrollBehavior() {
+  CHECK(intercept_state_ == InterceptState::kCommitted);
+  intercept_state_ = InterceptState::kScrolled;
+  NavigationScroll& navigation_scroll =
+      window_->GetDocument().EnsureNavigationScroll();
+  // Blink asks FragmentAnchor::TryCreate() for an anchor that does not scroll
+  // first, which only a text fragment has.
+  navigation_scroll.ScrollToStart();
+  // `auto` whatever the entry says, since the scroll is what was asked for.
+  navigation_scroll.ProcessScrollForSameDocumentNavigation(
+      url_, load_type_,
+      destination_item_ ? destination_item_->scroll_offset : std::nullopt,
+      ScrollRestorationType::kAuto);
+}
+
+void NavigateEvent::PotentiallyProcessScrollBehavior() {
+  if (intercept_state_ == InterceptState::kCommitted &&
+      scroll_behavior_ != u"manual") {
+    ProcessScrollBehavior();
   }
 }
 
@@ -546,10 +568,17 @@ void NavigateEvent::ReactDone(bool fulfilled, v8::Local<v8::Value> reason) {
   }
   Navigation* const navigation = window_->Navigation();
   navigation->ClearOngoingNavigateEvent(this);
-  // Focus would be reset and the page scrolled now, which a Page has neither
-  // of.
+  // Blink resets the focus first, which a Page does not.
   if (intercept_state_ >= InterceptState::kCommitted) {
+    if (fulfilled) {
+      PotentiallyProcessScrollBehavior();
+    }
     intercept_state_ = InterceptState::kFinished;
+    // The focus that a fragment gives may have run a script, which may have
+    // taken the frame away.
+    if (!window_ || !window_->HasContext()) {
+      return;
+    }
   }
   if (fulfilled) {
     navigation->DidFinishOngoingNavigation();

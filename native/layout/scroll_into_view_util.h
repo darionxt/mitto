@@ -113,6 +113,9 @@ struct ScrollIntoViewParams {
   // what an element as Blink's `container` comes to. That of a document element
   // is its viewport, and a frame around it in another process scrolls, too.
   bool only_nearest_container = false;
+  // Whether a frame scrolls whose origin has no access to that of the frame in
+  // it.
+  bool cross_origin_boundaries = true;
 };
 
 namespace scroll_into_view_util {

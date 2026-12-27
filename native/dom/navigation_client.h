@@ -186,6 +186,10 @@ class NavigationClient {
   // Navigation API state, as Blink's DidUpdateCurrentHistoryItem() and
   // NotifyCurrentHistoryItemChanged() say.
   virtual void DidUpdateCurrentHistoryItem(const HistoryItem& item) = 0;
+  // The entry has the scroll offset of `item` from now on, if it is still of
+  // that item, also while the document unloads. FrameLoader::SaveScrollState()
+  // tells the browser by DidUpdateCurrentHistoryItem() too.
+  virtual void DidSaveScrollState(const HistoryItem& item) = 0;
   // The document's referrer policy changed whether its entry keeps its URL
   // from other documents' Navigation API entries, which Chrome's
   // NavigationControllerImpl::DidChangeReferrerPolicy() sets on the frame's

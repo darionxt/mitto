@@ -83,6 +83,7 @@
 #include "mitto/dom/navigation.h"
 #include "mitto/dom/navigation_client.h"
 #include "mitto/dom/navigation_rate_limiter.h"
+#include "mitto/dom/navigation_scroll.h"
 #include "mitto/dom/pop_state_event.h"
 #include "mitto/dom/public_url_manager.h"
 #include "mitto/dom/remote_window.h"
@@ -319,6 +320,7 @@ void CommitFragment(Window& window,
                     FrameLoadType type,
                     const Window* origin_window) {
   Document& document = window.GetDocument();
+  document.EnsureNavigationScroll().SaveScrollState();
   MaybeEnqueueHashChange(window, url, GURL(document.UrlForBinding()));
   UpdateForSameDocumentNavigation(window, url, /*history_item=*/nullptr,
                                   SameDocumentNavigationType::kFragment,
@@ -344,11 +346,11 @@ void CommitFragment(Window& window,
                        document.TakeOwnerLoad()),
         base::Milliseconds(100));
   }
-  // FrameLoader::ProcessScrollForSameDocumentNavigation(), after the events
-  // of the commit: this navigation's fragment indicates the document's
-  // target, also when a listener has navigated on meanwhile, as Blink takes
-  // the URL that it commits.
-  document.ProcessUrlFragment(url);
+  // After the events of the commit: this navigation's fragment indicates the
+  // document's target, also when a listener has navigated on meanwhile, as
+  // Blink takes the URL that it commits.
+  document.EnsureNavigationScroll().ProcessScrollForSameDocumentNavigation(
+      url, type, /*offset=*/std::nullopt, ScrollRestorationType::kAuto);
 }
 
 // DocumentLoader::CommitSameDocumentNavigation() for a navigation to a
@@ -1234,6 +1236,9 @@ void UpdateForSameDocumentNavigation(
   if (!fire_popstate || !window.HasContext()) {
     return;
   }
+  if (NavigationScroll* const scroll = document.ExistingNavigationScroll()) {
+    scroll->ForgetScrollsByUser();
+  }
   // A traversal's popstate has the entry's state, the object that
   // history.state gives, and one to a fragment null.
   PopStateEvent* const popstate = PopStateEvent::CreateForHistory(
@@ -1262,13 +1267,18 @@ bool CommitSameDocumentHistoryNavigation(Window& window,
       break;
   }
   Document& document = window.GetDocument();
+  document.EnsureNavigationScroll().SaveScrollState();
   MaybeEnqueueHashChange(window, item.url, GURL(document.UrlForBinding()));
+  // The events may change the entry, so what it says now counts.
+  const std::optional<ScrollOffset> offset = item.scroll_offset;
+  const ScrollRestorationType scroll_restoration = item.scroll_restoration;
   UpdateForSameDocumentNavigation(
       window, item.url, &item, SameDocumentNavigationType::kFragment,
       /*state=*/nullptr, FrameLoadType::kBackForward,
       /*fire_popstate=*/true);
   if (window.HasContext()) {
-    document.ProcessUrlFragment(item.url);
+    document.EnsureNavigationScroll().ProcessScrollForSameDocumentNavigation(
+        item.url, FrameLoadType::kBackForward, offset, scroll_restoration);
   }
   return true;
 }
