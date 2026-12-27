@@ -1009,8 +1009,13 @@ def test_a_hover_that_goes_while_typing_hides_the_mouse_finds_nothing_else(page:
 
 @pytest.mark.parametrize(
     ("steps", "hovered"),
-    [([(50, 50), "a"], []), ([(50, 50), "a", (60, 60)], ["cover"])],
-    ids=["a key behind a move", "a key between moves"],
+    [
+        ([(50, 50), "a"], []),
+        ([(50, 50), "a", (60, 60)], ["cover"]),
+        ([(50, 50), "a", "b", (60, 60)], ["cover"]),
+        ([(50, 50), "a", (60, 60), "b"], []),
+    ],
+    ids=["a key behind a move", "a key between moves", "two keys between moves", "a key behind each move"],
 )
 def test_a_move_behind_a_key_shows_the_mouse_while_both_wait(
     page: Any, steps: list[tuple[int, int] | str], hovered: list[str]
@@ -1022,6 +1027,35 @@ def test_a_move_behind_a_key_shows_the_mouse_while_both_wait(
     _play_at_once(page, steps)
     _do(page, "cover.hidden = false")
     assert _hovered(page) == ["html", "body", *hovered]
+
+
+def test_a_move_within_a_pixel_shows_the_mouse_though_the_page_hears_nothing(page_program: None, url: str) -> None:
+    # At a scale of 2, where a pixel of the page is four of the display.
+    machine = mitto.Machine.draw(seed=1, display_width=3840, display_height=2160, scale=2.0)
+    with mitto.Session(machine=machine) as session, _open_page(session, url) as page:
+        body = '<div id=cover hidden></div><input id=field style="position: absolute; top: 200px">'
+        page.evaluate(f"document.body.innerHTML = {json.dumps(body)}; field.focus(); 0", timeout=_TIMEOUT)
+        _move(page, 50, 50)
+        page.press("a", timeout=_TIMEOUT)
+        _taken(page)
+        _move(page, 50.5, 50.5)
+        assert not _taken(page)
+        _do(page, "cover.hidden = false")
+        assert _hovered(page) == ["html", "body", "cover"]
+
+
+def test_a_new_document_hears_nothing_of_a_mouse_that_rests_until_it_moves(page: Any) -> None:
+    """As Chrome 157 has it on Windows, half a second after the navigation."""
+    _move(page, 50, 50)
+    page.evaluate("location.href = '/frame'; 0", timeout=_TIMEOUT)
+    page.wait_for_navigation(timeout=_TIMEOUT)
+    _do(page, "document.body.append('text')")
+    assert _taken(page) == {}
+    assert _hovered(page) == []
+    _move(page, 60, 50)
+    enters = "over inside < null, enter document < null, enter html < null, enter body < null, enter inside < null"
+    assert _taken(page) == {"page": [*_boundaries(enters), *_moves("inside 60,50")]}
+    assert _hovered(page) == ["html", "body", "inside"]
 
 
 def test_the_mouse_goes_from_one_window_to_another(page: Any) -> None:

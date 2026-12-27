@@ -204,10 +204,8 @@ void InputPlayer::PlayMouseMove(const InputSample& sample) {
   const uint64_t window = playing_->input.window;
   const std::vector<MachineMouse::Report> reports = mouse_.Move(
       window, gfx::Point(sample.x, sample.y), keyboard_.Modifiers());
-  // A move that Chrome's browser process keeps to itself still finds out
-  // whether the window is there.
   if (reports.empty()) {
-    Post(InputStep::Pause());
+    Post(InputStep::KeptMove());
   }
   for (const MachineMouse::Report& report : reports) {
     PendingUserInput::OnEnqueue(report.window, PendingMouseEvent(report.event));
