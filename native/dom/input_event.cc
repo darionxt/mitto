@@ -96,12 +96,28 @@ InputEvent* InputEvent::Create(const std::u16string& type,
   return exception_state.HadException() ? nullptr : event;
 }
 
+// static
+InputEvent* InputEvent::CreateBeforeInput(
+    Kind kind,
+    const std::optional<std::u16string>& data,
+    Range* target_range) {
+  bindings::UIEventInit init;
+  init.bubbles = true;
+  // InputTypeIsCancelable().
+  init.cancelable = kind != Kind::kInsertCompositionText;
+  init.composed = true;
+  return bindings::MakeGarbageCollected<InputEvent>(u"beforeinput", init, kind,
+                                                    data, target_range);
+}
+
+// static
 InputEvent* InputEvent::CreateInput(Kind kind,
                                     const std::optional<std::u16string>& data) {
   bindings::UIEventInit init;
   init.bubbles = true;
   init.composed = true;
-  return bindings::MakeGarbageCollected<InputEvent>(u"input", init, kind, data);
+  return bindings::MakeGarbageCollected<InputEvent>(u"input", init, kind, data,
+                                                    nullptr);
 }
 
 InputEvent::InputEvent(const std::u16string& type,
@@ -124,8 +140,13 @@ InputEvent::InputEvent(const std::u16string& type,
 InputEvent::InputEvent(const std::u16string& type,
                        const bindings::UIEventInit& init,
                        Kind kind,
-                       const std::optional<std::u16string>& data)
-    : UIEvent(type, init), kind_(kind), data_(data), is_composing_(false) {}
+                       const std::optional<std::u16string>& data,
+                       Range* target_range)
+    : UIEvent(type, init), kind_(kind), data_(data), is_composing_(false) {
+  if (target_range) {
+    ranges_.push_back(target_range);
+  }
+}
 
 InputEvent::~InputEvent() = default;
 

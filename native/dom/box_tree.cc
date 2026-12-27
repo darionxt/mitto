@@ -1347,6 +1347,9 @@ void BoxTree::PropagateStyleToViewport() {
   builder.SetScrollPaddingRight(from_root.ScrollPaddingRight());
   builder.SetScrollPaddingBottom(from_root.ScrollPaddingBottom());
   builder.SetScrollPaddingLeft(from_root.ScrollPaddingLeft());
+  // StyleResolver::StyleForViewport(), from the initial style of an element.
+  builder.SetUserModify(document_->InDesignMode() ? EUserModify::kReadWrite
+                                                  : EUserModify::kReadOnly);
   view_->SetStyle(builder.BuildStyle());
 }
 
