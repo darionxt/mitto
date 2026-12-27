@@ -1262,25 +1262,120 @@
    "a box with a transform": 0
   },
   "such a style around a box that Chrome lays out alone": {
-   "in the flow": "20 20 20",
-   "contain: strict": "0 0 20",
-   "contain: size layout": "0 0 20",
-   "contain: size": "20 20 20",
-   "a size of its own": "0 0 20",
-   "no layer of its own": "20 20 20",
-   "nothing that clips": "20 20 20",
-   "one that clips along one axis": "20 20 20",
-   "a width in percent": "20 20 20",
-   "a height of its content": "20 20 20",
-   "an absolute box": "0 0 20",
-   "an absolute box where it would be": "20 20 20",
-   "an item of a row": "20 20 20",
-   "an item of a grid": "20 20 20",
-   "a box in columns": "20 20 20",
-   "one that a sticky box is in": "20 20 20",
-   "a scroller that a sticky box is in": "0 0 20",
-   "one that a box that snaps is in": "20 20 20",
-   "a box with an absolute one in it": "20 20 20"
+   "in the flow": "20 20 20 20",
+   "contain: strict": "0 0 20 20",
+   "contain: size layout": "0 0 20 20",
+   "contain: size": "20 20 20 20",
+   "a size of its own": "0 0 20 20",
+   "no layer of its own": "20 20 20 20",
+   "nothing that clips": "20 20 20 20",
+   "one that clips along one axis": "20 20 20 20",
+   "a width in percent": "20 20 20 20",
+   "a height of its content": "20 20 20 20",
+   "an absolute box": "0 0 20 20",
+   "an absolute box where it would be": "20 20 20 20",
+   "an item of a row": "20 20 20 20",
+   "an item of a grid": "20 20 20 20",
+   "a box in columns": "20 20 20 20",
+   "one that a sticky box is in": "20 20 20 20",
+   "a scroller that a sticky box is in": "0 0 20 20",
+   "one that a box that snaps is in": "20 20 20 20",
+   "a box with an absolute one in it": "20 20 20 20"
+  },
+  "a transform of a box in a line, and what changes further down in its block": {
+   "lines that break": {
+    "nothing": 0,
+    "a width": 20,
+    "a text": 20,
+    "a text at the end": 20,
+    "a style of a text": 20
+   },
+   "a text beside it": {
+    "nothing": 20,
+    "a width": 20,
+    "a text": 20,
+    "a text at the end": 20,
+    "a style of a text": 20
+   },
+   "lines that wrap": {
+    "nothing": 0,
+    "a width": 20,
+    "a text": 20,
+    "a text at the end": 20,
+    "a style of a text": 20
+   },
+   "a box on the baseline": {
+    "nothing": 0,
+    "a width": 20,
+    "a text": 20,
+    "a text at the end": 20,
+    "a style of a text": 20
+   },
+   "a block of a fixed size": {
+    "nothing": 0,
+    "a width": 20,
+    "a text": 20,
+    "a text at the end": 20,
+    "a style of a text": 20
+   },
+   "many lines": {
+    "nothing": 0,
+    "a width": 20,
+    "a text": 20,
+    "a text at the end": 20,
+    "a style of a text": 20
+   },
+   "an item of a column": {
+    "nothing": 0,
+    "a width": 20,
+    "a text": 20,
+    "a text at the end": 20,
+    "a style of a text": 20
+   },
+   "an item of a row": {
+    "nothing": 0,
+    "a width": 20,
+    "a text": 20,
+    "a text at the end": 20,
+    "a style of a text": 20
+   }
+  },
+  "a transform of a box in a line of a block with a formatting context of its own": {
+   "flow-root": {
+    "nothing": 0,
+    "a width": 0,
+    "a text": 0,
+    "a text at the end": 0,
+    "a style of a text": 0
+   },
+   "overflow: hidden": {
+    "nothing": 0,
+    "a width": 0,
+    "a text": 0,
+    "a text at the end": 0,
+    "a style of a text": 0
+   },
+   "an inline-block": {
+    "nothing": 0,
+    "a width": 0,
+    "a text": 0,
+    "a text at the end": 0,
+    "a style of a text": 0
+   },
+   "a float": {
+    "nothing": 0,
+    "a width": 0,
+    "a text": 0,
+    "a text at the end": 0,
+    "a style of a text": 0
+   },
+   "contain: content": {
+    "nothing": 0,
+    "a width": 0,
+    "a text": 0,
+    "a text at the end": 0,
+    "a style of a text": 0
+   }
   },
   "such a style of an inline box around the text that is held": {
    "left": {

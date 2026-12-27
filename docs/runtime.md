@@ -1914,6 +1914,7 @@ Known Gaps of scrolling:
 - A `::column` with a `scroll-snap-align` is no area to snap to.
 - An entry whose document goes before anything in it has scrolled keeps no element to go back to, where Chrome's entry keeps the first that shows. So a traversal or a reload that finds more above that element leaves the viewport at its start, and Chrome scrolls down to it.
 - `content-visibility: auto` skips no layout, so scroll anchoring has no content to wait for as Chrome's does.
+- In a block with a formatting context of its own, such as `flow-root`, a float or an `inline-block`, but not in a flex item, Chrome's layout keeps the lines before the first that changed, and a Page's lays all of them out. So a scroller still holds on to a box in one of those lines whose transform changes in the same layout, where Chrome's lets go of it.
 - Scroll markers and scroll buttons are not ported yet.
 - A script that scrolls in a document with a box that layout only stands in for reports the member ([Geometry](#geometry)).
 - An element that scrolls and gets `content-visibility: hidden` itself loses its offset, which Chrome gives back once it lays the content out again.

@@ -414,12 +414,15 @@ TEST(ScrollAnchorTest, StyleOfTheAnchorWithAnotherLayer) {
 
 // Blink starts at a box in the anchor where nothing else needs a layout.
 TEST(ScrollAnchorTest, StyleOfTheAnchorAroundARelayoutBoundary) {
+  constexpr std::u16string_view kOrigin = u"transform-origin: 0 0";
   // Where the viewport is once 40px more came before the anchor, from 0,130.
-  // `box` is the style of the box around #p and `inner`, and what is in it gets
-  // another height, as does `other`, before it or after it.
+  // The anchor gets `to` as what is in the box around #p, whose style is `box`,
+  // gets another height, and `other` does, before it or after it. `inner` is in
+  // the box too.
   enum class Order { kBoxFirst, kBoxLast };
   const auto offset_after = [](std::u16string_view box,
                                std::u16string_view inner,
+                               std::u16string_view to,
                                std::u16string_view other, Order order) {
     const AnchoredDocument document(base::StrCat(
         {u"<style>body { height: 3000px; margin: 0 }"
@@ -440,7 +443,7 @@ TEST(ScrollAnchorTest, StyleOfTheAnchorAroundARelayoutBoundary) {
     if (order == Order::kBoxLast) {
       document.SetStyle(u"p", u"height: 5px");
     }
-    document.OffsetWith(u"anchor", u"left: 1px");
+    document.OffsetWith(u"anchor", to);
     return document.OffsetWith(u"before", u"height: 150px");
   };
   constexpr std::u16string_view kStrict = u"contain: strict; height: 40px";
@@ -448,12 +451,14 @@ TEST(ScrollAnchorTest, StyleOfTheAnchorAroundARelayoutBoundary) {
       u"position: relative; overflow: hidden; width: 50px; height: 40px";
   for (const Order order : {Order::kBoxFirst, Order::kBoxLast}) {
     SCOPED_TRACE(order == Order::kBoxFirst ? "the box first" : "the box last");
-    EXPECT_EQ(offset_after(u"height: 40px", u"", u"", order), "0,170");
+    EXPECT_EQ(offset_after(u"height: 40px", u"", kOrigin, u"", order), "0,170");
     for (const std::u16string_view box : {kStrict, kClipping}) {
       SCOPED_TRACE(base::UTF16ToUTF8(box));
-      EXPECT_EQ(offset_after(box, u"", u"", order), "0,130");
-      EXPECT_EQ(offset_after(box, u"", u"q", order), "0,170");
-      EXPECT_EQ(offset_after(box, u"", u"after", order), "0,170");
+      EXPECT_EQ(offset_after(box, u"", kOrigin, u"", order), "0,130");
+      EXPECT_EQ(offset_after(box, u"", kOrigin, u"q", order), "0,170");
+      EXPECT_EQ(offset_after(box, u"", kOrigin, u"after", order), "0,170");
+      // An inset has the box around the anchor laid out.
+      EXPECT_EQ(offset_after(box, u"", u"left: 1px", u"", order), "0,170");
     }
   }
 
@@ -462,13 +467,17 @@ TEST(ScrollAnchorTest, StyleOfTheAnchorAroundARelayoutBoundary) {
       u"<div style='position: sticky; top: 0'></div>";
   constexpr std::u16string_view kSnapping =
       u"<div style='scroll-snap-align: start'></div>";
-  EXPECT_EQ(offset_after(kStrict, kSticky, u"", Order::kBoxFirst), "0,170");
-  EXPECT_EQ(offset_after(kStrict, kSnapping, u"", Order::kBoxFirst), "0,170");
-  EXPECT_EQ(offset_after(kClipping, kSticky, u"", Order::kBoxFirst), "0,130");
-  EXPECT_EQ(offset_after(u"overflow: hidden; backface-visibility: hidden; "
-                         u"width: 50px; height: 40px",
-                         u"<i style='position: absolute'></i>", u"",
-                         Order::kBoxFirst),
+  constexpr std::u16string_view kAbsolute =
+      u"<i style='position: absolute'></i>";
+  constexpr std::u16string_view kStaticClipping =
+      u"overflow: hidden; backface-visibility: hidden; "
+      u"width: 50px; height: 40px";
+  constexpr Order kFirst = Order::kBoxFirst;
+  EXPECT_EQ(offset_after(kStrict, kSticky, kOrigin, u"", kFirst), "0,170");
+  EXPECT_EQ(offset_after(kStrict, kSnapping, kOrigin, u"", kFirst), "0,170");
+  EXPECT_EQ(offset_after(kClipping, kSticky, kOrigin, u"", kFirst), "0,130");
+  EXPECT_EQ(offset_after(kStaticClipping, u"", kOrigin, u"", kFirst), "0,130");
+  EXPECT_EQ(offset_after(kStaticClipping, kAbsolute, kOrigin, u"", kFirst),
             "0,170");
 }
 

@@ -645,6 +645,7 @@
       "alone": () => {},
       "a height beside it": ($) => { $("d").style.height = "12px"; },
       "a height around the scroller": ($, root) => { root.style.height = "300px"; },
+      "an inset of the box that is held": ($) => { $("h").style.left = "1px"; },
     };
     return entriesOf(Object.keys(boxes), async (name) => {
       const values = [];
@@ -673,6 +674,56 @@
       return values.join(" ");
     });
   });
+  {
+    const box = (id, width) => `<b ${id} style="display: inline-block; width: ${width}px; height: 40px;
+      vertical-align: top"></b>`;
+    const HELD = box("id=h", 30);
+    const LAST = `<i id=t>yy</i>${box("id=m", 5)}<br>zz`;
+    const rows = (count) => "xx<br>".repeat(count);
+    const breaks = `${rows(1)}${HELD}<br>${rows(6)}${LAST}`;
+    const changes = {
+      "nothing": () => {},
+      "a width": ($) => { $("m").style.width = "6px"; },
+      "a text": ($) => { $("t").firstChild.data = "yyy"; },
+      "a text at the end": ($) => { $("b").append("w"); },
+      "a style of a text": ($) => { $("t").style.letterSpacing = "1px"; },
+    };
+    // The style of the block, what is in it, and the style of the box around it.
+    const below = (kinds) => entriesOf(Object.keys(kinds), (kind) => {
+      const [style, lines, around = ""] = kinds[kind];
+      return entriesOf(Object.keys(changes), (name) =>
+        list((s, $) => {
+          $("h").style.transform = "translateX(1px)";
+          s.scrollTop;
+          $("room").style.height = "81px";
+          const top = s.scrollTop;
+          $("h").style.transform = "translateX(2px)";
+          changes[name]($);
+          s.scrollTop;
+          $("room").style.height = "101px";
+          return s.scrollTop - top;
+        }, "", `<div id=room style="height: 80px"></div><div style="${around}">
+          <div id=b style="font-size: 10px; line-height: 40px; ${style}">${lines}</div></div>
+          <div style="height: 600px"></div>`));
+    });
+    await run("a transform of a box in a line, and what changes further down in its block", () => below({
+      "lines that break": ["", breaks],
+      "a text beside it": ["", `${rows(1)}a${HELD}b<br>${rows(6)}${LAST}`],
+      "lines that wrap": ["width: 90px", box("", 30).repeat(3) + HELD + box("", 30).repeat(26) + LAST],
+      "a box on the baseline": ["", breaks.replace("vertical-align: top", "")],
+      "a block of a fixed size": ["width: 90px; height: 500px", breaks],
+      "many lines": ["", `${rows(1)}${HELD}<br>${rows(60)}${LAST}`],
+      "an item of a column": ["", breaks, "display: flex; flex-direction: column"],
+      "an item of a row": ["", breaks, "display: flex"],
+    }));
+    await run("a transform of a box in a line of a block with a formatting context of its own", () => below({
+      "flow-root": ["display: flow-root", breaks],
+      "overflow: hidden": ["overflow: hidden", breaks],
+      "an inline-block": ["display: inline-block", breaks],
+      "a float": ["float: left", breaks],
+      "contain: content": ["contain: content", breaks],
+    }));
+  }
   await run("such a style of an inline box around the text that is held", () => {
     const styles = {
       "left": ["position: relative; left: 1px", "left: 2px"],

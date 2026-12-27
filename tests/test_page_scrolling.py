@@ -47,6 +47,12 @@ def _chrome_cases(script: str) -> dict[float, dict[str, Any]]:
 
 _SCRIPTS = ("scroll_cases", "scroll_into_view_cases", "scroll_snap_cases", "scroll_anchor_cases")
 _CHROME_CASES = {script: _chrome_cases(script) for script in _SCRIPTS}
+# The cases of scroll_anchor_cases.js whose values are not Chrome's, and why.
+_ANCHOR_KNOWN_GAPS = {
+    "a transform of a box in a line of a block with a formatting context of its own": (
+        "a Page lays out the lines before the first that changed, which Chrome keeps"
+    ),
+}
 # At the scale of 1 a scroller's background says how Chrome's compositor scrolls it, and at 1.5 it does not.
 _CHROME_SMOOTH_CASES: dict[float, dict[str, Any]] = {
     float(scale): cases
@@ -143,7 +149,15 @@ def compared_anchors(request: pytest.FixtureRequest) -> tuple[dict[str, Any], di
     return _compare("scroll_anchor_cases", request.param)
 
 
-@pytest.mark.parametrize("name", list(_CHROME_CASES["scroll_anchor_cases"][1]))
+@pytest.mark.parametrize(
+    "name",
+    [
+        pytest.param(name, marks=pytest.mark.xfail(reason=_ANCHOR_KNOWN_GAPS[name], raises=AssertionError, strict=True))
+        if name in _ANCHOR_KNOWN_GAPS
+        else name
+        for name in _CHROME_CASES["scroll_anchor_cases"][1]
+    ],
+)
 def test_a_layout_keeps_what_shows_as_in_chrome(
     compared_anchors: tuple[dict[str, Any], dict[str, Any]], name: str
 ) -> None:
