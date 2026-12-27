@@ -2,6 +2,9 @@
 // Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
 // reserved.
+// Copyright (C) 2006, 2007, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2009 Igalia S.L.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
@@ -25,6 +28,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Copyright 2016 The Chromium Authors
+// Copyright 2018 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -97,6 +101,8 @@
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_widget.h"
 #include "mitto/dom/html_select_element.h"
+#include "mitto/dom/local_caret_rect.h"
+#include "mitto/dom/navigation_scroll.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/node_traversal.h"
 #include "mitto/dom/range.h"
@@ -108,16 +114,40 @@
 #include "mitto/dom/visible_units.h"
 #include "mitto/dom/window.h"
 #include "mitto/geometry/physical_offset.h"
+#include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/hit_test_location.h"
 #include "mitto/layout/hit_test_request.h"
 #include "mitto/layout/hit_test_result.h"
+#include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/paint_layer.h"
+#include "mitto/layout/scroll_into_view_util.h"
 #include "ui/gfx/geometry/point.h"
+#include "ui/gfx/geometry/rect.h"
 
 namespace mitto {
 
 namespace {
+
+// FrameSelection::ComputeRectToScroll(). A range's rect holds the carets at
+// both its ends, where Blink's holds all that is painted as selected, which is
+// wider over several lines.
+gfx::Rect ComputeRectToScroll(const VisibleSelection& selection,
+                              RevealExtentOption option) {
+  if (selection.IsCaret()) {
+    return AbsoluteCaretBoundsOf(
+        ToPositionInFlatTree(selection.VisibleStart()));
+  }
+  if (option == RevealExtentOption::kRevealExtent) {
+    return AbsoluteCaretBoundsOf(
+        ToPositionInFlatTree(selection.VisibleFocus()));
+  }
+  gfx::Rect rect =
+      AbsoluteCaretBoundsOf(ToPositionInFlatTree(selection.VisibleStart()));
+  rect.Union(
+      AbsoluteCaretBoundsOf(ToPositionInFlatTree(selection.VisibleEnd())));
+  return rect;
+}
 
 // A position in the replaced data of `node` goes to its start, and one past it
 // moves by the change of length.
@@ -424,7 +454,8 @@ bool FrameSelection::ChangeSelection(const SelectionInDomTree& selection,
 void FrameSelection::DidSetSelectionDeprecated(
     const SelectionInDomTree& selection,
     SelectionFocus focus,
-    SetSelectionBy set_selection_by) {
+    SetSelectionBy set_selection_by,
+    CursorAlignOnScroll align) {
   // Modify() sets it again where it is to stay.
   line_direction_point_.reset();
 
@@ -437,6 +468,14 @@ void FrameSelection::DidSetSelectionDeprecated(
     }
   }
   NotifyTextControlOfSelectionChange(set_selection_by);
+  if (set_selection_by == SetSelectionBy::kUser) {
+    // Blink's kTop along both axes, or the edge, where macOS has the center.
+    RevealSelection(
+        align == CursorAlignOnScroll::kAlways
+            ? ScrollAlignment::Always(ScrollAlignment::Behavior::kStart)
+            : ScrollAlignment::ToEdgeIfNeeded(),
+        RevealExtentOption::kRevealExtent);
+  }
   UpdateAppearance();
   NotifyEventHandlerForSelectionChange();
   ScheduleSelectionchangeEvent();
@@ -474,9 +513,10 @@ void FrameSelection::UpdateAppearance() {
 void FrameSelection::SetSelection(const SelectionInDomTree& selection,
                                   SelectionFocus focus,
                                   SetSelectionBy set_selection_by,
-                                  TextGranularity granularity) {
+                                  TextGranularity granularity,
+                                  CursorAlignOnScroll align) {
   if (SetSelectionDeprecated(selection, granularity)) {
-    DidSetSelectionDeprecated(selection, focus, set_selection_by);
+    DidSetSelectionDeprecated(selection, focus, set_selection_by, align);
   }
 }
 
@@ -558,8 +598,41 @@ bool FrameSelection::ModifyByPage(SelectionModifyAlteration alter,
   if (!modified) {
     return false;
   }
-  SetSelection(*modified, SelectionFocus::kSet, SetSelectionBy::kUser);
+  SetSelection(*modified, SelectionFocus::kSet, SetSelectionBy::kUser,
+               TextGranularity::kCharacter,
+               alter == SelectionModifyAlteration::kMove
+                   ? CursorAlignOnScroll::kAlways
+                   : CursorAlignOnScroll::kIfNeeded);
   return true;
+}
+
+void FrameSelection::RevealSelection() {
+  RevealSelection(ScrollAlignment::CenterIfNeeded());
+}
+
+void FrameSelection::RevealSelection(const ScrollAlignment& alignment,
+                                     RevealExtentOption option) {
+  if (!IsAvailable()) {
+    return;
+  }
+  GetDocument().UpdateStyleAndLayout();
+  const VisibleSelection selection = ComputeVisibleSelectionInDomTree();
+  if (selection.IsNone()) {
+    return;
+  }
+  GetDocument().EnsureNavigationScroll().DidRevealSelection();
+  // Only what the start is in scrolls, which Blink has as a known bug.
+  const LayoutObject* const layout_object =
+      selection.Start().AnchorNode()->GetLayoutObject();
+  if (!layout_object) {
+    return;
+  }
+  const PhysicalRect rect(ComputeRectToScroll(selection, option));
+  if (rect == PhysicalRect()) {
+    return;
+  }
+  scroll_into_view_util::ScrollRectToVisible(
+      *layout_object, rect, {.align_x = alignment, .align_y = alignment});
 }
 
 void FrameSelection::SelectAll(SetSelectionBy set_selection_by) {

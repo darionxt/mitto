@@ -40,6 +40,10 @@
 // along with this library; see the file COPYING.LIB.  If not, write to
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
+//
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/dom/frame_scrolling.h"
 
@@ -84,6 +88,7 @@ void FrameScrolling::Trace(cppgc::Visitor* visitor) const {
   deferred_scroll_events_.Trace(visitor);
   animating_scrollable_areas_.Trace(visitor);
   hidden_scrollers_.Trace(visitor);
+  visitor->Trace(key_scroll_end_target_);
 }
 
 // static
@@ -247,6 +252,32 @@ void FrameScrolling::EnqueueEvent(Node& target, const char16_t* type) {
   Event* const event = Event::Create(type, init);
   event->SetTrusted(true);
   window->EnqueuePerFrameEvent(target, *event);
+}
+
+void FrameScrolling::DidScrollByKey(int key_code) {
+  last_scrolling_key_code_ = key_code;
+  has_pending_scroll_end_on_key_up_ = true;
+}
+
+bool FrameScrolling::DeferScrollEndToKeyUp(ScrollableArea& area) {
+  if (!has_pending_scroll_end_on_key_up_) {
+    return false;
+  }
+  key_scroll_end_target_ = &area;
+  return true;
+}
+
+void FrameScrolling::DidReleaseKey(int key_code) {
+  if (key_code != last_scrolling_key_code_) {
+    return;
+  }
+  ScrollableArea* const area = key_scroll_end_target_.Get();
+  key_scroll_end_target_ = nullptr;
+  last_scrolling_key_code_ = 0;
+  has_pending_scroll_end_on_key_up_ = false;
+  if (area) {
+    area->OnScrollFinished(/*enqueue_scrollend=*/true);
+  }
 }
 
 void FrameScrolling::EnqueueSnapEvent(Node& target,

@@ -26,6 +26,7 @@ class CssTransformInterpolationType final : public CssInterpolationType {
                  double interpolation_fraction) const override;
   void Apply(const InterpolationValue& value,
              InterpolationEnvironment& environment) const override;
+  bool IsDiscrete(const PairwiseInterpolationValue& pair) const override;
 
  private:
   // CssInterpolationType:

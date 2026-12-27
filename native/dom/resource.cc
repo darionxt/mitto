@@ -576,14 +576,14 @@ void Resource::DeferLoad(LoadStarter start_load) {
   start_load_ = std::move(start_load);
 }
 
-void Resource::StartLoadIfNeeded() {
+void Resource::StartLoadIfNeeded(bool load_blocking) {
   ResourceFetcher* const fetcher = fetcher_.Get();
   if (!StillNeedsLoad() || !fetcher || !fetcher->MayStartLoads()) {
     return;
   }
   status_ = ResourceStatus::kPending;
   const base::AutoReset<bool> starting(&is_starting_load_, true);
-  std::move(start_load_).Run(*fetcher, *this);
+  std::move(start_load_).Run(*fetcher, *this, load_blocking);
 }
 
 void Resource::NotifyFinished() {
