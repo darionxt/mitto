@@ -31,7 +31,7 @@ class Part:
     """A part of M8 or M9, with the tests that cover it.
 
     Attributes:
-        ticket: The ticket that makes the part, such as "#267".
+        ticket: The ticket that makes the part, such as "#267", or "out" for one that stays a Known Gap.
         title: What the part is, such as "Tree construction".
         include: Where its tests are: directories, which end in "/", or the start of their names.
         exclude: What of those belongs to another part, in the same form.
@@ -219,6 +219,11 @@ _SCROLLING_OF_CSSOM_VIEW = (
     "css/cssom-view/visual-scrollIntoView",
 )
 
+_SCROLL_DRIVEN_WEB_ANIMATIONS = (
+    "web-animations/interfaces/TimelineTrigger/",
+    "web-animations/interfaces/Animation/scroll-timeline-",
+)
+
 M9_PARTS = (
     Part(
         "#721",
@@ -380,8 +385,11 @@ M9_PARTS = (
     Part(
         "#736",
         "Animations",
-        ("web-animations/", "css/css-transitions/", "css/css-animations/", "css/css-easing/", "scroll-animations/"),
+        ("web-animations/", "css/css-transitions/", "css/css-animations/", "css/css-easing/"),
+        _SCROLL_DRIVEN_WEB_ANIMATIONS,
     ),
+    # Tests of M9 that CI runs, for behaviour that no ticket brings.
+    Part("out", "Scroll-driven animations", ("scroll-animations/", *_SCROLL_DRIVEN_WEB_ANIMATIONS)),
     Part(
         "#737",
         "Focus",

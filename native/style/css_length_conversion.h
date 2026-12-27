@@ -79,9 +79,12 @@ bool HasAnchorFunctions(const CssMathFunctionValue& value);
 // the anchors, as the value is not converted if it is invalid.
 bool HasInvalidAnchorFunctions(const CssPrimitiveValue& value,
                                const CssLengthResolver& resolver);
-// `value`, whose anchor functions are valid, with what they come to in their
-// place, for one that is converted where names are of another tree.
-scoped_refptr<const CssMathFunctionValue> ResolveAnchorFunctions(
+// Whether a function in the value asks the tree of its sheet: an anchor
+// function, sibling-index() or sibling-count().
+bool HasTreeFunctions(const CssMathFunctionValue& value);
+// `value`, whose anchor functions are valid, with what those functions come to
+// in their place, for one that is converted where another tree is asked.
+scoped_refptr<const CssMathFunctionValue> ResolveTreeFunctions(
     const CssMathFunctionValue& value,
     const CssLengthResolver& resolver);
 

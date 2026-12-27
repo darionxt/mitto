@@ -1,0 +1,1 @@
+- A Page, whose API stays private, scrolls to what the fragment of a URL indicates, and goes back to where the viewport was after a traversal of the session history or a reload, as Chrome 157 does, with `history.scrollRestoration` and the Navigation API's `scroll` ([runtime.md](docs/runtime.md#scrolling)). Before, a navigation left the viewport at its start, or where it was.

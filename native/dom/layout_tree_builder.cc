@@ -94,6 +94,7 @@
 #include "base/containers/adapters.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/animation/element_animations.h"
 #include "mitto/dom/box_tree.h"
 #include "mitto/dom/counter_directives.h"
 #include "mitto/dom/document.h"
@@ -105,6 +106,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/style_engine.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/whitespace_attacher.h"
@@ -632,13 +634,34 @@ void DestroyBoxesIn(Node& node) {
   DestroyBoxOf(node);
 }
 
+// The pseudo-elements of `element` go with its boxes, unless they are still
+// there in Blink and an animation plays on them, which would not go on with
+// those that come in their place.
+void DetachPseudoElements(Element& element, bool keeps_animated) {
+  if (!keeps_animated) {
+    element.ClearPseudoElements();
+    return;
+  }
+  for (const PseudoId pseudo_id : kElementChildPseudoOrder) {
+    if (pseudo_id != kPseudoIdNone &&
+        !HasPseudoElementAnimations(element, pseudo_id)) {
+      element.SetPseudoElement(pseudo_id, nullptr);
+    }
+  }
+}
+
 // Node::DetachLayoutTree() otherwise. `parent` becomes the nearest box around
 // the last one that went that is not anonymous.
 void Detach(Node& node, DetachKind kind, LayoutObject*& parent) {
   NodeBoxState& state = node.BoxState();
+  bool keeps_place = false;
   if (node.IsElementNode()) {
     auto& element = static_cast<Element&>(node);
     DetachFirstLetterOf(element);
+    const bool keeps_own_animations = kind == DetachKind::kKeepAnimations;
+    if (keeps_own_animations) {
+      kind = DetachKind::kReattach;
+    }
     for (Node* const child : traversal::Children(element)) {
       Detach(*child, kind, parent);
     }
@@ -654,7 +677,15 @@ void Detach(Node& node, DetachKind kind, LayoutObject*& parent) {
     if (element.HasHTMLTagName(u"slot")) {
       static_cast<HTMLSlotElement&>(element).BoxChildren().clear();
     }
-    element.ClearPseudoElements();
+    // In Blink, moveBefore() leaves the boxes until the next style.
+    const bool keeps_all_animations =
+        kind == DetachKind::kHidden ||
+        element.GetDocument().StatePreservingAtomicMoveInProgress();
+    if (!keeps_all_animations && element.GetElementAnimations()) {
+      element.GetDocument().GetStyleEngine()->CancelCssAnimationsOf(
+          element, /*pseudo_elements_only=*/keeps_own_animations);
+    }
+    DetachPseudoElements(element, /*keeps_animated=*/keeps_all_animations);
     if (kind != DetachKind::kHidden) {
       element.ForgetContainerSize();
     }
@@ -670,6 +701,10 @@ void Detach(Node& node, DetachKind kind, LayoutObject*& parent) {
     }
     element.SetBoxStyle(nullptr);
     element.DidDetachBoxes();
+    if (keeps_own_animations) {
+      // So that it is found, to end them, when an element around it goes.
+      keeps_place = true;
+    }
   }
   if (const LayoutObject* const layout_object = node.GetLayoutObject()) {
     parent = layout_object->Parent();
@@ -678,7 +713,9 @@ void Detach(Node& node, DetachKind kind, LayoutObject*& parent) {
     }
     DestroyBoxOf(node);
   }
-  state.parent = nullptr;
+  if (!keeps_place) {
+    state.parent = nullptr;
+  }
   state.needs_reattach = false;
   state.child_needs_reattach = false;
 }
