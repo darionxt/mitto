@@ -19,7 +19,9 @@
 
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/memory/stack_allocated.h"
 #include "mitto/css/css_value.h"
+#include "mitto/style/style_tree_id.h"
 
 namespace mitto {
 
@@ -58,11 +60,14 @@ class StyleAnimationData : public base::RefCounted<StyleAnimationData> {
   StyleAnimationData& operator=(const StyleAnimationData&) = delete;
 
   // `data` with another value for a part, where null is the initial value.
-  // `data` itself is null as long as nothing sets a part to another one.
+  // `data` itself is null as long as nothing sets a part to another one. `tree`
+  // is that of the sheet that has the names of kName, and counts for no other
+  // part.
   static scoped_refptr<const StyleAnimationData> With(
       const StyleAnimationData* data,
       Part part,
-      scoped_refptr<const CssValue> value);
+      scoped_refptr<const CssValue> value,
+      StyleTreeId tree = StyleTreeId());
 
   // `data` with the part of `parent_data`, which is null like `data`.
   static scoped_refptr<const StyleAnimationData> WithInherited(
@@ -76,6 +81,12 @@ class StyleAnimationData : public base::RefCounted<StyleAnimationData> {
     return data ? data->values_[static_cast<size_t>(part)].get() : nullptr;
   }
 
+  // The tree of the sheet that has the names of kName, which they keep when
+  // they are inherited, or null for none.
+  static StyleTreeId NameTree(const StyleAnimationData* data) {
+    return data ? data->name_tree_ : StyleTreeId();
+  }
+
   bool operator==(const StyleAnimationData& other) const;
 
  private:
@@ -84,10 +95,35 @@ class StyleAnimationData : public base::RefCounted<StyleAnimationData> {
   using Values = std::array<scoped_refptr<const CssValue>,
                             static_cast<size_t>(Part::kMaxValue) + 1>;
 
-  explicit StyleAnimationData(Values values);
+  StyleAnimationData(Values values, StyleTreeId name_tree);
   ~StyleAnimationData();
 
   const Values values_;
+  const StyleTreeId name_tree_;
+};
+
+// The initial value of an item in a part.
+scoped_refptr<const CssValue> InitialAnimationPart(
+    StyleAnimationData::Part part);
+
+// The lists of an element's animations, or of its transitions, where a shorter
+// one repeats.
+class AnimationParts {
+  STACK_ALLOCATED();
+
+ public:
+  using Part = StyleAnimationData::Part;
+
+  // Null for the initial values.
+  explicit AnimationParts(const StyleAnimationData* data) : data_(data) {}
+
+  size_t Count(Part part) const;
+  scoped_refptr<const CssValue> Item(Part part, size_t index) const;
+  bool IsInitial(Part part, size_t index) const;
+  bool HasSingleInitial(Part part) const;
+
+ private:
+  const StyleAnimationData* const data_;
 };
 
 }  // namespace mitto

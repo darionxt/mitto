@@ -406,6 +406,13 @@ TEST(InterpolationTest, ColorsAddToWhatIsUnderneath) {
   neutral.Add("background-color", {}, {"blue"}, 0.5);
   EXPECT_EQ(neutral.Apply("background-color:red", "background-color"),
             "rgb(128, 0, 128)");
+
+  // As css/css-animations/animate-with-background-color-oklch-002.html, whose
+  // first color is no oklab() in Chrome.
+  TestAnimations oklch;
+  oklch.Add("background-color", {}, {"oklch(45% 0.2 264)"}, 0);
+  EXPECT_EQ(oklch.Apply("background-color:red", "background-color"),
+            "rgb(255, 0, 0)");
 }
 
 TEST(InterpolationTest, ColorsAddToAColorFunction) {
