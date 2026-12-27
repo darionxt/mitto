@@ -14,6 +14,8 @@
 // Copyright (C) 2008 Torch Mobile Inc. All rights reserved.
 // (http://www.torchmobile.com/)
 // Copyright (C) 2012 Samsung Electronics. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2013 Apple Inc. All rights
+// reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -118,6 +120,7 @@
 // every offset is 0, whatever the layout, so a read then costs no layout. Many
 // pages read scrollY as they load.
 //
+// Upstream: third_party/blink/renderer/core/dom/container_node.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/frame/local_dom_window.cc
 // Upstream: third_party/blink/renderer/core/html/forms/html_input_element.cc
