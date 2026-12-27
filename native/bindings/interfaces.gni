@@ -3809,7 +3809,6 @@ mitto_bindings_interfaces = [
   {
     name = "SVGTextPathElement"
     file = "svg_text_path_element"
-    header = "svg_elements"
     implemented = [
       "method",
       "spacing",

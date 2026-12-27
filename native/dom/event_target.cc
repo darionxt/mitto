@@ -626,6 +626,40 @@ void EventListenerEntry::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(relevant_);
 }
 
+EventListenerEntry* EventListenerEntry::Copy(v8::Isolate* isolate) const {
+  const v8::HandleScope handle_scope(isolate);
+  EventListenerEntry* const copy =
+      native_listener_
+          ? bindings::MakeGarbageCollected<EventListenerEntry>(
+                type_, native_listener_.Get(), capture_, passive_,
+                passive_specified_, passive_forced_for_document_target_)
+          : bindings::MakeGarbageCollected<EventListenerEntry>(
+                isolate, type_, callback_.Get(isolate), capture_, passive_,
+                once_, attribute_handler_, passive_specified_,
+                passive_forced_for_document_target_);
+  copy->from_content_attribute_ = from_content_attribute_;
+  copy->raw_handler_ = raw_handler_;
+  copy->incumbent_ = incumbent_;
+  copy->relevant_ = relevant_;
+  copy->incumbent_reaches_relevant_ = incumbent_reaches_relevant_;
+  return copy;
+}
+
+bool EventListenerEntry::IsSameListener(v8::Isolate* isolate,
+                                        const EventListenerEntry& other) const {
+  if (type_ != other.type_ || capture_ != other.capture_ ||
+      native_listener_ != other.native_listener_ ||
+      attribute_handler_ != other.attribute_handler_ ||
+      from_content_attribute_ || other.from_content_attribute_) {
+    return false;
+  }
+  if (native_listener_) {
+    return true;
+  }
+  const v8::HandleScope handle_scope(isolate);
+  return callback_.Get(isolate)->StrictEquals(other.callback_.Get(isolate));
+}
+
 void EventListenerEntry::TakeRealms(v8::Isolate* isolate,
                                     v8::Local<v8::Object> callback) {
   incumbent_ = ExecutionContext::Incumbent(isolate);
@@ -776,6 +810,7 @@ void EventTarget::AddListener(const std::u16string& type,
     }
   }
   ListenersChanged(type);
+  DidAddListener(*entry);
 }
 
 void EventTarget::RemoveNativeEventListener(const std::u16string& type,
@@ -868,6 +903,46 @@ void EventTarget::RemoveAllEventListeners() {
   }
 }
 
+void EventTarget::CopyListenersNotFromMarkupTo(EventTarget& target) const {
+  for (const EventListenerEntry* entry = first_listener_.Get(); entry;
+       entry = entry->next()) {
+    if (!entry->from_content_attribute()) {
+      target.AddCopyOfListener(*entry);
+    }
+  }
+}
+
+void EventTarget::AddCopyOfListener(const EventListenerEntry& entry) {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  for (const EventListenerEntry* current = first_listener_.Get(); current;
+       current = current->next()) {
+    if (current->IsSameListener(isolate, entry)) {
+      return;
+    }
+  }
+  has_event_target_data_ = true;
+  EventListenerEntry* const copy = entry.Copy(isolate);
+  if (last_listener_) {
+    last_listener_->set_next(copy);
+  } else {
+    first_listener_ = copy;
+  }
+  last_listener_ = copy;
+  ListenersChanged(copy->type());
+  DidAddListener(*copy);
+}
+
+void EventTarget::RemoveCopyOfListener(const EventListenerEntry& entry) {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  for (EventListenerEntry* current = first_listener_.Get(); current;
+       current = current->next()) {
+    if (current->IsSameListener(isolate, entry)) {
+      RemoveEntry(current);
+      return;
+    }
+  }
+}
+
 void EventTarget::RemoveEntry(EventListenerEntry* entry) {
   entry->set_removed();
   EventListenerEntry* previous = nullptr;
@@ -887,6 +962,7 @@ void EventTarget::RemoveEntry(EventListenerEntry* entry) {
     }
     entry->set_next(nullptr);
     ListenersChanged(entry->type());
+    DidRemoveListener(*entry);
     return;
   }
 }
@@ -920,7 +996,7 @@ v8::Local<v8::Value> EventTarget::HandlerOf(v8::Isolate* isolate,
   const cppgc::Persistent<RawEventHandler> kept_handler(raw_handler);
   const v8::Local<v8::Value> compiled = raw_handler->Compile(isolate, *this);
   if (compiled->IsFunction() && entry.raw_handler() == raw_handler) {
-    entry.set_callback(isolate, compiled.As<v8::Object>());
+    entry.set_compiled_handler(isolate, compiled.As<v8::Object>());
   }
   return compiled;
 }
@@ -965,6 +1041,7 @@ void EventTarget::SetAttributeEventHandler(v8::Isolate* isolate,
   }
   last_listener_ = entry;
   ListenersChanged(type);
+  DidAddListener(*entry);
 }
 
 void EventTarget::SetAttributeEventListener(const std::u16string& type,
@@ -1004,6 +1081,7 @@ void EventTarget::SetAttributeEventListener(const std::u16string& type,
   }
   last_listener_ = entry;
   ListenersChanged(type);
+  DidAddListener(*entry);
 }
 
 Node* EventTarget::ToNode() {
@@ -1272,7 +1350,9 @@ bool EventTarget::FireListenersOfType(Event* event) {
         continue;
       }
     }
-    const v8::Local<v8::Value> current_target = ToV8(isolate);
+    // At a copy that a <use> shows, the element that it is a copy of.
+    const v8::Local<v8::Value> current_target =
+        event->CurrentTarget()->ToV8(isolate);
     v8::Local<v8::Context> event_context;
     if (!ExecutionContext::V8ContextOf(isolate, target_context)
              .ToLocal(&event_context)) {

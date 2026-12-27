@@ -21,7 +21,8 @@
 // The DOM's SVGImageElement: SVG's image, whose href an ImageLoader loads as
 // Blink's SVGImageLoader does, as soon as it is set, in a document or out of
 // one, with decode(), and SVG's load event or error once it has loaded.
-// Blink draws it; a Page does not.
+// Blink draws it; a Page does not, but its box has the size of the image where
+// the style names none.
 //
 // Upstream: third_party/blink/renderer/core/svg/svg_image_element.h
 // Upstream: third_party/blink/renderer/core/svg/svg_image_element.cc
@@ -78,6 +79,7 @@ class SVGImageElement final : public SVGGraphicsElement {
   void SvgAttributeChanged(const QualifiedName& name) override;
   bool IsStructurallyExternal() const override;
   void DidCloneAttributes() override;
+  void DidAttachBoxes() override;
   // Node's: the image is loaded again for the new document.
   void DidMoveToNewDocument(Document& old_document) override;
 

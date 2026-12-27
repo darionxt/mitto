@@ -35,6 +35,9 @@ namespace mitto {
 
 class Document;
 class Element;
+class IdTargetObserver;
+class Node;
+class SVGElement;
 struct QualifiedName;
 
 // SVGURIReference::IsKnownAttribute(): href, or xlink:href.
@@ -48,6 +51,19 @@ std::optional<std::u16string> SVGHrefString(const Element& element);
 // resolves to the document's own URL but for its fragment, as an empty one
 // does, names an element of the document.
 bool IsLocalSVGReference(const std::u16string& href, const Document& document);
+
+// SVGURIReference::FragmentIdentifierFromIRIString(): the ID that a URL of an
+// element of the document names, its escapes decoded, or an empty string for
+// none and for any other URL.
+std::u16string SVGFragmentIdentifier(const std::optional<std::u16string>& href,
+                                     const Document& document);
+
+// SVGURIReference::ObserveTarget(): calls the element's
+// ReferenceTargetChanged() as another element of the tree of `scope` may have
+// `id`, until the observer is unregistered.
+IdTargetObserver* ObserveSVGReferenceTarget(SVGElement& context_element,
+                                            Node& scope,
+                                            const std::u16string& id);
 
 }  // namespace mitto
 

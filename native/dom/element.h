@@ -1233,6 +1233,10 @@ class Element : public Node {
   // The nodes of its attributes move with it, as Blink's
   // Element::DidMoveToNewDocument() adopts them.
   void DidMoveToNewDocument(Document& old_document) override;
+  // The one call after each change of the inline style, but for a copy's.
+  // `is_attribute_behind` is whether the style attribute has yet to take it,
+  // as after Blink's InvalidateStyleAttribute().
+  virtual void InlineStyleChanged(bool is_attribute_behind);
 
  private:
   // The index of the first attribute whose qualified name is `name`, as
@@ -1336,9 +1340,6 @@ class Element : public Node {
   void StyleAttributeChanged(const QualifiedName& name,
                              const std::u16string* old_value,
                              const std::u16string* value);
-  // The one call after each change of the inline style, but for a copy's.
-  // `is_attribute_behind` is whether the style attribute has yet to take it.
-  void InlineStyleChanged(bool is_attribute_behind);
   // `reports_violation` is whether a policy that refuses it reports that.
   bool IsStyleAttributeChangeAllowed(const std::u16string& value,
                                      bool reports_violation);

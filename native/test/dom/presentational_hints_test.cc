@@ -346,6 +346,13 @@ TEST(PresentationalHintsTest, Attributes) {
        u"text-anchor=middle></g></svg>",
        "color: rgb(255, 0, 0); direction: rtl; display: none; text-anchor: "
        "middle"},
+      // An animation's `fill` is no color.
+      {u"<svg><g id=e fill=red></g></svg>", "fill: rgb(255, 0, 0)"},
+      {u"<svg><set id=e fill=freeze color=red></svg>",
+       "fill: rgb(0, 0, 0); color: rgb(255, 0, 0)"},
+      {u"<svg><animate id=e fill=red></svg>", "fill: rgb(0, 0, 0)"},
+      {u"<svg><animateMotion id=e fill=red></svg>", "fill: rgb(0, 0, 0)"},
+      {u"<svg><animateTransform id=e fill=red></svg>", "fill: rgb(0, 0, 0)"},
       {u"<svg><g id=e font-size=\"20 px\" color=\"rgb(1,2,3) x\"></g></svg>",
        "font-size: 16px; color: rgb(0, 0, 0)"},
       {u"<svg><rect id=e width=10 height=-3 x=5 rx=2 /></svg>",

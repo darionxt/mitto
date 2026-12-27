@@ -17,13 +17,16 @@ def font(
     line_gap: int = 0,
     x_height: int = 500,
     kerning: Mapping[str, int] | None = None,
+    side_bearing: int = 0,
 ) -> bytes:
     """Return a TrueType font with a glyph for each character of `advances`, all of them below U+10000. The advances and
-    the metrics are in thousandths of the font size, and so is what `kerning` adds between two characters."""
+    the metrics are in thousandths of the font size, and so are what `kerning` adds between two characters and
+    `side_bearing`, which each glyph leaves free at both sides of what it draws. Without one, the ink of a glyph goes past
+    its advance on Windows, where smoothing adds a pixel at each side, and not on macOS."""
     characters = sorted(advances)
     widths = [500, *(advances[character] for character in characters)]
     heights = [_BOX_HEIGHT, *(x_height if character == "x" else _BOX_HEIGHT for character in characters)]
-    glyphs = [_box(width, height) for width, height in zip(widths, heights, strict=True)]
+    glyphs = [_box(width, height, side_bearing) for width, height in zip(widths, heights, strict=True)]
     offsets = [sum(map(len, glyphs[:index])) for index in range(len(glyphs) + 1)]
     first, last = ord(characters[0]), ord(characters[-1])
     tables = {
@@ -44,7 +47,7 @@ def font(
             *(0x10000, ascent, -descent, line_gap, max(widths), 0, 0, max(widths), 1, 0, 0, 0, 0, 0, 0, 0),
             len(widths),
         ),
-        b"hmtx": b"".join(struct.pack(">Hh", width, 0) for width in widths),
+        b"hmtx": b"".join(struct.pack(">Hh", width, side_bearing) for width in widths),
         b"loca": struct.pack(f">{len(offsets)}I", *offsets),
         b"maxp": struct.pack(">I14H", 0x10000, len(widths), 4, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0),
         b"name": _names({1: "Test", 2: "Regular", 3: "Test", 4: "Test", 5: "Version 1.0", 6: "Test"}),
@@ -74,11 +77,12 @@ def _file(tables: Mapping[bytes, bytes]) -> bytes:
     return directory + body
 
 
-def _box(width: int, height: int) -> bytes:
-    """A glyph of one contour, whose four points go around its box from the origin."""
-    x = struct.pack(">4h", 0, 0, width, 0)
+def _box(width: int, height: int, side_bearing: int) -> bytes:
+    """A glyph of one contour, whose four points go around its box from the baseline."""
+    left, right = side_bearing, width - side_bearing
+    x = struct.pack(">4h", left, 0, right - left, 0)
     y = struct.pack(">4h", 0, height, 0, -height)
-    glyph = struct.pack(">5hHH", 1, 0, 0, width, height, 3, 0) + b"\x01" * 4 + x + y
+    glyph = struct.pack(">5hHH", 1, left, 0, right, height, 3, 0) + b"\x01" * 4 + x + y
     return glyph + bytes(-len(glyph) % 4)
 
 

@@ -379,17 +379,17 @@ class ShapeCommandEmitter {
         return;
       case SvgPathCommand::kLineToHorizontalAbs:
       case SvgPathCommand::kLineToHorizontalRel:
-        builder_.EmitSegment({.command = command.type,
-                              .target = {.x = lengths_.Resolve(
-                                             *command.end_point,
-                                             box_size_.width())}});
+        builder_.EmitSegment(
+            {.command = command.type,
+             .target = {.x = lengths_.Resolve(*command.end_point,
+                                              box_size_.width())}});
         return;
       case SvgPathCommand::kLineToVerticalAbs:
       case SvgPathCommand::kLineToVerticalRel:
-        builder_.EmitSegment({.command = command.type,
-                              .target = {.y = lengths_.Resolve(
-                                             *command.end_point,
-                                             box_size_.height())}});
+        builder_.EmitSegment(
+            {.command = command.type,
+             .target = {.y = lengths_.Resolve(*command.end_point,
+                                              box_size_.height())}});
         return;
       case SvgPathCommand::kArcAbs:
       case SvgPathCommand::kArcRel:
@@ -432,14 +432,13 @@ class ShapeCommandEmitter {
   void EmitCurve(const CssShapeCommand& command) {
     const gfx::PointF start = builder_.CurrentPoint();
     const gfx::PointF target = TargetPointOf(command);
-    const gfx::PointF end = IsRelative(command.type)
-                                ? start + target.OffsetFromOrigin()
-                                : target;
+    const gfx::PointF end =
+        IsRelative(command.type) ? start + target.OffsetFromOrigin() : target;
     SvgPathSegment segment = {.command = AbsoluteCommand(command.type),
                               .target = SvgPointOf(end)};
 
-    const SvgPathPoint point1 = SvgPointOf(
-        PointForControlPoint(command.control_points[0], start, end));
+    const SvgPathPoint point1 =
+        SvgPointOf(PointForControlPoint(command.control_points[0], start, end));
     if (segment.command == SvgPathCommand::kCurveToCubicSmoothAbs) {
       segment.point2 = point1;
     } else {
@@ -461,9 +460,9 @@ class ShapeCommandEmitter {
         std::hypot(box_size_.width(), box_size_.height()) / std::numbers::sqrt2;
     SvgPathPoint radius;
     if (arc.radius->KeepIdenticalValues()) {
-      radius = {.x = lengths_.Resolve(arc.radius->First(), box_size_.width()),
-                .y = lengths_.Resolve(arc.radius->Second(),
-                                      box_size_.height())};
+      radius = {
+          .x = lengths_.Resolve(arc.radius->First(), box_size_.width()),
+          .y = lengths_.Resolve(arc.radius->Second(), box_size_.height())};
     } else {
       radius.x = radius.y =
           lengths_.Resolve(arc.radius->First(), direction_agnostic_size);
@@ -474,13 +473,12 @@ class ShapeCommandEmitter {
       radius.x += added_radius;
       radius.y += added_radius;
     }
-    builder_.EmitSegment(
-        {.command = command.type,
-         .target = SvgPointOf(TargetPointOf(command)),
-         .point1 = radius,
-         .point2 = {.x = DegreesOf(*arc.angle)},
-         .arc_large = arc.is_large,
-         .arc_sweep = arc.is_clockwise});
+    builder_.EmitSegment({.command = command.type,
+                          .target = SvgPointOf(TargetPointOf(command)),
+                          .point1 = radius,
+                          .point2 = {.x = DegreesOf(*arc.angle)},
+                          .arc_large = arc.is_large,
+                          .arc_sweep = arc.is_clockwise});
   }
 
   // A computed angle is in degrees.
@@ -497,10 +495,9 @@ Path ShapePath(const CssShapeValue& shape,
                const gfx::RectF& bounding_box,
                const ShapeLengths& lengths) {
   SvgPathBuilder builder(shape.wind_rule());
-  builder.EmitSegment(
-      {.command = SvgPathCommand::kMoveToAbs,
-       .target =
-           SvgPointOf(lengths.Point(shape.Origin(), bounding_box.size()))});
+  builder.EmitSegment({.command = SvgPathCommand::kMoveToAbs,
+                       .target = SvgPointOf(lengths.Point(
+                           shape.Origin(), bounding_box.size()))});
 
   ShapeCommandEmitter emitter(builder, bounding_box.size(), lengths);
   for (const CssShapeCommand& command : shape.Commands()) {
@@ -512,8 +509,8 @@ Path ShapePath(const CssShapeValue& shape,
 }
 
 // Draws what a path() draws.
-void EmitPath(const CssPathValue& path, SvgPathBuilder& builder) {
-  for (const SvgPathSegment& segment : path.path()) {
+void EmitPath(const SvgPath& path, SvgPathBuilder& builder) {
+  for (const SvgPathSegment& segment : path) {
     builder.EmitSegment(segment);
   }
 }
@@ -546,7 +543,7 @@ std::optional<Path> GetBasicShapePath(const CssValue& shape,
   if (const auto* const path = DynamicTo<CssPathValue>(&shape)) {
     // StylePath::GetPath().
     SvgPathBuilder builder(path->wind_rule());
-    EmitPath(*path, builder);
+    EmitPath(path->path(), builder);
     builder.Transform(SkMatrix::Translate(bounding_box.x(), bounding_box.y())
                           .preScale(zoom, zoom));
     return builder.Finalize();
@@ -556,6 +553,12 @@ std::optional<Path> GetBasicShapePath(const CssValue& shape,
 
 Path GetUnzoomedPath(const CssPathValue& path) {
   SvgPathBuilder builder(path.wind_rule());
+  EmitPath(path.path(), builder);
+  return builder.Finalize();
+}
+
+Path GetUnzoomedPath(const SvgPath& path) {
+  SvgPathBuilder builder(WindRule::kNonZero);
   EmitPath(path, builder);
   return builder.Finalize();
 }

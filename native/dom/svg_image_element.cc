@@ -27,6 +27,7 @@
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/image_loader.h"
+#include "mitto/layout/layout_object.h"
 
 namespace mitto {
 namespace {
@@ -123,9 +124,20 @@ void SVGImageElement::AttributeChanged(const QualifiedName& name,
 }
 
 void SVGImageElement::SvgAttributeChanged(const QualifiedName& name) {
+  if (!name.namespace_uri &&
+      (name.local_name == u"x" || name.local_name == u"y" ||
+       name.local_name == u"width" || name.local_name == u"height" ||
+       name.local_name == u"preserveAspectRatio")) {
+    if (LayoutObject* const layout_object = GetLayoutObject()) {
+      layout_object->SetNeedsLayout();
+    }
+    return;
+  }
   if (IsHrefAttribute(name)) {
     image_loader_->UpdateFromElement(ImageLoader::kUpdateIgnorePreviousError);
+    return;
   }
+  SVGGraphicsElement::SvgAttributeChanged(name);
 }
 
 bool SVGImageElement::IsStructurallyExternal() const {
@@ -140,6 +152,12 @@ void SVGImageElement::DidCloneAttributes() {
     if (IsHrefAttribute(attribute.name)) {
       image_loader_->UpdateFromElement(ImageLoader::kUpdateIgnorePreviousError);
     }
+  }
+}
+
+void SVGImageElement::DidAttachBoxes() {
+  if (GetLayoutObject()) {
+    image_loader_->OnAttachLayoutTree();
   }
 }
 

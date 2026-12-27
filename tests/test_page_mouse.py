@@ -1026,6 +1026,17 @@ def test_typing_hides_no_mouse_with_a_button_down(page: Any) -> None:
     assert _taken(page) == {"page": _boundaries(into)}
 
 
+def test_an_element_hidden_while_typing_hides_the_mouse_keeps_the_hover(page: Any) -> None:
+    body = '<div id=below></div><div id=gone></div><input id=field style="position: absolute; top: 200px">'
+    page.evaluate(f"document.body.innerHTML = {json.dumps(body)}; field.focus(); 0", timeout=_TIMEOUT)
+    _move(page, 50, 50)
+    page.press("a", timeout=_TIMEOUT)
+    _do(page, "gone.hidden = true")
+    assert _hovered(page) == ["html", "body", "gone"]
+    _move(page, 51, 50)
+    assert _hovered(page) == ["html", "body", "below"]
+
+
 def test_a_hover_that_goes_while_typing_hides_the_mouse_finds_nothing_else(page: Any) -> None:
     body = '<div id=below></div><div id=gone></div><input id=field style="position: absolute; top: 200px">'
     page.evaluate(f"document.body.innerHTML = {json.dumps(body)}; field.focus(); 0", timeout=_TIMEOUT)
