@@ -8054,8 +8054,7 @@ CrossOriginOpenerPolicyValue PageHost::OpenerCoopOf(uint64_t id) const {
 PageHost::CoopStatus PageHost::CoopStatusOf(uint64_t window) const {
   // CrossOriginOpenerPolicyStatus's constructor: the frame host's COOP and
   // last committed origin as the navigation starts.
-  // Upstream:
-  // content/browser/security/coop/cross_origin_opener_policy_status.cc
+  // Upstream: content/browser/security/coop/cross_origin_opener_policy_status.cc
   CoopStatus status;
   for (const auto& [id, context] : contexts_) {
     if (context.window == window && context.parent == kNoDocument &&
@@ -8077,8 +8076,7 @@ int PageHost::EnforceCoop(CoopStatus& status,
   // SanitizeCoopHeaders(): the response's COOP, of a redirect at the URL that
   // redirects, which a URL that is not potentially trustworthy drops, as
   // TopLevelDocumentPoliciesOf() works it out.
-  // Upstream:
-  // content/browser/security/coop/cross_origin_opener_policy_status.cc
+  // Upstream: content/browser/security/coop/cross_origin_opener_policy_status.cc
   const GURL url(event.url);
   const CrossOriginOpenerPolicyValue coop =
       TopLevelDocumentPoliciesOf(url, PolicyHeadersOf(event.headers))

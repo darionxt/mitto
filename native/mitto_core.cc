@@ -1142,8 +1142,7 @@ class RequestJob final : public net::URLRequest::Delegate,
     // Cookie, because a page cannot send one, but a caller's has no domain to
     // keep it where it belongs. //net adds the store's cookies on each hop, so
     // this does not touch them.
-    // Upstream:
-    // third_party/blink/renderer/platform/loader/fetch/resource_loader.cc
+    // Upstream: third_party/blink/renderer/platform/loader/fetch/resource_loader.cc
     std::vector<std::string> removed_headers;
     if (!url::IsSameOriginWith(request_->url(), redirect_info.new_url)) {
       removed_headers.emplace_back(net::HttpRequestHeaders::kAuthorization);
