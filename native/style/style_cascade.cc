@@ -176,7 +176,9 @@ void StyleCascade::ApplyKeyframeValue(const CssPropertyRef& property,
                                       bool is_attr_tainted) {
   state_.SetValueTree(TakesTree(value) ? state_.element().FindTreeRoot(tree)
                                        : nullptr);
-  ApplyProperty(property, value, state_, is_attr_tainted);
+  ApplyProperty(
+      property, value, state_,
+      {.is_animation_tainted = true, .is_attr_tainted = is_attr_tainted});
 }
 
 void StyleCascade::ApplyCollected() {

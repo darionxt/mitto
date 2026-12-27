@@ -15,6 +15,7 @@
 #include <memory>
 
 #include "base/containers/span.h"
+#include "base/memory/raw_ptr_exclusion.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_property_value.h"
 #include "mitto/dom/animation/keyframe.h"
@@ -25,16 +26,18 @@ namespace mitto {
 
 class ComputedStyle;
 class Element;
+class InterpolationType;
 
 class TransitionKeyframe final : public Keyframe {
  public:
   // `property` has its computed value in `style`, which is null for a property
   // whose values give way to each other halfway. `controls_style` is the style
   // that the transition goes to, whose `interpolate-size` counts on the way,
-  // whatever becomes of it. `is_attr_tainted` is KeyframeValue's.
+  // whatever becomes of it. `type` and `is_attr_tainted` are KeyframeValue's.
   TransitionKeyframe(CssPropertyValue property,
                      scoped_refptr<const ComputedStyle> style,
                      scoped_refptr<const ComputedStyle> controls_style,
+                     const InterpolationType* type,
                      bool is_attr_tainted);
   ~TransitionKeyframe() override;
 
@@ -43,6 +46,7 @@ class TransitionKeyframe final : public Keyframe {
   scoped_refptr<const ComputedStyle> StyleOfValues() const override;
   scoped_refptr<const ComputedStyle> ControlsStyle() const override;
   bool JumpsHalfway() const override;
+  const InterpolationType* TypeOfValues() const override;
   bool IsAttrTainted() const override;
   bool HasLogicalProperty() const override;
   bool SetLogicalPropertyResolutionContext(
@@ -58,6 +62,8 @@ class TransitionKeyframe final : public Keyframe {
   const CssPropertyValue property_;
   const scoped_refptr<const ComputedStyle> style_;
   const scoped_refptr<const ComputedStyle> controls_style_;
+  // A constant.
+  RAW_PTR_EXCLUSION const InterpolationType* const type_;
   const bool is_attr_tainted_;
 };
 

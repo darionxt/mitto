@@ -94,12 +94,39 @@ void IntersectionObserverController::Trace(cppgc::Visitor* visitor) const {
   tracked_explicit_root_observers_.Trace(visitor);
   tracked_implicit_root_observations_.Trace(visitor);
   pending_intersection_observers_.Trace(visitor);
+  pending_synchronous_observers_.Trace(visitor);
 }
 
 // static
 void IntersectionObserverController::RunIntersectionObserverSteps(Window& top) {
-  ComputeIntersectionsContext context;
-  UpdateViewportIntersectionsForSubtree(top, {}, context);
+  {
+    ComputeIntersectionsContext context;
+    UpdateViewportIntersectionsForSubtree(top, {}, context);
+  }
+  // All of them first, as a script may remove a frame.
+  HeapValueVector<cppgc::Member<IntersectionObserver>> observers;
+  TakeSynchronousObservers(top, observers);
+  for (const cppgc::Member<IntersectionObserver>& observer : observers) {
+    observer->Deliver();
+  }
+}
+
+// static
+void IntersectionObserverController::TakeSynchronousObservers(
+    Window& window,
+    HeapValueVector<cppgc::Member<IntersectionObserver>>& observers) {
+  if (IntersectionObserverController* const controller =
+          window.GetIntersectionObserverController()) {
+    observers.Append(controller->pending_synchronous_observers_.ToVector());
+    controller->pending_synchronous_observers_.clear();
+  }
+  const Frame* const frame = window.GetFrame();
+  for (size_t i = 0; frame && i < frame->ChildCount(); ++i) {
+    const Frame* const child = frame->ChildAt(i);
+    if (Window* const child_window = child ? child->DomWindow() : nullptr) {
+      TakeSynchronousObservers(*child_window, observers);
+    }
+  }
 }
 
 // static
@@ -306,6 +333,10 @@ void IntersectionObserverController::ScheduleDelayedIntersection(
 
 void IntersectionObserverController::ScheduleForDelivery(
     IntersectionObserver& observer) {
+  if (!observer.IsForScript()) {
+    pending_synchronous_observers_.push_back(&observer);
+    return;
+  }
   const bool is_scheduled = !pending_intersection_observers_.empty();
   pending_intersection_observers_.push_back(&observer);
   if (is_scheduled) {

@@ -215,6 +215,14 @@ IntersectionObserver* IntersectionObserver::Create(
   return observer;
 }
 
+// static
+IntersectionObserver* IntersectionObserver::Create(const Document& document,
+                                                   EventCallback callback,
+                                                   Params params) {
+  return bindings::MakeGarbageCollected<IntersectionObserver>(
+      std::move(callback), *document.DefaultView(), std::move(params));
+}
+
 IntersectionObserver::IntersectionObserver(v8::Local<v8::Function> callback,
                                            Window& window,
                                            Node* root,
@@ -228,6 +236,18 @@ IntersectionObserver::IntersectionObserver(v8::Local<v8::Function> callback,
       thresholds_(std::move(params.thresholds)),
       delay_(params.delay),
       root_is_implicit_(!root),
+      track_visibility_(params.track_visibility) {}
+
+IntersectionObserver::IntersectionObserver(EventCallback callback,
+                                           Window& window,
+                                           Params params)
+    : event_callback_(std::move(callback)),
+      window_(&window),
+      root_margin_(std::move(params.root_margin)),
+      scroll_margin_(std::move(params.scroll_margin)),
+      thresholds_(std::move(params.thresholds)),
+      delay_(params.delay),
+      root_is_implicit_(true),
       track_visibility_(params.track_visibility) {}
 
 IntersectionObserver::~IntersectionObserver() = default;
@@ -272,26 +292,41 @@ double IntersectionObserver::Delay() const {
 
 void IntersectionObserver::Observe(Element* target,
                                    bindings::ExceptionState& exception_state) {
+  Observe(*target);
+}
+
+void IntersectionObserver::Unobserve(
+    Element* target,
+    bindings::ExceptionState& exception_state) {
+  Unobserve(*target);
+}
+
+void IntersectionObserver::Disconnect(
+    bindings::ExceptionState& exception_state) {
+  Disconnect();
+}
+
+void IntersectionObserver::Observe(Element& target) {
   // Held here, as the collector may run below.
   Node* const root = Root();
   if (!root && !RootIsImplicit()) {
     return;
   }
   ElementIntersectionObserverData& data =
-      target->EnsureIntersectionObserverData();
+      target.EnsureIntersectionObserverData();
   if (data.GetObservationFor(*this)) {
     return;
   }
   auto* const observation =
       bindings::MakeGarbageCollected<IntersectionObservation>(
-          *this, root ? *root : *target, *target);
+          *this, root ? *root : target, target);
   data.AddObservation(*observation);
   observations_.PushBackInPlaceOfGone(observation);
   if (Window* const window =
           root ? root->GetDocument().DefaultView() : nullptr) {
     window->EnsureIntersectionObserverController().AddTrackedObserver(*this);
   }
-  if (Window* const window = target->GetDocument().DefaultView()) {
+  if (Window* const window = target.GetDocument().DefaultView()) {
     IntersectionObserverController& controller =
         window->EnsureIntersectionObserverController();
     controller.AddTrackedObservation(*observation);
@@ -301,11 +336,9 @@ void IntersectionObserver::Observe(Element* target,
   }
 }
 
-void IntersectionObserver::Unobserve(
-    Element* target,
-    bindings::ExceptionState& exception_state) {
+void IntersectionObserver::Unobserve(Element& target) {
   ElementIntersectionObserverData* const data =
-      target->GetIntersectionObserverData();
+      target.GetIntersectionObserverData();
   IntersectionObservation* const observation =
       data ? data->GetObservationFor(*this) : nullptr;
   if (!observation) {
@@ -321,12 +354,7 @@ void IntersectionObserver::Unobserve(
   }
 }
 
-void IntersectionObserver::Disconnect(
-    bindings::ExceptionState& exception_state) {
-  EndObservations();
-}
-
-void IntersectionObserver::EndObservations() {
+void IntersectionObserver::Disconnect() {
   for (size_t i = 0; i < observations_.size(); ++i) {
     IntersectionObservation* const observation = observations_[i];
     if (observation && observation->Observer()) {
@@ -382,6 +410,11 @@ void IntersectionObserver::Deliver() {
   if (taken_entries_.empty()) {
     return;
   }
+  if (!IsForScript()) {
+    event_callback_.Run(taken_entries_);
+    taken_entries_.clear();
+    return;
+  }
   // The observer holds the entries while their wrappers are made, which hold
   // them from then on, as the callback may take records too.
   std::vector<bindings::ScriptWrappable*> entries;
@@ -400,7 +433,7 @@ void IntersectionObserver::TakeEntries() {
   // ProcessCustomWeakness(): what an observer has yet to tell goes with its
   // root.
   if (!RootIsValid()) {
-    EndObservations();
+    Disconnect();
   }
   for (size_t i = 0; i < observations_.size(); ++i) {
     if (IntersectionObservation* const observation = observations_[i]) {

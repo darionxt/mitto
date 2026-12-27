@@ -148,6 +148,27 @@ std::string Times(int count, std::string_view text) {
   return result;
 }
 
+// The rule that registers `--x`.
+std::string Registering(std::string_view syntax,
+                        std::string_view initial_value,
+                        std::string_view inherits = "false") {
+  return base::StrCat({"@property --x { syntax: \"", syntax, "\"; inherits: ",
+                       inherits, "; initial-value: ", initial_value, " }"});
+}
+
+// `--x` of an element without any rule, whose initial value is what the
+// keyframes add to.
+std::string RegisteredBetween(std::string_view syntax,
+                              std::string_view initial_value,
+                              TestKeyframe start,
+                              TestKeyframe end,
+                              double fraction) {
+  const std::string properties = Registering(syntax, initial_value);
+  TestAnimations animations;
+  animations.Add("--x", start, end, fraction);
+  return animations.Apply("", "--x", {.properties = properties});
+}
+
 }  // namespace
 
 TEST(InterpolationTest, NumbersAreExactAtBothEnds) {
@@ -1762,6 +1783,9 @@ TEST(InterpolationTest, FontWeights) {
   EXPECT_EQ(Between(kWeight, "bold", "900", 0.5), "800");
   EXPECT_EQ(Between(kWeight, "bold", "900", 2), "1000");
   EXPECT_EQ(Between(kWeight, "lighter", "900", 0), "100");
+  // A calculation that leaves the range is brought back into it first.
+  EXPECT_EQ(Between(kWeight, "calc(2000)", "500", 0.5), "750");
+  EXPECT_EQ(Between(kWeight, "calc(-500)", "500", 0.5), "250.5");
   EXPECT_EQ(OnTopOf("200", kWeight, {"100", kAdd}, {"200", kAdd}, 0.5), "350");
 }
 
@@ -2014,6 +2038,347 @@ TEST(InterpolationTest, PropertiesOfAnimationsAreLeftAsTheyAre) {
   EXPECT_EQ(
       animations.Apply("--name:a;animation-name:var(--name)", "animation-name"),
       "a");
+}
+
+TEST(InterpolationTest, RegisteredPropertiesByTheirSyntax) {
+  struct Case {
+    std::string_view syntax;
+    std::string_view initial_value;
+    std::string_view start;
+    std::string_view end;
+    double fraction;
+    std::string_view expected;
+  };
+  constexpr Case kCases[] = {
+      {"<angle>", "0deg", "100deg", "0.5turn", 0.25, "120deg"},
+      // The largest angle counts only for what comes out.
+      {"<angle>", "0deg", "4e15deg", "0deg", 0, "2.86708e+15deg"},
+      {"<angle>", "0deg", "4e15deg", "0deg", 0.5, "2e+15deg"},
+      {"<angle>", "0deg", "calc(infinity * 1deg)", "0deg", 0.5,
+       "2.86708e+15deg"},
+      {"<color>", "black", "rgb(100, 100, 100)", "rgb(200, 200, 200)", 0.5,
+       "rgb(150, 150, 150)"},
+      {"<integer>", "0", "1", "4", 0.4, "2"},
+      // Away from zero, unlike an integer property.
+      {"<integer>", "0", "-3", "-2", 0.5, "-3"},
+      {"<length>", "0px", "1em", "36px", 0.5, "26px"},
+      {"<length-percentage>", "0px", "100px", "50%", 0.5, "calc(25% + 50px)"},
+      {"<number>", "0", "1", "calc(1 + 2)", 0.25, "1.5"},
+      {"<percentage>", "0%", "10%", "20%", 0.5, "15%"},
+      {"<resolution>", "1dppx", "96dpi", "3dppx", 0.5, "2dppx"},
+      {"<time>", "0s", "500ms", "1.5s", 0.5, "1s"},
+      {"<transform-function>", "scale(1)", "rotate(10deg)", "rotate(30deg)",
+       0.5, "rotate(20deg)"},
+      {"<transform-list>", "scale(1)", "translateX(100px) scale(2)",
+       "translateX(200px) scale(4)", 0.5, "translateX(150px) scale(3)"},
+      {"<transform-function>+", "scale(1)", "translateX(100px) scale(2)",
+       "translateX(200px) scale(4)", 0.5, "translateX(150px) scale(3)"},
+      // Lists, which go over one by one.
+      {"<length>+", "1px", "10px 20px", "30px 60px", 0.25, "15px 30px"},
+      {"<color>#", "black", "red, lime", "blue, blue", 0.5,
+       "rgb(128, 0, 128), rgb(0, 128, 128)"},
+      {"<transform-function>#", "scale(1)", "translateX(20px), scale(3)",
+       "translateX(40px), scale(5)", 0.5, "translateX(30px), scale(4)"},
+      // The first type of the syntax that takes both.
+      {"<number> | <length>", "0", "10px", "20px", 0.5, "15px"},
+      // The test element's random numbers are halfway too.
+      {"<number>", "0", "random(0, 100, 1)", "300", 0.5, "175"},
+      // The text that Chrome 157 gives.
+      {"<length-percentage>", "0px", "min(10px, 5%)", "max(20px, 15%)", 0,
+       "calc(min(10px, 5%) + (0 * max(20px, 15%)))"},
+  };
+  for (const Case& test : kCases) {
+    SCOPED_TRACE(base::StrCat({test.syntax, " ", test.start}));
+    EXPECT_EQ(RegisteredBetween(test.syntax, test.initial_value, {test.start},
+                                {test.end}, test.fraction),
+              test.expected);
+  }
+}
+
+TEST(InterpolationTest, RegisteredValuesThatDoNotGoOver) {
+  struct Case {
+    std::string_view syntax;
+    std::string_view initial_value;
+    std::string_view start;
+    std::string_view end;
+  };
+  constexpr Case kCases[] = {
+      {"*", "z", "1px", "2px"},
+      {"<custom-ident>", "z", "a", "b"},
+      {"<string>", "'z'", "\"a\"", "\"b\""},
+      {"<number> | <length>", "0", "10", "20px"},
+      {"<length>+", "0px", "10px 20px", "30px"},
+      // A matrix that waits for the box is no value of a custom property.
+      {"<transform-function>", "scale(1)", "translateX(50%)", "scale(4)"},
+      {"<transform-list>", "scale(1)", "translateX(50%)", "rotate(90deg)"},
+  };
+  for (const Case& test : kCases) {
+    SCOPED_TRACE(base::StrCat({test.syntax, " ", test.start}));
+    EXPECT_EQ(RegisteredBetween(test.syntax, test.initial_value, {test.start},
+                                {test.end}, 0.4),
+              test.start);
+    EXPECT_EQ(RegisteredBetween(test.syntax, test.initial_value, {test.start},
+                                {test.end}, 0.5),
+              test.end);
+  }
+}
+
+TEST(InterpolationTest, RegisteredValuesOnTopOfOthers) {
+  struct Case {
+    std::string_view syntax;
+    std::string_view underlying;
+    TestKeyframe start;
+    TestKeyframe end;
+    std::string_view expected;
+  };
+  constexpr Case kCases[] = {
+      {"<color>",
+       "rgb(50, 50, 50)",
+       {},
+       {"rgb(150, 150, 150)"},
+       "rgb(100, 100, 100)"},
+      {"<color>",
+       "rgb(50, 50, 50)",
+       {"rgb(100, 100, 100)", kAdd},
+       {"rgb(200, 200, 200)", kAdd},
+       "rgb(200, 200, 200)"},
+      {"<integer>", "10", {"1", kAdd}, {"2", kAdd}, "12"},
+      {"<length>", "100px", {}, {"200px"}, "150px"},
+      {"<length>", "100px", {"200px", kAdd}, {"300px", kAdd}, "350px"},
+      {"<length-percentage>", "100px", {}, {"100%"}, "calc(50% + 50px)"},
+      {"<length-percentage>",
+       "100px",
+       {"200%", kAdd},
+       {"300%", kAdd},
+       "calc(250% + 100px)"},
+      {"<transform-function>",
+       "translateX(100px)",
+       {},
+       {"translateX(200px)"},
+       "translateX(150px)"},
+      {"<transform-function>",
+       "translateX(100px)",
+       {"translateX(200px)", kAdd},
+       {"translateX(300px)", kAdd},
+       "translateX(350px)"},
+      {"<transform-list>",
+       "translateX(100px) scale(2)",
+       {"translateX(200px) scale(3)", kAdd},
+       {"translateX(300px) scale(4)", kAdd},
+       "translateX(100px) scale(2) translateX(250px) scale(3.5)"},
+      {"<transform-list>",
+       "translateX(100px) scale(2)",
+       {"translateX(200px) scale(3)", kAccumulate},
+       {"translateX(300px) scale(4)", kAccumulate},
+       "translateX(350px) scale(4.5)"},
+      {"<length>+", "1px 2px", {}, {"11px 22px"}, "6px 12px"},
+      {"<length>+",
+       "1px 2px",
+       {"10px 20px", kAdd},
+       {"30px 40px", kAdd},
+       "21px 32px"},
+      {"<length-percentage>#",
+       "1px, 2%",
+       {"10%, 20px", kAdd},
+       {"30%, 40px", kAdd},
+       "calc(20% + 1px), calc(2% + 30px)"},
+      {"<transform-function>#",
+       "translateX(10px), scale(2)",
+       {"translateX(20px), scale(3)", kAdd},
+       {"translateX(40px), scale(5)", kAdd},
+       "translateX(40px), scale(5)"},
+      // Nothing that they could add to.
+      {"<length>+",
+       "1px",
+       {"10px 20px", kAdd},
+       {"30px 40px", kAdd},
+       "20px 30px"},
+      {"<transform-list> | none",
+       "none",
+       {"scale(2)", kAdd},
+       {"scale(4)", kAdd},
+       "scale(3)"},
+      {"<number> | <length>", "5", {"10px", kAdd}, {"20px", kAdd}, "15px"},
+  };
+  for (const Case& test : kCases) {
+    SCOPED_TRACE(base::StrCat({test.syntax, " ", test.expected}));
+    EXPECT_EQ(RegisteredBetween(test.syntax, test.underlying, test.start,
+                                test.end, 0.5),
+              test.expected);
+  }
+
+  // A neutral keyframe is of the type of what is underneath, and so are two.
+  constexpr std::string_view kSyntax = "<transform-function> | <number>";
+  EXPECT_EQ(RegisteredBetween(kSyntax, "5", {}, {}, 0.5), "5");
+  EXPECT_EQ(RegisteredBetween(kSyntax, "5", {}, {"scale(3)"}, 0.4), "5");
+  EXPECT_EQ(RegisteredBetween(kSyntax, "5", {}, {"scale(3)"}, 0.5), "scale(3)");
+}
+
+TEST(InterpolationTest, RegisteredValuesOfOtherDeclarations) {
+  const std::string properties = Registering("<length>", "40px");
+  const auto halfway = [&](std::string_view declarations, TestKeyframe start) {
+    TestAnimations animations;
+    animations.Add("--x", start, {"20px"}, 0.5);
+    return animations.Apply(declarations, "--x", {.properties = properties});
+  };
+  EXPECT_EQ(halfway("--x:10px", {"initial"}), "30px");
+  EXPECT_EQ(halfway("--x:10px", {"unset"}), "30px");
+  EXPECT_EQ(halfway("--x:10px", {"inherit"}), "30px");
+  EXPECT_EQ(halfway("--x:10px", {"revert-layer"}), "15px");
+  EXPECT_EQ(halfway("--y:60px", {"var(--y)"}), "40px");
+  EXPECT_EQ(halfway("--x:10px", {"var(--none)"}), "30px");
+  EXPECT_EQ(halfway("--x:10px", {"var(--none, 2em)"}), "26px");
+  // One that the syntax does not take is as good as `unset`, up to the half.
+  EXPECT_EQ(halfway("--x:10px", {"red"}), "20px");
+
+  TestAnimations invalid;
+  invalid.Add("--x", {"red"}, {"20px"}, 0.4);
+  EXPECT_EQ(invalid.Apply("--x:10px", "--x", {.properties = properties}),
+            "40px");
+
+  // One that refers to itself unsets the property all the way.
+  for (const double fraction : {0.0, 0.5, 1.0}) {
+    TestAnimations circle;
+    circle.Add("--x", {"var(--x)"}, {"20px"}, fraction);
+    EXPECT_EQ(circle.Apply("--x:10px", "--x", {.properties = properties}),
+              "40px");
+  }
+  // What is in the circle of either keyframe has no value.
+  constexpr std::string_view kInCircle =
+      "--y:var(--x);width:var(--x);height:var(--y, 5px)";
+  for (const auto& [start, end] :
+       {std::pair("var(--x)", "var(--y)"), std::pair("var(--y)", "var(--x)")}) {
+    TestAnimations circles;
+    circles.Add("--x", {start}, {end}, 0.5);
+    EXPECT_EQ(circles.Apply(kInCircle, "width", {.properties = properties}),
+              "40px");
+    EXPECT_EQ(circles.Apply(kInCircle, "height", {.properties = properties}),
+              "5px");
+  }
+}
+
+TEST(InterpolationTest, RegisteredValuesOfAParent) {
+  const std::string properties = Registering("<length>", "40px", "true");
+  TestCascade parent({.properties = properties});
+  parent.Add("--x:60px");
+  parent.Apply();
+  const scoped_refptr<const ComputedStyle> parent_style = parent.Style();
+  for (const std::string_view keyword : {"inherit", "unset", "var(--none)"}) {
+    TestAnimations animations;
+    animations.Add("--x", {keyword}, {"20px"}, 0.5);
+    EXPECT_EQ(animations.Apply("--x:10px", "--x",
+                               {.parent_style = parent_style.get(),
+                                .root_style = parent_style.get(),
+                                .properties = properties}),
+              "40px")
+        << keyword;
+  }
+}
+
+TEST(InterpolationTest, RegisteredValuesOfAZoomedElement) {
+  constexpr std::string_view kDeclarations = "zoom:2;font-size:10px";
+  const std::string length = Registering("<length>", "0px");
+  TestAnimations lengths;
+  lengths.Add("--x", {"1em"}, {"30px"}, 0.5);
+  EXPECT_EQ(lengths.Apply(kDeclarations, "--x", {.properties = length}),
+            "20px");
+
+  const std::string transform = Registering("<transform-list>", "scale(1)");
+  TestAnimations transforms;
+  transforms.Add("--x", {"translateX(1em)"}, {"translateX(30px)"}, 0.5);
+  EXPECT_EQ(transforms.Apply(kDeclarations, "--x", {.properties = transform}),
+            "translateX(20px)");
+}
+
+// Which values count as those of attr(), of which no URL is made.
+TEST(InterpolationTest, RegisteredValuesFromAttributes) {
+  // How a type takes the value underneath in.
+  enum class Adds { kNever, kAfterwards, kBefore, kToList };
+  struct Case {
+    std::string_view syntax;
+    std::string_view initial_value;
+    std::string_view plain;
+    std::string_view from_attribute;
+    Adds adds;
+  };
+  constexpr Case kCases[] = {
+      {"<integer>", "0", "7", "attr(data-x type(<number>))", Adds::kAfterwards},
+      {"<number>", "0", "7", "attr(data-x type(<number>))", Adds::kAfterwards},
+      {"<length>", "0px", "7px", "attr(data-x px)", Adds::kAfterwards},
+      {"<length-percentage>", "0px", "7%", "attr(data-x px)", Adds::kBefore},
+      {"<transform-function>", "scale(1)", "translateX(7px)",
+       "translateX(attr(data-x px))", Adds::kBefore},
+      {"<transform-list>", "scale(1)", "translateX(7px)",
+       "translateX(attr(data-x px))", Adds::kBefore},
+      {"<number>+", "0", "7 8", "8 attr(data-x type(<number>))", Adds::kToList},
+      {"<length-percentage>#", "0px", "7%, 8%", "8px, attr(data-x px)",
+       Adds::kToList},
+      {"<custom-ident>", "z", "a", "attr(data-name type(<custom-ident>))",
+       Adds::kNever},
+      {"*", "z", "a", "attr(data-name)", Adds::kNever},
+  };
+  // Whether an image is chosen by what `--x` comes to halfway.
+  const auto makes_url = [](const Case& test, std::string_view underlying,
+                            TestKeyframe start, TestKeyframe end) {
+    const std::string properties = Registering(test.syntax, test.initial_value);
+    TestAnimations animations;
+    animations.Add("--x", start, end, 0.5);
+    CascadeOptions options;
+    options.properties = properties;
+    options.attributes = {{"data-x", "42"}, {"data-name", "b"}};
+    const std::string image = animations.Apply(
+        base::StrCat({"--x:", underlying,
+                      ";background-image:"
+                      "if(style(--x): url(data:,a); else: none)"}),
+        "background-image", options);
+    return image != "none";
+  };
+  for (const Case& test : kCases) {
+    SCOPED_TRACE(test.syntax);
+    const std::string_view plain = test.plain;
+    const std::string_view from_attribute = test.from_attribute;
+    EXPECT_TRUE(makes_url(test, plain, {plain}, {plain}));
+    EXPECT_TRUE(makes_url(test, plain, {}, {plain}));
+    EXPECT_TRUE(makes_url(test, plain, {plain, kAdd}, {plain, kAdd}));
+    // What is underneath has no part in this one.
+    EXPECT_TRUE(makes_url(test, from_attribute, {plain}, {plain}));
+
+    EXPECT_FALSE(makes_url(test, plain, {plain}, {from_attribute}));
+    EXPECT_FALSE(makes_url(test, plain, {}, {from_attribute}));
+    // Halfway, values that do not go over have nothing of the start any more.
+    EXPECT_EQ(makes_url(test, plain, {from_attribute}, {plain}),
+              test.adds == Adds::kNever);
+
+    // Of two that add up, both count or, as in Blink, one of them.
+    const bool is_replaced =
+        test.adds == Adds::kNever || test.adds == Adds::kBefore;
+    EXPECT_EQ(makes_url(test, from_attribute, {}, {plain}), is_replaced);
+    EXPECT_EQ(makes_url(test, from_attribute, {plain, kAdd}, {plain, kAdd}),
+              is_replaced);
+    EXPECT_EQ(makes_url(test, plain, {plain, kAdd}, {from_attribute, kAdd}),
+              test.adds == Adds::kToList);
+  }
+}
+
+TEST(InterpolationTest, AnimatedValuesInPropertiesOfAnimations) {
+  const std::string properties = Registering("<time>", "1s", "true");
+  TestAnimations animations;
+  animations.Add("--x", {"2s"}, {"4s"}, 0.5);
+  TestCascade parent({.properties = properties});
+  parent.ApplyWith(animations.active());
+  const scoped_refptr<const ComputedStyle> parent_style = parent.Style();
+
+  TestCascade child({.parent_style = parent_style.get(),
+                     .root_style = parent_style.get(),
+                     .properties = properties});
+  child.Add(
+      "transition-delay:var(--x);transition-duration:var(--x, 5s);"
+      "interest-delay-start:var(--x, 5s)");
+  child.Apply();
+  EXPECT_EQ(child.ComputedValue("--x"), "3s");
+  EXPECT_EQ(child.ComputedValue("transition-delay"), "0s");
+  EXPECT_EQ(child.ComputedValue("transition-duration"), "5s");
+  EXPECT_EQ(child.ComputedValue("interest-delay-start"), "3s");
 }
 
 }  // namespace mitto

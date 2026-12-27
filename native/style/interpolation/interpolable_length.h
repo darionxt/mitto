@@ -1,10 +1,12 @@
 // Copyright 2016 The Chromium Authors
+// Copyright 2015 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
 // A length that goes over from one keyframe to the next: an amount of each
 // unit, an expression that has no such form, or a keyword such as `auto`.
 //
+// Upstream: third_party/blink/renderer/core/animation/css_length_interpolation_type.cc
 // Upstream: third_party/blink/renderer/core/animation/css_position_axis_list_interpolation_type.cc
 // Upstream: third_party/blink/renderer/core/animation/interpolable_length.cc
 // Upstream: third_party/blink/renderer/core/animation/interpolable_length.h
@@ -19,6 +21,7 @@
 #include <memory>
 #include <variant>
 
+#include "base/memory/scoped_refptr.h"
 #include "mitto/css/computed_style_base_constants.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_value_id.h"
@@ -29,6 +32,7 @@
 namespace mitto {
 
 class CssLengthResolver;
+class CssPrimitiveValue;
 class CssValue;
 struct CssMathNode;
 
@@ -73,8 +77,16 @@ class InterpolableLength final : public InterpolableValue {
       std::unique_ptr<InterpolableLength> start,
       std::unique_ptr<InterpolableLength> end);
 
+  // PreInterpolationCompositeIfNeeded() of the types that add lengths up before
+  // they interpolate: `value` on top of `underlying`, both of which are
+  // lengths, or as it is where the two do not go together.
+  static InterpolationValue AddTo(const InterpolationValue& underlying,
+                                  InterpolationValue value);
+
   Length CreateLength(const CssLengthResolver& resolver,
                       Length::ValueRange range) const;
+  // The length in the units that it has, for a registered custom property.
+  scoped_refptr<const CssPrimitiveValue> CreateCssValue() const;
 
   bool IsNeutral() const;
   bool HasPercentage() const;
