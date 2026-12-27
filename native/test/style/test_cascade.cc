@@ -180,6 +180,10 @@ const Node* TestElement::Document() const {
   return nullptr;
 }
 
+const Node* TestElement::FindTreeRoot(StyleTreeId tree) const {
+  return nullptr;
+}
+
 const std::u16string* TestElement::FindAttribute(
     std::u16string_view name) const {
   // As an HTML element in an HTML document does.
