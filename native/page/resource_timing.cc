@@ -74,6 +74,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/containers/span.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
@@ -349,8 +350,12 @@ ResourceTimingInfo CreateResourceTimingInfo(base::TimeTicks start_time,
   // Status, type and coding are for a response of basic or cors tainting.
   if (!response->opaque) {
     info.response_status = static_cast<uint16_t>(response->status);
-    info.content_type = base::ASCIIToUTF16(
-        MinimizedMimeType(HttpContentType(response->headers)));
+    // Blink reads a header as Latin-1. The other values here are names of
+    // Chrome's own.
+    const std::string content_type =
+        MinimizedMimeType(HttpContentType(response->headers));
+    const auto bytes = base::as_byte_span(content_type);
+    info.content_type.assign(bytes.begin(), bytes.end());
     info.content_encoding =
         base::ASCIIToUTF16(FilteredContentEncoding(response->headers));
   }
