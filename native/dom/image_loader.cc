@@ -38,6 +38,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_exception.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/frame.h"
 #include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/html_elements.h"
 #include "mitto/dom/html_image_element.h"
@@ -45,6 +46,7 @@
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/html_video_element.h"
+#include "mitto/dom/remote_window.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/style_version.h"
 #include "mitto/dom/svg_image_element.h"
@@ -58,6 +60,7 @@
 #include "mitto/layout/natural_sizing_info.h"
 #include "mitto/layout/svg/layout_svg_image.h"
 #include "ui/gfx/geometry/size_f.h"
+#include "url/url_constants.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
@@ -369,13 +372,56 @@ bool ImageLoader::ShouldLoadImmediately(const GURL& url) const {
          kind_ == ElementKind::kVideo;
 }
 
+namespace {
+
+// The image of a data: URL that a document in the tree of `frame` has, of those
+// in `process`, or null. Blink's memory cache holds one for every document of a
+// renderer, so that an image of the same URL in another one is there at once.
+// No server sees it, unlike that of another URL (runtime.md, Known Gaps).
+Resource* DataImageOfProcess(const Frame& frame,
+                             const RendererProcess& process,
+                             const GURL& url) {
+  const Window* const window = frame.DomWindow();
+  if (window && window->HasDocument() &&
+      IsInSameProcess(window->Process(), process)) {
+    const ResourceFetcher* const fetcher =
+        window->GetDocument().ExistingFetcher();
+    if (Resource* const resource =
+            fetcher ? fetcher->CachedResource(url) : nullptr) {
+      return resource;
+    }
+  }
+  for (size_t i = 0; i < frame.ChildCount(); ++i) {
+    if (Resource* const resource =
+            DataImageOfProcess(*frame.ChildAt(i), process, url)) {
+      return resource;
+    }
+  }
+  return nullptr;
+}
+
+// The resource of `url` that Blink's memory cache has for `document`, or null.
+Resource* CachedResourceFor(const Document& document, const GURL& url) {
+  const ResourceFetcher* const fetcher = document.ExistingFetcher();
+  if (Resource* const resource =
+          fetcher ? fetcher->CachedResource(url) : nullptr) {
+    return resource;
+  }
+  const Window* const window = document.DefaultView();
+  return window && window->GetFrame() && url.SchemeIs(url::kDataScheme)
+             ? DataImageOfProcess(window->GetFrame()->Top(), window->Process(),
+                                  url)
+             : nullptr;
+}
+
+}  // namespace
+
 bool ImageLoader::IsInListOfAvailableImages(const GURL& url) const {
   if (!url.is_valid()) {
     return false;
   }
   const Document& document = element_->GetDocument();
-  const ResourceFetcher* const fetcher = document.ExistingFetcher();
-  Resource* const resource = fetcher ? fetcher->CachedResource(url) : nullptr;
+  Resource* const resource = CachedResourceFor(document, url);
   if (!resource || resource->ErrorOccurred()) {
     return false;
   }
@@ -383,6 +429,7 @@ bool ImageLoader::IsInListOfAvailableImages(const GURL& url) const {
   // credentials only for its own origin takes a crossorigin of anonymous.
   const CrossOriginAttribute cross_origin = CrossOriginOf(*element_);
   if (cross_origin != CrossOriginAttribute::kNotSet &&
+      !url.SchemeIs(url::kDataScheme) &&
       !document.GetOrigin().IsSameOriginWith(url)) {
     return false;
   }
@@ -396,9 +443,7 @@ namespace {
 // error, which a lazy image takes at once, as Blink's UpdateImageState() does
 // for one in the memory cache.
 bool IsLoadedInDocument(const Document& document, const GURL& url) {
-  const ResourceFetcher* const fetcher = document.ExistingFetcher();
-  const Resource* const resource =
-      fetcher ? fetcher->CachedResource(url) : nullptr;
+  const Resource* const resource = CachedResourceFor(document, url);
   return resource && resource->IsLoaded() && !resource->ErrorOccurred();
 }
 

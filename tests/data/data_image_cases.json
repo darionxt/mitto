@@ -1,0 +1,19 @@
+{
+ "chrome": "157.0.8103.79, headless on macOS, over HTTP from 127.0.0.1",
+ "cases": {
+  "one document": "false 0 then true 3; true 3",
+  "a frame after its page": "false 0 then true 4; true 4; true 4",
+  "a page after its frame": "false 0 then true 5; true 5",
+  "a frame after another": "false 0 then true 6; true 6",
+  "innerHTML in a frame": "false 0 then true 7; true 7; 7",
+  "another fragment": "false 0 then true 8; false 0; false 0",
+  "crossorigin": "false 0 then true 9; true 9; true 9",
+  "lazy": "false 0 then true 10; true 10",
+  "while the first one loads": "false 0; false 0; true 11; true 11",
+  "one that is no image": "false 0 then true 0; false 0; false 0",
+  "the image has gone": "false 0 then true 13; true 13",
+  "a sandboxed frame": "false 0 then true 14; false 0",
+  "events": "true 15; microtask; load",
+  "a style's image": "true 16; true 16"
+ }
+}
