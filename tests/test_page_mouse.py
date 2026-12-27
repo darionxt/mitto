@@ -328,8 +328,8 @@ CASES = {
 
 class CaseHandler(http.server.BaseHTTPRequestHandler):
     """Gives the page of each case at its number, such as /0, one with nothing in it at /, what the frames show at /frame,
-    at /asking a frame that says at each move whether another waits, at /removing one that also removes its own frame, and
-    at /blocked a page that waits for a style sheet, /never, which doesn't come."""
+    at /asking a frame that says at each move whether another waits, at /removing one that also removes its own frame, at
+    /silent a page that listens to nothing, and at /blocked one that waits for a style sheet, /never, which doesn't come."""
 
     def do_GET(self) -> None:
         name = self.path.strip("/")
@@ -339,7 +339,8 @@ class CaseHandler(http.server.BaseHTTPRequestHandler):
             return
         body = list(CASES.values())[int(name)].body if name.isdecimal() else _FRAMES.get(name, "")
         other = f"http://localhost:{cast(http.server.HTTPServer, self.server).server_port}"
-        head = _STYLE + _LISTENER + ("<link rel=stylesheet href=/never>" if name == "blocked" else "")
+        head = _STYLE + ("" if name == "silent" else _LISTENER)
+        head += "<link rel=stylesheet href=/never>" if name == "blocked" else ""
         page = f"<!DOCTYPE html><title>t</title>{head}<body>{body.replace('OTHER', other)}</body>"
         data = page.encode()
         self.send_response(200)
@@ -405,6 +406,52 @@ def test_the_events_of_a_place_are_chromes(session: mitto.Session, url: str, nam
             else:
                 _move(page, *step)
         assert _taken(page) == case.logs
+
+
+# What a window hears by listeners in the capture phase for the enter and leave events of WINDOW_LISTENER_PLACES, by what
+# else listens for them. Chrome gives such an event only where the target has a listener or a node around it one in the
+# capture phase, and doesn't ask the window. As Chrome for Testing 157.0.8103.79 gave them on macOS, headless, from
+# Input.dispatchMouseEvent, twice.
+WINDOW_LISTENER_CASES: dict[str, tuple[str, list[str]]] = {
+    "alone": ("0", []),
+    "with the document": (
+        "document.addEventListener(type, () => {}, true)",
+        [
+            *(f"pointerenter {name}" for name in ("document", "html", "body", "outer", "inner")),
+            *(f"mouseenter {name}" for name in ("document", "html", "body", "outer", "inner")),
+            *("pointerleave inner", "mouseleave inner", "pointerleave outer", "mouseleave outer"),
+        ],
+    ),
+    "with the target": (
+        "inner.addEventListener(type, () => {})",
+        ["pointerenter inner", "mouseenter inner", "pointerleave inner", "mouseleave inner"],
+    ),
+}
+WINDOW_LISTENER_PLACES = [(50, 50), (150, 150), (400, 300)]
+
+
+def window_listener_script(other: str) -> str:
+    """Has the window of /silent listen, and run `other` for each type."""
+    return f"""{{
+      document.body.innerHTML = '<div id="outer" style="width: 200px; height: 200px"><div id="inner"></div></div>';
+      window.heard = [];
+      for (const type of ["pointerenter", "pointerleave", "mouseenter", "mouseleave"]) {{
+        addEventListener(type, ({{target}}) => {{
+          heard.push(`${{type}} ${{target === document ? "document" : target.id || target.localName}}`);
+        }}, true);
+        {other};
+      }}
+    }} 0"""
+
+
+@pytest.mark.parametrize("name", WINDOW_LISTENER_CASES)
+def test_a_listener_of_the_window_alone_hears_no_enter_or_leave(session: mitto.Session, url: str, name: str) -> None:
+    other, heard = WINDOW_LISTENER_CASES[name]
+    with _open_page(session, f"{url}silent") as page:
+        page.evaluate(window_listener_script(other), timeout=_TIMEOUT)
+        for x, y in WINDOW_LISTENER_PLACES:
+            _move(page, x, y)
+        assert page.evaluate("heard", timeout=_TIMEOUT) == heard
 
 
 def _window_events(form: Mapping[str, RecordValue]) -> list[dict[str, Any]]:
