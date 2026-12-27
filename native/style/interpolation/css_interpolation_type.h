@@ -41,11 +41,18 @@ class CssInterpolationType : public InterpolationType {
   virtual InterpolationValue MaybeConvertNeutral(
       const InterpolationValue& underlying) const = 0;
   // The value that the property has in `style`: the element's own without
-  // animations, its parent's for `inherit`, or the initial one. This converts
-  // the computed value as it would that of a keyframe.
+  // animations, or its parent's for `inherit`. This converts the computed value
+  // as it would that of a keyframe.
   virtual InterpolationValue MaybeConvertStyle(
       const ComputedStyle& style,
       const InterpolationEnvironment& environment) const;
+  // The initial value, by default that of the initial style.
+  virtual InterpolationValue MaybeConvertInitial(
+      const InterpolationEnvironment& environment) const;
+  // Has `value`, which MaybeConvertStyle() gave, go by those properties of
+  // `style` that say how others are animated.
+  virtual void SetAnimationControls(const ComputedStyle& style,
+                                    InterpolationValue& value) const;
   // `value` is no keyword that every property takes, and has no reference.
   virtual InterpolationValue MaybeConvertValue(
       const CssValue& value,

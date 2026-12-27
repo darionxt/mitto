@@ -1373,8 +1373,13 @@ void HTMLElement::HidePopoverInternal(
     }
   }
   SetPopoverInvoker(nullptr);
-  document.RemoveFromTopLayer(*this);
-  document.ChangeIsInTopLayer(*this, [this] {
+  document.ChangeIsInTopLayer(*this, [&] {
+    if (transition_behavior ==
+        HidePopoverTransitionBehavior::kFireEventsAndWaitForTransitions) {
+      document.ScheduleForTopLayerRemoval(*this, TopLayerReason::kPopover);
+    } else {
+      document.RemoveFromTopLayer(*this);
+    }
     popover_data_->set_visibility_state(PopoverVisibilityState::kHidden);
   });
   PseudoStateChanged(CssPseudoType::kPopoverOpen);
