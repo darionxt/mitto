@@ -870,6 +870,7 @@ source_set("dom") {
     "media_query_list.h",
     "media_query_list_event.cc",
     "media_query_list_event.h",
+    "media_query_list_listener.cc",
     "media_query_list_listener.h",
     "media_query_matcher.cc",
     "media_query_matcher.h",

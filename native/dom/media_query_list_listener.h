@@ -42,7 +42,7 @@ class MediaQueryListListener
   virtual void Trace(cppgc::Visitor* visitor) const {}
 
  protected:
-  MediaQueryListListener() = default;
+  MediaQueryListListener();
 
  private:
   friend class MediaQueryMatcher;
