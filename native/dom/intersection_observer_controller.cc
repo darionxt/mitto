@@ -58,6 +58,7 @@
 #include "mitto/dom/performance.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
+#include "mitto/layout/layout_view.h"
 #include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
