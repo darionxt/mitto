@@ -60,6 +60,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_dispatcher.h"
+#include "mitto/dom/event_handler.h"
 #include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/frame_selection.h"
 #include "mitto/dom/html_collection.h"
@@ -1479,6 +1480,12 @@ std::u16string Node::ChildTextContent() const {
   return text;
 }
 
+void Node::ListenersChanged(std::u16string_view type) {
+  if (HasEventListeners(type)) {
+    GetDocument().AddListenerTypeIfNeeded(type);
+  }
+}
+
 void Node::SetTreeDocument(Document& document) {
   if (document_ == &document) {
     return;
@@ -1498,6 +1505,9 @@ void Node::SetTreeDocument(Document& document) {
         data &&
         (!data->registry().empty() || !data->transient_registry().empty())) {
       document.AddMutationObserver();
+    }
+    if (node->HasEventListeners()) {
+      document.AddAnimationListenersOf(*old_document);
     }
     node->DidMoveToNewDocument(*old_document);
   }
@@ -1570,6 +1580,10 @@ void Node::UnlinkChild(Node& child) {
   if (FrameSelection* const selection =
           GetDocument().ExistingFrameSelection()) {
     selection->NodeWillBeRemoved(child);
+  }
+  if (EventHandler* const event_handler = GetDocument().ExistingEventHandler();
+      event_handler && child.IsConnected()) {
+    event_handler->NodeWillBeRemoved(child);
   }
   if (child.previous_sibling_) {
     child.previous_sibling_->next_sibling_ = child.next_sibling_;

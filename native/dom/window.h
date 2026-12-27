@@ -143,6 +143,7 @@ class NavigationClient;
 class Navigator;
 class PaintWorklet;
 class Performance;
+class ResizeObserverController;
 class Scheduler;
 class Screen;
 class Selection;
@@ -380,6 +381,12 @@ class Window final : public WindowProperties, public ExecutionContext {
     return visual_viewport_.Get();
   }
   mitto::Viewport* Viewport();
+  // Supplement<LocalDOMWindow>::From<ResizeObserverController>(): those that
+  // the window's scripts made, or null while they have made none.
+  ResizeObserverController* GetResizeObserverController() const {
+    return resize_observer_controller_.Get();
+  }
+  ResizeObserverController& EnsureResizeObserverController();
   mitto::StyleMedia* StyleMedia();
   mitto::Navigation* Navigation();
   CustomElementRegistry* CustomElements();
@@ -624,7 +631,7 @@ class Window final : public WindowProperties, public ExecutionContext {
   size_t AnimationFrameCallbackCount() const;
   // Whether an animation of the document waits for a frame, as one that is on
   // its way always does, or for the end of its delay or its end delay, when it
-  // needs one.
+  // needs one, or whether a frame is to find out which the styles start.
   bool AnimationsNeedFrame() const;
   // `event` fires at `target` in the next animation frame, before its
   // callbacks, as Blink's Document::EnqueueAnimationFrameEvent() does. Nothing
@@ -638,6 +645,9 @@ class Window final : public WindowProperties, public ExecutionContext {
   void EnqueueAnimationFrameTask(base::OnceClosure task);
   // Whether the document has autofocus candidates, which its frames wait for.
   void SetHasAutofocusCandidates(bool has);
+  // `update` runs where the next frame lays out its documents, also if that is
+  // the one that runs now, and never in a window with no frames.
+  void RequestLayoutInFrame(base::OnceClosure update);
   // `steps` runs in the post-lifecycle steps of the next animation frame,
   // and never in a window with no frames.
   void RequestPostLifecycleSteps(base::OnceClosure steps);
@@ -696,6 +706,7 @@ class Window final : public WindowProperties, public ExecutionContext {
   std::array<cppgc::Member<BarProp>, kBarCount> bars_;
   cppgc::Member<mitto::VisualViewport> visual_viewport_;
   cppgc::Member<mitto::Viewport> viewport_;
+  cppgc::Member<ResizeObserverController> resize_observer_controller_;
   cppgc::Member<mitto::StyleMedia> style_media_;
   cppgc::Member<mitto::Navigation> navigation_;
   cppgc::Member<Modulator> modulator_;

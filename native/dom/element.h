@@ -97,11 +97,14 @@ class LayoutBox;
 class NamedNodeMap;
 class PseudoElement;
 class PseudoElementData;
+class ResizeObserverData;
+class ScrollPromiseResolver;
 class ShadowRoot;
 class StyleEngine;
 class StylePropertyMap;
 class StylePropertyMapReadOnly;
 struct FocusParams;
+struct ScrollIntoViewParams;
 enum class CssPseudoType : uint8_t;
 enum class FocusType;
 enum class RegistryAssignment;
@@ -235,6 +238,22 @@ class Element : public Node {
   v8::Local<v8::Promise> ScrollTo(const bindings::ScrollToOptions& options);
   v8::Local<v8::Promise> ScrollBy(double x, double y);
   v8::Local<v8::Promise> ScrollBy(const bindings::ScrollToOptions& options);
+  v8::Local<v8::Promise> ScrollIntoView(
+      const bindings::ScrollIntoViewOptionsOrBoolean& arg);
+  void ScrollIntoViewIfNeeded(std::optional<bool> center_if_needed);
+  // What scrollIntoViewIfNeeded(false) does, without the report of a Known Gap,
+  // for which it returns what ScrollRectToVisible() does.
+  bool ScrollToNearestEdge();
+  // The same once the layout is up to date, as a navigation to a fragment
+  // scrolls, too. The next sequential focus navigation starts at the element.
+  // Returns what ScrollRectToVisible() does.
+  bool ScrollIntoViewNoVisualUpdate(const ScrollIntoViewParams& params,
+                                    ScrollPromiseResolver* resolver = nullptr);
+  // Scrolls what the element's box is in so that the box shows. It does
+  // nothing without a box. The layout has to be up to date. Returns whether the
+  // place may not be Chrome's, as layout only stands in for that of a frame.
+  bool ScrollRectToVisible(const ScrollIntoViewParams& params,
+                           ScrollPromiseResolver* resolver = nullptr);
   // The box that those scroll, or null if the element's does not scroll.
   LayoutBox* GetLayoutBoxForScrolling() const;
   // Where its last box had scrolled to, for its next one.
@@ -777,13 +796,18 @@ class Element : public Node {
   Element* GetStyledPseudoElement(PseudoId pseudo_id) const;
   bool HasPseudoElements() const { return pseudo_elements_; }
   void SetPseudoElement(PseudoId pseudo_id, PseudoElement* pseudo_element);
-  void ClearPseudoElements() { pseudo_elements_ = nullptr; }
+  void ClearPseudoElements();
   // The effects that animate it, and its pseudo-elements that are no elements
   // here, or null if there never was one.
   ElementAnimations* GetElementAnimations() const {
     return element_animations_.Get();
   }
   ElementAnimations& EnsureElementAnimations();
+  // The ResizeObservers that observe it, or null if none ever did.
+  ResizeObserverData* GetResizeObserverData() const {
+    return resize_observer_data_.Get();
+  }
+  ResizeObserverData& EnsureResizeObserverData();
   // Its size as @container sees it, which its layout tells, or null.
   ContainerSize* GetContainerSize() const { return container_size_.get(); }
   ContainerSize& EnsureContainerSize();
@@ -1330,6 +1354,7 @@ class Element : public Node {
   scoped_refptr<const ComputedStyle> box_style_;
   cppgc::Member<PseudoElementData> pseudo_elements_;
   cppgc::Member<ElementAnimations> element_animations_;
+  cppgc::Member<ResizeObserverData> resize_observer_data_;
   std::unique_ptr<ContainerSize> container_size_;
   std::unique_ptr<OutOfFlowData> out_of_flow_data_;
   gfx::Vector2dF saved_layer_scroll_offset_;

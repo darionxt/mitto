@@ -38,11 +38,72 @@
 #include "mitto/bindings/v8_scheduling.h"
 #include "mitto/dom/focus_controller.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/frame_widget.h"
 #include "mitto/dom/pending_user_input.h"
 #include "mitto/dom/remote_window.h"
 #include "mitto/dom/window.h"
+#include "ui/gfx/geometry/point_f.h"
 
 namespace mitto {
+namespace {
+
+// Whether a key waits for the window of `frame`.
+bool HasKey(const Frame& frame) {
+  return PendingUserInput::HasKey(frame.SessionStorageNamespace());
+}
+
+// LocalFrame::CanAccessEvent() for the keys that wait, whose attribution is the
+// focused frame.
+bool HasPendingKey(Frame& frame, const Window& window) {
+  if (frame.GetFocusController().FocusedFrame() != &frame) {
+    return false;
+  }
+  if (HasKey(frame)) {
+    return true;
+  }
+  // Blink counts the events of its whole process, so also those that wait for
+  // the other windows of this frame's browsing context group, where the frame
+  // that has the focus is in this one's process.
+  const RendererProcess process = window.Process();
+  return std::ranges::any_of(frame.RelatedPages(), [&process](Frame* top) {
+    if (!HasKey(*top)) {
+      return false;
+    }
+    const Window* const focused =
+        top->GetFocusController().FocusedOrMainFrame().DomWindow();
+    return focused && IsInSameProcess(focused->Process(), process);
+  });
+}
+
+// The same for the events of the mouse, whose attribution is the frame that
+// they are for: any document of its process whose origin has access to its own
+// knows of them. The moves count, also those that wait for a frame, only if
+// `include_continuous`.
+bool HasPendingMouseEvent(Frame& frame,
+                          const Window& window,
+                          bool include_continuous) {
+  const auto is_pending_in = [&window, include_continuous](Frame* page) {
+    const FrameWidget& widget = page->GetFrameWidget();
+    const auto may_know = [&window](const Frame& target) {
+      const Window* const shown = target.DomWindow();
+      // A frame that a listener has removed gets no move any more.
+      return shown && shown->GetFrame() == &target &&
+             IsInSameProcess(shown->Process(), window.Process()) &&
+             Window::CanAccess(window, *shown);
+    };
+    return (include_continuous && widget.HasQueuedMoveFor(may_know)) ||
+           std::ranges::any_of(
+               PendingUserInput::Positions(page->SessionStorageNamespace(),
+                                           include_continuous),
+               [&](const gfx::PointF& position) {
+                 return may_know(widget.FrameAt(position));
+               });
+  };
+  return is_pending_in(&frame) ||
+         std::ranges::any_of(frame.RelatedPages(), is_pending_in);
+}
+
+}  // namespace
 
 Scheduling::Scheduling(Window* window) : window_(window) {}
 
@@ -60,27 +121,9 @@ void Scheduling::Trace(cppgc::Visitor* visitor) const {
 bool Scheduling::IsInputPending(
     const bindings::IsInputPendingOptions& options) const {
   Frame* const frame = window_ ? window_->GetFrame() : nullptr;
-  // LocalFrame::CanAccessEvent() for a key, whose attribution is the focused
-  // frame. None of the events that a Page has yet is a continuous one, which
-  // `options` would ask for.
-  if (!frame || frame->GetFocusController().FocusedFrame() != frame) {
-    return false;
-  }
-  if (PendingUserInput::HasPending(frame->SessionStorageNamespace())) {
-    return true;
-  }
-  // Blink counts the events of its whole process, so also those that wait for
-  // the other windows of this frame's browsing context group, where the frame
-  // that has the focus is in this one's process.
-  const RendererProcess process = window_->Process();
-  return std::ranges::any_of(frame->RelatedPages(), [&process](Frame* top) {
-    if (!PendingUserInput::HasPending(top->SessionStorageNamespace())) {
-      return false;
-    }
-    const Window* const focused =
-        top->GetFocusController().FocusedOrMainFrame().DomWindow();
-    return focused && IsInSameProcess(focused->Process(), process);
-  });
+  return frame &&
+         (HasPendingKey(*frame, *window_) ||
+          HasPendingMouseEvent(*frame, *window_, options.include_continuous));
 }
 
 }  // namespace mitto

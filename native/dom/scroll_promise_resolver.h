@@ -14,6 +14,7 @@
 #include <memory>
 
 #include "mitto/bindings/script_promise.h"
+#include "mitto/layout/scrollable_area.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
@@ -54,6 +55,8 @@ class ScrollPromiseResolver final
 
   // Must come before CreateScriptPromise().
   std::unique_ptr<ActiveScrollTracker> CreateActiveScrollTracker();
+  // The same, for a scroll to run at its end or drop if it goes nowhere.
+  ScrollableArea::ScrollCallback CreateScrollCallback();
   // Called once. If nothing scrolls by then, a task resolves the promise.
   v8::Local<v8::Promise> CreateScriptPromise();
 

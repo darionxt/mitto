@@ -5,6 +5,7 @@
 //
 // The parts of a text control's own shadow tree, by their ids.
 //
+// Upstream: third_party/blink/renderer/core/html/shadow/shadow_element_names.json5
 // Upstream: third_party/blink/renderer/core/html/shadow/shadow_element_utils.h
 // Upstream: third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc
 

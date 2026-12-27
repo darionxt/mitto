@@ -6,8 +6,10 @@
 #include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/location.h"
+#include "base/task/sequenced_task_runner.h"
 #include "base/types/expected.h"
 #include "mitto/dom/pending_user_input.h"
+#include "ui/gfx/geometry/point.h"
 
 namespace mitto {
 namespace {
@@ -20,6 +22,17 @@ constexpr base::TimeDelta kTimerSlack = base::Milliseconds(20);
 // A wait longer than this ends with a precise timer and begins with another,
 // which leaves Windows' timer as it is for most of it.
 constexpr base::TimeDelta kLongWait = base::Milliseconds(200);
+
+// What navigator.scheduling.isInputPending() may tell of `event`: nothing of
+// the mouse that leaves the window, as no frame is where it goes.
+PendingUserInput::Event PendingMouseEvent(const WebMouseEvent& event) {
+  if (event.type == WebMouseEvent::Type::kMouseLeave) {
+    return {};
+  }
+  return {.attribution = PendingUserInput::Attribution::kTargetedFrame,
+          .is_continuous = event.type == WebMouseEvent::Type::kMouseMove,
+          .position = event.position_in_widget};
+}
 
 }  // namespace
 
@@ -45,11 +58,13 @@ struct InputPlayer::Playing {
 };
 
 InputPlayer::InputPlayer(base::RepeatingCallback<void(InputStep)> post)
-    : post_(std::move(post)) {}
+    : post_(std::move(post)),
+      timer_(base::SequencedTaskRunner::GetCurrentDefault()) {}
 
 InputPlayer::~InputPlayer() = default;
 
-void InputPlayer::Start() {
+void InputPlayer::Start(const MachineMouse::Display& display) {
+  mouse_.SetDisplay(display);
   started_ = true;
   Run();
 }
@@ -89,6 +104,7 @@ void InputPlayer::Stop(uint64_t call) {
 
 void InputPlayer::OnWindowClosed(uint64_t window) {
   closed_windows_.insert(window);
+  mouse_.OnWindowClosed(window);
   // Those that wait for a call to another window end too.
   std::erase_if(waiting_, [&](const PageInput& input) {
     if (input.window != window) {
@@ -125,11 +141,14 @@ void InputPlayer::Run() {
         last_ + base::Microseconds(playing_->next->wait);
     const base::TimeTicks now = base::TimeTicks::Now();
     if (due > now) {
-      const bool long_wait = due - now > kLongWait;
-      timer_.Start(FROM_HERE, long_wait ? due - kLongWait / 2 : due,
-                   base::BindOnce(&InputPlayer::Run, base::Unretained(this)),
-                   long_wait ? base::subtle::DelayPolicy::kFlexiblePreferEarly
-                             : base::subtle::DelayPolicy::kPrecise);
+      base::OnceClosure run =
+          base::BindOnce(&InputPlayer::Run, base::Unretained(this));
+      if (due - now > kLongWait) {
+        long_wait_timer_.Start(FROM_HERE, due - kLongWait / 2, std::move(run),
+                               base::subtle::DelayPolicy::kFlexiblePreferEarly);
+      } else {
+        timer_.Start(FROM_HERE, due, std::move(run));
+      }
       return;
     }
     last_ = std::max(due, now - kTimerSlack);
@@ -153,7 +172,9 @@ bool InputPlayer::PlaySample(const InputSample& sample) {
         playing_->down.erase(sample.key);
       }
       for (WebKeyboardEvent& event : PlayKey(sample)) {
-        PendingUserInput::OnEnqueue(playing_->input.window);
+        PendingUserInput::OnEnqueue(
+            playing_->input.window,
+            {.attribution = PendingUserInput::Attribution::kFocusedFrame});
         Post(std::move(event));
       }
       return true;
@@ -164,6 +185,9 @@ bool InputPlayer::PlaySample(const InputSample& sample) {
       playing_->needs_answer = true;
       Post(InputStep::NeedFocus{std::string(sample.text)});
       return false;
+    case InputSampleKind::kMouseMove:
+      PlayMouseMove(sample);
+      return true;
   }
 }
 
@@ -176,6 +200,26 @@ std::vector<WebKeyboardEvent> InputPlayer::PlayKey(const InputSample& sample) {
        .character = static_cast<char32_t>(sample.character)});
 }
 
+void InputPlayer::PlayMouseMove(const InputSample& sample) {
+  const uint64_t window = playing_->input.window;
+  const std::vector<MachineMouse::Report> reports = mouse_.Move(
+      window, gfx::Point(sample.x, sample.y), keyboard_.Modifiers());
+  // A move that Chrome's browser process keeps to itself still finds out
+  // whether the window is there.
+  if (reports.empty()) {
+    Post(InputStep::Pause());
+  }
+  for (const MachineMouse::Report& report : reports) {
+    PendingUserInput::OnEnqueue(report.window, PendingMouseEvent(report.event));
+    InputStep step;
+    step.call = playing_->input.call;
+    step.window = report.window;
+    step.what = InputStep::Mouse{.event = report.event,
+                                 .is_other_window = report.window != window};
+    post_.Run(std::move(step));
+  }
+}
+
 void InputPlayer::Post(decltype(InputStep::what) what) {
   InputStep step;
   step.call = playing_->input.call;
@@ -186,6 +230,7 @@ void InputPlayer::Post(decltype(InputStep::what) what) {
 
 void InputPlayer::Skip() {
   timer_.Stop();
+  long_wait_timer_.Stop();
   const auto skip = [&](const InputSample& sample) {
     if (sample.kind == InputSampleKind::kKeyUp &&
         playing_->down.erase(sample.key)) {

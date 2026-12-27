@@ -189,6 +189,11 @@ bool HidesContent(const ComputedStyle& style);
 // update of the boxes: whether it hides the content of `element`, or of
 // something in the flat tree that `element` is in.
 bool IsContentHidden(Element& element);
+// DisplayLockUtilities::IsInLockedSubtreeCrossingFrames(), after an update of
+// the boxes of `element`'s document: whether something that `element` is in, or
+// that its frame is in, hides its content. The element itself does not count,
+// but that of its frame does.
+bool IsInHiddenContentCrossingFrames(Element& element);
 
 class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
  public:

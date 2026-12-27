@@ -52,6 +52,7 @@
 #include "mitto/layout/used_lengths.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/length.h"
 #include "mitto/test/dom/boxed_document.h"
 #include "mitto/test/dom/editing_document.h"
 #include "mitto/test/dom/styled_document.h"
@@ -1029,22 +1030,33 @@ TEST(BoxTreeTest, OverflowOfBody) {
 TEST(BoxTreeTest, ScrollingOfViewport) {
   const BoxedDocument document(u"<html id=html><body id=body>");
   document.Update();
-  document.SetStyle(u"body", u"overscroll-behavior: contain");
+  document.SetStyle(u"body",
+                    u"overscroll-behavior: contain; scroll-padding: 5px");
   document.Update();
   EXPECT_EQ(document.View().Style().OverscrollBehaviorX(),
             EOverscrollBehavior::kAuto);
+  EXPECT_TRUE(document.View().Style().ScrollPaddingTop().IsAuto());
 
-  document.SetStyle(u"html", u"overscroll-behavior: auto none");
+  document.SetStyle(u"html",
+                    u"overscroll-behavior: auto none;"
+                    u"scroll-padding: 1px 2% 3px 4px");
   document.Update();
   EXPECT_EQ(document.View().Style().OverscrollBehaviorX(),
             EOverscrollBehavior::kAuto);
   EXPECT_EQ(document.View().Style().OverscrollBehaviorY(),
             EOverscrollBehavior::kNone);
+  EXPECT_TRUE(document.View().Style().ScrollPaddingTop() == Length::Fixed(1));
+  EXPECT_TRUE(document.View().Style().ScrollPaddingRight() ==
+              Length::Percent(2));
+  EXPECT_TRUE(document.View().Style().ScrollPaddingBottom() ==
+              Length::Fixed(3));
+  EXPECT_TRUE(document.View().Style().ScrollPaddingLeft() == Length::Fixed(4));
 
   document.SetStyle(u"html", u"");
   document.Update();
   EXPECT_EQ(document.View().Style().OverscrollBehaviorY(),
             EOverscrollBehavior::kAuto);
+  EXPECT_TRUE(document.View().Style().ScrollPaddingTop().IsAuto());
 }
 
 // LayoutReplaced::RespectsCSSOverflow(): the boxes of these elements take the
