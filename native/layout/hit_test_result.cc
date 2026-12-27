@@ -58,6 +58,9 @@
 #include "base/check.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/first_letter_pseudo_element.h"
+#include "mitto/dom/html_area_element.h"
+#include "mitto/dom/html_elements.h"
+#include "mitto/dom/html_image_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/pseudo_element.h"
@@ -275,6 +278,25 @@ void HitTestResult::SetNodeAndPosition(Node* node,
   SetInnerNode(node);
 }
 
+HTMLAreaElement* HitTestResult::ImageAreaForImage() const {
+  if (!inner_node_ || !inner_node_->IsElementNode()) {
+    return nullptr;
+  }
+  // Blink takes a node of an image's user agent tree for the image too, which
+  // no image has here.
+  auto& element = static_cast<Element&>(*inner_node_);
+  if (!element.HasHTMLTagName(u"img")) {
+    return nullptr;
+  }
+  const auto* const box = DynamicTo<LayoutBox>(element.GetLayoutObject());
+  if (!box) {
+    return nullptr;
+  }
+  const HTMLMapElement* const map =
+      static_cast<HTMLImageElement&>(element).GetImageMap();
+  return map ? map->AreaForPoint(LocalPoint(), *box) : nullptr;
+}
+
 void HitTestResult::SetInnerNode(Node* n) {
   if (!n) {
     inner_possibly_pseudo_node_ = nullptr;
@@ -292,8 +314,10 @@ void HitTestResult::SetInnerNode(Node* n) {
     n = InnerNodeForHitTesting(*pseudo_element);
   }
   inner_node_ = n;
-  // An image map's area would take the place of the image here, but images
-  // have no map of areas that a hit finds.
+  if (HTMLAreaElement* const area = ImageAreaForImage()) {
+    inner_node_ = area;
+    inner_possibly_pseudo_node_ = area;
+  }
   if (inner_node_ && inner_node_->IsElementNode()) {
     inner_element_ = static_cast<Element*>(inner_node_);
   } else {
