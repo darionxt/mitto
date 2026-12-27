@@ -797,6 +797,10 @@ class Document : public Node {
   // The box of the viewport, or null before the first of these updates and
   // while IsInFrameWithoutBox().
   LayoutView* GetLayoutView() const;
+  // LocalFrameView::HasRunningAnchorTransformAnimation(), as of the last
+  // layout: whether a box goes by an anchor that an animation of a transform
+  // moves, or would if it played.
+  bool HasRunningAnchorTransformAnimation() const;
   // Null while nothing of the document has scrolled, nor waits for a resize of
   // the visual viewport.
   FrameScrolling* ExistingFrameScrolling() const {

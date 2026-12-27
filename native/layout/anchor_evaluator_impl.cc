@@ -261,8 +261,7 @@ const AnchorReference* AnchorEvaluatorImpl::FindAnchor(
             node && node->IsElementNode()
                 ? static_cast<const Element*>(node)->ImplicitAnchorElement()
                 : nullptr;
-        return anchor ? anchor_map_->Find(query_box_, actual_containing_block_,
-                                          AnchorKey::ForImplicitAnchor(*anchor))
+        return anchor ? FindAnchor(AnchorKey::ForImplicitAnchor(*anchor))
                       : nullptr;
       }
       case DefaultAnchorData::Type::kName:
@@ -270,8 +269,16 @@ const AnchorReference* AnchorEvaluatorImpl::FindAnchor(
         break;
     }
   }
-  return anchor_map_->Find(query_box_, actual_containing_block_,
-                           AnchorKey::ForName(*name, query_box_));
+  return FindAnchor(AnchorKey::ForName(*name, query_box_));
+}
+
+const AnchorReference* AnchorEvaluatorImpl::FindAnchor(
+    const AnchorKey& key) const {
+  const AnchorReference* const reference =
+      anchor_map_->Find(query_box_, actual_containing_block_, key);
+  did_resolve_anchor_with_running_transform_animation_ |=
+      reference && reference->HasRunningTransformAnimation();
+  return reference;
 }
 
 const AnchorReference* AnchorEvaluatorImpl::FindAnchorForPlace(
