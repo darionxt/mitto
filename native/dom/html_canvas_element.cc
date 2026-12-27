@@ -35,6 +35,9 @@
 #include "mitto/bindings/v8_html_canvas_element.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_plugin_element.h"
+#include "mitto/dom/style_version.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/layout_html_canvas.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -93,11 +96,27 @@ void HTMLCanvasElement::SetHeight(uint32_t value,
       base::NumberToString16(value > 0x7fffffffu ? kDefaultHeight : value));
 }
 
+gfx::Size HTMLCanvasElement::Size() const {
+  // Neither is more than an int holds.
+  return gfx::Size(static_cast<int>(Width()), static_cast<int>(Height()));
+}
+
 void HTMLCanvasElement::AttributeChanged(const QualifiedName& name,
                                          const std::u16string* old_value,
                                          const std::u16string* new_value) {
   HTMLElement::AttributeChanged(name, old_value, new_value);
-  if (name.namespace_uri || name.local_name != u"content") {
+  if (name.namespace_uri) {
+    return;
+  }
+  if (name.local_name == u"width" || name.local_name == u"height") {
+    // Its box is another one while its scripts are off.
+    if (auto* const canvas = DynamicTo<LayoutHTMLCanvas>(GetLayoutObject())) {
+      canvas->CanvasSizeChanged();
+      RunStyleChangeCallbacks();
+    }
+    return;
+  }
+  if (name.local_name != u"content") {
     return;
   }
   v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
