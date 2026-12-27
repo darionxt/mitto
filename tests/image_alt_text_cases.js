@@ -1,9 +1,9 @@
 // The boxes of images and image buttons that have no image to show but their alternative text, which
 // tests/test_page_image_alt_text.py runs in the Page program and compares with what Chrome 157 gave for the same script
 // on the same page, in tests/data/image_alt_text_cases.json. Each case builds what it asks about in #work, 400 pixels
-// wide, and waits until its images, whose URLs are all `data:`, have loaded or failed. In the page's font each letter is
-// 12 pixels wide and each line 20 pixels high, and the icon in front of the text is 16 by 16 pixels. The value is the
-// record as JSON, each case's value or error by name.
+// wide, and waits until its images, whose URLs are all `data:` but one, have loaded or failed. In the page's font each
+// letter is 12 pixels wide and each line 20 pixels high, and the icon in front of the text is 16 by 16 pixels. The value
+// is the record as JSON, each case's value or error by name.
 
 (async () => {
   const cases = {};
@@ -165,6 +165,10 @@
     $("a").alt = "abcdef";
     return `${before} ${size()}`;
   });
+  // The style of the image goes by the attribute only when something else changes it.
+  await run("change: alt, of a size", () =>
+    steps(`<img id=a src="${broken}" alt=abc width=100 height=50>`, (i) => i.removeAttribute("alt"),
+      (i) => (i.style.color = "red"), (i) => (i.alt = "abc"), (i) => (i.style.color = "blue")));
   await run("change: src", () =>
     steps(`<img id=a src="${broken}" alt=abc>`, (i) => (i.src = good), (i) => (i.src = broken),
       (i) => i.removeAttribute("src"), (i) => (i.src = good), (i) => (i.src = "")));
@@ -184,6 +188,28 @@
   });
   await run("change: attributes of one without a src", () =>
     steps("<img id=a>", (i) => (i.alt = "abc"), (i) => (i.src = broken), (i) => i.removeAttribute("src")));
+  await run("a source of white space", async () => {
+    const sizes = [];
+    for (const more of ["", "alt=''", "alt=abc"]) {
+      sizes.push(await steps(`<img id=a src="  " width=100 ${more}>`, (i) => (i.src = "")));
+    }
+    return sizes.join(", ");
+  });
+  // The error event of the source before has not run yet then.
+  await run("a source set as decode() fails", async () => {
+    await build("<img id=a alt=abc>");
+    const image = $("a");
+    const sizes = [size()];
+    image.src = broken + "#decode";
+    await image.decode().catch(() => {});
+    image.src = "/none";
+    sizes.push(size());
+    for (let i = 0; i < 5; i++) await null;
+    sizes.push(size());
+    await new Promise((resolve) => (image.onerror = resolve));
+    sizes.push(size());
+    return sizes.join(" ");
+  });
   await run("change: style", () =>
     steps(`<img id=a src="${broken}" alt=abc>`, (i) => (i.style.width = "100px"), (i) => (i.style.display = "block"),
       (i) => (i.style.height = "50px"), (i) => (i.style.display = "inline"), (i) => (i.style.fontSize = "10px"),
