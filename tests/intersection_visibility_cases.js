@@ -586,5 +586,27 @@
       heard.map(({ shown, ratio, is, bounds, size }) => [shown, ratio, is, bounds, size]),
     );
   }
+
+  // A scroll margin counts where the frame may ask for the root's bounds. In one of the page's site within the other,
+  // Chrome takes what shows in the last scroller for a place in the page, less its scroll offset once more.
+  const scroller = (content, style, id = "") => `<div id="${id}" style="position: absolute; left: 20px; top: 10px;
+    width: 100px; height: 60px; overflow: scroll; scrollbar-width: none; ${style}">${content}
+    <div style="height: 300px"></div></div>`;
+  const low = scroller(box(10, 100, 50, 20, "", "", "t"), "", "s");
+  const two = scroller(
+    scroller(box(10, 20, 50, 20, "", "", "t")), "left: 5px; top: 5px; width: 140px; height: 80px", "s",
+  );
+  for (const [name, [content, scrollMargin, nested, ...offsets]] of Object.entries({
+    margin: [low, "50px", false, 20, 80, 100, 160, 0],
+    margin_nested: [low, "50px", true, 20, 80, 100, 160, 0],
+    margin_nested_of_0: [low, "0px", true, 20, 80, 100, 160, 0],
+    margin_nested_of_two: [two, "50px", true, 45, 60, 0],
+  })) {
+    const list = offsets.map((scrollTop) => (iframe) => iframe.contentWindow.postMessage({ scrollTop }, "*"));
+    const options = { threshold: steps10, scrollMargin };
+    results.places[name] = (await other(content, options, "", "", "", list, nested)).map((heard) =>
+      heard.map(({ shown, ratio, is }) => [shown, ratio, is]),
+    );
+  }
   return JSON.stringify(results);
 })()

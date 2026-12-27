@@ -136,6 +136,7 @@ class IntersectionGeometry {
                   const std::vector<Length>& scroll_margin,
                   FramePlaces& places);
   bool ApplyClip(const LayoutObject& target,
+                 const LayoutBox& local_ancestor,
                  const LayoutBox& root,
                  gfx::RectF root_clip_rect,
                  const std::vector<Length>& scroll_margin,

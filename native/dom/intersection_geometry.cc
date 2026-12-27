@@ -368,7 +368,7 @@ bool IntersectionGeometry::ClipToRoot(const RootAndTarget& root_and_target,
             LocalClipPathBoundingBox(*scroller)) {
       scroller_rect.Intersect(*clip_path_box);
     }
-    if (!ApplyClip(*target, *scroller, scroller_rect, scroll_margin,
+    if (!ApplyClip(*target, *scroller, *scroller, scroller_rect, scroll_margin,
                    ignore_local_clip_path, places)) {
       return false;
     }
@@ -380,14 +380,24 @@ bool IntersectionGeometry::ClipToRoot(const RootAndTarget& root_and_target,
 
   if (const auto* const root_view = DynamicTo<LayoutView>(root);
       root_is_implicit_ && root_view && places.PlaceOf(*root_view)) {
+    if (!root_and_target.intermediate_scrollers.empty()) {
+      // Blink's `local_ancestor` is still the last scroller here, so that what
+      // shows in it counts as a rect of the main frame, and once more less its
+      // scroll offset (https://crbug.com/462704277).
+      const LayoutBox& scroller =
+          *root_and_target.intermediate_scrollers.back();
+      return ApplyClip(scroller, scroller, *root, root_rect_, scroll_margin,
+                       ignore_local_clip_path, places);
+    }
     return ApplyClipOfRemoteRoot(*target, *root_view, ignore_local_clip_path,
                                  places);
   }
-  return ApplyClip(*target, *root, root_rect_, scroll_margin,
+  return ApplyClip(*target, *root, *root, root_rect_, scroll_margin,
                    ignore_local_clip_path, places);
 }
 
 bool IntersectionGeometry::ApplyClip(const LayoutObject& target,
+                                     const LayoutBox& local_ancestor,
                                      const LayoutBox& root,
                                      gfx::RectF root_clip_rect,
                                      const std::vector<Length>& scroll_margin,
@@ -401,24 +411,28 @@ bool IntersectionGeometry::ApplyClip(const LayoutObject& target,
 
   // Map and clip rect into root element coordinates.
   if (!paint_properties.MapToVisualRectInAncestorSpace(
-          target, root, intersection_rect_, flags,
+          target, local_ancestor, intersection_rect_, flags,
           OverflowForFilters(places))) {
     return false;
   }
-  if (root.IsScrollContainer()) {
+  if (local_ancestor.IsScrollContainer()) {
     // Convert the rect from the scrolling contents space to the border box
     // space.
-    intersection_rect_.Offset(-gfx::Vector2dF(ScrolledContentOffset(root)));
-    // If the root is scrollable, apply the scroll margin to inflate the
-    // root_clip_rect.
-    ApplyMargin(root_clip_rect, scroll_margin, root.Style().EffectiveZoom(),
-                root_clip_rect.size());
-  } else if (const auto* const svg_root = DynamicTo<LayoutSVGRoot>(root)) {
+    intersection_rect_.Offset(
+        -gfx::Vector2dF(ScrolledContentOffset(local_ancestor)));
+  } else if (const auto* const svg_root =
+                 DynamicTo<LayoutSVGRoot>(local_ancestor)) {
     // In case the ancestor in an SVG element with a viewbox property we need to
     // convert the child's coordinates to the SVG coordinates
     intersection_rect_ =
         paint_properties.ReplacedContentTransform(*svg_root).MapRect(
             intersection_rect_);
+  }
+  if (root.IsScrollContainer()) {
+    // If the root is scrollable, apply the scroll margin to inflate the
+    // root_clip_rect.
+    ApplyMargin(root_clip_rect, scroll_margin, root.Style().EffectiveZoom(),
+                root_clip_rect.size());
   }
 
   unclipped_intersection_rect_ = intersection_rect_;
