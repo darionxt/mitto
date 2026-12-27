@@ -364,6 +364,84 @@ TEST(InkOverflowTest, FiltersOnTheWayToAnAncestorWidenARect) {
   EXPECT_EQ(map(u"filter", u"parent", false), ToText(0, 0, 50, 50));
 }
 
+// Blink takes a blur's kernel for what a box paints, but three standard
+// deviations for where in the page that shows, and there in whole pixels.
+TEST(InkOverflowTest, AFilterGoesFurtherForTheCompositor) {
+  const ShownDocument document(
+      uR"HTML(
+    <div style="zoom: 2">
+      <div id="blur" style="filter: blur(5px); width: 25px; height: 25px"></div>
+      <svg>
+        <rect id="shape" width="50" height="50"
+              style="filter: drop-shadow(0 -10.5px red)" />
+      </svg>
+    </div>
+  )HTML");
+  InkOverflow ink_overflow;
+  const LayoutBox& blur = BoxOf(document, u"blur");
+  EXPECT_EQ(ToText(ink_overflow.VisualOverflowRectIncludingFilters(blur)),
+            ToText(-29, -29, 108, 108));
+  const gfx::RectF rect(0, 0, 50, 50);
+  EXPECT_EQ(ink_overflow.MapRectInEffect(blur, rect).ToString(),
+            ToText(-30, -30, 110, 110));
+  // In the units of the svg, and with an offset rounded down.
+  EXPECT_EQ(
+      ink_overflow
+          .MapRectInEffect(*document.ById(u"shape").GetLayoutObject(), rect)
+          .ToString(),
+      ToText(0, -11, 50, 61));
+}
+
+TEST(InkOverflowTest, AVeryLargeBlurFillsTheRegionOfItsFilter) {
+  const ShownDocument document(
+      uR"HTML(
+    <svg width="0" height="0">
+      <filter id="blur" x="-1" y="-1" width="3" height="3">
+        <feGaussianBlur stdDeviation="1e30" />
+      </filter>
+      <filter id="shadow" x="-1" y="-1" width="3" height="3">
+        <feDropShadow stdDeviation="1e30" dx="0" dy="0" />
+      </filter>
+    </svg>
+    <div id="target" style="width: 50px; height: 50px"></div>
+  )HTML");
+  for (const std::u16string_view filter :
+       {u"filter: url(#blur); width: 50px; height: 50px",
+        u"filter: url(#shadow); width: 50px; height: 50px"}) {
+    document.SetStyle(u"target", filter);
+    const LayoutBox& target = BoxOf(document, u"target");
+    InkOverflow ink_overflow;
+    EXPECT_EQ(ToText(ink_overflow.VisualOverflowRectIncludingFilters(target)),
+              ToText(-50, -50, 150, 150));
+    EXPECT_EQ(ink_overflow.MapRectInEffect(target, gfx::RectF(0, 0, 50, 50))
+                  .ToString(),
+              ToText(-50, -50, 150, 150));
+  }
+}
+
+TEST(InkOverflowTest, ABoxInAForeignObjectHasFilters) {
+  const ShownDocument document(
+      uR"HTML(
+    <svg>
+      <foreignObject id="around" width="100" height="100"
+                     style="filter: blur(10px)">
+        <div id="target" style="filter: blur(10px); width: 50px; height: 50px">
+        </div>
+      </foreignObject>
+    </svg>
+  )HTML");
+  InkOverflow ink_overflow;
+  const LayoutBox& target = BoxOf(document, u"target");
+  EXPECT_EQ(ToText(ink_overflow.VisualOverflowRectIncludingFilters(target)),
+            ToText(-29, -29, 108, 108));
+  const gfx::RectF rect(0, 0, 50, 50);
+  EXPECT_EQ(ink_overflow.MapRectInEffect(target, rect).ToString(),
+            ToText(-30, -30, 110, 110));
+  EXPECT_EQ(ink_overflow.MapRectInEffect(BoxOf(document, u"around"), rect)
+                .ToString(),
+            ToText(-30, -30, 110, 110));
+}
+
 // A page pays for it only where an observer tracks visibility.
 TEST(InkOverflowTest, AnIntersectionAsksForItOnlyToFindOutTheVisibility) {
   const ShownDocument document(

@@ -22,6 +22,10 @@
 //               (http://www.torchmobile.com/)
 // Copyright (C) 2006 Oliver Hunt <ojh16@student.canterbury.ac.nz>
 // Copyright (C) 2006 Apple Inc. All rights reserved.
+// Copyright (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -82,6 +86,7 @@
 // Upstream: third_party/blink/renderer/core/layout/outline_type.h
 // Upstream: third_party/blink/renderer/core/layout/physical_box_fragment.cc
 // Upstream: third_party/blink/renderer/core/layout/svg/layout_svg_inline.cc
+// Upstream: third_party/blink/renderer/core/style/computed_style.cc
 
 #include "mitto/layout/outline_rects.h"
 

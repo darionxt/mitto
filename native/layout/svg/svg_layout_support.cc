@@ -41,7 +41,6 @@
 #include "mitto/dom/heap_vector.h"
 #include "mitto/geometry/stroke_data.h"
 #include "mitto/layout/casting.h"
-#include "mitto/layout/filter_rects.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/svg/layout_svg_inline_text.h"
 #include "mitto/layout/svg/layout_svg_root.h"
@@ -240,20 +239,24 @@ gfx::RectF VisualRectInLocalSVGCoordinates(const LayoutObject& object) {
   return visual_rect;
 }
 
+FilterGeometry FilterGeometryOf(const LayoutObject& object) {
+  return {.reference_box = svg_resources::ReferenceBoxForEffects(
+              object, CssValueId::kFillBox),
+          .viewport = SVGViewportResolver(object).ResolveViewport()};
+}
+
 gfx::RectF ApplyFiltersToRect(const LayoutObject& object,
                               const gfx::RectF& rect) {
   const ComputedStyle& style = object.Style();
   if (!style.HasFilter()) {
     return rect;
   }
-  FilterGeometry geometry;
-  geometry.reference_box =
-      svg_resources::ReferenceBoxForEffects(object, CssValueId::kFillBox);
-  geometry.viewport = SVGViewportResolver(object).ResolveViewport();
+  const FilterGeometry geometry = FilterGeometryOf(object);
   gfx::RectF result = rect;
   result.UnionEvenIfEmpty(geometry.reference_box);
   // Blink maps blur() and drop-shadow() by their zoomed lengths here.
-  return MapRectForFilters(object, style.Filter(), geometry, result);
+  return MapRectForFilters(object, style.Filter(), geometry,
+                           FilterBounds::kPainted, result);
 }
 
 bool IsLayoutableTextNode(const LayoutObject& text) {

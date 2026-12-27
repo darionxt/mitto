@@ -74,24 +74,43 @@ struct FilterGeometry {
   std::optional<gfx::SizeF> viewport;
   // Of the lengths in a <filter>.
   float zoom = 1;
+  // SetShorthandScale(): of those of a blur() and a drop-shadow().
+  float shorthand_scale = 1;
 };
 
-// Whether FilterOperation::MovesPixels() is true of any of `filters`.
-bool HasFilterThatMovesPixels(const FilterOperations& filters);
-// Whether one of them is a url().
-bool HasReferenceFilter(const FilterOperations& filters);
-// Whether FilterEffectBuilder::BuildFilterOperations() makes something of
-// `filters`, of the style of `object`: a url() that refers to no <filter> does
-// nothing.
+// Blink works out twice how far filters go, and not to the same place.
+enum class FilterBounds {
+  // FilterOperations::MapRect(), for what a box draws.
+  kPainted,
+  // CompositorFilterOperations::MapRect(), for where in the page a rectangle in
+  // the box shows. It gives whole pixels after each filter, and takes a
+  // rectangle of those. Of a url(), Blink's goes less far than here for the
+  // operators "erode" and "out", and as far each way for a displacement.
+  kComposited,
+};
+
+// Of what FilterEffectBuilder::BuildFilterOperations() makes of `filters`, of
+// the style of `object`. Nothing comes of a url() that refers to no <filter>,
+// or to one without a primitive or a size of its own.
+//
+// Whether there is anything.
 bool HasFilterEffect(const LayoutObject& object,
                      const FilterOperations& filters);
+// Whether there is something of a url().
+bool HasReferenceFilterEffect(const LayoutObject& object,
+                              const FilterOperations& filters);
+// CompositorFilterOperations::HasFilterThatMovesPixels().
+bool HasFilterEffectThatMovesPixels(const LayoutObject& object,
+                                    const FilterOperations& filters);
+
 // LayoutObject::HasReflection(), of a box: nothing else has one.
 bool HasReflection(const LayoutObject& object);
 
-// FilterOperations::MapRect(), of the style of `object`.
+// What `filters`, of the style of `object`, make of `rect`.
 gfx::RectF MapRectForFilters(const LayoutObject& object,
                              const FilterOperations& filters,
                              const FilterGeometry& geometry,
+                             FilterBounds bounds,
                              const gfx::RectF& rect);
 
 }  // namespace mitto

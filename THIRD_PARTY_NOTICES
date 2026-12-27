@@ -17151,6 +17151,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
 Files:
+  native/layout/ink_overflow.cc
   native/style/nine_piece_image.h
 
 Copyright (c) 2013, Opera Software ASA. All rights reserved.
@@ -19214,6 +19215,7 @@ Files:
   native/layout/map_coordinates.h
   native/layout/paint_layer.cc
   native/layout/paint_layer.h
+  native/layout/paint_properties.h
   native/layout/scroll_into_view_util.cc
   native/layout/scroll_into_view_util.h
   native/layout/scrollable_area.cc
@@ -19582,6 +19584,8 @@ Files:
   native/dom/inline_style_sheet_cache.h
   native/dom/input_type.cc
   native/dom/input_type.h
+  native/dom/intersection_geometry.cc
+  native/dom/intersection_geometry.h
   native/dom/intersection_observer_controller.cc
   native/dom/intersection_observer_controller.h
   native/dom/keyboard_event.cc
@@ -19851,6 +19855,7 @@ Files:
   native/layout/paint_layer.cc
   native/layout/paint_layer.h
   native/layout/paint_properties.cc
+  native/layout/paint_properties.h
   native/layout/position_for_point.cc
   native/layout/position_for_point.h
   native/layout/scrollable_area.cc
@@ -23602,6 +23607,8 @@ Files of mitto:
   native/dom/inline_style_sheet_cache.h
   native/dom/input_type.cc
   native/dom/input_type.h
+  native/dom/intersection_geometry.cc
+  native/dom/intersection_geometry.h
   native/dom/intersection_observer_controller.cc
   native/dom/intersection_observer_controller.h
   native/dom/keyboard_event.cc
@@ -23886,6 +23893,7 @@ Files of mitto:
   native/layout/paint_layer.cc
   native/layout/paint_layer.h
   native/layout/paint_properties.cc
+  native/layout/paint_properties.h
   native/layout/pointer_events_hit_rules.cc
   native/layout/pointer_events_hit_rules.h
   native/layout/position_for_point.cc

@@ -100,7 +100,13 @@
 // THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 // SUCH DAMAGE.
 //
+// Copyright 2013 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Upstream: cc/paint/filter_operation.cc
 // Upstream: third_party/blink/renderer/core/layout/svg/layout_svg_resource_container.cc
+// Upstream: third_party/blink/renderer/core/layout/svg/svg_resources.cc
 // Upstream: third_party/blink/renderer/core/paint/filter_effect_builder.cc
 // Upstream: third_party/blink/renderer/core/style/filter_operation.cc
 // Upstream: third_party/blink/renderer/core/style/filter_operations.cc
@@ -127,6 +133,7 @@
 #include <vector>
 
 #include "base/check.h"
+#include "base/numerics/safe_conversions.h"
 #include "mitto/css/css_url_data.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/dom/element.h"
@@ -137,6 +144,7 @@
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/paint_layer.h"
 #include "mitto/layout/svg/svg_resources.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/length.h"
@@ -144,6 +152,7 @@
 #include "mitto/style/shadow_list.h"
 #include "ui/gfx/geometry/outsets_f.h"
 #include "ui/gfx/geometry/rect_conversions.h"
+#include "ui/gfx/geometry/vector2d_conversions.h"
 #include "ui/gfx/geometry/vector2d_f.h"
 #include "v8/include/cppgc/macros.h"
 
@@ -157,22 +166,30 @@ constexpr uint16_t kCompositeOperatorIn = 2;
 constexpr uint16_t kCompositeOperatorAtop = 4;
 constexpr uint16_t kCompositeOperatorArithmetic = 6;
 
-// Half of FEGaussianBlur's kernel for a standard deviation, three times, as
-// the blur is three box blurs.
-float BlurOutset(float std_deviation) {
+// How far a blur goes. FEGaussianBlur takes half of its kernel for a standard
+// deviation, three times, as the blur is three box blurs.
+float BlurOutset(float std_deviation, FilterBounds bounds) {
+  if (bounds == FilterBounds::kComposited) {
+    return 3 * std_deviation;
+  }
   if (!std_deviation) {
     return 0;
   }
-  const auto box_width = static_cast<unsigned>(std::floor(
+  // Blink's own conversion has no defined result for a very large one.
+  const auto box_width = base::saturated_cast<int>(std::floor(
       std_deviation * (3 / 4.f * std::sqrt(2 * std::numbers::pi_v<float>)) +
       0.5f));
-  return 3.0f * std::max(2u, box_width) * 0.5f;
+  return 3.0f * std::max(2, box_width) * 0.5f;
 }
 
 // FEGaussianBlur::MapEffect().
-gfx::RectF Blur(const gfx::RectF& rect, float std_x, float std_y) {
+gfx::RectF Blur(const gfx::RectF& rect,
+                float std_x,
+                float std_y,
+                FilterBounds bounds) {
   gfx::RectF result = rect;
-  result.Outset(gfx::OutsetsF::VH(BlurOutset(std_y), BlurOutset(std_x)));
+  result.Outset(
+      gfx::OutsetsF::VH(BlurOutset(std_y, bounds), BlurOutset(std_x, bounds)));
   return result;
 }
 
@@ -180,8 +197,60 @@ gfx::RectF Blur(const gfx::RectF& rect, float std_x, float std_y) {
 gfx::RectF DropShadow(const gfx::RectF& rect,
                       float std_x,
                       float std_y,
-                      const gfx::Vector2dF& offset) {
-  return gfx::UnionRects(Blur(rect + offset, std_x, std_y), rect);
+                      const gfx::Vector2dF& offset,
+                      FilterBounds bounds) {
+  return gfx::UnionRects(Blur(rect + offset, std_x, std_y, bounds), rect);
+}
+
+// `element` as the primitive that SVGFilterBuilder::BuildGraph() builds an
+// effect for, or null.
+SVGFilterPrimitiveStandardAttributes* PrimitiveOf(Element& element) {
+  if (!IsSVGElement(&element) ||
+      !static_cast<SVGElement&>(element).IsFilterEffect()) {
+    return nullptr;
+  }
+  // Blink builds none of those that a color of their style is for without it.
+  if (!element.GetComputedStyle() &&
+      (IsSVGElementNamed(&element, u"feDiffuseLighting") ||
+       IsSVGElementNamed(&element, u"feDropShadow") ||
+       IsSVGElementNamed(&element, u"feFlood") ||
+       IsSVGElementNamed(&element, u"feSpecularLighting"))) {
+    return nullptr;
+  }
+  return static_cast<SVGFilterPrimitiveStandardAttributes*>(&element);
+}
+
+// Whether SVGFilterBuilder::Add() drops the effect with the name `result`, as
+// that is one of the standard inputs'.
+bool IsNameOfSource(const std::u16string& result) {
+  return result == u"SourceGraphic" || result == u"SourceAlpha";
+}
+
+// Whether the Filter that FilterEffectBuilder::BuildReferenceFilter() makes of
+// `element` has a last effect, for a box with a size.
+bool HasEffects(SVGFilterElement& element) {
+  if (element.Width()->UserUnitsIn(1) <= 0 ||
+      element.Height()->UserUnitsIn(1) <= 0) {
+    return false;
+  }
+  for (Element* child = element.FirstElementChild(); child;
+       child = child->NextElementSibling()) {
+    SVGFilterPrimitiveStandardAttributes* const primitive = PrimitiveOf(*child);
+    if (primitive && !IsNameOfSource(primitive->Result()->BaseVal())) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Whether anything comes of `filter`, of the style of `object`.
+bool HasEffect(const LayoutObject& object, const FilterOperation& filter) {
+  if (filter.function != CssValueId::kInvalid) {
+    return true;
+  }
+  SVGFilterElement* const element =
+      svg_resources::FilterFor(object, std::get<CssUrlData>(filter.value));
+  return element && HasEffects(*element);
 }
 
 // The Filter of a ReferenceFilterOperation, with its effects as they are met.
@@ -189,8 +258,11 @@ class ReferenceFilter {
   CPPGC_STACK_ALLOCATED();
 
  public:
-  ReferenceFilter(SVGFilterElement& element, const FilterGeometry& geometry)
+  ReferenceFilter(SVGFilterElement& element,
+                  const FilterGeometry& geometry,
+                  FilterBounds bounds)
       : element_(element),
+        bounds_(bounds),
         reference_box_(geometry.reference_box),
         viewport_(geometry.viewport),
         scale_(geometry.zoom),
@@ -250,6 +322,7 @@ class ReferenceFilter {
                                 const std::vector<Effect>& inputs) const;
 
   SVGFilterElement& element_;
+  const FilterBounds bounds_;
   const gfx::RectF reference_box_;
   const std::optional<gfx::SizeF> viewport_;
   const float scale_;
@@ -455,19 +528,22 @@ std::optional<gfx::RectF> ReferenceFilter::Map(
                       ScaleX(std::max(0.0f, shadow.StdDeviationX()->BaseVal())),
                       ScaleY(std::max(0.0f, shadow.StdDeviationY()->BaseVal())),
                       gfx::Vector2dF(ScaleX(shadow.Dx()->BaseVal()),
-                                     ScaleY(shadow.Dy()->BaseVal())));
+                                     ScaleY(shadow.Dy()->BaseVal())),
+                      bounds_);
   }
   if (IsSVGElementNamed(&primitive, u"feGaussianBlur")) {
     // "A negative value or a value of zero disables the effect of the given
     // filter primitive (i.e., the result is the filter input image)."
     auto& blur = static_cast<SVGFEGaussianBlurElement&>(primitive);
     return Blur(rect, ScaleX(std::max(0.0f, blur.StdDeviationX()->BaseVal())),
-                ScaleY(std::max(0.0f, blur.StdDeviationY()->BaseVal())));
+                ScaleY(std::max(0.0f, blur.StdDeviationY()->BaseVal())),
+                bounds_);
   }
   if (IsSVGElementNamed(&primitive, u"feMorphology")) {
     auto& morphology = static_cast<SVGFEMorphologyElement&>(primitive);
-    rect.Outset(gfx::OutsetsF::VH(ScaleY(morphology.RadiusY()->BaseVal()),
-                                  ScaleX(morphology.RadiusX()->BaseVal())));
+    rect.Outset(gfx::OutsetsF::VH(
+        ScaleY(std::max(0.0f, morphology.RadiusY()->BaseVal())),
+        ScaleX(std::max(0.0f, morphology.RadiusX()->BaseVal()))));
     return rect;
   }
   if (IsSVGElementNamed(&primitive, u"feOffset")) {
@@ -488,45 +564,38 @@ gfx::RectF ReferenceFilter::MapRect(const gfx::RectF& rect) {
     return rect;
   }
   // Unlike CSS's, filters of SVG's clip to their primitive subregion, and so
-  // does the source.
+  // does the source, but not for the compositor.
   const Effect source{
-      gfx::IntersectRects(rect, gfx::ScaleRect(region_, scale_)), gfx::RectF(),
+      bounds_ == FilterBounds::kComposited
+          ? rect
+          : gfx::IntersectRects(rect, gfx::ScaleRect(region_, scale_)),
+      gfx::RectF(),
       /*is_source=*/true};
   effects_.emplace(u"SourceGraphic", source);
   effects_.emplace(u"SourceAlpha", source);
 
   for (Element* child = element_.FirstElementChild(); child;
        child = child->NextElementSibling()) {
-    if (!IsSVGElement(child) ||
-        !static_cast<SVGElement*>(child)->IsFilterEffect()) {
-      continue;
-    }
-    auto& primitive =
-        *static_cast<SVGFilterPrimitiveStandardAttributes*>(child);
-    // Blink builds none of those that a color of their style is for without it.
-    if (!primitive.GetComputedStyle() &&
-        (IsSVGElementNamed(child, u"feDiffuseLighting") ||
-         IsSVGElementNamed(child, u"feDropShadow") ||
-         IsSVGElementNamed(child, u"feFlood") ||
-         IsSVGElementNamed(child, u"feSpecularLighting"))) {
+    SVGFilterPrimitiveStandardAttributes* const primitive = PrimitiveOf(*child);
+    if (!primitive) {
       continue;
     }
 
-    const std::vector<Effect> inputs = InputsOf(primitive);
+    const std::vector<Effect> inputs = InputsOf(*primitive);
     Effect effect;
-    effect.subregion = SubregionOf(primitive, inputs);
+    effect.subregion = SubregionOf(*primitive, inputs);
     // FilterEffect::AbsoluteBounds().
     gfx::RectF bounds = region_;
     if (!effect.subregion.IsEmpty()) {
       bounds.Intersect(effect.subregion);
     }
     bounds.Scale(scale_);
-    const std::optional<gfx::RectF> mapped = Map(primitive, inputs);
+    const std::optional<gfx::RectF> mapped = Map(*primitive, inputs);
     effect.rect = mapped ? gfx::IntersectRects(*mapped, bounds) : bounds;
 
     // SVGFilterBuilder::Add().
-    const std::u16string id = primitive.Result()->BaseVal();
-    if (id == u"SourceGraphic" || id == u"SourceAlpha") {
+    const std::u16string id = primitive->Result()->BaseVal();
+    if (IsNameOfSource(id)) {
       continue;
     }
     if (!id.empty()) {
@@ -539,25 +608,37 @@ gfx::RectF ReferenceFilter::MapRect(const gfx::RectF& rect) {
 
 }  // namespace
 
-bool HasFilterThatMovesPixels(const FilterOperations& filters) {
-  return std::ranges::any_of(filters, [](const FilterOperation& filter) {
-    return filter.function == CssValueId::kInvalid ||
-           filter.function == CssValueId::kBlur ||
-           filter.function == CssValueId::kDropShadow;
-  });
-}
-
-bool HasReferenceFilter(const FilterOperations& filters) {
-  return std::ranges::any_of(filters, [](const FilterOperation& filter) {
-    return filter.function == CssValueId::kInvalid;
-  });
-}
-
 bool HasFilterEffect(const LayoutObject& object,
                      const FilterOperations& filters) {
+  if (std::ranges::any_of(filters, [&object](const FilterOperation& filter) {
+        return HasEffect(object, filter);
+      })) {
+    return true;
+  }
+  // SVGElementResourceClient::UpdateFilterData(): "If the referenced filter
+  // exists but does not contain any primitives, then the rendering of the
+  // element should be disabled." Blink does so for a box in an svg whose only
+  // filter that is, by an opacity of 0.
+  return object.IsSVGChild() && !HasLayer(object) && filters.size() == 1 &&
+         svg_resources::FilterFor(object,
+                                  std::get<CssUrlData>(filters[0].value));
+}
+
+bool HasReferenceFilterEffect(const LayoutObject& object,
+                              const FilterOperations& filters) {
   return std::ranges::any_of(filters, [&object](const FilterOperation& filter) {
-    return filter.function != CssValueId::kInvalid ||
-           svg_resources::FilterFor(object, std::get<CssUrlData>(filter.value));
+    return filter.function == CssValueId::kInvalid && HasEffect(object, filter);
+  });
+}
+
+bool HasFilterEffectThatMovesPixels(const LayoutObject& object,
+                                    const FilterOperations& filters) {
+  return std::ranges::any_of(filters, [&object](const FilterOperation& filter) {
+    // FilterOperation::MovesPixels().
+    return (filter.function == CssValueId::kInvalid ||
+            filter.function == CssValueId::kBlur ||
+            filter.function == CssValueId::kDropShadow) &&
+           HasEffect(object, filter);
   });
 }
 
@@ -569,22 +650,33 @@ bool HasReflection(const LayoutObject& object) {
 gfx::RectF MapRectForFilters(const LayoutObject& object,
                              const FilterOperations& filters,
                              const FilterGeometry& geometry,
+                             FilterBounds bounds,
                              const gfx::RectF& rect) {
   gfx::RectF result = rect;
   for (const FilterOperation& filter : filters) {
     if (filter.function == CssValueId::kBlur) {
       const float std_deviation =
+          geometry.shorthand_scale *
           FloatValueForLength(std::get<Length>(filter.value), 0);
-      result = Blur(result, std_deviation, std_deviation);
+      result = Blur(result, std_deviation, std_deviation, bounds);
     } else if (filter.function == CssValueId::kDropShadow) {
-      // The blur value is stored in sigma form.
       const auto& shadow = std::get<ShadowData>(filter.value);
-      result = DropShadow(result, shadow.blur, shadow.blur, shadow.offset);
+      // The blur value is stored in sigma form.
+      const float std_deviation = geometry.shorthand_scale * shadow.blur;
+      gfx::Vector2dF offset =
+          gfx::ScaleVector2d(shadow.offset, geometry.shorthand_scale);
+      if (bounds == FilterBounds::kComposited) {
+        offset = gfx::ToFlooredVector2d(offset);
+      }
+      result = DropShadow(result, std_deviation, std_deviation, offset, bounds);
     } else if (filter.function == CssValueId::kInvalid) {
       if (SVGFilterElement* const element = svg_resources::FilterFor(
               object, std::get<CssUrlData>(filter.value))) {
-        result = ReferenceFilter(*element, geometry).MapRect(result);
+        result = ReferenceFilter(*element, geometry, bounds).MapRect(result);
       }
+    }
+    if (bounds == FilterBounds::kComposited) {
+      result = gfx::RectF(gfx::ToEnclosingRect(result));
     }
   }
   return result;

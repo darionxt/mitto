@@ -72,6 +72,10 @@
 //               All rights reserved.
 // Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
 //               All rights reserved.
+//           (C) 2000 Simon Hausmann <hausmann@kde.org>
+//           (C) 2000 Stefan Schimanski (1Stein@gmx.de)
+// Copyright (C) 2004, 2005, 2006, 2009 Apple Inc. All rights reserved.
+// Copyright (C) Research In Motion Limited 2011. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -137,6 +141,7 @@
 // Upstream: third_party/blink/renderer/core/layout/inline/fragment_item.h
 // Upstream: third_party/blink/renderer/core/layout/physical_box_fragment.cc
 // Upstream: third_party/blink/renderer/core/layout/physical_fragment.h
+// Upstream: third_party/blink/renderer/core/layout/layout_embedded_content.cc
 
 #ifndef MITTO_LAYOUT_BOX_FRAGMENT_PAINTER_H_
 #define MITTO_LAYOUT_BOX_FRAGMENT_PAINTER_H_

@@ -92,6 +92,7 @@
 "touch_action.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
 },
 "cc/paint":{
+"filter_operation.cc":[["0a940c1a","Copyright 2013 The Chromium Authors"]],
 "paint_flags.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
 },
 "cc/scheduler":{
@@ -3487,6 +3488,7 @@
 "basic_shapes.cc":[["53a1648d","Copyright (C) 2012 Adobe Systems Incorporated. All rights reserved."]],
 "basic_shapes.h":[["53a1648d","Copyright (C) 2012 Adobe Systems Incorporated. All rights reserved."]],
 "border_image_length.h":[["554590d9","Copyright (c) 2013, Opera Software ASA. All rights reserved."]],
+"border_image_length_box.h":[["554590d9","Copyright (c) 2013, Opera Software ASA. All rights reserved."]],
 "computed_grid_template_areas.cc":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
 "computed_grid_template_areas.h":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
 "computed_grid_track_list.h":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
@@ -4329,6 +4331,7 @@
 "begin_frame_provider.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
 "bitmap_image.cc":[["69563e15","Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)","Copyright (C) 2004, 2005, 2006, 2008 Apple Inc. All rights reserved."]],
 "blend_mode.h":[["0a940c1a","Copyright 2025 The Chromium Authors"]],
+"box_reflection.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "color.cc":[["69563e15","Copyright (C) 2003, 2004, 2005, 2006, 2008 Apple Inc. All rights reserved."]],
 "color.h":[["69563e15","Copyright (C) 2003, 2004, 2005, 2006, 2010 Apple Inc. All rights reserved."]],
 "color_test.cc":[["62026297","Copyright (c) 2022, Google Inc. All rights reserved."]],
@@ -4355,6 +4358,8 @@
 "dawn_control_client_holder.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]]
 },
 "third_party/blink/renderer/platform/graphics/paint":{
+"clip_paint_property_node.h":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
+"effect_paint_property_node.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "effect_paint_property_node.h":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
 "geometry_mapper.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "geometry_mapper.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
@@ -4723,6 +4728,7 @@
 "vsync_thread_win.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]]
 },
 "ui/native_theme":{
+"native_theme.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]],
 "native_theme_fluent.h":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
 "os_settings_provider.cc":[["0a940c1a","Copyright 2025 The Chromium Authors"]]
 },

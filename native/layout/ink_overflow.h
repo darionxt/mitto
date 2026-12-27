@@ -2,6 +2,7 @@
 // Copyright 2019 The Chromium Authors
 // Copyright 2016 The Chromium Authors
 // Copyright 2014 The Chromium Authors
+// Copyright 2015 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -101,12 +102,15 @@
 // Upstream: third_party/blink/renderer/core/paint/outline_painter.cc
 // Upstream: third_party/blink/renderer/core/paint/paint_layer.cc
 // Upstream: third_party/blink/renderer/core/style/computed_style.cc
+// Upstream: third_party/blink/renderer/core/paint/paint_property_tree_builder.cc
+// Upstream: third_party/blink/renderer/platform/graphics/paint/effect_paint_property_node.cc
 
 #ifndef MITTO_LAYOUT_INK_OVERFLOW_H_
 #define MITTO_LAYOUT_INK_OVERFLOW_H_
 
 #include <stddef.h>
 
+#include "mitto/layout/filter_rects.h"
 #include "mitto/layout/geometry/physical_rect.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
 #include "ui/gfx/geometry/rect_f.h"
@@ -197,7 +201,7 @@ class InkOverflow {
   // the item that `cursor` is at.
   PhysicalRect ComputeDescendants(const InlineCursor& cursor);
 
-  // The layer of `object`, which has one, or null for a <foreignObject>.
+  // The layer of `object`, or null if it has none.
   const PaintLayer* LayerOf(const LayoutObject& object);
   // PaintLayer::LocalBoundingBoxIncludingSelfPaintingDescendants(), in the
   // coordinates of the layer's box.
@@ -210,6 +214,8 @@ class InkOverflow {
   // What `rect` of the layer covers in the coordinates of its box, with its
   // filters and its transform.
   PhysicalRect MapRect(const PaintLayer& layer, const PhysicalRect& rect);
+  // What the FilterEffectBuilder for the filters of the layer is made with.
+  FilterGeometry FilterGeometryOf(const PaintLayer& layer);
   // PaintLayer::MapRectForFilter().
   gfx::RectF MapRectForFilter(const PaintLayer& layer, const gfx::RectF& rect);
 

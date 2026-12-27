@@ -2,6 +2,8 @@
 // Copyright 2019 The Chromium Authors
 // Copyright 2016 The Chromium Authors
 // Copyright 2014 The Chromium Authors
+// Copyright 2015 The Chromium Authors
+// Copyright 2012 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -86,6 +88,34 @@
 // If you do not delete the provisions above, a recipient may use your
 // version of this file under any of the LGPL, the MPL or the GPL.
 //
+// Copyright (c) 2013, Opera Software ASA. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Opera Software ASA nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 // Upstream: third_party/blink/renderer/core/layout/ink_overflow.cc
 // Upstream: third_party/blink/renderer/core/layout/ink_overflow.h
 // Upstream: third_party/blink/renderer/core/layout/inline/fragment_item.cc
@@ -100,6 +130,11 @@
 // Upstream: third_party/blink/renderer/core/paint/outline_painter.cc
 // Upstream: third_party/blink/renderer/core/paint/paint_layer.cc
 // Upstream: third_party/blink/renderer/core/style/computed_style.cc
+// Upstream: third_party/blink/renderer/core/paint/paint_property_tree_builder.cc
+// Upstream: third_party/blink/renderer/core/style/border_image_length_box.h
+// Upstream: third_party/blink/renderer/platform/graphics/box_reflection.cc
+// Upstream: third_party/blink/renderer/platform/graphics/paint/effect_paint_property_node.cc
+// Upstream: ui/native_theme/native_theme.cc
 
 #include "mitto/layout/ink_overflow.h"
 
@@ -119,7 +154,6 @@
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/block_break_token.h"
 #include "mitto/layout/casting.h"
-#include "mitto/layout/filter_rects.h"
 #include "mitto/layout/geometry/box_strut.h"
 #include "mitto/layout/geometry/logical_rect.h"
 #include "mitto/layout/geometry/writing_mode_converter.h"
@@ -141,6 +175,7 @@
 #include "mitto/layout/physical_fragment.h"
 #include "mitto/layout/physical_fragment_link.h"
 #include "mitto/layout/svg/layout_svg_container.h"
+#include "mitto/layout/svg/layout_svg_foreign_object.h"
 #include "mitto/layout/svg/layout_svg_root.h"
 #include "mitto/layout/svg/svg_content_container.h"
 #include "mitto/layout/svg/svg_layout_support.h"
@@ -794,19 +829,27 @@ PhysicalRect InkOverflow::ApplyFiltersToRect(const LayoutBoxModelObject& object,
 }
 
 const PaintLayer* InkOverflow::LayerOf(const LayoutObject& object) {
-  if (object.IsSVGChild()) {
+  if (!HasLayer(object)) {
     return nullptr;
   }
   if (!layers_.contains(&object)) {
-    const PaintLayer& root = object.View()->HitTestLayers().RootLayer();
+    const PaintLayerTree& tree = object.View()->HitTestLayers();
+    // A <foreignObject> and what is in it have layers of a tree of their own.
+    const LayoutObject* around = &object;
+    while (around && !around->IsSVGForeignObject()) {
+      around = around->Parent();
+    }
+    const PaintLayer& root =
+        around ? tree.LayerOf(To<LayoutSVGForeignObject>(*around))
+               : tree.RootLayer();
     for (const PaintLayer* layer = &root; layer;
          layer = NextInPreOrder(*layer, root)) {
       layers_.emplace(&layer->GetLayoutObject(), layer);
     }
   }
   const auto found = layers_.find(&object);
-  // What is in a <foreignObject> has layers of a tree of their own.
-  return found != layers_.end() ? found->second : nullptr;
+  CHECK(found != layers_.end());
+  return found->second;
 }
 
 PhysicalRect InkOverflow::LocalBoundingBox(const PaintLayer& layer) {
@@ -879,7 +922,7 @@ PhysicalRect InkOverflow::MapRect(const PaintLayer& layer,
 gfx::RectF InkOverflow::FilterReferenceBox(const PaintLayer& layer) {
   const LayoutBoxModelObject& object = layer.GetLayoutObject();
   if (!HasReflection(object) &&
-      !HasFilterThatMovesPixels(object.Style().Filter())) {
+      !HasFilterEffectThatMovesPixels(object, object.Style().Filter())) {
     return gfx::RectF();
   }
   const auto found = reference_boxes_.find(&layer);
@@ -892,24 +935,48 @@ gfx::RectF InkOverflow::FilterReferenceBox(const PaintLayer& layer) {
   return reference_box;
 }
 
+FilterGeometry InkOverflow::FilterGeometryOf(const PaintLayer& layer) {
+  const LayoutBoxModelObject& object = layer.GetLayoutObject();
+  const float zoom = object.Style().EffectiveZoom();
+  // ComputeFilterViewport().
+  const auto* const inline_box = DynamicTo<LayoutInline>(object);
+  const gfx::SizeF viewport(inline_box
+                                ? inline_box->PhysicalLinesBoundingBox().size
+                                : layer.GetLayoutBox()->StitchedSize());
+  return {.reference_box = gfx::ScaleRect(FilterReferenceBox(layer), 1 / zoom),
+          .viewport = gfx::ScaleSize(viewport, 1 / zoom),
+          .zoom = zoom};
+}
+
 gfx::RectF InkOverflow::MapRectInEffect(const LayoutObject& object,
                                         const gfx::RectF& rect) {
-  const auto enclosing = [](const gfx::RectF& each) {
-    return gfx::RectF(gfx::ToEnclosingRect(each));
-  };
-  const FilterOperations& filters = object.Style().Filter();
-  if (!HasReferenceFilter(filters) && !HasReflection(object)) {
-    return enclosing(
-        MapRectForFilters(object, filters, FilterGeometry(), enclosing(rect)));
-  }
+  // UpdateFilterEffect().
+  const ComputedStyle& style = object.Style();
+  const PaintLayer* const layer = LayerOf(object);
+  const bool has_reflection = HasReflection(object);
   // Such a filter gives all that it draws, whatever `rect` is.
-  if (const PaintLayer* const layer = LayerOf(object)) {
-    return enclosing(
-        MapRectForFilter(*layer, enclosing(FilterReferenceBox(*layer))));
+  const bool is_for_all =
+      has_reflection || HasReferenceFilterEffect(object, style.Filter());
+  gfx::RectF result = rect;
+  FilterGeometry geometry;
+  if (!layer) {
+    geometry = svg_layout_support::FilterGeometryOf(object);
+    geometry.shorthand_scale = 1 / style.EffectiveZoom();
+    if (is_for_all) {
+      result = svg_layout_support::VisualRectInLocalSVGCoordinates(object);
+    }
+  } else if (is_for_all) {
+    geometry = FilterGeometryOf(*layer);
+    result = FilterReferenceBox(*layer);
   }
-  return enclosing(svg_layout_support::ApplyFiltersToRect(
-      object,
-      enclosing(svg_layout_support::VisualRectInLocalSVGCoordinates(object))));
+  result = MapRectForFilters(object, style.Filter(), geometry,
+                             FilterBounds::kComposited,
+                             gfx::RectF(gfx::ToEnclosingRect(result)));
+  if (has_reflection) {
+    result = gfx::RectF(
+        gfx::ToEnclosingRect(Reflect(To<LayoutBox>(object), result)));
+  }
+  return result;
 }
 
 gfx::RectF InkOverflow::MapRectForFilter(const PaintLayer& layer,
@@ -917,18 +984,10 @@ gfx::RectF InkOverflow::MapRectForFilter(const PaintLayer& layer,
   const LayoutBoxModelObject& object = layer.GetLayoutObject();
   const ComputedStyle& style = object.Style();
   gfx::RectF result = rect;
-  if (style.HasFilter() && HasFilterThatMovesPixels(style.Filter())) {
-    FilterGeometry geometry;
-    geometry.zoom = style.EffectiveZoom();
-    geometry.reference_box =
-        gfx::ScaleRect(FilterReferenceBox(layer), 1 / geometry.zoom);
-    // ComputeFilterViewport().
-    const auto* const inline_box = DynamicTo<LayoutInline>(object);
-    geometry.viewport = gfx::ScaleSize(
-        gfx::SizeF(inline_box ? inline_box->PhysicalLinesBoundingBox().size
-                              : layer.GetLayoutBox()->StitchedSize()),
-        1 / geometry.zoom);
-    result = MapRectForFilters(object, style.Filter(), geometry, result);
+  if (HasFilterEffectThatMovesPixels(object, style.Filter())) {
+    result =
+        MapRectForFilters(object, style.Filter(), FilterGeometryOf(layer),
+                          FilterBounds::kPainted, result);
   }
   if (HasReflection(object)) {
     result = Reflect(To<LayoutBox>(object), result);

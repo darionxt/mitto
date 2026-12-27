@@ -128,8 +128,7 @@ bool MovesPixelsByFilter(const LayoutObject& object) {
   }
   const ComputedStyle& style = object.Style();
   return HasReflection(object) ||
-         (style.HasFilter() && HasFilterThatMovesPixels(style.Filter()) &&
-          HasFilterEffect(object, style.Filter()));
+         HasFilterEffectThatMovesPixels(object, style.Filter());
 }
 
 // FragmentPaintPropertyTreeBuilder::CanPropagateSubpixelAccumulation(): what of
