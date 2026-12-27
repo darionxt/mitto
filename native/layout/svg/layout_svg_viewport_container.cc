@@ -25,6 +25,8 @@
 #include "mitto/dom/svg_elements.h"
 #include "mitto/dom/svg_length.h"
 #include "mitto/layout/hit_test_location.h"
+#include "mitto/layout/hit_test_request.h"
+#include "mitto/layout/hit_test_result.h"
 #include "mitto/layout/svg/svg_layout_support.h"
 #include "mitto/layout/svg/transform_helper.h"
 #include "mitto/layout/svg/transformed_hit_test_location.h"
