@@ -18,7 +18,9 @@
 #define MITTO_STYLE_INTERPOLATION_INTERPOLATION_H_
 
 #include "base/containers/span.h"
+#include "base/memory/raw_ptr_exclusion.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/memory/stack_allocated.h"
 #include "mitto/css/css_property.h"
 #include "mitto/style/interpolation/composite_operation.h"
 #include "mitto/style/style_tree_id.h"
@@ -28,6 +30,7 @@ namespace mitto {
 class ComputedStyle;
 class CssValue;
 class InterpolationEnvironment;
+class InterpolationType;
 
 // What a keyframe gives one property.
 struct KeyframeValue {
@@ -69,6 +72,11 @@ struct KeyframeValue {
   // values could go over into each other: `caret-color: auto` is no color, but
   // computes to one.
   bool jumps_halfway = false;
+  // The type that takes in the values of a transition from its start to its
+  // end, also if the property gets another syntax meanwhile. Null where they
+  // jump halfway, and for all other keyframes, whose type each step finds anew.
+  // It is a constant.
+  RAW_PTR_EXCLUSION const InterpolationType* type = nullptr;
   // Whether what a registered custom property gets has the mark that it came
   // from attr(), so that no URL is made of it. A declaration has the mark
   // itself, but a value of a transition has no place for it.
@@ -101,13 +109,16 @@ struct Interpolation {
 };
 
 // How a transition gets from one value to another.
-enum class InterpolationWay {
-  // One value gives way to the other halfway, as no type takes both in.
-  kNone,
-  // A type does, but for all else it counts as that: `display` and its like,
-  // and transforms between which a matrix has nothing in between.
-  kDiscrete,
-  kSmooth,
+struct InterpolationWay {
+  STACK_ALLOCATED();
+
+ public:
+  // What takes both in, or null if one gives way to the other halfway.
+  const InterpolationType* type = nullptr;
+  // Whether a transition starts without `allow-discrete` too. None does without
+  // a type, for `display` and its like, and for transforms between which a
+  // matrix has nothing in between.
+  bool is_smooth = false;
 };
 InterpolationWay FindInterpolationWay(const KeyframeValue& start,
                                       const KeyframeValue& end,

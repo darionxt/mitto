@@ -275,6 +275,9 @@ def test_values_between_keyframes(
 _REGISTERED_VALUE_CASES: list[tuple[str, str, str, str, dict[float, str]]] = [
     ("<angle>", "0deg", "['100deg', '0.5turn']", "", {0.25: "120deg"}),
     ("<color>", "black", "['rgb(100, 100, 100)', 'rgb(200, 200, 200)']", "", {0.5: "rgb(150, 150, 150)"}),
+    # An angle beyond the largest is taken back to it only once it is between two.
+    ("<angle>", "0deg", "['4e15deg', '0deg']", "", {0: "2.86708e+15deg", 0.5: "2e+15deg"}),
+    ("<angle>", "0deg", "['calc(infinity * 1deg)', '0deg']", "", {0.5: "2.86708e+15deg", 1: "0deg"}),
     ("<color>", "black", "['currentcolor', 'rgb(100, 0, 0)']", "color: rgb(0, 0, 100)", {0.5: "rgb(50, 0, 50)"}),
     # Halves go away from zero, unlike those of an integer property.
     ("<integer>", "0", "['1', '4']", "", {0.4: "2", 0.5: "3"}),
@@ -403,6 +406,22 @@ def test_registered_values_that_add_to_what_is_underneath(program: Path) -> None
         "none": "scale(3)",
         "other": "15px",
     }
+
+
+def test_what_leads_back_to_an_animated_registered_property(program: Path) -> None:
+    """Each keyframe counts, so that all in the circle have no value, whichever comes first."""
+    got = _evaluate(
+        program,
+        """
+        CSS.registerProperty({ name: '--x', syntax: '<length>', inherits: false, initialValue: '10px' });
+        return [['var(--x)', 'var(--y)'], ['var(--y)', 'var(--x)'], ['var(--x)', '30px']].map((keyframes) => {
+          const element = add('--x: 20px; --y: var(--x); width: var(--x); height: var(--y, 5px)');
+          still(element, { '--x': keyframes }, 0.5);
+          return ['--x', '--y', 'width', 'height'].map((property) => read(element, property));
+        });
+        """,
+    )
+    assert got == [["10px", "", "10px", "5px"], ["10px", "", "10px", "5px"], ["10px", "10px", "10px", "10px"]]
 
 
 @pytest.mark.parametrize("is_registered", [True, False])

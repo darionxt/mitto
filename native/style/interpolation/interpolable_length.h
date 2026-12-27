@@ -1,10 +1,12 @@
 // Copyright 2016 The Chromium Authors
+// Copyright 2015 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
 // A length that goes over from one keyframe to the next: an amount of each
 // unit, an expression that has no such form, or a keyword such as `auto`.
 //
+// Upstream: third_party/blink/renderer/core/animation/css_length_interpolation_type.cc
 // Upstream: third_party/blink/renderer/core/animation/css_position_axis_list_interpolation_type.cc
 // Upstream: third_party/blink/renderer/core/animation/interpolable_length.cc
 // Upstream: third_party/blink/renderer/core/animation/interpolable_length.h

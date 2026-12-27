@@ -118,9 +118,12 @@ InterpolatedValue Interpolate(const Interpolation& interpolation,
   const KeyframeValue& end = interpolation.end;
   const double fraction = interpolation.fraction;
   DCHECK_EQ(start.jumps_halfway, end.jumps_halfway);
+  DCHECK_EQ(start.type, end.type);
   if (start.jumps_halfway) {
     // That of any value, which comes last.
     types = types.last(1u);
+  } else if (start.type) {
+    types = base::span_from_ref(start.type);
   }
   for (const InterpolationType* const type : types) {
     if ((start.IsNeutral() || end.IsNeutral()) && underlying.type != type) {
@@ -197,11 +200,10 @@ InterpolationWay FindInterpolationWay(const KeyframeValue& start,
   for (const InterpolationType* const type : types.types()) {
     if (const PairwiseInterpolationValue pair = type->MaybeConvertPairwise(
             start, end, /*underlying=*/{}, environment)) {
-      return type->IsDiscrete(pair) ? InterpolationWay::kDiscrete
-                                    : InterpolationWay::kSmooth;
+      return {.type = type, .is_smooth = !type->IsDiscrete(pair)};
     }
   }
-  return InterpolationWay::kNone;
+  return {};
 }
 
 void ApplyInterpolationStack(base::span<const Interpolation* const> stack,

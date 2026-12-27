@@ -2051,6 +2051,11 @@ TEST(InterpolationTest, RegisteredPropertiesByTheirSyntax) {
   };
   constexpr Case kCases[] = {
       {"<angle>", "0deg", "100deg", "0.5turn", 0.25, "120deg"},
+      // The largest angle counts only for what comes out.
+      {"<angle>", "0deg", "4e15deg", "0deg", 0, "2.86708e+15deg"},
+      {"<angle>", "0deg", "4e15deg", "0deg", 0.5, "2e+15deg"},
+      {"<angle>", "0deg", "calc(infinity * 1deg)", "0deg", 0.5,
+       "2.86708e+15deg"},
       {"<color>", "black", "rgb(100, 100, 100)", "rgb(200, 200, 200)", 0.5,
        "rgb(150, 150, 150)"},
       {"<integer>", "0", "1", "4", 0.4, "2"},
@@ -2237,6 +2242,18 @@ TEST(InterpolationTest, RegisteredValuesOfOtherDeclarations) {
     circle.Add("--x", {"var(--x)"}, {"20px"}, fraction);
     EXPECT_EQ(circle.Apply("--x:10px", "--x", {.properties = properties}),
               "40px");
+  }
+  // What is in the circle of either keyframe has no value.
+  constexpr std::string_view kInCircle =
+      "--y:var(--x);width:var(--x);height:var(--y, 5px)";
+  for (const auto& [start, end] :
+       {std::pair("var(--x)", "var(--y)"), std::pair("var(--y)", "var(--x)")}) {
+    TestAnimations circles;
+    circles.Add("--x", {start}, {end}, 0.5);
+    EXPECT_EQ(circles.Apply(kInCircle, "width", {.properties = properties}),
+              "40px");
+    EXPECT_EQ(circles.Apply(kInCircle, "height", {.properties = properties}),
+              "5px");
   }
 }
 

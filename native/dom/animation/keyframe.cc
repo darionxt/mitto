@@ -38,6 +38,10 @@ bool Keyframe::JumpsHalfway() const {
   return false;
 }
 
+const InterpolationType* Keyframe::TypeOfValues() const {
+  return nullptr;
+}
+
 bool Keyframe::IsAttrTainted() const {
   return false;
 }

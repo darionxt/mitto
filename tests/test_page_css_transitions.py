@@ -1744,6 +1744,52 @@ def test_transitions_of_registered_properties(program: Path) -> None:
     }
 
 
+def test_a_transition_keeps_the_type_that_it_started_with(program: Path) -> None:
+    """A new syntax of the property changes only animations of other kinds."""
+    got = _evaluate(
+        program,
+        """
+        const rule = (name, syntax) => `@property ${name} { syntax: '${syntax}'; inherits: false; initial-value: 0px }`
+          .replace('0px', syntax.includes('length') ? '0px' : '0');
+        let count = 0;
+        const look = (before, from, to, after, animates = false) => {
+          const name = `--x${++count}`;
+          const rules = sheet(rule(name, before));
+          const element = add(`${name}: ${from}`);
+          if (animates) {
+            element.animate({ [name]: [from, to] }, 100000);
+          } else {
+            element.style.transition = `${name} 100s linear`;
+            read(element, name);
+            element.style.setProperty(name, to);
+          }
+          pauseAt(element, 25000);
+          const values = [read(element, name)];
+          rules.deleteRule(0);
+          if (after) rules.insertRule(rule(name, after));
+          values.push(read(element, name), element.getAnimations().length);
+          return values;
+        };
+        return {
+          fromIntegers: look('<integer>', '0', '10', '<number>'),
+          toIntegers: look('<number>', '0', '10', '<integer>'),
+          toAnother: look('<length>', '10px', '20px', '<length-percentage>'),
+          toAnything: look('<length>', '10px', '20px', '*'),
+          toNone: look('<number>', '0', '10', null),
+          animated: look('<integer>', '0', '10', '<number>', true),
+        };
+        """,
+    )
+    assert got == {
+        "fromIntegers": ["3", "3", 1],
+        "toIntegers": ["2.5", "2.5", 1],
+        "toAnother": ["12.5px", "12.5px", 1],
+        "toAnything": ["12.5px", "20px", 0],
+        "toNone": ["2.5", "10", 1],
+        "animated": ["3", "2.5", 1],
+    }
+
+
 def test_a_transition_of_a_registered_property_that_turns_back(program: Path) -> None:
     """It goes back from where it is, in the time that it has taken so far, and events name it."""
     got = _evaluate(

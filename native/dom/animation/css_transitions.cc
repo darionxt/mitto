@@ -610,12 +610,12 @@ std::unique_ptr<KeyframeEffectModel> CssTransitions::Calculator::CreateModel(
                               StyleTreeId(), base::WrapRefCounted(&before)),
                 KeyframeValue(end, CompositeOperation::kReplace, StyleTreeId(),
                               base::WrapRefCounted(&after)))
-          : InterpolationWay::kNone;
-  if (!allows_discrete && way != InterpolationWay::kSmooth) {
+          : InterpolationWay();
+  if (!allows_discrete && !way.is_smooth) {
     return nullptr;
   }
 
-  if (way == InterpolationWay::kNone) {
+  if (!way.type) {
     // One value gives way to the other halfway. As in Blink, the first is that
     // of the old style, also where a transition runs.
     start = ComputedValueOf(property, *change_.old_style);
@@ -626,9 +626,8 @@ std::unique_ptr<KeyframeEffectModel> CssTransitions::Calculator::CreateModel(
       return nullptr;
     }
   }
-  const auto style_of = [way](const ComputedStyle& style) {
-    return way == InterpolationWay::kNone ? nullptr
-                                          : base::WrapRefCounted(&style);
+  const auto style_of = [&way](const ComputedStyle& style) {
+    return way.type ? base::WrapRefCounted(&style) : nullptr;
   };
   // Both have the mark if one does.
   const bool is_attr_tainted =
@@ -638,13 +637,13 @@ std::unique_ptr<KeyframeEffectModel> CssTransitions::Calculator::CreateModel(
   KeyframeVector keyframes;
   keyframes.push_back(std::make_unique<TransitionKeyframe>(
       CssPropertyValue(property, std::move(start)), style_of(before),
-      style_of(after), is_attr_tainted));
+      style_of(after), way.type, is_attr_tainted));
   keyframes.push_back(std::make_unique<TransitionKeyframe>(
       CssPropertyValue(property, std::move(end)), style_of(after),
-      style_of(after), is_attr_tainted));
+      style_of(after), way.type, is_attr_tainted));
   keyframes.front()->SetOffset(0);
   keyframes.back()->SetOffset(1);
-  if (way == InterpolationWay::kNone) {
+  if (!way.type) {
     keyframes.front()->SetTree(TreeOfNames(property.id(), *change_.old_style));
     keyframes.back()->SetTree(TreeOfNames(property.id(), after));
   }

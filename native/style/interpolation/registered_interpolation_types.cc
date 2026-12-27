@@ -97,7 +97,11 @@ class CycleType final : public InterpolationType {
       const KeyframeValue& end,
       const InterpolationValue& underlying,
       InterpolationEnvironment& environment) const override {
-    return IsInCycle(start, environment) || IsInCycle(end, environment)
+    // Always both, as this also finds which of the properties that a keyframe
+    // refers to are in the circle.
+    const bool is_start_in_cycle = IsInCycle(start, environment);
+    const bool is_end_in_cycle = IsInCycle(end, environment);
+    return is_start_in_cycle || is_end_in_cycle
                ? MaybeMergeSingles(Detected(), Detected())
                : PairwiseInterpolationValue();
   }
@@ -584,7 +588,7 @@ constexpr CycleType kCycle;
 constexpr CssDefaultInterpolationType kDefault;
 
 constexpr NumericType kAngle(&CssPrimitiveValue::IsAngle,
-                             &ComputeDegrees,
+                             &ComputeUnclampedDegrees,
                              CssUnit::kDegrees);
 constexpr ColorType kColor;
 constexpr NumericType kInteger(&CssPrimitiveValue::IsNumber,

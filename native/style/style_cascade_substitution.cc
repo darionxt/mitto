@@ -306,10 +306,7 @@ std::optional<scoped_refptr<const CssVariableData>> StyleCascade::FindVariable(
     return std::nullopt;
   }
   const CssVariableData* data = state_.builder().GetVariableData(name);
-  // https://drafts.csswg.org/css-variables/#animation-tainted
-  const CssPropertyRef* const user = resolver.CurrentProperty();
-  if (data && data->IsAnimationTainted() && user &&
-      user->Get().IsAnimationAffecting()) {
+  if (data && !resolver.AllowSubstitution(*data)) {
     data = nullptr;
   }
   return base::WrapRefCounted(data);
