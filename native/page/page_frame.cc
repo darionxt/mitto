@@ -111,6 +111,7 @@
 #include "mitto/dom/mutation_observer.h"
 #include "mitto/dom/navigate_event.h"
 #include "mitto/dom/navigation.h"
+#include "mitto/dom/navigation_scroll.h"
 #include "mitto/dom/page_interfaces.h"
 #include "mitto/dom/page_reveal_event.h"
 #include "mitto/dom/permissions_policy_parser.h"
@@ -1783,8 +1784,9 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   // within the document's origin, of a frame that has loaded more than its
   // initial about:blank, keeps the entry's ID, its Navigation API state as
   // the pagehide listeners left it, and at the same URL but for the fragment
-  // its document sequence, as SetHistoryItemStateForCommit() has it, with a
-  // new key, which the opaque origin of a URL such as about:srcdoc keeps from
+  // its document sequence and its scroll state, and with the fragment its
+  // state and its own sequence, as SetHistoryItemStateForCommit() has it, with
+  // a new key, which the opaque origin of a URL such as about:srcdoc keeps from
   // it, and its activation comes from the old entry as it was before them, as
   // Chrome 157 gives a srcdoc's reload. The Navigation API's entries are made
   // again for a window that its initial about:blank left to it, as a
@@ -1820,6 +1822,14 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
       if (old_history_item->url.GetWithoutRef() == url.GetWithoutRef()) {
         item.document_sequence_number =
             old_history_item->document_sequence_number;
+        // CopyViewStateFrom().
+        item.scroll_offset = old_history_item->scroll_offset;
+        item.scroll_restoration = old_history_item->scroll_restoration;
+      }
+      // The same entry, at the same URL.
+      if (old_history_item->url == url) {
+        item.state = old_history_item->state;
+        item.item_sequence_number = old_history_item->item_sequence_number;
       }
       Navigation::ApiEntry previous;
       previous.key = from_item->navigation_api_key;
@@ -1896,7 +1906,7 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   TimeLocalCommit(document_load_timing(), url,
                   base::UTF16ToUTF8(navigation.body).size(), navigation.reload,
                   navigation.traversal_item.has_value());
-  document->SetLoadedByTraversal(navigation.traversal_item.has_value());
+  document->SetLoadType(navigation.LoadType());
   document->SetUrl(base::UTF8ToUTF16(url.spec()));
   // HTMLDocument's constructor: a srcdoc document stays in no-quirks mode,
   // whatever its doctype.
@@ -1978,6 +1988,7 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
     arrays.previous = std::move(reloaded_from);
   }
   window_->SetCurrentHistoryItem(std::move(item));
+  document->RestoreScrollPosition();
   window_->Navigation()->InitializeForNewWindow(std::move(arrays));
   Top().NotifyNavigationApiOfDisposedEntries();
   TellOfLocalUrl(url);
@@ -3213,6 +3224,10 @@ void PageFrame::DidUpdateCurrentHistoryItem(const HistoryItem& item) {
   } else {
     history().UpdateCurrentItem(item);
   }
+}
+
+void PageFrame::DidSaveScrollState(const HistoryItem& item) {
+  history().SetCurrentScrollOffset(parent_ ? id_ : 0, item);
 }
 
 void PageFrame::DidChangeProtectUrlInNavigationApi(bool protect) {
@@ -4608,6 +4623,10 @@ Document* PageFrame::CommitNavigation(
   const FrameLoadType type =
       traversal ? FrameLoadType::kBackForward : LoadTypeOf(opening);
   pending_traversal_index_.reset();
+  if (Window::Current().HasDocument()) {
+    // The unload saves it too, but a reload's entry starts from this one.
+    Window::Current().GetDocument().EnsureNavigationScroll().SaveScrollState();
+  }
   const HistoryItem* const old_item = Window::Current().CurrentHistoryItem();
   const std::optional<HistoryItem> old_history_item =
       old_item ? std::optional<HistoryItem>(*old_item) : std::nullopt;
@@ -4811,7 +4830,7 @@ Document* PageFrame::CommitNavigation(
       IsInSameProcess(old_process, document.DefaultView()->Process());
   timing.is_reload = !traversal && !opening && provisional_request_.reload;
   timing.is_back_forward = traversal;
-  document.SetLoadedByTraversal(traversal);
+  document.SetLoadType(type);
   // The new document's entry, which the session history takes, before any of
   // its scripts runs. The isolate's current context is the old document's
   // again here.
@@ -4864,6 +4883,7 @@ Document* PageFrame::CommitNavigation(
                             : std::nullopt,
                         required_csp_, /*response_sandboxed=*/false));
     window.SetCurrentHistoryItem(item);
+    document.RestoreScrollPosition();
     window.Navigation()->InitializeForNewWindow(std::move(arrays));
     Top().ReleaseRecords(record);
     // A new entry may have dropped the oldest, which the top-level document
@@ -4878,6 +4898,7 @@ Document* PageFrame::CommitNavigation(
   // entries that it dropped, which no other document shows.
   history().TakeRemovedKeys();
   window.SetCurrentHistoryItem(item);
+  document.RestoreScrollPosition();
   window.Navigation()->InitializeForNewWindow(std::move(arrays));
   ReleaseRecords(window.DocumentId());
   return &document;

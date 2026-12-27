@@ -55,6 +55,7 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/heap_value_vector.h"
+#include "mitto/dom/navigation_scroll.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/visual_viewport.h"
@@ -119,10 +120,11 @@ void FrameScrolling::WillMoveInDocument(const Node& root) {
   }
 }
 
-void FrameScrolling::DidScroll() {
+void FrameScrolling::DidScroll(const ScrollableArea& area, ScrollType type) {
   has_scrolled_ = true;
   RequestLayouts();
   document_->DidScroll();
+  document_->EnsureNavigationScroll().DidScroll(area.IsViewport(), type);
 }
 
 void FrameScrolling::ClampScrollOffsets() {
