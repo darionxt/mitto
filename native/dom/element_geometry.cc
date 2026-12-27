@@ -82,6 +82,10 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // CSSOM View's members of Element, HTMLElement and HTMLImageElement that read
 // the geometry of boxes, as Blink's give them: each brings the document's
 // style and layout up to date first, maps the box through
@@ -95,6 +99,7 @@
 // Upstream: third_party/blink/renderer/core/html/html_image_element.cc
 // Upstream: third_party/blink/renderer/core/html/forms/image_input_type.cc
 // Upstream: third_party/blink/renderer/core/dom/document.cc
+// Upstream: third_party/blink/renderer/core/layout/forms/layout_fieldset.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_object.h
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 // Upstream: third_party/blink/renderer/core/scroll/scrollable_area.cc

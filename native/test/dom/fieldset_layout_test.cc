@@ -15,6 +15,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/box_tree.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_dialog_element.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_offset.h"
@@ -32,6 +33,7 @@
 #include "mitto/layout/layout_algorithm.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_input_node.h"
+#include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_result.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/layout/min_max_sizes.h"
@@ -1324,6 +1326,33 @@ TEST(FieldsetBoxesTest, LegendsThatChange) {
   EXPECT_EQ(document.Boxes(), "fieldset#f(legend#m *('a' b#b))");
   document.Remove(u"m");
   EXPECT_EQ(document.Boxes(), "fieldset#f(*('a' b#b))");
+}
+
+// A box in front of the legend that goes back into the tree looks at the next
+// node after the legend alone. It comes last if that has no box in the content.
+TEST(FieldsetBoxesTest, InFrontOfTheLegend) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><body><fieldset id=f><div id=x style='position: "
+      u"absolute'></div><legend id=l></legend><dialog id=d></dialog><div id=a>"
+      u"</div></fieldset>");
+  EXPECT_EQ(document.Boxes(), "fieldset#f(legend#l *(div#x div#a))");
+  const auto is_last = [&document] {
+    document.Update();
+    const LayoutObject& box = *document.ById(u"x").GetLayoutObject();
+    return !box.NextSibling() &&
+           box.PreviousSibling() == document.ById(u"a").GetLayoutObject();
+  };
+  document.SetStyle(u"x", u"");
+  EXPECT_TRUE(is_last());
+  // The box of the dialog is a child of the view.
+  auto& dialog = static_cast<HTMLDialogElement&>(document.ById(u"d"));
+  dialog.SetAttributeWithoutValidation(u"open", std::u16string());
+  dialog.SetIsModal(true);
+  EXPECT_EQ(document.Boxes(), "fieldset#f(legend#l *(div#x div#a))");
+  document.SetStyle(u"x", u"position: absolute");
+  EXPECT_TRUE(is_last());
+  document.SetStyle(u"x", u"float: left");
+  EXPECT_TRUE(is_last());
 }
 
 // The content's box stays with nothing in it.
