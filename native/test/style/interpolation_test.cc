@@ -1783,6 +1783,9 @@ TEST(InterpolationTest, FontWeights) {
   EXPECT_EQ(Between(kWeight, "bold", "900", 0.5), "800");
   EXPECT_EQ(Between(kWeight, "bold", "900", 2), "1000");
   EXPECT_EQ(Between(kWeight, "lighter", "900", 0), "100");
+  // A calculation that leaves the range is brought back into it first.
+  EXPECT_EQ(Between(kWeight, "calc(2000)", "500", 0.5), "750");
+  EXPECT_EQ(Between(kWeight, "calc(-500)", "500", 0.5), "250.5");
   EXPECT_EQ(OnTopOf("200", kWeight, {"100", kAdd}, {"200", kAdd}, 0.5), "350");
 }
 

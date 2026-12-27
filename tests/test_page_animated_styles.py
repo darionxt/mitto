@@ -212,6 +212,9 @@ _VALUE_CASES: list[tuple[str, str, str, dict[float, str]]] = [
     ("font-size", "['10px', '20px']", "", {0.3: "13px"}),
     ("font-size", "['initial', '23px']", "font-family: monospace", {0: "13px", 0.5: "18px"}),
     ("font-weight", "['bold', '900']", "", {0.5: "800"}),
+    # Unlike a stretch, a weight that a calculation takes out of the range is brought back into it first.
+    ("font-weight", "['calc(2000)', '500']", "", {0.5: "750"}),
+    ("font-weight", "['calc(-500)', '500']", "", {0.5: "250.5"}),
     ("font-stretch", "['ultra-condensed', 'condensed']", "", {0.5: "62.5%"}),
     ("font-stretch", "['calc(50% - 100%)', '100%']", "", {0: "0%", 0.5: "25%"}),
     ("font-style", "['normal', 'oblique 10deg']", "", {0: "normal", 0.25: "oblique 2.5deg", 1: "oblique 10deg"}),
