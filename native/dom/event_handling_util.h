@@ -1,0 +1,131 @@
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+//           (C) 2006 Alexey Proskuryakov (ap@webkit.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2011, 2012 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2008, 2009, 2011, 2012 Google Inc. All rights reserved.
+// Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
+// Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+//                     1999 Lars Knoll <knoll@kde.org>
+//                     1999 Antti Koivisto <koivisto@kde.org>
+//                     2000 Dirk Mueller <mueller@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+//           (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2009 Google Inc. All rights reserved.
+//           (C) 2000 Simon Hausmann <hausmann@kde.org>
+//           (C) 2000 Stefan Schimanski (1Stein@gmx.de)
+// Copyright (C) 2004, 2005, 2006, 2009 Apple Inc. All rights reserved.
+// Copyright (C) Research In Motion Limited 2011. All rights reserved.
+// Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+//                     1999 Lars Knoll <knoll@kde.org>
+//                     1999 Antti Koivisto <koivisto@kde.org>
+//                     2000 Simon Hausmann <hausmann@kde.org>
+//                     2000 Stefan Schimanski <1Stein@gmx.de>
+//                     2001 George Staikos <staikos@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2005 Alexey Proskuryakov <ap@nypop.com>
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2008 Eric Seidel <eric@webkit.org>
+// Copyright (C) 2008 Google Inc.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// What the managers of input events share: results, the frame that a point is
+// in, and the hit test at the mouse.
+//
+// Upstream: third_party/blink/renderer/core/input/event_handling_util.h
+// Upstream: third_party/blink/renderer/core/input/event_handling_util.cc
+// Upstream: third_party/blink/renderer/core/dom/document.cc
+// Upstream: third_party/blink/renderer/core/frame/local_frame.cc
+// Upstream: third_party/blink/renderer/core/frame/local_frame_view.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_embedded_content.cc
+
+#ifndef MITTO_DOM_EVENT_HANDLING_UTIL_H_
+#define MITTO_DOM_EVENT_HANDLING_UTIL_H_
+
+#include "mitto/dom/event_target.h"
+#include "mitto/dom/web_input_event.h"
+#include "mitto/layout/hit_test_request.h"
+#include "mitto/layout/hit_test_result.h"
+#include "ui/gfx/geometry/point_f.h"
+
+namespace mitto {
+
+class Document;
+class Frame;
+class Node;
+
+namespace event_handling_util {
+
+WebInputEventResult MergeEventResult(WebInputEventResult result_a,
+                                     WebInputEventResult result_b);
+WebInputEventResult ToWebInputEventResult(DispatchEventResult result);
+
+// PseudoElement::UltimateOriginatingElement(): the element that a
+// pseudo-element comes from, or `node` itself, as no pseudo-element has a
+// parent in the DOM here. One that has gone, as a listener may make it, comes
+// from none, and is given itself.
+Node& OriginatingNodeOf(Node& node);
+
+// The document that `frame` shows, or null.
+Document* DocumentOf(const Frame& frame);
+
+// LocalFrame::LocalFrameRoot(): the topmost of the frames around `frame` that
+// are all in its process.
+Frame& LocalRootOf(Frame& frame);
+
+// Whether the node, or the element that a pseudo-element comes from, is in a
+// document.
+bool IsInDocument(Node* node);
+
+// LocalFrameView::ConvertFromRootFrame(): the point of the viewport of
+// `frame` that is at `point_in_root_frame` of the viewport of LocalRootOf() it,
+// both in the pixels of the display.
+gfx::PointF ConvertFromRootFrame(const Frame& frame,
+                                 const gfx::PointF& point_in_root_frame);
+// The same from a point of the window's viewport, as the browser process finds
+// it for a frame of another process.
+gfx::PointF ConvertFromWindow(const Frame& frame,
+                              const gfx::PointF& point_in_window);
+
+// Document::PerformMouseEventHitTest(): what of the frame's document is at
+// `point_in_root_frame`, or nothing before the first layout, which the mouse
+// does not bring about.
+HitTestResult PerformMouseEventHitTest(
+    Document& document,
+    const gfx::PointF& point_in_root_frame,
+    HitTestRequest::HitTestRequestType request_type);
+
+// GetTargetSubframe(): the frame whose document is at the place of `result`,
+// inside the borders of the element that holds it, or null. It may be one that
+// Chrome has in another process, whose LocalFrame Blink has no pointer to.
+Frame* GetTargetSubframe(const HitTestResult& result);
+
+}  // namespace event_handling_util
+
+}  // namespace mitto
+
+#endif  // MITTO_DOM_EVENT_HANDLING_UTIL_H_
