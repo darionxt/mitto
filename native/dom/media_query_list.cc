@@ -97,17 +97,15 @@ MediaValues CurrentMediaValues(Window& window) {
   HTMLFrameOwnerElement* const owner = OwnerOf(window);
   MediaValues values;
   values.media_type = "screen";
-  // A frame's own viewport has the size that its window starts with.
   const gfx::SizeF viewport =
-      window.IsInFrame()
-          ? gfx::SizeF(start.viewport_width, start.viewport_height)
-          : PageAreaOf(start);
+      window.IsInFrame() ? window.ViewportSize() : PageAreaOf(start);
   values.viewport_width = viewport.width();
   values.viewport_height = viewport.height();
   values.device_width = start.screen_width;
   values.device_height = start.screen_height;
-  // The scale times the zoom, which a Machine holds at 100%.
-  values.device_pixel_ratio = static_cast<float>(start.scale);
+  // The scale times the zoom, which a Machine holds at 100%, and a frame's
+  // element's own.
+  values.device_pixel_ratio = window.LayoutZoomFactor();
   values.device_supports_hdr = false;
   values.color_bits_per_component = kColorBitsPerComponent;
   values.monochrome_bits_per_component = 0;
@@ -174,18 +172,32 @@ MediaValues CachedMediaValuesFor(Window& window) {
   return values;
 }
 
+bool MediaMatches(Window& window,
+                  const std::u16string& media,
+                  MediaValues (*values_of)(Window&)) {
+  const std::unique_ptr<MediaQuerySet> queries = ParseMediaQuerySet(
+      media, MediaQueryFeatures::From(
+                 bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+                     ->features()));
+  const auto evaluate = [&](MediaQueryResultFlags& flags) {
+    MediaValues values = values_of(window);
+    values.strict_mode = !window.GetDocument().InQuirksMode();
+    return MediaQueryEvaluator(values, &flags).Eval(*queries);
+  };
+  MediaQueryResultFlags flags;
+  const bool matches = evaluate(flags);
+  if (!flags.GoesByViewport() || !window.IsViewportSizeOutdated()) {
+    return matches;
+  }
+  window.UpdateViewportSize();
+  return evaluate(flags);
+}
+
 bool MediaAttributeMatches(const Document& document,
                            const std::u16string& media) {
   Window* const window = document.DefaultView();
-  if (media.empty() || !window) {
-    return true;
-  }
-  MediaValues values = MediaValuesFor(*window);
-  values.strict_mode = !document.InQuirksMode();
-  return MediaQueryEvaluator(values).Eval(*ParseMediaQuerySet(
-      media, MediaQueryFeatures::From(
-                 bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
-                     ->features())));
+  return media.empty() || !window ||
+         MediaMatches(*window, media, &MediaValuesFor);
 }
 
 // As Blink's MediaQueryMatcher::MatchMedia().
@@ -202,6 +214,15 @@ MediaQueryList* MediaQueryList::Create(Window* window,
     // The first layout of a frame's document brings the style of the frame's
     // element up to date, by which the queries go.
     document.UpdateStyleAndLayout();
+  }
+  if (HTMLFrameOwnerElement* const owner = OwnerOf(*window);
+      owner && owner->MayHaveBox()) {
+    const Window* const around = owner->GetDocument().DefaultView();
+    if (around && around->HadFrameSinceStyleChange()) {
+      // The first answer goes by the size that Chrome's last frame gave this
+      // one.
+      owner->GetDocument().UpdateStyleAndLayout();
+    }
   }
   const MediaQueryFeatures features = MediaQueryFeatures::From(
       bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features());
@@ -237,6 +258,9 @@ std::u16string MediaQueryList::Media() const {
 bool MediaQueryList::Matches() {
   if (HTMLFrameOwnerElement* const owner = OwnerOf(*window_);
       owner && owner->MayHaveBox()) {
+    // The element's box decides the size of the frame's viewport, and its style
+    // the color scheme, which that layout leaves alone if nothing shows it.
+    owner->GetDocument().UpdateStyleAndLayout();
     owner->GetDocument().UpdateStyleAndLayoutTreeForElement(*owner);
   }
   UpdateMatches();
@@ -252,7 +276,8 @@ bool MediaQueryList::MediaFeaturesChanged() {
 bool MediaQueryList::UpdateMatches() {
   MediaValues values = CurrentMediaValues(*window_);
   values.strict_mode = !window_->GetDocument().InQuirksMode();
-  const bool matches = MediaQueryEvaluator(values).Eval(*media_);
+  const bool matches =
+      MediaQueryEvaluator(values, &result_flags_).Eval(*media_);
   return std::exchange(matches_, matches) != matches;
 }
 

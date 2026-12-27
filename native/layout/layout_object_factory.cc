@@ -157,6 +157,7 @@
 #include "mitto/dom/html_canvas_element.h"
 #include "mitto/dom/html_elements.h"
 #include "mitto/dom/html_frame_owner_element.h"
+#include "mitto/dom/html_frame_set_element.h"
 #include "mitto/dom/html_image_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_plugin_element.h"
@@ -180,13 +181,13 @@
 #include "mitto/layout/grid/layout_grid.h"
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_embedded_content.h"
+#include "mitto/layout/layout_frame_set.h"
 #include "mitto/layout/layout_html_canvas.h"
 #include "mitto/layout/layout_image.h"
 #include "mitto/layout/layout_image_resource.h"
 #include "mitto/layout/layout_image_resource_style_image.h"
 #include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_media.h"
-#include "mitto/layout/layout_replaced.h"
 #include "mitto/layout/layout_ruby_as_block.h"
 #include "mitto/layout/layout_text.h"
 #include "mitto/layout/list/layout_inline_list_item.h"
@@ -648,7 +649,12 @@ LayoutObject* CreateLayoutObject(Element& element, const ComputedStyle& style) {
 
   // These two have a box whatever their display is.
   if (tag->second == Tag::kFrameset) {
-    return MakeGarbageCollected<LayoutReplaced>(&element);
+    if (const ContentData* const content = style.Content();
+        content && !content->IsNone()) {
+      return CreateForDisplay(element, style);
+    }
+    return MakeGarbageCollected<LayoutFrameSet>(
+        static_cast<HTMLFrameSetElement*>(&element));
   }
   if (tag->second == Tag::kFrame) {
     if (!static_cast<HTMLFrameOwnerElement&>(element).ContentFrame()) {
@@ -657,7 +663,7 @@ LayoutObject* CreateLayoutObject(Element& element, const ComputedStyle& style) {
     const Node* const parent = element.ParentNode();
     if (parent && parent->IsElementNode() &&
         static_cast<const Element*>(parent)->HasHTMLTagName(u"frameset")) {
-      return MakeGarbageCollected<LayoutReplaced>(&element);
+      return MakeGarbageCollected<LayoutFrame>(&element);
     }
     return CreateForDisplay(element, style);
   }

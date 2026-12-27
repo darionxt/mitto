@@ -37,6 +37,7 @@
 #include <string_view>
 
 #include "mitto/css/media_query.h"
+#include "mitto/css/media_query_evaluator.h"
 #include "mitto/css/media_query_parser.h"
 #include "mitto/css/media_values.h"
 #include "mitto/dom/event_target.h"
@@ -63,6 +64,13 @@ MediaValues MediaValuesFor(Window& window);
 // by fixed sizes in place of the initial font's, so that no font is loaded for
 // it.
 MediaValues CachedMediaValuesFor(Window& window);
+
+// Whether `media` matches `window` by what `values_of`, one of the two above,
+// says of it. If it goes by the viewport of a frame, that has the size of
+// Blink's last frame.
+bool MediaMatches(Window& window,
+                  const std::u16string& media,
+                  MediaValues (*values_of)(Window&));
 
 // Whether `media`, the media attribute of an element of `document`, matches
 // its window, as a MediaQueryEvaluator of the document's frame evaluates it:
@@ -92,6 +100,10 @@ class MediaQueryList final : public EventTarget {
   // What its matcher calls once a media feature may have changed: whether its
   // `change` is to fire.
   bool MediaFeaturesChanged();
+  // Whether the answers so far went by the viewport.
+  bool IsViewportDependent() const {
+    return result_flags_.is_viewport_dependent;
+  }
 
  protected:
   void ListenersChanged(std::u16string_view type) override;
@@ -104,6 +116,7 @@ class MediaQueryList final : public EventTarget {
   const cppgc::Member<Window> window_;
   const cppgc::Member<MediaQueryMatcher> matcher_;
   const std::unique_ptr<MediaQuerySet> media_;
+  MediaQueryResultFlags result_flags_;
   bool matches_ = false;
 };
 

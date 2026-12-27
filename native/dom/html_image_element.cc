@@ -486,8 +486,8 @@ ImageCandidate HTMLImageElement::FindBestFitImageFromPictureParent() {
                      base::Unretained(window))
                : SrcsetWarning();
     const ImageCandidate candidate = BestFitSourceForSrcsetAttribute(
-        window ? static_cast<float>(window->DevicePixelRatio()) : 1,
-        SourceSize(*source), *srcset, warn, AvailableImages());
+        window ? window->LayoutZoomFactor() : 1, SourceSize(*source), *srcset,
+        warn, AvailableImages());
     if (candidate.IsEmpty()) {
       continue;
     }
@@ -567,6 +567,10 @@ void HTMLImageElement::SelectSourceURL(
   if (!window) {
     return;
   }
+  if (FindAttribute(u"srcset") ||
+      AsHtmlElement<HTMLPictureElement>(ParentNode(), u"picture")) {
+    window->UpdateViewportSize();
+  }
   ImageCandidate candidate = FindBestFitImageFromPictureParent();
   if (candidate.IsEmpty()) {
     const float source_size = SourceSize(*this);
@@ -578,7 +582,7 @@ void HTMLImageElement::SelectSourceURL(
         },
         base::Unretained(window));
     candidate = BestFitSourceForImageAttributes(
-        static_cast<float>(window->DevicePixelRatio()), source_size,
+        window->LayoutZoomFactor(), source_size,
         src ? std::optional<std::u16string>(*src) : std::nullopt,
         srcset ? std::optional<std::u16string>(*srcset) : std::nullopt, warn,
         AvailableImages());

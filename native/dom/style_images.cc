@@ -511,7 +511,7 @@ const CssImageSetValue::Option* StyleImages::BestOptionOf(
   if (!window) {
     return nullptr;
   }
-  const double scale = window->DevicePixelRatio();
+  const double scale = window->LayoutZoomFactor();
   const CssImageSetValue::Option* best = nullptr;
   double best_resolution = 0;
   for (const CssImageSetValue::Option& option : set.Options()) {
