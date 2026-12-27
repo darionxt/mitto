@@ -82,6 +82,7 @@
 namespace mitto {
 
 class Element;
+class HTMLAreaElement;
 class Node;
 class PhysicalBoxFragment;
 
@@ -159,6 +160,10 @@ class HitTestResult {
   const NodeSet& ListBasedTestResult() const { return list_based_test_result_; }
 
  private:
+  // The area of its map that the point is in, where the node hit is an image
+  // that has one, or null.
+  HTMLAreaElement* ImageAreaForImage() const;
+
   // Whether a hit of a node that covers the location stops the test, and if
   // not, how it goes on.
   struct ListBasedBehavior {
