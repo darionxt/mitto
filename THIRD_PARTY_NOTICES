@@ -16778,6 +16778,8 @@ Files:
   native/dom/html_anchor_element.h
   native/dom/html_data_list_element.cc
   native/dom/html_data_list_element.h
+  native/dom/html_dimension.cc
+  native/dom/html_dimension.h
   native/dom/html_input_element.cc
   native/dom/html_input_element.h
   native/dom/html_link_element.cc
@@ -19181,6 +19183,8 @@ Files:
   native/layout/scrollable_area.h
   native/layout/scrollbars.cc
   native/layout/scrollbars.h
+  native/layout/snap_container.cc
+  native/layout/snap_container.h
   native/layout/sticky_position.cc
   native/layout/sticky_position.h
   native/style/style_resolver_state.cc
@@ -19473,6 +19477,8 @@ Files:
   native/dom/html_form_element.h
   native/dom/html_frame_owner_element.cc
   native/dom/html_frame_owner_element.h
+  native/dom/html_frame_set_element.cc
+  native/dom/html_frame_set_element.h
   native/dom/html_head_element.cc
   native/dom/html_head_element.h
   native/dom/html_heading_element.cc
@@ -19535,6 +19541,8 @@ Files:
   native/dom/inline_style_sheet_cache.h
   native/dom/input_type.cc
   native/dom/input_type.h
+  native/dom/intersection_observer_controller.cc
+  native/dom/intersection_observer_controller.h
   native/dom/keyboard_event.cc
   native/dom/keyboard_event.h
   native/dom/keyboard_event_manager.cc
@@ -19784,10 +19792,13 @@ Files:
   native/layout/outline_rects.h
   native/layout/paint_layer.cc
   native/layout/paint_layer.h
+  native/layout/paint_properties.cc
   native/layout/position_for_point.cc
   native/layout/position_for_point.h
   native/layout/scrollable_area.cc
   native/layout/scrollable_area.h
+  native/layout/snap_coordinator.cc
+  native/layout/snap_coordinator.h
   native/layout/sticky_position.cc
   native/layout/sticky_position.h
   native/layout/svg/layout_svg_block.cc
@@ -23455,6 +23466,8 @@ Files of mitto:
   native/dom/html_form_element.h
   native/dom/html_frame_owner_element.cc
   native/dom/html_frame_owner_element.h
+  native/dom/html_frame_set_element.cc
+  native/dom/html_frame_set_element.h
   native/dom/html_head_element.cc
   native/dom/html_head_element.h
   native/dom/html_heading_element.cc
@@ -23517,6 +23530,8 @@ Files of mitto:
   native/dom/inline_style_sheet_cache.h
   native/dom/input_type.cc
   native/dom/input_type.h
+  native/dom/intersection_observer_controller.cc
+  native/dom/intersection_observer_controller.h
   native/dom/keyboard_event.cc
   native/dom/keyboard_event.h
   native/dom/keyboard_event_manager.cc
@@ -23781,6 +23796,7 @@ Files of mitto:
   native/layout/outline_rects.h
   native/layout/paint_layer.cc
   native/layout/paint_layer.h
+  native/layout/paint_properties.cc
   native/layout/pointer_events_hit_rules.cc
   native/layout/pointer_events_hit_rules.h
   native/layout/position_for_point.cc
@@ -23791,6 +23807,10 @@ Files of mitto:
   native/layout/scrollable_area.h
   native/layout/scrollbars.cc
   native/layout/scrollbars.h
+  native/layout/snap_container.cc
+  native/layout/snap_container.h
+  native/layout/snap_coordinator.cc
+  native/layout/snap_coordinator.h
   native/layout/sticky_position.cc
   native/layout/sticky_position.h
   native/layout/svg/layout_svg_block.cc

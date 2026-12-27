@@ -154,8 +154,8 @@ bool CanHaveWhitespaceChildren(const ComputedStyle& style,
                                const AttachContext& context) {
   const LayoutObject& parent = *context.parent;
   if (parent.IsTable() || parent.IsTableRow() || parent.IsTableSection() ||
-      parent.IsLayoutTableCol() || parent.IsFlexibleBox() ||
-      parent.IsLayoutGrid() ||
+      parent.IsLayoutTableCol() || parent.IsFrameSet() ||
+      parent.IsFlexibleBox() || parent.IsLayoutGrid() ||
       (parent.IsSVG() && !parent.IsSVGTextOrInTextContent())) {
     if (!context.use_previous_in_flow || !context.previous_in_flow ||
         !context.previous_in_flow->IsText()) {
@@ -276,6 +276,9 @@ void CreateLayoutObjectFor(Element& element,
   parent.AddChild(new_layout_object, next_layout_object);
   if (new_layout_object->IsStickyPositioned()) {
     parent.View()->SetHasStickyBoxes(true);
+  }
+  if (style.ScrollInitialTarget() != EScrollInitialTarget::kNone) {
+    element.GetDocument().SetMayHaveScrollInitialTarget();
   }
 }
 

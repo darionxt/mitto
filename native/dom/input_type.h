@@ -62,8 +62,8 @@
 // first. The element keeps one object of a subclass for its type, and a new
 // one when its type attribute names another. Of Blink's InputTypeView, the
 // half that draws the control and handles its events, the same object has the
-// default actions of the keys that type nothing; typing comes later (roadmap,
-// M9), and nothing draws in a Page.
+// default actions of keys and what typing makes of the value; nothing draws in
+// a Page.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/input_type.h
 // Upstream: third_party/blink/renderer/core/html/forms/input_type.cc
@@ -94,6 +94,7 @@ class HTMLInputElement;
 class KeyboardEvent;
 class ShadowRoot;
 enum class TextControlSetValueSelection;
+enum class TextFieldEventBehavior;
 
 namespace bindings {
 class ExceptionState;
@@ -200,10 +201,11 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   // Whether a script may set the value to `value`.
   virtual bool CanSetValue(std::u16string_view value);
   // Sets the value that SanitizeValue() gave, as a script's setting of the
-  // value IDL attribute does, which fires no event. `value_changed` says
-  // whether it differs from the value before.
+  // value IDL attribute does, or a user's keys, which fire events.
+  // `value_changed` says whether it differs from the value before.
   virtual void SetValue(const std::u16string& sanitized_value,
                         bool value_changed,
+                        TextFieldEventBehavior event_behavior,
                         TextControlSetValueSelection selection);
 
   // The value as a text field shows it: a number's in the form of the locale.
@@ -211,6 +213,17 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   // takes the browser's rules against lookalikes, and a Page shows them as the
   // value has them.
   virtual std::u16string VisibleValue() const;
+  // The value for what a user has typed into the inner editor, before and
+  // after its sanitization, which leaves more to the user than a script's.
+  virtual std::u16string ConvertFromVisibleValue(
+      std::u16string_view visible) const;
+  virtual std::u16string SanitizeUserInputValue(
+      std::u16string_view proposed) const;
+  // InputTypeView's part in typing: what of `text` a command may insert, which
+  // is a line's and no more than the maxlength attribute lets in, and that a
+  // command has changed the inner editor.
+  virtual std::u16string FilterBeforeTextInserted(const std::u16string& text);
+  virtual void SubtreeHasChanged();
   // Fills `root`, the user agent's shadow root of the element, which is empty.
   // Only text fields have one: the parts of the others are not nodes yet
   // (user_agent_part.h).
@@ -249,11 +262,13 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   virtual void HandleKeydownEvent(KeyboardEvent& event);
   virtual void HandleKeypressEvent(KeyboardEvent& event);
   virtual void HandleKeyupEvent(KeyboardEvent& event);
+  // The search event of a search field, and nothing of another type.
+  virtual void DispatchSearchEvent();
   // InputTypeView's, before the element's blur event.
   virtual void HandleBlurEvent() {}
   // Whether `event`, which nothing has handled, submits the element's form, as
   // Enter's keypress does.
-  bool ShouldSubmitImplicitly(const Event& event) const;
+  virtual bool ShouldSubmitImplicitly(const Event& event) const;
   // Whether the element can show or hide a popover, as Blink's
   // SupportsPopoverTriggering() says: a button type's.
   virtual bool SupportsPopoverTriggering() const;
@@ -327,10 +342,10 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   virtual void SetValueAsDouble(
       double value,
       bindings::ExceptionState& exception_state) const;
-  virtual void SetValueAsDecimal(const Decimal& value) const;
+  virtual void SetValueAsDecimal(const Decimal& value,
+                                 TextFieldEventBehavior event_behavior) const;
   // stepUp(n) and, with -n, stepDown(n), as Blink's StepUp() runs them for a
-  // script, which fires no event: the stepping that keys and the mouse do
-  // comes with typing (roadmap, M9).
+  // script, which fires no event.
   void StepUp(double n, bindings::ExceptionState& exception_state);
   // Whether the type has an allowed value step, and that step, as Blink's
   // GetAllowedValueStep() gives them.
@@ -353,10 +368,11 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   virtual bool TypeMismatch() const;
   virtual bool ValueMissing(std::u16string_view value) const;
   virtual bool PatternMismatch(std::u16string_view value) const;
-  // tooLong and tooShort, which Blink sets only for a value the user edited:
-  // never in a Page until a person types in one (roadmap, M9).
-  bool TooLong() const { return false; }
-  bool TooShort() const { return false; }
+  // tooLong and tooShort, which only a value that the user edited is.
+  virtual bool TooLong() const;
+  virtual bool TooShort() const;
+  // Whether the user has typed what is no value of the type.
+  virtual bool HasBadInput() const;
   bool RangeUnderflow(std::u16string_view value) const;
   bool RangeOverflow(std::u16string_view value) const;
   // :in-range and :out-of-range, which a steppable type's value matches.
@@ -372,6 +388,10 @@ class InputType : public cppgc::GarbageCollected<InputType> {
  protected:
   // Space's keyup: a click, if the key has held the element down all along.
   void DispatchSimulatedClickIfActive(KeyboardEvent& event);
+
+  // The step of a user's key from the value, or from 0 without one, once up or
+  // down, as `n` is 1 or -1, which fires events.
+  void StepUpFromLayoutObject(int n);
 
   // Blink's AddWarningToConsole(): `format` with the value, as Blink's
   // JSONValue::QuoteString() quotes it, in place of its "{}".
@@ -417,11 +437,12 @@ class InputType : public cppgc::GarbageCollected<InputType> {
       const StepRange::StepDescription& description) const;
 
  private:
-  // Blink's ApplyStep() for a script's stepUp() and stepDown().
+  // Blink's ApplyStep(), which fires `beforeinput` first for a user's step.
   void ApplyStep(const Decimal& current,
                  bool current_was_invalid,
                  double count,
                  AnyStepHandling any_step_handling,
+                 TextFieldEventBehavior event_behavior,
                  bindings::ExceptionState& exception_state);
 
   const Type type_;

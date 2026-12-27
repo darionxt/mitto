@@ -540,14 +540,13 @@ const HTMLElement* HtmlElementOf(const LayoutBox& box) {
 // apart from an image here.
 bool IsImageOrSvgRoot(const LayoutBox& box) {
   const HTMLElement* const element = HtmlElementOf(box);
-  return !element ||
-         std::ranges::none_of(
-             std::to_array<std::u16string_view>(
-                 {u"audio", u"canvas", u"embed", u"fencedframe", u"frame",
-                  u"frameset", u"iframe", u"object", u"video"}),
-             [element](std::u16string_view name) {
-               return element->LocalName() == name;
-             });
+  return !element || std::ranges::none_of(
+                         std::to_array<std::u16string_view>(
+                             {u"audio", u"canvas", u"embed", u"fencedframe",
+                              u"frame", u"iframe", u"object", u"video"}),
+                         [element](std::u16string_view name) {
+                           return element->LocalName() == name;
+                         });
 }
 
 // CanPaintMultipleFragments(): the fragments of an inline box are its parts on
