@@ -191,9 +191,9 @@ bool DispatchCopyOrCutEvent(Document& document,
 }
 
 // Whether a listener of the beforeinput event lets the command go on.
-bool DispatchBeforeInput(Document& document,
-                         InputEvent::Kind kind,
-                         DataTransfer* data_transfer) {
+bool DispatchBeforeInputOfCommand(Document& document,
+                                  InputEvent::Kind kind,
+                                  DataTransfer* data_transfer) {
   Element* const target =
       FindEventTarget(document, EditorCommandSource::kKeyBinding);
   // A listener may take the document's frame away.
@@ -277,8 +277,8 @@ void Cut(Document& document, EditorCommandSource source) {
   }
   WriteSelection(document);
   if (is_by_key &&
-      !DispatchBeforeInput(document, InputEvent::Kind::kDeleteByCut,
-                           /*data_transfer=*/nullptr)) {
+      !DispatchBeforeInputOfCommand(document, InputEvent::Kind::kDeleteByCut,
+                                    /*data_transfer=*/nullptr)) {
     return;
   }
 
@@ -324,8 +324,8 @@ void PasteByKey(Document& document, bool is_plain_text) {
                 DataTransfer::DataTransferType::kCopyAndPaste,
                 DataTransfer::DataTransferAccessPolicy::kReadable,
                 DataObject::Create());
-  if (!DispatchBeforeInput(document, InputEvent::Kind::kInsertFromPaste,
-                           data_transfer) ||
+  if (!DispatchBeforeInputOfCommand(
+          document, InputEvent::Kind::kInsertFromPaste, data_transfer) ||
       clipboard.SequenceNumber() != sequence_number) {
     return;
   }
