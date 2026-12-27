@@ -295,7 +295,10 @@ Node* NextLayoutSibling(const Node& node) {
 }
 
 LayoutObject* NextSiblingLayoutObject(const Node& node) {
-  LayoutObject* const next = NextSiblingLayoutObjectInternal(node);
+  return InsertionPointFor(NextSiblingLayoutObjectInternal(node));
+}
+
+LayoutObject* InsertionPointFor(LayoutObject* next) {
   // A text that is in an anonymous inline box for `display: contents`
   // (LayoutTreeBuilderForText) stands for that box. Otherwise every AddChild()
   // would have to walk up to find the right parent and siblings.

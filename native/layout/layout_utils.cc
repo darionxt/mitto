@@ -234,8 +234,8 @@ LayoutCacheStatus CalculateSizeBasedLayoutCacheStatusWithGeometry(
         return kIndefiniteSize;
       }
 
-      // Grid/flex can have their children calculate their
-      // size based on their parent's final block-size. E.g.
+      // Grid/flex/fieldset can have their children calculate their size based
+      // on their parent's final block-size. E.g.
       //
       // <div style="display: flex;">
       //   <div style="display: flex;"> <!-- or "display: grid;" -->
@@ -256,7 +256,8 @@ LayoutCacheStatus CalculateSizeBasedLayoutCacheStatusWithGeometry(
       if (old_space.IsFixedBlockSize() ||
           (old_space.IsBlockAutoBehaviorStretch() &&
            style.LogicalHeight().HasAuto())) {
-        if (node.IsFlexibleBox() || node.IsGrid()) {
+        if (node.IsFlexibleBox() || node.IsGrid() ||
+            node.IsFieldsetContainer()) {
           return kIndefiniteSize;
         }
       }

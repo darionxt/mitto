@@ -81,6 +81,8 @@ Node* FirstLayoutChild(const Node& node);
 Node* NextLayoutSibling(const Node& node);
 // The box that a new one of `node` goes in front of, or null for none.
 LayoutObject* NextSiblingLayoutObject(const Node& node);
+// What that is where `next`, which may be null, is the box of the next node.
+LayoutObject* InsertionPointFor(LayoutObject* next);
 
 // ComputedStyle::IsRenderedInTopLayer(), for an element or a backdrop with
 // `style`.

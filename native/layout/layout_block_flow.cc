@@ -341,7 +341,8 @@ bool LayoutBlockFlow::CreatesNewFormattingContext() const {
          ShouldApplyPaintContainment() || ShouldApplyLayoutContainment() ||
          Style().IsContainerForSizeContainerQueries() ||
          Style().HasLineClamp() || Style().SpecifiesColumns() ||
-         Style().GetColumnSpan() == EColumnSpan::kAll || IsSemiReplaced();
+         Style().GetColumnSpan() == EColumnSpan::kAll || IsSemiReplaced() ||
+         IsRenderedLegend();
 }
 
 bool LayoutBlockFlow::CanMergeWith(const LayoutBoxModelObject& other) const {
@@ -418,35 +419,33 @@ void LayoutBlockFlow::MakeChildrenNonInline(LayoutObject* insertion_point) {
   }
 }
 
+bool LayoutBlockFlow::AllowsColumns() const {
+  // Ruby elements manage child insertion in a special way. The block of an
+  // image's alternative text should not become a multicol container.
+  const Element* const element = GetElement();
+  return !IsRuby() && !(element && element->HasHTMLTagName(u"img"));
+}
+
 void LayoutBlockFlow::UpdateForMulticol() {
   const auto ShouldBeMulticol = [this]() -> bool {
-    // Blink's AllowsColumns(): not in a ruby, nor in the block of an image's
-    // alternative text.
-    if (!Style().SpecifiesColumns() || IsRuby()) {
+    if (!Style().SpecifiesColumns() || !AllowsColumns()) {
       return false;
-    }
-    const Node* const node = GetNode();
-    if (!node || !node->IsElementNode()) {
-      return true;
-    }
-    const auto& element = static_cast<const Element&>(*node);
-    if (!element.IsHTMLElement()) {
-      return true;
     }
 
     // Multicol is applied to the anonymous content box child of a fieldset, not
     // the fieldset itself, and the fieldset code will make sure that any
-    // relevant multicol properties are copied to said child. That box is not
-    // here yet.
-    if (element.HasHTMLTagName(u"img") || element.HasHTMLTagName(u"fieldset")) {
+    // relevant multicol properties are copied to said child.
+    if (IsFieldset()) {
       return false;
     }
 
     // Form controls are replaced content (also when implemented as a regular
     // block), and are therefore not supposed to support multicol. Buttons
     // contain regular flow content, though, so columns apply there.
-    return !static_cast<const HTMLElement&>(element).IsFormControlElement() ||
-           element.HasHTMLTagName(u"button");
+    const Element* const element = GetElement();
+    return !element || !element->IsHTMLElement() ||
+           !static_cast<const HTMLElement*>(element)->IsFormControlElement() ||
+           element->HasHTMLTagName(u"button");
   };
 
   const bool should_be_multicol = ShouldBeMulticol();

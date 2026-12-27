@@ -3,7 +3,7 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // What a layout algorithm keeps in the break token of its box for the next
-// fragment. In Blink flexible boxes, grids and fieldsets have such data too.
+// fragment. In Blink flexible boxes and grids have such data too.
 //
 // Upstream: third_party/blink/renderer/core/layout/break_token_algorithm_data.h
 
@@ -24,6 +24,7 @@ class BreakTokenAlgorithmData
     kTableData,
     kTableRowData,
     kMulticolData,
+    kFieldsetData,
   };
 
   BreakTokenAlgorithmData(const BreakTokenAlgorithmData&) = delete;
