@@ -186,20 +186,6 @@ Document* DocumentOf(const Frame& frame) {
   return window && window->HasDocument() ? window->Document() : nullptr;
 }
 
-Frame& LocalRootOf(Frame& frame) {
-  Frame* root = &frame;
-  while (Frame* const parent = root->Parent()) {
-    const Window* const window = root->DomWindow();
-    const Window* const parent_window = parent->DomWindow();
-    if (window && parent_window &&
-        !IsInSameProcess(window->Process(), parent_window->Process())) {
-      break;
-    }
-    root = parent;
-  }
-  return *root;
-}
-
 bool IsInDocument(Node* node) {
   return node && OriginatingNodeOf(*node).IsConnected();
 }
