@@ -310,6 +310,8 @@
         mask: around(mask, at(-10, 60, 50, 50)),
         mask_fixed: around(mask, fixed(0, 0, 40, 40)),
         mask_no_clip: around("mask: linear-gradient(black, black) no-clip", at(-10, 60, 50, 50)),
+        mask_no_clip_in_hidden: `<div style="width: 30px; height: 30px; overflow: hidden"><div style="width: 100px;
+          height: 80px; mask: linear-gradient(black, black) no-clip">${at(0, 0, 200, 200)}</div></div>`,
         mask_inline: `<div style="font-size: 0"><span style="padding-top: 10px; ${mask}"><span id=t style="display:
           inline-block; position: relative; left: 10px; width: 30px; height: 10px"></span></span></div>`,
         mask_outset: around(
