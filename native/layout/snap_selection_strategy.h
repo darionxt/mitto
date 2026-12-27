@@ -1,11 +1,13 @@
 // Copyright 2018 The Chromium Authors
+// Copyright 2020 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
 // Which snap positions a scroll takes: those of a scroll to a position, of one
-// by a distance, and of a layout. A scroll by a page, which only a key asks
-// for, is not here.
+// by a distance or a page, and of a layout.
 //
+// Upstream: cc/input/scroll_utils.cc
+// Upstream: cc/input/scroll_utils.h
 // Upstream: cc/input/snap_selection_strategy.cc
 // Upstream: cc/input/snap_selection_strategy.h
 
@@ -17,6 +19,7 @@
 
 #include "mitto/layout/scroll_snap_data.h"
 #include "ui/gfx/geometry/point_f.h"
+#include "ui/gfx/geometry/size.h"
 #include "ui/gfx/geometry/vector2d_f.h"
 
 namespace mitto {
@@ -46,6 +49,13 @@ class SnapSelectionStrategy {
   static std::unique_ptr<SnapSelectionStrategy> CreateForDisplacement(
       const gfx::PointF& current_position,
       const gfx::Vector2dF& displacement);
+  // A scroll by a page of `page_size`, which `displacement` is a step of: the
+  // nearest position to its end among those at least 40% of a page and at most
+  // a whole one away, or if there is none, among all in its direction.
+  static std::unique_ptr<SnapSelectionStrategy> CreateForPageScroll(
+      const gfx::PointF& current_position,
+      const gfx::Vector2dF& displacement,
+      const gfx::Size& page_size);
   // A layout: the areas that the container is snapped to, or if they are gone,
   // the nearest position.
   static std::unique_ptr<SnapSelectionStrategy> CreateForTargetElement(

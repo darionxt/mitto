@@ -35,6 +35,7 @@
 #include "mitto/dom/editing_fragments.h"
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/event_target.h"
+#include "mitto/dom/focus_controller.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_selection.h"
 #include "mitto/dom/input_event.h"
@@ -47,6 +48,7 @@
 #include "mitto/dom/typing_command.h"
 #include "mitto/dom/visible_selection.h"
 #include "mitto/dom/window.h"
+#include "mitto/layout/scroll_into_view_util.h"
 #include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
@@ -79,15 +81,25 @@ VisibleSelection SelectionForTextEvent(Document& document,
   return VisibleSelection(selection);
 }
 
+// Editor::RevealSelectionAfterEditingOperation().
+void RevealSelection(Document& document) {
+  document.EnsureFrameSelection().RevealSelection(
+      ScrollAlignment::ToEdgeIfNeeded());
+}
+
 // Editor::InsertLineBreak() and Editor::InsertParagraphSeparator().
 bool InsertNewline(Document& document, bool is_line_break) {
   const VisibleSelection selection = VisibleSelectionOf(document);
   if (!selection.RootEditableElement()) {
     return false;
   }
-  return is_line_break || !IsRichlyEditablePosition(selection.Anchor())
-             ? TypingCommand::InsertLineBreak(document)
-             : TypingCommand::InsertParagraphSeparator(document);
+  if (!(is_line_break || !IsRichlyEditablePosition(selection.Anchor())
+            ? TypingCommand::InsertLineBreak(document)
+            : TypingCommand::InsertParagraphSeparator(document))) {
+    return false;
+  }
+  RevealSelection(document);
+  return true;
 }
 
 // Editor::InsertTextWithoutSendingTextEvent().
@@ -99,7 +111,19 @@ bool InsertText(Document& document, const TextEvent& event) {
   EditingState editing_state;
   TypingCommand::InsertText(document, event.Data(), selection.AsSelection(),
                             editing_state);
-  return !editing_state.IsAborted();
+  if (editing_state.IsAborted()) {
+    return false;
+  }
+  // That of the frame with the focus, which a listener may have moved.
+  Document& edited = selection.Start().AnchorNode()->GetDocument();
+  if (Frame* const frame = edited.GetFrame()) {
+    Window* const window =
+        frame->GetFocusController().FocusedOrMainFrame().DomWindow();
+    if (window && window->HasDocument()) {
+      RevealSelection(window->GetDocument());
+    }
+  }
+  return true;
 }
 
 // Editor::ReplaceSelectionWithFragment() and
@@ -120,6 +144,7 @@ void Paste(Document& document, const TextEvent& event) {
                                        .prevent_nesting = true},
       InputEvent::Kind::kInsertFromPaste, event.GetDataTransfer())
       ->Apply();
+  RevealSelection(document);
 }
 
 }  // namespace

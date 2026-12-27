@@ -83,6 +83,32 @@ _MOVED_CONTROLS: list[tuple[str, str, str, dict[str, Any]]] = [
         {"value": "x", "selectedIndex": 0, "validationMessage": ""},
     ),
 ]
+# Runs insertHTML with a text and an image in places that take no text, and then in those that take the text alone, and
+# gives what is left in each. An image that was asked for puts the name of its place into `seen`, as it is none.
+_IMAGES_SCRIPT = """(() => {
+  window.seen = [];
+  const left = {};
+  const run = (name, body) => {
+    document.body.innerHTML = body;
+    const place = document.body.firstChild;
+    place.focus();
+    if (place.setSelectionRange) place.setSelectionRange(1, 1);
+    else getSelection().collapse(place.firstChild, 1);
+    const markup = `x<img src="/${name}.png" onerror="seen.push('${name}')">`;
+    const returned = document.execCommand("insertHTML", false, markup);
+    left[name] = `${returned} ${place.value ?? place.innerHTML}`;
+  };
+  run("read-only", '<input value="ab" readonly>');
+  run("not-editable", "<div tabindex=0>ab</div>");
+  run("plain", '<div contenteditable="plaintext-only">ab</div>');
+  run("input", '<input value="ab">');
+  run("textarea", "<textarea>ab</textarea>");
+  return JSON.stringify(left);
+})()"""
+_SEEN_SCRIPT = """new Promise((resolve) => {
+  const look = () => (seen.length < 3 ? setTimeout(look, 10) : resolve(JSON.stringify(seen.sort())));
+  look();
+})"""
 
 
 @pytest.fixture(scope="module")
@@ -110,3 +136,17 @@ def test_a_control_that_moves_with_its_paragraph_starts_anew(native_library: Any
         for markup, change, moved, control in _MOVED_CONTROLS:
             result = page.evaluate(f"({_JOIN_SCRIPT})({json.dumps(markup)}, {change})", timeout=_TIMEOUT_SECONDS)
             assert json.loads(result) == [f"<p>ab{moved}c</p>", control], markup
+
+
+def test_insert_html_asks_for_an_image_that_does_not_go_in(native_library: Any) -> None:
+    """Chrome for Testing 157.0.8103.79 on a Mac did so too: the markup is parsed in the document."""
+    with empty_page() as page:
+        left = json.loads(page.evaluate(_IMAGES_SCRIPT, timeout=_TIMEOUT_SECONDS))
+        assert left == {
+            "read-only": "false ab",
+            "not-editable": "false ab",
+            "plain": "true axb",
+            "input": "true axb",
+            "textarea": "true axb",
+        }
+        assert json.loads(page.evaluate(_SEEN_SCRIPT, timeout=_TIMEOUT_SECONDS)) == ["input", "plain", "textarea"]

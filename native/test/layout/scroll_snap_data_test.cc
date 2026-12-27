@@ -21,6 +21,7 @@
 #include "mitto/test/unit_test.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/size.h"
 #include "ui/gfx/geometry/vector2d_f.h"
 
 namespace mitto {
@@ -111,6 +112,14 @@ std::string SnapAfterStep(const SnapContainerData& container,
                           const gfx::Vector2dF& step) {
   return Snap(container,
               SnapSelectionStrategy::CreateForDirection(position, step));
+}
+
+std::string SnapAfterPage(const SnapContainerData& container,
+                          const gfx::PointF& position,
+                          const gfx::Vector2dF& displacement,
+                          const gfx::Size& page_size) {
+  return Snap(container, SnapSelectionStrategy::CreateForPageScroll(
+                             position, displacement, page_size));
 }
 
 std::string SnapToTargets(SnapContainerData& container,
@@ -295,6 +304,44 @@ TEST(ScrollSnapDataTest, NothingInTheDirection) {
   EXPECT_EQ(SnapAfterStep(proximity, gfx::PointF(650, 0), step), "none to 0,0");
   EXPECT_EQ(SnapBy(proximity, gfx::PointF(650, 10), displacement),
             "none to 0,0");
+}
+
+TEST(ScrollSnapDataTest, ScrollByAPage) {
+  // An area at each of `tops`, whose number is the place in the list.
+  const auto container = [](const std::vector<float>& tops) {
+    std::vector<SnapAreaData> areas;
+    for (const float top : tops) {
+      areas.push_back(
+          Area(areas.size() + 1, kStart, gfx::RectF(0, top, 100, 10)));
+    }
+    return Container(SnapAxis::kY, gfx::RectF(0, 0, 200, 200),
+                     gfx::PointF(0, 2000), areas);
+  };
+  const gfx::Size page_size(200, 200);
+  const gfx::Vector2dF down(0, 175);
+  // The nearest one to the end of the step, but none that is further than a
+  // page or nearer than 40% of one if another is between.
+  EXPECT_EQ(SnapAfterPage(container({0, 100, 150, 190, 210}), gfx::PointF(),
+                          down, page_size),
+            "aligned 0,190 to 0,4");
+  EXPECT_EQ(
+      SnapAfterPage(container({0, 85, 201}), gfx::PointF(), down, page_size),
+      "aligned 0,85 to 0,2");
+  EXPECT_EQ(
+      SnapAfterPage(container({0, 79, 400}), gfx::PointF(), down, page_size),
+      "aligned 0,79 to 0,2");
+  EXPECT_EQ(
+      SnapAfterPage(container({0, 79, 220}), gfx::PointF(), down, page_size),
+      "aligned 0,220 to 0,3");
+  EXPECT_EQ(SnapAfterPage(container({0, 500}), gfx::PointF(), down, page_size),
+            "aligned 0,500 to 0,2");
+  EXPECT_EQ(SnapAfterPage(container({0, 300, 420, 500}), gfx::PointF(0, 500),
+                          gfx::Vector2dF(0, -175), page_size),
+            "aligned 0,300 to 0,2");
+  // Nothing is on the way.
+  EXPECT_EQ(
+      SnapAfterPage(container({0, 500}), gfx::PointF(0, 500), down, page_size),
+      "aligned 0,500 to 0,2");
 }
 
 TEST(ScrollSnapDataTest, AreaToStopAt) {
