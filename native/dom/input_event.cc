@@ -85,6 +85,15 @@ InputEvent::Kind KindOfName(std::u16string_view name) {
   return InputEvent::Kind::kNone;
 }
 
+bindings::UIEventInit BeforeInputInit(InputEvent::Kind kind) {
+  bindings::UIEventInit init;
+  init.bubbles = true;
+  // InputTypeIsCancelable().
+  init.cancelable = kind != InputEvent::Kind::kInsertCompositionText;
+  init.composed = true;
+  return init;
+}
+
 }  // namespace
 
 // static
@@ -101,23 +110,30 @@ InputEvent* InputEvent::CreateBeforeInput(
     Kind kind,
     const std::optional<std::u16string>& data,
     Range* target_range) {
-  bindings::UIEventInit init;
-  init.bubbles = true;
-  // InputTypeIsCancelable().
-  init.cancelable = kind != Kind::kInsertCompositionText;
-  init.composed = true;
-  return bindings::MakeGarbageCollected<InputEvent>(u"beforeinput", init, kind,
-                                                    data, target_range);
+  return bindings::MakeGarbageCollected<InputEvent>(
+      u"beforeinput", BeforeInputInit(kind), kind, data,
+      /*data_transfer=*/nullptr, target_range);
+}
+
+// static
+InputEvent* InputEvent::CreateBeforeInput(Kind kind,
+                                          mitto::DataTransfer* data_transfer,
+                                          Range* target_range) {
+  return bindings::MakeGarbageCollected<InputEvent>(
+      u"beforeinput", BeforeInputInit(kind), kind, std::nullopt, data_transfer,
+      target_range);
 }
 
 // static
 InputEvent* InputEvent::CreateInput(Kind kind,
-                                    const std::optional<std::u16string>& data) {
+                                    const std::optional<std::u16string>& data,
+                                    mitto::DataTransfer* data_transfer) {
   bindings::UIEventInit init;
   init.bubbles = true;
   init.composed = true;
-  return bindings::MakeGarbageCollected<InputEvent>(u"input", init, kind, data,
-                                                    nullptr);
+  return bindings::MakeGarbageCollected<InputEvent>(
+      u"input", init, kind, data_transfer ? std::nullopt : data, data_transfer,
+      /*target_range=*/nullptr);
 }
 
 InputEvent::InputEvent(const std::u16string& type,
@@ -141,8 +157,13 @@ InputEvent::InputEvent(const std::u16string& type,
                        const bindings::UIEventInit& init,
                        Kind kind,
                        const std::optional<std::u16string>& data,
+                       mitto::DataTransfer* data_transfer,
                        Range* target_range)
-    : UIEvent(type, init), kind_(kind), data_(data), is_composing_(false) {
+    : UIEvent(type, init),
+      kind_(kind),
+      data_(data),
+      data_transfer_(data_transfer),
+      is_composing_(false) {
   if (target_range) {
     ranges_.push_back(target_range);
   }
