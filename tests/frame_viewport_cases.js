@@ -892,6 +892,62 @@
     });
   }
 
+  // Styles that go by a layout have the document laid out at the end of its parse, and those around it first.
+  const sized = "<style>div { container-type: inline-size }</style><div><p>a</p></div>";
+  for (const [name, html] of Object.entries({
+    "a container": sized,
+    "a container and a query": `${sized}<style>@container (min-width: 1px) { p { color: red } }</style>`,
+    "a query without a container": "<style>@container (min-width: 1px) { p { color: red } }</style><p>a</p>",
+    "an anchor": "<style>div { anchor-name: --a } p { position: absolute; left: anchor(--a right, 1px) }</style><div>a</div><p>a</p>",
+  })) {
+    await first(`srcdoc with ${name}, between two frames`, async () => {
+      await message();
+      await message();
+      return appended({ srcdoc: `${head}${html}<script>parent.report(window)</script>` });
+    });
+    await first(`srcdoc with ${name}, between two frames, and a listener from its load on`, async (tell) => {
+      await message();
+      await message();
+      const element = appended({ srcdoc: head + html });
+      element.onload = () => tell(element.contentWindow);
+      return element;
+    });
+  }
+
+  // What a frame's document loads for its styles, which Chrome makes for the size that the frame has by then.
+  let loads = 0;
+  const narrowOrWide = "p { background-image: url(/narrow-KEY.png) } @container (min-width: 150px) { p { background-image: url(/wide-KEY.png) } }";
+  const inContainer = `<style>div { container-type: inline-size } ${narrowOrWide}</style><div><p>a</p></div>`;
+  const loaded = (name, html, act, inner = (element) => element) =>
+    run(`loads: ${name}`, async () => {
+      const key = `loads${++loads}`;
+      const element = await act(html.replaceAll("KEY", key));
+      const names = () => inner(element).contentWindow.performance.getEntriesByType("resource")
+        .map((entry) => entry.name.split("/").at(-1)).filter((file) => file.includes(key));
+      for (let i = 0; i < 200 && !names().length; i++) await frame();
+      await frames(5);
+      return names().map((file) => file.replace(`-${key}`, "")).join(", ") || "nothing";
+    });
+  const later = async (html, attributes = {}) => {
+    const element = appended(attributes);
+    await frames(3);
+    element.srcdoc = head + html;
+    return element;
+  };
+  await loaded("an image by a container query", inContainer, (html) => appended({ srcdoc: head + html }));
+  await loaded("an image by a container query, in a later document", inContainer, (html) => later(html));
+  await loaded("an image by a container query, in a second document", inContainer, (html) => later(html, { srcdoc: head }));
+  await loaded("an image by a container query, whose style is read at once", inContainer, (html) =>
+    appended({ srcdoc: `${head}${html}<script>getComputedStyle(document.querySelector("p")).color</script>` }));
+  await loaded("an image by a container query, in a frame of a frame", inContainer, async (html) => {
+    const element = appended({ srcdoc: `${head}<iframe width=180 height=50></iframe>` });
+    await new Promise((resolve) => { element.onload = resolve; });
+    element.contentDocument.querySelector("iframe").srcdoc = head + html;
+    return element;
+  }, (element) => element.contentDocument.querySelector("iframe"));
+  await loaded("an image by the query of a container in a narrow box", inContainer.replace("div {", "div { width: 100px;"), (html) =>
+    appended({ srcdoc: head + html }));
+
   // Transitions in a frame, which start from the size that it had in Chrome's last frame.
   const moving = "width: 50vw; transition: width 100s linear";
   const started = (w) =>
@@ -963,6 +1019,42 @@
       const element = appended({ srcdoc: `${head}${html}<p style="${moving}">`, ...attributes });
       const isInTime = loadsBeforeNextFrame(element);
       await after(element);
+      await frames(5);
+      return [started(element.contentWindow), await isInTime];
+    }));
+  }
+
+  // One that comes after a frame of the page has its size from the start, and one that waits for a layout has it with that.
+  for (const [name, html, act] of [
+    ["a later document", `<p style="${moving}">`, later],
+    ["a later document with a sheet", `<style>p { ${moving} }</style><p>`, later],
+    ["a second document", `<p style="${moving}">`, (page) => later(page, { srcdoc: head })],
+    ["a later document whose style is read at once",
+      `<p style="${moving}"><script>getComputedStyle(document.querySelector("p")).width</script>`, later],
+    ["a later document in a box that is laid out", `<p style="${moving}">`, async (page) => {
+      const element = appended({});
+      await frames(3);
+      element.offsetWidth;
+      element.srcdoc = head + page;
+      return element;
+    }],
+  ]) {
+    await run(`transition: ${name}`, async () => {
+      const element = await act(html);
+      await new Promise((resolve) => { element.onload = resolve; });
+      await frames(5);
+      return started(element.contentWindow);
+    });
+  }
+  for (const [name, html] of Object.entries({
+    "in a container": `<div style="container-type: inline-size"><p style="width: 50cqw; transition: width 100s linear"></div>`,
+    "beside a container": `<p style="${moving}"></p><div style="container-type: inline-size"><p></p></div>`,
+  })) {
+    await run(`transition: a new document, ${name}`, () => untilLoadedInTime(async () => {
+      await message();
+      await message();
+      const element = appended({ srcdoc: head + html });
+      const isInTime = loadsBeforeNextFrame(element);
       await frames(5);
       return [started(element.contentWindow), await isInTime];
     }));

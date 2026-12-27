@@ -6,8 +6,9 @@ twice for the same script on the same page, or Chrome 157.0.8103.39 on Windows w
 `innerWidth` after another zoom still goes by the old one. tests/data/frame_viewport_cases.json has both. The cases are
 the sizes of frames by the boxes of their elements, those of objects by the SVG documents in them, what a frame reads
 before the document around it has laid out, without a box and after a navigation, the zoom of those elements, and what
-another size does and in which order: `resize`, media queries and viewport units. Each frame has the page's site. No
-value depends on a font or a scrollbar. docs/runtime.md, "Frames", says what a Page does.
+another size does and in which order: `resize`, media queries and viewport units, and what a document that has just come
+makes of its first size: `resize`, transitions and the images that its container queries load. Each frame has the page's
+site. No value depends on a font or a scrollbar. docs/runtime.md, "Frames", says what a Page does.
 """
 
 import http.server

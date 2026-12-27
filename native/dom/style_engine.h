@@ -386,6 +386,14 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // can tell whether the styles are up to date.
   bool StyleAffectedByLayout() const { return style_affected_by_layout_; }
   void SetStyleAffectedByLayout() { style_affected_by_layout_ = true; }
+  // LayoutUpgrade::ShouldUpgrade() for any update so far. Blink lays out for
+  // some styles that are right here without a layout: for what is in a size
+  // container, whether or not a rule asks for its size, and for a rule that
+  // asks for one where there is none.
+  bool HadLayoutUpgradeInBlink() const {
+    return had_layout_upgrade_in_blink_ || style_affected_by_layout_;
+  }
+  void SetHadLayoutUpgradeInBlink() { had_layout_upgrade_in_blink_ = true; }
   // What the root element and the viewport start from.
   const ComputedStyle& InitialStyleForElement() const {
     return *initial_element_style_;
@@ -588,6 +596,7 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   scoped_refptr<const ComputedStyle> initial_element_style_;
   ColorSchemeFlags page_color_schemes_ = ColorSchemeFlags::kNormal;
   bool style_affected_by_layout_ = false;
+  bool had_layout_upgrade_in_blink_ = false;
   bool has_new_position_try_rules_ = false;
 
   uint64_t made_style_count_ = 0;
