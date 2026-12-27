@@ -171,8 +171,11 @@ LayoutUnit InlineOffsetOutside(const LayoutObject& marker,
   // InlineMarginsForOutside(). The end margin only takes back the rest, so that
   // the marker takes no room.
   const ComputedStyle& style = marker.Style();
-  if (!style.Content() &&
-      GeneratesImage(ListItemOf(marker).Style(), marker.GetDocument())) {
+  if (style.Content()) {
+    // Even if a counter of its own starts it with a symbol.
+    return -marker_inline_size;
+  }
+  if (GeneratesImage(ListItemOf(marker).Style(), marker.GetDocument())) {
     return -marker_inline_size - kMarkerPadding;
   }
   const auto* const text = DynamicTo<LayoutText>(marker.SlowFirstChild());

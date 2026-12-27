@@ -139,6 +139,11 @@
   "triangles of counters: several": "63.56x20",
   "triangles of counters: several without a separator": "39.56x20",
   "triangles of counters: several with a long separator": "111.56x20",
-  "triangles of counters: one that is padded": "39.56x20"
+  "triangles of counters: one that is padded": "39.56x20",
+  "triangles of counters: one that is padded with nothing to see": "39.56x20",
+  "markers of their own content: a triangle": "0,0 in 24x20, -14..-1 none; 0,0 in 24x20, -1..-1 24..36; 0,0 in 24x20, -14..-1 none; 0,0 in 24x20, -1..-1 24..36; 0,0 in 24x20, -14..-1 none; 0,0 in 24x20, -1..-1 24..36",
+  "markers of their own content: a triangle and a text": "0,0 in 24x20, -38..-1 none; 0,0 in 24x20, -1..-1 24..60; 0,0 in 24x20, -38..-1 none; 0,0 in 24x20, -1..-1 24..60; 0,0 in 24x20, -38..-1 none; 0,0 in 24x20, -1..-1 24..60",
+  "markers of their own content: a text and a triangle": "0,0 in 24x20, -38..-1 none; 0,0 in 24x20, -1..-1 24..60; 0,0 in 24x20, -38..-1 none; 0,0 in 24x20, -1..-1 24..60; 0,0 in 24x20, -38..-1 none; 0,0 in 24x20, -1..-1 24..60",
+  "markers of their own content: a text": "0,0 in 24x20, -37..-1 none; 0,0 in 24x20, -1..-1 24..59; 0,0 in 24x20, -37..-1 none; 0,0 in 24x20, -1..-1 24..59; 0,0 in 24x20, -37..-1 none; 0,0 in 24x20, -1..-1 24..59"
  }
 }

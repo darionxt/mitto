@@ -289,6 +289,7 @@
     @counter-style triangle { system: extends disclosure-closed; suffix: "xx" }
     @counter-style twice { system: extends triangle; suffix: "" }
     @counter-style padded { system: extends disclosure-open; pad: 3 "a" }
+    @counter-style unseen { system: extends disclosure-open; pad: 3 "\\200B" }
     ul { margin: 0; padding: 0 60px; list-style-type: inherit }
     li { width: max-content }
   </style>`;
@@ -393,6 +394,7 @@
     "several without a separator": "counters(c, '', triangle)",
     "several with a long separator": "counters(c, 'abc', twice)",
     "one that is padded": "counter(c, padded)",
+    "one that is padded with nothing to see": "counter(c, unseen)",
   };
   for (const [name, value] of Object.entries(counted)) {
     await record(`triangles of counters: ${name}`, () => {
@@ -402,6 +404,21 @@
       const { width, height } = work.querySelector("#c").getBoundingClientRect();
       return `${number(width)}x${number(height)}`;
     });
+  }
+
+  // An outside marker with a content of its own ends where the item starts, whatever is in it.
+  for (const [name, value] of Object.entries({
+    "a triangle": "counter(list-item, disclosure-open)",
+    "a triangle and a text": "counter(list-item, disclosure-closed) 'cd'",
+    "a text and a triangle": "'cd' counter(list-item, disclosure-closed)",
+    "a text": "'cde'",
+  })) {
+    await record(`markers of their own content: ${name}`, () =>
+      ["disc", "disclosure-open", "decimal"].flatMap((type) => ["ltr", "rtl"].map((direction) => {
+        work.innerHTML = `${SHEET}<style>li::marker { content: ${value} }</style>
+          <ul style="list-style: ${type}; direction: ${direction}"><li>ab</li></ul>`;
+        return measure(work.querySelector("li"));
+      })).join("; "));
   }
 
   work.textContent = "";
