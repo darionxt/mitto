@@ -94,16 +94,6 @@
 namespace mitto {
 namespace {
 
-// KeycodeConverter::IsDomKeyForModifier(), by the names of the keys.
-bool IsModifier(std::u16string_view key) {
-  static constexpr std::u16string_view kModifiers[] = {
-      u"Accel",   u"Alt",     u"AltGraph",   u"CapsLock",
-      u"Control", u"Fn",      u"FnLock",     u"Hyper",
-      u"Meta",    u"NumLock", u"Shift",      u"ScrollLock",
-      u"Super",   u"Symbol",  u"SymbolLock", u"ShiftLevel5"};
-  return std::ranges::contains(kModifiers, key);
-}
-
 // Node::UpdateHadKeyboardEvent().
 void UpdateHadKeyboardEvent(Node& node) {
   Document& document = node.GetDocument();
@@ -357,8 +347,10 @@ WebInputEventResult KeyboardEventManager::KeyEvent(
   // To be meaningful enough to indicate user intention, a keyboard event needs
   // - not to be a modifier event
   // https://crbug.com/709765
+  // The library counts the keys of a caller by the same rule, in
+  // CountActivatingSamples().
   const bool down = key.type == WebKeyboardEvent::Type::kRawKeyDown;
-  if (down && !IsModifier(key.key) && key.key != u"Escape") {
+  if (down && !IsModifierKeyName(key.key) && key.key != u"Escape") {
     frame.NotifyUserActivation();
   }
 

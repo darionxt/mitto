@@ -35,6 +35,7 @@
 // Upstream: third_party/blink/renderer/core/page/create_window.cc
 // Upstream: content/browser/web_contents/web_contents_impl.cc
 // Upstream: content/renderer/render_frame_impl.cc
+// Upstream: chrome/browser/ui/browser.cc
 // Upstream: content/browser/renderer_host/render_frame_host_impl.cc
 // Upstream: content/browser/renderer_host/navigation_request.cc
 
@@ -91,6 +92,11 @@ Frame* CreateNewWindow(Frame& opener_frame,
 // for a javascript: URL, which RenderFrameImpl::CreateNewWindow() sends the
 // browser as about:blank, with no body.
 void LoadWindowWithNoOpener(Window& window, const FrameLoadRequest& request);
+
+// RenderFrameImpl::OpenURL() and Browser::OpenURLFromTab(): opens the tab or
+// the window that `request`'s policy asks for, with no opener, and loads
+// `request` there, if the pop-up blocker lets the frame of `window` open one.
+void OpenUrl(Window& window, const FrameLoadRequest& request);
 
 // Whether the Cross-Origin-Opener-Policy of `window`'s policy container is
 // "same-origin", with COEP or not (Document::CoopSuppressesOpeners()): its

@@ -18,6 +18,7 @@
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/mouse_event.h"
 #include "mitto/dom/mouse_event_manager.h"
+#include "mitto/dom/node.h"
 #include "mitto/dom/pointer_event.h"
 #include "mitto/dom/ui_event_with_key_state.h"
 #include "mitto/dom/web_input_event.h"
@@ -32,17 +33,36 @@ namespace {
 // as DeviceIdToPointerEventId counts them.
 constexpr int32_t kFirstPersistentDeviceId = 1;
 
+uint16_t ButtonToButtonsBitfield(WebPointerProperties::Button button) {
+  switch (button) {
+    case WebPointerProperties::Button::kNoButton:
+      return 0;
+    case WebPointerProperties::Button::kLeft:
+      return 1;
+    case WebPointerProperties::Button::kRight:
+      return 2;
+    case WebPointerProperties::Button::kMiddle:
+      return 4;
+    case WebPointerProperties::Button::kBack:
+      return 8;
+    case WebPointerProperties::Button::kForward:
+      return 16;
+  }
+}
+
 // ConvertIdTypeButtonsEvent(), and what Create() and UpdateCommonPointerEvent-
 // Init() add for the mouse, whose tilt, twist, width and height are those of
 // the dictionary.
-bindings::PointerEventInit CreateMoveInit(const WebMouseEvent& mouse_event,
-                                          const gfx::PointF& last_position,
-                                          Window* window) {
+bindings::PointerEventInit CreateMouseInit(const WebMouseEvent& mouse_event,
+                                           const gfx::PointF& last_position,
+                                           Window* window) {
   bindings::PointerEventInit init;
   init.pointer_id = PointerEventFactory::kMouseId;
   init.pointer_type = u"mouse";
   init.is_primary = true;
-  init.button = static_cast<int16_t>(WebPointerProperties::Button::kNoButton);
+  init.button = static_cast<int16_t>(
+      mouse_event.IsButton() ? mouse_event.button
+                             : WebPointerProperties::Button::kNoButton);
   init.buttons =
       MouseEvent::WebInputEventModifiersToButtons(mouse_event.modifiers);
   init.view = window;
@@ -62,13 +82,16 @@ bindings::PointerEventInit CreateMoveInit(const WebMouseEvent& mouse_event,
   return init;
 }
 
-// SetEventSpecificFields(), for the events that a move gives.
+// SetEventSpecificFields().
 void SetEventSpecificFields(bindings::PointerEventInit& init,
                             std::u16string_view type) {
   const bool is_pointer_enter_or_leave =
       type == u"pointerenter" || type == u"pointerleave";
   init.bubbles = !is_pointer_enter_or_leave;
-  init.cancelable = !is_pointer_enter_or_leave && type != u"pointerrawupdate";
+  init.cancelable = !is_pointer_enter_or_leave && type != u"pointercancel" &&
+                    type != u"pointerrawupdate" &&
+                    type != u"gotpointercapture" &&
+                    type != u"lostpointercapture";
   init.composed = !is_pointer_enter_or_leave;
   init.detail = 0;
 }
@@ -90,7 +113,7 @@ void AddEventSequence(PointerEvent& pointer_event,
                       std::optional<gfx::PointF> last_position,
                       Window* window) {
   for (const WebMouseEvent& event : event_list) {
-    bindings::PointerEventInit init = CreateMoveInit(
+    bindings::PointerEventInit init = CreateMouseInit(
         event, last_position.value_or(event.position_in_screen), window);
     init.buttons = pointer_event.Buttons();
     init.pressure = pointer_event.Pressure();
@@ -109,6 +132,13 @@ void AddEventSequence(PointerEvent& pointer_event,
 
 }  // namespace
 
+void PointerEventFactory::PointerTarget::Set(Node& target,
+                                             const PointerEvent& event) {
+  node = &target;
+  client_x = event.ClientX();
+  client_y = event.ClientY();
+}
+
 PointerEventFactory::PointerEventFactory() = default;
 PointerEventFactory::~PointerEventFactory() = default;
 
@@ -124,11 +154,21 @@ PointerEvent* PointerEventFactory::Create(
     const std::vector<WebMouseEvent>& predicted_events,
     Window* window) {
   bindings::PointerEventInit init =
-      CreateMoveInit(mouse_event, GetLastPointerPosition(mouse_event), window);
-  SetEventSpecificFields(init, u"pointermove");
+      CreateMouseInit(mouse_event, GetLastPointerPosition(mouse_event), window);
+  is_active_buttons_ = init.buttons != 0;
+  // Make sure chorded buttons fire pointermove instead of pointerup/down.
+  std::u16string_view type = u"pointermove";
+  if (mouse_event.type == WebMouseEvent::Type::kMouseDown &&
+      (init.buttons & ~ButtonToButtonsBitfield(mouse_event.button)) == 0) {
+    type = u"pointerdown";
+  } else if (mouse_event.type == WebMouseEvent::Type::kMouseUp &&
+             init.buttons == 0) {
+    type = u"pointerup";
+  }
+  SetEventSpecificFields(init, type);
   init.persistent_device_id = kFirstPersistentDeviceId;
   PointerEvent* const pointer_event =
-      CreateEvent(u"pointermove", init, mouse_event.time_stamp);
+      CreateEvent(type, init, mouse_event.time_stamp);
   AddEventSequence(*pointer_event, &PointerEvent::AddCoalescedEvent,
                    coalesced_events, last_position_, window);
   AddEventSequence(*pointer_event, &PointerEvent::AddPredictedEvent,
@@ -141,10 +181,11 @@ PointerEvent* PointerEventFactory::CreateRawUpdate(
     const WebMouseEvent& mouse_event,
     const std::vector<WebMouseEvent>& coalesced_events,
     Window* window) {
-  bindings::PointerEventInit init = CreateMoveInit(
+  bindings::PointerEventInit init = CreateMouseInit(
       mouse_event,
       last_rawupdate_position_.value_or(mouse_event.position_in_screen),
       window);
+  is_active_buttons_ = init.buttons != 0;
   SetEventSpecificFields(init, u"pointerrawupdate");
   init.persistent_device_id = kFirstPersistentDeviceId;
   PointerEvent* const pointer_event =
@@ -156,11 +197,9 @@ PointerEvent* PointerEventFactory::CreateRawUpdate(
 }
 
 // static
-PointerEvent* PointerEventFactory::CreateBoundaryEvent(
-    const PointerEvent& pointer_event,
-    std::u16string_view type,
-    EventTarget* related_target) {
-  // CreatePointerEventFrom().
+PointerEvent* PointerEventFactory::CreateFrom(const PointerEvent& pointer_event,
+                                              std::u16string_view type,
+                                              EventTarget* related_target) {
   bindings::PointerEventInit init;
   init.pointer_id = pointer_event.PointerId();
   init.pointer_type = pointer_event.PointerType();

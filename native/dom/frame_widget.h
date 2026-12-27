@@ -108,6 +108,11 @@ class FrameWidget {
   // has got yet, as FrameAt() has it.
   bool HasQueuedMoveFor(base::FunctionRef<bool(const Frame&)> matches) const;
 
+  // SetMouseCapture(): the topmost frame of a process, `local_root`, gets the
+  // mouse while a button is down, wherever it is, if the last button went down
+  // there, or no longer.
+  void SetMouseCapture(Frame& local_root, bool capture);
+
   // BeginMainFrame() of each topmost frame of a process: tells what has come
   // under the mouse, which did not move, since the last layout or scroll.
   void RecomputeMouseHoverState();
@@ -158,21 +163,40 @@ class FrameWidget {
   // frame.
   void SetNeedsMainFrame();
 
-  // Whether it matters which frame a move is in. Where all are of one process,
-  // only the listeners of a raw update, which may ask for the moves behind it
-  // and move the frames, make it matter. Goes through the frames, so once for
-  // moves that are routed together.
+  // MouseContextMenu(): the contextmenu event of the button that came up in the
+  // process of `local_root`, which got `event`, for the frame of it under the
+  // mouse.
+  void MouseContextMenu(Frame& local_root, const WebMouseEvent& event);
+
+  // RenderWidgetHostInputEventRouter::FindMouseEventTarget(): the topmost frame
+  // of the process that gets the event: the one that has the mouse captured, or
+  // `local_root`, whose document is at the place.
+  Frame& FindMouseEventTarget(const WebMouseEvent& event, Frame& local_root);
+  // What DispatchMouseEvent() of the router does first with an event for
+  // `target`: the mouse is no longer captured once a button comes up, or none
+  // is down, and goes on into `local_root`.
+  void ReleaseMouseCaptureBefore(const WebMouseEvent& event,
+                                 Frame& target,
+                                 Frame& local_root,
+                                 std::vector<RoutedEvent>& events);
+  // Whether it matters which frame an event is in. Where all are of one
+  // process, only the listeners of a raw update, which may ask for the moves
+  // behind it and move the frames, make it matter. Goes through the frames, so
+  // once for moves that are routed together.
   bool MustFindFrames() const;
   // RenderWidgetHostInputEventRouter::DispatchMouseEvent(): appends to `events`
-  // what each frame gets as the mouse goes to the one at its place, or, unless
-  // `finds_frame`, to the frame at the top.
+  // what each frame gets, the target the last: the mouse is over the frame at
+  // its place, or, unless `finds_frame`, over the one at the top.
   void RouteMouseEvent(const WebMouseEvent& event,
                        bool finds_frame,
                        std::vector<RoutedEvent>& events);
   // SendMouseEnterOrLeaveEvents(): of those, what the frames get that the mouse
-  // goes out of or into, and between, on its way.
+  // goes out of or into, and between, on its way to `target`, the topmost frame
+  // of its process, and that one too if `include_target`.
   void SendMouseEnterOrLeaveEvents(const WebMouseEvent& event,
                                    Frame& target,
+                                   WebInputEvent::Modifiers extra_modifiers,
+                                   bool include_target,
                                    std::vector<RoutedEvent>& events);
   // Routes the moves that have come since the last time into routed_events_,
   // and those that also give a raw update into raw_updates_ too.
@@ -214,6 +238,10 @@ class FrameWidget {
   std::vector<base::OnceCallback<void(bool dispatched)>> when_dispatched_;
   // The topmost frame of the process that the last event of the mouse went to.
   base::WeakPtr<Frame> last_mouse_move_target_;
+  // The one that the last button that is down went down in, and the one that
+  // gets the mouse until all are up.
+  base::WeakPtr<Frame> last_mouse_down_target_;
+  base::WeakPtr<Frame> mouse_capture_target_;
 };
 
 }  // namespace mitto

@@ -27,6 +27,7 @@
 #include "mitto/page/session_sender.h"
 #include "mitto/page_messages.h"
 #include "url/gurl.h"
+#include "url/scheme_host_port.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-persistent-handle.h"
@@ -259,6 +260,9 @@ class PageRequests {
   void SendDeferred(uint64_t number);
   void CancelDeferred(uint64_t number);
   void ForgetDeferred(uint64_t number);
+  // Has the Session go on with request `number`, an image's, at `priority`, as
+  // PageRequest has it.
+  void RaisePriority(uint64_t number, uint8_t priority);
 
   // Sends the Session a network hint of the current window's document.
   void Hint(const PageNetworkHint& hint);
@@ -297,6 +301,9 @@ class PageRequests {
   // Whether request `number` is still open: its end has not come, though the
   // Page may have let it go.
   bool IsOpen(uint64_t number) const { return open_.contains(number); }
+  // Whether the server of `url` has answered the Page over the network, and
+  // only over HTTP/1.
+  bool AnswersOverHttp1(const GURL& url) const;
   // Cancels each request of `context`, as when the back/forward cache drops
   // its window, which hears nothing more of them, and lets go of the entries
   // that wait for the Session's ends (FailAndCancel()).
@@ -503,6 +510,8 @@ class PageRequests {
   AgentClusterRecorder agent_cluster_recorder_;
   AgentClusterRegistrar agent_cluster_registrar_;
   bool navigation_seen_ = false;
+  // AnswersOverHttp1() of each server that has answered.
+  std::map<url::SchemeHostPort, bool> answers_over_http1_;
 };
 
 }  // namespace mitto

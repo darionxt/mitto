@@ -117,6 +117,7 @@
 #include "mitto/css/css_uri_value.h"
 #include "mitto/dom/heap_vector.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -169,6 +170,10 @@ class StyleImages final : public cppgc::GarbageCollected<StyleImages> {
   const CssImageSetValue::Option* BestOptionOf(
       const CssImageSetValue& set) const;
   static double ResolutionOf(const CssImageSetValue::Option& option);
+  // Adds the images that a box in the view of its frame has by its style to
+  // `visible`, just after a layout, as LayoutObject::UpdateImageObservers()
+  // makes each box an observer of its images.
+  void AddVisibleImages(absl::flat_hash_set<const Resource*>& visible) const;
   // The next Load() tells `image` that it is done.
   void AddWaiting(LayoutImageResourceStyleImage& image);
   void RemoveWaiting(LayoutImageResourceStyleImage& image);
@@ -197,6 +202,8 @@ class StyleImages final : public cppgc::GarbageCollected<StyleImages> {
 
     scoped_refptr<const CssUriValue> url;
     Kind kind;
+    // Whether a cross-fade names it, and not the style itself.
+    bool is_of_crossfade = false;
   };
   using Requests = std::vector<Request>;
 

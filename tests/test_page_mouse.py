@@ -21,7 +21,7 @@ import pytest
 import mitto
 from mitto import _native
 from mitto._errors import PageError, PageInputError
-from mitto._input import key_samples, move_samples
+from mitto._input import button_samples, key_samples, move_samples
 from tests.local_server import QuietServer
 from tests.page_tasks import start_task
 from tools.capture.input_form import input_normal_form
@@ -934,7 +934,7 @@ def test_a_layout_under_a_mouse_that_rests_asks_for_a_frame(page: Any) -> None:
     )
 
 
-def test_an_element_of_a_frame_that_goes_is_not_hovered(page: Any) -> None:
+def test_an_element_of_a_frame_that_goes_is_neither_hovered_nor_active(page: Any) -> None:
     page.evaluate(
         """new Promise((resolve) => {
           document.body.innerHTML = '<iframe style="border: 0; position: absolute; left: 0; top: 0"></iframe>';
@@ -945,17 +945,26 @@ def test_an_element_of_a_frame_that_goes_is_not_hovered(page: Any) -> None:
         timeout=_TIMEOUT,
     )
     _move(page, 50, 50)
+    page.mouse.down(timeout=_TIMEOUT)
     result = page.evaluate(
         """{
           const frame = document.querySelector("iframe");
           const inner = frame.contentDocument.querySelector("#inner");
-          const before = inner.matches(":hover");
+          const states = [];
+          const look = () => {
+            for (const element of [inner, inner.parentNode]) {
+              states.push(element.matches(":hover"), element.matches(":active"));
+            }
+          };
+          look();
           frame.remove();
-          [before, inner.matches(":hover"), inner.parentNode.matches(":hover")];
+          look();
+          states;
         }""",
         timeout=_TIMEOUT,
     )
-    assert result == [True, False, False]
+    page.mouse.up(timeout=_TIMEOUT)
+    assert result == [True] * 4 + [False] * 4
 
 
 # By the source of CursorManager in Chrome's browser process, which hides the cursor on Windows while a user types, and of
@@ -994,6 +1003,38 @@ def test_nothing_comes_under_a_mouse_that_typing_hides(page: Any, field: str, ke
     assert _hovered(page) == ["html", "body", "cover"]
     _do(page, "cover.hidden = true")
     assert "cover" not in _hovered(page)
+
+
+def test_typing_hides_no_mouse_with_a_button_down(page: Any) -> None:
+    body = "<div id=field contenteditable>ab</div><div id=cover hidden></div>"
+    page.evaluate(f"document.body.innerHTML = {json.dumps(body)}; field.focus(); 0", timeout=_TIMEOUT)
+    _move(page, 50, 50)
+    _taken(page)
+    page.mouse.down(timeout=_TIMEOUT)
+    # The place comes once more behind a press.
+    page.evaluate(
+        """(async () => {
+          while (!log.page?.some((entry) => entry.startsWith("mousemove"))) await new Promise(requestAnimationFrame);
+          return 0;
+        })()""",
+        timeout=_TIMEOUT,
+    )
+    _taken(page)
+    page.press("a", timeout=_TIMEOUT)
+    _do(page, "cover.hidden = false")
+    into = "out field < cover, leave field < cover, over cover < field, enter cover < field"
+    assert _taken(page) == {"page": _boundaries(into)}
+
+
+def test_an_element_hidden_while_typing_hides_the_mouse_keeps_the_hover(page: Any) -> None:
+    body = '<div id=below></div><div id=gone></div><input id=field style="position: absolute; top: 200px">'
+    page.evaluate(f"document.body.innerHTML = {json.dumps(body)}; field.focus(); 0", timeout=_TIMEOUT)
+    _move(page, 50, 50)
+    page.press("a", timeout=_TIMEOUT)
+    _do(page, "gone.hidden = true")
+    assert _hovered(page) == ["html", "body", "gone"]
+    _move(page, 51, 50)
+    assert _hovered(page) == ["html", "body", "below"]
 
 
 def test_a_hover_that_goes_while_typing_hides_the_mouse_finds_nothing_else(page: Any) -> None:
@@ -1224,6 +1265,19 @@ def test_without_the_feature_that_forbids_it_an_insecure_context_gets_raw_update
         _move(page, 10, 10)
         seen = page.evaluate("[isSecureContext, seen]", timeout=_TIMEOUT)
         assert seen == [False, ["pointerrawupdate", "pointermove"]]
+        # So does a second button that goes down, whose events name it, unlike the move that may follow the first.
+        page.mouse.down(timeout=_TIMEOUT)
+        page.evaluate(
+            """seen.length = 0;
+            for (const type of ["pointerrawupdate", "pointermove"]) {
+              addEventListener(type, ({button}) => { if (button === 2) seen.push(`${type} right`); });
+            }
+            0""",
+            timeout=_TIMEOUT,
+        )
+        page.mouse.down("right", timeout=_TIMEOUT)
+        seen = page.evaluate("seen.filter((entry) => entry.endsWith('right'))", timeout=_TIMEOUT)
+        assert seen == ["pointerrawupdate right", "pointermove right"]
 
 
 def test_moves_on_a_line_predict_the_next(page: Any) -> None:
@@ -1439,9 +1493,9 @@ def _moved(place: str, count: int) -> list[str]:
     return [f"pointermove {place} of {count}", f"mousemove {place}"]
 
 
-# Places that the mouse goes to and keys that go down and up, but for Shift, which goes the way that is said, and what the
-# window hears of them, with whether it listens for pointerrawupdate. All of them come while a script runs. As Chrome for
-# Testing 157.0.8103.79 gave them on macOS, headless, from DevTools' Input domain, twice.
+# Places that the mouse goes to, clicks there, and keys that go down and up, but for Shift, which goes the way that is
+# said, and what the window hears of them, with whether it listens for pointerrawupdate. All of them come while a script
+# runs. As Chrome for Testing 157.0.8103.79 gave them on macOS, headless, from DevTools' Input domain, twice.
 _WAITING_CASES: dict[str, tuple[bool, list[tuple[int, int] | str], list[str]]] = {
     "a key between moves": (False, [(50, 50), "a", (60, 60)], [*_moved("60,60", 2), "keydown a", "keyup a"]),
     "keys between moves": (
@@ -1459,6 +1513,11 @@ _WAITING_CASES: dict[str, tuple[bool, list[tuple[int, int] | str], list[str]]] =
         [(50, 50), "a", (60, 60)],
         ["pointerrawupdate 60,60 of 2", *_moved("60,60", 2), "keydown a", "keyup a"],
     ),
+    "a click between moves": (
+        False,
+        [(50, 50), "click", (60, 60)],
+        [*_moved("50,50", 1), "mousedown 50,50", "mouseup 50,50", *_moved("60,60", 1)],
+    ),
 }
 
 
@@ -1467,6 +1526,8 @@ def _play_at_once(page: Any, steps: Sequence[tuple[int, int] | str]) -> None:
     for step in steps:
         if not isinstance(step, str):
             samples += move_samples([(*step, 0)], 1.0)
+        elif step == "click":
+            samples += button_samples("left", down=True, after=None) + button_samples("left", down=False, after=None)
         elif step[0] in "+-":
             samples += key_samples(step[1:], down=step[0] == "+", after=None)
         else:
@@ -1476,7 +1537,8 @@ def _play_at_once(page: Any, steps: Sequence[tuple[int, int] | str]) -> None:
 
 def _list_events(page: Any, *, has_raw_updates: bool = False) -> None:
     """Have the page's window list the events that _WAITING_CASES tells of in `seen`."""
-    types = ["pointermove", "mousemove", "keydown", "keyup", *(["pointerrawupdate"] if has_raw_updates else [])]
+    types = ["pointermove", "mousemove", "mousedown", "mouseup", "keydown", "keyup"]
+    types += ["pointerrawupdate"] if has_raw_updates else []
     page.evaluate(
         f"""{{
           window.seen = [];

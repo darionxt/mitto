@@ -35,8 +35,10 @@
 #include "base/auto_reset.h"
 #include "base/check.h"
 #include "mitto/dom/style_version.h"
+#include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_image.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/map_coordinates.h"
 #include "mitto/style/computed_style.h"
 #include "ui/gfx/geometry/size_f.h"
 
@@ -146,6 +148,17 @@ void LayoutImageResource::NotifyFinished(Resource& resource) {
   if (!is_setting_image_) {
     RunStyleChangeCallbacks();
   }
+}
+
+bool LayoutImageResource::MayShowImage() const {
+  return IsA<LayoutBox>(layout_object_.Get());
+}
+
+ImageVisibility LayoutImageResource::GetImageVisibility() const {
+  // SVG's image has a box that is no LayoutBox, and so is never visible.
+  const auto* const box = DynamicTo<LayoutBox>(layout_object_.Get());
+  return box && IsContentBoxInView(*box) ? ImageVisibility::kVisible
+                                         : ImageVisibility::kNotVisible;
 }
 
 NaturalSizingInfo NaturalDimensionsOf(const ImageHeader& image,

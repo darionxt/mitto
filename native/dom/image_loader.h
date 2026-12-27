@@ -147,6 +147,8 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   // ResourceClient:
   void NotifyFinished(Resource& resource) override;
   void DataReceived(Resource& resource) override;
+  bool MayShowImage() const override;
+  ImageVisibility GetImageVisibility() const override;
 
  private:
   class LoadEventDelay;

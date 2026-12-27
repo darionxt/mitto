@@ -60,6 +60,8 @@
 
   // A new document with a fragment.
 
+  // The page has `overflow-anchor: none`, so that only the cases that ask for it show what scroll anchoring does.
+  const ANCHORS = "overflow-anchor: auto";
   const NEW = {
     "without a fragment": ["", {}],
     "an element": ["#target", {}],
@@ -74,6 +76,7 @@
     "content above it at pageshow": ["#target", { above: "pageshow" }],
     "content above it in the first frame": ["#target", { above: "frame 1" }],
     "content above it in the second frame": ["#target", { above: "frame 2" }],
+    "content above it in the second frame, with scroll anchoring": ["#target", { above: "frame 2", style: ANCHORS }],
     "a scroll at DOMContentLoaded": ["#target", { scroll: "DOMContentLoaded" }],
     "a scroll at load": ["#target", { scroll: "load" }],
     "a scroll at DOMContentLoaded and content above": ["#target", { scroll: "DOMContentLoaded", above: "load" }],
@@ -262,6 +265,8 @@
     await again(frame, options, "reload", () => frame.contentWindow.location.reload());
     return read(frame);
   };
+  // Has the document's next load find more above everything, by the options that the frame's name keeps.
+  const growsAbove = (w) => { w.name = JSON.stringify({ above: "parsing", style: ANCHORS }); };
   for (const [kind, go] of Object.entries({ back, reload })) {
     const whole = (frame) => traced(frame, true);
     for (const [name, [fragment, options, f, read]] of Object.entries({
@@ -275,6 +280,8 @@
       "a page that grows at load, read by the events": ["", { grow: "load", reads: true }],
       "a page that grows in the first frame": ["", { grow: "frame 1" }],
       "a page that grows in the second frame": ["", { grow: "frame 2" }],
+      "a page that has grown above": ["", { style: ANCHORS }, growsAbove],
+      "a page that has grown above, with a fragment": ["#target", { style: ANCHORS }, growsAbove],
       "a page that scrolls at DOMContentLoaded": ["", { scroll: "DOMContentLoaded" }],
       "a page that scrolls at load": ["", { scroll: "load" }],
       "manual": ["", {}, (w) => { w.history.scrollRestoration = "manual"; }],

@@ -1,0 +1,1 @@
+- A Page, whose API stays private, raises the priority of an image's request once a layout finds the image in the viewport, as Chrome 157 does, which changes the place of its HTTP/2 stream. [runtime.md](docs/runtime.md#the-order-of-a-documents-requests) says how.

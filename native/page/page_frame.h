@@ -282,7 +282,8 @@ class PageFrame final : public NavigationClient, public Frame {
 
   // NavigationClient:
   void BeginNavigation(const NavigationRequest& request) override;
-  void TakeFragmentFromAnotherProcess(base::OnceClosure commit) override;
+  void TakeFragmentFromAnotherProcess(bool user_gesture,
+                                      base::OnceClosure commit) override;
   void DidCommitSameDocumentNavigation(const HistoryItem& item,
                                        FrameLoadType type) override;
   void DidUpdateCurrentHistoryItem(const HistoryItem& item) override;
@@ -451,6 +452,7 @@ class PageFrame final : public NavigationClient, public Frame {
                  std::optional<std::u16string> key,
                  base::WeakPtr<PageFrame> asker,
                  bool held,
+                 bool user_gesture,
                  uint64_t ask);
   // Ends the traverseTo() of `key` in the frame's window, from a later task.
   void CancelTraverseTo(std::u16string key);
@@ -592,7 +594,7 @@ class PageFrame final : public NavigationClient, public Frame {
   bool TraversalWaits() const;
   // Chrome's browser takes a navigation of the frame that a document of another
   // process asked it for.
-  void DidTakeNavigationFromAnotherProcess();
+  void DidTakeNavigationFromAnotherProcess(bool user_gesture);
 
   // What the browser makes of what the old document asks as its last events
   // run and another takes its place: nothing, as it unloads; its history

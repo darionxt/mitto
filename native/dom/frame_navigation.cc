@@ -277,23 +277,32 @@ bool CanNavigate(Frame& source, Frame& target, const GURL& url) {
           "propagate sandboxing to popups.");
     }
     if (is_top) {
-      if (!document.IsSandboxed(SandboxFlags::kTopNavigation)) {
-        // A sandbox gives a document no more than its parent's has.
-        return document.CanNavigateTop() ||
-               refuse(
-                   "The frame attempting to navigate the top-level window is "
-                   "cross-origin and either it or one of its ancestors is not "
-                   "allowed to navigate the top frame.\n");
+      // Top navigation is forbidden in sandboxed frames unless opted-in, and
+      // with only 'allow-top-navigation-by-user-activation' it requires a user
+      // gesture.
+      if (document.IsSandboxed(SandboxFlags::kTopNavigation)) {
+        if (document.IsSandboxed(
+                SandboxFlags::kTopNavigationByUserActivation)) {
+          return refuse(
+              "The frame attempting navigation of the top-level window is "
+              "sandboxed, but the flag of 'allow-top-navigation' or "
+              "'allow-top-navigation-by-user-activation' is not set.");
+        }
+        if (!source.HasTransientUserActivation()) {
+          return refuse(
+              "The frame attempting navigation of the top-level window is "
+              "sandboxed with the 'allow-top-navigation-by-user-activation' "
+              "flag, but has no user activation (aka gesture). See "
+              "https://www.chromestatus.com/feature/5629582019395584.");
+        }
       }
-      return refuse(
-          document.IsSandboxed(SandboxFlags::kTopNavigationByUserActivation)
-              ? "The frame attempting navigation of the top-level window is "
-                "sandboxed, but the flag of 'allow-top-navigation' or "
-                "'allow-top-navigation-by-user-activation' is not set."
-              : "The frame attempting navigation of the top-level window is "
-                "sandboxed with the 'allow-top-navigation-by-user-activation' "
-                "flag, but has no user activation (aka gesture). See "
-                "https://www.chromestatus.com/feature/5629582019395584.");
+      // A sandbox gives a document no more than its parent's has, until a user
+      // activates it.
+      return document.CanNavigateTop() || source.HasStickyUserActivation() ||
+             refuse(
+                 "The frame attempting to navigate the top-level window is "
+                 "cross-origin and either it or one of its ancestors is not "
+                 "allowed to navigate the top frame.\n");
     }
   }
   // A document navigates the frames under it, and more generally a frame that
@@ -314,8 +323,12 @@ bool CanNavigate(Frame& source, Frame& target, const GURL& url) {
         "The frame attempting navigation is neither same-origin with the "
         "target, nor is it the target's parent or opener.");
   }
-  // Its own top-level frame, to the frame's own origin, unless
-  // document.domain set its domain, or its own site.
+  // Its own top-level frame, once a user has activated the document, or to the
+  // frame's own origin, unless document.domain set its domain, or its own
+  // site.
+  if (source.HasStickyUserActivation()) {
+    return true;
+  }
   if (target_origin.IsSameOriginWith(url) &&
       !target_window.DomainSeenFrom(window)) {
     return true;
